@@ -62,6 +62,7 @@ var _net_last_unlocked_mask: int = 1
 var _net_peer_to_slot: Dictionary = {}
 var _net_slot_to_peer: Dictionary = {}
 var _net_disconnected_slots: Dictionary = {}
+var _brute_kills_count: int = 0
 
 
 func _ready() -> void:
@@ -294,6 +295,7 @@ func _clear_previous_world_state(clear_room: bool) -> void:
 	_net_disconnected_slots.clear()
 	_lan_hud_strip = null
 	_lan_hud_labels.clear()
+	_brute_kills_count = 0
 
 	if clear_room and current_room and is_instance_valid(current_room):
 		if current_room.get_parent():
@@ -824,8 +826,13 @@ func _on_zombie_died(zombie: CreatureBase) -> void:
 		upgrade_manager.register_kill(zombie)
 	if is_game_over or _is_lan_client() or not is_instance_valid(zombie):
 		return
-	# AS2 CWorld.as:218-226: Every Devil and every 5th killed Zombie drops a 10s temporary SupplyPickup
+	# AS2 CWorld.as:218-226 + D.7: Every Devil, every 2nd Brute, and every 5th killed Zombie drops a 10s temporary SupplyPickup
+	var is_brute := zombie is ZombieEntity and "zombie_variant" in zombie and str(zombie.zombie_variant) == "brute"
+	if is_brute:
+		_brute_kills_count += 1
 	if zombie is Devil:
+		_spawn_dropped_pickup(zombie.global_position)
+	elif is_brute and (_brute_kills_count % 2 == 0):
 		_spawn_dropped_pickup(zombie.global_position)
 	elif upgrade_manager and upgrade_manager.total_kills > 0 and upgrade_manager.total_kills % 5 == 0:
 		_spawn_dropped_pickup(zombie.global_position)
@@ -1440,10 +1447,14 @@ func _broadcast_world_snapshot() -> void:
 				continue
 			if child is ZombieEntity:
 				var nid := _assign_net_id(child)
-				enemies_arr.append([nid, 0, child.global_position.x, child.global_position.y, child.velocity.x, child.velocity.y, child.facing_direction.angle(), child.is_dead])
+				var v_idx: int = 0
+				match str(child.zombie_variant):
+					"runner": v_idx = 1
+					"brute": v_idx = 2
+				enemies_arr.append([nid, 0, child.global_position.x, child.global_position.y, child.velocity.x, child.velocity.y, child.facing_direction.angle(), child.is_dead, v_idx])
 			elif child is Devil:
 				var nid := _assign_net_id(child)
-				enemies_arr.append([nid, 1, child.global_position.x, child.global_position.y, child.velocity.x, child.velocity.y, child.facing_direction.angle(), child.is_dead])
+				enemies_arr.append([nid, 1, child.global_position.x, child.global_position.y, child.velocity.x, child.velocity.y, child.facing_direction.angle(), child.is_dead, 0])
 			elif child is Barrel:
 				var nid := _assign_net_id(child)
 				objects_arr.append([nid, 0, child.global_position.x, child.global_position.y, 0])
@@ -1522,7 +1533,8 @@ func _broadcast_world_snapshot() -> void:
 	buf.put_u16(enemies_arr.size())
 	for e in enemies_arr:
 		buf.put_u32(int(e[0]))
-		buf.put_u8((int(e[1]) & 1) | ((int(e[7]) & 1) << 1))
+		var v_idx := int(e[8]) if e.size() > 8 else 0
+		buf.put_u8((int(e[1]) & 1) | ((int(e[7]) & 1) << 1) | ((v_idx & 3) << 2))
 		buf.put_16(clampi(roundi(float(e[2])), -32767, 32767))
 		buf.put_16(clampi(roundi(float(e[3])), -32767, 32767))
 		buf.put_16(clampi(roundi(float(e[4])), -32767, 32767))
@@ -1713,12 +1725,18 @@ func _decode_snapshot_buffer(bytes: PackedByteArray) -> Dictionary:
 		var kd := buf.get_u8()
 		var kind := kd & 1
 		var dead := (kd & 2) != 0
+		var v_idx := (kd >> 2) & 3
+		var variant_str := "normal"
+		if v_idx == 1:
+			variant_str = "runner"
+		elif v_idx == 2:
+			variant_str = "brute"
 		var ex := float(buf.get_16())
 		var ey := float(buf.get_16())
 		var evx := float(buf.get_16())
 		var evy := float(buf.get_16())
 		var eang := float(buf.get_16()) / 1000.0
-		enemies_arr.append([nid, kind, ex, ey, evx, evy, eang, dead])
+		enemies_arr.append([nid, kind, ex, ey, evx, evy, eang, dead, variant_str])
 
 	var objects_arr: Array = []
 	var obj_cnt := buf.get_u16()
@@ -1845,6 +1863,7 @@ func _apply_client_enemies(enemies_arr: Array) -> void:
 		var vel := Vector2(float(entry[4]), float(entry[5]))
 		var ang := float(entry[6])
 		var dead := bool(entry[7])
+		var variant_str: String = str(entry[8]) if entry.size() > 8 else "normal"
 		seen_ids[nid] = true
 
 		var enemy: CreatureBase = _net_enemies.get(nid, null)
@@ -1860,10 +1879,15 @@ func _apply_client_enemies(enemies_arr: Array) -> void:
 				container.add_child(enemy)
 			else:
 				add_child(enemy)
+			if kind == 0 and enemy.has_method("apply_variant"):
+				enemy.apply_variant(variant_str)
 			if enemy.collision_shape:
 				enemy.collision_shape.set_deferred("disabled", true)
 			enemy.set_meta("net_target_pos", pos)
 			_net_enemies[nid] = enemy
+		elif kind == 0 and "zombie_variant" in enemy and str(enemy.zombie_variant) != variant_str:
+			if enemy.has_method("apply_variant"):
+				enemy.apply_variant(variant_str)
 
 		enemy.set_meta("net_target_pos", pos)
 		enemy.velocity = vel

@@ -6,6 +6,14 @@ signal attacked_target(target: Node2D, damage: float)
 # AS2 CThing_Creature_Zombie.as + CThing_Creature.as:
 # mSpeed = 0.02 cells/frame * 32 px/cell * 25 FPS = 16.0 px/s
 # mMaxLife = 100, mDamage = 50, mScore = 100, CThing_Creature.mMass = 1 (mHeight = 1.5)
+@export_enum("normal", "runner", "brute") var zombie_variant: String = "normal":
+	set(val):
+		var norm := val.strip_edges().to_lower()
+		if norm not in ["normal", "runner", "brute"]:
+			norm = "normal"
+		zombie_variant = norm
+		if is_inside_tree():
+			_apply_variant_stats(zombie_variant)
 @export var attack_damage: float = 50.0
 @export var attack_interval: float = 0.72
 @export var attack_range: float = 36.0
@@ -18,6 +26,7 @@ signal attacked_target(target: Node2D, damage: float)
 var current_target: Node2D = null
 var attack_timer: float = 0.0
 var hit_stun_timer: float = 0.0
+var _hit_stun_mult: float = 1.0
 var path_refresh_timer: float = 0.0
 var ambience_timer: float = 0.0
 var stuck_timer: float = 0.0
@@ -33,10 +42,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	max_health = 100.0
-	speed = 16.0
 	acceleration = 800.0
 	friction = 700.0
+	_apply_variant_stats(zombie_variant)
 	super._ready()
 
 	add_to_group("enemies")
@@ -47,6 +55,64 @@ func _ready() -> void:
 	if navigation_agent:
 		navigation_agent.path_desired_distance = 10.0
 		navigation_agent.target_desired_distance = 24.0
+
+
+func apply_variant(variant: String) -> void:
+	var norm := variant.strip_edges().to_lower()
+	if norm not in ["normal", "runner", "brute"]:
+		norm = "normal"
+	zombie_variant = norm
+	_apply_variant_stats(norm)
+
+
+func _apply_variant_stats(variant: String) -> void:
+	var target_radius: float = 13.0
+	match variant:
+		"runner":
+			speed = 30.0
+			max_health = 60.0
+			attack_damage = 30.0
+			attack_interval = 0.55
+			attack_range = 34.0
+			mass = 0.7
+			score_value = 150
+			_hit_stun_mult = 1.0
+			target_radius = 12.0
+		"brute":
+			speed = 16.0
+			max_health = 350.0
+			attack_damage = 65.0
+			attack_interval = 1.05
+			attack_range = 40.0
+			mass = 3.0
+			score_value = 300
+			_hit_stun_mult = 0.6
+			target_radius = 16.25
+		_:
+			speed = 16.0
+			max_health = 100.0
+			attack_damage = 50.0
+			attack_interval = 0.72
+			attack_range = 36.0
+			mass = 1.0
+			score_value = 100
+			_hit_stun_mult = 1.0
+			target_radius = 13.0
+
+	health = max_health
+	health_changed.emit(health, max_health)
+
+	if collision_shape and collision_shape.shape is CircleShape2D:
+		var circle := collision_shape.shape as CircleShape2D
+		if not is_equal_approx(circle.radius, target_radius):
+			if not circle.resource_local_to_scene:
+				circle = circle.duplicate() as CircleShape2D
+				circle.resource_local_to_scene = true
+				collision_shape.shape = circle
+			circle.radius = target_radius
+
+	if visual_root and visual_root.has_method("set_zombie_variant"):
+		visual_root.set_zombie_variant(variant)
 
 
 func _update_facing_visual() -> void:
@@ -214,10 +280,10 @@ func perform_attack(target: Node2D) -> void:
 
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO) -> void:
-	var scaled_kb := knockback_force / maxf(mass, 1.0)
+	var scaled_kb := knockback_force / maxf(mass, 0.5)
 	super.take_damage(amount, attacker, scaled_kb)
 	if not is_dead:
-		hit_stun_timer = 0.12
+		hit_stun_timer = 0.12 * _hit_stun_mult
 		# AS2 CThing_Creature_Zombie.as:72 -> Creature_Zombie_Hit_(1..4)_wav = Creature.Zombie.Ambience.1..4.wav (base vol 0.4)
 		_play_ambience_sound()
 
@@ -229,7 +295,12 @@ func die() -> void:
 		var sm = get_node("/root/SoundManager")
 		# AS2 CThing_Creature_Zombie.as:73 + CThing_Creature.as:353,366
 		_play_ambience_sound()
-		sm.play_sound(sm.SOUND_CREATURE_HIT_FLOOR, 1.0)
+		var floor_pitch := 1.0
+		if zombie_variant == "runner":
+			floor_pitch = 1.25
+		elif zombie_variant == "brute":
+			floor_pitch = 0.7
+		sm.play_sound(sm.SOUND_CREATURE_HIT_FLOOR, 1.0, 0.0, floor_pitch)
 	super.die()
 
 
@@ -258,7 +329,10 @@ func _play_ambience_sound() -> void:
 		sm.SOUND_ZOMBIE_AMBIENCE_4
 	]
 	var pick = sounds[randi() % sounds.size()]
-	sm.play_sound(pick, 1.0)
+	if sm.has_method("play_zombie_sound"):
+		sm.play_zombie_sound(pick, zombie_variant, 1.0)
+	else:
+		sm.play_sound(pick, 1.0)
 
 
 func _reset_ambience_timer() -> void:

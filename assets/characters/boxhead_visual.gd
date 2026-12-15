@@ -31,6 +31,8 @@ const SHADOWS_BY_SKIN := {
 @onready var shadow_sprite: AnimatedSprite2D = get_node_or_null("ShadowSprite")
 
 var _active_skin: String = "gijoe"
+var _zombie_variant: String = "normal"
+var _sway_time: float = 0.0
 var _attack_anim_timer: float = 0.0
 var _death_started: bool = false
 var _last_base_anim: String = ""
@@ -45,6 +47,8 @@ func _ready() -> void:
 			parent.attacked_target.connect(_on_parent_attack)
 		if parent.has_signal("fireball_shot"):
 			parent.fireball_shot.connect(_on_parent_fireball)
+		if "zombie_variant" in parent:
+			set_zombie_variant(str(parent.get("zombie_variant")))
 	if char_sprite:
 		char_sprite.animation_finished.connect(_on_animation_finished)
 	_sync_visuals(0.0)
@@ -52,6 +56,14 @@ func _ready() -> void:
 
 func set_skin(skin_name: String) -> void:
 	character_skin = skin_name
+
+
+func set_zombie_variant(variant: String) -> void:
+	var norm := variant.strip_edges().to_lower()
+	if norm not in ["normal", "runner", "brute"]:
+		norm = "normal"
+	_zombie_variant = norm
+	_apply_zombie_variant_visuals(false, Vector2.DOWN, 0.0)
 
 
 func _resolve_skin() -> String:
@@ -90,6 +102,42 @@ func _apply_skin() -> void:
 		shadow_sprite.offset = anchor
 	_last_base_anim = ""
 	_last_full_anim = ""
+	if _active_skin == "zombie":
+		_apply_zombie_variant_visuals(false, Vector2.DOWN, 0.0)
+	else:
+		scale = Vector2.ONE
+		if char_sprite:
+			char_sprite.modulate = Color.WHITE
+			char_sprite.speed_scale = 1.0
+			char_sprite.skew = 0.0
+
+
+func _apply_zombie_variant_visuals(moving: bool, facing: Vector2, delta: float) -> void:
+	if _active_skin != "zombie" or not char_sprite:
+		return
+	match _zombie_variant:
+		"runner":
+			scale = Vector2(0.90, 1.05)
+			char_sprite.modulate = Color(1.15, 0.92, 0.58, 1.0)
+			char_sprite.speed_scale = 1.6
+			var lean_dir := 1.0 if facing.x >= 0.0 else -1.0
+			var target_skew := (0.14 * lean_dir) if moving else 0.0
+			char_sprite.skew = lerpf(char_sprite.skew, target_skew, minf(1.0, delta * 12.0)) if delta > 0.0 else target_skew
+		"brute":
+			scale = Vector2(1.35, 1.15)
+			char_sprite.modulate = Color(0.58, 0.68, 0.56, 1.0)
+			char_sprite.speed_scale = 0.85
+			if moving:
+				_sway_time += delta * 5.0
+				char_sprite.skew = sin(_sway_time) * 0.06
+			else:
+				_sway_time = 0.0
+				char_sprite.skew = 0.0
+		_:
+			scale = Vector2.ONE
+			char_sprite.modulate = Color.WHITE
+			char_sprite.speed_scale = 1.0
+			char_sprite.skew = 0.0
 
 
 func _on_parent_attack(_target: Node2D, _damage: float) -> void:
@@ -115,7 +163,7 @@ func _process(delta: float) -> void:
 	_sync_visuals(delta)
 
 
-func _sync_visuals(_delta: float) -> void:
+func _sync_visuals(delta: float) -> void:
 	var parent := get_parent()
 	if not parent or not char_sprite:
 		return
@@ -124,6 +172,11 @@ func _sync_visuals(_delta: float) -> void:
 	var expected_skin := _resolve_skin()
 	if expected_skin != _active_skin:
 		_apply_skin()
+
+	if _active_skin == "zombie" and "zombie_variant" in parent:
+		var p_variant := str(parent.get("zombie_variant")).strip_edges().to_lower()
+		if p_variant != _zombie_variant and p_variant in ["normal", "runner", "brute"]:
+			_zombie_variant = p_variant
 
 	# Keep VisualRoot upright and keep Shadow grounded even during waddle bounce
 	rotation = 0.0
@@ -137,6 +190,9 @@ func _sync_visuals(_delta: float) -> void:
 
 	var dead: bool = bool(parent.get("is_dead"))
 	if dead:
+		if _active_skin == "zombie":
+			char_sprite.skew = 0.0
+			char_sprite.speed_scale = 1.0
 		if not _death_started:
 			_death_started = true
 			_play_anim("dying_%d" % dir4, "dying", false)
@@ -146,6 +202,9 @@ func _sync_visuals(_delta: float) -> void:
 
 	var vel: Vector2 = parent.velocity if "velocity" in parent else Vector2.ZERO
 	var moving := vel.length() > 5.0
+
+	if _active_skin == "zombie":
+		_apply_zombie_variant_visuals(moving, facing, delta)
 
 	var base_anim := ""
 	var full_anim := ""

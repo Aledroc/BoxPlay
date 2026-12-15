@@ -226,7 +226,7 @@ func _get_available_player() -> AudioStreamPlayer:
 	return reused
 
 
-func _play_sound_internal(sound_id: String, volume_scale: float = 1.0, pitch_variance: float = 0.0) -> AudioStreamPlayer:
+func _play_sound_internal(sound_id: String, volume_scale: float = 1.0, pitch_variance: float = 0.0, pitch_override: float = -1.0) -> AudioStreamPlayer:
 	if not sound_active:
 		return null
 	
@@ -242,20 +242,43 @@ func _play_sound_internal(sound_id: String, volume_scale: float = 1.0, pitch_var
 	var final_vol: float = clampf(base_vol * volume_scale * sfx_volume, 0.0001, 1.0)
 	player.volume_db = linear_to_db(final_vol)
 	
+	var base_pitch: float = pitch_override if pitch_override > 0.0 else 1.0
 	if pitch_variance > 0.0:
-		player.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
+		player.pitch_scale = base_pitch * randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
 	else:
-		player.pitch_scale = 1.0
+		player.pitch_scale = base_pitch
 	
 	player.play()
 	return player
 
 
-func play_sound(sound_id: String, volume_scale: float = 1.0, pitch_variance: float = 0.0) -> AudioStreamPlayer:
-	var player := _play_sound_internal(sound_id, volume_scale, pitch_variance)
+func play_sound(sound_id: String, volume_scale: float = 1.0, pitch_variance: float = 0.0, pitch_override: float = -1.0) -> AudioStreamPlayer:
+	var player := _play_sound_internal(sound_id, volume_scale, pitch_variance, pitch_override)
 	if player != null:
 		sound_played.emit(sound_id, Vector2.ZERO)
 	return player
+
+
+func get_zombie_variant_pitch(variant: String) -> float:
+	match variant.strip_edges().to_lower():
+		"runner":
+			return randf_range(1.25, 1.35)
+		"brute":
+			return randf_range(0.65, 0.75)
+		_:
+			return 1.0
+
+
+func play_zombie_sound(sound_id: String, variant: String = "normal", volume_scale: float = 1.0) -> AudioStreamPlayer:
+	var normalized := variant.strip_edges().to_lower()
+	var custom_id := ""
+	if normalized == "runner":
+		custom_id = sound_id.replace("Creature.Zombie.", "ZombieRunner.")
+	elif normalized == "brute":
+		custom_id = sound_id.replace("Creature.Zombie.", "ZombieBrute.")
+	if not custom_id.is_empty() and custom_id != sound_id and ResourceLoader.exists("res://assets/sounds/" + custom_id):
+		return play_sound(custom_id, volume_scale, 0.0, 1.0)
+	return play_sound(sound_id, volume_scale, 0.0, get_zombie_variant_pitch(normalized))
 
 
 func play_sound_positional(sound_id: String, listener_pos: Vector2, source_pos: Vector2, max_distance: float = 800.0) -> AudioStreamPlayer:

@@ -34,6 +34,7 @@ var current_wave: int = 0
 var zombies_to_spawn: int = 0
 var zombies_alive: int = 0
 var total_zombies_this_wave: int = 0
+var brutes_spawned_this_wave: int = 0
 
 var devils_to_spawn: int = 0
 var devils_alive: int = 0
@@ -230,6 +231,7 @@ func _start_next_wave() -> void:
 	current_wave += 1
 	total_zombies_this_wave = get_zombies_for_wave(current_wave)
 	zombies_to_spawn = total_zombies_this_wave
+	brutes_spawned_this_wave = 0
 
 	total_devils_this_wave = get_devils_for_wave(current_wave)
 	devils_to_spawn = total_devils_this_wave
@@ -339,6 +341,28 @@ func _is_spawn_position_clear(pos: Vector2, radius: float, strict: bool, ignore_
 	return true
 
 
+func pick_zombie_variant(wave: int, remaining_slots: int, brutes_spawned: int) -> String:
+	if wave < 3:
+		return "normal"
+
+	# Wave 4+: Brute spawns (costs 2 slots, guarantees 1-2 on wave 4 when budget allows, up to 15% on later waves)
+	if wave >= 4 and remaining_slots >= 2:
+		if wave == 4 and brutes_spawned == 0 and remaining_slots <= 6:
+			return "brute"
+		var brute_chance: float = clampf(0.08 + float(wave - 4) * 0.015, 0.08, 0.15)
+		if wave == 4 and brutes_spawned >= 2:
+			brute_chance = 0.0
+		if randf() < brute_chance:
+			return "brute"
+
+	# Wave 3+: Runner spawns (~15% at wave 3 scaling up to 30% on later waves, costs 1 slot)
+	var runner_chance: float = clampf(0.15 + float(wave - 3) * 0.02, 0.15, 0.30)
+	if randf() < runner_chance:
+		return "runner"
+
+	return "normal"
+
+
 func _spawn_zombie() -> CharacterBody2D:
 	if not zombie_scene:
 		push_error("Spawner: No zombie_scene assigned!")
@@ -347,7 +371,11 @@ func _spawn_zombie() -> CharacterBody2D:
 	if spawn_positions.is_empty():
 		refresh_spawn_positions()
 
-	var picked := _pick_valid_spawn_position(spawn_positions, 13.0, true)
+	var variant: String = pick_zombie_variant(current_wave, zombies_to_spawn, brutes_spawned_this_wave)
+	var spawn_radius: float = 13.0 if variant != "brute" else 16.0
+	var picked := _pick_valid_spawn_position(spawn_positions, spawn_radius, true)
+	if not picked["ok"] and variant == "brute":
+		picked = _pick_valid_spawn_position(spawn_positions, 13.0, true)
 	if not picked["ok"]:
 		return null
 	var spawn_pos: Vector2 = picked["pos"]
@@ -363,7 +391,10 @@ func _spawn_zombie() -> CharacterBody2D:
 	else:
 		add_child(zombie)
 
-	# Apply wave speed multiplier AFTER _ready() sets base speed = 16.0
+	if zombie.has_method("apply_variant"):
+		zombie.apply_variant(variant)
+
+	# Apply wave speed multiplier AFTER _ready() and apply_variant() set base variant speed
 	if "speed" in zombie:
 		var speed_mult: float = get_zombie_speed_multiplier(current_wave)
 		zombie.speed = zombie.speed * speed_mult
@@ -371,7 +402,10 @@ func _spawn_zombie() -> CharacterBody2D:
 	if zombie.has_signal("died"):
 		zombie.died.connect(_on_zombie_died)
 
-	zombies_to_spawn -= 1
+	var slot_cost: int = 2 if variant == "brute" else 1
+	zombies_to_spawn = maxi(0, zombies_to_spawn - slot_cost)
+	if variant == "brute":
+		brutes_spawned_this_wave += 1
 	zombies_alive += 1
 	_update_sound_manager_zombies()
 
