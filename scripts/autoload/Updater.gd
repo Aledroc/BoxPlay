@@ -417,7 +417,7 @@ static func get_current_version() -> String:
 
 
 static func is_editor_or_non_standalone() -> bool:
-	if not OS.has_feature("standalone"):
+	if OS.has_feature("editor") or not OS.has_feature("template"):
 		return true
 	var exe_name := OS.get_executable_path().get_file().to_lower()
 	return exe_name.contains("godot")
