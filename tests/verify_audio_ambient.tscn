@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://caudioambient001"]
+
+[ext_resource type="Script" path="res://tests/verify_audio_ambient.gd" id="1_test"]
+
+[node name="VerifyAudioAmbient" type="Node2D"]
+script = ExtResource("1_test")

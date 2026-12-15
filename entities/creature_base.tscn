@@ -1,0 +1,27 @@
+[gd_scene format=3 uid="uid://cbase001creature"]
+
+[ext_resource type="Script" path="res://entities/creature_base.gd" id="1_cbase"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_cbase"]
+radius = 14.0
+
+[node name="CreatureBase" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 7
+script = ExtResource("1_cbase")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_cbase")
+
+[node name="VisualRoot" type="Node2D" parent="."]
+
+[node name="BodyPlaceholder" type="Polygon2D" parent="VisualRoot"]
+color = Color(0.7, 0.7, 0.7, 1)
+polygon = PackedVector2Array(-10, -10, 10, -10, 10, 10, -10, 10)
+
+[node name="DirectionPointer" type="Polygon2D" parent="VisualRoot"]
+position = Vector2(10, 0)
+color = Color(0.9, 0.9, 0.2, 1)
+polygon = PackedVector2Array(0, -4, 8, 0, 0, 4)
+
+[node name="AnimationHook" type="Node2D" parent="VisualRoot"]

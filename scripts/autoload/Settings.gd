@@ -1,0 +1,194 @@
+extends Node
+
+signal settings_updated
+
+const SAVE_PATH: String = "user://settings.cfg"
+const FPS_MONITOR: int = -1
+const VALID_SKINS: Array[String] = ["gijoe", "swat", "bond", "bambo"]
+const MAX_PLAYER_NAME_LEN: int = 16
+
+var _is_applying: bool = false
+
+var master_volume: float = 0.5:
+	set(val):
+		master_volume = clampf(val, 0.0, 1.0)
+		if not _is_applying:
+			apply_audio()
+			settings_updated.emit()
+
+var music_volume: float = 0.7:
+	set(val):
+		music_volume = clampf(val, 0.0, 1.0)
+		if not _is_applying:
+			apply_audio()
+			settings_updated.emit()
+
+var sfx_volume: float = 0.4:
+	set(val):
+		sfx_volume = clampf(val, 0.0, 1.0)
+		if not _is_applying:
+			apply_audio()
+			settings_updated.emit()
+
+# -1 = Monitor refresh rate, 0 = Unlimited, >0 = explicit FPS cap (30, 60, 120, 144, ...)
+var fps_limit: int = 60:
+	set(val):
+		if val < 0:
+			fps_limit = FPS_MONITOR
+		else:
+			fps_limit = clampi(val, 0, 1000)
+		if not _is_applying:
+			apply_video()
+			settings_updated.emit()
+
+var vsync_enabled: bool = true:
+	set(val):
+		vsync_enabled = val
+		if not _is_applying:
+			apply_video()
+			settings_updated.emit()
+
+var player_name: String = "Player":
+	set(val):
+		player_name = _sanitize_player_name(val)
+		if not _is_applying:
+			settings_updated.emit()
+
+var player_skin: String = "gijoe":
+	set(val):
+		player_skin = _sanitize_player_skin(val)
+		if not _is_applying:
+			settings_updated.emit()
+
+
+func _ready() -> void:
+	load_settings()
+	apply_all()
+
+
+func _sanitize_player_name(raw_name: String) -> String:
+	var cleaned := raw_name.strip_edges()
+	if cleaned.length() > MAX_PLAYER_NAME_LEN:
+		cleaned = cleaned.substr(0, MAX_PLAYER_NAME_LEN)
+	if cleaned.is_empty():
+		return "Player"
+	return cleaned
+
+
+func _sanitize_player_skin(raw_skin: String) -> String:
+	var lowered := raw_skin.strip_edges().to_lower()
+	if lowered in VALID_SKINS:
+		return lowered
+	return "gijoe"
+
+
+func get_player_name() -> String:
+	return player_name
+
+
+func set_player_name(value: String) -> void:
+	player_name = value
+
+
+func get_player_skin() -> String:
+	return player_skin
+
+
+func set_player_skin(value: String) -> void:
+	player_skin = value
+
+
+func get_monitor_refresh_rate() -> int:
+	if DisplayServer.get_name() == "headless":
+		return 60
+	var rate := DisplayServer.screen_get_refresh_rate()
+	if rate <= 0.0:
+		return 60
+	return maxi(30, int(round(rate)))
+
+
+func get_effective_fps_limit() -> int:
+	if fps_limit == FPS_MONITOR:
+		return get_monitor_refresh_rate()
+	return maxi(0, fps_limit)
+
+
+func apply_all() -> void:
+	apply_audio()
+	apply_video()
+
+
+func apply_audio() -> void:
+	var master_idx := AudioServer.get_bus_index("Master")
+	if master_idx != -1:
+		var clamped_master := clampf(master_volume, 0.0, 1.0)
+		AudioServer.set_bus_volume_db(master_idx, linear_to_db(maxf(clamped_master, 0.0001)))
+		AudioServer.set_bus_mute(master_idx, clamped_master <= 0.0001)
+
+	if has_node("/root/SoundManager"):
+		var sm := get_node("/root/SoundManager")
+		sm.sfx_volume = sfx_volume
+		sm.music_volume = music_volume
+
+
+func apply_video() -> void:
+	Engine.max_fps = get_effective_fps_limit()
+	if DisplayServer.get_name() != "headless":
+		var mode := DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED
+		DisplayServer.window_set_vsync_mode(mode)
+
+
+func load_settings(path: String = SAVE_PATH) -> bool:
+	var config := ConfigFile.new()
+	var err := config.load(path)
+	if err != OK:
+		apply_all()
+		return false
+
+	_is_applying = true
+	master_volume = float(config.get_value("audio", "master_volume", 0.5))
+	music_volume = float(config.get_value("audio", "music_volume", 0.7))
+	sfx_volume = float(config.get_value("audio", "sfx_volume", 0.4))
+	fps_limit = int(config.get_value("display", "fps_limit", 60))
+	vsync_enabled = bool(config.get_value("display", "vsync_enabled", true))
+	player_name = str(config.get_value("profile", "player_name", "Player"))
+	player_skin = str(config.get_value("profile", "player_skin", "gijoe"))
+	_is_applying = false
+
+	apply_all()
+	settings_updated.emit()
+	return true
+
+
+func save_settings(path: String = SAVE_PATH) -> bool:
+	var config := ConfigFile.new()
+	# Load existing file first so SaveData sections/keys are preserved
+	config.load(path)
+
+	config.set_value("audio", "master_volume", master_volume)
+	config.set_value("audio", "music_volume", music_volume)
+	config.set_value("audio", "sfx_volume", sfx_volume)
+	config.set_value("display", "fps_limit", fps_limit)
+	config.set_value("display", "vsync_enabled", vsync_enabled)
+	config.set_value("profile", "player_name", player_name)
+	config.set_value("profile", "player_skin", player_skin)
+
+	var err := config.save(path)
+	if err == OK:
+		settings_updated.emit()
+		return true
+	return false
+
+
+func reset_to_defaults() -> void:
+	_is_applying = true
+	master_volume = 0.5
+	music_volume = 0.7
+	sfx_volume = 0.4
+	fps_limit = 60
+	vsync_enabled = true
+	player_name = "Player"
+	player_skin = "gijoe"
+	_is_applying = false
+	apply_all()
+	settings_updated.emit()

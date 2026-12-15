@@ -1,0 +1,44 @@
+[gd_scene load_steps=3 format=3 uid="uid://c8rqx1b4mpy01"]
+
+[ext_resource type="Script" path="res://world/rooms/room_base.gd" id="1_base"]
+
+[sub_resource type="NavigationPolygon" id="NavigationPolygon_base"]
+
+[node name="RoomBase" type="Node2D"]
+y_sort_enabled = true
+script = ExtResource("1_base")
+
+[node name="Background" type="Sprite2D" parent="."]
+z_index = -2
+centered = false
+
+[node name="Shadows" type="Node2D" parent="."]
+z_index = -1
+
+[node name="Pieces" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Walls" type="StaticBody2D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="NavigationRegion2D" type="NavigationRegion2D" parent="."]
+navigation_polygon = SubResource("NavigationPolygon_base")
+
+[node name="Spawners" type="Node2D" parent="."]
+
+[node name="SpawnP1" type="Marker2D" parent="Spawners" groups=["spawn_player"]]
+
+[node name="SpawnP2" type="Marker2D" parent="Spawners" groups=["spawn_player"]]
+
+[node name="PlayerSpawns" type="Node2D" parent="Spawners"]
+
+[node name="ZombieSpawns" type="Node2D" parent="Spawners"]
+
+[node name="DevilSpawns" type="Node2D" parent="Spawners"]
+
+[node name="BarrelSpawns" type="Node2D" parent="Spawners"]
+
+[node name="PickupSpawns" type="Node2D" parent="Spawners"]
+
+[node name="WallSpawns" type="Node2D" parent="Spawners"]

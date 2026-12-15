@@ -1,0 +1,795 @@
+class_name PlayerEntity
+extends "res://entities/creature_base.gd"
+
+signal weapon_fired(player: PlayerEntity)
+signal weapon_next(player: PlayerEntity)
+signal weapon_prev(player: PlayerEntity)
+signal weapon_selected(player: PlayerEntity, index: int)
+signal active_weapon_changed(player: PlayerEntity, weapon: WeaponBase)
+
+const BOB_FRONT = preload("res://assets/sprites/characters/player_bob/DefineSprite_710_GIJOE_Body_Front.png")
+const BOB_SIDE  = preload("res://assets/sprites/characters/player_bob/DefineSprite_711_GIJOE_Body_Side.png")
+const BOB_TOP   = preload("res://assets/sprites/characters/player_bob/DefineSprite_712_GIJOE_Body_Top.png")
+const BOB_BACK  = preload("res://assets/sprites/characters/player_bob/DefineSprite_710_GIJOE_Body_Front.png")
+
+const BON_FRONT = preload("res://assets/sprites/characters/player_bon/DefineSprite_722_Bond_Body_Front.png")
+const BON_SIDE  = preload("res://assets/sprites/characters/player_bon/DefineSprite_723_Bond_Body_Side.png")
+const BON_BACK  = preload("res://assets/sprites/characters/player_bon/DefineSprite_720_Bond_Body_Back.png")
+const BON_TOP   = preload("res://assets/sprites/characters/player_bon/DefineSprite_725_Bond_Body_Top.png")
+
+const HEAD_FRONT = preload("res://assets/sprites/characters/head_front_mc.png")
+const HEAD_SIDE  = preload("res://assets/sprites/characters/head_side_mc.png")
+const HEAD_BACK  = preload("res://assets/sprites/characters/head_back_mc.png")
+
+const MAX_NAME_LENGTH: int = 16
+const DEFAULT_SLOT_SKINS: Dictionary = {
+	1: "gijoe",
+	2: "bond",
+	3: "swat",
+	4: "bambo"
+}
+const PLAYER_COLORS: Dictionary = {
+	1: Color(0.95, 0.22, 0.22, 1.0),
+	2: Color(0.22, 0.56, 1.0, 1.0),
+	3: Color(0.22, 0.85, 0.30, 1.0),
+	4: Color(1.0, 0.62, 0.12, 1.0)
+}
+
+@export var player_index: int = 1:
+	set(val):
+		player_index = clampi(val, 1, 4)
+		_setup_player_appearance()
+		_update_name_label()
+
+@export var skin_id: String = "":
+	set(val):
+		skin_id = val.strip_edges().to_lower()
+		_setup_player_appearance()
+
+@export var player_name: String = "Player":
+	set(val):
+		var clean := val.strip_edges()
+		if clean.length() > MAX_NAME_LENGTH:
+			clean = clean.substr(0, MAX_NAME_LENGTH)
+		player_name = "Player" if clean.is_empty() else clean
+		_name_explicitly_set = true
+		_update_name_label()
+
+@export var use_mouse_aim: bool = false
+@export var rotation_speed: float = 18.0
+@export var regen_duration_seconds: float = 30.0 # AS2 CThing_Creature_Player.as:354: full regen in 30s (mMaxLife / (25 * 30) per tick)
+
+var input_manager: Node = null
+var current_aim_direction: Vector2 = Vector2.RIGHT
+var move_velocity: Vector2 = Vector2.ZERO
+
+var last_attacker: Node = null
+
+# Inventory of WeaponBase instances
+var weapons: Array[WeaponBase] = []
+var active_weapon_index: int = 0
+var active_weapon: WeaponBase = null
+
+# 2.5D visual components
+var tex_front: Texture2D = BOB_FRONT
+var tex_side: Texture2D = BOB_SIDE
+var tex_back: Texture2D = BOB_BACK
+var tex_top: Texture2D = BOB_TOP
+
+var walk_anim_timer: float = 0.0
+var base_sprite_rotation: float = 0.0
+
+# LAN Multiplayer state (inactive during offline Single / local Coop / local DeathMatch)
+var is_network_puppet: bool = false
+var is_remote_controlled: bool = false
+var remote_move_vec: Vector2 = Vector2.ZERO
+var remote_aim_vec: Vector2 = Vector2.ZERO
+var remote_fire: bool = false
+var _puppet_target_pos: Vector2 = Vector2.ZERO
+var _has_puppet_target: bool = false
+var _name_explicitly_set: bool = false
+
+@onready var main_sprite: Sprite2D = get_node_or_null("VisualRoot/Sprite2D")
+@onready var top_sprite: Sprite2D = get_node_or_null("VisualRoot/TopContainer/TopSprite")
+@onready var body_sprite: Sprite2D = get_node_or_null("VisualRoot/BodySprite")
+@onready var head_sprite: Sprite2D = get_node_or_null("VisualRoot/HeadSprite")
+@onready var name_label: Label = get_node_or_null("NameLabel")
+@onready var color_indicator: ColorRect = get_node_or_null("ColorIndicator")
+
+
+func _init() -> void:
+	add_to_group("players")
+
+
+func _ready() -> void:
+	max_health = 100.0
+	# AS2 CThing_Creature_Player: mSpeed = 0.16 cells/frame * 32 px/cell * 25 FPS = 128.0 px/s
+	speed = 128.0
+	# Reach full speed / stop within 1 physics tick at 25 TPS (128 / 0.04s = 3200)
+	acceleration = 3200.0
+	friction = 3200.0
+	super._ready()
+
+	# Add to players group for fast target querying by enemies
+	add_to_group("players")
+
+	if has_node("/root/InputManager"):
+		input_manager = get_node("/root/InputManager")
+
+	if not _name_explicitly_set:
+		_resolve_default_player_profile()
+
+	_setup_player_appearance()
+	_update_name_label()
+
+	# Hook weapon signals to internal handlers
+	weapon_fired.connect(_on_weapon_fired)
+	weapon_next.connect(_on_weapon_next)
+	weapon_prev.connect(_on_weapon_prev)
+	weapon_selected.connect(_on_weapon_selected)
+
+	# Equip default weapon (Pistol) if no weapons yet
+	if weapons.is_empty():
+		equip_weapon(WeaponPistol.new())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if not mb.pressed:
+		return
+	if mb.button_index != MOUSE_BUTTON_WHEEL_UP and mb.button_index != MOUSE_BUTTON_WHEEL_DOWN:
+		return
+	if not _can_switch_weapon_with_wheel():
+		return
+
+	if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+		prev_weapon()
+	else:
+		next_weapon()
+
+	var vp := get_viewport()
+	if vp:
+		vp.set_input_as_handled()
+
+
+func _can_switch_weapon_with_wheel() -> bool:
+	if is_network_puppet or is_remote_controlled or is_dead:
+		return false
+	if player_index != 1:
+		return false
+	var tree := get_tree()
+	if tree and tree.paused:
+		return false
+	var p := get_parent()
+	while p:
+		if "is_game_over" in p and bool(p.is_game_over):
+			return false
+		if "hud" in p and p.hud != null and is_instance_valid(p.hud) and "is_paused" in p.hud and bool(p.hud.is_paused):
+			return false
+		p = p.get_parent()
+	return true
+
+
+func _physics_process(delta: float) -> void:
+	if is_network_puppet:
+		if not is_dead and _has_puppet_target:
+			if global_position.distance_to(_puppet_target_pos) > 64.0:
+				global_position = _puppet_target_pos
+			else:
+				global_position = global_position.lerp(_puppet_target_pos, clampf(delta * 22.0, 0.0, 1.0))
+		if not is_dead:
+			_update_walk_waddle(delta)
+		return
+
+	if is_dead:
+		return
+
+	super._physics_process(delta)
+	_update_regen(delta)
+	_handle_input(delta)
+	_handle_movement(delta)
+	_update_walk_waddle(delta)
+
+
+func _update_walk_waddle(delta: float) -> void:
+	# 2.5D walking waddle animation
+	if velocity.length() > 5.0:
+		walk_anim_timer += delta * (velocity.length() / maxf(speed, 1.0)) * 14.0
+		var waddle_tilt = sin(walk_anim_timer) * 0.06
+		var waddle_bounce = absf(sin(walk_anim_timer)) * 1.5
+		if visual_root:
+			visual_root.position.y = -waddle_bounce
+		if main_sprite:
+			main_sprite.rotation = base_sprite_rotation + waddle_tilt
+	else:
+		if visual_root:
+			visual_root.position.y = move_toward(visual_root.position.y, 0.0, delta * 20.0)
+		if main_sprite:
+			main_sprite.rotation = move_toward(main_sprite.rotation, base_sprite_rotation, delta * 10.0)
+
+
+func _is_single_player() -> bool:
+	if is_inside_tree():
+		return get_tree().get_nodes_in_group("players").size() <= 1
+	return true
+
+
+func _handle_input(delta: float) -> void:
+	if not input_manager and has_node("/root/InputManager"):
+		input_manager = get_node("/root/InputManager")
+	if not input_manager:
+		return
+
+	var move_vec := Vector2.ZERO
+	var aim_vec := Vector2.ZERO
+	var is_firing := false
+	var next_wep := false
+	var prev_wep := false
+	var single_player := _is_single_player()
+
+	if is_remote_controlled:
+		move_vec = remote_move_vec
+		aim_vec = remote_aim_vec if remote_aim_vec != Vector2.ZERO else move_vec
+		is_firing = remote_fire
+	elif player_index == 1:
+		move_vec = input_manager.get_p1_move_vector()
+		if use_mouse_aim:
+			var mouse_pos = get_global_mouse_position()
+			aim_vec = (mouse_pos - global_position).normalized()
+		else:
+			aim_vec = move_vec
+		is_firing = input_manager.is_p1_firing(single_player or _is_lan_host())
+		next_wep = input_manager.is_p1_next_weapon()
+		prev_wep = input_manager.is_p1_prev_weapon()
+	else:
+		move_vec = input_manager.get_p2_move_vector()
+		aim_vec = move_vec
+		is_firing = input_manager.is_p2_firing()
+		next_wep = input_manager.is_p2_next_weapon()
+		prev_wep = input_manager.is_p2_prev_weapon()
+
+	# Aim / Facing handling
+	if aim_vec != Vector2.ZERO:
+		current_aim_direction = aim_vec.normalized()
+		# Smooth or direct rotation towards aim direction
+		var target_angle = current_aim_direction.angle()
+		var current_angle = facing_direction.angle()
+		var new_angle = rotate_toward(current_angle, target_angle, rotation_speed * delta)
+		facing_direction = Vector2.from_angle(new_angle)
+
+	# Firing & Weapon Switch
+	if is_firing:
+		weapon_fired.emit(self)
+
+	if next_wep:
+		weapon_next.emit(self)
+	elif prev_wep:
+		weapon_prev.emit(self)
+
+	# AS2 CThing_Creature_Player: number shortcuts 0-9 only apply in Single Player mode (and LAN Host P1)
+	if player_index == 1 and (single_player or _is_lan_host()):
+		var shortcut_idx = input_manager.get_selected_weapon_shortcut()
+		if shortcut_idx != -1:
+			select_weapon_by_slot(shortcut_idx)
+
+
+func _is_lan_host() -> bool:
+	return has_node("/root/NetworkManager") and get_node("/root/NetworkManager").is_host()
+
+
+func _handle_movement(delta: float) -> void:
+	if not input_manager and has_node("/root/InputManager"):
+		input_manager = get_node("/root/InputManager")
+
+	var move_dir := Vector2.ZERO
+	if is_remote_controlled:
+		move_dir = remote_move_vec
+	elif input_manager:
+		if player_index == 1:
+			move_dir = input_manager.get_p1_move_vector()
+		else:
+			move_dir = input_manager.get_p2_move_vector()
+
+	if move_dir != Vector2.ZERO:
+		var target_vel = move_dir.normalized() * speed
+		move_velocity = move_velocity.move_toward(target_vel, acceleration * delta)
+	else:
+		move_velocity = move_velocity.move_toward(Vector2.ZERO, friction * delta)
+
+	# Combine base movement velocity with external knockback without corrupting move_velocity on wall impact
+	velocity = move_velocity + knockback_velocity
+	move_and_slide()
+
+
+# ==============================================================================
+# WEAPON & INVENTORY MANAGEMENT
+# ==============================================================================
+
+## Add and equip a weapon instance
+func equip_weapon(weapon: WeaponBase) -> void:
+	if not weapon:
+		return
+
+	# Check if player already possesses this weapon type
+	for existing in weapons:
+		if existing.weapon_id == weapon.weapon_id:
+			# Replenish ammo instead of duplicating
+			if weapon.ammo != WeaponBase.INFINITE_AMMO:
+				existing.add_ammo(weapon.ammo)
+			weapon.queue_free()
+			return
+
+	weapons.append(weapon)
+	add_child(weapon)
+	weapon.weapon_owner = self
+
+	# If this is the first weapon, select it
+	if active_weapon == null:
+		select_weapon_index(0)
+
+
+## Switch weapon by index in inventory
+func select_weapon_index(idx: int) -> void:
+	if weapons.is_empty():
+		active_weapon = null
+		active_weapon_index = -1
+		return
+
+	active_weapon_index = posmod(idx, weapons.size())
+	active_weapon = weapons[active_weapon_index]
+	active_weapon_changed.emit(self, active_weapon)
+
+
+## Cycle to next weapon
+func next_weapon() -> void:
+	if weapons.size() > 1:
+		select_weapon_index(active_weapon_index + 1)
+
+
+## Cycle to previous weapon
+func prev_weapon() -> void:
+	if weapons.size() > 1:
+		select_weapon_index(active_weapon_index - 1)
+
+
+## Attempt to fire active weapon towards current facing direction
+func fire_active_weapon() -> bool:
+	if not active_weapon or is_dead:
+		return false
+
+	var fire_dir = facing_direction
+	if current_aim_direction != Vector2.ZERO:
+		fire_dir = current_aim_direction
+
+	# Muzzle offset ~15px forward
+	var muzzle_pos = global_position + fire_dir.normalized() * 15.0
+	return active_weapon.fire(muzzle_pos, fire_dir)
+
+
+func _on_weapon_fired(_player: PlayerEntity) -> void:
+	fire_active_weapon()
+
+
+func _on_weapon_next(_player: PlayerEntity) -> void:
+	next_weapon()
+
+
+func _on_weapon_prev(_player: PlayerEntity) -> void:
+	prev_weapon()
+
+
+## Select weapon by slot number (1-9), e.g. from number keys
+func select_weapon_by_slot(slot: int) -> void:
+	const SLOT_WEAPON_IDS: Dictionary = {
+		1: "pistol",
+		2: "shotgun",
+		3: "uzi",
+		4: "grenade",
+		5: "barrel",
+		6: "mine",
+		7: "rocket",
+		8: "railgun",
+		9: "fake_wall"
+	}
+	if not SLOT_WEAPON_IDS.has(slot):
+		return
+	var target_id: String = SLOT_WEAPON_IDS[slot]
+	for i in range(weapons.size()):
+		if weapons[i].weapon_id == target_id:
+			select_weapon_index(i)
+			return
+
+
+func _on_weapon_selected(_player: PlayerEntity, index: int) -> void:
+	select_weapon_by_slot(index)
+
+
+# ==============================================================================
+# HEALTH & DEATH HANDLING
+# ==============================================================================
+
+func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO) -> void:
+	if attacker:
+		last_attacker = attacker
+	super.take_damage(amount, attacker, knockback_force)
+
+
+func _update_regen(delta: float) -> void:
+	if is_network_puppet or is_dead or delta <= 0.0:
+		return
+	if health <= 0.0 or health >= max_health or regen_duration_seconds <= 0.0:
+		return
+	var prev_int := int(floor(health))
+	var regen_per_sec := max_health / regen_duration_seconds
+	health = minf(max_health, health + regen_per_sec * delta)
+	if int(floor(health)) != prev_int or health >= max_health:
+		health_changed.emit(health, max_health)
+
+
+func apply_pickup() -> Dictionary:
+	if is_dead:
+		return {"applied": false, "type": "none", "message": ""}
+
+	# AS2 CThing_Creature_Player.as:528-570 (RandomPickup):
+	# Weighted selection among unlocked finite-ammo weapons and (if wounded) full HP heal.
+	var candidates: Array[Dictionary] = []
+	var total_weight: float = 0.0
+
+	for w in weapons:
+		if not is_instance_valid(w):
+			continue
+		if w.weapon_id == "pistol" or w.max_ammo == WeaponBase.INFINITE_AMMO or w.max_ammo <= 0:
+			continue
+		var ratio := clampf(float(w.ammo) / float(w.max_ammo), 0.0, 1.0)
+		var weight := (1.0 - ratio) * 0.75 + 0.25
+		total_weight += weight
+		candidates.append({
+			"type": "ammo",
+			"weapon": w,
+			"cumulative": total_weight
+		})
+
+	var weapon_weight_sum := total_weight
+	if health < max_health:
+		var missing_hp_ratio := clampf(1.0 - health / maxf(max_health, 1.0), 0.0, 1.0)
+		var health_weight := missing_hp_ratio * weapon_weight_sum if weapon_weight_sum > 0.0 else 1.0
+		if health_weight > 0.0:
+			total_weight += health_weight
+			candidates.append({
+				"type": "health",
+				"cumulative": total_weight
+			})
+
+	if candidates.is_empty() or total_weight <= 0.0:
+		return {"applied": false, "type": "none", "message": ""}
+
+	var roll := randf() * total_weight
+	var chosen: Dictionary = candidates[candidates.size() - 1]
+	for cand in candidates:
+		if roll < float(cand["cumulative"]):
+			chosen = cand
+			break
+
+	if chosen["type"] == "health":
+		var healed := max_health - health
+		health = max_health
+		health_changed.emit(health, max_health)
+		return {
+			"applied": true,
+			"type": "health",
+			"healed": healed,
+			"message": "Health Full"
+		}
+
+	var chosen_wep: WeaponBase = chosen["weapon"]
+	var prev_ammo: int = chosen_wep.ammo
+	chosen_wep.ammo = chosen_wep.max_ammo
+	chosen_wep.ammo_changed.emit(chosen_wep.ammo, chosen_wep.max_ammo)
+	var added: int = maxi(0, chosen_wep.ammo - prev_ammo)
+	return {
+		"applied": true,
+		"type": "ammo",
+		"weapon_id": chosen_wep.weapon_id,
+		"weapon_name": chosen_wep.weapon_name,
+		"added": added,
+		"ammo": chosen_wep.ammo,
+		"max_ammo": chosen_wep.max_ammo,
+		"message": "Ammo: %s" % chosen_wep.weapon_name
+	}
+
+
+func reset_state(spawn_pos: Vector2) -> void:
+	is_dead = false
+	health = max_health
+	last_attacker = null
+	velocity = Vector2.ZERO
+	move_velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	global_position = spawn_pos
+	if collision_shape:
+		collision_shape.set_deferred("disabled", false)
+	if visual_root:
+		visual_root.visible = true
+		visual_root.modulate = Color.WHITE
+		visual_root.position = Vector2.ZERO
+	health_changed.emit(health, max_health)
+
+
+func die() -> void:
+	if is_dead:
+		return
+	is_dead = true
+	health = 0.0
+	velocity = Vector2.ZERO
+	move_velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+
+	if collision_shape:
+		collision_shape.set_deferred("disabled", true)
+
+	if has_node("/root/SoundManager"):
+		var sm = get_node("/root/SoundManager")
+		# AS2 CThing_Creature_Player.as:150 + CThing_Creature.as:353,366:
+		# Death plays Creature.Player.Scream.1.wav (base vol 0.7) and hit floor plays Creature.HitFloor.wav (1.0)
+		sm.play_sound(sm.SOUND_PLAYER_SCREAM_1, 1.0)
+		sm.play_sound(sm.SOUND_CREATURE_HIT_FLOOR, 1.0)
+
+	died.emit(self)
+	_spawn_blood_pool()
+
+	# In Boxhead, downed player corpse becomes transparent/semi-transparent and stays on the floor
+	if visual_root:
+		var tree = get_tree()
+		if tree:
+			var tween = tree.create_tween()
+			if tween:
+				tween.tween_property(visual_root, "modulate:a", 0.35, 0.5)
+		else:
+			visual_root.modulate.a = 0.35
+
+
+func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> void:
+	is_dead = false
+	max_health = maxf(max_health, 100.0)
+	health = clampf(revive_hp, 1.0, max_health)
+	velocity = Vector2.ZERO
+	move_velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	if spawn_pos != Vector2.ZERO:
+		global_position = spawn_pos
+	if collision_shape:
+		collision_shape.set_deferred("disabled", false)
+	if visual_root:
+		visual_root.visible = true
+		visual_root.modulate = Color.WHITE
+		visual_root.position = Vector2.ZERO
+	health_changed.emit(health, max_health)
+
+
+func set_remote_input(move_v: Vector2, aim_v: Vector2, fire_pressed: bool) -> void:
+	remote_move_vec = move_v.limit_length(1.0)
+	remote_aim_vec = aim_v
+	remote_fire = fire_pressed
+
+
+func apply_network_state(
+	pos: Vector2,
+	vel: Vector2,
+	facing_ang: float,
+	hp: float,
+	m_hp: float,
+	dead: bool,
+	wep_id: String,
+	wep_ammo: int,
+	wep_max_ammo: int,
+	snap: bool = false
+) -> void:
+	_puppet_target_pos = pos
+	if snap or not _has_puppet_target:
+		global_position = pos
+		_has_puppet_target = true
+	velocity = vel
+	facing_direction = Vector2.from_angle(facing_ang)
+
+	var hp_changed := (not is_equal_approx(health, hp)) or (not is_equal_approx(max_health, m_hp))
+	max_health = maxf(m_hp, 1.0)
+	health = clampf(hp, 0.0, max_health)
+	if hp_changed:
+		health_changed.emit(health, max_health)
+
+	if dead and not is_dead:
+		_apply_network_death_visual()
+	elif not dead and is_dead:
+		resurrect(health, pos)
+
+	if not wep_id.is_empty():
+		if active_weapon == null:
+			active_weapon = WeaponBase.new()
+			active_weapon.set_physics_process(false)
+			add_child(active_weapon)
+		var wep_changed := (active_weapon.weapon_id != wep_id)
+		active_weapon.weapon_id = wep_id
+		active_weapon.weapon_name = wep_id.capitalize()
+		active_weapon.ammo = wep_ammo
+		active_weapon.max_ammo = wep_max_ammo
+		if wep_changed:
+			active_weapon_changed.emit(self, active_weapon)
+
+
+func _apply_network_death_visual() -> void:
+	is_dead = true
+	health = 0.0
+	velocity = Vector2.ZERO
+	move_velocity = Vector2.ZERO
+	knockback_velocity = Vector2.ZERO
+	if collision_shape:
+		collision_shape.set_deferred("disabled", true)
+	_spawn_blood_pool()
+	if visual_root:
+		var tree = get_tree()
+		if tree:
+			var tween = tree.create_tween()
+			if tween:
+				tween.tween_property(visual_root, "modulate:a", 0.35, 0.5)
+		else:
+			visual_root.modulate.a = 0.35
+
+
+# ==============================================================================
+# 2.5D BOXHEAD VISUAL APPEARANCE & PROJECTION
+# ==============================================================================
+
+func get_resolved_skin_id() -> String:
+	if not skin_id.is_empty() and skin_id in ["gijoe", "swat", "bond", "bambo"]:
+		return skin_id
+	return str(DEFAULT_SLOT_SKINS.get(player_index, "gijoe"))
+
+
+func get_slot_color() -> Color:
+	return PLAYER_COLORS.get(player_index, Color(0.95, 0.22, 0.22, 1.0))
+
+
+func _resolve_default_player_profile() -> void:
+	if player_index == 1 and not is_network_puppet and not is_remote_controlled:
+		var resolved := ""
+		if has_node("/root/Settings"):
+			var settings := get_node("/root/Settings")
+			if settings.has_method("get_player_name"):
+				resolved = str(settings.call("get_player_name"))
+			elif "player_name" in settings:
+				resolved = str(settings.get("player_name"))
+		if resolved.strip_edges().is_empty() and has_node("/root/SaveData"):
+			var sd := get_node("/root/SaveData")
+			if "username" in sd:
+				resolved = str(sd.username)
+		var clean := resolved.strip_edges()
+		if clean.length() > MAX_NAME_LENGTH:
+			clean = clean.substr(0, MAX_NAME_LENGTH)
+		player_name = "Player" if clean.is_empty() else clean
+		_name_explicitly_set = false
+	elif player_index > 1:
+		player_name = "Player %d" % player_index
+		_name_explicitly_set = false
+
+
+func _update_name_label() -> void:
+	var lbl := name_label if name_label else get_node_or_null("NameLabel") as Label
+	if lbl:
+		lbl.text = player_name
+		lbl.rotation = 0.0
+	var ind := color_indicator if color_indicator else get_node_or_null("ColorIndicator") as ColorRect
+	if ind:
+		ind.color = get_slot_color()
+
+
+func _setup_player_appearance() -> void:
+	if player_index == 1:
+		tex_front = BOB_FRONT
+		tex_side = BOB_SIDE
+		tex_back = BOB_BACK
+		tex_top = BOB_TOP
+	else:
+		tex_front = BON_FRONT
+		tex_side = BON_SIDE
+		tex_back = BON_BACK
+		tex_top = BON_TOP
+
+	if visual_root and visual_root.has_method("_apply_skin"):
+		visual_root.call("_apply_skin")
+
+	if not body_sprite:
+		body_sprite = get_node_or_null("VisualRoot/BodySprite")
+	if not head_sprite:
+		head_sprite = get_node_or_null("VisualRoot/HeadSprite")
+	if not main_sprite:
+		main_sprite = get_node_or_null("VisualRoot/Sprite2D")
+	if not top_sprite:
+		top_sprite = get_node_or_null("VisualRoot/TopContainer/TopSprite")
+
+	if top_sprite:
+		top_sprite.texture = tex_top
+
+	_update_facing_visual()
+
+
+func _update_facing_visual() -> void:
+	if not visual_root:
+		visual_root = get_node_or_null("VisualRoot")
+	if not body_sprite:
+		body_sprite = get_node_or_null("VisualRoot/BodySprite")
+	if not head_sprite:
+		head_sprite = get_node_or_null("VisualRoot/HeadSprite")
+	if not main_sprite:
+		main_sprite = get_node_or_null("VisualRoot/Sprite2D")
+	if not top_sprite:
+		top_sprite = get_node_or_null("VisualRoot/TopContainer/TopSprite")
+
+	if visual_root:
+		visual_root.rotation = 0.0
+
+	var angle = facing_direction.angle()
+	var deg = rad_to_deg(angle)
+
+	# 4-quadrant projection switching with authentic stacked Boxhead head and body
+	var cur_body_tex: Texture2D = tex_front
+	var cur_head_tex: Texture2D = HEAD_FRONT
+	var flip: bool = false
+	var sub_rot: float = 0.0
+	var scale_x: float = 0.5
+
+	if deg >= 45.0 and deg < 135.0:
+		# South / Down -> Front view
+		cur_body_tex = tex_front
+		cur_head_tex = HEAD_FRONT
+		flip = false
+		var rel = deg - 90.0
+		sub_rot = deg_to_rad(rel * 0.15)
+		scale_x = 0.5 * (1.0 - absf(rel) / 90.0 * 0.08)
+	elif deg >= -135.0 and deg < -45.0:
+		# North / Up -> Back view
+		cur_body_tex = tex_back
+		cur_head_tex = HEAD_BACK
+		flip = false
+		var rel = deg - (-90.0)
+		sub_rot = deg_to_rad(rel * 0.15)
+		scale_x = 0.5 * (1.0 - absf(rel) / 90.0 * 0.08)
+	elif deg >= -45.0 and deg < 45.0:
+		# East / Right -> Side view
+		cur_body_tex = tex_side
+		cur_head_tex = HEAD_SIDE
+		flip = false
+		var rel = deg
+		sub_rot = deg_to_rad(rel * 0.15)
+		scale_x = 0.5 * (1.0 - absf(rel) / 90.0 * 0.08)
+	else:
+		# West / Left -> Side view flipped
+		cur_body_tex = tex_side
+		cur_head_tex = HEAD_SIDE
+		flip = true
+		var rel = wrapf(deg - 180.0, -180.0, 180.0)
+		sub_rot = deg_to_rad(rel * 0.15)
+		scale_x = 0.5 * (1.0 - absf(rel) / 90.0 * 0.08)
+
+	if body_sprite:
+		body_sprite.texture = cur_body_tex
+		body_sprite.flip_h = flip
+		body_sprite.rotation = sub_rot
+		body_sprite.scale.x = scale_x
+
+	if head_sprite:
+		head_sprite.texture = cur_head_tex
+		head_sprite.flip_h = flip
+		head_sprite.rotation = sub_rot
+		head_sprite.scale.x = scale_x
+
+	if main_sprite:
+		main_sprite.texture = cur_body_tex
+		main_sprite.flip_h = flip
+		main_sprite.rotation = sub_rot
+		main_sprite.scale.x = scale_x
+
+	if top_sprite:
+		top_sprite.texture = tex_top
+		top_sprite.rotation = angle - PI * 0.5

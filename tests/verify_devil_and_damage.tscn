@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cverifydevilanddamage001"]
+
+[ext_resource type="Script" path="res://tests/verify_devil_and_damage.gd" id="1_test"]
+
+[node name="VerifyDevilAndDamage" type="Node2D"]
+script = ExtResource("1_test")

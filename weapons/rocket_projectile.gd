@@ -1,0 +1,121 @@
+class_name RocketProjectile
+extends Area2D
+
+const ExplosionHelper = preload("res://weapons/explosion_helper.gd")
+
+signal exploded(rocket: RocketProjectile, pos: Vector2)
+
+# AS2 CThing_Shot_Rocket.as: initial delta = 0.5 cells/tick (400 px/s), * 1.1 per tick at 25 FPS
+@export var speed: float = 400.0
+@export var damage: float = 250.0
+@export var explosion_radius: float = 88.0 # AS2 2 + (250-100)*0.005 = 2.75 cells = 88 px
+@export var lifetime: float = 3.0
+
+var direction: Vector2 = Vector2.RIGHT:
+	set(val):
+		if val.length_squared() > 0.001:
+			direction = val.normalized()
+			rotation = direction.angle()
+
+var current_lifetime: float = 0.0
+var is_exploded: bool = false
+var source_owner: Node2D = null
+var smoke_effect: Node2D = null
+var bigger_bang: int = 0
+var cluster_explode: int = 0
+
+@onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
+@onready var visual_root: Node2D = get_node_or_null("VisualRoot")
+
+
+func _ready() -> void:
+	top_level = true
+	rotation = direction.angle()
+	explosion_radius = ExplosionHelper.compute_radius(damage)
+	body_entered.connect(_on_body_entered)
+	area_entered.connect(_on_area_entered)
+	_attach_smoke_trail()
+
+
+func _physics_process(delta: float) -> void:
+	if is_exploded:
+		return
+
+	# AS2 CThing_Shot_Rocket: mDelta.ScaleN(1.1) per tick at 25 FPS
+	speed *= pow(1.1, delta * 25.0)
+	var step_vec := direction * speed * delta
+
+	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state and step_vec.length_squared() > 0.001:
+		var query := PhysicsRayQueryParameters2D.create(global_position, global_position + step_vec)
+		query.collision_mask = collision_mask
+		if source_owner is CollisionObject2D:
+			query.exclude = [(source_owner as CollisionObject2D).get_rid()]
+		var hit := get_world_2d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			global_position = hit.position
+			explode()
+			return
+
+	global_position += step_vec
+
+	if smoke_effect and is_instance_valid(smoke_effect):
+		smoke_effect.global_position = global_position - direction * 12.0
+
+	current_lifetime += delta
+	if current_lifetime >= lifetime:
+		explode()
+
+
+func _on_body_entered(body: Node2D) -> void:
+	if is_exploded or body == source_owner:
+		return
+	explode()
+
+
+func _on_area_entered(area: Area2D) -> void:
+	if is_exploded or area == source_owner or (area.get_parent() and area.get_parent() == source_owner):
+		return
+	explode()
+
+
+func explode() -> void:
+	if is_exploded:
+		return
+	is_exploded = true
+
+	if collision_shape:
+		collision_shape.set_deferred("disabled", true)
+
+	exploded.emit(self, global_position)
+	if smoke_effect and is_instance_valid(smoke_effect):
+		if smoke_effect.has_method("stop_emitting"):
+			smoke_effect.stop_emitting()
+
+	explosion_radius = ExplosionHelper.compute_radius(damage)
+	ExplosionHelper.detonate(
+		self,
+		global_position,
+		damage,
+		explosion_radius,
+		source_owner,
+		bigger_bang,
+		cluster_explode,
+		true
+	)
+
+	queue_free()
+
+
+func _attach_smoke_trail() -> void:
+	var smoke_scene = load("res://effects/rocket_smoke.tscn")
+	if not smoke_scene:
+		return
+	smoke_effect = smoke_scene.instantiate()
+	if not smoke_effect:
+		return
+	smoke_effect.global_position = global_position
+	var parent_node = get_parent()
+	if parent_node:
+		parent_node.call_deferred("add_child", smoke_effect)
+	elif is_inside_tree():
+		get_tree().root.call_deferred("add_child", smoke_effect)

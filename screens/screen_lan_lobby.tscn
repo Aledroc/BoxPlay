@@ -1,0 +1,643 @@
+[gd_scene load_steps=17 format=3 uid="uid://clanlobby001bh"]
+
+[ext_resource type="Script" path="res://screens/screen_lan_lobby.gd" id="1_lobby"]
+[ext_resource type="Texture2D" path="res://assets/screens/main_bg.png" id="2_bg"]
+[ext_resource type="FontFile" path="res://assets/fonts/arial_rounded_mt_bold.ttf" id="3_font"]
+[ext_resource type="Texture2D" path="res://assets/screens/char_card_2.png" id="4_card_default"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+bg_color = Color(0.97, 0.97, 0.97, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.78, 0.78, 0.78, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+shadow_color = Color(0, 0, 0, 0.22)
+shadow_size = 8
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_inset"]
+bg_color = Color(0.92, 0.92, 0.93, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8, 0.8, 0.82, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_input"]
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.74, 0.74, 0.74, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 10.0
+content_margin_top = 5.0
+content_margin_right = 10.0
+content_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_input_hover"]
+bg_color = Color(0.96, 0.96, 0.98, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.82, 0.14, 0.14, 0.8)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 10.0
+content_margin_top = 5.0
+content_margin_right = 10.0
+content_margin_bottom = 5.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_red"]
+bg_color = Color(0.82, 0.14, 0.14, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_red_hover"]
+bg_color = Color(0.92, 0.2, 0.2, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_red_pressed"]
+bg_color = Color(0.65, 0.08, 0.08, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_disabled"]
+bg_color = Color(0.82, 0.82, 0.84, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_light"]
+bg_color = Color(0.91, 0.91, 0.92, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.75, 0.75, 0.77, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tab_active"]
+bg_color = Color(0.82, 0.14, 0.14, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tab_inactive"]
+bg_color = Color(0.88, 0.88, 0.88, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.76, 0.76, 0.76, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tab_inactive_hover"]
+bg_color = Color(0.94, 0.82, 0.82, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.82, 0.14, 0.14, 0.7)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[node name="ScreenLanLobby" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_lobby")
+
+[node name="Background" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("2_bg")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="BackButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 14.0
+offset_right = 120.0
+offset_bottom = 50.0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.24, 0.24, 0.24, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_light")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_red_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_red_pressed")
+text = "BACK"
+
+[node name="HeaderLabel" type="Label" parent="."]
+layout_mode = 0
+offset_left = 150.0
+offset_top = 10.0
+offset_right = 650.0
+offset_bottom = 54.0
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_colors/font_outline_color = Color(1, 1, 1, 0.9)
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 32
+text = "LAN  MULTIPLAYER"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TabRow" type="HBoxContainer" parent="."]
+layout_mode = 0
+offset_left = 160.0
+offset_top = 62.0
+offset_right = 640.0
+offset_bottom = 100.0
+theme_override_constants/separation = 16
+
+[node name="HostTabBtn" type="Button" parent="TabRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_tab_active")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_red_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_red_pressed")
+text = "HOST  GAME"
+
+[node name="JoinTabBtn" type="Button" parent="TabRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.267, 0.267, 0.267, 1)
+theme_override_colors/font_hover_color = Color(0.82, 0.14, 0.14, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = SubResource("StyleBoxFlat_tab_inactive")
+theme_override_styles/hover = SubResource("StyleBoxFlat_tab_inactive_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_red_pressed")
+text = "JOIN  GAME"
+
+[node name="MainCard" type="PanelContainer" parent="."]
+layout_mode = 0
+offset_left = 100.0
+offset_top = 112.0
+offset_right = 700.0
+offset_bottom = 582.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="Margin" type="MarginContainer" parent="MainCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 14
+
+[node name="CardVBox" type="VBoxContainer" parent="MainCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ProfileRow" type="HBoxContainer" parent="MainCard/Margin/CardVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="NickLabel" type="Label" parent="MainCard/Margin/CardVBox/ProfileRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_font_sizes/font_size = 14
+text = "Nickname:"
+
+[node name="NameInput" type="LineEdit" parent="MainCard/Margin/CardVBox/ProfileRow"]
+custom_minimum_size = Vector2(150, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_placeholder_color = Color(0.58, 0.58, 0.6, 1)
+theme_override_colors/caret_color = Color(0.82, 0.14, 0.14, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_input")
+text = "Player"
+placeholder_text = "Player"
+max_length = 16
+
+[node name="SkinLabel" type="Label" parent="MainCard/Margin/CardVBox/ProfileRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_font_sizes/font_size = 14
+text = "Skin:"
+
+[node name="SkinPreviewFrame" type="PanelContainer" parent="MainCard/Margin/CardVBox/ProfileRow"]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_input")
+
+[node name="SkinPreview" type="TextureRect" parent="MainCard/Margin/CardVBox/ProfileRow/SkinPreviewFrame"]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+texture = ExtResource("4_card_default")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="SkinSelect" type="OptionButton" parent="MainCard/Margin/CardVBox/ProfileRow"]
+custom_minimum_size = Vector2(120, 36)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_hover_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_pressed_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_focus_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_input")
+theme_override_styles/hover = SubResource("StyleBoxFlat_input_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_input_hover")
+
+[node name="TopDivider" type="HSeparator" parent="MainCard/Margin/CardVBox"]
+layout_mode = 2
+
+[node name="HostContent" type="VBoxContainer" parent="MainCard/Margin/CardVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="IpRow" type="HBoxContainer" parent="MainCard/Margin/CardVBox/HostContent"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="MainCard/Margin/CardVBox/HostContent/IpRow"]
+custom_minimum_size = Vector2(88, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_font_sizes/font_size = 14
+text = "Your IP:"
+
+[node name="IpSelect" type="OptionButton" parent="MainCard/Margin/CardVBox/HostContent/IpRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_hover_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_pressed_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_focus_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_input")
+theme_override_styles/hover = SubResource("StyleBoxFlat_input_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_input_hover")
+clip_text = true
+
+[node name="CopyIpBtn" type="Button" parent="MainCard/Margin/CardVBox/HostContent/IpRow"]
+custom_minimum_size = Vector2(68, 34)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.24, 0.24, 0.24, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_light")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_red_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_red_pressed")
+text = "COPY"
+
+[node name="RefreshIpBtn" type="Button" parent="MainCard/Margin/CardVBox/HostContent/IpRow"]
+custom_minimum_size = Vector2(46, 34)
+layout_mode = 2
+tooltip_text = "Refresh IPv4 addresses"
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.24, 0.24, 0.24, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 12
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_light")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_red_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_red_pressed")
+text = "UPD"
+
+[node name="ModePortRow" type="HBoxContainer" parent="MainCard/Margin/CardVBox/HostContent"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ModeLabel" type="Label" parent="MainCard/Margin/CardVBox/HostContent/ModePortRow"]
+custom_minimum_size = Vector2(88, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_font_sizes/font_size = 14
+text = "Mode:"
+
+[node name="ModeSelect" type="OptionButton" parent="MainCard/Margin/CardVBox/HostContent/ModePortRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_hover_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_pressed_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_focus_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_input")
+theme_override_styles/hover = SubResource("StyleBoxFlat_input_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_input_hover")
+
+[node name="PortLabel" type="Label" parent="MainCard/Margin/CardVBox/HostContent/ModePortRow"]
+custom_minimum_size = Vector2(46, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_font_sizes/font_size = 14
+text = "Port:"
+horizontal_alignment = 2
+
+[node name="HostPortInput" type="LineEdit" parent="MainCard/Margin/CardVBox/HostContent/ModePortRow"]
+custom_minimum_size = Vector2(76, 34)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/caret_color = Color(0.82, 0.14, 0.14, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_input")
+text = "7777"
+alignment = 1
+max_length = 5
+
+[node name="MapRow" type="HBoxContainer" parent="MainCard/Margin/CardVBox/HostContent"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="MainCard/Margin/CardVBox/HostContent/MapRow"]
+custom_minimum_size = Vector2(88, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_font_sizes/font_size = 14
+text = "Map:"
+
+[node name="MapSelect" type="OptionButton" parent="MainCard/Margin/CardVBox/HostContent/MapRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_hover_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_pressed_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_focus_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_input")
+theme_override_styles/hover = SubResource("StyleBoxFlat_input_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_input_hover")
+
+[node name="DiffRow" type="HBoxContainer" parent="MainCard/Margin/CardVBox/HostContent"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="MainCard/Margin/CardVBox/HostContent/DiffRow"]
+custom_minimum_size = Vector2(88, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_font_sizes/font_size = 14
+text = "Difficulty:"
+
+[node name="DiffSelect" type="OptionButton" parent="MainCard/Margin/CardVBox/HostContent/DiffRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_hover_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_pressed_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_focus_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_input")
+theme_override_styles/hover = SubResource("StyleBoxFlat_input_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_input_hover")
+
+[node name="HostButtonsRow" type="HBoxContainer" parent="MainCard/Margin/CardVBox/HostContent"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="HostServerBtn" type="Button" parent="MainCard/Margin/CardVBox/HostContent/HostButtonsRow"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.55, 0.55, 0.58, 1)
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_red")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_red_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_red_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "HOST  SERVER"
+
+[node name="StartMatchBtn" type="Button" parent="MainCard/Margin/CardVBox/HostContent/HostButtonsRow"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.55, 0.55, 0.58, 1)
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_red")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_red_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_red_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "START  MATCH"
+
+[node name="HostStatusLabel" type="Label" parent="MainCard/Margin/CardVBox/HostContent"]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.267, 0.267, 0.267, 1)
+theme_override_font_sizes/font_size = 13
+text = "Click HOST SERVER to open a 2-4 player LAN lobby."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="JoinContent" type="VBoxContainer" parent="MainCard/Margin/CardVBox"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="JoinAddrRow" type="HBoxContainer" parent="MainCard/Margin/CardVBox/JoinContent"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="IpLabel" type="Label" parent="MainCard/Margin/CardVBox/JoinContent/JoinAddrRow"]
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_font_sizes/font_size = 14
+text = "Host IP:"
+
+[node name="JoinIpInput" type="LineEdit" parent="MainCard/Margin/CardVBox/JoinContent/JoinAddrRow"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/font_placeholder_color = Color(0.58, 0.58, 0.6, 1)
+theme_override_colors/caret_color = Color(0.82, 0.14, 0.14, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_input")
+placeholder_text = "26.x.x.x / 25.x.x.x / 192.168.x.x"
+
+[node name="PortLabel" type="Label" parent="MainCard/Margin/CardVBox/JoinContent/JoinAddrRow"]
+custom_minimum_size = Vector2(44, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_font_sizes/font_size = 14
+text = "Port:"
+horizontal_alignment = 2
+
+[node name="JoinPortInput" type="LineEdit" parent="MainCard/Margin/CardVBox/JoinContent/JoinAddrRow"]
+custom_minimum_size = Vector2(76, 36)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.18, 0.18, 1)
+theme_override_colors/caret_color = Color(0.82, 0.14, 0.14, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBoxFlat_input")
+text = "7777"
+alignment = 1
+max_length = 5
+
+[node name="ConnectBtn" type="Button" parent="MainCard/Margin/CardVBox/JoinContent"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.55, 0.55, 0.58, 1)
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_btn_red")
+theme_override_styles/hover = SubResource("StyleBoxFlat_btn_red_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_red_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_btn_disabled")
+text = "CONNECT"
+
+[node name="JoinInfoBox" type="PanelContainer" parent="MainCard/Margin/CardVBox/JoinContent"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_inset")
+
+[node name="VBox" type="VBoxContainer" parent="MainCard/Margin/CardVBox/JoinContent/JoinInfoBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="JoinStatusLabel" type="Label" parent="MainCard/Margin/CardVBox/JoinContent/JoinInfoBox/VBox"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.267, 0.267, 0.267, 1)
+theme_override_font_sizes/font_size = 13
+text = "Enter the Host's Radmin / Hamachi / LAN IP and press CONNECT."
+autowrap_mode = 3
+
+[node name="Divider" type="HSeparator" parent="MainCard/Margin/CardVBox/JoinContent/JoinInfoBox/VBox"]
+layout_mode = 2
+
+[node name="SyncedSettingsLabel" type="Label" parent="MainCard/Margin/CardVBox/JoinContent/JoinInfoBox/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.2, 0.2, 0.2, 1)
+theme_override_font_sizes/font_size = 13
+text = "Host Lobby Settings: Waiting for connection..."
+autowrap_mode = 3
+
+[node name="RosterBox" type="PanelContainer" parent="MainCard/Margin/CardVBox"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_inset")
+
+[node name="RosterVBox" type="VBoxContainer" parent="MainCard/Margin/CardVBox/RosterBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RosterTitle" type="Label" parent="MainCard/Margin/CardVBox/RosterBox/RosterVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.22, 0.22, 0.22, 1)
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_font_sizes/font_size = 13
+text = "LOBBY PLAYERS (0 / 4)"
+
+[node name="RosterGrid" type="GridContainer" parent="MainCard/Margin/CardVBox/RosterBox/RosterVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="Slot1Label" type="Label" parent="MainCard/Margin/CardVBox/RosterBox/RosterVBox/RosterGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.267, 0.267, 0.267, 1)
+theme_override_font_sizes/font_size = 13
+text = "[P1] Empty"
+
+[node name="Slot2Label" type="Label" parent="MainCard/Margin/CardVBox/RosterBox/RosterVBox/RosterGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.55, 0.55, 0.58, 1)
+theme_override_font_sizes/font_size = 13
+text = "[P2] Waiting..."
+
+[node name="Slot3Label" type="Label" parent="MainCard/Margin/CardVBox/RosterBox/RosterVBox/RosterGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.55, 0.55, 0.58, 1)
+theme_override_font_sizes/font_size = 13
+text = "[P3] Waiting..."
+
+[node name="Slot4Label" type="Label" parent="MainCard/Margin/CardVBox/RosterBox/RosterVBox/RosterGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.55, 0.55, 0.58, 1)
+theme_override_font_sizes/font_size = 13
+text = "[P4] Waiting..."

@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cverifybalanceandspawner001"]
+
+[ext_resource type="Script" path="res://tests/verify_balance_and_spawner.gd" id="1_test"]
+
+[node name="VerifyBalanceAndSpawner" type="Node2D"]
+script = ExtResource("1_test")

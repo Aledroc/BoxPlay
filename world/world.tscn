@@ -1,0 +1,25 @@
+[gd_scene load_steps=2 format=3 uid="uid://b0yv2x7k8p4n3"]
+
+[ext_resource type="Script" path="res://world/world.gd" id="1_world"]
+
+[node name="World" type="Node2D"]
+y_sort_enabled = true
+script = ExtResource("1_world")
+
+[node name="CanvasModulate" type="CanvasModulate" parent="."]
+color = Color(1, 1, 1, 1)
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(400, 300)
+
+[node name="TileMapLayer" type="TileMapLayer" parent="."]
+y_sort_enabled = true
+
+[node name="Entities" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Projectiles" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Collectables" type="Node2D" parent="."]
+y_sort_enabled = true

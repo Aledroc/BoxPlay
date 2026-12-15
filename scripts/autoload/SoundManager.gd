@@ -1,0 +1,427 @@
+extends Node
+
+# Signal for sound events
+signal sound_played(sound_id: String, position: Vector2)
+
+# Predefined Sound IDs matching Boxhead 2Play AS2 LinkIDs / Names
+const SOUND_CREATURE_HIT_FLOOR := "Creature.HitFloor.wav"
+const SOUND_PLAYER_SCREAM_1 := "Creature.Player.Scream.1.wav"
+const SOUND_PLAYER_SCREAM_2 := "Creature.Player.Scream.2.wav"
+const SOUND_ZOMBIE_AMBIENCE_1 := "Creature.Zombie.Ambience.1.wav"
+const SOUND_ZOMBIE_AMBIENCE_2 := "Creature.Zombie.Ambience.2.wav"
+const SOUND_ZOMBIE_AMBIENCE_3 := "Creature.Zombie.Ambience.3.wav"
+const SOUND_ZOMBIE_AMBIENCE_4 := "Creature.Zombie.Ambience.4.wav"
+const SOUND_ZOMBIE_ATTACK := "Creature.Zombie.Attack.wav"
+const SOUND_ZOMBIE_HIT := "Creature.Zombie.Hit.wav"
+const SOUND_EXPLOSION := "Effect.Explosion.wav"
+const SOUND_BARREL_PLACE := "Object.Barrel.Place.wav"
+const SOUND_MINE_DETONATE := "Object.Mine.Detonate.wav"
+const SOUND_PICKUP := "Object.Pickup.wav"
+const SOUND_GRENADE_BOUNCE := "Shot.Grenade.Bounce.wav"
+const SOUND_SHOT_HIT_WALL_1 := "Shot.HitWall.1.wav"
+const SOUND_SHOT_HIT_WALL_2 := "Shot.HitWall.2.wav"
+const SOUND_SHOT_HIT_WALL_3 := "Shot.HitWall.3.wav"
+const SOUND_SHOT_ROCKET_FIRE := "Shot.Rocket.Fire.wav"
+const SOUND_MINE_PLACE := "Weapon.Mine.Place.wav"
+const SOUND_PISTOL_FIRE := "Weapon.Pistol.Fire.wav"
+const SOUND_RAILGUN_FIRE := "Weapon.Railgun.Fire.wav"
+const SOUND_ROCKET_FIRE := "Weapon.Rocket.Fire.wav"
+const SOUND_SHOTGUN_FIRE := "Weapon.ShotGun.Fire.wav"
+const SOUND_UZI_FIRE := "Weapon.UZI.Fire.wav"
+const SOUND_WORLD_END := "World.End.wav"
+const SOUND_CLICK := "CLICK.wav"
+const SOUND_INTRO_CMG_1 := "174.wav"
+const SOUND_INTRO_CMG_2 := "175.wav"
+const SOUND_INTRO_CMG_3 := "184.wav"
+const SOUND_INTRO_SEAN_1 := "192.wav"
+const SOUND_INTRO_SEAN_2 := "193.wav"
+
+# Sound Master Settings
+var sound_active: bool = true:
+	set(val):
+		sound_active = val
+		if not sound_active:
+			stop_all_sfx()
+
+var music_active: bool = true:
+	set(val):
+		music_active = val
+		if not music_active:
+			stop_music()
+
+var sfx_volume: float = 0.4
+var music_volume: float = 0.7:
+	set(val):
+		music_volume = clampf(val, 0.0, 1.0)
+		if music_player != null:
+			music_player.volume_db = linear_to_db(maxf(music_volume, 0.0001))
+
+# Sound configurations: base volume matching CSound.as
+var sound_base_volumes: Dictionary = {
+	SOUND_CREATURE_HIT_FLOOR: 1.0,
+	SOUND_PLAYER_SCREAM_1: 0.7,
+	SOUND_PLAYER_SCREAM_2: 0.7,
+	SOUND_ZOMBIE_AMBIENCE_1: 0.4,
+	SOUND_ZOMBIE_AMBIENCE_2: 0.4,
+	SOUND_ZOMBIE_AMBIENCE_3: 0.4,
+	SOUND_ZOMBIE_AMBIENCE_4: 0.4,
+	SOUND_ZOMBIE_ATTACK: 1.0,
+	SOUND_ZOMBIE_HIT: 0.3,
+	SOUND_EXPLOSION: 1.0,
+	SOUND_BARREL_PLACE: 1.0,
+	SOUND_MINE_DETONATE: 1.0,
+	SOUND_PICKUP: 1.0,
+	SOUND_GRENADE_BOUNCE: 0.4,
+	SOUND_SHOT_HIT_WALL_1: 1.0,
+	SOUND_SHOT_HIT_WALL_2: 1.0,
+	SOUND_SHOT_HIT_WALL_3: 1.0,
+	SOUND_SHOT_ROCKET_FIRE: 1.0,
+	SOUND_MINE_PLACE: 1.0,
+	SOUND_PISTOL_FIRE: 1.0,
+	SOUND_RAILGUN_FIRE: 1.0,
+	SOUND_ROCKET_FIRE: 1.0,
+	SOUND_SHOTGUN_FIRE: 1.0,
+	SOUND_UZI_FIRE: 1.0,
+	SOUND_WORLD_END: 1.0,
+	SOUND_CLICK: 1.0,
+	SOUND_INTRO_CMG_1: 1.0,
+	SOUND_INTRO_CMG_2: 1.0,
+	SOUND_INTRO_CMG_3: 1.0,
+	SOUND_INTRO_SEAN_1: 1.0,
+	SOUND_INTRO_SEAN_2: 1.0,
+}
+
+# Cache loaded AudioStream resources
+var sound_cache: Dictionary = {}
+
+# Sound aliases for AS2 identifiers or shorthand names (matching CSound.as)
+const SOUND_ALIASES: Dictionary = {
+	"Click": SOUND_WORLD_END,
+	"Click2": SOUND_CLICK,
+	"CLICK": SOUND_CLICK,
+	"World_End_wav": SOUND_WORLD_END,
+	"Effect_Explosion_wav": SOUND_EXPLOSION,
+	"Object_Pickup_wav": SOUND_PICKUP,
+	"Object_Barrel_Place_wav": SOUND_BARREL_PLACE,
+	"Object_Mine_Detonate_wav": SOUND_MINE_DETONATE,
+	"Creature_HitFloor_wav": SOUND_CREATURE_HIT_FLOOR,
+	"Creature_Player_Scream_1_wav": SOUND_PLAYER_SCREAM_1,
+	"Creature_Player_Scream_2_wav": SOUND_PLAYER_SCREAM_2,
+	"Creature_Zombie_Hit_1_wav": SOUND_ZOMBIE_AMBIENCE_1,
+	"Creature_Zombie_Hit_2_wav": SOUND_ZOMBIE_AMBIENCE_2,
+	"Creature_Zombie_Hit_3_wav": SOUND_ZOMBIE_AMBIENCE_3,
+	"Creature_Zombie_Hit_4_wav": SOUND_ZOMBIE_AMBIENCE_4,
+	"Creature_Zombie_Ambience_1_wav": SOUND_ZOMBIE_AMBIENCE_1,
+	"Creature_Zombie_Ambience_2_wav": SOUND_ZOMBIE_AMBIENCE_2,
+	"Creature_Zombie_Ambience_3_wav": SOUND_ZOMBIE_AMBIENCE_3,
+	"Creature_Zombie_Ambience_4_wav": SOUND_ZOMBIE_AMBIENCE_4,
+	"Creature_Zombie_Attack_wav": SOUND_ZOMBIE_ATTACK,
+	"Creature_Zombie_Hit_wav": SOUND_ZOMBIE_HIT,
+	"Shot_Grenade_Bounce_wav": SOUND_GRENADE_BOUNCE,
+	"Shot_HitWall_1_wav": SOUND_SHOT_HIT_WALL_1,
+	"Shot_HitWall_2_wav": SOUND_SHOT_HIT_WALL_2,
+	"Shot_HitWall_3_wav": SOUND_SHOT_HIT_WALL_3,
+	"Shot_Rocket_Fire_wav": SOUND_SHOT_ROCKET_FIRE,
+	"Weapon_Mine_Place_wav": SOUND_MINE_PLACE,
+	"Weapon_Pistol_Fire_wav": SOUND_PISTOL_FIRE,
+	"Weapon_Railgun_Fire_wav": SOUND_RAILGUN_FIRE,
+	"Weapon_Rocket_Fire_wav": SOUND_ROCKET_FIRE,
+	"Weapon_Shotgun_Fire_wav": SOUND_SHOTGUN_FIRE,
+	"Weapon_ShotGun_Fire_wav": SOUND_SHOTGUN_FIRE,
+	"Weapon_UZI_Fire_wav": SOUND_UZI_FIRE,
+}
+
+# Audio Players Pool
+const MAX_POOL_SIZE: int = 32
+var sfx_pool: Array[AudioStreamPlayer] = []
+var _pool_cursor: int = 0
+var music_player: AudioStreamPlayer = null
+
+# Active fading sounds (for fade-in / fade-out loops)
+var fade_sounds: Array[Dictionary] = []
+
+# Dynamic Zombie Ambience System
+var zombie_ambience_active: bool = false
+var current_zombie_count: int = 0
+var zombie_ambience_timer: float = 0.0
+const ZOMBIE_AMBIENCE_SOUNDS: Array[String] = [
+	SOUND_ZOMBIE_AMBIENCE_1,
+	SOUND_ZOMBIE_AMBIENCE_2,
+	SOUND_ZOMBIE_AMBIENCE_3,
+	SOUND_ZOMBIE_AMBIENCE_4
+]
+
+# Background Music Configuration
+# Boxhead 2Play AS2 (CSound.as / CWorld.as) has no gameplay BGM;
+# 174/175/184.wav and 192/193.wav are intro logo SFX in DefineSprite_186 / DefineSprite_194.
+var current_bgm_track: String = ""
+var is_music_looping: bool = true
+const BGM_TRACKS: Array[String] = []
+
+
+func _ready() -> void:
+	# Build player pool
+	for i in range(MAX_POOL_SIZE):
+		var player := AudioStreamPlayer.new()
+		player.bus = "SFX" if AudioServer.get_bus_index("SFX") != -1 else "Master"
+		add_child(player)
+		sfx_pool.append(player)
+	
+	music_player = AudioStreamPlayer.new()
+	music_player.bus = "Music" if AudioServer.get_bus_index("Music") != -1 else "Master"
+	music_player.finished.connect(_on_music_player_finished)
+	add_child(music_player)
+
+	if has_node("/root/Settings"):
+		var settings := get_node("/root/Settings")
+		sfx_volume = settings.sfx_volume
+		music_volume = settings.music_volume
+
+
+func _process(delta: float) -> void:
+	_process_fades(delta)
+	_process_zombie_ambience(delta)
+
+
+func get_sound_stream(sound_id: String) -> AudioStream:
+	var resolved_id: String = SOUND_ALIASES.get(sound_id, sound_id)
+	if not resolved_id.ends_with(".wav") and not resolved_id.ends_with(".ogg") and not resolved_id.ends_with(".mp3"):
+		if ResourceLoader.exists("res://assets/sounds/" + resolved_id + ".wav"):
+			resolved_id += ".wav"
+
+	if sound_cache.has(resolved_id):
+		return sound_cache[resolved_id]
+	
+	var possible_paths: Array[String] = [
+		"res://assets/sounds/" + resolved_id,
+		"res://assets/sounds/" + resolved_id.to_lower(),
+		"res://sounds/" + resolved_id,
+		"res://sounds/" + resolved_id.to_lower()
+	]
+	
+	# If sound_id doesn't start with a number prefix, also check prefixed variations (e.g. 542_Creature.Zombie.Ambience.1.wav)
+	if not resolved_id.begins_with("5") and not resolved_id.begins_with("1"):
+		for prefix in ["539_", "540_", "541_", "542_", "543_", "544_", "545_", "546_", "547_", "548_", "549_", "550_", "551_", "552_", "553_", "554_", "555_", "556_", "557_", "558_", "559_", "560_", "561_", "562_", "563_", "564_"]:
+			possible_paths.append("res://assets/sounds/" + prefix + resolved_id)
+	
+	for path in possible_paths:
+		if ResourceLoader.exists(path):
+			var stream := load(path) as AudioStream
+			if stream != null:
+				sound_cache[resolved_id] = stream
+				sound_cache[sound_id] = stream
+				return stream
+	
+	push_warning("SoundManager: sound stream not found for id: " + sound_id)
+	return null
+
+
+func _get_available_player() -> AudioStreamPlayer:
+	for player in sfx_pool:
+		if not player.playing:
+			return player
+	# Pool exhausted: round-robin reuse so rapid gunfire never repeatedly starves slot 0
+	var reused := sfx_pool[_pool_cursor]
+	_pool_cursor = (_pool_cursor + 1) % MAX_POOL_SIZE
+	return reused
+
+
+func _play_sound_internal(sound_id: String, volume_scale: float = 1.0, pitch_variance: float = 0.0) -> AudioStreamPlayer:
+	if not sound_active:
+		return null
+	
+	var resolved_id: String = SOUND_ALIASES.get(sound_id, sound_id)
+	var stream := get_sound_stream(resolved_id)
+	if stream == null:
+		return null
+	
+	var player := _get_available_player()
+	player.stream = stream
+	
+	var base_vol: float = sound_base_volumes.get(resolved_id, sound_base_volumes.get(sound_id, 1.0))
+	var final_vol: float = clampf(base_vol * volume_scale * sfx_volume, 0.0001, 1.0)
+	player.volume_db = linear_to_db(final_vol)
+	
+	if pitch_variance > 0.0:
+		player.pitch_scale = randf_range(1.0 - pitch_variance, 1.0 + pitch_variance)
+	else:
+		player.pitch_scale = 1.0
+	
+	player.play()
+	return player
+
+
+func play_sound(sound_id: String, volume_scale: float = 1.0, pitch_variance: float = 0.0) -> AudioStreamPlayer:
+	var player := _play_sound_internal(sound_id, volume_scale, pitch_variance)
+	if player != null:
+		sound_played.emit(sound_id, Vector2.ZERO)
+	return player
+
+
+func play_sound_positional(sound_id: String, listener_pos: Vector2, source_pos: Vector2, max_distance: float = 800.0) -> AudioStreamPlayer:
+	if not sound_active:
+		return null
+	
+	var diff := source_pos - listener_pos
+	var dist := diff.length()
+	if dist >= max_distance:
+		return null
+	
+	# AS2 distance attenuation: linear falloff within max_distance
+	var distance_factor: float = clampf(1.0 - (dist / max_distance), 0.0, 1.0)
+	var player := _play_sound_internal(sound_id, distance_factor, 0.05)
+	if player != null:
+		sound_played.emit(sound_id, source_pos)
+	return player
+
+
+func play_random_zombie_ambience() -> AudioStreamPlayer:
+	var choice: String = ZOMBIE_AMBIENCE_SOUNDS[randi() % ZOMBIE_AMBIENCE_SOUNDS.size()]
+	# Random pitch 0.9..1.1, base volume with slight variation (0.35..0.45)
+	var vol_scale: float = randf_range(0.9, 1.1)
+	var pitch_var: float = randf_range(0.9, 1.1)
+	
+	var player := play_sound(choice, vol_scale, 0.0)
+	if player != null:
+		player.pitch_scale = pitch_var
+	return player
+
+
+func start_zombie_ambience() -> void:
+	zombie_ambience_active = true
+	_schedule_next_zombie_ambience()
+
+
+func stop_zombie_ambience() -> void:
+	zombie_ambience_active = false
+	zombie_ambience_timer = 0.0
+
+
+func update_zombie_count(count: int) -> void:
+	var previous_count: int = current_zombie_count
+	current_zombie_count = maxi(0, count)
+	if current_zombie_count == 0:
+		zombie_ambience_timer = 0.0
+	elif zombie_ambience_active:
+		if zombie_ambience_timer <= 0.0 or previous_count == 0:
+			_schedule_next_zombie_ambience()
+		else:
+			# Re-clamp or scale current timer if count increased significantly
+			var factor: float = clampf(float(current_zombie_count) / 30.0, 0.0, 1.0)
+			var max_delay: float = lerpf(8.0, 1.8, factor)
+			if zombie_ambience_timer > max_delay:
+				zombie_ambience_timer = max_delay
+
+
+func _schedule_next_zombie_ambience() -> void:
+	if current_zombie_count <= 0:
+		zombie_ambience_timer = 0.0
+		return
+	
+	# Higher zombie count -> shorter delay between groans
+	# e.g.: 1 zombie -> 4..8s, 10 zombies -> 2..4s, 30+ zombies -> 0.8..1.8s
+	var factor: float = clampf(float(current_zombie_count) / 30.0, 0.0, 1.0)
+	var min_delay: float = lerpf(4.0, 0.8, factor)
+	var max_delay: float = lerpf(8.0, 1.8, factor)
+	zombie_ambience_timer = randf_range(min_delay, max_delay)
+
+
+func _process_zombie_ambience(delta: float) -> void:
+	if not zombie_ambience_active or current_zombie_count <= 0 or not sound_active:
+		return
+	
+	zombie_ambience_timer -= delta
+	if zombie_ambience_timer <= 0.0:
+		play_random_zombie_ambience()
+		_schedule_next_zombie_ambience()
+
+
+func play_random_hit_wall() -> void:
+	var list: Array[String] = [
+		SOUND_SHOT_HIT_WALL_1,
+		SOUND_SHOT_HIT_WALL_2,
+		SOUND_SHOT_HIT_WALL_3
+	]
+	var choice: String = list[randi() % list.size()]
+	play_sound(choice, 1.0, 0.1)
+
+
+func _configure_wav_loop(stream: AudioStream, loop: bool) -> void:
+	if stream is AudioStreamWAV:
+		var wav := stream as AudioStreamWAV
+		# Only enable hardware LOOP_FORWARD when a valid loop range is defined;
+		# otherwise _on_music_player_finished handles seamless replay.
+		if loop and wav.loop_end > wav.loop_begin:
+			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		else:
+			wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+
+
+func play_bgm(track_name: String, loop: bool = true) -> void:
+	current_bgm_track = track_name
+	is_music_looping = loop
+	
+	var stream := get_sound_stream(track_name)
+	if stream == null:
+		push_warning("SoundManager: BGM track not found: " + track_name)
+		return
+	
+	_configure_wav_loop(stream, loop)
+	play_music(stream, loop)
+
+
+func play_random_bgm(loop: bool = true) -> void:
+	if BGM_TRACKS.is_empty():
+		return
+	var choice: String = BGM_TRACKS[randi() % BGM_TRACKS.size()]
+	play_bgm(choice, loop)
+
+
+func play_music(stream: AudioStream, loop: bool = true) -> void:
+	if not music_active or stream == null:
+		return
+	
+	is_music_looping = loop
+	_configure_wav_loop(stream, loop)
+	
+	music_player.stream = stream
+	music_player.volume_db = linear_to_db(maxf(music_volume, 0.0001))
+	music_player.play()
+
+
+func stop_music() -> void:
+	if music_player != null and music_player.playing:
+		music_player.stop()
+
+
+func _on_music_player_finished() -> void:
+	if music_active and is_music_looping and music_player.stream != null:
+		music_player.play()
+
+
+func stop_all_sfx() -> void:
+	for player in sfx_pool:
+		if player.playing:
+			player.stop()
+	fade_sounds.clear()
+
+
+func _process_fades(delta: float) -> void:
+	var step: float = delta * 5.0
+	for i in range(fade_sounds.size() - 1, -1, -1):
+		var item: Dictionary = fade_sounds[i]
+		var player: AudioStreamPlayer = item.get("player")
+		var action: String = item.get("action")
+		var current_vol: float = db_to_linear(player.volume_db)
+		
+		if action == "fadeout":
+			current_vol = maxf(current_vol - step, 0.0)
+			player.volume_db = linear_to_db(maxf(current_vol, 0.0001))
+			if current_vol <= 0.0:
+				player.stop()
+				fade_sounds.remove_at(i)
+		elif action == "fadein":
+			current_vol = minf(current_vol + step, 1.0)
+			player.volume_db = linear_to_db(current_vol)
+			if current_vol >= 1.0:
+				fade_sounds.remove_at(i)

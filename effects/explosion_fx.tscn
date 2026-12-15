@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c6f3bexpl003"]
+
+[ext_resource type="Script" path="res://effects/explosion_fx.gd" id="1_expl"]
+
+[node name="ExplosionFX" type="Node2D"]
+script = ExtResource("1_expl")

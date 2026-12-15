@@ -1,0 +1,64 @@
+[gd_scene load_steps=6 format=3 uid="uid://cplayer001boxhead"]
+
+[ext_resource type="Script" path="res://entities/player.gd" id="1_player"]
+[ext_resource type="Script" path="res://assets/characters/boxhead_visual.gd" id="2_visual"]
+[ext_resource type="SpriteFrames" path="res://assets/characters/gijoe_frames.tres" id="3_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/characters/player_alt_shadow_frames.tres" id="4_shadow_frames"]
+[ext_resource type="FontFile" path="res://assets/hud/calibri_bold.ttf" id="5_font"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_player"]
+radius = 12.5
+
+[node name="Player" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 7
+motion_mode = 1
+script = ExtResource("1_player")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_player")
+
+[node name="VisualRoot" type="Node2D" parent="."]
+script = ExtResource("2_visual")
+
+[node name="ShadowSprite" type="AnimatedSprite2D" parent="VisualRoot"]
+sprite_frames = ExtResource("4_shadow_frames")
+animation = &"handgun_stand_2"
+centered = false
+offset = Vector2(-44, -54)
+
+[node name="CharacterSprite" type="AnimatedSprite2D" parent="VisualRoot"]
+sprite_frames = ExtResource("3_frames")
+animation = &"handgun_stand_2"
+centered = false
+offset = Vector2(-44, -54)
+
+[node name="AnimationHook" type="Node2D" parent="VisualRoot"]
+position = Vector2(12, -8)
+
+[node name="NameLabel" type="Label" parent="."]
+z_index = 20
+offset_left = -70.0
+offset_top = -80.0
+offset_right = 70.0
+offset_bottom = -62.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 3
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_fonts/font = ExtResource("5_font")
+theme_override_font_sizes/font_size = 12
+text = "Player"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ColorIndicator" type="ColorRect" parent="."]
+z_index = 20
+offset_left = -14.0
+offset_top = -63.0
+offset_right = 14.0
+offset_bottom = -61.0
+mouse_filter = 2
+color = Color(0.95, 0.22, 0.22, 1)

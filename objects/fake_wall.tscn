@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3 uid="uid://cfakewall001boxhead"]
+
+[ext_resource type="Script" path="res://objects/fake_wall.gd" id="1_fakewall"]
+[ext_resource type="Texture2D" path="res://assets/sprites/objects/fake_wall.png" id="2_wall_tex"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_wall"]
+size = Vector2(24, 24)
+
+[node name="FakeWall" type="StaticBody2D"]
+collision_layer = 1
+collision_mask = 7
+script = ExtResource("1_fakewall")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_wall")
+
+[node name="VisualRoot" type="Node2D" parent="."]
+
+[node name="Sprite2D" type="Sprite2D" parent="VisualRoot"]
+position = Vector2(0, -6)
+scale = Vector2(0.7, 0.7)
+texture = ExtResource("2_wall_tex")

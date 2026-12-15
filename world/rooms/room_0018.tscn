@@ -1,0 +1,1705 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/rooms/room_base.gd" id="1_om0en"]
+[ext_resource type="Texture2D" path="res://assets/rooms/room_0018_floor.png" id="2_5uo0n"]
+[ext_resource type="Texture2D" path="res://assets/rooms/pieces/piece_slab_large_shadow.png" id="3_me5tt"]
+[ext_resource type="Texture2D" path="res://assets/rooms/pieces/piece_column_shadow.png" id="4_bb33m"]
+[ext_resource type="Texture2D" path="res://assets/rooms/pieces/piece_fallen_column_1_shadow.png" id="5_l3d40"]
+[ext_resource type="Texture2D" path="res://assets/rooms/pieces/piece_slab_large_solid.png" id="6_nj1vn"]
+[ext_resource type="Texture2D" path="res://assets/rooms/pieces/piece_column_solid.png" id="7_re4hb"]
+[ext_resource type="Texture2D" path="res://assets/rooms/pieces/piece_fallen_column_1_solid.png" id="8_rbju0"]
+[ext_resource type="NavigationPolygon" path="res://world/rooms/room_0018_nav.tres" id="9_r226s"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_1hdim"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ve3k3"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_68plq"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_a7lgl"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_7jni7"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_c4ire"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_f66jh"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_1wqg7"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h67d3"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_5gfpy"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_n8wv2"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ikolt"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_jbfon"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_t4jov"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_0kqyn"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_bpox1"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_3yn2i"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_363dc"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_2kxsp"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_vdk3i"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_kpk85"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_oslaf"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cynx3"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_l477b"]
+size = Vector2(256, 192)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_flwrq"]
+size = Vector2(64, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_budvo"]
+size = Vector2(64, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_0p6de"]
+size = Vector2(64, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_l0myk"]
+size = Vector2(64, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ykc7y"]
+size = Vector2(64, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_w7j4s"]
+size = Vector2(64, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_moqeg"]
+size = Vector2(64, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_g4jqq"]
+size = Vector2(64, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_4anpp"]
+size = Vector2(64, 64)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_fwmex"]
+size = Vector2(64, 96)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_qmdvb"]
+size = Vector2(64, 96)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_gwopo"]
+size = Vector2(64, 96)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_5dtai"]
+size = Vector2(64, 96)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_2kwp6"]
+size = Vector2(2848, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_axtdx"]
+size = Vector2(2848, 32)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_mckcn"]
+size = Vector2(32, 2784)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_al4pf"]
+size = Vector2(32, 2784)
+
+[node name="Room0018" type="Node2D" unique_id=2049574101]
+y_sort_enabled = true
+script = ExtResource("1_om0en")
+room_size = Vector2(2784, 2784)
+room_visual_bounds = Rect2(-143, -106, 3057, 2956)
+
+[node name="Background" type="Sprite2D" parent="." unique_id=699290925]
+z_index = -2
+texture = ExtResource("2_5uo0n")
+centered = false
+
+[node name="Shadows" type="Node2D" parent="." unique_id=1904214854]
+z_index = -1
+
+[node name="Shadow_0_slab_large" type="Sprite2D" parent="Shadows" unique_id=355208418]
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_1_slab_large" type="Sprite2D" parent="Shadows" unique_id=64284637]
+position = Vector2(0, 416)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_2_slab_large" type="Sprite2D" parent="Shadows" unique_id=557408157]
+position = Vector2(0, 832)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_3_slab_large" type="Sprite2D" parent="Shadows" unique_id=6119549]
+position = Vector2(0, 1344)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_4_slab_large" type="Sprite2D" parent="Shadows" unique_id=1455555756]
+position = Vector2(0, 1888)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_5_slab_large" type="Sprite2D" parent="Shadows" unique_id=1709312105]
+position = Vector2(0, 2304)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_6_slab_large" type="Sprite2D" parent="Shadows" unique_id=347652896]
+position = Vector2(0, 2720)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_7_slab_large" type="Sprite2D" parent="Shadows" unique_id=599372016]
+position = Vector2(2784, 0)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_8_slab_large" type="Sprite2D" parent="Shadows" unique_id=314442201]
+position = Vector2(2784, 416)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_9_slab_large" type="Sprite2D" parent="Shadows" unique_id=160471634]
+position = Vector2(2784, 832)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_10_slab_large" type="Sprite2D" parent="Shadows" unique_id=1302703132]
+position = Vector2(2784, 1344)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_11_slab_large" type="Sprite2D" parent="Shadows" unique_id=1122658282]
+position = Vector2(2784, 1888)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_12_slab_large" type="Sprite2D" parent="Shadows" unique_id=2012542538]
+position = Vector2(2784, 2304)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_13_slab_large" type="Sprite2D" parent="Shadows" unique_id=1512448301]
+position = Vector2(2784, 2720)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_14_slab_large" type="Sprite2D" parent="Shadows" unique_id=749410971]
+position = Vector2(1376, 0)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_15_slab_large" type="Sprite2D" parent="Shadows" unique_id=1030967223]
+position = Vector2(1888, 0)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_16_slab_large" type="Sprite2D" parent="Shadows" unique_id=552116977]
+position = Vector2(896, 0)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_17_slab_large" type="Sprite2D" parent="Shadows" unique_id=1977510664]
+position = Vector2(2336, 0)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_18_slab_large" type="Sprite2D" parent="Shadows" unique_id=1906280161]
+position = Vector2(448, 0)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_19_slab_large" type="Sprite2D" parent="Shadows" unique_id=720652025]
+position = Vector2(1376, 2720)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_20_slab_large" type="Sprite2D" parent="Shadows" unique_id=1467525367]
+position = Vector2(1888, 2720)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_21_slab_large" type="Sprite2D" parent="Shadows" unique_id=415647187]
+position = Vector2(896, 2720)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_22_slab_large" type="Sprite2D" parent="Shadows" unique_id=1365479054]
+position = Vector2(2336, 2720)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_23_slab_large" type="Sprite2D" parent="Shadows" unique_id=1502069453]
+position = Vector2(448, 2720)
+texture = ExtResource("3_me5tt")
+centered = false
+offset = Vector2(-143, -106)
+
+[node name="Shadow_24_column" type="Sprite2D" parent="Shadows" unique_id=1074581480]
+position = Vector2(1280, 896)
+texture = ExtResource("4_bb33m")
+centered = false
+offset = Vector2(-60, -77)
+
+[node name="Shadow_25_column" type="Sprite2D" parent="Shadows" unique_id=1821783887]
+position = Vector2(1056, 1280)
+texture = ExtResource("4_bb33m")
+centered = false
+offset = Vector2(-60, -77)
+
+[node name="Shadow_26_column" type="Sprite2D" parent="Shadows" unique_id=746382004]
+position = Vector2(1088, 1792)
+texture = ExtResource("4_bb33m")
+centered = false
+offset = Vector2(-60, -77)
+
+[node name="Shadow_27_column" type="Sprite2D" parent="Shadows" unique_id=165017685]
+position = Vector2(1536, 1984)
+texture = ExtResource("4_bb33m")
+centered = false
+offset = Vector2(-60, -77)
+
+[node name="Shadow_28_column" type="Sprite2D" parent="Shadows" unique_id=1992894682]
+position = Vector2(2176, 1984)
+texture = ExtResource("4_bb33m")
+centered = false
+offset = Vector2(-60, -77)
+
+[node name="Shadow_29_column" type="Sprite2D" parent="Shadows" unique_id=232555685]
+position = Vector2(2272, 1472)
+texture = ExtResource("4_bb33m")
+centered = false
+offset = Vector2(-60, -77)
+
+[node name="Shadow_30_column" type="Sprite2D" parent="Shadows" unique_id=20241471]
+position = Vector2(2080, 992)
+texture = ExtResource("4_bb33m")
+centered = false
+offset = Vector2(-60, -77)
+
+[node name="Shadow_31_column" type="Sprite2D" parent="Shadows" unique_id=1622110620]
+position = Vector2(800, 704)
+texture = ExtResource("4_bb33m")
+centered = false
+offset = Vector2(-60, -77)
+
+[node name="Shadow_32_column" type="Sprite2D" parent="Shadows" unique_id=1083908389]
+position = Vector2(544, 1184)
+texture = ExtResource("4_bb33m")
+centered = false
+offset = Vector2(-60, -77)
+
+[node name="Shadow_33_fallen_column_1" type="Sprite2D" parent="Shadows" unique_id=2041933946]
+position = Vector2(2273.15, 736.1)
+texture = ExtResource("5_l3d40")
+centered = false
+offset = Vector2(-37, -98)
+
+[node name="Shadow_34_fallen_column_1" type="Sprite2D" parent="Shadows" unique_id=323461466]
+position = Vector2(1537.15, 576.1)
+texture = ExtResource("5_l3d40")
+centered = false
+offset = Vector2(-37, -98)
+
+[node name="Shadow_35_fallen_column_1" type="Sprite2D" parent="Shadows" unique_id=953170160]
+position = Vector2(769.15, 2080.1)
+texture = ExtResource("5_l3d40")
+centered = false
+offset = Vector2(-37, -98)
+
+[node name="Shadow_36_fallen_column_1" type="Sprite2D" parent="Shadows" unique_id=142552913]
+position = Vector2(1697.15, 2368.1)
+texture = ExtResource("5_l3d40")
+centered = false
+offset = Vector2(-37, -98)
+
+[node name="Pieces" type="Node2D" parent="." unique_id=2029312971]
+y_sort_enabled = true
+
+[node name="Piece_0_slab_large" type="Sprite2D" parent="Pieces" unique_id=253944617]
+position = Vector2(0, 128)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_1_slab_large" type="Sprite2D" parent="Pieces" unique_id=1864720935]
+position = Vector2(0, 544)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_2_slab_large" type="Sprite2D" parent="Pieces" unique_id=424545607]
+position = Vector2(0, 960)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_3_slab_large" type="Sprite2D" parent="Pieces" unique_id=2069014496]
+position = Vector2(0, 1472)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_4_slab_large" type="Sprite2D" parent="Pieces" unique_id=1503733496]
+position = Vector2(0, 2016)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_5_slab_large" type="Sprite2D" parent="Pieces" unique_id=1795945275]
+position = Vector2(0, 2432)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_6_slab_large" type="Sprite2D" parent="Pieces" unique_id=1779067762]
+position = Vector2(0, 2848)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_7_slab_large" type="Sprite2D" parent="Pieces" unique_id=1711898135]
+position = Vector2(2784, 128)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_8_slab_large" type="Sprite2D" parent="Pieces" unique_id=772127483]
+position = Vector2(2784, 544)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_9_slab_large" type="Sprite2D" parent="Pieces" unique_id=660158267]
+position = Vector2(2784, 960)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_10_slab_large" type="Sprite2D" parent="Pieces" unique_id=1150042751]
+position = Vector2(2784, 1472)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_11_slab_large" type="Sprite2D" parent="Pieces" unique_id=1324343841]
+position = Vector2(2784, 2016)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_12_slab_large" type="Sprite2D" parent="Pieces" unique_id=539801939]
+position = Vector2(2784, 2432)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_13_slab_large" type="Sprite2D" parent="Pieces" unique_id=1213028080]
+position = Vector2(2784, 2848)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_14_slab_large" type="Sprite2D" parent="Pieces" unique_id=1400941942]
+position = Vector2(1376, 128)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_15_slab_large" type="Sprite2D" parent="Pieces" unique_id=1626082327]
+position = Vector2(1888, 128)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_16_slab_large" type="Sprite2D" parent="Pieces" unique_id=261617504]
+position = Vector2(896, 128)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_17_slab_large" type="Sprite2D" parent="Pieces" unique_id=758269340]
+position = Vector2(2336, 128)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_18_slab_large" type="Sprite2D" parent="Pieces" unique_id=1818004883]
+position = Vector2(448, 128)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_19_slab_large" type="Sprite2D" parent="Pieces" unique_id=2106136313]
+position = Vector2(1376, 2848)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_20_slab_large" type="Sprite2D" parent="Pieces" unique_id=1412519018]
+position = Vector2(1888, 2848)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_21_slab_large" type="Sprite2D" parent="Pieces" unique_id=1343638197]
+position = Vector2(896, 2848)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_22_slab_large" type="Sprite2D" parent="Pieces" unique_id=818364721]
+position = Vector2(2336, 2848)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_23_slab_large" type="Sprite2D" parent="Pieces" unique_id=1190230781]
+position = Vector2(448, 2848)
+texture = ExtResource("6_nj1vn")
+centered = false
+offset = Vector2(-143, -234)
+
+[node name="Piece_24_column" type="Sprite2D" parent="Pieces" unique_id=227332623]
+position = Vector2(1280, 928)
+texture = ExtResource("7_re4hb")
+centered = false
+offset = Vector2(-60, -109)
+
+[node name="Piece_25_column" type="Sprite2D" parent="Pieces" unique_id=827542568]
+position = Vector2(1056, 1312)
+texture = ExtResource("7_re4hb")
+centered = false
+offset = Vector2(-60, -109)
+
+[node name="Piece_26_column" type="Sprite2D" parent="Pieces" unique_id=2073147844]
+position = Vector2(1088, 1824)
+texture = ExtResource("7_re4hb")
+centered = false
+offset = Vector2(-60, -109)
+
+[node name="Piece_27_column" type="Sprite2D" parent="Pieces" unique_id=222035286]
+position = Vector2(1536, 2016)
+texture = ExtResource("7_re4hb")
+centered = false
+offset = Vector2(-60, -109)
+
+[node name="Piece_28_column" type="Sprite2D" parent="Pieces" unique_id=1276881785]
+position = Vector2(2176, 2016)
+texture = ExtResource("7_re4hb")
+centered = false
+offset = Vector2(-60, -109)
+
+[node name="Piece_29_column" type="Sprite2D" parent="Pieces" unique_id=235219984]
+position = Vector2(2272, 1504)
+texture = ExtResource("7_re4hb")
+centered = false
+offset = Vector2(-60, -109)
+
+[node name="Piece_30_column" type="Sprite2D" parent="Pieces" unique_id=2001540759]
+position = Vector2(2080, 1024)
+texture = ExtResource("7_re4hb")
+centered = false
+offset = Vector2(-60, -109)
+
+[node name="Piece_31_column" type="Sprite2D" parent="Pieces" unique_id=2075117151]
+position = Vector2(800, 736)
+texture = ExtResource("7_re4hb")
+centered = false
+offset = Vector2(-60, -109)
+
+[node name="Piece_32_column" type="Sprite2D" parent="Pieces" unique_id=1736421983]
+position = Vector2(544, 1216)
+texture = ExtResource("7_re4hb")
+centered = false
+offset = Vector2(-60, -109)
+
+[node name="Piece_33_fallen_column_1" type="Sprite2D" parent="Pieces" unique_id=398509699]
+position = Vector2(2273.15, 768.1)
+texture = ExtResource("8_rbju0")
+centered = false
+offset = Vector2(-37, -130)
+
+[node name="Piece_34_fallen_column_1" type="Sprite2D" parent="Pieces" unique_id=1257143682]
+position = Vector2(1537.15, 608.1)
+texture = ExtResource("8_rbju0")
+centered = false
+offset = Vector2(-37, -130)
+
+[node name="Piece_35_fallen_column_1" type="Sprite2D" parent="Pieces" unique_id=1638111001]
+position = Vector2(769.15, 2112.1)
+texture = ExtResource("8_rbju0")
+centered = false
+offset = Vector2(-37, -130)
+
+[node name="Piece_36_fallen_column_1" type="Sprite2D" parent="Pieces" unique_id=545386730]
+position = Vector2(1697.15, 2400.1)
+texture = ExtResource("8_rbju0")
+centered = false
+offset = Vector2(-37, -130)
+
+[node name="Walls" type="StaticBody2D" parent="." unique_id=164110492]
+collision_mask = 0
+
+[node name="ColPiece_0_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1374045643]
+position = Vector2(0, 32)
+shape = SubResource("RectangleShape2D_1hdim")
+
+[node name="ColPiece_1_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1470523467]
+position = Vector2(0, 448)
+shape = SubResource("RectangleShape2D_ve3k3")
+
+[node name="ColPiece_2_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1787552913]
+position = Vector2(0, 864)
+shape = SubResource("RectangleShape2D_68plq")
+
+[node name="ColPiece_3_slab_large" type="CollisionShape2D" parent="Walls" unique_id=660034234]
+position = Vector2(0, 1376)
+shape = SubResource("RectangleShape2D_a7lgl")
+
+[node name="ColPiece_4_slab_large" type="CollisionShape2D" parent="Walls" unique_id=201571174]
+position = Vector2(0, 1920)
+shape = SubResource("RectangleShape2D_7jni7")
+
+[node name="ColPiece_5_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1339374522]
+position = Vector2(0, 2336)
+shape = SubResource("RectangleShape2D_c4ire")
+
+[node name="ColPiece_6_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1598081148]
+position = Vector2(0, 2752)
+shape = SubResource("RectangleShape2D_f66jh")
+
+[node name="ColPiece_7_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1526341580]
+position = Vector2(2784, 32)
+shape = SubResource("RectangleShape2D_1wqg7")
+
+[node name="ColPiece_8_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1330306869]
+position = Vector2(2784, 448)
+shape = SubResource("RectangleShape2D_h67d3")
+
+[node name="ColPiece_9_slab_large" type="CollisionShape2D" parent="Walls" unique_id=981534371]
+position = Vector2(2784, 864)
+shape = SubResource("RectangleShape2D_5gfpy")
+
+[node name="ColPiece_10_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1110221760]
+position = Vector2(2784, 1376)
+shape = SubResource("RectangleShape2D_n8wv2")
+
+[node name="ColPiece_11_slab_large" type="CollisionShape2D" parent="Walls" unique_id=178921431]
+position = Vector2(2784, 1920)
+shape = SubResource("RectangleShape2D_ikolt")
+
+[node name="ColPiece_12_slab_large" type="CollisionShape2D" parent="Walls" unique_id=484066472]
+position = Vector2(2784, 2336)
+shape = SubResource("RectangleShape2D_jbfon")
+
+[node name="ColPiece_13_slab_large" type="CollisionShape2D" parent="Walls" unique_id=2062614177]
+position = Vector2(2784, 2752)
+shape = SubResource("RectangleShape2D_t4jov")
+
+[node name="ColPiece_14_slab_large" type="CollisionShape2D" parent="Walls" unique_id=529135375]
+position = Vector2(1376, 32)
+shape = SubResource("RectangleShape2D_0kqyn")
+
+[node name="ColPiece_15_slab_large" type="CollisionShape2D" parent="Walls" unique_id=2095654281]
+position = Vector2(1888, 32)
+shape = SubResource("RectangleShape2D_bpox1")
+
+[node name="ColPiece_16_slab_large" type="CollisionShape2D" parent="Walls" unique_id=108052164]
+position = Vector2(896, 32)
+shape = SubResource("RectangleShape2D_3yn2i")
+
+[node name="ColPiece_17_slab_large" type="CollisionShape2D" parent="Walls" unique_id=347077255]
+position = Vector2(2336, 32)
+shape = SubResource("RectangleShape2D_363dc")
+
+[node name="ColPiece_18_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1533354853]
+position = Vector2(448, 32)
+shape = SubResource("RectangleShape2D_2kxsp")
+
+[node name="ColPiece_19_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1138001192]
+position = Vector2(1376, 2752)
+shape = SubResource("RectangleShape2D_vdk3i")
+
+[node name="ColPiece_20_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1233355665]
+position = Vector2(1888, 2752)
+shape = SubResource("RectangleShape2D_kpk85")
+
+[node name="ColPiece_21_slab_large" type="CollisionShape2D" parent="Walls" unique_id=1190390640]
+position = Vector2(896, 2752)
+shape = SubResource("RectangleShape2D_oslaf")
+
+[node name="ColPiece_22_slab_large" type="CollisionShape2D" parent="Walls" unique_id=705322386]
+position = Vector2(2336, 2752)
+shape = SubResource("RectangleShape2D_cynx3")
+
+[node name="ColPiece_23_slab_large" type="CollisionShape2D" parent="Walls" unique_id=272552201]
+position = Vector2(448, 2752)
+shape = SubResource("RectangleShape2D_l477b")
+
+[node name="ColPiece_24_column" type="CollisionShape2D" parent="Walls" unique_id=758791730]
+position = Vector2(1280, 896)
+shape = SubResource("RectangleShape2D_flwrq")
+
+[node name="ColPiece_25_column" type="CollisionShape2D" parent="Walls" unique_id=1126607717]
+position = Vector2(1056, 1280)
+shape = SubResource("RectangleShape2D_budvo")
+
+[node name="ColPiece_26_column" type="CollisionShape2D" parent="Walls" unique_id=1096191412]
+position = Vector2(1088, 1792)
+shape = SubResource("RectangleShape2D_0p6de")
+
+[node name="ColPiece_27_column" type="CollisionShape2D" parent="Walls" unique_id=486825165]
+position = Vector2(1536, 1984)
+shape = SubResource("RectangleShape2D_l0myk")
+
+[node name="ColPiece_28_column" type="CollisionShape2D" parent="Walls" unique_id=1693376580]
+position = Vector2(2176, 1984)
+shape = SubResource("RectangleShape2D_ykc7y")
+
+[node name="ColPiece_29_column" type="CollisionShape2D" parent="Walls" unique_id=482656772]
+position = Vector2(2272, 1472)
+shape = SubResource("RectangleShape2D_w7j4s")
+
+[node name="ColPiece_30_column" type="CollisionShape2D" parent="Walls" unique_id=1874464763]
+position = Vector2(2080, 992)
+shape = SubResource("RectangleShape2D_moqeg")
+
+[node name="ColPiece_31_column" type="CollisionShape2D" parent="Walls" unique_id=1841618542]
+position = Vector2(800, 704)
+shape = SubResource("RectangleShape2D_g4jqq")
+
+[node name="ColPiece_32_column" type="CollisionShape2D" parent="Walls" unique_id=427052470]
+position = Vector2(544, 1184)
+shape = SubResource("RectangleShape2D_4anpp")
+
+[node name="ColPiece_33_fallen_column_1" type="CollisionShape2D" parent="Walls" unique_id=1503469569]
+position = Vector2(2273.15, 720.1)
+shape = SubResource("RectangleShape2D_fwmex")
+
+[node name="ColPiece_34_fallen_column_1" type="CollisionShape2D" parent="Walls" unique_id=1341860920]
+position = Vector2(1537.15, 560.1)
+shape = SubResource("RectangleShape2D_qmdvb")
+
+[node name="ColPiece_35_fallen_column_1" type="CollisionShape2D" parent="Walls" unique_id=257565783]
+position = Vector2(769.15, 2064.1)
+shape = SubResource("RectangleShape2D_gwopo")
+
+[node name="ColPiece_36_fallen_column_1" type="CollisionShape2D" parent="Walls" unique_id=689091563]
+position = Vector2(1697.15, 2352.1)
+shape = SubResource("RectangleShape2D_5dtai")
+
+[node name="BoundTop" type="CollisionShape2D" parent="Walls" unique_id=1651216178]
+position = Vector2(1392, -16)
+shape = SubResource("RectangleShape2D_2kwp6")
+
+[node name="BoundBottom" type="CollisionShape2D" parent="Walls" unique_id=878141383]
+position = Vector2(1392, 2800)
+shape = SubResource("RectangleShape2D_axtdx")
+
+[node name="BoundLeft" type="CollisionShape2D" parent="Walls" unique_id=521081176]
+position = Vector2(-16, 1392)
+shape = SubResource("RectangleShape2D_mckcn")
+
+[node name="BoundRight" type="CollisionShape2D" parent="Walls" unique_id=1076938702]
+position = Vector2(2800, 1392)
+shape = SubResource("RectangleShape2D_al4pf")
+
+[node name="NavigationRegion2D" type="NavigationRegion2D" parent="." unique_id=1107320693]
+navigation_polygon = ExtResource("9_r226s")
+
+[node name="Spawners" type="Node2D" parent="." unique_id=1475923442]
+
+[node name="SpawnP1" type="Marker2D" parent="Spawners" unique_id=2101457354 groups=["spawn_player"]]
+position = Vector2(1328, 1392)
+
+[node name="SpawnP2" type="Marker2D" parent="Spawners" unique_id=1335643014 groups=["spawn_player"]]
+position = Vector2(944, 656)
+
+[node name="PlayerSpawns" type="Node2D" parent="Spawners" unique_id=1341906127]
+
+[node name="Player2_1" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1993722450 groups=["spawn_player"]]
+position = Vector2(1200, 656)
+
+[node name="Player2_2" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=270718938 groups=["spawn_player"]]
+position = Vector2(1424, 656)
+
+[node name="Player2_3" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1842471453 groups=["spawn_player"]]
+position = Vector2(720, 656)
+
+[node name="Player2_4" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=239677070 groups=["spawn_player"]]
+position = Vector2(464, 656)
+
+[node name="Player2_5" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=2090553389 groups=["spawn_player"]]
+position = Vector2(240, 656)
+
+[node name="Player2_6" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=69467093 groups=["spawn_player"]]
+position = Vector2(1680, 656)
+
+[node name="Player2_7" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=721519057 groups=["spawn_player"]]
+position = Vector2(1904, 656)
+
+[node name="Player2_8" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=625465527 groups=["spawn_player"]]
+position = Vector2(2160, 656)
+
+[node name="Player2_9" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=801744950 groups=["spawn_player"]]
+position = Vector2(2384, 656)
+
+[node name="Player2_10" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1695316556 groups=["spawn_player"]]
+position = Vector2(2640, 656)
+
+[node name="Player2_11" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1865721969 groups=["spawn_player"]]
+position = Vector2(944, 432)
+
+[node name="Player2_12" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=2097927914 groups=["spawn_player"]]
+position = Vector2(1168, 432)
+
+[node name="Player2_13" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1465201602 groups=["spawn_player"]]
+position = Vector2(1424, 432)
+
+[node name="Player2_14" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=318390161 groups=["spawn_player"]]
+position = Vector2(688, 432)
+
+[node name="Player2_15" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1635970236 groups=["spawn_player"]]
+position = Vector2(464, 432)
+
+[node name="Player2_16" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1402747153 groups=["spawn_player"]]
+position = Vector2(208, 432)
+
+[node name="Player2_17" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1298003250 groups=["spawn_player"]]
+position = Vector2(1648, 432)
+
+[node name="Player2_18" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1577555442 groups=["spawn_player"]]
+position = Vector2(1904, 432)
+
+[node name="Player2_19" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1946864812 groups=["spawn_player"]]
+position = Vector2(2128, 432)
+
+[node name="Player2_20" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=312184017 groups=["spawn_player"]]
+position = Vector2(2384, 432)
+
+[node name="Player2_21" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1535400747 groups=["spawn_player"]]
+position = Vector2(2608, 432)
+
+[node name="Player2_22" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=742422360 groups=["spawn_player"]]
+position = Vector2(944, 240)
+
+[node name="Player2_23" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1051552374 groups=["spawn_player"]]
+position = Vector2(1200, 240)
+
+[node name="Player2_24" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1165338382 groups=["spawn_player"]]
+position = Vector2(1424, 240)
+
+[node name="Player2_25" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=113075009 groups=["spawn_player"]]
+position = Vector2(720, 240)
+
+[node name="Player2_26" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1739539405 groups=["spawn_player"]]
+position = Vector2(464, 240)
+
+[node name="Player2_27" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=814519409 groups=["spawn_player"]]
+position = Vector2(240, 240)
+
+[node name="Player2_28" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=876017954 groups=["spawn_player"]]
+position = Vector2(1680, 240)
+
+[node name="Player2_29" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=702894152 groups=["spawn_player"]]
+position = Vector2(1904, 240)
+
+[node name="Player2_30" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=250772416 groups=["spawn_player"]]
+position = Vector2(2160, 240)
+
+[node name="Player2_31" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=318885786 groups=["spawn_player"]]
+position = Vector2(2384, 240)
+
+[node name="Player2_32" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=419102172 groups=["spawn_player"]]
+position = Vector2(2640, 240)
+
+[node name="Player2_33" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1461861458 groups=["spawn_player"]]
+position = Vector2(944, 880)
+
+[node name="Player2_34" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1347897624 groups=["spawn_player"]]
+position = Vector2(1200, 880)
+
+[node name="Player2_35" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=720135431 groups=["spawn_player"]]
+position = Vector2(1424, 880)
+
+[node name="Player2_36" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1138602499 groups=["spawn_player"]]
+position = Vector2(720, 880)
+
+[node name="Player2_37" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1669639021 groups=["spawn_player"]]
+position = Vector2(464, 880)
+
+[node name="Player2_38" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1537925941 groups=["spawn_player"]]
+position = Vector2(240, 880)
+
+[node name="Player2_39" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1369653538 groups=["spawn_player"]]
+position = Vector2(1680, 880)
+
+[node name="Player2_40" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=115317132 groups=["spawn_player"]]
+position = Vector2(1904, 880)
+
+[node name="Player2_41" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1268576642 groups=["spawn_player"]]
+position = Vector2(2160, 880)
+
+[node name="Player2_42" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=349372289 groups=["spawn_player"]]
+position = Vector2(2384, 880)
+
+[node name="Player2_43" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1417590387 groups=["spawn_player"]]
+position = Vector2(2640, 880)
+
+[node name="Player2_44" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=454028519 groups=["spawn_player"]]
+position = Vector2(912, 1104)
+
+[node name="Player2_45" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=820020452 groups=["spawn_player"]]
+position = Vector2(1168, 1104)
+
+[node name="Player2_46" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1543297666 groups=["spawn_player"]]
+position = Vector2(1392, 1104)
+
+[node name="Player2_47" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=536770327 groups=["spawn_player"]]
+position = Vector2(688, 1104)
+
+[node name="Player2_48" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1428478750 groups=["spawn_player"]]
+position = Vector2(432, 1104)
+
+[node name="Player2_49" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1566505055 groups=["spawn_player"]]
+position = Vector2(208, 1104)
+
+[node name="Player2_50" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=726173054 groups=["spawn_player"]]
+position = Vector2(1648, 1104)
+
+[node name="Player2_51" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1130630971 groups=["spawn_player"]]
+position = Vector2(1872, 1104)
+
+[node name="Player2_52" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=403454425 groups=["spawn_player"]]
+position = Vector2(2128, 1104)
+
+[node name="Player2_53" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=2116522463 groups=["spawn_player"]]
+position = Vector2(2352, 1104)
+
+[node name="Player2_54" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1121274591 groups=["spawn_player"]]
+position = Vector2(2608, 1104)
+
+[node name="Player2_55" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=2146493118 groups=["spawn_player"]]
+position = Vector2(944, 1296)
+
+[node name="Player2_56" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1198258313 groups=["spawn_player"]]
+position = Vector2(1200, 1296)
+
+[node name="Player2_57" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=28936907 groups=["spawn_player"]]
+position = Vector2(1424, 1296)
+
+[node name="Player2_58" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1545686462 groups=["spawn_player"]]
+position = Vector2(720, 1296)
+
+[node name="Player2_59" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1528790155 groups=["spawn_player"]]
+position = Vector2(464, 1296)
+
+[node name="Player2_60" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1210161948 groups=["spawn_player"]]
+position = Vector2(240, 1296)
+
+[node name="Player2_61" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1747552361 groups=["spawn_player"]]
+position = Vector2(1680, 1296)
+
+[node name="Player2_62" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1235602272 groups=["spawn_player"]]
+position = Vector2(1904, 1296)
+
+[node name="Player2_63" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=348867574 groups=["spawn_player"]]
+position = Vector2(2160, 1296)
+
+[node name="Player2_64" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=115096308 groups=["spawn_player"]]
+position = Vector2(2384, 1296)
+
+[node name="Player2_65" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=373148306 groups=["spawn_player"]]
+position = Vector2(2640, 1296)
+
+[node name="Player2_66" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=423191771 groups=["spawn_player"]]
+position = Vector2(912, 1488)
+
+[node name="Player2_67" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=210717876 groups=["spawn_player"]]
+position = Vector2(1168, 1488)
+
+[node name="Player2_68" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=720721895 groups=["spawn_player"]]
+position = Vector2(1392, 1488)
+
+[node name="Player2_69" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1171205302 groups=["spawn_player"]]
+position = Vector2(688, 1488)
+
+[node name="Player2_70" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1441471398 groups=["spawn_player"]]
+position = Vector2(432, 1488)
+
+[node name="Player2_71" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1533839371 groups=["spawn_player"]]
+position = Vector2(208, 1488)
+
+[node name="Player2_72" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=781926251 groups=["spawn_player"]]
+position = Vector2(1648, 1488)
+
+[node name="Player2_73" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1232765466 groups=["spawn_player"]]
+position = Vector2(1872, 1488)
+
+[node name="Player2_74" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1696505851 groups=["spawn_player"]]
+position = Vector2(2128, 1488)
+
+[node name="Player2_75" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=2120101386 groups=["spawn_player"]]
+position = Vector2(2352, 1488)
+
+[node name="Player2_76" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1638467264 groups=["spawn_player"]]
+position = Vector2(2608, 1488)
+
+[node name="Player2_77" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1658537701 groups=["spawn_player"]]
+position = Vector2(944, 1712)
+
+[node name="Player2_78" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=973064622 groups=["spawn_player"]]
+position = Vector2(1200, 1712)
+
+[node name="Player2_79" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=147361718 groups=["spawn_player"]]
+position = Vector2(1424, 1712)
+
+[node name="Player2_80" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=548614116 groups=["spawn_player"]]
+position = Vector2(720, 1712)
+
+[node name="Player2_81" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1959115013 groups=["spawn_player"]]
+position = Vector2(464, 1712)
+
+[node name="Player2_82" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=7381346 groups=["spawn_player"]]
+position = Vector2(240, 1712)
+
+[node name="Player2_83" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1581583328 groups=["spawn_player"]]
+position = Vector2(1680, 1712)
+
+[node name="Player2_84" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1711013055 groups=["spawn_player"]]
+position = Vector2(1904, 1712)
+
+[node name="Player2_85" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1359474982 groups=["spawn_player"]]
+position = Vector2(2160, 1712)
+
+[node name="Player2_86" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1001469350 groups=["spawn_player"]]
+position = Vector2(2384, 1712)
+
+[node name="Player2_87" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1966425899 groups=["spawn_player"]]
+position = Vector2(2640, 1712)
+
+[node name="Player2_88" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=893832802 groups=["spawn_player"]]
+position = Vector2(944, 1904)
+
+[node name="Player2_89" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=418073972 groups=["spawn_player"]]
+position = Vector2(1200, 1904)
+
+[node name="Player2_90" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1430898766 groups=["spawn_player"]]
+position = Vector2(1424, 1904)
+
+[node name="Player2_91" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=933032580 groups=["spawn_player"]]
+position = Vector2(720, 1904)
+
+[node name="Player2_92" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=71692991 groups=["spawn_player"]]
+position = Vector2(464, 1904)
+
+[node name="Player2_93" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=619021078 groups=["spawn_player"]]
+position = Vector2(240, 1904)
+
+[node name="Player2_94" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1337473566 groups=["spawn_player"]]
+position = Vector2(1680, 1904)
+
+[node name="Player2_95" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1733902337 groups=["spawn_player"]]
+position = Vector2(1904, 1904)
+
+[node name="Player2_96" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=796496456 groups=["spawn_player"]]
+position = Vector2(2160, 1904)
+
+[node name="Player2_97" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1605040774 groups=["spawn_player"]]
+position = Vector2(2384, 1904)
+
+[node name="Player2_98" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1330156965 groups=["spawn_player"]]
+position = Vector2(2640, 1904)
+
+[node name="Player2_99" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1805205998 groups=["spawn_player"]]
+position = Vector2(944, 2128)
+
+[node name="Player2_100" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1881322581 groups=["spawn_player"]]
+position = Vector2(1200, 2128)
+
+[node name="Player2_101" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1936704808 groups=["spawn_player"]]
+position = Vector2(1424, 2128)
+
+[node name="Player2_102" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=2128525497 groups=["spawn_player"]]
+position = Vector2(720, 2128)
+
+[node name="Player2_103" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=627394267 groups=["spawn_player"]]
+position = Vector2(464, 2128)
+
+[node name="Player2_104" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=900699751 groups=["spawn_player"]]
+position = Vector2(240, 2128)
+
+[node name="Player2_105" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=840976017 groups=["spawn_player"]]
+position = Vector2(1680, 2128)
+
+[node name="Player2_106" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=751895441 groups=["spawn_player"]]
+position = Vector2(1904, 2128)
+
+[node name="Player2_107" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1222119172 groups=["spawn_player"]]
+position = Vector2(2160, 2128)
+
+[node name="Player2_108" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1081997764 groups=["spawn_player"]]
+position = Vector2(2384, 2128)
+
+[node name="Player2_109" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=955039528 groups=["spawn_player"]]
+position = Vector2(2640, 2128)
+
+[node name="Player2_110" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1915142063 groups=["spawn_player"]]
+position = Vector2(912, 2352)
+
+[node name="Player2_111" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1306258404 groups=["spawn_player"]]
+position = Vector2(1168, 2352)
+
+[node name="Player2_112" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=644934904 groups=["spawn_player"]]
+position = Vector2(1392, 2352)
+
+[node name="Player2_113" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=950799151 groups=["spawn_player"]]
+position = Vector2(688, 2352)
+
+[node name="Player2_114" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=880838567 groups=["spawn_player"]]
+position = Vector2(432, 2352)
+
+[node name="Player2_115" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=560784366 groups=["spawn_player"]]
+position = Vector2(208, 2352)
+
+[node name="Player2_116" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=912806103 groups=["spawn_player"]]
+position = Vector2(1648, 2352)
+
+[node name="Player2_117" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1297212065 groups=["spawn_player"]]
+position = Vector2(1872, 2352)
+
+[node name="Player2_118" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1307408487 groups=["spawn_player"]]
+position = Vector2(2128, 2352)
+
+[node name="Player2_119" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1415426142 groups=["spawn_player"]]
+position = Vector2(2352, 2352)
+
+[node name="Player2_120" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1005653766 groups=["spawn_player"]]
+position = Vector2(2608, 2352)
+
+[node name="Player2_121" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1030303326 groups=["spawn_player"]]
+position = Vector2(944, 2576)
+
+[node name="Player2_122" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1192270967 groups=["spawn_player"]]
+position = Vector2(1200, 2576)
+
+[node name="Player2_123" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=947316941 groups=["spawn_player"]]
+position = Vector2(1424, 2576)
+
+[node name="Player2_124" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1379261783 groups=["spawn_player"]]
+position = Vector2(720, 2576)
+
+[node name="Player2_125" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1959770862 groups=["spawn_player"]]
+position = Vector2(464, 2576)
+
+[node name="Player2_126" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=469848658 groups=["spawn_player"]]
+position = Vector2(240, 2576)
+
+[node name="Player2_127" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1856347647 groups=["spawn_player"]]
+position = Vector2(1680, 2576)
+
+[node name="Player2_128" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=608018517 groups=["spawn_player"]]
+position = Vector2(1904, 2576)
+
+[node name="Player2_129" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=1747325838 groups=["spawn_player"]]
+position = Vector2(2160, 2576)
+
+[node name="Player2_130" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=926856100 groups=["spawn_player"]]
+position = Vector2(2384, 2576)
+
+[node name="Player2_131" type="Marker2D" parent="Spawners/PlayerSpawns" unique_id=2087515555 groups=["spawn_player"]]
+position = Vector2(2640, 2576)
+
+[node name="ZombieSpawns" type="Node2D" parent="Spawners" unique_id=1857344793]
+
+[node name="Zombie_0" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=812336710 groups=["spawn_zombie"]]
+position = Vector2(144, 16)
+
+[node name="Zombie_1" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1741388382 groups=["spawn_zombie"]]
+position = Vector2(176, 16)
+
+[node name="Zombie_2" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1516896186 groups=["spawn_zombie"]]
+position = Vector2(208, 16)
+
+[node name="Zombie_3" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=556949854 groups=["spawn_zombie"]]
+position = Vector2(240, 16)
+
+[node name="Zombie_4" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=40189098 groups=["spawn_zombie"]]
+position = Vector2(272, 16)
+
+[node name="Zombie_5" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1035024954 groups=["spawn_zombie"]]
+position = Vector2(720, 16)
+
+[node name="Zombie_6" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1219615455 groups=["spawn_zombie"]]
+position = Vector2(752, 16)
+
+[node name="Zombie_7" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1208376924 groups=["spawn_zombie"]]
+position = Vector2(688, 16)
+
+[node name="Zombie_8" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=601560471 groups=["spawn_zombie"]]
+position = Vector2(624, 16)
+
+[node name="Zombie_9" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=637933900 groups=["spawn_zombie"]]
+position = Vector2(656, 16)
+
+[node name="Zombie_10" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1669764821 groups=["spawn_zombie"]]
+position = Vector2(592, 16)
+
+[node name="Zombie_11" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=612395646 groups=["spawn_zombie"]]
+position = Vector2(2768, 272)
+
+[node name="Zombie_12" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=672308718 groups=["spawn_zombie"]]
+position = Vector2(2768, 304)
+
+[node name="Zombie_13" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=34330144 groups=["spawn_zombie"]]
+position = Vector2(2768, 240)
+
+[node name="Zombie_14" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=101571573 groups=["spawn_zombie"]]
+position = Vector2(2768, 176)
+
+[node name="Zombie_15" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=2013657307 groups=["spawn_zombie"]]
+position = Vector2(2768, 208)
+
+[node name="Zombie_16" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=773461754 groups=["spawn_zombie"]]
+position = Vector2(2768, 144)
+
+[node name="Zombie_17" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1624496056 groups=["spawn_zombie"]]
+position = Vector2(2768, 688)
+
+[node name="Zombie_18" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=881416676 groups=["spawn_zombie"]]
+position = Vector2(2768, 720)
+
+[node name="Zombie_19" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1684941240 groups=["spawn_zombie"]]
+position = Vector2(2768, 656)
+
+[node name="Zombie_20" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=387879452 groups=["spawn_zombie"]]
+position = Vector2(2768, 592)
+
+[node name="Zombie_21" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=483345696 groups=["spawn_zombie"]]
+position = Vector2(2768, 624)
+
+[node name="Zombie_22" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=368876542 groups=["spawn_zombie"]]
+position = Vector2(2768, 560)
+
+[node name="Zombie_23" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1687236597 groups=["spawn_zombie"]]
+position = Vector2(2768, 1104)
+
+[node name="Zombie_24" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=777067208 groups=["spawn_zombie"]]
+position = Vector2(2768, 1136)
+
+[node name="Zombie_25" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1531615475 groups=["spawn_zombie"]]
+position = Vector2(2768, 1072)
+
+[node name="Zombie_26" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=2095864799 groups=["spawn_zombie"]]
+position = Vector2(2768, 1008)
+
+[node name="Zombie_27" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1653755695 groups=["spawn_zombie"]]
+position = Vector2(2768, 1040)
+
+[node name="Zombie_28" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1370353760 groups=["spawn_zombie"]]
+position = Vector2(2768, 976)
+
+[node name="Zombie_29" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1929026147 groups=["spawn_zombie"]]
+position = Vector2(2768, 1168)
+
+[node name="Zombie_30" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=97527609 groups=["spawn_zombie"]]
+position = Vector2(2768, 1200)
+
+[node name="Zombie_31" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1407319684 groups=["spawn_zombie"]]
+position = Vector2(2768, 1232)
+
+[node name="Zombie_32" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=14959227 groups=["spawn_zombie"]]
+position = Vector2(2768, 1616)
+
+[node name="Zombie_33" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1506121949 groups=["spawn_zombie"]]
+position = Vector2(2768, 1648)
+
+[node name="Zombie_34" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1803769337 groups=["spawn_zombie"]]
+position = Vector2(2768, 1584)
+
+[node name="Zombie_35" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=413720215 groups=["spawn_zombie"]]
+position = Vector2(2768, 1520)
+
+[node name="Zombie_36" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=452674714 groups=["spawn_zombie"]]
+position = Vector2(2768, 1552)
+
+[node name="Zombie_37" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=104645318 groups=["spawn_zombie"]]
+position = Vector2(2768, 1488)
+
+[node name="Zombie_38" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1073966750 groups=["spawn_zombie"]]
+position = Vector2(2768, 1680)
+
+[node name="Zombie_39" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=380970527 groups=["spawn_zombie"]]
+position = Vector2(2768, 1712)
+
+[node name="Zombie_40" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1314234995 groups=["spawn_zombie"]]
+position = Vector2(2768, 1744)
+
+[node name="Zombie_41" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1604573189 groups=["spawn_zombie"]]
+position = Vector2(2768, 1776)
+
+[node name="Zombie_42" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=718594004 groups=["spawn_zombie"]]
+position = Vector2(2768, 2032)
+
+[node name="Zombie_43" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1485482636 groups=["spawn_zombie"]]
+position = Vector2(2768, 2064)
+
+[node name="Zombie_44" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1939212635 groups=["spawn_zombie"]]
+position = Vector2(2768, 2096)
+
+[node name="Zombie_45" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=638108827 groups=["spawn_zombie"]]
+position = Vector2(2768, 2128)
+
+[node name="Zombie_46" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=210941014 groups=["spawn_zombie"]]
+position = Vector2(2768, 2160)
+
+[node name="Zombie_47" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1662818586 groups=["spawn_zombie"]]
+position = Vector2(2768, 2192)
+
+[node name="Zombie_48" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1398803276 groups=["spawn_zombie"]]
+position = Vector2(2768, 2448)
+
+[node name="Zombie_49" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=85726778 groups=["spawn_zombie"]]
+position = Vector2(2768, 2480)
+
+[node name="Zombie_50" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1203883689 groups=["spawn_zombie"]]
+position = Vector2(2768, 2512)
+
+[node name="Zombie_51" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=69748949 groups=["spawn_zombie"]]
+position = Vector2(2768, 2544)
+
+[node name="Zombie_52" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1807171410 groups=["spawn_zombie"]]
+position = Vector2(2768, 2576)
+
+[node name="Zombie_53" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=724973052 groups=["spawn_zombie"]]
+position = Vector2(2768, 2608)
+
+[node name="Zombie_54" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1155632415 groups=["spawn_zombie"]]
+position = Vector2(304, 16)
+
+[node name="Zombie_55" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=696342451 groups=["spawn_zombie"]]
+position = Vector2(1168, 16)
+
+[node name="Zombie_56" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=101978301 groups=["spawn_zombie"]]
+position = Vector2(1200, 16)
+
+[node name="Zombie_57" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=602880657 groups=["spawn_zombie"]]
+position = Vector2(1136, 16)
+
+[node name="Zombie_58" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=428969717 groups=["spawn_zombie"]]
+position = Vector2(1072, 16)
+
+[node name="Zombie_59" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=865720325 groups=["spawn_zombie"]]
+position = Vector2(1104, 16)
+
+[node name="Zombie_60" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=960738010 groups=["spawn_zombie"]]
+position = Vector2(1040, 16)
+
+[node name="Zombie_61" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1986793231 groups=["spawn_zombie"]]
+position = Vector2(1232, 16)
+
+[node name="Zombie_62" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=202941614 groups=["spawn_zombie"]]
+position = Vector2(1648, 16)
+
+[node name="Zombie_63" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=416178436 groups=["spawn_zombie"]]
+position = Vector2(1680, 16)
+
+[node name="Zombie_64" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1346483008 groups=["spawn_zombie"]]
+position = Vector2(1616, 16)
+
+[node name="Zombie_65" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=807818897 groups=["spawn_zombie"]]
+position = Vector2(1552, 16)
+
+[node name="Zombie_66" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1116720171 groups=["spawn_zombie"]]
+position = Vector2(1584, 16)
+
+[node name="Zombie_67" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=607837912 groups=["spawn_zombie"]]
+position = Vector2(1520, 16)
+
+[node name="Zombie_68" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1664017340 groups=["spawn_zombie"]]
+position = Vector2(1712, 16)
+
+[node name="Zombie_69" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=449348805 groups=["spawn_zombie"]]
+position = Vector2(1744, 16)
+
+[node name="Zombie_70" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=515945285 groups=["spawn_zombie"]]
+position = Vector2(2160, 16)
+
+[node name="Zombie_71" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=64456173 groups=["spawn_zombie"]]
+position = Vector2(2192, 16)
+
+[node name="Zombie_72" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=58286551 groups=["spawn_zombie"]]
+position = Vector2(2128, 16)
+
+[node name="Zombie_73" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1864293520 groups=["spawn_zombie"]]
+position = Vector2(2064, 16)
+
+[node name="Zombie_74" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1046145162 groups=["spawn_zombie"]]
+position = Vector2(2096, 16)
+
+[node name="Zombie_75" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1670401516 groups=["spawn_zombie"]]
+position = Vector2(2032, 16)
+
+[node name="Zombie_76" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=580615897 groups=["spawn_zombie"]]
+position = Vector2(2608, 16)
+
+[node name="Zombie_77" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1219409548 groups=["spawn_zombie"]]
+position = Vector2(2640, 16)
+
+[node name="Zombie_78" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1073372119 groups=["spawn_zombie"]]
+position = Vector2(2576, 16)
+
+[node name="Zombie_79" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=781831639 groups=["spawn_zombie"]]
+position = Vector2(2512, 16)
+
+[node name="Zombie_80" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=127600611 groups=["spawn_zombie"]]
+position = Vector2(2544, 16)
+
+[node name="Zombie_81" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1067794540 groups=["spawn_zombie"]]
+position = Vector2(2480, 16)
+
+[node name="Zombie_82" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=966343315 groups=["spawn_zombie"]]
+position = Vector2(144, 2768)
+
+[node name="Zombie_83" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1239264986 groups=["spawn_zombie"]]
+position = Vector2(176, 2768)
+
+[node name="Zombie_84" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1616277580 groups=["spawn_zombie"]]
+position = Vector2(208, 2768)
+
+[node name="Zombie_85" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=549497499 groups=["spawn_zombie"]]
+position = Vector2(240, 2768)
+
+[node name="Zombie_86" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=501298600 groups=["spawn_zombie"]]
+position = Vector2(272, 2768)
+
+[node name="Zombie_87" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=65958924 groups=["spawn_zombie"]]
+position = Vector2(720, 2768)
+
+[node name="Zombie_88" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=300617901 groups=["spawn_zombie"]]
+position = Vector2(752, 2768)
+
+[node name="Zombie_89" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1963577064 groups=["spawn_zombie"]]
+position = Vector2(688, 2768)
+
+[node name="Zombie_90" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=557172829 groups=["spawn_zombie"]]
+position = Vector2(624, 2768)
+
+[node name="Zombie_91" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=18912429 groups=["spawn_zombie"]]
+position = Vector2(656, 2768)
+
+[node name="Zombie_92" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=138382992 groups=["spawn_zombie"]]
+position = Vector2(592, 2768)
+
+[node name="Zombie_93" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1581978844 groups=["spawn_zombie"]]
+position = Vector2(304, 2768)
+
+[node name="Zombie_94" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=520044578 groups=["spawn_zombie"]]
+position = Vector2(1168, 2768)
+
+[node name="Zombie_95" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1570302421 groups=["spawn_zombie"]]
+position = Vector2(1200, 2768)
+
+[node name="Zombie_96" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=454826571 groups=["spawn_zombie"]]
+position = Vector2(1136, 2768)
+
+[node name="Zombie_97" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=258878196 groups=["spawn_zombie"]]
+position = Vector2(1072, 2768)
+
+[node name="Zombie_98" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1675447313 groups=["spawn_zombie"]]
+position = Vector2(1104, 2768)
+
+[node name="Zombie_99" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1594668465 groups=["spawn_zombie"]]
+position = Vector2(1040, 2768)
+
+[node name="Zombie_100" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1043504071 groups=["spawn_zombie"]]
+position = Vector2(1232, 2768)
+
+[node name="Zombie_101" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1117074569 groups=["spawn_zombie"]]
+position = Vector2(1648, 2768)
+
+[node name="Zombie_102" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=520227877 groups=["spawn_zombie"]]
+position = Vector2(1680, 2768)
+
+[node name="Zombie_103" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=855302401 groups=["spawn_zombie"]]
+position = Vector2(1616, 2768)
+
+[node name="Zombie_104" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1046172123 groups=["spawn_zombie"]]
+position = Vector2(1552, 2768)
+
+[node name="Zombie_105" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=558860852 groups=["spawn_zombie"]]
+position = Vector2(1584, 2768)
+
+[node name="Zombie_106" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1035496713 groups=["spawn_zombie"]]
+position = Vector2(1520, 2768)
+
+[node name="Zombie_107" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1773336892 groups=["spawn_zombie"]]
+position = Vector2(1712, 2768)
+
+[node name="Zombie_108" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=310892251 groups=["spawn_zombie"]]
+position = Vector2(1744, 2768)
+
+[node name="Zombie_109" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1947452288 groups=["spawn_zombie"]]
+position = Vector2(2160, 2768)
+
+[node name="Zombie_110" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1284330733 groups=["spawn_zombie"]]
+position = Vector2(2192, 2768)
+
+[node name="Zombie_111" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=727841226 groups=["spawn_zombie"]]
+position = Vector2(2128, 2768)
+
+[node name="Zombie_112" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=778945580 groups=["spawn_zombie"]]
+position = Vector2(2064, 2768)
+
+[node name="Zombie_113" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=728015968 groups=["spawn_zombie"]]
+position = Vector2(2096, 2768)
+
+[node name="Zombie_114" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1962413567 groups=["spawn_zombie"]]
+position = Vector2(2032, 2768)
+
+[node name="Zombie_115" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1521613295 groups=["spawn_zombie"]]
+position = Vector2(2608, 2768)
+
+[node name="Zombie_116" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=929462043 groups=["spawn_zombie"]]
+position = Vector2(2640, 2768)
+
+[node name="Zombie_117" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=458854225 groups=["spawn_zombie"]]
+position = Vector2(2576, 2768)
+
+[node name="Zombie_118" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=893029240 groups=["spawn_zombie"]]
+position = Vector2(2512, 2768)
+
+[node name="Zombie_119" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=573319815 groups=["spawn_zombie"]]
+position = Vector2(2544, 2768)
+
+[node name="Zombie_120" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1058201679 groups=["spawn_zombie"]]
+position = Vector2(2480, 2768)
+
+[node name="Zombie_121" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=53124451 groups=["spawn_zombie"]]
+position = Vector2(16, 272)
+
+[node name="Zombie_122" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=174855103 groups=["spawn_zombie"]]
+position = Vector2(16, 304)
+
+[node name="Zombie_123" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1021206277 groups=["spawn_zombie"]]
+position = Vector2(16, 240)
+
+[node name="Zombie_124" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=624733730 groups=["spawn_zombie"]]
+position = Vector2(16, 176)
+
+[node name="Zombie_125" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1606071264 groups=["spawn_zombie"]]
+position = Vector2(16, 208)
+
+[node name="Zombie_126" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1706644089 groups=["spawn_zombie"]]
+position = Vector2(16, 144)
+
+[node name="Zombie_127" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1410543296 groups=["spawn_zombie"]]
+position = Vector2(16, 688)
+
+[node name="Zombie_128" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=698920199 groups=["spawn_zombie"]]
+position = Vector2(16, 720)
+
+[node name="Zombie_129" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1036016619 groups=["spawn_zombie"]]
+position = Vector2(16, 656)
+
+[node name="Zombie_130" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1817571808 groups=["spawn_zombie"]]
+position = Vector2(16, 592)
+
+[node name="Zombie_131" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1197004989 groups=["spawn_zombie"]]
+position = Vector2(16, 624)
+
+[node name="Zombie_132" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1541753154 groups=["spawn_zombie"]]
+position = Vector2(16, 560)
+
+[node name="Zombie_133" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1219053054 groups=["spawn_zombie"]]
+position = Vector2(16, 1104)
+
+[node name="Zombie_134" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=2112152781 groups=["spawn_zombie"]]
+position = Vector2(16, 1136)
+
+[node name="Zombie_135" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1518905579 groups=["spawn_zombie"]]
+position = Vector2(16, 1072)
+
+[node name="Zombie_136" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1765482169 groups=["spawn_zombie"]]
+position = Vector2(16, 1008)
+
+[node name="Zombie_137" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1738254829 groups=["spawn_zombie"]]
+position = Vector2(16, 1040)
+
+[node name="Zombie_138" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1072258137 groups=["spawn_zombie"]]
+position = Vector2(16, 976)
+
+[node name="Zombie_139" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1551459796 groups=["spawn_zombie"]]
+position = Vector2(16, 1168)
+
+[node name="Zombie_140" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=691262773 groups=["spawn_zombie"]]
+position = Vector2(16, 1200)
+
+[node name="Zombie_141" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1024927115 groups=["spawn_zombie"]]
+position = Vector2(16, 1232)
+
+[node name="Zombie_142" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1691625059 groups=["spawn_zombie"]]
+position = Vector2(16, 1616)
+
+[node name="Zombie_143" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1588514005 groups=["spawn_zombie"]]
+position = Vector2(16, 1648)
+
+[node name="Zombie_144" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=570753433 groups=["spawn_zombie"]]
+position = Vector2(16, 1584)
+
+[node name="Zombie_145" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=820145435 groups=["spawn_zombie"]]
+position = Vector2(16, 1520)
+
+[node name="Zombie_146" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=372664852 groups=["spawn_zombie"]]
+position = Vector2(16, 1552)
+
+[node name="Zombie_147" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=862401738 groups=["spawn_zombie"]]
+position = Vector2(16, 1488)
+
+[node name="Zombie_148" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=2028489703 groups=["spawn_zombie"]]
+position = Vector2(16, 1680)
+
+[node name="Zombie_149" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=2134003218 groups=["spawn_zombie"]]
+position = Vector2(16, 1712)
+
+[node name="Zombie_150" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=100281058 groups=["spawn_zombie"]]
+position = Vector2(16, 1744)
+
+[node name="Zombie_151" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=372928096 groups=["spawn_zombie"]]
+position = Vector2(16, 1776)
+
+[node name="Zombie_152" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=403726518 groups=["spawn_zombie"]]
+position = Vector2(16, 2032)
+
+[node name="Zombie_153" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1994013618 groups=["spawn_zombie"]]
+position = Vector2(16, 2064)
+
+[node name="Zombie_154" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1416267150 groups=["spawn_zombie"]]
+position = Vector2(16, 2096)
+
+[node name="Zombie_155" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=236744755 groups=["spawn_zombie"]]
+position = Vector2(16, 2128)
+
+[node name="Zombie_156" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1293864582 groups=["spawn_zombie"]]
+position = Vector2(16, 2160)
+
+[node name="Zombie_157" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1935474310 groups=["spawn_zombie"]]
+position = Vector2(16, 2192)
+
+[node name="Zombie_158" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1265842791 groups=["spawn_zombie"]]
+position = Vector2(16, 2448)
+
+[node name="Zombie_159" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1233793154 groups=["spawn_zombie"]]
+position = Vector2(16, 2480)
+
+[node name="Zombie_160" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1782524428 groups=["spawn_zombie"]]
+position = Vector2(16, 2512)
+
+[node name="Zombie_161" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=2087483004 groups=["spawn_zombie"]]
+position = Vector2(16, 2544)
+
+[node name="Zombie_162" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=1641349033 groups=["spawn_zombie"]]
+position = Vector2(16, 2576)
+
+[node name="Zombie_163" type="Marker2D" parent="Spawners/ZombieSpawns" unique_id=465153597 groups=["spawn_zombie"]]
+position = Vector2(16, 2608)
+
+[node name="DevilSpawns" type="Node2D" parent="Spawners" unique_id=485745693]
+
+[node name="Devil_0" type="Marker2D" parent="Spawners/DevilSpawns" unique_id=1683431229 groups=["spawn_devil"]]
+position = Vector2(2768, 208)
+
+[node name="Devil_1" type="Marker2D" parent="Spawners/DevilSpawns" unique_id=34571142 groups=["spawn_devil"]]
+position = Vector2(2768, 624)
+
+[node name="Devil_2" type="Marker2D" parent="Spawners/DevilSpawns" unique_id=60848099 groups=["spawn_devil"]]
+position = Vector2(2768, 1040)
+
+[node name="Devil_3" type="Marker2D" parent="Spawners/DevilSpawns" unique_id=1576395572 groups=["spawn_devil"]]
+position = Vector2(2768, 1552)
+
+[node name="Devil_4" type="Marker2D" parent="Spawners/DevilSpawns" unique_id=1028732486 groups=["spawn_devil"]]
+position = Vector2(16, 208)
+
+[node name="Devil_5" type="Marker2D" parent="Spawners/DevilSpawns" unique_id=686346360 groups=["spawn_devil"]]
+position = Vector2(16, 624)
+
+[node name="Devil_6" type="Marker2D" parent="Spawners/DevilSpawns" unique_id=1139513999 groups=["spawn_devil"]]
+position = Vector2(16, 1040)
+
+[node name="Devil_7" type="Marker2D" parent="Spawners/DevilSpawns" unique_id=1021240200 groups=["spawn_devil"]]
+position = Vector2(16, 1552)
+
+[node name="BarrelSpawns" type="Node2D" parent="Spawners" unique_id=1524255839]
+
+[node name="PickupSpawns" type="Node2D" parent="Spawners" unique_id=620034551]
+
+[node name="Pickup_0" type="Marker2D" parent="Spawners/PickupSpawns" unique_id=529125207 groups=["pickup"]]
+position = Vector2(1266.5, 1297.15)
+
+[node name="Pickup_1" type="Marker2D" parent="Spawners/PickupSpawns" unique_id=2002060190 groups=["pickup"]]
+position = Vector2(1524.35, 1294)
+
+[node name="Pickup_2" type="Marker2D" parent="Spawners/PickupSpawns" unique_id=1665178981 groups=["pickup"]]
+position = Vector2(1519.85, 1550.3)
+
+[node name="Pickup_3" type="Marker2D" parent="Spawners/PickupSpawns" unique_id=529945867 groups=["pickup"]]
+position = Vector2(1263.3, 1550.3)
+
+[node name="WallSpawns" type="Node2D" parent="Spawners" unique_id=1871652986]

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://verify_settings_scene"]
+
+[ext_resource type="Script" path="res://tests/verify_settings.gd" id="1_vs"]
+
+[node name="VerifySettings" type="Node2D"]
+script = ExtResource("1_vs")

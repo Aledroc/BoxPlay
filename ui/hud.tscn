@@ -1,0 +1,1196 @@
+[gd_scene load_steps=22 format=3 uid="uid://in_game_hud_scene"]
+
+[ext_resource type="Script" path="res://ui/hud.gd" id="1_hud"]
+[ext_resource type="FontFile" path="res://assets/hud/calibri_bold.ttf" id="2_calibri_bold"]
+[ext_resource type="FontFile" path="res://assets/hud/calibri.ttf" id="3_calibri"]
+[ext_resource type="Texture2D" path="res://assets/hud/switch_sides.png" id="4_switch_sides"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hud/icon_pistol.png" id="5_ico_pistol"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hud/icon_shotgun.png" id="6_ico_shotgun"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hud/icon_uzi.png" id="7_ico_uzi"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hud/icon_grenade.png" id="8_ico_grenade"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hud/icon_barrel.png" id="9_ico_barrel"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hud/icon_mine.png" id="10_ico_mine"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hud/icon_rocket.png" id="11_ico_rocket"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hud/icon_railgun.png" id="12_ico_railgun"]
+[ext_resource type="Texture2D" path="res://assets/sprites/hud/icon_fake_wall.png" id="13_ico_wall"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_bg"]
+bg_color = Color(0, 0, 0, 0.35)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0, 0, 0, 1)
+corner_radius_top_left = 1
+corner_radius_top_right = 1
+corner_radius_bottom_right = 1
+corner_radius_bottom_left = 1
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_p1_fill"]
+bg_color = Color(0, 1, 0, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0, 0, 0, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_p2_fill"]
+bg_color = Color(0, 1, 0, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0, 0, 0, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_slot_normal"]
+bg_color = Color(0, 0, 0, 0.5)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.45)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_quit"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pause_btn"]
+bg_color = Color(0.15, 0.05, 0.02, 0.65)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 0.35)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 14.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pause_btn_hover"]
+bg_color = Color(0.28, 0.1, 0.04, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.88, 0.35, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+content_margin_left = 14.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_spectator_bg"]
+bg_color = Color(0.05, 0.05, 0.08, 0.78)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.84, 0.25, 0.85)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 16.0
+content_margin_top = 6.0
+content_margin_right = 16.0
+content_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gameover_card"]
+bg_color = Color(0.06, 0.02, 0.02, 0.94)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.82, 0.14, 0.1, 0.95)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.75)
+shadow_size = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gameover_header"]
+bg_color = Color(0.55, 0.08, 0.04, 0.95)
+border_width_bottom = 2
+border_color = Color(0.9, 0.22, 0.14, 0.9)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+content_margin_left = 12.0
+content_margin_top = 10.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+
+[node name="HUD" type="CanvasLayer"]
+process_mode = 3
+layer = 10
+script = ExtResource("1_hud")
+
+[node name="RootControl" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PlayerOverheadLayer" type="Control" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="P1Overhead" type="VBoxContainer" parent="RootControl/PlayerOverheadLayer"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 0
+offset_left = 16.0
+offset_top = 48.0
+offset_right = 112.0
+offset_bottom = 78.0
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="P1HealthLabel" type="Label" parent="RootControl/PlayerOverheadLayer/P1Overhead"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 15
+text = "Pistol"
+horizontal_alignment = 1
+
+[node name="P1BarCenter" type="CenterContainer" parent="RootControl/PlayerOverheadLayer/P1Overhead"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="P1HealthBar" type="ProgressBar" parent="RootControl/PlayerOverheadLayer/P1Overhead/P1BarCenter"]
+custom_minimum_size = Vector2(42, 8)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_p1_fill")
+value = 100.0
+show_percentage = false
+
+[node name="P2Overhead" type="VBoxContainer" parent="RootControl/PlayerOverheadLayer"]
+visible = false
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 0
+offset_left = 120.0
+offset_top = 48.0
+offset_right = 216.0
+offset_bottom = 78.0
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="P2HealthLabel" type="Label" parent="RootControl/PlayerOverheadLayer/P2Overhead"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 15
+text = "Pistol"
+horizontal_alignment = 1
+
+[node name="P2BarCenter" type="CenterContainer" parent="RootControl/PlayerOverheadLayer/P2Overhead"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="P2HealthBar" type="ProgressBar" parent="RootControl/PlayerOverheadLayer/P2Overhead/P2BarCenter"]
+custom_minimum_size = Vector2(42, 8)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_p2_fill")
+value = 100.0
+show_percentage = false
+
+[node name="ScoreTotalContainer" type="Control" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -160.0
+offset_top = 2.0
+offset_right = 160.0
+offset_bottom = 90.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="ScoreLabel" type="Label" parent="RootControl/ScoreTotalContainer"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -140.0
+offset_top = 0.0
+offset_right = 140.0
+offset_bottom = 42.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 36
+text = "000000000000"
+horizontal_alignment = 1
+
+[node name="MultiplierTimer" type="Control" parent="RootControl/ScoreTotalContainer"]
+visible = false
+layout_mode = 0
+offset_left = 224.0
+offset_top = 18.0
+offset_right = 294.0
+offset_bottom = 82.0
+mouse_filter = 2
+
+[node name="MultiplierLabel" type="Label" parent="RootControl/ScoreTotalContainer"]
+visible = false
+layout_mode = 0
+offset_left = 224.0
+offset_top = 40.0
+offset_right = 294.0
+offset_bottom = 68.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 21
+text = "x1"
+horizontal_alignment = 1
+
+[node name="PlayerFragsContainer" type="Control" parent="RootControl"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="P1FragsLabel" type="Label" parent="RootControl/PlayerFragsContainer"]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 10.0
+offset_right = 220.0
+offset_bottom = 42.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 24
+text = "Player 1: 00"
+
+[node name="P2FragsLabel" type="Label" parent="RootControl/PlayerFragsContainer"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -220.0
+offset_top = 10.0
+offset_right = -14.0
+offset_bottom = 42.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 24
+text = "Player 2: 00"
+horizontal_alignment = 2
+
+[node name="LimitLabel" type="Label" parent="RootControl/PlayerFragsContainer"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -80.0
+offset_top = 12.0
+offset_right = 80.0
+offset_bottom = 34.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.85)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 15
+text = "LIMIT: 10"
+horizontal_alignment = 1
+
+[node name="SwitchSidesButton" type="TextureButton" parent="RootControl/PlayerFragsContainer"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -28.0
+offset_top = 36.0
+offset_right = 28.0
+offset_bottom = 56.0
+grow_horizontal = 2
+tooltip_text = "Switch Sides"
+texture_normal = ExtResource("4_switch_sides")
+stretch_mode = 5
+
+[node name="BottomBar" type="VBoxContainer" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -62.0
+offset_right = 460.0
+offset_bottom = -10.0
+grow_vertical = 0
+mouse_filter = 2
+alignment = 2
+
+[node name="InventoryBar" type="HBoxContainer" parent="RootControl/BottomBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Slot1" type="PanelContainer" parent="RootControl/BottomBar/InventoryBar"]
+custom_minimum_size = Vector2(44, 50)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot_normal")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/BottomBar/InventoryBar/Slot1"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="SlotNum" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot1/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "1"
+horizontal_alignment = 1
+
+[node name="SlotName" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot1/VBox"]
+visible = false
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 8
+text = "Pistol"
+horizontal_alignment = 1
+
+[node name="IconContainer" type="CenterContainer" parent="RootControl/BottomBar/InventoryBar/Slot1/VBox"]
+custom_minimum_size = Vector2(30, 22)
+layout_mode = 2
+
+[node name="Icon" type="TextureRect" parent="RootControl/BottomBar/InventoryBar/Slot1/VBox/IconContainer"]
+custom_minimum_size = Vector2(26, 18)
+layout_mode = 2
+texture = ExtResource("5_ico_pistol")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AmmoCount" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot1/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "INF"
+horizontal_alignment = 1
+
+[node name="Slot2" type="PanelContainer" parent="RootControl/BottomBar/InventoryBar"]
+visible = false
+custom_minimum_size = Vector2(44, 50)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot_normal")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/BottomBar/InventoryBar/Slot2"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="SlotNum" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot2/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "2"
+horizontal_alignment = 1
+
+[node name="SlotName" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot2/VBox"]
+visible = false
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 8
+text = "Shotgun"
+horizontal_alignment = 1
+
+[node name="IconContainer" type="CenterContainer" parent="RootControl/BottomBar/InventoryBar/Slot2/VBox"]
+custom_minimum_size = Vector2(30, 22)
+layout_mode = 2
+
+[node name="Icon" type="TextureRect" parent="RootControl/BottomBar/InventoryBar/Slot2/VBox/IconContainer"]
+custom_minimum_size = Vector2(26, 18)
+layout_mode = 2
+texture = ExtResource("6_ico_shotgun")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AmmoCount" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot2/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "0"
+horizontal_alignment = 1
+
+[node name="Slot3" type="PanelContainer" parent="RootControl/BottomBar/InventoryBar"]
+visible = false
+custom_minimum_size = Vector2(44, 50)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot_normal")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/BottomBar/InventoryBar/Slot3"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="SlotNum" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot3/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "3"
+horizontal_alignment = 1
+
+[node name="SlotName" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot3/VBox"]
+visible = false
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 8
+text = "UZI"
+horizontal_alignment = 1
+
+[node name="IconContainer" type="CenterContainer" parent="RootControl/BottomBar/InventoryBar/Slot3/VBox"]
+custom_minimum_size = Vector2(30, 22)
+layout_mode = 2
+
+[node name="Icon" type="TextureRect" parent="RootControl/BottomBar/InventoryBar/Slot3/VBox/IconContainer"]
+custom_minimum_size = Vector2(26, 18)
+layout_mode = 2
+texture = ExtResource("7_ico_uzi")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AmmoCount" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot3/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "0"
+horizontal_alignment = 1
+
+[node name="Slot4" type="PanelContainer" parent="RootControl/BottomBar/InventoryBar"]
+visible = false
+custom_minimum_size = Vector2(44, 50)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot_normal")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/BottomBar/InventoryBar/Slot4"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="SlotNum" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot4/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "4"
+horizontal_alignment = 1
+
+[node name="SlotName" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot4/VBox"]
+visible = false
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 8
+text = "Grenade"
+horizontal_alignment = 1
+
+[node name="IconContainer" type="CenterContainer" parent="RootControl/BottomBar/InventoryBar/Slot4/VBox"]
+custom_minimum_size = Vector2(30, 22)
+layout_mode = 2
+
+[node name="Icon" type="TextureRect" parent="RootControl/BottomBar/InventoryBar/Slot4/VBox/IconContainer"]
+custom_minimum_size = Vector2(26, 18)
+layout_mode = 2
+texture = ExtResource("8_ico_grenade")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AmmoCount" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot4/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "0"
+horizontal_alignment = 1
+
+[node name="Slot5" type="PanelContainer" parent="RootControl/BottomBar/InventoryBar"]
+visible = false
+custom_minimum_size = Vector2(44, 50)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot_normal")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/BottomBar/InventoryBar/Slot5"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="SlotNum" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot5/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "5"
+horizontal_alignment = 1
+
+[node name="SlotName" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot5/VBox"]
+visible = false
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 8
+text = "Barrel"
+horizontal_alignment = 1
+
+[node name="IconContainer" type="CenterContainer" parent="RootControl/BottomBar/InventoryBar/Slot5/VBox"]
+custom_minimum_size = Vector2(30, 22)
+layout_mode = 2
+
+[node name="Icon" type="TextureRect" parent="RootControl/BottomBar/InventoryBar/Slot5/VBox/IconContainer"]
+custom_minimum_size = Vector2(26, 18)
+layout_mode = 2
+texture = ExtResource("9_ico_barrel")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AmmoCount" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot5/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "0"
+horizontal_alignment = 1
+
+[node name="Slot6" type="PanelContainer" parent="RootControl/BottomBar/InventoryBar"]
+visible = false
+custom_minimum_size = Vector2(44, 50)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot_normal")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/BottomBar/InventoryBar/Slot6"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="SlotNum" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot6/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "6"
+horizontal_alignment = 1
+
+[node name="SlotName" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot6/VBox"]
+visible = false
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 8
+text = "Mine"
+horizontal_alignment = 1
+
+[node name="IconContainer" type="CenterContainer" parent="RootControl/BottomBar/InventoryBar/Slot6/VBox"]
+custom_minimum_size = Vector2(30, 22)
+layout_mode = 2
+
+[node name="Icon" type="TextureRect" parent="RootControl/BottomBar/InventoryBar/Slot6/VBox/IconContainer"]
+custom_minimum_size = Vector2(26, 18)
+layout_mode = 2
+texture = ExtResource("10_ico_mine")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AmmoCount" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot6/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "0"
+horizontal_alignment = 1
+
+[node name="Slot7" type="PanelContainer" parent="RootControl/BottomBar/InventoryBar"]
+visible = false
+custom_minimum_size = Vector2(44, 50)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot_normal")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/BottomBar/InventoryBar/Slot7"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="SlotNum" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot7/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "7"
+horizontal_alignment = 1
+
+[node name="SlotName" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot7/VBox"]
+visible = false
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 8
+text = "Rocket"
+horizontal_alignment = 1
+
+[node name="IconContainer" type="CenterContainer" parent="RootControl/BottomBar/InventoryBar/Slot7/VBox"]
+custom_minimum_size = Vector2(30, 22)
+layout_mode = 2
+
+[node name="Icon" type="TextureRect" parent="RootControl/BottomBar/InventoryBar/Slot7/VBox/IconContainer"]
+custom_minimum_size = Vector2(26, 18)
+layout_mode = 2
+texture = ExtResource("11_ico_rocket")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AmmoCount" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot7/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "0"
+horizontal_alignment = 1
+
+[node name="Slot8" type="PanelContainer" parent="RootControl/BottomBar/InventoryBar"]
+visible = false
+custom_minimum_size = Vector2(44, 50)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot_normal")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/BottomBar/InventoryBar/Slot8"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="SlotNum" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot8/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "8"
+horizontal_alignment = 1
+
+[node name="SlotName" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot8/VBox"]
+visible = false
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 8
+text = "Railgun"
+horizontal_alignment = 1
+
+[node name="IconContainer" type="CenterContainer" parent="RootControl/BottomBar/InventoryBar/Slot8/VBox"]
+custom_minimum_size = Vector2(30, 22)
+layout_mode = 2
+
+[node name="Icon" type="TextureRect" parent="RootControl/BottomBar/InventoryBar/Slot8/VBox/IconContainer"]
+custom_minimum_size = Vector2(26, 18)
+layout_mode = 2
+texture = ExtResource("12_ico_railgun")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AmmoCount" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot8/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "0"
+horizontal_alignment = 1
+
+[node name="Slot9" type="PanelContainer" parent="RootControl/BottomBar/InventoryBar"]
+visible = false
+custom_minimum_size = Vector2(44, 50)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_slot_normal")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/BottomBar/InventoryBar/Slot9"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="SlotNum" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot9/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "9"
+horizontal_alignment = 1
+
+[node name="SlotName" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot9/VBox"]
+visible = false
+layout_mode = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 8
+text = "Wall"
+horizontal_alignment = 1
+
+[node name="IconContainer" type="CenterContainer" parent="RootControl/BottomBar/InventoryBar/Slot9/VBox"]
+custom_minimum_size = Vector2(30, 22)
+layout_mode = 2
+
+[node name="Icon" type="TextureRect" parent="RootControl/BottomBar/InventoryBar/Slot9/VBox/IconContainer"]
+custom_minimum_size = Vector2(26, 18)
+layout_mode = 2
+texture = ExtResource("13_ico_wall")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AmmoCount" type="Label" parent="RootControl/BottomBar/InventoryBar/Slot9/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 10
+text = "0"
+horizontal_alignment = 1
+
+[node name="CompatHidden" type="Control" parent="RootControl"]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+
+[node name="WaveLabel" type="Label" parent="RootControl/CompatHidden"]
+layout_mode = 0
+text = "WAVE 1"
+
+[node name="WeaponNameLabel" type="Label" parent="RootControl/CompatHidden"]
+layout_mode = 0
+text = "PISTOL"
+
+[node name="AmmoLabel" type="Label" parent="RootControl/CompatHidden"]
+layout_mode = 0
+text = "AMMO: INF"
+
+[node name="FloatingLayer" type="Control" parent="RootControl"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SpectatorBanner" type="PanelContainer" parent="RootControl"]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -210.0
+offset_top = -124.0
+offset_right = 210.0
+offset_bottom = -68.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_spectator_bg")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/SpectatorBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="SpectatorLabel" type="Label" parent="RootControl/SpectatorBanner/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.45, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 22
+text = "SPECTATING Player"
+horizontal_alignment = 1
+
+[node name="SpectatorHintLabel" type="Label" parent="RootControl/SpectatorBanner/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.88, 0.92, 0.95)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("3_calibri")
+theme_override_font_sizes/font_size = 13
+text = "Q / E / LMB - switch player"
+horizontal_alignment = 1
+
+[node name="PauseOverlay" type="Control" parent="RootControl"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="HeaderBg" type="ColorRect" parent="RootControl/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 92.0
+grow_horizontal = 2
+color = Color(0.6, 0.2, 0, 0.94)
+
+[node name="BodyBg" type="ColorRect" parent="RootControl/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 92.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.9)
+
+[node name="PausedTitle" type="Label" parent="RootControl/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -120.0
+offset_top = 6.0
+offset_right = 120.0
+offset_bottom = 42.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 32
+text = "PAUSED!"
+horizontal_alignment = 1
+
+[node name="PauseButtons" type="HBoxContainer" parent="RootControl/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 44.0
+offset_right = 260.0
+offset_bottom = 84.0
+grow_horizontal = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="ResumeButton" type="Button" parent="RootControl/PauseOverlay/PauseButtons"]
+custom_minimum_size = Vector2(130, 34)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.45, 1, 0.45, 1)
+theme_override_colors/font_hover_color = Color(0.7, 1, 0.7, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_pause_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pause_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pause_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_quit")
+text = "RESUME"
+
+[node name="SettingsButton" type="Button" parent="RootControl/PauseOverlay/PauseButtons"]
+custom_minimum_size = Vector2(130, 34)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.45, 1)
+theme_override_colors/font_hover_color = Color(1, 0.96, 0.72, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_pause_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pause_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pause_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_quit")
+text = "SETTINGS"
+
+[node name="QuitButton" type="Button" parent="RootControl/PauseOverlay/PauseButtons"]
+custom_minimum_size = Vector2(150, 34)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(1, 0.3, 0.3, 1)
+theme_override_colors/font_hover_color = Color(1, 0.55, 0.55, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.75, 0.75, 1)
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_pause_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pause_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pause_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_quit")
+text = "MAIN  MENU"
+
+[node name="UpgradeListTitle" type="Label" parent="RootControl/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -120.0
+offset_top = 98.0
+offset_right = 120.0
+offset_bottom = 124.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 18
+text = "UPGRADE LIST"
+horizontal_alignment = 1
+
+[node name="UpgradeColumns" type="HBoxContainer" parent="RootControl/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -360.0
+offset_top = 128.0
+offset_right = 360.0
+offset_bottom = 590.0
+grow_horizontal = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Col1" type="VBoxContainer" parent="RootControl/PauseOverlay/UpgradeColumns"]
+custom_minimum_size = Vector2(230, 0)
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Col2" type="VBoxContainer" parent="RootControl/PauseOverlay/UpgradeColumns"]
+custom_minimum_size = Vector2(230, 0)
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Col3" type="VBoxContainer" parent="RootControl/PauseOverlay/UpgradeColumns"]
+custom_minimum_size = Vector2(230, 0)
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="GameOverOverlay" type="Control" parent="RootControl"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="DimBg" type="ColorRect" parent="RootControl/GameOverOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.78)
+
+[node name="Card" type="PanelContainer" parent="RootControl/GameOverOverlay"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = -155.0
+offset_right = 220.0
+offset_bottom = 155.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_gameover_card")
+
+[node name="VBox" type="VBoxContainer" parent="RootControl/GameOverOverlay/Card"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HeaderPanel" type="PanelContainer" parent="RootControl/GameOverOverlay/Card/VBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_gameover_header")
+
+[node name="GameOverTitle" type="Label" parent="RootControl/GameOverOverlay/Card/VBox/HeaderPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.22, 0.18, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 3
+theme_override_constants/outline_size = 5
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 42
+text = "GAME  OVER"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StatsBox" type="VBoxContainer" parent="RootControl/GameOverOverlay/Card/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="ScoreLabel" type="Label" parent="RootControl/GameOverOverlay/Card/VBox/StatsBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 4
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 28
+text = "SCORE: 0"
+horizontal_alignment = 1
+
+[node name="KillsLabel" type="Label" parent="RootControl/GameOverOverlay/Card/VBox/StatsBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.85, 0.45, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 20
+text = "KILLS: 0"
+horizontal_alignment = 1
+
+[node name="WaveLabel" type="Label" parent="RootControl/GameOverOverlay/Card/VBox/StatsBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.9, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 20
+text = "WAVE: 1"
+horizontal_alignment = 1
+
+[node name="ButtonsMargin" type="MarginContainer" parent="RootControl/GameOverOverlay/Card/VBox"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 18
+
+[node name="ButtonsRow" type="HBoxContainer" parent="RootControl/GameOverOverlay/Card/VBox/ButtonsMargin"]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="RetryButton" type="Button" parent="RootControl/GameOverOverlay/Card/VBox/ButtonsMargin/ButtonsRow"]
+custom_minimum_size = Vector2(150, 40)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.45, 1, 0.45, 1)
+theme_override_colors/font_hover_color = Color(0.75, 1, 0.75, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("StyleBoxFlat_pause_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pause_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pause_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_quit")
+text = "RETRY"
+
+[node name="MenuButton" type="Button" parent="RootControl/GameOverOverlay/Card/VBox/ButtonsMargin/ButtonsRow"]
+custom_minimum_size = Vector2(170, 40)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(1, 0.4, 0.35, 1)
+theme_override_colors/font_hover_color = Color(1, 0.65, 0.6, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("2_calibri_bold")
+theme_override_font_sizes/font_size = 22
+theme_override_styles/normal = SubResource("StyleBoxFlat_pause_btn")
+theme_override_styles/hover = SubResource("StyleBoxFlat_pause_btn_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_pause_btn_hover")
+theme_override_styles/focus = SubResource("StyleBoxEmpty_quit")
+text = "MAIN  MENU"

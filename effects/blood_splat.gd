@@ -1,0 +1,145 @@
+class_name BloodSplatEffect
+extends Node2D
+
+const BLOOD_HIT_BACK_TEX: Texture2D = preload("res://assets/effects/blood_hit_back.png")
+
+@export var particle_count: int = 12
+@export var min_speed: float = 70.0
+@export var max_speed: float = 210.0
+@export var lifetime: float = 0.35
+@export var blood_color: Color = Color(0.82, 0.08, 0.08, 1.0)
+@export var leave_decal: bool = true
+
+var particles: Array[Dictionary] = []
+var elapsed: float = 0.0
+var splat_direction: Vector2 = Vector2.ZERO
+var _streak_sprite: Sprite2D = null
+
+
+func _ready() -> void:
+	top_level = true
+	z_as_relative = false
+	z_index = 2
+	_init_particles()
+	_setup_hit_streak()
+	if leave_decal:
+		_spawn_floor_splat_decal()
+
+
+func init_splat(dir: Vector2 = Vector2.ZERO, color_override: Color = Color.TRANSPARENT) -> void:
+	splat_direction = dir.normalized() if dir.length_squared() > 0.001 else Vector2.ZERO
+	if color_override != Color.TRANSPARENT:
+		blood_color = color_override
+
+
+func _setup_hit_streak() -> void:
+	if splat_direction == Vector2.ZERO:
+		return
+	_streak_sprite = Sprite2D.new()
+	_streak_sprite.texture = BLOOD_HIT_BACK_TEX
+	_streak_sprite.centered = false
+	_streak_sprite.offset = Vector2(-4.0, -4.0)
+	_streak_sprite.rotation = splat_direction.angle()
+	_streak_sprite.position = Vector2(0.0, -10.0)
+	add_child(_streak_sprite)
+
+
+func _init_particles() -> void:
+	particles.clear()
+	var base_angle := splat_direction.angle() if splat_direction != Vector2.ZERO else randf() * TAU
+
+	for i in range(particle_count):
+		var angle: float
+		if splat_direction != Vector2.ZERO:
+			angle = base_angle + randf_range(-0.85, 0.85)
+		else:
+			angle = randf() * TAU
+
+		var spd := randf_range(min_speed, max_speed)
+		var vel := Vector2.from_angle(angle) * spd
+		var size := randf_range(1.8, 3.8)
+		var p_life := randf_range(lifetime * 0.55, lifetime)
+
+		particles.append({
+			"pos": Vector2(0.0, -8.0),
+			"vel": vel,
+			"size": size,
+			"lifetime": p_life,
+			"age": 0.0,
+			"alpha": 1.0
+		})
+
+
+func _process(delta: float) -> void:
+	elapsed += delta
+	var all_dead := true
+
+	if _streak_sprite:
+		var streak_t := clampf(elapsed / 0.14, 0.0, 1.0)
+		_streak_sprite.modulate.a = 1.0 - streak_t
+		_streak_sprite.scale.x = lerpf(0.6, 1.2, streak_t)
+		if streak_t >= 1.0:
+			_streak_sprite.visible = false
+
+	for p in particles:
+		p.age += delta
+		if p.age < p.lifetime:
+			all_dead = false
+			p.pos += p.vel * delta
+			p.vel = p.vel.move_toward(Vector2.ZERO, 420.0 * delta)
+			p.alpha = clampf(1.0 - (p.age / p.lifetime), 0.0, 1.0)
+		else:
+			p.alpha = 0.0
+
+	queue_redraw()
+
+	if all_dead or elapsed >= lifetime:
+		if leave_decal:
+			_spawn_ground_spots()
+		queue_free()
+
+
+func _draw() -> void:
+	for p in particles:
+		if p.alpha > 0.01:
+			var c := blood_color
+			c.a *= p.alpha
+			draw_circle(p.pos, p.size * (0.6 + 0.4 * p.alpha), c)
+
+
+func _spawn_floor_splat_decal() -> void:
+	var parent_node := get_parent()
+	if not parent_node:
+		return
+
+	# AS2 CMap_Decal.Draw_BloodSplat: random offset +/-0.25 cells (+/-8 px), random 120-deg angle
+	var decal := BloodSpotDecal.new()
+	var offset_vec := Vector2(randf_range(-8.0, 8.0), randf_range(-5.0, 5.0))
+	if splat_direction != Vector2.ZERO:
+		offset_vec += splat_direction * randf_range(4.0, 14.0)
+	decal.global_position = global_position + offset_vec
+	decal.use_splat_sprite = true
+	decal.decal_scale = randf_range(0.55, 0.85)
+	var dir_choices := [0.0, TAU / 3.0, 2.0 * TAU / 3.0]
+	decal.decal_rotation = dir_choices[randi() % 3] + randf_range(-0.35, 0.35)
+	decal.spot_color = Color(1.0, 1.0, 1.0, randf_range(0.75, 0.95))
+	decal.fade_time = 22.0
+	parent_node.add_child(decal)
+
+
+func _spawn_ground_spots() -> void:
+	var parent_node := get_parent()
+	if not parent_node:
+		return
+
+	var spot_count := randi_range(2, 3)
+	for i in range(mini(spot_count, particles.size())):
+		var p = particles[i]
+		var spot := BloodSpotDecal.new()
+		spot.global_position = global_position + Vector2(p.pos.x, p.pos.y * 0.6)
+		spot.spot_size = p.size * randf_range(0.8, 1.3)
+		var spot_col := blood_color
+		spot_col.a = randf_range(0.55, 0.8)
+		spot.spot_color = spot_col
+		spot.use_splat_sprite = false
+		parent_node.add_child(spot)

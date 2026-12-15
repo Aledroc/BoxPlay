@@ -1,0 +1,133 @@
+class_name SupplyPickup
+extends Area2D
+
+## Collectible supply crate matching AS2 Thing.Object.CThing_Object_Pickup.
+## Respawns after 30.0s in Single/Coop or 10.0s in DeathMatch, unless
+## configured as a temporary drop (delete_on_pickup = true).
+
+signal picked_up(pickup: SupplyPickup, player: PlayerEntity, result: Dictionary)
+signal respawned(pickup: SupplyPickup)
+
+@export var respawn_time_coop: float = 30.0
+@export var respawn_time_deathmatch: float = 10.0
+@export var delete_on_pickup: bool = false
+@export var temporary_lifetime: float = 0.0
+
+var is_available: bool = true
+var respawn_timer: float = 0.0
+var delete_timer: float = -1.0
+var is_network_puppet: bool = false
+
+@onready var visual_root: Node2D = get_node_or_null("VisualRoot")
+@onready var sprite: Sprite2D = get_node_or_null("VisualRoot/Sprite2D")
+@onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
+
+
+func _init() -> void:
+	add_to_group("pickups")
+
+
+func _ready() -> void:
+	add_to_group("pickups")
+	if temporary_lifetime > 0.0 and delete_timer < 0.0:
+		delete_timer = temporary_lifetime
+	body_entered.connect(_on_body_entered)
+
+
+func set_delete_counter(duration_sec: float) -> void:
+	delete_on_pickup = true
+	temporary_lifetime = maxf(duration_sec, 0.0)
+	delete_timer = temporary_lifetime
+
+
+func _physics_process(delta: float) -> void:
+	if is_network_puppet:
+		return
+
+	if delete_on_pickup and delete_timer > 0.0:
+		delete_timer -= delta
+		if delete_timer <= 0.0:
+			is_available = false
+			visible = false
+			queue_free()
+			return
+		# AS2 CThing_Object_Pickup.as: fade out linearly during the final 1.0 second
+		if delete_timer < 1.0:
+			modulate.a = clampf(delete_timer, 0.0, 1.0)
+
+	if not is_available:
+		respawn_timer -= delta
+		if respawn_timer <= 0.0:
+			_set_available(true)
+			respawned.emit(self)
+			_check_overlapping_players()
+		return
+
+	_check_overlapping_players()
+
+
+func _check_overlapping_players() -> void:
+	if not is_available or is_network_puppet:
+		return
+	for body in get_overlapping_bodies():
+		if body is PlayerEntity and not (body as PlayerEntity).is_dead:
+			_collect_by(body as PlayerEntity)
+			return
+
+
+func _on_body_entered(body: Node2D) -> void:
+	if not is_available or is_network_puppet:
+		return
+	if body is PlayerEntity and not (body as PlayerEntity).is_dead:
+		_collect_by(body as PlayerEntity)
+
+
+func _collect_by(player: PlayerEntity) -> void:
+	if not is_available or is_network_puppet or not is_instance_valid(player) or player.is_dead:
+		return
+
+	var result: Dictionary = {}
+	if player.has_method("apply_pickup"):
+		result = player.apply_pickup()
+
+	_play_pickup_sound()
+	picked_up.emit(self, player, result)
+
+	if delete_on_pickup:
+		is_available = false
+		visible = false
+		queue_free()
+		return
+
+	_set_available(false)
+	respawn_timer = respawn_time_deathmatch if _is_deathmatch_mode() else respawn_time_coop
+
+
+func _set_available(avail: bool) -> void:
+	is_available = avail
+	visible = avail
+	modulate.a = 1.0
+	if avail:
+		respawn_timer = 0.0
+
+
+func _is_deathmatch_mode() -> bool:
+	var node: Node = get_parent()
+	while node != null:
+		if "is_deathmatch" in node:
+			return bool(node.is_deathmatch)
+		node = node.get_parent()
+	if is_inside_tree() and get_tree() and get_tree().current_scene:
+		var scene := get_tree().current_scene
+		if "is_deathmatch" in scene:
+			return bool(scene.is_deathmatch)
+	if is_inside_tree() and has_node("/root/GameManager"):
+		var gm := get_node("/root/GameManager")
+		return gm.game_mode == GameManager.GameMode.DEATHMATCH
+	return false
+
+
+func _play_pickup_sound() -> void:
+	if is_inside_tree() and has_node("/root/SoundManager"):
+		var sm := get_node("/root/SoundManager")
+		sm.play_sound(sm.SOUND_PICKUP, 1.0)

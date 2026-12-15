@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://verify_updater_scene"]
+
+[ext_resource type="Script" path="res://tests/verify_updater.gd" id="1_verify_updater"]
+
+[node name="VerifyUpdater" type="Node"]
+script = ExtResource("1_verify_updater")

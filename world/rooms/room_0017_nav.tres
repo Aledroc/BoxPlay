@@ -1,0 +1,6 @@
+[gd_resource type="NavigationPolygon" format=3]
+
+[resource]
+vertices = PackedVector2Array(2674, 20, 14, 20, 14, 14, 2674, 14, 2674, 500, 852, 500, 1772, 364, 1940, 364, 1172, 364, 2674, 108, 2674, 276, 1940, 276, 14, 108, 2674, 364, 1772, 276, 1172, 276, 852, 588, 2674, 588, 2674, 655.10156, 14, 655.10156, 14, 588, 684, 588, 684, 500, 14, 500, 14, 364, 1004, 364, 1004, 276, 14, 276)
+polygons = Array[PackedInt32Array]([PackedInt32Array(0, 1, 2, 3), PackedInt32Array(4, 5, 6, 7), PackedInt32Array(8, 6, 5), PackedInt32Array(9, 10, 11, 12), PackedInt32Array(7, 13, 4), PackedInt32Array(11, 7, 6, 14), PackedInt32Array(12, 11, 14), PackedInt32Array(12, 14, 15), PackedInt32Array(16, 17, 18, 19), PackedInt32Array(19, 20, 21), PackedInt32Array(16, 19, 21), PackedInt32Array(5, 16, 21, 22), PackedInt32Array(22, 23, 24, 25), PackedInt32Array(5, 22, 25, 8), PackedInt32Array(15, 8, 25, 26), PackedInt32Array(12, 15, 26), PackedInt32Array(12, 26, 27)])
+agent_radius = 12.0

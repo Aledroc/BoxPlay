@@ -1,0 +1,15 @@
+# Godot 4 ignores
+.godot/
+*.translation
+
+# Build & temporary files
+scratch/
+build/
+__pycache__/
+*.pyc
+tools/gemini_call.py
+*.exe
+*.pck
+*.console.exe
+*.tmp
+*.log

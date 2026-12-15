@@ -1,0 +1,234 @@
+extends Node
+
+# Signal when actions are updated
+signal input_remapped
+
+# Action name constants
+const ACTION_P1_UP := "p1_move_up"
+const ACTION_P1_DOWN := "p1_move_down"
+const ACTION_P1_LEFT := "p1_move_left"
+const ACTION_P1_RIGHT := "p1_move_right"
+const ACTION_P1_FIRE := "p1_fire"
+const ACTION_P1_NEXT_WEAPON := "p1_next_weapon"
+const ACTION_P1_PREV_WEAPON := "p1_prev_weapon"
+
+const ACTION_P2_UP := "p2_move_up"
+const ACTION_P2_DOWN := "p2_move_down"
+const ACTION_P2_LEFT := "p2_move_left"
+const ACTION_P2_RIGHT := "p2_move_right"
+const ACTION_P2_FIRE := "p2_fire"
+const ACTION_P2_NEXT_WEAPON := "p2_next_weapon"
+const ACTION_P2_PREV_WEAPON := "p2_prev_weapon"
+
+const ACTION_PAUSE := "game_pause"
+const ACTION_SELECT_PREFIX := "weapon_select_"
+
+# Mouse state tracking
+var is_mouse_down: bool = false
+var mouse_position: Vector2 = Vector2.ZERO
+
+
+func _ready() -> void:
+	register_input_actions()
+	if has_node("/root/SaveData"):
+		var save_data = get_node("/root/SaveData")
+		save_data.settings_changed.connect(register_input_actions)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mouse_event := event as InputEventMouseButton
+		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+			is_mouse_down = mouse_event.pressed
+	elif event is InputEventMouseMotion:
+		var motion_event := event as InputEventMouseMotion
+		mouse_position = motion_event.position
+
+
+func register_input_actions() -> void:
+	# P1 Key Bindings (WASD default)
+	var p1_up: Key = KEY_W
+	var p1_down: Key = KEY_S
+	var p1_left: Key = KEY_A
+	var p1_right: Key = KEY_D
+	var p1_fire: Key = KEY_SPACE
+	var p1_next: Key = KEY_E
+	var p1_prev: Key = KEY_Q
+
+	# P2 Key Bindings (Arrow keys default)
+	var p2_up: Key = KEY_UP
+	var p2_down: Key = KEY_DOWN
+	var p2_left: Key = KEY_LEFT
+	var p2_right: Key = KEY_RIGHT
+	var p2_fire: Key = KEY_SLASH
+	var p2_next: Key = KEY_PERIOD
+	var p2_prev: Key = KEY_COMMA
+
+	# Load from SaveData if available (fallback to AS2 defaults if unset/0)
+	if has_node("/root/SaveData"):
+		var save_data = get_node("/root/SaveData")
+		if save_data.p1_key_move_up != 0: p1_up = save_data.p1_key_move_up as Key
+		if save_data.p1_key_move_down != 0: p1_down = save_data.p1_key_move_down as Key
+		if save_data.p1_key_move_left != 0: p1_left = save_data.p1_key_move_left as Key
+		if save_data.p1_key_move_right != 0: p1_right = save_data.p1_key_move_right as Key
+		if save_data.p1_key_shoot != 0: p1_fire = save_data.p1_key_shoot as Key
+		if save_data.p1_key_next_weapon != 0: p1_next = save_data.p1_key_next_weapon as Key
+		if save_data.p1_key_prev_weapon != 0: p1_prev = save_data.p1_key_prev_weapon as Key
+
+		if save_data.p2_key_move_up != 0: p2_up = save_data.p2_key_move_up as Key
+		if save_data.p2_key_move_down != 0: p2_down = save_data.p2_key_move_down as Key
+		if save_data.p2_key_move_left != 0: p2_left = save_data.p2_key_move_left as Key
+		if save_data.p2_key_move_right != 0: p2_right = save_data.p2_key_move_right as Key
+		if save_data.p2_key_shoot != 0: p2_fire = save_data.p2_key_shoot as Key
+		if save_data.p2_key_next_weapon != 0: p2_next = save_data.p2_key_next_weapon as Key
+		if save_data.p2_key_prev_weapon != 0: p2_prev = save_data.p2_key_prev_weapon as Key
+
+	_bind_key(ACTION_P1_UP, p1_up)
+	_bind_key(ACTION_P1_DOWN, p1_down)
+	_bind_key(ACTION_P1_LEFT, p1_left)
+	_bind_key(ACTION_P1_RIGHT, p1_right)
+	_bind_key(ACTION_P1_FIRE, p1_fire, [MOUSE_BUTTON_LEFT])
+	_bind_key(ACTION_P1_NEXT_WEAPON, p1_next)
+	_bind_key(ACTION_P1_PREV_WEAPON, p1_prev)
+
+	_bind_key(ACTION_P2_UP, p2_up)
+	_bind_key(ACTION_P2_DOWN, p2_down)
+	_bind_key(ACTION_P2_LEFT, p2_left)
+	_bind_key(ACTION_P2_RIGHT, p2_right)
+	_bind_key(ACTION_P2_FIRE, p2_fire)
+	_bind_key(ACTION_P2_NEXT_WEAPON, p2_next)
+	_bind_key(ACTION_P2_PREV_WEAPON, p2_prev)
+
+	# Global Actions
+	_bind_keys(ACTION_PAUSE, [KEY_P, KEY_ESCAPE])
+
+	# Weapon selection shortcuts 0-9
+	var weapon_keys: Array[Key] = [
+		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4,
+		KEY_5, KEY_6, KEY_7, KEY_8, KEY_9
+	]
+	for i in range(10):
+		_bind_key(ACTION_SELECT_PREFIX + str(i), weapon_keys[i])
+
+	input_remapped.emit()
+
+
+func _bind_keys(action_name: String, key_codes: Array, extra_mouse_buttons: Array = []) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	else:
+		InputMap.action_erase_events(action_name)
+
+	for key_code in key_codes:
+		var key_event := InputEventKey.new()
+		key_event.physical_keycode = key_code
+		InputMap.action_add_event(action_name, key_event)
+
+	for mb in extra_mouse_buttons:
+		var mouse_event := InputEventMouseButton.new()
+		mouse_event.button_index = mb
+		InputMap.action_add_event(action_name, mouse_event)
+
+
+func _bind_key(action_name: String, key_code: Key, extra_mouse_buttons: Array = []) -> void:
+	_bind_keys(action_name, [key_code], extra_mouse_buttons)
+
+
+# Player 1 Input Queries
+func is_p1_action_pressed(action_suffix: String) -> bool:
+	return Input.is_action_pressed("p1_" + action_suffix)
+
+func is_p1_action_just_pressed(action_suffix: String) -> bool:
+	return Input.is_action_just_pressed("p1_" + action_suffix)
+
+func is_p1_action_just_released(action_suffix: String) -> bool:
+	return Input.is_action_just_released("p1_" + action_suffix)
+
+func _is_single_player_mode() -> bool:
+	if is_inside_tree():
+		var players_count := get_tree().get_nodes_in_group("players").size()
+		if players_count > 1:
+			return false
+		if players_count == 1:
+			return true
+	if has_node("/root/GameManager"):
+		return get_node("/root/GameManager").game_mode == GameManager.GameMode.SINGLE
+	return true
+
+
+func get_p1_move_vector() -> Vector2:
+	var vec := Input.get_vector(ACTION_P1_LEFT, ACTION_P1_RIGHT, ACTION_P1_UP, ACTION_P1_DOWN)
+	if vec != Vector2.ZERO or not _is_single_player_mode():
+		return vec
+	# In Single Player, also allow Arrow keys as secondary movement for P1
+	var x := float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
+	var y := float(Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_UP))
+	if x != 0.0 or y != 0.0:
+		return Vector2(x, y).normalized()
+	return Input.get_vector(ACTION_P2_LEFT, ACTION_P2_RIGHT, ACTION_P2_UP, ACTION_P2_DOWN)
+
+func is_p1_firing(allow_space_fallback: bool = false) -> bool:
+	if Input.is_action_pressed(ACTION_P1_FIRE):
+		return true
+	# AS2 CThing_Creature_Player: in Single Player, SPACE is an additional fire key for P1
+	if allow_space_fallback and Input.is_physical_key_pressed(KEY_SPACE):
+		return true
+	return false
+
+func is_p1_next_weapon() -> bool:
+	return Input.is_action_just_pressed(ACTION_P1_NEXT_WEAPON)
+
+func is_p1_prev_weapon() -> bool:
+	return Input.is_action_just_pressed(ACTION_P1_PREV_WEAPON)
+
+
+# Player 2 Input Queries
+func is_p2_action_pressed(action_suffix: String) -> bool:
+	return Input.is_action_pressed("p2_" + action_suffix)
+
+func is_p2_action_just_pressed(action_suffix: String) -> bool:
+	return Input.is_action_just_pressed("p2_" + action_suffix)
+
+func is_p2_action_just_released(action_suffix: String) -> bool:
+	return Input.is_action_just_released("p2_" + action_suffix)
+
+func get_p2_move_vector() -> Vector2:
+	return Input.get_vector(ACTION_P2_LEFT, ACTION_P2_RIGHT, ACTION_P2_UP, ACTION_P2_DOWN)
+
+func is_p2_firing() -> bool:
+	return Input.is_action_pressed(ACTION_P2_FIRE)
+
+func is_p2_next_weapon() -> bool:
+	return Input.is_action_just_pressed(ACTION_P2_NEXT_WEAPON)
+
+func is_p2_prev_weapon() -> bool:
+	return Input.is_action_just_pressed(ACTION_P2_PREV_WEAPON)
+
+
+# Aim Helpers
+func get_p1_aim_direction(player_screen_pos: Vector2, use_mouse: bool = false) -> Vector2:
+	if use_mouse:
+		var dir := (get_viewport().get_mouse_position() - player_screen_pos).normalized()
+		return dir if dir != Vector2.ZERO else Vector2.RIGHT
+	var move_vec := get_p1_move_vector()
+	return move_vec.normalized() if move_vec != Vector2.ZERO else Vector2.ZERO
+
+func get_p2_aim_direction() -> Vector2:
+	var move_vec := get_p2_move_vector()
+	return move_vec.normalized() if move_vec != Vector2.ZERO else Vector2.ZERO
+
+
+# Weapon Select Shortcuts
+func get_selected_weapon_shortcut() -> int:
+	for i in range(10):
+		if Input.is_action_just_pressed(ACTION_SELECT_PREFIX + str(i)):
+			return i
+	return -1
+
+
+func is_pause_just_pressed() -> bool:
+	return Input.is_action_just_pressed(ACTION_PAUSE)
+
+
+func is_any_key_pressed() -> bool:
+	return Input.is_anything_pressed()
