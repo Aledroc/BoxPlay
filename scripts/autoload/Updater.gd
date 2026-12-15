@@ -146,6 +146,7 @@ func check_for_updates(manual: bool = false) -> void:
 	_is_manual_check = manual
 	_request_mode = RequestMode.CHECK_LATEST
 	_http_request.download_file = ""
+	_http_request.timeout = 20.0
 
 	if manual:
 		_show_status_dialog(
@@ -285,6 +286,8 @@ func _on_update_pressed() -> void:
 
 	_ensure_http_request()
 	_http_request.download_file = _pending_new_exe_path
+	_http_request.timeout = 0.0
+	_http_request.download_chunk_size = 262144
 	_request_mode = RequestMode.DOWNLOAD_EXE
 
 	if _update_button != null:
