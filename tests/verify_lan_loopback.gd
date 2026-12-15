@@ -346,6 +346,7 @@ var done: bool = false
 var world_loaded: bool = false
 var host_got_input: bool = false
 var client_got_snap: bool = false
+var client_got_game_over: bool = false
 var p2_start_x: float = 0.0
 var client_p2_moved: bool = false
 var finish_ticks: int = 0
@@ -365,11 +366,20 @@ func _ready() -> void:
 			if snap is PackedByteArray and (snap as PackedByteArray).size() >= 21:
 				client_got_snap = true
 		)
+		nm.match_ended_received.connect(func(reason: String, _p1: int, _p2: int, _w: int, _k: int, _wv: int):
+			var world := get_tree().current_scene as WorldScene
+			if reason == "player dead" and world and world.hud and world.hud.game_over_overlay and world.hud.game_over_overlay.visible:
+				client_got_game_over = true
+				print("[CLIENT] Verified GAME OVER overlay visible on LAN Client!")
+		, CONNECT_DEFERRED)
 		nm.server_disconnected.connect(func():
-			if client_got_snap and world_loaded:
+			if client_got_snap and world_loaded and client_got_game_over:
 				done = true
-				print("[CLIENT] Snapshots + P2 movement synced (moved=%%s) & clean disconnect -> PASS & EXIT 0" %% str(client_p2_moved))
+				print("[CLIENT] Snapshots + P2 movement synced (moved=%%s) + GAME OVER overlay + clean disconnect -> PASS & EXIT 0" %% str(client_p2_moved))
 				get_tree().quit(0)
+			else:
+				push_error("[CLIENT] Missing verification: snap=%%s world=%%s game_over=%%s" %% [str(client_got_snap), str(world_loaded), str(client_got_game_over)])
+				get_tree().quit(1)
 		)
 		var err: Error = nm.join_game("127.0.0.1", TEST_PORT)
 		assert(err == OK, "Process Client failed to start connect")
@@ -403,10 +413,13 @@ func _process(_delta: float) -> void:
 			if world and world.players.size() >= 2 and world.players[1].global_position.x > p2_start_x + 5.0:
 				step = 3
 				finish_ticks = 0
-				print("[HOST] Client input moved Host P2 (x=%%.1f -> %%.1f)!" %% [p2_start_x, world.players[1].global_position.x])
+				print("[HOST] Client input moved Host P2 (x=%%.1f -> %%.1f)! Killing all players to verify Client GAME OVER..." %% [p2_start_x, world.players[1].global_position.x])
+				for pl in world.players:
+					pl.take_damage(9999.0)
+				assert(world.is_game_over == true, "Host must enter game over when all players die")
 		elif step == 3:
 			finish_ticks += 1
-			if finish_ticks >= 15:
+			if finish_ticks >= 25:
 				nm.disconnect_network()
 				done = true
 				print("[HOST] PASS & EXIT 0")

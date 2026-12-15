@@ -44,22 +44,35 @@ func _run_tests() -> void:
 	world_single.setup_world(room_scene, 1)
 
 	var p_single := world_single.players[0]
-	p_single.equip_weapon(WeaponShotgun.new())
+	# Equip out-of-order to verify WEAPON_SLOT_ORDER sequential sorting (pistol -> shotgun -> uzi -> rocket)
+	p_single.equip_weapon(WeaponRocket.new())
 	p_single.equip_weapon(WeaponUZI.new())
-	assert(p_single.weapons.size() == 3, "Expected 3 equipped weapons")
+	p_single.equip_weapon(WeaponShotgun.new())
+	assert(p_single.weapons.size() == 4, "Expected 4 equipped weapons")
 	assert(p_single.active_weapon.weapon_id == "pistol", "Initial active weapon should be pistol")
+	assert(
+		p_single.weapons[0].weapon_id == "pistol"
+		and p_single.weapons[1].weapon_id == "shotgun"
+		and p_single.weapons[2].weapon_id == "uzi"
+		and p_single.weapons[3].weapon_id == "rocket",
+		"Weapons must be sorted sequentially by HUD slot order"
+	)
 
-	# Wheel down -> next_weapon() (pistol -> shotgun -> uzi -> pistol)
+	# Wheel down -> next_weapon() (pistol -> shotgun -> uzi -> rocket -> pistol)
 	p_single._unhandled_input(_make_wheel_event(MOUSE_BUTTON_WHEEL_DOWN))
 	assert(p_single.active_weapon.weapon_id == "shotgun", "Wheel down should switch to shotgun, got %s" % p_single.active_weapon.weapon_id)
 	p_single._unhandled_input(_make_wheel_event(MOUSE_BUTTON_WHEEL_DOWN))
 	assert(p_single.active_weapon.weapon_id == "uzi", "Wheel down should switch to uzi, got %s" % p_single.active_weapon.weapon_id)
 	p_single._unhandled_input(_make_wheel_event(MOUSE_BUTTON_WHEEL_DOWN))
+	assert(p_single.active_weapon.weapon_id == "rocket", "Wheel down should switch to rocket, got %s" % p_single.active_weapon.weapon_id)
+	p_single._unhandled_input(_make_wheel_event(MOUSE_BUTTON_WHEEL_DOWN))
 	assert(p_single.active_weapon.weapon_id == "pistol", "Wheel down should wrap to pistol, got %s" % p_single.active_weapon.weapon_id)
 
-	# Wheel up -> prev_weapon() (pistol -> uzi -> shotgun -> pistol)
+	# Wheel up -> prev_weapon() (pistol -> rocket -> uzi -> shotgun -> pistol)
 	p_single._unhandled_input(_make_wheel_event(MOUSE_BUTTON_WHEEL_UP))
-	assert(p_single.active_weapon.weapon_id == "uzi", "Wheel up should wrap back to uzi, got %s" % p_single.active_weapon.weapon_id)
+	assert(p_single.active_weapon.weapon_id == "rocket", "Wheel up should wrap back to rocket, got %s" % p_single.active_weapon.weapon_id)
+	p_single._unhandled_input(_make_wheel_event(MOUSE_BUTTON_WHEEL_UP))
+	assert(p_single.active_weapon.weapon_id == "uzi", "Wheel up should switch to uzi, got %s" % p_single.active_weapon.weapon_id)
 	p_single._unhandled_input(_make_wheel_event(MOUSE_BUTTON_WHEEL_UP))
 	assert(p_single.active_weapon.weapon_id == "shotgun", "Wheel up should switch to shotgun, got %s" % p_single.active_weapon.weapon_id)
 

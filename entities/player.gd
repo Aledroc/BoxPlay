@@ -22,6 +22,17 @@ const HEAD_SIDE  = preload("res://assets/sprites/characters/head_side_mc.png")
 const HEAD_BACK  = preload("res://assets/sprites/characters/head_back_mc.png")
 
 const MAX_NAME_LENGTH: int = 16
+const WEAPON_SLOT_ORDER: Dictionary = {
+	"pistol": 1,
+	"shotgun": 2,
+	"uzi": 3,
+	"grenade": 4,
+	"barrel": 5,
+	"mine": 6,
+	"rocket": 7,
+	"railgun": 8,
+	"fake_wall": 9
+}
 const DEFAULT_SLOT_SKINS: Dictionary = {
 	1: "gijoe",
 	2: "bond",
@@ -322,12 +333,19 @@ func equip_weapon(weapon: WeaponBase) -> void:
 			return
 
 	weapons.append(weapon)
+	weapons.sort_custom(func(a: WeaponBase, b: WeaponBase) -> bool:
+		return int(WEAPON_SLOT_ORDER.get(a.weapon_id, 99)) < int(WEAPON_SLOT_ORDER.get(b.weapon_id, 99))
+	)
 	add_child(weapon)
 	weapon.weapon_owner = self
 
-	# If this is the first weapon, select it
+	# If this is the first weapon, select it; otherwise keep active_weapon_index synchronized after sort
 	if active_weapon == null:
 		select_weapon_index(0)
+	else:
+		var idx := weapons.find(active_weapon)
+		if idx != -1:
+			active_weapon_index = idx
 
 
 ## Switch weapon by index in inventory

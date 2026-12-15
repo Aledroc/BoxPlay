@@ -832,6 +832,9 @@ func _on_zombie_died(zombie: CreatureBase) -> void:
 
 
 func _on_player_died(dead_player: CreatureBase) -> void:
+	if _is_lan_client():
+		_update_spectator_state()
+		return
 	if is_game_over:
 		return
 
@@ -2102,7 +2105,7 @@ func _on_world_event_received(event_name: String, payload: Dictionary) -> void:
 
 
 func _on_match_ended_received(reason: String, p1_score: int, p2_score: int, winner_idx: int, total_kills_val: int, wave_val: int) -> void:
-	if is_game_over:
+	if hud and is_instance_valid(hud) and hud.game_over_overlay and hud.game_over_overlay.visible:
 		return
 	is_game_over = true
 	if has_node("/root/GameManager"):
