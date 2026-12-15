@@ -132,7 +132,12 @@ func apply_audio() -> void:
 
 
 func apply_video() -> void:
-	Engine.max_fps = get_effective_fps_limit()
+	var effective_fps := get_effective_fps_limit()
+	var monitor_hz := get_monitor_refresh_rate()
+	if vsync_enabled and (effective_fps == 0 or effective_fps >= monitor_hz):
+		Engine.max_fps = 0
+	else:
+		Engine.max_fps = effective_fps
 	if DisplayServer.get_name() != "headless":
 		var mode := DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED
 		DisplayServer.window_set_vsync_mode(mode)

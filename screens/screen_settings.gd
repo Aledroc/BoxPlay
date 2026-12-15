@@ -5,6 +5,8 @@ signal closed
 
 @export var is_overlay: bool = false
 
+const TEX_MENU_FRAME: Texture2D = preload("res://assets/lobby/vietnam_menu_frame.png")
+
 const FPS_OPTIONS: Array[Dictionary] = [
 	{"label": "30  FPS", "value": 30},
 	{"label": "60  FPS", "value": 60},
@@ -29,6 +31,7 @@ const FPS_OPTIONS: Array[Dictionary] = [
 
 var _syncing_ui: bool = false
 var _last_test_click_msec: int = 0
+var _menu_frame_rect: TextureRect = null
 
 
 func _ready() -> void:
@@ -36,7 +39,120 @@ func _ready() -> void:
 	_populate_fps_options()
 	_connect_signals()
 	set_overlay_mode(is_overlay)
+	_apply_vietnam_theme()
 	_sync_ui_from_settings()
+
+
+func _make_vietnam_style(bg: Color, border: Color, border_w: int = 2, radius: int = 4, pad_h: int = 12, pad_v: int = 8) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = bg
+	st.border_color = border
+	st.set_border_width_all(border_w)
+	st.set_corner_radius_all(radius)
+	st.content_margin_left = pad_h
+	st.content_margin_right = pad_h
+	st.content_margin_top = pad_v
+	st.content_margin_bottom = pad_v
+	return st
+
+
+func _apply_vietnam_theme() -> void:
+	var dark_border := Color(0.07, 0.09, 0.06, 1.0)
+	var khaki_border := Color(0.45, 0.39, 0.24, 0.85)
+	var gold_col := Color(0.95, 0.84, 0.36, 1.0)
+	var cream_col := Color(0.95, 0.92, 0.82, 1.0)
+	var khaki_bg := Color(0.82, 0.72, 0.50, 1.0)
+	var dark_text := Color(0.10, 0.12, 0.08, 1.0)
+
+	if overlay_backdrop:
+		overlay_backdrop.color = Color(0.05, 0.09, 0.04, 0.68)
+
+	var card := get_node_or_null("Card") as PanelContainer
+	if not card:
+		return
+
+	card.add_theme_stylebox_override("panel", _make_vietnam_style(Color(0.18, 0.23, 0.14, 0.98), dark_border, 3, 4, 0, 0))
+
+	for sec_path in ["Margin/VBox/AudioSection", "Margin/VBox/VideoSection"]:
+		var sec := card.get_node_or_null(sec_path) as PanelContainer
+		if sec:
+			sec.add_theme_stylebox_override("panel", _make_vietnam_style(Color(0.13, 0.17, 0.10, 0.94), khaki_border, 2, 4, 16, 12))
+
+	_style_vietnam_labels(card, gold_col, cream_col, dark_border)
+
+	var slider_bg := _make_vietnam_style(Color(0.09, 0.11, 0.07, 1.0), dark_border, 1, 3, 0, 4)
+	var slider_fill := _make_vietnam_style(Color(0.84, 0.68, 0.24, 1.0), dark_border, 1, 3, 0, 0)
+	for sl in [master_slider, music_slider, sfx_slider]:
+		if sl:
+			sl.add_theme_stylebox_override("slider", slider_bg)
+			sl.add_theme_stylebox_override("grabber_area", slider_fill)
+			sl.add_theme_stylebox_override("grabber_area_highlight", slider_fill)
+
+	if fps_option_button:
+		fps_option_button.add_theme_stylebox_override("normal", _make_vietnam_style(Color(0.24, 0.30, 0.18, 1.0), khaki_border, 2, 4, 10, 6))
+		fps_option_button.add_theme_stylebox_override("hover", _make_vietnam_style(Color(0.30, 0.38, 0.22, 1.0), gold_col, 2, 4, 10, 6))
+		fps_option_button.add_theme_stylebox_override("pressed", _make_vietnam_style(Color(0.18, 0.24, 0.14, 1.0), gold_col, 2, 4, 10, 6))
+		fps_option_button.add_theme_color_override("font_color", cream_col)
+		fps_option_button.add_theme_color_override("font_hover_color", gold_col)
+
+	if vsync_toggle:
+		vsync_toggle.add_theme_color_override("font_color", cream_col)
+		vsync_toggle.add_theme_color_override("font_pressed_color", gold_col)
+		vsync_toggle.add_theme_color_override("font_hover_color", gold_col)
+
+	if reset_button:
+		reset_button.add_theme_stylebox_override("normal", _make_vietnam_style(khaki_bg, dark_border, 2, 4))
+		reset_button.add_theme_stylebox_override("hover", _make_vietnam_style(khaki_bg.lightened(0.10), dark_border, 2, 4))
+		reset_button.add_theme_stylebox_override("pressed", _make_vietnam_style(khaki_bg.darkened(0.12), dark_border, 2, 4))
+		reset_button.add_theme_color_override("font_color", dark_text)
+		reset_button.add_theme_color_override("font_hover_color", dark_text)
+
+	if back_button:
+		var green_bg := Color(0.28, 0.46, 0.20, 1.0)
+		back_button.add_theme_stylebox_override("normal", _make_vietnam_style(green_bg, dark_border, 2, 4))
+		back_button.add_theme_stylebox_override("hover", _make_vietnam_style(green_bg.lightened(0.10), dark_border, 2, 4))
+		back_button.add_theme_stylebox_override("pressed", _make_vietnam_style(green_bg.darkened(0.12), dark_border, 2, 4))
+		back_button.add_theme_color_override("font_color", Color.WHITE)
+		back_button.add_theme_color_override("font_hover_color", Color.WHITE)
+
+	if TEX_MENU_FRAME and not is_instance_valid(_menu_frame_rect):
+		_menu_frame_rect = TextureRect.new()
+		_menu_frame_rect.name = "VietnamMenuFrame"
+		_menu_frame_rect.texture = TEX_MENU_FRAME
+		_menu_frame_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_menu_frame_rect.stretch_mode = TextureRect.STRETCH_SCALE
+		_menu_frame_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_menu_frame_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_menu_frame_rect.z_index = 2
+		_menu_frame_rect.anchor_left = card.anchor_left
+		_menu_frame_rect.anchor_right = card.anchor_right
+		_menu_frame_rect.anchor_top = card.anchor_top
+		_menu_frame_rect.anchor_bottom = card.anchor_bottom
+		add_child(_menu_frame_rect)
+		move_child(_menu_frame_rect, card.get_index() + 1)
+		card.resized.connect(_sync_menu_frame_rect.bind(card))
+		call_deferred("_sync_menu_frame_rect", card)
+
+
+func _sync_menu_frame_rect(card: Control) -> void:
+	if not is_instance_valid(card) or not is_instance_valid(_menu_frame_rect):
+		return
+	var outset := 16.0
+	_menu_frame_rect.offset_left = card.offset_left - outset
+	_menu_frame_rect.offset_top = card.offset_top - outset
+	_menu_frame_rect.offset_right = card.offset_right + outset
+	_menu_frame_rect.offset_bottom = card.offset_bottom + outset
+
+
+func _style_vietnam_labels(node: Node, gold_col: Color, cream_col: Color, outline_col: Color) -> void:
+	if node is Label:
+		var lbl := node as Label
+		var is_header := (lbl.name == "TitleLabel" or lbl.name == "SectionTitle")
+		lbl.add_theme_color_override("font_color", gold_col if is_header else cream_col)
+		lbl.add_theme_color_override("font_outline_color", outline_col)
+		lbl.add_theme_constant_override("outline_size", 4 if is_header else 2)
+	for child in node.get_children():
+		_style_vietnam_labels(child, gold_col, cream_col, outline_col)
 
 
 func set_overlay_mode(overlay: bool) -> void:

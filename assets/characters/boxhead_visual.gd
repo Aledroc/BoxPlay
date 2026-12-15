@@ -8,6 +8,14 @@ const FRAMES_BY_SKIN := {
 	"swat": preload("res://assets/characters/swat_frames.tres"),
 	"bond": preload("res://assets/characters/bond_frames.tres"),
 	"bambo": preload("res://assets/characters/bambo_frames.tres"),
+	"chief": preload("res://assets/characters/chief_frames.tres"),
+	"gordon": preload("res://assets/characters/gordon_frames.tres"),
+	"mando": preload("res://assets/characters/mando_frames.tres"),
+	"deadpool": preload("res://assets/characters/deadpool_frames.tres"),
+	"rambo": preload("res://assets/characters/rambo_frames.tres"),
+	"robocop": preload("res://assets/characters/robocop_frames.tres"),
+	"kratos": preload("res://assets/characters/kratos_frames.tres"),
+	"leon": preload("res://assets/characters/leon_frames.tres"),
 	"zombie": preload("res://assets/characters/zombie_frames.tres"),
 	"devil": preload("res://assets/characters/devil_frames.tres"),
 }
@@ -17,11 +25,19 @@ const SHADOWS_BY_SKIN := {
 	"swat": preload("res://assets/characters/player_alt_shadow_frames.tres"),
 	"bond": preload("res://assets/characters/player_std_shadow_frames.tres"),
 	"bambo": preload("res://assets/characters/player_std_shadow_frames.tres"),
+	"chief": preload("res://assets/characters/player_alt_shadow_frames.tres"),
+	"gordon": preload("res://assets/characters/player_alt_shadow_frames.tres"),
+	"mando": preload("res://assets/characters/player_alt_shadow_frames.tres"),
+	"deadpool": preload("res://assets/characters/player_std_shadow_frames.tres"),
+	"rambo": preload("res://assets/characters/player_std_shadow_frames.tres"),
+	"robocop": preload("res://assets/characters/player_alt_shadow_frames.tres"),
+	"kratos": preload("res://assets/characters/player_alt_shadow_frames.tres"),
+	"leon": preload("res://assets/characters/player_std_shadow_frames.tres"),
 	"zombie": preload("res://assets/characters/zombie_shadow_frames.tres"),
 	"devil": preload("res://assets/characters/devil_shadow_frames.tres"),
 }
 
-@export_enum("auto", "gijoe", "swat", "bond", "bambo", "zombie", "devil") var character_skin: String = "auto":
+@export_enum("auto", "gijoe", "swat", "bond", "bambo", "chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon", "zombie", "devil") var character_skin: String = "auto":
 	set(val):
 		character_skin = val
 		if is_inside_tree():
@@ -97,9 +113,14 @@ func _apply_skin() -> void:
 		shadow_sprite.sprite_frames = SHADOWS_BY_SKIN[_active_skin]
 	var anchor := Vector2(-48, -66) if _active_skin == "devil" else Vector2(-44, -54)
 	if char_sprite:
-		char_sprite.offset = anchor
+		char_sprite.scale = Vector2(0.5, 0.5)
+		char_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		char_sprite.offset = anchor * 2.0
+		char_sprite.material = null
 	if shadow_sprite:
-		shadow_sprite.offset = anchor
+		shadow_sprite.scale = Vector2(0.5, 0.5)
+		shadow_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		shadow_sprite.offset = anchor * 2.0
 	_last_base_anim = ""
 	_last_full_anim = ""
 	if _active_skin == "zombie":

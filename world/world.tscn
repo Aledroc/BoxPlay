@@ -11,6 +11,7 @@ color = Color(1, 1, 1, 1)
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position = Vector2(400, 300)
+process_callback = 0
 
 [node name="TileMapLayer" type="TileMapLayer" parent="."]
 y_sort_enabled = true

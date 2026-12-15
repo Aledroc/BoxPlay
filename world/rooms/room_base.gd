@@ -29,6 +29,67 @@ func _ready() -> void:
 		for child in spawners.get_children():
 			_hide_debug_visuals(child)
 	_ensure_spawn_groups()
+	_build_monolithic_border()
+
+
+func _build_monolithic_border() -> void:
+	if has_node("MonolithicBorder"):
+		return
+	var bounds := get_playable_bounds()
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		return
+
+	var border := Node2D.new()
+	border.name = "MonolithicBorder"
+	border.z_index = -3
+	add_child(border)
+	if background and background.get_parent() == self:
+		move_child(border, background.get_index())
+
+	# Huge outer monolithic concrete slab (#4A4742)
+	var slab := _make_rect_poly(bounds.grow(2400.0), Color(0.29, 0.278, 0.259, 1.0))
+	border.add_child(slab)
+
+	# Beveled Boxhead-style concrete parapet frame (#7E7970, thickness 28px outside playable bounds)
+	var thickness := 28.0
+	var parapet := bounds.grow(thickness)
+	var parapet_color := Color(0.494, 0.475, 0.439, 1.0)
+	border.add_child(_make_rect_poly(Rect2(parapet.position.x, parapet.position.y, parapet.size.x, thickness), parapet_color))
+	border.add_child(_make_rect_poly(Rect2(parapet.position.x, bounds.end.y, parapet.size.x, thickness), parapet_color))
+	border.add_child(_make_rect_poly(Rect2(parapet.position.x, bounds.position.y, thickness, bounds.size.y), parapet_color))
+	border.add_child(_make_rect_poly(Rect2(bounds.end.x, bounds.position.y, thickness, bounds.size.y), parapet_color))
+
+	# Crisp 2px Boxhead black outlines on inner & outer parapet edges
+	border.add_child(_make_rect_outline(bounds, 2.0, Color(0.067, 0.067, 0.067, 1.0)))
+	border.add_child(_make_rect_outline(parapet, 2.0, Color(0.067, 0.067, 0.067, 1.0)))
+
+
+func _make_rect_poly(r: Rect2, col: Color) -> Polygon2D:
+	var poly := Polygon2D.new()
+	poly.polygon = PackedVector2Array([
+		r.position,
+		Vector2(r.end.x, r.position.y),
+		r.end,
+		Vector2(r.position.x, r.end.y)
+	])
+	poly.color = col
+	return poly
+
+
+func _make_rect_outline(r: Rect2, line_w: float, col: Color) -> Line2D:
+	var line := Line2D.new()
+	line.points = PackedVector2Array([
+		r.position,
+		Vector2(r.end.x, r.position.y),
+		r.end,
+		Vector2(r.position.x, r.end.y)
+	])
+	line.closed = true
+	line.width = line_w
+	line.default_color = col
+	line.joint_mode = Line2D.LINE_JOINT_SHARP
+	line.antialiased = false
+	return line
 
 
 func _hide_debug_visuals(node: Node) -> void:
@@ -76,6 +137,49 @@ func get_room_bounds() -> Rect2:
 	if room_visual_bounds.size != Vector2.ZERO:
 		return room_visual_bounds
 	return Rect2(Vector2.ZERO, get_room_size())
+
+
+func get_playable_bounds() -> Rect2:
+	return Rect2(Vector2.ZERO, get_room_size())
+
+
+func is_point_clear_of_walls(pos: Vector2, clearance_radius: float = 14.0) -> bool:
+	var playable := get_playable_bounds()
+	if not playable.grow(-clearance_radius).has_point(pos):
+		return false
+
+	var walls_node := walls if walls else get_node_or_null("Walls") as StaticBody2D
+	if not walls_node:
+		return true
+
+	var radius_sq := clearance_radius * clearance_radius
+	for child in walls_node.get_children():
+		if not (child is CollisionShape2D):
+			continue
+		var shape_node := child as CollisionShape2D
+		if shape_node.disabled or not shape_node.shape:
+			continue
+
+		var local_pos: Vector2
+		if shape_node.is_inside_tree():
+			local_pos = shape_node.global_transform.affine_inverse() * pos
+		else:
+			local_pos = pos - shape_node.position
+
+		if shape_node.shape is RectangleShape2D:
+			var extents := (shape_node.shape as RectangleShape2D).size * 0.5
+			var closest := Vector2(
+				clampf(local_pos.x, -extents.x, extents.x),
+				clampf(local_pos.y, -extents.y, extents.y)
+			)
+			if local_pos.distance_squared_to(closest) < radius_sq:
+				return false
+		elif shape_node.shape is CircleShape2D:
+			var combined := (shape_node.shape as CircleShape2D).radius + clearance_radius
+			if local_pos.length_squared() < combined * combined:
+				return false
+
+	return true
 
 
 func _get_spawn_p1() -> Marker2D:
@@ -137,7 +241,7 @@ func get_spawn_points_player() -> Array[Vector2]:
 			pts.append(p)
 
 	if pts.size() < 4:
-		var bounds := get_room_bounds()
+		var bounds := get_playable_bounds()
 		var margin := 48.0 if (bounds.size.x > 160.0 and bounds.size.y > 160.0) else 24.0
 		var safe_rect := Rect2(
 			bounds.position + Vector2(margin, margin),
@@ -146,23 +250,34 @@ func get_spawn_points_player() -> Array[Vector2]:
 		var center := safe_rect.get_center()
 		var p1 := pts[0]
 		var p2 := pts[1] if pts.size() > 1 else p1
-		var candidates: Array[Vector2] = [
-			p1.lerp(center, 0.35) + Vector2(0.0, 44.0),
-			p2.lerp(center, 0.35) + Vector2(0.0, -44.0),
-			p1 + Vector2(44.0, 0.0),
-			p2 + Vector2(-44.0, 0.0),
-			center + Vector2(-40.0, 40.0),
-			center + Vector2(40.0, -40.0)
-		]
-		for cand in candidates:
+		var anchors: Array[Vector2] = [p1, p2, center]
+		var radii: Array[float] = [36.0, 48.0, 64.0]
+
+		for anchor in anchors:
 			if pts.size() >= 4:
 				break
-			var clamped := Vector2(
-				clampf(cand.x, safe_rect.position.x, safe_rect.end.x),
-				clampf(cand.y, safe_rect.position.y, safe_rect.end.y)
-			)
-			if not _has_close_point(pts, clamped, 24.0):
-				pts.append(clamped)
+			for r in radii:
+				if pts.size() >= 4:
+					break
+				for dir_idx in range(8):
+					var angle := (TAU * float(dir_idx)) / 8.0
+					var cand := anchor + Vector2(cos(angle), sin(angle)) * r
+					if is_point_clear_of_walls(cand, 16.0) and not _has_close_point(pts, cand, 32.0):
+						pts.append(cand)
+						if pts.size() >= 4:
+							break
+
+		if pts.size() < 4:
+			var y := safe_rect.position.y
+			while y <= safe_rect.end.y and pts.size() < 4:
+				var x := safe_rect.position.x
+				while x <= safe_rect.end.x and pts.size() < 4:
+					var cand := Vector2(x, y)
+					if is_point_clear_of_walls(cand, 15.0) and not _has_close_point(pts, cand, 30.0):
+						pts.append(cand)
+					x += 24.0
+				y += 24.0
+
 		while pts.size() < 4:
 			var idx := pts.size()
 			var fallback := center + Vector2((idx - 2) * 32.0, 32.0)

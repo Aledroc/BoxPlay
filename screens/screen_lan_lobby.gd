@@ -14,10 +14,18 @@ const DIFFICULTY_NAMES: Array[String] = [
 ]
 
 const SKIN_OPTIONS: Array[Dictionary] = [
-	{"id": "gijoe", "label": "BERT (GIJoe)", "short": "BERT", "card": "res://assets/screens/char_card_2.png"},
-	{"id": "swat", "label": "BIND (SWAT)", "short": "BIND", "card": "res://assets/screens/char_card_1.png"},
-	{"id": "bond", "label": "BON (Bond)", "short": "BON", "card": "res://assets/screens/char_card_0.png"},
-	{"id": "bambo", "label": "BAMBO (Bambo)", "short": "BAMBO", "card": "res://assets/screens/char_card_3.png"}
+	{"id": "gijoe", "label": "HELLDIVER", "short": "HELLDIVER", "card": "res://assets/screens/char_card_2.png"},
+	{"id": "bond", "label": "JOHN WICK", "short": "WICK", "card": "res://assets/screens/char_card_0.png"},
+	{"id": "swat", "label": "DOOMSLAYER", "short": "DOOM", "card": "res://assets/screens/char_card_1.png"},
+	{"id": "bambo", "label": "T-800", "short": "T-800", "card": "res://assets/screens/char_card_3.png"},
+	{"id": "chief", "label": "MASTER CHIEF", "short": "CHIEF", "card": "res://assets/screens/char_card_1.png"},
+	{"id": "gordon", "label": "GORDON FREEMAN", "short": "FREEMAN", "card": "res://assets/screens/char_card_2.png"},
+	{"id": "mando", "label": "MANDALORIAN", "short": "MANDO", "card": "res://assets/screens/char_card_1.png"},
+	{"id": "deadpool", "label": "DEADPOOL", "short": "DEADPOOL", "card": "res://assets/screens/char_card_3.png"},
+	{"id": "rambo", "label": "RAMBO", "short": "RAMBO", "card": "res://assets/screens/char_card_3.png"},
+	{"id": "robocop", "label": "ROBOCOP", "short": "ROBOCOP", "card": "res://assets/screens/char_card_1.png"},
+	{"id": "kratos", "label": "KRATOS", "short": "KRATOS", "card": "res://assets/screens/char_card_2.png"},
+	{"id": "leon", "label": "LEON KENNEDY", "short": "LEON", "card": "res://assets/screens/char_card_0.png"}
 ]
 
 const SLOT_COLORS: Dictionary = {

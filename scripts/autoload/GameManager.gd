@@ -153,7 +153,7 @@ func on_world_complete(complete_state: String) -> void:
 				var should_change_lobby := _is_world_current_scene()
 				delete_world()
 				if should_change_lobby:
-					_transition_to_scene("res://screens/screen_lan_lobby.tscn")
+					_transition_to_scene("res://world/lobby_world.tscn")
 			elif game_mode == GameMode.DEATHMATCH:
 				change_state(return_select_world_state)
 			else:

@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/rooms/lobby_vietnam_room.gd" id="1_vietnam"]
+
+[node name="LobbyVietnamRoom" type="Node2D"]
+y_sort_enabled = true
+script = ExtResource("1_vietnam")
+room_size = Vector2(704, 544)
+room_visual_bounds = Rect2(0, 0, 704, 544)
+
+[node name="Background" type="Sprite2D" parent="."]
+visible = false
+centered = false
+
+[node name="Pieces" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Walls" type="StaticBody2D" parent="."]
+collision_mask = 0
+
+[node name="NavigationRegion2D" type="NavigationRegion2D" parent="."]
+
+[node name="Spawners" type="Node2D" parent="."]
+
+[node name="SpawnP1" type="Marker2D" parent="Spawners" groups=["spawn_player"]]
+position = Vector2(316, 272)
+
+[node name="SpawnP2" type="Marker2D" parent="Spawners" groups=["spawn_player"]]
+position = Vector2(388, 272)
+
+[node name="PlayerSpawns" type="Node2D" parent="Spawners"]
+
+[node name="Player3" type="Marker2D" parent="Spawners/PlayerSpawns" groups=["spawn_player"]]
+position = Vector2(352, 232)
+
+[node name="Player4" type="Marker2D" parent="Spawners/PlayerSpawns" groups=["spawn_player"]]
+position = Vector2(352, 316)
+
+[node name="ZombieSpawns" type="Node2D" parent="Spawners"]
+
+[node name="DevilSpawns" type="Node2D" parent="Spawners"]
+
+[node name="BarrelSpawns" type="Node2D" parent="Spawners"]
+
+[node name="PickupSpawns" type="Node2D" parent="Spawners"]

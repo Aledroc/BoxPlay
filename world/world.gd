@@ -67,7 +67,7 @@ var _brute_kills_count: int = 0
 
 func _ready() -> void:
 	_ensure_dark_backdrop()
-	RenderingServer.set_default_clear_color(Color.BLACK)
+	RenderingServer.set_default_clear_color(Color(0.29, 0.278, 0.259, 1.0))
 
 	if has_node("/root/GameManager"):
 		var gm = get_node("/root/GameManager")
@@ -100,7 +100,7 @@ func _ensure_dark_backdrop() -> void:
 	_bg_backdrop.name = "DarkBackdrop"
 	_bg_backdrop.layer = -100
 	var rect := ColorRect.new()
-	rect.color = Color.BLACK
+	rect.color = Color(0.29, 0.278, 0.259, 1.0)
 	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bg_backdrop.add_child(rect)
@@ -109,7 +109,6 @@ func _ensure_dark_backdrop() -> void:
 
 func _process(delta: float) -> void:
 	_update_spectator_state()
-	_update_camera(delta, false)
 	if _is_lan_client():
 		_interpolate_client_puppets(delta)
 
@@ -155,6 +154,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_update_camera(delta, false)
 	if is_game_over or not _is_lan_active():
 		return
 	if _is_lan_host():
@@ -210,6 +210,7 @@ func _update_camera(delta: float, snap: bool = false) -> void:
 	var clamped_target := _clamp_camera_to_room(target_pos)
 	if snap:
 		camera.global_position = clamped_target
+		camera.reset_physics_interpolation()
 	else:
 		camera.global_position = camera.global_position.lerp(clamped_target, clampf(delta * 10.0, 0.0, 1.0))
 		camera.global_position = _clamp_camera_to_room(camera.global_position)
@@ -663,6 +664,7 @@ func _spawn_players(count: int) -> void:
 				_net_slot_to_peer[s] = pid
 
 	var container = _get_entities_container()
+	var reserved_spawns: Array[Vector2] = []
 	for i in range(1, count + 1):
 		var p: PlayerEntity = player_scene.instantiate() as PlayerEntity
 		p.player_index = i
@@ -675,14 +677,16 @@ func _spawn_players(count: int) -> void:
 		else:
 			add_child(p)
 
-		# Spawn position from room
+		# Spawn position from room with player/wall/obstacle clearance check
+		var preferred_pos := Vector2(200 + (i - 1) * 80, 300)
 		if current_room:
 			if current_room.has_method("get_player_spawn_position"):
-				p.global_position = current_room.get_player_spawn_position(i)
+				preferred_pos = current_room.get_player_spawn_position(i)
 			else:
-				p.global_position = current_room.get_p1_spawn_position() if i == 1 else current_room.get_p2_spawn_position()
-		else:
-			p.global_position = Vector2(200 + (i - 1) * 80, 300)
+				preferred_pos = current_room.get_p1_spawn_position() if i == 1 else current_room.get_p2_spawn_position()
+		var safe_pos := _find_safe_player_spawn_pos(preferred_pos, p, reserved_spawns)
+		p.global_position = safe_pos
+		reserved_spawns.append(safe_pos)
 
 		# Hook death check
 		p.died.connect(_on_player_died)
@@ -700,6 +704,86 @@ func _spawn_players(count: int) -> void:
 		)
 
 		players.append(p)
+
+
+func _is_player_spawn_spot_clear(pos: Vector2, exclude_player: PlayerEntity, reserved_positions: Array[Vector2], min_player_dist: float) -> bool:
+	if current_room and current_room.has_method("is_point_clear_of_walls"):
+		if not current_room.is_point_clear_of_walls(pos, 15.0):
+			return false
+
+	var min_player_sq := min_player_dist * min_player_dist
+	for p in players:
+		if is_instance_valid(p) and p != exclude_player and not p.is_dead:
+			if p.global_position.distance_squared_to(pos) < min_player_sq:
+				return false
+
+	for rp in reserved_positions:
+		if rp.distance_squared_to(pos) < min_player_sq:
+			return false
+
+	var container := _get_entities_container()
+	if container:
+		var min_obs_sq := 28.0 * 28.0
+		for child in container.get_children():
+			if child is StaticBody2D and child != exclude_player:
+				if child.global_position.distance_squared_to(pos) < min_obs_sq:
+					return false
+
+	return true
+
+
+func _find_safe_player_spawn_pos(preferred_pos: Vector2, exclude_player: PlayerEntity = null, reserved_positions: Array[Vector2] = [], min_player_dist: float = 34.0) -> Vector2:
+	if _is_player_spawn_spot_clear(preferred_pos, exclude_player, reserved_positions, min_player_dist):
+		return preferred_pos
+
+	var search_radii: Array[float] = [36.0, 52.0, 72.0, 96.0]
+	for radius in search_radii:
+		for i in range(12):
+			var angle := (TAU * float(i)) / 12.0
+			var cand: Vector2 = preferred_pos + Vector2(cos(angle), sin(angle)) * radius
+			if _is_player_spawn_spot_clear(cand, exclude_player, reserved_positions, min_player_dist):
+				return cand
+
+	if current_room and current_room.has_method("get_spawn_points_player"):
+		var room_pts: Array[Vector2] = current_room.get_spawn_points_player()
+		for pt in room_pts:
+			if _is_player_spawn_spot_clear(pt, exclude_player, reserved_positions, min_player_dist):
+				return pt
+		var fallback_radii: Array[float] = [36.0, 52.0]
+		for pt in room_pts:
+			for radius in fallback_radii:
+				for i in range(8):
+					var angle := (TAU * float(i)) / 8.0
+					var cand: Vector2 = pt + Vector2(cos(angle), sin(angle)) * radius
+					if _is_player_spawn_spot_clear(cand, exclude_player, reserved_positions, min_player_dist):
+						return cand
+
+	if current_room:
+		var bounds: Rect2 = current_room.get_playable_bounds().grow(-16.0) if current_room.has_method("get_playable_bounds") else current_room.get_room_bounds().grow(-16.0)
+		var best_pos := Vector2.ZERO
+		var best_dist_sq := INF
+		var found := false
+		var y := bounds.position.y
+		while y <= bounds.end.y:
+			var x := bounds.position.x
+			while x <= bounds.end.x:
+				var cand := Vector2(x, y)
+				if _is_player_spawn_spot_clear(cand, exclude_player, reserved_positions, 28.0):
+					var d_sq := cand.distance_squared_to(preferred_pos)
+					if d_sq < best_dist_sq:
+						best_dist_sq = d_sq
+						best_pos = cand
+						found = true
+				x += 28.0
+			y += 28.0
+		if found:
+			return best_pos
+		return Vector2(
+			clampf(preferred_pos.x, bounds.position.x, bounds.end.x),
+			clampf(preferred_pos.y, bounds.position.y, bounds.end.y)
+		)
+
+	return preferred_pos
 
 
 func _on_player_weapon_changed(plr: PlayerEntity, wep: WeaponBase) -> void:
@@ -790,20 +874,23 @@ func _resurrect_downed_players() -> void:
 
 	var revived_any := false
 	if any_alive:
+		var reserved_revives: Array[Vector2] = []
 		for p in players:
 			if is_instance_valid(p) and p.is_dead:
 				if _net_disconnected_slots.has(p.player_index):
 					continue
-				var revive_pos = p.global_position
+				var preferred_pos := p.global_position
 				if living_player and is_instance_valid(living_player):
 					# Spawn close to teammate or at room spawn
-					revive_pos = living_player.global_position + Vector2(25, 0)
+					preferred_pos = living_player.global_position + Vector2(36.0, 0.0)
 				elif current_room:
 					if current_room.has_method("get_player_spawn_position"):
-						revive_pos = current_room.get_player_spawn_position(p.player_index)
+						preferred_pos = current_room.get_player_spawn_position(p.player_index)
 					else:
-						revive_pos = current_room.get_p1_spawn_position() if p.player_index == 1 else current_room.get_p2_spawn_position()
+						preferred_pos = current_room.get_p1_spawn_position() if p.player_index == 1 else current_room.get_p2_spawn_position()
 
+				var revive_pos := _find_safe_player_spawn_pos(preferred_pos, p, reserved_revives)
+				reserved_revives.append(revive_pos)
 				# Revive with 50.0 HP (half health)
 				p.resurrect(50.0, revive_pos)
 				revived_any = true
@@ -937,15 +1024,16 @@ func _schedule_player_respawn(player: PlayerEntity) -> void:
 func _respawn_player(player: PlayerEntity) -> void:
 	if _net_disconnected_slots.has(player.player_index):
 		return
-	var spawn_pos := Vector2.ZERO
+	var preferred_pos := Vector2.ZERO
 	if current_room:
 		if current_room.has_method("get_player_spawn_position"):
-			spawn_pos = current_room.get_player_spawn_position(player.player_index)
+			preferred_pos = current_room.get_player_spawn_position(player.player_index)
 		else:
-			spawn_pos = current_room.get_p1_spawn_position() if player.player_index == 1 else current_room.get_p2_spawn_position()
+			preferred_pos = current_room.get_p1_spawn_position() if player.player_index == 1 else current_room.get_p2_spawn_position()
 	else:
-		spawn_pos = Vector2(200 + (player.player_index - 1) * 120, 300)
+		preferred_pos = Vector2(200 + (player.player_index - 1) * 120, 300)
 
+	var spawn_pos := _find_safe_player_spawn_pos(preferred_pos, player)
 	player.reset_state(spawn_pos)
 	if hud and is_instance_valid(hud):
 		hud.set_player_health(player.player_index, player.health, player.max_health)
@@ -1066,10 +1154,10 @@ func _on_game_over_retry() -> void:
 			nm.start_lan_match(nm.synced_mode, nm.synced_world_index, nm.synced_difficulty)
 			return
 		nm.disconnect_network()
-		_change_world_to_scene("res://screens/screen_lan_lobby.tscn")
+		_change_world_to_scene("res://world/lobby_world.tscn")
 		return
 	if _is_lan_client() and has_node("/root/NetworkManager"):
-		_change_world_to_scene("res://screens/screen_lan_lobby.tscn")
+		_change_world_to_scene("res://world/lobby_world.tscn")
 		return
 
 	var p_count := maxi(players.size(), 1)
@@ -1088,9 +1176,8 @@ func _on_game_over_retry() -> void:
 
 func _on_game_over_menu() -> void:
 	if has_node("/root/GameManager"):
-		get_node("/root/GameManager").go_to_debrief()
-	else:
-		_change_world_to_scene("res://screens/screen_debrief.tscn")
+		get_node("/root/GameManager").change_state(GameManager.State.MAIN)
+	_change_world_to_scene("res://world/lobby_world.tscn")
 
 
 func _change_world_to_scene(scene_path: String) -> void:
@@ -1252,7 +1339,7 @@ func _handle_mid_match_disconnect(reason: String) -> void:
 		tree.paused = false
 		if has_node("/root/GameManager"):
 			get_node("/root/GameManager").delete_world()
-		tree.call_deferred("change_scene_to_file", "res://screens/screen_lan_lobby.tscn")
+		tree.call_deferred("change_scene_to_file", "res://world/lobby_world.tscn")
 
 
 # --- Host: Receive Client Input ---

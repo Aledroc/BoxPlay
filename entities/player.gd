@@ -660,7 +660,7 @@ func _apply_network_death_visual() -> void:
 # ==============================================================================
 
 func get_resolved_skin_id() -> String:
-	if not skin_id.is_empty() and skin_id in ["gijoe", "swat", "bond", "bambo"]:
+	if not skin_id.is_empty() and skin_id in ["gijoe", "swat", "bond", "bambo", "chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon"]:
 		return skin_id
 	return str(DEFAULT_SLOT_SKINS.get(player_index, "gijoe"))
 
