@@ -108,8 +108,11 @@ var _join_port_input: LineEdit = null
 var _join_status_label: Label = null
 
 var _skin_panel: PanelContainer = null
+var _skin_frame: TextureRect = null
 var _skin_name_input: LineEdit = null
 var _skin_buttons: Dictionary = {}
+var _skin_preview_sprite: AnimatedSprite2D = null
+var _skin_preview_name: Label = null
 var _pending_skin_id: String = "gijoe"
 
 var _pause_panel: PanelContainer = null
@@ -1411,48 +1414,150 @@ func _build_join_modal(root: Control) -> void:
 
 
 func _build_skin_modal(root: Control) -> void:
-	_skin_panel = _make_centered_card(root, 380.0, 230.0)
+	_skin_panel = _make_centered_card(root, 560.0, 380.0)
+	var skin_card_style := _make_panel_style(Color(0.18, 0.23, 0.14, 0.98), Color(0.07, 0.09, 0.06, 1.0), 4)
+	skin_card_style.set_border_width_all(3)
+	skin_card_style.content_margin_left = 18
+	skin_card_style.content_margin_right = 18
+	skin_card_style.content_margin_top = 14
+	skin_card_style.content_margin_bottom = 14
+	_skin_panel.add_theme_stylebox_override("panel", skin_card_style)
+
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 8)
 	_skin_panel.add_child(vb)
 
 	var title := Label.new()
-	title.text = "CHARACTER & NICKNAME"
+	title.text = "OPERATIVE & NICKNAME"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font", FONT_BOLD)
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color(0.82, 0.14, 0.14, 1.0))
+	_style_outlined_label(title, 22, Color(0.95, 0.84, 0.36, 1.0))
 	vb.add_child(title)
+
+	var divider := ColorRect.new()
+	divider.custom_minimum_size = Vector2(0.0, 2.0)
+	divider.color = Color(0.62, 0.53, 0.33, 0.85)
+	vb.add_child(divider)
+
+	var dark_border := Color(0.07, 0.09, 0.06, 1.0)
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	vb.add_child(name_row)
+
+	var name_lbl := Label.new()
+	name_lbl.text = "CALLSIGN:"
+	_style_outlined_label(name_lbl, 14, Color(0.95, 0.91, 0.78, 1.0))
+	name_row.add_child(name_lbl)
 
 	_skin_name_input = LineEdit.new()
 	_skin_name_input.max_length = PlayerEntity.MAX_NAME_LENGTH
 	_skin_name_input.placeholder_text = "Your Nickname"
-	vb.add_child(_skin_name_input)
+	_skin_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_skin_name_input.add_theme_font_override("font", FONT_BOLD)
+	_skin_name_input.add_theme_font_size_override("font_size", 14)
+	_skin_name_input.add_theme_color_override("font_color", Color(0.96, 0.93, 0.82, 1.0))
+	_skin_name_input.add_theme_stylebox_override("normal", _make_panel_style(Color(0.11, 0.14, 0.09, 0.98), Color(0.62, 0.53, 0.33, 0.85), 4))
+	name_row.add_child(_skin_name_input)
 
-	var skin_row := HBoxContainer.new()
-	skin_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	skin_row.add_theme_constant_override("separation", 8)
-	vb.add_child(skin_row)
+	var split := HBoxContainer.new()
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation", 12)
+	vb.add_child(split)
+
+	# Left column: scrollable skin list
+	var list_panel := PanelContainer.new()
+	list_panel.custom_minimum_size = Vector2(225.0, 200.0)
+	list_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.12, 0.16, 0.10, 0.95), dark_border, 4))
+	split.add_child(list_panel)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	list_panel.add_child(scroll)
+
+	var list_vb := VBoxContainer.new()
+	list_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_vb.add_theme_constant_override("separation", 5)
+	scroll.add_child(list_vb)
 
 	for s_opt in SKIN_OPTIONS:
 		var sid: String = str(s_opt["id"])
 		var btn := _make_hud_button(str(s_opt["label"]))
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.custom_minimum_size = Vector2(0.0, 30.0)
 		btn.pressed.connect(_on_select_skin_pressed.bind(sid))
-		skin_row.add_child(btn)
+		list_vb.add_child(btn)
 		_skin_buttons[sid] = btn
+
+	# Right column: live Boxhead skin preview
+	var preview_panel := PanelContainer.new()
+	preview_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.11, 0.15, 0.09, 0.96), Color(0.62, 0.53, 0.33, 0.85), 4))
+	split.add_child(preview_panel)
+
+	var preview_vb := VBoxContainer.new()
+	preview_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	preview_vb.add_theme_constant_override("separation", 6)
+	preview_panel.add_child(preview_vb)
+
+	var stage := Control.new()
+	stage.custom_minimum_size = Vector2(180.0, 145.0)
+	stage.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	preview_vb.add_child(stage)
+
+	_skin_preview_sprite = AnimatedSprite2D.new()
+	_skin_preview_sprite.position = Vector2(90.0, 80.0)
+	_skin_preview_sprite.scale = Vector2(0.85, 0.85)
+	_skin_preview_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	stage.add_child(_skin_preview_sprite)
+
+	_skin_preview_name = Label.new()
+	_skin_preview_name.text = "HELLDIVER"
+	_skin_preview_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_outlined_label(_skin_preview_name, 18, Color(0.95, 0.84, 0.36, 1.0))
+	preview_vb.add_child(_skin_preview_name)
+
+	var preview_sub := Label.new()
+	preview_sub.text = "READY FOR DEPLOYMENT"
+	preview_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_style_outlined_label(preview_sub, 11, Color(0.82, 0.78, 0.62, 1.0))
+	preview_vb.add_child(preview_sub)
 
 	var btns := HBoxContainer.new()
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	btns.add_theme_constant_override("separation", 10)
+	btns.add_theme_constant_override("separation", 12)
 	vb.add_child(btns)
 
-	var apply_btn := _make_hud_button("APPLY", Color(0.12, 0.56, 0.20, 1.0), Color(0.08, 0.38, 0.12, 1.0), Color.WHITE)
+	var apply_btn := _make_hud_button("APPLY", Color(0.28, 0.46, 0.20, 1.0), dark_border, Color.WHITE)
 	apply_btn.pressed.connect(_on_apply_skin_pressed)
 	btns.add_child(apply_btn)
 
-	var close_btn := _make_hud_button("CLOSE")
+	var close_btn := _make_hud_button("CLOSE", Color(0.68, 0.16, 0.14, 1.0), dark_border, Color.WHITE)
 	close_btn.pressed.connect(_close_modals)
 	btns.add_child(close_btn)
+
+	if TEX_MENU_FRAME:
+		var outset := 16.0
+		_skin_frame = TextureRect.new()
+		_skin_frame.name = "VietnamSkinFrame"
+		_skin_frame.texture = TEX_MENU_FRAME
+		_skin_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_skin_frame.stretch_mode = TextureRect.STRETCH_SCALE
+		_skin_frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_skin_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_skin_frame.z_index = 2
+		_skin_frame.anchor_left = 0.5
+		_skin_frame.anchor_right = 0.5
+		_skin_frame.anchor_top = 0.5
+		_skin_frame.anchor_bottom = 0.5
+		_skin_frame.offset_left = _skin_panel.offset_left - outset
+		_skin_frame.offset_right = _skin_panel.offset_right + outset
+		_skin_frame.offset_top = _skin_panel.offset_top - outset
+		_skin_frame.offset_bottom = _skin_panel.offset_bottom + outset
+		_skin_frame.visible = false
+		root.add_child(_skin_frame)
 
 
 func _build_pause_modal(root: Control) -> void:
@@ -1548,6 +1653,8 @@ func _open_skin_modal() -> void:
 		_modal_backdrop.visible = true
 	if _skin_panel:
 		_skin_panel.visible = true
+	if _skin_frame:
+		_skin_frame.visible = true
 	if _skin_name_input:
 		_skin_name_input.grab_focus()
 	_sync_lobby_players()
@@ -1599,6 +1706,8 @@ func _close_modals() -> void:
 		_join_panel.visible = false
 	if _skin_panel:
 		_skin_panel.visible = false
+	if _skin_frame:
+		_skin_frame.visible = false
 	if _pause_panel:
 		_pause_panel.visible = false
 	if _pause_frame:
@@ -1610,15 +1719,34 @@ func _close_modals() -> void:
 
 
 func _refresh_skin_buttons() -> void:
+	var dark_border := Color(0.07, 0.09, 0.06, 1.0)
 	for sid in _skin_buttons.keys():
 		var btn: Button = _skin_buttons[sid]
 		if not is_instance_valid(btn):
 			continue
 		var selected := (str(sid) == _pending_skin_id)
-		var bg := Color(0.82, 0.14, 0.14, 1.0) if selected else Color(0.92, 0.92, 0.94, 0.98)
-		var bdr := Color(0.55, 0.08, 0.08, 1.0) if selected else Color(0.60, 0.60, 0.65, 0.9)
-		btn.add_theme_stylebox_override("normal", _make_panel_style(bg, bdr, 6))
-		btn.add_theme_color_override("font_color", Color.WHITE if selected else Color(0.15, 0.15, 0.18, 1.0))
+		var bg := Color(0.28, 0.46, 0.20, 1.0) if selected else Color(0.82, 0.72, 0.50, 1.0)
+		var bdr := Color(0.95, 0.84, 0.36, 1.0) if selected else dark_border
+		btn.add_theme_stylebox_override("normal", _make_panel_style(bg, bdr, 4))
+		btn.add_theme_stylebox_override("hover", _make_panel_style(bg.lightened(0.08), bdr, 4))
+		btn.add_theme_stylebox_override("pressed", _make_panel_style(bg.darkened(0.1), bdr, 4))
+		btn.add_theme_color_override("font_color", Color(0.98, 0.90, 0.42, 1.0) if selected else Color(0.10, 0.12, 0.08, 1.0))
+
+	if _skin_preview_sprite:
+		var frames_path := "res://assets/characters/%s_frames.tres" % _pending_skin_id
+		if ResourceLoader.exists(frames_path):
+			_skin_preview_sprite.sprite_frames = load(frames_path)
+			var anim := "handgun_walk_1"
+			if not _skin_preview_sprite.sprite_frames.has_animation(anim):
+				anim = "handgun_stand_1"
+			if _skin_preview_sprite.sprite_frames.has_animation(anim):
+				_skin_preview_sprite.play(anim)
+
+	if _skin_preview_name:
+		for s_opt in SKIN_OPTIONS:
+			if str(s_opt["id"]) == _pending_skin_id:
+				_skin_preview_name.text = str(s_opt["label"])
+				break
 
 
 func _on_select_skin_pressed(sid: String) -> void:
