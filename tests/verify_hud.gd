@@ -15,12 +15,12 @@ func _ready() -> void:
 	add_child(hud)
 	print("[PASS] HUD instantiated and added as child")
 	
-	# 3. Test Player 1 Health API
+	# 3. Test Player 1 Health API (overhead label shows the equipped weapon's short name)
 	hud.set_player_health(1, 75.0, 100.0)
 	assert(hud.current_player1_hp == 75.0, "Player 1 HP should be 75.0")
 	assert(hud.p1_health_bar.value == 75.0, "P1 health bar value mismatch")
-	assert(hud.p1_health_label.text == "P1: 75/100", "P1 health label mismatch")
-	print("[PASS] Player 1 health setting verified (75/100)")
+	assert(hud.p1_health_label.text == "Pistol", "P1 overhead label should show equipped weapon short name (Pistol)")
+	print("[PASS] Player 1 health setting verified (75/100, overhead label: Pistol)")
 	
 	# 4. Test Player 2 Health & 2-Player mode API
 	assert(hud.p2_health_container.visible == false, "P2 should be hidden initially in single player mode")
@@ -29,21 +29,22 @@ func _ready() -> void:
 	hud.set_player_health(2, 50.0, 100.0)
 	assert(hud.current_player2_hp == 50.0, "Player 2 HP should be 50.0")
 	assert(hud.p2_health_bar.value == 50.0, "P2 health bar value mismatch")
-	assert(hud.p2_health_label.text == "P2: 50/100", "P2 health label mismatch")
-	print("[PASS] Player 2 health & 2-player mode visibility verified (50/100)")
+	assert(hud.p2_health_label.text == "Pistol", "P2 overhead label should show equipped weapon short name (Pistol)")
+	print("[PASS] Player 2 health & 2-player mode visibility verified (50/100, overhead label: Pistol)")
 	
 	# 5. Test Score & Multiplier API
 	hud.set_score(1500, 4)
 	assert(hud.current_score == 1500, "Current score mismatch")
 	assert(hud.current_multiplier == 4, "Current multiplier mismatch")
-	assert(hud.score_label.text == "SCORE: 1500", "Score label text mismatch")
+	assert(hud.score_label.text == "000000001500", "Score label text mismatch (12-digit zero-padded)")
 	assert(hud.multiplier_label.visible == true, "Multiplier label should be visible when > 1")
-	assert(hud.multiplier_label.text == "x4 MULTIPLIER", "Multiplier label text mismatch")
-	print("[PASS] Score & multiplier verified (Score: 1500, Multiplier: x4)")
-	
+	assert(hud.multiplier_label.text == "x4", "Multiplier label text mismatch")
+	print("[PASS] Score & multiplier verified (Score: 000000001500, Multiplier: x4)")
+
 	# Test Multiplier reset to 1
 	hud.set_score(1600, 1)
 	assert(hud.multiplier_label.visible == false, "Multiplier label should be hidden when <= 1")
+	assert(hud.multiplier_label.text == "x1", "Multiplier label should reset to x1")
 	print("[PASS] Multiplier reset to x1 hides multiplier label")
 	
 	# 6. Test Wave indicator API

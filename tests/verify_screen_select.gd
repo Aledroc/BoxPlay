@@ -24,36 +24,36 @@ func _ready() -> void:
 	assert(font != null, "arial_rounded_mt_bold.ttf font file must exist")
 	print("[PASS] Boxhead font arial_rounded_mt_bold.ttf verified")
 	
-	# 4. Check Map selection contains Boxville, Columns, and Dust
+	# 4. Check Map selection lists the canonical 18 rooms (BOXY, BUTTONS, MAZEY, ...)
 	assert(select_screen.map_list != null, "map_list ItemList must exist")
-	assert(select_screen.map_list.item_count >= 3, "map_list must have at least 3 items, got %d" % select_screen.map_list.item_count)
+	assert(select_screen.map_list.item_count == 18, "map_list must list all 18 canonical rooms, got %d" % select_screen.map_list.item_count)
 	var map_0 = select_screen.map_list.get_item_text(0)
 	var map_1 = select_screen.map_list.get_item_text(1)
 	var map_2 = select_screen.map_list.get_item_text(2)
-	assert("Boxville" in map_0, "First map must be Boxville, got: " + map_0)
-	assert("Columns" in map_1, "Second map must be Columns, got: " + map_1)
-	assert("Dust" in map_2, "Third map must be Dust, got: " + map_2)
-	print("[PASS] Map list contains Boxville, Columns, and Dust")
+	assert(map_0 == "BOXY (room_0001)", "First map must be BOXY (room_0001), got: " + map_0)
+	assert(map_1 == "BUTTONS (room_0002)", "Second map must be BUTTONS (room_0002), got: " + map_1)
+	assert(map_2 == "MAZEY (room_0003)", "Third map must be MAZEY (room_0003), got: " + map_2)
+	print("[PASS] Map list contains BOXY (room_0001), BUTTONS (room_0002), and MAZEY (room_0003)")
 
 	# Test map switching and preview updates
 	select_screen._on_map_selected(0)
 	assert(select_screen.selected_room_idx == 0, "Selected room index should be 0")
-	assert("BOXVILLE" in select_screen.room_name_label.text, "Room label should be BOXVILLE")
+	assert(select_screen.room_name_label.text == "BOXY", "Room label should be BOXY")
 	assert(select_screen.map_preview.texture != null, "Map preview texture should be set")
-	assert("room_0001_clean" in select_screen.map_preview.texture.resource_path, "Preview texture should be room_0001_clean")
+	assert("thumbs/room_0001.png" in select_screen.map_preview.texture.resource_path, "Preview texture should be thumbs/room_0001.png")
 
 	select_screen._on_map_selected(1)
 	assert(select_screen.selected_room_idx == 1, "Selected room index should be 1")
-	assert("COLUMNS" in select_screen.room_name_label.text, "Room label should be COLUMNS")
+	assert(select_screen.room_name_label.text == "BUTTONS", "Room label should be BUTTONS")
 	assert(select_screen.map_preview.texture != null, "Map preview texture should be set")
-	assert("room_0002" in select_screen.map_preview.texture.resource_path, "Preview texture should be room_0002")
+	assert("thumbs/room_0002.png" in select_screen.map_preview.texture.resource_path, "Preview texture should be thumbs/room_0002.png")
 
 	select_screen._on_map_selected(2)
 	assert(select_screen.selected_room_idx == 2, "Selected room index should be 2")
-	assert("DUST" in select_screen.room_name_label.text, "Room label should be DUST")
+	assert(select_screen.room_name_label.text == "MAZEY", "Room label should be MAZEY")
 	assert(select_screen.map_preview.texture != null, "Map preview texture should be set")
-	assert("room_0003" in select_screen.map_preview.texture.resource_path, "Preview texture should be room_0003")
-	print("[PASS] Map switching and previews (room_0001_clean / room_0002 / room_0003) verified")
+	assert("thumbs/room_0003.png" in select_screen.map_preview.texture.resource_path, "Preview texture should be thumbs/room_0003.png")
+	print("[PASS] Map switching and previews (thumbs/room_0001.png / room_0002.png / room_0003.png) verified")
 	
 	# 5. Check Mode selection logic & UI updates
 	# Test Single Player mode
@@ -120,7 +120,13 @@ func _ready() -> void:
 	world_dm.queue_free()
 	print("[PASS] DeathMatch game initialization from select screen verified")
 
-	# 7. Test Start Game on Room 2 (Columns) and Room 3 (Dust)
+	# DeathMatch leaves GameManager in DEATHMATCH mode (no spawner); restore SINGLE
+	# so the Room 2/3 checks below run in the normal zombie-spawning mode.
+	gm.set_game_mode(GameManager.GameMode.SINGLE)
+	assert(gm.game_mode == GameManager.GameMode.SINGLE, "GameManager mode should be restored to SINGLE")
+	assert(gm.player_count == 1, "GameManager player_count should be restored to 1 for SINGLE")
+
+	# 7. Test Start Game on Room 2 (Buttons) and Room 3 (Mazey)
 	var room2_scene: PackedScene = load("res://world/rooms/room_0002.tscn")
 	assert(room2_scene != null, "room_0002.tscn must exist and load")
 	var world_r2 = world_scene.instantiate() as WorldScene
@@ -130,7 +136,7 @@ func _ready() -> void:
 	assert(world_r2.players.size() == 1, "Player should be spawned in Room 2")
 	assert(world_r2.spawner != null, "Spawner should be active in Room 2")
 	world_r2.queue_free()
-	print("[PASS] Game initialization on Room 2 (Columns) verified")
+	print("[PASS] Game initialization on Room 2 (Buttons) verified")
 
 	var room3_scene: PackedScene = load("res://world/rooms/room_0003.tscn")
 	assert(room3_scene != null, "room_0003.tscn must exist and load")
@@ -140,7 +146,7 @@ func _ready() -> void:
 	assert(world_r3.current_room != null, "World must have current_room for Room 3")
 	assert(world_r3.players.size() == 2, "2 Players should be spawned in Room 3")
 	world_r3.queue_free()
-	print("[PASS] Game initialization on Room 3 (Dust) verified")
+	print("[PASS] Game initialization on Room 3 (Mazey) verified")
 	
 	select_screen.queue_free()
 	print("--- ALL SCREEN SELECT VERIFICATIONS PASSED SUCCESSFULLY! ---")

@@ -29,8 +29,9 @@ func _ready() -> void:
 	assert(shotgun.weapon_id == "shotgun", "Shotgun ID incorrect")
 	assert(shotgun.damage == 51.0, "Shotgun damage incorrect")
 	assert(shotgun.ammo == 20, "Shotgun initial ammo should be 20")
-	assert(shotgun.pellet_count >= 5, "Shotgun should fire multiple pellets")
-	print("[PASS] WeaponShotgun created (id: ", shotgun.weapon_id, ", dmg: ", shotgun.damage, ", ammo: ", shotgun.ammo, ")")
+	assert(shotgun.wide_shot == 0, "Shotgun default wide_shot should be 0")
+	assert(is_equal_approx(shotgun.spread_step_deg, 1.25), "Shotgun base spread step should be 1.25 deg")
+	print("[PASS] WeaponShotgun created (id: ", shotgun.weapon_id, ", dmg: ", shotgun.damage, ", ammo: ", shotgun.ammo, ", wide_shot: ", shotgun.wide_shot, ", spread_step: ", shotgun.spread_step_deg, ")")
 
 	var uzi = WeaponUZI.new()
 	assert(uzi.weapon_id == "uzi", "UZI ID incorrect")
@@ -47,11 +48,29 @@ func _ready() -> void:
 	assert(not pistol.can_fire(), "Pistol should be on cooldown immediately after firing")
 	print("[PASS] Pistol firing & cooldown verified")
 
+	# Default blast (wide_shot == 0) spawns 3 pellets: center + one pair at +/- spread_step_deg
+	var projectile_root: Node = get_tree().current_scene
+	var projectiles_before: Array = []
+	for child in projectile_root.get_children():
+		if child is ProjectileBase:
+			projectiles_before.append(child)
 	add_child(shotgun)
 	fired = shotgun.fire(Vector2(100, 100), Vector2.RIGHT)
 	assert(fired, "Shotgun should fire successfully")
 	assert(shotgun.ammo == 19, "Shotgun ammo should decrement from 20 to 19")
-	print("[PASS] Shotgun firing & ammo decrement verified (remaining: ", shotgun.ammo, ")")
+	var new_pellets: Array = []
+	for child in projectile_root.get_children():
+		if child is ProjectileBase and not projectiles_before.has(child):
+			new_pellets.append(child)
+	assert(new_pellets.size() == 3, "Default shotgun blast should spawn 3 pellets")
+	var pellet_angles: Array[float] = []
+	for pellet in new_pellets:
+		pellet_angles.append((pellet as ProjectileBase).direction.angle())
+	pellet_angles.sort()
+	assert(is_equal_approx(pellet_angles[0], deg_to_rad(-1.25)), "Left shotgun pellet should be angled -1.25 deg")
+	assert(is_equal_approx(pellet_angles[1], 0.0), "Center shotgun pellet should fire straight ahead")
+	assert(is_equal_approx(pellet_angles[2], deg_to_rad(1.25)), "Right shotgun pellet should be angled +1.25 deg")
+	print("[PASS] Shotgun firing, 3-pellet spread (+/-1.25 deg) & ammo decrement verified (remaining: ", shotgun.ammo, ")")
 
 	add_child(uzi)
 	fired = uzi.fire(Vector2(100, 100), Vector2.RIGHT)
@@ -90,7 +109,7 @@ func _ready() -> void:
 	# Place another zombie close to barrel
 	var nearby_zombie = zombie_scene.instantiate()
 	add_child(nearby_zombie)
-	nearby_zombie.global_position = Vector2(230, 200) # 30px away, well within barrel radius 75px
+	nearby_zombie.global_position = Vector2(230, 200) # 30px away, well within barrel radius 64px
 	var nearby_hp = nearby_zombie.health
 
 	# Place zombie far away from barrel

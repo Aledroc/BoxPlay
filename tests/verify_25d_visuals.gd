@@ -1,121 +1,91 @@
 extends Node2D
 
+# Character visuals now use composite AnimatedSprite2D rigs driven by
+# assets/characters/boxhead_visual.gd instead of the old 2.5D projection
+# sprites (VisualRoot/Sprite2D, TopContainer/TopSprite, flip_h, top rotation).
+
+const PLAYER_GIJOE_FRAMES := "res://assets/characters/gijoe_frames.tres"
+const PLAYER_GIJOE_SHADOW := "res://assets/characters/player_alt_shadow_frames.tres"
+const PLAYER_BOND_FRAMES := "res://assets/characters/bond_frames.tres"
+const PLAYER_BOND_SHADOW := "res://assets/characters/player_std_shadow_frames.tres"
+const ZOMBIE_FRAMES := "res://assets/characters/zombie_frames.tres"
+const ZOMBIE_SHADOW := "res://assets/characters/zombie_shadow_frames.tres"
+
 func _ready() -> void:
-	print("--- VERIFYING 2.5D BOXHEAD VISUALS (PROJECTIONS & SMOOTH ROTATION) ---")
+	print("--- VERIFYING BOXHEAD ANIMATED CHARACTER VISUALS (8-DIRECTION SPRITEFRAMES) ---")
 
 	var player_scene = load("res://entities/player.tscn")
 	assert(player_scene != null, "player.tscn should load")
-
-	# =========================================================================
-	# 1. Player 1 (Bob)
-	# =========================================================================
-	var p1 = player_scene.instantiate()
-	p1.player_index = 1
-	add_child(p1)
-
-	var p1_main = p1.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
-	var p1_top = p1.get_node_or_null("VisualRoot/TopContainer/TopSprite") as Sprite2D
-	assert(p1_main != null, "P1 must have VisualRoot/Sprite2D")
-	assert(p1_top != null, "P1 must have VisualRoot/TopContainer/TopSprite")
-
-	# Test Facing Down (Vector2.DOWN) -> Front
-	p1.facing_direction = Vector2.DOWN
-	assert(p1_main.texture == p1.BOB_FRONT, "P1 facing DOWN should use BOB_FRONT")
-	assert(p1_main.flip_h == false, "P1 facing DOWN should not flip_h")
-	print("[PASS] P1 Facing DOWN (Front) verified")
-
-	# Test Facing Up (Vector2.UP) -> Back
-	p1.facing_direction = Vector2.UP
-	assert(p1_main.texture == p1.BOB_BACK, "P1 facing UP should use BOB_BACK")
-	assert(p1_main.flip_h == false, "P1 facing UP should not flip_h")
-	print("[PASS] P1 Facing UP (Back) verified")
-
-	# Test Facing Right (Vector2.RIGHT) -> Side
-	p1.facing_direction = Vector2.RIGHT
-	assert(p1_main.texture == p1.BOB_SIDE, "P1 facing RIGHT should use BOB_SIDE")
-	assert(p1_main.flip_h == false, "P1 facing RIGHT should not flip_h")
-	print("[PASS] P1 Facing RIGHT (Side) verified")
-
-	# Test Facing Left (Vector2.LEFT) -> Side flipped
-	p1.facing_direction = Vector2.LEFT
-	assert(p1_main.texture == p1.BOB_SIDE, "P1 facing LEFT should use BOB_SIDE")
-	assert(p1_main.flip_h == true, "P1 facing LEFT should have flip_h = true")
-	print("[PASS] P1 Facing LEFT (Side flipped) verified")
-
-	# Test Top Face Rotation
-	p1.facing_direction = Vector2.DOWN
-	assert(is_zero_approx(p1_top.rotation), "P1 top face rotation when facing DOWN should be approx 0")
-	p1.facing_direction = Vector2.RIGHT
-	assert(is_equal_approx(p1_top.rotation, -PI * 0.5), "P1 top face rotation when facing RIGHT should be approx -PI/2")
-	print("[PASS] P1 2.5D Top face rotation verified")
-
-	p1.queue_free()
-
-	# =========================================================================
-	# 2. Player 2 (Bon)
-	# =========================================================================
-	var p2 = player_scene.instantiate()
-	p2.player_index = 2
-	add_child(p2)
-
-	var p2_main = p2.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
-	var p2_top = p2.get_node_or_null("VisualRoot/TopContainer/TopSprite") as Sprite2D
-
-	p2.facing_direction = Vector2.DOWN
-	assert(p2_main.texture == p2.BON_FRONT, "P2 facing DOWN should use BON_FRONT")
-	assert(p2_top.texture == p2.BON_TOP, "P2 top sprite should use BON_TOP")
-	print("[PASS] P2 Facing DOWN (Front) verified")
-
-	p2.facing_direction = Vector2.UP
-	assert(p2_main.texture == p2.BON_BACK, "P2 facing UP should use BON_BACK")
-	print("[PASS] P2 Facing UP (Back) verified")
-
-	p2.facing_direction = Vector2.RIGHT
-	assert(p2_main.texture == p2.BON_SIDE, "P2 facing RIGHT should use BON_SIDE")
-	assert(p2_main.flip_h == false, "P2 facing RIGHT should not flip_h")
-	print("[PASS] P2 Facing RIGHT (Side) verified")
-
-	p2.facing_direction = Vector2.LEFT
-	assert(p2_main.texture == p2.BON_SIDE, "P2 facing LEFT should use BON_SIDE")
-	assert(p2_main.flip_h == true, "P2 facing LEFT should have flip_h = true")
-	print("[PASS] P2 Facing LEFT (Side flipped) verified")
-
-	p2.queue_free()
-
-	# =========================================================================
-	# 3. ZombieEntity
-	# =========================================================================
 	var zombie_scene = load("res://entities/zombie.tscn")
 	assert(zombie_scene != null, "zombie.tscn should load")
 
+	# Expected 8-way direction index: dir8 = posmod(int(round(angle / (PI * 0.25))), 8)
+	var directions := [
+		{"dir": Vector2.RIGHT, "dir8": 0, "label": "RIGHT"},
+		{"dir": Vector2(1, 1).normalized(), "dir8": 1, "label": "DOWN-RIGHT"},
+		{"dir": Vector2.DOWN, "dir8": 2, "label": "DOWN"},
+		{"dir": Vector2(-1, 1).normalized(), "dir8": 3, "label": "DOWN-LEFT"},
+		{"dir": Vector2.LEFT, "dir8": 4, "label": "LEFT"},
+		{"dir": Vector2(-1, -1).normalized(), "dir8": 5, "label": "UP-LEFT"},
+		{"dir": Vector2.UP, "dir8": 6, "label": "UP"},
+		{"dir": Vector2(1, -1).normalized(), "dir8": 7, "label": "UP-RIGHT"},
+	]
+
+	var p1 = player_scene.instantiate()
+	p1.player_index = 1
+	var p2 = player_scene.instantiate()
+	p2.player_index = 2
 	var z = zombie_scene.instantiate()
-	add_child(z)
 
-	var z_main = z.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
-	var z_top = z.get_node_or_null("VisualRoot/TopContainer/TopSprite") as Sprite2D
-	assert(z_main != null, "Zombie must have VisualRoot/Sprite2D")
-	assert(z_top != null, "Zombie must have VisualRoot/TopContainer/TopSprite")
+	var cases := [
+		{"entity": p1, "label": "P1 (gijoe)", "prefix": "handgun_stand", "frames": PLAYER_GIJOE_FRAMES, "shadow": PLAYER_GIJOE_SHADOW},
+		{"entity": p2, "label": "P2 (bond)", "prefix": "handgun_stand", "frames": PLAYER_BOND_FRAMES, "shadow": PLAYER_BOND_SHADOW},
+		{"entity": z, "label": "Zombie", "prefix": "stand", "frames": ZOMBIE_FRAMES, "shadow": ZOMBIE_SHADOW},
+	]
 
-	z.facing_direction = Vector2.DOWN
-	assert(z_main.texture == z.ZOMBIE_FRONT, "Zombie facing DOWN should use ZOMBIE_FRONT")
-	assert(z_top.texture == z.ZOMBIE_TOP, "Zombie top sprite should use ZOMBIE_TOP")
-	print("[PASS] Zombie Facing DOWN (Front) verified")
+	for c in cases:
+		var entity = c["entity"]
+		var label: String = c["label"]
+		add_child(entity)
 
-	z.facing_direction = Vector2.UP
-	assert(z_main.texture == z.ZOMBIE_BACK, "Zombie facing UP should use ZOMBIE_BACK")
-	print("[PASS] Zombie Facing UP (Back) verified")
+		# 1. Rig node presence and script
+		var visual_root = entity.get_node_or_null("VisualRoot")
+		assert(visual_root != null, label + " must have VisualRoot")
+		assert(visual_root.has_method("_sync_visuals"), label + " VisualRoot must use boxhead_visual.gd")
+		var char_sprite = visual_root.get_node_or_null("CharacterSprite") as AnimatedSprite2D
+		assert(char_sprite != null, label + " must have VisualRoot/CharacterSprite (AnimatedSprite2D)")
+		var shadow_sprite = visual_root.get_node_or_null("ShadowSprite") as AnimatedSprite2D
+		assert(shadow_sprite != null, label + " must have VisualRoot/ShadowSprite (AnimatedSprite2D)")
+		assert(visual_root.has_node("AnimationHook"), label + " must have VisualRoot/AnimationHook")
+		print("[PASS] %s rig nodes verified (VisualRoot, CharacterSprite, ShadowSprite, AnimationHook)" % label)
 
-	z.facing_direction = Vector2.RIGHT
-	assert(z_main.texture == z.ZOMBIE_SIDE, "Zombie facing RIGHT should use ZOMBIE_SIDE")
-	assert(z_main.flip_h == false, "Zombie facing RIGHT should not flip_h")
-	print("[PASS] Zombie Facing RIGHT (Side) verified")
+		# 2. Skin selection: right SpriteFrames for the character skin
+		assert(char_sprite.sprite_frames != null, label + " CharacterSprite must have SpriteFrames")
+		assert(char_sprite.sprite_frames.resource_path == c["frames"],
+			"%s must use %s, got: %s" % [label, c["frames"], char_sprite.sprite_frames.resource_path])
+		assert(shadow_sprite.sprite_frames != null, label + " ShadowSprite must have SpriteFrames")
+		assert(shadow_sprite.sprite_frames.resource_path == c["shadow"],
+			"%s shadow must use %s, got: %s" % [label, c["shadow"], shadow_sprite.sprite_frames.resource_path])
+		print("[PASS] %s skin SpriteFrames verified (%s / %s)" % [label, c["frames"].get_file(), c["shadow"].get_file()])
 
-	z.facing_direction = Vector2.LEFT
-	assert(z_main.texture == z.ZOMBIE_SIDE, "Zombie facing LEFT should use ZOMBIE_SIDE")
-	assert(z_main.flip_h == true, "Zombie facing LEFT should have flip_h = true")
-	print("[PASS] Zombie Facing LEFT (Side flipped) verified")
+		# 3. All 8 facing directions pick the matching animation and sync on the shadow
+		for entry in directions:
+			entity.facing_direction = entry["dir"]
+			visual_root._sync_visuals(0.0)
+			var expected_anim: String = "%s_%d" % [c["prefix"], entry["dir8"]]
+			assert(char_sprite.sprite_frames.has_animation(expected_anim),
+				"%s SpriteFrames missing animation %s" % [label, expected_anim])
+			assert(char_sprite.sprite_frames.get_frame_count(expected_anim) > 0,
+				"%s animation %s has no frames" % [label, expected_anim])
+			assert(String(char_sprite.animation) == expected_anim,
+				"%s facing %s should play %s, got %s" % [label, entry["label"], expected_anim, String(char_sprite.animation)])
+			assert(shadow_sprite.sprite_frames.has_animation(expected_anim),
+				"%s shadow SpriteFrames missing animation %s" % [label, expected_anim])
+			assert(String(shadow_sprite.animation) == expected_anim,
+				"%s shadow facing %s should play %s, got %s" % [label, entry["label"], expected_anim, String(shadow_sprite.animation)])
+			print("[PASS] %s facing %s -> %s" % [label, entry["label"], expected_anim])
 
-	z.queue_free()
+		entity.queue_free()
 
-	print("--- ALL 2.5D VISUAL VERIFICATIONS PASSED SUCCESSFULLY ---")
+	print("--- ALL BOXHEAD VISUAL VERIFICATIONS PASSED SUCCESSFULLY ---")
 	get_tree().quit(0)

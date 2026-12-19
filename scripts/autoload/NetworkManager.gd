@@ -20,13 +20,20 @@ const DEFAULT_PORT: int = 7777
 const MAX_CLIENTS: int = 3
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
-const VALID_SKINS: Array[String] = ["gijoe", "swat", "bond", "bambo"]
+# Must stay in sync with SKIN_OPTIONS in screens/screen_lan_lobby.gd and world/lobby_world.gd
+# (tests/verify_lan_loopback.gd checks that every lobby skin passes sanitize_skin_id).
+const VALID_SKINS: Array[String] = [
+	"gijoe", "bond", "swat", "bambo",
+	"chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon"
+]
 const DEFAULT_SLOT_SKINS: Dictionary = {
 	1: "gijoe",
 	2: "bond",
 	3: "swat",
 	4: "bambo"
 }
+# Legacy 4-character selection (card index 0..3) behind SaveData.player1_character_index.
+# The 8 newer skins have no card index; they persist as a string in Settings [profile] player_skin.
 const CHAR_INDEX_TO_SKIN: Dictionary = {
 	0: "bond",
 	1: "swat",

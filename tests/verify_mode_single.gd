@@ -48,9 +48,9 @@ func _ready() -> void:
 
 	# 4. Verify Spawner wave configuration
 	var w1_zombies = world.spawner.get_zombies_for_wave(1)
-	assert(w1_zombies == 15, "Wave 1 should have 15 zombies (base 10 + 5*1), got %d" % w1_zombies)
+	assert(w1_zombies == 10, "Wave 1 should have 10 zombies (base 5 + 5*1), got %d" % w1_zombies)
 	var w2_zombies = world.spawner.get_zombies_for_wave(2)
-	assert(w2_zombies == 20, "Wave 2 should have 20 zombies, got %d" % w2_zombies)
+	assert(w2_zombies == 15, "Wave 2 should have 15 zombies, got %d" % w2_zombies)
 	print("[PASS] Spawner wave formula verified (Wave 1: %d, Wave 2: %d)" % [w1_zombies, w2_zombies])
 
 	# 5. Simulate zombie kills, combo multiplier and weapon unlock
@@ -59,15 +59,17 @@ func _ready() -> void:
 	assert(up_mgr.unlocked_slots[1] == true, "Slot 1 (Pistol) unlocked by default")
 	assert(up_mgr.unlocked_slots[2] == false, "Slot 2 (Shotgun) should be locked initially")
 
-	# Register 5 kills -> combo = 5, multiplier = x2, Shotgun unlocked
+	# Register 5 kills -> combo = 5, multiplier = x6 (starts at 1, +1 per kill).
+	# UZI (Slot 3) unlocks at x5 (4th kill); Shotgun (Slot 2) stays locked until x10 (9th kill).
 	for k in range(5):
 		up_mgr.register_kill(null)
 	
 	assert(up_mgr.combo_count == 5, "Combo count should be 5")
-	assert(up_mgr.current_multiplier == 2, "Multiplier should reach 2x at 5 kills")
+	assert(up_mgr.current_multiplier == 6, "Multiplier should reach 6x at 5 kills")
 	assert(up_mgr.score > 0, "Score should increase from kills")
-	assert(up_mgr.unlocked_slots[2] == true, "Slot 2 (Shotgun) must unlock at 5 kills / 2x multiplier")
-	print("[PASS] Combo multiplier updated to %dx, Score: %d, Shotgun unlocked" % [up_mgr.current_multiplier, up_mgr.score])
+	assert(up_mgr.unlocked_slots[3] == true, "Slot 3 (UZI) must unlock at 4 kills / 5x multiplier")
+	assert(up_mgr.unlocked_slots[2] == false, "Slot 2 (Shotgun) must remain locked at 5 kills / 6x multiplier")
+	print("[PASS] Combo multiplier updated to %dx, Score: %d, UZI unlocked, Shotgun still locked" % [up_mgr.current_multiplier, up_mgr.score])
 
 	# 6. Test Player 1 death transitioning to DEBRIEF
 	gm.player1_score = up_mgr.score

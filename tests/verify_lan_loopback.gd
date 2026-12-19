@@ -84,10 +84,36 @@ func _run_multi_branch_test() -> void:
 	assert(lobby_inst.diff_select.item_count == 3, "Lobby difficulty selector must have 3 difficulties")
 	assert(lobby_inst.start_match_btn.disabled == true, "Start Match must be disabled before peer connects")
 	assert(lobby_inst.name_input != null and lobby_inst.name_input.max_length == 16, "Nickname LineEdit must have max_length=16")
-	assert(lobby_inst.skin_select != null and lobby_inst.skin_select.item_count == 4, "Skin selector must have 4 skins")
+	assert(lobby_inst.skin_select != null and lobby_inst.skin_select.item_count == 12, "Skin selector must have 12 skins")
 	assert(lobby_inst.skin_preview != null and lobby_inst.skin_preview.texture != null, "Skin preview must have texture")
 	lobby_inst.queue_free()
-	print("[PASS] screen_lan_lobby.tscn UI verified (profile nickname, 4 skins + preview, roster)")
+	print("[PASS] screen_lan_lobby.tscn UI verified (profile nickname, 12 skins + preview, roster)")
+
+	# 2b. Every skin offered by the lobby must survive NetworkManager, Settings and PlayerEntity
+	var settings_node := get_node_or_null("/root/Settings")
+	var prev_skin := ""
+	if settings_node:
+		prev_skin = str(settings_node.get_player_skin())
+	var lobby_ids: Array[String] = []
+	for opt in ScreenLanLobby.SKIN_OPTIONS:
+		lobby_ids.append(str(opt["id"]))
+	for sid in lobby_ids:
+		assert(nm_auto.sanitize_skin_id(sid, 1) == sid, "NetworkManager must accept lobby skin '%s'" % sid)
+		assert(nm_auto.VALID_SKINS.has(sid), "NetworkManager.VALID_SKINS must include '%s'" % sid)
+		if settings_node:
+			settings_node.set_player_skin(sid)
+			assert(settings_node.get_player_skin() == sid, "Settings must keep lobby skin '%s'" % sid)
+	assert(nm_auto.sanitize_skin_id("not_a_skin", 2) == "bond", "Unknown skin must fall back to the slot default")
+	if settings_node:
+		settings_node.set_player_skin("invalid_skin")
+		assert(settings_node.get_player_skin() == "gijoe", "Invalid skin must fall back to gijoe")
+		settings_node.set_player_skin(prev_skin)
+		assert(settings_node.get_player_skin() == prev_skin, "Settings skin must be restored after the check")
+	var hub_ids: Array[String] = []
+	for opt in LobbyWorld.SKIN_OPTIONS:
+		hub_ids.append(str(opt["id"]))
+	assert(hub_ids == lobby_ids, "Lobby hub SKIN_OPTIONS must match the LAN lobby list")
+	print("[PASS] All %d lobby skins accepted by NetworkManager and Settings; unknown ids fall back" % lobby_ids.size())
 
 	# 3. Verify room_base.gd returns >= 4 player spawn points even on minimal room_base.tscn
 	var room_base_scene := load("res://world/rooms/room_base.tscn") as PackedScene
@@ -112,6 +138,12 @@ func _run_multi_branch_test() -> void:
 	assert(test_p.name_label != null and test_p.name_label.text == test_p.player_name, "NameLabel must display player_name")
 	var vis := test_p.get_node_or_null("VisualRoot")
 	assert(vis != null and vis._resolve_skin() == "swat", "BoxheadVisual must resolve player.skin_id='swat'")
+	for opt in ScreenLanLobby.SKIN_OPTIONS:
+		var sid := str(opt["id"])
+		test_p.skin_id = sid
+		assert(test_p.get_resolved_skin_id() == sid, "PlayerEntity must accept lobby skin '%s'" % sid)
+		assert(vis._resolve_skin() == sid, "BoxheadVisual must resolve lobby skin '%s'" % sid)
+	test_p.skin_id = "swat"
 	test_p.queue_free()
 	print("[PASS] PlayerEntity (index 1..4, skin_id override, NameLabel) verified")
 
@@ -155,7 +187,7 @@ func _run_multi_branch_test() -> void:
 	_host_nm.local_player_name = "AlphaHost"
 	_host_nm.local_player_skin = "gijoe"
 	_client1_nm.local_player_name = "BravoClient"
-	_client1_nm.local_player_skin = "swat"
+	_client1_nm.local_player_skin = "chief"
 	_client2_nm.local_player_name = "CharlieP3"
 	_client2_nm.local_player_skin = "bambo"
 
@@ -235,7 +267,7 @@ func _tick_multi_branch() -> void:
 			var profiles_ready: bool = (
 				roster.size() == 3 and c1_roster.size() == 3 and c2_roster.size() == 3
 				and str(roster[0]["name"]) == "AlphaHost" and str(roster[0]["skin"]) == "gijoe"
-				and str(roster[1]["name"]) == "BravoClient" and str(roster[1]["skin"]) == "swat"
+				and str(roster[1]["name"]) == "BravoClient" and str(roster[1]["skin"]) == "chief"
 				and str(roster[2]["name"]) == "CharlieP3" and str(roster[2]["skin"]) == "bambo"
 				and int(_host_nm.get_local_player_index()) == 1
 				and int(_client1_nm.get_local_player_index()) == 2
@@ -243,7 +275,7 @@ func _tick_multi_branch() -> void:
 			)
 			if profiles_ready:
 				_step = 1
-				print("[PASS] 3-player handshake & roster profile sync verified (AlphaHost/gijoe, BravoClient/swat, CharlieP3/bambo)")
+				print("[PASS] 3-player handshake & roster profile sync verified (AlphaHost/gijoe, BravoClient/chief, CharlieP3/bambo)")
 				_host_nm.sync_lobby_settings(GameManager.GameMode.DEATHMATCH, 4, 2)
 
 	elif _step == 1 and _c1_lobby_synced and _c2_lobby_synced:

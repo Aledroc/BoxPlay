@@ -37,11 +37,11 @@ func _ready() -> void:
 	print("[PASS] spawner.tscn loaded and instantiated")
 
 	# 2. Check wave progression & formulas
-	assert(spawner.get_zombies_for_wave(1) == 15, "Wave 1 should have 15 zombies")
-	assert(spawner.get_zombies_for_wave(2) == 20, "Wave 2 should have 20 zombies")
-	assert(spawner.get_zombies_for_wave(3) == 25, "Wave 3 should have 25 zombies")
-	assert(spawner.max_alive_cap == 30, "Max alive cap should be 30")
-	print("[PASS] Wave zombie count formula and cap verified (W1: 15, W2: 20, W3: 25)")
+	assert(spawner.get_zombies_for_wave(1) == 10, "Wave 1 should have 10 zombies")
+	assert(spawner.get_zombies_for_wave(2) == 15, "Wave 2 should have 15 zombies")
+	assert(spawner.get_zombies_for_wave(3) == 20, "Wave 3 should have 20 zombies")
+	assert(spawner.max_alive_cap == 60, "Max alive cap should be 60")
+	print("[PASS] Wave zombie count formula and cap verified (W1: 10, W2: 15, W3: 20, cap: 60)")
 
 	# 3. Test RoomBase Spawner Hookup
 	var room_scene = load("res://world/rooms/room_0001.tscn")
@@ -148,7 +148,7 @@ func _ready() -> void:
 	assert(world.is_game_over == true, "World is_game_over should be true")
 	print("[PASS] Game over sequence on player death verified")
 
-	# 7. Test Devil Entity: Navigation, 2.5D Visuals, Ranged Attack, Score Value 500
+	# 7. Test Devil Entity: Navigation, Animated Visuals, Ranged Attack, Score Value 1000
 	var devil_scene = load("res://entities/devil.tscn")
 	assert(devil_scene != null, "Failed to load devil.tscn")
 	var devil = devil_scene.instantiate() as Devil
@@ -159,38 +159,46 @@ func _ready() -> void:
 	assert(devil.nav_agent != null, "Devil must have NavigationAgent2D")
 	assert(devil.is_in_group("enemies"), "Devil must be in group 'enemies'")
 	assert(devil.is_in_group("devils"), "Devil must be in group 'devils'")
-	assert(devil.score_value == 500, "Devil score_value must be 500")
-	assert(devil.max_health == 180.0, "Devil max_health must be 180.0")
-	print("[PASS] Devil navigation, groups, stats, and score_value (500) verified")
+	assert(devil.score_value == 1000, "Devil score_value must be 1000")
+	assert(devil.max_health == 1000.0, "Devil max_health must be 1000.0")
+	print("[PASS] Devil navigation, groups, stats, and score_value (1000) verified")
 
-	# Verify 2.5D Visual Projections & Smooth Rotation
-	var d_main = devil.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
-	var d_top = devil.get_node_or_null("VisualRoot/TopContainer/TopSprite") as Sprite2D
-	assert(d_main != null, "Devil must have VisualRoot/Sprite2D")
-	assert(d_top != null, "Devil must have VisualRoot/TopContainer/TopSprite")
+	# Verify Animated Visual System (VisualRoot + ShadowSprite + CharacterSprite)
+	var d_visual_root = devil.get_node_or_null("VisualRoot")
+	var d_char = devil.get_node_or_null("VisualRoot/CharacterSprite") as AnimatedSprite2D
+	var d_shadow = devil.get_node_or_null("VisualRoot/ShadowSprite") as AnimatedSprite2D
+	assert(d_visual_root != null, "Devil must have VisualRoot")
+	assert(d_char != null, "Devil must have VisualRoot/CharacterSprite (AnimatedSprite2D)")
+	assert(d_shadow != null, "Devil must have VisualRoot/ShadowSprite (AnimatedSprite2D)")
+	assert(d_char.sprite_frames != null, "Devil CharacterSprite must have SpriteFrames")
+	assert(d_shadow.sprite_frames != null, "Devil ShadowSprite must have SpriteFrames")
+	for dir_idx in range(8):
+		var anim_name := "stand_%d" % dir_idx
+		assert(d_char.sprite_frames.has_animation(anim_name), "Devil frames must include %s" % anim_name)
+		assert(d_shadow.sprite_frames.has_animation(anim_name), "Devil shadow frames must include %s" % anim_name)
 
-	# Facing DOWN -> DEVIL_FRONT
+	# Facing animations use 8-direction index = round(angle / (PI/4)):
+	# DOWN = PI/2 -> 2, UP = -PI/2 -> 6, RIGHT = 0 -> 0, LEFT = PI -> 4 (devil is stationary -> "stand_N")
 	devil.facing_direction = Vector2.DOWN
-	assert(d_main.texture == devil.DEVIL_FRONT, "Devil facing DOWN should use DEVIL_FRONT")
-	assert(d_main.flip_h == false, "Devil facing DOWN should not flip_h")
-	assert(is_zero_approx(d_top.rotation), "Devil top sprite facing DOWN should have ~0 rotation")
+	d_visual_root._sync_visuals(0.0)
+	assert(d_char.animation == "stand_2", "Devil facing DOWN should play stand_2, got %s" % d_char.animation)
+	assert(d_shadow.animation == "stand_2", "Devil shadow facing DOWN should play stand_2, got %s" % d_shadow.animation)
 
-	# Facing UP -> DEVIL_BACK
 	devil.facing_direction = Vector2.UP
-	assert(d_main.texture == devil.DEVIL_BACK, "Devil facing UP should use DEVIL_BACK")
-	assert(d_main.flip_h == false, "Devil facing UP should not flip_h")
+	d_visual_root._sync_visuals(0.0)
+	assert(d_char.animation == "stand_6", "Devil facing UP should play stand_6, got %s" % d_char.animation)
+	assert(d_shadow.animation == "stand_6", "Devil shadow facing UP should play stand_6, got %s" % d_shadow.animation)
 
-	# Facing RIGHT -> DEVIL_SIDE
 	devil.facing_direction = Vector2.RIGHT
-	assert(d_main.texture == devil.DEVIL_SIDE, "Devil facing RIGHT should use DEVIL_SIDE")
-	assert(d_main.flip_h == false, "Devil facing RIGHT should not flip_h")
-	assert(is_equal_approx(d_top.rotation, -PI * 0.5), "Devil top sprite facing RIGHT should have ~-PI/2 rotation")
+	d_visual_root._sync_visuals(0.0)
+	assert(d_char.animation == "stand_0", "Devil facing RIGHT should play stand_0, got %s" % d_char.animation)
+	assert(d_shadow.animation == "stand_0", "Devil shadow facing RIGHT should play stand_0, got %s" % d_shadow.animation)
 
-	# Facing LEFT -> DEVIL_SIDE flipped
 	devil.facing_direction = Vector2.LEFT
-	assert(d_main.texture == devil.DEVIL_SIDE, "Devil facing LEFT should use DEVIL_SIDE")
-	assert(d_main.flip_h == true, "Devil facing LEFT should have flip_h = true")
-	print("[PASS] Devil 2.5D visuals (Front, Side, Back, Top) verified")
+	d_visual_root._sync_visuals(0.0)
+	assert(d_char.animation == "stand_4", "Devil facing LEFT should play stand_4, got %s" % d_char.animation)
+	assert(d_shadow.animation == "stand_4", "Devil shadow facing LEFT should play stand_4, got %s" % d_shadow.animation)
+	print("[PASS] Devil animated visuals (VisualRoot, CharacterSprite, ShadowSprite, 8-dir facing animations) verified")
 
 	# Verify Ranged Fireball Attack
 	var fireball_fired = [false]
@@ -202,13 +210,14 @@ func _ready() -> void:
 	assert(fireball_fired[0] == true, "Devil _shoot_fireball should emit fireball_shot signal")
 	print("[PASS] Devil ranged fireball attack verified")
 
-	# Verify UpgradeManager score award for Devil kill (500 points * multiplier)
+	# Verify UpgradeManager score award for Devil kill (1000 points * multiplier after +1 combo step)
 	var up_mgr = UpgradeManager.new()
 	add_child(up_mgr)
 	var initial_score = up_mgr.score
 	up_mgr.register_kill(devil)
-	assert(up_mgr.score == initial_score + 500, "UpgradeManager should award 500 points for devil kill")
-	print("[PASS] Score award for killing Devil (500 points) verified")
+	assert(up_mgr.current_multiplier == 2, "Multiplier should rise from 1x to 2x on devil kill")
+	assert(up_mgr.score == initial_score + 1000 * 2, "UpgradeManager should award 1000 * 2x = 2000 points for devil kill")
+	print("[PASS] Score award for killing Devil (1000 points x 2x = 2000) verified")
 
 	# 8. Test Spawner Devil Wave Integration & Parallel Spawning
 	var spawner_devil_test = spawner_scene.instantiate() as Spawner
@@ -216,19 +225,21 @@ func _ready() -> void:
 	spawner_devil_test.setup(room, self)
 	spawner_devil_test.devil_spawned.connect(_on_devil_spawned)
 
-	# Verify Devil Wave Counts (Starts wave 3)
+	# Verify Devil Wave Counts (AS2: Wave 1 = 0, Wave 2+ = floor(1 + (wave - 2) * 0.25))
 	assert(spawner_devil_test.get_devils_for_wave(1) == 0, "Wave 1 should have 0 devils")
-	assert(spawner_devil_test.get_devils_for_wave(2) == 0, "Wave 2 should have 0 devils")
+	assert(spawner_devil_test.get_devils_for_wave(2) == 1, "Wave 2 should have 1 devil")
 	assert(spawner_devil_test.get_devils_for_wave(3) == 1, "Wave 3 should have 1 devil")
-	assert(spawner_devil_test.get_devils_for_wave(4) == 2, "Wave 4 should have 2 devils")
-	assert(spawner_devil_test.get_devils_for_wave(5) == 3, "Wave 5 should have 3 devils")
-	print("[PASS] Spawner devil count formulas verified (W1: 0, W2: 0, W3: 1, W4: 2, W5: 3)")
+	assert(spawner_devil_test.get_devils_for_wave(4) == 1, "Wave 4 should have 1 devil")
+	assert(spawner_devil_test.get_devils_for_wave(5) == 1, "Wave 5 should have 1 devil")
+	assert(spawner_devil_test.get_devils_for_wave(6) == 2, "Wave 6 should have 2 devils")
+	assert(spawner_devil_test.get_devils_for_wave(10) == 3, "Wave 10 should have 3 devils")
+	print("[PASS] Spawner devil count formulas verified (W1: 0, W2: 1, W3: 1, W4: 1, W5: 1, W6: 2, W10: 3)")
 
 	# Start wave 3 on spawner
 	spawner_devil_test.start_spawner(3)
 	assert(spawner_devil_test.current_wave == 3, "Current wave should be 3")
 	assert(spawner_devil_test.devils_to_spawn == 1, "Wave 3 devils_to_spawn should be 1")
-	assert(spawner_devil_test.zombies_to_spawn == 25, "Wave 3 zombies_to_spawn should be 25")
+	assert(spawner_devil_test.zombies_to_spawn == 20, "Wave 3 zombies_to_spawn should be 20")
 
 	# Spawn Devil in parallel with zombies
 	var dev_instance = spawner_devil_test._spawn_devil()
@@ -252,6 +263,12 @@ func _ready() -> void:
 	room.free()
 	player.free()
 	world.free()
+
+	# Free remaining scene-root children (spawned fireballs, bullets, corpses, FX) before quitting so
+	# no leftover projectile ticks against a freed source_owner before the tree exits.
+	for child in get_children():
+		if is_instance_valid(child):
+			child.free()
 
 	print("--- ALL PHASE 5 & DEVIL INTEGRATION VERIFICATIONS PASSED ---")
 	get_tree().quit(0)

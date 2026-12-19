@@ -101,3 +101,4 @@ func _ready() -> void:
 	screen.queue_free()
 
 	print("--- ALL SCREEN_WINNER VERIFICATIONS PASSED SUCCESSFULLY ---")
+	get_tree().quit(0)

@@ -154,7 +154,7 @@ func _run_tests() -> void:
 	print("[PASS] Wave-end (wave_completed) respawn & spectator exit verified")
 
 	# ------------------------------------------------------------------
-	# 3. All players dead -> GAME OVER overlay + Retry + Main Menu -> ScreenDebrief
+	# 3. All players dead -> GAME OVER overlay + Retry + Main Menu -> LobbyWorld
 	# ------------------------------------------------------------------
 	p1.take_damage(9999.0)
 	assert(world.is_game_over == false and world.hud.game_over_overlay.visible == false, "Not game over with 2 alive")
@@ -179,7 +179,7 @@ func _run_tests() -> void:
 		assert(not pl.is_dead, "All players must be alive after Retry")
 	print("[PASS] GAME OVER Retry button verified")
 
-	# Trigger GAME OVER again and test real scene transition to screen_debrief.tscn
+	# Trigger GAME OVER again and test real scene transition to lobby_world.tscn
 	for pl in world.players:
 		pl.take_damage(9999.0)
 	assert(world.hud.game_over_overlay.visible == true, "GAME OVER overlay visible before Main Menu click")
@@ -190,15 +190,17 @@ var ticks: int = 0
 func _process(_delta: float) -> void:
 	ticks += 1
 	if ticks > 120:
-		push_error("Timeout waiting for screen_debrief.tscn transition!")
+		push_error("Timeout waiting for lobby_world.tscn transition!")
 		get_tree().quit(1)
 		return
 	var cs := get_tree().current_scene
-	if cs is ScreenDebrief:
-		assert(not get_tree().paused, "Tree must not be paused on ScreenDebrief")
-		assert(cs.visible, "ScreenDebrief must be visible (no black screen)")
-		assert(cs.score_label != null and cs.score_label.visible, "ScreenDebrief ScoreLabel must be visible")
-		print("[PASS] Clean transition from GAME OVER -> screen_debrief.tscn verified (no black screen)")
+	if cs is LobbyWorld:
+		assert(not get_tree().paused, "Tree must not be paused on LobbyWorld")
+		assert(is_instance_valid(cs) and cs.is_inside_tree(), "LobbyWorld must be alive in the tree")
+		assert(cs.visible, "LobbyWorld must be visible (no black screen)")
+		var gm := get_node("/root/GameManager")
+		assert(gm.current_state == GameManager.State.MAIN, "GameManager state must be MAIN on LobbyWorld")
+		print("[PASS] Clean transition from GAME OVER -> lobby_world.tscn verified (alive, unpaused, state MAIN)")
 		print("--- ALL DEATH / SPECTATOR / MOUSE WHEEL VERIFICATIONS PASSED ---")
 		get_tree().quit(0)
 """
@@ -206,16 +208,16 @@ func _process(_delta: float) -> void:
 	watcher_script.source_code = watcher_src
 	watcher_script.reload()
 	var watcher := Node.new()
-	watcher.name = "DebriefTransitionWatcher"
+	watcher.name = "LobbyTransitionWatcher"
 	watcher.set_script(watcher_script)
 	get_tree().root.call_deferred("add_child", watcher)
 
 	remove_child(world)
 	get_tree().root.call_deferred("add_child", world)
-	call_deferred("_finish_debrief_transition_test", world)
+	call_deferred("_finish_lobby_transition_test", world)
 
 
-func _finish_debrief_transition_test(world: WorldScene) -> void:
+func _finish_lobby_transition_test(world: WorldScene) -> void:
 	get_tree().current_scene = world
 	get_node("/root/GameManager").current_world = world
 	world.hud.game_over_menu_button.pressed.emit()

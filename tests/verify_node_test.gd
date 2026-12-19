@@ -36,7 +36,7 @@ func _ready() -> void:
 	assert(bg != null, "Background node missing")
 	assert(bg.texture != null, "Background texture missing")
 	print("[PASS] Background texture loaded: ", bg.texture.resource_path, " size: ", bg.texture.get_size())
-	assert(bg.texture.get_size() == Vector2(727, 807), "Background texture size mismatch")
+	assert(bg.texture.get_size() == Vector2(704, 544), "Background texture size mismatch (expected 704x544, 32px grid)")
 	
 	# Check NavigationRegion2D & NavigationPolygon
 	var nav = room_0001_inst.get_node("NavigationRegion2D") as NavigationRegion2D
