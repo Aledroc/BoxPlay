@@ -116,7 +116,7 @@ func _ready() -> void:
 	settings.load_settings()
 	print("[PASS] Non-destructive save/load interoperability with SaveData verified")
 
-	# 5. Verify screen_settings.tscn (standalone & overlay), screen_main.tscn, and hud.tscn pause menu
+	# 5. Verify screen_settings.tscn (standalone & overlay) and hud.tscn pause menu
 	var settings_scene := load("res://screens/screen_settings.tscn") as PackedScene
 	assert(settings_scene != null, "Failed to load screen_settings.tscn")
 	var s_standalone := settings_scene.instantiate() as Control
@@ -124,14 +124,6 @@ func _ready() -> void:
 	assert(s_standalone.process_mode == Node.PROCESS_MODE_ALWAYS, "ScreenSettings must have PROCESS_MODE_ALWAYS")
 	assert(s_standalone.back_button.text == "BACK", "Standalone ScreenSettings back button should say BACK")
 	s_standalone.queue_free()
-
-	var main_scene := load("res://screens/screen_main.tscn") as PackedScene
-	assert(main_scene != null, "Failed to load screen_main.tscn")
-	var main_ui := main_scene.instantiate() as Control
-	add_child(main_ui)
-	assert(main_ui.get_node_or_null("MenuContainer/SettingsButton") != null, "SettingsButton missing in screen_main")
-	assert(main_ui.get_node_or_null("CheckUpdatesButton") != null, "CheckUpdatesButton missing in screen_main")
-	main_ui.queue_free()
 
 	var hud_scene := load("res://ui/hud.tscn") as PackedScene
 	assert(hud_scene != null, "Failed to load ui/hud.tscn")
@@ -148,7 +140,7 @@ func _ready() -> void:
 	hud.set_paused(false)
 	assert(get_tree().paused == false, "Unpause should unpause SceneTree")
 	hud.queue_free()
-	print("[PASS] ScreenSettings, ScreenMain, and HUD PauseOverlay verified")
+	print("[PASS] ScreenSettings and HUD PauseOverlay verified")
 
 	print("--- ALL SETTINGS VERIFICATIONS PASSED ---")
 	get_tree().quit(0)

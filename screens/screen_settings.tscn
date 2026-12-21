@@ -1,134 +1,6 @@
-[gd_scene load_steps=16 format=3 uid="uid://c7k4m9x2q8p1s"]
+[gd_scene load_steps=2 format=3 uid="uid://c7k4m9x2q8p1s"]
 
 [ext_resource type="Script" path="res://screens/screen_settings.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/screens/main_bg.png" id="2_bg"]
-[ext_resource type="FontFile" path="res://assets/fonts/arial_rounded_mt_bold.ttf" id="3_font"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
-bg_color = Color(0.96, 0.96, 0.96, 0.97)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.2, 0.2, 0.2, 1)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
-shadow_color = Color(0, 0, 0, 0.28)
-shadow_size = 10
-shadow_offset = Vector2(0, 4)
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_inset"]
-bg_color = Color(0.91, 0.91, 0.92, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.76, 0.76, 0.78, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-content_margin_left = 16.0
-content_margin_top = 12.0
-content_margin_right = 16.0
-content_margin_bottom = 12.0
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_slider_bg"]
-bg_color = Color(0.76, 0.76, 0.78, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-content_margin_top = 4.0
-content_margin_bottom = 4.0
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_slider_fill"]
-bg_color = Color(0.82, 0.14, 0.14, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_option"]
-bg_color = Color(1, 1, 1, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.55, 0.55, 0.58, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_option_hover"]
-bg_color = Color(0.98, 0.94, 0.94, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.82, 0.14, 0.14, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_red"]
-bg_color = Color(0.82, 0.14, 0.14, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_red_hover"]
-bg_color = Color(0.92, 0.2, 0.2, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_red_pressed"]
-bg_color = Color(0.65, 0.08, 0.08, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_light"]
-bg_color = Color(0.88, 0.88, 0.9, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.55, 0.55, 0.58, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btn_light_hover"]
-bg_color = Color(0.94, 0.94, 0.95, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.35, 0.35, 0.38, 1)
-corner_radius_top_left = 8
-corner_radius_top_right = 8
-corner_radius_bottom_right = 8
-corner_radius_bottom_left = 8
-
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_focus"]
 
 [node name="ScreenSettings" type="Control"]
 process_mode = 3
@@ -147,7 +19,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("2_bg")
 expand_mode = 1
 stretch_mode = 0
 
@@ -168,13 +39,12 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -265.0
-offset_top = -235.0
-offset_right = 265.0
-offset_bottom = 235.0
+offset_left = -360.0
+offset_top = -240.0
+offset_right = 360.0
+offset_bottom = 240.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_card")
 
 [node name="Margin" type="MarginContainer" parent="Card"]
 layout_mode = 2
@@ -189,15 +59,12 @@ theme_override_constants/separation = 14
 
 [node name="TitleLabel" type="Label" parent="Card/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.82, 0.08, 0.08, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 30
 text = "SETTINGS"
 horizontal_alignment = 1
 
 [node name="AudioSection" type="PanelContainer" parent="Card/Margin/VBox"]
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_inset")
 
 [node name="VBox" type="VBoxContainer" parent="Card/Margin/VBox/AudioSection"]
 layout_mode = 2
@@ -205,8 +72,6 @@ theme_override_constants/separation = 10
 
 [node name="SectionTitle" type="Label" parent="Card/Margin/VBox/AudioSection/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.25, 0.25, 0.25, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 15
 text = "AUDIO  LEVELS"
 
@@ -217,8 +82,6 @@ theme_override_constants/separation = 10
 [node name="Label" type="Label" parent="Card/Margin/VBox/AudioSection/VBox/MasterRow"]
 custom_minimum_size = Vector2(145, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 14
 text = "MASTER  VOLUME"
 
@@ -227,9 +90,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_default_cursor_shape = 2
-theme_override_styles/slider = SubResource("StyleBoxFlat_slider_bg")
-theme_override_styles/grabber_area = SubResource("StyleBoxFlat_slider_fill")
-theme_override_styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_fill")
 max_value = 1.0
 step = 0.05
 value = 0.5
@@ -237,8 +97,6 @@ value = 0.5
 [node name="MasterValueLabel" type="Label" parent="Card/Margin/VBox/AudioSection/VBox/MasterRow"]
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.2, 0.2, 0.2, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 13
 text = "50% (-6 dB)"
 horizontal_alignment = 2
@@ -250,8 +108,6 @@ theme_override_constants/separation = 10
 [node name="Label" type="Label" parent="Card/Margin/VBox/AudioSection/VBox/MusicRow"]
 custom_minimum_size = Vector2(145, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 14
 text = "MUSIC  VOLUME"
 
@@ -260,9 +116,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_default_cursor_shape = 2
-theme_override_styles/slider = SubResource("StyleBoxFlat_slider_bg")
-theme_override_styles/grabber_area = SubResource("StyleBoxFlat_slider_fill")
-theme_override_styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_fill")
 max_value = 1.0
 step = 0.05
 value = 0.7
@@ -270,8 +123,6 @@ value = 0.7
 [node name="MusicValueLabel" type="Label" parent="Card/Margin/VBox/AudioSection/VBox/MusicRow"]
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.2, 0.2, 0.2, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 13
 text = "70% (-3 dB)"
 horizontal_alignment = 2
@@ -283,8 +134,6 @@ theme_override_constants/separation = 10
 [node name="Label" type="Label" parent="Card/Margin/VBox/AudioSection/VBox/SfxRow"]
 custom_minimum_size = Vector2(145, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 14
 text = "SFX  VOLUME"
 
@@ -293,9 +142,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_default_cursor_shape = 2
-theme_override_styles/slider = SubResource("StyleBoxFlat_slider_bg")
-theme_override_styles/grabber_area = SubResource("StyleBoxFlat_slider_fill")
-theme_override_styles/grabber_area_highlight = SubResource("StyleBoxFlat_slider_fill")
 max_value = 1.0
 step = 0.05
 value = 0.4
@@ -303,15 +149,12 @@ value = 0.4
 [node name="SfxValueLabel" type="Label" parent="Card/Margin/VBox/AudioSection/VBox/SfxRow"]
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.2, 0.2, 0.2, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 13
 text = "40% (-8 dB)"
 horizontal_alignment = 2
 
 [node name="VideoSection" type="PanelContainer" parent="Card/Margin/VBox"]
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_inset")
 
 [node name="VBox" type="VBoxContainer" parent="Card/Margin/VBox/VideoSection"]
 layout_mode = 2
@@ -319,8 +162,6 @@ theme_override_constants/separation = 12
 
 [node name="SectionTitle" type="Label" parent="Card/Margin/VBox/VideoSection/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.25, 0.25, 0.25, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 15
 text = "DISPLAY  &  PERFORMANCE"
 
@@ -331,8 +172,6 @@ theme_override_constants/separation = 10
 [node name="Label" type="Label" parent="Card/Margin/VBox/VideoSection/VBox/FpsRow"]
 custom_minimum_size = Vector2(145, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 14
 text = "FPS  LIMIT"
 
@@ -340,16 +179,7 @@ text = "FPS  LIMIT"
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_colors/font_focus_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_colors/font_hover_color = Color(0.82, 0.14, 0.14, 1)
-theme_override_colors/font_pressed_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 14
-theme_override_styles/normal = SubResource("StyleBoxFlat_option")
-theme_override_styles/hover = SubResource("StyleBoxFlat_option_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_option_hover")
-theme_override_styles/focus = SubResource("StyleBoxEmpty_focus")
 
 [node name="VsyncRow" type="HBoxContainer" parent="Card/Margin/VBox/VideoSection/VBox"]
 layout_mode = 2
@@ -358,8 +188,6 @@ theme_override_constants/separation = 10
 [node name="Label" type="Label" parent="Card/Margin/VBox/VideoSection/VBox/VsyncRow"]
 custom_minimum_size = Vector2(145, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 14
 text = "VSYNC"
 
@@ -367,13 +195,7 @@ text = "VSYNC"
 layout_mode = 2
 size_flags_horizontal = 0
 mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_colors/font_focus_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_colors/font_hover_color = Color(0.82, 0.14, 0.14, 1)
-theme_override_colors/font_pressed_color = Color(0.15, 0.15, 0.15, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 14
-theme_override_styles/focus = SubResource("StyleBoxEmpty_focus")
 button_pressed = true
 text = "ENABLED"
 
@@ -390,30 +212,12 @@ alignment = 1
 custom_minimum_size = Vector2(180, 40)
 layout_mode = 2
 mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.2, 0.2, 0.2, 1)
-theme_override_colors/font_focus_color = Color(0.2, 0.2, 0.2, 1)
-theme_override_colors/font_hover_color = Color(0.1, 0.1, 0.1, 1)
-theme_override_colors/font_pressed_color = Color(0.1, 0.1, 0.1, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 15
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_light")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_light_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_light_hover")
-theme_override_styles/focus = SubResource("StyleBoxEmpty_focus")
 text = "RESET  DEFAULTS"
 
 [node name="BackButton" type="Button" parent="Card/Margin/VBox/ButtonsRow"]
 custom_minimum_size = Vector2(180, 40)
 layout_mode = 2
 mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
-theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
-theme_override_fonts/font = ExtResource("3_font")
 theme_override_font_sizes/font_size = 16
-theme_override_styles/normal = SubResource("StyleBoxFlat_btn_red")
-theme_override_styles/hover = SubResource("StyleBoxFlat_btn_red_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_btn_red_pressed")
-theme_override_styles/focus = SubResource("StyleBoxEmpty_focus")
 text = "BACK"

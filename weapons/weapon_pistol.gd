@@ -9,8 +9,11 @@ func _init() -> void:
 	fire_rate = 8.0 # 8 frames at 25 FPS = 0.32s
 	cooldown_time = 8.0 / LOGIC_FPS
 	is_auto = false
-	max_ammo = INFINITE_AMMO
-	ammo = INFINITE_AMMO
+	mag_size = 12
+	mag_count = 8
+	reload_time = 1.1
+	max_ammo = 96
+	ammo = 96
 	range_px = 8.0 * CELL_SIZE_PX # AS2 mRange = 8 cells (256 px)
 	projectile_scene = preload("res://weapons/bullet.tscn")
 

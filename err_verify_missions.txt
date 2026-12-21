@@ -1,0 +1,10 @@
+WARNING: Function make_polygons_from_outlines() is deprecated.
+Use NavigationServer2D.parse_source_geometry_data() and NavigationServer2D.bake_from_source_geometry_data() instead.
+   at: make_polygons_from_outlines (scene/resources/2d/navigation_polygon.cpp:316)
+   GDScript backtrace (most recent call first):
+       [0] _build_navigation (res://world/missions/mission_strip_room.gd:925)
+       [1] _rebuild_all_from_plan (res://world/missions/mission_strip_room.gd:104)
+       [2] _ready (res://world/missions/mission_strip_room.gd:54)
+       [3] _ready (res://world/missions/mission_world.gd:117)
+       [4] _verify_mission_scene (res://tests/verify_missions.gd:188)
+       [5] _run_tests (res://tests/verify_missions.gd:26)

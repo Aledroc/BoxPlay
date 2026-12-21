@@ -1,0 +1,4 @@
+SCRIPT ERROR: Trying to assign value of type 'Button' to a variable of type 'OptionButton'.
+   at: _verify_screen (res://tests/verify_ui_mission.gd:243)
+   GDScript backtrace (most recent call first):
+       [0] _verify_screen (res://tests/verify_ui_mission.gd:243)

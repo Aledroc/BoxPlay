@@ -114,7 +114,10 @@ static func _affect_target(
 		dir = Vector2.RIGHT
 	# AS2 State_ExplosionHit: knockback clamped up to 0.3 cells/tick = 240 px/s
 	var knockback := dir * (240.0 * (1.0 - ratio * 0.5))
-	target.take_damage(final_dmg, source_owner, knockback)
+	if target is CreatureBase:
+		target.take_damage(final_dmg, source_owner, knockback, "explosion")
+	else:
+		target.take_damage(final_dmg, source_owner, knockback)
 
 
 static func _spawn_explosion_fx(tree: SceneTree, parent_node: Node, pos: Vector2, radius: float) -> void:

@@ -1,0 +1,41 @@
+[gd_scene load_steps=5 format=3 uid="uid://cbomber01boxhead"]
+
+[ext_resource type="Script" path="res://entities/bomber.gd" id="1_bomber"]
+[ext_resource type="Script" path="res://assets/characters/boxhead_visual.gd" id="2_visual"]
+[ext_resource type="SpriteFrames" path="res://assets/enemies/bomber_frames.tres" id="3_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/characters/zombie_shadow_frames.tres" id="4_shadow_frames"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_bomber"]
+radius = 14.0
+
+[node name="Bomber" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("1_bomber")
+monster_id = "bomber"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_bomber")
+
+[node name="NavigationAgent2D" type="NavigationAgent2D" parent="."]
+path_desired_distance = 10.0
+target_desired_distance = 30.0
+
+[node name="VisualRoot" type="Node2D" parent="."]
+script = ExtResource("2_visual")
+character_skin = "bomber"
+
+[node name="ShadowSprite" type="AnimatedSprite2D" parent="VisualRoot"]
+sprite_frames = ExtResource("4_shadow_frames")
+animation = &"stand_2"
+centered = false
+offset = Vector2(-44, -54)
+
+[node name="CharacterSprite" type="AnimatedSprite2D" parent="VisualRoot"]
+sprite_frames = ExtResource("3_frames")
+animation = &"stand_2"
+centered = false
+offset = Vector2(-44, -54)
+
+[node name="AnimationHook" type="Node2D" parent="VisualRoot"]
+position = Vector2(12, -8)

@@ -17,18 +17,15 @@ const SETTINGS_SCENE: PackedScene = preload("res://screens/screen_settings.tscn"
 const FONT_BOLD: FontFile = preload("res://assets/hud/calibri_bold.ttf")
 const FONT_REGULAR: FontFile = preload("res://assets/hud/calibri.ttf")
 
-const TEX_TERM_START: Texture2D = preload("res://assets/lobby/terminal_start.png")
-const TEX_TERM_MODE: Texture2D = preload("res://assets/lobby/terminal_mode.png")
-const TEX_TERM_MAP: Texture2D = preload("res://assets/lobby/terminal_map.png")
-const TEX_TERM_SKIN: Texture2D = preload("res://assets/lobby/terminal_skin.png")
-const TEX_RANGE_MAT: Texture2D = preload("res://assets/lobby/range_mat.png")
 const TEX_MENU_FRAME: Texture2D = preload("res://assets/lobby/vietnam_menu_frame.png")
 
-const ROOM_NAMES: Array[String] = [
-	"BOXY", "BUTTONS", "MAZEY", "GLADIATOR", "STRIP", "TIGHT",
-	"COLUMNS", "CASTLE", "BIG BOXY", "RECTY", "PATCHY", "FOREST BOX",
-	"TIGHT 2", "MASSIVE", "THIN LINE", "4 CASTLES", "THE STRIPS", "BIG ONE"
-]
+## The island map with the rolled operations and the weapon pick of every
+## player of the squad.
+const OPERATION_SCENE: PackedScene = preload("res://screens/screen_operation.tscn")
+const ARMORY_SCENE: PackedScene = preload("res://ui/armory_screen.tscn")
+const LOADOUT_SCENE: PackedScene = preload("res://ui/loadout_screen.tscn")
+## How many operations the host offers at the same time.
+const OPERATION_OPTION_COUNT: int = 3
 
 const SKIN_OPTIONS: Array[Dictionary] = [
 	{"id": "gijoe", "label": "HELLDIVER"},
@@ -50,12 +47,22 @@ const NET_WEAPON_IDS: Array[String] = [
 	"mine", "rocket", "railgun"
 ]
 
+## The two red drums and the target block standing on the firing range
+## platform of the painted camp.
 const BARREL_POSITIONS: Array[Vector2] = [
-	Vector2(520.0, 360.0),
-	Vector2(580.0, 360.0)
+	Vector2(507.0, 410.0),
+	Vector2(597.0, 410.0)
 ]
-const DUMMY_POSITION: Vector2 = Vector2(554.0, 425.0)
-const ZONE_RADIUS: float = 52.0
+const DUMMY_POSITION: Vector2 = Vector2(552.0, 412.0)
+## How close the player has to be to an object for it to light up.
+## The radius is measured from the object itself, so the station reacts the
+## same from every side the player can walk up to.
+const ZONE_RADIUS: float = 78.0
+## Interactive props are highlighted along their own silhouette by a
+## shader, so the glow hugs the object instead of boxing it in.
+const SHADER_OUTLINE: Shader = preload("res://assets/lobby/prop_outline.gdshader")
+const COL_PROP_OUTLINE := Color(1.0, 0.88, 0.38, 0.55)
+const COL_PROP_OUTLINE_ACTIVE := Color(1.0, 0.86, 0.28, 1.0)
 const SNAPSHOT_INTERVAL: float = 1.0 / 25.0
 
 @onready var camera: Camera2D = $Camera2D
@@ -68,9 +75,27 @@ var players: Array[PlayerEntity] = []
 var players_by_slot: Dictionary = {}
 var is_game_over: bool = false
 
-var selected_mode: int = GameManager.GameMode.SINGLE
+## The classic game modes are gone, a lobby always prepares an operation.
+var selected_mode: int = GameManager.GameMode.COOP
 var selected_world_index: int = 0
+## Difficulty of the operation, ten levels.
 var selected_difficulty: int = 0
+
+## The operations the host offered, the picked one and the loadout of the
+## local player.
+var _operation_screen: ScreenOperation = null
+var _difficulty_screen: ScreenDifficulty = null
+var _bestiary_screen: ScreenBestiary = null
+var _armory_screen: ArmoryScreen = null
+var _loadout_screen: LoadoutScreen = null
+var _operation_options: Array = []
+var _selected_operation: int = -1
+var _local_loadout: Array = []
+var _local_stratagems: Array[String] = ["turret_m60", "napalm_f4", "m60", "artillery_105"]
+var _local_ready: bool = false
+var _all_ready_sent: bool = false
+## True once the squad moved from the island map to the weapon pick.
+var _loadout_phase_started: bool = false
 
 var _bg_backdrop: CanvasLayer = null
 var _ui_layer: CanvasLayer = null
@@ -108,7 +133,7 @@ var _join_port_input: LineEdit = null
 var _join_status_label: Label = null
 
 var _skin_panel: PanelContainer = null
-var _skin_frame: TextureRect = null
+var _skin_frame: NinePatchRect = null
 var _skin_name_input: LineEdit = null
 var _skin_buttons: Dictionary = {}
 var _skin_preview_sprite: AnimatedSprite2D = null
@@ -116,7 +141,7 @@ var _skin_preview_name: Label = null
 var _pending_skin_id: String = "gijoe"
 
 var _pause_panel: PanelContainer = null
-var _pause_frame: TextureRect = null
+var _pause_frame: NinePatchRect = null
 var _settings_overlay: Control = null
 
 
@@ -124,17 +149,32 @@ func _ready() -> void:
 	_ensure_dark_backdrop()
 	RenderingServer.set_default_clear_color(Color(0.149, 0.267, 0.125, 1.0))
 	y_sort_enabled = true
+	# The camp and its props live on the painted ground; players, barrels and
+	# bullets have to draw on top of them.
+	if entities:
+		entities.z_index = 1
+	if projectiles:
+		projectiles.z_index = 2
+	if collectables:
+		collectables.z_index = 1
 
 	if has_node("/root/GameManager"):
 		var gm = get_node("/root/GameManager")
 		gm.delete_world()
-		selected_mode = int(gm.game_mode)
-		selected_world_index = clampi(int(gm.selected_world_index), 0, ROOM_NAMES.size() - 1)
+		# Only operations are left, the classic modes are gone.
+		selected_mode = GameManager.GameMode.COOP
+		selected_world_index = 0
+		gm.set_game_mode(GameManager.GameMode.COOP)
+		gm.selected_world_index = 0
 		if gm.current_state != GameManager.State.MAIN:
 			gm.change_state(GameManager.State.MAIN)
 
 	if has_node("/root/SaveData"):
-		selected_difficulty = clampi(int(get_node("/root/SaveData").difficulty), 0, 2)
+		selected_difficulty = clampi(
+			int(get_node("/root/SaveData").mission_difficulty),
+			0,
+			MissionTypes.difficulty_count() - 1
+		)
 
 	if has_node("/root/SoundManager"):
 		var sm = get_node("/root/SoundManager")
@@ -144,6 +184,7 @@ func _ready() -> void:
 	_load_lobby_room()
 	_create_lobby_zones()
 	_build_lobby_ui()
+	_build_operation_screen()
 	_init_network_lobby()
 	_sync_lobby_players()
 	_setup_shooting_range()
@@ -192,73 +233,50 @@ func _create_lobby_zones() -> void:
 	if current_room:
 		move_child(_zones_root, 1)
 
-	# Flat painted shooting range mat under barrels & target dummy
-	if TEX_RANGE_MAT:
-		var mat_sprite := Sprite2D.new()
-		mat_sprite.name = "ShootingRangeMat"
-		mat_sprite.texture = TEX_RANGE_MAT
-		mat_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		mat_sprite.scale = Vector2(0.25, 0.25)
-		mat_sprite.position = Vector2(552.0, 392.0)
-		_zones_root.add_child(mat_sprite)
-
+	# Every station is a real place of the painted camp: the radio console at
+	# the command post, the order board, the map table and the weapons crate.
+	# `pos` is where the player stands, `label` is where the sign hangs.
 	var specs: Array[Dictionary] = [
-		{"id": "start", "pos": Vector2(352.0, 140.0), "tex": TEX_TERM_START, "label_y": -64.0},
-		{"id": "mode", "pos": Vector2(150.0, 175.0), "tex": TEX_TERM_MODE, "label_y": -64.0},
-		{"id": "map", "pos": Vector2(554.0, 175.0), "tex": TEX_TERM_MAP, "label_y": -54.0},
-		{"id": "skin", "pos": Vector2(150.0, 390.0), "tex": TEX_TERM_SKIN, "label_y": -66.0}
+		{"id": "start", "pos": Vector2(352.0, 226.0), "prop": "radio"},
+		{"id": "operations", "pos": Vector2(585.0, 318.0), "prop": "map_table"},
+		{"id": "skin", "pos": Vector2(386.0, 448.0), "prop": "weapon_crate"},
+		{"id": "armory", "pos": Vector2(145.0, 415.0), "prop": "tent_green"}
 	]
-
-	var shadow_pts := PackedVector2Array([
-		Vector2(-24.0, -4.0),
-		Vector2(24.0, -4.0),
-		Vector2(24.0, 10.0),
-		Vector2(-24.0, 10.0)
-	])
 
 	for spec in specs:
 		var z_node := Node2D.new()
 		z_node.name = "Terminal_%s" % str(spec["id"]).capitalize()
 		z_node.position = spec["pos"]
-		if entities:
-			entities.add_child(z_node)
-		else:
-			_zones_root.add_child(z_node)
+		# Stations live inside the camp so they sort with the rest of the props.
+		var zone_parent: Node = entities
+		if current_room and current_room.pieces:
+			zone_parent = current_room.pieces
+		elif not entities:
+			zone_parent = _zones_root
+		zone_parent.add_child(z_node)
 
-		var shadow := Polygon2D.new()
-		shadow.polygon = shadow_pts
-		shadow.color = Color(0.0, 0.0, 0.0, 0.22)
-		shadow.z_index = -1
-		z_node.add_child(shadow)
-
-		var tex: Texture2D = spec["tex"]
-		var spr := Sprite2D.new()
-		spr.texture = tex
-		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		spr.scale = Vector2(0.25, 0.25)
-		if tex:
-			spr.position = Vector2(0.0, -tex.get_size().y * spr.scale.y * 0.36)
-		z_node.add_child(spr)
-
-		var lbl := Label.new()
-		lbl.position = Vector2(-64.0, float(spec["label_y"]))
-		lbl.size = Vector2(128.0, 22.0)
-		lbl.z_index = 15
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.add_theme_font_override("font", FONT_BOLD)
-		lbl.add_theme_font_size_override("font_size", 13)
-		lbl.add_theme_color_override("font_color", Color.WHITE)
-		lbl.add_theme_color_override("font_outline_color", Color.BLACK)
-		lbl.add_theme_constant_override("outline_size", 4)
-		z_node.add_child(lbl)
+		# The prop itself is what gets highlighted.
+		var prop: Sprite2D = null
+		if current_room:
+			prop = current_room.get_node_or_null("Pieces/Prop_%s" % str(spec["prop"])) as Sprite2D
+		# The glow is triggered around the object, not around one stand
+		# point, so it lights up no matter from which side you come.
+		var trigger_pos: Vector2 = prop.position if prop else (spec["pos"] as Vector2)
+		var mat := ShaderMaterial.new()
+		mat.shader = SHADER_OUTLINE
+		mat.set_shader_parameter("outline_color", COL_PROP_OUTLINE)
+		mat.set_shader_parameter("outline_px", 2.5)
+		mat.set_shader_parameter("sprite_scale", prop.scale.x if prop else 0.06)
+		mat.set_shader_parameter("enabled", 0.0)
+		if prop:
+			prop.material = mat
 
 		_zones.append({
 			"id": spec["id"],
 			"pos": spec["pos"],
+			"trigger": trigger_pos,
 			"node": z_node,
-			"sprite": spr,
-			"label": lbl
+			"material": mat
 		})
 
 
@@ -267,16 +285,27 @@ func _get_zone_text(zone_id: String, is_active: bool = false) -> String:
 	var suffix := " [E]" if is_active else ""
 	match zone_id:
 		"start":
-			return "HOST STARTS" if is_client else ("START" + suffix)
-		"mode":
-			var m_name := _get_mode_display_name(selected_mode)
-			return m_name if is_client else (m_name + suffix)
-		"map":
-			var r_txt := "ROOM %d" % (selected_world_index + 1)
-			return r_txt if is_client else (r_txt + suffix)
+			return "ЖДЁМ ХОСТА" if is_client else ("СТАРТ ОПЕРАЦИИ" + suffix)
+		"difficulty":
+			var diff_txt := _get_difficulty_display_name(selected_difficulty)
+			return diff_txt if is_client else (diff_txt + suffix)
+		"operations":
+			return "ОПЕРАЦИИ ХОСТА" if is_client else ("ОПЕРАЦИИ" + suffix)
 		"skin":
-			return "SKIN" + suffix
+			return "СКИН" + suffix
+		"armory":
+			return "ОРУЖЕЙНИК" + suffix
 	return ""
+
+
+## Name of a difficulty level with its number, e.g. "СЛОЖНОСТЬ: КАПИТАН (6/10)".
+func _get_difficulty_display_name(index: int) -> String:
+	var diff := MissionTypes.difficulty_by_index(index)
+	return "СЛОЖНОСТЬ: %s (%d/%d)" % [
+		str(diff.get("title", "-")).to_upper(),
+		clampi(index, 0, MissionTypes.difficulty_count() - 1) + 1,
+		MissionTypes.difficulty_count()
+	]
 
 
 func _get_mode_display_name(mode_val: int) -> String:
@@ -292,23 +321,21 @@ func _get_mode_display_name(mode_val: int) -> String:
 func _update_zone_visuals() -> void:
 	for z in _zones:
 		var zid: String = str(z["id"])
-		var lbl: Label = z["label"]
-		var spr: Sprite2D = z.get("sprite", null)
 		var is_active := (zid == _active_zone_id)
-		lbl.text = _get_zone_text(zid, is_active)
-		lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.35, 1.0) if is_active else Color.WHITE)
-		if is_instance_valid(spr):
-			spr.modulate = Color(1.18, 1.18, 1.18, 1.0) if is_active else Color.WHITE
+		var mat: ShaderMaterial = z.get("material", null)
+		if is_instance_valid(mat):
+			mat.set_shader_parameter("enabled", 1.0 if is_active else 0.0)
+			mat.set_shader_parameter("outline_color", COL_PROP_OUTLINE_ACTIVE if is_active else COL_PROP_OUTLINE)
 
 
 func _update_active_zone() -> void:
 	var local_p := _get_local_player()
 	var prev_id := _active_zone_id
 	_active_zone_id = ""
-	if is_instance_valid(local_p) and _active_modal.is_empty():
+	if is_instance_valid(local_p) and not is_any_menu_open():
 		var best_dist_sq := ZONE_RADIUS * ZONE_RADIUS
 		for z in _zones:
-			var d_sq := local_p.global_position.distance_squared_to(z["pos"] as Vector2)
+			var d_sq := local_p.global_position.distance_squared_to(z["trigger"] as Vector2)
 			if d_sq <= best_dist_sq:
 				best_dist_sq = d_sq
 				_active_zone_id = str(z["id"])
@@ -329,108 +356,423 @@ func _update_prompt_banner() -> void:
 	var is_client := _is_lan_client()
 	match _active_zone_id:
 		"start":
-			_prompt_label.text = "WAITING FOR HOST..." if is_client else "[E] START • %s" % ROOM_NAMES[selected_world_index]
-		"mode":
-			_prompt_label.text = "MODE: %s" % _get_mode_display_name(selected_mode) if is_client else "[E] MODE: %s" % _get_mode_display_name(selected_mode)
-		"map":
-			_prompt_label.text = "MAP: %d — %s" % [selected_world_index + 1, ROOM_NAMES[selected_world_index]] if is_client else "[E] MAP: %d — %s" % [selected_world_index + 1, ROOM_NAMES[selected_world_index]]
+			_prompt_label.text = "ЖДЁМ ХОСТА..." if is_client else "[E] СТАРТ ОПЕРАЦИИ"
+		"difficulty":
+			_prompt_label.text = "[E] " + _get_difficulty_display_name(selected_difficulty)
+		"operations":
+			_prompt_label.text = "ОПЕРАЦИЮ ВЫБИРАЕТ ХОСТ" if is_client else "[E] ОПЕРАЦИИ — КАРТА ОСТРОВА"
 		"skin":
 			_prompt_label.text = "[E] SKIN & NAME"
+		"armory":
+			_prompt_label.text = "[E] ПАЛАТКА ОРУЖЕЙНИКА"
 
 
 func _activate_zone(zone_id: String) -> void:
+	if _operation_screen and _operation_screen.visible:
+		return
+	if _difficulty_screen and _difficulty_screen.visible:
+		return
+	if _bestiary_screen and _bestiary_screen.visible:
+		return
+	if _armory_screen and _armory_screen.visible:
+		return
+	if _loadout_screen and _loadout_screen.visible:
+		return
 	match zone_id:
 		"start":
-			_trigger_start_match()
-		"mode":
-			_cycle_mode()
-		"map":
-			_cycle_map()
+			_open_loadout_phase()
+		"difficulty":
+			_open_difficulty_screen()
+		"operations":
+			_open_operation_list()
 		"skin":
 			_open_skin_modal()
+		"armory":
+			_open_armory_screen()
 
 
-func _cycle_mode() -> void:
+func _open_difficulty_screen() -> void:
+	if not _difficulty_screen:
+		return
+	_play_click_sfx()
+	_active_modal = "difficulty"
+	_difficulty_screen.open_screen(selected_difficulty, not _is_lan_client())
+	_sync_lobby_players()
+
+
+func _on_difficulty_screen_picked(index: int) -> void:
 	if _is_lan_client():
 		return
-	var peer_count := _get_connected_peer_count()
-	if selected_mode == GameManager.GameMode.SINGLE:
-		selected_mode = GameManager.GameMode.COOP
-	elif selected_mode == GameManager.GameMode.COOP:
-		selected_mode = GameManager.GameMode.DEATHMATCH
+	selected_difficulty = clampi(index, 0, MissionTypes.difficulty_count() - 1)
+	if has_node("/root/SaveData"):
+		var sd = get_node("/root/SaveData")
+		sd.mission_difficulty = selected_difficulty
+		sd.save_data()
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").sync_lobby_settings(
+			selected_mode, selected_world_index, selected_difficulty)
+	if _operation_screen:
+		_operation_screen.set_difficulty(selected_difficulty)
+	_play_click_sfx()
+	_update_zone_visuals()
+	_update_prompt_banner()
+	_update_hud_info()
+
+
+func _on_difficulty_screen_closed() -> void:
+	if _active_modal == "difficulty":
+		_active_modal = ""
+	_sync_local_player_input_lock()
+
+
+func _open_bestiary_screen() -> void:
+	if not _bestiary_screen:
+		return
+	_close_modals()
+	_play_click_sfx()
+	_active_modal = "bestiary"
+	_bestiary_screen.open_screen()
+	_sync_lobby_players()
+
+
+func _on_bestiary_screen_closed() -> void:
+	if _active_modal == "bestiary":
+		_active_modal = ""
+	_sync_local_player_input_lock()
+
+
+func _open_armory_screen() -> void:
+	if not _armory_screen:
+		return
+	_close_modals()
+	_play_click_sfx()
+	_active_modal = "armory"
+	_armory_screen.open_screen()
+	_sync_lobby_players()
+
+
+func _on_armory_screen_closed() -> void:
+	if _active_modal == "armory":
+		_active_modal = ""
+	_sync_local_player_input_lock()
+
+
+## The board with the orders switches the difficulty of the operation.
+func _cycle_difficulty() -> void:
+	if _is_lan_client():
+		return
+	selected_difficulty = (selected_difficulty + 1) % MissionTypes.difficulty_count()
+	if has_node("/root/SaveData"):
+		var sd = get_node("/root/SaveData")
+		sd.mission_difficulty = selected_difficulty
+		sd.save_data()
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").sync_lobby_settings(
+			selected_mode, selected_world_index, selected_difficulty)
+	if _operation_screen:
+		_operation_screen.set_difficulty(selected_difficulty)
+	if _difficulty_screen:
+		_difficulty_screen.set_difficulty(selected_difficulty)
+	_play_click_sfx()
+	_update_zone_visuals()
+	_update_prompt_banner()
+	_update_hud_info()
+
+
+# ==============================================================================
+# OPERATIONS SCREEN
+# ==============================================================================
+#
+# The flow of one run:
+#   1. the host walks to the map table and rolls a few operations on the
+#      island map,
+#   2. the host picks one of them,
+#   3. the host walks to the radio console and the squad picks a loadout,
+#   4. as soon as everybody is ready the squad jumps into the mission.
+
+## The island map with the rolled operations and the weapon pick.
+func _build_operation_screen() -> void:
+	if not OPERATION_SCENE or not _ui_layer:
+		return
+	_operation_screen = OPERATION_SCENE.instantiate() as ScreenOperation
+	if not _operation_screen:
+		return
+	_operation_screen.name = "OperationScreen"
+	_ui_layer.add_child(_operation_screen)
+	_operation_screen.mission_picked.connect(_on_operation_picked)
+	_operation_screen.difficulty_picked.connect(_on_operation_difficulty_picked)
+	_operation_screen.start_requested.connect(_on_operation_start_requested)
+	_operation_screen.loadout_changed.connect(_on_operation_loadout_changed)
+	_operation_screen.ready_changed.connect(_on_operation_ready_changed)
+	_operation_screen.closed.connect(_on_operation_closed)
+	if has_node("/root/NetworkManager"):
+		_operation_screen.set_character(str(get_node("/root/NetworkManager").local_player_skin))
+	_difficulty_screen = ScreenDifficulty.new()
+	_difficulty_screen.name = "DifficultyScreen"
+	_ui_layer.add_child(_difficulty_screen)
+	_difficulty_screen.difficulty_picked.connect(_on_difficulty_screen_picked)
+	_difficulty_screen.closed.connect(_on_difficulty_screen_closed)
+	_bestiary_screen = ScreenBestiary.new()
+	_bestiary_screen.name = "BestiaryScreen"
+	_ui_layer.add_child(_bestiary_screen)
+	_bestiary_screen.closed.connect(_on_bestiary_screen_closed)
+	_armory_screen = ARMORY_SCENE.instantiate() as ArmoryScreen
+	_armory_screen.name = "ArmoryScreen"
+	_ui_layer.add_child(_armory_screen)
+	_armory_screen.closed.connect(_on_armory_screen_closed)
+	_loadout_screen = LOADOUT_SCENE.instantiate() as LoadoutScreen
+	_loadout_screen.name = "LoadoutScreen"
+	_ui_layer.add_child(_loadout_screen)
+	_loadout_screen.loadout_changed.connect(_on_loadout_screen_changed)
+	_loadout_screen.ready_changed.connect(_on_operation_ready_changed)
+	_loadout_screen.closed.connect(_on_operation_closed)
+
+
+## The host rolls a few operations and offers them on the island map.
+func _open_operation_list() -> void:
+	if _is_lan_client():
+		return
+	_play_click_sfx()
+	_operation_options = _roll_operation_options()
+	_selected_operation = -1
+	_loadout_phase_started = false
+	_all_ready_sent = false
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").sync_operation_options(_operation_options)
 	else:
-		selected_mode = GameManager.GameMode.COOP if peer_count > 0 else GameManager.GameMode.SINGLE
+		_show_operation_options(_operation_options)
 
-	if has_node("/root/GameManager"):
-		get_node("/root/GameManager").set_game_mode(selected_mode as GameManager.GameMode)
-	if _is_lan_host() and has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").sync_lobby_settings(selected_mode, selected_world_index, selected_difficulty)
-	_play_click_sfx()
+
+## Three operations of the chosen difficulty, every one of them a different
+## run of the island.
+func _roll_operation_options() -> Array:
+	var out: Array = []
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var diff := MissionTypes.difficulty_by_index(selected_difficulty)
+	for i in range(OPERATION_OPTION_COUNT):
+		var seed_value := rng.randi()
+		var plan := MissionGenerator.generate(seed_value, selected_difficulty)
+		out.append({
+			"name": str(plan.get("name", "ОПЕРАЦИЯ")),
+			"difficulty": selected_difficulty,
+			"difficulty_title": str(diff.get("title", "")),
+			"stations": int(plan.get("station_count", MissionGenerator.MIN_STATIONS)),
+			"modifiers": _collect_modifier_titles(plan),
+			"seed": seed_value
+		})
+	return out
+
+
+## Every station rolls its own modifiers, the list shows all of them.
+func _collect_modifier_titles(plan: Dictionary) -> Array:
+	var seen: Array[String] = []
+	for st in plan.get("stations", []):
+		for m in st.get("modifiers", []):
+			var title := str(m.get("title", ""))
+			if not title.is_empty() and not seen.has(title):
+				seen.append(title)
+	return seen
+
+
+func _show_operation_options(options: Array) -> void:
+	if not _operation_screen:
+		return
+	_operation_screen.set_difficulty(selected_difficulty)
+	_operation_screen.open_operation(options, not _is_lan_client())
+	if _selected_operation >= 0:
+		_operation_screen.set_selected_mission(_selected_operation)
+	_sync_local_player_input_lock()
+
+
+## The host changed the difficulty right on the map: the operations are
+## rolled again with the new level.
+func _on_operation_difficulty_picked(index: int) -> void:
+	if _is_lan_client():
+		return
+	if index < 0 or index >= MissionTypes.difficulty_count():
+		return
+	selected_difficulty = index
+	if has_node("/root/SaveData"):
+		var sd = get_node("/root/SaveData")
+		sd.mission_difficulty = selected_difficulty
+		sd.save_data()
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").sync_lobby_settings(
+			selected_mode, selected_world_index, selected_difficulty)
+	_operation_options = _roll_operation_options()
+	_selected_operation = -1
+	_loadout_phase_started = false
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").sync_operation_options(_operation_options)
+	else:
+		_show_operation_options(_operation_options)
 	_update_zone_visuals()
 	_update_prompt_banner()
 	_update_hud_info()
 
 
-func _cycle_map() -> void:
+## The host picked one of the offered operations.
+func _on_operation_picked(index: int) -> void:
 	if _is_lan_client():
 		return
-	selected_world_index = (selected_world_index + 1) % ROOM_NAMES.size()
-	if has_node("/root/GameManager"):
-		get_node("/root/GameManager").selected_world_index = selected_world_index
-	if _is_lan_host() and has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").sync_lobby_settings(selected_mode, selected_world_index, selected_difficulty)
-	_play_click_sfx()
-	_update_zone_visuals()
-	_update_prompt_banner()
-	_update_hud_info()
+	_selected_operation = index
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").sync_operation_selection(index)
 
 
-func _trigger_start_match() -> void:
+## The radio console starts the operation: the squad picks a loadout.
+func _open_loadout_phase() -> void:
 	if _is_lan_client():
 		return
+	if _selected_operation < 0 or _selected_operation >= _operation_options.size():
+		_flash_status("СНАЧАЛА ВЫБЕРИ ОПЕРАЦИЮ У КАРТЫ")
+		return
 	_play_click_sfx()
+	_local_ready = false
+	_all_ready_sent = false
+	_loadout_phase_started = true
+	var roster := _build_operation_roster()
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").open_loadout_phase(roster)
+	else:
+		_show_loadout_phase(roster)
 
+
+## The players of the squad with their readiness.
+func _build_operation_roster() -> Dictionary:
+	var roster: Dictionary = {}
 	var nm: Node = get_node("/root/NetworkManager") if has_node("/root/NetworkManager") else null
-	if nm and nm.is_host() and nm.get_connected_peer_count() > 0:
-		var lan_mode := selected_mode
-		if lan_mode == GameManager.GameMode.SINGLE:
-			lan_mode = GameManager.GameMode.COOP
-		nm.start_lan_match(lan_mode, selected_world_index, selected_difficulty)
-		return
-
+	var local_slot := _get_local_player_index()
+	var local_rank := 1
+	if has_node("/root/SaveData"):
+		var sd = get_node("/root/SaveData")
+		if sd.has_method("get_rank"):
+			local_rank = int(sd.get_rank())
 	if nm:
-		nm.disconnect_network()
+		for entry in nm.get_sorted_roster():
+			var slot := clampi(int(entry.get("slot", 1)), 1, 4)
+			var strats: Array = nm.operation_stratagems.get(slot, [])
+			if slot == local_slot and strats.is_empty():
+				strats = _local_stratagems.duplicate()
+			roster[slot] = {
+				"name": str(entry.get("name", "ИГРОК %d" % slot)),
+				"ready": bool(nm.operation_ready.get(slot, false)),
+				"rank": local_rank if slot == local_slot else 1,
+				"stratagems": strats
+			}
+	if roster.is_empty():
+		roster[1] = {
+			"name": "ИГРОК 1",
+			"ready": bool(_local_ready),
+			"rank": local_rank,
+			"stratagems": _local_stratagems.duplicate()
+		}
+	return roster
 
-	var room_num_str := "%04d" % (clampi(selected_world_index, 0, ROOM_NAMES.size() - 1) + 1)
-	var room_res_path := "res://world/rooms/room_%s.tscn" % room_num_str
-	var room_packed: PackedScene = load(room_res_path) as PackedScene if ResourceLoader.exists(room_res_path) else null
-	if not room_packed:
-		room_packed = load("res://world/rooms/room_0001.tscn") as PackedScene
 
-	if has_node("/root/GameManager"):
-		var gm = get_node("/root/GameManager")
-		gm.set_game_mode(selected_mode as GameManager.GameMode)
-		gm.selected_world_index = selected_world_index
-		gm.player_count = 1 if selected_mode == GameManager.GameMode.SINGLE else 2
-		gm.set_scores(0, 0)
-		gm.total_kills = 0
-		gm.current_wave = 1
-		gm.change_state(GameManager.State.INIT_WORLD)
+func _show_loadout_phase(roster: Dictionary) -> void:
+	if _operation_screen:
+		_operation_screen.open_loadout(roster)
+	if _loadout_screen:
+		_loadout_screen.open_loadout(roster, _get_local_player_index())
+	_sync_local_player_input_lock()
 
-	var world_packed := load("res://world/world.tscn") as PackedScene
-	if not world_packed:
+
+## The player changed his weapon choice.
+func _on_operation_loadout_changed(loadout: Array) -> void:
+	_local_loadout = loadout.duplicate()
+
+
+func _on_loadout_screen_changed(loadout: Array, stratagems: Array) -> void:
+	_local_loadout = loadout.duplicate()
+	_local_stratagems.clear()
+	for sid in stratagems:
+		_local_stratagems.append(str(sid))
+	var slot := _get_local_player_index()
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").sync_loadout_stratagems(slot, _local_stratagems)
+
+
+## The player marked himself ready (or took it back).
+func _on_operation_ready_changed(ready: bool) -> void:
+	_local_ready = ready
+	var slot := _get_local_player_index()
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").report_loadout_ready(slot, ready, _local_loadout, _local_stratagems)
+
+
+## Everybody is ready, the host starts the run.
+func _on_operation_start_requested(index: int) -> void:
+	if _is_lan_client():
 		return
-	var tree := get_tree()
-	if not tree:
+	if index < 0 or index >= _operation_options.size():
 		return
-	var prev_scene := tree.current_scene
-	var world_inst := world_packed.instantiate() as WorldScene
-	tree.root.add_child(world_inst)
-	tree.current_scene = world_inst
-	if prev_scene and is_instance_valid(prev_scene) and prev_scene != world_inst:
-		prev_scene.queue_free()
-	var p_cnt := 1 if selected_mode == GameManager.GameMode.SINGLE else 2
-	world_inst.setup_world(room_packed, p_cnt)
+	# The host confirmed the operation: the squad picks a loadout first.
+	if not _loadout_phase_started:
+		_selected_operation = index
+		_open_loadout_phase()
+		return
+	var opt: Dictionary = _operation_options[index]
+	var loadouts: Dictionary = {}
+	if has_node("/root/NetworkManager"):
+		loadouts = get_node("/root/NetworkManager").operation_loadouts.duplicate(true)
+	if _local_loadout.is_empty():
+		_local_loadout = ["pistol", "shotgun", "barrel", "grenade"]
+	loadouts[1] = _local_loadout.duplicate()
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").start_operation(
+			int(opt.get("seed", 0)), selected_difficulty, loadouts)
+
+
+func _on_operation_closed() -> void:
+	if _operation_screen:
+		_operation_screen.visible = false
+	if _difficulty_screen:
+		_difficulty_screen.visible = false
+	if _bestiary_screen:
+		_bestiary_screen.visible = false
+	if _armory_screen:
+		_armory_screen.visible = false
+	if _loadout_screen:
+		_loadout_screen.visible = false
+	_sync_local_player_input_lock()
+
+
+## Somebody of the squad became ready: redraw the roster and look whether
+## the whole squad is set.
+func _on_loadout_ready_received(_slot: int, _ready: bool, _loadout: Array) -> void:
+	if _is_lan_client():
+		return
+	var roster := _build_operation_roster()
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").update_loadout_roster(roster)
+	_check_all_ready(roster)
+
+
+func _check_all_ready(roster: Dictionary) -> void:
+	if _all_ready_sent or roster.is_empty():
+		return
+	for slot in roster.keys():
+		if not bool(roster[slot].get("ready", false)):
+			return
+	_all_ready_sent = true
+	if has_node("/root/NetworkManager"):
+		get_node("/root/NetworkManager").set_operation_all_ready(true)
+
+
+## A short line in the corner of the lobby, it fades on its own.
+func _flash_status(text: String) -> void:
+	if not _status_label or not is_instance_valid(_status_label):
+		return
+	_status_label.text = text
+	_status_label.visible = true
+	var t := get_tree().create_timer(2.5)
+	t.timeout.connect(func():
+		if is_instance_valid(self) and is_inside_tree():
+			_status_label.text = ""
+			_status_label.visible = false
+	)
 
 
 # ==============================================================================
@@ -514,23 +856,8 @@ func _spawn_range_dummy() -> void:
 	if dummy.navigation_agent:
 		dummy.navigation_agent.queue_free()
 		dummy.navigation_agent = null
-	_attach_dummy_label(dummy)
 	dummy.died.connect(_on_range_dummy_died)
 	_range_dummy = dummy
-
-
-func _attach_dummy_label(dummy: Node2D) -> void:
-	var lbl := Label.new()
-	lbl.text = "TARGET"
-	lbl.position = Vector2(-42.0, -76.0)
-	lbl.size = Vector2(84.0, 18.0)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_override("font", FONT_BOLD)
-	lbl.add_theme_font_size_override("font_size", 11)
-	lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25, 1.0))
-	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
-	lbl.add_theme_constant_override("outline_size", 3)
-	dummy.add_child(lbl)
 
 
 func _on_range_dummy_died(_creature: CreatureBase) -> void:
@@ -590,8 +917,9 @@ func _init_network_lobby() -> void:
 			nm.sync_lobby_settings(selected_mode, selected_world_index, selected_difficulty)
 		else:
 			selected_mode = int(nm.synced_mode)
-			selected_world_index = clampi(int(nm.synced_world_index), 0, ROOM_NAMES.size() - 1)
-			selected_difficulty = clampi(int(nm.synced_difficulty), 0, 2)
+			selected_world_index = 0
+			selected_difficulty = clampi(
+				int(nm.synced_difficulty), 0, MissionTypes.difficulty_count() - 1)
 
 
 func _connect_network_hooks() -> void:
@@ -618,6 +946,20 @@ func _connect_network_hooks() -> void:
 		nm.connection_failed.connect(_on_connection_failed)
 	if not nm.server_disconnected.is_connected(_on_server_disconnected):
 		nm.server_disconnected.connect(_on_server_disconnected)
+	if not nm.join_rejected.is_connected(_on_join_rejected):
+		nm.join_rejected.connect(_on_join_rejected)
+	if not nm.operation_options_received.is_connected(_on_network_operation_options):
+		nm.operation_options_received.connect(_on_network_operation_options)
+	if not nm.operation_selection_received.is_connected(_on_network_operation_selection):
+		nm.operation_selection_received.connect(_on_network_operation_selection)
+	if not nm.loadout_phase_received.is_connected(_show_loadout_phase):
+		nm.loadout_phase_received.connect(_show_loadout_phase)
+	if not nm.loadout_roster_updated.is_connected(_on_network_loadout_roster):
+		nm.loadout_roster_updated.connect(_on_network_loadout_roster)
+	if not nm.loadout_ready_received.is_connected(_on_loadout_ready_received):
+		nm.loadout_ready_received.connect(_on_loadout_ready_received)
+	if not nm.operation_all_ready.is_connected(_on_network_all_ready):
+		nm.operation_all_ready.connect(_on_network_all_ready)
 	if projectiles and not projectiles.child_entered_tree.is_connected(_on_host_projectile_added):
 		projectiles.child_entered_tree.connect(_on_host_projectile_added)
 
@@ -645,6 +987,20 @@ func _disconnect_network_hooks() -> void:
 		nm.connection_failed.disconnect(_on_connection_failed)
 	if nm.server_disconnected.is_connected(_on_server_disconnected):
 		nm.server_disconnected.disconnect(_on_server_disconnected)
+	if nm.join_rejected.is_connected(_on_join_rejected):
+		nm.join_rejected.disconnect(_on_join_rejected)
+	if nm.operation_options_received.is_connected(_on_network_operation_options):
+		nm.operation_options_received.disconnect(_on_network_operation_options)
+	if nm.operation_selection_received.is_connected(_on_network_operation_selection):
+		nm.operation_selection_received.disconnect(_on_network_operation_selection)
+	if nm.loadout_phase_received.is_connected(_show_loadout_phase):
+		nm.loadout_phase_received.disconnect(_show_loadout_phase)
+	if nm.loadout_roster_updated.is_connected(_on_network_loadout_roster):
+		nm.loadout_roster_updated.disconnect(_on_network_loadout_roster)
+	if nm.loadout_ready_received.is_connected(_on_loadout_ready_received):
+		nm.loadout_ready_received.disconnect(_on_loadout_ready_received)
+	if nm.operation_all_ready.is_connected(_on_network_all_ready):
+		nm.operation_all_ready.disconnect(_on_network_all_ready)
 	if projectiles and is_instance_valid(projectiles) and projectiles.child_entered_tree.is_connected(_on_host_projectile_added):
 		projectiles.child_entered_tree.disconnect(_on_host_projectile_added)
 
@@ -702,8 +1058,10 @@ func _sync_lobby_players() -> void:
 
 		p.player_name = str(info.get("name", "Player %d" % slot))
 		p.skin_id = str(info.get("skin", ""))
+		p.lobby_invulnerable = true
 		p.is_network_puppet = is_client
-		p.is_remote_controlled = (is_host and slot >= 2) or (not is_client and not _active_modal.is_empty() and slot == _get_local_player_index())
+		p.is_remote_controlled = (is_host and slot >= 2)
+		p.input_locked = (slot == _get_local_player_index()) and is_any_menu_open()
 
 	if is_host and selected_mode == GameManager.GameMode.SINGLE and _get_connected_peer_count() > 0:
 		selected_mode = GameManager.GameMode.COOP
@@ -760,17 +1118,58 @@ func _on_lobby_roster_updated(_roster: Dictionary) -> void:
 
 func _on_lobby_settings_updated(mode: int, world_idx: int, diff: int) -> void:
 	selected_mode = mode
-	selected_world_index = clampi(world_idx, 0, ROOM_NAMES.size() - 1)
-	selected_difficulty = clampi(diff, 0, 2)
+	selected_world_index = 0
+	selected_difficulty = clampi(diff, 0, MissionTypes.difficulty_count() - 1)
+	if _operation_screen:
+		_operation_screen.set_difficulty(selected_difficulty)
+	if _difficulty_screen:
+		_difficulty_screen.set_difficulty(selected_difficulty)
 	_update_zone_visuals()
 	_update_prompt_banner()
 	_update_hud_info()
+
+
+# --- operations network ------------------------------------------------------
+
+## The host offered his operations, everybody shows the island map.
+func _on_network_operation_options(options: Array) -> void:
+	_operation_options = options
+	_show_operation_options(options)
+
+
+## The host picked one of the operations.
+func _on_network_operation_selection(index: int) -> void:
+	_selected_operation = index
+	if _operation_screen:
+		_operation_screen.set_selected_mission(index)
+
+
+## Somebody became ready, the list on the right is redrawn.
+func _on_network_loadout_roster(roster: Dictionary) -> void:
+	if _operation_screen:
+		_operation_screen.set_roster(roster)
+
+
+## The whole squad is ready.
+func _on_network_all_ready(ready: bool) -> void:
+	if _operation_screen:
+		_operation_screen.set_all_ready(ready)
 
 
 func _on_connected_to_server() -> void:
 	_offline_host_reason = ""
 	_clear_shooting_range()
 	_close_modals()
+	if _operation_screen:
+		_operation_screen.visible = false
+	if _difficulty_screen:
+		_difficulty_screen.visible = false
+	if _bestiary_screen:
+		_bestiary_screen.visible = false
+	if _armory_screen:
+		_armory_screen.visible = false
+	if _loadout_screen:
+		_loadout_screen.visible = false
 	_sync_lobby_players()
 	_update_zone_visuals()
 	_update_prompt_banner()
@@ -788,6 +1187,14 @@ func _on_connection_failed() -> void:
 	_rehost_after_disconnect()
 
 
+func _on_join_rejected(reason: String) -> void:
+	if _join_status_label and is_instance_valid(_join_status_label):
+		_join_status_label.text = reason
+	if _status_label and is_instance_valid(_status_label):
+		_status_label.text = reason
+		_status_label.visible = not reason.is_empty()
+
+
 func _on_server_disconnected() -> void:
 	var reason := "Host disconnected."
 	if has_node("/root/NetworkManager"):
@@ -795,6 +1202,8 @@ func _on_server_disconnected() -> void:
 		if not nm.disconnect_reason.is_empty():
 			reason = nm.disconnect_reason
 	_rehost_after_disconnect()
+	if _join_status_label and is_instance_valid(_join_status_label):
+		_join_status_label.text = reason
 	if _status_label and is_instance_valid(_status_label):
 		_status_label.text = reason
 		_status_label.visible = not reason.is_empty()
@@ -885,7 +1294,38 @@ func _on_host_projectile_added(node: Node) -> void:
 		})
 
 
+func is_any_menu_open() -> bool:
+	if not _active_modal.is_empty():
+		return true
+	if is_instance_valid(_operation_screen) and _operation_screen.visible:
+		return true
+	if is_instance_valid(_difficulty_screen) and _difficulty_screen.visible:
+		return true
+	if is_instance_valid(_bestiary_screen) and _bestiary_screen.visible:
+		return true
+	if is_instance_valid(_armory_screen) and _armory_screen.visible:
+		return true
+	if is_instance_valid(_loadout_screen) and _loadout_screen.visible:
+		return true
+	if is_instance_valid(_settings_overlay) and _settings_overlay.visible:
+		return true
+	if is_instance_valid(_pause_panel) and _pause_panel.visible:
+		return true
+	if is_instance_valid(_join_panel) and _join_panel.visible:
+		return true
+	if is_instance_valid(_skin_panel) and _skin_panel.visible:
+		return true
+	return false
+
+
+func _sync_local_player_input_lock() -> void:
+	var local_p := _get_local_player()
+	if is_instance_valid(local_p):
+		local_p.input_locked = is_any_menu_open()
+
+
 func _physics_process(delta: float) -> void:
+	_sync_local_player_input_lock()
 	_update_active_zone()
 	_update_camera(delta, false)
 	if _is_lan_host():
@@ -902,7 +1342,7 @@ func _send_local_client_input() -> void:
 		return
 	var im = get_node("/root/InputManager")
 	var nm = get_node("/root/NetworkManager")
-	if not _active_modal.is_empty():
+	if is_any_menu_open():
 		nm.send_client_input({"move": Vector2.ZERO, "aim": Vector2.ZERO, "fire": false})
 		return
 
@@ -979,10 +1419,10 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 		return
 
 	var m_val := int(snap.get("mode", selected_mode))
-	var w_val := clampi(int(snap.get("world_index", selected_world_index)), 0, ROOM_NAMES.size() - 1)
-	if m_val != selected_mode or w_val != selected_world_index:
+	var d_val := clampi(int(snap.get("difficulty", selected_difficulty)), 0, MissionTypes.difficulty_count() - 1)
+	if m_val != selected_mode or d_val != selected_difficulty:
 		selected_mode = m_val
-		selected_world_index = w_val
+		selected_difficulty = d_val
 		_update_zone_visuals()
 		_update_hud_info()
 
@@ -1036,7 +1476,6 @@ func _apply_puppet_range(snap: Dictionary) -> void:
 			entities.add_child(_puppet_dummy)
 			if _puppet_dummy.collision_shape:
 				_puppet_dummy.collision_shape.set_deferred("disabled", true)
-			_attach_dummy_label(_puppet_dummy)
 		elif d_alive and is_instance_valid(_puppet_dummy):
 			_puppet_dummy.global_position = Vector2(float(dummy_dict.get("x", DUMMY_POSITION.x)), float(dummy_dict.get("y", DUMMY_POSITION.y)))
 		elif not d_alive and is_instance_valid(_puppet_dummy):
@@ -1086,7 +1525,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_ev := event as InputEventKey
 		if key_ev.keycode == KEY_ESCAPE or key_ev.physical_keycode == KEY_ESCAPE:
-			if not _active_modal.is_empty():
+			if _operation_screen and _operation_screen.visible:
+				_operation_screen.close()
+			elif not _active_modal.is_empty():
 				_close_modals()
 			else:
 				_open_pause_modal()
@@ -1094,14 +1535,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			return
 
-		if _active_modal.is_empty() and (key_ev.keycode == KEY_E or key_ev.physical_keycode == KEY_E):
+		if not is_any_menu_open() and (key_ev.keycode == KEY_E or key_ev.physical_keycode == KEY_E):
 			if not _active_zone_id.is_empty():
 				_activate_zone(_active_zone_id)
 				if get_viewport():
 					get_viewport().set_input_as_handled()
 				return
 
-	if _is_lan_client() and _active_modal.is_empty() and event is InputEventMouseButton and event.pressed:
+	if _is_lan_client() and not is_any_menu_open() and event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			if has_node("/root/NetworkManager"):
 				var act := "prev" if event.button_index == MOUSE_BUTTON_WHEEL_UP else "next"
@@ -1117,6 +1558,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _update_camera(delta: float, snap: bool = false) -> void:
 	if not camera:
 		return
+	_fit_camera_to_room()
 	var target_pos := _last_camera_target
 	var local_p := _get_local_player()
 	if is_instance_valid(local_p):
@@ -1132,6 +1574,25 @@ func _update_camera(delta: float, snap: bool = false) -> void:
 	else:
 		camera.global_position = camera.global_position.lerp(clamped, clampf(delta * 10.0, 0.0, 1.0))
 		camera.global_position = _clamp_camera_to_room(camera.global_position)
+
+
+## The lobby room is smaller than a desktop window, so the camera is scaled
+## to keep the whole camp on screen at any resolution. Without this the
+## painted ground would be cut off and the player would walk into a void.
+func _fit_camera_to_room() -> void:
+	if not camera or not current_room:
+		return
+	var bounds := current_room.get_room_bounds()
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		return
+	var vp_size := Vector2(800.0, 600.0)
+	if get_viewport():
+		var rect_size := get_viewport_rect().size
+		if rect_size.x > 0.0 and rect_size.y > 0.0:
+			vp_size = rect_size
+	var fit := minf(vp_size.x / bounds.size.x, vp_size.y / bounds.size.y)
+	fit = clampf(fit, 0.75, 3.0)
+	camera.zoom = Vector2(fit, fit)
 
 
 func _clamp_camera_to_room(pos: Vector2) -> Vector2:
@@ -1229,17 +1690,11 @@ func _make_panel_style(bg: Color, border: Color, radius: int = 8) -> StyleBoxFla
 	return st
 
 
-func _make_hud_button(text_str: String, bg: Color = Color(0.95, 0.95, 0.95, 0.96), border: Color = Color.BLACK, font_col: Color = Color(0.10, 0.10, 0.12, 1.0)) -> Button:
+func _make_hud_button(text_str: String, _bg: Color = Color(0.95, 0.95, 0.95, 0.96), _border: Color = Color.BLACK, _font_col: Color = Color(0.10, 0.10, 0.12, 1.0), font_size: int = 16) -> Button:
 	var btn := Button.new()
 	btn.text = text_str
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.add_theme_font_override("font", FONT_BOLD)
-	btn.add_theme_font_size_override("font_size", 12)
-	btn.add_theme_color_override("font_color", font_col)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE if bg.get_luminance() < 0.5 else Color(0.80, 0.10, 0.10, 1.0))
-	btn.add_theme_stylebox_override("normal", _make_panel_style(bg, border, 4))
-	btn.add_theme_stylebox_override("hover", _make_panel_style(bg.lightened(0.08) if bg.get_luminance() < 0.5 else Color.WHITE, Color.BLACK, 4))
-	btn.add_theme_stylebox_override("pressed", _make_panel_style(bg.darkened(0.12), border, 4))
+	VietnamTheme.apply_button(btn, font_size)
 	return btn
 
 
@@ -1258,7 +1713,7 @@ func _build_top_bar(root: Control) -> void:
 	left_vbox.add_theme_constant_override("separation", 4)
 	root.add_child(left_vbox)
 
-	_copy_ip_btn = _make_hud_button("IP: 127.0.0.1 (COPY)", Color(0.14, 0.16, 0.13, 0.88), Color.BLACK, Color(1.0, 0.92, 0.40, 1.0))
+	_copy_ip_btn = _make_hud_button("IP: 127.0.0.1 (COPY)", Color(0.14, 0.16, 0.13, 0.88), Color.BLACK, Color(1.0, 0.92, 0.40, 1.0), 13)
 	_copy_ip_btn.pressed.connect(_on_copy_ip_pressed)
 	left_vbox.add_child(_copy_ip_btn)
 
@@ -1277,7 +1732,7 @@ func _build_top_bar(root: Control) -> void:
 	var right_row := HBoxContainer.new()
 	right_row.anchor_left = 1.0
 	right_row.anchor_right = 1.0
-	right_row.offset_left = -210.0
+	right_row.offset_left = -310.0
 	right_row.offset_right = -10.0
 	right_row.offset_top = 8.0
 	right_row.offset_bottom = 38.0
@@ -1285,11 +1740,15 @@ func _build_top_bar(root: Control) -> void:
 	right_row.add_theme_constant_override("separation", 6)
 	root.add_child(right_row)
 
-	var join_btn := _make_hud_button("JOIN", Color(0.80, 0.10, 0.10, 1.0), Color.BLACK, Color.WHITE)
+	var bestiary_btn := _make_hud_button("ДОСЬЕ", Color(0.28, 0.34, 0.22, 0.94), Color.BLACK, Color(0.95, 0.88, 0.62, 1.0), 13)
+	bestiary_btn.pressed.connect(_open_bestiary_screen)
+	right_row.add_child(bestiary_btn)
+
+	var join_btn := _make_hud_button("JOIN", Color(0.80, 0.10, 0.10, 1.0), Color.BLACK, Color.WHITE, 13)
 	join_btn.pressed.connect(_open_join_modal)
 	right_row.add_child(join_btn)
 
-	var menu_btn := _make_hud_button("MENU [ESC]", Color(0.18, 0.20, 0.17, 0.92), Color.BLACK, Color.WHITE)
+	var menu_btn := _make_hud_button("MENU [ESC]", Color(0.18, 0.20, 0.17, 0.92), Color.BLACK, Color.WHITE, 13)
 	menu_btn.pressed.connect(_open_pause_modal)
 	right_row.add_child(menu_btn)
 
@@ -1332,7 +1791,7 @@ func _update_weapon_hint(w_name: String) -> void:
 func _build_modals(root: Control) -> void:
 	_modal_backdrop = ColorRect.new()
 	_modal_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_modal_backdrop.color = Color(0.05, 0.09, 0.04, 0.68)
+	VietnamTheme.apply_backdrop(_modal_backdrop)
 	_modal_backdrop.visible = false
 	root.add_child(_modal_backdrop)
 
@@ -1341,7 +1800,14 @@ func _build_modals(root: Control) -> void:
 	_build_pause_modal(root)
 
 
-func _make_centered_card(root: Control, w: float, h: float) -> PanelContainer:
+func _make_centered_card(root: Control, w: float, h: float, pad_v: float = 18.0) -> PanelContainer:
+	# Own full-rect holder per modal so VietnamTheme.add_frame tracks a separate frame for each card.
+	var holder := Control.new()
+	holder.name = "ModalHolder"
+	holder.set_anchors_preset(Control.PRESET_FULL_RECT)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(holder)
+
 	var card := PanelContainer.new()
 	card.anchor_left = 0.5
 	card.anchor_right = 0.5
@@ -1352,23 +1818,31 @@ func _make_centered_card(root: Control, w: float, h: float) -> PanelContainer:
 	card.offset_top = -h * 0.5
 	card.offset_bottom = h * 0.5
 	card.visible = false
-	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.95, 0.95, 0.95, 0.98), Color(0.82, 0.14, 0.14, 1.0), 10))
-	root.add_child(card)
+	VietnamTheme.apply_panel(card, 108.0, pad_v)
+	holder.add_child(card)
+	var frame := VietnamTheme.add_frame(holder, card, 16.0)
+	if frame:
+		frame.visible = false
+		card.visibility_changed.connect(func():
+			if is_instance_valid(frame):
+				frame.visible = card.visible
+		)
+	card.set_meta("vietnam_frame", frame)
 	return card
 
 
 func _build_join_modal(root: Control) -> void:
-	_join_panel = _make_centered_card(root, 380.0, 230.0)
+	_join_panel = _make_centered_card(root, 600.0, 300.0)
 	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 10)
 	_join_panel.add_child(vb)
 
 	var title := Label.new()
 	title.text = "JOIN HOST BY IP"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font", FONT_BOLD)
+	VietnamTheme.apply_label(title, true)
 	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color(0.82, 0.14, 0.14, 1.0))
 	vb.add_child(title)
 
 	var row := HBoxContainer.new()
@@ -1379,20 +1853,21 @@ func _build_join_modal(root: Control) -> void:
 	_join_ip_input.text = "127.0.0.1"
 	_join_ip_input.placeholder_text = "Host IP (Radmin / Hamachi / LAN)"
 	_join_ip_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	VietnamTheme.apply_line_edit(_join_ip_input)
 	row.add_child(_join_ip_input)
 
 	_join_port_input = LineEdit.new()
 	_join_port_input.text = str(NetworkManager.DEFAULT_PORT)
 	_join_port_input.custom_minimum_size = Vector2(72.0, 0.0)
+	VietnamTheme.apply_line_edit(_join_port_input)
 	row.add_child(_join_port_input)
 
 	_join_status_label = Label.new()
 	_join_status_label.text = "Enter host IP address to walk into their lobby."
 	_join_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_join_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_join_status_label.add_theme_font_override("font", FONT_REGULAR)
+	VietnamTheme.apply_label(_join_status_label)
 	_join_status_label.add_theme_font_size_override("font_size", 12)
-	_join_status_label.add_theme_color_override("font_color", Color(0.22, 0.22, 0.25, 1.0))
 	vb.add_child(_join_status_label)
 
 	var btns := HBoxContainer.new()
@@ -1414,14 +1889,8 @@ func _build_join_modal(root: Control) -> void:
 
 
 func _build_skin_modal(root: Control) -> void:
-	_skin_panel = _make_centered_card(root, 560.0, 380.0)
-	var skin_card_style := _make_panel_style(Color(0.18, 0.23, 0.14, 0.98), Color(0.07, 0.09, 0.06, 1.0), 4)
-	skin_card_style.set_border_width_all(3)
-	skin_card_style.content_margin_left = 18
-	skin_card_style.content_margin_right = 18
-	skin_card_style.content_margin_top = 14
-	skin_card_style.content_margin_bottom = 14
-	_skin_panel.add_theme_stylebox_override("panel", skin_card_style)
+	_skin_panel = _make_centered_card(root, 700.0, 500.0, 44.0)
+	_skin_frame = _skin_panel.get_meta("vietnam_frame", null) as NinePatchRect
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
@@ -1430,32 +1899,31 @@ func _build_skin_modal(root: Control) -> void:
 	var title := Label.new()
 	title.text = "OPERATIVE & NICKNAME"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_outlined_label(title, 22, Color(0.95, 0.84, 0.36, 1.0))
+	VietnamTheme.apply_label(title, true)
+	title.add_theme_font_size_override("font_size", 22)
 	vb.add_child(title)
 
 	var divider := ColorRect.new()
 	divider.custom_minimum_size = Vector2(0.0, 2.0)
-	divider.color = Color(0.62, 0.53, 0.33, 0.85)
+	divider.color = Color(0.45, 0.39, 0.24, 0.85)
 	vb.add_child(divider)
 
-	var dark_border := Color(0.07, 0.09, 0.06, 1.0)
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 8)
 	vb.add_child(name_row)
 
 	var name_lbl := Label.new()
 	name_lbl.text = "CALLSIGN:"
-	_style_outlined_label(name_lbl, 14, Color(0.95, 0.91, 0.78, 1.0))
+	VietnamTheme.apply_label(name_lbl)
+	name_lbl.add_theme_font_size_override("font_size", 14)
 	name_row.add_child(name_lbl)
 
 	_skin_name_input = LineEdit.new()
 	_skin_name_input.max_length = PlayerEntity.MAX_NAME_LENGTH
 	_skin_name_input.placeholder_text = "Your Nickname"
 	_skin_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_skin_name_input.add_theme_font_override("font", FONT_BOLD)
+	VietnamTheme.apply_line_edit(_skin_name_input)
 	_skin_name_input.add_theme_font_size_override("font_size", 14)
-	_skin_name_input.add_theme_color_override("font_color", Color(0.96, 0.93, 0.82, 1.0))
-	_skin_name_input.add_theme_stylebox_override("normal", _make_panel_style(Color(0.11, 0.14, 0.09, 0.98), Color(0.62, 0.53, 0.33, 0.85), 4))
 	name_row.add_child(_skin_name_input)
 
 	var split := HBoxContainer.new()
@@ -1467,7 +1935,7 @@ func _build_skin_modal(root: Control) -> void:
 	var list_panel := PanelContainer.new()
 	list_panel.custom_minimum_size = Vector2(225.0, 200.0)
 	list_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.12, 0.16, 0.10, 0.95), dark_border, 4))
+	VietnamTheme.apply_panel(list_panel, 10.0, 8.0)
 	split.add_child(list_panel)
 
 	var scroll := ScrollContainer.new()
@@ -1483,9 +1951,9 @@ func _build_skin_modal(root: Control) -> void:
 
 	for s_opt in SKIN_OPTIONS:
 		var sid: String = str(s_opt["id"])
-		var btn := _make_hud_button(str(s_opt["label"]))
+		var btn := _make_hud_button(str(s_opt["label"]), Color.BLACK, Color.BLACK, Color.WHITE, 14)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(0.0, 30.0)
+		btn.custom_minimum_size = Vector2(0.0, 34.0)
 		btn.pressed.connect(_on_select_skin_pressed.bind(sid))
 		list_vb.add_child(btn)
 		_skin_buttons[sid] = btn
@@ -1494,7 +1962,7 @@ func _build_skin_modal(root: Control) -> void:
 	var preview_panel := PanelContainer.new()
 	preview_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	preview_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.11, 0.15, 0.09, 0.96), Color(0.62, 0.53, 0.33, 0.85), 4))
+	VietnamTheme.apply_panel(preview_panel, 10.0, 8.0)
 	split.add_child(preview_panel)
 
 	var preview_vb := VBoxContainer.new()
@@ -1516,13 +1984,15 @@ func _build_skin_modal(root: Control) -> void:
 	_skin_preview_name = Label.new()
 	_skin_preview_name.text = "HELLDIVER"
 	_skin_preview_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_outlined_label(_skin_preview_name, 18, Color(0.95, 0.84, 0.36, 1.0))
+	VietnamTheme.apply_label(_skin_preview_name, true)
+	_skin_preview_name.add_theme_font_size_override("font_size", 18)
 	preview_vb.add_child(_skin_preview_name)
 
 	var preview_sub := Label.new()
 	preview_sub.text = "READY FOR DEPLOYMENT"
 	preview_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_outlined_label(preview_sub, 11, Color(0.82, 0.78, 0.62, 1.0))
+	VietnamTheme.apply_label(preview_sub)
+	preview_sub.add_theme_font_size_override("font_size", 11)
 	preview_vb.add_child(preview_sub)
 
 	var btns := HBoxContainer.new()
@@ -1530,45 +2000,18 @@ func _build_skin_modal(root: Control) -> void:
 	btns.add_theme_constant_override("separation", 12)
 	vb.add_child(btns)
 
-	var apply_btn := _make_hud_button("APPLY", Color(0.28, 0.46, 0.20, 1.0), dark_border, Color.WHITE)
+	var apply_btn := _make_hud_button("APPLY", Color(0.28, 0.46, 0.20, 1.0), Color.BLACK, Color.WHITE)
 	apply_btn.pressed.connect(_on_apply_skin_pressed)
 	btns.add_child(apply_btn)
 
-	var close_btn := _make_hud_button("CLOSE", Color(0.68, 0.16, 0.14, 1.0), dark_border, Color.WHITE)
+	var close_btn := _make_hud_button("CLOSE", Color(0.68, 0.16, 0.14, 1.0), Color.BLACK, Color.WHITE)
 	close_btn.pressed.connect(_close_modals)
 	btns.add_child(close_btn)
 
-	if TEX_MENU_FRAME:
-		var outset := 16.0
-		_skin_frame = TextureRect.new()
-		_skin_frame.name = "VietnamSkinFrame"
-		_skin_frame.texture = TEX_MENU_FRAME
-		_skin_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_skin_frame.stretch_mode = TextureRect.STRETCH_SCALE
-		_skin_frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		_skin_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_skin_frame.z_index = 2
-		_skin_frame.anchor_left = 0.5
-		_skin_frame.anchor_right = 0.5
-		_skin_frame.anchor_top = 0.5
-		_skin_frame.anchor_bottom = 0.5
-		_skin_frame.offset_left = _skin_panel.offset_left - outset
-		_skin_frame.offset_right = _skin_panel.offset_right + outset
-		_skin_frame.offset_top = _skin_panel.offset_top - outset
-		_skin_frame.offset_bottom = _skin_panel.offset_bottom + outset
-		_skin_frame.visible = false
-		root.add_child(_skin_frame)
-
 
 func _build_pause_modal(root: Control) -> void:
-	_pause_panel = _make_centered_card(root, 320.0, 270.0)
-	var pause_style := _make_panel_style(Color(0.18, 0.23, 0.14, 0.98), Color(0.07, 0.09, 0.06, 1.0), 4)
-	pause_style.set_border_width_all(3)
-	pause_style.content_margin_left = 16
-	pause_style.content_margin_right = 16
-	pause_style.content_margin_top = 14
-	pause_style.content_margin_bottom = 14
-	_pause_panel.add_theme_stylebox_override("panel", pause_style)
+	_pause_panel = _make_centered_card(root, 480.0, 300.0)
+	_pause_frame = _pause_panel.get_meta("vietnam_frame", null) as NinePatchRect
 
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1578,54 +2021,34 @@ func _build_pause_modal(root: Control) -> void:
 	var title := Label.new()
 	title.text = "FIREBASE MENU"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_outlined_label(title, 22, Color(0.95, 0.84, 0.36, 1.0))
+	VietnamTheme.apply_label(title, true)
+	title.add_theme_font_size_override("font_size", 22)
 	vb.add_child(title)
 
 	var divider := ColorRect.new()
 	divider.custom_minimum_size = Vector2(0.0, 2.0)
-	divider.color = Color(0.62, 0.53, 0.33, 0.85)
+	divider.color = Color(0.45, 0.39, 0.24, 0.85)
 	vb.add_child(divider)
 
-	var dark_border := Color(0.07, 0.09, 0.06, 1.0)
-	var khaki_bg := Color(0.82, 0.72, 0.50, 1.0)
-	var khaki_text := Color(0.10, 0.12, 0.08, 1.0)
-
-	var res_btn := _make_hud_button("RESUME", Color(0.28, 0.46, 0.20, 1.0), dark_border, Color.WHITE)
+	var res_btn := _make_hud_button("RESUME", Color(0.28, 0.46, 0.20, 1.0), Color.BLACK, Color.WHITE)
 	res_btn.pressed.connect(_close_modals)
 	vb.add_child(res_btn)
 
-	var set_btn := _make_hud_button("SETTINGS (FPS / AUDIO)", khaki_bg, dark_border, khaki_text)
+	var set_btn := _make_hud_button("SETTINGS (FPS / AUDIO)", Color(0.82, 0.72, 0.50, 1.0), Color.BLACK, Color.BLACK)
 	set_btn.pressed.connect(_open_settings_overlay)
 	vb.add_child(set_btn)
 
-	var upd_btn := _make_hud_button("CHECK UPDATES", khaki_bg, dark_border, khaki_text)
+	var dossier_btn := _make_hud_button("ДОСЬЕ ПРОТИВНИКА", Color(0.32, 0.42, 0.24, 1.0), Color.BLACK, Color.WHITE)
+	dossier_btn.pressed.connect(_open_bestiary_screen)
+	vb.add_child(dossier_btn)
+
+	var upd_btn := _make_hud_button("CHECK UPDATES", Color(0.82, 0.72, 0.50, 1.0), Color.BLACK, Color.BLACK)
 	upd_btn.pressed.connect(_on_check_updates_pressed)
 	vb.add_child(upd_btn)
 
-	var quit_btn := _make_hud_button("QUIT GAME", Color(0.68, 0.16, 0.14, 1.0), dark_border, Color.WHITE)
+	var quit_btn := _make_hud_button("QUIT GAME", Color(0.68, 0.16, 0.14, 1.0), Color.BLACK, Color.WHITE)
 	quit_btn.pressed.connect(_on_quit_pressed)
 	vb.add_child(quit_btn)
-
-	if TEX_MENU_FRAME:
-		var outset := 14.0
-		_pause_frame = TextureRect.new()
-		_pause_frame.name = "VietnamPauseFrame"
-		_pause_frame.texture = TEX_MENU_FRAME
-		_pause_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_pause_frame.stretch_mode = TextureRect.STRETCH_SCALE
-		_pause_frame.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		_pause_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_pause_frame.z_index = 2
-		_pause_frame.anchor_left = 0.5
-		_pause_frame.anchor_right = 0.5
-		_pause_frame.anchor_top = 0.5
-		_pause_frame.anchor_bottom = 0.5
-		_pause_frame.offset_left = _pause_panel.offset_left - outset
-		_pause_frame.offset_right = _pause_panel.offset_right + outset
-		_pause_frame.offset_top = _pause_panel.offset_top - outset
-		_pause_frame.offset_bottom = _pause_panel.offset_bottom + outset
-		_pause_frame.visible = false
-		root.add_child(_pause_frame)
 
 
 func _open_join_modal() -> void:
@@ -1700,6 +2123,16 @@ func _on_settings_closed() -> void:
 
 func _close_modals() -> void:
 	_active_modal = ""
+	if _operation_screen:
+		_operation_screen.visible = false
+	if _difficulty_screen:
+		_difficulty_screen.visible = false
+	if _bestiary_screen:
+		_bestiary_screen.visible = false
+	if _armory_screen:
+		_armory_screen.visible = false
+	if _loadout_screen:
+		_loadout_screen.visible = false
 	if _modal_backdrop:
 		_modal_backdrop.visible = false
 	if _join_panel:
@@ -1719,18 +2152,15 @@ func _close_modals() -> void:
 
 
 func _refresh_skin_buttons() -> void:
-	var dark_border := Color(0.07, 0.09, 0.06, 1.0)
 	for sid in _skin_buttons.keys():
 		var btn: Button = _skin_buttons[sid]
 		if not is_instance_valid(btn):
 			continue
 		var selected := (str(sid) == _pending_skin_id)
-		var bg := Color(0.28, 0.46, 0.20, 1.0) if selected else Color(0.82, 0.72, 0.50, 1.0)
-		var bdr := Color(0.95, 0.84, 0.36, 1.0) if selected else dark_border
-		btn.add_theme_stylebox_override("normal", _make_panel_style(bg, bdr, 4))
-		btn.add_theme_stylebox_override("hover", _make_panel_style(bg.lightened(0.08), bdr, 4))
-		btn.add_theme_stylebox_override("pressed", _make_panel_style(bg.darkened(0.1), bdr, 4))
-		btn.add_theme_color_override("font_color", Color(0.98, 0.90, 0.42, 1.0) if selected else Color(0.10, 0.12, 0.08, 1.0))
+		btn.add_theme_stylebox_override("normal", VietnamTheme.button_stylebox("hover" if selected else "normal"))
+		btn.add_theme_stylebox_override("hover", VietnamTheme.button_stylebox("hover"))
+		btn.add_theme_stylebox_override("pressed", VietnamTheme.button_stylebox("pressed"))
+		btn.add_theme_color_override("font_color", VietnamTheme.COL_GOLD if selected else VietnamTheme.COL_CREAM)
 
 	if _skin_preview_sprite:
 		var frames_path := "res://assets/characters/%s_frames.tres" % _pending_skin_id

@@ -1,0 +1,10 @@
+WARNING: UID duplicate detected between res://assets/sprites/characters/player_bob/DefineSprite_710_GIJOE_Body_Front.png and res://assets/sprites/characters/player_bob/DefineSprite_709_GIJOE_Body_Back.png.
+   at: _process_file_system (editor/file_system/editor_file_system.cpp:1402)
+WARNING: UID duplicate detected between res://assets/sprites/characters/head_back_mc.png and res://assets/sprites/characters/bambo_head_back.png.
+   at: _process_file_system (editor/file_system/editor_file_system.cpp:1402)
+SCRIPT ERROR: Parse Error: Static function "get_rank_info()" not found in base "ProgressionData".
+   at: GDScript::reload (res://ui/loadout_screen.gd:269)
+SCRIPT ERROR: Parse Error: Cannot infer the type of "rank_info" variable because the value doesn't have a set type.
+   at: GDScript::reload (res://ui/loadout_screen.gd:269)
+ERROR: Failed to load script "res://ui/loadout_screen.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:50)

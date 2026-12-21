@@ -87,8 +87,22 @@ func _collect_by(player: PlayerEntity) -> void:
 		return
 
 	var result: Dictionary = {}
-	if player.has_method("apply_pickup"):
+	if has_meta("weapon_id"):
+		var wid := str(get_meta("weapon_id"))
+		var wep := MissionWorld._make_weapon(wid)
+		if wep != null and player.has_method("equip_weapon"):
+			player.equip_weapon(wep)
+			result = {
+				"applied": true,
+				"type": "weapon",
+				"weapon_id": wid,
+				"weapon_name": wep.weapon_name,
+				"message": "Weapon: %s" % wep.weapon_name
+			}
+	elif player.has_method("apply_pickup"):
 		result = player.apply_pickup()
+	if player.has_method("refill_medkits"):
+		player.refill_medkits()
 
 	_play_pickup_sound()
 	picked_up.emit(self, player, result)

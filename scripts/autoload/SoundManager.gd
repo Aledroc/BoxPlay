@@ -28,6 +28,9 @@ const SOUND_RAILGUN_FIRE := "Weapon.Railgun.Fire.wav"
 const SOUND_ROCKET_FIRE := "Weapon.Rocket.Fire.wav"
 const SOUND_SHOTGUN_FIRE := "Weapon.ShotGun.Fire.wav"
 const SOUND_UZI_FIRE := "Weapon.UZI.Fire.wav"
+const SOUND_RELOAD_START := "Weapon.Reload.Start.wav"
+const SOUND_RELOAD_FINISH := "Weapon.Reload.Finish.wav"
+const SOUND_EMPTY_CLICK := "Weapon.Empty.Click.wav"
 const SOUND_WORLD_END := "World.End.wav"
 const SOUND_CLICK := "CLICK.wav"
 const SOUND_INTRO_CMG_1 := "174.wav"
@@ -82,6 +85,9 @@ var sound_base_volumes: Dictionary = {
 	SOUND_ROCKET_FIRE: 1.0,
 	SOUND_SHOTGUN_FIRE: 1.0,
 	SOUND_UZI_FIRE: 1.0,
+	SOUND_RELOAD_START: 0.85,
+	SOUND_RELOAD_FINISH: 0.9,
+	SOUND_EMPTY_CLICK: 0.7,
 	SOUND_WORLD_END: 1.0,
 	SOUND_CLICK: 1.0,
 	SOUND_INTRO_CMG_1: 1.0,
@@ -191,6 +197,12 @@ func get_sound_stream(sound_id: String) -> AudioStream:
 
 	if sound_cache.has(resolved_id):
 		return sound_cache[resolved_id]
+
+	var proc_stream := _get_or_create_procedural_sound(resolved_id)
+	if proc_stream != null:
+		sound_cache[resolved_id] = proc_stream
+		sound_cache[sound_id] = proc_stream
+		return proc_stream
 	
 	var possible_paths: Array[String] = [
 		"res://assets/sounds/" + resolved_id,
@@ -214,6 +226,102 @@ func get_sound_stream(sound_id: String) -> AudioStream:
 	
 	push_warning("SoundManager: sound stream not found for id: " + sound_id)
 	return null
+
+
+func _get_or_create_procedural_sound(sound_id: String) -> AudioStream:
+	match sound_id:
+		SOUND_RELOAD_START:
+			return _build_reload_start_wav()
+		SOUND_RELOAD_FINISH:
+			return _build_reload_finish_wav()
+		SOUND_EMPTY_CLICK:
+			return _build_empty_click_wav()
+		_:
+			return null
+
+
+func _make_wav_16bit(samples: PackedFloat32Array, mix_rate: int = 22050) -> AudioStreamWAV:
+	var n := samples.size()
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in range(n):
+		var s := clampf(samples[i], -1.0, 1.0)
+		var v := int(round(s * 32767.0))
+		data.encode_s16(i * 2, v)
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = mix_rate
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
+func _build_reload_start_wav() -> AudioStreamWAV:
+	var rate := 22050
+	var dur := 0.18
+	var n := int(rate * dur)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4101
+	for i in range(n):
+		var t := float(i) / float(rate)
+		# Metallic mag-release click (0.00-0.03s) + subtle mag-slide noise (0.05-0.17s)
+		var click := 0.0
+		if t < 0.035:
+			var env := exp(-t * 140.0)
+			click = (sin(t * TAU * 1850.0) * 0.5 + sin(t * TAU * 3200.0) * 0.35 + rng.randf_range(-0.4, 0.4)) * env * 0.85
+		var slide := 0.0
+		if t >= 0.045 and t < 0.17:
+			var st := t - 0.045
+			var senv := sin(st / 0.125 * PI) * 0.28
+			slide = rng.randf_range(-1.0, 1.0) * senv * (0.6 + 0.4 * sin(st * TAU * 180.0))
+		samples[i] = click + slide
+	return _make_wav_16bit(samples, rate)
+
+
+func _build_reload_finish_wav() -> AudioStreamWAV:
+	var rate := 22050
+	var dur := 0.26
+	var n := int(rate * dur)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4102
+	for i in range(n):
+		var t := float(i) / float(rate)
+		var out := 0.0
+		# Mag insert thud (0.00-0.06s)
+		if t < 0.065:
+			var env := exp(-t * 75.0)
+			out += (sin(t * TAU * 220.0) * 0.55 + sin(t * TAU * 520.0) * 0.25 + rng.randf_range(-0.25, 0.25)) * env * 0.9
+		# Bolt rack clack 1 (0.09-0.14s)
+		if t >= 0.09 and t < 0.15:
+			var bt := t - 0.09
+			var benv := exp(-bt * 110.0)
+			out += (sin(bt * TAU * 1400.0) * 0.4 + sin(bt * TAU * 2650.0) * 0.35 + rng.randf_range(-0.5, 0.5)) * benv * 0.8
+		# Bolt rack clack 2 (0.16-0.24s)
+		if t >= 0.16 and t < 0.25:
+			var ct := t - 0.16
+			var cenv := exp(-ct * 95.0)
+			out += (sin(ct * TAU * 1100.0) * 0.45 + sin(ct * TAU * 2200.0) * 0.4 + rng.randf_range(-0.4, 0.4)) * cenv * 0.9
+		samples[i] = out
+	return _make_wav_16bit(samples, rate)
+
+
+func _build_empty_click_wav() -> AudioStreamWAV:
+	var rate := 22050
+	var dur := 0.06
+	var n := int(rate * dur)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4103
+	for i in range(n):
+		var t := float(i) / float(rate)
+		var env := exp(-t * 190.0)
+		samples[i] = (sin(t * TAU * 2400.0) * 0.45 + sin(t * TAU * 3900.0) * 0.35 + rng.randf_range(-0.35, 0.35)) * env * 0.75
+	return _make_wav_16bit(samples, rate)
 
 
 func _get_available_player() -> AudioStreamPlayer:

@@ -1,0 +1,940 @@
+class_name MissionStripRoom
+extends RoomBase
+
+const MissionChunksScript = preload("res://world/missions/mission_chunks.gd")
+const RiverGenerator = preload("res://world/missions/river_generator.gd")
+const FoliageScatter = preload("res://world/missions/foliage_scatter.gd")
+const AtmosphereLayerScript = preload("res://world/missions/atmosphere_layer.gd")
+
+## Huge 6x6 modular Vietnam operation sector (4800 x 4800 px, Helldivers 1 style).
+## Assembles 36 cells from 24 seamless hand-drawn 1024x1024 Vietnam tiles
+## (rivers, marsh, trenches, jungle bands, rock ridges, logs, ruins, huts,
+## craters, paddy fields), attaches accurate physics colliders for every
+## placed tile, carves obstacles out of the NavigationPolygon so zombies weave
+## around logs/trees/rocks, and draws the landing (H) and extraction (E) pads.
+
+var landing_pos: Vector2 = Vector2(400.0, 400.0)
+var extract_pos: Vector2 = Vector2(4400.0, 4400.0)
+var _biome: String = "jungle"
+var _mission_seed: int = 12345
+var _noise_data: Dictionary = {}
+var _chunk_grid: Array = []
+var _sector_tex: String = ""
+var _chunk_colliders: Array = []
+var _props: Array = []
+var _dirt_patches: Array = []
+var _trails: Array = []
+var _water_bodies: Array = []
+var _ponds: Array = []
+var _rivers: Array = []
+var _trenches: Array = []
+var _clearings: Array = []
+var _chunks_root: Node2D = null
+var _ponds_root: Node2D = null
+var _rivers_root: Node2D = null
+var _foliage_root: Node2D = null
+var _foliage_count: int = 0
+var _atmosphere: AtmosphereLayer = null
+var _rain_enabled: bool = false
+var _props_root: Node2D = null
+var _canopy_entries: Array = []
+var _colliders_root: Node2D = null
+var _pads_root: Node2D = null
+var _tex_cache: Dictionary = {}
+
+
+func _ready() -> void:
+	room_size = Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
+	room_visual_bounds = Rect2(0.0, 0.0, MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
+	super._ready()
+	if background:
+		background.visible = false
+	_build_collision_perimeter()
+	if not _chunk_grid.is_empty():
+		_rebuild_all_from_plan()
+	else:
+		_build_navigation()
+
+
+## Applies the generated 6x6 chunk plan, biome tint, colliders, pads and navmesh.
+func configure_from_plan(plan: Dictionary) -> void:
+	_biome = str(plan.get("biome", "jungle"))
+	_mission_seed = int(plan.get("seed", plan.get("mission_seed", 12345)))
+	var passed_noise = plan.get("noise_data", null)
+	if passed_noise is Dictionary and not passed_noise.is_empty():
+		_noise_data = passed_noise
+	else:
+		_noise_data = MapNoise.generate(_mission_seed, 256)
+	var lp = plan.get("landing_pos", null)
+	if lp is Vector2:
+		landing_pos = lp
+	var ep = plan.get("extract_pos", null)
+	if ep is Vector2:
+		extract_pos = ep
+	_chunk_grid = plan.get("chunk_grid", [])
+	_sector_tex = str(plan.get("sector_tex", ""))
+	_chunk_colliders = plan.get("chunk_colliders", [])
+	_props = plan.get("props", [])
+	_dirt_patches = plan.get("dirt_patches", [])
+	_trails = plan.get("trails", [])
+	_water_bodies = plan.get("water_bodies", [])
+	_ponds = plan.get("ponds", [])
+	_rivers = plan.get("rivers", [])
+	_trenches = plan.get("trenches", [])
+	var mods: Array = plan.get("modifiers", [])
+	_rain_enabled = str(plan.get("weather", "")) == "rain" or mods.has("rain") or mods.has("monsoon")
+	_clearings = [landing_pos, extract_pos]
+	for st in plan.get("stations", []):
+		if st is Dictionary:
+			var spos = st.get("pos", null)
+			if spos is Vector2:
+				_clearings.append(spos)
+	if is_node_ready():
+		_rebuild_all_from_plan()
+
+
+func _rebuild_all_from_plan() -> void:
+	_build_sector_sprite()
+	_build_ponds()
+	_build_rivers()
+	_build_foliage()
+	_build_atmosphere()
+	_build_chunk_colliders()
+	_build_pads()
+	_build_navigation()
+
+
+func get_rivers() -> Array:
+	return _rivers
+
+
+func get_foliage_count() -> int:
+	return _foliage_count
+
+
+func get_atmosphere() -> AtmosphereLayer:
+	return _atmosphere
+
+
+func set_rain_enabled(enabled: bool) -> void:
+	_rain_enabled = enabled
+	if is_instance_valid(_atmosphere):
+		_atmosphere.set_rain_enabled(enabled)
+
+
+func set_fog_enabled(enabled: bool) -> void:
+	if is_instance_valid(_atmosphere) and _atmosphere.has_method("set_fog_enabled"):
+		_atmosphere.set_fog_enabled(enabled)
+
+
+func set_night_enabled(enabled: bool) -> void:
+	if is_instance_valid(_atmosphere) and _atmosphere.has_method("set_night_enabled"):
+		_atmosphere.set_night_enabled(enabled)
+
+
+func _build_atmosphere() -> void:
+	if is_instance_valid(_atmosphere):
+		_atmosphere.queue_free()
+	_atmosphere = AtmosphereLayerScript.new()
+	_atmosphere.name = "Atmosphere"
+	add_child(_atmosphere)
+	_atmosphere.configure(
+		_ponds,
+		_biome,
+		MissionGenerator.MAP_WIDTH,
+		MissionGenerator.MAP_HEIGHT,
+		_mission_seed,
+		_rain_enabled
+	)
+
+
+func get_canopy_count() -> int:
+	return _canopy_entries.size()
+
+
+func set_canopy_faded(index: int, faded: bool) -> void:
+	if index < 0 or index >= _canopy_entries.size():
+		return
+	var entry: Dictionary = _canopy_entries[index]
+	var spr := entry.get("sprite") as Sprite2D
+	if spr == null or not is_instance_valid(spr):
+		return
+	var old_tween = entry.get("tween")
+	if old_tween is Tween and is_instance_valid(old_tween):
+		old_tween.kill()
+	var target_a := 0.38 if faded else 1.0
+	var tw := create_tween()
+	tw.tween_property(spr, "modulate:a", target_a, 0.18)
+	entry["tween"] = tw
+	_canopy_entries[index] = entry
+
+
+func _is_player_body(body: Node) -> bool:
+	if body == null:
+		return false
+	return body.is_in_group("players") or body.is_in_group("player") or body.name.begins_with("Player")
+
+
+func _build_foliage() -> void:
+	if is_instance_valid(_foliage_root):
+		_foliage_root.queue_free()
+	_foliage_root = Node2D.new()
+	_foliage_root.name = "Foliage"
+	_foliage_root.z_index = -5
+	add_child(_foliage_root)
+
+	var data: Dictionary = FoliageScatter.generate(
+		_mission_seed,
+		_noise_data,
+		_trails,
+		_rivers,
+		_ponds,
+		_clearings,
+		MissionGenerator.MAP_WIDTH,
+		MissionGenerator.MAP_HEIGHT
+	)
+	_foliage_count = int(data.get("total_count", 0))
+	var types: Dictionary = data.get("types", {})
+	var sway_shader := load("res://world/missions/foliage_sway.gdshader") as Shader
+	var sway_strengths := {
+		"grass_tuft": 3.0,
+		"fern": 3.5,
+		"small_bush": 2.0,
+		"bamboo_clump": 4.5,
+	}
+
+	for ftype in FoliageScatter.FOLIAGE_TYPES:
+		var bucket: Dictionary = types.get(ftype, {})
+		var transforms: Array = bucket.get("transforms", [])
+		var colors: PackedColorArray = bucket.get("colors", PackedColorArray())
+		if transforms.is_empty():
+			continue
+		var tex := _load_chunk_tex("res://assets/missions/foliage/%s.png" % ftype)
+		if tex == null:
+			continue
+
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_2D
+		mm.use_colors = true
+		var quad := QuadMesh.new()
+		quad.size = Vector2(56.0, -56.0)
+		mm.mesh = quad
+		mm.instance_count = transforms.size()
+		for i in range(transforms.size()):
+			mm.set_instance_transform_2d(i, transforms[i])
+			if i < colors.size():
+				mm.set_instance_color(i, colors[i])
+
+		var mmi := MultiMeshInstance2D.new()
+		mmi.name = "Foliage_%s" % ftype
+		mmi.multimesh = mm
+		mmi.texture = tex
+		mmi.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		if sway_shader != null:
+			var smat := ShaderMaterial.new()
+			smat.shader = sway_shader
+			smat.set_shader_parameter("sway_strength", float(sway_strengths.get(ftype, 3.0)))
+			smat.set_shader_parameter("sway_speed", 1.8)
+			mmi.material = smat
+		_foliage_root.add_child(mmi)
+
+
+func _biome_tint() -> Color:
+	# The sector is a painted picture, so the biome only shifts it slightly.
+	match _biome:
+		"swamp":
+			return Color(0.90, 1.02, 0.92, 1.0)
+		"jungle":
+			return Color(0.98, 1.02, 0.94, 1.0)
+		_:
+			return Color(1.06, 1.00, 0.88, 1.0)
+
+
+func get_room_bounds() -> Rect2:
+	return Rect2(0.0, 0.0, MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
+
+
+func get_playable_bounds() -> Rect2:
+	return get_room_bounds()
+
+
+func get_player_spawn_position(slot: int = 1) -> Vector2:
+	var offset := Vector2(float(slot - 1) * 44.0, 0.0)
+	return landing_pos + offset
+
+
+func _build_monolithic_border() -> void:
+	# Open 2D modular sector uses perimeter walls and 6x6 chunk ground — do not
+	# draw RoomBase's giant concrete slab (#4A4742) that covered terrain layers.
+	pass
+
+
+func _load_chunk_tex(path: String) -> Texture2D:
+	if _tex_cache.has(path):
+		return _tex_cache[path] as Texture2D
+	var tex := load(path) as Texture2D
+	if tex != null:
+		_tex_cache[path] = tex
+	return tex
+
+
+## The whole sector is ONE continuous painting stretched over the
+## 4800 x 4800 operation area - no tile seams at all.
+func _build_sector_sprite() -> void:
+	if background:
+		background.visible = false
+	if is_instance_valid(_chunks_root):
+		_chunks_root.queue_free()
+	_chunks_root = Node2D.new()
+	_chunks_root.name = "SectorArt"
+	_chunks_root.z_index = -10
+	add_child(_chunks_root)
+
+	# Warm base canvas underneath in case of sub-pixel camera rounding
+	var under := Polygon2D.new()
+	under.polygon = PackedVector2Array([
+		Vector2(0.0, 0.0),
+		Vector2(MissionGenerator.MAP_WIDTH, 0.0),
+		Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT),
+		Vector2(0.0, MissionGenerator.MAP_HEIGHT)
+	])
+	# Tile the brand-new comic-ink lobby-style jungle ground across 4800x4800
+	# with 9x9 mirror-tiling so seams are invisible and scale is crisp 1:1.
+	under.color = Color(0.26, 0.36, 0.19, 1.0)
+	_chunks_root.add_child(under)
+
+	if _noise_data.is_empty():
+		_noise_data = MapNoise.generate(_mission_seed, 256)
+
+	var terrain_shader := load("res://world/missions/terrain.gdshader") as Shader
+	var tex_grass := _load_chunk_tex("res://assets/missions/terrain/grass.png")
+	var tex_mud := _load_chunk_tex("res://assets/missions/terrain/mud.png")
+	var tex_moss := _load_chunk_tex("res://assets/missions/terrain/moss.png")
+	var tex_silt := _load_chunk_tex("res://assets/missions/terrain/silt.png")
+	if terrain_shader != null and _noise_data.has("splat") and _noise_data.has("detail"):
+		var terrain := ColorRect.new()
+		terrain.name = "TerrainGround"
+		terrain.position = Vector2.ZERO
+		terrain.size = Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
+		terrain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		terrain.color = Color.WHITE
+		var mat := ShaderMaterial.new()
+		mat.shader = terrain_shader
+		mat.set_shader_parameter("splat_tex", ImageTexture.create_from_image(_noise_data["splat"]))
+		mat.set_shader_parameter("detail_tex", ImageTexture.create_from_image(_noise_data["detail"]))
+		if tex_grass != null:
+			mat.set_shader_parameter("tex_grass", tex_grass)
+		if tex_mud != null:
+			mat.set_shader_parameter("tex_mud", tex_mud)
+		if tex_moss != null:
+			mat.set_shader_parameter("tex_moss", tex_moss)
+		if tex_silt != null:
+			mat.set_shader_parameter("tex_silt", tex_silt)
+		mat.set_shader_parameter("tile_repeat", Vector2(12.0, 12.0))
+		var tint := _biome_tint()
+		mat.set_shader_parameter("biome_tint", Vector3(tint.r, tint.g, tint.b))
+		terrain.material = mat
+		_chunks_root.add_child(terrain)
+
+	# Lobby-style textured dirt trails (Line2D) connecting landing -> stations -> extraction
+	var road_tex := _load_chunk_tex("res://assets/missions/terrain/dirt_road.png")
+	for pts in _trails:
+		if pts.size() < 2:
+			continue
+		var trail := Line2D.new()
+		trail.points = pts
+		trail.width = 96.0
+		trail.default_color = Color.WHITE if road_tex != null else Color(0.50, 0.41, 0.27, 0.92)
+		if road_tex != null:
+			trail.texture = road_tex
+			trail.texture_mode = Line2D.LINE_TEXTURE_TILE
+		trail.joint_mode = Line2D.LINE_JOINT_ROUND
+		trail.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		trail.end_cap_mode = Line2D.LINE_CAP_ROUND
+		trail.z_index = 2
+		_chunks_root.add_child(trail)
+
+	# 1:1 scale props (lobby atlas regions + clean comic-ink jungle props)
+	if is_instance_valid(_props_root):
+		_props_root.queue_free()
+	_props_root = Node2D.new()
+	_props_root.name = "Props"
+	_props_root.z_index = 0
+	add_child(_props_root)
+	_canopy_entries.clear()
+
+	var sway_shader := load("res://world/missions/foliage_sway.gdshader") as Shader
+	var shared_palm_mat: ShaderMaterial = null
+	if sway_shader != null:
+		shared_palm_mat = ShaderMaterial.new()
+		shared_palm_mat.shader = sway_shader
+		shared_palm_mat.set_shader_parameter("sway_strength", 4.0)
+		shared_palm_mat.set_shader_parameter("sway_speed", 1.4)
+
+	for pr in _props:
+		var tex_path := str(pr.get("tex", ""))
+		var base_tex := _load_chunk_tex(tex_path)
+		if base_tex == null:
+			continue
+		var tex: Texture2D = base_tex
+		var sc: float = float(pr.get("scale", 0.6))
+		if pr.has("region"):
+			var reg: Rect2 = pr["region"]
+			var atlas_tex := AtlasTexture.new()
+			atlas_tex.atlas = base_tex
+			atlas_tex.region = reg
+			tex = atlas_tex
+			if pr.has("target_w"):
+				sc = float(pr["target_w"]) / maxf(reg.size.x, 1.0)
+		var p_pos: Vector2 = pr.get("pos", Vector2.ZERO)
+		var rot: float = float(pr.get("rot", 0.0))
+		var zi: int = int(pr.get("z_index", -2))
+		var solid: bool = bool(pr.get("solid", true))
+		var has_shadow: bool = bool(pr.get("shadow", solid))
+		var is_palm: bool = tex_path.contains("vn_palm")
+
+		var palm_mat: ShaderMaterial = shared_palm_mat if is_palm else null
+
+		if solid and has_shadow:
+			var sh := Sprite2D.new()
+			sh.texture = tex
+			sh.centered = true
+			sh.position = p_pos + Vector2(10.0, 12.0)
+			sh.scale = Vector2(sc, sc * 0.85)
+			sh.rotation = rot
+			sh.modulate = Color(0.0, 0.0, 0.0, 0.32)
+			sh.z_index = zi - 1
+			sh.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			if palm_mat != null:
+				sh.material = palm_mat
+			_props_root.add_child(sh)
+
+		var spr := Sprite2D.new()
+		spr.texture = tex
+		spr.centered = true
+		spr.position = p_pos
+		spr.scale = Vector2(sc, sc)
+		spr.rotation = rot
+		spr.modulate = Color.WHITE
+		spr.z_index = 15 if is_palm else zi
+		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		if palm_mat != null:
+			spr.material = palm_mat
+		_props_root.add_child(spr)
+
+		if is_palm:
+			var canopy_idx := _canopy_entries.size()
+			var area := Area2D.new()
+			area.name = "CanopyFadeArea_%d" % canopy_idx
+			area.position = p_pos
+			area.collision_layer = 0
+			area.monitorable = false
+			area.monitoring = true
+			area.add_to_group("tree_canopy")
+			var acs := CollisionShape2D.new()
+			var circle := CircleShape2D.new()
+			circle.radius = 80.0 * maxf(sc, 0.5)
+			acs.shape = circle
+			area.add_child(acs)
+			_canopy_entries.append({
+				"sprite": spr,
+				"area": area,
+				"overlaps": 0,
+				"tween": null,
+			})
+			area.body_entered.connect(func(body: Node) -> void:
+				if not _is_player_body(body):
+					return
+				var entry: Dictionary = _canopy_entries[canopy_idx]
+				entry["overlaps"] = int(entry.get("overlaps", 0)) + 1
+				_canopy_entries[canopy_idx] = entry
+				if int(entry["overlaps"]) == 1:
+					set_canopy_faded(canopy_idx, true)
+			)
+			area.body_exited.connect(func(body: Node) -> void:
+				if not _is_player_body(body):
+					return
+				var entry: Dictionary = _canopy_entries[canopy_idx]
+				entry["overlaps"] = maxi(0, int(entry.get("overlaps", 0)) - 1)
+				_canopy_entries[canopy_idx] = entry
+				if int(entry["overlaps"]) == 0:
+					set_canopy_faded(canopy_idx, false)
+			)
+			_props_root.add_child(area)
+
+
+func _build_ponds() -> void:
+	if is_instance_valid(_ponds_root):
+		_ponds_root.queue_free()
+	_ponds_root = Node2D.new()
+	_ponds_root.name = "Ponds"
+	_ponds_root.z_index = -8
+	add_child(_ponds_root)
+
+	if _ponds.is_empty():
+		return
+
+	var pond_shader := load("res://world/missions/pond.gdshader") as Shader
+	var water_tex := _load_chunk_tex("res://assets/missions/terrain/river_water.png")
+
+	for pi in range(_ponds.size()):
+		var pond: Dictionary = _ponds[pi]
+		var pts: PackedVector2Array = pond.get("pts", PackedVector2Array())
+		if pts.size() < 3:
+			continue
+		var ppos: Vector2 = pond.get("pos", Vector2.ZERO)
+		var is_deep: bool = bool(pond.get("is_deep", true))
+
+		var holder := Node2D.new()
+		holder.name = "Pond_%d" % pi
+		holder.position = ppos
+		_ponds_root.add_child(holder)
+
+		# Layer 1: outer wet silt/bank
+		var bank := Polygon2D.new()
+		bank.polygon = pts
+		bank.scale = Vector2(1.14, 1.14)
+		bank.color = Color(0.24, 0.22, 0.14, 0.42)
+		holder.add_child(bank)
+
+		# Layer 2: shallow water transition
+		var shallow := Polygon2D.new()
+		shallow.polygon = pts
+		shallow.scale = Vector2(1.04, 1.04)
+		shallow.color = Color.WHITE
+		if pond_shader != null and water_tex != null:
+			var smat := ShaderMaterial.new()
+			smat.shader = pond_shader
+			smat.set_shader_parameter("water_tex", water_tex)
+			smat.set_shader_parameter("water_tint", Color(0.75, 0.86, 0.78, 0.72))
+			smat.set_shader_parameter("ripple_speed", 0.025)
+			smat.set_shader_parameter("tile_size", 240.0)
+			shallow.material = smat
+		else:
+			shallow.color = Color(0.24, 0.38, 0.30, 0.72)
+		holder.add_child(shallow)
+
+		# Layer 3: inner water
+		var inner := Polygon2D.new()
+		inner.polygon = pts
+		inner.scale = Vector2(0.94, 0.94)
+		inner.color = Color.WHITE
+		if pond_shader != null and water_tex != null:
+			var imat := ShaderMaterial.new()
+			imat.shader = pond_shader
+			imat.set_shader_parameter("water_tex", water_tex)
+			imat.set_shader_parameter(
+				"water_tint",
+				Color(0.55, 0.74, 0.72, 0.94) if is_deep else Color(0.60, 0.72, 0.56, 0.88)
+			)
+			imat.set_shader_parameter("ripple_speed", 0.035)
+			imat.set_shader_parameter("tile_size", 220.0)
+			inner.material = imat
+		else:
+			inner.color = Color(0.14, 0.30, 0.28, 0.94) if is_deep else Color(0.20, 0.33, 0.22, 0.88)
+		holder.add_child(inner)
+
+		# Floating lily pads
+		var lilies: Array = pond.get("lilies", [])
+		for lily in lilies:
+			var lpos: Vector2 = lily.get("pos", Vector2.ZERO)
+			var lrad: float = float(lily.get("radius", 11.0))
+			var lrot: float = float(lily.get("rot", 0.0))
+			var has_flower: bool = bool(lily.get("has_flower", false))
+			var pad := Polygon2D.new()
+			var lpts := PackedVector2Array()
+			lpts.append(Vector2.ZERO)
+			for si in range(11):
+				var a := 0.28 + (TAU - 0.56) * float(si) / 10.0
+				lpts.append(Vector2(cos(a) * lrad, sin(a) * lrad))
+			pad.polygon = lpts
+			pad.position = lpos
+			pad.rotation = lrot
+			pad.color = Color(0.32, 0.50, 0.22, 0.95)
+			pad.z_index = 1
+			holder.add_child(pad)
+			if has_flower:
+				var flower := Polygon2D.new()
+				var fpts := PackedVector2Array()
+				for fi in range(6):
+					var fa := TAU * float(fi) / 6.0
+					fpts.append(Vector2(cos(fa) * 3.8, sin(fa) * 3.8))
+				flower.polygon = fpts
+				flower.position = lpos
+				flower.color = Color(0.95, 0.84, 0.86, 0.95)
+				flower.z_index = 2
+				holder.add_child(flower)
+
+		# Shoreline reed tufts and cattails
+		var reeds: Array = pond.get("reeds", [])
+		for reed in reeds:
+			var rpos: Vector2 = reed.get("pos", Vector2.ZERO)
+			var rsc: float = float(reed.get("scale", 1.0))
+			var rrot: float = float(reed.get("rot", 0.0))
+			var blades: int = int(reed.get("blades", 5))
+			var tuft := Node2D.new()
+			tuft.position = rpos
+			tuft.rotation = rrot
+			tuft.scale = Vector2(rsc, rsc)
+			tuft.z_index = 2
+			for bi in range(blades):
+				var t := float(bi) / maxf(float(blades - 1), 1.0) - 0.5
+				var blade := Line2D.new()
+				var bx := t * 14.0
+				var bh := 16.0 + (1.0 - absf(t)) * 10.0
+				blade.points = PackedVector2Array([
+					Vector2(bx, 0.0),
+					Vector2(bx * 1.45, -bh),
+				])
+				blade.width = 2.6
+				blade.default_color = Color(0.24, 0.34, 0.14, 0.95)
+				tuft.add_child(blade)
+				if bi == blades / 2:
+					var head := Line2D.new()
+					head.points = PackedVector2Array([
+						Vector2(bx * 1.38, -bh + 4.0),
+						Vector2(bx * 1.48, -bh - 2.0),
+					])
+					head.width = 4.6
+					head.default_color = Color(0.32, 0.18, 0.09, 0.98)
+					tuft.add_child(head)
+			holder.add_child(tuft)
+
+		# Shallow swamp slowdown area
+		if not is_deep:
+			var area := Area2D.new()
+			area.name = "SwampArea"
+			area.add_to_group("swamp_water")
+			var acp := CollisionPolygon2D.new()
+			acp.polygon = pts
+			area.add_child(acp)
+			area.body_entered.connect(func(body: Node) -> void:
+				if body != null:
+					body.set_meta("in_swamp", true)
+					body.set_meta("swamp_speed_mult", 0.55)
+			)
+			area.body_exited.connect(func(body: Node) -> void:
+				if body != null and body.has_meta("in_swamp"):
+					body.remove_meta("in_swamp")
+					body.remove_meta("swamp_speed_mult")
+			)
+			holder.add_child(area)
+
+
+func _build_rivers() -> void:
+	if is_instance_valid(_rivers_root):
+		_rivers_root.queue_free()
+	_rivers_root = Node2D.new()
+	_rivers_root.name = "Rivers"
+	_rivers_root.z_index = -8
+	add_child(_rivers_root)
+
+	if _rivers.is_empty():
+		return
+
+	var river_shader := load("res://world/missions/river.gdshader") as Shader
+
+	# Soft bank silt is painted into splat_tex; render only the wavy water Line2D
+	for ri in range(_rivers.size()):
+		var river: Dictionary = _rivers[ri]
+		var pts: PackedVector2Array = river.get("points", PackedVector2Array())
+		if pts.size() < 2:
+			continue
+		var w := float(river.get("width", 90.0))
+
+		var river_water_tex := _load_chunk_tex("res://assets/missions/terrain/river_water.png")
+		var water := Line2D.new()
+		water.name = "RiverWater_%d" % ri
+		water.points = pts
+		water.width = w + 18.0
+		water.default_color = Color.WHITE
+		water.joint_mode = Line2D.LINE_JOINT_ROUND
+		water.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		water.end_cap_mode = Line2D.LINE_CAP_ROUND
+		water.texture_mode = Line2D.LINE_TEXTURE_TILE
+		if river_water_tex != null:
+			water.texture = river_water_tex
+		water.z_index = 1
+		if river_shader != null and river_water_tex != null:
+			var rmat := ShaderMaterial.new()
+			rmat.shader = river_shader
+			rmat.set_shader_parameter("water_tex", river_water_tex)
+			water.material = rmat
+		_rivers_root.add_child(water)
+
+		# Deep water colliders (skipping ford/bridge segments)
+		for i in range(pts.size() - 1):
+			var a := pts[i]
+			var b := pts[i + 1]
+			var mid := a.lerp(b, 0.5)
+			if RiverGenerator.is_in_ford([river], mid):
+				continue
+			var seg_len := a.distance_to(b)
+			if seg_len < 4.0:
+				continue
+			var body := StaticBody2D.new()
+			body.name = "RiverCollider_%d_%d" % [ri, i]
+			body.position = mid
+			body.rotation = (b - a).angle()
+			body.add_to_group("river_water")
+			var cs := CollisionShape2D.new()
+			var rect := RectangleShape2D.new()
+			rect.size = Vector2(seg_len + 8.0, w * 0.72)
+			cs.shape = rect
+			body.add_child(cs)
+			_rivers_root.add_child(body)
+
+		# Visuals & trigger zones for fords and bridges
+		var fords: Array = river.get("fords", [])
+		for fi in range(fords.size()):
+			var f: Dictionary = fords[fi]
+			var fpos: Vector2 = f.get("pos", Vector2.ZERO)
+			var fdir: Vector2 = f.get("dir", Vector2.RIGHT).normalized()
+			var fw := float(f.get("width", w + 28.0))
+			var flen := float(f.get("length", 150.0))
+			var is_bridge := bool(f.get("is_bridge", false))
+
+			var holder := Node2D.new()
+			holder.name = ("Bridge_%d_%d" if is_bridge else "Ford_%d_%d") % [ri, fi]
+			holder.position = fpos
+			holder.rotation = fdir.angle() + PI * 0.5
+			holder.z_index = 2 if is_bridge else 1
+			_rivers_root.add_child(holder)
+
+			var hw := fw * 0.5
+			var hl := flen * 0.5
+			if is_bridge:
+				var deck_tex := _load_chunk_tex("res://assets/missions/props/wood_planks.png")
+				var rail_tex := _load_chunk_tex("res://assets/missions/props/bridge_rail.png")
+				if deck_tex != null:
+					var cols := maxi(2, int(round(fw / 42.0)))
+					var tile_w := fw / float(cols)
+					var deck_h := hl * 1.1
+					for ci in range(cols):
+						var spr := Sprite2D.new()
+						spr.texture = deck_tex
+						spr.centered = true
+						spr.position = Vector2(-hw + tile_w * (float(ci) + 0.5), 0.0)
+						var tw := maxf(float(deck_tex.get_width()), 1.0)
+						var th := maxf(float(deck_tex.get_height()), 1.0)
+						spr.scale = Vector2(tile_w / tw, deck_h / th)
+						spr.modulate = Color(0.86, 0.76, 0.62, 1.0)
+						holder.add_child(spr)
+				else:
+					var deck := Polygon2D.new()
+					deck.polygon = PackedVector2Array([
+						Vector2(-hw, -hl * 0.55),
+						Vector2(hw, -hl * 0.55),
+						Vector2(hw, hl * 0.55),
+						Vector2(-hw, hl * 0.55),
+					])
+					deck.color = Color(0.42, 0.29, 0.16, 1.0)
+					holder.add_child(deck)
+
+				for ry in [-hl * 0.55, hl * 0.55]:
+					if rail_tex != null:
+						var rail_spr := Sprite2D.new()
+						rail_spr.texture = rail_tex
+						rail_spr.centered = true
+						rail_spr.position = Vector2(0.0, ry)
+						var rw := maxf(float(rail_tex.get_width()), 1.0)
+						rail_spr.scale = Vector2(fw / rw, 0.45)
+						rail_spr.modulate = Color(0.78, 0.68, 0.55, 1.0)
+						holder.add_child(rail_spr)
+					else:
+						var rail := Line2D.new()
+						rail.points = PackedVector2Array([Vector2(-hw, ry), Vector2(hw, ry)])
+						rail.width = 6.0
+						rail.default_color = Color(0.24, 0.16, 0.09, 1.0)
+						holder.add_child(rail)
+			else:
+				var shallow := Polygon2D.new()
+				shallow.polygon = PackedVector2Array([
+					Vector2(-hw, -hl * 0.6),
+					Vector2(hw, -hl * 0.6),
+					Vector2(hw, hl * 0.6),
+					Vector2(-hw, hl * 0.6),
+				])
+				shallow.color = Color(0.50, 0.44, 0.30, 0.62)
+				holder.add_child(shallow)
+
+				var area := Area2D.new()
+				area.name = "FordArea"
+				area.add_to_group("river_ford")
+				var acs := CollisionShape2D.new()
+				var arect := RectangleShape2D.new()
+				arect.size = Vector2(fw, flen * 0.85)
+				acs.shape = arect
+				area.add_child(acs)
+				area.body_entered.connect(func(body: Node) -> void:
+					if body != null:
+						body.set_meta("in_river_ford", true)
+						body.set_meta("river_ford_speed_mult", 0.6)
+				)
+				area.body_exited.connect(func(body: Node) -> void:
+					if body != null and body.has_meta("in_river_ford"):
+						body.remove_meta("in_river_ford")
+						body.remove_meta("river_ford_speed_mult")
+				)
+				holder.add_child(area)
+
+
+func _build_chunk_colliders() -> void:
+	if is_instance_valid(_colliders_root):
+		_colliders_root.queue_free()
+	_colliders_root = Node2D.new()
+	_colliders_root.name = "ChunkColliders"
+	add_child(_colliders_root)
+
+	for col in _chunk_colliders:
+		# Passable terrain (river, marsh, trench, mud) is drawn on the tactical
+		# map but never blocks the player and never cuts the navigation mesh.
+		if bool(col.get("passable", false)):
+			continue
+		var body := StaticBody2D.new()
+		body.position = col.get("pos", Vector2.ZERO)
+		_colliders_root.add_child(body)
+
+		var ctype := str(col.get("type", "circle"))
+		if ctype == "circle":
+			var cs := CollisionShape2D.new()
+			var circle := CircleShape2D.new()
+			circle.radius = float(col.get("radius", 60.0))
+			cs.shape = circle
+			body.add_child(cs)
+		else:
+			var cs := CollisionShape2D.new()
+			var rect := RectangleShape2D.new()
+			rect.size = col.get("size", Vector2(120.0, 60.0))
+			cs.shape = rect
+			cs.rotation = float(col.get("rot", 0.0))
+			body.add_child(cs)
+
+
+func _build_collision_perimeter() -> void:
+	if not walls:
+		return
+	for c in walls.get_children():
+		c.queue_free()
+
+	var w := MissionGenerator.MAP_WIDTH
+	var h := MissionGenerator.MAP_HEIGHT
+	var t := 120.0
+	_add_wall(Vector2(w * 0.5, -t * 0.5), Vector2(w + t * 2.0, t))
+	_add_wall(Vector2(w * 0.5, h + t * 0.5), Vector2(w + t * 2.0, t))
+	_add_wall(Vector2(-t * 0.5, h * 0.5), Vector2(t, h + t * 2.0))
+	_add_wall(Vector2(w + t * 0.5, h * 0.5), Vector2(t, h + t * 2.0))
+
+
+func _add_wall(center: Vector2, size: Vector2) -> void:
+	if not walls:
+		return
+	var col := CollisionShape2D.new()
+	var rect := RectangleShape2D.new()
+	rect.size = size
+	col.shape = rect
+	col.position = center
+	walls.add_child(col)
+
+
+func _build_pads() -> void:
+	if is_instance_valid(_pads_root):
+		_pads_root.queue_free()
+	_pads_root = Node2D.new()
+	_pads_root.name = "Pads"
+	_pads_root.z_index = -5
+	add_child(_pads_root)
+	_make_helipad(landing_pos, "H", Color(0.92, 0.88, 0.72, 0.52))
+	_make_helipad(extract_pos, "E", Color(0.98, 0.82, 0.25, 0.65))
+
+
+func _make_helipad(center: Vector2, glyph: String, col: Color) -> void:
+	var pad := Node2D.new()
+	pad.position = center
+	_pads_root.add_child(pad)
+
+	var disc := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(32):
+		var a := TAU * float(i) / 32.0
+		pts.append(Vector2(cos(a) * 96.0, sin(a) * 96.0))
+	disc.polygon = pts
+	disc.color = Color(0.18, 0.17, 0.13, 0.22)
+	pad.add_child(disc)
+
+	var ring := Line2D.new()
+	var rpts := PackedVector2Array()
+	for i in range(33):
+		var a := TAU * float(i) / 32.0
+		rpts.append(Vector2(cos(a) * 96.0, sin(a) * 96.0))
+	ring.points = rpts
+	ring.width = 5.5
+	ring.default_color = col
+	pad.add_child(ring)
+
+	var lbl := Label.new()
+	lbl.text = glyph
+	lbl.position = Vector2(-24.0, -34.0)
+	lbl.size = Vector2(48.0, 68.0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 50)
+	lbl.add_theme_color_override("font_color", col)
+	pad.add_child(lbl)
+
+
+## Carves the solid terrain (jungle, rock) out of the navigation mesh so
+## zombies weave around the obstacles instead of walking into them.
+func _build_navigation() -> void:
+	if not nav_region:
+		return
+	var poly := NavigationPolygon.new()
+	poly.agent_radius = 14.0
+	var w := MissionGenerator.MAP_WIDTH
+	var h := MissionGenerator.MAP_HEIGHT
+
+	var source_geom := NavigationMeshSourceGeometryData2D.new()
+	source_geom.add_traversable_outline(PackedVector2Array([
+		Vector2(0.0, 0.0),
+		Vector2(w, 0.0),
+		Vector2(w, h),
+		Vector2(0.0, h)
+	]))
+
+	for col in _chunk_colliders:
+		# Passable terrain (rivers, marsh) never cuts the navigation mesh.
+		if bool(col.get("passable", false)):
+			continue
+		var hole := _make_nav_hole(col, 0.0)
+		if hole.size() >= 3:
+			source_geom.add_obstruction_outline(hole)
+
+	NavigationServer2D.bake_from_source_geometry_data(poly, source_geom)
+	nav_region.navigation_polygon = poly
+
+
+func _make_nav_hole(col: Dictionary, inflate: float) -> PackedVector2Array:
+	var pos: Vector2 = col.get("pos", Vector2.ZERO)
+	var ctype := str(col.get("type", "circle"))
+	var out := PackedVector2Array()
+	if ctype == "circle":
+		var r := float(col.get("radius", 60.0)) + inflate
+		for i in range(10):
+			var a := TAU * float(i) / 10.0
+			out.append(pos + Vector2(cos(a) * r, sin(a) * r))
+	else:
+		var sz: Vector2 = col.get("size", Vector2(120.0, 60.0))
+		var hw := sz.x * 0.5 + inflate
+		var hh := sz.y * 0.5 + inflate
+		var ang := float(col.get("rot", 0.0))
+		var ca := cos(ang)
+		var sa := sin(ang)
+		var corners := [
+			Vector2(-hw, -hh),
+			Vector2(hw, -hh),
+			Vector2(hw, hh),
+			Vector2(-hw, hh)
+		]
+		for lp in corners:
+			out.append(pos + Vector2(lp.x * ca - lp.y * sa, lp.x * sa + lp.y * ca))
+	return out

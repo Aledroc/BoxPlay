@@ -1,0 +1,212 @@
+class_name AtmosphereLayer
+extends Node2D
+
+## Procedural atmospheric effects for Vietnam mission maps (GL Compatibility safe):
+## - Mist drifting over ponds/swamps
+## - Jungle butterflies / fireflies floating across the sector
+## - Optional rain modifier overlay (CanvasLayer + CPUParticles2D)
+
+var _mist_emitters: Array[CPUParticles2D] = []
+var _wildlife_emitter: CPUParticles2D = null
+var _rain_layer: CanvasLayer = null
+var _rain_particles: CPUParticles2D = null
+var _rain_tint: ColorRect = null
+var _rain_enabled: bool = false
+var _fog_layer: CanvasLayer = null
+var _fog_tint: ColorRect = null
+var _fog_enabled: bool = false
+var _night_layer: CanvasLayer = null
+var _night_tint: ColorRect = null
+var _night_enabled: bool = false
+
+
+func _make_soft_circle_tex(tex_size: int = 32) -> ImageTexture:
+	var img := Image.create(tex_size, tex_size, false, Image.FORMAT_RGBA8)
+	var center := Vector2(tex_size * 0.5, tex_size * 0.5)
+	var max_r := tex_size * 0.5
+	for y in range(tex_size):
+		for x in range(tex_size):
+			var d := Vector2(x + 0.5, y + 0.5).distance_to(center) / max_r
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			a = a * a
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	return ImageTexture.create_from_image(img)
+
+
+func _make_rain_streak_tex() -> ImageTexture:
+	var w := 3
+	var h := 22
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		var v := float(y) / float(h - 1)
+		var y_alpha := clampf(sin(v * PI), 0.0, 1.0)
+		for x in range(w):
+			var x_alpha := 1.0 if x == 1 else 0.35
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, y_alpha * x_alpha))
+	return ImageTexture.create_from_image(img)
+
+
+func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_val: int, rain_enabled: bool = false) -> void:
+	for child in get_children():
+		child.queue_free()
+	_mist_emitters.clear()
+	_wildlife_emitter = null
+	_rain_layer = null
+	_rain_particles = null
+	_rain_tint = null
+	_rain_enabled = rain_enabled
+	_fog_layer = null
+	_fog_tint = null
+	_fog_enabled = false
+	_night_layer = null
+	_night_tint = null
+	_night_enabled = false
+
+	var mist_tex := _make_soft_circle_tex(32)
+	for i in range(ponds.size()):
+		var pond = ponds[i]
+		if not (pond is Dictionary):
+			continue
+		var pos: Vector2 = pond.get("pos", Vector2.ZERO)
+		var radius: float = maxf(float(pond.get("radius", 120.0)) * 0.85, 60.0)
+		var mist := CPUParticles2D.new()
+		mist.name = "Mist_%d" % i
+		mist.position = pos
+		mist.z_index = 12
+		mist.texture = mist_tex
+		mist.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+		mist.emission_sphere_radius = radius
+		mist.amount = 8
+		mist.lifetime = 5.5
+		mist.preprocess = 2.5
+		mist.gravity = Vector2(8.0, -4.0)
+		mist.initial_velocity_min = 4.0
+		mist.initial_velocity_max = 12.0
+		mist.scale_amount_min = 2.2
+		mist.scale_amount_max = 2.8
+		mist.color = Color(0.84, 0.90, 0.84, 0.24)
+		add_child(mist)
+		_mist_emitters.append(mist)
+
+	_wildlife_emitter = CPUParticles2D.new()
+	_wildlife_emitter.name = "JungleWildlife"
+	_wildlife_emitter.position = Vector2(map_w * 0.5, map_h * 0.5)
+	_wildlife_emitter.z_index = 16
+	_wildlife_emitter.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_wildlife_emitter.emission_rect_extents = Vector2(map_w * 0.48, map_h * 0.48)
+	_wildlife_emitter.amount = 45
+	_wildlife_emitter.lifetime = 6.0
+	_wildlife_emitter.preprocess = 2.0
+	_wildlife_emitter.gravity = Vector2(0.0, -3.0)
+	_wildlife_emitter.direction = Vector2(1.0, 0.0)
+	_wildlife_emitter.spread = 180.0
+	_wildlife_emitter.initial_velocity_min = 12.0
+	_wildlife_emitter.initial_velocity_max = 28.0
+	_wildlife_emitter.tangential_accel_min = -18.0
+	_wildlife_emitter.tangential_accel_max = 18.0
+	_wildlife_emitter.scale_amount_min = 2.5
+	_wildlife_emitter.scale_amount_max = 4.5
+	if biome == "swamp":
+		_wildlife_emitter.color = Color(0.82, 0.98, 0.62, 0.85)
+	else:
+		_wildlife_emitter.color = Color(0.98, 0.92, 0.55, 0.85)
+	add_child(_wildlife_emitter)
+
+	_rain_layer = CanvasLayer.new()
+	_rain_layer.name = "RainLayer"
+	_rain_layer.layer = 5
+	_rain_layer.visible = rain_enabled
+	add_child(_rain_layer)
+
+	_rain_tint = ColorRect.new()
+	_rain_tint.name = "RainTint"
+	_rain_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_rain_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rain_tint.color = Color(0.08, 0.14, 0.22, 0.10)
+	_rain_layer.add_child(_rain_tint)
+
+	_rain_particles = CPUParticles2D.new()
+	_rain_particles.name = "RainParticles"
+	_rain_particles.position = Vector2(640.0, -40.0)
+	_rain_particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	_rain_particles.emission_rect_extents = Vector2(850.0, 20.0)
+	_rain_particles.texture = _make_rain_streak_tex()
+	_rain_particles.amount = 90
+	_rain_particles.lifetime = 1.35
+	_rain_particles.preprocess = 0.8
+	_rain_particles.direction = Vector2(-0.22, 1.0)
+	_rain_particles.spread = 4.0
+	_rain_particles.gravity = Vector2(0.0, 0.0)
+	_rain_particles.initial_velocity_min = 680.0
+	_rain_particles.initial_velocity_max = 920.0
+	_rain_particles.angle_min = -12.0
+	_rain_particles.angle_max = -12.0
+	_rain_particles.color = Color(0.76, 0.86, 0.96, 0.42)
+	_rain_particles.emitting = rain_enabled
+	_rain_layer.add_child(_rain_particles)
+
+	_fog_layer = CanvasLayer.new()
+	_fog_layer.name = "FogLayer"
+	_fog_layer.layer = 5
+	_fog_layer.visible = false
+	add_child(_fog_layer)
+
+	_fog_tint = ColorRect.new()
+	_fog_tint.name = "FogTint"
+	_fog_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fog_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fog_tint.color = Color(0.68, 0.74, 0.66, 0.38)
+	_fog_layer.add_child(_fog_tint)
+
+	_night_layer = CanvasLayer.new()
+	_night_layer.name = "NightLayer"
+	_night_layer.layer = 5
+	_night_layer.visible = false
+	add_child(_night_layer)
+
+	_night_tint = ColorRect.new()
+	_night_tint.name = "NightTint"
+	_night_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_night_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_night_tint.color = Color(0.03, 0.05, 0.12, 0.58)
+	_night_layer.add_child(_night_tint)
+
+
+func set_rain_enabled(enabled: bool) -> void:
+	_rain_enabled = enabled
+	if is_instance_valid(_rain_layer):
+		_rain_layer.visible = enabled
+	if is_instance_valid(_rain_particles):
+		_rain_particles.emitting = enabled
+
+
+func is_rain_enabled() -> bool:
+	return _rain_enabled
+
+
+func set_fog_enabled(enabled: bool) -> void:
+	_fog_enabled = enabled
+	if is_instance_valid(_fog_layer):
+		_fog_layer.visible = enabled
+
+
+func is_fog_enabled() -> bool:
+	return _fog_enabled
+
+
+func set_night_enabled(enabled: bool) -> void:
+	_night_enabled = enabled
+	if is_instance_valid(_night_layer):
+		_night_layer.visible = enabled
+
+
+func is_night_enabled() -> bool:
+	return _night_enabled
+
+
+func get_mist_emitter_count() -> int:
+	return _mist_emitters.size()
+
+
+func has_wildlife_emitter() -> bool:
+	return is_instance_valid(_wildlife_emitter)

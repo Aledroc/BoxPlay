@@ -43,7 +43,9 @@ var player1_score: int = 0
 var player2_score: int = 0
 var winner_index: int = -1
 var total_kills: int = 0
+var friendly_fire_kills: int = 0
 var current_wave: int = 1
+var last_mission_summary: Dictionary = {}
 
 # Compatibility aliases for tests
 var score_p1: int:
@@ -137,6 +139,7 @@ func _on_enter_state(state: State) -> void:
 
 
 func start_game(selected_level: int, mode: GameMode = GameMode.SINGLE) -> void:
+	friendly_fire_kills = 0
 	set_game_mode(mode)
 	selected_world_index = selected_level
 	change_state(State.LOADING_WORLD)

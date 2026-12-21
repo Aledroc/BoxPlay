@@ -52,6 +52,8 @@ var _nudge_timer: float = 0.0
 
 
 func _init() -> void:
+	monster_id = "devil"
+	armor_class = 0
 	add_to_group("enemies")
 	add_to_group("devils")
 
@@ -321,7 +323,7 @@ func _update_target_player() -> void:
 				current_target = p
 
 
-func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO) -> void:
+func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
 	# AS2 mMass = 5 reduces knockback velocity
 	var scaled_kb := knockback_force / maxf(mass, 1.0)
 	super.take_damage(amount, attacker, scaled_kb)

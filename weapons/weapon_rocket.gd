@@ -10,8 +10,11 @@ func _init() -> void:
 	fire_rate = 12.0
 	cooldown_time = 12.0 / LOGIC_FPS
 	is_auto = false
-	max_ammo = 20
-	ammo = 20
+	mag_size = 4
+	mag_count = 4
+	reload_time = 2.2
+	max_ammo = 16
+	ammo = 16
 	projectile_scene = preload("res://weapons/rocket_projectile.tscn")
 
 

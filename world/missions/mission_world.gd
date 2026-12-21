@@ -1,0 +1,2526 @@
+class_name MissionWorld
+extends WorldScene
+
+## One operation: the squad lands on the left end of a long jungle strip,
+## walks to the right through a series of tasks and is picked up by the
+## helicopter at the far end. Every task, every modifier and the whole route
+## are rolled from the seed of the run, so no two runs are the same.
+
+const STRIP_ROOM_SCENE: PackedScene = preload("res://world/missions/mission_strip_room.tscn")
+const HUD_SCENE: PackedScene = preload("res://world/missions/mission_hud.tscn")
+
+const ZOMBIE_SCENE: PackedScene = preload("res://entities/zombie.tscn")
+const RUNNER_SCENE: PackedScene = preload("res://entities/runner.tscn")
+const SCREAMER_SCENE: PackedScene = preload("res://entities/screamer.tscn")
+const SPITTER_SCENE: PackedScene = preload("res://entities/spitter.tscn")
+const SWAMPER_SCENE: PackedScene = preload("res://entities/swamper.tscn")
+const BOMBER_SCENE: PackedScene = preload("res://entities/bomber.tscn")
+const TANK_SCENE: PackedScene = preload("res://entities/tank.tscn")
+const QUEEN_SCENE: PackedScene = preload("res://entities/queen.tscn")
+const DEVIL_SCENE: PackedScene = preload("res://entities/devil.tscn")
+const BARREL_SCENE: PackedScene = preload("res://objects/barrel.tscn")
+const MINE_SCENE: PackedScene = preload("res://objects/mine.tscn")
+const PICKUP_SCENE: PackedScene = preload("res://objects/supply_pickup.tscn")
+const EXPLOSION_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
+
+const TEX_HELICOPTER: Texture2D = preload("res://assets/missions/op_helicopter.png")
+const TEX_JEEP: Texture2D = preload("res://assets/missions/op_jeep.png")
+const TEX_FLAG: Texture2D = preload("res://assets/missions/op_flag.png")
+const TEX_SAMPLES: Texture2D = preload("res://assets/missions/op_samples.png")
+const OUTLINE_SHADER: Shader = preload("res://assets/lobby/prop_outline.gdshader")
+const TEX_LOBBY_ATLAS: Texture2D = preload("res://assets/lobby/vn12_atlas.png")
+const RADIO_REGION := Rect2(209.0, 730.0, 253.0, 321.0)
+const RADIO_WIDTH := 60.0
+
+const HELI_SCALE := 0.075
+const PROP_SCALE := 0.075
+const LANDING_TIME := 2.6
+const STATION_TRIGGER := 165.0
+## From this distance the squad gets the description of the task.
+const STATION_HINT := 420.0
+
+const EXTRACTION_RADIUS := 95.0
+const OPERATION_TIME_LIMIT := 2400.0
+const RECALL_EXTRACTION_DURATION := 120.0
+
+## Set by whoever starts the run, before the scene enters the tree.
+var mission_seed: int = 0
+var difficulty_index: int = 0
+var local_loadout: Array = ["pistol", "shotgun", "barrel", "grenade"]
+var local_stratagems: Array[String] = []
+
+var mission_name: String = "ОПЕРАЦИЯ"
+var plan: Dictionary = {}
+var objectives: Array[MissionObjective] = []
+var phase: String = "landing"
+var station_index: int = -1
+
+var _landing_timer: float = 0.0
+var _heli: Sprite2D = null
+var _heli_target: Vector2 = Vector2.ZERO
+var extraction_state: String = "idle"
+var extraction_timer: float = 0.0
+var extraction_hold_duration: float = 120.0
+var extraction_depart_duration: float = 30.0
+var operation_time_remaining: float = OPERATION_TIME_LIMIT
+var command_recall_triggered: bool = false
+var _extraction_wave_timer: float = 0.0
+var _barrier: StaticBody2D = null
+var _hud: MissionHud = null
+var _markers: Node2D = null
+var _overlay: ColorRect = null
+var _active_modifiers: Array[String] = []
+var _active_modifier_ids: Array[String] = []
+var station_modifier_states: Array[Dictionary] = []
+var earned_modifier_xp_bonus: float = 0.0
+var earned_modifier_samples: int = 0
+var _chemical_clouds: Array[Dictionary] = []
+var _dry_fires: Array[Dictionary] = []
+var _fever_tick_timer: float = 30.0
+var _dry_fire_timer: float = 12.0
+var _status_timer: float = 0.0
+var _ambient_spawn_timer: float = 2.0
+var _wave_queue: Array[String] = []
+var _wave_queue_timer: float = 0.0
+var patrol_groups_spawned: int = 0
+var _pending_alarm_waves: Array[Dictionary] = []
+var alarm_waves_triggered: int = 0
+var hazards: MissionHazards = null
+var stratagem_controller: StratagemController = null
+var _finished: bool = false
+## The colour the overlay of the station fades to.
+var _target_tint: Color = Color(0, 0, 0, 0)
+## The rightmost place the screen of the operation ever reached.
+var _camera_floor: float = 0.0
+var _minimap_timer: float = 0.0
+var landing_pos: Vector2 = Vector2(560.0, 560.0)
+var extract_pos: Vector2 = Vector2(3040.0, 3040.0)
+var _trophies: Array[TrophyPickup] = []
+var extracted_trophies: Dictionary = {"dogtag": 0, "intel": 0, "blackbox": 0}
+var _mission_elapsed: float = 0.0
+var _mission_deaths: int = 0
+var reinforcements_max: int = 20
+var reinforcements_left: int = 20
+var _auto_reinforce_timer: float = 0.0
+var active_pings: Array[Dictionary] = []
+var _ping_layer: Node2D = null
+
+
+func _ready() -> void:
+	plan = MissionGenerator.generate(mission_seed, difficulty_index)
+	mission_name = str(plan.get("name", "ОПЕРАЦИЯ"))
+	var lp = plan.get("landing_pos", null)
+	if lp is Vector2:
+		landing_pos = lp
+	var ep = plan.get("extract_pos", null)
+	if ep is Vector2:
+		extract_pos = ep
+	current_room = STRIP_ROOM_SCENE.instantiate() as RoomBase
+	if current_room:
+		if current_room.has_method("configure_from_plan"):
+			current_room.configure_from_plan(plan)
+		add_child(current_room)
+		move_child(current_room, 0)
+	super._ready()
+	setup_world(null, 1)
+	_build_mission_scene()
+
+
+# ==============================================================================
+# SETUP
+# ==============================================================================
+
+func _build_mission_scene() -> void:
+	for p in players:
+		if is_instance_valid(p):
+			p.lobby_invulnerable = false
+			p.grant_spawn_invulnerability(3.0)
+	_equip_local_loadout()
+	_build_hud()
+	_build_markers()
+	_build_overlay()
+	_preload_all_stations()
+	hazards = MissionHazards.new()
+	hazards.name = "MissionHazards"
+	add_child(hazards)
+	hazards.setup(self, plan, mission_seed)
+	stratagem_controller = StratagemController.new()
+	stratagem_controller.name = "StratagemController"
+	stratagem_controller.configure(local_stratagems)
+	add_child(stratagem_controller)
+	if not _is_lan_client():
+		spawn_initial_patrols()
+		_spawn_trophies()
+	_place_heli(landing_pos)
+	_landing_timer = LANDING_TIME
+	operation_time_remaining = OPERATION_TIME_LIMIT
+	command_recall_triggered = false
+	reinforcements_max = MissionTypes.reinforcements_for_difficulty(difficulty_index)
+	reinforcements_left = reinforcements_max
+	_auto_reinforce_timer = 0.0
+	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
+		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
+	if _ping_layer == null:
+		_ping_layer = Node2D.new()
+		_ping_layer.name = "PingLayer"
+		_ping_layer.z_index = 25
+		add_child(_ping_layer)
+
+
+## Builds every station right away at its 2D sector coordinates so the whole
+## map is populated from the start and can be tackled in any order.
+func _preload_all_stations() -> void:
+	objectives.clear()
+	station_modifier_states.clear()
+	earned_modifier_xp_bonus = 0.0
+	earned_modifier_samples = 0
+	var is_client := _is_lan_client()
+	var stations_list: Array = plan.get("stations", [])
+	for i in stations_list.size():
+		var st: Dictionary = stations_list[i]
+		var params: Dictionary = st.get("params", {}).duplicate(true)
+		var pos := Vector2(float(st.get("x", 0.0)), float(st.get("y", _ground_y())))
+		var obj := MissionObjective.new()
+		obj.setup(self, i, st.get("objective", {}), params, pos)
+		obj.state["started"] = false
+		obj.state["spawn_enemies_on_start"] = false
+		objectives.append(obj)
+		station_modifier_states.append({
+			"station_index": i,
+			"mods": st.get("modifiers", []),
+			"state": "hidden",
+			"revealed": false,
+			"zone": pos,
+		})
+		if not is_client:
+			obj.start()
+
+
+func _equip_local_loadout() -> void:
+	var p := _get_local_player()
+	if not is_instance_valid(p):
+		return
+	for id in local_loadout:
+		var w := _make_weapon(str(id))
+		if not w:
+			continue
+		w.max_ammo = WeaponBase.INFINITE_AMMO
+		w.ammo = WeaponBase.INFINITE_AMMO
+		p.equip_weapon(w)
+	p.select_weapon_index(0)
+
+
+static func _make_weapon(id: String) -> WeaponBase:
+	match id:
+		"pistol":
+			return WeaponPistol.new()
+		"shotgun":
+			return WeaponShotgun.new()
+		"uzi":
+			return WeaponUZI.new()
+		"grenade":
+			return WeaponGrenade.new()
+		"barrel":
+			return WeaponBarrelDeployer.new()
+		"mine":
+			return WeaponMine.new()
+		"rocket":
+			return WeaponRocket.new()
+		"railgun":
+			return WeaponRailgun.new()
+		"m60":
+			return WeaponM60.new()
+		"flamethrower_m2a1":
+			return WeaponFlamethrower.new()
+		"m79":
+			return WeaponM79.new()
+		"m67":
+			return WeaponM67.new()
+	return null
+
+
+func _build_hud() -> void:
+	var combat_hud := get_node_or_null("HUD")
+	if combat_hud:
+		var score_box := combat_hud.get_node_or_null("RootControl/ScoreTotalContainer")
+		if score_box:
+			score_box.visible = false
+	_hud = HUD_SCENE.instantiate() as MissionHud
+	if not _hud:
+		return
+	add_child(_hud)
+	var diff := MissionTypes.difficulty_by_index(difficulty_index)
+	_hud.set_operation(mission_name, str(diff.get("title", "")))
+	var list: Array = []
+	for st in plan.get("stations", []):
+		# The player sees the callsign of a station, never the name of the
+		# task: the type of the task stays a surprise.
+		list.append({
+			"index": int(st.get("index", 0)),
+			"title": str(st.get("codename", "")),
+			"desc": ""
+		})
+	_hud.set_stations(list)
+	_hud.set_map_terrain(
+		str(plan.get("biome", "jungle")),
+		plan.get("water_bodies", []),
+		plan.get("trenches", []),
+		plan.get("obstacles", []),
+		plan.get("dirt_patches", []),
+		landing_pos,
+		plan.get("chunk_grid", []),
+		str(plan.get("sector_tex", ""))
+	)
+
+
+## No glow/highlight on stations: only the actual props mark each task.
+func _build_markers() -> void:
+	_markers = Node2D.new()
+	_markers.name = "StationMarkers"
+	add_child(_markers)
+
+
+## Night, fog and swamp are painted over the strip so the player sees them.
+func _build_overlay() -> void:
+	_overlay = ColorRect.new()
+	_overlay.size = Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
+	_overlay.position = Vector2.ZERO
+	_overlay.color = Color(0, 0, 0, 0)
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.z_index = 40
+	add_child(_overlay)
+
+
+func _place_heli(pos: Vector2) -> void:
+	_heli = Sprite2D.new()
+	_heli.texture = TEX_HELICOPTER
+	_heli.scale = Vector2(HELI_SCALE, HELI_SCALE)
+	_heli.position = Vector2(pos.x, pos.y - 260.0)
+	_heli.z_index = 5
+	add_child(_heli)
+	_heli_target = pos
+
+
+# ==============================================================================
+# FLOW
+# ==============================================================================
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if _finished:
+		return
+	if phase != "landing":
+		_mission_elapsed += delta
+	match phase:
+		"landing":
+			_tick_landing(delta)
+		"station":
+			_tick_station(delta)
+		"extraction":
+			_tick_extraction(delta)
+	if not _is_lan_client() and phase != "landing":
+		_tick_operation_timer(delta)
+		_tick_reinforcements(delta)
+	_tick_pings(delta)
+	if not _is_lan_client() and phase == "station":
+		tick_station_modifiers()
+		tick_modifier_effects(delta)
+	_update_hud(delta)
+	_update_minimap(delta)
+	if stratagem_controller != null and is_instance_valid(stratagem_controller):
+		stratagem_controller.tick(delta, self)
+		var lp := _get_local_player()
+		if is_instance_valid(lp) and "stratagem_holding" in lp:
+			lp.stratagem_holding = (stratagem_controller.armed_stratagem_id != "")
+		if is_instance_valid(lp) and "stratagem_input_active" in lp:
+			lp.stratagem_input_active = stratagem_controller.menu_open
+		if _hud and is_instance_valid(_hud) and _hud.has_method("update_stratagem_ui"):
+			_hud.update_stratagem_ui(stratagem_controller, self)
+	_tick_ambient_spawner(delta)
+	_tick_patrol_alarms(delta)
+	_update_carry_visuals(delta)
+	_fade_overlay(delta)
+
+
+## The callsign of a station. The name of the task stays hidden from the
+## player, only the callsign is shown.
+func _station_codename(index: int) -> String:
+	var stations_list: Array = plan.get("stations", [])
+	if index < 0 or index >= stations_list.size():
+		return "ЗАДАНИЕ"
+	return str(stations_list[index].get("codename", "ЗАДАНИЕ"))
+
+
+## The screen of the operation only moves to the right: the squad can not
+## walk the mission back. The character stops at the edge of the screen,
+## the character itself is never slowed down.
+func _lock_screen_forward() -> void:
+	var cam := get_node_or_null("Camera2D") as Camera2D
+	if cam == null or not is_instance_valid(cam):
+		return
+	if cam.global_position.x > _camera_floor:
+		_camera_floor = cam.global_position.x
+	else:
+		cam.global_position.x = _camera_floor
+	var vp := get_viewport().get_visible_rect().size
+	if vp.x <= 0.0:
+		return
+	var left_edge := _camera_floor - vp.x * 0.5 + 40.0
+	for p in get_alive_players():
+		if p.global_position.x < left_edge:
+			p.global_position.x = left_edge
+			if p.velocity.x < 0.0:
+				p.velocity.x = 0.0
+
+
+## The tint of the station fades in and out, it never jumps.
+func _fade_overlay(delta: float) -> void:
+	if _overlay == null or not is_instance_valid(_overlay):
+		return
+	_overlay.color = _overlay.color.lerp(_target_tint, clampf(delta * 1.8, 0.0, 1.0))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _finished or stratagem_controller == null or not is_instance_valid(stratagem_controller):
+		return
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if ke.keycode == KEY_CTRL:
+			if not ke.echo:
+				stratagem_controller.set_menu_open(ke.pressed, self)
+			return
+		if stratagem_controller.menu_open and ke.pressed and not ke.echo:
+			var dir := ""
+			match ke.keycode:
+				KEY_UP, KEY_W:
+					dir = StratagemData.DIR_UP
+				KEY_DOWN, KEY_S:
+					dir = StratagemData.DIR_DOWN
+				KEY_LEFT, KEY_A:
+					dir = StratagemData.DIR_LEFT
+				KEY_RIGHT, KEY_D:
+					dir = StratagemData.DIR_RIGHT
+			if dir != "":
+				stratagem_controller.push_direction(dir, self)
+				var vp := get_viewport()
+				if vp:
+					vp.set_input_as_handled()
+			return
+	if event is InputEventMouseButton:
+		var mb_ping := event as InputEventMouseButton
+		if mb_ping.pressed and mb_ping.button_index == MOUSE_BUTTON_MIDDLE:
+			var lp_ping := _get_local_player()
+			var p_idx := lp_ping.player_index if is_instance_valid(lp_ping) else 1
+			place_ping(get_global_mouse_position(), p_idx)
+			var vp_ping := get_viewport()
+			if vp_ping:
+				vp_ping.set_input_as_handled()
+			return
+	if event is InputEventMouseButton and stratagem_controller.armed_stratagem_id != "":
+		var mb := event as InputEventMouseButton
+		if mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_RIGHT:
+				stratagem_controller.cancel_armed()
+				var vp := get_viewport()
+				if vp:
+					vp.set_input_as_handled()
+			elif mb.button_index == MOUSE_BUTTON_LEFT:
+				var lp := _get_local_player()
+				var target_pos := get_global_mouse_position()
+				if is_instance_valid(lp):
+					var offset := target_pos - lp.global_position
+					if offset.length() > 280.0:
+						offset = offset.normalized() * 280.0
+					target_pos = lp.global_position + offset
+				stratagem_controller.throw_beacon(target_pos, lp, self)
+				var vp := get_viewport()
+				if vp:
+					vp.set_input_as_handled()
+
+
+func revive_dead_players_at(pos: Vector2) -> int:
+	if reinforcements_left <= 0:
+		_notify("ПОДКРЕПЛЕНИЯ ИСЧЕРПАНЫ")
+		return 0
+	var revived := 0
+	for p in players:
+		if not is_instance_valid(p):
+			continue
+		if p.is_dead and reinforcements_left > 0:
+			p.is_dead = false
+			p.health = p.max_health
+			p.visible = true
+			p.global_position = pos
+			if p.has_method("grant_spawn_invulnerability"):
+				p.grant_spawn_invulnerability(2.0)
+			reinforcements_left = maxi(0, reinforcements_left - 1)
+			revived += 1
+	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
+		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
+	if revived > 0:
+		_notify("ПОДКРЕПЛЕНИЕ ВЫСАЖЕНО: %d (ОСТАЛОСЬ: %d)" % [revived, reinforcements_left])
+	return revived
+
+
+func _tick_reinforcements(delta: float) -> void:
+	if _finished or players.is_empty():
+		return
+	if not get_alive_players().is_empty():
+		_auto_reinforce_timer = 0.0
+		return
+	if reinforcements_left <= 0:
+		_notify("ОТРЯД УНИЧТОЖЕН — ПОДКРЕПЛЕНИЙ НЕТ")
+		_finish_mission(false)
+		return
+	_auto_reinforce_timer += delta
+	if _auto_reinforce_timer >= 2.5:
+		_auto_reinforce_timer = 0.0
+		revive_dead_players_at(landing_pos)
+
+
+func place_ping(world_pos: Vector2, player_index: int = 1) -> Dictionary:
+	var kind := "ground"
+	for e in enemies_in_radius(world_pos, 48.0):
+		if is_instance_valid(e):
+			kind = "enemy"
+			world_pos = e.global_position
+			break
+	if kind == "ground":
+		for t in _trophies:
+			if is_instance_valid(t) and not t.is_collected and t.global_position.distance_to(world_pos) <= 48.0:
+				kind = "trophy"
+				world_pos = t.global_position
+				break
+	var ping := {
+		"pos": world_pos,
+		"kind": kind,
+		"player_index": player_index,
+		"ttl": 8.0,
+	}
+	active_pings.append(ping)
+	_rebuild_ping_visuals()
+	if _hud and is_instance_valid(_hud) and _hud.has_method("set_pings"):
+		_hud.set_pings(active_pings)
+	if has_node("/root/NetworkManager"):
+		var nm := get_node("/root/NetworkManager")
+		if nm.is_network_active():
+			nm.send_world_event("mission_ping", {"x": world_pos.x, "y": world_pos.y, "kind": kind, "player_index": player_index})
+	return ping
+
+
+func _tick_pings(delta: float) -> void:
+	if active_pings.is_empty():
+		return
+	var changed := false
+	for i in range(active_pings.size() - 1, -1, -1):
+		active_pings[i]["ttl"] = float(active_pings[i].get("ttl", 0.0)) - delta
+		if float(active_pings[i]["ttl"]) <= 0.0:
+			active_pings.remove_at(i)
+			changed = true
+	if changed:
+		_rebuild_ping_visuals()
+		if _hud and is_instance_valid(_hud) and _hud.has_method("set_pings"):
+			_hud.set_pings(active_pings)
+
+
+func _rebuild_ping_visuals() -> void:
+	if _ping_layer == null or not is_instance_valid(_ping_layer):
+		return
+	for child in _ping_layer.get_children():
+		child.queue_free()
+	for pg in active_pings:
+		var p_pos: Vector2 = pg.get("pos", Vector2.ZERO)
+		var p_kind: String = str(pg.get("kind", "ground"))
+		var col := Color(0.95, 0.85, 0.25, 0.92)
+		if p_kind == "enemy":
+			col = Color(1.0, 0.25, 0.20, 0.92)
+		elif p_kind == "trophy":
+			col = Color(0.25, 0.95, 0.88, 0.92)
+		var ring := Line2D.new()
+		ring.width = 2.5
+		ring.default_color = col
+		ring.closed = true
+		var pts := PackedVector2Array()
+		for k in range(16):
+			var a := TAU * float(k) / 16.0
+			pts.append(p_pos + Vector2(cos(a), sin(a)) * 18.0)
+		ring.points = pts
+		_ping_layer.add_child(ring)
+
+
+func spawn_resupply_crate(pos: Vector2) -> int:
+	var offsets: Array[Vector2] = [
+		Vector2(-24.0, -24.0), Vector2(24.0, -24.0),
+		Vector2(-24.0, 24.0), Vector2(24.0, 24.0)
+	]
+	var spawned := 0
+	var container: Node = entities if is_instance_valid(entities) else self
+	for off in offsets:
+		var pk := PICKUP_SCENE.instantiate() as SupplyPickup
+		if pk == null:
+			continue
+		pk.position = pos + off
+		pk.delete_on_pickup = true
+		pk.set_delete_counter(120.0)
+		container.add_child(pk)
+		spawned += 1
+	if spawned > 0:
+		_notify("ЯЩИК СНАБЖЕНИЯ ДОСТАВЛЕН")
+	return spawned
+
+
+func call_extraction_from_stratagem(_pos: Vector2) -> bool:
+	if phase != "extraction" or extraction_state != "idle":
+		return false
+	extraction_state = "holding"
+	extraction_timer = extraction_hold_duration
+	_extraction_wave_timer = 10.0
+	_notify("ВЕРТОЛЁТ ВЫЗВАН — УДЕРЖИВАЙТЕ ЗОНУ %d СЕК" % int(extraction_hold_duration))
+	return true
+
+
+func spawn_strike(strike_id: String, caller_pos: Vector2, target_pos: Vector2) -> StrikeEffect:
+	if strike_id == "flare":
+		return add_flare(target_pos, StrikeEffect.FLARE_RADIUS, StrikeEffect.FLARE_DURATION)
+	var container: Node = entities if is_instance_valid(entities) else self
+	var fx := StrikeEffect.new()
+	fx.name = "Strike_%s" % strike_id
+	container.add_child(fx)
+	fx.setup(strike_id, caller_pos, target_pos)
+	var def := StratagemData.get_stratagem(strike_id)
+	_notify("УДАР: %s" % str(def.get("name", strike_id)).to_upper())
+	return fx
+
+
+func add_flare(pos: Vector2, _radius: float, _duration: float) -> StrikeEffect:
+	var container: Node = entities if is_instance_valid(entities) else self
+	var fx := StrikeEffect.new()
+	fx.name = "Flare"
+	container.add_child(fx)
+	fx.setup("flare", pos, pos)
+	_notify("ОСВЕТИТЕЛЬНАЯ РАКЕТА ЗАПУЩЕНА")
+	return fx
+
+
+func reveal_area(pos: Vector2, radius: float) -> int:
+	var revealed_count := 0
+	for ms in station_modifier_states:
+		var zone: Vector2 = ms.get("zone", Vector2.ZERO)
+		if zone.distance_to(pos) <= radius and not bool(ms.get("revealed", false)):
+			ms["revealed"] = true
+			ms["state"] = "revealed"
+			revealed_count += 1
+	if revealed_count > 0:
+		_notify("BIRD DOG: РАСКРЫТО ТОЧЕК — %d" % revealed_count)
+	return revealed_count
+
+
+func spawn_equipment_drop(equip_id: String, pos: Vector2) -> Node:
+	var def := StratagemData.get_stratagem(equip_id)
+	var equip_name := str(def.get("name", equip_id)).to_upper()
+	if def.has("weapon"):
+		var weapon_id := str(def.get("weapon", ""))
+		var container: Node = entities if is_instance_valid(entities) else self
+		var pk := PICKUP_SCENE.instantiate() as SupplyPickup
+		if pk == null:
+			_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
+			return null
+		pk.position = pos
+		pk.delete_on_pickup = true
+		pk.set_delete_counter(120.0)
+		pk.set_meta("equipment_id", equip_id)
+		pk.set_meta("weapon_id", weapon_id)
+		container.add_child(pk)
+		_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
+		return pk
+	match equip_id:
+		"prc25":
+			if stratagem_controller != null and is_instance_valid(stratagem_controller):
+				stratagem_controller.cooldown_multiplier = 0.7
+			_notify("СНАРЯЖЕНИЕ: %s (−30%% КД)" % equip_name)
+			return stratagem_controller
+		"flak_m69":
+			var nearest: CreatureBase = null
+			var best_dist := INF
+			for p in get_alive_players():
+				if not is_instance_valid(p):
+					continue
+				var d := p.global_position.distance_to(pos)
+				if d < best_dist:
+					best_dist = d
+					nearest = p
+			if nearest != null:
+				nearest.set_meta("damage_taken_mult", 0.75)
+				nearest.set_meta("speed_mult", 0.9)
+			_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
+			return nearest
+		"jeep_m151":
+			var jeep := JeepM151.new()
+			jeep.position = pos
+			var j_container: Node = entities if is_instance_valid(entities) else self
+			j_container.add_child(jeep)
+			_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
+			return jeep
+			return null
+	_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
+	return null
+
+
+func _tick_operation_timer(delta: float) -> void:
+	if command_recall_triggered or _finished:
+		return
+	operation_time_remaining = maxf(operation_time_remaining - delta, 0.0)
+	if operation_time_remaining <= 0.0:
+		trigger_command_recall()
+
+
+func trigger_command_recall() -> void:
+	if command_recall_triggered or _finished:
+		return
+	command_recall_triggered = true
+	operation_time_remaining = 0.0
+	if phase == "extraction" and (extraction_state == "holding" or extraction_state == "landed"):
+		_notify("КОМАНДОВАНИЕ ОТЗЫВАЕТ ОТРЯД — ПОСЛЕДНИЙ ВЕРТОЛЁТ УЖЕ В ПУТИ!")
+		return
+	if is_instance_valid(_barrier):
+		_barrier.queue_free()
+		_barrier = null
+	if is_instance_valid(_heli):
+		_heli.queue_free()
+		_heli = null
+	phase = "extraction"
+	_heli_target = extract_pos
+	extraction_state = "holding"
+	extraction_timer = RECALL_EXTRACTION_DURATION
+	_extraction_wave_timer = 10.0
+	_notify("КОМАНДОВАНИЕ ОТЗЫВАЕТ ОТРЯД — ПОСЛЕДНИЙ ВЕРТОЛЁТ ПРИБУДЕТ ЧЕРЕЗ 2 МИН!")
+
+
+func _tick_landing(delta: float) -> void:
+	if is_instance_valid(_heli):
+		_heli.position = _heli.position.lerp(_heli_target, clampf(delta * 2.2, 0.0, 1.0))
+	_landing_timer -= delta
+	if _landing_timer <= 0.0:
+		phase = "station"
+		station_index = 0
+		_notify("ВЫСАДКА ЗАВЕРШЕНА — ОТКРОЙТЕ КАРТУ [TAB]")
+
+
+func _tick_station(delta: float) -> void:
+	if _is_lan_client():
+		return
+	var players_alive := get_alive_players()
+	if players_alive.is_empty():
+		return
+	var focus_pos := players_alive[0].global_position
+	var best_idx := station_index
+	var best_dist := INF
+	var any_remaining := false
+
+	for i in objectives.size():
+		var obj := objectives[i]
+		if obj.is_done() or obj.is_failed():
+			continue
+		any_remaining = true
+		var trigger_pos := obj.zone
+		if obj.mode == "escort":
+			var jeep_node: Node2D = obj.state.get("jeep")
+			if is_instance_valid(jeep_node):
+				trigger_pos = jeep_node.global_position
+		var dist := focus_pos.distance_to(trigger_pos)
+		if dist < best_dist:
+			best_dist = dist
+			best_idx = i
+
+		if not bool(obj.state.get("started", false)):
+			if not bool(obj.state.get("hinted", false)) and _any_player_near_pos(trigger_pos, STATION_HINT):
+				obj.state["hinted"] = true
+				station_index = i
+				if _hud and is_instance_valid(_hud):
+					_hud.set_active_desc(str(obj.definition.get("desc", "")))
+			if _any_player_near_pos(trigger_pos, STATION_TRIGGER):
+				obj.state["started"] = true
+				station_index = i
+				var st_list: Array = plan.get("stations", [])
+				if i < st_list.size():
+					var mods: Array = st_list[i].get("modifiers", [])
+					_apply_modifiers(mods, obj.params)
+				if obj._spawned.is_empty():
+					obj.state["spawn_enemies_on_start"] = true
+					obj.start()
+				elif not bool(obj.state.get("wave_triggered", false)):
+					obj.state["wave_triggered"] = true
+					obj.trigger_initial_wave()
+				if _hud and is_instance_valid(_hud):
+					_hud.set_active_desc(str(obj.definition.get("desc", "")))
+				_notify(_station_codename(i) + ": " + str(obj.definition.get("desc", "")))
+		else:
+			obj.tick(delta)
+
+	if not any_remaining:
+		phase = "extraction"
+		_open_extraction()
+		return
+	if best_idx >= 0 and best_idx < objectives.size():
+		if station_index < 0 or station_index >= objectives.size() or objectives[station_index].is_done():
+			station_index = best_idx
+
+
+func _tick_extraction(delta: float) -> void:
+	match extraction_state:
+		"idle":
+			var near_extract := false
+			for p in get_alive_players():
+				if p.global_position.distance_to(extract_pos) <= 140.0:
+					near_extract = true
+					break
+			var force_call := bool(mission_state.get("force_call_extraction", false))
+			if near_extract and (Input.is_key_pressed(KEY_E) or force_call):
+				mission_state["force_call_extraction"] = false
+				extraction_state = "holding"
+				extraction_timer = extraction_hold_duration
+				_extraction_wave_timer = 10.0
+				_notify("ВЕРТОЛЁТ ВЫЗВАН — УДЕРЖИВАЙТЕ ЗОНУ %d СЕК" % int(extraction_hold_duration))
+		"holding":
+			extraction_timer -= delta
+			if _hud and is_instance_valid(_hud):
+				_hud.set_timer(maxf(extraction_timer, 0.0))
+			_extraction_wave_timer -= delta
+			if _extraction_wave_timer <= 0.0:
+				_extraction_wave_timer = 18.0
+				for i in 4:
+					queue_zombie_spawn(pick_wave_monster_id(difficulty_index))
+			if extraction_timer <= 0.0:
+				if is_instance_valid(_heli):
+					_heli.queue_free()
+					_heli = null
+				_place_heli(extract_pos)
+				extraction_state = "landed"
+				extraction_timer = extraction_depart_duration
+				_notify("ВЕРТОЛЁТ СЕЛ — ПОСАДКА %d СЕК!" % int(extraction_depart_duration))
+		"landed":
+			if is_instance_valid(_heli):
+				_heli.position = _heli.position.lerp(_heli_target, clampf(delta * 1.8, 0.0, 1.0))
+			extraction_timer -= delta
+			if _hud and is_instance_valid(_hud):
+				_hud.set_timer(maxf(extraction_timer, 0.0))
+			for p in get_alive_players():
+				if p.global_position.distance_to(_heli_target) < EXTRACTION_RADIUS:
+					_finish_mission(true)
+					return
+			if extraction_timer <= 0.0:
+				extraction_state = "departed"
+				_notify("ВЕРТОЛЁТ УЛЕТЕЛ — ЭВАКУАЦИЯ СОРВАНА")
+				_finish_mission(false)
+		"departed":
+			pass
+
+
+func _activate_station(index: int) -> void:
+	var stations_list: Array = plan.get("stations", [])
+	if index < 0 or index >= stations_list.size():
+		phase = "extraction"
+		_open_extraction()
+		return
+	station_index = index
+	if index < objectives.size():
+		objectives[index].state["started"] = false
+	_update_station_markers()
+	if _is_lan_client():
+		# The host opens the task and sends its state, the client must not
+		# spawn a second set of enemies.
+		return
+	_notify("ЗАДАНИЕ: " + _station_codename(index))
+
+
+func _complete_station() -> void:
+	for obj in objectives:
+		if not obj.is_done():
+			_update_station_markers()
+			return
+	phase = "extraction"
+	_open_extraction()
+
+
+func _open_extraction() -> void:
+	if is_instance_valid(_barrier):
+		_barrier.queue_free()
+		_barrier = null
+	if is_instance_valid(_heli):
+		_heli.queue_free()
+		_heli = null
+	_heli_target = extract_pos
+	extraction_state = "idle"
+	extraction_timer = 0.0
+	_extraction_wave_timer = 0.0
+	_notify("ВСЕ ЗАДАНИЯ ВЫПОЛНЕНЫ — ВЫЗОВИТЕ ВЕРТОЛЁТ НА ТОЧКЕ ЭВАКУАЦИИ [E]")
+
+
+func _move_barrier_to(index: int) -> void:
+	if index < 0 or index >= plan.get("stations", []).size():
+		return
+	var x := float(plan["stations"][index].get("x", 0.0)) + 330.0
+	if not is_instance_valid(_barrier):
+		_barrier = StaticBody2D.new()
+		_barrier.name = "FrontLine"
+		var col := CollisionShape2D.new()
+		var rect := RectangleShape2D.new()
+		rect.size = Vector2(36.0, MissionGenerator.ROOM_HEIGHT + 200.0)
+		col.shape = rect
+		_barrier.add_child(col)
+		add_child(_barrier)
+	_barrier.position = Vector2(x, MissionGenerator.ROOM_HEIGHT * 0.5)
+
+
+func _finish_mission(success: bool) -> void:
+	if _finished:
+		return
+	_finished = true
+	for obj in objectives:
+		obj.cleanup()
+	extracted_trophies = {"dogtag": 0, "intel": 0, "blackbox": 0}
+	if success:
+		_credit_extracted_trophies()
+		build_mission_summary(true)
+		_trigger_game_over("ЭВАКУАЦИЯ ВЕРТОЛЁТОМ")
+	else:
+		build_mission_summary(false)
+		_trigger_game_over("ОПЕРАЦИЯ ПРОВАЛЕНА")
+
+
+func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
+	var completed_objectives := 0
+	for obj in objectives:
+		if obj != null and obj.is_done():
+			completed_objectives += 1
+	var modifier_count := 0
+	for st in station_modifier_states:
+		if st is Dictionary and str(st.get("state", "hidden")) != "hidden":
+			var mods: Array = st.get("mods", [])
+			modifier_count += mods.size()
+	var xp_breakdown := ProgressionData.calculate_mission_xp({
+		"difficulty_index": difficulty_index,
+		"completed_objectives": completed_objectives,
+		"modifier_count": modifier_count,
+		"deaths": _mission_deaths
+	})
+	var rank_result: Dictionary = {}
+	if is_inside_tree():
+		var sd := get_node_or_null("/root/SaveData")
+		if sd != null and sd.has_method("add_xp"):
+			rank_result = sd.add_xp(int(xp_breakdown.get("total_xp", 0)), persist)
+	var summary := {
+		"success": success,
+		"time_elapsed": _mission_elapsed,
+		"kills": run_kills,
+		"deaths": _mission_deaths,
+		"friendly_fire_kills": friendly_fire_kills,
+		"extracted_trophies": extracted_trophies.duplicate(),
+		"difficulty_index": difficulty_index,
+		"completed_objectives": completed_objectives,
+		"total_objectives": objectives.size(),
+		"modifier_count": modifier_count,
+		"xp_breakdown": xp_breakdown,
+		"rank_result": rank_result
+	}
+	if is_inside_tree():
+		var gm := get_node_or_null("/root/GameManager")
+		if gm != null and "last_mission_summary" in gm:
+			gm.last_mission_summary = summary.duplicate(true)
+	return summary
+
+
+func _credit_extracted_trophies(persist: bool = true) -> Dictionary:
+	extracted_trophies = {"dogtag": 0, "intel": 0, "blackbox": 0}
+	var total := 0
+	for p in players:
+		if is_instance_valid(p) and p is PlayerEntity and not (p as PlayerEntity).is_dead:
+			var carried: Dictionary = (p as PlayerEntity).get_carried_trophies()
+			for k in ["dogtag", "intel", "blackbox"]:
+				var cnt := maxi(0, int(carried.get(k, 0)))
+				extracted_trophies[k] = int(extracted_trophies[k]) + cnt
+				total += cnt
+	if total > 0 and is_inside_tree():
+		var sd := get_node_or_null("/root/SaveData")
+		if sd != null and sd.has_method("add_trophies"):
+			sd.add_trophies(extracted_trophies, persist)
+	return extracted_trophies.duplicate()
+
+
+func spawn_trophy(trophy_type: String, pos: Vector2, trophy_id: String = "") -> TrophyPickup:
+	var t := TrophyPickup.new()
+	t.trophy_type = trophy_type
+	t.trophy_id = trophy_id if not trophy_id.is_empty() else "trophy_drop_%d" % _trophies.size()
+	t.global_position = pos
+	var parent_node: Node = entities if is_instance_valid(entities) else self
+	parent_node.add_child(t)
+	t.collected.connect(_on_trophy_collected)
+	_trophies.append(t)
+	return t
+
+
+func _spawn_trophies() -> void:
+	for entry in plan.get("trophies", []):
+		if entry is Dictionary:
+			var pos: Vector2 = entry.get("pos", Vector2.ZERO)
+			var t_type := String(entry.get("type", "dogtag"))
+			var t_id := String(entry.get("id", ""))
+			spawn_trophy(t_type, pos, t_id)
+	for site in plan.get("trophy_sites", []):
+		if site is Dictionary:
+			var vis := TrophySites.build_site_visual(site)
+			add_child(vis)
+			var s_pos: Vector2 = site.get("pos", Vector2.ZERO)
+			var s_type: String = String(site.get("trophy_type", "dogtag"))
+			var s_id: String = String(site.get("id", ""))
+			var cnt: int = maxi(1, int(site.get("count", 1)))
+			for k in range(cnt):
+				var off := Vector2(float(k) * 18.0 - float(cnt - 1) * 9.0, 14.0)
+				spawn_trophy(s_type, s_pos + off, "%s_%d" % [s_id, k])
+
+
+func _on_trophy_collected(trophy: TrophyPickup, _player: PlayerEntity) -> void:
+	_trophies.erase(trophy)
+	if is_inside_tree():
+		_notify("ПОДОБРАНО: " + TrophyPickup.display_name(trophy.trophy_type))
+		var nm := get_node_or_null("/root/NetworkManager")
+		if nm != null and nm.is_lan_active() and nm.is_host() and nm.has_method("send_world_event"):
+			nm.send_world_event("trophy_collected", {"id": trophy.trophy_id, "type": trophy.trophy_type})
+
+
+func drop_player_trophies(player: PlayerEntity) -> Array[TrophyPickup]:
+	var dropped: Array[TrophyPickup] = []
+	if not is_instance_valid(player) or not player.has_method("take_all_carried_trophies"):
+		return dropped
+	var taken: Dictionary = player.take_all_carried_trophies()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for k in ["dogtag", "intel", "blackbox"]:
+		var cnt := maxi(0, int(taken.get(k, 0)))
+		for _i in range(cnt):
+			var ang := rng.randf_range(0.0, TAU)
+			var dist := rng.randf_range(18.0, 32.0)
+			var drop_pos := player.global_position + Vector2(cos(ang), sin(ang)) * dist
+			dropped.append(spawn_trophy(k, drop_pos))
+	return dropped
+
+
+func _on_player_died(dead_player: CreatureBase) -> void:
+	_mission_deaths += 1
+	super._on_player_died(dead_player)
+	if dead_player is PlayerEntity:
+		drop_player_trophies(dead_player as PlayerEntity)
+	if not _finished:
+		var is_ff := false
+		if dead_player is PlayerEntity:
+			var dp := dead_player as PlayerEntity
+			is_ff = dp.last_attacker is PlayerEntity and dp.last_attacker != dp
+		if is_ff:
+			_notify("ОГОНЬ ПО СВОИМ! БОЕЦ ПОГИБ")
+		else:
+			_notify("БОЕЦ ПОГИБ — ОПЕРАЦИЯ ПРОВАЛЕНА")
+		_finish_mission(false)
+
+
+# ==============================================================================
+# MODIFIERS
+# ==============================================================================
+
+func _apply_modifiers(modifiers: Array, params: Dictionary) -> void:
+	var tint := Color(0, 0, 0, 0)
+	var is_client := _is_lan_client()
+	for m in modifiers:
+		match str(m.get("id", "")):
+			"night":
+				# A soft blue night: the strip stays readable, it does not turn
+				# into a black screen.
+				tint = Color(0.06, 0.09, 0.20, 0.24)
+			"fog":
+				# Do not wash the strip with a flat milky veil.
+				tint = Color(0, 0, 0, 0)
+			"swamp":
+				tint = Color(0.18, 0.32, 0.18, 0.22)
+			"horde":
+				if not is_client:
+					params["enemy_mult"] = float(params.get("enemy_mult", 1.0)) * 3.0
+			"slick":
+				if not is_client:
+					_set_player_motion(1.0, 0.3)
+			"mines":
+				if not is_client:
+					_scatter_mines()
+	# The tint fades in, it never pops up as a black screen.
+	_target_tint = tint
+
+
+func _set_player_motion(speed_mult: float, friction_mult: float) -> void:
+	for p in players:
+		if is_instance_valid(p):
+			p.speed_multiplier = speed_mult
+			p.friction_multiplier = friction_mult
+
+
+func _scatter_mines() -> void:
+	var x := 420.0
+	while x < MissionGenerator.STRIP_LENGTH - 300.0:
+		var m := MINE_SCENE.instantiate() as ProximityMine
+		if not m:
+			break
+		m.position = Vector2(x, _ground_y() + randf_range(-90.0, 90.0))
+		entities.add_child(m)
+		x += randf_range(420.0, 700.0)
+
+
+# ==============================================================================
+# OBJECTIVE API (used by MissionObjective)
+# ==============================================================================
+
+func spawn_zombie(pos: Vector2, variant: String = "normal") -> ZombieEntity:
+	var z := ZOMBIE_SCENE.instantiate() as ZombieEntity
+	if not z:
+		return null
+	z.zombie_variant = variant
+	entities.add_child(z)
+	z.global_position = pos
+	z.apply_variant(variant)
+	z.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	return z
+
+
+func spawn_runner(pos: Vector2) -> RunnerEntity:
+	var r := RUNNER_SCENE.instantiate() as RunnerEntity
+	if not r:
+		return null
+	entities.add_child(r)
+	r.global_position = pos
+	r.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	return r
+
+
+func spawn_screamer(pos: Vector2) -> ScreamerEntity:
+	var s := SCREAMER_SCENE.instantiate() as ScreamerEntity
+	if not s:
+		return null
+	entities.add_child(s)
+	s.global_position = pos
+	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	s.scream_started.connect(_on_screamer_started)
+	s.scream_completed.connect(_on_screamer_completed)
+	return s
+
+
+func _on_screamer_started(_s: Node2D) -> void:
+	_notify("КРИКУН! Убейте его до конца крика!")
+
+
+func _on_screamer_completed(_s: Node2D, _pos: Vector2) -> void:
+	var diff := MissionTypes.difficulty_by_index(difficulty_index)
+	var wave_size := int(diff.get("alarm_wave_size", 10))
+	_pending_alarm_waves.append({"timer": 8.0, "count": wave_size})
+	_notify("КРИКУН ВЫЗВАЛ ПОДКРЕПЛЕНИЕ!")
+
+
+func spawn_spitter(pos: Vector2) -> SpitterEntity:
+	var s := SPITTER_SCENE.instantiate() as SpitterEntity
+	if not s:
+		return null
+	entities.add_child(s)
+	s.global_position = pos
+	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	return s
+
+
+func spawn_swamper(pos: Vector2) -> SwamperEntity:
+	var s := SWAMPER_SCENE.instantiate() as SwamperEntity
+	if not s:
+		return null
+	entities.add_child(s)
+	s.global_position = pos
+	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	return s
+
+
+func spawn_bomber(pos: Vector2) -> BomberEntity:
+	var b := BOMBER_SCENE.instantiate() as BomberEntity
+	if not b:
+		return null
+	entities.add_child(b)
+	b.global_position = pos
+	b.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	return b
+
+
+func spawn_tank(pos: Vector2) -> TankEntity:
+	var t := TANK_SCENE.instantiate() as TankEntity
+	if not t:
+		return null
+	entities.add_child(t)
+	t.global_position = pos
+	t.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	return t
+
+
+func spawn_queen(pos: Vector2) -> QueenEntity:
+	var q := QUEEN_SCENE.instantiate() as QueenEntity
+	if not q:
+		return null
+	entities.add_child(q)
+	q.global_position = pos
+	q.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	return q
+
+
+func spawn_monster(pos: Vector2, m_id: String, force_elite: int = -1) -> Node2D:
+	var norm := m_id.strip_edges().to_lower()
+	var spawned: Node2D = null
+	match norm:
+		"runner":
+			spawned = spawn_runner(pos)
+		"screamer":
+			spawned = spawn_screamer(pos)
+		"spitter":
+			spawned = spawn_spitter(pos)
+		"swamper":
+			spawned = spawn_swamper(pos)
+		"bomber":
+			spawned = spawn_bomber(pos)
+		"tank":
+			spawned = spawn_tank(pos)
+		"queen":
+			spawned = spawn_queen(pos)
+		"devil":
+			spawned = spawn_devil(pos)
+		"brute":
+			spawned = spawn_zombie(pos, "brute")
+		_:
+			spawned = spawn_zombie(pos, "normal")
+	if spawned is CreatureBase:
+		var level: int = difficulty_index + 1
+		var make_elite: bool = (force_elite == 1) or (force_elite < 0 and level >= CreatureBase.ELITE_MIN_LEVEL and randf() < CreatureBase.ELITE_SPAWN_CHANCE)
+		if make_elite:
+			(spawned as CreatureBase).apply_elite()
+	return spawned
+
+
+func pick_wave_monster_id(diff_idx: int = -1) -> String:
+	var idx := difficulty_index if diff_idx < 0 else diff_idx
+	var diff := MissionTypes.difficulty_by_index(idx)
+	var pool: Array = MissionTypes.enemy_pool_for_difficulty(idx)
+	var mult := float(diff.get("enemy_mult", 1.0))
+	var roll := randf()
+	var cursor := 0.0
+	if pool.has("queen"):
+		cursor += 0.04
+		if roll < cursor:
+			return "queen"
+	if pool.has("tank"):
+		cursor += 0.08
+		if roll < cursor:
+			return "tank"
+	if pool.has("bomber"):
+		cursor += 0.12
+		if roll < cursor:
+			return "bomber"
+	if pool.has("swamper"):
+		cursor += 0.13
+		if roll < cursor:
+			return "swamper"
+	if pool.has("screamer"):
+		cursor += 0.11
+		if roll < cursor:
+			return "screamer"
+	if pool.has("spitter"):
+		cursor += 0.13
+		if roll < cursor:
+			return "spitter"
+	if pool.has("runner"):
+		cursor += 0.22
+		if roll < cursor:
+			return "runner"
+	if mult >= 1.6:
+		cursor += 0.12
+		if roll < cursor:
+			return "brute"
+	return "zombie"
+
+
+## Returns the visible world rectangle of the active camera.
+func get_camera_world_rect(fallback_x: float = 0.0) -> Rect2:
+	var cam := get_node_or_null("Camera2D") as Camera2D
+	var vp := get_viewport().get_visible_rect().size
+	var zoom := cam.zoom if (cam != null and is_instance_valid(cam)) else Vector2.ONE
+	var vis_w := (vp.x / maxf(zoom.x, 0.01)) if vp.x > 0.0 else 800.0
+	var vis_h := (vp.y / maxf(zoom.y, 0.01)) if vp.y > 0.0 else 600.0
+	var center := cam.global_position if (cam != null and is_instance_valid(cam)) else Vector2(fallback_x, MissionGenerator.MAP_HEIGHT * 0.5)
+	return Rect2(center - Vector2(vis_w * 0.5, vis_h * 0.5), Vector2(vis_w, vis_h))
+
+
+## True if pos is inside a non-passable pond or deep river segment (excluding crossings).
+func is_pos_in_water(pos: Vector2, pad: float = 24.0) -> bool:
+	var water_list: Array = plan.get("water_bodies", [])
+	for wb in water_list:
+		if not (wb is Dictionary):
+			continue
+		if bool(wb.get("passable", false)):
+			continue
+		var wp: Vector2 = wb.get("pos", Vector2.ZERO)
+		var wr: float = float(wb.get("radius", 90.0))
+		if pos.distance_to(wp) <= wr + pad:
+			return true
+
+	var rivers_list: Array = plan.get("rivers", [])
+	for rv in rivers_list:
+		if not (rv is Dictionary):
+			continue
+		var on_crossing := false
+		for cr in rv.get("crossings", []):
+			if cr is Dictionary and cr.has("pos"):
+				if pos.distance_to(cr["pos"] as Vector2) <= 95.0:
+					on_crossing = true
+					break
+		if on_crossing:
+			continue
+		var pts: PackedVector2Array = rv.get("points", PackedVector2Array())
+		var half_w: float = float(rv.get("width", 110.0)) * 0.55 + pad
+		for i in range(pts.size() - 1):
+			var closest := Geometry2D.get_closest_point_to_segment(pos, pts[i], pts[i + 1])
+			if pos.distance_to(closest) <= half_w:
+				return true
+	return false
+
+
+## True if pos is inside map bounds, not in water, not inside an obstacle and not colliding with a StaticBody2D.
+func is_spawn_pos_walkable(pos: Vector2, pad: float = 24.0) -> bool:
+	var min_b := 60.0
+	var max_x := MissionGenerator.MAP_WIDTH - 60.0
+	var max_y := MissionGenerator.MAP_HEIGHT - 60.0
+	if pos.x < min_b or pos.x > max_x or pos.y < min_b or pos.y > max_y:
+		return false
+	if is_pos_in_water(pos, pad):
+		return false
+	var obstacles: Array = plan.get("obstacles", [])
+	for ob in obstacles:
+		if ob is Dictionary and ob.has("pos") and ob.has("radius"):
+			var ob_pos: Vector2 = ob["pos"]
+			var ob_rad: float = float(ob["radius"])
+			if pos.distance_to(ob_pos) <= ob_rad + pad:
+				return false
+	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state:
+		var query := PhysicsShapeQueryParameters2D.new()
+		var circle := CircleShape2D.new()
+		circle.radius = 16.0
+		query.shape = circle
+		query.transform = Transform2D(0.0, pos)
+		query.collision_mask = 1
+		var hits := get_world_2d().direct_space_state.intersect_shape(query, 4)
+		for h in hits:
+			if h.get("collider") is StaticBody2D:
+				return false
+	return true
+
+
+## Picks a walkable spawn position strictly outside the visible camera rectangle on
+## any of the 4 sides of the open 2D map, avoiding water and obstacles.
+func get_edge_spawn_pos(fallback_x: float = 0.0) -> Vector2:
+	var cam_rect := get_camera_world_rect(fallback_x)
+	var min_b := 60.0
+	var max_x := MissionGenerator.MAP_WIDTH - 60.0
+	var max_y := MissionGenerator.MAP_HEIGHT - 60.0
+
+	for phase_idx in range(2):
+		var attempts := 36 if phase_idx == 0 else 24
+		var m_min := 64.0 if phase_idx == 0 else 160.0
+		var m_max := 160.0 if phase_idx == 0 else 340.0
+		for _i in range(attempts):
+			var margin := randf_range(m_min, m_max)
+			var sides: Array[Vector2] = []
+			if cam_rect.position.x - margin >= min_b:
+				sides.append(Vector2(cam_rect.position.x - margin, clampf(randf_range(cam_rect.position.y - margin, cam_rect.end.y + margin), min_b, max_y)))
+			if cam_rect.end.x + margin <= max_x:
+				sides.append(Vector2(cam_rect.end.x + margin, clampf(randf_range(cam_rect.position.y - margin, cam_rect.end.y + margin), min_b, max_y)))
+			if cam_rect.position.y - margin >= min_b:
+				sides.append(Vector2(clampf(randf_range(cam_rect.position.x - margin, cam_rect.end.x + margin), min_b, max_x), cam_rect.position.y - margin))
+			if cam_rect.end.y + margin <= max_y:
+				sides.append(Vector2(clampf(randf_range(cam_rect.position.x - margin, cam_rect.end.x + margin), min_b, max_x), cam_rect.end.y + margin))
+			if sides.is_empty():
+				continue
+			var pt: Vector2 = sides[randi_range(0, sides.size() - 1)]
+			if not cam_rect.has_point(pt) and is_spawn_pos_walkable(pt):
+				return pt
+
+	# Deterministic grid fallback outside camera rect
+	var step := 160.0
+	var gx := min_b
+	while gx <= max_x:
+		var gy := min_b
+		while gy <= max_y:
+			var pt := Vector2(gx, gy)
+			if not cam_rect.has_point(pt) and is_spawn_pos_walkable(pt, 0.0):
+				return pt
+			gy += step
+		gx += step
+	return Vector2(clampf(cam_rect.end.x + 80.0, min_b, max_x), clampf(cam_rect.get_center().y, min_b, max_y))
+
+
+func queue_zombie_spawn(variant: String = "normal") -> void:
+	_wave_queue.append(variant)
+
+
+func spawn_initial_patrols() -> int:
+	var diff := MissionTypes.difficulty_by_index(difficulty_index)
+	var patrol_count := int(diff.get("patrol_count", 10))
+	var trails: Array = plan.get("trails", [])
+	var spawned_groups := 0
+	for g in range(patrol_count):
+		var trail: PackedVector2Array = PackedVector2Array()
+		if not trails.is_empty():
+			var candidate = trails[g % trails.size()]
+			if candidate is PackedVector2Array and (candidate as PackedVector2Array).size() >= 2:
+				trail = candidate
+		if trail.size() < 2:
+			var a := get_edge_spawn_pos(landing_pos.x)
+			var b := Vector2(clampf(a.x + 240.0, 120.0, MissionGenerator.MAP_WIDTH - 120.0), a.y)
+			trail = PackedVector2Array([a, b])
+		var wp_idx := 0
+		var best_dist := -1.0
+		for i in range(trail.size()):
+			var d := trail[i].distance_to(landing_pos)
+			if d >= 450.0:
+				wp_idx = i
+				best_dist = d
+				break
+			if d > best_dist:
+				best_dist = d
+				wp_idx = i
+		var base_pos := trail[wp_idx]
+		var group_size := 2 + (g % 2)
+		for i in range(group_size):
+			var offset := Vector2(float(i - 1) * 28.0, float((i % 2) * 20 - 10))
+			var pt := base_pos + offset
+			if not is_spawn_pos_walkable(pt, 12.0):
+				pt = base_pos
+			var z := spawn_zombie(pt, "normal")
+			if z is ZombieEntity:
+				var ze := z as ZombieEntity
+				var is_leader := (i == 0)
+				if is_leader:
+					ze.alarm_started.connect(_on_patrol_alarm_started)
+					ze.alarm_triggered.connect(_on_patrol_alarm_triggered)
+				ze.setup_patrol(trail, wp_idx, is_leader, g)
+		spawned_groups += 1
+	patrol_groups_spawned = spawned_groups
+	return spawned_groups
+
+
+func _on_patrol_alarm_started(_z: Node2D) -> void:
+	_notify("ТРЕВОГА! Убейте лидера патруля!")
+
+
+func _on_patrol_alarm_triggered(_z: Node2D, _pos: Vector2) -> void:
+	var diff := MissionTypes.difficulty_by_index(difficulty_index)
+	var wave_size := int(diff.get("alarm_wave_size", 10))
+	_pending_alarm_waves.append({"timer": 8.0, "count": wave_size})
+	_notify("ПОДКРЕПЛЕНИЕ ВРАГА В ПУТИ!")
+
+
+func _tick_patrol_alarms(delta: float) -> void:
+	if _pending_alarm_waves.is_empty():
+		return
+	var diff := MissionTypes.difficulty_by_index(difficulty_index)
+	var mult := float(diff.get("enemy_mult", 1.0))
+	for i in range(_pending_alarm_waves.size() - 1, -1, -1):
+		var entry: Dictionary = _pending_alarm_waves[i]
+		entry["timer"] = float(entry.get("timer", 0.0)) - delta
+		if float(entry["timer"]) <= 0.0:
+			var count := int(entry.get("count", 10))
+			_pending_alarm_waves.remove_at(i)
+			for _j in range(count):
+				queue_zombie_spawn(pick_wave_monster_id(difficulty_index))
+			alarm_waves_triggered += 1
+		else:
+			_pending_alarm_waves[i] = entry
+
+
+func _tick_ambient_spawner(delta: float) -> void:
+	if _is_lan_client():
+		return
+	if phase != "station" and phase != "extraction":
+		return
+	var diff := MissionTypes.difficulty_by_index(difficulty_index)
+	var mult := float(diff.get("enemy_mult", 1.0))
+	var spawn_interval := float(diff.get("spawn_interval", 6.0))
+	var max_alive := int(diff.get("max_alive", 40))
+	var horde_mults := get_horde_spawn_multipliers()
+	spawn_interval *= float(horde_mults["interval_mult"])
+	max_alive = maxi(1, int(round(float(max_alive) * float(horde_mults["max_alive_mult"]))))
+	var group_min := int(diff.get("group_min", 2))
+	var group_max := int(diff.get("group_max", 3))
+	# Drain wave queue gradually so zombies trickle in instead of popping at once.
+	if not _wave_queue.is_empty():
+		_wave_queue_timer -= delta
+		if _wave_queue_timer <= 0.0:
+			_wave_queue_timer = 0.75
+			if enemies().size() < max_alive:
+				var v: String = _wave_queue.pop_front()
+				spawn_monster(get_edge_spawn_pos(_camera_floor), v)
+	_ambient_spawn_timer -= delta
+	if _ambient_spawn_timer > 0.0:
+		return
+	_ambient_spawn_timer = spawn_interval
+	var current_alive := enemies().size()
+	if current_alive >= max_alive:
+		return
+	var group_size := randi_range(group_min, group_max)
+	for _i in range(group_size):
+		if current_alive >= max_alive:
+			break
+		spawn_monster(get_edge_spawn_pos(_camera_floor), pick_wave_monster_id(difficulty_index))
+		current_alive += 1
+
+
+func spawn_devil(pos: Vector2) -> Devil:
+	var d := DEVIL_SCENE.instantiate() as Devil
+	if not d:
+		return null
+	entities.add_child(d)
+	d.global_position = pos
+	return d
+
+
+func spawn_barrel(pos: Vector2, owner_node: Node = null) -> Barrel:
+	var b := BARREL_SCENE.instantiate() as Barrel
+	if not b:
+		return null
+	entities.add_child(b)
+	b.global_position = pos
+	if owner_node is Node2D:
+		b.source_owner = owner_node as Node2D
+	return b
+
+
+func spawn_mine(pos: Vector2) -> ProximityMine:
+	var m := MINE_SCENE.instantiate() as ProximityMine
+	if not m:
+		return null
+	entities.add_child(m)
+	m.global_position = pos
+	return m
+
+
+func spawn_turret_stratagem(turret_id: String, pos: Vector2) -> TurretBase:
+	var t := TurretBase.new()
+	var parent: Node = entities if is_instance_valid(entities) else self
+	parent.add_child(t)
+	t.global_position = pos
+	t.setup(turret_id)
+	_notify("РАЗВЁРНУТО: %s" % t.turret_name)
+	return t
+
+
+func spawn_supply(pos: Vector2, amount: int = 1) -> SupplyPickup:
+	var s := PICKUP_SCENE.instantiate() as SupplyPickup
+	if not s:
+		return null
+	collectables.add_child(s)
+	s.global_position = pos
+	_replace_supply_visual_with_cache(s)
+	_spawn_pickup_marker(pos)
+	return s
+
+
+func _replace_supply_visual_with_cache(root: Node) -> void:
+	for c in root.get_children():
+		if c is Sprite2D:
+			var spr := c as Sprite2D
+			spr.texture = TEX_SAMPLES
+			spr.region_enabled = false
+			spr.scale = Vector2(PROP_SCALE * 0.65, PROP_SCALE * 0.65)
+			spr.material = _make_yellow_outline_material(PROP_SCALE * 0.65)
+		else:
+			_replace_supply_visual_with_cache(c)
+
+
+func _make_yellow_outline_material(sprite_scale: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = OUTLINE_SHADER
+	mat.set_shader_parameter("outline_color", Color(1.0, 0.88, 0.18, 1.0))
+	mat.set_shader_parameter("outline_px", 3.0)
+	mat.set_shader_parameter("sprite_scale", maxf(0.01, sprite_scale))
+	mat.set_shader_parameter("enabled", 1.0)
+	return mat
+
+
+func _apply_yellow_outline(root: Node, fallback_scale: float = 0.25) -> void:
+	for c in root.get_children():
+		if c is Sprite2D:
+			var spr := c as Sprite2D
+			spr.material = _make_yellow_outline_material(maxf(absf(spr.scale.x), fallback_scale))
+		else:
+			_apply_yellow_outline(c, fallback_scale)
+
+
+## A bright ring over every pickup: the player sees at once what he has to
+## pick up and carry.
+func _spawn_pickup_marker(pos: Vector2) -> void:
+	var ring := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(20):
+		var a := TAU * float(i) / 20.0
+		pts.append(Vector2(cos(a) * 36.0, sin(a) * 17.0))
+	ring.polygon = pts
+	ring.color = Color(0.98, 0.86, 0.38, 0.55)
+	ring.position = pos + Vector2(0.0, -22.0)
+	ring.z_index = 3
+	entities.add_child(ring)
+	var beam := ColorRect.new()
+	beam.color = Color(0.98, 0.86, 0.38, 0.14)
+	beam.size = Vector2(16.0, 190.0)
+	beam.position = pos + Vector2(-8.0, -170.0)
+	beam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	beam.z_index = 2
+	entities.add_child(beam)
+
+
+## Props that only the mission uses: the flag, the jeep, the radio, the gun, etc.
+func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
+	match kind:
+		"flag":
+			return _make_prop_sprite(TEX_FLAG, pos, PROP_SCALE)
+		"jeep":
+			return _make_prop_sprite(TEX_JEEP, pos, PROP_SCALE)
+		"barricade":
+			return _make_barricade(pos)
+		"samples":
+			return _make_prop_sprite(TEX_SAMPLES, pos, PROP_SCALE * 0.7)
+		"radio":
+			return _make_radio(pos)
+		"artillery":
+			return _make_artillery(pos)
+		"demolition_target":
+			return _make_demolition_target(pos)
+		"cage":
+			return _make_cage(pos)
+		"prisoner":
+			return _make_prisoner(pos)
+		"nest":
+			return _make_nest(pos)
+		"plane_wreck":
+			return _make_plane_wreck(pos)
+	return Node2D.new()
+
+
+func set_objective_fog(enabled: bool) -> void:
+	if enabled:
+		_target_tint = Color(0.14, 0.18, 0.16, 0.34)
+	else:
+		_target_tint = Color(0.0, 0.0, 0.0, 0.0)
+
+
+func _make_demolition_target(pos: Vector2) -> Node2D:
+	var root := Node2D.new()
+	root.position = pos
+	root.z_index = 2
+	add_child(root)
+	var base := Polygon2D.new()
+	base.polygon = PackedVector2Array([
+		Vector2(-52.0, -32.0), Vector2(52.0, -32.0),
+		Vector2(56.0, 32.0), Vector2(-56.0, 32.0),
+	])
+	base.color = Color(0.28, 0.24, 0.17, 1.0)
+	root.add_child(base)
+	var roof := Polygon2D.new()
+	roof.polygon = PackedVector2Array([
+		Vector2(-46.0, -24.0), Vector2(46.0, -24.0),
+		Vector2(46.0, 20.0), Vector2(-46.0, 20.0),
+	])
+	roof.color = Color(0.38, 0.34, 0.24, 1.0)
+	root.add_child(roof)
+	for x_off in [-24.0, 0.0, 24.0]:
+		var beam := Polygon2D.new()
+		beam.polygon = PackedVector2Array([
+			Vector2(x_off - 4.0, -28.0), Vector2(x_off + 4.0, -28.0),
+			Vector2(x_off + 4.0, 28.0), Vector2(x_off - 4.0, 28.0),
+		])
+		beam.color = Color(0.20, 0.15, 0.10, 1.0)
+		root.add_child(beam)
+	return root
+
+
+func _make_cage(pos: Vector2) -> Node2D:
+	var root := Node2D.new()
+	root.position = pos
+	root.z_index = 2
+	add_child(root)
+	var floor_poly := Polygon2D.new()
+	floor_poly.polygon = PackedVector2Array([
+		Vector2(-32.0, -24.0), Vector2(32.0, -24.0),
+		Vector2(32.0, 24.0), Vector2(-32.0, 24.0),
+	])
+	floor_poly.color = Color(0.22, 0.18, 0.12, 0.9)
+	root.add_child(floor_poly)
+	for i in 5:
+		var bx := -24.0 + float(i) * 12.0
+		var bar := Polygon2D.new()
+		bar.polygon = PackedVector2Array([
+			Vector2(bx - 2.0, -24.0), Vector2(bx + 2.0, -24.0),
+			Vector2(bx + 2.0, 24.0), Vector2(bx - 2.0, 24.0),
+		])
+		bar.color = Color(0.54, 0.45, 0.28, 1.0)
+		root.add_child(bar)
+	var bg := ColorRect.new()
+	bg.name = "CageProgressBg"
+	bg.size = Vector2(56.0, 6.0)
+	bg.position = Vector2(-28.0, -34.0)
+	bg.color = Color(0.08, 0.08, 0.08, 0.85)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.visible = false
+	root.add_child(bg)
+	var prog := ColorRect.new()
+	prog.name = "CageProgress"
+	prog.size = Vector2(0.0, 4.0)
+	prog.position = Vector2(-27.0, -33.0)
+	prog.color = Color(0.45, 0.88, 0.65, 1.0)
+	prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prog.visible = false
+	root.add_child(prog)
+	return root
+
+
+func _make_prisoner(pos: Vector2) -> Node2D:
+	var root := Node2D.new()
+	root.position = pos
+	root.z_index = 3
+	add_child(root)
+	var body := Polygon2D.new()
+	body.polygon = PackedVector2Array([
+		Vector2(-8.0, -14.0), Vector2(8.0, -14.0),
+		Vector2(8.0, 10.0), Vector2(-8.0, 10.0),
+	])
+	body.color = Color(0.42, 0.62, 0.36, 1.0)
+	root.add_child(body)
+	var head := Polygon2D.new()
+	head.polygon = PackedVector2Array([
+		Vector2(-6.0, -24.0), Vector2(6.0, -24.0),
+		Vector2(6.0, -14.0), Vector2(-6.0, -14.0),
+	])
+	head.color = Color(0.86, 0.72, 0.56, 1.0)
+	root.add_child(head)
+	var hp_bg := ColorRect.new()
+	hp_bg.size = Vector2(24.0, 4.0)
+	hp_bg.position = Vector2(-12.0, -32.0)
+	hp_bg.color = Color(0.10, 0.10, 0.10, 0.85)
+	hp_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hp_bg)
+	var hp_bar := ColorRect.new()
+	hp_bar.name = "HpBar"
+	hp_bar.size = Vector2(22.0, 2.0)
+	hp_bar.position = Vector2(-11.0, -31.0)
+	hp_bar.color = Color(0.45, 0.90, 0.55, 1.0)
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hp_bar)
+	return root
+
+
+func _make_nest(pos: Vector2) -> Node2D:
+	var root := Node2D.new()
+	root.position = pos
+	root.z_index = 2
+	add_child(root)
+	var outer := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(10):
+		var a := TAU * float(i) / 10.0
+		var r := 34.0 if (i % 2 == 0) else 26.0
+		pts.append(Vector2(cos(a) * r, sin(a) * r * 0.85))
+	outer.polygon = pts
+	outer.color = Color(0.32, 0.14, 0.16, 1.0)
+	root.add_child(outer)
+	var inner := Polygon2D.new()
+	var ipts := PackedVector2Array()
+	for i in range(8):
+		var a := TAU * float(i) / 8.0
+		ipts.append(Vector2(cos(a) * 16.0, sin(a) * 13.0))
+	inner.polygon = ipts
+	inner.color = Color(0.58, 0.18, 0.22, 1.0)
+	root.add_child(inner)
+	var hp_bg := ColorRect.new()
+	hp_bg.size = Vector2(44.0, 5.0)
+	hp_bg.position = Vector2(-22.0, -38.0)
+	hp_bg.color = Color(0.10, 0.10, 0.10, 0.85)
+	hp_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hp_bg)
+	var hp_bar := ColorRect.new()
+	hp_bar.name = "HpBar"
+	hp_bar.size = Vector2(42.0, 3.0)
+	hp_bar.position = Vector2(-21.0, -37.0)
+	hp_bar.color = Color(0.88, 0.28, 0.34, 1.0)
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hp_bar)
+	return root
+
+
+func _make_plane_wreck(pos: Vector2) -> Node2D:
+	var root := Node2D.new()
+	root.position = pos
+	root.z_index = 2
+	add_child(root)
+	var wing := Polygon2D.new()
+	wing.polygon = PackedVector2Array([
+		Vector2(-68.0, -10.0), Vector2(68.0, -18.0),
+		Vector2(64.0, 8.0), Vector2(-64.0, 14.0),
+	])
+	wing.color = Color(0.32, 0.36, 0.30, 1.0)
+	root.add_child(wing)
+	var fuselage := Polygon2D.new()
+	fuselage.polygon = PackedVector2Array([
+		Vector2(-16.0, -48.0), Vector2(16.0, -48.0),
+		Vector2(14.0, 44.0), Vector2(-14.0, 44.0),
+	])
+	fuselage.color = Color(0.26, 0.30, 0.24, 1.0)
+	root.add_child(fuselage)
+	var beacon := ColorRect.new()
+	beacon.size = Vector2(10.0, 10.0)
+	beacon.position = Vector2(-5.0, -5.0)
+	beacon.color = Color(0.98, 0.72, 0.18, 0.95)
+	beacon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(beacon)
+	return root
+
+
+func _make_prop_sprite(tex: Texture2D, pos: Vector2, sc: float) -> Sprite2D:
+	var spr := Sprite2D.new()
+	spr.texture = tex
+	spr.scale = Vector2(sc, sc)
+	spr.position = pos
+	spr.z_index = 2
+	add_child(spr)
+	return spr
+
+
+func _make_barricade(pos: Vector2) -> Node2D:
+	var root := Node2D.new()
+	root.position = pos
+	root.z_index = 2
+	add_child(root)
+	var log_specs := [
+		{"rot": -0.22, "offset": Vector2(0.0, -8.0), "w": 68.0, "h": 13.0, "col": Color(0.28, 0.19, 0.11, 1.0)},
+		{"rot": 0.18, "offset": Vector2(2.0, 5.0), "w": 62.0, "h": 12.0, "col": Color(0.22, 0.14, 0.08, 1.0)},
+		{"rot": -0.05, "offset": Vector2(-3.0, 15.0), "w": 54.0, "h": 10.0, "col": Color(0.32, 0.22, 0.13, 1.0)},
+	]
+	for spec in log_specs:
+		var poly := Polygon2D.new()
+		var hw: float = float(spec["w"]) * 0.5
+		var hh: float = float(spec["h"]) * 0.5
+		poly.polygon = PackedVector2Array([
+			Vector2(-hw, -hh), Vector2(hw, -hh),
+			Vector2(hw, hh), Vector2(-hw, hh),
+		])
+		poly.color = spec["col"]
+		poly.position = spec["offset"]
+		poly.rotation = float(spec["rot"])
+		root.add_child(poly)
+	var bg := ColorRect.new()
+	bg.name = "BarricadeProgressBg"
+	bg.size = Vector2(56.0, 6.0)
+	bg.position = Vector2(-28.0, -28.0)
+	bg.color = Color(0.08, 0.08, 0.08, 0.85)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.visible = false
+	root.add_child(bg)
+	var bar := ColorRect.new()
+	bar.name = "BarricadeProgress"
+	bar.size = Vector2(0.0, 4.0)
+	bar.position = Vector2(-27.0, -27.0)
+	bar.color = Color(0.95, 0.78, 0.2, 1.0)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.visible = false
+	root.add_child(bar)
+	return root
+
+
+## Builds a deterministic A* route for the escort jeep to a far target (>= 2500 px).
+## Water cells get a high weight so the route follows dry ground, bridges and fords.
+func build_jeep_route(start_pos: Vector2) -> Dictionary:
+	var min_x := MissionGenerator.MAP_MARGIN
+	var max_x := MissionGenerator.MAP_WIDTH - MissionGenerator.MAP_MARGIN
+	var min_y := MissionGenerator.MAP_MARGIN
+	var max_y := MissionGenerator.MAP_HEIGHT - MissionGenerator.MAP_MARGIN
+	var clamped_start := Vector2(
+		clampf(start_pos.x, min_x, max_x),
+		clampf(start_pos.y, min_y, max_y)
+	)
+	var target_pos := extract_pos
+	if clamped_start.distance_to(target_pos) < 2500.0:
+		var candidates: Array[Vector2] = [
+			Vector2(min_x, min_y),
+			Vector2(max_x, min_y),
+			Vector2(min_x, max_y),
+			Vector2(max_x, max_y),
+			Vector2((min_x + max_x) * 0.5, min_y),
+			Vector2((min_x + max_x) * 0.5, max_y),
+			Vector2(min_x, (min_y + max_y) * 0.5),
+			Vector2(max_x, (min_y + max_y) * 0.5),
+		]
+		var best_dist := -1.0
+		for c in candidates:
+			var d := clamped_start.distance_to(c)
+			if d > best_dist:
+				best_dist = d
+				target_pos = c
+	target_pos = Vector2(clampf(target_pos.x, min_x, max_x), clampf(target_pos.y, min_y, max_y))
+
+	const GRID_N := 60
+	const CELL_SZ := 80.0
+	var astar := AStarGrid2D.new()
+	astar.region = Rect2i(0, 0, GRID_N, GRID_N)
+	astar.cell_size = Vector2(CELL_SZ, CELL_SZ)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.update()
+
+	# Penalise deep water ponds
+	var water_list: Array = plan.get("water_bodies", [])
+	for wb in water_list:
+		if not (wb is Dictionary):
+			continue
+		if bool(wb.get("passable", false)):
+			continue
+		var wp: Vector2 = wb.get("pos", Vector2.ZERO)
+		var wr: float = float(wb.get("radius", 90.0))
+		var x0 := clampi(int((wp.x - wr) / CELL_SZ), 0, GRID_N - 1)
+		var x1 := clampi(int((wp.x + wr) / CELL_SZ), 0, GRID_N - 1)
+		var y0 := clampi(int((wp.y - wr) / CELL_SZ), 0, GRID_N - 1)
+		var y1 := clampi(int((wp.y + wr) / CELL_SZ), 0, GRID_N - 1)
+		for gy in range(y0, y1 + 1):
+			for gx in range(x0, x1 + 1):
+				var cc := Vector2((float(gx) + 0.5) * CELL_SZ, (float(gy) + 0.5) * CELL_SZ)
+				if cc.distance_to(wp) <= wr:
+					astar.set_point_weight_scale(Vector2i(gx, gy), 30.0)
+
+	# Penalise river segments, leaving crossings (bridges/fords) at weight 1.0
+	var rivers_list: Array = plan.get("rivers", [])
+	var crossing_points: Array[Vector2] = []
+	for rv in rivers_list:
+		if not (rv is Dictionary):
+			continue
+		for cr in rv.get("crossings", []):
+			if cr is Dictionary and cr.has("pos"):
+				crossing_points.append(cr["pos"] as Vector2)
+		var pts: PackedVector2Array = rv.get("points", PackedVector2Array())
+		var rw: float = float(rv.get("width", 110.0)) * 0.65
+		for i in range(pts.size() - 1):
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			var seg_len := a.distance_to(b)
+			var steps := maxi(1, int(seg_len / (CELL_SZ * 0.5)))
+			for si in range(steps + 1):
+				var p := a.lerp(b, float(si) / float(steps))
+				var x0 := clampi(int((p.x - rw) / CELL_SZ), 0, GRID_N - 1)
+				var x1 := clampi(int((p.x + rw) / CELL_SZ), 0, GRID_N - 1)
+				var y0 := clampi(int((p.y - rw) / CELL_SZ), 0, GRID_N - 1)
+				var y1 := clampi(int((p.y + rw) / CELL_SZ), 0, GRID_N - 1)
+				for gy in range(y0, y1 + 1):
+					for gx in range(x0, x1 + 1):
+						var cc := Vector2((float(gx) + 0.5) * CELL_SZ, (float(gy) + 0.5) * CELL_SZ)
+						if cc.distance_to(p) <= rw:
+							astar.set_point_weight_scale(Vector2i(gx, gy), 30.0)
+	for cp in crossing_points:
+		var x0 := clampi(int((cp.x - 100.0) / CELL_SZ), 0, GRID_N - 1)
+		var x1 := clampi(int((cp.x + 100.0) / CELL_SZ), 0, GRID_N - 1)
+		var y0 := clampi(int((cp.y - 100.0) / CELL_SZ), 0, GRID_N - 1)
+		var y1 := clampi(int((cp.y + 100.0) / CELL_SZ), 0, GRID_N - 1)
+		for gy in range(y0, y1 + 1):
+			for gx in range(x0, x1 + 1):
+				astar.set_point_weight_scale(Vector2i(gx, gy), 1.0)
+
+	var start_cell := Vector2i(
+		clampi(int(clamped_start.x / CELL_SZ), 0, GRID_N - 1),
+		clampi(int(clamped_start.y / CELL_SZ), 0, GRID_N - 1)
+	)
+	var end_cell := Vector2i(
+		clampi(int(target_pos.x / CELL_SZ), 0, GRID_N - 1),
+		clampi(int(target_pos.y / CELL_SZ), 0, GRID_N - 1)
+	)
+	var raw_path: PackedVector2Array = astar.get_point_path(start_cell, end_cell)
+	var waypoints := PackedVector2Array()
+	if raw_path.size() >= 2:
+		for i in range(raw_path.size()):
+			waypoints.append(raw_path[i] + Vector2(CELL_SZ * 0.5, CELL_SZ * 0.5))
+		waypoints[0] = clamped_start
+		waypoints[waypoints.size() - 1] = target_pos
+	else:
+		waypoints.append(clamped_start)
+		waypoints.append(target_pos)
+
+	var total_length := 0.0
+	for i in range(waypoints.size() - 1):
+		total_length += waypoints[i].distance_to(waypoints[i + 1])
+
+	return {
+		"waypoints": waypoints,
+		"target": target_pos,
+		"total_length": maxf(total_length, 1.0),
+	}
+
+
+func _make_radio(pos: Vector2) -> Sprite2D:
+	var spr := Sprite2D.new()
+	spr.texture = TEX_LOBBY_ATLAS
+	spr.region_enabled = true
+	spr.region_rect = RADIO_REGION
+	spr.scale = Vector2(RADIO_WIDTH / RADIO_REGION.size.x, RADIO_WIDTH / RADIO_REGION.size.x)
+	spr.offset = Vector2(0.0, -RADIO_REGION.size.y * 0.5)
+	spr.position = pos
+	spr.z_index = 2
+	add_child(spr)
+	return spr
+
+
+func _make_artillery(pos: Vector2) -> Node2D:
+	var root := Node2D.new()
+	root.position = pos
+	root.z_index = 2
+	add_child(root)
+	var body := Polygon2D.new()
+	var pts := PackedVector2Array([
+		Vector2(-34.0, -18.0), Vector2(34.0, -18.0),
+		Vector2(28.0, 22.0), Vector2(-28.0, 22.0)
+	])
+	body.polygon = pts
+	body.color = Color(0.26, 0.29, 0.22, 1.0)
+	root.add_child(body)
+	var barrel := Polygon2D.new()
+	barrel.polygon = PackedVector2Array([
+		Vector2(-7.0, -10.0), Vector2(7.0, -10.0),
+		Vector2(7.0, -62.0), Vector2(-7.0, -62.0)
+	])
+	barrel.color = Color(0.18, 0.20, 0.16, 1.0)
+	barrel.position = Vector2(0.0, -4.0)
+	root.add_child(barrel)
+	return root
+
+
+func enemies() -> Array[Node2D]:
+	var out: Array[Node2D] = []
+	for c in entities.get_children():
+		if c is ZombieEntity or c is Devil:
+			out.append(c as Node2D)
+	return out
+
+
+func enemies_in_radius(center: Vector2, radius: float) -> Array[Node2D]:
+	var out: Array[Node2D] = []
+	for e in enemies():
+		if e.global_position.distance_to(center) <= radius:
+			out.append(e)
+	return out
+
+
+func alive_players() -> Array[PlayerEntity]:
+	return get_alive_players()
+
+
+func player_positions() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for p in get_alive_players():
+		out.append(p.global_position)
+	return out
+
+
+func any_player_in_radius(center: Vector2, radius: float) -> bool:
+	return count_players_in_radius(center, radius) > 0
+
+
+func count_players_in_radius(center: Vector2, radius: float) -> int:
+	var n := 0
+	for p in get_alive_players():
+		if p.global_position.distance_to(center) <= radius:
+			n += 1
+	return n
+
+
+func projectile_positions() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for c in projectiles.get_children():
+		if c is Node2D:
+			out.append((c as Node2D).global_position)
+	return out
+
+
+func set_carrying(player: PlayerEntity, carrying: bool) -> void:
+	if not is_instance_valid(player):
+		return
+	player.speed_multiplier = 0.50 if carrying else 1.0
+	var existing := player.get_node_or_null("CarryCrate") as Sprite2D
+	if carrying:
+		if existing == null:
+			existing = Sprite2D.new()
+			existing.name = "CarryCrate"
+			existing.texture = TEX_SAMPLES
+			existing.scale = Vector2(PROP_SCALE * 0.55, PROP_SCALE * 0.55)
+			existing.z_index = 6
+			existing.material = _make_yellow_outline_material(PROP_SCALE * 0.55)
+			player.add_child(existing)
+		existing.position = Vector2(12.0, -14.0)
+		existing.visible = true
+	elif existing != null:
+		existing.queue_free()
+
+
+func _update_carry_visuals(_delta: float) -> void:
+	var t := float(Time.get_ticks_msec()) * 0.001
+	for p in get_alive_players():
+		var crate := p.get_node_or_null("CarryCrate") as Sprite2D
+		if crate == null or not is_instance_valid(crate):
+			continue
+		var moving := p.velocity.length() > 8.0
+		var facing := -1.0 if p.velocity.x < -4.0 else 1.0
+		var bob := sin(t * 7.0) * 3.0 if moving else sin(t * 2.0) * 1.0
+		crate.position = Vector2(facing * 12.0, -14.0 + bob)
+		crate.rotation = sin(t * 7.0) * 0.07 if moving else 0.0
+
+
+func tick_station_modifiers() -> void:
+	var alive := get_alive_players()
+	if alive.is_empty():
+		return
+	var changed := false
+	for i in station_modifier_states.size():
+		var ms: Dictionary = station_modifier_states[i]
+		var st_name := str(ms.get("state", "hidden"))
+		if st_name == "cleared":
+			continue
+		var zone_pos: Vector2 = ms.get("zone", Vector2.ZERO)
+		if i < objectives.size() and objectives[i].mode == "escort":
+			var jp: Node2D = objectives[i].state.get("jeep")
+			if is_instance_valid(jp):
+				zone_pos = jp.global_position
+		var min_dist := INF
+		for p in alive:
+			var d := p.global_position.distance_to(zone_pos)
+			if d < min_dist:
+				min_dist = d
+		if st_name == "hidden" and min_dist <= MissionModifiers.REVEAL_RADIUS:
+			reveal_station_modifiers(i, true)
+			changed = true
+		elif st_name == "active" and min_dist > MissionModifiers.SLEEP_RADIUS:
+			ms["state"] = "dormant"
+			changed = true
+		elif st_name == "dormant" and min_dist <= MissionModifiers.REVEAL_RADIUS:
+			ms["state"] = "active"
+			changed = true
+	if changed:
+		_refresh_active_modifiers()
+
+
+func reveal_station_modifiers(index: int, show_banner: bool = true) -> void:
+	if index < 0 or index >= station_modifier_states.size():
+		return
+	var ms: Dictionary = station_modifier_states[index]
+	if str(ms.get("state", "hidden")) == "cleared":
+		return
+	var was_revealed := bool(ms.get("revealed", false))
+	ms["state"] = "active"
+	ms["revealed"] = true
+	var mods: Array = ms.get("mods", [])
+	if not bool(ms.get("effects_applied", false)) and not mods.is_empty():
+		ms["effects_applied"] = true
+		_apply_station_modifier_spawns(index, ms)
+	if show_banner and not was_revealed and not mods.is_empty():
+		if _hud and is_instance_valid(_hud) and _hud.has_method("show_modifier_banner"):
+			_hud.show_modifier_banner(mods)
+		if has_node("/root/NetworkManager"):
+			var nm := get_node("/root/NetworkManager")
+			if nm.is_network_active():
+				var mod_ids: Array[String] = []
+				for m in mods:
+					mod_ids.append(str(m.get("id", "")))
+				nm.send_world_event("modifier_revealed", {"station": index, "mod_ids": mod_ids})
+	_refresh_active_modifiers()
+
+
+func is_modifier_active(mod_id: String) -> bool:
+	return _active_modifier_ids.has(mod_id)
+
+
+func is_stratagems_blocked() -> bool:
+	return is_modifier_active("jammer")
+
+
+func is_air_support_blocked() -> bool:
+	return is_modifier_active("no_air_support") or is_modifier_active("jammer")
+
+
+func get_horde_spawn_multipliers() -> Dictionary:
+	if is_modifier_active("horde"):
+		return {"interval_mult": 0.5, "max_alive_mult": 1.5}
+	return {"interval_mult": 1.0, "max_alive_mult": 1.0}
+
+
+func _apply_station_modifier_spawns(index: int, ms: Dictionary) -> void:
+	var zone_pos: Vector2 = ms.get("zone", Vector2.ZERO)
+	if index < objectives.size() and objectives[index].mode == "escort":
+		var jp: Node2D = objectives[index].state.get("jeep")
+		if is_instance_valid(jp):
+			zone_pos = jp.global_position
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (mission_seed ^ (index * 9187 + 1337))
+	for m in ms.get("mods", []):
+		var mod_id := str(m.get("id", ""))
+		match mod_id:
+			"mined_village":
+				if is_instance_valid(hazards):
+					for _i in 4:
+						var p := zone_pos + Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(110.0, 260.0)
+						hazards.add_punji_trap(p, MissionHazards.PUNJI_TRIGGER_RADIUS)
+					for _j in 3:
+						var c := zone_pos + Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(120.0, 280.0)
+						var dir := Vector2.from_angle(rng.randf_range(0.0, TAU))
+						hazards.add_tripwire(c - dir * 42.0, c + dir * 42.0)
+			"lair":
+				var qp := zone_pos + Vector2.from_angle(rng.randf_range(0.0, TAU)) * 220.0
+				spawn_monster(qp, "queen")
+			"vc_sniper":
+				var sp := zone_pos + Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(380.0, 450.0)
+				spawn_monster(sp, "sniper")
+			"rotten_mire":
+				for _k in 2:
+					var swp := zone_pos + Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(160.0, 280.0)
+					spawn_monster(swp, "swamper")
+			"agent_purple":
+				for _c in 2:
+					var cp := zone_pos + Vector2.from_angle(rng.randf_range(0.0, TAU)) * rng.randf_range(60.0, 180.0)
+					_chemical_clouds.append({"pos": cp, "radius": 95.0, "station": index})
+
+
+func tick_modifier_effects(delta: float) -> void:
+	if is_modifier_active("fever"):
+		_fever_tick_timer -= delta
+		if _fever_tick_timer <= 0.0:
+			_fever_tick_timer = 30.0
+			var alive := get_alive_players()
+			if not alive.is_empty():
+				var target := alive[randi() % alive.size()]
+				if target.has_method("apply_fever"):
+					target.apply_fever(6.0)
+	for cloud in _chemical_clouds:
+		var st_idx := int(cloud.get("station", -1))
+		if st_idx < 0 or st_idx >= station_modifier_states.size():
+			continue
+		if str(station_modifier_states[st_idx].get("state", "hidden")) != "active":
+			continue
+		var cpos: Vector2 = cloud.get("pos", Vector2.ZERO)
+		var crad: float = float(cloud.get("radius", 95.0))
+		for p in get_alive_players():
+			if p.global_position.distance_to(cpos) <= crad:
+				p.take_damage(8.0 * delta, null, Vector2.ZERO)
+	if is_modifier_active("dry_season"):
+		_dry_fire_timer -= delta
+		if _dry_fire_timer <= 0.0:
+			_dry_fire_timer = 12.0
+			for i in station_modifier_states.size():
+				if str(station_modifier_states[i].get("state", "")) == "active":
+					var zp: Vector2 = station_modifier_states[i].get("zone", Vector2.ZERO)
+					var fp := zp + Vector2.from_angle(randf_range(0.0, TAU)) * randf_range(60.0, 220.0)
+					_dry_fires.append({"pos": fp, "radius": 55.0, "ttl": 5.0, "station": i})
+					break
+	for i in range(_dry_fires.size() - 1, -1, -1):
+		var fire: Dictionary = _dry_fires[i]
+		fire["ttl"] = float(fire.get("ttl", 0.0)) - delta
+		if float(fire["ttl"]) <= 0.0:
+			_dry_fires.remove_at(i)
+			continue
+		var fpos: Vector2 = fire.get("pos", Vector2.ZERO)
+		var frad: float = float(fire.get("radius", 55.0))
+		for p in get_alive_players():
+			if p.global_position.distance_to(fpos) <= frad:
+				p.take_damage(10.0 * delta, null, Vector2.ZERO)
+		for e in enemies_in_radius(fpos, frad):
+			if e is CreatureBase:
+				(e as CreatureBase).take_damage(10.0 * delta, null, Vector2.ZERO)
+
+
+func _refresh_active_modifiers() -> void:
+	_active_modifiers.clear()
+	_active_modifier_ids.clear()
+	for ms in station_modifier_states:
+		if str(ms.get("state", "hidden")) != "active":
+			continue
+		for m in ms.get("mods", []):
+			var mod_id := str(m.get("id", ""))
+			if not mod_id.is_empty() and not _active_modifier_ids.has(mod_id):
+				_active_modifier_ids.append(mod_id)
+			var title := str(m.get("title", ""))
+			if not title.is_empty() and not _active_modifiers.has(title):
+				_active_modifiers.append(title)
+	if not is_modifier_active("fever"):
+		_fever_tick_timer = 30.0
+	if not is_modifier_active("dry_season"):
+		_dry_fires.clear()
+	_sync_atmosphere_rain()
+	if is_instance_valid(current_room):
+		if current_room.has_method("set_fog_enabled"):
+			current_room.set_fog_enabled(is_modifier_active("rice_fog"))
+		if current_room.has_method("set_night_enabled"):
+			current_room.set_night_enabled(is_modifier_active("night_op"))
+	if _hud and is_instance_valid(_hud):
+		_hud.set_modifiers(_active_modifiers)
+		if _hud.has_method("set_comms_jammed"):
+			_hud.set_comms_jammed(is_modifier_active("comms_intercept"))
+
+
+func complete_objective(obj: MissionObjective) -> void:
+	var idx := objectives.find(obj)
+	if idx >= 0 and idx < station_modifier_states.size():
+		var ms: Dictionary = station_modifier_states[idx]
+		if str(ms.get("state", "")) != "cleared":
+			ms["state"] = "cleared"
+			var mods: Array = ms.get("mods", [])
+			var bonus := MissionModifiers.compute_reward_bonus(mods)
+			earned_modifier_xp_bonus += float(bonus["xp_mult"]) - 1.0
+			earned_modifier_samples += int(bonus["bonus_samples"])
+			_refresh_active_modifiers()
+	_notify("ЗАДАНИЕ ВЫПОЛНЕНО: " + str(obj.definition.get("title", "")))
+	_update_station_markers()
+	_complete_station()
+
+
+func fail_objective(obj: MissionObjective, reason: String) -> void:
+	_notify(reason)
+	_finish_mission(false)
+
+
+func notify_objective_message(obj: MissionObjective, text: String) -> void:
+	_notify(text)
+
+
+## The gun fires on the spot: everything in the radius dies.
+func artillery_strike(target: Vector2, radius: float) -> void:
+	for i in 7:
+		var pos := target + Vector2(randf_range(-radius, radius), randf_range(-radius * 0.4, radius * 0.4))
+		var fx := EXPLOSION_SCENE.instantiate()
+		if fx:
+			fx.global_position = pos
+			add_child(fx)
+	for e in enemies_in_radius(target, radius):
+		if e is CreatureBase:
+			(e as CreatureBase).take_damage(500.0, null, Vector2.ZERO)
+
+
+func ground_y() -> float:
+	return _ground_y()
+
+
+func _ground_y() -> float:
+	return MissionGenerator.ROOM_HEIGHT * 0.5
+
+
+# ==============================================================================
+# HUD & NETWORK
+# ==============================================================================
+
+func _notify(text: String) -> void:
+	if _hud and is_instance_valid(_hud):
+		_hud.add_message(text)
+	if has_node("/root/NetworkManager"):
+		var nm := get_node("/root/NetworkManager")
+		if nm.is_network_active():
+			nm.send_world_event("mission_message", {"text": text})
+
+
+func _update_hud(delta: float) -> void:
+	_status_timer -= delta
+	if _status_timer > 0.0:
+		return
+	_status_timer = 0.4
+	if not _hud or not is_instance_valid(_hud):
+		return
+	var obj: MissionObjective = null
+	if station_index >= 0 and station_index < objectives.size():
+		obj = objectives[station_index]
+	if obj:
+		_hud.set_station_state(station_index, "active", obj.status_text())
+	var display_timer: float = operation_time_remaining
+	if phase == "extraction":
+		if extraction_state == "holding" or extraction_state == "landed":
+			display_timer = maxf(extraction_timer, 0.0)
+		else:
+			display_timer = operation_time_remaining
+	elif obj != null and bool(obj.state.get("started", false)) and obj.time_limit > 0.0:
+		display_timer = minf(maxf(obj.time_limit - obj.elapsed, 0.0), operation_time_remaining)
+	_hud.set_timer(display_timer)
+	_update_station_markers()
+	if _is_lan_host():
+		_publish_mission_state(obj)
+
+
+## The host tells the clients how the run goes, the state rides along with
+## the snapshots.
+func _publish_mission_state(obj: MissionObjective) -> void:
+	mission_state["phase"] = phase
+	mission_state["station"] = station_index
+	mission_state["status"] = obj.status_text() if obj != null else ""
+	mission_state["progress"] = obj.progress_ratio() if obj != null else 0.0
+	mission_state["modifiers"] = _active_modifiers.duplicate()
+	mission_state["done"] = obj.is_done() if obj != null else false
+	mission_state["op_time"] = operation_time_remaining
+	mission_state["recall"] = command_recall_triggered
+	mission_state["extract_state"] = extraction_state
+	mission_state["extract_timer"] = extraction_timer
+	mission_state["reinforcements_left"] = reinforcements_left
+	mission_state["reinforcements_max"] = reinforcements_max
+
+
+## The state of the run arrived from the host: the client shows it instead of
+## running the task on its own.
+func _on_mission_state_received(state: Dictionary) -> void:
+	if _is_lan_host():
+		return
+	var st := int(state.get("station", -1))
+	var stations_list: Array = plan.get("stations", [])
+	var total := stations_list.size()
+	if st >= 0 and st < total and st != station_index:
+		station_index = st
+		phase = str(state.get("phase", phase))
+		_move_barrier_to(st)
+	if state.has("phase"):
+		phase = str(state.get("phase", phase))
+	if state.has("op_time"):
+		operation_time_remaining = float(state.get("op_time", operation_time_remaining))
+	if state.has("recall"):
+		command_recall_triggered = bool(state.get("recall", command_recall_triggered))
+	if state.has("extract_state"):
+		extraction_state = str(state.get("extract_state", extraction_state))
+	if state.has("extract_timer"):
+		extraction_timer = float(state.get("extract_timer", extraction_timer))
+	if state.has("reinforcements_left"):
+		reinforcements_left = int(state.get("reinforcements_left", reinforcements_left))
+	if state.has("reinforcements_max"):
+		reinforcements_max = int(state.get("reinforcements_max", reinforcements_max))
+	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
+		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
+	var mods: Array = state.get("modifiers", [])
+	_active_modifiers.clear()
+	for m in mods:
+		_active_modifiers.append(str(m))
+	_sync_atmosphere_rain()
+	if not _hud or not is_instance_valid(_hud):
+		return
+	var status := str(state.get("status", ""))
+	for i in _hud.station_rows.size():
+		if i == station_index:
+			_hud.set_station_state(i, "active", status)
+		elif i < station_index:
+			_hud.set_station_state(i, "done", "")
+		else:
+			_hud.set_station_state(i, "pending", "")
+	var display_timer: float = operation_time_remaining
+	if phase == "extraction" and (extraction_state == "holding" or extraction_state == "landed"):
+		display_timer = maxf(extraction_timer, 0.0)
+	_hud.set_timer(display_timer)
+
+
+func _sync_atmosphere_rain() -> void:
+	if not is_instance_valid(current_room) or not current_room.has_method("set_rain_enabled"):
+		return
+	var rain_on := str(plan.get("weather", "")) == "rain"
+	for m in _active_modifiers:
+		var low := m.to_lower()
+		if low.contains("rain") or low.contains("monsoon") or low.contains("дожд") or low.contains("ливень"):
+			rain_on = true
+			break
+	current_room.set_rain_enabled(rain_on)
+
+
+func _update_station_markers() -> void:
+	if not _hud or not is_instance_valid(_hud):
+		return
+	if _is_lan_client():
+		return
+	for i in objectives.size():
+		var obj := objectives[i]
+		var st := "pending"
+		var status := ""
+		if obj.is_done():
+			st = "done"
+		elif i == station_index or bool(obj.state.get("started", false)):
+			st = "active"
+			status = obj.status_text()
+		_hud.set_station_state(i, st, status)
+
+
+func _update_minimap(delta: float) -> void:
+	_minimap_timer -= delta
+	if _minimap_timer > 0.0:
+		return
+	_minimap_timer = 0.12
+	if not _hud or not is_instance_valid(_hud):
+		return
+	var p_pos: Array[Vector2] = []
+	for p in get_alive_players():
+		p_pos.append(p.global_position)
+	var obj_data: Array[Dictionary] = []
+	for i in objectives.size():
+		var obj := objectives[i]
+		var pos := obj.zone
+		if obj.mode == "escort":
+			var jp: Node2D = obj.state.get("jeep")
+			if is_instance_valid(jp):
+				pos = jp.global_position
+		var mod_revealed := false
+		var mod_badges: Array[String] = []
+		if i < station_modifier_states.size():
+			var ms: Dictionary = station_modifier_states[i]
+			mod_revealed = bool(ms.get("revealed", false))
+			if mod_revealed:
+				for m in ms.get("mods", []):
+					mod_badges.append(str(m.get("badge", "")))
+		obj_data.append({
+			"pos": pos,
+			"codename": _station_codename(i),
+			"done": obj.is_done(),
+			"active": (i == station_index or bool(obj.state.get("started", false))) and not obj.is_done(),
+			"mod_revealed": mod_revealed,
+			"mod_badges": mod_badges,
+		})
+	var e_pos: Array[Vector2] = []
+	for e in enemies():
+		if is_instance_valid(e):
+			e_pos.append(e.global_position)
+	_hud.update_minimap(
+		Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT),
+		p_pos,
+		obj_data,
+		extract_pos,
+		phase == "extraction",
+		e_pos
+	)
+	if _hud.has_method("set_trophies"):
+		var t_list: Array = []
+		for t in _trophies:
+			if is_instance_valid(t) and not t.is_collected:
+				t_list.append({"pos": t.global_position, "type": t.trophy_type})
+		_hud.set_trophies(t_list)
+	if _hud.has_method("update_teammate_indicators"):
+		var local_p := _get_local_player()
+		var mates: Array[Dictionary] = []
+		for p in get_alive_players():
+			if p == local_p:
+				continue
+			var p_col: Color = PlayerEntity.PLAYER_COLORS.get(p.player_index, Color(0.3, 0.85, 1.0))
+			mates.append({"pos": p.global_position, "color": p_col, "name": p.player_name})
+		var vp_sz := get_viewport().get_visible_rect().size
+		_hud.update_teammate_indicators(mates, get_camera_world_rect(landing_pos.x), vp_sz)
+
+
+func _any_player_near_pos(pos: Vector2, radius: float) -> bool:
+	for p in get_alive_players():
+		if p.global_position.distance_to(pos) <= radius:
+			return true
+	return false
+
+
+func _any_player_near(x: float, radius: float) -> bool:
+	for p in get_alive_players():
+		if absf(p.global_position.x - x) <= radius:
+			return true
+	return false

@@ -1,0 +1,38 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://world/missions/mission_strip_room.gd" id="1_strip"]
+
+[node name="MissionStripRoom" type="Node2D"]
+y_sort_enabled = true
+script = ExtResource("1_strip")
+
+[node name="Background" type="Sprite2D" parent="."]
+centered = false
+
+[node name="Pieces" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Walls" type="StaticBody2D" parent="."]
+collision_mask = 0
+
+[node name="NavigationRegion2D" type="NavigationRegion2D" parent="."]
+
+[node name="Spawners" type="Node2D" parent="."]
+
+[node name="SpawnP1" type="Marker2D" parent="Spawners"]
+position = Vector2(340, 272)
+
+[node name="SpawnP2" type="Marker2D" parent="Spawners"]
+position = Vector2(396, 272)
+
+[node name="PlayerSpawns" type="Node2D" parent="Spawners"]
+
+[node name="ZombieSpawns" type="Node2D" parent="Spawners"]
+
+[node name="DevilSpawns" type="Node2D" parent="Spawners"]
+
+[node name="BarrelSpawns" type="Node2D" parent="Spawners"]
+
+[node name="PickupSpawns" type="Node2D" parent="Spawners"]
+
+[node name="WallSpawns" type="Node2D" parent="Spawners"]

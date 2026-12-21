@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/verify_rivers.gd" id="1_vr"]
+
+[node name="VerifyRivers" type="Node2D"]
+script = ExtResource("1_vr")

@@ -4,6 +4,9 @@ extends Node2D
 signal weapon_fired(weapon: WeaponBase)
 signal ammo_changed(current_ammo: int, total_ammo: int)
 signal weapon_empty(weapon: WeaponBase)
+signal reload_started(weapon: WeaponBase, duration: float)
+signal reload_finished(weapon: WeaponBase)
+signal mag_changed(mag_ammo: int, mag_size: int, magazines_left: int)
 
 const INFINITE_AMMO: int = 999999
 const CELL_SIZE_PX: float = 32.0
@@ -18,8 +21,26 @@ const LOGIC_FPS: float = 25.0
 @export var max_ammo: int = INFINITE_AMMO
 @export var spread_angle: float = 0.0 # in radians or degrees
 @export var range_px: float = 256.0 # 8 cells default
+@export var weapon_category: String = "primary"
+@export var penetration: int = 0
+@export var ignores_armor: bool = false
+@export var damage_type: String = "ballistic"
+@export var pellets: int = 1
+@export var mag_size: int = 0
+@export var mag_count: int = -1
+@export var reload_time: float = 1.5
+@export var pierce_count: int = 0
+@export var blast_radius: float = 0.0
+@export var status_effect: String = ""
+@export var is_silent: bool = false
+@export var move_speed_mult: float = 1.0
+var data_applied: bool = false
 
 var ammo: int = INFINITE_AMMO
+var mag_ammo: int = 0
+var magazines_left: int = -1
+var is_reloading: bool = false
+var reload_timer: float = 0.0
 var cooldown_timer: float = 0.0
 var weapon_owner: Node2D = null
 var wide_shot: int = 0
@@ -43,7 +64,15 @@ func _init() -> void:
 
 func _ready() -> void:
 	_capture_base_stats()
-	ammo = max_ammo
+	if not data_applied and mag_size > 0:
+		mag_ammo = mag_size
+		magazines_left = -1 if mag_count < 0 else maxi(0, mag_count - 1)
+		if mag_count >= 0:
+			max_ammo = mag_size * mag_count
+		ammo = max_ammo if mag_count < 0 else (mag_ammo + maxi(0, magazines_left) * mag_size)
+		mag_changed.emit(mag_ammo, mag_size, magazines_left)
+	else:
+		ammo = max_ammo
 	ammo_changed.emit(ammo, max_ammo)
 	if get_parent() is Node2D:
 		weapon_owner = get_parent()
@@ -116,12 +145,60 @@ func apply_as2_upgrades(props: Dictionary) -> void:
 		range_px = _base_range_px * 1.5
 
 
+func apply_armory_upgrades(mods: Dictionary) -> void:
+	_capture_base_stats()
+	if mods.is_empty():
+		return
+	var dmg_mult := float(mods.get("damage_mult", 1.0))
+	if dmg_mult != 1.0:
+		damage = _base_damage * dmg_mult
+	var fr_mult := float(mods.get("fire_rate_mult", 1.0))
+	if fr_mult != 1.0:
+		fire_rate = maxf(_base_fire_rate * fr_mult, 2.0)
+		cooldown_time = maxf(fire_rate / LOGIC_FPS, 0.05)
+	var range_mult := float(mods.get("range_mult", 1.0))
+	if range_mult != 1.0:
+		range_px = _base_range_px * range_mult
+	var spread_mult := float(mods.get("spread_mult", 1.0))
+	if spread_mult != 1.0:
+		spread_angle *= spread_mult
+	var ammo_mult := float(mods.get("ammo_mult", 1.0))
+	if ammo_mult != 1.0 and _base_max_ammo != INFINITE_AMMO:
+		max_ammo = maxi(1, int(round(float(_base_max_ammo) * ammo_mult)))
+		ammo = max_ammo
+		ammo_changed.emit(ammo, max_ammo)
+	var bb_bonus := int(mods.get("bigger_bang_bonus", 0))
+	if bb_bonus > 0:
+		bigger_bang = maxi(bigger_bang, bb_bonus)
+	var cluster := int(mods.get("cluster_explode", 0))
+	if cluster > 0:
+		cluster_explode = maxi(cluster_explode, cluster)
+
+
 func _physics_process(delta: float) -> void:
 	if cooldown_timer > 0.0:
 		cooldown_timer = maxf(0.0, cooldown_timer - delta)
+	if is_reloading:
+		reload_timer -= delta
+		if reload_timer <= 0.0:
+			reload_timer = 0.0
+			is_reloading = false
+			mag_ammo = mag_size
+			if mag_count >= 0:
+				ammo = mag_ammo + maxi(0, magazines_left) * mag_size
+				ammo_changed.emit(ammo, max_ammo)
+			mag_changed.emit(mag_ammo, mag_size, magazines_left)
+			_play_reload_finish_sound()
+			reload_finished.emit(self)
+
+
+func uses_magazines() -> bool:
+	return mag_size > 0
 
 
 func can_fire() -> bool:
+	if is_reloading:
+		return false
 	if cooldown_timer > 0.0:
 		return false
 	if is_empty():
@@ -130,9 +207,33 @@ func can_fire() -> bool:
 
 
 func is_empty() -> bool:
+	if uses_magazines():
+		return mag_ammo <= 0
 	if max_ammo == INFINITE_AMMO:
 		return false
 	return ammo <= 0
+
+
+func start_reload() -> bool:
+	if not uses_magazines() or is_reloading:
+		return false
+	if mag_ammo >= mag_size:
+		return false
+	if magazines_left == 0:
+		return false
+	# Discard remaining rounds in the partial magazine (§24.1).
+	mag_ammo = 0
+	if magazines_left > 0:
+		magazines_left -= 1
+	is_reloading = true
+	reload_timer = maxf(0.05, reload_time)
+	if mag_count >= 0:
+		ammo = maxi(0, magazines_left) * mag_size
+		ammo_changed.emit(ammo, max_ammo)
+	mag_changed.emit(mag_ammo, mag_size, magazines_left)
+	_play_reload_start_sound()
+	reload_started.emit(self, reload_timer)
+	return true
 
 
 func fire(from_pos: Vector2, direction: Vector2) -> bool:
@@ -145,7 +246,11 @@ func fire(from_pos: Vector2, direction: Vector2) -> bool:
 
 	if not can_fire():
 		if is_empty():
-			weapon_empty.emit(self)
+			if uses_magazines() and not is_reloading and magazines_left != 0:
+				start_reload()
+			else:
+				_play_empty_click_sound()
+				weapon_empty.emit(self)
 		return false
 
 	if not _spawn_projectiles(from_pos, direction):
@@ -153,7 +258,15 @@ func fire(from_pos: Vector2, direction: Vector2) -> bool:
 
 	cooldown_timer = cooldown_time
 
-	if max_ammo != INFINITE_AMMO:
+	if uses_magazines():
+		mag_ammo = maxi(0, mag_ammo - 1)
+		if mag_count >= 0:
+			ammo = mag_ammo + maxi(0, magazines_left) * mag_size
+			ammo_changed.emit(ammo, max_ammo)
+		mag_changed.emit(mag_ammo, mag_size, magazines_left)
+		if mag_ammo <= 0 and magazines_left != 0:
+			start_reload()
+	elif max_ammo != INFINITE_AMMO:
 		ammo = maxi(0, ammo - 1)
 		ammo_changed.emit(ammo, max_ammo)
 
@@ -162,19 +275,79 @@ func fire(from_pos: Vector2, direction: Vector2) -> bool:
 	return true
 
 
+func apply_weapon_data(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	weapon_id = String(data.get("id", weapon_id))
+	weapon_name = String(data.get("name", weapon_name))
+	weapon_category = String(data.get("category", weapon_category))
+	penetration = int(data.get("penetration", 0))
+	ignores_armor = bool(data.get("ignores_armor", false))
+	damage = float(data.get("damage", damage))
+	damage_type = String(data.get("damage_type", "ballistic"))
+	pellets = maxi(1, int(data.get("pellets", 1)))
+	var rpm: float = float(data.get("rpm", 120.0))
+	cooldown_time = WeaponData.get_cooldown_from_rpm(rpm)
+	fire_rate = cooldown_time * LOGIC_FPS
+	is_auto = bool(data.get("is_auto", false))
+	mag_size = int(data.get("mag_size", 1))
+	mag_count = int(data.get("mag_count", -1))
+	reload_time = float(data.get("reload_time", 1.5))
+	max_ammo = WeaponData.get_total_ammo(data)
+	ammo = max_ammo
+	if mag_size > 0:
+		mag_ammo = mag_size
+		magazines_left = -1 if mag_count < 0 else maxi(0, mag_count - 1)
+		is_reloading = false
+		reload_timer = 0.0
+		mag_changed.emit(mag_ammo, mag_size, magazines_left)
+	spread_angle = deg_to_rad(float(data.get("spread_deg", 0.0)))
+	range_px = float(data.get("range_px", range_px))
+	pierce_count = int(data.get("pierce_count", 0))
+	blast_radius = float(data.get("blast_radius", 0.0))
+	status_effect = String(data.get("status", ""))
+	is_silent = bool(data.get("silent", false))
+	move_speed_mult = float(data.get("move_speed_mult", 1.0))
+	if projectile_scene == null:
+		projectile_scene = preload("res://weapons/bullet.tscn")
+	data_applied = true
+	_base_captured = false
+	_capture_base_stats()
+	ammo_changed.emit(ammo, max_ammo)
+
+
 func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	if projectile_scene:
-		var proj = projectile_scene.instantiate()
-		if "damage" in proj:
-			proj.damage = damage
-		if "direction" in proj:
-			proj.direction = direction.normalized()
-		if "max_range" in proj and range_px > 0.0:
-			proj.max_range = range_px
-		proj.global_position = from_pos
-		if "source_owner" in proj:
-			proj.source_owner = weapon_owner
-		_add_projectile_to_world(proj)
+		var count: int = maxi(1, pellets)
+		var base_dir: Vector2 = direction.normalized()
+		for _i in range(count):
+			var proj = projectile_scene.instantiate()
+			if "damage" in proj:
+				proj.damage = damage
+			if "penetration" in proj:
+				proj.penetration = penetration
+			if "damage_type" in proj:
+				proj.damage_type = damage_type
+			if "status_effect" in proj:
+				proj.status_effect = status_effect
+			if "direction" in proj:
+				var aim_dir: Vector2 = base_dir
+				var spread_mult: float = 1.0
+				if weapon_owner != null and weapon_owner.has_method("get_spread_multiplier"):
+					spread_mult = float(weapon_owner.get_spread_multiplier())
+				var eff_spread: float = spread_angle * spread_mult
+				if count > 1 or eff_spread > 0.0:
+					aim_dir = aim_dir.rotated(randf_range(-eff_spread, eff_spread))
+				if weapon_owner != null and "fever_timer" in weapon_owner and float(weapon_owner.fever_timer) > 0.0:
+					var extra: float = eff_spread * 0.4 if eff_spread > 0.0 else 0.18
+					aim_dir = aim_dir.rotated(randf_range(-extra, extra))
+				proj.direction = aim_dir
+			if "max_range" in proj and range_px > 0.0:
+				proj.max_range = range_px
+			proj.global_position = from_pos
+			if "source_owner" in proj:
+				proj.source_owner = weapon_owner
+			_add_projectile_to_world(proj)
 	return true
 
 
@@ -199,7 +372,32 @@ func _play_fire_sound() -> void:
 	pass
 
 
+func _play_reload_start_sound() -> void:
+	if is_inside_tree() and has_node("/root/SoundManager"):
+		var sm = get_node("/root/SoundManager")
+		sm.play_sound(sm.SOUND_RELOAD_START, 0.85, 0.06)
+
+
+func _play_reload_finish_sound() -> void:
+	if is_inside_tree() and has_node("/root/SoundManager"):
+		var sm = get_node("/root/SoundManager")
+		sm.play_sound(sm.SOUND_RELOAD_FINISH, 0.9, 0.05)
+
+
+func _play_empty_click_sound() -> void:
+	if is_inside_tree() and has_node("/root/SoundManager"):
+		var sm = get_node("/root/SoundManager")
+		sm.play_sound(sm.SOUND_EMPTY_CLICK, 0.7, 0.08)
+
+
 func add_ammo(amount: int) -> void:
+	if uses_magazines() and mag_count >= 0:
+		var add_mags: int = maxi(1, int(ceili(float(amount) / float(mag_size))))
+		magazines_left = mini(maxi(0, mag_count - 1), magazines_left + add_mags)
+		ammo = mag_ammo + maxi(0, magazines_left) * mag_size
+		ammo_changed.emit(ammo, max_ammo)
+		mag_changed.emit(mag_ammo, mag_size, magazines_left)
+		return
 	if max_ammo == INFINITE_AMMO:
 		return
 	ammo = mini(max_ammo, ammo + amount)

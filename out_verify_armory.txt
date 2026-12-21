@@ -1,0 +1,19 @@
+Godot Engine v4.8.stable.steam.6b1d9928d - https://godotengine.org
+
+PASS: SaveData autoload exists
+PASS: Cannot purchase pistol L1 with 0 trophies
+PASS: Purchased pistol L1
+PASS: Spent 3 dogtags for pistol L1
+PASS: Purchased pistol L2
+PASS: Spent 6 dogtags for pistol L2
+PASS: Spent 1 intel for pistol L2
+PASS: Purchased reinforce L1
+PASS: SaveData stores reinforce upgrade level
+PASS: Weapon damage increased after L2 upgrade (25.0 > 20.0)
+PASS: Weapon fire_rate improved after L1 upgrade (8.50 < 10.00)
+PASS: StratagemController threw reinforce beacon
+PASS: Reinforce delay reduced by L1 upgrade (3.20 < 4.00)
+PASS: armory_screen.tscn loads
+PASS: ArmoryScreen opens
+PASS: ArmoryScreen closes
+ALL ARMORY CHECKS PASSED

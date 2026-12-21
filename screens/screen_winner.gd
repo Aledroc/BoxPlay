@@ -10,9 +10,9 @@ signal main_menu_pressed
 @onready var winner_name_label: Label = $StatsContainer/WinnerNameLabel
 @onready var score_p1_label: Label = $StatsContainer/ScoreP1Label
 @onready var score_p2_label: Label = $StatsContainer/ScoreP2Label
-@onready var play_again_button: BaseButton = $ButtonsContainer/PlayAgainButton
-@onready var main_menu_button: BaseButton = $ButtonsContainer/MainMenuButton
-@onready var back_button: BaseButton = $BackButton
+@onready var play_again_button: Button = $ButtonsContainer/PlayAgainButton
+@onready var main_menu_button: Button = $ButtonsContainer/MainMenuButton
+@onready var back_button: Button = $BackButton
 
 const END_TEXTS: Array[String] = [
 	"YOU WERE EATEN!",
@@ -55,6 +55,43 @@ func _ready() -> void:
 	_load_from_game_manager()
 	_update_display()
 	_play_end_sound()
+	_apply_vietnam_style()
+
+
+func _apply_vietnam_style() -> void:
+	VietnamTheme.set_background(self, true)
+
+	for hidden_name in ["SkullBg", "BackTabBg", "WinnerBand"]:
+		var hidden_item := get_node_or_null(hidden_name) as CanvasItem
+		if hidden_item:
+			hidden_item.visible = false
+
+	VietnamTheme.apply_button(back_button, 18)
+	VietnamTheme.apply_label(title_label, true)
+	VietnamTheme.apply_label(status_label, true)
+
+	var stats_panel := get_node_or_null("StatsPanel") as PanelContainer
+	VietnamTheme.apply_panel(stats_panel, 24.0, 20.0)
+	VietnamTheme.add_frame(self, stats_panel, 12.0)
+
+	VietnamTheme.apply_label(winner_name_label, true)
+	VietnamTheme.apply_label(score_p1_label)
+	VietnamTheme.apply_label(score_p2_label)
+
+	VietnamTheme.apply_button(main_menu_button, 20)
+	VietnamTheme.apply_button(play_again_button, 20)
+	_style_footer_links()
+
+
+func _style_footer_links() -> void:
+	var footer := get_node_or_null("Footer")
+	if footer == null:
+		return
+	for link_name in ["MoreGames", "SeanCooper", "Halloween", "TheRooms", "MoreRooms", "Series"]:
+		var link := footer.get_node_or_null(link_name) as Label
+		if link:
+			VietnamTheme.apply_label(link)
+			link.add_theme_font_size_override("font_size", 14)
 
 
 func _load_from_game_manager() -> void:
@@ -142,7 +179,7 @@ func _on_play_again_pressed() -> void:
 			return
 		elif nm.is_network_active():
 			if get_tree().current_scene == self:
-				get_tree().change_scene_to_file("res://screens/screen_lan_lobby.tscn")
+				get_tree().change_scene_to_file("res://world/lobby_world.tscn")
 			return
 
 	if has_node("/root/GameManager"):
@@ -164,15 +201,14 @@ func _on_main_menu_pressed() -> void:
 		var nm = get_node("/root/NetworkManager")
 		if nm.is_network_active():
 			if get_tree().current_scene == self:
-				get_tree().change_scene_to_file("res://screens/screen_lan_lobby.tscn")
+				get_tree().change_scene_to_file("res://world/lobby_world.tscn")
 			return
 
 	if has_node("/root/GameManager"):
 		get_node("/root/GameManager").change_state(GameManager.State.MAIN)
 
-	var select_scene_path := "res://screens/screen_select.tscn"
-	if ResourceLoader.exists(select_scene_path) and get_tree().current_scene == self:
-		get_tree().change_scene_to_file(select_scene_path)
+	if get_tree().current_scene == self:
+		get_tree().change_scene_to_file("res://world/lobby_world.tscn")
 
 
 func _on_back_pressed() -> void:
@@ -190,4 +226,4 @@ func _on_back_pressed() -> void:
 		get_node("/root/GameManager").change_state(GameManager.State.MAIN)
 
 	if get_tree().current_scene == self:
-		get_tree().change_scene_to_file("res://screens/screen_main.tscn")
+		get_tree().change_scene_to_file("res://world/lobby_world.tscn")

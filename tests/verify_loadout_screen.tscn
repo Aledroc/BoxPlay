@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cverifyloadout01"]
+
+[ext_resource type="Script" path="res://tests/verify_loadout_screen.gd" id="1_script"]
+
+[node name="VerifyLoadoutScreen" type="Node"]
+script = ExtResource("1_script")

@@ -385,6 +385,12 @@ func _handle_download_response(result: int, response_code: int) -> void:
 	if _status_label != null:
 		_status_label.text = "Download complete! Restarting..."
 
+	if has_node("/root/SaveData"):
+		get_node("/root/SaveData").save_data()
+	if has_node("/root/Settings"):
+		get_node("/root/Settings").save_settings()
+	SafeConfigStorage.create_versioned_backup("user://settings.cfg", get_current_version())
+
 	var current_exe := OS.get_executable_path()
 	var bat_content := build_update_bat_script(current_exe, _pending_new_exe_path, OS.get_process_id())
 	var bat_path := OS.get_user_data_dir().path_join(UPDATE_BAT_FILENAME)

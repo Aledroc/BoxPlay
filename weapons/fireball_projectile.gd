@@ -1,5 +1,5 @@
 class_name FireballProjectile
-extends ProjectileBase
+extends "res://weapons/projectile_base.gd"
 
 @export var explosion_scene: PackedScene = preload("res://effects/explosion_fx.tscn")
 ## AS2 CThing_Shot_FireBall.as:151: when mDamageMultiply is true (Devil clearing obstacles),

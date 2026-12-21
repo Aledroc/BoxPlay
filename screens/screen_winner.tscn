@@ -1,24 +1,10 @@
-[gd_scene load_steps=20 format=3 uid="uid://screen_winner_001"]
+[gd_scene load_steps=6 format=3 uid="uid://screen_winner_001"]
 
 [ext_resource type="Script" path="res://screens/screen_winner.gd" id="1_winner"]
 [ext_resource type="FontFile" uid="uid://kkw4rjvl6ise" path="res://assets/fonts/arial_rounded_mt_bold.ttf" id="2_font"]
-[ext_resource type="Texture2D" path="res://assets/screens/main_bg.png" id="3_bg"]
-[ext_resource type="Texture2D" path="res://assets/screens/skull_bg.png" id="4_skull"]
-[ext_resource type="Texture2D" path="res://assets/screens/winner_char_0.png" id="5_win0"]
-[ext_resource type="Texture2D" path="res://assets/screens/back_tab_bg.png" id="6_back_bg"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_back_text.png" id="7_back_txt"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_replay_up.png" id="8_rep_up"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_replay_over.png" id="9_rep_over"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_replay_down.png" id="10_rep_down"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_select_level_up.png" id="11_sel_up"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_select_level_over.png" id="12_sel_over"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_select_level_down.png" id="13_sel_down"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_more_games_up.png" id="14_mg_up"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_seancooper_up.png" id="15_sc_up"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_halloween_up.png" id="16_hw_up"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_therooms_up.png" id="17_rm_up"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_morerooms_up.png" id="18_mr_up"]
-[ext_resource type="Texture2D" path="res://assets/screens/btn_series_up.png" id="19_sr_up"]
+[ext_resource type="Texture2D" path="res://assets/screens/skull_bg.png" id="3_skull"]
+[ext_resource type="Texture2D" path="res://assets/screens/winner_char_0.png" id="4_win0"]
+[ext_resource type="Texture2D" path="res://assets/screens/back_tab_bg.png" id="5_back_bg"]
 
 [node name="ScreenWinner" type="Control"]
 layout_mode = 3
@@ -36,20 +22,28 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("3_bg")
 expand_mode = 1
 stretch_mode = 0
 
 [node name="SkullBg" type="TextureRect" parent="."]
+visible = false
 layout_mode = 0
 offset_left = 23.0
 offset_top = -26.0
 offset_right = 775.0
 offset_bottom = 630.0
 mouse_filter = 2
-texture = ExtResource("4_skull")
+texture = ExtResource("3_skull")
 expand_mode = 1
 stretch_mode = 5
+
+[node name="StatsPanel" type="PanelContainer" parent="."]
+layout_mode = 0
+offset_left = 12.0
+offset_top = 66.0
+offset_right = 288.0
+offset_bottom = 342.0
+mouse_filter = 2
 
 [node name="WinnerPortrait" type="TextureRect" parent="."]
 layout_mode = 0
@@ -58,11 +52,12 @@ offset_top = -9.0
 offset_right = 651.0
 offset_bottom = 491.0
 mouse_filter = 2
-texture = ExtResource("5_win0")
+texture = ExtResource("4_win0")
 expand_mode = 1
 stretch_mode = 5
 
 [node name="BackTabBg" type="TextureRect" parent="."]
+visible = false
 modulate = Color(1, 1, 1, 0.35)
 layout_mode = 0
 offset_left = -31.0
@@ -70,24 +65,23 @@ offset_top = -73.0
 offset_right = 152.0
 offset_bottom = 62.0
 mouse_filter = 2
-texture = ExtResource("6_back_bg")
+texture = ExtResource("5_back_bg")
 expand_mode = 1
 stretch_mode = 0
 
-[node name="BackButton" type="TextureButton" parent="."]
+[node name="BackButton" type="Button" parent="."]
 layout_mode = 0
 offset_left = 12.0
 offset_top = 8.0
-offset_right = 136.0
-offset_bottom = 39.0
+offset_right = 192.0
+offset_bottom = 52.0
 mouse_default_cursor_shape = 2
-texture_normal = ExtResource("7_back_txt")
-texture_pressed = ExtResource("7_back_txt")
-texture_hover = ExtResource("7_back_txt")
-ignore_texture_size = true
-stretch_mode = 5
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 18
+text = "BACK TO MENU"
 
 [node name="WinnerBand" type="ColorRect" parent="."]
+visible = false
 layout_mode = 0
 offset_top = 321.0
 offset_right = 800.0
@@ -95,16 +89,17 @@ offset_bottom = 381.0
 color = Color(0.25, 0.25, 0.25, 0.65)
 
 [node name="TitleLabel" type="Label" parent="."]
-layout_mode = 0
-offset_left = 120.0
-offset_top = 319.0
-offset_right = 680.0
-offset_bottom = 383.0
-theme_override_colors/font_color = Color(0.05, 0.05, 0.05, 1)
-theme_override_colors/font_outline_color = Color(1, 1, 1, 1)
-theme_override_constants/outline_size = 6
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -320.0
+offset_top = 0.0
+offset_right = 320.0
+offset_bottom = 56.0
+grow_horizontal = 2
 theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 44
+theme_override_font_sizes/font_size = 40
 text = "PLAYER 1 WINS"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -116,7 +111,6 @@ offset_left = 200.0
 offset_top = 20.0
 offset_right = 600.0
 offset_bottom = 52.0
-theme_override_colors/font_color = Color(0.88, 0.1, 0.1, 1)
 theme_override_fonts/font = ExtResource("2_font")
 theme_override_font_sizes/font_size = 18
 text = "DEATH!"
@@ -125,63 +119,67 @@ vertical_alignment = 1
 
 [node name="StatsContainer" type="VBoxContainer" parent="."]
 layout_mode = 0
-offset_left = 20.0
-offset_top = 56.0
-offset_right = 240.0
-offset_bottom = 170.0
-theme_override_constants/separation = 4
+offset_left = 38.0
+offset_top = 86.0
+offset_right = 262.0
+offset_bottom = 322.0
+theme_override_constants/separation = 10
+alignment = 1
 
 [node name="WinnerNameLabel" type="Label" parent="StatsContainer"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
 theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 18
 text = "PLAYER 1 WINS! (BON)"
+horizontal_alignment = 1
 
 [node name="ScoreP1Label" type="Label" parent="StatsContainer"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
 theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 16
 text = "Player 1 Score: 0"
+horizontal_alignment = 1
 
 [node name="ScoreP2Label" type="Label" parent="StatsContainer"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
 theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 16
 text = "Player 2 Score: 0"
+horizontal_alignment = 1
 
 [node name="ButtonsContainer" type="VBoxContainer" parent="."]
-layout_mode = 0
-offset_left = 280.0
-offset_top = 392.0
-offset_right = 520.0
-offset_bottom = 480.0
-theme_override_constants/separation = 6
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -120.0
+offset_top = 128.0
+offset_right = 120.0
+offset_bottom = 226.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 10
 alignment = 1
 
-[node name="MainMenuButton" type="TextureButton" parent="ButtonsContainer"]
-custom_minimum_size = Vector2(200, 36)
+[node name="MainMenuButton" type="Button" parent="ButtonsContainer"]
+custom_minimum_size = Vector2(240, 44)
 layout_mode = 2
 size_flags_horizontal = 4
 mouse_default_cursor_shape = 2
-texture_normal = ExtResource("11_sel_up")
-texture_pressed = ExtResource("13_sel_down")
-texture_hover = ExtResource("12_sel_over")
-ignore_texture_size = true
-stretch_mode = 5
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 20
+text = "SELECT NEW LEVEL"
 
-[node name="PlayAgainButton" type="TextureButton" parent="ButtonsContainer"]
-custom_minimum_size = Vector2(110, 36)
+[node name="PlayAgainButton" type="Button" parent="ButtonsContainer"]
+custom_minimum_size = Vector2(240, 44)
 layout_mode = 2
 size_flags_horizontal = 4
 mouse_default_cursor_shape = 2
-texture_normal = ExtResource("8_rep_up")
-texture_pressed = ExtResource("10_rep_down")
-texture_hover = ExtResource("9_rep_over")
-ignore_texture_size = true
-stretch_mode = 5
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 20
+text = "REPLAY"
 
 [node name="Footer" type="Control" parent="."]
 layout_mode = 1
@@ -192,68 +190,116 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="MoreGames" type="TextureRect" parent="Footer"]
-layout_mode = 0
-offset_left = 14.0
-offset_top = 412.0
-offset_right = 239.0
-offset_bottom = 500.0
+[node name="MoreGames" type="Label" parent="Footer"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -281.0
+offset_top = -38.0
+offset_right = -187.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 0
 mouse_filter = 2
-texture = ExtResource("14_mg_up")
-expand_mode = 1
-stretch_mode = 0
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 14
+text = "MORE GAMES"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="SeanCooper" type="TextureRect" parent="Footer"]
-layout_mode = 0
-offset_left = 581.0
-offset_top = 469.0
-offset_right = 780.0
-offset_bottom = 501.0
+[node name="SeanCooper" type="Label" parent="Footer"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -183.0
+offset_top = -38.0
+offset_right = -83.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 0
 mouse_filter = 2
-texture = ExtResource("15_sc_up")
-expand_mode = 1
-stretch_mode = 0
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 14
+text = "SEAN COOPER"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Halloween" type="TextureRect" parent="Footer"]
-layout_mode = 0
-offset_left = 13.0
-offset_top = 519.0
-offset_right = 200.0
-offset_bottom = 588.0
+[node name="Halloween" type="Label" parent="Footer"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -79.0
+offset_top = -38.0
+offset_right = 13.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 0
 mouse_filter = 2
-texture = ExtResource("16_hw_up")
-expand_mode = 1
-stretch_mode = 0
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 14
+text = "HALLOWEEN"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="TheRooms" type="TextureRect" parent="Footer"]
-layout_mode = 0
-offset_left = 209.0
-offset_top = 519.0
-offset_right = 396.0
-offset_bottom = 588.0
+[node name="TheRooms" type="Label" parent="Footer"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = 17.0
+offset_top = -38.0
+offset_right = 109.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 0
 mouse_filter = 2
-texture = ExtResource("17_rm_up")
-expand_mode = 1
-stretch_mode = 0
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 14
+text = "THE ROOMS"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="MoreRooms" type="TextureRect" parent="Footer"]
-layout_mode = 0
-offset_left = 413.0
-offset_top = 527.0
-offset_right = 583.0
-offset_bottom = 580.0
+[node name="MoreRooms" type="Label" parent="Footer"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = 113.0
+offset_top = -38.0
+offset_right = 213.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 0
 mouse_filter = 2
-texture = ExtResource("18_mr_up")
-expand_mode = 1
-stretch_mode = 0
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 14
+text = "MORE ROOMS"
+horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Series" type="TextureRect" parent="Footer"]
-layout_mode = 0
-offset_left = 603.0
-offset_top = 503.0
-offset_right = 785.0
-offset_bottom = 585.0
+[node name="Series" type="Label" parent="Footer"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = 217.0
+offset_top = -38.0
+offset_right = 281.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 0
 mouse_filter = 2
-texture = ExtResource("19_sr_up")
-expand_mode = 1
-stretch_mode = 0
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 14
+text = "SERIES"
+horizontal_alignment = 1
+vertical_alignment = 1

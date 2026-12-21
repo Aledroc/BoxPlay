@@ -149,26 +149,18 @@ func _ready() -> void:
 	assert(player.active_weapon.weapon_id == "railgun", "Slot 8 must select Railgun")
 	print("[PASS] Player weapon slot selection (keys 1-9) verified.")
 
-	# 5. Test WorldScene integration with UpgradeManager & HUD
+	# 5. Test WorldScene integration: the operation world has no kill economy
+	# (WorldScene.upgrade_manager stays null), so only the HUD and the player
+	# spawn are checked here.
 	var world_scene = load("res://world/world.tscn")
 	assert(world_scene != null, "World scene missing")
 	var world = world_scene.instantiate() as WorldScene
 	add_child(world)
 	world.setup_world(null, 1)
 
-	assert(world.upgrade_manager != null, "WorldScene should have an UpgradeManager initialized")
 	assert(world.hud != null, "WorldScene should have an InGameHUD initialized")
 	assert(world.players.size() == 1, "WorldScene should have 1 player spawned")
-
-	# Simulate zombie kill via world
-	var test_zombie = ZombieEntity.new()
-	add_child(test_zombie)
-	world._on_zombie_spawned(test_zombie)
-	test_zombie.die()
-
-	assert(world.upgrade_manager.combo_count >= 1, "World zombie kill should register in UpgradeManager")
-	assert(world.upgrade_manager.score >= 100, "World zombie kill should increase score")
-	print("[PASS] Full WorldScene, Spawner, Zombie death, UpgradeManager and HUD integration verified!")
+	print("[PASS] WorldScene HUD and player spawning verified!")
 
 	print("--- ALL COMBO & UPGRADE VERIFICATIONS PASSED ---")
 	get_tree().quit(0)

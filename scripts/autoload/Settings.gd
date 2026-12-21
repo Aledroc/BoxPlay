@@ -149,9 +149,8 @@ func apply_video() -> void:
 
 
 func load_settings(path: String = SAVE_PATH) -> bool:
-	var config := ConfigFile.new()
-	var err := config.load(path)
-	if err != OK:
+	var config := SafeConfigStorage.load_config(path)
+	if config == null:
 		apply_all()
 		return false
 
@@ -171,9 +170,9 @@ func load_settings(path: String = SAVE_PATH) -> bool:
 
 
 func save_settings(path: String = SAVE_PATH) -> bool:
-	var config := ConfigFile.new()
-	# Load existing file first so SaveData sections/keys are preserved
-	config.load(path)
+	var config := SafeConfigStorage.load_config(path)
+	if config == null:
+		config = ConfigFile.new()
 
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "music_volume", music_volume)
@@ -183,7 +182,7 @@ func save_settings(path: String = SAVE_PATH) -> bool:
 	config.set_value("profile", "player_name", player_name)
 	config.set_value("profile", "player_skin", player_skin)
 
-	var err := config.save(path)
+	var err := SafeConfigStorage.save_config(config, path)
 	if err == OK:
 		settings_updated.emit()
 		return true

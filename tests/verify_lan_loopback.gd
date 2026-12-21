@@ -32,6 +32,8 @@ var _c2_received_event: bool = false
 var _c1_disconnected_clean: bool = false
 var _c2_left_verified: bool = false
 
+var _mission_snapshot: Dictionary = {}
+
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -57,9 +59,9 @@ func _process(_delta: float) -> void:
 		_tick_multi_branch()
 
 
-# ==============================================================================
+# =============================================================================
 # MODE 1: SINGLE-PROCESS 3-PLAYER MULTI-BRANCH + LOBBY + SKINS/NAMES + SNAPSHOT
-# ==============================================================================
+# =============================================================================
 
 func _run_multi_branch_test() -> void:
 	# 1. Verify NetworkManager autoload, MAX_CLIENTS == 3 & IPv4 discovery
@@ -74,28 +76,13 @@ func _run_multi_branch_test() -> void:
 		assert(entry.has("category") and entry.has("label"), "IPv4 entry must include category and label")
 	print("[PASS] NetworkManager MAX_CLIENTS=3 & IPv4 discovery verified (%d IPv4 addresses)" % ips.size())
 
-	# 2. Verify screen_lan_lobby.tscn instantiates cleanly with nickname & skin picker
-	var lobby_scene := load("res://screens/screen_lan_lobby.tscn") as PackedScene
-	assert(lobby_scene != null, "Failed to load screen_lan_lobby.tscn")
-	var lobby_inst := lobby_scene.instantiate()
-	add_child(lobby_inst)
-	assert(lobby_inst.mode_select.item_count == 2, "Lobby mode selector must have Coop & DeathMatch")
-	assert(lobby_inst.map_select.item_count == 18, "Lobby map selector must have all 18 maps")
-	assert(lobby_inst.diff_select.item_count == 3, "Lobby difficulty selector must have 3 difficulties")
-	assert(lobby_inst.start_match_btn.disabled == true, "Start Match must be disabled before peer connects")
-	assert(lobby_inst.name_input != null and lobby_inst.name_input.max_length == 16, "Nickname LineEdit must have max_length=16")
-	assert(lobby_inst.skin_select != null and lobby_inst.skin_select.item_count == 12, "Skin selector must have 12 skins")
-	assert(lobby_inst.skin_preview != null and lobby_inst.skin_preview.texture != null, "Skin preview must have texture")
-	lobby_inst.queue_free()
-	print("[PASS] screen_lan_lobby.tscn UI verified (profile nickname, 12 skins + preview, roster)")
-
 	# 2b. Every skin offered by the lobby must survive NetworkManager, Settings and PlayerEntity
 	var settings_node := get_node_or_null("/root/Settings")
 	var prev_skin := ""
 	if settings_node:
 		prev_skin = str(settings_node.get_player_skin())
 	var lobby_ids: Array[String] = []
-	for opt in ScreenLanLobby.SKIN_OPTIONS:
+	for opt in LobbyWorld.SKIN_OPTIONS:
 		lobby_ids.append(str(opt["id"]))
 	for sid in lobby_ids:
 		assert(nm_auto.sanitize_skin_id(sid, 1) == sid, "NetworkManager must accept lobby skin '%s'" % sid)
@@ -109,10 +96,7 @@ func _run_multi_branch_test() -> void:
 		assert(settings_node.get_player_skin() == "gijoe", "Invalid skin must fall back to gijoe")
 		settings_node.set_player_skin(prev_skin)
 		assert(settings_node.get_player_skin() == prev_skin, "Settings skin must be restored after the check")
-	var hub_ids: Array[String] = []
-	for opt in LobbyWorld.SKIN_OPTIONS:
-		hub_ids.append(str(opt["id"]))
-	assert(hub_ids == lobby_ids, "Lobby hub SKIN_OPTIONS must match the LAN lobby list")
+	assert(lobby_ids.size() == 12, "Lobby must offer 12 skins")
 	print("[PASS] All %d lobby skins accepted by NetworkManager and Settings; unknown ids fall back" % lobby_ids.size())
 
 	# 3. Verify room_base.gd returns >= 4 player spawn points even on minimal room_base.tscn
@@ -138,7 +122,7 @@ func _run_multi_branch_test() -> void:
 	assert(test_p.name_label != null and test_p.name_label.text == test_p.player_name, "NameLabel must display player_name")
 	var vis := test_p.get_node_or_null("VisualRoot")
 	assert(vis != null and vis._resolve_skin() == "swat", "BoxheadVisual must resolve player.skin_id='swat'")
-	for opt in ScreenLanLobby.SKIN_OPTIONS:
+	for opt in LobbyWorld.SKIN_OPTIONS:
 		var sid := str(opt["id"])
 		test_p.skin_id = sid
 		assert(test_p.get_resolved_skin_id() == sid, "PlayerEntity must accept lobby skin '%s'" % sid)
@@ -216,11 +200,11 @@ func _run_multi_branch_test() -> void:
 	)
 
 	_client1_nm.world_snapshot_received.connect(func(snap: Variant):
-		if snap is PackedByteArray:
+		if snap is Dictionary and str((snap as Dictionary).get("k", "")) == "mission":
 			_c1_received_snapshot = true
 	)
 	_client2_nm.world_snapshot_received.connect(func(snap: Variant):
-		if snap is PackedByteArray:
+		if snap is Dictionary and str((snap as Dictionary).get("k", "")) == "mission":
 			_c2_received_snapshot = true
 	)
 	_client1_nm.world_event_received.connect(func(ev: String, _p: Dictionary):
@@ -287,63 +271,17 @@ func _tick_multi_branch() -> void:
 		_step = 3
 		print("[PASS] rpc_start_match synced on Host, Client 1, and Client 2")
 
-		# Verify 3-player binary snapshot encode/decode using WorldScene helper
-		var world_scene := load("res://world/world.tscn") as PackedScene
-		var w := world_scene.instantiate() as WorldScene
-		add_child(w)
-		var room_scene := load("res://world/rooms/room_0001.tscn") as PackedScene
-		w.setup_world(room_scene, 3)
-		assert(w.players.size() == 3, "WorldScene must support spawning 3 players (got %d)" % w.players.size())
-		w.players[0].player_name = "AlphaHost"
-		w.players[1].player_name = "BravoClient"
-		w.players[2].player_name = "CharlieP3"
-		w.players[2].global_position = Vector2(333, 222)
-		w.player_frags = [1, 2, 3, 0]
-
-		var captured_bytes: PackedByteArray = PackedByteArray()
-		# Build 3-player snapshot buffer directly via StreamPeerBuffer matching _decode_snapshot_buffer
-		var buf := StreamPeerBuffer.new()
-		buf.put_32(1500)
-		buf.put_u16(5)
-		buf.put_u16(5)
-		buf.put_u16(2000)
-		buf.put_u16(3000)
-		buf.put_u16(7)
-		buf.put_u16(2)
-		buf.put_u16(1)
-		buf.put_u16(2)
-		buf.put_u8(3)
-		for pl in w.players:
-			w._write_player_to_buffer(buf, pl)
-		for _i in range(3):
-			buf.put_u8(1)
-			buf.put_u8(3)
-			buf.put_32(85)
-		buf.put_u16(0)
-		buf.put_u16(0)
-		buf.put_u16(0)
-		buf.put_u16(1); buf.put_u16(2); buf.put_u16(3)
-		captured_bytes = buf.data_array
-
-		var decoded: Dictionary = w._decode_snapshot_buffer(captured_bytes)
-		var dec_players: Array = decoded.get("players", [])
-		assert(dec_players.size() == 3, "Decoded snapshot must contain 3 players (got %d)" % dec_players.size())
-		assert(is_equal_approx(float(dec_players[2]["x"]), 333.0) and is_equal_approx(float(dec_players[2]["y"]), 222.0), "Decoded P3 position mismatch")
-		var dec_frags: Array = decoded.get("p_frags", [])
-		assert(dec_frags.size() >= 3 and int(dec_frags[2]) == 3, "Decoded P3 frags mismatch")
-		w.dispose()
-		w.queue_free()
-		print("[PASS] 3-player WorldScene spawn & binary snapshot encode/decode verified")
+		_verify_world_mission_snapshot()
 
 		_client1_nm.send_client_input({"move": Vector2(1, 0), "aim": Vector2(1, 0), "fire": true})
 		_client2_nm.send_client_input({"move": Vector2(0, -1), "aim": Vector2(0, -1), "fire": false})
 		_client2_nm.send_client_weapon_action("slot", 3)
-		_host_nm.send_world_snapshot(captured_bytes)
+		_host_nm.send_world_snapshot(_mission_snapshot)
 		_host_nm.send_world_event("explosion_fx", {"pos": Vector2(100, 100), "rad": 64.0})
 
 	elif _step == 3 and _host_got_c1_input and _host_got_c2_input and _host_got_c2_weapon and _c1_received_snapshot and _c2_received_snapshot and _c1_received_event and _c2_received_event:
 		_step = 4
-		print("[PASS] Per-peer input routing (P2 & P3), weapon action, snapshot, and event RPCs verified")
+		print("[PASS] Per-peer input routing (P2 & P3), weapon action, mission snapshot, and event RPCs verified")
 		# Disconnect only Client 2 first -> Host and Client 1 must stay alive
 		_client2_nm.disconnect_network()
 
@@ -364,9 +302,105 @@ func _tick_multi_branch() -> void:
 		get_tree().quit(0)
 
 
-# ==============================================================================
+# =============================================================================
+# WORLD SCENE: players + mission snapshot of the new base
+# =============================================================================
+
+## The base WorldScene must spawn the players of a run and must build and
+## apply the mission snapshot that travels over the network:
+##   {"k": "mission", "en": [...], "ob": [...], "pj": [...], "pl": [...], "ms": {...}}
+func _verify_world_mission_snapshot() -> void:
+	var world_scene := load("res://world/world.tscn") as PackedScene
+	assert(world_scene != null, "res://world/world.tscn must exist")
+	var w := world_scene.instantiate() as WorldScene
+	add_child(w)
+
+	var room_scene := load("res://world/rooms/room_base.tscn") as PackedScene
+	assert(room_scene != null, "res://world/rooms/room_base.tscn must exist")
+	w.setup_world(room_scene, 3)
+	assert(w.players.size() == 3, "WorldScene must support spawning 3 players (got %d)" % w.players.size())
+	assert(w.current_room != null, "WorldScene must keep the room it was given")
+	assert(w.hud != null, "WorldScene must create the HUD")
+	w.players[0].player_name = "AlphaHost"
+	w.players[1].player_name = "BravoClient"
+	w.players[2].player_name = "CharlieP3"
+	w.players[2].global_position = Vector2(333, 222)
+
+	# An enemy of the run must show up in the snapshot.
+	var zombie := (load("res://entities/zombie.tscn") as PackedScene).instantiate() as ZombieEntity
+	zombie.zombie_variant = "brute"
+	w.entities.add_child(zombie)
+	zombie.global_position = Vector2(120, 140)
+
+	var snapshot: Dictionary = w._build_world_snapshot()
+	assert(str(snapshot.get("k", "")) == "mission", "Snapshot must carry the 'mission' marker")
+	for key in ["en", "ob", "pj", "pl", "ms"]:
+		assert(snapshot.has(key), "Snapshot must carry the '%s' block" % key)
+
+	var plist: Array = snapshot.get("pl", [])
+	assert(plist.size() == 3, "Snapshot must carry the 3 players (got %d)" % plist.size())
+	var p3 = plist[2]
+	assert(p3 is Array and (p3 as Array).size() == 5, "A player entry is [slot, x, y, aim_x, aim_y]")
+	assert(int(p3[0]) == 3, "The third player must sit in slot 3 (got %d)" % int(p3[0]))
+	assert(is_equal_approx(float(p3[1]), 333.0) and is_equal_approx(float(p3[2]), 222.0), "Decoded P3 position mismatch")
+
+	var elist: Array = snapshot.get("en", [])
+	assert(elist.size() == 1, "Snapshot must carry the spawned enemy (got %d)" % elist.size())
+	var e0 = elist[0]
+	assert(e0 is Array and (e0 as Array).size() == 5, "An enemy entry is [id, kind, x, y, hp]")
+	assert(str(e0[1]) == "brute", "The enemy kind must reach the client (got %s)" % str(e0[1]))
+	assert(is_equal_approx(float(e0[2]), 120.0) and is_equal_approx(float(e0[3]), 140.0), "Enemy position mismatch")
+
+	var ms: Dictionary = snapshot.get("ms", {})
+	for key in ["phase", "station", "status", "progress", "modifiers", "done"]:
+		assert(ms.has(key), "The mission state must carry '%s'" % key)
+	assert(int(ms.get("station", 0)) >= 1, "The mission state must know the station")
+
+	# The client rebuilds the world out of that snapshot.
+	var client_world := world_scene.instantiate() as WorldScene
+	add_child(client_world)
+	client_world.setup_world(room_scene, 3)
+	client_world._apply_world_snapshot(snapshot)
+	assert(client_world.players.size() == 3, "The client world must have the players of the snapshot")
+	assert(client_world.players[2].global_position.is_equal_approx(Vector2(333, 222)), "The client must move the puppet to the host position")
+	var client_enemies := 0
+	for c in client_world.entities.get_children():
+		if c is ZombieEntity:
+			client_enemies += 1
+	assert(client_enemies == 1, "The client must create the enemy of the snapshot (got %d)" % client_enemies)
+	assert(client_world.mission_state.has("phase"), "The client must store the mission state")
+
+	# An enemy that is gone from the snapshot is gone on the client as well.
+	var empty_snapshot: Dictionary = snapshot.duplicate(true)
+	empty_snapshot["en"] = []
+	client_world._apply_world_snapshot(empty_snapshot)
+	var left_enemies := 0
+	for c in client_world.entities.get_children():
+		if c is ZombieEntity:
+			left_enemies += 1
+	assert(left_enemies == 0, "The client must remove the enemy that left the snapshot")
+
+	# The input of a client drives the player of that client on the host.
+	var nm_auto := get_node("/root/NetworkManager")
+	var saved_roster: Dictionary = nm_auto.players_info.duplicate(true)
+	nm_auto.players_info[77] = {"slot": 2, "name": "BravoClient", "skin": "chief"}
+	w._on_client_input_received(77, {"move": Vector2(1, 0), "aim": Vector2(0.5, 0.5), "fire": true})
+	assert(w.players[1].is_remote_controlled == true, "The remote player must be marked as remote controlled")
+	assert(w.players[1].remote_move_vec.is_equal_approx(Vector2(1, 0)), "The remote input must reach the player")
+	assert(w.players[1].remote_fire == true, "The fire flag must reach the player")
+	nm_auto.players_info = saved_roster
+
+	_mission_snapshot = snapshot
+	client_world.dispose()
+	client_world.queue_free()
+	w.dispose()
+	w.queue_free()
+	print("[PASS] WorldScene spawns the players of a run, builds the mission snapshot and applies it on the client")
+
+
+# =============================================================================
 # MODE 2: REAL 2-PROCESS END-TO-END WORLD SYNC TEST
-# ==============================================================================
+# =============================================================================
 
 func _spawn_root_watcher(role_name: String) -> void:
 	var src := """extends Node
@@ -382,6 +416,7 @@ var client_got_game_over: bool = false
 var p2_start_x: float = 0.0
 var client_p2_moved: bool = false
 var finish_ticks: int = 0
+var world_ref: Node = null
 
 func _ready() -> void:
 	var nm = get_node("/root/NetworkManager")
@@ -395,7 +430,7 @@ func _ready() -> void:
 		print("[HOST] Listening on %%d" %% TEST_PORT)
 	else:
 		nm.world_snapshot_received.connect(func(snap: Variant):
-			if snap is PackedByteArray and (snap as PackedByteArray).size() >= 21:
+			if snap is Dictionary and str((snap as Dictionary).get("k", "")) == "mission":
 				client_got_snap = true
 		)
 		nm.match_ended_received.connect(func(reason: String, _p1: int, _p2: int, _w: int, _k: int, _wv: int):
@@ -407,7 +442,7 @@ func _ready() -> void:
 		nm.server_disconnected.connect(func():
 			if client_got_snap and world_loaded and client_got_game_over:
 				done = true
-				print("[CLIENT] Snapshots + P2 movement synced (moved=%%s) + GAME OVER overlay + clean disconnect -> PASS & EXIT 0" %% str(client_p2_moved))
+				print("[CLIENT] Mission snapshots + P2 movement synced (moved=%%s) + GAME OVER overlay + clean disconnect -> PASS & EXIT 0" %% str(client_p2_moved))
 				get_tree().quit(0)
 			else:
 				push_error("[CLIENT] Missing verification: snap=%%s world=%%s game_over=%%s" %% [str(client_got_snap), str(world_loaded), str(client_got_game_over)])
@@ -434,23 +469,26 @@ func _process(_delta: float) -> void:
 			nm.start_lan_match(GameManager.GameMode.COOP, 0, 0)
 		elif step == 1 and get_tree().current_scene is WorldScene:
 			step = 2
+			world_ref = get_tree().current_scene
 			var world := get_tree().current_scene as WorldScene
 			assert(world.players.size() == 2, "Host WorldScene must have 2 players")
 			assert(world.players[1].is_remote_controlled == true, "Host P2 must be remote controlled")
-			assert(world.spawner != null, "Host spawner must be active in COOP")
+			assert(world.hud != null, "Host WorldScene must have a HUD")
 			p2_start_x = world.players[1].global_position.x
 			print("[HOST] WorldScene active, waiting for Client input...")
 		elif step == 2 and host_got_input:
-			var world := get_tree().current_scene as WorldScene
+			var world := world_ref as WorldScene
 			if world and world.players.size() >= 2 and world.players[1].global_position.x > p2_start_x + 5.0:
 				step = 3
 				finish_ticks = 0
 				print("[HOST] Client input moved Host P2 (x=%%.1f -> %%.1f)! Killing all players to verify Client GAME OVER..." %% [p2_start_x, world.players[1].global_position.x])
 				for pl in world.players:
 					pl.take_damage(9999.0)
-				assert(world.is_game_over == true, "Host must enter game over when all players die")
 		elif step == 3:
 			finish_ticks += 1
+			var world := world_ref as WorldScene
+			if world and not world.is_game_over:
+				return
 			if finish_ticks >= 25:
 				nm.disconnect_network()
 				done = true
@@ -463,7 +501,6 @@ func _process(_delta: float) -> void:
 			assert(world.players.size() == 2, "Client WorldScene must have 2 puppet players")
 			assert(world.players[0].is_network_puppet == true, "Client P1 must be network puppet")
 			assert(world.players[1].is_network_puppet == true, "Client P2 must be network puppet")
-			assert(world.spawner == null, "Client must NOT run local spawner")
 			p2_start_x = world.players[1].global_position.x
 			print("[CLIENT] WorldScene loaded! Sending P2 input to Host...")
 		if world_loaded and nm.is_client():

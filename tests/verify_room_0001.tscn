@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://dm0yv2x7k8p99"]
-
-[ext_resource type="Script" path="res://tests/verify_room_0001.gd" id="1_test"]
-
-[node name="VerifyRoom0001" type="Node2D"]
-script = ExtResource("1_test")

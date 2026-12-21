@@ -1,0 +1,1220 @@
+class_name MissionHud
+extends CanvasLayer
+
+## Heads-up display of a long operation run (the "operations" system).
+##
+## The panel on the left lists every station of the run: number, title and a
+## short status. The current station is gold and carries a progress bar,
+## finished stations are dimmed and marked with a tick, upcoming ones stay
+## grey. Under the list sits the active task with its progress in percent
+## and the surprise modifiers of the current station. The operation name,
+## its difficulty and the mission timer sit in the top right corner, short
+## messages pop up at the bottom centre.
+##
+## Everything on this layer ignores the mouse, so the combat HUD underneath
+## keeps receiving every click.
+
+const PANEL_LEFT: float = 12.0
+const PANEL_TOP: float = 36.0
+const PANEL_WIDTH: float = 186.0
+const PANEL_BOTTOM: float = 196.0
+const MESSAGE_LIFETIME: float = 3.0
+
+const COL_DIM: Color = Color(0.62, 0.62, 0.58)
+const COL_PENDING: Color = Color(0.55, 0.55, 0.52)
+
+var _last_stratagem_ui_key: String = ""
+
+
+## Marker in front of a station: the number of the station, or a drawn tick
+## when the station is done. The tick is drawn by hand, the theme font has no
+## check glyph.
+class StationMark extends Control:
+	var text: String = ""
+	var col: Color = Color.WHITE
+	var show_tick: bool = false
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(22.0, 16.0)
+
+	func set_mark(value: String, color: Color, tick: bool) -> void:
+		text = value
+		col = color
+		show_tick = tick
+		queue_redraw()
+
+	func _draw() -> void:
+		if show_tick:
+			draw_polyline(PackedVector2Array([
+				Vector2(3.0, 9.0), Vector2(7.0, 13.0), Vector2(17.0, 3.0)
+			]), col, 2.0, true)
+			return
+		draw_string(VietnamTheme.FONT_BOLD, Vector2(0.0, 12.0), text,
+				HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, col)
+
+# Public handles, so the run controller (and the verification test) can read
+# what the HUD currently shows.
+var station_panel: PanelContainer = null
+var station_count_label: Label = null
+var operation_label: Label = null
+var difficulty_label: Label = null
+var timer_label: Label = null
+var active_task_label: Label = null
+var active_desc_label: Label = null
+var progress_label: Label = null
+var progress_bar: ProgressBar = null
+var modifier_box: HFlowContainer = null
+var message_box: VBoxContainer = null
+## The compass that shows the way to the task.
+## index -> {"title": Label, "status": Label, "bar": ProgressBar, "mark": StationMark}
+var station_rows: Dictionary = {}
+
+class MissionMinimap extends Control:
+	var map_size: Vector2 = Vector2(3600.0, 3600.0)
+	var player_positions: Array[Vector2] = []
+	var objective_data: Array[Dictionary] = []
+	var extract_pos: Vector2 = Vector2.ZERO
+	var landing_pos: Vector2 = Vector2.ZERO
+	var extraction_open: bool = false
+	var enemy_positions: Array[Vector2] = []
+	var dirt_patches: Array = []
+	var water_bodies: Array = []
+	var trenches: Array = []
+	var obstacles: Array = []
+	var chunk_grid: Array = []
+	var sector_tex_path: String = ""
+	var biome: String = "jungle"
+	var show_labels: bool = false
+	var is_local_radar: bool = false
+	var local_view_radius: float = 880.0
+	const TROPHY_RADAR_RADIUS: float = 300.0
+	var trophies: Array = []
+	var pings: Array = []
+	static var _chunk_tex_cache: Dictionary = {}
+
+	static func is_trophy_visible_on_radar(trophy_pos: Vector2, viewer_pos: Vector2, radius: float = TROPHY_RADAR_RADIUS) -> bool:
+		return trophy_pos.distance_to(viewer_pos) <= radius
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = true
+
+	static func _get_chunk_tex(path: String) -> Texture2D:
+		if path.is_empty():
+			return null
+		if _chunk_tex_cache.has(path):
+			return _chunk_tex_cache[path] as Texture2D
+		var tex := load(path) as Texture2D
+		if tex != null:
+			_chunk_tex_cache[path] = tex
+		return tex
+
+	func set_terrain(b: String, water: Array, tr: Array, obs: Array, patches: Array = [], l_pos: Vector2 = Vector2.ZERO, c_grid: Array = [], sector_path: String = "") -> void:
+		biome = b
+		water_bodies = water
+		trenches = tr
+		obstacles = obs
+		dirt_patches = patches
+		landing_pos = l_pos
+		chunk_grid = c_grid
+		sector_tex_path = sector_path
+		queue_redraw()
+
+	func set_data(
+			m_size: Vector2,
+			p_pos: Array[Vector2],
+			objs: Array[Dictionary],
+			ex_pos: Vector2,
+			ex_open: bool,
+			e_pos: Array[Vector2]) -> void:
+		map_size = m_size if m_size.x > 0.0 and m_size.y > 0.0 else Vector2(3600.0, 3600.0)
+		player_positions = p_pos
+		objective_data = objs
+		extract_pos = ex_pos
+		extraction_open = ex_open
+		enemy_positions = e_pos
+		queue_redraw()
+
+	func _world_to_map(world_pos: Vector2, view_center: Vector2, view_half: float) -> Vector2:
+		if is_local_radar:
+			var rel := (world_pos - view_center) / maxf(view_half, 1.0)
+			return size * 0.5 + rel * (minf(size.x, size.y) * 0.5)
+		return Vector2(world_pos.x * (size.x / map_size.x), world_pos.y * (size.y / map_size.y))
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w <= 2.0 or h <= 2.0:
+			return
+
+		var view_center := player_positions[0] if not player_positions.is_empty() else (map_size * 0.5)
+		var view_half := local_view_radius
+		var sx := (minf(w, h) * 0.5) / view_half if is_local_radar else (w / map_size.x)
+		var sy := sx if is_local_radar else (h / map_size.y)
+
+		# Warm olive-jungle base palette matching the comic-ink lobby style
+		var base_col := Color(0.26, 0.36, 0.19, 0.96)
+		draw_rect(Rect2(Vector2.ZERO, size), base_col, true)
+
+		# Draw the sector painting using the exact same 3x3 mirror-tiling as the world.
+		if not sector_tex_path.is_empty():
+			var tex := _get_chunk_tex(sector_tex_path)
+			if tex != null:
+				const SECTOR_TILES: int = 3
+				var tile_w: float = map_size.x / float(SECTOR_TILES)
+				var tile_h: float = map_size.y / float(SECTOR_TILES)
+				var view_rect := Rect2(Vector2.ZERO, size)
+				for ty in range(SECTOR_TILES):
+					for tx in range(SECTOR_TILES):
+						var world_tl := Vector2(float(tx) * tile_w, float(ty) * tile_h)
+						var world_br := Vector2(float(tx + 1) * tile_w, float(ty + 1) * tile_h)
+						var p0 := _world_to_map(world_tl, view_center, view_half)
+						var p1 := _world_to_map(world_br, view_center, view_half)
+						var draw_r := Rect2(p0, p1 - p0)
+						if not view_rect.intersects(draw_r):
+							continue
+						var center := (p0 + p1) * 0.5
+						var sz := p1 - p0
+						var flip_h := (tx % 2 == 1)
+						var flip_v := (ty % 2 == 1)
+						draw_set_transform(center, 0.0, Vector2(-1.0 if flip_h else 1.0, -1.0 if flip_v else 1.0))
+						draw_texture_rect(tex, Rect2(-sz * 0.5, sz), false, Color.WHITE)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			# Procedural Helldivers-1 tactical radar rendering (trails, water, trenches, cover)
+			var trail_col := Color(0.36, 0.30, 0.20, 0.78)
+			for dp in dirt_patches:
+				var dpos: Vector2 = dp.get("pos", Vector2.ZERO)
+				var dpts: PackedVector2Array = dp.get("pts", PackedVector2Array())
+				if dpts.size() >= 3:
+					var dm := PackedVector2Array()
+					for p in dpts:
+						dm.append(_world_to_map(dpos + p, view_center, view_half))
+					draw_colored_polygon(dm, trail_col)
+			var water_col := Color(0.14, 0.42, 0.50, 0.94)
+			for wb in water_bodies:
+				var wp: Vector2 = wb.get("pos", Vector2.ZERO)
+				var wpts: PackedVector2Array = wb.get("pts", PackedVector2Array())
+				if wpts.size() >= 3:
+					var water_m := PackedVector2Array()
+					for p in wpts:
+						water_m.append(_world_to_map(wp + p, view_center, view_half))
+					draw_colored_polygon(water_m, water_col)
+			for tr in trenches:
+				var tp: Vector2 = tr.get("pos", Vector2.ZERO)
+				var tpts: PackedVector2Array = tr.get("pts", PackedVector2Array())
+				if tpts.size() >= 3:
+					var mapped := PackedVector2Array()
+					for p in tpts:
+						mapped.append(_world_to_map(tp + p, view_center, view_half))
+					draw_colored_polygon(mapped, Color(0.14, 0.10, 0.06, 0.92))
+			for ob in obstacles:
+				var op_pos: Vector2 = ob.get("pos", Vector2.ZERO)
+				var orad := float(ob.get("radius", 40.0))
+				var mp := _world_to_map(op_pos, view_center, view_half)
+				var kind := str(ob.get("kind", "jungle"))
+				var col := Color(0.24, 0.46, 0.18, 0.92)
+				if kind == "log":
+					col = Color(0.38, 0.24, 0.12, 0.92)
+				elif kind == "rock" or kind == "ruin":
+					col = Color(0.42, 0.44, 0.40, 0.92)
+				draw_circle(mp, maxf(2.0, orad * sx), col)
+
+		# Tactical 6x6 sector grid lines & warm military frame
+		var grid_col := Color(0.18, 0.14, 0.08, 0.24)
+		for g in range(1, MissionGenerator.GRID_COLS):
+			var gx := w * float(g) / float(MissionGenerator.GRID_COLS)
+			var gy := h * float(g) / float(MissionGenerator.GRID_ROWS)
+			draw_line(Vector2(gx, 0.0), Vector2(gx, h), grid_col, 1.0)
+			draw_line(Vector2(0.0, gy), Vector2(w, gy), grid_col, 1.0)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.88, 0.72, 0.30, 0.88), false, 2.0)
+
+		# Enemies
+		for ep in enemy_positions:
+			var p := _world_to_map(ep, view_center, view_half)
+			if p.x >= -4.0 and p.x <= w + 4.0 and p.y >= -4.0 and p.y <= h + 4.0:
+				draw_circle(p, 2.5 if not show_labels else 3.2, Color(0.95, 0.20, 0.18, 0.92))
+
+		# Extraction pad (clamp onto radar edge if off-radar)
+		var ex := _world_to_map(extract_pos, view_center, view_half)
+		var ex_col := Color(0.18, 0.92, 1.0, 0.98) if extraction_open else Color(0.35, 0.72, 0.82, 0.80)
+		var ex_clamped := Vector2(clampf(ex.x, 8.0, w - 8.0), clampf(ex.y, 8.0, h - 8.0))
+		var ex_r := 6.0 if show_labels else 4.5
+		draw_arc(ex_clamped, ex_r + 2.0, 0.0, TAU, 16, ex_col, 1.8)
+		draw_circle(ex_clamped, ex_r * 0.55, ex_col)
+		if show_labels:
+			draw_string(VietnamTheme.FONT_BOLD, ex_clamped + Vector2(9.0, 4.0), "ЭВАК", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+
+		# Objectives (clamp incomplete markers to radar edge on local radar)
+		for obj in objective_data:
+			var pos: Vector2 = obj.get("pos", Vector2.ZERO)
+			var op := _world_to_map(pos, view_center, view_half)
+			var done := bool(obj.get("done", false))
+			var active := bool(obj.get("active", false))
+			if is_local_radar and done:
+				if op.x < 0.0 or op.x > w or op.y < 0.0 or op.y > h:
+					continue
+			var draw_p := Vector2(clampf(op.x, 8.0, w - 8.0), clampf(op.y, 8.0, h - 8.0)) if is_local_radar else op
+			var col := Color(0.38, 0.62, 0.36, 0.75) if done else (VietnamTheme.COL_GOLD if active else Color(1.0, 0.76, 0.16, 0.95))
+			var r := 5.5 if show_labels else 4.2
+			if done:
+				draw_circle(draw_p, r * 0.75, col)
+			else:
+				var diamond := PackedVector2Array([
+					draw_p + Vector2(0.0, -r),
+					draw_p + Vector2(r, 0.0),
+					draw_p + Vector2(0.0, r),
+					draw_p + Vector2(-r, 0.0)
+				])
+				draw_colored_polygon(diamond, col)
+			if show_labels:
+				var label := str(obj.get("codename", ""))
+				draw_string(VietnamTheme.FONT_BOLD, draw_p + Vector2(9.0, 4.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.BLACK)
+				draw_string(VietnamTheme.FONT_BOLD, draw_p + Vector2(8.0, 3.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+				if bool(obj.get("mod_revealed", false)):
+					var badges: Array = obj.get("mod_badges", [])
+					if not badges.is_empty():
+						var badge_str := ""
+						for b in badges:
+							badge_str += "[%s]" % str(b)
+						draw_string(VietnamTheme.FONT_BOLD, draw_p + Vector2(9.0, 16.0), badge_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.BLACK)
+						draw_string(VietnamTheme.FONT_BOLD, draw_p + Vector2(8.0, 15.0), badge_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.95, 0.78, 0.25))
+
+		# Trophies (visible on radar only when within 300 px of a player)
+		for tr in trophies:
+			var t_pos: Vector2 = tr.get("pos", Vector2.ZERO)
+			var visible_to_any := false
+			for pp in player_positions:
+				if is_trophy_visible_on_radar(t_pos, pp):
+					visible_to_any = true
+					break
+			if not visible_to_any:
+				continue
+			var tp := _world_to_map(t_pos, view_center, view_half)
+			var t_type := String(tr.get("type", "dogtag"))
+			match t_type:
+				"intel":
+					var d := PackedVector2Array([
+						tp + Vector2(0.0, -3.5),
+						tp + Vector2(3.5, 0.0),
+						tp + Vector2(0.0, 3.5),
+						tp + Vector2(-3.5, 0.0)
+					])
+					draw_colored_polygon(d, Color(0.95, 0.78, 0.25))
+				"blackbox":
+					draw_rect(Rect2(tp - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), Color(1.0, 0.45, 0.12), true)
+				_:
+					draw_circle(tp, 3.0, Color(0.86, 0.90, 0.94))
+
+		# Players
+		for pp in player_positions:
+			var pl := _world_to_map(pp, view_center, view_half)
+			draw_circle(pl, 5.0 if show_labels else 4.0, Color(0.12, 0.95, 0.32, 1.0))
+			draw_arc(pl, 6.5 if show_labels else 5.2, 0.0, TAU, 12, Color.WHITE, 1.3)
+
+		# Pings (F8)
+		for pg in pings:
+			if pg is Dictionary:
+				var p_world: Vector2 = pg.get("pos", Vector2.ZERO)
+				var p_kind: String = str(pg.get("kind", "ground"))
+				var p_col := Color(0.95, 0.85, 0.25)
+				if p_kind == "enemy":
+					p_col = Color(1.0, 0.25, 0.20)
+				elif p_kind == "trophy":
+					p_col = Color(0.25, 0.95, 0.88)
+				var pm := _world_to_map(p_world, view_center, view_half)
+				var pm_c := Vector2(clampf(pm.x, 6.0, w - 6.0), clampf(pm.y, 6.0, h - 6.0)) if is_local_radar else pm
+				draw_arc(pm_c, 6.5, 0.0, TAU, 12, p_col, 2.0)
+				draw_circle(pm_c, 2.5, p_col)
+
+
+class TeammateIndicatorsLayer extends Control:
+	var indicators: Array[Dictionary] = []
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+
+	func _draw() -> void:
+		for ind in indicators:
+			var pos: Vector2 = ind.get("screen_pos", Vector2.ZERO)
+			var ang: float = float(ind.get("angle", 0.0))
+			var col: Color = ind.get("color", Color(0.3, 0.85, 1.0))
+			var label: String = str(ind.get("name", ""))
+			var dir := Vector2(cos(ang), sin(ang))
+			var perp := Vector2(-dir.y, dir.x)
+			var tip := pos + dir * 12.0
+			var left := pos - dir * 8.0 + perp * 7.0
+			var right := pos - dir * 8.0 - perp * 7.0
+			draw_colored_polygon(PackedVector2Array([tip, left, right]), col)
+			draw_polyline(PackedVector2Array([tip, left, right, tip]), Color.BLACK, 1.5, true)
+			if not label.is_empty():
+				draw_string(VietnamTheme.FONT_BOLD, pos + Vector2(-36.0, -14.0), label,
+						HORIZONTAL_ALIGNMENT_CENTER, 72.0, 11, Color.BLACK)
+				draw_string(VietnamTheme.FONT_BOLD, pos + Vector2(-37.0, -15.0), label,
+						HORIZONTAL_ALIGNMENT_CENTER, 72.0, 11, col)
+
+
+var _root: Control = null
+var _stations_list: VBoxContainer = null
+var _messages: Array = []
+var _total: int = 0
+var _active_index: int = -1
+var minimap: MissionMinimap = null
+var tactical_map: MissionMinimap = null
+var _tactical_panel: Control = null
+var _minimap_corner: Control = null
+var _comms_jammed: bool = false
+var _stratagem_panel: PanelContainer = null
+var _stratagem_list: VBoxContainer = null
+var _modifier_banner: PanelContainer = null
+var _modifier_banner_vbox: VBoxContainer = null
+var _modifier_banner_ttl: float = 0.0
+var reinforcements_label: Label = null
+var _teammate_layer: TeammateIndicatorsLayer = null
+var active_teammate_indicators: Array[Dictionary] = []
+
+
+func _ready() -> void:
+	layer = 12
+	_build_ui()
+
+
+# ==============================================================================
+# PUBLIC API
+# ==============================================================================
+
+## Name of the running operation and the title of its difficulty level.
+func set_operation(op_name: String, difficulty_title: String) -> void:
+	if operation_label:
+		operation_label.text = "ОПЕРАЦИЯ: %s" % op_name.to_upper()
+	if difficulty_label:
+		difficulty_label.text = "СЛОЖНОСТЬ: %s" % difficulty_title.to_upper()
+
+
+## Replaces the station list. Every entry is
+## {"index": int, "title": String, "desc": String}.
+func set_stations(stations: Array) -> void:
+	if _stations_list == null:
+		return
+	for child in _stations_list.get_children():
+		_stations_list.remove_child(child)
+		child.queue_free()
+	station_rows.clear()
+	_total = stations.size()
+	_active_index = -1
+
+	for i in range(stations.size()):
+		var st: Dictionary = stations[i]
+		var idx := int(st.get("index", i))
+		var title := str(st.get("title", ""))
+		var desc := str(st.get("desc", ""))
+		var row := _make_station_row(idx, title, desc)
+		_stations_list.add_child(row["root"])
+		station_rows[idx] = row
+
+	_refresh_header()
+	# The first station of a fresh run is the current one.
+	if _total > 0:
+		set_station_state(0, "active", "")
+
+
+## Marks one station. "state" is "done", "active" or "pending",
+## "status" is a short progress string ("2/5", "80%", "ГОТОВO").
+func set_station_state(index: int, state: String, status: String) -> void:
+	if not station_rows.has(index):
+		return
+	var row: Dictionary = station_rows[index]
+	var mark: StationMark = row["mark"]
+	var title: Label = row["title"]
+	var status_lbl: Label = row["status"]
+	var bar: ProgressBar = row["bar"]
+	status_lbl.text = status
+
+	match state:
+		"done":
+			mark.set_mark("", COL_DIM, true)
+			title.add_theme_color_override("font_color", COL_DIM)
+			status_lbl.add_theme_color_override("font_color", COL_DIM)
+			bar.visible = false
+			bar.value = 100.0
+		"active":
+			# The description belongs to the station: it is only replaced when
+			# the squad moves to another one.
+			var station_changed := _active_index != index
+			_active_index = index
+			mark.set_mark("%d." % (index + 1), VietnamTheme.COL_GOLD, false)
+			title.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
+			status_lbl.add_theme_color_override("font_color", VietnamTheme.COL_CREAM)
+			bar.visible = true
+			bar.value = _percent_from_status(status)
+			if active_task_label:
+				active_task_label.text = title.text
+			if station_changed and active_desc_label:
+				active_desc_label.text = str(row.get("desc", ""))
+			_update_progress()
+		_:
+			mark.set_mark("%d." % (index + 1), COL_PENDING, false)
+			title.add_theme_color_override("font_color", COL_PENDING)
+			status_lbl.add_theme_color_override("font_color", COL_PENDING)
+			bar.visible = false
+			bar.value = 0.0
+
+	_refresh_header()
+
+
+## The names of the modifiers are never shown: the player sees only what
+## they do (night, fog, swamp), never how they are called.
+func set_modifiers(_list: Array) -> void:
+	if modifier_box == null:
+		return
+	for child in modifier_box.get_children():
+		modifier_box.remove_child(child)
+		child.queue_free()
+	modifier_box.visible = false
+
+
+## What the station of the squad asks for. It stays empty until the squad
+## reached the station, then the task of the station becomes visible.
+func set_active_desc(text: String) -> void:
+	if active_desc_label:
+		var clean := text.strip_edges()
+		active_desc_label.text = clean
+		active_desc_label.visible = not clean.is_empty()
+
+
+## Remaining seconds of the current task. Values of zero or less hide it.
+func set_timer(seconds: float) -> void:
+	if timer_label == null:
+		return
+	if seconds <= 0.0:
+		timer_label.visible = false
+		return
+	timer_label.visible = true
+	var total := int(ceil(seconds))
+	timer_label.text = "ТАЙМЕР  %02d:%02d" % [total / 60, total % 60]
+
+
+## Shows a short line at the bottom centre, it fades out on its own.
+func add_message(text: String) -> void:
+	if message_box == null:
+		return
+	var clean := text.strip_edges()
+	if clean.is_empty():
+		return
+	var lbl := _mk_label(clean, 16, VietnamTheme.COL_CREAM)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.custom_minimum_size = Vector2(460.0, 0.0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_box.add_child(lbl)
+	_messages.append({"node": lbl, "ttl": MESSAGE_LIFETIME})
+
+
+
+
+
+## Removes every message at once.
+func clear_messages() -> void:
+	if message_box:
+		for child in message_box.get_children():
+			message_box.remove_child(child)
+			child.queue_free()
+	_messages.clear()
+
+
+# ==============================================================================
+# BUILDING
+# ==============================================================================
+
+func _build_ui() -> void:
+	_root = Control.new()
+	_root.name = "MissionHUDRoot"
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+
+	_build_station_panel()
+	_build_operation_header()
+	_build_minimap()
+	_build_message_box()
+	_build_modifier_banner()
+	_teammate_layer = TeammateIndicatorsLayer.new()
+	_teammate_layer.name = "TeammateIndicatorsLayer"
+	_root.add_child(_teammate_layer)
+
+
+func _build_minimap() -> void:
+	var corner := VBoxContainer.new()
+	corner.name = "MinimapCorner"
+	_minimap_corner = corner
+	corner.anchor_left = 1.0
+	corner.anchor_right = 1.0
+	corner.anchor_top = 1.0
+	corner.anchor_bottom = 1.0
+	corner.offset_left = -168.0
+	corner.offset_right = -12.0
+	corner.offset_top = -194.0
+	corner.offset_bottom = -12.0
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	corner.add_theme_constant_override("separation", 3)
+	_root.add_child(corner)
+
+	minimap = MissionMinimap.new()
+	minimap.is_local_radar = true
+	minimap.custom_minimum_size = Vector2(156.0, 152.0)
+	corner.add_child(minimap)
+
+	var open_btn := Button.new()
+	open_btn.name = "MapToggleButton"
+	open_btn.text = "КАРТА  [TAB]"
+	open_btn.custom_minimum_size = Vector2(156.0, 24.0)
+	open_btn.focus_mode = Control.FOCUS_NONE
+	open_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	open_btn.add_theme_font_size_override("font_size", 11)
+	open_btn.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
+	open_btn.add_theme_stylebox_override("normal", VietnamTheme.flat_style(
+			Color(0.08, 0.10, 0.07, 0.85), Color(0.92, 0.80, 0.36, 0.55), 1, 3, 6, 2))
+	open_btn.add_theme_stylebox_override("hover", VietnamTheme.flat_style(
+			Color(0.16, 0.20, 0.12, 0.92), VietnamTheme.COL_GOLD, 1, 3, 6, 2))
+	open_btn.pressed.connect(toggle_tactical_map)
+	corner.add_child(open_btn)
+
+	_tactical_panel = VBoxContainer.new()
+	_tactical_panel.name = "TacticalMapPanel"
+	_tactical_panel.anchor_left = 0.5
+	_tactical_panel.anchor_right = 0.5
+	_tactical_panel.anchor_top = 0.5
+	_tactical_panel.anchor_bottom = 0.5
+	_tactical_panel.offset_left = -230.0
+	_tactical_panel.offset_right = 230.0
+	_tactical_panel.offset_top = -248.0
+	_tactical_panel.offset_bottom = 248.0
+	_tactical_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tactical_panel.visible = false
+	_tactical_panel.add_theme_constant_override("separation", 4)
+	_root.add_child(_tactical_panel)
+
+	var top_bar := HBoxContainer.new()
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tactical_panel.add_child(top_bar)
+
+	var title := _mk_label("КАРТА СЕКТОРА", 14, VietnamTheme.COL_GOLD)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_bar.add_child(title)
+
+	var close_btn := Button.new()
+	close_btn.text = "ЗАКРЫТЬ [TAB]"
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	close_btn.add_theme_font_size_override("font_size", 11)
+	close_btn.add_theme_color_override("font_color", VietnamTheme.COL_CREAM)
+	close_btn.add_theme_stylebox_override("normal", VietnamTheme.flat_style(
+			Color(0.10, 0.12, 0.08, 0.88), Color(0.92, 0.80, 0.36, 0.45), 1, 3, 8, 2))
+	close_btn.pressed.connect(toggle_tactical_map)
+	top_bar.add_child(close_btn)
+
+	tactical_map = MissionMinimap.new()
+	tactical_map.show_labels = true
+	tactical_map.custom_minimum_size = Vector2(460.0, 460.0)
+	_tactical_panel.add_child(tactical_map)
+
+
+func set_map_terrain(biome: String, water: Array, trenches: Array, obstacles: Array, patches: Array = [], l_pos: Vector2 = Vector2.ZERO, chunk_grid: Array = [], sector_tex: String = "") -> void:
+	if minimap != null and is_instance_valid(minimap):
+		minimap.set_terrain(biome, water, trenches, obstacles, patches, l_pos, chunk_grid, sector_tex)
+	if tactical_map != null and is_instance_valid(tactical_map):
+		tactical_map.set_terrain(biome, water, trenches, obstacles, patches, l_pos, chunk_grid, sector_tex)
+
+
+func is_comms_jammed() -> bool:
+	return _comms_jammed
+
+
+func set_comms_jammed(jammed: bool) -> void:
+	_comms_jammed = jammed
+	if jammed:
+		if _tactical_panel != null and is_instance_valid(_tactical_panel):
+			_tactical_panel.visible = false
+		if _minimap_corner != null and is_instance_valid(_minimap_corner):
+			_minimap_corner.visible = false
+	else:
+		var map_open := _tactical_panel != null and is_instance_valid(_tactical_panel) and _tactical_panel.visible
+		if _minimap_corner != null and is_instance_valid(_minimap_corner):
+			_minimap_corner.visible = not map_open
+
+
+func toggle_tactical_map() -> void:
+	if _comms_jammed:
+		return
+	if _tactical_panel != null and is_instance_valid(_tactical_panel):
+		var show_big := not _tactical_panel.visible
+		_tactical_panel.visible = show_big
+		if _minimap_corner != null and is_instance_valid(_minimap_corner):
+			_minimap_corner.visible = not show_big
+
+
+func update_minimap(
+		m_size: Vector2,
+		p_pos: Array[Vector2],
+		objs: Array[Dictionary],
+		ex_pos: Vector2,
+		ex_open: bool,
+		e_pos: Array[Vector2]) -> void:
+	if minimap != null and is_instance_valid(minimap):
+		minimap.set_data(m_size, p_pos, objs, ex_pos, ex_open, e_pos)
+	if tactical_map != null and is_instance_valid(tactical_map):
+		tactical_map.set_data(m_size, p_pos, objs, ex_pos, ex_open, e_pos)
+
+
+func set_trophies(list: Array) -> void:
+	if minimap != null and is_instance_valid(minimap):
+		minimap.trophies = list
+		minimap.queue_redraw()
+	if tactical_map != null and is_instance_valid(tactical_map):
+		tactical_map.trophies = list
+		tactical_map.queue_redraw()
+
+
+func set_pings(list: Array) -> void:
+	if minimap != null and is_instance_valid(minimap):
+		minimap.pings = list
+		minimap.queue_redraw()
+	if tactical_map != null and is_instance_valid(tactical_map):
+		tactical_map.pings = list
+		tactical_map.queue_redraw()
+
+
+func set_reinforcements(left: int, max_val: int) -> void:
+	if reinforcements_label == null:
+		return
+	reinforcements_label.visible = true
+	reinforcements_label.text = "ПОДКРЕПЛЕНИЯ  %d/%d" % [maxi(0, left), maxi(0, max_val)]
+	reinforcements_label.add_theme_color_override(
+		"font_color",
+		Color(1.0, 0.35, 0.30) if left <= 3 else VietnamTheme.COL_CREAM
+	)
+
+
+func update_teammate_indicators(teammates: Array[Dictionary], camera_rect: Rect2, viewport_size: Vector2) -> void:
+	active_teammate_indicators.clear()
+	var center := camera_rect.get_center()
+	var margin := 36.0
+	var half_w := maxf(40.0, viewport_size.x * 0.5 - margin)
+	var half_h := maxf(40.0, viewport_size.y * 0.5 - margin)
+	var screen_center := viewport_size * 0.5
+	for tm in teammates:
+		var wpos: Vector2 = tm.get("pos", Vector2.ZERO)
+		if camera_rect.has_point(wpos):
+			continue
+		var dir := wpos - center
+		if dir.length_squared() < 0.001:
+			continue
+		var sx := half_w / maxf(absf(dir.x), 0.001)
+		var sy := half_h / maxf(absf(dir.y), 0.001)
+		var t := minf(sx, sy)
+		var screen_pos := screen_center + dir * t
+		screen_pos.x = clampf(screen_pos.x, margin, maxf(margin, viewport_size.x - margin))
+		screen_pos.y = clampf(screen_pos.y, margin, maxf(margin, viewport_size.y - margin))
+		active_teammate_indicators.append({
+			"screen_pos": screen_pos,
+			"angle": dir.angle(),
+			"color": tm.get("color", Color(0.3, 0.85, 1.0)),
+			"name": str(tm.get("name", "")),
+		})
+	if _teammate_layer != null and is_instance_valid(_teammate_layer):
+		_teammate_layer.indicators = active_teammate_indicators.duplicate(true)
+		_teammate_layer.queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_TAB or event.keycode == KEY_M:
+			toggle_tactical_map()
+
+
+
+
+
+
+func _build_station_panel() -> void:
+	station_panel = PanelContainer.new()
+	station_panel.name = "StationPanel"
+	station_panel.anchor_left = 0.0
+	station_panel.anchor_top = 0.0
+	station_panel.anchor_right = 0.0
+	station_panel.anchor_bottom = 0.0
+	station_panel.offset_left = PANEL_LEFT
+	station_panel.offset_top = PANEL_TOP
+	station_panel.offset_right = PANEL_LEFT + PANEL_WIDTH
+	station_panel.offset_bottom = PANEL_TOP + 64.0
+	station_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	station_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
+			Color(0.05, 0.07, 0.05, 0.56), Color(0.95, 0.85, 0.45, 0.22), 1, 5, 10, 7))
+	_root.add_child(station_panel)
+
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 3)
+	station_panel.add_child(vb)
+
+	station_count_label = _mk_label("ЗАДАНИЯ 0/0", 12, VietnamTheme.COL_GOLD)
+	vb.add_child(station_count_label)
+
+	var sep := ColorRect.new()
+	sep.custom_minimum_size = Vector2(0.0, 1.0)
+	sep.color = Color(0.95, 0.85, 0.45, 0.18)
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(sep)
+
+	_stations_list = VBoxContainer.new()
+	_stations_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stations_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stations_list.add_theme_constant_override("separation", 2)
+	vb.add_child(_stations_list)
+
+	# Kept hidden for API/test compatibility; avoids duplicating the active row.
+	active_task_label = _mk_label("-", 11, VietnamTheme.COL_GOLD)
+	active_task_label.visible = false
+	vb.add_child(active_task_label)
+
+	active_desc_label = _mk_label("", 10, VietnamTheme.COL_CREAM)
+	active_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	active_desc_label.visible = false
+	vb.add_child(active_desc_label)
+
+	var progress_row := HBoxContainer.new()
+	progress_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress_row.add_theme_constant_override("separation", 6)
+	progress_row.visible = false
+	vb.add_child(progress_row)
+
+	progress_bar = ProgressBar.new()
+	progress_bar.custom_minimum_size = Vector2(0.0, 6.0)
+	progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	progress_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	progress_bar.show_percentage = false
+	progress_bar.value = 0.0
+	progress_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress_bar.add_theme_stylebox_override("background", VietnamTheme.flat_style(
+			Color(0.09, 0.11, 0.07, 0.85), Color(0, 0, 0, 0), 0, 2, 0, 0))
+	progress_bar.add_theme_stylebox_override("fill", VietnamTheme.flat_style(
+			VietnamTheme.COL_GOLD, Color(0, 0, 0, 0), 0, 2, 0, 0))
+	progress_row.add_child(progress_bar)
+
+	progress_label = _mk_label("0%", 10, VietnamTheme.COL_CREAM)
+	progress_label.custom_minimum_size = Vector2(34.0, 0.0)
+	progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	progress_row.add_child(progress_label)
+
+	modifier_box = HFlowContainer.new()
+	modifier_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	modifier_box.add_theme_constant_override("h_separation", 4)
+	modifier_box.add_theme_constant_override("v_separation", 4)
+	modifier_box.visible = false
+	vb.add_child(modifier_box)
+
+
+func _build_operation_header() -> void:
+	var box := VBoxContainer.new()
+	box.name = "OperationHeader"
+	box.anchor_left = 1.0
+	box.anchor_right = 1.0
+	box.anchor_top = 0.0
+	box.anchor_bottom = 0.0
+	box.offset_left = -340.0
+	box.offset_right = -16.0
+	# The combat HUD keeps its score in the top middle, the operation header
+	# sits below it.
+	box.offset_top = 36.0
+	box.offset_bottom = 128.0
+	box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 1)
+	_root.add_child(box)
+
+	operation_label = _mk_label("ОПЕРАЦИЯ", 22, VietnamTheme.COL_GOLD)
+	operation_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	box.add_child(operation_label)
+
+	difficulty_label = _mk_label("СЛОЖНОСТЬ: -", 14, VietnamTheme.COL_CREAM)
+	difficulty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	box.add_child(difficulty_label)
+
+	timer_label = _mk_label("ТАЙМЕР  00:00", 20, VietnamTheme.COL_GOLD)
+	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	timer_label.visible = false
+	box.add_child(timer_label)
+
+	reinforcements_label = _mk_label("ПОДКРЕПЛЕНИЯ  20/20", 14, VietnamTheme.COL_CREAM)
+	reinforcements_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	reinforcements_label.visible = false
+	box.add_child(reinforcements_label)
+
+
+func _build_message_box() -> void:
+	message_box = VBoxContainer.new()
+	message_box.name = "MessageBox"
+	message_box.anchor_left = 0.5
+	message_box.anchor_right = 0.5
+	message_box.anchor_top = 1.0
+	message_box.anchor_bottom = 1.0
+	message_box.offset_left = -240.0
+	message_box.offset_right = 240.0
+	message_box.offset_top = -150.0
+	message_box.offset_bottom = -60.0
+	message_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	message_box.alignment = BoxContainer.ALIGNMENT_END
+	message_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	message_box.add_theme_constant_override("separation", 4)
+	_root.add_child(message_box)
+
+
+func _build_modifier_banner() -> void:
+	_modifier_banner = PanelContainer.new()
+	_modifier_banner.name = "ModifierBanner"
+	_modifier_banner.anchor_left = 0.5
+	_modifier_banner.anchor_right = 0.5
+	_modifier_banner.anchor_top = 0.0
+	_modifier_banner.anchor_bottom = 0.0
+	_modifier_banner.offset_left = -220.0
+	_modifier_banner.offset_right = 220.0
+	_modifier_banner.offset_top = 86.0
+	_modifier_banner.offset_bottom = 148.0
+	_modifier_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_modifier_banner.visible = false
+	_modifier_banner.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
+			Color(0.08, 0.10, 0.06, 0.90), VietnamTheme.COL_GOLD, 2, 4, 12, 8))
+	_modifier_banner_vbox = VBoxContainer.new()
+	_modifier_banner_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_modifier_banner_vbox.add_theme_constant_override("separation", 3)
+	_modifier_banner.add_child(_modifier_banner_vbox)
+	_root.add_child(_modifier_banner)
+
+
+## Displays a 3-second top-center banner when hidden station modifiers are revealed.
+func show_modifier_banner(mods: Array) -> void:
+	if _modifier_banner == null or _modifier_banner_vbox == null or mods.is_empty():
+		return
+	for child in _modifier_banner_vbox.get_children():
+		_modifier_banner_vbox.remove_child(child)
+		child.queue_free()
+	for m in mods:
+		var badge := str(m.get("badge", "МОД"))
+		var title := str(m.get("title", "")).to_upper()
+		var desc := str(m.get("desc", ""))
+		var title_lbl := _mk_label("[%s]  %s" % [badge, title], 14, VietnamTheme.COL_GOLD)
+		title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_modifier_banner_vbox.add_child(title_lbl)
+		if not desc.is_empty():
+			var desc_lbl := _mk_label(desc, 11, VietnamTheme.COL_CREAM)
+			desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_modifier_banner_vbox.add_child(desc_lbl)
+	_modifier_banner.visible = true
+	_modifier_banner.modulate = Color.WHITE
+	_modifier_banner_ttl = 3.0
+
+
+func _make_station_row(index: int, title: String, desc: String) -> Dictionary:
+	var row := VBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 1)
+
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_constant_override("separation", 6)
+	row.add_child(line)
+
+	var mark := StationMark.new()
+	mark.custom_minimum_size = Vector2(22.0, 16.0)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mark.set_mark("%d." % (index + 1), COL_PENDING, false)
+	line.add_child(mark)
+
+	var title_lbl := _mk_label(title, 12, COL_PENDING)
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.clip_text = true
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	line.add_child(title_lbl)
+
+	var status_lbl := _mk_label("", 10, COL_PENDING)
+	status_lbl.custom_minimum_size = Vector2(56.0, 0.0)
+	status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line.add_child(status_lbl)
+
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0.0, 3.0)
+	bar.show_percentage = false
+	bar.value = 0.0
+	bar.visible = false
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background", VietnamTheme.flat_style(
+			Color(0.09, 0.11, 0.07, 0.72), Color(0, 0, 0, 0), 0, 2, 0, 0))
+	bar.add_theme_stylebox_override("fill", VietnamTheme.flat_style(
+			VietnamTheme.COL_GOLD, Color(0, 0, 0, 0), 0, 2, 0, 0))
+	row.add_child(bar)
+
+	return {"root": row, "mark": mark, "title": title_lbl, "status": status_lbl,
+			"bar": bar, "desc": desc}
+
+
+func _mk_label(text: String, size: int, color: Color) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	VietnamTheme.apply_label(lbl, color == VietnamTheme.COL_GOLD)
+	lbl.add_theme_font_size_override("font_size", size)
+	lbl.add_theme_color_override("font_color", color)
+	return lbl
+
+
+# ==============================================================================
+# HELPERS
+# ==============================================================================
+
+func _refresh_header() -> void:
+	if station_count_label == null:
+		return
+	if _total <= 0:
+		station_count_label.text = "ЗАДАНИЯ"
+		return
+	var current: int = (_active_index + 1) if _active_index >= 0 else 0
+	station_count_label.text = "ЗАДАНИЯ %d/%d" % [current, _total]
+
+
+func _update_progress() -> void:
+	var pct := 0
+	if _active_index >= 0 and station_rows.has(_active_index):
+		var row: Dictionary = station_rows[_active_index]
+		var status_lbl: Label = row["status"]
+		pct = _percent_from_status(status_lbl.text)
+	if progress_bar:
+		progress_bar.value = pct
+	if progress_label:
+		progress_label.text = "%d%%" % pct
+
+
+## Reads the progress out of a short status string: "2/5", "80%", "ПОМЕХИ 34%" or "".
+func _percent_from_status(status: String) -> int:
+	var s := status.strip_edges()
+	if s.is_empty():
+		return 0
+	var parts := s.split(" ", false)
+	for i in range(parts.size() - 1, -1, -1):
+		var tok := parts[i].strip_edges()
+		if tok.contains("%"):
+			var head := tok.split("%")[0].strip_edges()
+			if head.is_valid_int():
+				return clampi(head.to_int(), 0, 100)
+		if tok.contains("/"):
+			var frac := tok.split("/")
+			if frac.size() == 2:
+				var cur := frac[0].strip_edges()
+				var total := frac[1].strip_edges()
+				if cur.is_valid_int() and total.is_valid_int() and total.to_int() > 0:
+					var value := int(round(float(cur.to_int()) * 100.0 / float(total.to_int())))
+					return clampi(value, 0, 100)
+	return 0
+
+
+class StratagemArrowIcon extends Control:
+	const STATE_PENDING: int = 0
+	const STATE_MATCHED: int = 1
+	const STATE_DIMMED: int = 2
+
+	var direction: String = "up"
+	var state: int = STATE_PENDING
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(20.0, 20.0)
+
+	func setup(dir: String, arrow_state: int) -> void:
+		direction = dir
+		state = arrow_state
+		queue_redraw()
+
+	func _draw() -> void:
+		var bg_col := Color(0.14, 0.17, 0.11, 0.92)
+		var border_col := Color(0.55, 0.56, 0.48, 0.72)
+		var fill_col := Color(0.95, 0.96, 0.90, 1.0)
+		var outline_col := Color(0.05, 0.06, 0.04, 0.95)
+		if state == STATE_MATCHED:
+			bg_col = Color(0.32, 0.25, 0.06, 0.96)
+			border_col = Color(1.0, 0.88, 0.22, 1.0)
+			fill_col = Color(1.0, 0.88, 0.22, 1.0)
+		elif state == STATE_DIMMED:
+			bg_col = Color(0.10, 0.11, 0.09, 0.58)
+			border_col = Color(0.32, 0.34, 0.30, 0.48)
+			fill_col = Color(0.42, 0.44, 0.40, 0.65)
+			outline_col = Color(0.05, 0.06, 0.04, 0.45)
+
+		var rect := Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0))
+		draw_rect(rect, bg_col, true)
+		draw_rect(rect, border_col, false, 1.5)
+
+		var center := size * 0.5
+		var angle := -PI * 0.5
+		match direction:
+			StratagemData.DIR_DOWN:
+				angle = PI * 0.5
+			StratagemData.DIR_LEFT:
+				angle = PI
+			StratagemData.DIR_RIGHT:
+				angle = 0.0
+			_:
+				angle = -PI * 0.5
+
+		# Bold arrow pointing right in local space, rotated to target direction
+		var raw_pts: Array[Vector2] = [
+			Vector2(6.5, 0.0),
+			Vector2(0.0, -6.0),
+			Vector2(0.0, -2.5),
+			Vector2(-6.0, -2.5),
+			Vector2(-6.0, 2.5),
+			Vector2(0.0, 2.5),
+			Vector2(0.0, 6.0)
+		]
+		var pts := PackedVector2Array()
+		for p in raw_pts:
+			pts.append(center + p.rotated(angle))
+		draw_colored_polygon(pts, fill_col)
+		var closed := pts.duplicate()
+		closed.append(pts[0])
+		draw_polyline(closed, outline_col, 1.2, true)
+
+
+func update_stratagem_ui(controller: StratagemController, world: Node = null) -> void:
+	if controller == null or not is_instance_valid(controller):
+		_last_stratagem_ui_key = ""
+		if _stratagem_panel != null:
+			_stratagem_panel.visible = false
+		return
+	var show_panel := controller.menu_open or controller.armed_stratagem_id != ""
+	if not show_panel:
+		_last_stratagem_ui_key = ""
+		if _stratagem_panel != null:
+			_stratagem_panel.visible = false
+		return
+	var ui_key := ""
+	var cached_rows: Array[Dictionary] = []
+	if controller.armed_stratagem_id != "":
+		ui_key = "armed:%s" % controller.armed_stratagem_id
+	else:
+		ui_key = "menu:%s" % StratagemData.format_combo(controller.input_buffer)
+		for id in controller.slots:
+			var def := StratagemData.get_stratagem(id)
+			var avail := controller.is_stratagem_available(id, world)
+			var ok := bool(avail.get("ok", false))
+			var combo: Array = def.get("combo", [])
+			var matches_prefix := ok and StratagemController._is_prefix(controller.input_buffer, combo)
+			var status := "" if ok else str(avail.get("reason", ""))
+			ui_key += "|%s:%d:%d:%s" % [id, 1 if ok else 0, 1 if matches_prefix else 0, status]
+			cached_rows.append({
+				"name": str(def.get("name", id)),
+				"combo": combo,
+				"ok": ok,
+				"matches": matches_prefix,
+				"reason": status
+			})
+	if _stratagem_panel != null and _stratagem_panel.visible and ui_key == _last_stratagem_ui_key:
+		return
+	_last_stratagem_ui_key = ui_key
+	if _stratagem_panel == null:
+		_stratagem_panel = PanelContainer.new()
+		_stratagem_panel.name = "StratagemPanel"
+		_stratagem_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_stratagem_panel.position = Vector2(PANEL_LEFT, 420.0)
+		_stratagem_panel.custom_minimum_size = Vector2(300.0, 40.0)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.08, 0.10, 0.07, 0.88)
+		sb.border_color = Color(0.76, 0.66, 0.36, 0.9)
+		sb.set_border_width_all(2)
+		sb.set_content_margin_all(8)
+		_stratagem_panel.add_theme_stylebox_override("panel", sb)
+		_stratagem_list = VBoxContainer.new()
+		_stratagem_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_stratagem_list.add_theme_constant_override("separation", 5)
+		_stratagem_panel.add_child(_stratagem_list)
+		add_child(_stratagem_panel)
+	_stratagem_panel.visible = true
+	for child in _stratagem_list.get_children():
+		child.queue_free()
+	if controller.armed_stratagem_id != "":
+		var armed_def := StratagemData.get_stratagem(controller.armed_stratagem_id)
+		var lbl := Label.new()
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lbl.text = "%s\nШАШКА В РУКАХ — ЛКМ БРОСОК / ПКМ ОТМЕНА" % str(armed_def.get("name", controller.armed_stratagem_id))
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
+		lbl.add_theme_font_size_override("font_size", 13)
+		_stratagem_list.add_child(lbl)
+		return
+	var header := Label.new()
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.text = "СТРАТАГЕМЫ [CTRL]"
+	header.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55))
+	header.add_theme_font_size_override("font_size", 13)
+	_stratagem_list.add_child(header)
+	var buf_len := controller.input_buffer.size()
+	for entry in cached_rows:
+		var matches_prefix := bool(entry["matches"])
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 10)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+		var name_lbl := Label.new()
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name_lbl.text = str(entry["name"])
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.86) if matches_prefix else COL_DIM)
+		name_lbl.add_theme_font_size_override("font_size", 12)
+		row.add_child(name_lbl)
+
+		if not bool(entry["ok"]):
+			var reason_lbl := Label.new()
+			reason_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			reason_lbl.text = str(entry["reason"])
+			reason_lbl.add_theme_color_override("font_color", COL_DIM)
+			reason_lbl.add_theme_font_size_override("font_size", 11)
+			row.add_child(reason_lbl)
+		else:
+			var arrows_box := HBoxContainer.new()
+			arrows_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			arrows_box.add_theme_constant_override("separation", 3)
+			var combo: Array = entry["combo"]
+			for i in range(combo.size()):
+				var icon := StratagemArrowIcon.new()
+				var state := StratagemArrowIcon.STATE_DIMMED
+				if matches_prefix:
+					state = StratagemArrowIcon.STATE_MATCHED if i < buf_len else StratagemArrowIcon.STATE_PENDING
+				icon.setup(str(combo[i]), state)
+				arrows_box.add_child(icon)
+			row.add_child(arrows_box)
+		_stratagem_list.add_child(row)
+
+
+func _process(delta: float) -> void:
+	if _modifier_banner_ttl > 0.0:
+		_modifier_banner_ttl -= delta
+		if _modifier_banner != null:
+			if _modifier_banner_ttl <= 0.0:
+				_modifier_banner.visible = false
+				_modifier_banner_ttl = 0.0
+			elif _modifier_banner_ttl < 0.5:
+				_modifier_banner.modulate = Color(1.0, 1.0, 1.0, clampf(_modifier_banner_ttl / 0.5, 0.0, 1.0))
+	if _messages.is_empty():
+		return
+	var alive: Array = []
+	for entry in _messages:
+		entry["ttl"] = float(entry["ttl"]) - delta
+		if float(entry["ttl"]) > 0.0:
+			alive.append(entry)
+			continue
+		var node: Node = entry["node"]
+		if is_instance_valid(node):
+			if message_box and node.get_parent() == message_box:
+				message_box.remove_child(node)
+			node.queue_free()
+	_messages = alive

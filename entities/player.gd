@@ -6,6 +6,24 @@ signal weapon_next(player: PlayerEntity)
 signal weapon_prev(player: PlayerEntity)
 signal weapon_selected(player: PlayerEntity, index: int)
 signal active_weapon_changed(player: PlayerEntity, weapon: WeaponBase)
+signal stamina_changed(current: float, max_val: float)
+signal posture_changed(is_crouching: bool, is_diving: bool)
+signal medkits_changed(current: int, max_val: int)
+
+const MAX_MEDKITS: int = 4
+const MEDKIT_USE_DURATION: float = 1.5
+
+const CROUCH_SPEED_MULT: float = 0.5
+const CROUCH_SPREAD_MULT: float = 0.6
+const SPRINT_SPEED_MULT: float = 1.5
+const SPRINT_SPREAD_MULT: float = 1.4
+const DIVE_DURATION: float = 1.0
+const DIVE_SPEED_MULT: float = 1.85
+const DIVE_STAMINA_COST: float = 25.0
+const MAX_STAMINA: float = 100.0
+const STAMINA_SPRINT_DRAIN_PER_SEC: float = 100.0 / 6.0
+const STAMINA_REGEN_DELAY: float = 1.5
+const STAMINA_REGEN_PER_SEC: float = 30.0
 
 const BOB_FRONT = preload("res://assets/sprites/characters/player_bob/DefineSprite_710_GIJOE_Body_Front.png")
 const BOB_SIDE  = preload("res://assets/sprites/characters/player_bob/DefineSprite_711_GIJOE_Body_Side.png")
@@ -66,7 +84,7 @@ const PLAYER_COLORS: Dictionary = {
 		_name_explicitly_set = true
 		_update_name_label()
 
-@export var use_mouse_aim: bool = false
+@export var use_mouse_aim: bool = true
 @export var rotation_speed: float = 18.0
 @export var regen_duration_seconds: float = 30.0 # AS2 CThing_Creature_Player.as:354: full regen in 30s (mMaxLife / (25 * 30) per tick)
 
@@ -75,6 +93,14 @@ var current_aim_direction: Vector2 = Vector2.RIGHT
 var move_velocity: Vector2 = Vector2.ZERO
 
 var last_attacker: Node = null
+var last_damage_type: String = ""
+var last_attacker_peer_id: int = 0
+var lobby_invulnerable: bool = false
+var spawn_invulnerability_timer: float = 0.0
+var fever_timer: float = 0.0
+var stratagem_holding: bool = false
+var stratagem_input_active: bool = false
+var carried_trophies: Dictionary = {"dogtag": 0, "intel": 0, "blackbox": 0}
 
 # Inventory of WeaponBase instances
 var weapons: Array[WeaponBase] = []
@@ -91,8 +117,25 @@ var walk_anim_timer: float = 0.0
 var base_sprite_rotation: float = 0.0
 
 # LAN Multiplayer state (inactive during offline Single / local Coop / local DeathMatch)
+## Mission modifiers and heavy cargo change how fast the player moves.
+## 1.0 is the normal speed, 0.33 is the swamp, 0.55 is a carried shell.
+var speed_multiplier: float = 1.0
+var friction_multiplier: float = 1.0
+var is_crouching: bool = false
+var is_sprinting: bool = false
+var is_diving: bool = false
+var dive_timer: float = 0.0
+var dive_direction: Vector2 = Vector2.ZERO
+var stamina: float = MAX_STAMINA
+var max_stamina: float = MAX_STAMINA
+var stamina_regen_delay_timer: float = 0.0
+var medkits: int = MAX_MEDKITS
+var is_healing: bool = false
+var heal_timer: float = 0.0
+
 var is_network_puppet: bool = false
 var is_remote_controlled: bool = false
+var input_locked: bool = false
 var remote_move_vec: Vector2 = Vector2.ZERO
 var remote_aim_vec: Vector2 = Vector2.ZERO
 var remote_fire: bool = false
@@ -166,7 +209,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _can_switch_weapon_with_wheel() -> bool:
-	if is_network_puppet or is_remote_controlled or is_dead:
+	if is_network_puppet or is_remote_controlled or is_dead or input_locked:
 		return false
 	if player_index != 1:
 		return false
@@ -197,11 +240,136 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 
+	if spawn_invulnerability_timer > 0.0:
+		spawn_invulnerability_timer = maxf(0.0, spawn_invulnerability_timer - delta)
+	if fever_timer > 0.0:
+		fever_timer = maxf(0.0, fever_timer - delta)
+
 	super._physics_process(delta)
 	_update_regen(delta)
+	_update_medkit(delta)
 	_handle_input(delta)
+	_update_stamina_and_dive(delta)
 	_handle_movement(delta)
 	_update_walk_waddle(delta)
+
+
+func set_crouching(enabled: bool) -> void:
+	if is_diving:
+		return
+	if enabled:
+		is_sprinting = false
+	if is_crouching == enabled:
+		return
+	is_crouching = enabled
+	posture_changed.emit(is_crouching, is_diving)
+
+
+func toggle_crouch() -> void:
+	set_crouching(not is_crouching)
+
+
+func try_dive(dir: Vector2 = Vector2.ZERO) -> bool:
+	if is_dead or is_diving or is_stunned() or stamina < DIVE_STAMINA_COST:
+		return false
+	stamina = maxf(0.0, stamina - DIVE_STAMINA_COST)
+	stamina_regen_delay_timer = STAMINA_REGEN_DELAY
+	is_crouching = false
+	is_sprinting = false
+	is_diving = true
+	dive_timer = DIVE_DURATION
+	var base_dir: Vector2 = dir if dir != Vector2.ZERO else facing_direction
+	dive_direction = base_dir.normalized() if base_dir != Vector2.ZERO else Vector2.RIGHT
+	stamina_changed.emit(stamina, max_stamina)
+	posture_changed.emit(is_crouching, is_diving)
+	return true
+
+
+func try_reload() -> bool:
+	if active_weapon == null or is_dead or is_diving:
+		return false
+	return active_weapon.start_reload()
+
+
+func try_use_medkit() -> bool:
+	if is_dead or is_healing or medkits <= 0 or health >= max_health:
+		return false
+	is_healing = true
+	heal_timer = MEDKIT_USE_DURATION
+	return true
+
+
+func cancel_medkit() -> void:
+	if is_healing:
+		is_healing = false
+		heal_timer = 0.0
+
+
+func refill_medkits(amount: int = MAX_MEDKITS) -> void:
+	var next_val := clampi(medkits + amount, 0, MAX_MEDKITS)
+	if next_val != medkits:
+		medkits = next_val
+		medkits_changed.emit(medkits, MAX_MEDKITS)
+
+
+func _update_medkit(delta: float) -> void:
+	if not is_healing:
+		return
+	heal_timer = maxf(0.0, heal_timer - delta)
+	if heal_timer <= 0.0:
+		is_healing = false
+		heal_timer = 0.0
+		medkits = maxi(0, medkits - 1)
+		health = max_health
+		health_changed.emit(health, max_health)
+		medkits_changed.emit(medkits, MAX_MEDKITS)
+
+
+func get_spread_multiplier() -> float:
+	if is_crouching:
+		return CROUCH_SPREAD_MULT
+	if is_sprinting:
+		return SPRINT_SPREAD_MULT
+	return 1.0
+
+
+func _update_stamina_and_dive(delta: float) -> void:
+	if is_diving:
+		dive_timer = maxf(0.0, dive_timer - delta)
+		if dive_timer <= 0.0:
+			is_diving = false
+			dive_timer = 0.0
+			posture_changed.emit(is_crouching, is_diving)
+		return
+
+	var move_dir := Vector2.ZERO
+	var want_sprint := false
+	if input_manager and player_index == 1 and not is_remote_controlled and not is_stunned() and not input_locked and not stratagem_input_active:
+		move_dir = input_manager.get_p1_move_vector()
+		var heavy: bool = active_weapon != null and active_weapon.weapon_category == WeaponData.CAT_HEAVY
+		var carrying_heavy: bool = speed_multiplier < 0.85
+		want_sprint = input_manager.is_p1_sprinting() and move_dir != Vector2.ZERO and not is_crouching and stamina > 0.0 and not heavy and not carrying_heavy
+
+	if want_sprint:
+		is_sprinting = true
+		stamina = maxf(0.0, stamina - STAMINA_SPRINT_DRAIN_PER_SEC * delta)
+		stamina_regen_delay_timer = STAMINA_REGEN_DELAY
+		stamina_changed.emit(stamina, max_stamina)
+		if stamina <= 0.0:
+			is_sprinting = false
+	else:
+		is_sprinting = false
+
+	if not is_diving and not is_sprinting and stamina < max_stamina:
+		if stamina_regen_delay_timer > 0.0:
+			stamina_regen_delay_timer = maxf(0.0, stamina_regen_delay_timer - delta)
+		else:
+			stamina = minf(max_stamina, stamina + STAMINA_REGEN_PER_SEC * delta)
+			stamina_changed.emit(stamina, max_stamina)
+
+
+func apply_fever(duration: float = 6.0) -> void:
+	fever_timer = maxf(fever_timer, duration)
 
 
 func _update_walk_waddle(delta: float) -> void:
@@ -228,6 +396,8 @@ func _is_single_player() -> bool:
 
 
 func _handle_input(delta: float) -> void:
+	if is_stunned() or input_locked:
+		return
 	if not input_manager and has_node("/root/InputManager"):
 		input_manager = get_node("/root/InputManager")
 	if not input_manager:
@@ -245,15 +415,28 @@ func _handle_input(delta: float) -> void:
 		aim_vec = remote_aim_vec if remote_aim_vec != Vector2.ZERO else move_vec
 		is_firing = remote_fire
 	elif player_index == 1:
-		move_vec = input_manager.get_p1_move_vector()
+		move_vec = Vector2.ZERO if stratagem_input_active else input_manager.get_p1_move_vector()
 		if use_mouse_aim:
-			var mouse_pos = get_global_mouse_position()
-			aim_vec = (mouse_pos - global_position).normalized()
+			var to_mouse := get_global_mouse_position() - global_position
+			if to_mouse.length_squared() > 1.0:
+				aim_vec = to_mouse.normalized()
+			if not stratagem_input_active:
+				is_firing = input_manager.is_p1_firing(false)
+				if input_manager.is_p1_dive_just_pressed():
+					try_dive(move_vec)
 		else:
 			aim_vec = move_vec
-		is_firing = input_manager.is_p1_firing(single_player or _is_lan_host())
-		next_wep = input_manager.is_p1_next_weapon()
-		prev_wep = input_manager.is_p1_prev_weapon()
+			if not stratagem_input_active:
+				is_firing = input_manager.is_p1_firing(single_player or _is_lan_host())
+		if not stratagem_input_active:
+			if input_manager.is_p1_reload_just_pressed():
+				try_reload()
+			if input_manager.is_p1_crouch_just_pressed():
+				toggle_crouch()
+			if input_manager.is_p1_medkit_just_pressed():
+				try_use_medkit()
+			next_wep = input_manager.is_p1_next_weapon()
+			prev_wep = input_manager.is_p1_prev_weapon()
 	else:
 		move_vec = input_manager.get_p2_move_vector()
 		aim_vec = move_vec
@@ -264,14 +447,17 @@ func _handle_input(delta: float) -> void:
 	# Aim / Facing handling
 	if aim_vec != Vector2.ZERO:
 		current_aim_direction = aim_vec.normalized()
-		# Smooth or direct rotation towards aim direction
-		var target_angle = current_aim_direction.angle()
-		var current_angle = facing_direction.angle()
-		var new_angle = rotate_toward(current_angle, target_angle, rotation_speed * delta)
-		facing_direction = Vector2.from_angle(new_angle)
+		if use_mouse_aim and player_index == 1 and not is_remote_controlled:
+			facing_direction = current_aim_direction
+		else:
+			# Smooth or direct rotation towards aim direction
+			var target_angle = current_aim_direction.angle()
+			var current_angle = facing_direction.angle()
+			var new_angle = rotate_toward(current_angle, target_angle, rotation_speed * delta)
+			facing_direction = Vector2.from_angle(new_angle)
 
 	# Firing & Weapon Switch
-	if is_firing:
+	if is_firing and not stratagem_holding and not stratagem_input_active and not is_healing:
 		weapon_fired.emit(self)
 
 	if next_wep:
@@ -295,7 +481,9 @@ func _handle_movement(delta: float) -> void:
 		input_manager = get_node("/root/InputManager")
 
 	var move_dir := Vector2.ZERO
-	if is_remote_controlled:
+	if is_stunned() or input_locked or stratagem_input_active:
+		move_dir = Vector2.ZERO
+	elif is_remote_controlled:
 		move_dir = remote_move_vec
 	elif input_manager:
 		if player_index == 1:
@@ -303,11 +491,17 @@ func _handle_movement(delta: float) -> void:
 		else:
 			move_dir = input_manager.get_p2_move_vector()
 
-	if move_dir != Vector2.ZERO:
-		var target_vel = move_dir.normalized() * speed
+	if is_diving:
+		var dive_factor: float = 0.4 + 0.6 * clampf(dive_timer / DIVE_DURATION, 0.0, 1.0)
+		move_velocity = dive_direction * speed * DIVE_SPEED_MULT * dive_factor
+	elif move_dir != Vector2.ZERO:
+		var meta_speed_mult := float(get_meta("speed_mult")) if has_meta("speed_mult") else 1.0
+		var wep_speed_mult: float = active_weapon.move_speed_mult if active_weapon != null else 1.0
+		var posture_mult: float = CROUCH_SPEED_MULT if is_crouching else (SPRINT_SPEED_MULT if is_sprinting else 1.0)
+		var target_vel = move_dir.normalized() * speed * speed_multiplier * hazard_speed_mult * meta_speed_mult * wep_speed_mult * posture_mult
 		move_velocity = move_velocity.move_toward(target_vel, acceleration * delta)
 	else:
-		move_velocity = move_velocity.move_toward(Vector2.ZERO, friction * delta)
+		move_velocity = move_velocity.move_toward(Vector2.ZERO, friction * friction_multiplier * delta)
 
 	# Combine base movement velocity with external knockback without corrupting move_velocity on wall impact
 	velocity = move_velocity + knockback_velocity
@@ -318,10 +512,25 @@ func _handle_movement(delta: float) -> void:
 # WEAPON & INVENTORY MANAGEMENT
 # ==============================================================================
 
+## Add and equip a weapon instance by §24.3 WeaponData id (or alias).
+func equip_weapon_by_id(weapon_id: String) -> WeaponBase:
+	var w: WeaponBase = WeaponData.create_weapon_instance(weapon_id)
+	if w == null:
+		return null
+	equip_weapon(w)
+	return w
+
+
 ## Add and equip a weapon instance
 func equip_weapon(weapon: WeaponBase) -> void:
 	if not weapon:
 		return
+
+	const LEGACY_WEAPON_IDS: Array[String] = [
+		"pistol", "shotgun", "uzi", "grenade", "barrel", "mine", "rocket", "railgun", "fake_wall"
+	]
+	if not weapon.data_applied and not LEGACY_WEAPON_IDS.has(weapon.weapon_id) and WeaponData.has_weapon(weapon.weapon_id):
+		weapon.apply_weapon_data(WeaponData.get_weapon(weapon.weapon_id))
 
 	# Check if player already possesses this weapon type
 	for existing in weapons:
@@ -338,6 +547,7 @@ func equip_weapon(weapon: WeaponBase) -> void:
 	)
 	add_child(weapon)
 	weapon.weapon_owner = self
+	UpgradeManager.apply_to_weapon(weapon)
 
 	# If this is the first weapon, select it; otherwise keep active_weapon_index synchronized after sort
 	if active_weapon == null:
@@ -374,7 +584,7 @@ func prev_weapon() -> void:
 
 ## Attempt to fire active weapon towards current facing direction
 func fire_active_weapon() -> bool:
-	if not active_weapon or is_dead:
+	if not active_weapon or is_dead or input_locked or is_diving:
 		return false
 
 	var fire_dir = facing_direction
@@ -428,10 +638,27 @@ func _on_weapon_selected(_player: PlayerEntity, index: int) -> void:
 # HEALTH & DEATH HANDLING
 # ==============================================================================
 
-func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO) -> void:
+func is_invulnerable() -> bool:
+	return lobby_invulnerable or spawn_invulnerability_timer > 0.0
+
+
+func grant_spawn_invulnerability(duration: float = 3.0) -> void:
+	spawn_invulnerability_timer = maxf(spawn_invulnerability_timer, duration)
+
+
+func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, source_type: String = "") -> void:
+	if is_invulnerable():
+		return
 	if attacker:
 		last_attacker = attacker
-	super.take_damage(amount, attacker, knockback_force)
+		if attacker is PlayerEntity:
+			var ap := attacker as PlayerEntity
+			last_attacker_peer_id = int(ap.get("network_peer_id")) if "network_peer_id" in ap else ap.player_index
+		else:
+			last_attacker_peer_id = 0
+	last_damage_type = source_type
+	var dmg_mult := float(get_meta("damage_taken_mult")) if has_meta("damage_taken_mult") else 1.0
+	super.take_damage(amount * dmg_mult, attacker, knockback_force, source_type)
 
 
 func _update_regen(delta: float) -> void:
@@ -522,6 +749,8 @@ func reset_state(spawn_pos: Vector2) -> void:
 	is_dead = false
 	health = max_health
 	last_attacker = null
+	last_damage_type = ""
+	last_attacker_peer_id = 0
 	velocity = Vector2.ZERO
 	move_velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
@@ -811,3 +1040,26 @@ func _update_facing_visual() -> void:
 	if top_sprite:
 		top_sprite.texture = tex_top
 		top_sprite.rotation = angle - PI * 0.5
+
+
+func add_carried_trophy(trophy_type: String, count: int = 1) -> void:
+	if count <= 0:
+		return
+	carried_trophies[trophy_type] = int(carried_trophies.get(trophy_type, 0)) + count
+
+
+func get_carried_trophies() -> Dictionary:
+	return carried_trophies.duplicate()
+
+
+func has_carried_trophies() -> bool:
+	for k in carried_trophies.keys():
+		if int(carried_trophies[k]) > 0:
+			return true
+	return false
+
+
+func take_all_carried_trophies() -> Dictionary:
+	var taken := carried_trophies.duplicate()
+	carried_trophies = {"dogtag": 0, "intel": 0, "blackbox": 0}
+	return taken

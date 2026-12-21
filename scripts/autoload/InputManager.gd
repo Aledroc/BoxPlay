@@ -11,6 +11,11 @@ const ACTION_P1_RIGHT := "p1_move_right"
 const ACTION_P1_FIRE := "p1_fire"
 const ACTION_P1_NEXT_WEAPON := "p1_next_weapon"
 const ACTION_P1_PREV_WEAPON := "p1_prev_weapon"
+const ACTION_P1_RELOAD := "p1_reload"
+const ACTION_P1_CROUCH := "p1_crouch"
+const ACTION_P1_DIVE := "p1_dive"
+const ACTION_P1_SPRINT := "p1_sprint"
+const ACTION_P1_MEDKIT := "p1_medkit"
 
 const ACTION_P2_UP := "p2_move_up"
 const ACTION_P2_DOWN := "p2_move_down"
@@ -90,6 +95,11 @@ func register_input_actions() -> void:
 	_bind_key(ACTION_P1_FIRE, p1_fire, [MOUSE_BUTTON_LEFT])
 	_bind_key(ACTION_P1_NEXT_WEAPON, p1_next)
 	_bind_key(ACTION_P1_PREV_WEAPON, p1_prev)
+	_bind_key(ACTION_P1_RELOAD, KEY_R)
+	_bind_key(ACTION_P1_CROUCH, KEY_C)
+	_bind_key(ACTION_P1_DIVE, KEY_SPACE)
+	_bind_key(ACTION_P1_SPRINT, KEY_SHIFT)
+	_bind_key(ACTION_P1_MEDKIT, KEY_F)
 
 	_bind_key(ACTION_P2_UP, p2_up)
 	_bind_key(ACTION_P2_DOWN, p2_down)
@@ -168,10 +178,12 @@ func get_p1_move_vector() -> Vector2:
 	return Input.get_vector(ACTION_P2_LEFT, ACTION_P2_RIGHT, ACTION_P2_UP, ACTION_P2_DOWN)
 
 func is_p1_firing(allow_space_fallback: bool = false) -> bool:
+	if not allow_space_fallback:
+		return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	if Input.is_action_pressed(ACTION_P1_FIRE):
 		return true
 	# AS2 CThing_Creature_Player: in Single Player, SPACE is an additional fire key for P1
-	if allow_space_fallback and Input.is_physical_key_pressed(KEY_SPACE):
+	if Input.is_physical_key_pressed(KEY_SPACE):
 		return true
 	return false
 
@@ -180,6 +192,21 @@ func is_p1_next_weapon() -> bool:
 
 func is_p1_prev_weapon() -> bool:
 	return Input.is_action_just_pressed(ACTION_P1_PREV_WEAPON)
+
+func is_p1_reload_just_pressed() -> bool:
+	return Input.is_action_just_pressed(ACTION_P1_RELOAD)
+
+func is_p1_crouch_just_pressed() -> bool:
+	return Input.is_action_just_pressed(ACTION_P1_CROUCH)
+
+func is_p1_dive_just_pressed() -> bool:
+	return Input.is_action_just_pressed(ACTION_P1_DIVE)
+
+func is_p1_sprinting() -> bool:
+	return Input.is_action_pressed(ACTION_P1_SPRINT)
+
+func is_p1_medkit_just_pressed() -> bool:
+	return Input.is_action_just_pressed(ACTION_P1_MEDKIT)
 
 
 # Player 2 Input Queries

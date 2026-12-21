@@ -29,6 +29,11 @@ signal all_waves_cleared()
 @export var devil_start_wave: int = 2
 @export var base_devil_spawn_interval: float = 10.0 # 10 * 25 = 250 frames
 @export var max_devil_alive_cap: int = 5
+@export var use_camera_edge_spawn: bool = false
+@export var elite_min_wave: int = CreatureBase.ELITE_MIN_LEVEL
+@export var elite_chance: float = CreatureBase.ELITE_SPAWN_CHANCE
+
+var walkable_validator: Callable = Callable()
 
 var current_wave: int = 0
 var zombies_to_spawn: int = 0
@@ -246,6 +251,11 @@ func _start_next_wave() -> void:
 
 
 func _pick_valid_spawn_position(candidates: Array[Vector2], radius: float, strict: bool) -> Dictionary:
+	if use_camera_edge_spawn and is_inside_tree():
+		var edge_resolved := _pick_camera_edge_spawn_position(radius, strict)
+		if edge_resolved.get("ok", false):
+			return edge_resolved
+
 	if candidates.is_empty():
 		return {"ok": true, "pos": global_position}
 
@@ -267,6 +277,36 @@ func _pick_valid_spawn_position(candidates: Array[Vector2], radius: float, stric
 			if resolved["ok"]:
 				return resolved
 
+	return {"ok": false, "pos": Vector2.ZERO}
+
+
+func _pick_camera_edge_spawn_position(radius: float, strict: bool) -> Dictionary:
+	var vp := get_viewport()
+	if vp == null:
+		return {"ok": false, "pos": Vector2.ZERO}
+	var cam := vp.get_camera_2d()
+	if cam == null:
+		return {"ok": false, "pos": Vector2.ZERO}
+	var vp_size := vp.get_visible_rect().size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		return {"ok": false, "pos": Vector2.ZERO}
+	var vis_size := vp_size / Vector2(maxf(cam.zoom.x, 0.01), maxf(cam.zoom.y, 0.01))
+	var cam_rect := Rect2(cam.global_position - vis_size * 0.5, vis_size)
+	for _i in range(24):
+		var margin := randf_range(64.0, 160.0)
+		var pt := Vector2.ZERO
+		match randi() % 4:
+			0: pt = Vector2(cam_rect.position.x - margin, randf_range(cam_rect.position.y - margin, cam_rect.end.y + margin))
+			1: pt = Vector2(cam_rect.end.x + margin, randf_range(cam_rect.position.y - margin, cam_rect.end.y + margin))
+			2: pt = Vector2(randf_range(cam_rect.position.x - margin, cam_rect.end.x + margin), cam_rect.position.y - margin)
+			_: pt = Vector2(randf_range(cam_rect.position.x - margin, cam_rect.end.x + margin), cam_rect.end.y + margin)
+		if cam_rect.has_point(pt):
+			continue
+		if walkable_validator.is_valid() and not bool(walkable_validator.call(pt)):
+			continue
+		var resolved := _validate_or_nudge_spawn_pos(pt, radius, strict)
+		if resolved.get("ok", false):
+			return resolved
 	return {"ok": false, "pos": Vector2.ZERO}
 
 
@@ -363,6 +403,13 @@ func pick_zombie_variant(wave: int, remaining_slots: int, brutes_spawned: int) -
 	return "normal"
 
 
+func should_spawn_elite(level: int, roll: float = -1.0) -> bool:
+	if level < elite_min_wave:
+		return false
+	var r: float = roll if roll >= 0.0 else randf()
+	return r < elite_chance
+
+
 func _spawn_zombie() -> CharacterBody2D:
 	if not zombie_scene:
 		push_error("Spawner: No zombie_scene assigned!")
@@ -399,8 +446,14 @@ func _spawn_zombie() -> CharacterBody2D:
 		var speed_mult: float = get_zombie_speed_multiplier(current_wave)
 		zombie.speed = zombie.speed * speed_mult
 
+	if should_spawn_elite(current_wave) and zombie.has_method("apply_elite"):
+		zombie.apply_elite()
+
 	if zombie.has_signal("died"):
 		zombie.died.connect(_on_zombie_died)
+
+	if zombie.has_method("start_emerge"):
+		zombie.start_emerge("ground")
 
 	var slot_cost: int = 2 if variant == "brute" else 1
 	zombies_to_spawn = maxi(0, zombies_to_spawn - slot_cost)
@@ -444,8 +497,14 @@ func _spawn_devil() -> CharacterBody2D:
 		var speed_mult: float = get_devil_speed_multiplier(current_wave)
 		devil.speed = devil.speed * speed_mult
 
+	if should_spawn_elite(current_wave) and devil.has_method("apply_elite"):
+		devil.apply_elite()
+
 	if devil.has_signal("died"):
 		devil.died.connect(_on_devil_died)
+
+	if devil.has_method("start_emerge"):
+		devil.start_emerge("ground")
 
 	devils_to_spawn -= 1
 	devils_alive += 1

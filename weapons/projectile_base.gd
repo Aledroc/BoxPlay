@@ -9,6 +9,10 @@ signal hit_wall(wall: Node2D, hit_pos: Vector2)
 @export var lifetime: float = 1.5
 @export var max_range: float = 0.0 # If > 0, expires after traveling max_range pixels
 @export var knockback_strength: float = 240.0
+@export var source_type: String = "bullet"
+@export var penetration: int = 0
+@export var damage_type: String = "ballistic"
+@export var status_effect: String = ""
 
 var direction: Vector2 = Vector2.RIGHT:
 	set(val):
@@ -103,7 +107,23 @@ func _apply_damage_to_target(target: Node2D) -> void:
 	var kb_mag := maxf(knockback_strength, maxf(damage * 4.0, 240.0))
 	var kb = direction * kb_mag
 	if target.has_method("take_damage"):
-		target.take_damage(damage, source_owner, kb)
+		if target is CreatureBase and (penetration > 0 or not status_effect.is_empty() or damage_type != "ballistic"):
+			var hit_info: Dictionary = DamageSystem.make_hit(
+				damage,
+				penetration,
+				StringName(damage_type),
+				source_owner,
+				DamageSystem.ZONE_BODY,
+				direction,
+				kb,
+				false,
+				StringName(status_effect)
+			)
+			(target as CreatureBase).take_damage_info(hit_info)
+		elif target is CreatureBase:
+			target.take_damage(damage, source_owner, kb, source_type)
+		else:
+			target.take_damage(damage, source_owner, kb)
 
 	hit_target.emit(target, global_position)
 	_spawn_hit_effect()

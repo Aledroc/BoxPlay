@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://dm001verifytest"]
-
-[ext_resource type="Script" path="res://tests/verify_mode_deathmatch.gd" id="1_test"]
-
-[node name="VerifyModeDeathmatch" type="Node2D"]
-script = ExtResource("1_test")

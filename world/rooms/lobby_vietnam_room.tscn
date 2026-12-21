@@ -23,18 +23,18 @@ collision_mask = 0
 [node name="Spawners" type="Node2D" parent="."]
 
 [node name="SpawnP1" type="Marker2D" parent="Spawners" groups=["spawn_player"]]
-position = Vector2(316, 272)
+position = Vector2(330, 269)
 
 [node name="SpawnP2" type="Marker2D" parent="Spawners" groups=["spawn_player"]]
-position = Vector2(388, 272)
+position = Vector2(374, 269)
 
 [node name="PlayerSpawns" type="Node2D" parent="Spawners"]
 
 [node name="Player3" type="Marker2D" parent="Spawners/PlayerSpawns" groups=["spawn_player"]]
-position = Vector2(352, 232)
+position = Vector2(352, 245)
 
 [node name="Player4" type="Marker2D" parent="Spawners/PlayerSpawns" groups=["spawn_player"]]
-position = Vector2(352, 316)
+position = Vector2(352, 295)
 
 [node name="ZombieSpawns" type="Node2D" parent="Spawners"]
 

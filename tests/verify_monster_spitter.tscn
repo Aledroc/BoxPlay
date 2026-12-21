@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cverifyspitter01"]
+
+[ext_resource type="Script" path="res://tests/verify_monster_spitter.gd" id="1_test"]
+
+[node name="VerifyMonsterSpitter" type="Node"]
+script = ExtResource("1_test")

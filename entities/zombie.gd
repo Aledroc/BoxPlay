@@ -2,6 +2,8 @@ class_name ZombieEntity
 extends "res://entities/creature_base.gd"
 
 signal attacked_target(target: Node2D, damage: float)
+signal alarm_started(zombie: Node2D)
+signal alarm_triggered(zombie: Node2D, pos: Vector2)
 
 # AS2 CThing_Creature_Zombie.as + CThing_Creature.as:
 # mSpeed = 0.02 cells/frame * 32 px/cell * 25 FPS = 16.0 px/s
@@ -19,24 +21,48 @@ signal attacked_target(target: Node2D, damage: float)
 @export var attack_range: float = 36.0
 @export var score_value: int = 100
 @export var mass: float = 1.0
-@export var target_refresh_interval: float = 0.2
+@export var target_refresh_interval: float = 0.35
 @export var ambience_interval_min: float = 4.0
 @export var ambience_interval_max: float = 12.0
+
+const BASE_SPEED_NORMAL: float = 21.6
+const BASE_SPEED_RUNNER: float = 38.88
+const BASE_SPEED_BRUTE: float = 21.6
+
+var _difficulty_hp_mult: float = 1.0
+var _difficulty_speed_mult: float = 1.0
+var _difficulty_damage_mult: float = 1.0
 
 var current_target: Node2D = null
 var attack_timer: float = 0.0
 var hit_stun_timer: float = 0.0
 var _hit_stun_mult: float = 1.0
 var path_refresh_timer: float = 0.0
+var _last_nav_target_pos: Vector2 = Vector2(INF, INF)
 var ambience_timer: float = 0.0
 var stuck_timer: float = 0.0
 var _nudge_dir: Vector2 = Vector2.ZERO
 var _nudge_timer: float = 0.0
 
+var is_patrolling: bool = false
+var is_alarm_leader: bool = false
+var patrol_waypoints: PackedVector2Array = PackedVector2Array()
+var patrol_index: int = 0
+var patrol_dir: int = 1
+var patrol_detect_radius: float = 280.0
+var patrol_speed_mult: float = 0.65
+var alarm_state: String = "idle"
+var alarm_delay: float = 2.5
+var alarm_timer: float = 0.0
+var patrol_group_id: int = -1
+
 @onready var navigation_agent: NavigationAgent2D = get_node_or_null("NavigationAgent2D")
 
 
 func _init() -> void:
+	monster_id = "zombie"
+	armor_class = 0
+	head_armor_class = 1
 	add_to_group("enemies")
 	add_to_group("zombies")
 
@@ -51,6 +77,7 @@ func _ready() -> void:
 	add_to_group("zombies")
 
 	_reset_ambience_timer()
+	path_refresh_timer = randf_range(0.0, target_refresh_interval)
 
 	if navigation_agent:
 		navigation_agent.path_desired_distance = 10.0
@@ -65,11 +92,18 @@ func apply_variant(variant: String) -> void:
 	_apply_variant_stats(norm)
 
 
+func apply_difficulty(diff: Dictionary) -> void:
+	_difficulty_hp_mult = maxf(0.1, float(diff.get("hp_mult", 1.0)))
+	_difficulty_speed_mult = maxf(0.1, float(diff.get("speed_mult", 1.0)))
+	_difficulty_damage_mult = maxf(0.1, float(diff.get("damage_mult", 1.0)))
+	_apply_variant_stats(zombie_variant)
+
+
 func _apply_variant_stats(variant: String) -> void:
 	var target_radius: float = 13.0
 	match variant:
 		"runner":
-			speed = 30.0
+			speed = BASE_SPEED_RUNNER
 			max_health = 60.0
 			attack_damage = 30.0
 			attack_interval = 0.55
@@ -79,7 +113,7 @@ func _apply_variant_stats(variant: String) -> void:
 			_hit_stun_mult = 1.0
 			target_radius = 12.0
 		"brute":
-			speed = 16.0
+			speed = BASE_SPEED_BRUTE
 			max_health = 350.0
 			attack_damage = 65.0
 			attack_interval = 1.05
@@ -89,7 +123,7 @@ func _apply_variant_stats(variant: String) -> void:
 			_hit_stun_mult = 0.6
 			target_radius = 16.25
 		_:
-			speed = 16.0
+			speed = BASE_SPEED_NORMAL
 			max_health = 100.0
 			attack_damage = 50.0
 			attack_interval = 0.72
@@ -99,6 +133,9 @@ func _apply_variant_stats(variant: String) -> void:
 			_hit_stun_mult = 1.0
 			target_radius = 13.0
 
+	speed *= _difficulty_speed_mult
+	max_health *= _difficulty_hp_mult
+	attack_damage *= _difficulty_damage_mult
 	health = max_health
 	health_changed.emit(health, max_health)
 
@@ -126,6 +163,11 @@ func _physics_process(delta: float) -> void:
 
 	super._physics_process(delta)
 
+	if is_emerging:
+		velocity = Vector2.ZERO
+		move_and_slide()
+		return
+
 	if attack_timer > 0.0:
 		attack_timer = maxf(0.0, attack_timer - delta)
 	if hit_stun_timer > 0.0:
@@ -141,11 +183,14 @@ func _physics_process(delta: float) -> void:
 		_find_nearest_target()
 		_update_navigation_path()
 
-	if hit_stun_timer > 0.0 or knockback_velocity.length_squared() > 25.0:
+	if hit_stun_timer > 0.0 or is_stunned() or knockback_velocity.length_squared() > 25.0:
 		# AS2 State_BulletHit: knocked back and briefly stunned before resuming pursuit
 		velocity = knockback_velocity
 		move_and_slide()
 		velocity = Vector2.ZERO
+		return
+
+	if _tick_patrol_and_alarm(delta):
 		return
 
 	_follow_path_and_move(delta)
@@ -177,7 +222,10 @@ func _update_navigation_path() -> void:
 	if not navigation_agent:
 		return
 	if current_target and is_instance_valid(current_target):
-		navigation_agent.target_position = current_target.global_position
+		var target_pos := current_target.global_position
+		if target_pos.distance_squared_to(_last_nav_target_pos) > 576.0 or navigation_agent.is_navigation_finished():
+			_last_nav_target_pos = target_pos
+			navigation_agent.target_position = target_pos
 
 
 func _is_nav_ready() -> bool:
@@ -187,6 +235,97 @@ func _is_nav_ready() -> bool:
 	if not nav_map.is_valid():
 		return false
 	return NavigationServer2D.map_get_iteration_id(nav_map) > 0
+
+
+func setup_patrol(
+	waypoints: PackedVector2Array,
+	start_idx: int = 0,
+	leader: bool = false,
+	group_id: int = -1,
+	detect_radius: float = 280.0,
+	delay: float = 2.5
+) -> void:
+	patrol_waypoints = waypoints
+	if waypoints.is_empty():
+		patrol_index = 0
+	else:
+		patrol_index = clampi(start_idx, 0, waypoints.size() - 1)
+	patrol_dir = 1
+	is_alarm_leader = leader
+	patrol_group_id = group_id
+	patrol_detect_radius = detect_radius
+	alarm_delay = delay
+	alarm_state = "idle"
+	alarm_timer = 0.0
+	is_patrolling = true
+
+
+func alert_patrol(propagate: bool = true) -> void:
+	is_patrolling = false
+	if is_alarm_leader and alarm_state == "idle" and not is_dead:
+		alarm_state = "calling"
+		alarm_timer = alarm_delay
+		alarm_started.emit(self)
+	if propagate and patrol_group_id >= 0 and is_inside_tree():
+		var tree := get_tree()
+		if tree:
+			for z in tree.get_nodes_in_group("zombies"):
+				if z != self and z is ZombieEntity:
+					var ze := z as ZombieEntity
+					if ze.patrol_group_id == patrol_group_id and ze.is_patrolling:
+						ze.alert_patrol(false)
+
+
+func _tick_patrol_and_alarm(delta: float) -> bool:
+	if alarm_state == "calling":
+		alarm_timer -= delta
+		if alarm_timer <= 0.0:
+			alarm_state = "triggered"
+			alarm_triggered.emit(self, global_position)
+	if not is_patrolling:
+		return false
+	if current_target and is_instance_valid(current_target):
+		if global_position.distance_to(current_target.global_position) <= patrol_detect_radius:
+			alert_patrol(true)
+			return false
+	if patrol_waypoints.size() >= 2:
+		var wp := patrol_waypoints[patrol_index]
+		var to_wp := wp - global_position
+		if to_wp.length() <= 28.0:
+			patrol_index += patrol_dir
+			if patrol_index >= patrol_waypoints.size():
+				patrol_dir = -1
+				patrol_index = maxi(0, patrol_waypoints.size() - 2)
+			elif patrol_index < 0:
+				patrol_dir = 1
+				patrol_index = mini(1, patrol_waypoints.size() - 1)
+			wp = patrol_waypoints[patrol_index]
+			to_wp = wp - global_position
+		if to_wp.length_squared() > 1.0:
+			var move_dir := to_wp.normalized()
+			if _nudge_timer > 0.0 and _nudge_dir != Vector2.ZERO:
+				move_dir = _nudge_dir
+			facing_direction = Vector2.from_angle(rotate_toward(facing_direction.angle(), move_dir.angle(), 10.0 * delta))
+			velocity = move_dir * (speed * patrol_speed_mult * hazard_speed_mult)
+			var pre_pos := global_position
+			move_and_slide()
+			var moved_dist := global_position.distance_to(pre_pos)
+			if moved_dist < speed * patrol_speed_mult * delta * 0.2:
+				stuck_timer += delta
+				if stuck_timer >= 0.4:
+					stuck_timer = 0.0
+					var perp := Vector2(-move_dir.y, move_dir.x)
+					if randi() % 2 == 0:
+						perp = -perp
+					_nudge_dir = (move_dir * 0.35 + perp * 0.9).normalized()
+					_nudge_timer = 0.45
+			else:
+				stuck_timer = 0.0
+		else:
+			velocity = Vector2.ZERO
+	else:
+		velocity = Vector2.ZERO
+	return true
 
 
 func _follow_path_and_move(delta: float) -> void:
@@ -219,7 +358,7 @@ func _follow_path_and_move(delta: float) -> void:
 			facing_direction = Vector2.from_angle(new_angle)
 
 	if move_dir != Vector2.ZERO:
-		velocity = move_dir * speed
+		velocity = move_dir * (speed * hazard_speed_mult)
 	else:
 		velocity = Vector2.ZERO
 
@@ -279,10 +418,12 @@ func perform_attack(target: Node2D) -> void:
 	attacked_target.emit(target, attack_damage)
 
 
-func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO) -> void:
+func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
 	var scaled_kb := knockback_force / maxf(mass, 0.5)
 	super.take_damage(amount, attacker, scaled_kb)
 	if not is_dead:
+		if is_patrolling:
+			alert_patrol(true)
 		hit_stun_timer = 0.12 * _hit_stun_mult
 		# AS2 CThing_Creature_Zombie.as:72 -> Creature_Zombie_Hit_(1..4)_wav = Creature.Zombie.Ambience.1..4.wav (base vol 0.4)
 		_play_ambience_sound()
@@ -291,6 +432,8 @@ func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 
 func die() -> void:
 	if is_dead:
 		return
+	if alarm_state == "calling":
+		alarm_state = "cancelled"
 	if is_inside_tree() and has_node("/root/SoundManager"):
 		var sm = get_node("/root/SoundManager")
 		# AS2 CThing_Creature_Zombie.as:73 + CThing_Creature.as:353,366

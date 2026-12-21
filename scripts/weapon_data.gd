@@ -1,0 +1,563 @@
+class_name WeaponData
+extends RefCounted
+
+## Complete §24.3 weapon catalog (24 weapons across 4 categories) per DESIGN_HD1_VIETNAM.md.
+
+const CAT_PRIMARY: String = "primary"
+const CAT_SECONDARY: String = "secondary"
+const CAT_GRENADE: String = "grenade"
+const CAT_HEAVY: String = "heavy"
+const ICON_DIR: String = "res://assets/weapons/icons"
+const SPRITE_DIR: String = "res://assets/weapons/sprites"
+
+const ALIASES: Dictionary = {
+	"pistol": "m1911",
+	"m16_a1": "m16a1",
+	"ak47_trophy": "ak47",
+	"flamethrower": "flamethrower_m2a1",
+	"m79_grenade": "m79_thumper",
+	"m79": "m79_thumper",
+	"m67": "m67_recoilless",
+	"claymore_mine": "claymore",
+	"m26_cluster": "m26"
+}
+
+const WEAPONS: Dictionary = {
+	# --- PRIMARY (10) ---
+	"m16a1": {
+		"id": "m16a1",
+		"name": "M16A1",
+		"category": CAT_PRIMARY,
+		"penetration": 1,
+		"damage": 25.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 750.0,
+		"mag_size": 20,
+		"mag_count": 8,
+		"reload_time": 1.6,
+		"is_auto": true,
+		"spread_deg": 2.5,
+		"range_px": 420.0,
+		"rank": 1,
+		"special": "select_fire"
+	},
+	"m1_carbine": {
+		"id": "m1_carbine",
+		"name": "M1 Carbine",
+		"category": CAT_PRIMARY,
+		"penetration": 1,
+		"damage": 30.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 450.0,
+		"mag_size": 15,
+		"mag_count": 9,
+		"reload_time": 1.1,
+		"is_auto": false,
+		"spread_deg": 1.2,
+		"range_px": 440.0,
+		"rank": 2,
+		"special": "fast_reload"
+	},
+	"ithaca_37": {
+		"id": "ithaca_37",
+		"name": "Ithaca 37",
+		"category": CAT_PRIMARY,
+		"penetration": 0,
+		"damage": 18.0,
+		"damage_type": "ballistic",
+		"pellets": 8,
+		"rpm": 70.0,
+		"mag_size": 6,
+		"mag_count": 7,
+		"reload_time": 2.2,
+		"is_auto": false,
+		"spread_deg": 14.0,
+		"range_px": 240.0,
+		"rank": 1,
+		"special": "shell_by_shell_reload"
+	},
+	"m14": {
+		"id": "m14",
+		"name": "M14",
+		"category": CAT_PRIMARY,
+		"penetration": 2,
+		"damage": 55.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 350.0,
+		"mag_size": 20,
+		"mag_count": 6,
+		"reload_time": 1.9,
+		"is_auto": false,
+		"spread_deg": 3.0,
+		"range_px": 500.0,
+		"rank": 4,
+		"special": "armor_piercing_high_recoil"
+	},
+	"ak47": {
+		"id": "ak47",
+		"name": "АК-47 (трофейный)",
+		"category": CAT_PRIMARY,
+		"penetration": 1,
+		"damage": 32.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 600.0,
+		"mag_size": 30,
+		"mag_count": 6,
+		"reload_time": 1.8,
+		"is_auto": true,
+		"spread_deg": 4.8,
+		"range_px": 400.0,
+		"rank": 6,
+		"special": "high_spread_high_damage"
+	},
+	"m3_grease_gun": {
+		"id": "m3_grease_gun",
+		"name": "M3 «Маслёнка»",
+		"category": CAT_PRIMARY,
+		"penetration": 0,
+		"damage": 20.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 450.0,
+		"mag_size": 30,
+		"mag_count": 7,
+		"reload_time": 1.7,
+		"is_auto": true,
+		"spread_deg": 1.5,
+		"range_px": 300.0,
+		"rank": 3,
+		"special": "close_accuracy"
+	},
+	"tunnel_rat": {
+		"id": "tunnel_rat",
+		"name": "Обрез «Тоннельная крыса»",
+		"category": CAT_PRIMARY,
+		"penetration": 0,
+		"damage": 22.0,
+		"damage_type": "ballistic",
+		"pellets": 10,
+		"rpm": 120.0,
+		"mag_size": 2,
+		"mag_count": 12,
+		"reload_time": 1.4,
+		"is_auto": false,
+		"spread_deg": 20.0,
+		"range_px": 180.0,
+		"rank": 8,
+		"special": "double_barrel_knockback"
+	},
+	"xm177": {
+		"id": "xm177",
+		"name": "XM177 «CAR-15»",
+		"category": CAT_PRIMARY,
+		"penetration": 1,
+		"damage": 22.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 800.0,
+		"mag_size": 30,
+		"mag_count": 7,
+		"reload_time": 1.6,
+		"is_auto": true,
+		"spread_deg": 3.2,
+		"range_px": 380.0,
+		"move_speed_mult": 1.0,
+		"rank": 10,
+		"special": "no_run_penalty"
+	},
+	"m21": {
+		"id": "m21",
+		"name": "M21 снайперская",
+		"category": CAT_PRIMARY,
+		"penetration": 3,
+		"damage": 140.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 50.0,
+		"mag_size": 10,
+		"mag_count": 5,
+		"reload_time": 2.4,
+		"is_auto": false,
+		"spread_deg": 0.3,
+		"range_px": 720.0,
+		"pierce_count": 3,
+		"rank": 12,
+		"special": "pierce_3_laser_sight"
+	},
+	"crossbow": {
+		"id": "crossbow",
+		"name": "Китайский арбалет (трофей)",
+		"category": CAT_PRIMARY,
+		"penetration": 1,
+		"damage": 60.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 40.0,
+		"mag_size": 1,
+		"mag_count": 30,
+		"reload_time": 1.2,
+		"is_auto": false,
+		"spread_deg": 0.8,
+		"range_px": 420.0,
+		"status": "poison",
+		"silent": true,
+		"rank": 14,
+		"special": "silent_poison"
+	},
+
+	# --- SECONDARY (4) ---
+	"m1911": {
+		"id": "m1911",
+		"name": "M1911",
+		"category": CAT_SECONDARY,
+		"penetration": 0,
+		"damage": 35.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 300.0,
+		"mag_size": 7,
+		"mag_count": -1,
+		"reload_time": 1.2,
+		"is_auto": false,
+		"spread_deg": 2.0,
+		"range_px": 300.0,
+		"rank": 1,
+		"special": "starter_infinite"
+	},
+	"sw_model_10": {
+		"id": "sw_model_10",
+		"name": "S&W Model 10 «Тоннельный»",
+		"category": CAT_SECONDARY,
+		"penetration": 1,
+		"damage": 60.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 180.0,
+		"mag_size": 6,
+		"mag_count": -1,
+		"reload_time": 1.5,
+		"is_auto": false,
+		"spread_deg": 1.5,
+		"range_px": 320.0,
+		"rank": 1,
+		"special": "flashlight_cone"
+	},
+	"blooper_m79": {
+		"id": "blooper_m79",
+		"name": "Обрез M79 «Блупер»",
+		"category": CAT_SECONDARY,
+		"penetration": 2,
+		"damage": 120.0,
+		"damage_type": "explosive",
+		"pellets": 1,
+		"rpm": 45.0,
+		"mag_size": 1,
+		"mag_count": 10,
+		"reload_time": 1.8,
+		"is_auto": false,
+		"spread_deg": 3.0,
+		"range_px": 320.0,
+		"blast_radius": 90.0,
+		"rank": 1,
+		"special": "friendly_fire_blast"
+	},
+	"flare_gun": {
+		"id": "flare_gun",
+		"name": "Ракетница",
+		"category": CAT_SECONDARY,
+		"penetration": 0,
+		"damage": 15.0,
+		"damage_type": "fire",
+		"ignores_armor": true,
+		"pellets": 1,
+		"rpm": 40.0,
+		"mag_size": 1,
+		"mag_count": 6,
+		"reload_time": 1.6,
+		"is_auto": false,
+		"spread_deg": 2.0,
+		"range_px": 420.0,
+		"status": "burn",
+		"rank": 1,
+		"special": "illuminates_and_ignites"
+	},
+
+	# --- GRENADES (5) ---
+	"m26": {
+		"id": "m26",
+		"name": "M26 «Лимон»",
+		"category": CAT_GRENADE,
+		"penetration": 2,
+		"damage": 160.0,
+		"damage_type": "explosive",
+		"pellets": 1,
+		"rpm": 60.0,
+		"mag_size": 4,
+		"mag_count": 1,
+		"reload_time": 0.5,
+		"is_auto": false,
+		"spread_deg": 0.0,
+		"range_px": 280.0,
+		"blast_radius": 110.0,
+		"rank": 1,
+		"special": "frag_r110"
+	},
+	"m18_smoke": {
+		"id": "m18_smoke",
+		"name": "M18 дымовая",
+		"category": CAT_GRENADE,
+		"penetration": 0,
+		"damage": 0.0,
+		"damage_type": "chemical",
+		"pellets": 1,
+		"rpm": 60.0,
+		"mag_size": 4,
+		"mag_count": 1,
+		"reload_time": 0.5,
+		"is_auto": false,
+		"spread_deg": 0.0,
+		"range_px": 280.0,
+		"blast_radius": 140.0,
+		"rank": 1,
+		"special": "smoke_12s"
+	},
+	"m34_wp": {
+		"id": "m34_wp",
+		"name": "Белый фосфор M34",
+		"category": CAT_GRENADE,
+		"penetration": 0,
+		"damage": 45.0,
+		"damage_type": "fire",
+		"ignores_armor": true,
+		"pellets": 1,
+		"rpm": 60.0,
+		"mag_size": 4,
+		"mag_count": 1,
+		"reload_time": 0.5,
+		"is_auto": false,
+		"spread_deg": 0.0,
+		"range_px": 280.0,
+		"blast_radius": 120.0,
+		"status": "burn",
+		"rank": 1,
+		"special": "burn_zone_8s"
+	},
+	"claymore": {
+		"id": "claymore",
+		"name": "Мина Клеймор M18A1",
+		"category": CAT_GRENADE,
+		"penetration": 2,
+		"damage": 180.0,
+		"damage_type": "explosive",
+		"pellets": 1,
+		"rpm": 60.0,
+		"mag_size": 4,
+		"mag_count": 1,
+		"reload_time": 0.5,
+		"is_auto": false,
+		"spread_deg": 0.0,
+		"range_px": 64.0,
+		"blast_radius": 130.0,
+		"rank": 1,
+		"special": "directional_shrapnel_cone"
+	},
+	"dynamite": {
+		"id": "dynamite",
+		"name": "Динамит",
+		"category": CAT_GRENADE,
+		"penetration": 3,
+		"damage": 300.0,
+		"damage_type": "explosive",
+		"pellets": 1,
+		"rpm": 45.0,
+		"mag_size": 4,
+		"mag_count": 1,
+		"reload_time": 0.5,
+		"is_auto": false,
+		"spread_deg": 0.0,
+		"range_px": 180.0,
+		"blast_radius": 150.0,
+		"rank": 1,
+		"special": "fuse_3s_destroys_nests"
+	},
+
+	# --- HEAVY (5) ---
+	"m60": {
+		"id": "m60",
+		"name": "M60 «Свинья»",
+		"category": CAT_HEAVY,
+		"penetration": 2,
+		"damage": 42.0,
+		"damage_type": "ballistic",
+		"pellets": 1,
+		"rpm": 500.0,
+		"mag_size": 100,
+		"mag_count": 3,
+		"reload_time": 4.0,
+		"is_auto": true,
+		"spread_deg": 3.5,
+		"range_px": 460.0,
+		"move_speed_mult": 0.85,
+		"rank": 8,
+		"special": "belt_100_reload_4s"
+	},
+	"flamethrower_m2a1": {
+		"id": "flamethrower_m2a1",
+		"name": "Огнемёт M2A1",
+		"category": CAT_HEAVY,
+		"penetration": 0,
+		"damage": 16.0,
+		"damage_type": "fire",
+		"ignores_armor": true,
+		"pellets": 1,
+		"rpm": 600.0,
+		"mag_size": 100,
+		"mag_count": 2,
+		"reload_time": 3.0,
+		"is_auto": true,
+		"spread_deg": 10.0,
+		"range_px": 190.0,
+		"status": "burn",
+		"move_speed_mult": 0.85,
+		"rank": 11,
+		"special": "ignites_tank_explodes_on_death"
+	},
+	"m79_thumper": {
+		"id": "m79_thumper",
+		"name": "M79 «Тампер»",
+		"category": CAT_HEAVY,
+		"penetration": 3,
+		"damage": 180.0,
+		"damage_type": "explosive",
+		"pellets": 1,
+		"rpm": 40.0,
+		"mag_size": 1,
+		"mag_count": 12,
+		"reload_time": 2.0,
+		"is_auto": false,
+		"spread_deg": 2.0,
+		"range_px": 440.0,
+		"blast_radius": 120.0,
+		"move_speed_mult": 0.9,
+		"rank": 16,
+		"special": "lobbed_grenade"
+	},
+	"m67_recoilless": {
+		"id": "m67_recoilless",
+		"name": "Безоткатка M67",
+		"category": CAT_HEAVY,
+		"penetration": 4,
+		"damage": 450.0,
+		"damage_type": "explosive",
+		"pellets": 1,
+		"rpm": 20.0,
+		"mag_size": 1,
+		"mag_count": 6,
+		"reload_time": 3.2,
+		"is_auto": false,
+		"spread_deg": 1.0,
+		"range_px": 560.0,
+		"blast_radius": 110.0,
+		"move_speed_mult": 0.8,
+		"rank": 1,
+		"special": "backblast_friendly_fire"
+	},
+	"m72_law": {
+		"id": "m72_law",
+		"name": "M72 LAW",
+		"category": CAT_HEAVY,
+		"penetration": 4,
+		"damage": 520.0,
+		"damage_type": "explosive",
+		"pellets": 1,
+		"rpm": 25.0,
+		"mag_size": 1,
+		"mag_count": 3,
+		"reload_time": 1.5,
+		"is_auto": false,
+		"spread_deg": 1.0,
+		"range_px": 520.0,
+		"blast_radius": 120.0,
+		"move_speed_mult": 0.9,
+		"rank": 1,
+		"special": "disposable_3_shots"
+	}
+}
+
+
+static func resolve_id(id: String) -> String:
+	var key: String = id.strip_edges().to_lower()
+	if ALIASES.has(key):
+		return String(ALIASES[key])
+	return key
+
+
+static func has_weapon(id: String) -> bool:
+	return WEAPONS.has(resolve_id(id))
+
+
+static func get_icon_path(id: String) -> String:
+	var resolved: String = resolve_id(id)
+	if not WEAPONS.has(resolved):
+		return ""
+	return "%s/%s.png" % [ICON_DIR, resolved]
+
+
+static func get_sprite_path(id: String) -> String:
+	var resolved: String = resolve_id(id)
+	if not WEAPONS.has(resolved):
+		return ""
+	return "%s/%s.png" % [SPRITE_DIR, resolved]
+
+
+static func get_weapon(id: String) -> Dictionary:
+	var resolved: String = resolve_id(id)
+	if not WEAPONS.has(resolved):
+		return {}
+	var data: Dictionary = (WEAPONS[resolved] as Dictionary).duplicate()
+	data["icon_path"] = get_icon_path(resolved)
+	data["sprite_path"] = get_sprite_path(resolved)
+	return data
+
+
+static func get_all_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for key_var in WEAPONS.keys():
+		ids.append(String(key_var))
+	return ids
+
+
+static func get_ids_by_category(category: String) -> Array[String]:
+	var ids: Array[String] = []
+	for key_var in WEAPONS.keys():
+		var entry: Dictionary = WEAPONS[key_var] as Dictionary
+		if String(entry.get("category", "")) == category:
+			ids.append(String(key_var))
+	return ids
+
+
+static func get_cooldown_from_rpm(rpm: float) -> float:
+	if rpm <= 0.0:
+		return 0.5
+	return maxf(0.05, 60.0 / rpm)
+
+
+static func get_total_ammo(entry: Dictionary) -> int:
+	var m_count: int = int(entry.get("mag_count", -1))
+	if m_count < 0:
+		return WeaponBase.INFINITE_AMMO
+	var m_size: int = maxi(1, int(entry.get("mag_size", 1)))
+	return m_size * maxi(1, m_count)
+
+
+static func create_weapon_instance(id: String) -> WeaponBase:
+	var data: Dictionary = get_weapon(id)
+	if data.is_empty():
+		return null
+	var weapon: WeaponBase = WeaponBase.new()
+	weapon.apply_weapon_data(data)
+	return weapon

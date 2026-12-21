@@ -5,6 +5,7 @@ signal peer_disconnected(id: int)
 signal connected_to_server()
 signal connection_failed()
 signal server_disconnected()
+signal join_rejected(reason: String)
 
 signal lobby_settings_updated(mode: int, world_index: int, difficulty: int)
 signal lobby_roster_updated(roster: Dictionary)
@@ -16,11 +17,30 @@ signal world_snapshot_received(snapshot: Variant)
 signal world_event_received(event_name: String, payload: Dictionary)
 signal match_ended_received(reason: String, p1_score: int, p2_score: int, winner_idx: int, total_kills: int, wave: int)
 
+# --- Operations system (missions) ------------------------------------------
+## The host rolled a list of operations, everybody sees it on the island map.
+signal operation_options_received(options: Array)
+## The host picked one of the rolled operations.
+signal operation_selection_received(index: int)
+## Everybody switches to the loadout phase (weapon pick and ready).
+signal loadout_phase_received(roster: Dictionary)
+## The roster changed, somebody became ready.
+signal loadout_roster_updated(roster: Dictionary)
+## One player reported his readiness and his weapon choice.
+signal loadout_ready_received(slot: int, ready: bool, loadout: Array)
+## Everybody of the squad is ready, the run may start.
+signal operation_all_ready(ready: bool)
+## The run starts: seed, difficulty and the loadout of every slot.
+signal operation_started(mission_seed: int, difficulty: int, loadouts: Dictionary)
+
 const DEFAULT_PORT: int = 7777
 const MAX_CLIENTS: int = 3
+const MAX_SQUAD_SIZE: int = 4
+const ENET_ACCEPT_SLOTS: int = 8
+const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игрока)."
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
-# Must stay in sync with SKIN_OPTIONS in screens/screen_lan_lobby.gd and world/lobby_world.gd
+# Must stay in sync with SKIN_OPTIONS in world/lobby_world.gd
 # (tests/verify_lan_loopback.gd checks that every lobby skin passes sanitize_skin_id).
 const VALID_SKINS: Array[String] = [
 	"gijoe", "bond", "swat", "bambo",
@@ -63,6 +83,15 @@ var synced_mode: int = GameManager.GameMode.COOP
 var synced_world_index: int = 0
 var synced_difficulty: int = 0
 var auto_launch_world_on_start: bool = true
+
+## The operations the host offered, the one he picked and the loadouts of
+## every player, collected before the run starts.
+const DEFAULT_STRATAGEMS: Array[String] = ["turret_m60", "napalm_f4", "m60", "artillery_105"]
+var synced_operation_options: Array = []
+var synced_operation_index: int = -1
+var operation_loadouts: Dictionary = {}
+var operation_stratagems: Dictionary = {}
+var operation_ready: Dictionary = {}
 
 
 func _ready() -> void:
@@ -166,7 +195,7 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
 		load_local_profile()
 	var valid_port := clampi(port, 1024, 65535)
 	var enet := ENetMultiplayerPeer.new()
-	var err := enet.create_server(valid_port, MAX_CLIENTS)
+	var err := enet.create_server(valid_port, ENET_ACCEPT_SLOTS)
 	if err != OK:
 		return err
 	peer = enet
@@ -255,6 +284,22 @@ func _assign_free_slot() -> int:
 		if not used.has(slot):
 			return slot
 	return 0
+
+
+func is_squad_full() -> bool:
+	return _assign_free_slot() == 0
+
+
+func _reject_peer_squad_full(peer_id: int) -> void:
+	if not is_host() or peer == null:
+		return
+	rpc_join_rejected.rpc_id(peer_id, MSG_SQUAD_FULL)
+	if is_inside_tree():
+		var timer := get_tree().create_timer(0.15)
+		timer.timeout.connect(func() -> void:
+			if peer != null and is_host():
+				peer.disconnect_peer(peer_id)
+		)
 
 
 func is_network_active() -> bool:
@@ -349,9 +394,14 @@ func get_local_ipv4_addresses() -> Array[Dictionary]:
 func sync_lobby_settings(mode: int, world_index: int, difficulty: int) -> void:
 	synced_mode = _normalize_lan_mode(mode)
 	synced_world_index = clampi(world_index, 0, 17)
-	synced_difficulty = clampi(difficulty, 0, 2)
+	synced_difficulty = _clamp_difficulty(difficulty)
 	if is_host() and get_connected_peer_count() > 0:
 		rpc_sync_lobby_settings.rpc(synced_mode, synced_world_index, synced_difficulty)
+
+
+## The operations system has ten difficulty levels.
+func _clamp_difficulty(value: int) -> int:
+	return clampi(value, 0, maxi(MissionTypes.difficulty_count() - 1, 0))
 
 
 func register_player_profile(p_name: String, p_skin: String) -> void:
@@ -383,7 +433,7 @@ func start_lan_match(mode: int, world_index: int, difficulty: int) -> void:
 		return
 	var norm_mode := _normalize_lan_mode(mode)
 	var norm_world := clampi(world_index, 0, 17)
-	var norm_diff := clampi(difficulty, 0, 2)
+	var norm_diff := _clamp_difficulty(difficulty)
 	if not players_info.has(1):
 		players_info[1] = {"slot": 1, "name": local_player_name, "skin": local_player_skin}
 	if get_connected_peer_count() > 0:
@@ -402,6 +452,7 @@ func rpc_register_player_profile(p_name: String, p_skin: String) -> void:
 	if slot == 0:
 		slot = _assign_free_slot()
 	if slot == 0:
+		_reject_peer_squad_full(sender)
 		return
 	players_info[sender] = {
 		"slot": slot,
@@ -431,7 +482,7 @@ func rpc_sync_roster(roster: Dictionary) -> void:
 func rpc_sync_lobby_settings(mode: int, world_index: int, difficulty: int) -> void:
 	synced_mode = _normalize_lan_mode(mode)
 	synced_world_index = clampi(world_index, 0, 17)
-	synced_difficulty = clampi(difficulty, 0, 2)
+	synced_difficulty = _clamp_difficulty(difficulty)
 	lobby_settings_updated.emit(synced_mode, synced_world_index, synced_difficulty)
 
 
@@ -439,7 +490,7 @@ func rpc_sync_lobby_settings(mode: int, world_index: int, difficulty: int) -> vo
 func rpc_start_match(mode: int, world_index: int, difficulty: int) -> void:
 	synced_mode = _normalize_lan_mode(mode)
 	synced_world_index = clampi(world_index, 0, 17)
-	synced_difficulty = clampi(difficulty, 0, 2)
+	synced_difficulty = _clamp_difficulty(difficulty)
 
 	if has_node("/root/SaveData"):
 		var sd = get_node("/root/SaveData")
@@ -459,6 +510,221 @@ func rpc_start_match(mode: int, world_index: int, difficulty: int) -> void:
 		call_deferred("_launch_world_scene", synced_mode, synced_world_index)
 
 
+# ==============================================================================
+# OPERATIONS SYSTEM (MISSIONS)
+# ==============================================================================
+#
+# The flow of one operation run:
+#   1. the host rolls a few operations and shows them on the island map,
+#   2. the host picks one of them,
+#   3. every player picks a loadout and marks himself ready,
+#   4. as soon as the whole squad is ready the run starts with the seed of
+#      the picked operation.
+
+## The host offers a list of operations. Every entry is
+## {"name", "difficulty", "difficulty_title", "stations", "modifiers", "seed"}.
+func sync_operation_options(options: Array) -> void:
+	synced_operation_options = options.duplicate(true)
+	if is_host() and get_connected_peer_count() > 0:
+		rpc_operation_options.rpc(synced_operation_options)
+	else:
+		operation_options_received.emit(synced_operation_options)
+
+
+## The host picked one of the offered operations.
+func sync_operation_selection(index: int) -> void:
+	synced_operation_index = index
+	if is_host() and get_connected_peer_count() > 0:
+		rpc_operation_selection.rpc(index)
+	else:
+		operation_selection_received.emit(index)
+
+
+## The squad moves from the island map to the weapon pick.
+func open_loadout_phase(roster: Dictionary) -> void:
+	if is_host() and get_connected_peer_count() > 0:
+		rpc_loadout_phase.rpc(roster)
+	else:
+		loadout_phase_received.emit(roster)
+
+
+## The roster changed (somebody became ready), everybody redraws the list.
+func update_loadout_roster(roster: Dictionary) -> void:
+	if is_host() and get_connected_peer_count() > 0:
+		rpc_loadout_roster.rpc(roster)
+	else:
+		loadout_roster_updated.emit(roster)
+
+
+## One player reports his readiness and the weapons he picked.
+func report_loadout_ready(slot: int, ready: bool, loadout: Array, stratagems: Array = []) -> void:
+	operation_loadouts[slot] = loadout.duplicate(true)
+	operation_ready[slot] = ready
+	if not stratagems.is_empty():
+		operation_stratagems[slot] = stratagems.duplicate(true)
+	if is_client() and get_connected_peer_count() > 0:
+		rpc_loadout_ready.rpc_id(1, slot, ready, loadout)
+		if not stratagems.is_empty():
+			rpc_loadout_stratagems.rpc_id(1, slot, stratagems)
+	else:
+		loadout_ready_received.emit(slot, ready, loadout)
+
+
+## Syncs one player's chosen 4 stratagems.
+func sync_loadout_stratagems(slot: int, stratagems: Array) -> void:
+	operation_stratagems[slot] = stratagems.duplicate(true)
+	if is_client() and get_connected_peer_count() > 0:
+		rpc_loadout_stratagems.rpc_id(1, slot, stratagems)
+
+
+## Everybody is ready, the squad may jump.
+func set_operation_all_ready(ready: bool) -> void:
+	if is_host() and get_connected_peer_count() > 0:
+		rpc_operation_all_ready.rpc(ready)
+	else:
+		operation_all_ready.emit(ready)
+
+
+## The host starts the run: seed of the operation, difficulty and the loadout
+## of every slot.
+func start_operation(mission_seed: int, difficulty: int, loadouts: Dictionary) -> void:
+	if is_client():
+		return
+	operation_loadouts = loadouts.duplicate(true)
+	if get_connected_peer_count() > 0:
+		rpc_start_operation.rpc(mission_seed, _clamp_difficulty(difficulty), operation_loadouts)
+	else:
+		_launch_mission_scene(mission_seed, _clamp_difficulty(difficulty), operation_loadouts)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_operation_options(options: Array) -> void:
+	synced_operation_options = options.duplicate(true)
+	operation_options_received.emit(synced_operation_options)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_operation_selection(index: int) -> void:
+	synced_operation_index = index
+	operation_selection_received.emit(index)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_loadout_phase(roster: Dictionary) -> void:
+	loadout_phase_received.emit(roster)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_loadout_roster(roster: Dictionary) -> void:
+	loadout_roster_updated.emit(roster)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_loadout_ready(slot: int, ready: bool, loadout: Array) -> void:
+	if not is_host():
+		return
+	operation_loadouts[slot] = loadout.duplicate(true)
+	operation_ready[slot] = ready
+	loadout_ready_received.emit(slot, ready, loadout)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_loadout_stratagems(slot: int, stratagems: Array) -> void:
+	if not is_host():
+		return
+	operation_stratagems[slot] = stratagems.duplicate(true)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_operation_all_ready(ready: bool) -> void:
+	operation_all_ready.emit(ready)
+
+
+@rpc("authority", "call_local", "reliable")
+func rpc_start_operation(mission_seed: int, difficulty: int, loadouts: Dictionary) -> void:
+	operation_loadouts = loadouts.duplicate(true)
+	if has_node("/root/SaveData"):
+		var sd = get_node("/root/SaveData")
+		sd.mission_difficulty = _clamp_difficulty(difficulty)
+		sd.save_data()
+	if has_node("/root/GameManager"):
+		var gm = get_node("/root/GameManager")
+		gm.set_game_mode(GameManager.GameMode.COOP)
+		gm.selected_world_index = 0
+		gm.set_scores(0, 0)
+		gm.total_kills = 0
+		gm.current_wave = 1
+		gm.change_state(GameManager.State.INIT_WORLD)
+	operation_started.emit(mission_seed, difficulty, operation_loadouts)
+	_launch_mission_scene(mission_seed, difficulty, operation_loadouts)
+
+
+## The loadout of the local player, taken from the dictionary the host sent.
+func get_local_loadout(loadouts: Dictionary) -> Array:
+	var slot := get_local_player_index()
+	if loadouts.has(slot):
+		var own: Array = loadouts[slot]
+		if not own.is_empty():
+			return own.duplicate(true)
+	if loadouts.has(1):
+		var first: Array = loadouts[1]
+		if not first.is_empty():
+			return first.duplicate(true)
+	return ["pistol", "shotgun", "barrel", "grenade"]
+
+
+## The stratagems of the local player.
+func get_local_stratagems() -> Array[String]:
+	var slot := get_local_player_index()
+	var out: Array[String] = []
+	if operation_stratagems.has(slot):
+		var own: Array = operation_stratagems[slot]
+		for sid in own:
+			out.append(str(sid))
+		if not out.is_empty():
+			return out
+	if operation_stratagems.has(1):
+		var first: Array = operation_stratagems[1]
+		for sid in first:
+			out.append(str(sid))
+		if not out.is_empty():
+			return out
+	return DEFAULT_STRATAGEMS.duplicate()
+
+
+## Loads the mission scene and puts the whole squad into it.
+func _launch_mission_scene(mission_seed: int, difficulty: int, loadouts: Dictionary) -> void:
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	if not tree:
+		return
+
+	var world_packed := load("res://world/missions/mission_world.tscn") as PackedScene
+	if not world_packed:
+		push_error("NetworkManager: Failed to load res://world/missions/mission_world.tscn")
+		return
+
+	var prev_scene := tree.current_scene
+	if has_node("/root/GameManager"):
+		get_node("/root/GameManager").delete_world()
+
+	var world_inst := world_packed.instantiate() as MissionWorld
+	if not world_inst:
+		push_error("NetworkManager: mission_world.tscn is not a MissionWorld")
+		return
+	world_inst.mission_seed = mission_seed
+	world_inst.difficulty_index = _clamp_difficulty(difficulty)
+	world_inst.local_loadout = get_local_loadout(loadouts)
+	world_inst.local_stratagems = get_local_stratagems()
+
+	tree.root.add_child(world_inst)
+	tree.current_scene = world_inst
+
+	if prev_scene and is_instance_valid(prev_scene) and prev_scene != world_inst:
+		prev_scene.queue_free()
+
+
 func _launch_world_scene(mode: int, world_index: int) -> void:
 	if not is_inside_tree():
 		return
@@ -471,8 +737,6 @@ func _launch_world_scene(mode: int, world_index: int) -> void:
 	var room_packed: PackedScene = null
 	if ResourceLoader.exists(room_res_path):
 		room_packed = load(room_res_path) as PackedScene
-	if not room_packed:
-		room_packed = load("res://world/rooms/room_0001.tscn") as PackedScene
 
 	var world_packed := load("res://world/world.tscn") as PackedScene
 	if not world_packed:
@@ -588,16 +852,18 @@ func rpc_match_ended(reason: String, p1_score: int, p2_score: int, winner_idx: i
 
 func _on_multiplayer_peer_connected(id: int) -> void:
 	if is_host():
-		if remote_peer_id == 0:
-			remote_peer_id = id
 		if not players_info.has(id):
 			var slot := _assign_free_slot()
-			if slot > 0:
-				players_info[id] = {
-					"slot": slot,
-					"name": "Player %d" % slot,
-					"skin": sanitize_skin_id("", slot)
-				}
+			if slot == 0:
+				_reject_peer_squad_full(id)
+				return
+			players_info[id] = {
+				"slot": slot,
+				"name": "Player %d" % slot,
+				"skin": sanitize_skin_id("", slot)
+			}
+		if remote_peer_id == 0:
+			remote_peer_id = id
 		rpc_sync_lobby_settings.rpc_id(id, synced_mode, synced_world_index, synced_difficulty)
 		_broadcast_roster()
 	elif id == 1:
@@ -607,6 +873,8 @@ func _on_multiplayer_peer_connected(id: int) -> void:
 
 func _on_multiplayer_peer_disconnected(id: int) -> void:
 	if is_host():
+		if not players_info.has(id):
+			return
 		players_info.erase(id)
 		if id == remote_peer_id:
 			remote_peer_id = 0
@@ -618,6 +886,14 @@ func _on_multiplayer_peer_disconnected(id: int) -> void:
 	peer_disconnected.emit(id)
 
 
+@rpc("authority", "call_remote", "reliable")
+func rpc_join_rejected(reason: String) -> void:
+	disconnect_reason = reason
+	disconnect_network()
+	join_rejected.emit(reason)
+	server_disconnected.emit()
+
+
 func _on_multiplayer_connected_to_server() -> void:
 	remote_peer_id = 1
 	if not _profile_loaded:
@@ -627,12 +903,14 @@ func _on_multiplayer_connected_to_server() -> void:
 
 
 func _on_multiplayer_connection_failed() -> void:
-	disconnect_reason = "Connection failed. Check IP, port, and firewall/VPN."
+	if disconnect_reason.is_empty():
+		disconnect_reason = "Connection failed. Check IP, port, and firewall/VPN."
 	disconnect_network()
 	connection_failed.emit()
 
 
 func _on_multiplayer_server_disconnected() -> void:
-	disconnect_reason = "Host disconnected."
+	if disconnect_reason.is_empty():
+		disconnect_reason = "Host disconnected."
 	disconnect_network()
 	server_disconnected.emit()

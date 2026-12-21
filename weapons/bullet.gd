@@ -1,5 +1,5 @@
 class_name BulletProjectile
-extends ProjectileBase
+extends "res://weapons/projectile_base.gd"
 
 @export var trail_color: Color = Color(1.0, 0.9, 0.3, 0.8)
 

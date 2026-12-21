@@ -14,8 +14,11 @@ func _init() -> void:
 	fire_rate = 5.0
 	cooldown_time = 5.0 / LOGIC_FPS
 	is_auto = false
-	max_ammo = 15
-	ammo = 15
+	mag_size = 5
+	mag_count = 5
+	reload_time = 1.8
+	max_ammo = 25
+	ammo = 25
 	range_px = 10.0 * CELL_SIZE_PX
 
 
@@ -82,7 +85,10 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	for target in hit_targets:
 		if is_instance_valid(target) and target.has_method("take_damage"):
 			var kb := dir * maxf(damage * 4.0, 240.0)
-			target.take_damage(damage, weapon_owner, kb)
+			if target is CreatureBase:
+				target.take_damage(damage, weapon_owner, kb, "bullet")
+			else:
+				target.take_damage(damage, weapon_owner, kb)
 
 	_create_beam_effect(from_pos, end_pos)
 	return true

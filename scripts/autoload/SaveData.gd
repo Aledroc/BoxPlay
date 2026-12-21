@@ -3,9 +3,15 @@ extends Node
 signal settings_changed
 signal sound_setting_changed(is_active: bool)
 signal music_setting_changed(is_active: bool)
+signal bestiary_updated(monster_id: String, kill_count: int, is_new_unlock: bool)
+signal trophies_updated(samples: Dictionary)
+signal rank_updated(new_rank: int, total_xp: int, newly_unlocked: Array)
+signal upgrades_updated(item_id: String, new_level: int)
 
 const SAVE_PATH: String = "user://settings.cfg"
+const SAVE_SCHEMA_VERSION: int = 2
 const CONTROLS_VERSION: int = 2
+const PROGRESS_VERSION: int = 1
 
 # Audio
 var sound_active: bool = true:
@@ -29,6 +35,9 @@ var default_quality: String = "HIGH"
 
 # Game Rules
 var difficulty: int = 0
+## Difficulty level of the operations system. The mission has ten levels,
+## the lobby board switches between them.
+var mission_difficulty: int = 0
 var game_speed: float = 1.0
 var devils_active: int = 1
 var collisions_active: int = 1
@@ -40,6 +49,12 @@ var username: String = ""
 # Local Leaderboard / High Scores: Array of Dictionaries
 # e.g. [{"name": "Player", "score": 15000, "wave": 3, "kills": 45}]
 var high_scores: Array = []
+
+# Bestiary kill counts by monster_id (unlocked when count > 0)
+var bestiary_kills: Dictionary = {}
+
+# Campaign / operations progress (rank, xp, trophies/samples, unlocks, upgrades)
+var progress: Dictionary = _default_progress()
 
 # Level selections
 var level_index_single: int = 8
@@ -77,10 +92,20 @@ func _ready() -> void:
 	load_data()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_data()
+
+
 func save_data() -> bool:
-	var config := ConfigFile.new()
-	# Preserve sections/keys managed by other autoloads (e.g. Settings)
-	config.load(SAVE_PATH)
+	var config := SafeConfigStorage.load_config(SAVE_PATH)
+	if config == null:
+		config = ConfigFile.new()
+
+	# Meta
+	config.set_value("meta", "schema_version", SAVE_SCHEMA_VERSION)
+	config.set_value("meta", "app_version", str(ProjectSettings.get_setting("application/config/version", "1.0.0")))
+	config.set_value("meta", "last_saved_unix", int(Time.get_unix_time_from_system()))
 	
 	# Audio
 	config.set_value("audio", "sound_active", sound_active)
@@ -92,6 +117,7 @@ func save_data() -> bool:
 	
 	# Gameplay
 	config.set_value("gameplay", "difficulty", difficulty)
+	config.set_value("gameplay", "mission_difficulty", mission_difficulty)
 	config.set_value("gameplay", "game_speed", game_speed)
 	config.set_value("gameplay", "devils_active", devils_active)
 	config.set_value("gameplay", "collisions_active", collisions_active)
@@ -100,6 +126,15 @@ func save_data() -> bool:
 	config.set_value("gameplay", "play_count", play_count)
 	config.set_value("gameplay", "username", username)
 	config.set_value("leaderboard", "high_scores", high_scores)
+	config.set_value("bestiary", "kills", bestiary_kills)
+
+	# Progress / Trophies
+	config.set_value("progress", "version", int(progress.get("version", PROGRESS_VERSION)))
+	config.set_value("progress", "rank", int(progress.get("rank", 1)))
+	config.set_value("progress", "xp", int(progress.get("xp", 0)))
+	config.set_value("progress", "samples", progress.get("samples", {"dogtag": 0, "intel": 0, "blackbox": 0}))
+	config.set_value("progress", "unlocked", progress.get("unlocked", []))
+	config.set_value("progress", "upgrades", progress.get("upgrades", {}))
 	
 	# Levels & Selection
 	config.set_value("selection", "level_index_single", level_index_single)
@@ -130,7 +165,7 @@ func save_data() -> bool:
 	config.set_value("controls_p2", "next_weapon", p2_key_next_weapon)
 	config.set_value("controls_p2", "prev_weapon", p2_key_prev_weapon)
 	
-	var err := config.save(SAVE_PATH)
+	var err := SafeConfigStorage.save_config(config, SAVE_PATH)
 	if err == OK:
 		settings_changed.emit()
 		return true
@@ -138,10 +173,16 @@ func save_data() -> bool:
 
 
 func load_data() -> bool:
-	var config := ConfigFile.new()
-	var err := config.load(SAVE_PATH)
-	if err != OK:
+	var config := SafeConfigStorage.load_config(SAVE_PATH)
+	if config == null:
 		return false
+
+	# Create a versioned backup before migrating data from a previous app version.
+	var current_app_ver := str(ProjectSettings.get_setting("application/config/version", "1.0.0"))
+	var saved_app_ver := str(config.get_value("meta", "app_version", "")).strip_edges()
+	var has_existing_progress := config.has_section("progress") or config.has_section("bestiary")
+	if (not saved_app_ver.is_empty() and saved_app_ver != current_app_ver) or (saved_app_ver.is_empty() and has_existing_progress):
+		SafeConfigStorage.create_versioned_backup(SAVE_PATH, saved_app_ver if not saved_app_ver.is_empty() else "legacy")
 	
 	# Audio
 	sound_active = config.get_value("audio", "sound_active", sound_active)
@@ -153,6 +194,7 @@ func load_data() -> bool:
 	
 	# Gameplay
 	difficulty = config.get_value("gameplay", "difficulty", difficulty)
+	mission_difficulty = config.get_value("gameplay", "mission_difficulty", mission_difficulty)
 	game_speed = config.get_value("gameplay", "game_speed", game_speed)
 	devils_active = config.get_value("gameplay", "devils_active", devils_active)
 	collisions_active = config.get_value("gameplay", "collisions_active", collisions_active)
@@ -160,7 +202,34 @@ func load_data() -> bool:
 	game_amount = config.get_value("gameplay", "game_amount", game_amount)
 	play_count = config.get_value("gameplay", "play_count", play_count)
 	username = config.get_value("gameplay", "username", username)
-	high_scores = config.get_value("leaderboard", "high_scores", [])
+	var raw_scores: Variant = config.get_value("leaderboard", "high_scores", [])
+	high_scores = (raw_scores as Array).duplicate(true) if raw_scores is Array else []
+	bestiary_kills = {}
+	var raw_bestiary: Variant = config.get_value("bestiary", "kills", {})
+	if raw_bestiary is Dictionary:
+		for key in (raw_bestiary as Dictionary).keys():
+			bestiary_kills[String(key)] = int((raw_bestiary as Dictionary)[key])
+
+	# Progress / Trophies with safe migration for older saves
+	progress = _default_progress()
+	if config.has_section("progress"):
+		progress["version"] = int(config.get_value("progress", "version", PROGRESS_VERSION))
+		progress["rank"] = int(config.get_value("progress", "rank", 1))
+		progress["xp"] = int(config.get_value("progress", "xp", 0))
+		var raw_samples: Variant = config.get_value("progress", "samples", {})
+		if raw_samples is Dictionary:
+			var s_dict: Dictionary = progress["samples"]
+			for k in (raw_samples as Dictionary).keys():
+				s_dict[String(k)] = maxi(0, int((raw_samples as Dictionary)[k]))
+			for k in ["dogtag", "intel", "blackbox"]:
+				if not s_dict.has(k):
+					s_dict[k] = 0
+		var raw_unlocked: Variant = config.get_value("progress", "unlocked", [])
+		if raw_unlocked is Array:
+			progress["unlocked"] = (raw_unlocked as Array).duplicate()
+		var raw_upgrades: Variant = config.get_value("progress", "upgrades", {})
+		if raw_upgrades is Dictionary:
+			progress["upgrades"] = (raw_upgrades as Dictionary).duplicate()
 	
 	# Levels & Selection
 	level_index_single = config.get_value("selection", "level_index_single", level_index_single)
@@ -227,6 +296,7 @@ func reset_data() -> void:
 	detail = true
 	quality_active = false
 	difficulty = 0
+	mission_difficulty = 0
 	game_speed = 1.0
 	devils_active = 1
 	collisions_active = 1
@@ -269,3 +339,170 @@ func add_high_score(player_name: String, score_val: int, wave_num: int = 1, kill
 ## Retrieve current local high score table
 func get_high_scores() -> Array:
 	return high_scores
+
+
+## Record a monster kill in the bestiary. Returns true if newly unlocked.
+func record_monster_kill(monster_id: String, auto_save: bool = true) -> bool:
+	if monster_id == "" or not Bestiary.has_entry(monster_id):
+		return false
+	var prev_kills := int(bestiary_kills.get(monster_id, 0))
+	var next_kills := prev_kills + 1
+	bestiary_kills[monster_id] = next_kills
+	var is_new_unlock := prev_kills == 0
+	if auto_save:
+		save_data()
+	bestiary_updated.emit(monster_id, next_kills, is_new_unlock)
+	return is_new_unlock
+
+
+func is_monster_unlocked(monster_id: String) -> bool:
+	return int(bestiary_kills.get(monster_id, 0)) > 0
+
+
+func get_monster_kills(monster_id: String) -> int:
+	return int(bestiary_kills.get(monster_id, 0))
+
+
+func get_unlocked_bestiary_count() -> int:
+	var count := 0
+	for entry in Bestiary.all_entries():
+		if is_monster_unlocked(String(entry.get("id", ""))):
+			count += 1
+	return count
+
+
+func reset_bestiary(auto_save: bool = false) -> void:
+	bestiary_kills.clear()
+	if auto_save:
+		save_data()
+
+
+static func _default_progress() -> Dictionary:
+	return {
+		"version": PROGRESS_VERSION,
+		"rank": 1,
+		"xp": 0,
+		"samples": {"dogtag": 0, "intel": 0, "blackbox": 0},
+		"unlocked": [],
+		"upgrades": {}
+	}
+
+
+func add_trophies(counts: Dictionary, persist: bool = true) -> void:
+	if not progress.has("samples") or not (progress["samples"] is Dictionary):
+		progress["samples"] = {"dogtag": 0, "intel": 0, "blackbox": 0}
+	var samples: Dictionary = progress["samples"]
+	for k in ["dogtag", "intel", "blackbox"]:
+		var add_val := maxi(0, int(counts.get(k, 0)))
+		samples[k] = int(samples.get(k, 0)) + add_val
+	trophies_updated.emit(samples.duplicate())
+	if persist:
+		save_data()
+
+
+func get_trophy_count(trophy_type: String) -> int:
+	if not progress.has("samples") or not (progress["samples"] is Dictionary):
+		return 0
+	return int((progress["samples"] as Dictionary).get(trophy_type, 0))
+
+
+func get_rank() -> int:
+	return clampi(int(progress.get("rank", 1)), 1, ProgressionData.MAX_RANK)
+
+
+func get_xp() -> int:
+	return maxi(0, int(progress.get("xp", 0)))
+
+
+func get_unlocked_ids() -> Array:
+	if not progress.has("unlocked") or not (progress["unlocked"] is Array):
+		progress["unlocked"] = []
+	return (progress["unlocked"] as Array).duplicate()
+
+
+func is_unlocked(item_id: String) -> bool:
+	if item_id.is_empty():
+		return false
+	return (progress.get("unlocked", []) as Array).has(item_id)
+
+
+func add_xp(amount: int, persist: bool = true) -> Dictionary:
+	var old_xp := get_xp()
+	var old_rank := ProgressionData.get_rank_for_xp(old_xp)
+	var gained := maxi(0, amount)
+	var new_xp := old_xp + gained
+	var new_rank := ProgressionData.get_rank_for_xp(new_xp)
+
+	progress["xp"] = new_xp
+	progress["rank"] = new_rank
+
+	if not progress.has("unlocked") or not (progress["unlocked"] is Array):
+		progress["unlocked"] = []
+	var unlocked: Array = progress["unlocked"]
+	var newly_unlocked: Array = []
+
+	if new_rank > old_rank:
+		for r in range(old_rank + 1, new_rank + 1):
+			var entry := ProgressionData.get_rank_entry(r)
+			var uid := String(entry.get("unlock_id", ""))
+			if not uid.is_empty() and not unlocked.has(uid):
+				unlocked.append(uid)
+				newly_unlocked.append({
+					"rank": r,
+					"id": uid,
+					"name": String(entry.get("unlock_name", uid))
+				})
+
+	rank_updated.emit(new_rank, new_xp, newly_unlocked.duplicate())
+	if persist:
+		save_data()
+
+	return {
+		"old_rank": old_rank,
+		"new_rank": new_rank,
+		"old_xp": old_xp,
+		"new_xp": new_xp,
+		"xp_gained": gained,
+		"ranked_up": new_rank > old_rank,
+		"newly_unlocked": newly_unlocked
+	}
+
+
+func get_upgrade_level(item_id: String) -> int:
+	if not progress.has("upgrades") or not (progress["upgrades"] is Dictionary):
+		progress["upgrades"] = {}
+	return maxi(0, int((progress["upgrades"] as Dictionary).get(item_id, 0)))
+
+
+func set_upgrade_level(item_id: String, level: int, persist: bool = true) -> void:
+	if not progress.has("upgrades") or not (progress["upgrades"] is Dictionary):
+		progress["upgrades"] = {}
+	var clamped_level := maxi(0, level)
+	(progress["upgrades"] as Dictionary)[item_id] = clamped_level
+	upgrades_updated.emit(item_id, clamped_level)
+	if persist:
+		save_data()
+
+
+func has_trophies(cost: Dictionary) -> bool:
+	for k in ["dogtag", "intel", "blackbox"]:
+		var need := maxi(0, int(cost.get(k, 0)))
+		if need > 0 and get_trophy_count(k) < need:
+			return false
+	return true
+
+
+func spend_trophies(cost: Dictionary, persist: bool = true) -> bool:
+	if not has_trophies(cost):
+		return false
+	if not progress.has("samples") or not (progress["samples"] is Dictionary):
+		progress["samples"] = {"dogtag": 0, "intel": 0, "blackbox": 0}
+	var samples: Dictionary = progress["samples"]
+	for k in ["dogtag", "intel", "blackbox"]:
+		var need := maxi(0, int(cost.get(k, 0)))
+		if need > 0:
+			samples[k] = maxi(0, int(samples.get(k, 0)) - need)
+	trophies_updated.emit(samples.duplicate())
+	if persist:
+		save_data()
+	return true

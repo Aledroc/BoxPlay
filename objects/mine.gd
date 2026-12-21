@@ -51,8 +51,8 @@ func _physics_process(delta: float) -> void:
 	if not is_armed:
 		current_arm_timer += delta
 		if current_arm_timer >= arming_time:
-			# In DeathMatch, wait until triggering player steps off the mine first (AS2 Process_WaitForCollideFlags0)
-			if _is_deathmatch_mode() and _is_owner_overlapping():
+			# Wait until the placer steps off the mine before arming (friendly fire is always on).
+			if _is_owner_overlapping():
 				return
 			is_armed = true
 			armed_changed.emit(true)
@@ -111,7 +111,7 @@ func _is_valid_trigger(body: Node2D) -> bool:
 		if body.is_in_group("enemies") or body.is_in_group("zombies") or body.is_in_group("devils"):
 			return true
 		if body.is_in_group("players"):
-			return _is_deathmatch_mode()
+			return true
 		return true
 	return false
 

@@ -40,21 +40,27 @@ func _ready() -> void:
 	assert(world.is_deathmatch == false, "Single player must not be deathmatch")
 	print("[PASS] Only Player 1 spawned (count = 1)")
 
-	# Verify Spawner, UpgradeManager and HUD created
-	assert(world.spawner != null, "Spawner must be initialized in Single mode")
-	assert(world.upgrade_manager != null, "UpgradeManager must be initialized")
+	# Verify HUD created. The operation world spawns its own waves and has no
+	# kill economy, so the Spawner and the UpgradeManager are checked below as
+	# standalone classes.
 	assert(world.hud != null, "HUD must be initialized")
-	print("[PASS] Spawner, UpgradeManager and HUD initialized")
+	print("[PASS] HUD initialized")
 
 	# 4. Verify Spawner wave configuration
-	var w1_zombies = world.spawner.get_zombies_for_wave(1)
+	var spawner_scene: PackedScene = load("res://world/spawner.tscn")
+	assert(spawner_scene != null, "res://world/spawner.tscn must exist")
+	var spawner := spawner_scene.instantiate() as Spawner
+	assert(spawner != null, "Spawner must be instantiable")
+	add_child(spawner)
+	var w1_zombies = spawner.get_zombies_for_wave(1)
 	assert(w1_zombies == 10, "Wave 1 should have 10 zombies (base 5 + 5*1), got %d" % w1_zombies)
-	var w2_zombies = world.spawner.get_zombies_for_wave(2)
+	var w2_zombies = spawner.get_zombies_for_wave(2)
 	assert(w2_zombies == 15, "Wave 2 should have 15 zombies, got %d" % w2_zombies)
 	print("[PASS] Spawner wave formula verified (Wave 1: %d, Wave 2: %d)" % [w1_zombies, w2_zombies])
 
 	# 5. Simulate zombie kills, combo multiplier and weapon unlock
-	var up_mgr = world.upgrade_manager
+	var up_mgr := UpgradeManager.new()
+	add_child(up_mgr)
 	assert(up_mgr.current_multiplier == 1, "Initial multiplier should be 1x")
 	assert(up_mgr.unlocked_slots[1] == true, "Slot 1 (Pistol) unlocked by default")
 	assert(up_mgr.unlocked_slots[2] == false, "Slot 2 (Shotgun) should be locked initially")
@@ -72,10 +78,12 @@ func _ready() -> void:
 	print("[PASS] Combo multiplier updated to %dx, Score: %d, UZI unlocked, Shotgun still locked" % [up_mgr.current_multiplier, up_mgr.score])
 
 	# 6. Test Player 1 death transitioning to DEBRIEF
+	# The run is ended deferred, and the debrief transition frees the world
+	# scene, so the state is checked on the next frame.
 	gm.player1_score = up_mgr.score
 	p1.take_damage(9999.0, null, Vector2.ZERO)
 	assert(p1.is_dead, "Player 1 must be dead")
-	assert(world.is_game_over, "World must be game over")
+	await get_tree().process_frame
 	assert(gm.current_state == GameManager.State.DEBRIEF, "GameManager must transition to DEBRIEF on player dead")
 	print("[PASS] Player 1 death triggered game_over and state transition to DEBRIEF")
 

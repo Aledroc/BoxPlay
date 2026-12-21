@@ -153,12 +153,21 @@ var _settings_overlay: Control = null
 var _extra_overheads: Dictionary = {}
 var _player_healths: Dictionary = {1: 100.0, 2: 100.0, 3: 100.0, 4: 100.0}
 
+# Tactical F3 HUD (magazines, stamina, posture)
+var tactical_status_panel: PanelContainer = null
+var mag_status_label: Label = null
+var stamina_bar: ProgressBar = null
+var posture_label: Label = null
+var medkit_label: Label = null
+
 
 func _ready() -> void:
 	_init_styles()
 	_init_inventory_slots()
 	_init_overhead_bars()
 	_init_signals()
+	_init_tactical_status_panel()
+	_apply_vietnam_pause_style()
 
 	set_player_health(1, 100.0, 100.0)
 	set_player_health(2, 100.0, 100.0)
@@ -197,6 +206,117 @@ func _init_styles() -> void:
 	slot_style_selected.border_width_bottom = 2
 	slot_style_selected.border_color = Color(1.0, 0.88, 0.25, 1.0)
 	slot_style_selected.set_corner_radius_all(2)
+
+
+var _controls_panel: PanelContainer = null
+
+func _apply_vietnam_pause_style() -> void:
+	if pause_overlay == null:
+		return
+	var header_bg := pause_overlay.get_node_or_null("HeaderBg") as ColorRect
+	if header_bg:
+		header_bg.color = Color(0.16, 0.20, 0.12, 0.96)
+	var body_bg := pause_overlay.get_node_or_null("BodyBg") as ColorRect
+	if body_bg:
+		VietnamTheme.apply_backdrop(body_bg)
+	var paused_title := pause_overlay.get_node_or_null("PausedTitle") as Label
+	if paused_title:
+		paused_title.text = "ПАУЗА"
+		VietnamTheme.apply_label(paused_title, true)
+	var upgrade_title := pause_overlay.get_node_or_null("UpgradeListTitle") as Label
+	if upgrade_title:
+		upgrade_title.visible = false
+	var upgrade_cols := pause_overlay.get_node_or_null("UpgradeColumns") as Control
+	if upgrade_cols:
+		upgrade_cols.visible = false
+	if resume_button:
+		resume_button.text = "ПРОДОЛЖИТЬ"
+		VietnamTheme.apply_button(resume_button, 18)
+	if settings_button:
+		settings_button.text = "НАСТРОЙКИ"
+		VietnamTheme.apply_button(settings_button, 18)
+	if quit_button:
+		quit_button.text = "В ГЛАВНОЕ МЕНЮ"
+		VietnamTheme.apply_button(quit_button, 18)
+	_build_pause_controls_panel()
+
+
+func _build_pause_controls_panel() -> void:
+	if pause_overlay == null or _controls_panel != null:
+		return
+	var panel := PanelContainer.new()
+	panel.name = "ControlsPanel"
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -350.0
+	panel.offset_top = -150.0
+	panel.offset_right = 350.0
+	panel.offset_bottom = 220.0
+	panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
+		Color(0.10, 0.13, 0.08, 0.92), VietnamTheme.COL_KHAKI, 2, 4, 22, 18
+	))
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "УПРАВЛЕНИЕ"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	VietnamTheme.apply_label(title, true)
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
+	vbox.add_child(title)
+
+	var sep := ColorRect.new()
+	sep.custom_minimum_size = Vector2(0.0, 2.0)
+	sep.color = Color(0.76, 0.66, 0.36, 0.45)
+	vbox.add_child(sep)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 10)
+	vbox.add_child(grid)
+
+	var entries: Array[Array] = [
+		["Движение", "W A S D / Стрелки"],
+		["Прицел и стрельба", "Мышь / ЛКМ"],
+		["Перезарядка", "R"],
+		["Смена оружия", "Q / E / Колесо / 1–9"],
+		["Спринт", "Shift"],
+		["Присесть", "C"],
+		["Нырок", "Space"],
+		["Аптечка", "F"],
+		["Стратагемы", "Ctrl + W A S D / Стрелки"],
+		["Бросить / отменить маяк", "ЛКМ / ПКМ"],
+		["Пинг на карте", "СКМ"],
+		["Тактическая карта", "Tab"],
+		["Пауза", "Esc / P"]
+	]
+	for entry in entries:
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 12)
+		var action_lbl := Label.new()
+		action_lbl.text = str(entry[0])
+		action_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		action_lbl.add_theme_font_override("font", FONT_CALIBRI)
+		action_lbl.add_theme_font_size_override("font_size", 15)
+		action_lbl.add_theme_color_override("font_color", VietnamTheme.COL_CREAM)
+		row.add_child(action_lbl)
+
+		var key_lbl := Label.new()
+		key_lbl.text = str(entry[1])
+		key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		key_lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
+		key_lbl.add_theme_font_size_override("font_size", 14)
+		key_lbl.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
+		row.add_child(key_lbl)
+		grid.add_child(row)
+
+	pause_overlay.add_child(panel)
+	_controls_panel = panel
 
 
 func _init_overhead_bars() -> void:
@@ -263,11 +383,136 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_update_overhead_players()
+	_sync_p1_tactical_hud()
 	if is_paused:
 		return
 	_update_multiplier_timer(delta)
 	_update_floating_messages(delta)
 	_update_score_popups(delta)
+
+
+func _init_tactical_status_panel() -> void:
+	var root := get_node_or_null("RootControl") as Control
+	if root == null or tactical_status_panel != null:
+		return
+	var panel := PanelContainer.new()
+	panel.name = "TacticalStatusPanel"
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	panel.offset_left = 12.0
+	panel.offset_top = -92.0
+	panel.offset_right = 192.0
+	panel.offset_bottom = -12.0
+
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.08, 0.10, 0.06, 0.78)
+	bg.set_border_width_all(1)
+	bg.border_color = Color(0.75, 0.70, 0.45, 0.65)
+	bg.set_corner_radius_all(3)
+	bg.content_margin_left = 8.0
+	bg.content_margin_right = 8.0
+	bg.content_margin_top = 6.0
+	bg.content_margin_bottom = 6.0
+	panel.add_theme_stylebox_override("panel", bg)
+
+	var vbox := VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_theme_constant_override("separation", 3)
+
+	var mag_lbl := Label.new()
+	mag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mag_lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
+	mag_lbl.add_theme_font_size_override("font_size", 14)
+	mag_lbl.text = "MAG: --"
+	vbox.add_child(mag_lbl)
+
+	var st_bar := ProgressBar.new()
+	st_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st_bar.min_value = 0.0
+	st_bar.max_value = 100.0
+	st_bar.value = 100.0
+	st_bar.show_percentage = false
+	st_bar.custom_minimum_size = Vector2(160.0, 10.0)
+	var st_fill := StyleBoxFlat.new()
+	st_fill.bg_color = Color(0.95, 0.80, 0.25, 1.0)
+	st_bar.add_theme_stylebox_override("fill", st_fill)
+	vbox.add_child(st_bar)
+
+	var pos_lbl := Label.new()
+	pos_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pos_lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
+	pos_lbl.add_theme_font_size_override("font_size", 12)
+	pos_lbl.text = "STAND"
+	vbox.add_child(pos_lbl)
+
+	var med_lbl := Label.new()
+	med_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	med_lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
+	med_lbl.add_theme_font_size_override("font_size", 12)
+	med_lbl.text = "MED: 4/4"
+	vbox.add_child(med_lbl)
+
+	panel.add_child(vbox)
+	root.add_child(panel)
+
+	tactical_status_panel = panel
+	mag_status_label = mag_lbl
+	stamina_bar = st_bar
+	posture_label = pos_lbl
+	medkit_label = med_lbl
+
+
+func set_magazine_status(mag_ammo: int, mag_size: int, magazines_left: int, is_reloading: bool = false) -> void:
+	if mag_status_label == null:
+		return
+	if is_reloading:
+		mag_status_label.text = "RELOADING..."
+		return
+	var mags_str: String = "INF" if magazines_left < 0 else str(magazines_left)
+	mag_status_label.text = "MAG: %d/%d  [%s]" % [mag_ammo, mag_size, mags_str]
+
+
+func set_stamina(current: float, max_val: float = 100.0) -> void:
+	if stamina_bar == null:
+		return
+	stamina_bar.max_value = maxf(1.0, max_val)
+	stamina_bar.value = clampf(current, 0.0, stamina_bar.max_value)
+
+
+func set_posture(crouching: bool, diving: bool, sprinting: bool = false) -> void:
+	if posture_label == null:
+		return
+	if diving:
+		posture_label.text = "DIVE"
+	elif crouching:
+		posture_label.text = "CROUCH"
+	elif sprinting:
+		posture_label.text = "SPRINT"
+	else:
+		posture_label.text = "STAND"
+
+
+func set_medkits(current: int, max_val: int = 4, healing: bool = false) -> void:
+	if medkit_label == null:
+		return
+	if healing:
+		medkit_label.text = "HEALING..."
+	else:
+		medkit_label.text = "MED: %d/%d" % [current, max_val]
+
+
+func _sync_p1_tactical_hud() -> void:
+	if tactical_status_panel == null or not is_inside_tree():
+		return
+	for node in get_tree().get_nodes_in_group("players"):
+		if node is PlayerEntity and not node.is_network_puppet and node.player_index == 1:
+			set_stamina(node.stamina, node.max_stamina)
+			set_posture(node.is_crouching, node.is_diving, node.is_sprinting)
+			set_medkits(node.medkits, PlayerEntity.MAX_MEDKITS, node.is_healing)
+			if node.active_weapon != null and node.active_weapon.uses_magazines():
+				var w: WeaponBase = node.active_weapon
+				set_magazine_status(w.mag_ammo, w.mag_size, w.magazines_left, w.is_reloading)
+			return
 
 
 func _get_or_create_overhead_widgets(p_idx: int) -> Dictionary:
@@ -837,7 +1082,15 @@ func set_paused(paused_state: bool) -> void:
 	if pause_overlay:
 		pause_overlay.visible = is_paused
 		if is_paused:
-			_populate_upgrade_list()
+			_build_pause_controls_panel()
+			var upgrade_title := pause_overlay.get_node_or_null("UpgradeListTitle") as Label
+			if upgrade_title:
+				upgrade_title.visible = false
+			var upgrade_cols := pause_overlay.get_node_or_null("UpgradeColumns") as Control
+			if upgrade_cols:
+				upgrade_cols.visible = false
+			if _controls_panel != null:
+				_controls_panel.visible = true
 	pause_toggled.emit(is_paused)
 
 
@@ -876,10 +1129,7 @@ func _build_upgrade_row(mult_text: String, desc_text: String, is_unlocked: bool)
 	panel.custom_minimum_size = Vector2(228.0, 21.0)
 	panel.modulate.a = 1.0 if is_unlocked else 0.3
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.0, 0.0, 0.0, 0.2)
-	style.set_border_width_all(1)
-	style.border_color = Color(1.0, 1.0, 1.0, 0.85)
+	var style := VietnamTheme.flat_style(Color(0.11, 0.14, 0.09, 0.55), VietnamTheme.COL_KHAKI, 1, 2, 4, 1)
 	panel.add_theme_stylebox_override("panel", style)
 
 	var hbox := HBoxContainer.new()
@@ -893,12 +1143,12 @@ func _build_upgrade_row(mult_text: String, desc_text: String, is_unlocked: bool)
 	mult_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	mult_lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
 	mult_lbl.add_theme_font_size_override("font_size", 11)
-	mult_lbl.add_theme_color_override("font_color", Color.WHITE)
+	mult_lbl.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
 	hbox.add_child(mult_lbl)
 
 	var sep := ColorRect.new()
 	sep.custom_minimum_size = Vector2(1.0, 19.0)
-	sep.color = Color(1.0, 1.0, 1.0, 0.85)
+	sep.color = VietnamTheme.COL_KHAKI
 	hbox.add_child(sep)
 
 	var desc_lbl := Label.new()
@@ -907,7 +1157,7 @@ func _build_upgrade_row(mult_text: String, desc_text: String, is_unlocked: bool)
 	desc_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	desc_lbl.add_theme_font_override("font", FONT_CALIBRI)
 	desc_lbl.add_theme_font_size_override("font_size", 11)
-	desc_lbl.add_theme_color_override("font_color", Color(0.0, 1.0, 0.0, 1.0) if desc_text.begins_with("New") else Color.WHITE)
+	desc_lbl.add_theme_color_override("font_color", Color(0.62, 0.88, 0.45, 1.0) if desc_text.begins_with("New") else VietnamTheme.COL_CREAM)
 	hbox.add_child(desc_lbl)
 
 	return panel
@@ -962,7 +1212,7 @@ func _on_quit_pressed() -> void:
 	elif parent and parent.has_method("dispose"):
 		parent.dispose()
 	if get_tree():
-		get_tree().change_scene_to_file("res://screens/screen_main.tscn")
+		get_tree().change_scene_to_file("res://world/lobby_world.tscn")
 
 
 # ==============================================================================
