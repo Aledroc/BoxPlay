@@ -259,7 +259,7 @@ RPC: `rpc_operation_options`, `rpc_operation_selection`, `rpc_loadout_phase`,
 | `assets/missions/op_flag.png` | Флаг станции (с прозрачностью) |
 | `assets/missions/op_samples.png` | Образцы/схроны (с прозрачностью) |
 | `assets/missions/tiles/tile_01…24.jpg` | 24 бесшовных тайла местности 1024×1024 (тайлы карты) |
-| `assets/ui/weapons/*.png` | 8 иконок оружия (1K) |
+| `assets/ui/weapons/*.png` | 8 иконок оружия (512×512; в игре до 220×108) |
 
 Правило: прозрачность снимается **только штатной утилитой** удаления фона, не
 кодом и не редакторами; исходники с прозрачностью лежат в `scratch/src_op_*.jpg`.

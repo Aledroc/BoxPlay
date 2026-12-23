@@ -191,6 +191,16 @@ func _process(delta: float) -> void:
 
 func get_sound_stream(sound_id: String) -> AudioStream:
 	var resolved_id: String = SOUND_ALIASES.get(sound_id, sound_id)
+	# The original numeric-prefixed exports were byte-identical copies.
+	# Preserve compatibility with callers using those old IDs.
+	if resolved_id.length() > 4 and resolved_id[3] == "_" and resolved_id.substr(0, 3).is_valid_int():
+		var prefix := int(resolved_id.substr(0, 3))
+		if prefix >= 539 and prefix <= 564:
+			var canonical := resolved_id.substr(4)
+			if not canonical.ends_with(".wav"):
+				canonical += ".wav"
+			if ResourceLoader.exists("res://assets/sounds/" + canonical):
+				resolved_id = canonical
 	if not resolved_id.ends_with(".wav") and not resolved_id.ends_with(".ogg") and not resolved_id.ends_with(".mp3"):
 		if ResourceLoader.exists("res://assets/sounds/" + resolved_id + ".wav"):
 			resolved_id += ".wav"

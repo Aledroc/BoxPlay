@@ -33,8 +33,9 @@ const TEX_LOBBY_ATLAS: Texture2D = preload("res://assets/lobby/vn12_atlas.png")
 const RADIO_REGION := Rect2(209.0, 730.0, 253.0, 321.0)
 const RADIO_WIDTH := 60.0
 
-const HELI_SCALE := 0.075
-const PROP_SCALE := 0.075
+# 1024px textures replace 2048px originals; double scale keeps world sizes unchanged.
+const HELI_SCALE := 0.15
+const PROP_SCALE := 0.15
 const LANDING_TIME := 2.6
 const STATION_TRIGGER := 165.0
 ## From this distance the squad gets the description of the task.
