@@ -96,7 +96,10 @@ func _run_multi_branch_test() -> void:
 		assert(settings_node.get_player_skin() == "gijoe", "Invalid skin must fall back to gijoe")
 		settings_node.set_player_skin(prev_skin)
 		assert(settings_node.get_player_skin() == prev_skin, "Settings skin must be restored after the check")
-	assert(lobby_ids.size() == 12, "Lobby must offer 12 skins")
+	# Список скинов лобби и список валидных скинов должны совпадать.
+	assert(lobby_ids.size() == nm_auto.VALID_SKINS.size(), "Lobby skin count must match VALID_SKINS (%d vs %d)" % [lobby_ids.size(), nm_auto.VALID_SKINS.size()])
+	for sid in nm_auto.VALID_SKINS:
+		assert(lobby_ids.has(sid), "Lobby must offer the skin '%s'" % sid)
 	print("[PASS] All %d lobby skins accepted by NetworkManager and Settings; unknown ids fall back" % lobby_ids.size())
 
 	# 3. Verify room_base.gd returns >= 4 player spawn points even on minimal room_base.tscn

@@ -55,6 +55,7 @@ func _init() -> void:
 		{"id": "prc25", "accent": ACCENT_EQUIPMENT, "shape": "radio"},
 		{"id": "flak_m69", "accent": ACCENT_EQUIPMENT, "shape": "vest"},
 		{"id": "jeep_m151", "accent": ACCENT_TURRET, "shape": "jeep"},
+		{"id": "furry_mech", "accent": ACCENT_EQUIPMENT, "shape": "mech"},
 		# trophies
 		{"id": "trophy_dog_tag", "accent": ACCENT_TROPHY, "shape": "dog_tag"},
 		{"id": "trophy_secret_map", "accent": ACCENT_TROPHY, "shape": "map"},
@@ -217,6 +218,14 @@ func _draw_shape(img: Image, shape: String, c: Color, o: Vector2i) -> void:
 			_fill_rect(img, cx - 16, cy - 18, 28, 14, c)
 			_fill_circle(img, cx - 18, cy + 16, 9, c)
 			_fill_circle(img, cx + 18, cy + 16, 9, c)
+		"mech":
+			_fill_rect(img, cx - 28, cy - 4, 46, 20, c)
+			_fill_rect(img, cx - 30, cy + 16, 14, 8, c)
+			_fill_rect(img, cx + 14, cy + 16, 14, 8, c)
+			_fill_rect(img, cx + 2, cy - 24, 22, 20, c)
+			_fill_triangle(img, cx + 2, cy - 24, cx + 7, cy - 40, cx + 12, cy - 24, c)
+			_fill_triangle(img, cx + 14, cy - 24, cx + 19, cy - 40, cx + 24, cy - 24, c)
+			_fill_rect(img, cx + 24, cy - 12, 26, 8, c)
 		"dog_tag":
 			_fill_rounded_rect(img, cx - 18, cy - 22, 36, 48, 10, c)
 			_fill_circle(img, cx, cy - 12, 4, BG_INNER if c != SHADOW_COLOR else c)

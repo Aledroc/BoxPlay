@@ -4,6 +4,7 @@ extends Node2D
 ## Reads facing_direction, velocity, active_weapon, is_dead, and attack signals from its parent entity.
 
 const FRAMES_BY_SKIN := {
+	"boxhead": preload("res://assets/characters/boxhead_frames.tres"),
 	"gijoe": preload("res://assets/characters/gijoe_frames.tres"),
 	"swat": preload("res://assets/characters/swat_frames.tres"),
 	"bond": preload("res://assets/characters/bond_frames.tres"),
@@ -31,6 +32,7 @@ const ENEMY_SKINS: Array[String] = ["zombie", "devil", "runner", "screamer", "sp
 const CUSTOM_ENEMY_SKINS: Array[String] = ["runner", "screamer", "spitter", "swamper", "bomber", "tank", "queen"]
 
 const SHADOWS_BY_SKIN := {
+	"boxhead": preload("res://assets/characters/player_std_shadow_frames.tres"),
 	"gijoe": preload("res://assets/characters/player_alt_shadow_frames.tres"),
 	"swat": preload("res://assets/characters/player_alt_shadow_frames.tres"),
 	"bond": preload("res://assets/characters/player_std_shadow_frames.tres"),
@@ -54,7 +56,7 @@ const SHADOWS_BY_SKIN := {
 	"queen": preload("res://assets/characters/zombie_shadow_frames.tres"),
 }
 
-@export_enum("auto", "gijoe", "swat", "bond", "bambo", "chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon", "zombie", "devil", "runner", "screamer", "spitter", "swamper", "bomber", "tank", "queen") var character_skin: String = "auto":
+@export_enum("auto", "boxhead", "gijoe", "swat", "bond", "bambo", "chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon", "zombie", "devil", "runner", "screamer", "spitter", "swamper", "bomber", "tank", "queen") var character_skin: String = "auto":
 	set(val):
 		character_skin = val
 		if is_inside_tree():

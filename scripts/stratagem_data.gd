@@ -295,6 +295,18 @@ const STRATAGEMS: Dictionary = {
 		"is_air_support": true,
 		"requires_extraction": false,
 		"smoke_color": Color(0.7, 0.65, 0.4)
+	},
+	"furry_mech": {
+		"id": "furry_mech",
+		"name": "Фурри-мех «Рысь»",
+		"combo": ["U", "L", "U", "R", "D"],
+		"cooldown": 300.0,
+		"delay": 5.0,
+		"max_uses": 1,
+		"category": "equipment",
+		"is_air_support": true,
+		"requires_extraction": false,
+		"smoke_color": Color(0.45, 0.88, 0.95)
 	}
 }
 
@@ -338,7 +350,8 @@ static func get_equipment_ids() -> Array[String]:
 		"m67",
 		"prc25",
 		"flak_m69",
-		"jeep_m151"
+		"jeep_m151",
+		"furry_mech"
 	]
 
 

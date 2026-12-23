@@ -58,6 +58,11 @@ var _ready_button: Button = null
 var _all_ready_label: Label = null
 var _available_stratagem_ids: Array[String] = []
 var _suppress_signals: bool = false
+## The whole screen is wrapped into a fitted area: when the window is small the
+## content is scaled down as a whole instead of being cut off.
+var _fit_area: Control = null
+var _content: Control = null
+var _margin: MarginContainer = null
 
 
 func _ready() -> void:
@@ -70,6 +75,10 @@ func _ready() -> void:
 	_refresh_stratagem_cards()
 	_refresh_roster_cards()
 	_refresh_ready_button()
+	resized.connect(_apply_fit)
+	if _margin:
+		_margin.minimum_size_changed.connect(_apply_fit)
+	_apply_fit.call_deferred()
 	visible = false
 
 
@@ -323,26 +332,39 @@ func _build_ui() -> void:
 	backdrop.color = Color(0.06, 0.08, 0.05, 0.94)
 	add_child(backdrop)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 20)
-	margin.add_theme_constant_override("margin_right", 20)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 14)
-	add_child(margin)
+	# The screen content lives inside a fitted area: on a small window the
+	# whole block is scaled down, so nothing is ever cut off.
+	_fit_area = Control.new()
+	_fit_area.name = "FitArea"
+	_fit_area.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fit_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fit_area)
+
+	_content = Control.new()
+	_content.name = "Content"
+	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fit_area.add_child(_content)
+
+	_margin = MarginContainer.new()
+	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_margin.add_theme_constant_override("margin_left", 12)
+	_margin.add_theme_constant_override("margin_right", 12)
+	_margin.add_theme_constant_override("margin_top", 10)
+	_margin.add_theme_constant_override("margin_bottom", 10)
+	_content.add_child(_margin)
 
 	var root_vb := VBoxContainer.new()
-	root_vb.add_theme_constant_override("separation", 12)
-	margin.add_child(root_vb)
+	root_vb.add_theme_constant_override("separation", 8)
+	_margin.add_child(root_vb)
 
-	var title := _mk_label("ВЫКЛАДКА ОТРЯДА — US ARMY 1968", 22, VietnamTheme.COL_GOLD)
+	var title := _mk_label("ВЫКЛАДКА ОТРЯДА — US ARMY 1968", 18, VietnamTheme.COL_GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root_vb.add_child(title)
 
 	# --- 4 карточки игроков сверху ---
 	var cards_hb := HBoxContainer.new()
 	cards_hb.name = "PlayerCardsRow"
-	cards_hb.add_theme_constant_override("separation", 10)
+	cards_hb.add_theme_constant_override("separation", 8)
 	root_vb.add_child(cards_hb)
 
 	for i in range(MAX_PLAYERS):
@@ -375,21 +397,23 @@ func _build_ui() -> void:
 	# --- Основная часть: оружие слева, 4 стратагемы справа ---
 	var body_hb := HBoxContainer.new()
 	body_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_hb.add_theme_constant_override("separation", 14)
+	body_hb.add_theme_constant_override("separation", 10)
 	root_vb.add_child(body_hb)
 
 	var weapon_panel := PanelContainer.new()
 	weapon_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	weapon_panel.size_flags_stretch_ratio = 0.8
+	# The weapon names are long, the column keeps enough room for them.
+	weapon_panel.custom_minimum_size = Vector2(230.0, 0.0)
 	weapon_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
 		Color(0.09, 0.12, 0.07, 0.92), VietnamTheme.COL_KHAKI, 2, 4, 12, 10
 	))
 	body_hb.add_child(weapon_panel)
 
 	var weapon_vb := VBoxContainer.new()
-	weapon_vb.add_theme_constant_override("separation", 10)
+	weapon_vb.add_theme_constant_override("separation", 8)
 	weapon_panel.add_child(weapon_vb)
-	weapon_vb.add_child(_mk_label("СНАРЯЖЕНИЕ", 16, VietnamTheme.COL_GOLD))
+	weapon_vb.add_child(_mk_label("СНАРЯЖЕНИЕ", 15, VietnamTheme.COL_GOLD))
 
 	_add_weapon_row(weapon_vb, "primary", "ОСНОВНОЕ", PRIMARY_WEAPONS)
 	_add_weapon_row(weapon_vb, "secondary", "ВТОРИЧНОЕ", SECONDARY_WEAPONS)
@@ -411,8 +435,8 @@ func _build_ui() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
 	strat_vb.add_child(grid)
 
 	for i in range(STRATAGEM_SLOT_COUNT):
@@ -420,17 +444,20 @@ func _build_ui() -> void:
 		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		sc.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
-			Color(0.12, 0.16, 0.10, 0.95), VietnamTheme.COL_KHAKI, 1, 4, 10, 8
+			Color(0.12, 0.16, 0.10, 0.95), VietnamTheme.COL_KHAKI, 1, 4, 8, 6
 		))
 		grid.add_child(sc)
 		stratagem_cards.append(sc)
 
 		var sv := VBoxContainer.new()
-		sv.add_theme_constant_override("separation", 4)
+		sv.add_theme_constant_override("separation", 3)
 		sc.add_child(sv)
 
 		var opt := OptionButton.new()
 		opt.focus_mode = Control.FOCUS_NONE
+		opt.clip_text = true
+		opt.add_theme_font_size_override("font_size", 12)
+		opt.get_popup().add_theme_font_size_override("font_size", 11)
 		for sid in _available_stratagem_ids:
 			var def := StratagemData.get_stratagem(sid)
 			opt.add_item(str(def.get("name", sid)))
@@ -443,20 +470,20 @@ func _build_ui() -> void:
 		sv.add_child(title_hb)
 
 		var icon_rect := TextureRect.new()
-		icon_rect.custom_minimum_size = Vector2(36, 36)
+		icon_rect.custom_minimum_size = Vector2(30, 30)
 		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		title_hb.add_child(icon_rect)
 		_stratagem_icons.append(icon_rect)
 
-		var t_lbl := _mk_label("", 13, VietnamTheme.COL_CREAM)
+		var t_lbl := _mk_label("", 12, VietnamTheme.COL_CREAM)
 		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t_lbl.clip_text = true
 		title_hb.add_child(t_lbl)
 		_stratagem_title_labels.append(t_lbl)
 
-		var c_lbl := _mk_label("", 18, VietnamTheme.COL_GOLD)
+		var c_lbl := _mk_label("", 16, VietnamTheme.COL_GOLD)
 		sv.add_child(c_lbl)
 		_stratagem_combo_labels.append(c_lbl)
 
@@ -464,15 +491,15 @@ func _build_ui() -> void:
 		meta_hb.add_theme_constant_override("separation", 12)
 		sv.add_child(meta_hb)
 
-		var cd_lbl := _mk_label("КД: —", 11, VietnamTheme.COL_KHAKI)
+		var cd_lbl := _mk_label("КД: —", 10, VietnamTheme.COL_KHAKI)
 		meta_hb.add_child(cd_lbl)
 		_stratagem_cd_labels.append(cd_lbl)
 
-		var u_lbl := _mk_label("ЗАРЯДЫ: ∞", 11, VietnamTheme.COL_KHAKI)
+		var u_lbl := _mk_label("ЗАРЯДЫ: ∞", 10, VietnamTheme.COL_KHAKI)
 		meta_hb.add_child(u_lbl)
 		_stratagem_uses_labels.append(u_lbl)
 
-		var dup_lbl := _mk_label("", 11, VietnamTheme.COL_GOLD)
+		var dup_lbl := _mk_label("", 10, VietnamTheme.COL_GOLD)
 		dup_lbl.visible = false
 		sv.add_child(dup_lbl)
 		duplicate_labels.append(dup_lbl)
@@ -484,13 +511,13 @@ func _build_ui() -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = "ЗАКРЫТЬ [ESC]"
-	close_btn.custom_minimum_size = Vector2(180.0, 40.0)
+	close_btn.custom_minimum_size = Vector2(150.0, 38.0)
 	close_btn.focus_mode = Control.FOCUS_NONE
 	VietnamTheme.apply_button(close_btn, 14)
 	close_btn.pressed.connect(close)
 	footer_hb.add_child(close_btn)
 
-	_all_ready_label = _mk_label("ВСЕ ГОТОВЫ — ВЫСАДКА!", 15, Color(0.55, 0.90, 0.45))
+	_all_ready_label = _mk_label("ВСЕ ГОТОВЫ — ВЫСАДКА!", 14, Color(0.55, 0.90, 0.45))
 	_all_ready_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_all_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_all_ready_label.visible = false
@@ -503,11 +530,26 @@ func _build_ui() -> void:
 	_ready_button = Button.new()
 	_ready_button.name = "ReadyButton"
 	_ready_button.text = "ГОТОВ"
-	_ready_button.custom_minimum_size = Vector2(220.0, 40.0)
+	_ready_button.custom_minimum_size = Vector2(170.0, 38.0)
 	_ready_button.focus_mode = Control.FOCUS_NONE
 	VietnamTheme.apply_button(_ready_button, 15)
 	_ready_button.pressed.connect(_on_ready_pressed)
 	footer_hb.add_child(_ready_button)
+
+
+## Scales the whole block into the visible area, so the screen fits even a
+## small window without cutting the last slot away.
+func _apply_fit() -> void:
+	if _fit_area == null or _content == null or _margin == null:
+		return
+	var need: Vector2 = _margin.get_combined_minimum_size()
+	var avail: Vector2 = _fit_area.size
+	if need.x <= 0.0 or need.y <= 0.0 or avail.x <= 0.0 or avail.y <= 0.0:
+		return
+	var s: float = minf(1.0, minf(avail.x / need.x, avail.y / need.y))
+	_content.scale = Vector2(s, s)
+	_content.size = need
+	_content.position = Vector2((avail.x - need.x * s) * 0.5, (avail.y - need.y * s) * 0.5)
 
 
 func _add_weapon_row(parent: VBoxContainer, category: String, title_text: String, list: Array[String]) -> void:
@@ -519,6 +561,9 @@ func _add_weapon_row(parent: VBoxContainer, category: String, title_text: String
 
 	var opt := OptionButton.new()
 	opt.focus_mode = Control.FOCUS_NONE
+	opt.clip_text = true
+	opt.add_theme_font_size_override("font_size", 13)
+	opt.get_popup().add_theme_font_size_override("font_size", 12)
 	for wid in list:
 		opt.add_item(str(WEAPON_NAMES.get(wid, wid)))
 	opt.item_selected.connect(_on_weapon_option_selected.bind(category, list))

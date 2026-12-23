@@ -28,6 +28,7 @@ const LOADOUT_SCENE: PackedScene = preload("res://ui/loadout_screen.tscn")
 const OPERATION_OPTION_COUNT: int = 3
 
 const SKIN_OPTIONS: Array[Dictionary] = [
+	{"id": "boxhead", "label": "BOXHEAD"},
 	{"id": "gijoe", "label": "HELLDIVER"},
 	{"id": "bond", "label": "JOHN WICK"},
 	{"id": "swat", "label": "DOOMSLAYER"},

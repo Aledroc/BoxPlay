@@ -1,7 +1,7 @@
 [gd_scene load_steps=4 format=3 uid="uid://crocketproj001"]
 
 [ext_resource type="Script" path="res://weapons/rocket_projectile.gd" id="1_rocket"]
-[ext_resource type="Texture2D" path="res://assets/sprites/weapons/rocket.png" id="2_rocket_tex"]
+[ext_resource type="Texture2D" path="res://assets/sprites/weapons/rocket_projectile.png" id="2_rocket_tex"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_rocket"]
 radius = 6.0
@@ -17,5 +17,5 @@ shape = SubResource("CircleShape2D_rocket")
 [node name="VisualRoot" type="Node2D" parent="."]
 
 [node name="Sprite2D" type="Sprite2D" parent="VisualRoot"]
-scale = Vector2(0.5, 0.5)
+scale = Vector2(0.55, 0.55)
 texture = ExtResource("2_rocket_tex")

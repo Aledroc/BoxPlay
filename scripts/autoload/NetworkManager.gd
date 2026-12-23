@@ -43,7 +43,7 @@ const MAX_NAME_LENGTH: int = 16
 # Must stay in sync with SKIN_OPTIONS in world/lobby_world.gd
 # (tests/verify_lan_loopback.gd checks that every lobby skin passes sanitize_skin_id).
 const VALID_SKINS: Array[String] = [
-	"gijoe", "bond", "swat", "bambo",
+	"boxhead", "gijoe", "bond", "swat", "bambo",
 	"chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon"
 ]
 const DEFAULT_SLOT_SKINS: Dictionary = {

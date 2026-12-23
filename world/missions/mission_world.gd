@@ -26,6 +26,7 @@ const EXPLOSION_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
 const TEX_HELICOPTER: Texture2D = preload("res://assets/missions/op_helicopter.png")
 const TEX_JEEP: Texture2D = preload("res://assets/missions/op_jeep.png")
 const TEX_FLAG: Texture2D = preload("res://assets/missions/op_flag.png")
+const TEX_ARTILLERY: Texture2D = preload("res://assets/missions/props/prop_artillery.png")
 const TEX_SAMPLES: Texture2D = preload("res://assets/missions/op_samples.png")
 const OUTLINE_SHADER: Shader = preload("res://assets/lobby/prop_outline.gdshader")
 const TEX_LOBBY_ATLAS: Texture2D = preload("res://assets/lobby/vn12_atlas.png")
@@ -661,7 +662,13 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2) -> Node:
 			j_container.add_child(jeep)
 			_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
 			return jeep
-			return null
+		"furry_mech":
+			var mech := FurryMech.new()
+			mech.position = pos
+			var mech_container: Node = entities if is_instance_valid(entities) else self
+			mech_container.add_child(mech)
+			_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
+			return mech
 	_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
 	return null
 
@@ -1980,22 +1987,22 @@ func _make_artillery(pos: Vector2) -> Node2D:
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var body := Polygon2D.new()
-	var pts := PackedVector2Array([
-		Vector2(-34.0, -18.0), Vector2(34.0, -18.0),
-		Vector2(28.0, 22.0), Vector2(-28.0, 22.0)
-	])
-	body.polygon = pts
-	body.color = Color(0.26, 0.29, 0.22, 1.0)
-	root.add_child(body)
-	var barrel := Polygon2D.new()
-	barrel.polygon = PackedVector2Array([
-		Vector2(-7.0, -10.0), Vector2(7.0, -10.0),
-		Vector2(7.0, -62.0), Vector2(-7.0, -62.0)
-	])
-	barrel.color = Color(0.18, 0.20, 0.16, 1.0)
-	barrel.position = Vector2(0.0, -4.0)
-	root.add_child(barrel)
+
+	var shadow := Polygon2D.new()
+	var s_pts := PackedVector2Array()
+	for i in range(16):
+		var a := i * TAU / 16.0
+		s_pts.append(Vector2(cos(a) * 52.0, sin(a) * 20.0 + 18.0))
+	shadow.polygon = s_pts
+	shadow.color = Color(0.0, 0.0, 0.0, 0.35)
+	shadow.z_index = -1
+	root.add_child(shadow)
+
+	var spr := Sprite2D.new()
+	spr.texture = TEX_ARTILLERY
+	spr.scale = Vector2(0.55, 0.55)
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	root.add_child(spr)
 	return root
 
 

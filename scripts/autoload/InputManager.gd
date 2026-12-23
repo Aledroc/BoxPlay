@@ -9,6 +9,8 @@ const ACTION_P1_DOWN := "p1_move_down"
 const ACTION_P1_LEFT := "p1_move_left"
 const ACTION_P1_RIGHT := "p1_move_right"
 const ACTION_P1_FIRE := "p1_fire"
+## The second trigger of the furry mech: the right mouse button.
+const ACTION_P1_FIRE_ALT := "p1_fire_alt"
 const ACTION_P1_NEXT_WEAPON := "p1_next_weapon"
 const ACTION_P1_PREV_WEAPON := "p1_prev_weapon"
 const ACTION_P1_RELOAD := "p1_reload"
@@ -31,6 +33,10 @@ const ACTION_SELECT_PREFIX := "weapon_select_"
 # Mouse state tracking
 var is_mouse_down: bool = false
 var mouse_position: Vector2 = Vector2.ZERO
+
+## The bindings that are live right now.
+var _bound_keys: Dictionary = {}
+var _bound_mouse: Dictionary = {}
 
 
 func _ready() -> void:
@@ -88,11 +94,68 @@ func register_input_actions() -> void:
 		if save_data.p2_key_next_weapon != 0: p2_next = save_data.p2_key_next_weapon as Key
 		if save_data.p2_key_prev_weapon != 0: p2_prev = save_data.p2_key_prev_weapon as Key
 
+	# Weapon selection shortcuts 0-9
+	var weapon_keys: Array[Key] = [
+		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4,
+		KEY_5, KEY_6, KEY_7, KEY_8, KEY_9
+	]
+
+	## The bindings that are live right now. As long as nothing changes, the
+	## actions must not be re-created: re-creating an action releases every key
+	## that is held at that moment, and the player stops in the middle of a
+	## walk. The game saves the progress on every killed monster and every
+	## save re-registers the actions.
+	var wanted_keys := {
+		ACTION_P1_UP: [p1_up],
+		ACTION_P1_DOWN: [p1_down],
+		ACTION_P1_LEFT: [p1_left],
+		ACTION_P1_RIGHT: [p1_right],
+		ACTION_P1_FIRE: [p1_fire],
+		ACTION_P1_NEXT_WEAPON: [p1_next],
+		ACTION_P1_PREV_WEAPON: [p1_prev],
+		ACTION_P1_RELOAD: [KEY_R],
+		ACTION_P1_CROUCH: [KEY_C],
+		ACTION_P1_DIVE: [KEY_SPACE],
+		ACTION_P1_SPRINT: [KEY_SHIFT],
+		ACTION_P1_MEDKIT: [KEY_F],
+		ACTION_P2_UP: [p2_up],
+		ACTION_P2_DOWN: [p2_down],
+		ACTION_P2_LEFT: [p2_left],
+		ACTION_P2_RIGHT: [p2_right],
+		ACTION_P2_FIRE: [p2_fire],
+		ACTION_P2_NEXT_WEAPON: [p2_next],
+		ACTION_P2_PREV_WEAPON: [p2_prev],
+		ACTION_PAUSE: [KEY_P, KEY_ESCAPE],
+	}
+	for i in range(10):
+		wanted_keys[ACTION_SELECT_PREFIX + str(i)] = [weapon_keys[i]]
+	var wanted_mouse := {
+		ACTION_P1_FIRE: [MOUSE_BUTTON_LEFT],
+		ACTION_P1_FIRE_ALT: [MOUSE_BUTTON_RIGHT],
+	}
+
+	if _bound_keys == wanted_keys and _bound_mouse == wanted_mouse:
+		return
+
+	# The keys that are held right now must survive the re-binding.
+	var held: Dictionary = {}
+	for action_name: String in wanted_keys.keys():
+		if not InputMap.has_action(action_name):
+			continue
+		var strength := Input.get_action_strength(action_name)
+		if strength > 0.0:
+			held[action_name] = strength
+
+	var old_keys := _bound_keys
+	_bound_keys = wanted_keys
+	_bound_mouse = wanted_mouse
+
 	_bind_key(ACTION_P1_UP, p1_up)
 	_bind_key(ACTION_P1_DOWN, p1_down)
 	_bind_key(ACTION_P1_LEFT, p1_left)
 	_bind_key(ACTION_P1_RIGHT, p1_right)
 	_bind_key(ACTION_P1_FIRE, p1_fire, [MOUSE_BUTTON_LEFT])
+	_bind_keys(ACTION_P1_FIRE_ALT, [], [MOUSE_BUTTON_RIGHT])
 	_bind_key(ACTION_P1_NEXT_WEAPON, p1_next)
 	_bind_key(ACTION_P1_PREV_WEAPON, p1_prev)
 	_bind_key(ACTION_P1_RELOAD, KEY_R)
@@ -112,13 +175,15 @@ func register_input_actions() -> void:
 	# Global Actions
 	_bind_keys(ACTION_PAUSE, [KEY_P, KEY_ESCAPE])
 
-	# Weapon selection shortcuts 0-9
-	var weapon_keys: Array[Key] = [
-		KEY_0, KEY_1, KEY_2, KEY_3, KEY_4,
-		KEY_5, KEY_6, KEY_7, KEY_8, KEY_9
-	]
 	for i in range(10):
 		_bind_key(ACTION_SELECT_PREFIX + str(i), weapon_keys[i])
+
+	# The keys that were held are held again, but only the ones whose binding
+	# did not change: a key that was rebound must not stay pressed forever.
+	for action_name: String in held.keys():
+		if old_keys.get(action_name) != wanted_keys.get(action_name):
+			continue
+		Input.action_press(action_name, held[action_name])
 
 	input_remapped.emit()
 
@@ -186,6 +251,10 @@ func is_p1_firing(allow_space_fallback: bool = false) -> bool:
 	if Input.is_physical_key_pressed(KEY_SPACE):
 		return true
 	return false
+
+## The right mouse button: the second gun of the furry mech.
+func is_p1_fire_alt() -> bool:
+	return Input.is_action_pressed(ACTION_P1_FIRE_ALT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 
 func is_p1_next_weapon() -> bool:
 	return Input.is_action_just_pressed(ACTION_P1_NEXT_WEAPON)

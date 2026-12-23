@@ -1,0 +1,158 @@
+extends Node
+
+## Проверяет новый скин «BOXHEAD», стратагему «Фурри-мех» и сам мех:
+## два ствола (ЛКМ — пулемёт, ПКМ — гранатомёт), посадку игрока и вызов стратагемой.
+
+const MISSION_WORLD_SCENE := preload("res://world/missions/mission_world.tscn")
+const PLAYER_SCENE := preload("res://entities/player.tscn")
+
+var _failed: Array[String] = []
+
+
+func _ready() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	_test_skin()
+	_test_stratagem()
+	_test_input()
+	await _test_mech()
+	if _failed.is_empty():
+		print("ALL FURRY MECH TESTS PASSED")
+		get_tree().quit(0)
+	else:
+		for msg in _failed:
+			push_error("FAIL: " + msg)
+		get_tree().quit(1)
+
+
+func _check(cond: bool, msg: String) -> void:
+	if not cond:
+		_failed.append(msg)
+
+
+func _test_skin() -> void:
+	_check(Settings.VALID_SKINS.has("boxhead"), "Settings.VALID_SKINS must contain boxhead")
+	_check(NetworkManager.VALID_SKINS.has("boxhead"), "NetworkManager.VALID_SKINS must contain boxhead")
+
+	var in_lobby := false
+	for opt in LobbyWorld.SKIN_OPTIONS:
+		if str(opt.get("id", "")) == "boxhead":
+			in_lobby = true
+	_check(in_lobby, "Lobby skin list must contain boxhead")
+
+	var frames_path := "res://assets/characters/boxhead_frames.tres"
+	_check(ResourceLoader.exists(frames_path), "Missing boxhead frames: " + frames_path)
+	var frames: SpriteFrames = load(frames_path)
+	_check(frames != null, "boxhead_frames.tres must load")
+	if frames != null:
+		for anim in [
+			"handgun_stand_0", "handgun_walk_3", "shotgun_stand_2", "shotgun_walk_5",
+			"uzi_stand_0", "uzi_walk_7", "rocket_stand_2", "rocket_walk_4",
+			"railgun_stand_6", "railgun_walk_1", "stand_0", "walk_3",
+			"dying_0", "dying_3", "dead_0", "dead_3"
+		]:
+			_check(frames.has_animation(anim), "boxhead skin misses animation " + anim)
+			_check(frames.get_frame_count(anim) > 0, "boxhead animation has no frames: " + anim)
+
+
+func _test_stratagem() -> void:
+	_check(StratagemData.STRATAGEMS.has("furry_mech"), "StratagemData must contain furry_mech")
+	if StratagemData.STRATAGEMS.has("furry_mech"):
+		var def := StratagemData.get_stratagem("furry_mech")
+		_check(str(def.get("category", "")) == "equipment", "furry_mech must be an equipment stratagem")
+		_check(int(def.get("max_uses", -1)) == 1, "furry_mech must be limited to one use per operation")
+		var combo: Array = def.get("combo", [])
+		_check(combo.size() >= 3, "furry_mech needs a combo of directions")
+		for id in StratagemData.STRATAGEMS.keys():
+			if str(id) == "furry_mech":
+				continue
+			var other: Array = StratagemData.get_stratagem(str(id)).get("combo", [])
+			_check(other != combo, "furry_mech combo collides with " + str(id))
+	_check(StratagemData.get_equipment_ids().has("furry_mech"), "furry_mech must be in the equipment list")
+	_check(ResourceLoader.exists("res://assets/stratagems/furry_mech.png"), "Missing furry_mech icon")
+
+	var loadout := LoadoutScreen.new()
+	_check(loadout._collect_available_stratagems().has("furry_mech"), "Loadout screen must offer furry_mech")
+	loadout.free()
+
+
+func _test_input() -> void:
+	_check(InputMap.has_action("p1_fire_alt"), "InputMap must contain the p1_fire_alt action")
+	if InputMap.has_action("p1_fire_alt"):
+		var has_rmb := false
+		for ev in InputMap.action_get_events("p1_fire_alt"):
+			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_RIGHT:
+				has_rmb = true
+		_check(has_rmb, "p1_fire_alt must be bound to the right mouse button")
+
+
+func _test_mech() -> void:
+	var mech := FurryMech.new()
+	mech.position = Vector2(400.0, 400.0)
+	add_child(mech)
+	await get_tree().process_frame
+
+	_check(mech._primary != null, "Mech must have the primary gun")
+	_check(mech._secondary != null, "Mech must have the secondary gun")
+	if mech._primary != null and mech._secondary != null:
+		_check(mech._primary.weapon_id != mech._secondary.weapon_id, "The two mech guns must be different")
+		_check(mech._primary.weapon_id == "m60", "ЛКМ gun must be the M60 (got " + str(mech._primary.weapon_id) + ")")
+		_check(mech._secondary.weapon_id == "m79", "ПКМ gun must be the M79 (got " + str(mech._secondary.weapon_id) + ")")
+
+	# Игрок садится в мех и выходит из него
+	var player := PLAYER_SCENE.instantiate() as PlayerEntity
+	if player == null:
+		_check(false, "Failed to instantiate the player")
+		return
+	player.player_index = 1
+	add_child(player)
+	await get_tree().process_frame
+	player.global_position = mech.global_position
+
+	_check(mech.enter(player), "Player must be able to enter the mech")
+	_check(mech.driver == player, "Mech must remember its driver")
+	_check(player.input_locked, "Driver input must be locked inside the mech")
+	_check(not player.visible, "Driver must be hidden inside the mech")
+	_check(player.has_meta("damage_taken_mult"), "The hull must soften the damage the driver takes")
+	if mech._primary != null:
+		_check(mech._primary.weapon_owner == player, "Mech bullets must count as the driver's shots")
+	_check(mech.exit() == player, "Player must leave the mech")
+	_check(not player.input_locked, "Driver input must be unlocked after leaving")
+	_check(player.visible, "Driver must be visible again after leaving")
+	_check(not player.has_meta("damage_taken_mult"), "Damage reduction must be removed after leaving")
+
+	# Оба ствола стреляют
+	mech.aim_direction = Vector2.RIGHT
+	var before := _count_projectiles()
+	_check(mech.fire_primary(), "ЛКМ must fire the machine gun")
+	var after_primary := _count_projectiles()
+	_check(after_primary > before, "ЛКМ must spawn a projectile")
+	_check(mech.fire_secondary(), "ПКМ must fire the grenade launcher")
+	var after_secondary := _count_projectiles()
+	_check(after_secondary > after_primary, "ПКМ must spawn a projectile")
+
+	# Стратагема вызывает мех
+	var mw := MISSION_WORLD_SCENE.instantiate() as MissionWorld
+	if mw == null:
+		_check(false, "Failed to instantiate the mission world")
+		return
+	mw.mission_seed = 424242
+	add_child(mw)
+	await get_tree().process_frame
+	var spawned := mw.spawn_equipment_drop("furry_mech", Vector2(600.0, 600.0))
+	_check(spawned is FurryMech, "The stratagem must spawn a furry mech")
+	if spawned is FurryMech:
+		_check(spawned.is_inside_tree(), "The spawned mech must be in the world")
+	mw.queue_free()
+
+
+func _count_projectiles(node: Node = null) -> int:
+	var n := 0
+	var root: Node = node if node != null else self
+	for c in root.get_children():
+		if c is BulletProjectile or c is GrenadeProjectile:
+			n += 1
+		n += _count_projectiles(c)
+	return n
