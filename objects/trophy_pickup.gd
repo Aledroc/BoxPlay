@@ -73,8 +73,14 @@ func _physics_process(delta: float) -> void:
 	_e_was_pressed = e_down
 
 	if e_just and nearest != null and nearest_dist <= pickup_radius:
-		if not NetworkManager or NetworkManager.is_host() or not NetworkManager.is_lan_active():
-			collect_by(nearest)
+		try_collect_local(nearest)
+
+
+## Only the host or an offline player can authorize a local collection.
+func try_collect_local(player: PlayerEntity) -> bool:
+	if not NetworkManager or NetworkManager.is_host() or not NetworkManager.is_network_active():
+		return collect_by(player)
+	return false
 
 
 func collect_by(player: PlayerEntity) -> bool:

@@ -992,7 +992,7 @@ func _on_trophy_collected(trophy: TrophyPickup, _player: PlayerEntity) -> void:
 	if is_inside_tree():
 		_notify("ПОДОБРАНО: " + TrophyPickup.display_name(trophy.trophy_type))
 		var nm := get_node_or_null("/root/NetworkManager")
-		if nm != null and nm.is_lan_active() and nm.is_host() and nm.has_method("send_world_event"):
+		if nm != null and nm.is_network_active() and nm.is_host() and nm.has_method("send_world_event"):
 			nm.send_world_event("trophy_collected", {"id": trophy.trophy_id, "type": trophy.trophy_type})
 
 
