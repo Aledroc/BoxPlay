@@ -55,7 +55,7 @@ func _init() -> void:
 		{"id": "prc25", "accent": ACCENT_EQUIPMENT, "shape": "radio"},
 		{"id": "flak_m69", "accent": ACCENT_EQUIPMENT, "shape": "vest"},
 		{"id": "jeep_m151", "accent": ACCENT_TURRET, "shape": "jeep"},
-		{"id": "furry_mech", "accent": ACCENT_EQUIPMENT, "shape": "mech"},
+		{"id": "furry_mech", "accent": Color("F5A3BF"), "shape": "mech"},
 		# trophies
 		{"id": "trophy_dog_tag", "accent": ACCENT_TROPHY, "shape": "dog_tag"},
 		{"id": "trophy_secret_map", "accent": ACCENT_TROPHY, "shape": "map"},
@@ -92,9 +92,17 @@ func _render_icon(accent: Color, shape: String, is_trophy: bool) -> Image:
 	for p in [Vector2i(14, 14), Vector2i(SIZE - 15, 14), Vector2i(14, SIZE - 15), Vector2i(SIZE - 15, SIZE - 15)]:
 		_fill_circle(img, p.x, p.y, 2, border_col)
 
-	# Тень и основной силуэт
-	_draw_shape(img, shape, SHADOW_COLOR, Vector2i(2, 3))
-	_draw_shape(img, shape, accent, Vector2i(0, 0))
+	# Тень и основной силуэт; мех использует ту же текстуру, что и игровой объект.
+	if shape == "mech":
+		var mech_image := Image.load_from_file(ProjectSettings.globalize_path("res://assets/vehicles/boykisser_mech.png"))
+		if mech_image != null and not mech_image.is_empty():
+			mech_image.resize(96, 60, Image.INTERPOLATE_LANCZOS)
+			img.blend_rect(mech_image, Rect2i(0, 0, 96, 60), Vector2i(16, 33))
+		else:
+			_draw_shape(img, shape, accent, Vector2i(0, 0))
+	else:
+		_draw_shape(img, shape, SHADOW_COLOR, Vector2i(2, 3))
+		_draw_shape(img, shape, accent, Vector2i(0, 0))
 
 	# Верхняя тонкая акцентная полоска
 	_fill_rect(img, 24, 11, SIZE - 48, 3, accent.lightened(0.15))

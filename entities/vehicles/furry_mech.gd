@@ -261,45 +261,8 @@ func die() -> void:
 
 
 func _draw() -> void:
-	var steel := Color(0.36, 0.39, 0.36)
-	var steel_dark := Color(0.21, 0.23, 0.21)
-	var steel_light := Color(0.53, 0.57, 0.51)
-	var olive := Color(0.34, 0.39, 0.25)
-	var glow := Color(0.55, 0.95, 0.45)
-	var cable := Color(0.15, 0.15, 0.14)
-
-	# Гусеницы
-	draw_rect(Rect2(-26, -22, 52, 10), steel_dark)
-	draw_rect(Rect2(-26, 12, 52, 10), steel_dark)
-	for i in range(6):
-		var x := -24.0 + float(i) * 9.0
-		draw_rect(Rect2(x, -21.0, 3.0, 8.0), Color(0.31, 0.33, 0.29))
-		draw_rect(Rect2(x, 13.0, 3.0, 8.0), Color(0.31, 0.33, 0.29))
-
-	# Корпус
-	draw_rect(Rect2(-22, -13, 42, 26), olive)
-	draw_rect(Rect2(-22, -13, 42, 26), steel_dark, false, 2.0)
-	draw_rect(Rect2(-10, -10, 18, 20), steel)
-
-	# Кабина-морда с кошачьими ушами
-	draw_rect(Rect2(14, -10, 15, 20), steel_light)
-	draw_colored_polygon(PackedVector2Array([Vector2(13, -9), Vector2(17, -25), Vector2(23, -9)]), steel_light)
-	draw_colored_polygon(PackedVector2Array([Vector2(22, -9), Vector2(26, -25), Vector2(31, -9)]), steel_light)
-	draw_rect(Rect2(19, -5, 3, 3), glow)
-	draw_rect(Rect2(24, -5, 3, 3), glow)
-	draw_rect(Rect2(27, -3, 4, 6), Color(0.20, 0.16, 0.14))
-
-	# Основной ствол (ЛКМ) и гранатомёт (ПКМ)
-	draw_rect(Rect2(0, -22, 38, 9), steel)
-	draw_rect(Rect2(0, -22, 38, 9), steel_dark, false, 2.0)
-	draw_rect(Rect2(34, -23, 10, 11), steel_light)
-	draw_rect(Rect2(-2, 13, 32, 9), steel)
-	draw_rect(Rect2(-2, 13, 32, 9), steel_dark, false, 2.0)
-	draw_rect(Rect2(26, 12, 11, 11), steel_light)
-
-	# Хвост-кабель
-	draw_line(Vector2(-22, 2), Vector2(-36, 10), cable, 3.0)
-	draw_rect(Rect2(-40, 8, 7, 7), steel_dark)
+	# Белая кошачья броня Boykisser; только визуальный слой.
+	draw_texture_rect(preload("res://assets/vehicles/boykisser_mech.png"), Rect2(-44, -30, 90, 56), false)
 
 	# Полоска здоровья, когда мех повреждён
 	if health < max_health:

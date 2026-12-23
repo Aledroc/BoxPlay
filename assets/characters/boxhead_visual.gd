@@ -17,6 +17,7 @@ const FRAMES_BY_SKIN := {
 	"robocop": preload("res://assets/characters/robocop_frames.tres"),
 	"kratos": preload("res://assets/characters/kratos_frames.tres"),
 	"leon": preload("res://assets/characters/leon_frames.tres"),
+	"boykisser": preload("res://assets/characters/boykisser_frames.tres"),
 	"zombie": preload("res://assets/characters/zombie_frames.tres"),
 	"devil": preload("res://assets/characters/devil_frames.tres"),
 	"runner": preload("res://assets/enemies/runner_frames.tres"),
@@ -45,6 +46,7 @@ const SHADOWS_BY_SKIN := {
 	"robocop": preload("res://assets/characters/player_alt_shadow_frames.tres"),
 	"kratos": preload("res://assets/characters/player_alt_shadow_frames.tres"),
 	"leon": preload("res://assets/characters/player_std_shadow_frames.tres"),
+	"boykisser": preload("res://assets/characters/player_std_shadow_frames.tres"),
 	"zombie": preload("res://assets/characters/zombie_shadow_frames.tres"),
 	"devil": preload("res://assets/characters/devil_shadow_frames.tres"),
 	"runner": preload("res://assets/characters/zombie_shadow_frames.tres"),
@@ -56,7 +58,7 @@ const SHADOWS_BY_SKIN := {
 	"queen": preload("res://assets/characters/zombie_shadow_frames.tres"),
 }
 
-@export_enum("auto", "boxhead", "gijoe", "swat", "bond", "bambo", "chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon", "zombie", "devil", "runner", "screamer", "spitter", "swamper", "bomber", "tank", "queen") var character_skin: String = "auto":
+@export_enum("auto", "boxhead", "gijoe", "swat", "bond", "bambo", "chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon", "boykisser", "zombie", "devil", "runner", "screamer", "spitter", "swamper", "bomber", "tank", "queen") var character_skin: String = "auto":
 	set(val):
 		character_skin = val
 		if is_inside_tree():

@@ -8,7 +8,7 @@ const FPS_MONITOR: int = -1
 # (tests/verify_lan_loopback.gd checks that every lobby skin survives set_player_skin).
 const VALID_SKINS: Array[String] = [
 	"boxhead", "gijoe", "bond", "swat", "bambo",
-	"chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon"
+	"chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon", "boykisser"
 ]
 const MAX_PLAYER_NAME_LEN: int = 16
 
