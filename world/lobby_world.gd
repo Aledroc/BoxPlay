@@ -40,7 +40,8 @@ const SKIN_OPTIONS: Array[Dictionary] = [
 	{"id": "rambo", "label": "RAMBO"},
 	{"id": "robocop", "label": "ROBOCOP"},
 	{"id": "kratos", "label": "KRATOS"},
-	{"id": "leon", "label": "LEON KENNEDY"}
+	{"id": "leon", "label": "LEON KENNEDY"},
+	{"id": "boykisser", "label": "BOYKISSER"}
 ]
 
 const NET_WEAPON_IDS: Array[String] = [

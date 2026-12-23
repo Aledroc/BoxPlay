@@ -44,7 +44,7 @@ const MAX_NAME_LENGTH: int = 16
 # (tests/verify_lan_loopback.gd checks that every lobby skin passes sanitize_skin_id).
 const VALID_SKINS: Array[String] = [
 	"boxhead", "gijoe", "bond", "swat", "bambo",
-	"chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon"
+	"chief", "gordon", "mando", "deadpool", "rambo", "robocop", "kratos", "leon", "boykisser"
 ]
 const DEFAULT_SLOT_SKINS: Dictionary = {
 	1: "gijoe",
@@ -53,7 +53,7 @@ const DEFAULT_SLOT_SKINS: Dictionary = {
 	4: "bambo"
 }
 # Legacy 4-character selection (card index 0..3) behind SaveData.player1_character_index.
-# The 8 newer skins have no card index; they persist as a string in Settings [profile] player_skin.
+# Newer skins have no card index; they persist as a string in Settings [profile] player_skin.
 const CHAR_INDEX_TO_SKIN: Dictionary = {
 	0: "bond",
 	1: "swat",
