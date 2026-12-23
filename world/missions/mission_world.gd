@@ -33,8 +33,9 @@ const TEX_LOBBY_ATLAS: Texture2D = preload("res://assets/lobby/vn12_atlas.png")
 const RADIO_REGION := Rect2(209.0, 730.0, 253.0, 321.0)
 const RADIO_WIDTH := 60.0
 
-const HELI_SCALE := 0.075
-const PROP_SCALE := 0.075
+# 1024px textures replace 2048px originals; double scale keeps world sizes unchanged.
+const HELI_SCALE := 0.15
+const PROP_SCALE := 0.15
 const LANDING_TIME := 2.6
 const STATION_TRIGGER := 165.0
 ## From this distance the squad gets the description of the task.
@@ -991,7 +992,7 @@ func _on_trophy_collected(trophy: TrophyPickup, _player: PlayerEntity) -> void:
 	if is_inside_tree():
 		_notify("ПОДОБРАНО: " + TrophyPickup.display_name(trophy.trophy_type))
 		var nm := get_node_or_null("/root/NetworkManager")
-		if nm != null and nm.is_lan_active() and nm.is_host() and nm.has_method("send_world_event"):
+		if nm != null and nm.is_network_active() and nm.is_host() and nm.has_method("send_world_event"):
 			nm.send_world_event("trophy_collected", {"id": trophy.trophy_id, "type": trophy.trophy_type})
 
 
