@@ -12,6 +12,10 @@ var _cleared_bits:=PackedByteArray()
 var _tree_bodies:Array[StaticBody2D]=[]
 var _records:Array[Dictionary]=[]
 var _occluders:Array[LightOccluder2D]=[]
+const OCC_CELL:=384.
+const OCC_RADIUS:=1050.
+var _occluder_grid:Dictionary={}
+var _visible_occluders:Dictionary={}
 var _prompt:Label
 var _prompt_timer:=0.0
 
@@ -93,6 +97,9 @@ func _add_collision(center:Vector2,world_poly:PackedVector2Array,node_name:Strin
 	var occ:=LightOccluder2D.new();var polygon:=OccluderPolygon2D.new()
 	polygon.polygon=local;occ.occluder=polygon;occ.occluder_light_mask=GameGroundShadow.FLASHLIGHT_MASK
 	body.add_child(occ);_occluders.append(occ)
+	var cell:=Vector2i(floori(center.x/OCC_CELL),floori(center.y/OCC_CELL))
+	var nearby:Array=_occluder_grid.get(cell,[]);nearby.append(occ);_occluder_grid[cell]=nearby
+	_visible_occluders[occ.get_instance_id()]=occ
 	return body
 
 func has_live_brush_near(pos:Vector2,reach:float)->bool:
@@ -180,6 +187,25 @@ func apply_packet(packet:PackedByteArray)->void:
 func get_gate_progress(id:int)->int:
 	return int(_gates[id].progress) if _gates.has(id) else 0
 
+# Exact prior visibility radius, but query spatial buckets rather than
+# scanning/writing the whole forest every player prompt tick.
+func update_occlusion_visibility(origin:Vector2)->void:
+	var p:=to_local(origin)
+	var lo:=Vector2i(floori((p.x-OCC_RADIUS)/OCC_CELL),floori((p.y-OCC_RADIUS)/OCC_CELL))
+	var hi:=Vector2i(floori((p.x+OCC_RADIUS)/OCC_CELL),floori((p.y+OCC_RADIUS)/OCC_CELL))
+	var next:Dictionary={}
+	for x in range(lo.x,hi.x+1):
+		for y in range(lo.y,hi.y+1):
+			for occ in _occluder_grid.get(Vector2i(x,y),[]):
+				if not is_instance_valid(occ) or origin.distance_squared_to(occ.global_position)>=OCC_RADIUS*OCC_RADIUS:continue
+				var id:int=occ.get_instance_id();next[id]=occ
+				if not _visible_occluders.has(id):occ.visible=true
+	for id in _visible_occluders:
+		if not next.has(id):
+			var old=_visible_occluders[id]
+			if is_instance_valid(old):old.visible=false
+	_visible_occluders=next
+
 func _process(delta:float)->void:
 	_prompt_timer-=delta
 	if _prompt_timer>0. or not is_instance_valid(_prompt):return
@@ -191,9 +217,7 @@ func _process(delta:float)->void:
 		if p is PlayerEntity and p.player_index==local_slot and not p.is_dead:actor=p;break
 	# Only occluders near the live camera/player can affect a directed
 	# chest light. Culling is infrequent and does not alter static bodies.
-	if actor:
-		for occ in _occluders:
-			if is_instance_valid(occ):occ.visible=actor.global_position.distance_squared_to(occ.global_position)<1050.*1050.
+	if actor:update_occlusion_visibility(actor.global_position)
 	var near:=_nearest_gate(actor,CLEAR_REACH+18.) if actor else {}
 	_prompt.visible=not near.is_empty()
 	if _prompt.visible:

@@ -435,6 +435,8 @@ func set_station_state(index: int, state: String, status: String) -> void:
 	if not station_rows.has(index):
 		return
 	var row: Dictionary = station_rows[index]
+	if row.get("last_state","")==state and row.get("last_status","")==status and (state!="active" or _active_index==index):return
+	row["last_state"]=state;row["last_status"]=status
 	var mark: StationMark = row["mark"]
 	var title: Label = row["title"]
 	var status_lbl: Label = row["status"]
@@ -701,8 +703,10 @@ func set_pings(list: Array) -> void:
 func set_reinforcements(left: int, max_val: int) -> void:
 	if reinforcements_label == null:
 		return
-	reinforcements_label.visible = true
-	reinforcements_label.text = "ПОДКРЕПЛЕНИЯ  %d/%d" % [maxi(0, left), maxi(0, max_val)]
+	var text:="ПОДКРЕПЛЕНИЯ  %d/%d" % [maxi(0,left),maxi(0,max_val)]
+	if reinforcements_label.visible and reinforcements_label.text==text:return
+	reinforcements_label.visible=true
+	reinforcements_label.text=text
 	reinforcements_label.add_theme_color_override(
 		"font_color",
 		Color(1.0, 0.35, 0.30) if left <= 3 else VietnamTheme.COL_CREAM

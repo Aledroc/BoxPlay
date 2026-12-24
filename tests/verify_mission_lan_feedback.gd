@@ -115,7 +115,7 @@ func _physics_process(_dt:float)->void:
   if host_remote_firing and not host_shot:
    host_seen_fire_time=Time.get_ticks_msec();host_shot=true;local.current_aim_direction=Vector2.RIGHT;local.fire_active_weapon()
   if (host_seen_fire_time>0 and Time.get_ticks_msec()-host_seen_fire_time>5000) or elapsed>20000:
-   print("HOST_RESULT remote_moved=",host_remote_moved," radio_input_zero=",host_radio_received," remote_fire_input=",host_remote_firing," aim=",host_received_aim," sound_events=",shot_sounds," host_shot=",host_shot)
+   print("HOST_RESULT remote_moved=",host_remote_moved," radio_input_zero=",host_radio_received," remote_fire_input=",host_remote_firing," aim=",host_received_aim," sound_events=",shot_sounds," host_shot=",host_shot," wire=",nm.snapshot_wire_bytes," max_wire=",nm.snapshot_max_wire_bytes," raw=",nm.snapshot_raw_bytes," encode_usec=",nm.snapshot_encode_usec)
    get_tree().quit(0 if host_remote_moved and host_remote_firing and host_shot and host_radio_received and shot_sounds>=2 else 1)
 
 func capture_network_fx()->void:

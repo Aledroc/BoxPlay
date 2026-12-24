@@ -224,6 +224,7 @@ func get_atmosphere() -> AtmosphereLayer:
 
 
 func set_rain_enabled(enabled: bool) -> void:
+	if _rain_enabled==enabled:return
 	_rain_enabled = enabled
 	if is_instance_valid(_atmosphere):
 		_atmosphere.set_rain_enabled(enabled)

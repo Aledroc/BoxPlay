@@ -89,6 +89,7 @@ var _base_scale: Vector2 = Vector2.ONE
 var _zombie_variant: String = "normal"
 var _sway_time: float = 0.0
 var _attack_anim_timer: float = 0.0
+var _offscreen_pose_delta:float=0.
 var _acid_visual_direction:=Vector2.ZERO
 var _death_started: bool = false
 var _step_swing:Dictionary={}
@@ -289,6 +290,17 @@ func _on_animation_finished() -> void:
 func _process(delta: float) -> void:
 	if _attack_anim_timer > 0.0:
 		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
+	var actor:=get_parent()
+	# Only client replicas, never authoritative anatomies/hit zones.
+	# Very far offscreen decorative poses are refreshed at ~5 Hz.
+	if actor and actor.has_meta("network_visual_puppet") and get_viewport().get_camera_2d():
+		var canvas_pos:=get_global_transform_with_canvas().origin
+		if not get_viewport_rect().grow(180.).has_point(canvas_pos):
+			_offscreen_pose_delta+=delta
+			if _offscreen_pose_delta<.18:return
+			delta=minf(_offscreen_pose_delta,.24)
+		else:delta=minf(delta+_offscreen_pose_delta,.12)
+	_offscreen_pose_delta=0.
 	_sync_visuals(delta)
 	_update_queen_motion(delta)
 

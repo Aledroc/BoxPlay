@@ -1325,6 +1325,7 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
 		(node as ZombieEntity).zombie_variant = kind
 	entities.add_child(node)
 	node.global_position = pos
+	node.set_meta("network_visual_puppet",true)
 	node.set_physics_process(false) # the host owns the fight
 	return node
 

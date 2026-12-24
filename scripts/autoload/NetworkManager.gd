@@ -798,10 +798,87 @@ func rpc_client_stratagem(id:String,target:Vector2)->void:
 	if sender>1:client_stratagem_requested.emit(sender,id,target)
 
 
-func send_world_snapshot(snapshot: Variant) -> void:
-	if not is_host() or get_connected_peer_count() == 0:
-		return
-	rpc_world_snapshot.rpc(snapshot)
+# High-frequency mission state stays byte-for-byte compatible at the
+# signal boundary, while a compact packed representation reduces ENet
+# fragmentation. Unknown/legacy dictionaries remain supported.
+const SNAPSHOT_MAGIC:=0x424c5331
+const SNAP_MAX_BYTES:=2*1024*1024
+const ENEMY_KINDS:Array[String]=["zombie","runner","brute","runner_special","devil","screamer","spitter","swamper","bomber","tank","queen"]
+var snapshot_raw_bytes:int=0
+var snapshot_wire_bytes:int=0
+var snapshot_encode_usec:int=0
+var snapshot_max_wire_bytes:int=0
+const REPLICA_FIELDS:Array[int]=[2,3,4,6,7,8,9,10,11,12,13]
+const REPLICA_SCALE:Array[float]=[4.,4.,10.,32767.,32767.,4.,4.,32767.,32767.,4.,4.]
+const REPLICA_RECORD:=28
+
+static func encode_snapshot_wire(snapshot:Variant,original_size:int=-1)->Variant:
+	if not snapshot is Dictionary or str(snapshot.get("k",""))!="mission":return snapshot
+	var compact:Dictionary=snapshot.duplicate(false)
+	var enemies:Array=snapshot.get("en",[])
+	# Quantize replica-only values to subpixel precision (positions and
+	# velocity ±0.125 game pixels). Actual host health/hit calculations
+	# never consume the wire representation. Rare out-of-range values
+	# fall back to the original full state rather than clamp.
+	var records:=PackedByteArray();records.resize(enemies.size()*REPLICA_RECORD)
+	var valid:=true
+	for i in enemies.size():
+		var e=enemies[i]
+		if not e is Array or e.size()!=14:valid=false;break
+		var kind:=ENEMY_KINDS.find(str(e[1]));var mask:=int(e[5])
+		if kind<0 or mask<0 or mask>255 or int(e[0])<0 or int(e[0])>4294967295:valid=false;break
+		var off:=i*REPLICA_RECORD
+		records.encode_u32(off,int(e[0]));records[off+4]=kind;records[off+5]=mask
+		for j in REPLICA_FIELDS.size():
+			var value:=float(e[REPLICA_FIELDS[j]])*REPLICA_SCALE[j]
+			if not is_finite(value) or value>32767. or value< -32768.:valid=false;break
+			records.encode_s16(off+6+j*2,roundi(value))
+		if not valid:break
+	if valid:
+		compact.erase("en");compact["eb"]=records
+
+	var raw:=var_to_bytes(compact)
+	if raw.size()<850:return snapshot
+	var packed:=raw.compress(FileAccess.COMPRESSION_ZSTD)
+	if original_size<0:original_size=var_to_bytes(snapshot).size()
+	if packed.is_empty() or packed.size()+48>=original_size:return snapshot
+	return [SNAPSHOT_MAGIC,raw.size(),packed]
+
+static func decode_snapshot_wire(wire:Variant)->Variant:
+	if not wire is Array or wire.size()!=3 or not wire[0] is int or int(wire[0])!=SNAPSHOT_MAGIC:return wire
+	if not wire[2] is PackedByteArray:return null
+	var count:=int(wire[1])
+	if count<=0 or count>SNAP_MAX_BYTES:return null
+	var raw:PackedByteArray=(wire[2] as PackedByteArray).decompress(count,FileAccess.COMPRESSION_ZSTD)
+	if raw.size()!=count:return null
+	var result:Variant=bytes_to_var(raw)
+	if not result is Dictionary:return null
+	if result.has("eb"):
+		if not result.eb is PackedByteArray:return null
+		var records:PackedByteArray=result.eb
+		if records.size()%REPLICA_RECORD!=0:return null
+		var enemies:Array=[]
+		for off in range(0,records.size(),REPLICA_RECORD):
+			var kind:=int(records[off+4])
+			if kind<0 or kind>=ENEMY_KINDS.size():return null
+			var entry:Array=[];entry.resize(14)
+			entry[0]=records.decode_u32(off);entry[1]=ENEMY_KINDS[kind];entry[5]=int(records[off+5])
+			for j in REPLICA_FIELDS.size():
+				entry[REPLICA_FIELDS[j]]=float(records.decode_s16(off+6+j*2))/REPLICA_SCALE[j]
+			enemies.append(entry)
+		result.erase("eb");result["en"]=enemies
+
+	return result
+
+func send_world_snapshot(snapshot:Variant)->void:
+	if not is_host() or get_connected_peer_count()==0:return
+	var started:=Time.get_ticks_usec()
+	snapshot_raw_bytes=var_to_bytes(snapshot).size()
+	var wire:Variant=encode_snapshot_wire(snapshot,snapshot_raw_bytes)
+	snapshot_encode_usec=Time.get_ticks_usec()-started
+	snapshot_wire_bytes=var_to_bytes(wire).size()
+	snapshot_max_wire_bytes=maxi(snapshot_max_wire_bytes,snapshot_wire_bytes)
+	rpc_world_snapshot.rpc(wire)
 
 
 func send_world_event(event_name: String, payload: Dictionary = {}) -> void:
@@ -840,7 +917,8 @@ func rpc_client_weapon_action(action_type: String, value: int) -> void:
 func rpc_world_snapshot(snapshot: Variant) -> void:
 	if not is_client():
 		return
-	world_snapshot_received.emit(snapshot)
+	var decoded:Variant=decode_snapshot_wire(snapshot)
+	if decoded!=null:world_snapshot_received.emit(decoded)
 
 
 @rpc("authority", "call_remote", "reliable")
