@@ -82,9 +82,10 @@ func _get_game_launch_host()->CollisionObject2D:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if is_exploded or body == source_owner or body == _get_game_launch_host():
+	if is_exploded or body == source_owner or body == _get_game_launch_host() or body.is_in_group("enemies"):
 		return
-	# AS2 CThing_Shot_Grenade.as: grenades bounce off walls/objects until fuse expires
+	# Infected bodies never reflect the thrown game item; solid terrain and
+	# other existing contact rules remain unchanged.
 	var normal := (global_position - body.global_position).normalized()
 	if normal == Vector2.ZERO:
 		normal = -velocity.normalized()
