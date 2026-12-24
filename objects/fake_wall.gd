@@ -25,6 +25,8 @@ func _ready() -> void:
 	add_to_group("walls")
 	add_to_group("objects")
 	add_to_group("fake_walls")
+	var art:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+	if art and visual_root:GameGroundShadow.attach(visual_root,art,"sandbags",-2)
 
 	if source_owner and is_instance_valid(source_owner) and global_position.distance_to(source_owner.global_position) < 28.0:
 		add_collision_exception_with(source_owner)

@@ -157,6 +157,9 @@ var enemy_hits: int = 0
 var is_destroyed: bool = false
 
 
+var _volume_sky_shadow:Polygon2D
+var _volume_light_occluder:LightOccluder2D
+
 func setup(id: String) -> void:
 	var cfg: Dictionary = TURRET_CONFIGS.get(id, {})
 	if cfg.is_empty():
@@ -202,6 +205,12 @@ func setup(id: String) -> void:
 			col.shape = circle
 		add_child(col)
 
+	if not is_instance_valid(_volume_sky_shadow):
+		var width:=105. if is_barricade else 46.
+		var height:=20. if is_barricade else 37.
+		_volume_sky_shadow=GameGroundShadow.volume_cast(self,"barricade" if is_barricade else "equipment",Vector2(0,17),width,height)
+		_volume_light_occluder=GameGroundShadow.body_occluder(self)
+		GameGroundShadow.update_body_occluder(_volume_light_occluder,Vector2(0,17),width,maxf(9.,width*.25),GameGroundShadow.FLASHLIGHT_MASK,true)
 	queue_redraw()
 
 
@@ -420,9 +429,11 @@ func _record_hit(c: CreatureBase) -> void:
 
 func _draw() -> void:
 	if is_barricade:
+		draw_texture_rect(GameGroundShadow.CONTACT,Rect2(-57,11,114,15),false)
 		if _barricade_art:
 			draw_texture_rect(_barricade_art,Rect2(-57,-20,114,39),false)
 	else:
+		draw_texture_rect(GameGroundShadow.CONTACT,Rect2(-25,13,50,15),false)
 		if _base_art:
 			draw_texture_rect(_base_art,Rect2(-26,-23,52,46),false,body_color.lightened(.65))
 		draw_set_transform(Vector2(0,-8),aim_angle)

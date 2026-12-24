@@ -26,7 +26,13 @@ const EXPLOSION_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
 const TEX_HELICOPTER: Texture2D = preload("res://assets/missions/op_helicopter.png")
 const TEX_JEEP: Texture2D = preload("res://assets/missions/op_jeep.png")
 const TEX_FLAG: Texture2D = preload("res://assets/missions/op_flag.png")
-const TEX_ARTILLERY: Texture2D = preload("res://assets/missions/props/prop_artillery.png")
+# Separate authored views keep the game's isometric projection intact.
+const TEX_ARTILLERY_VIEWS:Array[Texture2D]=[
+	preload("res://assets/missions/props/prop_artillery.png"),
+	preload("res://assets/missions/props/prop_artillery_left.png"),
+	preload("res://assets/missions/props/prop_artillery_front.png"),
+	preload("res://assets/missions/props/prop_artillery_away.png"),
+]
 const TEX_SAMPLES: Texture2D = preload("res://assets/missions/op_samples.png")
 const OUTLINE_SHADER: Shader = preload("res://assets/lobby/prop_outline.gdshader")
 const TEX_LOBBY_ATLAS: Texture2D = preload("res://assets/lobby/vn12_atlas.png")
@@ -313,6 +319,24 @@ func _place_heli(pos: Vector2) -> void:
 	_heli.z_index = 5
 	add_child(_heli)
 	_heli_target = pos
+	var ground:=Sprite2D.new()
+	ground.name="HelicopterGroundShadow"
+	ground.texture=GameGroundShadow.CONTACT
+	ground.z_index=-8
+	_heli.add_child(ground)
+	_update_heli_shadow()
+
+
+func _update_heli_shadow()->void:
+	if not is_instance_valid(_heli):return
+	var ground:=_heli.get_node_or_null("HelicopterGroundShadow") as Sprite2D
+	if not ground:return
+	var altitude:=maxf(0.,_heli_target.y-_heli.position.y)
+	var w:=lerpf(88.,142.,clampf(altitude/260.,0.,1.))
+	var sky:=GameGroundShadow.current_sky()
+	ground.position=(Vector2(0.,altitude+12.)+Vector2(sky.direction)*(8.+altitude*.18)*float(sky.length))/HELI_SCALE
+	ground.scale=Vector2(w/144.,w*.28/56.)/HELI_SCALE
+	ground.modulate.a=lerpf(.82,.34,altitude/260.)*float(sky.strength)
 
 
 # ==============================================================================
@@ -731,6 +755,7 @@ func trigger_command_recall() -> void:
 func _tick_landing(delta: float) -> void:
 	if is_instance_valid(_heli):
 		_heli.position = _heli.position.lerp(_heli_target, clampf(delta * 2.2, 0.0, 1.0))
+		_update_heli_shadow()
 	_landing_timer -= delta
 	if _landing_timer <= 0.0:
 		phase = "station"
@@ -838,6 +863,7 @@ func _tick_extraction(delta: float) -> void:
 		"landed":
 			if is_instance_valid(_heli):
 				_heli.position = _heli.position.lerp(_heli_target, clampf(delta * 1.8, 0.0, 1.0))
+				_update_heli_shadow()
 			extraction_timer -= delta
 			if _hud and is_instance_valid(_hud):
 				_hud.set_timer(maxf(extraction_timer, 0.0))
@@ -1579,6 +1605,7 @@ func spawn_supply(pos: Vector2, amount: int = 1) -> SupplyPickup:
 
 func _replace_supply_visual_with_cache(root: Node) -> void:
 	for c in root.get_children():
+		if c.has_meta("ground_shadow"):continue
 		if c is Sprite2D:
 			var spr := c as Sprite2D
 			spr.texture = TEX_SAMPLES
@@ -1588,6 +1615,10 @@ func _replace_supply_visual_with_cache(root: Node) -> void:
 		else:
 			_replace_supply_visual_with_cache(c)
 
+	var actual_art:=root.get_node_or_null("Sprite2D") as Sprite2D
+	if actual_art and root is Node2D:
+		GameGroundShadow.clear(root)
+		GameGroundShadow.attach(root as Node2D,actual_art,"supplies",-2)
 
 func _make_cargo_outline_material(sprite_scale: float) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
@@ -1661,6 +1692,7 @@ func _make_demolition_target(pos: Vector2) -> Node2D:
 		])
 		beam.color = Color(0.20, 0.15, 0.10, 1.0)
 		root.add_child(beam)
+	GameGroundShadow.contact_only(root,Vector2(0,23.),104.,35.)
 	return root
 
 
@@ -1701,6 +1733,7 @@ func _make_cage(pos: Vector2) -> Node2D:
 	prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prog.visible = false
 	root.add_child(prog)
+	GameGroundShadow.contact_only(root,Vector2(0,17.),64.,25.)
 	return root
 
 
@@ -1736,6 +1769,7 @@ func _make_prisoner(pos: Vector2) -> Node2D:
 	hp_bar.color = Color(0.45, 0.90, 0.55, 1.0)
 	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hp_bar)
+	GameGroundShadow.contact_only(root,Vector2(0,9.),23.,10.)
 	return root
 
 
@@ -1774,6 +1808,7 @@ func _make_nest(pos: Vector2) -> Node2D:
 	hp_bar.color = Color(0.88, 0.28, 0.34, 1.0)
 	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hp_bar)
+	GameGroundShadow.contact_only(root,Vector2(0,14.),58.,25.)
 	return root
 
 
@@ -1802,6 +1837,7 @@ func _make_plane_wreck(pos: Vector2) -> Node2D:
 	beacon.color = Color(0.98, 0.72, 0.18, 0.95)
 	beacon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(beacon)
+	GameGroundShadow.contact_only(root,Vector2(0,19.),136.,42.)
 	return root
 
 
@@ -1812,6 +1848,8 @@ func _make_prop_sprite(tex: Texture2D, pos: Vector2, sc: float) -> Sprite2D:
 	spr.position = pos
 	spr.z_index = 2
 	add_child(spr)
+	var kind:="jeep" if tex==TEX_JEEP else "flag" if tex==TEX_FLAG else "samples"
+	GameGroundShadow.attach(spr,spr,kind,-2)
 	return spr
 
 
@@ -1853,6 +1891,7 @@ func _make_barricade(pos: Vector2) -> Node2D:
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.visible = false
 	root.add_child(bar)
+	GameGroundShadow.contact_only(root,Vector2(0,17.),70.,19.)
 	return root
 
 
@@ -1990,30 +2029,33 @@ func _make_radio(pos: Vector2) -> Sprite2D:
 	spr.position = pos
 	spr.z_index = 2
 	add_child(spr)
+	GameGroundShadow.attach(spr,spr,"radio",-2)
 	return spr
+
+
+func _artillery_art_variant(pos:Vector2)->int:
+	# Presentation-only: stable between LAN peers, without consuming gameplay RNG.
+	return posmod(hash(Vector3i(mission_seed,roundi(pos.x),roundi(pos.y))),TEX_ARTILLERY_VIEWS.size())
 
 
 func _make_artillery(pos: Vector2) -> Node2D:
 	var root := Node2D.new()
+	var variant:=_artillery_art_variant(pos)
+	var art:Texture2D=TEX_ARTILLERY_VIEWS[variant]
+	root.set_meta("artillery_art_variant",variant)
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
 
-	var shadow := Polygon2D.new()
-	var s_pts := PackedVector2Array()
-	for i in range(16):
-		var a := i * TAU / 16.0
-		s_pts.append(Vector2(cos(a) * 52.0, sin(a) * 20.0 + 18.0))
-	shadow.polygon = s_pts
-	shadow.color = Color(0.0, 0.0, 0.0, 0.35)
-	shadow.z_index = -1
-	root.add_child(shadow)
-
+	var sc:=142.0/maxf(1.,float(art.get_width()))
 	var spr := Sprite2D.new()
-	spr.texture = TEX_ARTILLERY
-	spr.scale = Vector2(0.55, 0.55)
-	spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	spr.name="ArtilleryReferenceArt"
+	spr.texture = art
+	spr.scale = Vector2.ONE*sc
+	spr.position=Vector2(0,24.-float(art.get_height())*sc*.5)
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	root.add_child(spr)
+	GameGroundShadow.attach(root,spr,"artillery",-2,"ArtilleryCastShadow")
 	return root
 
 
@@ -2339,10 +2381,9 @@ func notify_objective_message(obj: MissionObjective, text: String) -> void:
 func artillery_strike(target: Vector2, radius: float) -> void:
 	for i in 7:
 		var pos := target + Vector2(randf_range(-radius, radius), randf_range(-radius * 0.4, radius * 0.4))
-		var fx := EXPLOSION_SCENE.instantiate()
-		if fx:
-			fx.global_position = pos
-			add_child(fx)
+		# Only cosmetic art changes; preserve original placement/count and
+		# damage logic for the mission objective.
+		GameArtilleryImpact.spawn(self,pos,64.0)
 	for e in enemies_in_radius(target, radius):
 		if e is CreatureBase:
 			(e as CreatureBase).take_damage(500.0, null, Vector2.ZERO)

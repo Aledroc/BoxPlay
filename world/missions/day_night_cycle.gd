@@ -11,3 +11,14 @@ static func darkness_at(elapsed: float) -> float:
 	if t < HALF_SECONDS:
 		return smoothstep(HALF_SECONDS-TWILIGHT_SECONDS,HALF_SECONDS,t)
 	return 1.0-smoothstep(CYCLE_SECONDS-TWILIGHT_SECONDS,CYCLE_SECONDS,t)
+
+## Finite ground projection for the moving sun/moon. A complete orbit over
+## the operation's ten-minute loop, with longer low-angle shadows and a
+## seamless transition at both twilight boundaries.
+static func sky_shadow_at(elapsed:float)->Dictionary:
+	var t:=fposmod(elapsed,CYCLE_SECONDS)
+	var darkness:=darkness_at(t)
+	var elevation:=sin(PI*fposmod(t,HALF_SECONDS)/HALF_SECONDS)
+	var direction:=Vector2.from_angle(-1.11+TAU*t/CYCLE_SECONDS)
+	return {"direction":direction,"length":lerpf(1.45,.45,elevation)*lerpf(1.0,.73,darkness),
+		"strength":lerpf(.80,1.0,elevation)*lerpf(1.0,.31,darkness),"darkness":darkness}

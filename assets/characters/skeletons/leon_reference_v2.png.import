@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cvhd5teusboyi"
-path="res://.godot/imported/artillery_105.png-101a2ec57481b75e80315bfa26531735.ctex"
+uid="uid://ch8rjx2dcmjci"
+path="res://.godot/imported/leon_reference_v2.png-fd68b347b067f1ebf2f08ec9ba7bfb76.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/stratagems/artillery_105.png"
-dest_files=["res://.godot/imported/artillery_105.png-101a2ec57481b75e80315bfa26531735.ctex"]
+source_file="res://assets/characters/skeletons/leon_reference_v2.png"
+dest_files=["res://.godot/imported/leon_reference_v2.png-fd68b347b067f1ebf2f08ec9ba7bfb76.ctex"]
 
 [params]
 

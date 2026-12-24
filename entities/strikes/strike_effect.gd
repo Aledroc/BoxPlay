@@ -288,6 +288,9 @@ func _tick_artillery(delta: float) -> void:
 		var blast_pos: Vector2 = target_pos + Vector2.from_angle(ang) * dist
 		_detonate_aoe(blast_pos, ARTY_BLAST_RADIUS, ARTY_BLAST_DAMAGE)
 		_add_flash(blast_pos, ARTY_BLAST_RADIUS, Color(1.0, 0.68, 0.2, 0.8), 0.4)
+		# Same gameplay event and existing flash lifetime; separate cosmetic art.
+		if is_inside_tree() and get_parent():
+			GameArtilleryImpact.spawn(get_parent(),blast_pos,ARTY_BLAST_RADIUS)
 		_events_fired += 1
 
 	if _events_fired >= ARTY_SHELL_COUNT and _flashes.is_empty():
@@ -426,6 +429,7 @@ func _draw() -> void:
 		"ac47_spooky":
 			draw_arc(Vector2.ZERO, SPOOKY_RADIUS, 0.0, TAU, 48, Color(1.0, 0.85, 0.3, 0.25), 2.0)
 
+	if strike_id=="artillery_105":return # the visual-only impact owns its art
 	for f in _flashes:
 		var ratio: float = clampf(float(f["life"]) / maxf(0.01, float(f["max_life"])), 0.0, 1.0)
 		var col: Color = f["color"]

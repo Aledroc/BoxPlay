@@ -11,12 +11,20 @@ const BLOOD_SPLAT_TEX: Texture2D = preload("res://assets/effects/blood_splat.png
 @export var decal_rotation: float = 0.0
 
 var age: float = 0.0
+const MAX_BLOOD_DECALS:=220
 
 
 func _ready() -> void:
 	top_level = true
 	z_as_relative = false
 	z_index = -1 # Above Background (-2), beneath characters/barrels (0)
+	add_to_group("blood_spot_decals")
+	var spots:=get_tree().get_nodes_in_group("blood_spot_decals")
+	if spots.size()>MAX_BLOOD_DECALS:
+		for old in spots:
+			if old!=self and not old.is_queued_for_deletion():
+				old.queue_free()
+				break
 	if use_splat_sprite:
 		var spr := Sprite2D.new()
 		spr.texture = BLOOD_SPLAT_TEX

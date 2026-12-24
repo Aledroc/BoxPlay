@@ -819,7 +819,13 @@ func _build_world_snapshot() -> Dictionary:
 			node.global_position.x, node.global_position.y, hp,
 			int(node.get("limb_mask")) if "limb_mask" in node else 0,
 			float(node.facing_direction.x) if "facing_direction" in node else 1.0,
-			float(node.facing_direction.y) if "facing_direction" in node else 0.0
+			float(node.facing_direction.y) if "facing_direction" in node else 0.0,
+			float(node.velocity.x) if "velocity" in node else 0.0,
+			float(node.velocity.y) if "velocity" in node else 0.0,
+			float(node.last_limb_hit_direction.x) if "last_limb_hit_direction" in node else 0.0,
+			float(node.last_limb_hit_direction.y) if "last_limb_hit_direction" in node else 0.0,
+			float(node.last_limb_hit_position.x) if "last_limb_hit_position" in node else 0.0,
+			float(node.last_limb_hit_position.y) if "last_limb_hit_position" in node else 0.0
 		])
 
 	var objects: Array = []
@@ -882,7 +888,8 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		var hp := float(entry[4])
 		seen[id] = true
 		var node = _net_enemies.get(id, null)
-		if node == null or not is_instance_valid(node):
+		var new_enemy:=node==null or not is_instance_valid(node)
+		if new_enemy:
 			node = _create_net_enemy(kind, id, pos)
 			if node == null:
 				continue
@@ -891,10 +898,16 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		node.global_position = pos
 		if "health" in node:
 			node.set("health", maxf(hp, 0.0))
-		if entry.size()>=6 and node.has_method("apply_limb_mask"):
-			node.apply_limb_mask(int(entry[5]))
 		if entry.size()>=8 and "facing_direction" in node:
 			node.facing_direction=Vector2(float(entry[6]),float(entry[7]))
+		if entry.size()>=10 and "velocity" in node:
+			node.velocity=Vector2(float(entry[8]),float(entry[9]))
+		if entry.size()>=6 and node.has_method("apply_limb_mask"):
+			# New fields are optional: old snapshots still update the mask,
+			# while fresh changes include the host's visual impact direction.
+			var impact_dir:=Vector2(float(entry[10]),float(entry[11])) if entry.size()>=12 else Vector2.ZERO
+			var impact_pos:Vector2=Vector2(float(entry[12]),float(entry[13])) if entry.size()>=14 else node.global_position
+			node.apply_limb_mask(int(entry[5]),not new_enemy and entry.size()>=14,impact_dir,impact_pos)
 	for id in _net_enemies.keys().duplicate():
 		if seen.has(id):
 			continue

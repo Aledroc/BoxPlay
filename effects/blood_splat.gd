@@ -9,6 +9,9 @@ const BLOOD_HIT_BACK_TEX: Texture2D = preload("res://assets/effects/blood_hit_ba
 @export var lifetime: float = 0.35
 @export var blood_color: Color = Color(.62,.10,.08,1.0)
 @export var leave_decal: bool = true
+@export var intense_splat: bool = false
+const MAX_ACTIVE_SPLATS:=32
+const MAX_LIVE_PARTICLES:=720
 @export var origin_offset:Vector2=Vector2(0,-8)
 
 var particles: Array[Dictionary] = []
@@ -21,6 +24,22 @@ func _ready() -> void:
 	top_level = true
 	z_as_relative = false
 	z_index = 2
+	add_to_group("active_blood_splats")
+	var active:=get_tree().get_nodes_in_group("active_blood_splats")
+	var count:=1
+	var total_particles:=particle_count
+	for old in active:
+		if old==self or old.is_queued_for_deletion():continue
+		count+=1
+		total_particles+=int(old.get("particle_count"))
+	# New visible impacts take priority over old, fading particles during
+	# crowded fights. Keep the requested stronger burst without runaway cost.
+	for old in active:
+		if count<=MAX_ACTIVE_SPLATS and total_particles<=MAX_LIVE_PARTICLES:break
+		if old==self or old.is_queued_for_deletion():continue
+		count-=1
+		total_particles-=int(old.get("particle_count"))
+		old.queue_free()
 	_init_particles()
 	_setup_hit_streak()
 	if leave_decal:
@@ -42,6 +61,7 @@ func _setup_hit_streak() -> void:
 	_streak_sprite.offset = Vector2(-4.0, -4.0)
 	_streak_sprite.rotation = splat_direction.angle()
 	_streak_sprite.position = origin_offset
+	_streak_sprite.scale = Vector2.ONE*(1.15 if intense_splat else 1.0)
 	add_child(_streak_sprite)
 
 
@@ -58,7 +78,7 @@ func _init_particles() -> void:
 
 		var spd := randf_range(min_speed, max_speed)
 		var vel := Vector2.from_angle(angle) * spd
-		var size := randf_range(1.8, 3.8)
+		var size := randf_range(2.4, 5.2) if intense_splat else randf_range(1.7, 3.7)
 		var p_life := randf_range(lifetime * 0.55, lifetime)
 
 		particles.append({
@@ -124,7 +144,7 @@ func _spawn_floor_splat_decal() -> void:
 		offset_vec += splat_direction * randf_range(4.0, 14.0)
 	decal.global_position = global_position + offset_vec
 	decal.use_splat_sprite = true
-	decal.decal_scale = randf_range(0.55, 0.85)
+	decal.decal_scale = randf_range(1.05, 1.35) if intense_splat else randf_range(0.66, 0.92)
 	var dir_choices := [0.0, TAU / 3.0, 2.0 * TAU / 3.0]
 	decal.decal_rotation = dir_choices[randi() % 3] + randf_range(-0.35, 0.35)
 	decal.spot_color = Color(1.0, 1.0, 1.0, randf_range(0.75, 0.95))
@@ -137,7 +157,7 @@ func _spawn_ground_spots() -> void:
 	if not parent_node:
 		return
 
-	var spot_count := randi_range(2, 3)
+	var spot_count := randi_range(5, 7) if intense_splat else randi_range(3, 4)
 	for i in range(mini(spot_count, particles.size())):
 		var p = particles[i]
 		var spot := BloodSpotDecal.new()

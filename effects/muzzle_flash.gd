@@ -14,12 +14,16 @@ const FLASH_TEXTURES := {
 var _elapsed: float = 0.0
 var _sprite: Sprite2D = null
 var _light:LocalLight
+var _light_tail:=.26
+var _core_finished:=false
 
 
 func _ready() -> void:
 	top_level = not mount_aligned
 	z_as_relative = mount_aligned
 	z_index = 0 if mount_aligned else 8
+	# Keep the visual core brief; illuminate the surroundings after it has vanished.
+	_light_tail=.36 if weapon_type.to_lower()=="shotgun" else .24 if weapon_type.to_lower()=="uzi" else .30
 	var warm:=Color(.50,.73,1.0) if weapon_type.to_lower()=="railgun" else Color(1,.73,.35)
 	_light=LocalLight.attach(self,warm,125.0 if weapon_type.to_lower()=="shotgun" else 95.0,1.0)
 	# A mech's attached effect is an animated local-space shape, not a
@@ -37,7 +41,7 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	if not mount_aligned:return
+	if not mount_aligned or _core_finished:return
 	var t:=clampf(_elapsed/maxf(duration,.001),0.,1.)
 	var heavy:=weapon_type.to_lower()=="shotgun"
 	var length:=lerpf(29.0 if heavy else 20.0,8.0,t)
@@ -53,10 +57,22 @@ func _draw() -> void:
 			draw_line(Vector2(length*.40,width*.50*side),Vector2(length*.72,width*(.72+t*.7)*side),Color(1.,.76,.36,(.7-t)*.9),1.2,true)
 
 
+# Publicly testable local visual envelope. No projectile, damage, or audio changes.
+static func light_energy_at(elapsed:float,core:float,tail:float)->float:
+	var safe_core:=maxf(.001,core)
+	if elapsed<=safe_core:return lerpf(1.,.48,smoothstep(0.,safe_core,elapsed))
+	var u:=clampf((elapsed-safe_core)/maxf(.001,tail),0.,1.)
+	return .48*pow(1.-u,1.55)
+
+
 func _process(delta: float) -> void:
 	_elapsed += delta
-	if _light:
-		_light.energy=1.0-clampf(_elapsed/duration,0,1)
-	if mount_aligned:queue_redraw()
-	if _elapsed >= duration:
-		queue_free()
+	if _light:_light.energy=light_energy_at(_elapsed,duration,_light_tail)
+	if _elapsed>=duration and not _core_finished:
+		_core_finished=true
+		if _sprite:_sprite.hide()
+		if mount_aligned:queue_redraw()
+	elif mount_aligned and not _core_finished:queue_redraw()
+	# No stale flash decal, no permanent light, and no needless tail when the
+	# scene's existing LocalLight budget could not supply an emitter.
+	if _elapsed>=duration+(_light_tail if is_instance_valid(_light) else 0.):queue_free()

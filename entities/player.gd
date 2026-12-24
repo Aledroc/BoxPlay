@@ -390,6 +390,13 @@ func apply_fever(duration: float = 6.0) -> void:
 
 
 func _update_walk_waddle(delta: float) -> void:
+	# The approved independent hero rig already supplies articulated support
+	# and bobbing. Do not lift the entire actor a second time.
+	if visual_root:
+		var rig=visual_root.get("_body_rig")
+		if rig and rig.has_method("uses_reference_pose") and rig.uses_reference_pose():
+			visual_root.position.y=0.0
+			return
 	# 2.5D walking waddle animation
 	if velocity.length() > 5.0:
 		walk_anim_timer += delta * (velocity.length() / maxf(speed, 1.0)) * 14.0

@@ -29,6 +29,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_to_group("pickups")
+	var art:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+	if art and visual_root:GameGroundShadow.attach(visual_root,art,"supplies",-2)
 	if temporary_lifetime > 0.0 and delete_timer < 0.0:
 		delete_timer = temporary_lifetime
 	body_entered.connect(_on_body_entered)

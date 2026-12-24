@@ -72,6 +72,8 @@ static var _weapon_sprite_cache: Dictionary = {}
 var _weapon_sprite: Sprite2D = null
 var _body_rig: Node2D
 var _ground_shadow: Sprite2D
+var _actor_sky_shadow:Polygon2D
+var _actor_light_occluder:LightOccluder2D
 var _queen_motion: ShaderMaterial
 var _queen_spring_pos:float=0.0
 var _queen_spring_vel:float=0.0
@@ -113,10 +115,16 @@ func _ready() -> void:
 	_weapon_sprite.name = "WeaponOverlaySprite"
 	_weapon_sprite.z_index = 2
 	_weapon_sprite.centered = true
+	# Held art is animated in _process, not a physics transform. Interpolating
+	# a newly created sprite from identity exposes the full-resolution image
+	# for a rendered frame before the correct hand-sized transform.
+	_weapon_sprite.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_weapon_sprite.scale=Vector2.ONE*.01
 	_weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_weapon_sprite.visible = false
 	add_child(_weapon_sprite)
-	_body_rig=load("res://assets/characters/rig_visual.gd").new()
+	var rig_path:="res://assets/characters/enemy_reference_rig.gd" if _active_skin in ENEMY_SKINS else "res://assets/characters/hero_reference_rig.gd"
+	_body_rig=load(rig_path).new()
 	_body_rig.name="BodyParts"
 	add_child(_body_rig)
 	_body_rig.configure(_active_skin,char_sprite.scale,char_sprite.offset)
@@ -124,6 +132,8 @@ func _ready() -> void:
 	_ground_shadow.texture=load("res://assets/characters/contact_shadow.svg") as Texture2D
 	_ground_shadow.z_index=-3
 	add_child(_ground_shadow)
+	_actor_sky_shadow=GameGroundShadow.actor_cast(self)
+	_actor_light_occluder=GameGroundShadow.body_occluder(self)
 	_sync_visuals(0.0)
 
 
@@ -358,7 +368,13 @@ func _sync_visuals(delta: float) -> void:
 
 	var dead: bool = bool(parent.get("is_dead"))
 	if dead:
+		if _actor_light_occluder:_actor_light_occluder.set_meta("occluder_alive",false);_actor_light_occluder.visible=false
+		if _actor_sky_shadow:_actor_sky_shadow.hide()
 		var damaged:bool=_body_rig!=null and _body_rig.is_configured() and "limb_mask" in parent and int(parent.get("limb_mask"))!=0
+		var reference_death:bool=_body_rig!=null and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
+		if not reference_death and _body_rig and _body_rig.has_method("uses_enemy_reference_pose"):
+			reference_death=_body_rig.uses_enemy_reference_pose()
+		damaged=damaged or reference_death
 		char_sprite.visible=not damaged
 		if _body_rig:
 			_body_rig.visible=damaged
@@ -407,11 +423,10 @@ func _sync_visuals(delta: float) -> void:
 	char_sprite.visible=not rig_ok
 	if shadow_sprite:
 		shadow_sprite.visible=false if _ground_shadow else true
-	if _ground_shadow:
-		var width:float=_body_rig.shadow_width() if rig_ok else 42.0
+	if _ground_shadow and not rig_ok:
+		var width:float=42.0
 		_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
-		_ground_shadow.position=_body_rig.ground_anchor() if rig_ok else Vector2.ZERO
-		_ground_shadow.position.y-=position.y
+		_ground_shadow.position=Vector2(0,-position.y)
 	if rig_ok:
 		var weapon=parent.get("active_weapon") if "active_weapon" in parent else null
 		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon else "")
@@ -435,12 +450,50 @@ func _sync_visuals(delta: float) -> void:
 			stage="scream"
 			charge=.75+sin(float(parent.get("scream_timer"))*TAU*1.7)*.23
 		_body_rig.set_attack_stage(stage,charge)
-		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,_active_skin not in ENEMY_SKINS,delta,char_sprite.modulate)
+		var reference_hero:bool=_body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
+		var beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
+		if reference_hero:_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0.)
+		var armed:bool=_active_skin not in ENEMY_SKINS
+		if reference_hero:armed=weapon!=null or radio or beacon
+		var pose_tint:Color=char_sprite.modulate
+		if _body_rig.has_method("uses_enemy_reference_pose") and _body_rig.uses_enemy_reference_pose():
+			# The newly authored materials already carry each infected's
+			# identity. Keep only the temporary gameplay state color cues.
+			pose_tint=Color.WHITE
+			match _active_skin:
+				"zombie":pose_tint=char_sprite.modulate # preserve legacy normal/runner/brute variant cues
+				"devil":
+					if bool(parent.get("is_attacking")):pose_tint=Color(1.07,.94,.87)
+				"screamer":
+					if str(parent.get("scream_state"))=="screaming":pose_tint=Color(1.12,.76,.87)
+				"spitter":
+					if str(parent.get("spit_state"))=="windup":pose_tint=Color(1.04,1.10,.83)
+				"swamper":
+					if bool(parent.get("submerged")):pose_tint=Color(.55,.78,.62,.42)
+				"bomber":
+					if bool(parent.get("fuse_active")) and int(floor(float(parent.get("fuse_timer"))*14.))%2==0:pose_tint=Color(1.12,.92,.57)
+				"tank":
+					if bool(parent.get("is_charging")):pose_tint=Color(1.10,.82,.65)
+		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,armed,delta,pose_tint)
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
 			var width:float=_body_rig.shadow_width()
 			_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
 			_ground_shadow.position=_body_rig.ground_anchor()-Vector2(0,position.y)
+	if _actor_sky_shadow and _ground_shadow:
+		_actor_sky_shadow.show()
+		var shadow_width:=float(_body_rig.shadow_width()) if rig_ok else 18.
+		var ground:=_ground_shadow.position
+		var height:=48.
+		var crawl:bool=parent.has_method("is_crawling") and parent.is_crawling()
+		if rig_ok:
+			var head:=_body_rig.get_part("head") as Sprite2D
+			if head:height=maxf(8.,ground.y-to_local(head.to_global(head.get_rect().position)).y)
+		GameGroundShadow.update_actor_cast(_actor_sky_shadow,ground,shadow_width,height,crawl)
+		if _actor_light_occluder:
+			var mask:=GameGroundShadow.FLASHLIGHT_MASK
+			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)
+			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,true)
 	if _active_skin not in ENEMY_SKINS:
 		_update_weapon_overlay(parent,facing)
 
@@ -485,8 +538,18 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	if tex == null:
 		_weapon_sprite.visible = false
 		return
-	_weapon_sprite.texture = tex
-	_weapon_sprite.visible = true
+	var discontinuity:bool=_weapon_sprite.texture!=tex or not _weapon_sprite.visible
+	_weapon_sprite.texture=tex
+	if not radio and not armed_beacon and _body_rig and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose():
+		var pose:Dictionary=_body_rig.held_visual_pose()
+		if bool(pose.visible):
+			_weapon_sprite.position=pose.position
+			_weapon_sprite.rotation=float(pose.angle)
+			_weapon_sprite.scale=Vector2.ONE*float(pose.length)/maxf(1.,float(tex.get_width()))
+			_weapon_sprite.flip_v=bool(pose.flip_v)
+			_weapon_sprite.z_index=int(pose.z)
+			_show_held_sprite(discontinuity)
+			return
 	var target_len:=10.5 if radio else 8.0 if armed_beacon else 30.0
 	if not radio and not armed_beacon:
 		if wid in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite"]:
@@ -502,6 +565,12 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	_weapon_sprite.rotation = 0.0 if radio or armed_beacon else facing.angle()
 	_weapon_sprite.flip_v = (facing.x < 0.0)
 	_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
+	_show_held_sprite(discontinuity)
+
+func _show_held_sprite(discontinuity:bool)->void:
+	# Update all actual texture, pose and scale fields before revealing.
+	if discontinuity:_weapon_sprite.reset_physics_interpolation()
+	_weapon_sprite.visible=true
 
 
 func _get_weapon_prefix(parent: Node) -> String:
