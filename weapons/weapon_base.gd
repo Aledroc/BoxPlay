@@ -34,6 +34,8 @@ const LOGIC_FPS: float = 25.0
 @export var status_effect: String = ""
 @export var is_silent: bool = false
 var external_visual_flash:bool=false
+# Optional virtual vehicle body occupied by the credited player.
+var launch_host:CollisionObject2D=null
 @export var move_speed_mult: float = 1.0
 var data_applied: bool = false
 
@@ -382,6 +384,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 
 
 func _add_projectile_to_world(proj: Node2D) -> void:
+	if is_instance_valid(launch_host):proj.set_meta("game_launch_host",weakref(launch_host))
 	if is_inside_tree() and get_tree().current_scene:
 		var container := get_tree().current_scene.get_node_or_null("Projectiles")
 		if container and (proj is Area2D or proj is Line2D):

@@ -52,8 +52,11 @@ func _physics_process(delta: float) -> void:
 	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state and step_vec.length_squared() > 0.001:
 		var query := PhysicsRayQueryParameters2D.create(global_position, global_position + step_vec)
 		query.collision_mask = collision_mask
-		if source_owner is CollisionObject2D:
-			query.exclude = [(source_owner as CollisionObject2D).get_rid()]
+		var excluded:Array[RID]=[]
+		if is_instance_valid(source_owner) and source_owner is CollisionObject2D:excluded.append((source_owner as CollisionObject2D).get_rid())
+		var launch_host:=_get_game_launch_host()
+		if is_instance_valid(launch_host):excluded.append(launch_host.get_rid())
+		query.exclude=excluded
 		var space := get_world_2d().direct_space_state
 		var hit := space.intersect_ray(query)
 		if localized_hits and not get_meta("is_visual_only",false):
@@ -93,10 +96,16 @@ func _physics_process(delta: float) -> void:
 		_expire()
 
 
+func _get_game_launch_host()->CollisionObject2D:
+	if not has_meta("game_launch_host"):return null
+	var ref:Variant=get_meta("game_launch_host")
+	return ref.get_ref() as CollisionObject2D if ref is WeakRef else null
+
+
 func _on_body_entered(body: Node2D) -> void:
 	if has_hit:
 		return
-	if body == source_owner:
+	if body == source_owner or body == _get_game_launch_host():
 		return
 	if get_meta("is_visual_only", false):
 		has_hit = true
@@ -117,7 +126,7 @@ func _on_body_entered(body: Node2D) -> void:
 func _on_area_entered(area: Area2D) -> void:
 	if has_hit:
 		return
-	if area == source_owner or area.get_parent() == source_owner:
+	if area == source_owner or area.get_parent() == source_owner or area.get_parent() == _get_game_launch_host():
 		return
 
 	if get_meta("is_visual_only",false):

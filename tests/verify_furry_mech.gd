@@ -136,6 +136,20 @@ func _test_mech() -> void:
 	var after_secondary := _count_projectiles()
 	_check(after_secondary > after_primary, "ПКМ must spawn a projectile")
 	_check(mech._secondary_recoil>mech._primary_recoil,"Independent secondary recoil")
+	var primary_flash:=mech._primary_muzzle.get_child(0) as MuzzleFlashEffect if mech._primary_muzzle.get_child_count()>0 else null
+	var secondary_flash:=mech._secondary_muzzle.get_child(0) as MuzzleFlashEffect if mech._secondary_muzzle.get_child_count()>0 else null
+	_check(is_instance_valid(primary_flash) and is_instance_valid(secondary_flash),"Each actual flash is a child of its own animated game opening")
+	if is_instance_valid(primary_flash) and is_instance_valid(secondary_flash):
+		var original_pos:=primary_flash.global_position
+		for direction in [Vector2.RIGHT,Vector2(.6,-.8),Vector2(-1.,.1),Vector2(-.7,.7),Vector2.DOWN]:
+			mech.global_position+=Vector2(7.,-4.)
+			mech.aim_direction=direction.normalized();mech._update_mounts(.016)
+			_check(primary_flash.global_position.distance_to(mech._muzzle_primary())<.05,"Primary flash follows exact socket through recoil and direction")
+			_check(secondary_flash.global_position.distance_to(mech._muzzle_secondary())<.05,"Secondary flash follows exact socket through recoil and direction")
+			_check(primary_flash.scale.length()>0.0 and not primary_flash.top_level,"Primary flash preserves its local attachment")
+			_check(secondary_flash.scale.length()>0.0 and not secondary_flash.top_level,"Secondary flash preserves its local attachment")
+		_check(primary_flash.global_position.distance_to(original_pos)>1.,"The flash moves with the mech rather than staying at its original position")
+
 
 	# Стратагема вызывает мех
 	var mw := MISSION_WORLD_SCENE.instantiate() as MissionWorld

@@ -52,8 +52,11 @@ func _physics_process(delta: float) -> void:
 	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state and step_vec.length_squared() > 0.001:
 		var query := PhysicsRayQueryParameters2D.create(global_position, global_position + step_vec)
 		query.collision_mask = 1 # Bounce off walls/objects
-		if source_owner is CollisionObject2D:
-			query.exclude = [(source_owner as CollisionObject2D).get_rid()]
+		var excluded:Array[RID]=[]
+		if is_instance_valid(source_owner) and source_owner is CollisionObject2D:excluded.append((source_owner as CollisionObject2D).get_rid())
+		var launch_host:=_get_game_launch_host()
+		if is_instance_valid(launch_host):excluded.append(launch_host.get_rid())
+		query.exclude=excluded
 		var hit := get_world_2d().direct_space_state.intersect_ray(query)
 		if not hit.is_empty():
 			var normal: Vector2 = hit.get("normal", -velocity.normalized())
@@ -72,8 +75,14 @@ func _physics_process(delta: float) -> void:
 		explode()
 
 
+func _get_game_launch_host()->CollisionObject2D:
+	if not has_meta("game_launch_host"):return null
+	var ref:Variant=get_meta("game_launch_host")
+	return ref.get_ref() as CollisionObject2D if ref is WeakRef else null
+
+
 func _on_body_entered(body: Node2D) -> void:
-	if is_exploded or body == source_owner:
+	if is_exploded or body == source_owner or body == _get_game_launch_host():
 		return
 	# AS2 CThing_Shot_Grenade.as: grenades bounce off walls/objects until fuse expires
 	var normal := (global_position - body.global_position).normalized()
