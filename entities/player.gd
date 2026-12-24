@@ -101,7 +101,6 @@ var fever_timer: float = 0.0
 var stratagem_holding: bool = false
 var stratagem_input_active: bool = false
 var stratagem_throw_timer:float=0.0
-var _footstep_timer:float=0.0
 
 func play_stratagem_throw()->void:
 	stratagem_throw_timer=.42
@@ -264,12 +263,6 @@ func _physics_process(delta: float) -> void:
 	_update_stamina_and_dive(delta)
 	_handle_movement(delta)
 	_update_walk_waddle(delta)
-	_footstep_timer=maxf(0.0,_footstep_timer-delta)
-	if velocity.length()>15.0 and not is_diving and _footstep_timer<=0.0:
-		_footstep_timer=.23 if is_sprinting else .42 if is_crouching else .31
-		var wet:bool=bool(get_meta("in_river_ford",false)) or speed_multiplier<.60
-		if has_node("/root/SoundManager"):
-			get_node("/root/SoundManager").play_sound("Creature.Footstep.Wet.wav" if wet else "Creature.Footstep.Dry.wav",.66,.10)
 
 func set_crouching(enabled: bool) -> void:
 	if is_diving:

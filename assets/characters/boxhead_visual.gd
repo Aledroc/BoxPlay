@@ -91,6 +91,11 @@ var _sway_time: float = 0.0
 var _attack_anim_timer: float = 0.0
 var _acid_visual_direction:=Vector2.ZERO
 var _death_started: bool = false
+var _step_swing:Dictionary={}
+var _step_crawl_phase:float=-1.
+var _step_sequence:int=0
+var _step_cooldown:float=0.
+
 var _last_base_anim: String = ""
 var _last_full_anim: String = ""
 
@@ -181,6 +186,8 @@ func _resolve_skin() -> String:
 
 
 func _apply_skin() -> void:
+	_step_swing.clear()
+	_step_crawl_phase=-1.
 	_active_skin = _resolve_skin()
 	if char_sprite and FRAMES_BY_SKIN.has(_active_skin):
 		char_sprite.sprite_frames = load(FRAMES_BY_SKIN[_active_skin]) as SpriteFrames
@@ -504,6 +511,7 @@ func _sync_visuals(delta: float) -> void:
 				"tank":
 					if bool(parent.get("is_charging")):pose_tint=Color(1.10,.82,.65)
 		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,armed,delta,pose_tint)
+		_update_contact_audio(parent,vel,delta)
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
 			var width:float=_body_rig.shadow_width()
@@ -528,6 +536,41 @@ func _sync_visuals(delta: float) -> void:
 	if _active_skin not in ENEMY_SKINS:
 		_update_weapon_overlay(parent,facing)
 
+
+# Use the exact transfer -> support transition of the animated foot.
+# Do not replay continuously when stopped, turning, diving, or missing a leg.
+func _update_contact_audio(actor:Node,vel:Vector2,dt:float)->void:
+	if not actor is CreatureBase or _active_skin=="queen":return
+	_step_cooldown=maxf(0.,_step_cooldown-dt)
+	var swings:Dictionary=_body_rig.get("_foot_swing")
+	var crawls:bool=actor.is_crawling()
+	var mode:String=str(_body_rig.get("_locomotion_mode"))
+	var eligible:bool=is_visible_in_tree() and not actor.is_dead and not actor.is_emerging and not (actor is PlayerEntity and actor.is_diving)
+	var sm:=get_node_or_null("/root/SoundManager")
+	if crawls:
+		var phase:float=float(_body_rig.get("_crawl_phase"))
+		var support:String=str(_body_rig.get("_crawl_support_mode"))
+		if support=="right":phase=fposmod(phase+.5,1.0)
+		if eligible and vel.length_squared()>.25 and _step_crawl_phase>=0 and phase<_step_crawl_phase and _step_cooldown<=0. and sm:
+			sm.play_footstep(actor,actor.global_position,"crawl",_step_sequence)
+			_step_sequence+=1
+			_step_cooldown=.24
+		_step_crawl_phase=phase
+		_step_swing.clear()
+		return
+	_step_crawl_phase=-1.
+	for side in ["left","right"]:
+		var swinging:bool=bool(swings.get(side,false))
+		var landed:bool=bool(_step_swing.get(side,false)) and not swinging
+		_step_swing[side]=swinging
+		if not landed or not eligible or _step_cooldown>0. or sm==null:continue
+		if actor.has_lost_limb("leg_"+side):continue
+		if mode=="idle" or (vel.length_squared()<=25. and mode!="stop"):continue
+		var contacts:Dictionary=_body_rig.get("_foot_contacts")
+		var point:Vector2=contacts.get(side,actor.global_position)
+		sm.play_footstep(actor,point,mode,_step_sequence)
+		_step_sequence+=1
+		_step_cooldown=.08
 
 func _get_weapon_sprite_tex(wid: String) -> Texture2D:
 	if wid.is_empty():

@@ -88,6 +88,7 @@ func _ready() -> void:
 	room_visual_bounds = Rect2(0.0, 0.0, MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
 	super._ready()
 	add_to_group("environment_reactive_room")
+	add_to_group("footstep_surface_provider")
 	if background:
 		background.visible = false
 	_build_collision_perimeter()
@@ -148,6 +149,22 @@ func _rebuild_all_from_plan() -> void:
 	_build_pads()
 	_build_navigation()
 
+
+# Query the actual procedural path/bridge footprint, not the biome tint.
+func footstep_surface_at(world_pos:Vector2)->String:
+	var pos:=to_local(world_pos)
+	for river in _rivers:
+		for f in river.get("fords",[]):
+			if not bool(f.get("is_bridge",false)):continue
+			var axis:=Vector2(f.get("bridge_dir",Vector2(f.get("dir",Vector2.RIGHT)).orthogonal())).normalized()
+			var offset:=pos-Vector2(f.get("bridge_center",f.get("pos",Vector2.ZERO)))
+			if absf(offset.dot(axis))<=float(f.get("bridge_span",float(f.get("width",150.))+30.))*.5 and absf(offset.dot(axis.orthogonal()))<=float(f.get("deck_width",86.))*.5:
+				return "wood"
+	for trail in _trails:
+		for i in range(trail.size()-1):
+			if Geometry2D.get_closest_point_to_segment(pos,trail[i],trail[i+1]).distance_squared_to(pos)<2025.0:
+				return "gravel"
+	return "grass"
 
 func get_rivers() -> Array:
 	return _rivers

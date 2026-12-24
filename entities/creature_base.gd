@@ -47,7 +47,6 @@ var limb_health:Dictionary={}
 var last_limb_hit_direction:=Vector2.ZERO
 var last_limb_hit_position:=Vector2.ZERO
 var _localized_blood:bool=false
-var _foot_audio_timer:=0.0
 var stun_timer: float = 0.0
 var active_statuses: Dictionary = {}
 var facing_direction: Vector2 = Vector2.RIGHT:
@@ -69,7 +68,6 @@ func _ready() -> void:
 	# Top-down 2.5D movement: treat all surfaces as walls so move_and_slide never snags on floor/ceiling classification
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	health = max_health
-	_foot_audio_timer=randf_range(.15,.55)
 	health_changed.emit(health, max_health)
 	_update_facing_visual()
 
@@ -92,11 +90,6 @@ func _physics_process(delta: float) -> void:
 			emerged_from_cover.emit(self, emerge_source)
 
 	_update_statuses(delta)
-	if not monster_id.is_empty() and monster_id!="queen" and not is_emerging:
-		_foot_audio_timer-=delta
-		if _foot_audio_timer<=0.0 and velocity.length_squared()>64.0:
-			_foot_audio_timer=randf_range(.42,.64) if is_crawling() else clampf(18.0/maxf(velocity.length(),1.0),.24,.72)
-			play_action_sound("Creature.Crawl.wav" if is_crawling() else "Creature.Footstep.Dry.wav",155.0,.22)
 
 	# Handle knockback decay
 	if knockback_velocity.length_squared() > 1.0:
