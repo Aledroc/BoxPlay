@@ -124,7 +124,7 @@ var base_sprite_rotation: float = 0.0
 
 # LAN Multiplayer state (inactive during offline Single / local Coop / local DeathMatch)
 ## Mission modifiers and heavy cargo change how fast the player moves.
-## 1.0 is the normal speed, 0.33 is the swamp, 0.55 is a carried shell.
+## Terrain and cargo are independent so dropping a box preserves swamp speed.
 var speed_multiplier: float = 1.0
 var friction_multiplier: float = 1.0
 var is_crouching: bool = false
@@ -141,6 +141,8 @@ var heal_timer: float = 0.0
 
 var is_network_puppet: bool = false
 var is_remote_controlled: bool = false
+var map_open := false
+var carrying_cargo := false
 var input_locked: bool = false
 var remote_move_vec: Vector2 = Vector2.ZERO
 var remote_aim_vec: Vector2 = Vector2.ZERO
@@ -218,7 +220,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _can_switch_weapon_with_wheel() -> bool:
-	if is_network_puppet or is_remote_controlled or is_dead or input_locked:
+	if is_network_puppet or is_remote_controlled or is_dead or map_open or input_locked:
 		return false
 	if player_index != 1:
 		return false
@@ -359,10 +361,10 @@ func _update_stamina_and_dive(delta: float) -> void:
 
 	var move_dir := Vector2.ZERO
 	var want_sprint := false
-	if input_manager and player_index == 1 and not is_remote_controlled and not is_stunned() and not input_locked and not stratagem_input_active:
+	if input_manager and player_index == 1 and not is_remote_controlled and not is_stunned() and not input_locked and not map_open and not stratagem_input_active:
 		move_dir = input_manager.get_p1_move_vector()
 		var heavy: bool = active_weapon != null and active_weapon.weapon_category == WeaponData.CAT_HEAVY
-		var carrying_heavy: bool = speed_multiplier < 0.85
+		var carrying_heavy: bool = carrying_cargo or speed_multiplier < 0.85
 		want_sprint = input_manager.is_p1_sprinting() and move_dir != Vector2.ZERO and not is_crouching and stamina > 0.0 and not heavy and not carrying_heavy
 
 	if want_sprint:
@@ -411,7 +413,7 @@ func _is_single_player() -> bool:
 
 
 func _handle_input(delta: float) -> void:
-	if is_stunned() or input_locked:
+	if is_stunned() or map_open or input_locked:
 		return
 	if not input_manager and has_node("/root/InputManager"):
 		input_manager = get_node("/root/InputManager")
@@ -492,11 +494,15 @@ func _is_lan_host() -> bool:
 
 
 func _handle_movement(delta: float) -> void:
+	if map_open:
+		move_velocity = Vector2.ZERO
+		velocity = Vector2.ZERO
+		return
 	if not input_manager and has_node("/root/InputManager"):
 		input_manager = get_node("/root/InputManager")
 
 	var move_dir := Vector2.ZERO
-	if is_stunned() or input_locked or stratagem_input_active:
+	if is_stunned() or map_open or input_locked or stratagem_input_active:
 		move_dir = Vector2.ZERO
 	elif is_remote_controlled:
 		move_dir = remote_move_vec
@@ -513,7 +519,7 @@ func _handle_movement(delta: float) -> void:
 		var meta_speed_mult := float(get_meta("speed_mult")) if has_meta("speed_mult") else 1.0
 		var wep_speed_mult: float = active_weapon.move_speed_mult if active_weapon != null else 1.0
 		var posture_mult: float = CROUCH_SPEED_MULT if is_crouching else (SPRINT_SPEED_MULT if is_sprinting else 1.0)
-		var target_vel = move_dir.normalized() * speed * speed_multiplier * hazard_speed_mult * meta_speed_mult * wep_speed_mult * posture_mult
+		var target_vel = move_dir.normalized() * speed * speed_multiplier * (0.72 if carrying_cargo else 1.0) * hazard_speed_mult * meta_speed_mult * wep_speed_mult * posture_mult
 		move_velocity = move_velocity.move_toward(target_vel, acceleration * delta)
 	else:
 		move_velocity = move_velocity.move_toward(Vector2.ZERO, friction * friction_multiplier * delta)
@@ -599,7 +605,7 @@ func prev_weapon() -> void:
 
 ## Attempt to fire active weapon towards current facing direction
 func fire_active_weapon() -> bool:
-	if not active_weapon or is_dead or input_locked or is_diving:
+	if not active_weapon or carrying_cargo or is_dead or map_open or input_locked or is_diving:
 		return false
 
 	var fire_dir = facing_direction

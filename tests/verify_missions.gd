@@ -201,8 +201,10 @@ func _verify_mission_scene() -> void:
 	if mission._hud:
 		_check(mission._hud.station_rows.size() == stations.size(),
 			"The HUD must list every station of the run")
-		_check(is_instance_valid(mission._hud.minimap),
-			"The mission HUD must include a minimap radar")
+		_check(is_instance_valid(mission._hud.tactical_map) and not mission._hud._tactical_panel.visible,
+			"The tactical map must start closed")
+		_check(mission._hud._minimap_corner.get_child_count() == 1 and mission._hud._minimap_corner.get_child(0) is Button,
+			"Only the Tab hint belongs in the corner")
 	_check(mission.get_alive_players().size() >= 1, "The mission spawned no player")
 
 	# Every task of the registry starts, ticks and reports its status.

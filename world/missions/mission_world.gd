@@ -255,16 +255,22 @@ func _build_hud() -> void:
 	if not _hud:
 		return
 	add_child(_hud)
+	_hud.map_visibility_changed.connect(func(open: bool):
+		var player := _get_local_player()
+		if is_instance_valid(player):
+			player.map_open = open
+			if open:
+				player.velocity = Vector2.ZERO
+				player.move_velocity = Vector2.ZERO
+	)
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	_hud.set_operation(mission_name, str(diff.get("title", "")))
 	var list: Array = []
 	for st in plan.get("stations", []):
-		# The player sees the callsign of a station, never the name of the
-		# task: the type of the task stays a surprise.
 		list.append({
 			"index": int(st.get("index", 0)),
 			"title": str(st.get("codename", "")),
-			"desc": ""
+			"desc": str(st.get("objective", {}).get("desc", ""))
 		})
 	_hud.set_stations(list)
 	_hud.set_map_terrain(
@@ -284,6 +290,8 @@ func _build_markers() -> void:
 	_markers = Node2D.new()
 	_markers.name = "StationMarkers"
 	add_child(_markers)
+	_markers.z_index = 4
+	_markers.draw.connect(_draw_objectives)
 
 
 ## Night, fog and swamp are painted over the strip so the player sees them.
@@ -349,7 +357,7 @@ func _process(delta: float) -> void:
 			_hud.update_stratagem_ui(stratagem_controller, self)
 	_tick_ambient_spawner(delta)
 	_tick_patrol_alarms(delta)
-	_update_carry_visuals(delta)
+	_markers.queue_redraw()
 	_fade_overlay(delta)
 
 
@@ -396,6 +404,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey:
 		var ke := event as InputEventKey
+		if ke.keycode == KEY_G and ke.pressed and not ke.echo:
+			var carrier := _get_local_player()
+			if is_instance_valid(carrier) and carrier.carrying_cargo and not carrier.map_open:
+				for obj in objectives:
+					obj.put_down(carrier)
+				get_viewport().set_input_as_handled()
+				return
 		if ke.keycode == KEY_CTRL:
 			if not ke.echo:
 				stratagem_controller.set_menu_open(ke.pressed, self)
@@ -542,11 +557,11 @@ func _rebuild_ping_visuals() -> void:
 	for pg in active_pings:
 		var p_pos: Vector2 = pg.get("pos", Vector2.ZERO)
 		var p_kind: String = str(pg.get("kind", "ground"))
-		var col := Color(0.95, 0.85, 0.25, 0.92)
+		var col := Color.WHITE
 		if p_kind == "enemy":
 			col = Color(1.0, 0.25, 0.20, 0.92)
 		elif p_kind == "trophy":
-			col = Color(0.25, 0.95, 0.88, 0.92)
+			col = Color.WHITE
 		var ring := Line2D.new()
 		ring.width = 2.5
 		ring.default_color = col
@@ -733,6 +748,12 @@ func _tick_station(delta: float) -> void:
 	var best_idx := station_index
 	var best_dist := INF
 	var any_remaining := false
+	# Do not start a second countdown when a convoy crosses another station.
+	var occupied := false
+	for task in objectives:
+		if task.state.get("started", false) and not task.done and not task.failed:
+			occupied = true
+			break
 
 	for i in objectives.size():
 		var obj := objectives[i]
@@ -750,6 +771,8 @@ func _tick_station(delta: float) -> void:
 			best_idx = i
 
 		if not bool(obj.state.get("started", false)):
+			if occupied:
+				continue
 			if not bool(obj.state.get("hinted", false)) and _any_player_near_pos(trigger_pos, STATION_HINT):
 				obj.state["hinted"] = true
 				station_index = i
@@ -757,20 +780,17 @@ func _tick_station(delta: float) -> void:
 					_hud.set_active_desc(str(obj.definition.get("desc", "")))
 			if _any_player_near_pos(trigger_pos, STATION_TRIGGER):
 				obj.state["started"] = true
+				occupied = true
 				station_index = i
 				var st_list: Array = plan.get("stations", [])
 				if i < st_list.size():
 					var mods: Array = st_list[i].get("modifiers", [])
 					_apply_modifiers(mods, obj.params)
-				if obj._spawned.is_empty():
-					obj.state["spawn_enemies_on_start"] = true
-					obj.start()
-				elif not bool(obj.state.get("wave_triggered", false)):
-					obj.state["wave_triggered"] = true
-					obj.trigger_initial_wave()
+				obj.state["spawn_enemies_on_start"] = true
+				obj.trigger_initial_wave()
 				if _hud and is_instance_valid(_hud):
 					_hud.set_active_desc(str(obj.definition.get("desc", "")))
-				_notify(_station_codename(i) + ": " + str(obj.definition.get("desc", "")))
+				_notify(_station_codename(i) + ": " + obj.instruction())
 		else:
 			obj.tick(delta)
 
@@ -1554,7 +1574,6 @@ func spawn_supply(pos: Vector2, amount: int = 1) -> SupplyPickup:
 	collectables.add_child(s)
 	s.global_position = pos
 	_replace_supply_visual_with_cache(s)
-	_spawn_pickup_marker(pos)
 	return s
 
 
@@ -1565,50 +1584,19 @@ func _replace_supply_visual_with_cache(root: Node) -> void:
 			spr.texture = TEX_SAMPLES
 			spr.region_enabled = false
 			spr.scale = Vector2(PROP_SCALE * 0.65, PROP_SCALE * 0.65)
-			spr.material = _make_yellow_outline_material(PROP_SCALE * 0.65)
+			spr.material = _make_cargo_outline_material(PROP_SCALE * 0.65)
 		else:
 			_replace_supply_visual_with_cache(c)
 
 
-func _make_yellow_outline_material(sprite_scale: float) -> ShaderMaterial:
+func _make_cargo_outline_material(sprite_scale: float) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = OUTLINE_SHADER
-	mat.set_shader_parameter("outline_color", Color(1.0, 0.88, 0.18, 1.0))
+	mat.set_shader_parameter("outline_color", Color(1, 1, 1, 0.65))
 	mat.set_shader_parameter("outline_px", 3.0)
 	mat.set_shader_parameter("sprite_scale", maxf(0.01, sprite_scale))
 	mat.set_shader_parameter("enabled", 1.0)
 	return mat
-
-
-func _apply_yellow_outline(root: Node, fallback_scale: float = 0.25) -> void:
-	for c in root.get_children():
-		if c is Sprite2D:
-			var spr := c as Sprite2D
-			spr.material = _make_yellow_outline_material(maxf(absf(spr.scale.x), fallback_scale))
-		else:
-			_apply_yellow_outline(c, fallback_scale)
-
-
-## A bright ring over every pickup: the player sees at once what he has to
-## pick up and carry.
-func _spawn_pickup_marker(pos: Vector2) -> void:
-	var ring := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for i in range(20):
-		var a := TAU * float(i) / 20.0
-		pts.append(Vector2(cos(a) * 36.0, sin(a) * 17.0))
-	ring.polygon = pts
-	ring.color = Color(0.98, 0.86, 0.38, 0.55)
-	ring.position = pos + Vector2(0.0, -22.0)
-	ring.z_index = 3
-	entities.add_child(ring)
-	var beam := ColorRect.new()
-	beam.color = Color(0.98, 0.86, 0.38, 0.14)
-	beam.size = Vector2(16.0, 190.0)
-	beam.position = pos + Vector2(-8.0, -170.0)
-	beam.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	beam.z_index = 2
-	entities.add_child(beam)
 
 
 ## Props that only the mission uses: the flag, the jeep, the radio, the gun, etc.
@@ -1861,7 +1849,7 @@ func _make_barricade(pos: Vector2) -> Node2D:
 	bar.name = "BarricadeProgress"
 	bar.size = Vector2(0.0, 4.0)
 	bar.position = Vector2(-27.0, -27.0)
-	bar.color = Color(0.95, 0.78, 0.2, 1.0)
+	bar.color = Color.WHITE
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.visible = false
 	root.add_child(bar)
@@ -2077,36 +2065,62 @@ func projectile_positions() -> Array[Vector2]:
 
 
 func set_carrying(player: PlayerEntity, carrying: bool) -> void:
-	if not is_instance_valid(player):
+	if is_instance_valid(player):
+		player.carrying_cargo = carrying
+
+
+func _ring(point: Vector2, radius: float, progress := 0.0) -> void:
+	_markers.draw_circle(point, radius, Color(1, 1, 1, 0.065))
+	_markers.draw_arc(point, radius, 0, TAU, 96, Color(1, 1, 1, 0.68), 1.5, true)
+	if progress > 0.0:
+		_markers.draw_arc(point, radius, -PI/2, TAU * minf(progress, 1.0) - PI/2, 96, Color.WHITE, 3.5, true)
+
+
+func _draw_objectives() -> void:
+	if phase == "extraction":
+		_ring(extract_pos, 140)
 		return
-	player.speed_multiplier = 0.50 if carrying else 1.0
-	var existing := player.get_node_or_null("CarryCrate") as Sprite2D
-	if carrying:
-		if existing == null:
-			existing = Sprite2D.new()
-			existing.name = "CarryCrate"
-			existing.texture = TEX_SAMPLES
-			existing.scale = Vector2(PROP_SCALE * 0.55, PROP_SCALE * 0.55)
-			existing.z_index = 6
-			existing.material = _make_yellow_outline_material(PROP_SCALE * 0.55)
-			player.add_child(existing)
-		existing.position = Vector2(12.0, -14.0)
-		existing.visible = true
-	elif existing != null:
-		existing.queue_free()
-
-
-func _update_carry_visuals(_delta: float) -> void:
-	var t := float(Time.get_ticks_msec()) * 0.001
-	for p in get_alive_players():
-		var crate := p.get_node_or_null("CarryCrate") as Sprite2D
-		if crate == null or not is_instance_valid(crate):
+	for obj in objectives:
+		if obj.done or obj.failed:
 			continue
-		var moving := p.velocity.length() > 8.0
-		var facing := -1.0 if p.velocity.x < -4.0 else 1.0
-		var bob := sin(t * 7.0) * 3.0 if moving else sin(t * 2.0) * 1.0
-		crate.position = Vector2(facing * 12.0, -14.0 + bob)
-		crate.rotation = sin(t * 7.0) * 0.07 if moving else 0.0
+		if not obj.state.get("started", false):
+			if station_index >= 0 and station_index < objectives.size() and objectives[station_index].state.get("started", false) and not objectives[station_index].done:
+				continue
+			_ring(obj.zone, STATION_TRIGGER)
+			continue
+		if not obj.cargo.is_empty():
+			_ring(obj.dropoff, obj.drop_radius)
+			for item in obj.cargo:
+				if not is_instance_valid(item.carrier):
+					_ring(item.box.global_position, 32)
+			continue
+		if obj.stage < obj.route.size():
+			_ring(obj.checkpoint, 78, obj.stage_time / float(obj.route[obj.stage][3]))
+			continue
+		var st := obj.state
+		var radius := float(obj.params.get("zone_radius", 0))
+		match obj.mode:
+			"artillery_battery":
+				var idx := int(st.active_gun)
+				if idx < st.guns.size():
+					_ring(st.guns[idx].pos, radius, st.guns[idx].progress)
+			"destroy", "breach", "defuse", "nests":
+				for n in obj._spawned:
+					if is_instance_valid(n) and n is Node2D and n.visible:
+						_ring(n.global_position, 22)
+			"escort", "boss":
+				var unit: Node2D = st.get("jeep" if obj.mode == "escort" else "boss")
+				if is_instance_valid(unit):
+					_ring(unit.global_position, 95 if obj.mode == "escort" else 32)
+			"rescue":
+				if st.cage_opened:
+					_ring(extract_pos, 140)
+				else:
+					_ring(obj.zone, radius, st.open_progress)
+			_:
+				if obj.mode in ["demolition", "clear"] or st.get("phase", 1) == 2:
+					radius = float(obj.params.radius)
+				_ring(obj.zone, radius, float(st.get("progress", 0.0)))
 
 
 func tick_station_modifiers() -> void:
@@ -2365,8 +2379,6 @@ func _update_hud(delta: float) -> void:
 	var obj: MissionObjective = null
 	if station_index >= 0 and station_index < objectives.size():
 		obj = objectives[station_index]
-	if obj:
-		_hud.set_station_state(station_index, "active", obj.status_text())
 	var display_timer: float = operation_time_remaining
 	if phase == "extraction":
 		if extraction_state == "holding" or extraction_state == "landed":
@@ -2475,8 +2487,15 @@ func _update_station_markers() -> void:
 			st = "done"
 		elif i == station_index or bool(obj.state.get("started", false)):
 			st = "active"
-			status = obj.status_text()
+			status = obj.status_text() if obj.state.get("started", false) else "Подойти"
 		_hud.set_station_state(i, st, status)
+		if st == "active" and _hud.station_rows.has(i):
+			_hud.station_rows[i].bar.value = obj.progress_ratio() * 100.0
+	if phase == "extraction":
+		_hud.set_active_desc("Эвакуация · нажмите E на площадке")
+	if phase == "station" and station_index >= 0 and station_index < objectives.size():
+		var current := objectives[station_index]
+		_hud.set_active_desc(current.instruction() if current.state.get("started", false) else "Войдите в круг · " + _station_codename(station_index))
 
 
 func _update_minimap(delta: float) -> void:
@@ -2493,6 +2512,18 @@ func _update_minimap(delta: float) -> void:
 	for i in objectives.size():
 		var obj := objectives[i]
 		var pos := obj.zone
+		if obj.state.get("started", false):
+			if not obj.cargo.is_empty():
+				pos = obj.dropoff
+				for item in obj.cargo:
+					if is_instance_valid(item.carrier):
+						pos = obj.dropoff
+						break
+					pos = item.box.global_position
+			elif obj.stage < obj.route.size():
+				pos = obj.checkpoint
+			elif obj.mode == "artillery_battery" and obj.state.active_gun < obj.state.guns.size():
+				pos = obj.state.guns[obj.state.active_gun].pos
 		if obj.mode == "escort":
 			var jp: Node2D = obj.state.get("jeep")
 			if is_instance_valid(jp):
@@ -2539,6 +2570,8 @@ func _update_minimap(delta: float) -> void:
 				continue
 			var p_col: Color = PlayerEntity.PLAYER_COLORS.get(p.player_index, Color(0.3, 0.85, 1.0))
 			mates.append({"pos": p.global_position, "color": p_col, "name": p.player_name})
+		if phase == "station" and station_index >= 0 and station_index < obj_data.size() and objectives[station_index].state.get("started", false):
+			mates.append({"pos": obj_data[station_index].pos, "name": "", "color": Color(1, 1, 1, 0.82)})
 		var vp_sz := get_viewport().get_visible_rect().size
 		_hud.update_teammate_indicators(mates, get_camera_world_rect(landing_pos.x), vp_sz)
 

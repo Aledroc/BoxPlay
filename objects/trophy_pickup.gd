@@ -118,7 +118,7 @@ func _draw() -> void:
 	# Yellow pulsing outline when player is within hint_radius (150 px)
 	if _near_player:
 		var a := 0.55 + 0.35 * sin(_pulse)
-		draw_arc(Vector2.ZERO, 14.0 + 1.5 * sin(_pulse), 0.0, TAU, 24, Color(1.0, 0.88, 0.25, a), 2.0)
+		draw_arc(Vector2.ZERO, 14.0 + 1.5 * sin(_pulse), 0.0, TAU, 24, Color(1.0, 1.0, 1.0, a), 2.0)
 
 	var art:=TROPHY_ART.get(trophy_type,TROPHY_ART["dogtag"]) as Texture2D
 	if art:

@@ -463,6 +463,16 @@ func _get_weapon_sprite_tex(wid: String) -> Texture2D:
 func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	if not _weapon_sprite:
 		return
+	if "carrying_cargo" in parent and parent.carrying_cargo:
+		var cargo := preload("res://assets/missions/op_samples.png")
+		_weapon_sprite.texture = cargo
+		_weapon_sprite.visible = true
+		_weapon_sprite.flip_v = false
+		_weapon_sprite.rotation = 0.0
+		_weapon_sprite.scale = Vector2.ONE * (21.0 / cargo.get_width())
+		_weapon_sprite.position = _body_rig.hand_anchor(facing) if _body_rig and _body_rig.is_configured() else Vector2(0, -14) + facing * 10
+		_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
+		return
 	var wep = parent.get("active_weapon")
 	var wid: String = str(wep.get("weapon_id")) if wep != null else ""
 	var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))

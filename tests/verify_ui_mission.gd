@@ -68,8 +68,8 @@ func _verify_hud() -> void:
 	hud.set_station_state(0, "done", "1/1")
 	hud.set_station_state(1, "active", "2/5")
 	hud.set_station_state(2, "pending", "")
-	_check(hud.station_count_label.text.contains("2/3"),
-		"The station counter must show the current station of the total")
+	_check(hud.station_count_label.text.contains("1/3"),
+		"The station counter must show the completed station count")
 	_check(hud.progress_label.text == "40%",
 		"The progress of the active station must be shown in percent, got %s" % hud.progress_label.text)
 	_check(hud.active_task_label.text == "БРАВО-7",
@@ -240,34 +240,26 @@ func _verify_screen() -> void:
 
 	_check(screen.loadout_rows.size() == 4,
 		"Four loadout rows expected, got %d" % screen.loadout_rows.size())
-	var primary_row: OptionButton = screen.loadout_rows["primary"]
+	var primary_row: Button = screen.loadout_rows["primary"]
 	var primary_box := primary_row.get_parent().get_parent()
 	_check(_text_of(primary_box).contains("ОСНОВНОЕ"),
 		"The row must show the name of its category")
 	var primary_icon: TextureRect = screen.loadout_icons["primary"]
 	_check(primary_icon.texture != null, "The row must show the icon of the picked weapon")
 
-	_check(primary_row.item_count == 3,
-		"The primary dropdown must offer three weapons, got %d" % primary_row.item_count)
-	_check(primary_row.get_item_text(2) == "ПП",
-		"The dropdown must name every weapon, got %s" % primary_row.get_item_text(2))
-	_check(primary_row.get_item_icon(2) == null,
-		"The dropdown must stay small: no big picture inside the list")
-	_check(primary_row.text == "ДРОБОВИК",
-		"The dropdown must show the picked weapon, got %s" % primary_row.text)
-	_check(_text_of(primary_box).contains("дробин по 51 урона"),
-		"The row must show the description of the picked weapon")
-
-	# Picking a weapon in the dropdown changes the loadout.
-	primary_row.select(2)
-	primary_row.emit_signal("item_selected", 2)
+	_check(screen._weapon_list_box.get_child_count() == 3, "Three primary weapons")
+	var uzi := screen._weapon_list_box.get_node("WeaponBtn_uzi") as Button
+	_check(_text_of(uzi).contains("ПП"), "Weapon list shows Uzi")
+	_check(_text_of(primary_row).contains("ДРОБОВИК"), "Shotgun selected")
+	_check(screen._preview_desc.text.contains("дробин по 51 урона"), "Shotgun description")
+	uzi.pressed.emit()
 
 	_check(_loadout.size() == 4,
 		"loadout_changed must carry one weapon per category, got %d" % _loadout.size())
 	_check(_loadout[0] == "uzi",
 		"The picked primary weapon must be first in the loadout, got %s" % str(_loadout[0]))
-	_check(primary_row.text == "ПП",
-		"The dropdown must show the weapon that was just picked, got %s" % primary_row.text)
+	_check(_text_of(primary_row).contains("ПП"),
+		"The slot must show the weapon that was just picked")
 	_check(_text_of(primary_box).contains("Автомат"),
 		"The row must show the description of the weapon that was just picked")
 
