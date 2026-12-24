@@ -18,8 +18,8 @@ var _light:LocalLight
 
 func _ready() -> void:
 	top_level = not mount_aligned
-	z_as_relative = false
-	z_index = 8
+	z_as_relative = mount_aligned
+	z_index = 0 if mount_aligned else 8
 	var warm:=Color(.50,.73,1.0) if weapon_type.to_lower()=="railgun" else Color(1,.73,.35)
 	_light=LocalLight.attach(self,warm,125.0 if weapon_type.to_lower()=="shotgun" else 95.0,1.0)
 	# A mech's attached effect is an animated local-space shape, not a
