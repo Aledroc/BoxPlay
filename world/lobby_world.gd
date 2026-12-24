@@ -1409,6 +1409,7 @@ func _broadcast_lobby_snapshot() -> void:
 		"mode": selected_mode,
 		"world_index": selected_world_index,
 		"difficulty": selected_difficulty,
+		"lobby_day_elapsed":current_room.get_lobby_day_elapsed() if current_room is LobbyVietnamRoom else 150.,
 		"players": p_arr,
 		"barrels": barrels_state,
 		"dummy": dummy_state
@@ -1430,6 +1431,9 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 		_update_zone_visuals()
 		_update_hud_info()
 
+	if current_room is LobbyVietnamRoom and snap.has("lobby_day_elapsed"):
+		var host_phase:=float(snap.lobby_day_elapsed)
+		if absf(host_phase-current_room.get_lobby_day_elapsed())>.20:current_room.set_lobby_day_elapsed(host_phase)
 	var local_slot := _get_local_player_index()
 	for pd in snap.get("players", []):
 		var slot := int(pd.get("slot", 0))

@@ -16,6 +16,7 @@ const GROUP:="world_projected_cast_shadow"
 static var _texture_footprints:Dictionary={}
 static var _phase_elapsed:=150.0
 static var _last_phase_update:=-10000.0
+static var _last_cloudiness:=-1.0
 static var _sky:Dictionary=DayNightCycle.sky_shadow_at(150.0)
 static var _foliage_material:ShaderMaterial
 
@@ -239,7 +240,7 @@ static func _update_foliage()->void:
 	if not _foliage_material:return
 	_foliage_material.set_shader_parameter("cast_dir",_sky.direction)
 	_foliage_material.set_shader_parameter("cast_length",float(_sky.length)*.72)
-	_foliage_material.set_shader_parameter("shadow_strength",lerpf(.92,.56,float(_sky.darkness)))
+	_foliage_material.set_shader_parameter("shadow_strength",lerpf(.92,.56,float(_sky.darkness))*lerpf(1.,.51,float(_sky.get("cloudiness",0.))))
 
 static func player_light_bit(index:int)->int:
 	return 1<<clampi(index,1,4)
@@ -322,13 +323,19 @@ static func _update_body_visibility(tree:SceneTree)->void:
 static func current_sky()->Dictionary:
 	return _sky
 
-static func apply_phase(tree:SceneTree,elapsed:float,force:bool=false)->void:
+static func apply_phase(tree:SceneTree,elapsed:float,force:bool=false,cloudiness:float=0.0)->void:
 	_phase_elapsed=elapsed
-	# At the ten-minute timescale this is <0.25 degrees per sample, while
-	# avoiding per-prop/per-frame polygon reconstruction or shader churn.
-	if not force and absf(elapsed-_last_phase_update)<.35:return
+	var cloud:=clampf(cloudiness,0.,1.)
+	# Re-evaluate only on a phase increment or actual cloud transition.
+	# Rain/fog diffuse the direct sky component; the genuine native local
+	# light occluders and contact footprints are deliberately not changed.
+	if not force and absf(elapsed-_last_phase_update)<.35 and absf(cloud-_last_cloudiness)<.045:return
 	_last_phase_update=elapsed
+	_last_cloudiness=cloud
 	_sky=DayNightCycle.sky_shadow_at(elapsed)
+	_sky["cloudiness"]=cloud
+	_sky["strength"]=float(_sky.strength)*lerpf(1.,.30,cloud)
+	_sky["length"]=float(_sky.length)*lerpf(1.,.72,cloud)
 	for node in tree.get_nodes_in_group(GROUP):
 		if node is CanvasItem:_update_cast(node,_sky)
 	_update_foliage()

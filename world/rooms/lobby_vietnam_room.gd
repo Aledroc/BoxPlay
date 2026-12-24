@@ -14,6 +14,11 @@ const GROUND_OFFSET:=Vector2((704.0-1936.0*GROUND_SCALE)*.5,0.)
 const MATTE_SHADER:Shader=preload("res://assets/lobby/decor/camp_prop_matte.gdshader")
 const FOREST_SHADER:Shader=preload("res://assets/lobby/decor/forest_edge_palette.gdshader")
 var _matte:ShaderMaterial
+var darkness:float=0.0
+var _lobby_day_elapsed:=150.0
+var _ambient_light:CanvasModulate
+var _ambient_level:=-1.0
+var _camp_ambience:AmbientSoundscape
 
 ## The station crops are cut exactly along the silhouette, so without that
 ## margin the outline shader has no room to trace the object on the sides
@@ -76,9 +81,27 @@ func _ready() -> void:
 	room_size = ROOM_RECT.size
 	room_visual_bounds = ROOM_RECT
 	super._ready()
+	add_to_group("mission_atmosphere")
 	_build_camp_scene()
 	_build_collision_perimeter()
 
+
+func _process(delta:float)->void:
+	if is_instance_valid(_ambient_light):set_lobby_day_elapsed(_lobby_day_elapsed+delta)
+
+func get_lobby_day_elapsed()->float:
+	return _lobby_day_elapsed
+
+func set_lobby_day_elapsed(elapsed:float,force:bool=false)->void:
+	_lobby_day_elapsed=maxf(0.,elapsed)
+	var next_darkness:=DayNightCycle.darkness_at(_lobby_day_elapsed)
+	var changed:=absf(_ambient_level-next_darkness)>.002
+	darkness=next_darkness
+	if is_instance_valid(_ambient_light) and (changed or force):
+		_ambient_level=darkness
+		_ambient_light.color=Color.WHITE.lerp(Color(.50,.59,.80),darkness)
+		if is_instance_valid(_camp_ambience):_camp_ambience.set_darkness(darkness)
+	GameGroundShadow.apply_phase(get_tree(),_lobby_day_elapsed,force,0.)
 
 func get_room_bounds() -> Rect2:
 	return ROOM_RECT
@@ -125,10 +148,13 @@ func _build_camp_scene() -> void:
 	_build_props(props_root)
 	_build_small_decor(props_root)
 	_build_boundary_vegetation(props_root)
-	GameGroundShadow.apply_darkness(get_tree(),0.0)
-	var ambience:=AmbientSoundscape.new()
-	add_child(ambience)
-	ambience.configure("jungle",true)
+	# The camp starts in the approved clear midday lighting, then follows
+	# the same gradual 5/5 cycle. Its native occluders work at night when
+	# the operative's existing ChestFlashlight finds this atmosphere.
+	_ambient_light=CanvasModulate.new();_ambient_light.name="CampAmbientLight";add_child(_ambient_light)
+	_camp_ambience=AmbientSoundscape.new();add_child(_camp_ambience)
+	_camp_ambience.configure("jungle",true)
+	set_lobby_day_elapsed(_lobby_day_elapsed,true)
 	var fire:=EnvironmentFire.new()
 	fire.name="Campfire"
 	fire.campfire=true

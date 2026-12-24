@@ -36,6 +36,9 @@ var _foliage_root: Node2D = null
 var _foliage_count: int = 0
 var _atmosphere: AtmosphereLayer = null
 var _rain_enabled: bool = false
+var _fog_enabled:bool=false
+var _sky_cloudiness:=0.0
+var _last_shadow_phase:=-1.0
 var _props_root: Node2D = null
 var _canopy_entries: Array = []
 var _colliders_root: Node2D = null
@@ -121,6 +124,9 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_trenches = plan.get("trenches", [])
 	var mods: Array = plan.get("modifiers", [])
 	_rain_enabled = str(plan.get("weather", "")) == "rain" or mods.has("rain") or mods.has("monsoon")
+	_fog_enabled=mods.has("rice_fog")
+	_sky_cloudiness=_weather_cloud_target()
+	_last_shadow_phase=-1.
 	_clearings = [landing_pos, extract_pos]
 	for st in plan.get("stations", []):
 		if st is Dictionary:
@@ -162,14 +168,31 @@ func set_rain_enabled(enabled: bool) -> void:
 
 
 func set_fog_enabled(enabled: bool) -> void:
+	_fog_enabled=enabled
 	if is_instance_valid(_atmosphere) and _atmosphere.has_method("set_fog_enabled"):
 		_atmosphere.set_fog_enabled(enabled)
 
 
+func _weather_cloud_target()->float:
+	if _rain_enabled and _fog_enabled:return .88
+	if _rain_enabled:return .68
+	if _fog_enabled:return .48
+	return 0.
+
+func get_shadow_cloudiness()->float:
+	return _sky_cloudiness
+
 func set_day_night(elapsed: float) -> void:
 	if is_instance_valid(_atmosphere):
 		_atmosphere.set_day_night(elapsed)
-		GameGroundShadow.apply_phase(get_tree(),elapsed)
+		var target:=_weather_cloud_target()
+		var step:=elapsed-_last_shadow_phase
+		# Normal weather changes ease over approximately one second; a load
+		# or explicit large day-phase seek initializes the right atmosphere.
+		if _last_shadow_phase<0. or step<0. or step>6.:_sky_cloudiness=target
+		else:_sky_cloudiness=move_toward(_sky_cloudiness,target,step*.82)
+		_last_shadow_phase=elapsed
+		GameGroundShadow.apply_phase(get_tree(),elapsed,false,_sky_cloudiness)
 		var v:=DayNightCycle.darkness_at(elapsed)
 		if absf(v-_moon_level)>.01:
 			_moon_level=v
@@ -188,7 +211,7 @@ func _set_moon(node:Node,value:float)->void:
 func set_night_enabled(enabled: bool) -> void:
 	if is_instance_valid(_atmosphere) and _atmosphere.has_method("set_night_enabled"):
 		_atmosphere.set_night_enabled(enabled)
-		GameGroundShadow.apply_darkness(get_tree(),1.0 if enabled else 0.0)
+		GameGroundShadow.apply_phase(get_tree(),450.0 if enabled else 150.0,true,_sky_cloudiness)
 
 
 func _build_atmosphere() -> void:
