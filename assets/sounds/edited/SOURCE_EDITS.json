@@ -1,0 +1,351 @@
+{
+  "Weapon.Pistol.Fire.wav": {
+    "source": "Weapon.Pistol.Fire.wav",
+    "filter": "highpass=f=75,equalizer=f=230:t=q:w=1.1:g=2.2,acompressor=threshold=0.25:ratio=2:attack=4:release=90,alimiter=limit=0.89"
+  },
+  "Weapon.ShotGun.Fire.wav": {
+    "source": "Weapon.ShotGun.Fire.wav",
+    "filter": "highpass=f=42,equalizer=f=130:t=q:w=1:g=3,alimiter=limit=0.89"
+  },
+  "Weapon.UZI.Fire.wav": {
+    "source": "Weapon.UZI.Fire.wav",
+    "filter": "highpass=f=90,equalizer=f=450:t=q:w=1.4:g=1.5,alimiter=limit=0.82"
+  },
+  "Weapon.Railgun.Fire.wav": {
+    "source": "Weapon.Railgun.Fire.wav",
+    "filter": "highpass=f=50,equalizer=f=180:t=q:w=1:g=2,alimiter=limit=0.85"
+  },
+  "Weapon.Rocket.Fire.wav": {
+    "source": "Weapon.Rocket.Fire.wav",
+    "filter": "highpass=f=35,equalizer=f=110:t=q:w=1:g=3,alimiter=limit=0.85"
+  },
+  "Shot.Rocket.Fire.wav": {
+    "source": "Shot.Rocket.Fire.wav",
+    "filter": "highpass=f=45,equalizer=f=160:t=q:w=1:g=2,alimiter=limit=0.82"
+  },
+  "Effect.Explosion.wav": {
+    "source": "Effect.Explosion.wav",
+    "filter": "highpass=f=35,equalizer=f=90:t=q:w=1:g=3,alimiter=limit=0.88"
+  },
+  "Weapon.Reload.Start.wav": {
+    "source": "Shot.HitWall.2.wav",
+    "filter": "atrim=duration=0.115,highpass=f=520,lowpass=f=6500,afade=t=out:st=0.085:d=0.03,volume=0.72"
+  },
+  "Weapon.Reload.Finish.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "atrim=duration=0.24,highpass=f=260,equalizer=f=2100:t=q:w=1:g=3,afade=t=out:st=0.18:d=0.06,volume=0.85"
+  },
+  "Weapon.Empty.Click.wav": {
+    "source": "CLICK.wav",
+    "filter": "atrim=duration=0.07,highpass=f=850,afade=t=out:st=0.035:d=0.035,volume=0.6"
+  },
+  "Creature.Limb.Lost.wav": {
+    "source": "Creature.HitFloor.wav",
+    "filter": "asetrate=18000,aresample=22050,lowpass=f=2400,atrim=duration=0.35,afade=t=out:st=0.28:d=0.07"
+  },
+  "Creature.Footstep.Dry.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "atrim=duration=0.16,highpass=f=120,lowpass=f=1450,afade=t=out:st=0.10:d=0.06,volume=0.43"
+  },
+  "Creature.Footstep.Wet.wav": {
+    "source": "Creature.HitFloor.wav",
+    "filter": "atrim=duration=0.13,highpass=f=130,lowpass=f=1100,afade=t=out:st=0.07:d=0.06,volume=0.32"
+  },
+  "Stratagem.Radio.wav": {
+    "source": "CLICK.wav",
+    "filter": "highpass=f=500,lowpass=f=3500,atrim=duration=0.12,volume=0.6"
+  },
+  "Stratagem.Beacon.wav": {
+    "source": "Shot.Grenade.Bounce.wav",
+    "filter": "highpass=f=190,lowpass=f=5800,volume=0.8"
+  },
+  "Stratagem.Arrival.wav": {
+    "source": "Effect.Explosion.wav",
+    "filter": "highpass=f=50,lowpass=f=2500,volume=0.65"
+  },
+  "Weapon.m16a1.Fire.wav": {
+    "source": "Weapon.UZI.Fire.wav",
+    "filter": "aresample=22050,highpass=f=75,equalizer=f=740:t=q:w=1:g=2.5,lowpass=f=10000,volume=.83,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m1_carbine.Fire.wav": {
+    "source": "Weapon.Pistol.Fire.wav",
+    "filter": "aresample=22050,asetrate=25000,aresample=22050,highpass=f=95,lowpass=f=7600,volume=.84,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.ithaca_37.Fire.wav": {
+    "source": "Weapon.ShotGun.Fire.wav",
+    "filter": "aresample=22050,highpass=f=42,equalizer=f=140:t=q:w=1:g=2.5,lowpass=f=7900,volume=.90,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m14.Fire.wav": {
+    "source": "Weapon.Pistol.Fire.wav",
+    "filter": "aresample=22050,asetrate=18300,aresample=22050,equalizer=f=220:t=q:w=1:g=3,lowpass=f=8200,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.ak47.Fire.wav": {
+    "source": "Weapon.UZI.Fire.wav",
+    "filter": "aresample=22050,asetrate=19500,aresample=22050,highpass=f=68,equalizer=f=240:t=q:w=1:g=3.0,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m3_grease_gun.Fire.wav": {
+    "source": "Weapon.UZI.Fire.wav",
+    "filter": "aresample=22050,asetrate=17000,aresample=22050,lowpass=f=4600,equalizer=f=440:t=q:w=1:g=3,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.tunnel_rat.Fire.wav": {
+    "source": "Weapon.ShotGun.Fire.wav",
+    "filter": "aresample=22050,atrim=duration=0.35,highpass=f=72,equalizer=f=1500:t=q:w=1.5:g=1.8,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.xm177.Fire.wav": {
+    "source": "Weapon.UZI.Fire.wav",
+    "filter": "aresample=22050,asetrate=24500,aresample=22050,highpass=f=155,equalizer=f=1800:t=q:w=1:g=2,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m21.Fire.wav": {
+    "source": "Weapon.Pistol.Fire.wav",
+    "filter": "aresample=22050,asetrate=17500,aresample=22050,highpass=f=50,equalizer=f=155:t=q:w=1:g=2.7,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.crossbow.Fire.wav": {
+    "source": "Shot.Grenade.Bounce.wav",
+    "filter": "aresample=22050,atrim=duration=0.17,asetrate=18400,aresample=22050,highpass=f=180,lowpass=f=2900,volume=.34,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m1911.Fire.wav": {
+    "source": "Weapon.Pistol.Fire.wav",
+    "filter": "aresample=22050,highpass=f=95,equalizer=f=290:t=q:w=1:g=2,volume=.92,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.sw_model_10.Fire.wav": {
+    "source": "Weapon.Pistol.Fire.wav",
+    "filter": "aresample=22050,asetrate=19000,aresample=22050,equalizer=f=350:t=q:w=1:g=3.2,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.blooper_m79.Fire.wav": {
+    "source": "Weapon.ShotGun.Fire.wav",
+    "filter": "aresample=22050,atrim=duration=0.29,asetrate=17500,aresample=22050,lowpass=f=2600,volume=.75,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.flare_gun.Fire.wav": {
+    "source": "Shot.Rocket.Fire.wav",
+    "filter": "aresample=22050,atrim=duration=0.46,highpass=f=400,lowpass=f=4700,volume=.51,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m26.Fire.wav": {
+    "source": "Shot.Grenade.Bounce.wav",
+    "filter": "aresample=22050,atrim=duration=0.15,highpass=f=210,lowpass=f=4500,volume=.72,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m18_smoke.Fire.wav": {
+    "source": "Shot.Grenade.Bounce.wav",
+    "filter": "aresample=22050,atrim=duration=0.17,asetrate=20500,aresample=22050,lowpass=f=2900,volume=.70,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m34_wp.Fire.wav": {
+    "source": "Shot.Grenade.Bounce.wav",
+    "filter": "aresample=22050,atrim=duration=0.14,asetrate=25200,aresample=22050,highpass=f=400,volume=.72,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.claymore.Fire.wav": {
+    "source": "Weapon.Mine.Place.wav",
+    "filter": "aresample=22050,highpass=f=180,lowpass=f=4300,atrim=duration=0.24,volume=.77,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.dynamite.Fire.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "aresample=22050,atrim=duration=0.21,asetrate=18500,aresample=22050,lowpass=f=2900,volume=.8,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m60.Fire.wav": {
+    "source": "Weapon.UZI.Fire.wav",
+    "filter": "aresample=22050,asetrate=16700,aresample=22050,lowpass=f=7000,equalizer=f=150:t=q:w=1:g=3.4,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.flamethrower_m2a1.Fire.wav": {
+    "source": "ambient/campfire.ogg",
+    "filter": "aresample=22050,atrim=start=1.0:duration=0.22,highpass=f=120,lowpass=f=3500,volume=.63,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis. Campfire source CC0 in ambient/SOURCES.json."
+  },
+  "Weapon.m79_thumper.Fire.wav": {
+    "source": "Weapon.ShotGun.Fire.wav",
+    "filter": "aresample=22050,asetrate=19000,aresample=22050,atrim=duration=0.35,lowpass=f=5100,volume=.8,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m67_recoilless.Fire.wav": {
+    "source": "Weapon.Rocket.Fire.wav",
+    "filter": "aresample=22050,asetrate=17300,aresample=22050,highpass=f=40,equalizer=f=115:t=q:w=1:g=3.5,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.m72_law.Fire.wav": {
+    "source": "Weapon.Rocket.Fire.wav",
+    "filter": "aresample=22050,asetrate=23400,aresample=22050,highpass=f=70,equalizer=f=450:t=q:w=1:g=2.1,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.HitFloor.wav": {
+    "source": "Creature.HitFloor.wav",
+    "filter": "aresample=22050,lowpass=f=2900,highpass=f=75,alimiter=limit=.8,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Zombie.Attack.wav": {
+    "source": "Creature.Zombie.Attack.wav",
+    "filter": "aresample=22050,highpass=f=75,lowpass=f=5700,alimiter=limit=.77,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Zombie.Hit.wav": {
+    "source": "Creature.Zombie.Hit.wav",
+    "filter": "aresample=22050,highpass=f=110,lowpass=f=4200,volume=.72,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Crawl.wav": {
+    "source": "Creature.HitFloor.wav",
+    "filter": "aresample=22050,atrim=duration=0.28,asetrate=18500,aresample=22050,lowpass=f=900,volume=.35,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Acid.Cast.wav": {
+    "source": "Creature.Zombie.Attack.wav",
+    "filter": "aresample=22050,atrim=duration=0.30,asetrate=17000,aresample=22050,highpass=f=140,lowpass=f=2500,volume=.65,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Spitter.Cast.wav": {
+    "source": "Creature.Zombie.Hit.wav",
+    "filter": "aresample=22050,atrim=duration=0.24,asetrate=25000,aresample=22050,highpass=f=220,lowpass=f=3200,volume=.65,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Devil.Cast.wav": {
+    "source": "Shot.Rocket.Fire.wav",
+    "filter": "aresample=22050,atrim=duration=0.29,asetrate=19000,aresample=22050,lowpass=f=3500,volume=.65,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Screamer.Cast.wav": {
+    "source": "Creature.Zombie.Ambience.2.wav",
+    "filter": "aresample=22050,atrim=duration=1.2,asetrate=25000,aresample=22050,highpass=f=190,lowpass=f=6500,volume=.70,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Object.Barrel.Place.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "aresample=22050,highpass=f=110,lowpass=f=5200,volume=.92,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Object.Mine.Detonate.wav": {
+    "source": "Object.Mine.Detonate.wav",
+    "filter": "aresample=22050,highpass=f=42,equalizer=f=110:t=q:w=1:g=2.5,alimiter=limit=.84,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Object.Pickup.wav": {
+    "source": "Object.Pickup.wav",
+    "filter": "aresample=22050,highpass=f=160,lowpass=f=6700,volume=.73,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Shot.Grenade.Bounce.wav": {
+    "source": "Shot.Grenade.Bounce.wav",
+    "filter": "aresample=22050,highpass=f=220,lowpass=f=4600,volume=.7,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Shot.HitWall.1.wav": {
+    "source": "Shot.HitWall.1.wav",
+    "filter": "aresample=22050,highpass=f=150,lowpass=f=4400,volume=.78,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Shot.HitWall.2.wav": {
+    "source": "Shot.HitWall.2.wav",
+    "filter": "aresample=22050,highpass=f=190,lowpass=f=5100,volume=.77,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Shot.HitWall.3.wav": {
+    "source": "Shot.HitWall.3.wav",
+    "filter": "aresample=22050,highpass=f=115,lowpass=f=4800,volume=.72,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.Mine.Place.wav": {
+    "source": "Weapon.Mine.Place.wav",
+    "filter": "aresample=22050,highpass=f=130,lowpass=f=5200,volume=.81,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "CLICK.wav": {
+    "source": "CLICK.wav",
+    "filter": "aresample=22050,atrim=duration=0.11,highpass=f=400,lowpass=f=5200,volume=.70,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Stratagem.Drop.Heavy.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "aresample=22050,asetrate=17000,aresample=22050,lowpass=f=2400,equalizer=f=140:t=q:w=1:g=3,volume=.85,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Stratagem.Drop.Air.wav": {
+    "source": "Effect.Explosion.wav",
+    "filter": "aresample=22050,asetrate=18000,aresample=22050,highpass=f=45,lowpass=f=3500,volume=.70,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Zombie.Ambience.1.wav": {
+    "source": "Creature.Zombie.Ambience.1.wav",
+    "filter": "aresample=22050,highpass=f=100,lowpass=f=4400,volume=.72,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Zombie.Ambience.2.wav": {
+    "source": "Creature.Zombie.Ambience.2.wav",
+    "filter": "aresample=22050,highpass=f=100,lowpass=f=4400,volume=.72,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Zombie.Ambience.3.wav": {
+    "source": "Creature.Zombie.Ambience.3.wav",
+    "filter": "aresample=22050,highpass=f=100,lowpass=f=4400,volume=.72,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Zombie.Ambience.4.wav": {
+    "source": "Creature.Zombie.Ambience.4.wav",
+    "filter": "aresample=22050,highpass=f=100,lowpass=f=4400,volume=.72,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Player.Scream.1.wav": {
+    "source": "Creature.Player.Scream.1.wav",
+    "filter": "aresample=22050,highpass=f=100,lowpass=f=7500,volume=.82,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Creature.Player.Scream.2.wav": {
+    "source": "Creature.Player.Scream.2.wav",
+    "filter": "aresample=22050,highpass=f=100,lowpass=f=7500,volume=.82,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.Reload.rifle.Start.wav": {
+    "source": "Shot.HitWall.2.wav",
+    "filter": "aresample=22050,atrim=duration=0.12,highpass=f=250,lowpass=f=5800,volume=.74,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.Reload.rifle.Finish.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "aresample=22050,atrim=duration=0.19,highpass=f=370,lowpass=f=6300,volume=.81,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.Reload.heavy.Start.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "aresample=22050,atrim=duration=0.12,highpass=f=250,lowpass=f=5800,volume=.74,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.Reload.heavy.Finish.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "aresample=22050,atrim=duration=0.19,highpass=f=170,lowpass=f=6300,volume=.81,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.Reload.sidearm.Start.wav": {
+    "source": "CLICK.wav",
+    "filter": "aresample=22050,atrim=duration=0.12,highpass=f=250,lowpass=f=5800,volume=.74,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.Reload.sidearm.Finish.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "aresample=22050,atrim=duration=0.19,highpass=f=370,lowpass=f=6300,volume=.81,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.Reload.throwable.Start.wav": {
+    "source": "Shot.Grenade.Bounce.wav",
+    "filter": "aresample=22050,atrim=duration=0.12,highpass=f=250,lowpass=f=5800,volume=.74,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  },
+  "Weapon.Reload.throwable.Finish.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "aresample=22050,atrim=duration=0.19,highpass=f=370,lowpass=f=6300,volume=.81,alimiter=limit=.9",
+    "description": "Edited existing authorized project recording; no synthesis."
+  }
+}

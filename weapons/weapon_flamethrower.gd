@@ -30,6 +30,8 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	for i in range(pellets_per_tick):
 		var offset := deg_to_rad(randf_range(-cone_spread_deg, cone_spread_deg))
 		var proj = projectile_scene.instantiate()
+		if proj is FireballProjectile:
+			proj.scorches_vegetation=true
 		if "damage" in proj:
 			proj.damage = damage
 		if "direction" in proj:
@@ -50,4 +52,4 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 func _play_fire_sound() -> void:
 	if is_inside_tree() and has_node("/root/SoundManager"):
 		var sm = get_node("/root/SoundManager")
-		sm.play_sound("Weapon.ShotGun.Fire.wav", 0.5)
+		sm.play_sound("Weapon.flamethrower_m2a1.Fire.wav",0.51,.06)

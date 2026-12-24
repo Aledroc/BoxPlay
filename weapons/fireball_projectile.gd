@@ -5,8 +5,13 @@ extends "res://weapons/projectile_base.gd"
 ## AS2 CThing_Shot_FireBall.as:151: when mDamageMultiply is true (Devil clearing obstacles),
 ## applies CThing_Affect_DevilAttack (10000) which only affects objects (barrels/walls), NOT players/creatures.
 @export var object_breaker: bool = false
+var scorches_vegetation:bool=false
+var _reaction_timer:float=0.0
+var _flight_light:LocalLight
 @export var object_breaker_damage: float = 10000.0
 
+
+var flare_visual:=false
 
 func _init() -> void:
 	# AS2 CThing_Shot_FireBall.as: tSpeed = 0.15 cells/tick (120 px/s), accelerates * 1.02 per tick
@@ -19,6 +24,11 @@ func _init() -> void:
 
 func _ready() -> void:
 	super._ready()
+	_flight_light=LocalLight.attach(self,Color(1.0,.92,.54) if flare_visual else Color(1.0,.43,.13),95.0 if flare_visual else 65.0,.62)
+	if flare_visual:
+		var spr:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		var flare:=load("res://assets/effects/flare_glob.svg") as Texture2D
+		if flare and spr:spr.texture=flare;spr.scale=Vector2.ONE*.22
 
 
 func _apply_damage_to_target(target: Node2D) -> void:
@@ -32,6 +42,8 @@ func _apply_damage_to_target(target: Node2D) -> void:
 	if object_breaker:
 		if is_destructible_object and target.has_method("take_damage"):
 			target.take_damage(object_breaker_damage, source_owner, Vector2.ZERO)
+	elif scorches_vegetation and target is CreatureBase:
+		target.take_damage_info(DamageSystem.make_hit(damage,penetration,DamageSystem.TYPE_FIRE,source_owner,DamageSystem.ZONE_BODY,direction,Vector2.ZERO,true,&"burn"))
 	else:
 		# AS2 State_BulletHit: knockback scales with damage (~240 px/s minimum)
 		var kb_mag := maxf(knockback_strength, maxf(damage * 4.0, 240.0))
@@ -48,6 +60,14 @@ func _physics_process(delta: float) -> void:
 	if not has_hit:
 		speed *= pow(1.02, delta * 25.0)
 	super._physics_process(delta)
+	if scorches_vegetation and not get_meta("is_visual_only",false):
+		_reaction_timer-=delta
+		if _reaction_timer<=0:
+			_reaction_timer=.12
+			var room:=get_tree().get_first_node_in_group("environment_reactive_room")
+			if room:
+				room.call_deferred("react_vegetation",global_position,36.0,"fire")
+	if _flight_light:_flight_light.energy=.58+sin(current_lifetime*21.0)*.10
 	var spr = get_node_or_null("VisualRoot/Sprite2D")
 	if spr:
 		spr.rotation += delta * 12.0
@@ -61,7 +81,24 @@ func _spawn_hit_wall_effect() -> void:
 	_spawn_small_explosion()
 
 
+func _expire()->void:
+	if flare_visual:_spawn_fallen_flare()
+	super._expire()
+
+func _spawn_fallen_flare()->void:
+	if not is_inside_tree() or not get_parent():return
+	var glow:=Node2D.new()
+	get_parent().add_child(glow)
+	glow.global_position=global_position
+	var art:=Sprite2D.new()
+	art.texture=load("res://assets/effects/flare_glob.svg") as Texture2D
+	art.scale=Vector2.ONE*.23
+	glow.add_child(art)
+	LocalLight.attach(glow,Color(1.0,.87,.48),160,1.15)
+	get_tree().create_timer(12.0).timeout.connect(func():if is_instance_valid(glow):glow.queue_free())
+
 func _spawn_small_explosion() -> void:
+	if flare_visual:_spawn_fallen_flare()
 	if explosion_scene and is_inside_tree():
 		var fx = explosion_scene.instantiate() as ExplosionFX
 		if fx:

@@ -7,8 +7,9 @@ const BLOOD_HIT_BACK_TEX: Texture2D = preload("res://assets/effects/blood_hit_ba
 @export var min_speed: float = 70.0
 @export var max_speed: float = 210.0
 @export var lifetime: float = 0.35
-@export var blood_color: Color = Color(0.82, 0.08, 0.08, 1.0)
+@export var blood_color: Color = Color(.62,.10,.08,1.0)
 @export var leave_decal: bool = true
+@export var origin_offset:Vector2=Vector2(0,-8)
 
 var particles: Array[Dictionary] = []
 var elapsed: float = 0.0
@@ -40,7 +41,7 @@ func _setup_hit_streak() -> void:
 	_streak_sprite.centered = false
 	_streak_sprite.offset = Vector2(-4.0, -4.0)
 	_streak_sprite.rotation = splat_direction.angle()
-	_streak_sprite.position = Vector2(0.0, -10.0)
+	_streak_sprite.position = origin_offset
 	add_child(_streak_sprite)
 
 
@@ -61,7 +62,7 @@ func _init_particles() -> void:
 		var p_life := randf_range(lifetime * 0.55, lifetime)
 
 		particles.append({
-			"pos": Vector2(0.0, -8.0),
+			"pos": origin_offset,
 			"vel": vel,
 			"size": size,
 			"lifetime": p_life,
@@ -104,7 +105,11 @@ func _draw() -> void:
 		if p.alpha > 0.01:
 			var c := blood_color
 			c.a *= p.alpha
-			draw_circle(p.pos, p.size * (0.6 + 0.4 * p.alpha), c)
+			var len:float=float(p.size)*(0.6+0.4*p.alpha)
+			var d:Vector2=Vector2(p.vel).normalized() if Vector2(p.vel).length_squared()>.01 else Vector2.RIGHT
+			var side:=d.orthogonal()
+			var v:Vector2=p.pos
+			draw_colored_polygon(PackedVector2Array([v-d*len*.7,v-side*len*.5,v+d*len*1.45,v+side*len*.44]),c)
 
 
 func _spawn_floor_splat_decal() -> void:

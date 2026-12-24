@@ -241,7 +241,7 @@ func _create_lobby_zones() -> void:
 	var specs: Array[Dictionary] = [
 		{"id": "start", "pos": Vector2(352.0, 226.0), "prop": "radio"},
 		{"id": "operations", "pos": Vector2(585.0, 318.0), "prop": "map_table"},
-		{"id": "skin", "pos": Vector2(386.0, 448.0), "prop": "weapon_crate"},
+		{"id": "skin", "pos": Vector2(213.0, 448.0), "prop": "weapon_crate"},
 		{"id": "armory", "pos": Vector2(145.0, 415.0), "prop": "tent_green"}
 	]
 
@@ -844,6 +844,7 @@ func _spawn_range_dummy() -> void:
 	if not dummy:
 		return
 	dummy.global_position = DUMMY_POSITION
+	dummy.facing_direction=Vector2(-1,1).normalized()
 	entities.add_child(dummy)
 	# Apply passive target overrides after _ready() runs _apply_variant_stats
 	dummy.speed = 0.0
@@ -858,6 +859,7 @@ func _spawn_range_dummy() -> void:
 	if dummy.navigation_agent:
 		dummy.navigation_agent.queue_free()
 		dummy.navigation_agent = null
+	dummy.set_physics_process(false)
 	dummy.died.connect(_on_range_dummy_died)
 	_range_dummy = dummy
 
@@ -1474,6 +1476,7 @@ func _apply_puppet_range(snap: Dictionary) -> void:
 		if d_alive and not is_instance_valid(_puppet_dummy) and ZOMBIE_SCENE:
 			_puppet_dummy = ZOMBIE_SCENE.instantiate() as ZombieEntity
 			_puppet_dummy.global_position = DUMMY_POSITION
+			_puppet_dummy.facing_direction=Vector2(-1,1).normalized()
 			_puppet_dummy.set_physics_process(false)
 			entities.add_child(_puppet_dummy)
 			if _puppet_dummy.collision_shape:
@@ -1593,7 +1596,7 @@ func _fit_camera_to_room() -> void:
 		if rect_size.x > 0.0 and rect_size.y > 0.0:
 			vp_size = rect_size
 	var fit := minf(vp_size.x / bounds.size.x, vp_size.y / bounds.size.y)
-	fit = clampf(fit, 0.75, 3.0)
+	fit = clampf(fit*1.10, 0.75, 3.0)
 	camera.zoom = Vector2(fit, fit)
 
 
@@ -1697,6 +1700,7 @@ func _make_hud_button(text_str: String, _bg: Color = Color(0.95, 0.95, 0.95, 0.9
 	btn.text = text_str
 	btn.focus_mode = Control.FOCUS_NONE
 	VietnamTheme.apply_button(btn, font_size)
+	if font_size<=14: btn.custom_minimum_size.y=32.0
 	return btn
 
 
@@ -1705,7 +1709,7 @@ func _style_outlined_label(lbl: Label, size_px: int, col: Color = Color.WHITE) -
 	lbl.add_theme_font_size_override("font_size", size_px)
 	lbl.add_theme_color_override("font_color", col)
 	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
-	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.add_theme_constant_override("outline_size", 2)
 
 
 func _build_top_bar(root: Control) -> void:
@@ -1746,11 +1750,11 @@ func _build_top_bar(root: Control) -> void:
 	bestiary_btn.pressed.connect(_open_bestiary_screen)
 	right_row.add_child(bestiary_btn)
 
-	var join_btn := _make_hud_button("JOIN", Color(0.80, 0.10, 0.10, 1.0), Color.BLACK, Color.WHITE, 13)
+	var join_btn := _make_hud_button("ПОДКЛ.", Color(0.80, 0.10, 0.10, 1.0), Color.BLACK, Color.WHITE, 13)
 	join_btn.pressed.connect(_open_join_modal)
 	right_row.add_child(join_btn)
 
-	var menu_btn := _make_hud_button("MENU [ESC]", Color(0.18, 0.20, 0.17, 0.92), Color.BLACK, Color.WHITE, 13)
+	var menu_btn := _make_hud_button("МЕНЮ [ESC]", Color(0.18, 0.20, 0.17, 0.92), Color.BLACK, Color.WHITE, 13)
 	menu_btn.pressed.connect(_open_pause_modal)
 	right_row.add_child(menu_btn)
 
@@ -1820,7 +1824,7 @@ func _make_centered_card(root: Control, w: float, h: float, pad_v: float = 18.0)
 	card.offset_top = -h * 0.5
 	card.offset_bottom = h * 0.5
 	card.visible = false
-	VietnamTheme.apply_panel(card, 108.0, pad_v)
+	VietnamTheme.apply_panel(card, 24.0, pad_v)
 	holder.add_child(card)
 	var frame := VietnamTheme.add_frame(holder, card, 16.0)
 	if frame:
@@ -1829,7 +1833,7 @@ func _make_centered_card(root: Control, w: float, h: float, pad_v: float = 18.0)
 			if is_instance_valid(frame):
 				frame.visible = card.visible
 		)
-	card.set_meta("vietnam_frame", frame)
+	if frame: card.set_meta("vietnam_frame", frame)
 	return card
 
 
@@ -1892,7 +1896,7 @@ func _build_join_modal(root: Control) -> void:
 
 func _build_skin_modal(root: Control) -> void:
 	_skin_panel = _make_centered_card(root, 700.0, 500.0, 44.0)
-	_skin_frame = _skin_panel.get_meta("vietnam_frame", null) as NinePatchRect
+	_skin_frame = _skin_panel.get_meta("vietnam_frame") as NinePatchRect if _skin_panel.has_meta("vietnam_frame") else null
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
@@ -2013,7 +2017,7 @@ func _build_skin_modal(root: Control) -> void:
 
 func _build_pause_modal(root: Control) -> void:
 	_pause_panel = _make_centered_card(root, 480.0, 300.0)
-	_pause_frame = _pause_panel.get_meta("vietnam_frame", null) as NinePatchRect
+	_pause_frame = _pause_panel.get_meta("vietnam_frame") as NinePatchRect if _pause_panel.has_meta("vietnam_frame") else null
 
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER

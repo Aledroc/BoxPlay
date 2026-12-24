@@ -18,6 +18,10 @@ signal destroyed(mech: FurryMech, pos: Vector2)
 signal primary_fired()
 signal secondary_fired()
 
+const HULL_ART:Texture2D=preload("res://assets/vehicles/mech_hull.svg")
+const FOREGROUND_ART:Texture2D=preload("res://assets/vehicles/mech_glass.svg")
+const PRIMARY_ART:Texture2D=preload("res://assets/vehicles/mech_primary_v2.png")
+const SECONDARY_ART:Texture2D=preload("res://assets/vehicles/mech_secondary_v2.png")
 const ExplosionHelper = preload("res://weapons/explosion_helper.gd")
 
 @export var max_health: float = 620.0
@@ -36,6 +40,14 @@ var aim_direction: Vector2 = Vector2.RIGHT
 var _primary: WeaponBase = null
 var _secondary: WeaponBase = null
 var _collision_shape: CollisionShape2D = null
+var _primary_hand:Sprite2D
+var _secondary_hand:Sprite2D
+var _primary_muzzle:Marker2D
+var _secondary_muzzle:Marker2D
+var _primary_recoil:=0.0
+var _secondary_recoil:=0.0
+var _aim_target:=Vector2.ZERO
+var _has_aim_target:=false
 
 
 func _ready() -> void:
@@ -53,6 +65,8 @@ func _ready() -> void:
 	_primary.max_ammo = WeaponBase.INFINITE_AMMO
 	_primary.ammo = WeaponBase.INFINITE_AMMO
 	_primary.cooldown_time = 0.12
+	_primary.external_visual_flash=true
+	_primary.launch_host=self
 	add_child(_primary)
 
 	# Второй ствол: гранатомёт ПКМ.
@@ -61,9 +75,61 @@ func _ready() -> void:
 	_secondary.max_ammo = WeaponBase.INFINITE_AMMO
 	_secondary.ammo = WeaponBase.INFINITE_AMMO
 	_secondary.cooldown_time = 1.1
+	_secondary.external_visual_flash=true
+	_secondary.launch_host=self
 	add_child(_secondary)
 
+	# Two independent visual game mounts; each follows the current aim,
+	# owns a separate animated muzzle, and reacts only to its own shot.
+	_primary_hand=_create_hand("PrimaryHand_MachineGun",PRIMARY_ART,54.0,1,Vector2(0.9101,0.6770))
+	_secondary_hand=_create_hand("SecondaryHand_Launcher",SECONDARY_ART,37.0,1,Vector2(.839,.633))
+	_primary_muzzle=_primary_hand.get_node("Muzzle")
+	_secondary_muzzle=_secondary_hand.get_node("Muzzle")
+	_update_mounts(0.0)
+
+	var engine:=VehicleAudio.new()
+	engine.name="EngineLoop"
+	engine.heavy=true
+	add_child(engine)
+
 	queue_redraw()
+
+
+func _create_hand(name_value:String,tex:Texture2D,display_width:float,depth:int,opening_uv:Vector2)->Sprite2D:
+	var hand:=Sprite2D.new();hand.name=name_value;hand.texture=tex;hand.centered=false
+	var size:=tex.get_size();hand.offset=Vector2(-size.x*.16,-size.y*.5)
+	hand.scale=Vector2.ONE*display_width/size.x;hand.z_index=depth;add_child(hand)
+	var muzzle:=Marker2D.new();muzzle.name="Muzzle";muzzle.position=Vector2(size.x*(opening_uv.x-.16),size.y*(opening_uv.y-.5));muzzle.set_meta("opening_y",muzzle.position.y);hand.add_child(muzzle)
+	return hand
+
+func _update_mounts(delta:float)->void:
+	if not is_instance_valid(_primary_hand) or not is_instance_valid(_secondary_hand):return
+	_primary_recoil=move_toward(_primary_recoil,0.0,delta*34.0)
+	_secondary_recoil=move_toward(_secondary_recoil,0.0,delta*22.0)
+	var f:=aim_direction.normalized() if aim_direction.length_squared()>.01 else Vector2.RIGHT
+	var facing_sign:=1.0 if f.x>=0 else -1.0
+	# The hull's isometric drawing stays upright; use screen-space mount
+	# sockets on its two hands instead of rotating the image into the ground.
+	_primary_hand.global_position=global_position+Vector2(-30.0*facing_sign,-34.0)-f*_primary_recoil
+	_secondary_hand.global_position=global_position+Vector2(32.0*facing_sign,-44.0)-f*_secondary_recoil
+	for mount in [_primary_hand,_secondary_hand]:
+		mount.global_rotation=f.angle();mount.flip_v=facing_sign<0
+	_primary_muzzle.position.y=float(_primary_muzzle.get_meta("opening_y"))*facing_sign
+	_secondary_muzzle.position.y=float(_secondary_muzzle.get_meta("opening_y"))*facing_sign
+
+func _slot_flash(socket:Marker2D,direction:Vector2,heavy:bool)->void:
+	if not is_inside_tree() or not is_instance_valid(socket):return
+	var flash:=MuzzleFlashEffect.new();flash.weapon_type="shotgun" if heavy else "uzi"
+	flash.mount_aligned=true;flash.duration=.15 if heavy else .095
+	# Explicitly parent to the same moving marker used by this slot. Cancel
+	# the source sprite's texture-pixel scale, but preserve translation and
+	# rotation inheritance throughout recoil, aim changes and locomotion.
+	socket.add_child(flash);flash.position=Vector2.ZERO
+	flash.global_rotation=direction.angle();flash.global_scale=Vector2.ONE
+
+func _slot_direction(muzzle:Vector2)->Vector2:
+	if _has_aim_target and _aim_target.distance_squared_to(muzzle)>9.0:return (_aim_target-muzzle).normalized()
+	return aim_direction.normalized() if aim_direction.length_squared()>.01 else Vector2.RIGHT
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -122,6 +188,7 @@ func exit() -> PlayerEntity:
 		return null
 	var exited := driver
 	driver = null
+	_has_aim_target=false
 	if is_instance_valid(exited):
 		exited.visible = true
 		exited.input_locked = false
@@ -162,11 +229,12 @@ func _physics_process(delta: float) -> void:
 		if im != null:
 			move_vec = im.get_p1_move_vector() if driver.player_index == 1 else im.get_p2_move_vector()
 		if driver.player_index == 1:
-			var to_mouse := get_global_mouse_position() - global_position
+			_aim_target=get_global_mouse_position();_has_aim_target=true
+			var to_mouse := _aim_target - global_position
 			if to_mouse.length_squared() > 9.0:
 				aim = to_mouse.normalized()
 		elif move_vec.length_squared() > 0.01:
-			aim = move_vec.normalized()
+			aim = move_vec.normalized();_aim_target=global_position+aim*1800.;_has_aim_target=true
 
 	if aim.length_squared() > 0.01:
 		aim_direction = aim
@@ -181,9 +249,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		global_position += velocity * delta
 
+	_update_mounts(delta)
 	if driver != null and is_instance_valid(driver):
 		driver.global_position = global_position
 		_handle_firing()
+		queue_redraw()
 
 
 func _handle_firing() -> void:
@@ -210,8 +280,13 @@ func _handle_firing() -> void:
 func fire_primary() -> bool:
 	if _primary == null or not is_instance_valid(_primary):
 		return false
-	var ok := _primary.fire(_muzzle_primary(), aim_direction)
+	_update_mounts(0.0)
+	var muzzle:=_muzzle_primary()
+	var shot_dir:=_slot_direction(muzzle)
+	var ok := _primary.fire(muzzle, shot_dir)
 	if ok:
+		_primary_recoil=3.0
+		_slot_flash(_primary_muzzle,shot_dir,false)
 		primary_fired.emit()
 	return ok
 
@@ -220,22 +295,22 @@ func fire_primary() -> bool:
 func fire_secondary() -> bool:
 	if _secondary == null or not is_instance_valid(_secondary):
 		return false
-	var ok := _secondary.fire(_muzzle_secondary(), aim_direction)
+	_update_mounts(0.0)
+	var muzzle:=_muzzle_secondary()
+	var shot_dir:=_slot_direction(muzzle)
+	var ok := _secondary.fire(muzzle, shot_dir)
 	if ok:
+		_secondary_recoil=7.0
+		_slot_flash(_secondary_muzzle,shot_dir,true)
 		secondary_fired.emit()
 	return ok
 
 
 func _muzzle_primary() -> Vector2:
-	var fwd := Vector2.from_angle(rotation)
-	var side := Vector2(-fwd.y, fwd.x)
-	return global_position + fwd * 44.0 + side * -17.0
-
+	return _primary_muzzle.global_position if is_instance_valid(_primary_muzzle) else global_position
 
 func _muzzle_secondary() -> Vector2:
-	var fwd := Vector2.from_angle(rotation)
-	var side := Vector2(-fwd.y, fwd.x)
-	return global_position + fwd * 38.0 + side * 17.0
+	return _secondary_muzzle.global_position if is_instance_valid(_secondary_muzzle) else global_position
 
 
 func take_damage(amount: float, _attacker: Node = null, _knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
@@ -260,12 +335,51 @@ func die() -> void:
 	queue_free()
 
 
-func _draw() -> void:
-	# Белая кошачья броня Boykisser; только визуальный слой.
-	draw_texture_rect(preload("res://assets/vehicles/boykisser_mech.png"), Rect2(-44, -30, 90, 56), false)
+# The approved hull has a real empty cockpit. The pilot atlas is the
+# same selected character's existing independent head and torso.
+var _pilot_cached_skin:=""
+var _pilot_cached_parts:Dictionary={}
+func get_pilot_skin_id()->String:
+	return driver.get_resolved_skin_id() if is_instance_valid(driver) else ""
+func _get_pilot_part(part:String)->Texture2D:
+	if not is_instance_valid(driver) or not driver.visual_root:return null
+	var rig=driver.visual_root.get("_body_rig")
+	if not rig or not rig.is_configured():return null
+	var skin:=get_pilot_skin_id()
+	if skin!=_pilot_cached_skin:
+		_pilot_cached_skin=skin
+		_pilot_cached_parts.clear()
+	if not _pilot_cached_parts.has(part):
+		var view:Dictionary=rig._skin_data["directions"]["1"]
+		var r:Array=view[part]["rect"]
+		var tex:=AtlasTexture.new()
+		tex.atlas=rig._atlas
+		tex.region=Rect2(float(r[0]),float(r[1]),float(r[2]),float(r[3]))
+		tex.filter_clip=true
+		_pilot_cached_parts[part]=tex
+	return _pilot_cached_parts[part] as Texture2D
+func _get_pilot_texture()->Texture2D:
+	return _get_pilot_part("head")
+func _draw_fit(tex:Texture2D,area:Rect2,tint:Color=Color.WHITE)->void:
+	if not tex:return
+	var sf:=minf(area.size.x/tex.get_width(),area.size.y/tex.get_height())
+	var sz:=tex.get_size()*sf
+	draw_texture_rect(tex,Rect2(area.position+(area.size-sz)*.5,sz),false,tint)
 
-	# Полоска здоровья, когда мех повреждён
+func _draw() -> void:
+	# Keep the isometric heavy silhouette upright while movement still uses
+	# the existing physics heading. Side equipment is separate from hull/pilot.
+	var fwd:=Vector2.from_angle(global_rotation)
+	var flip:=1.0 if fwd.x>=0 else -1.0
+	draw_set_transform(Vector2.ZERO,-global_rotation,Vector2(flip,1))
+	var body_rect:=Rect2(-43,-86,86,100)
+	if HULL_ART:draw_texture_rect(HULL_ART,body_rect,false)
+	if is_instance_valid(driver):
+		_draw_fit(_get_pilot_part("torso"),Rect2(2,-56,19,15),Color(.88,.93,.81))
+		_draw_fit(_get_pilot_texture(),Rect2(4,-69,16,16),Color(.93,.97,.86))
+	if FOREGROUND_ART:draw_texture_rect(FOREGROUND_ART,body_rect,false)
+	draw_set_transform(Vector2.ZERO,-global_rotation)
 	if health < max_health:
 		var ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
-		draw_rect(Rect2(-26, -34, 52, 5), Color(0.08, 0.09, 0.07, 0.85))
-		draw_rect(Rect2(-26, -34, 52.0 * ratio, 5), Color(0.35, 0.85, 0.35, 1.0) if ratio > 0.35 else Color(0.95, 0.3, 0.25, 1.0))
+		draw_rect(Rect2(-26, -91, 52, 5), Color(0.08, 0.09, 0.07, 0.85))
+		draw_rect(Rect2(-26, -91, 52.0 * ratio, 5), Color(0.35, 0.85, 0.35, 1.0) if ratio > 0.35 else Color(0.95, 0.3, 0.25, 1.0))

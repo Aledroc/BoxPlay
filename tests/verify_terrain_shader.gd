@@ -16,7 +16,7 @@ func _ready() -> void:
 	if shader == null:
 		failures.append("Failed to load res://world/missions/terrain.gdshader")
 
-	var room := MissionStripRoom.new()
+	var room:=load("res://world/missions/mission_strip_room.tscn").instantiate() as MissionStripRoom
 	add_child(room)
 	room.configure_from_plan({"seed": 12345, "biome": "jungle"})
 	await get_tree().process_frame

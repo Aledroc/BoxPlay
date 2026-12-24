@@ -87,6 +87,7 @@ func _fire_acid(dir: Vector2) -> Node2D:
 	proj.global_position = global_position + norm_dir * 14.0
 	if is_inside_tree() and get_parent() != null:
 		get_parent().add_child(proj)
+	play_action_sound("Creature.Spitter.Cast.wav",520,.73)
 	acid_spat.emit(self, proj, norm_dir)
 	return proj
 
@@ -118,6 +119,8 @@ func tick_spit(delta: float) -> void:
 				if current_target and is_instance_valid(current_target):
 					dir = (current_target.global_position - global_position)
 				_fire_acid(dir)
+				if visual_root and "_attack_anim_timer" in visual_root:
+					visual_root.set("_attack_anim_timer",.40)
 				spits_fired += 1
 				spit_state = "cooldown"
 				spit_timer = spit_cooldown
@@ -142,7 +145,7 @@ func _physics_process(delta: float) -> void:
 	if current_target and is_instance_valid(current_target) and not current_target.get("is_dead"):
 		var dist := global_position.distance_to(current_target.global_position)
 		if dist < preferred_min_range:
-			velocity = (global_position - current_target.global_position).normalized() * speed * 0.85
+			velocity = (global_position - current_target.global_position).normalized() * speed * 0.85 * limb_mobility_mult()
 			move_and_slide()
 			return
 		if dist <= spit_range:

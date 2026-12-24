@@ -100,6 +100,12 @@ var spawn_invulnerability_timer: float = 0.0
 var fever_timer: float = 0.0
 var stratagem_holding: bool = false
 var stratagem_input_active: bool = false
+var stratagem_throw_timer:float=0.0
+var _footstep_timer:float=0.0
+
+func play_stratagem_throw()->void:
+	stratagem_throw_timer=.42
+
 var carried_trophies: Dictionary = {"dogtag": 0, "intel": 0, "blackbox": 0}
 
 # Inventory of WeaponBase instances
@@ -156,6 +162,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	var chest_lamp := ChestFlashlight.new()
+	chest_lamp.name = "ChestFlashlight"
+	add_child(chest_lamp)
 	max_health = 100.0
 	# AS2 CThing_Creature_Player: mSpeed = 0.16 cells/frame * 32 px/cell * 25 FPS = 128.0 px/s
 	speed = 128.0
@@ -227,6 +236,7 @@ func _can_switch_weapon_with_wheel() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	stratagem_throw_timer=maxf(0.0,stratagem_throw_timer-delta)
 	if is_network_puppet:
 		if not is_dead and _has_puppet_target:
 			if global_position.distance_to(_puppet_target_pos) > 64.0:
@@ -252,7 +262,12 @@ func _physics_process(delta: float) -> void:
 	_update_stamina_and_dive(delta)
 	_handle_movement(delta)
 	_update_walk_waddle(delta)
-
+	_footstep_timer=maxf(0.0,_footstep_timer-delta)
+	if velocity.length()>15.0 and not is_diving and _footstep_timer<=0.0:
+		_footstep_timer=.23 if is_sprinting else .42 if is_crouching else .31
+		var wet:bool=bool(get_meta("in_river_ford",false)) or speed_multiplier<.60
+		if has_node("/root/SoundManager"):
+			get_node("/root/SoundManager").play_sound("Creature.Footstep.Wet.wav" if wet else "Creature.Footstep.Dry.wav",.66,.10)
 
 func set_crouching(enabled: bool) -> void:
 	if is_diving:

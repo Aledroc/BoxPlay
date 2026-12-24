@@ -108,6 +108,10 @@ var active_pings: Array[Dictionary] = []
 var _ping_layer: Node2D = null
 
 
+var _day_elapsed: float = 0.0
+var _alarm_notice_cooldown: float = 0.0
+var _wave_notice_cooldown: float = 0.0
+
 func _ready() -> void:
 	plan = MissionGenerator.generate(mission_seed, difficulty_index)
 	mission_name = str(plan.get("name", "ОПЕРАЦИЯ"))
@@ -311,6 +315,11 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if _finished:
 		return
+	_day_elapsed = fposmod(_day_elapsed + delta, DayNightCycle.CYCLE_SECONDS)
+	_alarm_notice_cooldown = maxf(0.0,_alarm_notice_cooldown-delta)
+	_wave_notice_cooldown = maxf(0.0,_wave_notice_cooldown-delta)
+	if is_instance_valid(current_room) and current_room.has_method("set_day_night"):
+		current_room.set_day_night(_day_elapsed)
 	if phase != "landing":
 		_mission_elapsed += delta
 	match phase:
@@ -1277,23 +1286,8 @@ func is_pos_in_water(pos: Vector2, pad: float = 24.0) -> bool:
 			return true
 
 	var rivers_list: Array = plan.get("rivers", [])
-	for rv in rivers_list:
-		if not (rv is Dictionary):
-			continue
-		var on_crossing := false
-		for cr in rv.get("crossings", []):
-			if cr is Dictionary and cr.has("pos"):
-				if pos.distance_to(cr["pos"] as Vector2) <= 95.0:
-					on_crossing = true
-					break
-		if on_crossing:
-			continue
-		var pts: PackedVector2Array = rv.get("points", PackedVector2Array())
-		var half_w: float = float(rv.get("width", 110.0)) * 0.55 + pad
-		for i in range(pts.size() - 1):
-			var closest := Geometry2D.get_closest_point_to_segment(pos, pts[i], pts[i + 1])
-			if pos.distance_to(closest) <= half_w:
-				return true
+	if not RiverGenerator.is_in_ford(rivers_list,pos) and RiverGenerator.is_in_river_corridor(rivers_list,pos,pad):return true
+
 	return false
 
 
@@ -1379,6 +1373,7 @@ func spawn_initial_patrols() -> int:
 	var patrol_count := int(diff.get("patrol_count", 10))
 	var trails: Array = plan.get("trails", [])
 	var spawned_groups := 0
+	var occupied: Array[Vector2] = []
 	for g in range(patrol_count):
 		var trail: PackedVector2Array = PackedVector2Array()
 		if not trails.is_empty():
@@ -1401,12 +1396,35 @@ func spawn_initial_patrols() -> int:
 				best_dist = d
 				wp_idx = i
 		var base_pos := trail[wp_idx]
+		if trail.size() > 2:
+			var next := (wp_idx + floori(float(g) / float(maxi(1,trails.size())))) % trail.size()
+			if trail[next].distance_to(landing_pos) >= 450.0:
+				wp_idx = next
+				base_pos = trail[wp_idx]
 		var group_size := 2 + (g % 2)
 		for i in range(group_size):
 			var offset := Vector2(float(i - 1) * 28.0, float((i % 2) * 20 - 10))
 			var pt := base_pos + offset
-			if not is_spawn_pos_walkable(pt, 12.0):
-				pt = base_pos
+			var found := false
+			for r in range(10):
+				for j in range(16):
+					var candidate := pt if r == 0 else base_pos + Vector2.from_angle(j*TAU/16.0+g*.13+i*.61)*(30.0+r*28.0)
+					if not is_spawn_pos_walkable(candidate,16.0) or candidate.distance_to(landing_pos) < 400.0:
+						continue
+					var clear := true
+					for q in occupied:
+						if candidate.distance_squared_to(q) < 34.0*34.0:
+							clear = false
+							break
+					if clear:
+						pt = candidate
+						found = true
+						break
+				if found:
+					break
+			if not found:
+				continue
+			occupied.append(pt)
 			var z := spawn_zombie(pt, "normal")
 			if z is ZombieEntity:
 				var ze := z as ZombieEntity
@@ -1421,14 +1439,18 @@ func spawn_initial_patrols() -> int:
 
 
 func _on_patrol_alarm_started(_z: Node2D) -> void:
-	_notify("ТРЕВОГА! Убейте лидера патруля!")
+	if _alarm_notice_cooldown <= 0.0:
+		_alarm_notice_cooldown = 4.0
+		_notify("ТРЕВОГА! Убейте лидера патруля!")
 
 
 func _on_patrol_alarm_triggered(_z: Node2D, _pos: Vector2) -> void:
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	var wave_size := int(diff.get("alarm_wave_size", 10))
 	_pending_alarm_waves.append({"timer": 8.0, "count": wave_size})
-	_notify("ПОДКРЕПЛЕНИЕ ВРАГА В ПУТИ!")
+	if _wave_notice_cooldown <= 0.0:
+		_wave_notice_cooldown = 4.0
+		_notify("ПОДКРЕПЛЕНИЕ ВРАГА В ПУТИ!")
 
 
 func _tick_patrol_alarms(delta: float) -> void:
@@ -1914,8 +1936,8 @@ func build_jeep_route(start_pos: Vector2) -> Dictionary:
 			if cr is Dictionary and cr.has("pos"):
 				crossing_points.append(cr["pos"] as Vector2)
 		var pts: PackedVector2Array = rv.get("points", PackedVector2Array())
-		var rw: float = float(rv.get("width", 110.0)) * 0.65
 		for i in range(pts.size() - 1):
+			var rw:float=RiverGenerator.width_at(rv,i,.5)*.65
 			var a: Vector2 = pts[i]
 			var b: Vector2 = pts[i + 1]
 			var seg_len := a.distance_to(b)
@@ -2268,8 +2290,6 @@ func _refresh_active_modifiers() -> void:
 	if is_instance_valid(current_room):
 		if current_room.has_method("set_fog_enabled"):
 			current_room.set_fog_enabled(is_modifier_active("rice_fog"))
-		if current_room.has_method("set_night_enabled"):
-			current_room.set_night_enabled(is_modifier_active("night_op"))
 	if _hud and is_instance_valid(_hud):
 		_hud.set_modifiers(_active_modifiers)
 		if _hud.has_method("set_comms_jammed"):
@@ -2371,6 +2391,7 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 	mission_state["modifiers"] = _active_modifiers.duplicate()
 	mission_state["done"] = obj.is_done() if obj != null else false
 	mission_state["op_time"] = operation_time_remaining
+	mission_state["day_elapsed"] = _day_elapsed
 	mission_state["recall"] = command_recall_triggered
 	mission_state["extract_state"] = extraction_state
 	mission_state["extract_timer"] = extraction_timer
@@ -2392,6 +2413,8 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		_move_barrier_to(st)
 	if state.has("phase"):
 		phase = str(state.get("phase", phase))
+	if state.has("day_elapsed"):
+		_day_elapsed = float(state["day_elapsed"])
 	if state.has("op_time"):
 		operation_time_remaining = float(state.get("op_time", operation_time_remaining))
 	if state.has("recall"):

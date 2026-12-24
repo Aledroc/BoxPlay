@@ -7,6 +7,7 @@ extends ZombieEntity
 
 signal minion_spawned(queen: Node2D, minion: Node2D)
 signal acid_burst_fired(queen: Node2D, projectile_count: int)
+signal acid_charge_started(queen:Node2D,target:Vector2)
 signal death_brood_released(queen: Node2D, count: int)
 signal shell_cracked(queen: Node2D)
 
@@ -25,16 +26,19 @@ const MAX_ACTIVE_MINIONS: int = 6
 const MINION_SPAWN_RADIUS: float = 56.0
 const DEATH_BROOD_COUNT: int = 3
 const ACID_BURST_COOLDOWN: float = 5.5
+const ACID_CHARGE_DURATION:=.30
 const ACID_BURST_RANGE: float = 320.0
 const ACID_BURST_COUNT: int = 3
 const ACID_BURST_SPREAD_RAD: float = 0.35
 const ABILITY_TRIGGER_RANGE: float = 600.0
 
-const COLOR_NORMAL := Color(0.55, 0.22, 0.48, 1.0)
+const COLOR_NORMAL := Color(0.95, 0.97, 0.89, 1.0)
 
 var active_minions: Array[Node2D] = []
 var spawn_cooldown_timer: float = 3.0
 var acid_burst_timer: float = 2.5
+var acid_charge_remaining:=0.0
+var acid_cast_target:=Vector2.ZERO
 var _death_brood_done: bool = false
 var blisters_remaining: int = QUEEN_BLISTER_COUNT
 var shell_opened: bool = false
@@ -119,12 +123,26 @@ func spawn_minions(count: int = SPAWN_BATCH_SIZE, ignore_cap: bool = false) -> A
 	return spawned
 
 
+func begin_acid_charge(target_pos:Vector2)->void:
+	if is_dead or acid_charge_remaining>0:return
+	acid_cast_target=target_pos
+	acid_charge_remaining=ACID_CHARGE_DURATION
+	var dir:=target_pos-global_position
+	if dir.length_squared()>.01:facing_direction=dir.normalized()
+	acid_charge_started.emit(self,target_pos)
+
 func fire_acid_burst(target_pos: Vector2) -> int:
 	var parent_node := get_parent()
 	if parent_node == null:
 		return 0
 	var offset := target_pos - global_position
-	var base_dir := offset.normalized() if offset.length_squared() > 0.0001 else Vector2.RIGHT
+	var base_dir := offset.normalized() if offset.length_squared() > .0001 else Vector2.RIGHT
+	facing_direction=base_dir
+	var mouth:=global_position+base_dir*24.0
+	if is_instance_valid(visual_root) and visual_root.has_method("get_queen_mouth_world"):
+		mouth=visual_root.get_queen_mouth_world(base_dir)
+	var aim_from_mouth:=target_pos-mouth
+	if aim_from_mouth.length_squared()>.01:base_dir=aim_from_mouth.normalized()
 	var spawned := 0
 	for i in range(ACID_BURST_COUNT):
 		var angle_offset := (float(i) - float(ACID_BURST_COUNT - 1) * 0.5) * ACID_BURST_SPREAD_RAD
@@ -136,8 +154,9 @@ func fire_acid_burst(target_pos: Vector2) -> int:
 		proj.damage = attack_damage * 0.45
 		proj.source_owner = self
 		parent_node.add_child(proj)
-		proj.global_position = global_position + dir * 24.0
+		proj.global_position = mouth + dir * 6.0
 		spawned += 1
+	play_action_sound("Creature.Acid.Cast.wav",760,.85)
 	acid_burst_fired.emit(self, spawned)
 	return spawned
 
@@ -169,6 +188,14 @@ func tick_queen_abilities(delta: float) -> void:
 		spawn_cooldown_timer = maxf(0.0, spawn_cooldown_timer - delta)
 	if acid_burst_timer > 0.0:
 		acid_burst_timer = maxf(0.0, acid_burst_timer - delta)
+	if acid_charge_remaining>0.0:
+		acid_charge_remaining=maxf(0.0,acid_charge_remaining-delta)
+		var held_dir:=acid_cast_target-global_position
+		if held_dir.length_squared()>.01:facing_direction=held_dir.normalized()
+		if acid_charge_remaining<=0.0:
+			fire_acid_burst(acid_cast_target)
+			acid_burst_timer=ACID_BURST_COOLDOWN
+		return
 
 	var target: Node2D = current_target
 	if not target or not is_instance_valid(target) or target.get("is_dead"):
@@ -181,8 +208,7 @@ func tick_queen_abilities(delta: float) -> void:
 		spawn_minions(SPAWN_BATCH_SIZE)
 		spawn_cooldown_timer = SPAWN_COOLDOWN
 	if acid_burst_timer <= 0.0 and dist <= ACID_BURST_RANGE:
-		fire_acid_burst(target.global_position)
-		acid_burst_timer = ACID_BURST_COOLDOWN
+		begin_acid_charge(target.global_position)
 
 
 func die() -> void:

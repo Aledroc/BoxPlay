@@ -44,7 +44,7 @@ func _ready() -> void:
 			_fail("Pond %d overlaps river corridor" % i)
 			return
 
-	var room := MissionStripRoom.new()
+	var room:=load("res://world/missions/mission_strip_room.tscn").instantiate() as MissionStripRoom
 	room.configure_from_plan(plan_a)
 	add_child(room)
 	await get_tree().process_frame

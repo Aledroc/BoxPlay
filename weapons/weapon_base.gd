@@ -33,6 +33,9 @@ const LOGIC_FPS: float = 25.0
 @export var blast_radius: float = 0.0
 @export var status_effect: String = ""
 @export var is_silent: bool = false
+var external_visual_flash:bool=false
+# Optional virtual vehicle body occupied by the credited player.
+var launch_host:CollisionObject2D=null
 @export var move_speed_mult: float = 1.0
 var data_applied: bool = false
 
@@ -271,8 +274,22 @@ func fire(from_pos: Vector2, direction: Vector2) -> bool:
 		ammo_changed.emit(ammo, max_ammo)
 
 	_play_fire_sound()
+	_spawn_visual_flash(from_pos,direction)
 	weapon_fired.emit(self)
 	return true
+
+
+func _spawn_visual_flash(pos:Vector2,dir:Vector2)->void:
+	if not is_inside_tree() or not get_tree().current_scene or is_silent or external_visual_flash:
+		return
+	if weapon_id in ["grenade","barrel","mine","fake_wall","claymore","dynamite","m18_smoke","m26","m34_wp","crossbow"]:
+		return
+	var root:=get_tree().current_scene
+	var fx:=MuzzleFlashEffect.new()
+	fx.weapon_type="shotgun" if weapon_id in ["shotgun","ithaca_37"] else "uzi" if is_auto else weapon_id
+	root.add_child(fx)
+	fx.global_position=pos
+	fx.rotation=dir.angle()
 
 
 func apply_weapon_data(data: Dictionary) -> void:
@@ -322,6 +339,21 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 		var base_dir: Vector2 = direction.normalized()
 		for _i in range(count):
 			var proj = projectile_scene.instantiate()
+			# Catalog items keep the documented stats and use the existing
+			# correct in-game visual/effect class rather than a generic bullet.
+			if proj is GrenadeProjectile:
+				proj.catalog_id=weapon_id
+				proj.configured_radius=blast_radius
+				if weapon_id=="dynamite":proj.fuse_time=3.0
+				elif weapon_id in ["m79_thumper","blooper_m79"]:proj.fuse_time=.75
+			elif proj is RocketProjectile:proj.configured_radius=blast_radius
+			elif proj is FireballProjectile:
+				proj.scorches_vegetation=true
+				if weapon_id=="flare_gun":proj.flare_visual=true
+			elif proj is ProximityMine:
+				if blast_radius>0.0:proj.configured_radius=blast_radius
+				proj.catalog_art=weapon_id
+			if "projectile_visual_id" in proj:proj.projectile_visual_id=weapon_id
 			if "damage" in proj:
 				proj.damage = damage
 			if "penetration" in proj:
@@ -344,7 +376,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 				proj.direction = aim_dir
 			if "max_range" in proj and range_px > 0.0:
 				proj.max_range = range_px
-			proj.global_position = from_pos
+			proj.global_position=from_pos+direction.normalized()*16.0 if proj is ProximityMine else from_pos
 			if "source_owner" in proj:
 				proj.source_owner = weapon_owner
 			_add_projectile_to_world(proj)
@@ -352,6 +384,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 
 
 func _add_projectile_to_world(proj: Node2D) -> void:
+	if is_instance_valid(launch_host):proj.set_meta("game_launch_host",weakref(launch_host))
 	if is_inside_tree() and get_tree().current_scene:
 		var container := get_tree().current_scene.get_node_or_null("Projectiles")
 		if container and (proj is Area2D or proj is Line2D):
@@ -369,19 +402,36 @@ func _add_projectile_to_world(proj: Node2D) -> void:
 
 
 func _play_fire_sound() -> void:
-	pass
+	# The 24 WeaponData instances are this base class, not the legacy
+	# subclasses. Every catalogued game item now has its own existing-SFX mix.
+	if not is_inside_tree() or not has_node("/root/SoundManager"):return
+	var sm=get_node("/root/SoundManager")
+	var cue:="Weapon.%s.Fire.wav"%weapon_id
+	if ResourceLoader.exists("res://assets/sounds/edited/"+cue):
+		sm.play_sound(cue,.78 if is_silent else .91,.04)
+	elif weapon_category==WeaponData.CAT_GRENADE:sm.play_sound("Stratagem.Beacon.wav",.72,.05)
+	else:sm.play_sound(sm.SOUND_PISTOL_FIRE,.8,.05)
+
+func _reload_family()->String:
+	match weapon_category:
+		WeaponData.CAT_HEAVY:return "heavy"
+		WeaponData.CAT_SECONDARY:return "sidearm"
+		WeaponData.CAT_GRENADE:return "throwable"
+		_:return "rifle"
 
 
 func _play_reload_start_sound() -> void:
 	if is_inside_tree() and has_node("/root/SoundManager"):
 		var sm = get_node("/root/SoundManager")
-		sm.play_sound(sm.SOUND_RELOAD_START, 0.85, 0.06)
+		var cue:="Weapon.Reload.%s.Start.wav"%_reload_family()
+		sm.play_sound(cue if ResourceLoader.exists("res://assets/sounds/edited/"+cue) else sm.SOUND_RELOAD_START,0.85,0.06)
 
 
 func _play_reload_finish_sound() -> void:
 	if is_inside_tree() and has_node("/root/SoundManager"):
 		var sm = get_node("/root/SoundManager")
-		sm.play_sound(sm.SOUND_RELOAD_FINISH, 0.9, 0.05)
+		var cue:="Weapon.Reload.%s.Finish.wav"%_reload_family()
+		sm.play_sound(cue if ResourceLoader.exists("res://assets/sounds/edited/"+cue) else sm.SOUND_RELOAD_FINISH,0.9,0.05)
 
 
 func _play_empty_click_sound() -> void:

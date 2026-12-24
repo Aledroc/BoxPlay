@@ -27,16 +27,50 @@ var active_beacons: Array[Dictionary] = []
 class BeaconVisual extends Node2D:
 	var smoke_color: Color = Color(0.25, 0.92, 0.45)
 	var time_elapsed: float = 0.0
+	var flight_duration: float = 0.35
+	var origin:Vector2
+	var destination:Vector2
+	var countdown:float=3.0
+	var remaining:float=3.0
+	var icon:Texture2D
+	var beacon_art:Texture2D
 
-	func _process(delta: float) -> void:
-		time_elapsed += delta
+	func _ready()->void:
+		beacon_art=load("res://assets/stratagems/visuals/beacon.svg") as Texture2D
+		var mat:=CanvasItemMaterial.new()
+		mat.light_mode=CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		material=mat
+
+	func _process(delta:float)->void:
+		time_elapsed+=delta
+		var t:=clampf(time_elapsed/flight_duration,0,1)
+		global_position=origin.lerp(destination,t)
 		queue_redraw()
 
-	func _draw() -> void:
-		var pulse := 0.7 + 0.3 * sin(time_elapsed * 6.0)
-		draw_circle(Vector2.ZERO, 16.0 * pulse, Color(smoke_color.r, smoke_color.g, smoke_color.b, 0.25))
-		draw_circle(Vector2.ZERO, 7.0, smoke_color)
-		draw_arc(Vector2.ZERO, 22.0, 0.0, TAU, 24, Color(smoke_color.r, smoke_color.g, smoke_color.b, 0.75), 2.0)
+	func _draw()->void:
+		var t:=clampf(time_elapsed/flight_duration,0,1)
+		if t<1:
+			draw_circle(Vector2.ZERO,3.8,Color(0,0,0,.32))
+			draw_set_transform(Vector2(0,-sin(t*PI)*24),t*TAU)
+			if beacon_art:
+				draw_texture_rect(beacon_art,Rect2(-6,-6,12,12),false)
+			draw_set_transform(Vector2.ZERO)
+			return
+		var col:=smoke_color.lightened(.2)
+		draw_circle(Vector2.ZERO,27,Color(col.r,col.g,col.b,.08))
+		draw_arc(Vector2.ZERO,25,0,TAU,48,Color(.08,.10,.075,.85),4,true)
+		for k in range(12):
+			var a:=TAU*k/12.0
+			draw_arc(Vector2.ZERO,25,a+.06,a+.36,5,col,2,true)
+		var progress:=clampf(remaining/maxf(countdown,.01),0,1)
+		draw_arc(Vector2.ZERO,20,-PI*.5,-PI*.5+TAU*progress,36,col,2,true)
+		for k in range(4):
+			var n:=Vector2.from_angle(TAU*k/4.0+PI*.25)
+			draw_line(n*28,n*34,col,2,true)
+		if beacon_art:
+			draw_texture_rect(beacon_art,Rect2(-7,-7,14,14),false)
+		if icon:
+			draw_texture_rect(icon,Rect2(-10,-37,20,20),false)
 
 
 func configure(extra_slots: Array[String] = []) -> void:
@@ -93,6 +127,8 @@ func set_menu_open(open: bool, world: Node = null) -> void:
 	if menu_open == open:
 		return
 	menu_open = open
+	if open and is_inside_tree() and has_node("/root/SoundManager"):
+		get_node("/root/SoundManager").play_sound("Stratagem.Radio.wav",.75,.04)
 	if not open:
 		if not input_buffer.is_empty():
 			for id in slots:
@@ -181,8 +217,16 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 	if world != null and world is Node2D:
 		vis = BeaconVisual.new()
 		vis.smoke_color = smoke_col
-		vis.global_position = world_pos
+		vis.origin=owner_node.global_position if is_instance_valid(owner_node) and owner_node is Node2D else world_pos
+		vis.destination=world_pos
+		vis.countdown=delay
+		vis.remaining=delay
+		vis.icon=StratagemData.load_icon(id)
+		vis.flight_duration=minf(.35,maxf(.05,delay*.8))
 		world.add_child(vis)
+		vis.global_position=vis.origin
+	if is_instance_valid(owner_node) and owner_node.has_method("play_stratagem_throw"):
+		owner_node.play_stratagem_throw()
 
 	var owner_id := owner_node.get_instance_id() if is_instance_valid(owner_node) else 0
 	var caller_pos: Vector2 = owner_node.global_position if is_instance_valid(owner_node) and owner_node is Node2D else world_pos
@@ -198,6 +242,8 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 	})
 
 	armed_stratagem_id = ""
+	if is_inside_tree() and has_node("/root/SoundManager"):
+		get_node("/root/SoundManager").play_sound("Stratagem.Beacon.wav",.8,.07)
 	beacon_thrown.emit(id, world_pos)
 	state_changed.emit()
 	return true
@@ -214,6 +260,9 @@ func tick(delta: float, world: Node = null) -> void:
 		var beacon: Dictionary = active_beacons[i]
 		var t := float(beacon.get("timer", 0.0)) - delta
 		beacon["timer"] = t
+		var v=beacon.get("visual",null)
+		if is_instance_valid(v):
+			v.remaining=t
 		if t <= 0.0:
 			var vis = beacon.get("visual", null)
 			if is_instance_valid(vis):
@@ -258,6 +307,9 @@ func _execute_stratagem(beacon: Dictionary, world: Node) -> void:
 					if world.has_method("call_extraction_from_stratagem"):
 						world.call_extraction_from_stratagem(pos)
 
+	if is_inside_tree() and has_node("/root/SoundManager"):
+		var cue:="Stratagem.Drop.Air.wav" if is_strike else "Stratagem.Drop.Heavy.wav"
+		get_node("/root/SoundManager").play_sound_positional(cue,caller_pos,pos,1000.0)
 	stratagem_executed.emit(id, pos)
 	state_changed.emit()
 

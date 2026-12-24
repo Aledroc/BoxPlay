@@ -4,29 +4,29 @@ extends Node2D
 ## Reads facing_direction, velocity, active_weapon, is_dead, and attack signals from its parent entity.
 
 const FRAMES_BY_SKIN := {
-	"boxhead": preload("res://assets/characters/boxhead_frames.tres"),
-	"gijoe": preload("res://assets/characters/gijoe_frames.tres"),
-	"swat": preload("res://assets/characters/swat_frames.tres"),
-	"bond": preload("res://assets/characters/bond_frames.tres"),
-	"bambo": preload("res://assets/characters/bambo_frames.tres"),
-	"chief": preload("res://assets/characters/chief_frames.tres"),
-	"gordon": preload("res://assets/characters/gordon_frames.tres"),
-	"mando": preload("res://assets/characters/mando_frames.tres"),
-	"deadpool": preload("res://assets/characters/deadpool_frames.tres"),
-	"rambo": preload("res://assets/characters/rambo_frames.tres"),
-	"robocop": preload("res://assets/characters/robocop_frames.tres"),
-	"kratos": preload("res://assets/characters/kratos_frames.tres"),
-	"leon": preload("res://assets/characters/leon_frames.tres"),
-	"boykisser": preload("res://assets/characters/boykisser_frames.tres"),
-	"zombie": preload("res://assets/characters/zombie_frames.tres"),
-	"devil": preload("res://assets/characters/devil_frames.tres"),
-	"runner": preload("res://assets/enemies/runner_frames.tres"),
-	"screamer": preload("res://assets/enemies/screamer_frames.tres"),
-	"spitter": preload("res://assets/enemies/spitter_frames.tres"),
-	"swamper": preload("res://assets/enemies/swamper_frames.tres"),
-	"bomber": preload("res://assets/enemies/bomber_frames.tres"),
-	"tank": preload("res://assets/enemies/tank_frames.tres"),
-	"queen": preload("res://assets/enemies/queen_frames.tres"),
+	"boxhead": "res://assets/characters/boxhead_frames.tres",
+	"gijoe": "res://assets/characters/gijoe_frames.tres",
+	"swat": "res://assets/characters/swat_frames.tres",
+	"bond": "res://assets/characters/bond_frames.tres",
+	"bambo": "res://assets/characters/bambo_frames.tres",
+	"chief": "res://assets/characters/chief_frames.tres",
+	"gordon": "res://assets/characters/gordon_frames.tres",
+	"mando": "res://assets/characters/mando_frames.tres",
+	"deadpool": "res://assets/characters/deadpool_frames.tres",
+	"rambo": "res://assets/characters/rambo_frames.tres",
+	"robocop": "res://assets/characters/robocop_frames.tres",
+	"kratos": "res://assets/characters/kratos_frames.tres",
+	"leon": "res://assets/characters/leon_frames.tres",
+	"boykisser": "res://assets/characters/boykisser_frames.tres",
+	"zombie": "res://assets/characters/zombie_frames.tres",
+	"devil": "res://assets/characters/devil_frames.tres",
+	"runner": "res://assets/enemies/runner_frames.tres",
+	"screamer": "res://assets/enemies/screamer_frames.tres",
+	"spitter": "res://assets/enemies/spitter_frames.tres",
+	"swamper": "res://assets/enemies/swamper_frames.tres",
+	"bomber": "res://assets/enemies/bomber_frames.tres",
+	"tank": "res://assets/enemies/tank_frames.tres",
+	"queen": "res://assets/enemies/queen_frames.tres",
 }
 
 const ENEMY_SKINS: Array[String] = ["zombie", "devil", "runner", "screamer", "spitter", "swamper", "bomber", "tank", "queen"]
@@ -70,6 +70,18 @@ const SHADOWS_BY_SKIN := {
 static var _weapon_sprite_cache: Dictionary = {}
 
 var _weapon_sprite: Sprite2D = null
+var _body_rig: Node2D
+var _ground_shadow: Sprite2D
+var _queen_motion: ShaderMaterial
+var _queen_spring_pos:float=0.0
+var _queen_spring_vel:float=0.0
+var _queen_spring_secondary:float=0.0
+var _queen_secondary_vel:float=0.0
+var _queen_time:float=0.0
+var _queen_cast_fx:QueenAcidCast
+var _queen_cast_release:=0.0
+var _queen_cast_dir:=Vector2.RIGHT
+var _queen_anchor_cache:Dictionary={}
 var _active_skin: String = "gijoe"
 var _base_scale: Vector2 = Vector2.ONE
 var _zombie_variant: String = "normal"
@@ -87,6 +99,10 @@ func _ready() -> void:
 	if parent:
 		if parent.has_signal("attacked_target"):
 			parent.attacked_target.connect(_on_parent_attack)
+		if parent.has_signal("acid_burst_fired"):
+			parent.acid_burst_fired.connect(_on_queen_acid_burst)
+		if parent.has_signal("acid_charge_started"):
+			parent.acid_charge_started.connect(_on_queen_charge_started)
 		if parent.has_signal("fireball_shot"):
 			parent.fireball_shot.connect(_on_parent_fireball)
 		if "zombie_variant" in parent:
@@ -100,6 +116,14 @@ func _ready() -> void:
 	_weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_weapon_sprite.visible = false
 	add_child(_weapon_sprite)
+	_body_rig=load("res://assets/characters/rig_visual.gd").new()
+	_body_rig.name="BodyParts"
+	add_child(_body_rig)
+	_body_rig.configure(_active_skin,char_sprite.scale,char_sprite.offset)
+	_ground_shadow=Sprite2D.new()
+	_ground_shadow.texture=load("res://assets/characters/contact_shadow.svg") as Texture2D
+	_ground_shadow.z_index=-3
+	add_child(_ground_shadow)
 	_sync_visuals(0.0)
 
 
@@ -145,25 +169,34 @@ func _resolve_skin() -> String:
 func _apply_skin() -> void:
 	_active_skin = _resolve_skin()
 	if char_sprite and FRAMES_BY_SKIN.has(_active_skin):
-		char_sprite.sprite_frames = FRAMES_BY_SKIN[_active_skin]
+		char_sprite.sprite_frames = load(FRAMES_BY_SKIN[_active_skin]) as SpriteFrames
 	if shadow_sprite and SHADOWS_BY_SKIN.has(_active_skin):
 		shadow_sprite.sprite_frames = SHADOWS_BY_SKIN[_active_skin]
 	var is_custom_enemy: bool = _active_skin in CUSTOM_ENEMY_SKINS
 	var anchor := Vector2(-48, -66) if _active_skin == "devil" else Vector2(-44, -54)
 	if char_sprite:
+		var frame := char_sprite.sprite_frames.get_frame_texture(&"stand_2",0)
+		var legacy_width := 128.0 if is_custom_enemy else 192.0 if _active_skin=="devil" else 160.0
+		var density := maxf(1.0,float(frame.get_width())/legacy_width) if frame else 1.0
 		if is_custom_enemy:
-			char_sprite.scale = Vector2(0.75, 0.75)
-			char_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			char_sprite.offset = Vector2(-64, -72)
+			char_sprite.scale=Vector2(.75,.75)/density
+			char_sprite.offset=Vector2(-64,-72)*density
 		else:
-			char_sprite.scale = Vector2(0.5, 0.5)
-			char_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			char_sprite.offset = anchor * 2.0
+			char_sprite.scale=Vector2(.5,.5)/density
+			char_sprite.offset=anchor*2.0*density
+		char_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 		char_sprite.material = null
+		_queen_motion=null
+		if _active_skin=="queen":
+			_queen_motion=ShaderMaterial.new()
+			_queen_motion.shader=load("res://assets/enemies/queen_secondary_motion.gdshader") as Shader
+			char_sprite.material=_queen_motion
 	if shadow_sprite:
 		shadow_sprite.scale = Vector2(0.5, 0.5)
 		shadow_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		shadow_sprite.offset = anchor * 2.0
+	if _body_rig:
+		_body_rig.configure(_active_skin,char_sprite.scale,char_sprite.offset)
 	_last_base_anim = ""
 	_last_full_anim = ""
 	if _active_skin == "zombie":
@@ -225,7 +258,78 @@ func _process(delta: float) -> void:
 	if _attack_anim_timer > 0.0:
 		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
 	_sync_visuals(delta)
+	_update_queen_motion(delta)
 
+
+func _on_queen_charge_started(queen:Node2D,target:Vector2)->void:
+	_queen_cast_dir=(target-queen.global_position).normalized()
+	_attack_anim_timer=.48
+
+func _on_queen_acid_burst(queen:Node2D,_count:int)->void:
+	if queen and "facing_direction" in queen:_queen_cast_dir=queen.get("facing_direction")
+	_queen_cast_release=.40
+	_attack_anim_timer=.45
+	_queen_spring_vel+=.22
+	_queen_secondary_vel+=.17
+
+func get_queen_mouth_world(facing:Vector2)->Vector2:
+	if not char_sprite or not char_sprite.sprite_frames:return global_position+facing*24.0
+	var frame:=char_sprite.sprite_frames.get_frame_texture(char_sprite.animation,char_sprite.frame)
+	if not frame:return global_position+facing*24.0
+	var key: String = "%s:%d"%[str(char_sprite.animation),char_sprite.frame]
+	var used:=Rect2(Vector2.ZERO,Vector2(frame.get_width(),frame.get_height()))
+	if not _queen_anchor_cache.has(key):
+		var img:=frame.get_image()
+		if img and not img.is_empty():
+			var bb:=img.get_used_rect()
+			if bb.size.x>0:used=Rect2(bb)
+		_queen_anchor_cache[key]=used
+	else:used=_queen_anchor_cache[key]
+	var direction:=posmod(roundi(facing.angle()/(PI*.25)),8)
+	var frac:=Vector2(.365 if direction in [3,4,5,6] else .635,.175)
+	return char_sprite.to_global(char_sprite.offset+used.position+used.size*frac)
+
+func _update_queen_motion(delta:float)->void:
+	if not _queen_motion or not char_sprite:
+		return
+	var frame:=char_sprite.sprite_frames.get_frame_texture(char_sprite.animation,char_sprite.frame) as AtlasTexture
+	if not frame:
+		return
+	_queen_time+=delta*2.0
+	var dt:=minf(delta,.033)
+	var goal:=sin(_queen_time)*.0045
+	_queen_spring_vel+=((goal-_queen_spring_pos)*85.0-_queen_spring_vel*8.0)*dt
+	_queen_spring_pos=clampf(_queen_spring_pos+_queen_spring_vel*dt,-.028,.028)
+	_queen_secondary_vel+=((sin(_queen_time-.17)*.004-_queen_spring_secondary)*77.0-_queen_secondary_vel*8.8)*dt
+	_queen_spring_secondary=clampf(_queen_spring_secondary+_queen_secondary_vel*dt,-.028,.028)
+	var parent:=get_parent()
+	var amount:float=float(parent.get("acid_charge_remaining")) if parent and "acid_charge_remaining" in parent else 0.0
+	var charge:float=clampf(1.0-amount/.30,0,1) if amount>.0 else 0.0
+	_queen_cast_release=maxf(0.0,_queen_cast_release-delta)
+	var release:=clampf(_queen_cast_release/.40,0,1)
+	if amount>0 and parent:
+		_queen_cast_dir=(Vector2(parent.get("acid_cast_target"))-parent.global_position).normalized()
+	var side:=1.0 if _queen_cast_dir.x>=0 else -1.0
+	char_sprite.rotation=side*(-charge*.045+release*.08)
+	char_sprite.position=Vector2(side*(-charge*1.8+release*2.7),-charge*.7)
+	if not _queen_cast_fx:
+		_queen_cast_fx=QueenAcidCast.new()
+		_queen_cast_fx.z_index=8
+		add_child(_queen_cast_fx)
+	_queen_cast_fx.position=to_local(get_queen_mouth_world(_queen_cast_dir))
+	_queen_cast_fx.update_cast(charge,release,_queen_cast_dir,delta)
+	_queen_motion.set_shader_parameter("cast_charge",charge)
+	_queen_motion.set_shader_parameter("cast_release",release)
+	_queen_motion.set_shader_parameter("cast_side",side)
+	var reg:=frame.region
+	_queen_motion.set_shader_parameter("pose_rect",Vector4(reg.position.x,reg.position.y,reg.size.x,reg.size.y))
+	var direction:=int(String(char_sprite.animation).get_slice("_",String(char_sprite.animation).get_slice_count("_")-1))
+	var key: String = "%s:%d"%[str(char_sprite.animation),char_sprite.frame]
+	var used:Rect2=_queen_anchor_cache.get(key,Rect2(Vector2.ZERO,reg.size))
+	var chest_frac:=Vector2(.377 if direction in [3,4,5,6] else .623,.33)
+	_queen_motion.set_shader_parameter("chest_center",(used.position+used.size*chest_frac)/reg.size)
+	_queen_motion.set_shader_parameter("spring_offset",_queen_spring_pos)
+	_queen_motion.set_shader_parameter("spring_offset_secondary",_queen_spring_secondary)
 
 func _sync_visuals(delta: float) -> void:
 	var parent := get_parent()
@@ -254,6 +358,13 @@ func _sync_visuals(delta: float) -> void:
 
 	var dead: bool = bool(parent.get("is_dead"))
 	if dead:
+		var damaged:bool=_body_rig!=null and _body_rig.is_configured() and "limb_mask" in parent and int(parent.get("limb_mask"))!=0
+		char_sprite.visible=not damaged
+		if _body_rig:
+			_body_rig.visible=damaged
+			_body_rig.disable_hit_zones()
+			if damaged:
+				_body_rig.update_death_pose(delta,facing)
 		if _weapon_sprite:
 			_weapon_sprite.visible = false
 		if _active_skin == "zombie":
@@ -290,17 +401,58 @@ func _sync_visuals(delta: float) -> void:
 		var state := "walk" if moving else "stand"
 		base_anim = prefix + state
 		full_anim = "%s_%d" % [base_anim, dir8]
-		_update_weapon_overlay(parent, facing)
 
-	_play_anim(full_anim, base_anim, true)
+	_play_anim(full_anim,base_anim,true)
+	var rig_ok:bool=_body_rig!=null and _body_rig.is_configured()
+	char_sprite.visible=not rig_ok
+	if shadow_sprite:
+		shadow_sprite.visible=false if _ground_shadow else true
+	if _ground_shadow:
+		var width:float=_body_rig.shadow_width() if rig_ok else 42.0
+		_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
+		_ground_shadow.position=_body_rig.ground_anchor() if rig_ok else Vector2.ZERO
+		_ground_shadow.position.y-=position.y
+	if rig_ok:
+		var weapon=parent.get("active_weapon") if "active_weapon" in parent else null
+		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon else "")
+		var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
+		var crouch:bool=radio or ("is_crouching" in parent and bool(parent.get("is_crouching")))
+		var throwing:float=float(parent.get("stratagem_throw_timer")) if "stratagem_throw_timer" in parent else 0.0
+		var sprinting:bool="is_sprinting" in parent and bool(parent.get("is_sprinting"))
+		_body_rig.set_locomotion_mode(sprinting)
+		_body_rig.set_call_pose(radio,crouch,throwing,delta)
+		if parent.has_method("is_crawling"):
+			_body_rig.set_crawling(parent.is_crawling())
+		var stage:=""
+		var charge:=0.0
+		if _active_skin=="devil" and bool(parent.get("is_attacking")):
+			stage="windup"
+			charge=1.0-float(parent.get("windup_timer"))/maxf(.01,float(parent.get("attack_windup_duration")))
+		elif _active_skin=="spitter" and str(parent.get("spit_state"))=="windup":
+			stage="windup"
+			charge=1.0-float(parent.get("spit_timer"))/maxf(.01,float(parent.get("spit_windup")))
+		elif _active_skin=="screamer" and str(parent.get("scream_state"))=="screaming":
+			stage="scream"
+			charge=.75+sin(float(parent.get("scream_timer"))*TAU*1.7)*.23
+		_body_rig.set_attack_stage(stage,charge)
+		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,_active_skin not in ENEMY_SKINS,delta,char_sprite.modulate)
+		# Crawling shifts the contact point; update after the real pose.
+		if _ground_shadow:
+			var width:float=_body_rig.shadow_width()
+			_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
+			_ground_shadow.position=_body_rig.ground_anchor()-Vector2(0,position.y)
+	if _active_skin not in ENEMY_SKINS:
+		_update_weapon_overlay(parent,facing)
 
 
 func _get_weapon_sprite_tex(wid: String) -> Texture2D:
-	if wid in ["", "pistol", "shotgun", "uzi", "rocket", "railgun"]:
+	if wid.is_empty():
 		return null
 	if _weapon_sprite_cache.has(wid):
 		return _weapon_sprite_cache[wid] as Texture2D
-	var path := "res://assets/weapons/sprites/%s.png" % wid
+	var path := "res://assets/weapons/held_hd/%s.png" % wid
+	if not ResourceLoader.exists(path):
+		path="res://assets/weapons/sprites/%s.png"%wid
 	var tex: Texture2D = null
 	if ResourceLoader.exists(path):
 		tex = load(path) as Texture2D
@@ -313,18 +465,31 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 		return
 	var wep = parent.get("active_weapon")
 	var wid: String = str(wep.get("weapon_id")) if wep != null else ""
-	var tex := _get_weapon_sprite_tex(wid)
+	var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
+	var armed_beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
+	var throwing:bool="stratagem_throw_timer" in parent and float(parent.get("stratagem_throw_timer"))>0.0
+	var tex:Texture2D=load("res://assets/stratagems/visuals/radio.svg") as Texture2D if radio else load("res://assets/stratagems/visuals/beacon.svg") as Texture2D if armed_beacon else _get_weapon_sprite_tex(wid)
+	if throwing:
+		_weapon_sprite.visible=false
+		return
 	if tex == null:
 		_weapon_sprite.visible = false
 		return
 	_weapon_sprite.texture = tex
 	_weapon_sprite.visible = true
-	var target_len := 26.0
+	var target_len:=10.5 if radio else 8.0 if armed_beacon else 30.0
+	if not radio and not armed_beacon:
+		if wid in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite"]:
+			target_len=16.0
+		elif wid in ["m60","m67_recoilless","rocket","railgun","m72_law","flamethrower_m2a1"]:
+			target_len=35.0
+		elif wid in ["uzi","m3_grease_gun","tunnel_rat","xm177"]:
+			target_len=23.0
 	var max_dim := maxf(float(tex.get_width()), 1.0)
-	var sc := clampf(target_len / max_dim, 0.25, 1.0)
+	var sc := clampf(target_len / max_dim, 0.035, 1.0)
 	_weapon_sprite.scale = Vector2(sc, sc)
-	_weapon_sprite.position = Vector2(0.0, -14.0) + facing * 10.0
-	_weapon_sprite.rotation = facing.angle()
+	_weapon_sprite.position = _body_rig.hand_anchor(facing)+facing*(1.0 if radio or armed_beacon else target_len*.20) if _body_rig and _body_rig.is_configured() else Vector2(0,-14)+facing*10
+	_weapon_sprite.rotation = 0.0 if radio or armed_beacon else facing.angle()
 	_weapon_sprite.flip_v = (facing.x < 0.0)
 	_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
 

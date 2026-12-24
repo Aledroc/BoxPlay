@@ -560,4 +560,9 @@ static func create_weapon_instance(id: String) -> WeaponBase:
 		return null
 	var weapon: WeaponBase = WeaponBase.new()
 	weapon.apply_weapon_data(data)
+	match String(data.get("id","")):
+		"m26","m18_smoke","m34_wp","dynamite","blooper_m79","m79_thumper":weapon.projectile_scene=load("res://weapons/grenade_projectile.tscn") as PackedScene
+		"m67_recoilless","m72_law":weapon.projectile_scene=load("res://weapons/rocket_projectile.tscn") as PackedScene
+		"flamethrower_m2a1","flare_gun":weapon.projectile_scene=load("res://weapons/fireball_projectile.tscn") as PackedScene
+		"claymore":weapon.projectile_scene=load("res://objects/mine.tscn") as PackedScene
 	return weapon

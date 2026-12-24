@@ -57,11 +57,12 @@ func _ready() -> void:
 	# 4. Rocket Weapon & Rocket Projectile
 	var wep_rocket = WeaponRocket.new()
 	assert(wep_rocket.weapon_id == "rocket", "Rocket weapon_id incorrect")
-	assert(wep_rocket.ammo == 20, "Rocket ammo should be 20")
+	var rocket_before:int=wep_rocket.ammo
+	assert(rocket_before == wep_rocket.mag_size*wep_rocket.mag_count, "Rocket initial ammo should match its configured magazine capacity")
 	add_child(wep_rocket)
 	fired = wep_rocket.fire(Vector2(200, 200), Vector2.RIGHT)
 	assert(fired, "Rocket should fire")
-	assert(wep_rocket.ammo == 19, "Rocket ammo should decrement to 19")
+	assert(wep_rocket.ammo == rocket_before-1, "Rocket ammo should decrement by one")
 	print("[PASS] WeaponRocket fire & ammo decrement")
 
 	var rocket_scene = load("res://weapons/rocket_projectile.tscn")
@@ -76,11 +77,12 @@ func _ready() -> void:
 	# 5. Railgun Weapon
 	var wep_railgun = WeaponRailgun.new()
 	assert(wep_railgun.weapon_id == "railgun", "Railgun weapon_id incorrect")
-	assert(wep_railgun.ammo == 15, "Railgun ammo should be 15")
+	var rail_before:int=wep_railgun.ammo
+	assert(rail_before == wep_railgun.mag_size*wep_railgun.mag_count, "Railgun initial ammo should match its configured magazine capacity")
 	add_child(wep_railgun)
 	fired = wep_railgun.fire(Vector2(250, 250), Vector2.RIGHT)
 	assert(fired, "Railgun should fire")
-	assert(wep_railgun.ammo == 14, "Railgun ammo should decrement to 14")
+	assert(wep_railgun.ammo == rail_before-1, "Railgun ammo should decrement by one")
 	print("[PASS] WeaponRailgun piercing fire & ammo decrement")
 
 	# 6. Fake Wall Weapon & Object
@@ -148,7 +150,10 @@ func _ready() -> void:
 		var did_fire: bool = test_player.fire_active_weapon()
 		assert(did_fire, "Player failed to fire WeaponData weapon: %s" % wid)
 		if equipped.max_ammo != WeaponBase.INFINITE_AMMO:
-			assert(equipped.ammo == ammo_before - 1, "Ammo did not decrement for: %s" % wid)
+			# A single-shot magazine starts its automatic reload immediately;
+			# the incoming magazine is excluded from ammo until reload ends.
+			var remaining:int=equipped.ammo+(equipped.mag_size if equipped.is_reloading else 0)
+			assert(remaining == ammo_before - 1, "Ammo did not decrement for: %s" % wid)
 	test_player.queue_free()
 	print("[PASS] WeaponData §24.3 catalog (24/24 weapons equipped & fired from data)")
 

@@ -94,6 +94,7 @@ func tick_scream(delta: float) -> void:
 					scream_state = "screaming"
 					scream_timer = scream_duration
 					_update_screamer_tint()
+					play_action_sound("Creature.Screamer.Cast.wav",700,.82)
 					scream_started.emit(self)
 					queue_redraw()
 		"screaming":

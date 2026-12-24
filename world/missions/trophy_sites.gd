@@ -138,7 +138,7 @@ static func _pick_site_pos(
 						var pts: PackedVector2Array = rv.get("points", PackedVector2Array())
 						if pts.size() >= 2:
 							var idx := rng.randi_range(0, pts.size() - 1)
-							var rw: float = float(rv.get("width", 110.0)) * 0.5 + 48.0
+							var rw: float = RiverGenerator.width_at(rv,idx) * 0.5 + 48.0
 							var ang2 := rng.randf_range(0.0, TAU)
 							cand = pts[idx] + Vector2(cos(ang2), sin(ang2)) * rw
 			"tree_hollow":

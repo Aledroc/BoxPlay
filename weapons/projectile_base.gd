@@ -13,6 +13,10 @@ signal hit_wall(wall: Node2D, hit_pos: Vector2)
 @export var penetration: int = 0
 @export var damage_type: String = "ballistic"
 @export var status_effect: String = ""
+@export var localized_hits:bool=false
+var _hit_limb:String=""
+var _hit_part:String=""
+var _hit_position:Vector2=Vector2.ZERO
 
 var direction: Vector2 = Vector2.RIGHT:
 	set(val):
@@ -25,6 +29,8 @@ var current_lifetime: float = 0.0
 var distance_traveled: float = 0.0
 var has_hit: bool = false
 
+
+var projectile_visual_id: String=""
 
 func _ready() -> void:
 	top_level = true
@@ -46,9 +52,31 @@ func _physics_process(delta: float) -> void:
 	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state and step_vec.length_squared() > 0.001:
 		var query := PhysicsRayQueryParameters2D.create(global_position, global_position + step_vec)
 		query.collision_mask = collision_mask
-		if source_owner is CollisionObject2D:
-			query.exclude = [(source_owner as CollisionObject2D).get_rid()]
-		var hit := get_world_2d().direct_space_state.intersect_ray(query)
+		var excluded:Array[RID]=[]
+		if is_instance_valid(source_owner) and source_owner is CollisionObject2D:excluded.append((source_owner as CollisionObject2D).get_rid())
+		var launch_host:=_get_game_launch_host()
+		if is_instance_valid(launch_host):excluded.append(launch_host.get_rid())
+		query.exclude=excluded
+		var space := get_world_2d().direct_space_state
+		var hit := space.intersect_ray(query)
+		if localized_hits and not get_meta("is_visual_only",false):
+			var q:=PhysicsRayQueryParameters2D.create(global_position,global_position+step_vec)
+			q.collision_mask=LimbHitZone.HIT_LAYER
+			q.collide_with_bodies=false
+			q.collide_with_areas=true
+			var h:=space.intersect_ray(q)
+			if not h.is_empty():
+				var zone:=h.get("collider") as LimbHitZone
+				var lp:Vector2=h.get("position",global_position)
+				if zone and zone._enabled and is_instance_valid(zone.actor) and zone.actor!=source_owner and not bool(zone.actor.get("is_dead")):
+					var d:=INF if hit.is_empty() else global_position.distance_squared_to(hit.position)
+					if global_position.distance_squared_to(lp)<=d or (not hit.is_empty() and hit.get("collider")==zone.actor):
+						_hit_limb=zone.limb_id
+						_hit_part=zone.part_id
+						_hit_position=lp
+						global_position=lp
+						_apply_damage_to_target(zone.actor)
+						return
 		if not hit.is_empty():
 			global_position = hit.position
 			var col = hit.get("collider")
@@ -68,10 +96,16 @@ func _physics_process(delta: float) -> void:
 		_expire()
 
 
+func _get_game_launch_host()->CollisionObject2D:
+	if not has_meta("game_launch_host"):return null
+	var ref:Variant=get_meta("game_launch_host")
+	return ref.get_ref() as CollisionObject2D if ref is WeakRef else null
+
+
 func _on_body_entered(body: Node2D) -> void:
 	if has_hit:
 		return
-	if body == source_owner:
+	if body == source_owner or body == _get_game_launch_host():
 		return
 	if get_meta("is_visual_only", false):
 		has_hit = true
@@ -92,9 +126,13 @@ func _on_body_entered(body: Node2D) -> void:
 func _on_area_entered(area: Area2D) -> void:
 	if has_hit:
 		return
-	if area == source_owner or area.get_parent() == source_owner:
+	if area == source_owner or area.get_parent() == source_owner or area.get_parent() == _get_game_launch_host():
 		return
 
+	if get_meta("is_visual_only",false):
+		has_hit=true
+		queue_free()
+		return
 	if area.has_method("take_damage"):
 		_apply_damage_to_target(area)
 	elif area.get_parent() and area.get_parent().has_method("take_damage"):
@@ -106,6 +144,11 @@ func _apply_damage_to_target(target: Node2D) -> void:
 	# AS2 State_BulletHit: knockback scales with damage (~240 px/s minimum)
 	var kb_mag := maxf(knockback_strength, maxf(damage * 4.0, 240.0))
 	var kb = direction * kb_mag
+	if localized_hits and target is CreatureBase and target.supports_limb_damage() and _hit_limb.is_empty():
+		_hit_position=global_position
+		var rig=target.visual_root.get("_body_rig")
+		_hit_part=rig.part_at_world_point(_hit_position)
+		_hit_limb=rig.limb_at_world_point(_hit_position)
 	if target.has_method("take_damage"):
 		if target is CreatureBase and (penetration > 0 or not status_effect.is_empty() or damage_type != "ballistic"):
 			var hit_info: Dictionary = DamageSystem.make_hit(
@@ -113,15 +156,22 @@ func _apply_damage_to_target(target: Node2D) -> void:
 				penetration,
 				StringName(damage_type),
 				source_owner,
-				DamageSystem.ZONE_BODY,
+				DamageSystem.ZONE_HEAD if _hit_limb=="head" else DamageSystem.ZONE_BODY,
 				direction,
 				kb,
 				false,
 				StringName(status_effect)
 			)
+			if not _hit_limb.is_empty():
+				hit_info["limb_id"]=_hit_limb
+				hit_info["part_id"]=_hit_part
+				hit_info["hit_position"]=_hit_position
 			(target as CreatureBase).take_damage_info(hit_info)
 		elif target is CreatureBase:
-			target.take_damage(damage, source_owner, kb, source_type)
+			if not _hit_limb.is_empty():
+				target.take_localized_damage(damage,source_owner,kb,_hit_limb,_hit_position,direction,source_type,true,_hit_part)
+			else:
+				target.take_damage(damage,source_owner,kb,source_type)
 		else:
 			target.take_damage(damage, source_owner, kb)
 
