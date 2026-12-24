@@ -425,6 +425,26 @@ func get_biome_at(world_pos:Vector2)->String:
 		MapNoise.Biome.ROCKS:return "rocks"
 		_:return "clearing"
 
+# Firefly habitats are derived from actual generation geometry, never just
+# random positions or biome tint. Keep road/bridge/mission clearings and
+# deep water clear; wet shore vegetation can still host the small clusters.
+func is_firefly_habitat(world_pos:Vector2)->bool:
+	var p:=to_local(world_pos)
+	if not Rect2(Vector2(130.,130.),Vector2(MissionGenerator.MAP_WIDTH-260.,MissionGenerator.MAP_HEIGHT-260.)).has_point(p):return false
+	if get_biome_at(world_pos) not in ["jungle","swamp","shore"]:return false
+	for c in _clearings:
+		if p.distance_squared_to(c)<14400.:return false
+	if RiverGenerator.is_in_river_corridor(_rivers,p,12.):return false
+	for pond in _ponds:
+		if p.distance_to(Vector2(pond.get("pos",Vector2.ZERO)))<float(pond.get("radius",120.))+9.:return false
+	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return false
+	if is_instance_valid(_marsh_root) and _marsh_root.surface_at(world_pos) in ["wood","water"]:return false
+	if is_instance_valid(_shore_margin_root) and _shore_margin_root.surface_at(world_pos)=="water":return false
+	for trail in _trails:
+		for i in range(trail.size()-1):
+			if Geometry2D.get_closest_point_to_segment(p,trail[i],trail[i+1]).distance_squared_to(p)<3025.:return false
+	return true
+
 func _on_jungle_gate_changed(gate_id:int,progress:int,actor:PlayerEntity)->void:
 	var types:Dictionary=_foliage_gate_indices.get(gate_id,{})
 	for kind in types:

@@ -41,23 +41,23 @@ func _ready()->void:
 	cam.force_update_scroll()
 	await get_tree().process_frame
 	atm._process(.02)
-	check(atm._firefly_lights[0].enabled,"visible firefly remains enabled")
+	check(not atm._firefly_lights.is_empty() and atm._firefly_lights[0].enabled,"visible firefly remains enabled")
 	cam.position=Vector2(3900,3900);cam.reset_physics_interpolation();cam.force_update_scroll()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	cam.force_update_scroll()
 	await get_tree().process_frame
 	atm._process(.02)
-	check(not atm._firefly_lights[0].enabled,"offscreen firefly light culled")
+	check(atm._firefly_lights.is_empty(),"offscreen firefly lights release budget")
 	cam.position=atm._firefly_origins[0];cam.reset_physics_interpolation();cam.force_update_scroll()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	cam.force_update_scroll()
 	await get_tree().process_frame
 	atm._process(.02)
-	check(atm._firefly_lights[0].enabled,"returning light reappears")
+	check(not atm._firefly_lights.is_empty() and atm._firefly_lights[0].enabled,"returning light reappears")
 	atm.set_night_enabled(false);atm._process(.02)
-	check(not atm._firefly_lights[0].enabled,"daytime off")
+	check(atm._firefly_lights.is_empty(),"daytime releases lights")
 	for msg in failures:push_error(msg)
 	if failures.is_empty():print("PASS: direction shapes share immutable resource, independent hit layers across actors, viewport firefly culling and return/day transition")
 	get_tree().quit(0 if failures.is_empty() else 1)
