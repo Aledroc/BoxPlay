@@ -6,6 +6,7 @@ signal connected_to_server()
 signal connection_failed()
 signal server_disconnected()
 signal join_rejected(reason: String)
+signal protocol_incompatible(reason:String)
 
 signal lobby_settings_updated(mode: int, world_index: int, difficulty: int)
 signal lobby_roster_updated(roster: Dictionary)
@@ -39,6 +40,11 @@ const MAX_CLIENTS: int = 3
 const MAX_SQUAD_SIZE: int = 4
 const ENET_ACCEPT_SLOTS: int = 8
 const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игрока)."
+# Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
+# encodings differ; an older peer must never execute a mismatched RPC id.
+const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
+const LAN_PROTOCOL_VERSION:=2
+const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
 # Must stay in sync with SKIN_OPTIONS in world/lobby_world.gd
@@ -72,6 +78,10 @@ var peer: ENetMultiplayerPeer = null
 var is_lan_session: bool = false
 var remote_peer_id: int = 0
 var disconnect_reason: String = ""
+var _protocol_hosting:=false
+var _closing_network:=false
+var _auth_pending:Dictionary={}
+var _auth_rejections:Dictionary={}
 
 # Lobby player roster keyed by peer_id (1 = Host): {"slot": int 1..4, "name": String, "skin": String}
 var players_info: Dictionary = {}
@@ -104,6 +114,73 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_multiplayer_connected_to_server)
 	multiplayer.connection_failed.connect(_on_multiplayer_connection_failed)
 	multiplayer.server_disconnected.connect(_on_multiplayer_server_disconnected)
+	var api:=multiplayer as SceneMultiplayer
+	if api:
+		api.auth_timeout=LAN_AUTH_TIMEOUT
+		api.auth_callback=_on_protocol_auth_data
+		api.peer_authenticating.connect(_on_protocol_peer_authenticating)
+		api.peer_authentication_failed.connect(_on_protocol_authentication_failed)
+
+
+# SceneMultiplayer authenticates before peer_connected and before any RPC
+# dispatch. This protects even versions with incompatible Godot RPC tables.
+func _local_game_version()->String:
+	return str(ProjectSettings.get_setting("application/config/version","unknown"))
+
+func _protocol_notice(remote_version:String="")->String:
+	var local:=_local_game_version()
+	if remote_version.is_empty():return "Не согласована версия LAN. Нужна одинаковая актуальная сборка (у вас %s)."%local
+	return "Несовместимый протокол LAN: у вас %s, у другого игрока %s. Установите одну актуальную сборку."%[local,remote_version]
+
+func _on_protocol_peer_authenticating(id:int)->void:
+	_auth_pending[id]=true
+	var api:=multiplayer as SceneMultiplayer
+	if not api:return
+	var hello:="%s|%d|%s"%[LAN_AUTH_MAGIC,LAN_PROTOCOL_VERSION,_local_game_version()]
+	if api.send_auth(id,hello.to_utf8_buffer())!=OK:
+		_reject_protocol_peer(id,_protocol_notice())
+
+func _on_protocol_auth_data(id:int,data:PackedByteArray)->void:
+	var api:=multiplayer as SceneMultiplayer
+	if not api or not _auth_pending.has(id):return
+	var parts:=data.get_string_from_utf8().split("|",false,2) if data.size()<=128 else PackedStringArray()
+	var received_version:=str(parts[2]) if parts.size()==3 and str(parts[2]).length()<=32 else ""
+	if parts.size()!=3 or parts[0]!=LAN_AUTH_MAGIC or parts[1]!=str(LAN_PROTOCOL_VERSION) or received_version!=_local_game_version():
+		_reject_protocol_peer(id,_protocol_notice(received_version))
+		return
+	# Both peers must pass before Godot admits them to the roster/RPC bus.
+	if api.complete_auth(id)!=OK:_reject_protocol_peer(id,_protocol_notice())
+
+# An explicit mismatch may close both peers at once. Notify before asking
+# Godot to close, since in that case its timeout signal may not follow.
+func _reject_protocol_peer(id:int,reason:String)->void:
+	if _auth_rejections.has(id):return
+	_auth_rejections[id]=reason
+	if not _protocol_hosting:disconnect_reason=reason
+	protocol_incompatible.emit(reason)
+	var api:=multiplayer as SceneMultiplayer
+	if api:api.disconnect_peer.call_deferred(id)
+	if not _protocol_hosting:call_deferred("_complete_failed_protocol_join",reason)
+
+func _on_protocol_authentication_failed(id:int)->void:
+	if _closing_network:return
+	var already_reported:=_auth_rejections.has(id)
+	_auth_pending.erase(id);_auth_rejections.erase(id)
+	if already_reported:return
+	var reason:=_protocol_notice()
+	if _protocol_hosting:
+		protocol_incompatible.emit(reason)
+	else:
+		disconnect_reason=reason
+		protocol_incompatible.emit(reason)
+		call_deferred("_complete_failed_protocol_join",reason)
+
+func _complete_failed_protocol_join(reason:String)->void:
+	if _protocol_hosting or _closing_network or peer==null:return
+	disconnect_reason=reason
+	disconnect_network()
+	join_rejected.emit(reason)
+	connection_failed.emit()
 
 
 func sanitize_player_name(raw_name: String) -> String:
@@ -191,6 +268,7 @@ func save_local_profile(p_name: String, p_skin: String) -> void:
 
 func host_game(port: int = DEFAULT_PORT) -> Error:
 	disconnect_network()
+	_protocol_hosting=true
 	disconnect_reason = ""
 	if not _profile_loaded:
 		load_local_profile()
@@ -215,6 +293,7 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
 
 func join_game(ip: String, port: int = DEFAULT_PORT) -> Error:
 	disconnect_network()
+	_protocol_hosting=false
 	disconnect_reason = ""
 	if not _profile_loaded:
 		load_local_profile()
@@ -235,6 +314,7 @@ func join_game(ip: String, port: int = DEFAULT_PORT) -> Error:
 
 
 func disconnect_network() -> void:
+	_closing_network=true
 	if peer != null:
 		peer.close()
 		peer = null
@@ -243,6 +323,8 @@ func disconnect_network() -> void:
 	is_lan_session = false
 	remote_peer_id = 0
 	players_info.clear()
+	_auth_pending.clear();_auth_rejections.clear()
+	_closing_network=false
 	lobby_roster_updated.emit({})
 
 
@@ -950,6 +1032,7 @@ func rpc_match_ended(reason: String, p1_score: int, p2_score: int, winner_idx: i
 # ==============================================================================
 
 func _on_multiplayer_peer_connected(id: int) -> void:
+	_auth_pending.erase(id);_auth_rejections.erase(id)
 	if is_host():
 		if not players_info.has(id):
 			var slot := _assign_free_slot()
@@ -1004,6 +1087,8 @@ func _on_multiplayer_connected_to_server() -> void:
 
 
 func _on_multiplayer_connection_failed() -> void:
+	if _closing_network or _protocol_hosting:return
+	if disconnect_reason.is_empty() and not _auth_pending.is_empty():disconnect_reason=_protocol_notice()
 	if disconnect_reason.is_empty():
 		disconnect_reason = "Connection failed. Check IP, port, and firewall/VPN."
 	disconnect_network()
@@ -1011,6 +1096,8 @@ func _on_multiplayer_connection_failed() -> void:
 
 
 func _on_multiplayer_server_disconnected() -> void:
+	if _closing_network or _protocol_hosting:return
+	if disconnect_reason.is_empty() and not _auth_pending.is_empty():disconnect_reason=_protocol_notice()
 	if disconnect_reason.is_empty():
 		disconnect_reason = "Host disconnected."
 	disconnect_network()

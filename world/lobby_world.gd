@@ -955,6 +955,8 @@ func _connect_network_hooks() -> void:
 		nm.server_disconnected.connect(_on_server_disconnected)
 	if not nm.join_rejected.is_connected(_on_join_rejected):
 		nm.join_rejected.connect(_on_join_rejected)
+	if not nm.protocol_incompatible.is_connected(_on_join_rejected):
+		nm.protocol_incompatible.connect(_on_join_rejected)
 	if not nm.operation_options_received.is_connected(_on_network_operation_options):
 		nm.operation_options_received.connect(_on_network_operation_options)
 	if not nm.operation_selection_received.is_connected(_on_network_operation_selection):
@@ -996,6 +998,8 @@ func _disconnect_network_hooks() -> void:
 		nm.server_disconnected.disconnect(_on_server_disconnected)
 	if nm.join_rejected.is_connected(_on_join_rejected):
 		nm.join_rejected.disconnect(_on_join_rejected)
+	if nm.protocol_incompatible.is_connected(_on_join_rejected):
+		nm.protocol_incompatible.disconnect(_on_join_rejected)
 	if nm.operation_options_received.is_connected(_on_network_operation_options):
 		nm.operation_options_received.disconnect(_on_network_operation_options)
 	if nm.operation_selection_received.is_connected(_on_network_operation_selection):
@@ -1760,6 +1764,7 @@ func _build_top_bar(root: Control) -> void:
 
 	_copy_ip_btn = _make_hud_button("IP: 127.0.0.1 (COPY)", Color(0.14, 0.16, 0.13, 0.88), Color.BLACK, Color(1.0, 0.92, 0.40, 1.0), 13)
 	_copy_ip_btn.pressed.connect(_on_copy_ip_pressed)
+	_copy_ip_btn.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	left_vbox.add_child(_copy_ip_btn)
 
 	_roster_label = Label.new()
@@ -1771,6 +1776,8 @@ func _build_top_bar(root: Control) -> void:
 	_status_label = Label.new()
 	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status_label.visible = false
+	_status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_status_label.custom_minimum_size.x=224.
 	_style_outlined_label(_status_label, 12, Color(1.0, 0.65, 0.55, 1.0))
 	left_vbox.add_child(_status_label)
 
