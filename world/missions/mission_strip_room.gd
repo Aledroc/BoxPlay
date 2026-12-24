@@ -266,7 +266,8 @@ func _build_foliage() -> void:
 		var colors: PackedColorArray = bucket.get("colors", PackedColorArray())
 		if transforms.is_empty():
 			continue
-		var tex := _load_chunk_tex("res://assets/missions/foliage/%s.png" % ftype)
+		var tex := _load_chunk_tex("res://assets/missions/foliage/%s.svg" % ftype)
+		if tex==null:tex=_load_chunk_tex("res://assets/missions/foliage/%s.png" % ftype)
 		if tex == null:
 			continue
 
@@ -442,7 +443,15 @@ func _build_sector_sprite() -> void:
 		if base_tex == null:
 			continue
 		var tex: Texture2D = base_tex
-		var sc: float = float(pr.get("scale", 0.6))
+		var logical_sc:float=float(pr.get("scale",0.6))
+		var sc:float=logical_sc
+		if not pr.has("region") and tex_path.ends_with(".png") and (tex_path.contains("/props/") or tex_path.contains("/vn_lobby_style/")):
+			var native_path:=tex_path.get_basename()+".svg"
+			if ResourceLoader.exists(native_path):
+				var native:=_load_chunk_tex(native_path)
+				if native:
+					tex=native
+					sc=logical_sc*float(base_tex.get_width())/maxf(1.0,float(native.get_width()))
 		if pr.has("region"):
 			var reg: Rect2 = pr["region"]
 			var atlas_tex := AtlasTexture.new()
@@ -500,7 +509,7 @@ func _build_sector_sprite() -> void:
 			area.add_to_group("tree_canopy")
 			var acs := CollisionShape2D.new()
 			var circle := CircleShape2D.new()
-			circle.radius = 80.0 * maxf(sc, 0.5)
+			circle.radius = 80.0 * maxf(logical_sc, 0.5)
 			acs.shape = circle
 			area.add_child(acs)
 			_canopy_entries.append({
@@ -730,8 +739,8 @@ func _build_rivers() -> void:
 			var hw := fw * 0.5
 			var hl := flen * 0.5
 			if is_bridge:
-				var deck_tex := _load_chunk_tex("res://assets/missions/props/wood_planks.png")
-				var rail_tex := _load_chunk_tex("res://assets/missions/props/bridge_rail.png")
+				var deck_tex := _load_chunk_tex("res://assets/missions/props/wood_planks.svg")
+				var rail_tex := _load_chunk_tex("res://assets/missions/props/bridge_rail.svg")
 				if deck_tex != null:
 					var cols := maxi(2, int(round(fw / 42.0)))
 					var tile_w := fw / float(cols)
@@ -764,7 +773,7 @@ func _build_rivers() -> void:
 						rail_spr.centered = true
 						rail_spr.position = Vector2(0.0, ry)
 						var rw := maxf(float(rail_tex.get_width()), 1.0)
-						rail_spr.scale = Vector2(fw / rw, 0.45)
+						rail_spr.scale = Vector2(fw / rw, 0.45*56.0/maxf(1.0,float(rail_tex.get_height())))
 						rail_spr.modulate = Color(0.78, 0.68, 0.55, 1.0)
 						holder.add_child(rail_spr)
 					else:

@@ -2,7 +2,7 @@ class_name FoliageScatter
 extends RefCounted
 
 ## Deterministic dense foliage scatter generator for the 4800x4800 Vietnam sector.
-## Uses a jittered grid for fast O(N) placement (~3500-4500 sprites) while avoiding
+## Uses a jittered grid for fast O(N) placement (~2000–2500 shared instances with the current 96 px grid) while avoiding
 ## clearings, trails, rivers, and ponds.
 
 const FOLIAGE_TYPES: Array[String] = ["grass_tuft", "fern", "small_bush", "bamboo_clump"]

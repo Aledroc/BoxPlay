@@ -10,5 +10,12 @@ func _ready()->void:
 	for path in ["lily","lily_flower","reeds"]:
 		if not ResourceLoader.exists("res://assets/missions/foliage/"+path+".svg"):
 			push_error("Missing independent shoreline artwork "+path);get_tree().quit(1);return
-	print("PASS: fully opaque seam-free water and all independent shoreline vectors")
+	for seed in [777,103,431]:
+		for prop in MissionGenerator.generate(seed,1).get("props",[]):
+			if str(prop.get("kind",""))=="bush" and absf(float(prop.get("rot",0.0)))>.16:
+				push_error("Isometric bush generated upside down");get_tree().quit(1);return
+	for type in ["grass_tuft","fern","small_bush","bamboo_clump"]:
+		if not ResourceLoader.exists("res://assets/missions/foliage/"+type+".svg"):
+			push_error("Missing high density foliage "+type);get_tree().quit(1);return
+	print("PASS: fully opaque seam-free water, independent shore/foliage vectors, upright seeded bushes")
 	get_tree().quit(0)

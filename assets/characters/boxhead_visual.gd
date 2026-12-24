@@ -436,6 +436,11 @@ func _sync_visuals(delta: float) -> void:
 			charge=.75+sin(float(parent.get("scream_timer"))*TAU*1.7)*.23
 		_body_rig.set_attack_stage(stage,charge)
 		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,_active_skin not in ENEMY_SKINS,delta,char_sprite.modulate)
+		# Crawling shifts the contact point; update after the real pose.
+		if _ground_shadow:
+			var width:float=_body_rig.shadow_width()
+			_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
+			_ground_shadow.position=_body_rig.ground_anchor()-Vector2(0,position.y)
 	if _active_skin not in ENEMY_SKINS:
 		_update_weapon_overlay(parent,facing)
 

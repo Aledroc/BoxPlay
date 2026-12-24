@@ -16,9 +16,11 @@ var _skeleton: Skeleton2D
 var _bones: Dictionary = {}
 var _parts: Dictionary = {}
 var _hidden_parts: Dictionary = {}
+var _joint_sockets:Dictionary={}
 var _bases: Dictionary = {}
 var _hands: Dictionary = {}
 var _zones: Dictionary = {}
+var _contact_points:Dictionary={}
 var _marks: Array[Node2D] = []
 var _sprite_scale := Vector2.ONE
 var _sprite_offset := Vector2.ZERO
@@ -56,6 +58,7 @@ var _attack_charge:=0.0
 var _attack_was_active:=false
 var _death_progress := 0.0
 var _weapon_mode := ""
+var _art_pose_active:=false
 var _foot_contacts: Dictionary = {}
 var _foot_swing: Dictionary = {}
 
@@ -78,6 +81,13 @@ func _build_bones()->void:
 			_skeleton.add_child(bone)
 		else:
 			(_bones[parent_name] as Bone2D).add_child(bone)
+		if name not in ["torso","pelvis","head"]:
+			var socket:=Sprite2D.new()
+			socket.name="JointSocket"
+			socket.texture=load("res://assets/characters/skeletons/joint_socket.svg") as Texture2D
+			socket.visible=false
+			bone.add_child(socket)
+			_joint_sockets[name]=socket
 		var buried:=Sprite2D.new()
 		buried.name="HiddenSurface"
 		buried.centered=false
@@ -167,6 +177,10 @@ func _set_direction(direction:int)->void:
 		art.texture=tex
 		art.offset=-_vec(info["pivot"])*_art_density
 		art.scale=Vector2.ONE/_art_density
+		var hull_points:=PackedVector2Array()
+		for xy:Array in info.get("hit_polygon",[]):
+			hull_points.append(Vector2(float(xy[0]),float(xy[1]))+art.offset)
+		_contact_points[p]=hull_points
 		var hidden:=_hidden_parts.get(p) as Sprite2D
 		if hidden:
 			hidden.visible=false
@@ -182,8 +196,13 @@ func _set_direction(direction:int)->void:
 					ht.filter_clip=true
 					_cache[hk]=ht
 				hidden.texture=ht
-				hidden.offset=art.offset
+				hidden.offset=-_vec(info.get("hidden_pivot",info["pivot"]))*_art_density
 				hidden.scale=art.scale
+		if _joint_sockets.has(p):
+			var socket:=_joint_sockets[p] as Sprite2D
+			socket.modulate=Color(str(info.get("socket_color","#77734c")))
+			socket.scale=Vector2.ONE*float(info.get("socket_radius",3.0))*2.0/64.0
+			socket.visible=false
 		b.position=_vec(info["joint"])
 		b.rotation=0
 		b.rest=Transform2D(0,b.position)
@@ -208,12 +227,17 @@ func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 	b.rotation=angle
 	art.z_index=z
 	art.scale=Vector2.ONE/_art_density
+	var socket:=_joint_sockets.get(p) as Sprite2D
+	if socket:
+		socket.z_index=z-1
+		var parent_joint:=b.get_parent() as Bone2D
+		socket.visible=absf(angle)>.085 or (parent_joint!=null and absf(parent_joint.rotation)>.10) or shift.length()>.8
 	var hidden:=_hidden_parts.get(p) as Sprite2D
 	if hidden:
 		hidden.z_index=z
 		var parent_bone:=b.get_parent() as Bone2D
 		var parent_flex:=absf(parent_bone.rotation) if parent_bone else 0.0
-		hidden.visible=hidden.texture!=null and (absf(angle)>.11 or shift.length()>1.5 or parent_flex>.15 or _crawl)
+		hidden.visible=hidden.texture!=null and ((_art_pose_active and p!="head") or absf(angle)>.11 or shift.length()>1.5 or parent_flex>.15 or _crawl)
 func _len(p:String)->float:
 	return Vector2(_bases.get(p,Vector2(0,1))).length()
 func set_attack_stage(stage:String,charge:float=0.0)->void:
@@ -250,16 +274,16 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	# A side-projected human leg may flex far in 3D while only slightly
 	# bending on screen. Cap apparent knee flex so the planted silhouette
 	# does not squat or cross, and solve the thigh again for that knee.
-	var knee_limit:=lerpf(.42 if sample.z>.5 else .13,.92 if sample.z>.5 else .76,_crouch)
+	var knee_limit:=lerpf(.48 if sample.z>.5 else .21,1.20 if sample.z>.5 else 1.10,_crouch)
 	var knee:=clampf(sol.y,-knee_limit,knee_limit)
 	var goal_angle:float=(ankle-hip).angle()-PI*.5
 	var upper:=goal_angle-atan2(b*sin(knee),a+b*cos(knee))
 	var modelled:=Vector2.DOWN.rotated(upper)*a+Vector2.DOWN.rotated(upper+knee)*b
-	var projected_y:=clampf((ankle-hip-modelled).y,-(a+b)*lerpf(.13,.35,_crouch),(a+b)*.13)
+	var projected_y:=clampf((ankle-hip-modelled).y,-(a+b)*.045,(a+b)*.045)
 	var z:=1 if near else 0
 	var a_rot:=upper-offset_a
 	var b_rot:=knee+offset_a-offset_b
-	_pose_joint(thigh,a_rot,z,Vector2(0,depth_shift+projected_y))
+	_pose_joint(thigh,a_rot,z,Vector2(0,clampf(depth_shift+projected_y,-(a+b)*.055,(a+b)*.055)))
 	_pose_joint(shin,b_rot,z)
 	_pose_joint(foot,-torso.rotation-a_rot-b_rot+toe,z)
 	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
@@ -343,7 +367,7 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	var running:=_run_blend
 	_locomotion_mode="crouch" if _crouch>.5 else "run" if running>.5 else "walk" if moving else "stop" if _settling else "idle"
 	var duty:=lerpf(lerpf(.60,.43,running),.69,_crouch)
-	var max_stride:=span*lerpf(lerpf(.23,.39,running),.13,_crouch)
+	var max_stride:=span*lerpf(lerpf(.19,.34,running),.115,_crouch)
 	var stride_world:=maxf(max_stride*_sprite_scale.x,1)
 	var rate:=clampf(_motion_speed*duty/(2*stride_world),.55,lerpf(3.35,4.0,running))
 	var amp:=minf(max_stride,_motion_speed*duty/maxf(2*rate*_sprite_scale.x,.01))*_strength
@@ -356,6 +380,7 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	var support:=Vector2(beat*body_w*.007*_strength,-beat*beat*torso_h*lerpf(.012,.06,running)*_strength)
 	support.x+=_gait_direction.x*torso_h*.075*running
 	support.y+=torso_h*.30*_crouch
+	_art_pose_active=moving or _settling or armed or _attack_blend>.01 or _crawl_blend>.01 or _crouch>.01 or _radio_pose>.01 or _throw_pose>.01
 	var pull:=sin(_crawl_phase*TAU)
 	var torso_angle:=beat*.012*_strength+_crouch*side*.08+_gait_direction.x*.10*running
 	if not armed:
@@ -450,19 +475,20 @@ func _align_crawl_to_ground()->void:
 	# Rest the surviving limbs against the same ground plane as walking.
 	# Actual art extents are derived from the source alpha hulls, not the
 	# padded atlas cell. The shadow follows the horizontal body silhouette.
-	var pose:Dictionary=_skin_data["directions"].get(str(_direction),{})
 	var bottom:=-INF
 	var left:=INF
 	var right:=-INF
+	var to_skeleton:=_skeleton.global_transform.affine_inverse()
 	for name in ORDER:
 		var art:=_parts[name] as Sprite2D
 		if not art.is_visible_in_tree():continue
-		var info:Dictionary=pose.get(name,{})
-		var points:Array=info.get("hit_polygon",[])
+		var points:PackedVector2Array=_contact_points.get(name,PackedVector2Array())
 		if points.is_empty():continue
-		for xy:Array in points:
-			var local:=Vector2(float(xy[0]),float(xy[1]))+art.offset
-			var pt:=_skeleton.to_local(art.to_global(local))
+		# One transform per articulated part, rather than two scene-tree
+		# coordinate conversions per outline vertex for every crawler.
+		var xform:=to_skeleton*art.global_transform
+		for local:Vector2 in points:
+			var pt:=xform*local
 			bottom=maxf(bottom,pt.y)
 			left=minf(left,pt.x)
 			right=maxf(right,pt.x)

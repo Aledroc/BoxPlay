@@ -12,6 +12,7 @@ func _ready()->void:
 		for d in range(8):
 			var pose:Dictionary=skin_data.directions[str(d)]
 			check(pose.size()==15,"Missing independent part on "+skin+" direction "+str(d))
+			check(pose.torso.has("hidden_rect") and pose.pelvis.has("hidden_rect"),"Missing complete occluded body surfaces: "+skin)
 			var key:=str(pose.head.rect)
 			check(not seen.has(key),"Reused head artwork for different directions: "+skin)
 			seen[key]=true
@@ -28,8 +29,10 @@ func _ready()->void:
 		for side in ["left","right"]:
 			check(absf(rig._bones["shin_"+side].rotation)<.25,"Standing knee should be extended, not squatting")
 			check(rig.get_part("foot_"+side).scale.is_equal_approx(Vector2(.5,.5)),"Independent foot retains native scale")
+		check(not rig._hidden_parts["torso"].visible,"Exact idle should hide occluded torso art when unarmed")
 		for frame in range(32):
 			rig.update_pose(d,f,f*52.0,false,false,.035,Color.WHITE)
+			check(rig._hidden_parts["torso"].visible and rig._hidden_parts["pelvis"].visible,"Movement must fill occluded torso and hips")
 			for part in rig.ORDER:
 				check(rig.get_part(part).scale.is_equal_approx(Vector2(.5,.5)),"Rigid walking part stretched: "+part)
 		for frame in range(10):rig.update_pose(d,f,Vector2.ZERO,false,false,.05,Color.WHITE)

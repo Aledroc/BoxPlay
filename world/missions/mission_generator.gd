@@ -331,7 +331,9 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 				"tex": palm_tex if is_palm else bush_tex,
 				"pos": p_pos,
 				"scale": sc,
-				"rot": 0.0 if is_palm else rng.randf_range(0.0, TAU),
+				# Upright isometric bushes may lean slightly, but never flip upside-down.
+				# Same RNG draw count preserves all placement and mission seeds.
+				"rot": 0.0 if is_palm else rng.randf_range(-0.15, 0.15),
 				"solid": true,
 				"shadow": true,
 				"z_index": -1 if is_palm else -2

@@ -49,7 +49,7 @@ func _ready() -> void:
 	var plan: Dictionary = MissionGenerator.generate(777, 1)
 	_assert_true(plan.has("rivers") and plan["rivers"].size() >= 1, "MissionGenerator plan must include rivers")
 
-	var room := MissionStripRoom.new()
+	var room:=load("res://world/missions/mission_strip_room.tscn").instantiate() as MissionStripRoom
 	room.configure_from_plan(plan)
 	add_child(room)
 	await get_tree().process_frame

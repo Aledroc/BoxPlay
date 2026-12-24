@@ -18,6 +18,10 @@ signal destroyed(mech: FurryMech, pos: Vector2)
 signal primary_fired()
 signal secondary_fired()
 
+const HULL_ART:Texture2D=preload("res://assets/vehicles/mech_hull.svg")
+const FOREGROUND_ART:Texture2D=preload("res://assets/vehicles/mech_glass.svg")
+const PRIMARY_ART:Texture2D=preload("res://assets/weapons/held_hd/m60.png")
+const SECONDARY_ART:Texture2D=preload("res://assets/weapons/held_hd/m79_thumper.png")
 const ExplosionHelper = preload("res://weapons/explosion_helper.gd")
 
 @export var max_health: float = 620.0
@@ -62,6 +66,11 @@ func _ready() -> void:
 	_secondary.ammo = WeaponBase.INFINITE_AMMO
 	_secondary.cooldown_time = 1.1
 	add_child(_secondary)
+
+	var engine:=VehicleAudio.new()
+	engine.name="EngineLoop"
+	engine.heavy=true
+	add_child(engine)
 
 	queue_redraw()
 
@@ -184,6 +193,7 @@ func _physics_process(delta: float) -> void:
 	if driver != null and is_instance_valid(driver):
 		driver.global_position = global_position
 		_handle_firing()
+		queue_redraw()
 
 
 func _handle_firing() -> void:
@@ -260,29 +270,53 @@ func die() -> void:
 	queue_free()
 
 
+# The approved hull has a real empty cockpit. The pilot atlas is the
+# same selected character's existing independent head and torso.
+var _pilot_cached_skin:=""
+var _pilot_cached_parts:Dictionary={}
+func get_pilot_skin_id()->String:
+	return driver.get_resolved_skin_id() if is_instance_valid(driver) else ""
+func _get_pilot_part(part:String)->Texture2D:
+	if not is_instance_valid(driver) or not driver.visual_root:return null
+	var rig=driver.visual_root.get("_body_rig")
+	if not rig or not rig.is_configured():return null
+	var skin:=get_pilot_skin_id()
+	if skin!=_pilot_cached_skin:
+		_pilot_cached_skin=skin
+		_pilot_cached_parts.clear()
+	if not _pilot_cached_parts.has(part):
+		var view:Dictionary=rig._skin_data["directions"]["1"]
+		var r:Array=view[part]["rect"]
+		var tex:=AtlasTexture.new()
+		tex.atlas=rig._atlas
+		tex.region=Rect2(float(r[0]),float(r[1]),float(r[2]),float(r[3]))
+		tex.filter_clip=true
+		_pilot_cached_parts[part]=tex
+	return _pilot_cached_parts[part] as Texture2D
 func _get_pilot_texture()->Texture2D:
-	if not is_instance_valid(driver):
-		return null
-	var visual:=driver.get_node_or_null("VisualRoot")
-	if visual:
-		var rig=visual.get("_body_rig")
-		if rig and rig.is_configured():
-			return rig.get_part("head").texture
-	return null
+	return _get_pilot_part("head")
+func _draw_fit(tex:Texture2D,area:Rect2,tint:Color=Color.WHITE)->void:
+	if not tex:return
+	var sf:=minf(area.size.x/tex.get_width(),area.size.y/tex.get_height())
+	var sz:=tex.get_size()*sf
+	draw_texture_rect(tex,Rect2(area.position+(area.size-sz)*.5,sz),false,tint)
 
 func _draw() -> void:
-	var hull:=load("res://assets/vehicles/mech_hull.svg") as Texture2D
-	if hull:
-		draw_texture_rect(hull,Rect2(-44,-30,90,56),false)
-	var pilot:=_get_pilot_texture()
-	if pilot:
-		draw_texture_rect(pilot,Rect2(-12,-22,24,24),false)
-	var glass:=load("res://assets/vehicles/mech_glass.svg") as Texture2D
-	if glass:
-		draw_texture_rect(glass,Rect2(-15,-23,33,25),false)
-
-	# Полоска здоровья, когда мех повреждён
+	# Keep the isometric heavy silhouette upright while movement still uses
+	# the existing physics heading. Side equipment is separate from hull/pilot.
+	var fwd:=Vector2.from_angle(global_rotation)
+	var flip:=1.0 if fwd.x>=0 else -1.0
+	draw_set_transform(Vector2.ZERO,-global_rotation,Vector2(flip,1))
+	var body_rect:=Rect2(-43,-86,86,100)
+	_draw_fit(SECONDARY_ART,Rect2(-38,-54,34,17))
+	if HULL_ART:draw_texture_rect(HULL_ART,body_rect,false)
+	if is_instance_valid(driver):
+		_draw_fit(_get_pilot_part("torso"),Rect2(2,-56,19,15),Color(.88,.93,.81))
+		_draw_fit(_get_pilot_texture(),Rect2(4,-69,16,16),Color(.93,.97,.86))
+	if FOREGROUND_ART:draw_texture_rect(FOREGROUND_ART,body_rect,false)
+	_draw_fit(PRIMARY_ART,Rect2(20,-41,33,16))
+	draw_set_transform(Vector2.ZERO,-global_rotation)
 	if health < max_health:
 		var ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
-		draw_rect(Rect2(-26, -34, 52, 5), Color(0.08, 0.09, 0.07, 0.85))
-		draw_rect(Rect2(-26, -34, 52.0 * ratio, 5), Color(0.35, 0.85, 0.35, 1.0) if ratio > 0.35 else Color(0.95, 0.3, 0.25, 1.0))
+		draw_rect(Rect2(-26, -91, 52, 5), Color(0.08, 0.09, 0.07, 0.85))
+		draw_rect(Rect2(-26, -91, 52.0 * ratio, 5), Color(0.35, 0.85, 0.35, 1.0) if ratio > 0.35 else Color(0.95, 0.3, 0.25, 1.0))

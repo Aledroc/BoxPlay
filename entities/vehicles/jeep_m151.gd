@@ -1,6 +1,7 @@
 class_name JeepM151
 extends CharacterBody2D
 
+const JEEP_ART:Texture2D=preload("res://assets/lobby/decor/jeep.svg")
 const ExplosionHelper = preload("res://weapons/explosion_helper.gd")
 
 signal driver_entered(jeep: JeepM151, player: PlayerEntity)
@@ -38,6 +39,11 @@ func _ready() -> void:
 		_collision_shape = CollisionShape2D.new()
 		_collision_shape.shape = shape
 		add_child(_collision_shape)
+	var engine:=VehicleAudio.new()
+	engine.name="EngineLoop"
+	engine.heavy=false
+	add_child(engine)
+
 	queue_redraw()
 
 
@@ -152,6 +158,7 @@ func _physics_process(delta: float) -> void:
 
 	if driver != null and is_instance_valid(driver):
 		driver.global_position = global_position
+		queue_redraw()
 
 	if absf(_current_speed) >= ram_min_speed:
 		_check_ram_targets()
@@ -216,7 +223,7 @@ func _draw() -> void:
 	# Same approved isometric vehicle art used in the firebase and missions.
 	# Keep the sprite in world projection while vehicle heading still drives
 	# physics; mirror the silhouette instead of tilting it upside down.
-	var art:=load("res://assets/lobby/decor/jeep.svg") as Texture2D
+	var art:=JEEP_ART
 	if art:
 		var facing:=Vector2.from_angle(global_rotation)
 		var flip:=1.0 if facing.x<0 else -1.0

@@ -15,7 +15,7 @@ func _ready() -> void:
 	_assert(sway_shader != null, "foliage_sway.gdshader failed to load")
 
 	var plan: Dictionary = MissionGenerator.generate(777, 1)
-	var room := MissionStripRoom.new()
+	var room:=load("res://world/missions/mission_strip_room.tscn").instantiate() as MissionStripRoom
 	room.configure_from_plan(plan)
 	add_child(room)
 

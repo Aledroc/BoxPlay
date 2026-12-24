@@ -81,8 +81,10 @@ aliases={'pistol':'m1911','shotgun':'ithaca_37','uzi':'m3_grease_gun','m79':'m79
 for k in keys+list(aliases):
  s=art(aliases.get(k,k))
  for folder,sz in [('held_hd',(220,100)),('sprites',(64,32)),('icons',(512,256))]:
-  rel=f'weapons/{folder}/{k}.png';p=A/rel;render(s,sz).save(p,optimize=True);m=V/(rel+'.svgz');m.parent.mkdir(parents=True,exist_ok=True)
-  with gzip.open(m,'wt') as f:f.write(s)
+  rel=f'weapons/{folder}/{k}.png';p=A/rel;render(s,sz).save(p,optimize=True)
+  if folder=='held_hd':
+   m=V/(rel+'.svgz');m.parent.mkdir(parents=True,exist_ok=True)
+   with gzip.open(m,'wt') as f:f.write(s)
  for rel in [f'ui/weapons/{k}.png',f'sprites/hud/icon_{k}.png']:
   p=A/rel
   if p.exists():render(s,Image.open(p).size).save(p,optimize=True)
