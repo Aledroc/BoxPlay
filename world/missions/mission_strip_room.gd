@@ -29,6 +29,8 @@ var _ponds: Array = []
 var _rice_paddies:Array=[]
 var _marsh_districts:Array=[]
 var _marsh_root:MarshDistricts
+var _rocky_districts:Array=[]
+var _rocky_root:RockyDistricts
 var _paddies_root:RicePaddyFields
 var _jungle_massifs:Array=[]
 var _jungle_root:JungleThickets
@@ -146,6 +148,7 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_ponds = plan.get("ponds", [])
 	_rice_paddies=plan.get("rice_paddies",[])
 	_marsh_districts=plan.get("marsh_districts",[])
+	_rocky_districts=plan.get("rocky_districts",[])
 	_jungle_massifs=plan.get("jungle_massifs",[])
 	_rivers = plan.get("rivers", [])
 	_trenches = plan.get("trenches", [])
@@ -171,6 +174,7 @@ func _rebuild_all_from_plan() -> void:
 	_build_rivers()
 	_build_paddies()
 	_build_marshes()
+	_build_rocky_districts()
 	_build_jungle_thickets()
 	_build_foliage()
 	_build_atmosphere()
@@ -185,6 +189,7 @@ func footstep_surface_at(world_pos:Vector2)->String:
 		var wet:=_marsh_root.surface_at(world_pos)
 		if not wet.is_empty():return "grass" if wet=="mud" else wet
 	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "water"
+	if is_instance_valid(_rocky_root) and _rocky_root.surface_at(world_pos)=="gravel":return "gravel"
 	var pos:=to_local(world_pos)
 	for river in _rivers:
 		for f in river.get("fords",[]):
@@ -321,6 +326,11 @@ func _build_marshes()->void:
 	_marsh_root=MarshDistricts.new();_marsh_root.name="MarshDistricts";add_child(_marsh_root);_marsh_root.configure(_marsh_districts)
 
 
+func _build_rocky_districts()->void:
+	if is_instance_valid(_rocky_root):remove_child(_rocky_root);_rocky_root.queue_free()
+	_rocky_root=RockyDistricts.new();_rocky_root.name="RockyDistricts";add_child(_rocky_root);_rocky_root.configure(_rocky_districts)
+
+
 func _build_jungle_thickets()->void:
 	if is_instance_valid(_jungle_root):
 		remove_child(_jungle_root);_jungle_root.queue_free()
@@ -345,6 +355,7 @@ func get_biome_at(world_pos:Vector2)->String:
 	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "rice_paddy"
 	if JungleMassifs.contains(_jungle_massifs,pos):return "jungle"
 	if MarshDistricts.contains(_marsh_districts,pos):return "swamp"
+	if RockyDistricts.contains(_rocky_districts,pos):return "rocks"
 	if _noise_data.is_empty():return _biome
 	match MapNoise.sample_biome(_noise_data,pos):
 		MapNoise.Biome.JUNGLE:return "jungle"
@@ -463,7 +474,8 @@ func _build_foliage() -> void:
 		MissionGenerator.MAP_HEIGHT,
 		_rice_paddies,
 		_jungle_massifs,
-		_marsh_districts
+		_marsh_districts,
+		_rocky_districts
 	)
 	_foliage_count = int(data.get("total_count", 0))
 	_dense_foliage_count=int(data.get("dense_count",0))

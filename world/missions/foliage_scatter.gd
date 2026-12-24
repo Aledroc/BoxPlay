@@ -25,7 +25,8 @@ static func generate(
 	map_h: float = 4800.0,
 	paddies:Array=[],
 	massifs:Array=[],
-	marshes:Array=[]
+	marshes:Array=[],
+	rockies:Array=[]
 ) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value ^ 0x5F3759DF
@@ -59,7 +60,7 @@ static func generate(
 			var cover:=groves.get_noise_2dv(center)
 			var biome:=MapNoise.sample_biome(noise_data,center) if noise_data.has("biome_grid") else MapNoise.Biome.JUNGLE
 			var threshold:=-.43 if biome==MapNoise.Biome.JUNGLE else -.20 if biome==MapNoise.Biome.SWAMP else .19
-			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes):
+			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies):
 				var anchor:="bamboo_clump" if biome==MapNoise.Biome.SWAMP or biome==MapNoise.Biome.RICE_PADDY else "small_bush"
 				if anchor=="small_bush":anchor=JungleMassifs.BUSHES[rng.randi_range(0,4)]
 				if rng.randf()<.23:anchor="fern"
@@ -69,12 +70,12 @@ static func generate(
 				var angle:=rng.randf_range(0,TAU)
 				for i in range(count):
 					var p:=center+Vector2.from_angle(angle+TAU*float(i)/count+rng.randf_range(-.32,.32))*rng.randf_range(19,41)
-					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes):continue
+					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies):continue
 					var kind:="fern" if rng.randf()<.67 else "grass_tuft"
 					if biome==MapNoise.Biome.SWAMP and rng.randf()<.30:kind="bamboo_clump"
 					_append_plant(types,kind,p,rng.randf_range(.72,1.10),rng)
 					total_count+=1
-			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes):
+			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies):
 				_append_plant(types,"grass_tuft",center,rng.randf_range(.75,1.0),rng)
 				total_count+=1
 			x+=cell
@@ -96,7 +97,7 @@ static func generate(
 			if understory>=1900:break
 			var p:=Vector2(x0,y0)+Vector2(under.randf_range(-32.,32.),under.randf_range(-32.,32.))
 			if MapNoise.sample_biome(noise_data,p)!=MapNoise.Biome.JUNGLE:continue
-			if groves.get_noise_2dv(p)<-.58 or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes):continue
+			if groves.get_noise_2dv(p)<-.58 or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies):continue
 			var cell0:=Vector2i(floori(p.x/42.),floori(p.y/42.))
 			if occupied.has(cell0):continue
 			var roll:=under.randf()
@@ -110,7 +111,7 @@ static func generate(
 			if under.randf()>.35:
 				var q:=p+Vector2.from_angle(under.randf_range(0.,TAU))*under.randf_range(24.,39.)
 				var cell1:=Vector2i(floori(q.x/42.),floori(q.y/42.))
-				if not occupied.has(cell1) and not _is_blocked(q,clearings,trails,rivers,ponds,paddies,massifs,marshes):
+				if not occupied.has(cell1) and not _is_blocked(q,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies):
 					_append_plant(types,"fern",q,under.randf_range(.76,1.04),under)
 					occupied[cell1]=true;understory+=1
 	total_count+=understory
@@ -168,9 +169,10 @@ static func _append_plant(types:Dictionary,kind:String,pos:Vector2,sc:float,rng:
 	bucket["colors"]=cols
 
 
-static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array, paddies:Array=[],massifs:Array=[],marshes:Array=[]) -> bool:
+static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array, paddies:Array=[],massifs:Array=[],marshes:Array=[],rockies:Array=[]) -> bool:
 	if JungleMassifs.contains(massifs,pos):return true
 	if MarshDistricts.contains(marshes,pos,8.):return true
+	if RockyDistricts.contains(rockies,pos,8.):return true
 	for district in paddies:
 		if RicePaddyFields.contains_district(district,pos,20.):return true
 	for c in clearings:

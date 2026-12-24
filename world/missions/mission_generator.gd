@@ -570,6 +570,23 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 			break
 	for district in plan_dict.marsh_districts:
 		for blocker in district.blockers:chunk_colliders.append(blocker);obstacles.append(blocker)
+	plan_dict["rocky_districts"]=RockyDistricts.generate(plan_dict)
+	for district in plan_dict.rocky_districts:
+		for blocker in district.blockers:chunk_colliders.append(blocker);obstacles.append(blocker)
+	for prop in props:
+		if not RockyDistricts.contains(plan_dict.rocky_districts,prop.pos):continue
+		var kind:String=prop.get("kind","")
+		if kind=="rock" and str(prop.tex).ends_with("approved_stone.png"):
+			prop.tex="res://assets/missions/foliage/rocky_boulder.png"
+		elif kind in ["palm","bush"]:
+			var width:=clampf(float(prop.get("target_w",80.))*.70,65.,106.) if kind=="palm" else 48.
+			prop.kind="rock" if kind=="palm" else "bush"
+			prop.tex="res://assets/missions/foliage/rocky_crag.png" if kind=="palm" else "res://assets/missions/foliage/rocky_scrub.png"
+			prop.target_w=width;prop.rot=0.;prop.z_index=-2
+			for col in jungle_clusters:
+				if Vector2(col.pos).distance_squared_to(prop.pos)>.1:continue
+				col.kind="rocky_outcrop" if kind=="palm" else "dry_scrub";col.radius=width*.31;col.pts=_gen_blob_pts(rng,float(col.radius),float(col.radius)*.86,12)
+				break
 	return plan_dict
 
 
