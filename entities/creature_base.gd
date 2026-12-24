@@ -236,7 +236,9 @@ func limb_mobility_mult()->float:
 	if legs==0:
 		return 1.0
 	var arms:=int(has_lost_limb("arm_left"))+int(has_lost_limb("arm_right"))
-	return (.36 if legs==1 else .23)*(1.0 if arms==0 else .78 if arms==1 else .50)
+	# Both arms support ordinary crawl. One arm still pulls the creature
+	# along, while torso-only crawling is a very limited slow drag.
+	return (.36 if legs==1 else .23)*(1.0 if arms==0 else .62 if arms==1 else .12)
 func limb_melee_mult()->float:
 	var arms:=int(has_lost_limb("arm_left"))+int(has_lost_limb("arm_right"))
 	return 1.0 if arms==0 else .62 if arms==1 else .30
