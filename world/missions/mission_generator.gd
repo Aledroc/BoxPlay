@@ -587,6 +587,9 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 				if Vector2(col.pos).distance_squared_to(prop.pos)>.1:continue
 				col.kind="rocky_outcrop" if kind=="palm" else "dry_scrub";col.radius=width*.31;col.pts=_gen_blob_pts(rng,float(col.radius),float(col.radius)*.86,12)
 				break
+	plan_dict["shore_margins"]=RiverMargins.generate(plan_dict)
+	for margin in plan_dict.shore_margins:
+		for blocker in margin.blockers:chunk_colliders.append(blocker);obstacles.append(blocker)
 	return plan_dict
 
 

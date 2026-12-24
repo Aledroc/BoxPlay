@@ -31,6 +31,8 @@ var _marsh_districts:Array=[]
 var _marsh_root:MarshDistricts
 var _rocky_districts:Array=[]
 var _rocky_root:RockyDistricts
+var _shore_margins:Array=[]
+var _shore_margin_root:RiverMargins
 var _paddies_root:RicePaddyFields
 var _jungle_massifs:Array=[]
 var _jungle_root:JungleThickets
@@ -149,6 +151,7 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_rice_paddies=plan.get("rice_paddies",[])
 	_marsh_districts=plan.get("marsh_districts",[])
 	_rocky_districts=plan.get("rocky_districts",[])
+	_shore_margins=plan.get("shore_margins",[])
 	_jungle_massifs=plan.get("jungle_massifs",[])
 	_rivers = plan.get("rivers", [])
 	_trenches = plan.get("trenches", [])
@@ -172,6 +175,7 @@ func _rebuild_all_from_plan() -> void:
 	_build_sector_sprite()
 	_build_ponds()
 	_build_rivers()
+	_build_shore_margins()
 	_build_paddies()
 	_build_marshes()
 	_build_rocky_districts()
@@ -202,6 +206,9 @@ func footstep_surface_at(world_pos:Vector2)->String:
 		for i in range(trail.size()-1):
 			if Geometry2D.get_closest_point_to_segment(pos,trail[i],trail[i+1]).distance_squared_to(pos)<2025.0:
 				return "gravel"
+	if is_instance_valid(_shore_margin_root):
+		var shore:=_shore_margin_root.surface_at(world_pos)
+		if not shore.is_empty():return shore
 	return "grass"
 
 func get_rivers() -> Array:
@@ -256,6 +263,7 @@ func set_day_night(elapsed: float) -> void:
 					_set_moon(r,v)
 			if is_instance_valid(_paddies_root):_paddies_root.set_moonlight(v)
 			if is_instance_valid(_marsh_root):_marsh_root.set_moonlight(v)
+			if is_instance_valid(_shore_margin_root):_shore_margin_root.set_moonlight(v)
 
 func _set_moon(node:Node,value:float)->void:
 	if node is CanvasItem and node.material is ShaderMaterial:
@@ -326,6 +334,11 @@ func _build_marshes()->void:
 	_marsh_root=MarshDistricts.new();_marsh_root.name="MarshDistricts";add_child(_marsh_root);_marsh_root.configure(_marsh_districts)
 
 
+func _build_shore_margins()->void:
+	if is_instance_valid(_shore_margin_root):remove_child(_shore_margin_root);_shore_margin_root.queue_free()
+	_shore_margin_root=RiverMargins.new();_shore_margin_root.name="RiverMargins";add_child(_shore_margin_root);_shore_margin_root.configure(_shore_margins)
+
+
 func _build_rocky_districts()->void:
 	if is_instance_valid(_rocky_root):remove_child(_rocky_root);_rocky_root.queue_free()
 	_rocky_root=RockyDistricts.new();_rocky_root.name="RockyDistricts";add_child(_rocky_root);_rocky_root.configure(_rocky_districts)
@@ -356,6 +369,7 @@ func get_biome_at(world_pos:Vector2)->String:
 	if JungleMassifs.contains(_jungle_massifs,pos):return "jungle"
 	if MarshDistricts.contains(_marsh_districts,pos):return "swamp"
 	if RockyDistricts.contains(_rocky_districts,pos):return "rocks"
+	if RiverMargins.contains(_shore_margins,pos):return "shore"
 	if _noise_data.is_empty():return _biome
 	match MapNoise.sample_biome(_noise_data,pos):
 		MapNoise.Biome.JUNGLE:return "jungle"
@@ -475,7 +489,8 @@ func _build_foliage() -> void:
 		_rice_paddies,
 		_jungle_massifs,
 		_marsh_districts,
-		_rocky_districts
+		_rocky_districts,
+		_shore_margins
 	)
 	_foliage_count = int(data.get("total_count", 0))
 	_dense_foliage_count=int(data.get("dense_count",0))
@@ -964,7 +979,7 @@ func _paint_pond_bank_facets(holder:Node2D,pts:PackedVector2Array,seed_offset:in
 
 func _paint_river_bank_facets(holder:Node2D,pts:PackedVector2Array,w:float,profile:Curve,seed_offset:int)->void:
 	var verts:=PackedVector2Array();var cols:=PackedColorArray()
-	var palette:=[Color("#625b38"),Color("#73653f"),Color("#796b44"),Color("#5f5735")]
+	var palette:=[Color("#6b6342"),Color("#736848"),Color("#756b48"),Color("#696142")]
 	var rng:=RandomNumberGenerator.new();rng.seed=_mission_seed+211*seed_offset+1571
 	var length:=0.0
 	for i in range(pts.size()-1):length+=pts[i].distance_to(pts[i+1])
@@ -976,15 +991,24 @@ func _paint_river_bank_facets(holder:Node2D,pts:PackedVector2Array,w:float,profi
 		var nb:=(pts[mini(i+2,pts.size()-1)]-pts[i]).normalized().orthogonal()
 		var fa:=profile.sample(along/maxf(1.,length));var fb:=profile.sample((along+l)/maxf(1.,length))
 		for sign_side in [-1.,1.]:
-			var oa:Vector2=a+na*sign_side*((w+49.)*.5*fa+sin(float(i)*1.23)*6.0)
-			var ob:Vector2=b+nb*sign_side*((w+49.)*.5*fb+sin(float(i+1)*1.23)*6.0)
-			var ia:Vector2=a+na*sign_side*(w*.5*fa)
-			var ib:Vector2=b+nb*sign_side*(w*.5*fb)
-			var mid:Vector2=oa.lerp(ob,.46).lerp(ia.lerp(ib,.5),.18)
-			var col:Color=palette[rng.randi_range(0,palette.size()-1)]
-			_facet_tri(verts,cols,oa,mid,ia,col.darkened(.04));_facet_tri(verts,cols,mid,ob,ib,col);_facet_tri(verts,cols,mid,ib,ia,col.lightened(.03))
+			# Keep the existing maximum visible bank/deck measurement.
+			# Vary the sediment shoulders, feather the outside and avoid a
+			# hard repeating strip of opaque triangular facets.
+			var phase:=float(seed_offset)*1.8+float(sign_side)*2.1
+			var oa:Vector2=a+na*sign_side*((w+43.)*.5*fa+sin(float(i)*1.23+phase)*5.)
+			var ob:Vector2=b+nb*sign_side*((w+43.)*.5*fb+sin(float(i+1)*1.23+phase)*5.)
+			var ia:Vector2=a+na*sign_side*((w+7.)*.5*fa)
+			var ib:Vector2=b+nb*sign_side*((w+7.)*.5*fb)
+			var ma:=oa.lerp(ia,.52);var mb:=ob.lerp(ib,.52)
+			var c:Color=palette[rng.randi_range(0,palette.size()-1)]
+			var mid:=c;mid.a=.40+rng.randf_range(-.04,.04)
+			var sand:=c.lightened(.025);sand.a=.53
+			var fade:=c;fade.a=.04
+			for q in [oa,ob,mb,oa,mb,ma,ma,mb,ib,ma,ib,ia]:verts.append(q)
+			for shade in [fade,fade,mid,fade,mid,mid,mid,mid,sand,mid,sand,sand]:cols.append(shade)
 		along+=l
 	_make_facet_mesh(holder,verts,cols,"RiverBankFacets_%d"%seed_offset)
+
 
 func _shore_sprite(parent:Node2D,tex_name:String,pos:Vector2,height:float,mirrored:bool)->void:
 	var tex:=_load_chunk_tex("res://assets/missions/foliage/%s.png"%tex_name)
@@ -1041,7 +1065,7 @@ func _build_rivers() -> void:
 		for bank_layer in range(2):
 			var shore:=Line2D.new();shore.name="Shore_%d_%d"%[ri,bank_layer];shore.points=pts
 			shore.width=w+(49.0 if bank_layer==0 else 31.0);shore.width_curve=profile
-			shore.default_color=Color(.25,.24,.15,.82) if bank_layer==0 else Color(.43,.39,.24,.96)
+			shore.default_color=Color(.31,.30,.21,.38) if bank_layer==0 else Color(.44,.41,.29,.71)
 			shore.joint_mode=Line2D.LINE_JOINT_ROUND;shore.begin_cap_mode=Line2D.LINE_CAP_ROUND;shore.end_cap_mode=Line2D.LINE_CAP_ROUND
 			shore.z_index=0;_rivers_root.add_child(shore)
 		_paint_river_bank_facets(_rivers_root,pts,w,profile,ri)
@@ -1090,7 +1114,7 @@ func _build_rivers() -> void:
 				for k2 in range(trail.size()-1):
 					if Geometry2D.get_closest_point_to_segment(at,trail[k2],trail[k2+1]).distance_to(at)<110.:road_near=true;break
 				if road_near:break
-			if road_near:continue
+			if road_near or RiverMargins.contains(_shore_margins,at,18.):continue
 			_shore_sprite(_rivers_root,"approved_stone",at,shore_rng.randf_range(25,38),k%2==0)
 			_shore_sprite(_rivers_root,"approved_fern",at+n*25.+n.orthogonal()*20.,shore_rng.randf_range(30,40),k%2!=0)
 			if shore_rng.randf()<.55:_shore_sprite(_rivers_root,"approved_bush",at+n*48.,shore_rng.randf_range(42,56),k%2==0)
