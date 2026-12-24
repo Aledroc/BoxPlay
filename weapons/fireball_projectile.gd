@@ -7,6 +7,7 @@ extends "res://weapons/projectile_base.gd"
 @export var object_breaker: bool = false
 var scorches_vegetation:bool=false
 var _reaction_timer:float=0.0
+var _flight_light:LocalLight
 @export var object_breaker_damage: float = 10000.0
 
 
@@ -21,6 +22,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	super._ready()
+	_flight_light=LocalLight.attach(self,Color(1.0,.43,.13),65.0,.62)
 
 
 func _apply_damage_to_target(target: Node2D) -> void:
@@ -57,6 +59,7 @@ func _physics_process(delta: float) -> void:
 			var room:=get_tree().get_first_node_in_group("environment_reactive_room")
 			if room:
 				room.call_deferred("react_vegetation",global_position,36.0,"fire")
+	if _flight_light:_flight_light.energy=.58+sin(current_lifetime*21.0)*.10
 	var spr = get_node_or_null("VisualRoot/Sprite2D")
 	if spr:
 		spr.rotation += delta * 12.0

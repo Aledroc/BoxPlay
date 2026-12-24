@@ -21,6 +21,7 @@ var current_lifetime: float = 0.0
 var is_exploded: bool = false
 var source_owner: Node2D = null
 var smoke_effect: Node2D = null
+var _flight_light:LocalLight
 var bigger_bang: int = 0
 var cluster_explode: int = 0
 
@@ -35,6 +36,8 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
 	_attach_smoke_trail()
+	_flight_light=LocalLight.attach(self,Color(1.0,.55,.24),58.0,.58)
+	if _flight_light:_flight_light.position=Vector2(-12,0)
 
 
 func _physics_process(delta: float) -> void:
@@ -61,6 +64,7 @@ func _physics_process(delta: float) -> void:
 	if smoke_effect and is_instance_valid(smoke_effect):
 		smoke_effect.global_position = global_position - direction * 12.0
 
+	if _flight_light:_flight_light.energy=.55+sin(current_lifetime*29.0)*.12
 	current_lifetime += delta
 	if current_lifetime >= lifetime:
 		explode()

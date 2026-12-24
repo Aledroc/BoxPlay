@@ -136,7 +136,9 @@ func _draw() -> void:
 		var alpha_ratio := clampf(1.0 - (p.age / p.lifetime), 0.0, 1.0)
 		if p.is_ember:
 			var ember_col := Color(1.0, 0.65, 0.15, alpha_ratio * 0.9)
-			draw_circle(p.pos, 3.0 * alpha_ratio, ember_col)
+			var v:Vector2=p.pos
+			var n:=3.0*alpha_ratio
+			draw_colored_polygon(PackedVector2Array([v+Vector2(-n,0),v+Vector2(0,-n*.6),v+Vector2(n*1.2,0),v+Vector2(0,n*.6)]),ember_col)
 		else:
 			var w: float = float(SMOKE_CLOUD_TEX.get_width()) * float(p.size)
 			var h: float = float(SMOKE_CLOUD_TEX.get_height()) * float(p.size)

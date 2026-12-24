@@ -41,4 +41,6 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if not use_splat_sprite:
-		draw_circle(Vector2.ZERO, spot_size, spot_color)
+		var points:=PackedVector2Array([Vector2(-.8,-.25),Vector2(-.35,-.84),Vector2(.42,-.75),Vector2(.87,-.15),Vector2(.59,.62),Vector2(-.11,.88),Vector2(-.85,.40)])
+		for i in points.size():points[i]*=spot_size
+		draw_colored_polygon(points,spot_color)

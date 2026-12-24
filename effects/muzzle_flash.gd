@@ -26,7 +26,8 @@ func _ready() -> void:
 	_sprite.offset = Vector2(-35.0, -35.0)
 	_sprite.scale = Vector2(0.55, 0.55)
 	add_child(_sprite)
-	_light=LocalLight.attach(self,Color(1,.73,.35),95.0,1.0)
+	var warm:=Color(.50,.73,1.0) if weapon_type.to_lower()=="railgun" else Color(1,.73,.35)
+	_light=LocalLight.attach(self,warm,125.0 if weapon_type.to_lower()=="shotgun" else 95.0,1.0)
 
 
 func _process(delta: float) -> void:

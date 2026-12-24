@@ -33,6 +33,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	var end_pos := from_pos + dir * effective_len
 
 	var hit_targets: Array[Node2D] = []
+	var localized:Dictionary={}
 
 	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state:
 		var space_state := get_world_2d().direct_space_state
@@ -67,6 +68,23 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 		shape_query.shape = seg_shape
 		shape_query.collision_mask = 7 # Walls/Objects + Players + Enemies
 
+		# The in-game penetrating beam now also intersects actual anatomical
+		# hurtboxes, stopping at the same room wall as the beam itself.
+		var area_excludes:Array[RID]=[]
+		for iteration in range(96):
+			var local_query:=PhysicsRayQueryParameters2D.create(from_pos,end_pos)
+			local_query.collision_mask=LimbHitZone.HIT_LAYER
+			local_query.collide_with_bodies=false
+			local_query.collide_with_areas=true
+			local_query.exclude=area_excludes
+			var local_hit:=space_state.intersect_ray(local_query)
+			if local_hit.is_empty():break
+			var zone:=local_hit.get("collider") as LimbHitZone
+			if not zone:break
+			area_excludes.append(zone.get_rid())
+			if zone._enabled and is_instance_valid(zone.actor) and zone.actor!=weapon_owner and not bool(zone.actor.get("is_dead")) and not localized.has(zone.actor):
+				localized[zone.actor]={"limb":zone.limb_id,"part":zone.part_id,"position":local_hit.position}
+				if not hit_targets.has(zone.actor):hit_targets.append(zone.actor)
 		var results := space_state.intersect_shape(shape_query, 64)
 		for res in results:
 			var collider = res.get("collider")
@@ -86,7 +104,10 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 		if is_instance_valid(target) and target.has_method("take_damage"):
 			var kb := dir * maxf(damage * 4.0, 240.0)
 			if target is CreatureBase:
-				target.take_damage(damage, weapon_owner, kb, "bullet")
+				if localized.has(target) and target.supports_limb_damage():
+					var h:Dictionary=localized[target]
+					target.take_localized_damage(damage,weapon_owner,kb,str(h.limb),Vector2(h.position),dir,"bullet",true,str(h.part))
+				else:target.take_damage(damage, weapon_owner, kb, "bullet")
 			else:
 				target.take_damage(damage, weapon_owner, kb)
 
