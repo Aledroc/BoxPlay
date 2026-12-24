@@ -1,87 +1,54 @@
 class_name VietnamTheme
 extends RefCounted
 
-## Shared Vietnam-style look for every menu screen.
-## Buttons and panels are drawn from generated olive plates (assets/ui/vietnam),
-## stretched as nine-patch so the corner rivets stay round at any size.
-
-const TEX_BTN_NORMAL: Texture2D = preload("res://assets/ui/vietnam/vn_btn_normal.jpg")
-const TEX_BTN_HOVER: Texture2D = preload("res://assets/ui/vietnam/vn_btn_hover.jpg")
-const TEX_BTN_PRESSED: Texture2D = preload("res://assets/ui/vietnam/vn_btn_pressed.jpg")
-const TEX_PANEL: Texture2D = preload("res://assets/ui/vietnam/vn_panel.jpg")
-const TEX_FRAME: Texture2D = preload("res://assets/lobby/vietnam_menu_frame.png")
+## Native matte field-card interface: reference palette, strong ink edge,
+## consistent typography and no metal-rivet or leaf-frame textures.
 const TEX_BG_MENU: Texture2D = preload("res://assets/ui/vietnam/vn_bg_menu.jpg")
 const TEX_BG_END: Texture2D = preload("res://assets/ui/vietnam/vn_bg_end.jpg")
 const TEX_LOGO: Texture2D = preload("res://assets/ui/vietnam/vn_logo.jpg")
 const FONT_BOLD: FontFile = preload("res://assets/hud/calibri_bold.ttf")
 
-const COL_GOLD := Color(0.96, 0.85, 0.38, 1.0)
-const COL_CREAM := Color(0.96, 0.93, 0.83, 1.0)
-const COL_DARK := Color(0.07, 0.09, 0.06, 1.0)
+const COL_GOLD := Color("#ead19a")
+const COL_CREAM := Color("#f1e4c4")
+const COL_DARK := Color("#12170e")
 const COL_KHAKI := Color(0.45, 0.39, 0.24, 0.9)
 const COL_FIELD_BG := Color(0.11, 0.14, 0.09, 0.96)
 const COL_BACKDROP := Color(0.04, 0.07, 0.03, 0.72)
 
-const BTN_PLATE_HEIGHT := 64
-const PANEL_PLATE_HEIGHT := 360
-
-static var _plate_cache: Dictionary = {}
-
-
-## Downscale a generated plate once so nine-patch margins stay small enough for menu-sized controls.
-static func _plate(tex: Texture2D, height: int) -> Texture2D:
-	var key := "%s@%d" % [tex.resource_path, height]
-	if _plate_cache.has(key):
-		return _plate_cache[key]
-	var img := tex.get_image()
-	if img == null:
-		return tex
-	if img.is_compressed():
-		img.decompress()
-	img.convert(Image.FORMAT_RGBA8)
-	var w := int(round(float(img.get_width()) * float(height) / float(img.get_height())))
-	img.resize(maxi(w, 1), height, Image.INTERPOLATE_LANCZOS)
-	var out := ImageTexture.create_from_image(img)
-	_plate_cache[key] = out
-	return out
-
-
-static func button_stylebox(state: String = "normal") -> StyleBoxTexture:
-	var sb := StyleBoxTexture.new()
+# StyleBoxFlat is resolution-independent and shares the same proportions
+# at 720p and 4K. Muted hover focus communicates state without flashing.
+static func button_stylebox(state: String = "normal") -> StyleBoxFlat:
+	var bg:=Color("#3d4a2d")
+	var edge:=Color("#151a10")
 	match state:
 		"hover", "focus":
-			sb.texture = _plate(TEX_BTN_HOVER, BTN_PLATE_HEIGHT)
+			bg=Color("#68744a")
+			edge=Color("#b9aa72")
 		"pressed":
-			sb.texture = _plate(TEX_BTN_PRESSED, BTN_PLATE_HEIGHT)
+			bg=Color("#2a331f")
 		"disabled":
-			sb.texture = _plate(TEX_BTN_NORMAL, BTN_PLATE_HEIGHT)
-			sb.modulate_color = Color(0.62, 0.62, 0.58, 0.78)
-		_:
-			sb.texture = _plate(TEX_BTN_NORMAL, BTN_PLATE_HEIGHT)
-	sb.texture_margin_left = 22.0
-	sb.texture_margin_right = 22.0
-	sb.texture_margin_top = 18.0
-	sb.texture_margin_bottom = 18.0
-	sb.content_margin_left = 16.0
-	sb.content_margin_right = 16.0
-	sb.content_margin_top = 6.0
-	sb.content_margin_bottom = 6.0
+			bg=Color("#303528")
+	var sb:=flat_style(bg,edge,2,2,13,6)
+	sb.border_width_bottom=3
+	sb.shadow_color=Color(0,0,0,.24)
+	sb.shadow_offset=Vector2(0,2)
+	sb.shadow_size=2
 	return sb
 
-
-static func panel_stylebox(pad_h: float = 22.0, pad_v: float = 18.0) -> StyleBoxTexture:
-	var sb := StyleBoxTexture.new()
-	sb.texture = _plate(TEX_PANEL, PANEL_PLATE_HEIGHT)
-	sb.texture_margin_left = 44.0
-	sb.texture_margin_right = 44.0
-	sb.texture_margin_top = 44.0
-	sb.texture_margin_bottom = 44.0
-	sb.content_margin_left = pad_h
-	sb.content_margin_right = pad_h
-	sb.content_margin_top = pad_v
-	sb.content_margin_bottom = pad_v
+static func panel_stylebox(pad_h: float = 22.0, pad_v: float = 18.0) -> StyleBoxFlat:
+	var sb:=StyleBoxFlat.new()
+	sb.bg_color=Color("#283322")
+	sb.border_color=Color("#14190f")
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(2)
+	sb.content_margin_left=minf(pad_h,30.0)
+	sb.content_margin_right=minf(pad_h,30.0)
+	sb.content_margin_top=minf(pad_v,26.0)
+	sb.content_margin_bottom=minf(pad_v,26.0)
+	sb.shadow_color=Color(0,0,0,.35)
+	sb.shadow_size=5
+	sb.shadow_offset=Vector2(0,3)
 	return sb
-
 
 static func flat_style(bg: Color, border: Color, border_w: int = 2, radius: int = 4, pad_h: int = 12, pad_v: int = 8) -> StyleBoxFlat:
 	var st := StyleBoxFlat.new()
@@ -96,7 +63,7 @@ static func flat_style(bg: Color, border: Color, border_w: int = 2, radius: int 
 	return st
 
 
-## Style a Button (or any BaseButton that supports theme styleboxes) as an olive plate.
+## Style a Button as a restrained field-card.
 static func apply_button(btn: Button, font_size: int = 20) -> void:
 	if btn == null:
 		return
@@ -114,10 +81,11 @@ static func apply_button(btn: Button, font_size: int = 20) -> void:
 	btn.add_theme_color_override("font_focus_color", COL_GOLD)
 	btn.add_theme_color_override("font_disabled_color", Color(0.75, 0.75, 0.70, 0.7))
 	btn.add_theme_color_override("font_outline_color", COL_DARK)
-	btn.add_theme_constant_override("outline_size", 4)
+	btn.add_theme_constant_override("outline_size", 1)
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	if btn.custom_minimum_size.y < 40.0:
-		btn.custom_minimum_size.y = 40.0
+	var min_height:=32.0 if font_size<=14 else 40.0
+	if btn.custom_minimum_size.y < min_height:
+		btn.custom_minimum_size.y = min_height
 
 
 static func apply_panel(panel: PanelContainer, pad_h: float = 22.0, pad_v: float = 18.0) -> void:
@@ -132,8 +100,8 @@ static func apply_label(lbl: Label, is_header: bool = false) -> void:
 	lbl.add_theme_font_override("font", FONT_BOLD)
 	lbl.add_theme_color_override("font_color", COL_GOLD if is_header else COL_CREAM)
 	lbl.add_theme_color_override("font_outline_color", COL_DARK)
-	lbl.add_theme_constant_override("outline_size", 5 if is_header else 3)
-	lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+	lbl.add_theme_constant_override("outline_size", 2 if is_header else 1)
+	lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.26))
 	lbl.add_theme_constant_override("shadow_offset_x", 1)
 	lbl.add_theme_constant_override("shadow_offset_y", 2)
 
@@ -265,41 +233,13 @@ static func apply_logo(logo: TextureRect) -> void:
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## Leaf-and-barbed-wire frame around a panel, kept undistorted at the corners.
-static func add_frame(root: Control, target: Control, outset: float = 18.0) -> NinePatchRect:
-	if root == null or target == null:
-		return null
-	var frame := root.get_node_or_null("VietnamFrame") as NinePatchRect
-	if frame == null:
-		frame = NinePatchRect.new()
-		frame.name = "VietnamFrame"
-		frame.texture = TEX_FRAME
-		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		frame.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_STRETCH
-		frame.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_STRETCH
-		frame.patch_margin_left = 150
-		frame.patch_margin_right = 150
-		frame.patch_margin_top = 150
-		frame.patch_margin_bottom = 150
-		root.add_child(frame)
-	frame.z_index = 5
-	_sync_frame(frame, target, outset)
-	target.resized.connect(func(): _sync_frame(frame, target, outset))
-	root.resized.connect(func(): _sync_frame(frame, target, outset))
-	return frame
-
-
-static func _sync_frame(frame: NinePatchRect, target: Control, outset: float) -> void:
-	if not is_instance_valid(frame) or not is_instance_valid(target):
-		return
-	var rect := target.get_global_rect()
-	var root := frame.get_parent() as Control
+## The panel itself supplies a compact ink border. Decorative overlaid
+## frames are deliberately removed; callers safely accept a null frame.
+static func add_frame(root: Control, _target: Control, _outset: float = 18.0) -> NinePatchRect:
 	if root:
-		var base := root.get_global_rect()
-		rect.position -= base.position
-	frame.position = rect.position - Vector2(outset, outset)
-	frame.size = rect.size + Vector2(outset * 2.0, outset * 2.0)
-
+		var existing:=root.get_node_or_null("VietnamFrame")
+		if existing: existing.queue_free()
+	return null
 
 ## Dark translucent backdrop for modal overlays.
 static func apply_backdrop(rect: ColorRect) -> void:

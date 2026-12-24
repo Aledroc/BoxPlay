@@ -31,30 +31,30 @@ const GROUND_OFFSET := Vector2(-13.99, 0.0)
 ## where the silhouette touches the edge of its own box.
 const PROPS: Array[Dictionary] = [
 	{"id": "tower", "region": Rect2(184.0, 79.0, 277.0, 566.0), "width": 104.0, "pos": Vector2(165.0, 205.0)},
-	{"id": "tent_green", "region": Rect2(642.0, 218.0, 525.0, 307.0), "width": 148.0, "pos": Vector2(115.0, 402.0), "pad": 16.0},
-	{"id": "tent_hq", "region": Rect2(1210.0, 190.0, 519.0, 417.0), "width": 184.0, "pos": Vector2(355.0, 167.0)},
-	{"id": "radio", "region": Rect2(209.0, 730.0, 253.0, 321.0), "width": 76.0, "pos": Vector2(345.0, 219.0), "pad": 16.0},
-	{"id": "board", "region": Rect2(709.0, 718.0, 388.0, 376.0), "width": 104.0, "pos": Vector2(515.0, 146.0), "pad": 16.0},
-	{"id": "map_table", "region": Rect2(1246.0, 732.0, 460.0, 382.0), "width": 128.0, "pos": Vector2(567.0, 273.0), "pad": 16.0},
-	{"id": "weapon_crate", "region": Rect2(1880.0, 728.0, 327.0, 371.0), "width": 104.0, "pos": Vector2(420.0, 436.0), "pad": 16.0},
-	{"id": "crates", "region": Rect2(129.0, 1256.0, 401.0, 359.0), "width": 110.0, "pos": Vector2(180.0, 445.0)},
-	{"id": "platform", "region": Rect2(651.0, 1270.0, 511.0, 345.0), "width": 151.0, "pos": Vector2(552.0, 452.0)},
+	{"id": "tent_green", "region": Rect2(642.0, 218.0, 525.0, 307.0), "width": 116.0, "pos": Vector2(112.0, 405.0), "pad": 16.0},
+	{"id": "tent_hq", "region": Rect2(1210.0, 190.0, 519.0, 417.0), "width": 132.0, "pos": Vector2(363.0, 176.0)},
+	{"id": "radio", "region": Rect2(209.0, 730.0, 253.0, 321.0), "width": 60.0, "pos": Vector2(352.0, 208.0), "pad": 16.0},
+	{"id": "board", "region": Rect2(709.0, 718.0, 388.0, 376.0), "width": 78.0, "pos": Vector2(524.0, 226.0), "pad": 16.0},
+	{"id": "map_table", "region": Rect2(1246.0, 732.0, 460.0, 382.0), "width": 100.0, "pos": Vector2(585.0, 295.0), "pad": 16.0},
+	{"id": "weapon_crate", "region": Rect2(1880.0, 728.0, 327.0, 371.0), "width": 78.0, "pos": Vector2(213.0, 420.0), "pad": 16.0},
+	{"id": "crates", "region": Rect2(240.0, 1256.0, 290.0, 359.0), "width": 80.0, "pos": Vector2(124.0, 282.0)},
+	{"id": "platform", "region": Rect2(651.0, 1270.0, 511.0, 345.0), "width": 134.0, "pos": Vector2(552.0, 452.0)},
 	{"id": "sandbags", "region": Rect2(1208.0, 1402.0, 530.0, 92.0), "width": 150.0, "pos": Vector2(235.0, 476.0)},
-	{"id": "ammo", "region": Rect2(1838.0, 1223.0, 409.0, 426.0), "width": 78.0, "pos": Vector2(653.0, 220.0)}
+	{"id": "ammo", "region": Rect2(1838.0, 1223.0, 409.0, 426.0), "width": 56.0, "pos": Vector2(650.0, 394.0)}
 ]
 
 ## Solid props, in room coordinates: they block movement so the player walks
 ## around the camp instead of through it.
 const BLOCKERS: Array[Dictionary] = [
 	{"name": "Watchtower", "pos": Vector2(165.0, 190.0), "size": Vector2(84.0, 60.0)},
-	{"name": "SquadTent", "pos": Vector2(115.0, 363.0), "size": Vector2(115.0, 67.0)},
-	{"name": "CommandTent", "pos": Vector2(355.0, 119.0), "size": Vector2(150.0, 78.0)},
-	{"name": "RadioTable", "pos": Vector2(345.0, 199.0), "size": Vector2(61.0, 34.0)},
-	{"name": "OrderBoard", "pos": Vector2(515.0, 119.0), "size": Vector2(88.0, 40.0)},
-	{"name": "MapTable", "pos": Vector2(567.0, 237.0), "size": Vector2(108.0, 65.0)},
-	{"name": "WeaponsCrate", "pos": Vector2(420.0, 406.0), "size": Vector2(86.0, 58.0)},
-	{"name": "SupplyCrates", "pos": Vector2(180.0, 412.0), "size": Vector2(90.0, 60.0)},
-	{"name": "AmmoBoxes", "pos": Vector2(653.0, 190.0), "size": Vector2(62.0, 58.0)},
+	{"name": "SquadTent", "pos": Vector2(112.0, 372.0), "size": Vector2(92.0, 58.0)},
+	{"name": "CommandTent", "pos": Vector2(363.0, 142.0), "size": Vector2(108.0, 62.0)},
+	{"name": "RadioTable", "pos": Vector2(352.0, 192.0), "size": Vector2(50.0, 30.0)},
+	{"name": "OrderBoard", "pos": Vector2(524.0, 201.0), "size": Vector2(70.0, 36.0)},
+	{"name": "MapTable", "pos": Vector2(585.0, 266.0), "size": Vector2(84.0, 54.0)},
+	{"name": "WeaponsCrate", "pos": Vector2(213.0, 394.0), "size": Vector2(64.0, 50.0)},
+	{"name": "SupplyCrates", "pos": Vector2(124.0, 254.0), "size": Vector2(65.0, 47.0)},
+	{"name": "AmmoBoxes", "pos": Vector2(650.0, 370.0), "size": Vector2(48.0, 48.0)},
 	{"name": "SandbagWall", "pos": Vector2(235.0, 458.0), "size": Vector2(140.0, 30.0)}
 ]
 
@@ -82,16 +82,6 @@ func _build_monolithic_border() -> void:
 
 ## The painted ground carries the terrain and the jungle border; the props are
 ## placed on top of it, each standing on its own patch of ground.
-const DECOR: Array[Dictionary] = [
-	{"id":"north_bunker", "asset":"bunker", "width":138.0, "pos":Vector2(76,99), "block":Vector2(112,38), "offset":Vector2(0,-25)},
-	{"id":"comms_mast", "asset":"radio_mast", "width":55.0, "pos":Vector2(245,165), "block":Vector2(40,25), "offset":Vector2(0,-10)},
-	{"id":"parked_huey", "asset":"huey", "width":166.0, "pos":Vector2(618,106), "block":Vector2(116,40), "offset":Vector2(0,-32)},
-	{"id":"transport_jeep", "asset":"jeep", "width":116.0, "pos":Vector2(73,281), "block":Vector2(91,43), "offset":Vector2(0,-22)},
-	{"id":"fire_bench_a", "asset":"bench", "width":52.0, "pos":Vector2(316,485), "block":Vector2(45,16), "offset":Vector2(0,-6)},
-	{"id":"fire_bench_b", "asset":"bench", "width":57.0, "pos":Vector2(270,400), "block":Vector2(47,15), "offset":Vector2(0,-6)},
-	{"id":"supply_bench", "asset":"bench", "width":57.0, "pos":Vector2(666,459), "block":Vector2(47,15), "offset":Vector2(0,-7)}
-]
-
 func _build_camp_scene() -> void:
 	if has_node("CampGround"):
 		return
@@ -106,27 +96,28 @@ func _build_camp_scene() -> void:
 	ground_spr.texture = TEX_GROUND
 	ground_spr.centered = false
 	ground_spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	# One wide original scene covers the playable height and natural side
-	# perimeter; no mirrored leaf strips or repeated textures.
-	var ground_scale := ROOM_RECT.size.y / float(TEX_GROUND.get_height())
-	ground_spr.scale = Vector2.ONE * ground_scale
-	ground_spr.position = Vector2((ROOM_RECT.size.x-float(TEX_GROUND.get_width())*ground_scale)*0.5,0)
+	ground_spr.scale = Vector2(GROUND_SCALE, GROUND_SCALE)
+	ground_spr.position = GROUND_OFFSET
+	var blend:=ShaderMaterial.new()
+	blend.shader=load("res://assets/lobby/decor/ground_fade.gdshader") as Shader
+	ground_spr.material=blend
 	ground.add_child(ground_spr)
+	_build_outer_forest(ground)
 
 	var props_root: Node2D = pieces if pieces else self
 	if pieces:
 		pieces.z_index = 0
 		pieces.y_sort_enabled = true
 	_build_props(props_root)
-	_build_decor(props_root)
-	var ambience := AmbientSoundscape.new()
+	_build_small_decor(props_root)
+	var ambience:=AmbientSoundscape.new()
 	add_child(ambience)
 	ambience.configure("jungle",true)
 	var fire:=EnvironmentFire.new()
 	fire.name="Campfire"
 	fire.campfire=true
-	fire.fire_size=15.0
-	fire.position=Vector2(300,445)
+	fire.fire_size=11.0
+	fire.position=Vector2(310,443)
 	add_child(fire)
 
 
@@ -153,41 +144,41 @@ func _build_props(props_root: Node2D) -> void:
 		spr.scale = Vector2(sc, sc)
 		spr.offset = Vector2(0.0, -content.size.y * 0.5)
 		spr.position = base_pos
+		_contact_shadow(props_root,base_pos,width)
 		props_root.add_child(spr)
 
 
-func _build_decor(root:Node2D)->void:
-	for d in DECOR:
+# Only the equipment that belongs in this clearing, not an array of city
+# blocks. The actual helicopter remains at mission landing/extraction.
+const SMALL_DECOR:Array[Dictionary]=[
+	{"id":"jeep", "asset":"jeep", "p":Vector2(579,126),"w":86.,"block":Vector2(69,32),"offset":Vector2(0,-18)},
+	{"id":"fuel", "asset":"fuel_drum", "p":Vector2(78,285),"w":24.,"block":Vector2(22,20),"offset":Vector2(0,-9)},
+	{"id":"fire_bench_near", "asset":"bench", "p":Vector2(287,478),"w":47.,"block":Vector2(41,15),"offset":Vector2(0,-6)},
+	{"id":"fire_bench_far", "asset":"bench", "p":Vector2(320,400),"w":47.,"block":Vector2(41,15),"offset":Vector2(0,-6)}
+]
+func _contact_shadow(root:Node2D,p:Vector2,w:float)->void:
+	var shadow:=Sprite2D.new()
+	shadow.texture=load("res://assets/lobby/decor/contact_shadow.svg") as Texture2D
+	if not shadow.texture:
+		shadow.free()
+		return
+	shadow.position=p+Vector2(0,-2)
+	shadow.scale=Vector2(w*.86/180.,w*.19/58.)
+	shadow.z_index=-1
+	root.add_child(shadow)
+
+func _build_small_decor(root:Node2D)->void:
+	for d in SMALL_DECOR:
 		var tex:=load("res://assets/lobby/decor/%s.svg"%str(d.asset)) as Texture2D
 		if not tex:continue
-		var spr:=Sprite2D.new()
-		spr.name="Decor_"+str(d.id)
-		spr.texture=tex
-		spr.position=d.pos
-		spr.offset=Vector2(0,-tex.get_height()*.5)
-		spr.scale=Vector2.ONE*float(d.width)/float(tex.get_width())
-		spr.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		root.add_child(spr)
-	# Reuse exact atlas silhouettes for distinct smaller clusters, not trees
-	# scattered across paths. Solid footprints are aligned in world space.
-	var clusters:Array[Dictionary]=[
-		{"id":"north_sandbags","region":Rect2(1208,1402,530,92),"w":125.,"p":Vector2(450,72)},
-		{"id":"north_cache","region":Rect2(1838,1223,409,426),"w":52.,"p":Vector2(402,100)},
-		{"id":"south_tent","region":Rect2(642,218,525,307),"w":94.,"p":Vector2(69,503)},
-		{"id":"range_ammo","region":Rect2(129,1256,401,359),"w":67.,"p":Vector2(663,511)},
-		{"id":"map_ammo","region":Rect2(1838,1223,409,426),"w":55.,"p":Vector2(492,268)},
-		{"id":"range_sandbags","region":Rect2(1208,1402,530,92),"w":125.,"p":Vector2(566,510)}
-	]
-	for c in clusters:
-		var spr:=Sprite2D.new()
-		spr.name="Decor_"+str(c.id)
-		spr.texture=TEX_ATLAS
-		spr.region_enabled=true
-		spr.region_rect=c.region
-		spr.offset=Vector2(0,-spr.region_rect.size.y*.5)
-		spr.scale=Vector2.ONE*float(c.w)/spr.region_rect.size.x
-		spr.position=c.p
-		root.add_child(spr)
+		var sprite:=Sprite2D.new()
+		sprite.name="Decor_"+str(d.id)
+		sprite.texture=tex
+		sprite.position=d.p
+		sprite.scale=Vector2.ONE*float(d.w)/float(tex.get_width())
+		sprite.offset=Vector2(0,-tex.get_height()*.5)
+		_contact_shadow(root,d.p,float(d.w))
+		root.add_child(sprite)
 
 ## The jungle edge of the painting is the border of the playable area.
 func _build_collision_perimeter() -> void:
@@ -207,12 +198,8 @@ func _build_collision_perimeter() -> void:
 
 	for blocker in BLOCKERS:
 		_add_blocker(str(blocker["name"]), blocker["pos"] as Vector2, blocker["size"] as Vector2)
-	for d in DECOR:
-		_add_blocker("Decor_"+str(d.id),Vector2(d.pos)+Vector2(d.offset),Vector2(d.block))
-	_add_blocker("DecorSouthTent",Vector2(69,483),Vector2(80,34))
-	_add_blocker("DecorRangeAmmo",Vector2(663,487),Vector2(54,34))
-	_add_blocker("DecorMapAmmo",Vector2(492,245),Vector2(44,34))
-	_add_blocker("DecorRangeSandbags",Vector2(566,502),Vector2(120,16))
+	for d in SMALL_DECOR:
+		_add_blocker("Decor_"+str(d.id),Vector2(d.p)+Vector2(d.offset),Vector2(d.block))
 
 
 func _add_blocker(blocker_name: String, center: Vector2, size: Vector2) -> void:
@@ -226,3 +213,16 @@ func _add_blocker(blocker_name: String, center: Vector2, size: Vector2) -> void:
 	col.shape = rect
 	walls.add_child(col)
 
+
+
+## Native perimeter foliage, continuing the original clearing out into the
+## jungle. An irregular transparent cutout preserves the paths, original
+## field, collision layout and objects without a hard rectangular edge.
+func _build_outer_forest(root:Node2D)->void:
+	var forest:=Sprite2D.new()
+	forest.name="OuterForest"
+	forest.texture=load("res://assets/lobby/decor/forest_perimeter.svg") as Texture2D
+	forest.centered=false
+	forest.position=Vector2(-368,-248)
+	forest.z_index=-1
+	root.add_child(forest)

@@ -213,24 +213,21 @@ func die() -> void:
 
 
 func _draw() -> void:
-	# Wheels
-	var wheel_color := Color(0.12, 0.12, 0.12, 1.0)
-	draw_rect(Rect2(-22, -18, 12, 5), wheel_color)
-	draw_rect(Rect2(10, -18, 12, 5), wheel_color)
-	draw_rect(Rect2(-22, 13, 12, 5), wheel_color)
-	draw_rect(Rect2(10, 13, 12, 5), wheel_color)
-
-	# Body (olive drab, lobby palette)
-	draw_rect(Rect2(-26, -14, 52, 28), Color(0.32, 0.36, 0.22, 1.0))
-	draw_rect(Rect2(-26, -14, 52, 28), Color(0.14, 0.16, 0.10, 1.0), false, 2.0)
-
-	# Hood & windshield
-	draw_rect(Rect2(8, -11, 15, 22), Color(0.38, 0.42, 0.27, 1.0))
-	draw_rect(Rect2(2, -11, 5, 22), Color(0.55, 0.72, 0.78, 0.75))
-
-	# Headlights
-	draw_rect(Rect2(24, -10, 2, 4), Color(1.0, 0.94, 0.7, 1.0))
-	draw_rect(Rect2(24, 6, 2, 4), Color(1.0, 0.94, 0.7, 1.0))
+	# Same approved isometric vehicle art used in the firebase and missions.
+	# Keep the sprite in world projection while vehicle heading still drives
+	# physics; mirror the silhouette instead of tilting it upside down.
+	var art:=load("res://assets/lobby/decor/jeep.svg") as Texture2D
+	if art:
+		var facing:=Vector2.from_angle(global_rotation)
+		var flip:=1.0 if facing.x<0 else -1.0
+		draw_set_transform(Vector2(0,-5),-global_rotation,Vector2(flip,1))
+		draw_texture_rect(art,Rect2(-37,-28,74,60),false)
+		draw_set_transform(Vector2.ZERO,-global_rotation)
+		if is_instance_valid(driver):
+			var rig=driver.visual_root.get("_body_rig") if driver.visual_root else null
+			if rig and rig.is_configured():
+				var head:Texture2D=rig.get_part("head").texture
+				if head:draw_texture_rect(head,Rect2(flip*6-7,-11,15,15),false)
 
 	# Health bar if damaged
 	if health < max_health:

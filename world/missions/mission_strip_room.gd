@@ -601,70 +601,29 @@ func _build_ponds() -> void:
 			inner.color = Color(0.14, 0.30, 0.28, 0.94) if is_deep else Color(0.20, 0.33, 0.22, 0.88)
 		holder.add_child(inner)
 
-		# Floating lily pads
-		var lilies: Array = pond.get("lilies", [])
+		# Preserve each procedural seed's position, rotation and size, but
+		# use actual reference-style art instead of raw geometric placeholders.
+		var lilies:Array=pond.get("lilies",[])
 		for lily in lilies:
-			var lpos: Vector2 = lily.get("pos", Vector2.ZERO)
-			var lrad: float = float(lily.get("radius", 11.0))
-			var lrot: float = float(lily.get("rot", 0.0))
-			var has_flower: bool = bool(lily.get("has_flower", false))
-			var pad := Polygon2D.new()
-			var lpts := PackedVector2Array()
-			lpts.append(Vector2.ZERO)
-			for si in range(11):
-				var a := 0.28 + (TAU - 0.56) * float(si) / 10.0
-				lpts.append(Vector2(cos(a) * lrad, sin(a) * lrad))
-			pad.polygon = lpts
-			pad.position = lpos
-			pad.rotation = lrot
-			pad.color = Color(0.32, 0.50, 0.22, 0.95)
-			pad.z_index = 1
+			var tex:=_load_chunk_tex("res://assets/missions/foliage/lily_flower.svg" if bool(lily.get("has_flower",false)) else "res://assets/missions/foliage/lily.svg")
+			if not tex:continue
+			var pad:=Sprite2D.new()
+			pad.position=lily.get("pos",Vector2.ZERO)
+			pad.rotation=float(lily.get("rot",0.0))
+			pad.texture=tex
+			pad.scale=Vector2.ONE*float(lily.get("radius",11.0))*2.0/tex.get_width()
+			pad.z_index=1
 			holder.add_child(pad)
-			if has_flower:
-				var flower := Polygon2D.new()
-				var fpts := PackedVector2Array()
-				for fi in range(6):
-					var fa := TAU * float(fi) / 6.0
-					fpts.append(Vector2(cos(fa) * 3.8, sin(fa) * 3.8))
-				flower.polygon = fpts
-				flower.position = lpos
-				flower.color = Color(0.95, 0.84, 0.86, 0.95)
-				flower.z_index = 2
-				holder.add_child(flower)
-
-		# Shoreline reed tufts and cattails
-		var reeds: Array = pond.get("reeds", [])
-		for reed in reeds:
-			var rpos: Vector2 = reed.get("pos", Vector2.ZERO)
-			var rsc: float = float(reed.get("scale", 1.0))
-			var rrot: float = float(reed.get("rot", 0.0))
-			var blades: int = int(reed.get("blades", 5))
-			var tuft := Node2D.new()
-			tuft.position = rpos
-			tuft.rotation = rrot
-			tuft.scale = Vector2(rsc, rsc)
-			tuft.z_index = 2
-			for bi in range(blades):
-				var t := float(bi) / maxf(float(blades - 1), 1.0) - 0.5
-				var blade := Line2D.new()
-				var bx := t * 14.0
-				var bh := 16.0 + (1.0 - absf(t)) * 10.0
-				blade.points = PackedVector2Array([
-					Vector2(bx, 0.0),
-					Vector2(bx * 1.45, -bh),
-				])
-				blade.width = 2.6
-				blade.default_color = Color(0.24, 0.34, 0.14, 0.95)
-				tuft.add_child(blade)
-				if bi == blades / 2:
-					var head := Line2D.new()
-					head.points = PackedVector2Array([
-						Vector2(bx * 1.38, -bh + 4.0),
-						Vector2(bx * 1.48, -bh - 2.0),
-					])
-					head.width = 4.6
-					head.default_color = Color(0.32, 0.18, 0.09, 0.98)
-					tuft.add_child(head)
+		var reed_tex:=_load_chunk_tex("res://assets/missions/foliage/reeds.svg")
+		for reed in pond.get("reeds",[]):
+			if not reed_tex:continue
+			var tuft:=Sprite2D.new()
+			tuft.texture=reed_tex
+			tuft.position=reed.get("pos",Vector2.ZERO)
+			tuft.offset=Vector2(0,-reed_tex.get_height()*.43)
+			tuft.scale=Vector2.ONE*float(reed.get("scale",1.0))*27.0/reed_tex.get_height()
+			tuft.rotation=clampf(float(reed.get("rot",0.0)),-.17,.17)
+			tuft.z_index=2
 			holder.add_child(tuft)
 
 		# Shallow swamp slowdown area

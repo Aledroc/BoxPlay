@@ -9,7 +9,7 @@ func _ready() -> void:
 	z_index = 9
 	lamp = PointLight2D.new()
 	lamp.texture = load("res://assets/effects/chest_flashlight.svg") as Texture2D
-	lamp.offset = Vector2(160,0)
+	lamp.offset = Vector2(140.8,0)
 	lamp.texture_scale = 0.88
 	lamp.color = Color(0.94,0.94,0.78)
 	lamp.range_z_min = -100
