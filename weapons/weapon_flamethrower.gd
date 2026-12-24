@@ -30,6 +30,8 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	for i in range(pellets_per_tick):
 		var offset := deg_to_rad(randf_range(-cone_spread_deg, cone_spread_deg))
 		var proj = projectile_scene.instantiate()
+		if proj is FireballProjectile:
+			proj.scorches_vegetation=true
 		if "damage" in proj:
 			proj.damage = damage
 		if "direction" in proj:

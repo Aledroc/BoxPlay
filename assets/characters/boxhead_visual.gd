@@ -72,6 +72,10 @@ static var _weapon_sprite_cache: Dictionary = {}
 var _weapon_sprite: Sprite2D = null
 var _body_rig: Node2D
 var _ground_shadow: Sprite2D
+var _queen_motion: ShaderMaterial
+var _queen_spring_pos:float=0.0
+var _queen_spring_vel:float=0.0
+var _queen_time:float=0.0
 var _active_skin: String = "gijoe"
 var _base_scale: Vector2 = Vector2.ONE
 var _zombie_variant: String = "normal"
@@ -89,6 +93,8 @@ func _ready() -> void:
 	if parent:
 		if parent.has_signal("attacked_target"):
 			parent.attacked_target.connect(_on_parent_attack)
+		if parent.has_signal("acid_burst_fired"):
+			parent.acid_burst_fired.connect(_on_queen_acid_burst)
 		if parent.has_signal("fireball_shot"):
 			parent.fireball_shot.connect(_on_parent_fireball)
 		if "zombie_variant" in parent:
@@ -172,6 +178,11 @@ func _apply_skin() -> void:
 			char_sprite.offset=anchor*2.0*density
 		char_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 		char_sprite.material = null
+		_queen_motion=null
+		if _active_skin=="queen":
+			_queen_motion=ShaderMaterial.new()
+			_queen_motion.shader=load("res://assets/enemies/queen_secondary_motion.gdshader") as Shader
+			char_sprite.material=_queen_motion
 	if shadow_sprite:
 		shadow_sprite.scale = Vector2(0.5, 0.5)
 		shadow_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -239,7 +250,26 @@ func _process(delta: float) -> void:
 	if _attack_anim_timer > 0.0:
 		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
 	_sync_visuals(delta)
+	_update_queen_motion(delta)
 
+
+func _on_queen_acid_burst(_queen:Node2D,_count:int)->void:
+	_queen_spring_vel+=.10
+
+func _update_queen_motion(delta:float)->void:
+	if not _queen_motion or not char_sprite:
+		return
+	var frame:=char_sprite.sprite_frames.get_frame_texture(char_sprite.animation,char_sprite.frame) as AtlasTexture
+	if not frame:
+		return
+	_queen_time+=delta*2.0
+	var dt:=minf(delta,.033)
+	var goal:=sin(_queen_time)*.004
+	_queen_spring_vel+=((goal-_queen_spring_pos)*75.0-_queen_spring_vel*9.0)*dt
+	_queen_spring_pos=clampf(_queen_spring_pos+_queen_spring_vel*dt,-.014,.014)
+	var reg:=frame.region
+	_queen_motion.set_shader_parameter("pose_rect",Vector4(reg.position.x,reg.position.y,reg.size.x,reg.size.y))
+	_queen_motion.set_shader_parameter("spring_offset",_queen_spring_pos)
 
 func _sync_visuals(delta: float) -> void:
 	var parent := get_parent()
@@ -356,18 +386,31 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 		return
 	var wep = parent.get("active_weapon")
 	var wid: String = str(wep.get("weapon_id")) if wep != null else ""
-	var tex := _get_weapon_sprite_tex(wid)
+	var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
+	var armed_beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
+	var throwing:bool="stratagem_throw_timer" in parent and float(parent.get("stratagem_throw_timer"))>0.0
+	var tex:Texture2D=load("res://assets/stratagems/visuals/radio.svg") as Texture2D if radio else load("res://assets/stratagems/visuals/beacon.svg") as Texture2D if armed_beacon else _get_weapon_sprite_tex(wid)
+	if throwing:
+		_weapon_sprite.visible=false
+		return
 	if tex == null:
 		_weapon_sprite.visible = false
 		return
 	_weapon_sprite.texture = tex
 	_weapon_sprite.visible = true
-	var target_len := 26.0
+	var target_len:=10.5 if radio else 8.0 if armed_beacon else 30.0
+	if not radio and not armed_beacon:
+		if wid in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite"]:
+			target_len=16.0
+		elif wid in ["m60","m67_recoilless","rocket","railgun","m72_law","flamethrower_m2a1"]:
+			target_len=35.0
+		elif wid in ["uzi","m3_grease_gun","tunnel_rat","xm177"]:
+			target_len=23.0
 	var max_dim := maxf(float(tex.get_width()), 1.0)
 	var sc := clampf(target_len / max_dim, 0.035, 1.0)
 	_weapon_sprite.scale = Vector2(sc, sc)
-	_weapon_sprite.position = _body_rig.hand_anchor(facing)+facing*5.0 if _body_rig and _body_rig.is_configured() else Vector2(0,-14)+facing*10
-	_weapon_sprite.rotation = facing.angle()
+	_weapon_sprite.position = _body_rig.hand_anchor(facing)+facing*(1.0 if radio or armed_beacon else target_len*.20) if _body_rig and _body_rig.is_configured() else Vector2(0,-14)+facing*10
+	_weapon_sprite.rotation = 0.0 if radio or armed_beacon else facing.angle()
 	_weapon_sprite.flip_v = (facing.x < 0.0)
 	_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
 

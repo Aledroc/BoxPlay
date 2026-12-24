@@ -55,6 +55,7 @@ var elapsed: float = 0.0
 var particles: Array[Dictionary] = []
 var shockwave_radius: float = 0.0
 var _blast_sprite: Sprite2D = null
+var _light:LocalLight
 var _blast_frames: Array[Texture2D] = EXPLOSION_FRAMES
 
 
@@ -64,6 +65,7 @@ func _ready() -> void:
 	z_index = 10 # High visual priority above characters and walls
 	_blast_frames = EXPLOSION_MIDAIR_FRAMES if is_mid_air else EXPLOSION_FRAMES
 	_setup_blast_sprite()
+	_light=LocalLight.attach(self,Color(1,.56,.27),max_radius*2.6,1.4)
 	_init_particles()
 	if spawn_scorch:
 		_spawn_scorch_mark()
@@ -102,6 +104,8 @@ func _init_particles() -> void:
 
 func _process(delta: float) -> void:
 	elapsed += delta
+	if _light:
+		_light.energy=1.4*pow(1-clampf(elapsed/maxf(duration,.01),0,1),2)
 
 	var anim_dur := minf(duration, flash_duration)
 	if _blast_sprite:

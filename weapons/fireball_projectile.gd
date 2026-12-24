@@ -5,6 +5,8 @@ extends "res://weapons/projectile_base.gd"
 ## AS2 CThing_Shot_FireBall.as:151: when mDamageMultiply is true (Devil clearing obstacles),
 ## applies CThing_Affect_DevilAttack (10000) which only affects objects (barrels/walls), NOT players/creatures.
 @export var object_breaker: bool = false
+var scorches_vegetation:bool=false
+var _reaction_timer:float=0.0
 @export var object_breaker_damage: float = 10000.0
 
 
@@ -48,6 +50,13 @@ func _physics_process(delta: float) -> void:
 	if not has_hit:
 		speed *= pow(1.02, delta * 25.0)
 	super._physics_process(delta)
+	if scorches_vegetation and not get_meta("is_visual_only",false):
+		_reaction_timer-=delta
+		if _reaction_timer<=0:
+			_reaction_timer=.12
+			var room:=get_tree().get_first_node_in_group("environment_reactive_room")
+			if room:
+				room.call_deferred("react_vegetation",global_position,36.0,"fire")
 	var spr = get_node_or_null("VisualRoot/Sprite2D")
 	if spr:
 		spr.rotation += delta * 12.0

@@ -18,6 +18,9 @@ var _fog_enabled: bool = false
 var _night_layer: CanvasModulate = null
 var darkness: float = 0.0
 var _soundscape: AmbientSoundscape
+var _firefly_lights:Array[LocalLight]=[]
+var _firefly_origins:Array[Vector2]=[]
+var _firefly_time:float=0.0
 var _night_enabled: bool = false
 
 
@@ -167,7 +170,38 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_soundscape = AmbientSoundscape.new()
 	add_child(_soundscape)
 	_soundscape.configure(biome)
+	_firefly_lights.clear()
+	_firefly_origins.clear()
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=_seed_val^0x7F12
+	for i in range(mini(10,maxi(3,ponds.size()*2))):
+		var pos:=Vector2(rng.randf_range(250,map_w-250),rng.randf_range(250,map_h-250))
+		if not ponds.is_empty():
+			var pond:Dictionary=ponds[i%ponds.size()]
+			pos=pond.get("pos",pos)+Vector2.from_angle(rng.randf_range(0,TAU))*(float(pond.get("radius",120))+25.0)
+		var glow:=LocalLight.attach(self,Color(.82,.98,.48),25.0,.2)
+		if glow:
+			glow.position=pos
+			glow.enabled=false
+			_firefly_lights.append(glow)
+			_firefly_origins.append(pos)
 
+
+func _process(delta:float)->void:
+	_firefly_time+=delta
+	for i in _firefly_lights.size():
+		var glow:=_firefly_lights[i]
+		glow.enabled=darkness>.25
+		if glow.enabled:
+			var p:=_firefly_time*.65+i*1.7
+			glow.position=_firefly_origins[i]+Vector2(sin(p)*19,cos(p*.82)*12)
+			glow.energy=(.05+.28*pow(.5+.5*sin(p*3),2))*darkness
+	queue_redraw()
+
+func _draw()->void:
+	for l in _firefly_lights:
+		if l.enabled:
+			draw_circle(l.position,1.3,Color(.9,1,.55,minf(1,l.energy*3)))
 
 func set_rain_enabled(enabled: bool) -> void:
 	_rain_enabled = enabled

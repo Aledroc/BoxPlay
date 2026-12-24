@@ -260,9 +260,26 @@ func die() -> void:
 	queue_free()
 
 
+func _get_pilot_texture()->Texture2D:
+	if not is_instance_valid(driver):
+		return null
+	var visual:=driver.get_node_or_null("VisualRoot")
+	if visual:
+		var rig=visual.get("_body_rig")
+		if rig and rig.is_configured():
+			return rig.get_part("head").texture
+	return null
+
 func _draw() -> void:
-	# Белая кошачья броня Boykisser; только визуальный слой.
-	draw_texture_rect(preload("res://assets/vehicles/boykisser_mech.png"), Rect2(-44, -30, 90, 56), false)
+	var hull:=load("res://assets/vehicles/mech_hull.svg") as Texture2D
+	if hull:
+		draw_texture_rect(hull,Rect2(-44,-30,90,56),false)
+	var pilot:=_get_pilot_texture()
+	if pilot:
+		draw_texture_rect(pilot,Rect2(-12,-22,24,24),false)
+	var glass:=load("res://assets/vehicles/mech_glass.svg") as Texture2D
+	if glass:
+		draw_texture_rect(glass,Rect2(-15,-23,33,25),false)
 
 	# Полоска здоровья, когда мех повреждён
 	if health < max_health:

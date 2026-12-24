@@ -85,6 +85,11 @@ func setup(id: String, origin: Vector2, target: Vector2) -> void:
 	match strike_id:
 		"napalm_f4":
 			_create_napalm_visual()
+			if is_inside_tree():
+				var room:=get_tree().get_first_node_in_group("environment_reactive_room")
+				if room:
+					for n in range(-5,6):
+						room.call_deferred("react_vegetation",target_pos+strike_dir*float(n)*NAPALM_LENGTH/10.0,NAPALM_HALF_WIDTH+4.0,"fire")
 		"flare":
 			add_to_group("flares")
 			_create_flare_light()
@@ -94,6 +99,10 @@ func setup(id: String, origin: Vector2, target: Vector2) -> void:
 			completed.emit(strike_id)
 		"agent_orange":
 			_remove_vegetation_in_radius(target_pos, AGENT_ORANGE_RADIUS)
+			if is_inside_tree():
+				var room:=get_tree().get_first_node_in_group("environment_reactive_room")
+				if room:
+					room.call_deferred("react_vegetation",target_pos,AGENT_ORANGE_RADIUS,"poison")
 
 	if strike_id != "napalm_f4" or not _flashes.is_empty():
 		queue_redraw()
@@ -317,12 +326,9 @@ func _tick_agent_orange(delta: float) -> void:
 
 
 func _create_flare_light() -> void:
-	var light := PointLight2D.new()
-	light.name = "FlareLight"
-	light.color = Color(1.0, 0.92, 0.55)
-	light.energy = 1.6
-	light.texture_scale = FLARE_RADIUS / 128.0
-	add_child(light)
+	var l:=LocalLight.attach(self,Color(1.0,.92,.55),FLARE_RADIUS,1.5)
+	if l:
+		l.name="FlareLight"
 
 
 func _trigger_bird_dog() -> void:

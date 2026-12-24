@@ -111,6 +111,12 @@ func _build_camp_scene() -> void:
 	var ambience := AmbientSoundscape.new()
 	add_child(ambience)
 	ambience.configure("jungle",true)
+	var fire:=EnvironmentFire.new()
+	fire.name="Campfire"
+	fire.campfire=true
+	fire.fire_size=11.0
+	fire.position=Vector2(285,437)
+	add_child(fire)
 
 
 func _build_props(props_root: Node2D) -> void:

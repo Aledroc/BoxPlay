@@ -271,8 +271,22 @@ func fire(from_pos: Vector2, direction: Vector2) -> bool:
 		ammo_changed.emit(ammo, max_ammo)
 
 	_play_fire_sound()
+	_spawn_visual_flash(from_pos,direction)
 	weapon_fired.emit(self)
 	return true
+
+
+func _spawn_visual_flash(pos:Vector2,dir:Vector2)->void:
+	if not is_inside_tree() or not get_tree().current_scene or is_silent:
+		return
+	if weapon_id in ["grenade","barrel","mine","fake_wall","claymore","dynamite","m18_smoke","m26","m34_wp","crossbow"]:
+		return
+	var root:=get_tree().current_scene
+	var fx:=MuzzleFlashEffect.new()
+	fx.weapon_type="shotgun" if weapon_id in ["shotgun","ithaca_37"] else "uzi" if is_auto else weapon_id
+	root.add_child(fx)
+	fx.global_position=pos
+	fx.rotation=dir.angle()
 
 
 func apply_weapon_data(data: Dictionary) -> void:

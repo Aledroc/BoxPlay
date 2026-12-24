@@ -49,13 +49,19 @@ static func by_id(sector_id: String) -> Dictionary:
 static func analyze(sector_id: String) -> Dictionary:
 	if not _cache.has(sector_id):
 		var def := by_id(sector_id)
-		var bytes := FileAccess.get_file_as_bytes(str(def.get("tex", "")))
-		var img := Image.new()
-		var result: Dictionary = {"ok": false, "grid": []}
-		if bytes.size() > 0 and img.load_jpg_from_buffer(bytes) == OK:
-			img.resize(GRID, GRID, Image.INTERPOLATE_BILINEAR)
-			result = {"ok": true, "grid": _classify(img)}
-		_cache[sector_id] = result
+		var result:Dictionary={"ok":false,"grid":[]}
+		# The exact original 24×24 Godot classification is retained in a
+		# compact semantic resource, independent of decorative JPG quality.
+		var parsed:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://assets/missions/sector_grid.json"))
+		if parsed is Dictionary and parsed.has(str(def.get("id",""))):
+			result={"ok":true,"grid":parsed[str(def["id"])]}
+		else:
+			var bytes:=FileAccess.get_file_as_bytes(str(def.get("tex","")))
+			var img:=Image.new()
+			if bytes.size()>0 and img.load_jpg_from_buffer(bytes)==OK:
+				img.resize(GRID,GRID,Image.INTERPOLATE_BILINEAR)
+				result={"ok":true,"grid":_classify(img)}
+		_cache[sector_id]=result
 	var cached: Dictionary = _cache[sector_id]
 	return {"ok": bool(cached.get("ok", false)), "grid": copy_grid(cached.get("grid", []))}
 

@@ -12,6 +12,7 @@ const FLASH_TEXTURES := {
 @export var duration: float = 0.06
 var _elapsed: float = 0.0
 var _sprite: Sprite2D = null
+var _light:LocalLight
 
 
 func _ready() -> void:
@@ -25,9 +26,12 @@ func _ready() -> void:
 	_sprite.offset = Vector2(-35.0, -35.0)
 	_sprite.scale = Vector2(0.55, 0.55)
 	add_child(_sprite)
+	_light=LocalLight.attach(self,Color(1,.73,.35),95.0,1.0)
 
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	if _light:
+		_light.energy=1.0-clampf(_elapsed/duration,0,1)
 	if _elapsed >= duration:
 		queue_free()

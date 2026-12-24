@@ -41,12 +41,50 @@ var _canopy_entries: Array = []
 var _colliders_root: Node2D = null
 var _pads_root: Node2D = null
 var _tex_cache: Dictionary = {}
+var _moon_level:float=-1
+const REACTIVE_CELL:=96.0
+var _reaction_grid:Dictionary={}
+
+func _register_reactive(p:Vector2,e:Dictionary)->void:
+	var cell:=Vector2i(floori(p.x/REACTIVE_CELL),floori(p.y/REACTIVE_CELL))
+	e["pos"]=p
+	var bucket:Array=_reaction_grid.get(cell,[])
+	bucket.append(e)
+	_reaction_grid[cell]=bucket
+
+func react_vegetation(world_pos:Vector2,radius:float,reaction:String)->void:
+	var p:=to_local(world_pos)
+	var lo:=Vector2i(floori((p.x-radius)/REACTIVE_CELL),floori((p.y-radius)/REACTIVE_CELL))
+	var hi:=Vector2i(floori((p.x+radius)/REACTIVE_CELL),floori((p.y+radius)/REACTIVE_CELL))
+	for x in range(lo.x,hi.x+1):
+		for y in range(lo.y,hi.y+1):
+			for e in _reaction_grid.get(Vector2i(x,y),[]):
+				if bool(e.get("damaged",false)) or p.distance_squared_to(e["pos"])>radius*radius:
+					continue
+				e["damaged"]=true
+				var prop:=e.get("sprite") as Sprite2D
+				if is_instance_valid(prop):
+					if reaction=="fire" and get_tree().get_nodes_in_group("burning_vegetation").size()<14:
+						var fire:=EnvironmentFire.new()
+						fire.target_sprite=prop
+						fire.fire_size=24.0 if bool(e.get("palm",false)) else 13.0
+						fire.position=e["pos"]
+						fire.add_to_group("burning_vegetation")
+						add_child(fire)
+					else:
+						prop.modulate=Color(.40,.39,.27,prop.modulate.a)
+				else:
+					var mm:=e.get("multimesh") as MultiMesh
+					if mm:
+						mm.set_instance_color(int(e["index"]),Color(.40,.35,.22,.85) if reaction=="poison" else Color(.27,.24,.18,.84))
+
 
 
 func _ready() -> void:
 	room_size = Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
 	room_visual_bounds = Rect2(0.0, 0.0, MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
 	super._ready()
+	add_to_group("environment_reactive_room")
 	if background:
 		background.visible = false
 	_build_collision_perimeter()
@@ -94,6 +132,7 @@ func configure_from_plan(plan: Dictionary) -> void:
 
 
 func _rebuild_all_from_plan() -> void:
+	_reaction_grid.clear()
 	_build_sector_sprite()
 	_build_ponds()
 	_build_rivers()
@@ -130,6 +169,20 @@ func set_fog_enabled(enabled: bool) -> void:
 func set_day_night(elapsed: float) -> void:
 	if is_instance_valid(_atmosphere):
 		_atmosphere.set_day_night(elapsed)
+		var v:=DayNightCycle.darkness_at(elapsed)
+		if absf(v-_moon_level)>.01:
+			_moon_level=v
+			for r in [_ponds_root,_rivers_root]:
+				if is_instance_valid(r):
+					_set_moon(r,v)
+
+func _set_moon(node:Node,value:float)->void:
+	if node is CanvasItem and node.material is ShaderMaterial:
+		var mat:=node.material as ShaderMaterial
+		if mat.shader and mat.shader.resource_path in ["res://world/missions/pond.gdshader","res://world/missions/river.gdshader"]:
+			mat.set_shader_parameter("moonlight",value)
+	for child in node.get_children():
+		_set_moon(child,value)
 
 func set_night_enabled(enabled: bool) -> void:
 	if is_instance_valid(_atmosphere) and _atmosphere.has_method("set_night_enabled"):
@@ -220,12 +273,20 @@ func _build_foliage() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_2D
 		mm.use_colors = true
-		var quad := QuadMesh.new()
-		quad.size = Vector2(56.0, 56.0)
+		# Explicit Canvas XY/UV vertices: QuadMesh's default 3D Y convention
+		# reverses upright plant artwork when drawn as MultiMeshInstance2D.
+		var quad := ArrayMesh.new()
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-28,-28),Vector2(28,-28),Vector2(28,28),Vector2(-28,28)])
+		arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,1)])
+		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0,1,2,0,2,3])
+		quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		mm.mesh = quad
 		mm.instance_count = transforms.size()
 		for i in range(transforms.size()):
 			mm.set_instance_transform_2d(i, transforms[i])
+			_register_reactive((transforms[i] as Transform2D).origin,{"multimesh":mm,"index":i})
 			if i < colors.size():
 				mm.set_instance_color(i, colors[i])
 
@@ -425,6 +486,8 @@ func _build_sector_sprite() -> void:
 		if palm_mat != null:
 			spr.material = palm_mat
 		_props_root.add_child(spr)
+		if is_palm or str(pr.get("kind",""))=="bush":
+			_register_reactive(p_pos,{"sprite":spr,"palm":is_palm})
 
 		if is_palm:
 			var canopy_idx := _canopy_entries.size()

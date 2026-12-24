@@ -13,7 +13,7 @@ func configure(biome: String, camp: bool = false) -> void:
 	_biome = biome.to_lower()
 	_camp = camp
 	for key in SOURCES:
-		if key == "campfire" and not camp:
+		if key == "campfire":
 			continue
 		var path: String = "res://assets/sounds/ambient/" + str(key) + ".ogg"
 		if not ResourceLoader.exists(path):

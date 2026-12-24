@@ -82,7 +82,7 @@ func _run_tests() -> void:
 			"The mission must use the picked difficulty")
 		_check(mission.local_loadout.size() == 4,
 			"The mission must equip the loadout of the player, got %d" % mission.local_loadout.size())
-		_check(mission.plan.get("stations", []).size() >= MissionGenerator.MIN_STATIONS,
+		_check(mission.plan.get("stations", []).size() >= int(MissionTypes.difficulty_by_index(picked_diff).get("objectives_min", MissionGenerator.MIN_STATIONS)),
 			"The mission must build its stations")
 		print("[PASS] The operation chain verified (map -> pick -> loadout -> ready -> mission)")
 

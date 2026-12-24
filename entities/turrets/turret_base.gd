@@ -124,6 +124,9 @@ const TURRET_CONFIGS: Dictionary = {
 }
 
 var turret_id: String = ""
+var _base_art:Texture2D
+var _head_art:Texture2D
+var _barricade_art:Texture2D
 var turret_name: String = ""
 var max_hp: float = 100.0
 var hp: float = 100.0
@@ -159,6 +162,10 @@ func setup(id: String) -> void:
 	if cfg.is_empty():
 		return
 	turret_id = id
+	_base_art=load("res://assets/stratagems/visuals/turret_base.svg") as Texture2D
+	_barricade_art=load("res://assets/stratagems/visuals/sandbag_wall.svg") as Texture2D
+	var art_id:String={"turret_m60":"m60","turret_m2":"m14","turret_mortar":"m79","turret_flamer":"flamethrower_m2a1","turret_rocket":"m72_law"}.get(id,"m60")
+	_head_art=load("res://assets/weapons/held_hd/"+art_id+".png") as Texture2D
 	turret_name = str(cfg.get("name", id))
 	max_hp = float(cfg.get("hp", 100.0))
 	hp = max_hp
@@ -413,22 +420,15 @@ func _record_hit(c: CreatureBase) -> void:
 
 func _draw() -> void:
 	if is_barricade:
-		var rect := Rect2(-55.0, -13.0, 110.0, 26.0)
-		draw_rect(rect, body_color)
-		draw_rect(rect, Color(0.25, 0.2, 0.12), false, 2.0)
-		for sx in [-36.0, -12.0, 12.0, 36.0]:
-			draw_line(Vector2(sx, -12.0), Vector2(sx, 12.0), Color(0.38, 0.31, 0.2), 2.0)
+		if _barricade_art:
+			draw_texture_rect(_barricade_art,Rect2(-57,-20,114,39),false)
 	else:
-		# Tripod base
-		draw_circle(Vector2.ZERO, 16.0, Color(0.18, 0.2, 0.16))
-		draw_circle(Vector2.ZERO, 12.0, body_color)
-		# Barrel
-		var dir := Vector2.from_angle(aim_angle)
-		var barrel_len := 24.0 if turret_id != "turret_mortar" else 16.0
-		draw_line(Vector2.ZERO, dir * barrel_len, Color(0.12, 0.13, 0.11), 5.0)
-		if _muzzle_flash > 0.0:
-			var flash_col := Color(1.0, 0.65, 0.15) if applies_burn else Color(1.0, 0.92, 0.45)
-			draw_circle(dir * (barrel_len + 4.0), 8.0, flash_col)
+		if _base_art:
+			draw_texture_rect(_base_art,Rect2(-26,-23,52,46),false,body_color.lightened(.65))
+		draw_set_transform(Vector2(0,-8),aim_angle)
+		if _head_art:
+			draw_texture_rect(_head_art,Rect2(-18,-12,49,25),false)
+		draw_set_transform(Vector2.ZERO)
 
 	# HP bar
 	if max_hp > 0.0:

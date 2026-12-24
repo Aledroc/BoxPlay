@@ -1,5 +1,6 @@
 shader_type canvas_item;
 
+uniform float moonlight=0.0;
 uniform sampler2D water_tex : filter_linear_mipmap, repeat_enable;
 uniform vec4 water_tint : source_color = vec4(0.85, 0.92, 0.88, 1.0);
 uniform float ripple_speed = 0.035;
@@ -14,5 +15,7 @@ void vertex() {
 void fragment() {
 	vec2 uv = v_world_pos / tile_size + vec2(sin(TIME * 0.7 + v_world_pos.y * 0.01) * 0.012, TIME * ripple_speed);
 	vec4 tex_col = texture(water_tex, uv);
+	float ripple=sin(v_world_pos.y*.21 + sin(v_world_pos.x*.034+TIME*.9)*1.7+TIME*.9);
+	tex_col.rgb += (0.03+moonlight*.20)*smoothstep(.88,.99,ripple)*vec3(.76,.88,1.0);
 	COLOR = tex_col * water_tint * COLOR;
 }
