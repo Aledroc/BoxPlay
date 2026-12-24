@@ -72,6 +72,8 @@ static var _weapon_sprite_cache: Dictionary = {}
 var _weapon_sprite: Sprite2D = null
 var _body_rig: Node2D
 var _ground_shadow: Sprite2D
+var _actor_sky_shadow:Polygon2D
+var _actor_light_occluder:LightOccluder2D
 var _queen_motion: ShaderMaterial
 var _queen_spring_pos:float=0.0
 var _queen_spring_vel:float=0.0
@@ -130,6 +132,8 @@ func _ready() -> void:
 	_ground_shadow.texture=load("res://assets/characters/contact_shadow.svg") as Texture2D
 	_ground_shadow.z_index=-3
 	add_child(_ground_shadow)
+	_actor_sky_shadow=GameGroundShadow.actor_cast(self)
+	_actor_light_occluder=GameGroundShadow.body_occluder(self)
 	_sync_visuals(0.0)
 
 
@@ -364,6 +368,8 @@ func _sync_visuals(delta: float) -> void:
 
 	var dead: bool = bool(parent.get("is_dead"))
 	if dead:
+		if _actor_light_occluder:_actor_light_occluder.set_meta("occluder_alive",false);_actor_light_occluder.visible=false
+		if _actor_sky_shadow:_actor_sky_shadow.hide()
 		var damaged:bool=_body_rig!=null and _body_rig.is_configured() and "limb_mask" in parent and int(parent.get("limb_mask"))!=0
 		var reference_death:bool=_body_rig!=null and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
 		damaged=damaged or reference_death
@@ -453,6 +459,20 @@ func _sync_visuals(delta: float) -> void:
 			var width:float=_body_rig.shadow_width()
 			_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
 			_ground_shadow.position=_body_rig.ground_anchor()-Vector2(0,position.y)
+	if _actor_sky_shadow and _ground_shadow:
+		_actor_sky_shadow.show()
+		var shadow_width:=float(_body_rig.shadow_width()) if rig_ok else 18.
+		var ground:=_ground_shadow.position
+		var height:=48.
+		var crawl:bool=parent.has_method("is_crawling") and parent.is_crawling()
+		if rig_ok:
+			var head:=_body_rig.get_part("head") as Sprite2D
+			if head:height=maxf(8.,ground.y-to_local(head.to_global(head.get_rect().position)).y)
+		GameGroundShadow.update_actor_cast(_actor_sky_shadow,ground,shadow_width,height,crawl)
+		if _actor_light_occluder:
+			var mask:=GameGroundShadow.FLASHLIGHT_MASK
+			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)
+			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,true)
 	if _active_skin not in ENEMY_SKINS:
 		_update_weapon_overlay(parent,facing)
 

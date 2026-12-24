@@ -9,9 +9,11 @@ func _ready()->void:
 	var pos:=mission.landing_pos+Vector2(115,0)
 	var prop:=mission.spawn_prop("artillery",pos,{})
 	var spr:=prop.get_node_or_null("ArtilleryReferenceArt") as Sprite2D
-	var shadow:=prop.get_node_or_null("ArtilleryCastShadow") as Sprite2D
+	var shadow:=prop.get_node_or_null("ArtilleryCastShadow") as Polygon2D
 	check(spr!=null and spr.texture.get_width()>512 and is_equal_approx(float(spr.texture.get_width())*spr.scale.x,142.),"actual objective prop is high-res independent art at intended in-game size")
-	check(shadow!=null and spr!=null and shadow.texture==spr.texture and shadow.scale.y<spr.scale.y and prop.global_position==pos,"exact flattened silhouette shadow and unchanged gameplay position")
+	check(shadow!=null and shadow.polygon.size()>=3 and shadow.has_meta("cast_profile") and prop.global_position==pos,"finite geometric shadow from the sprite silhouette and unchanged gameplay position")
+	var blocker:=prop.get_node_or_null("GroundLightOccluder") as LightOccluder2D
+	check(blocker!=null and blocker.occluder!=null and blocker.occluder.polygon.size()>=3 and blocker.occluder_light_mask==GameGroundShadow.FLASHLIGHT_MASK,"artillery has actual directed-light occluder")
 	# Seed changes can choose every independently painted view, without moving
 	# the objective, consuming RNG, rotating a flat sprite or changing game logic.
 	var chosen:Dictionary={}
@@ -22,10 +24,10 @@ func _ready()->void:
 		if not chosen.has(art_variant):
 			var other:=mission.spawn_prop("artillery",pos,{})
 			var other_spr:=other.get_node("ArtilleryReferenceArt") as Sprite2D
-			var other_shadow:=other.get_node("ArtilleryCastShadow") as Sprite2D
+			var other_shadow:=other.get_node("ArtilleryCastShadow") as Polygon2D
 			chosen[art_variant]=other_spr.texture.resource_path
 			check(other.global_position==pos and is_zero_approx(other_spr.rotation) and not other_spr.flip_h and not other_spr.flip_v,"new view is separate art, same anchor, no plane rotation")
-			check(other_spr.texture==other_shadow.texture and other_spr.texture.get_size()==Vector2(864,720),"consistent world scale and exact silhouette for every view")
+			check(other_shadow.polygon.size()>=3 and other_spr.texture.get_size()==Vector2(864,720),"consistent world scale and geometric silhouette for every view")
 			other.queue_free()
 	check(chosen.size()==4 and chosen.values().size()==4,"all four seed-selected views appear")
 	var unique:Dictionary={}
@@ -49,5 +51,5 @@ func _ready()->void:
 	mission.artillery_strike(pos+Vector2(500,500),200.)
 	check(get_tree().get_nodes_in_group("game_artillery_impact_visual").size()>=n_before+7,"mission objective creates all seven cosmetic impacts")
 	for e in failures:push_error(e)
-	if failures.is_empty():print("PASS: 4 seeded hand-authored isometric objective views and exact silhouette shadows, vector icon, separate strategic and objective impact VFX, game event count unchanged")
+	if failures.is_empty():print("PASS: 4 seeded hand-authored isometric objective views and geometric silhouette shadows and real light occluders, vector icon, separate strategic and objective impact VFX, game event count unchanged")
 	get_tree().quit(0 if failures.is_empty() else 1)

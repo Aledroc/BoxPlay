@@ -169,6 +169,7 @@ func set_fog_enabled(enabled: bool) -> void:
 func set_day_night(elapsed: float) -> void:
 	if is_instance_valid(_atmosphere):
 		_atmosphere.set_day_night(elapsed)
+		GameGroundShadow.apply_phase(get_tree(),elapsed)
 		var v:=DayNightCycle.darkness_at(elapsed)
 		if absf(v-_moon_level)>.01:
 			_moon_level=v
@@ -187,6 +188,7 @@ func _set_moon(node:Node,value:float)->void:
 func set_night_enabled(enabled: bool) -> void:
 	if is_instance_valid(_atmosphere) and _atmosphere.has_method("set_night_enabled"):
 		_atmosphere.set_night_enabled(enabled)
+		GameGroundShadow.apply_darkness(get_tree(),1.0 if enabled else 0.0)
 
 
 func _build_atmosphere() -> void:
@@ -311,6 +313,34 @@ func _build_foliage() -> void:
 			smat.set_shader_parameter("sway_speed", 1.8)
 			mmi.material = smat
 		_foliage_root.add_child(mmi)
+		if ftype in ["fern","small_bush","bamboo_clump"]:
+			# One batched footprint per plant class, never individual shadow nodes.
+			var smm:=MultiMesh.new()
+			smm.transform_format=MultiMesh.TRANSFORM_2D
+			var shadow_quad:=ArrayMesh.new()
+			var sa:=[]
+			sa.resize(Mesh.ARRAY_MAX)
+			var sw:=hw*.86
+			var sd:=maxf(2.0,hh*.075)
+			var center:=Vector2(hh*.14,hh*.10)
+			sa[Mesh.ARRAY_VERTEX]=PackedVector2Array([center+Vector2(-sw,-sd),center+Vector2(sw,-sd),center+Vector2(sw,sd),center+Vector2(-sw,sd)])
+			sa[Mesh.ARRAY_TEX_UV]=PackedVector2Array([Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,1)])
+			sa[Mesh.ARRAY_INDEX]=PackedInt32Array([0,1,2,0,2,3])
+			shadow_quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,sa)
+			smm.mesh=shadow_quad
+			smm.instance_count=transforms.size()
+			for i in range(transforms.size()):
+				var t:Transform2D=transforms[i]
+				var sc:=t.get_scale().abs()
+				smm.set_instance_transform_2d(i,Transform2D(Vector2(sc.x,0),Vector2(0,sc.y),t.origin))
+			var shadow_mmi:=MultiMeshInstance2D.new()
+			shadow_mmi.name="FoliageContact_"+ftype
+			shadow_mmi.multimesh=smm
+			shadow_mmi.texture=GameGroundShadow.CONTACT
+			shadow_mmi.material=GameGroundShadow.foliage_material()
+			shadow_mmi.modulate=Color(1,1,1,.72)
+			shadow_mmi.z_index=-1
+			_foliage_root.add_child(shadow_mmi)
 
 
 func _biome_tint() -> Color:
@@ -484,20 +514,6 @@ func _build_sector_sprite() -> void:
 
 		var palm_mat: ShaderMaterial = shared_palm_mat if is_palm else null
 
-		if solid and has_shadow:
-			var sh := Sprite2D.new()
-			sh.texture = tex
-			sh.centered = true
-			sh.position = p_pos + Vector2(10.0, 12.0)
-			sh.scale = Vector2(sc, sc * 0.85)
-			sh.rotation = rot
-			sh.flip_h=bool(pr.get("flip_h",false))
-			sh.modulate = Color(0.0, 0.0, 0.0, 0.32)
-			sh.z_index = zi - 1
-			sh.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-			if palm_mat != null:
-				sh.material = palm_mat
-			_props_root.add_child(sh)
 
 		var spr := Sprite2D.new()
 		spr.texture = tex
@@ -512,6 +528,8 @@ func _build_sector_sprite() -> void:
 		if palm_mat != null:
 			spr.material = palm_mat
 		_props_root.add_child(spr)
+		if solid and has_shadow:
+			GameGroundShadow.attach(_props_root,spr,str(pr.get("kind","")),-3)
 		if is_palm or str(pr.get("kind",""))=="bush":
 			_register_reactive(p_pos,{"sprite":spr,"palm":is_palm})
 
@@ -948,14 +966,21 @@ func _paint_road_bridge(holder:Node2D,span:float,deck_width:float)->void:
 	# A bridge rotated toward any compass direction still has an upward
 	# post, an underside facing screen-down, and a down-right shadow.
 	var drop:=Vector2(1.,5.).rotated(-holder.rotation)
-	var cast:=Vector2(6.,10.).rotated(-holder.rotation)
+	var cast:=(Vector2(GameGroundShadow.current_sky().direction)*13.*float(GameGroundShadow.current_sky().length)).rotated(-holder.rotation)
 	var lift:=Vector2(0.,-13.).rotated(-holder.rotation)
 	var corners:=PackedVector2Array([Vector2(-x-2.,-y-2.),Vector2(x+2.,-y-2.),Vector2(x+2.,y+2.),Vector2(-x-2.,y+2.)])
 	var shadow:=PackedVector2Array();var footing:=PackedVector2Array()
 	for corner in corners:
 		shadow.append(corner);shadow.append(corner+cast)
 		footing.append(corner);footing.append(corner+drop)
-	_bridge_quad(holder,Geometry2D.convex_hull(shadow),Color(.08,.10,.045,.36))
+	var bridge_shadow:=Polygon2D.new()
+	bridge_shadow.polygon=Geometry2D.convex_hull(shadow)
+	bridge_shadow.color=Color(.08,.10,.045,1.)
+	bridge_shadow.modulate.a=.26
+	bridge_shadow.set_meta("shadow_day_alpha",.26)
+	bridge_shadow.set_meta("bridge_footprint",corners)
+	holder.add_child(bridge_shadow)
+	bridge_shadow.add_to_group(GameGroundShadow.GROUP)
 	_bridge_quad(holder,Geometry2D.convex_hull(footing),ink)
 	_bridge_quad(holder,corners,ink)
 	var count:=maxi(4,int(round(span/14.0)));var plank:=span/count

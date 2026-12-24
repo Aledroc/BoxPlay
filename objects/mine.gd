@@ -37,6 +37,9 @@ func _ready() -> void:
 		var spr:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
 		if tex and spr:spr.texture=tex;spr.scale=Vector2.ONE*.12
 	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
+	if mine_sprite and visual_root:
+		var w:=mine_sprite.get_rect().size.x*absf(mine_sprite.scale.x)*.75
+		GameGroundShadow.contact_only(visual_root,Vector2(0,3.),w,maxf(3.,w*.26))
 	add_to_group("mines")
 	add_to_group("objects")
 	body_entered.connect(_on_body_entered)

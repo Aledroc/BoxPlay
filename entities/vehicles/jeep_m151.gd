@@ -31,7 +31,13 @@ func _init() -> void:
 	add_to_group("vehicles")
 
 
+var _volume_sky_shadow:Polygon2D
+var _volume_light_occluder:LightOccluder2D
+
 func _ready() -> void:
+	_volume_sky_shadow=GameGroundShadow.volume_cast(self,"jeep",Vector2(0,24),68.,38.)
+	_volume_light_occluder=GameGroundShadow.body_occluder(self)
+	GameGroundShadow.update_body_occluder(_volume_light_occluder,Vector2(0,24),68.,25.,GameGroundShadow.FLASHLIGHT_MASK,true)
 	health = max_health
 	if _collision_shape == null:
 		var shape := RectangleShape2D.new()
@@ -108,6 +114,7 @@ func exit() -> PlayerEntity:
 
 
 func _physics_process(delta: float) -> void:
+	GameGroundShadow.refresh_cast(_volume_sky_shadow)
 	if is_dead:
 		return
 
@@ -223,6 +230,8 @@ func _draw() -> void:
 	# Same approved isometric vehicle art used in the firebase and missions.
 	# Keep the sprite in world projection while vehicle heading still drives
 	# physics; mirror the silhouette instead of tilting it upside down.
+	draw_set_transform(Vector2.ZERO,-global_rotation)
+	draw_texture_rect(GameGroundShadow.CONTACT,Rect2(-34,15,68,24),false)
 	var art:=JEEP_ART
 	if art:
 		var facing:=Vector2.from_angle(global_rotation)

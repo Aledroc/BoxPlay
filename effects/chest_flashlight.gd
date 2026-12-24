@@ -15,9 +15,14 @@ func _ready() -> void:
 	lamp.range_z_min = -100
 	lamp.range_z_max = 100
 	lamp.blend_mode = Light2D.BLEND_MODE_ADD
-	lamp.shadow_enabled = false
+	lamp.shadow_enabled = true
+	lamp.shadow_item_cull_mask=1|GameGroundShadow.player_light_bit(_source.player_index)
+	lamp.shadow_filter=Light2D.SHADOW_FILTER_PCF5
+	lamp.shadow_filter_smooth=1.5
+	lamp.shadow_color=Color(0,0,0,0)
 	lamp.enabled = false
 	add_child(lamp)
+	lamp.add_to_group(GameGroundShadow.CHEST_LIGHTS)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(_source):
@@ -25,6 +30,13 @@ func _process(delta: float) -> void:
 	var atmo := get_tree().get_first_node_in_group("mission_atmosphere")
 	var darkness := float(atmo.get("darkness")) if is_instance_valid(atmo) else 0.0
 	var on := darkness > 0.15 and not _source.is_dead
+	var cam:=get_viewport().get_camera_2d()
+	if on and cam:
+		var zoom:=cam.zoom.abs()
+		var visible_half:=get_viewport_rect().size/(zoom*2.)
+		var d:=(_source.global_position-cam.get_screen_center_position()).abs()
+		on=d.x<visible_half.x+360. and d.y<visible_half.y+360.
+	lamp.shadow_item_cull_mask=1|GameGroundShadow.player_light_bit(_source.player_index)
 	lamp.enabled = on
 	visible = on
 	if not on:

@@ -113,7 +113,7 @@ func _draw() -> void:
 		return
 
 	# Ground shadow
-	draw_circle(Vector2(0.0, 3.0), 9.0, Color(0.0, 0.0, 0.0, 0.32))
+	draw_texture_rect(GameGroundShadow.CONTACT,Rect2(-11,1,22,6),false)
 
 	# Yellow pulsing outline when player is within hint_radius (150 px)
 	if _near_player:

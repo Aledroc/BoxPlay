@@ -73,7 +73,13 @@ var _gait_body_shift:=Vector2.ZERO
 
 
 
+var _volume_sky_shadow:Polygon2D
+var _volume_light_occluder:LightOccluder2D
+
 func _ready() -> void:
+	_volume_sky_shadow=GameGroundShadow.volume_cast(self,"mech",Vector2(0,11),66.,78.)
+	_volume_light_occluder=GameGroundShadow.body_occluder(self)
+	GameGroundShadow.update_body_occluder(_volume_light_occluder,Vector2(0,11),66.,30.,GameGroundShadow.FLASHLIGHT_MASK,true)
 	health = max_health
 	add_to_group("vehicles")
 	if _collision_shape == null:
@@ -238,6 +244,7 @@ func _set_driver_collision(player: PlayerEntity, enabled: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	GameGroundShadow.refresh_cast(_volume_sky_shadow)
 	if is_dead:
 		return
 
@@ -453,8 +460,8 @@ func _draw() -> void:
 	var flip:=1.0 if Vector2.from_angle(global_rotation).x>=0 else -1.0
 	draw_set_transform(Vector2.ZERO,-global_rotation,Vector2(flip,1))
 	var poses:=[_leg_pose(0,flip),_leg_pose(1,flip)]
-	_draw_ground_oval(Vector2(5.*flip,10.),Vector2(38.,13.),Color(.10,.12,.07,.17))
-	_draw_ground_oval(Vector2(3.*flip,10.),Vector2(31.,10.),Color(.085,.10,.045,.15))
+	_draw_ground_oval(Vector2(12.*flip,13.),Vector2(38.,13.),Color(.10,.12,.07,.17))
+	_draw_ground_oval(Vector2(4.*flip,10.),Vector2(31.,10.),Color(.085,.10,.045,.15))
 	for i in [1,0]:
 		var pose:Dictionary=poses[i]
 		var strength:=1.-minf(.65,float(pose.lift)*.1)

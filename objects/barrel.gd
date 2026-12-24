@@ -30,6 +30,8 @@ func _ready() -> void:
 	explosion_radius = ExplosionHelper.compute_radius(damage)
 	add_to_group("objects")
 	add_to_group("barrels")
+	var art:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+	if art and visual_root:GameGroundShadow.attach(visual_root,art,"barrel",-2)
 
 	if source_owner and is_instance_valid(source_owner) and global_position.distance_to(source_owner.global_position) < 26.0:
 		add_collision_exception_with(source_owner)

@@ -110,6 +110,7 @@ func _build_camp_scene() -> void:
 		pieces.y_sort_enabled = true
 	_build_props(props_root)
 	_build_small_decor(props_root)
+	GameGroundShadow.apply_darkness(get_tree(),0.0)
 	var ambience:=AmbientSoundscape.new()
 	add_child(ambience)
 	ambience.configure("jungle",true)
@@ -144,8 +145,8 @@ func _build_props(props_root: Node2D) -> void:
 		spr.scale = Vector2(sc, sc)
 		spr.offset = Vector2(0.0, -content.size.y * 0.5)
 		spr.position = base_pos
-		_contact_shadow(props_root,base_pos,width)
 		props_root.add_child(spr)
+		GameGroundShadow.attach(props_root,spr,str(spec["id"]),-3)
 
 
 # Only the equipment that belongs in this clearing, not an array of city
@@ -156,17 +157,6 @@ const SMALL_DECOR:Array[Dictionary]=[
 	{"id":"fire_bench_near", "asset":"bench", "p":Vector2(287,478),"w":47.,"block":Vector2(41,15),"offset":Vector2(0,-6)},
 	{"id":"fire_bench_far", "asset":"bench", "p":Vector2(320,400),"w":47.,"block":Vector2(41,15),"offset":Vector2(0,-6)}
 ]
-func _contact_shadow(root:Node2D,p:Vector2,w:float)->void:
-	var shadow:=Sprite2D.new()
-	shadow.texture=load("res://assets/lobby/decor/contact_shadow.svg") as Texture2D
-	if not shadow.texture:
-		shadow.free()
-		return
-	shadow.position=p+Vector2(0,-2)
-	shadow.scale=Vector2(w*.86/180.,w*.19/58.)
-	shadow.z_index=-1
-	root.add_child(shadow)
-
 func _build_small_decor(root:Node2D)->void:
 	for d in SMALL_DECOR:
 		var tex:=load("res://assets/lobby/decor/%s.svg"%str(d.asset)) as Texture2D
@@ -177,8 +167,8 @@ func _build_small_decor(root:Node2D)->void:
 		sprite.position=d.p
 		sprite.scale=Vector2.ONE*float(d.w)/float(tex.get_width())
 		sprite.offset=Vector2(0,-tex.get_height()*.5)
-		_contact_shadow(root,d.p,float(d.w))
 		root.add_child(sprite)
+		GameGroundShadow.attach(root,sprite,str(d.asset),-3)
 
 ## The jungle edge of the painting is the border of the playable area.
 func _build_collision_perimeter() -> void:
