@@ -98,6 +98,22 @@ func _test_mech() -> void:
 	_check(mech._secondary != null, "Mech must have the secondary gun")
 	_check(mech._primary_hand != null and mech._secondary_hand != null and mech._primary_hand.texture!=mech._secondary_hand.texture,"Two separate visual hand mounts")
 	_check(mech._muzzle_primary().distance_to(mech._muzzle_secondary())>15.,"Each visible hand has its own virtual muzzle")
+	_check(mech._primary_hand.z_index>0 and mech._secondary_hand.z_index<0,"Near slot in front and far slot behind the cockpit")
+	var original_pos:=mech.global_position
+	var phases_seen:Dictionary={}
+	for step in range(100):
+		mech._update_ground_gait(.016,Vector2(1.6,0.))
+		var near:Dictionary=mech._leg_pose(0,1.);var far:Dictionary=mech._leg_pose(1,1.)
+		_check(float(near.lift)<.01 or float(far.lift)<.01,"At least one mech foot stays at ground height")
+		if float(near.lift)>2.:phases_seen[0]=true
+		if float(far.lift)>2.:phases_seen[1]=true
+		for pose in [near,far]:
+			_check(Vector2(pose.knee).distance_to(pose.hip)>7. and Vector2(pose.ankle).distance_to(pose.knee)>7.,"Rigid articulated leg joints stay separated")
+	_check(phases_seen.size()==2,"Alternating planted and lifted feet")
+	_check(mech.global_position==original_pos,"Visual pose leaves game movement unmodified")
+	for step in range(40):mech._update_ground_gait(.016,Vector2.ZERO)
+	_check(mech._gait_blend<.001 and mech._gait_body_shift.length()<.001,"Walk settles into the original stationary pose")
+
 	if mech._primary != null and mech._secondary != null:
 		_check(mech._primary.weapon_id != mech._secondary.weapon_id, "The two mech guns must be different")
 		_check(mech._primary.weapon_id == "m60", "ЛКМ gun must be the M60 (got " + str(mech._primary.weapon_id) + ")")
@@ -140,7 +156,7 @@ func _test_mech() -> void:
 	var secondary_flash:=mech._secondary_muzzle.get_child(0) as MuzzleFlashEffect if mech._secondary_muzzle.get_child_count()>0 else null
 	_check(is_instance_valid(primary_flash) and is_instance_valid(secondary_flash),"Each actual flash is a child of its own animated game opening")
 	if is_instance_valid(primary_flash) and is_instance_valid(secondary_flash):
-		var original_pos:=primary_flash.global_position
+		var original_flash_pos:=primary_flash.global_position
 		for direction in [Vector2.RIGHT,Vector2(.6,-.8),Vector2(-1.,.1),Vector2(-.7,.7),Vector2.DOWN]:
 			mech.global_position+=Vector2(7.,-4.)
 			mech.aim_direction=direction.normalized();mech._update_mounts(.016)
@@ -148,7 +164,7 @@ func _test_mech() -> void:
 			_check(secondary_flash.global_position.distance_to(mech._muzzle_secondary())<.05,"Secondary flash follows exact socket through recoil and direction")
 			_check(primary_flash.scale.length()>0.0 and not primary_flash.top_level,"Primary flash preserves its local attachment")
 			_check(secondary_flash.scale.length()>0.0 and not secondary_flash.top_level,"Secondary flash preserves its local attachment")
-		_check(primary_flash.global_position.distance_to(original_pos)>1.,"The flash moves with the mech rather than staying at its original position")
+		_check(primary_flash.global_position.distance_to(original_flash_pos)>1.,"The flash moves with the mech rather than staying at its original position")
 
 
 	# Стратагема вызывает мех

@@ -48,6 +48,29 @@ var _primary_recoil:=0.0
 var _secondary_recoil:=0.0
 var _aim_target:=Vector2.ZERO
 var _has_aim_target:=false
+# Visual-only ground rig sampled from the approved vector hull. Rigid pieces
+# retain original materials; no change to position, speed or collision.
+const HULL_SIZE:=Vector2(759,880)
+const HULL_RECT:=Rect2(-43,-86,86,100)
+const UPPER_MASKS:=[
+	[Vector2(203,431),Vector2(340,419),Vector2(380,466),Vector2(373,549),Vector2(347,597),Vector2(302,635),Vector2(219,654),Vector2(153,653),Vector2(120,618),Vector2(138,580),Vector2(175,551),Vector2(197,526),Vector2(199,475)],
+	[Vector2(568,443),Vector2(651,443),Vector2(692,484),Vector2(682,543),Vector2(654,581),Vector2(621,618),Vector2(571,644),Vector2(506,652),Vector2(451,637),Vector2(448,601),Vector2(475,574),Vector2(511,551),Vector2(552,525)]]
+const SHIN_MASKS:=[
+	[Vector2(153,570),Vector2(201,557),Vector2(234,578),Vector2(257,615),Vector2(312,630),Vector2(347,658),Vector2(357,712),Vector2(358,749),Vector2(310,770),Vector2(222,777),Vector2(144,763),Vector2(115,738),Vector2(117,704),Vector2(137,674),Vector2(120,642),Vector2(118,612),Vector2(131,588)],
+	[Vector2(480,564),Vector2(524,557),Vector2(557,579),Vector2(580,606),Vector2(630,620),Vector2(665,651),Vector2(681,707),Vector2(680,743),Vector2(624,762),Vector2(552,764),Vector2(474,749),Vector2(445,728),Vector2(453,686),Vector2(473,661),Vector2(448,641),Vector2(445,605),Vector2(456,580)]]
+const FOOT_MASKS:=[
+	[Vector2(79,732),Vector2(117,715),Vector2(162,712),Vector2(194,720),Vector2(231,710),Vector2(268,728),Vector2(324,728),Vector2(362,741),Vector2(418,773),Vector2(424,880),Vector2(79,880)],
+	[Vector2(425,728),Vector2(466,709),Vector2(511,704),Vector2(550,710),Vector2(590,705),Vector2(627,722),Vector2(680,727),Vector2(737,766),Vector2(740,858),Vector2(425,858)]]
+const TORSO_MASK:=[Vector2(0,0),Vector2(759,0),Vector2(759,449),Vector2(681,449),Vector2(680,512),Vector2(650,570),Vector2(616,585),Vector2(574,581),Vector2(551,551),Vector2(524,557),Vector2(501,573),Vector2(452,580),Vector2(360,580),Vector2(347,593),Vector2(307,600),Vector2(281,570),Vector2(248,545),Vector2(223,533),Vector2(194,541),Vector2(151,555),Vector2(0,560)]
+const HIP_SRC:=[Vector2(283,501),Vector2(608,508)]
+const KNEE_SRC:=[Vector2(174,625),Vector2(504,621)]
+const ANKLE_SRC:=[Vector2(196,747),Vector2(528,731)]
+const CONTACT_SRC:=[Vector2(253,846),Vector2(612,817)]
+var _gait_phase:=0.0
+var _gait_blend:=0.0
+var _gait_direction:=Vector2.RIGHT
+var _gait_body_shift:=Vector2.ZERO
+
 
 
 func _ready() -> void:
@@ -82,7 +105,7 @@ func _ready() -> void:
 	# Two independent visual game mounts; each follows the current aim,
 	# owns a separate animated muzzle, and reacts only to its own shot.
 	_primary_hand=_create_hand("PrimaryHand_MachineGun",PRIMARY_ART,54.0,1,Vector2(0.9101,0.6770))
-	_secondary_hand=_create_hand("SecondaryHand_Launcher",SECONDARY_ART,37.0,1,Vector2(.839,.633))
+	_secondary_hand=_create_hand("SecondaryHand_Launcher",SECONDARY_ART,37.0,-1,Vector2(.839,.633))
 	_primary_muzzle=_primary_hand.get_node("Muzzle")
 	_secondary_muzzle=_secondary_hand.get_node("Muzzle")
 	_update_mounts(0.0)
@@ -110,8 +133,8 @@ func _update_mounts(delta:float)->void:
 	var facing_sign:=1.0 if f.x>=0 else -1.0
 	# The hull's isometric drawing stays upright; use screen-space mount
 	# sockets on its two hands instead of rotating the image into the ground.
-	_primary_hand.global_position=global_position+Vector2(-30.0*facing_sign,-34.0)-f*_primary_recoil
-	_secondary_hand.global_position=global_position+Vector2(32.0*facing_sign,-44.0)-f*_secondary_recoil
+	_primary_hand.global_position=global_position+Vector2(-30.0*facing_sign,-34.0)+_gait_body_shift-f*_primary_recoil
+	_secondary_hand.global_position=global_position+Vector2(32.0*facing_sign,-44.0)+_gait_body_shift-f*_secondary_recoil
 	for mount in [_primary_hand,_secondary_hand]:
 		mount.global_rotation=f.angle();mount.flip_v=facing_sign<0
 	_primary_muzzle.position.y=float(_primary_muzzle.get_meta("opening_y"))*facing_sign
@@ -244,11 +267,12 @@ func _physics_process(delta: float) -> void:
 	if move_vec.length_squared() > 0.01:
 		target_vel = move_vec.normalized() * max_speed
 	velocity = velocity.move_toward(target_vel, accel * delta)
+	var before_move:=global_position
 	if is_inside_tree():
 		move_and_slide()
 	else:
 		global_position += velocity * delta
-
+	_update_ground_gait(delta,global_position-before_move)
 	_update_mounts(delta)
 	if driver != null and is_instance_valid(driver):
 		driver.global_position = global_position
@@ -366,18 +390,90 @@ func _draw_fit(tex:Texture2D,area:Rect2,tint:Color=Color.WHITE)->void:
 	var sz:=tex.get_size()*sf
 	draw_texture_rect(tex,Rect2(area.position+(area.size-sz)*.5,sz),false,tint)
 
+func _src(p:Vector2)->Vector2:
+	return HULL_RECT.position+p/HULL_SIZE*HULL_RECT.size
+
+
+func _update_ground_gait(delta:float,travel:Vector2)->void:
+	var moving:=travel.length()>0.025
+	_gait_blend=move_toward(_gait_blend,1.0 if moving else 0.0,delta*(5.0 if moving else 3.8))
+	if moving:
+		var direction:=travel.normalized()
+		_gait_direction=_gait_direction.lerp(direction,minf(1.,delta*12.)).normalized()
+		if _gait_direction.length_squared()<.01:_gait_direction=direction
+		var cycle_length:=lerpf(37.,53.,absf(_gait_direction.x))
+		_gait_phase=fposmod(_gait_phase+travel.length()/cycle_length,1.)
+	_gait_body_shift=Vector2(0.,2.8+cos(_gait_phase*TAU*2.)*.7)*_gait_blend
+	if _gait_blend<.001:_gait_body_shift=Vector2.ZERO
+	queue_redraw()
+
+
+func _leg_pose(i:int,flip:float)->Dictionary:
+	var hip_rest:=_src(HIP_SRC[i]);var knee_rest:=_src(KNEE_SRC[i]);var ankle_rest:=_src(ANKLE_SRC[i])
+	var phase:=fposmod(_gait_phase+float(i)*.5,1.0)
+	var local_dir:=Vector2(_gait_direction.x*flip,_gait_direction.y)
+	var reach:=lerpf(8.0,15.0,absf(local_dir.x))
+	var sliding:=lerpf(reach,-reach,phase/.58) if phase<.58 else lerpf(-reach,reach,smoothstep(.58,1.,phase))
+	var height:=0.0 if phase<.58 else sin(PI*(phase-.58)/.42)*6.5
+	var ground_delta:=local_dir*sliding*_gait_blend
+	var ground_ankle:=ankle_rest+ground_delta
+	var ankle:=ground_ankle-Vector2(0.,height*_gait_blend)
+	var hip:=hip_rest+_gait_body_shift
+	var l1:=hip_rest.distance_to(knee_rest);var l2:=knee_rest.distance_to(ankle_rest)
+	var delta:=ankle-hip
+	var d:=clampf(delta.length(),absf(l1-l2)+.01,l1+l2-.02)
+	var n:=delta.normalized()
+	if n.length_squared()<.001:n=Vector2.DOWN
+	ankle=hip+n*d
+	var along:float=(l1*l1-l2*l2+d*d)/(2.*d)
+	var perp:=sqrt(maxf(0.,l1*l1-along*along))
+	var side:=signf((ankle_rest-hip_rest).cross(knee_rest-hip_rest))
+	var knee:=hip+n*along+Vector2(-n.y,n.x)*perp*side
+	var upper_ang:float=(knee-hip).angle()-(knee_rest-hip_rest).angle()
+	var lower_ang:float=(ankle-knee).angle()-(ankle_rest-knee_rest).angle()
+	return {"hip":hip,"knee":knee,"ankle":ankle,"upper_ang":upper_ang,"lower_ang":lower_ang,"contact":_src(CONTACT_SRC[i])+(ankle-ankle_rest)+Vector2(0.,height*_gait_blend),"lift":height*_gait_blend}
+
+
+func _draw_rigid_region(mask:Array,source_pivot:Vector2,target:Vector2,angle:float)->void:
+	var points:=PackedVector2Array();var uv:=PackedVector2Array()
+	var p0:=_src(source_pivot)
+	for v in mask:
+		var raw:Vector2=v
+		points.append(target+(_src(raw)-p0).rotated(angle));uv.append(raw/HULL_SIZE)
+	draw_polygon(points,PackedColorArray([Color.WHITE]),uv,HULL_ART)
+
+
+func _draw_ground_oval(center:Vector2,extents:Vector2,col:Color)->void:
+	var points:=PackedVector2Array()
+	for i in range(20):points.append(center+Vector2.from_angle(float(i)*TAU/20.)*extents)
+	draw_colored_polygon(points,col)
+
+
 func _draw() -> void:
-	# Keep the isometric heavy silhouette upright while movement still uses
-	# the existing physics heading. Side equipment is separate from hull/pilot.
-	var fwd:=Vector2.from_angle(global_rotation)
-	var flip:=1.0 if fwd.x>=0 else -1.0
+	var flip:=1.0 if Vector2.from_angle(global_rotation).x>=0 else -1.0
 	draw_set_transform(Vector2.ZERO,-global_rotation,Vector2(flip,1))
-	var body_rect:=Rect2(-43,-86,86,100)
-	if HULL_ART:draw_texture_rect(HULL_ART,body_rect,false)
+	var poses:=[_leg_pose(0,flip),_leg_pose(1,flip)]
+	_draw_ground_oval(Vector2(5.*flip,10.),Vector2(38.,13.),Color(.10,.12,.07,.17))
+	_draw_ground_oval(Vector2(3.*flip,10.),Vector2(31.,10.),Color(.085,.10,.045,.15))
+	for i in [1,0]:
+		var pose:Dictionary=poses[i]
+		var strength:=1.-minf(.65,float(pose.lift)*.1)
+		_draw_ground_oval(Vector2(pose.contact)+Vector2(3.*flip,2.),Vector2(16.5,5.2),Color(.06,.075,.035,.28*strength))
+		_draw_ground_oval(Vector2(pose.contact),Vector2(12.,3.2),Color(.045,.065,.025,.21*strength))
+	if _gait_blend<=.001:draw_texture_rect(HULL_ART,HULL_RECT,false)
+	else:
+		for i in [1,0]:
+			var pose:Dictionary=poses[i]
+			_draw_rigid_region(FOOT_MASKS[i],ANKLE_SRC[i],pose.ankle,0.)
+			_draw_rigid_region(UPPER_MASKS[i],HIP_SRC[i],pose.hip,pose.upper_ang)
+			_draw_rigid_region(SHIN_MASKS[i],KNEE_SRC[i],pose.knee,pose.lower_ang)
+		_draw_rigid_region(TORSO_MASK,Vector2.ZERO,_src(Vector2.ZERO)+_gait_body_shift,0.)
+	var shift:=_gait_body_shift
 	if is_instance_valid(driver):
-		_draw_fit(_get_pilot_part("torso"),Rect2(2,-56,19,15),Color(.88,.93,.81))
-		_draw_fit(_get_pilot_texture(),Rect2(4,-69,16,16),Color(.93,.97,.86))
-	if FOREGROUND_ART:draw_texture_rect(FOREGROUND_ART,body_rect,false)
+		_draw_fit(_get_pilot_part("torso"),Rect2(Vector2(2,-56)+shift,Vector2(19,15)),Color(.88,.93,.81))
+		_draw_fit(_get_pilot_texture(),Rect2(Vector2(4,-69)+shift,Vector2(16,16)),Color(.93,.97,.86))
+	if FOREGROUND_ART:draw_texture_rect(FOREGROUND_ART,Rect2(HULL_RECT.position+shift,HULL_RECT.size),false)
+
 	draw_set_transform(Vector2.ZERO,-global_rotation)
 	if health < max_health:
 		var ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
