@@ -5,7 +5,7 @@ extends RoomBase
 ##
 ## The ground is one painted 2K illustration (vn13_ground.jpg) that covers
 ## the room exactly. Every prop of the camp is a separate sprite cut out of
-## one 2K atlas (vn12_atlas.png) that was drawn from the very same picture,
+## the approved faceted independent camp atlas (vn12_reference_props.png),
 ## so the props and the ground share a single art style, and each prop can
 ## be highlighted along its own silhouette when the player comes close.
 ##
@@ -14,7 +14,7 @@ extends RoomBase
 ## (south), firing range platform (south-east), landing zone in the middle.
 
 const TEX_GROUND: Texture2D = preload("res://assets/lobby/vn13_ground.jpg")
-const TEX_ATLAS: Texture2D = preload("res://assets/lobby/vn12_atlas.png")
+const TEX_ATLAS: Texture2D = preload("res://assets/lobby/vn12_reference_props.png")
 
 const ROOM_RECT: Rect2 = Rect2(0.0, 0.0, 704.0, 544.0)
 
@@ -30,17 +30,17 @@ const GROUND_OFFSET := Vector2(-13.99, 0.0)
 ## margin the outline shader has no room to trace the object on the sides
 ## where the silhouette touches the edge of its own box.
 const PROPS: Array[Dictionary] = [
-	{"id": "tower", "region": Rect2(184.0, 79.0, 277.0, 566.0), "width": 104.0, "pos": Vector2(165.0, 205.0)},
-	{"id": "tent_green", "region": Rect2(642.0, 218.0, 525.0, 307.0), "width": 116.0, "pos": Vector2(112.0, 405.0), "pad": 16.0},
-	{"id": "tent_hq", "region": Rect2(1210.0, 190.0, 519.0, 417.0), "width": 132.0, "pos": Vector2(363.0, 176.0)},
-	{"id": "radio", "region": Rect2(209.0, 730.0, 253.0, 321.0), "width": 60.0, "pos": Vector2(352.0, 208.0), "pad": 16.0},
-	{"id": "board", "region": Rect2(709.0, 718.0, 388.0, 376.0), "width": 78.0, "pos": Vector2(524.0, 226.0), "pad": 16.0},
-	{"id": "map_table", "region": Rect2(1246.0, 732.0, 460.0, 382.0), "width": 100.0, "pos": Vector2(585.0, 295.0), "pad": 16.0},
-	{"id": "weapon_crate", "region": Rect2(1880.0, 728.0, 327.0, 371.0), "width": 78.0, "pos": Vector2(213.0, 420.0), "pad": 16.0},
-	{"id": "crates", "region": Rect2(240.0, 1256.0, 290.0, 359.0), "width": 80.0, "pos": Vector2(124.0, 282.0)},
-	{"id": "platform", "region": Rect2(651.0, 1270.0, 511.0, 345.0), "width": 134.0, "pos": Vector2(552.0, 452.0)},
-	{"id": "sandbags", "region": Rect2(1208.0, 1402.0, 530.0, 92.0), "width": 150.0, "pos": Vector2(235.0, 476.0)},
-	{"id": "ammo", "region": Rect2(1838.0, 1223.0, 409.0, 426.0), "width": 56.0, "pos": Vector2(650.0, 394.0)}
+	{"id": "tower", "region": Rect2(91.0, 22.0, 200.0, 375.0), "width": 104.0, "pos": Vector2(165.0, 205.0)},
+	{"id": "tent_green", "region": Rect2(386.0, 129.0, 294.0, 227.0), "width": 116.0, "pos": Vector2(112.0, 405.0), "pad": 16.0},
+	{"id": "tent_hq", "region": Rect2(718.0, 89.0, 349.0, 296.0), "width": 132.0, "pos": Vector2(363.0, 176.0)},
+	{"id": "radio", "region": Rect2(82.0, 445.0, 226.0, 267.0), "width": 60.0, "pos": Vector2(352.0, 208.0), "pad": 16.0},
+	{"id": "board", "region": Rect2(419.0, 436.0, 258.0, 284.0), "width": 78.0, "pos": Vector2(524.0, 226.0), "pad": 16.0},
+	{"id": "map_table", "region": Rect2(747.0, 457.0, 293.0, 263.0), "width": 100.0, "pos": Vector2(585.0, 295.0), "pad": 16.0},
+	{"id": "weapon_crate", "region": Rect2(1129.0, 452.0, 242.0, 263.0), "width": 78.0, "pos": Vector2(213.0, 420.0), "pad": 16.0},
+	{"id": "crates", "region": Rect2(55.0, 775.0, 276.0, 256.0), "width": 80.0, "pos": Vector2(124.0, 282.0)},
+	{"id": "platform", "region": Rect2(386.0, 797.0, 316.0, 218.0), "width": 134.0, "pos": Vector2(552.0, 452.0)},
+	{"id": "sandbags", "region": Rect2(732.0, 867.0, 336.0, 96.0), "width": 150.0, "pos": Vector2(235.0, 476.0)},
+	{"id": "ammo", "region": Rect2(1108.0, 763.0, 286.0, 279.0), "width": 56.0, "pos": Vector2(650.0, 394.0)}
 ]
 
 ## Solid props, in room coordinates: they block movement so the player walks

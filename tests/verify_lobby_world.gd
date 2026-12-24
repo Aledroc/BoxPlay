@@ -37,13 +37,54 @@ func _run_tests() -> void:
 		_check(local_p.weapons.size() >= 8, "Lobby player should have shooting range arsenal (>= 8), got %d" % local_p.weapons.size())
 	print("[PASS] Lobby room and invulnerable local player spawn verified")
 
-	# 2. All 4 interactive zones and the difficulty switch
+	# 2. All four CURRENT interaction stations. Difficulty is chosen on the
+	# island screen; the fourth camp station is now the armory, not the board.
+	# Check actual collision-free access, highlight and source prop for every
+	# one from the spawn clearing, not just the names in the station list.
 	var zone_ids: Array[String] = []
 	for z in lobby._zones:
 		zone_ids.append(str(z["id"]))
-	for expected_id in ["start", "difficulty", "operations", "skin"]:
+	for expected_id in ["start", "operations", "skin", "armory"]:
 		_check(zone_ids.has(expected_id), "Missing lobby zone: " + expected_id)
 
+	if is_instance_valid(local_p) and lobby.current_room:
+		var room:LobbyVietnamRoom=lobby.current_room as LobbyVietnamRoom
+		_check(room!=null,"Actual Vietnam room is missing")
+		if room:
+			var start:Vector2=local_p.global_position
+			var reachable:=_reachable_station_points(lobby,room,start)
+			for id in zone_ids:
+				_check(reachable.has(id),"No collision-free access from spawn to station "+id)
+				if reachable.has(id):
+					local_p.global_position=reachable[id];local_p.reset_physics_interpolation()
+					lobby._update_active_zone()
+					_check(lobby._active_zone_id==id,"Station highlight mismatch at reachable point "+id)
+					for zone in lobby._zones:
+						if zone.id==id:_check(float(zone.material.get_shader_parameter("enabled"))==1.,"Station outline is inactive "+id)
+			local_p.global_position=start;local_p.reset_physics_interpolation();lobby._update_active_zone()
+			for spec in room.PROPS:
+				var prop:=room.pieces.get_node_or_null("Prop_"+str(spec.id)) as Sprite2D
+				_check(prop!=null,"Missing independently drawn prop "+str(spec.id))
+				if prop:
+					_check(prop.texture.resource_path.ends_with("vn12_reference_props.png"),"Old atlas used by "+str(spec.id))
+					_check(Rect2(Vector2.ZERO,prop.texture.get_size()).encloses(prop.region_rect),"Atlas crop out of bounds "+str(spec.id))
+					_check(prop.position==spec.pos,"Station or prop moved unexpectedly "+str(spec.id))
+			var casts:Array[Polygon2D]=[]
+			var occluders:=0
+			for child in room.pieces.get_children():
+				if child is Polygon2D and child.is_in_group(GameGroundShadow.GROUP):casts.append(child)
+				elif child is LightOccluder2D and child.has_meta("ground_kind"):
+					occluders+=1
+					_check(child.occluder!=null and child.occluder.polygon.size()>=3,"Empty camp light footprint")
+			_check(casts.size()==room.PROPS.size()+room.SMALL_DECOR.size(),"Missing individual prop shadow")
+			_check(occluders==casts.size(),"Missing native light occluder for camp prop")
+			if not casts.is_empty():
+				GameGroundShadow.apply_phase(get_tree(),45.,true)
+				var morning:Transform2D=casts[0].transform
+				GameGroundShadow.apply_phase(get_tree(),245.,true)
+				_check(casts[0].transform!=morning,"Camp prop cast does not respond to phase")
+				GameGroundShadow.apply_phase(get_tree(),150.,true)
+			print("[PASS] All stations reachable; independent reference props, cropped art, ground casts and native light footprints verified")
 	var diff_count: int = MissionTypes.difficulty_count()
 	_check(diff_count == 10, "The operations system must have ten difficulty levels, got %d" % diff_count)
 
@@ -55,7 +96,7 @@ func _run_tests() -> void:
 		lobby._cycle_difficulty()
 	_check(lobby.selected_difficulty == init_diff,
 		"Difficulty did not wrap back after a full cycle of %d levels" % diff_count)
-	print("[PASS] Interactive zones (start/difficulty/operations/skin) and difficulty cycling verified")
+	print("[PASS] Interactive zones (start/operations/skin/armory) and difficulty cycling verified")
 
 	# 2b. The island map with the rolled operations
 	_check(lobby._operation_screen != null, "The lobby has no operation screen")
@@ -67,10 +108,11 @@ func _run_tests() -> void:
 				% [LobbyWorld.OPERATION_OPTION_COUNT, lobby._operation_options.size()])
 		var opt: Dictionary = lobby._operation_options[0]
 		_check(not str(opt.get("name", "")).is_empty(), "A rolled operation has no name")
-		_check(int(opt.get("stations", 0)) >= MissionGenerator.MIN_STATIONS,
-			"A rolled operation must have at least %d stations" % MissionGenerator.MIN_STATIONS)
-		_check(int(opt.get("stations", 0)) <= MissionGenerator.MAX_STATIONS,
-			"A rolled operation must have at most %d stations" % MissionGenerator.MAX_STATIONS)
+		var selected_diff:=MissionTypes.difficulty_by_index(lobby.selected_difficulty)
+		var min_stations:=int(selected_diff.get("objectives_min",MissionGenerator.MIN_STATIONS))
+		var max_stations:=int(selected_diff.get("objectives_max",MissionGenerator.MAX_STATIONS))
+		_check(int(opt.get("stations",0))>=min_stations and int(opt.get("stations",0))<=max_stations,
+			"Rolled operation station count must match selected difficulty range %d..%d"%[min_stations,max_stations])
 		_check(int(opt.get("seed", 0)) != 0, "A rolled operation has no seed")
 		print("[PASS] Operation list rolled on the island map verified")
 
@@ -98,3 +140,29 @@ func _run_tests() -> void:
 
 	print("\n--- ALL LOBBY WORLD TESTS PASSED ---")
 	get_tree().quit(0)
+
+
+func _reachable_station_points(lobby:LobbyWorld,room:LobbyVietnamRoom,start:Vector2)->Dictionary:
+	# Four-neighbour flood fill on the real room collision map, using player
+	# clearance. No paths through the tower, tent, boxes or jungle walls.
+	var spacing:=8.
+	var begin:=Vector2i((start/spacing).round())
+	var todo:Array[Vector2i]=[begin]
+	var visited:Dictionary={begin:true}
+	var points:Dictionary={}
+	var i:=0
+	while i<todo.size():
+		var cell:=todo[i];i+=1
+		var pos:=Vector2(cell)*spacing
+		if not room.is_point_clear_of_walls(pos,12.5):continue
+		var best:float=LobbyWorld.ZONE_RADIUS*LobbyWorld.ZONE_RADIUS
+		var closest:=""
+		for zone in lobby._zones:
+			var d:=pos.distance_squared_to(zone.trigger)
+			if d<=best:best=d;closest=str(zone.id)
+		if not closest.is_empty() and not points.has(closest):points[closest]=pos
+		if points.size()==lobby._zones.size():return points
+		for step in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
+			var nxt:Vector2i=cell+step
+			if not visited.has(nxt):visited[nxt]=true;todo.append(nxt)
+	return points
