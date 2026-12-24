@@ -1742,34 +1742,122 @@ func _make_cargo_outline_material(sprite_scale: float) -> ShaderMaterial:
 
 
 ## Props that only the mission uses: the flag, the jeep, the radio, the gun, etc.
+# Only the authored, purely visual mission-prop builders are recreated on
+# clients. The host still owns all objective state, timers, damage and pickup.
+const NETWORK_MISSION_PROPS:=["flag","jeep","barricade","samples","radio","artillery","demolition_target","cage","prisoner","nest","plane_wreck"]
+## Stable wire indices: append new art, and bump LAN protocol when changing
+## existing indices or state layout.
+const NETWORK_PROP_ART:=[
+	"res://assets/missions/banner.svg","res://assets/missions/lowered.svg","res://assets/missions/empty_board.svg",
+	"res://assets/missions/op_samples.png","res://assets/missions/radio.svg","res://assets/missions/orders.svg",
+	"res://assets/missions/detonator.svg","res://assets/missions/scanner.svg","res://assets/missions/fuel.svg",
+	"res://assets/missions/battery.svg","res://assets/missions/fuse.svg","res://assets/missions/sample.svg",
+	"res://assets/missions/memory.svg","res://assets/missions/charge.svg","res://assets/missions/keys.svg",
+	"res://assets/missions/heavy_shell.svg"
+]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
+	var prop:Node2D
 	match kind:
-		"flag":
-			return _make_prop_sprite(TEX_FLAG, pos, 0.34)
+		"flag":prop=_make_prop_sprite(TEX_FLAG,pos,.34)
 		"jeep":
-			var vehicle := ESCORT_JEEP.new()
-			vehicle.position = pos
-			add_child(vehicle)
-			return vehicle
-		"barricade":
-			return _make_barricade(pos)
-		"samples":
-			return _make_prop_sprite(TEX_SAMPLES, pos, PROP_SCALE * 0.7)
-		"radio":
-			return _make_radio(pos)
-		"artillery":
-			return _make_artillery(pos)
-		"demolition_target":
-			return _make_demolition_target(pos)
-		"cage":
-			return _make_cage(pos, maxi(1, data.get("count", 2)))
-		"prisoner":
-			return _make_prisoner(pos, data.get("index", 0))
-		"nest":
-			return _make_nest(pos)
-		"plane_wreck":
-			return _make_plane_wreck(pos)
-	return Node2D.new()
+			prop=ESCORT_JEEP.new();prop.position=pos;add_child(prop)
+		"barricade":prop=_make_barricade(pos)
+		"samples":prop=_make_prop_sprite(TEX_SAMPLES,pos,PROP_SCALE*.7)
+		"radio":prop=_make_radio(pos)
+		"artillery":prop=_make_artillery(pos)
+		"demolition_target":prop=_make_demolition_target(pos)
+		"cage":prop=_make_cage(pos,maxi(1,int(data.get("count",2))))
+		"prisoner":prop=_make_prisoner(pos,int(data.get("index",0)))
+		"nest":prop=_make_nest(pos)
+		"plane_wreck":prop=_make_plane_wreck(pos)
+		_:return Node2D.new()
+	if is_instance_valid(prop):
+		prop.set_meta("mission_prop_kind",kind)
+		prop.set_meta("mission_prop_variant",int(data.get("count",2)) if kind=="cage" else int(data.get("index",0)))
+		prop.add_to_group("mission_network_props")
+	return prop
+
+# Compact visual-only state; quantized transform precision is subpixel at
+# game scale, and texture choices are restricted to reviewed local assets.
+func _net_object_extra(node:Node2D,kind:String)->Variant:
+	if not kind.begins_with("mission_prop:"):return super._net_object_extra(node,kind)
+	var prop_kind:=kind.trim_prefix("mission_prop:")
+	var flags:=int(node.is_visible_in_tree())|int(bool(node.get_meta("escort_active",false)))*2
+	var data:=PackedInt32Array([int(node.get_meta("mission_prop_variant",0)),int(node.get_meta("mission_prop_objective",-1)),flags,node.z_index,roundi(node.global_rotation*1000.)])
+	if prop_kind=="jeep":
+		data.append(int(node.get("heading")));data.append(int(node.call("visual_phase")))
+	elif node is Sprite2D:
+		var spr:=node as Sprite2D
+		data.append(NETWORK_PROP_ART.find(spr.texture.resource_path) if spr.texture else -1)
+		data.append(roundi(spr.global_scale.x*10000.));data.append(roundi(spr.global_scale.y*10000.))
+		data.append(roundi(spr.offset.x*10.));data.append(roundi(spr.offset.y*10.))
+		data.append(int(spr.flip_h)|int(spr.flip_v)*2)
+	elif prop_kind in ["barricade","cage"]:
+		var bar_name:="BarricadeProgress" if prop_kind=="barricade" else "CageProgress"
+		var bar:=node.get_node_or_null(bar_name) as ColorRect
+		data.append(int(is_instance_valid(bar) and bar.visible));data.append(roundi(bar.size.x*10.) if bar else 0)
+		if prop_kind=="cage":
+			var gate:=node.get_node_or_null("Gate") as Sprite2D
+			data.append(int(is_instance_valid(gate) and gate.texture and gate.texture.resource_path.ends_with("open_gate.svg")))
+	elif prop_kind in ["prisoner","nest"]:
+		var bar:=node.get_node_or_null("HpBar") as ColorRect
+		data.append(roundi(bar.size.x*10.) if bar else 0)
+	return data
+
+func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
+	if not kind.begins_with("mission_prop:"):return super._create_net_object(kind,id,pos,entry)
+	var prop_kind:=kind.trim_prefix("mission_prop:")
+	if not NETWORK_MISSION_PROPS.has(prop_kind) or entry.size()<5 or not entry[4] is PackedInt32Array:return null
+	var data:PackedInt32Array=entry[4]
+	if data.size()<5:return null
+	var prop:=spawn_prop(prop_kind,pos,{"count":clampi(data[0],1,16),"index":clampi(data[0],0,16)})
+	if is_instance_valid(prop):prop.set_meta("network_visual_puppet",true);prop.set_physics_process(false)
+	return prop
+
+func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
+	if not kind.begins_with("mission_prop:") or entry.size()<5 or not entry[4] is PackedInt32Array:
+		super._apply_net_object_state(node,kind,pos,entry);return
+	var data:PackedInt32Array=entry[4]
+	if data.size()<5:return
+	var prop_kind:=kind.trim_prefix("mission_prop:")
+	var shown:=bool(data[2]&1)
+	if node.visible!=shown:node.visible=shown
+	if node.z_index!=data[3]:node.z_index=clampi(data[3],-8,20)
+	if prop_kind=="jeep" and data.size()>=7:
+		node.call("apply_network_frame",pos,data[5],data[6])
+		var station:=data[1]
+		if station>=0 and station<objectives.size() and objectives[station].mode=="escort":
+			objectives[station].station_prop=node
+			if bool(data[2]&2):objectives[station].state["jeep"]=node
+		return
+	node.global_position=pos
+	var rot:=float(data[4])/1000.
+	if not is_equal_approx(node.global_rotation,rot):node.global_rotation=rot
+	if node is Sprite2D and data.size()>=11:
+		var spr:=node as Sprite2D;var art_index:=data[5]
+		if art_index>=0 and art_index<NETWORK_PROP_ART.size():
+			var path:String=NETWORK_PROP_ART[art_index]
+			if not spr.texture or spr.texture.resource_path!=path:spr.texture=load(path) as Texture2D
+		var scale_v:=Vector2(float(data[6]),float(data[7]))/10000.
+		if scale_v.is_finite() and scale_v.length_squared()>.000001 and not spr.global_scale.is_equal_approx(scale_v):spr.global_scale=scale_v
+		var offset_v:=Vector2(float(data[8]),float(data[9]))/10.
+		if not spr.offset.is_equal_approx(offset_v):spr.offset=offset_v
+		spr.flip_h=bool(data[10]&1);spr.flip_v=bool(data[10]&2)
+	elif prop_kind in ["barricade","cage"] and data.size()>=7:
+		var bar_name:="BarricadeProgress" if prop_kind=="barricade" else "CageProgress"
+		var bar:=node.get_node_or_null(bar_name) as ColorRect
+		var bg:=node.get_node_or_null(bar_name+"Bg") as ColorRect
+		if bg:bg.visible=bool(data[5])
+		if bar:bar.visible=bool(data[5]);bar.size.x=clampf(float(data[6])/10.,0.,56.)
+		if prop_kind=="cage" and data.size()>=8 and bool(data[7]):
+			var gate:=node.get_node_or_null("Gate") as Sprite2D
+			if gate and not gate.texture.resource_path.ends_with("open_gate.svg"):gate.texture=preload("res://assets/missions/open_gate.svg")
+			for i in clampi(data[0],1,16):
+				var inside:=node.get_node_or_null("Inside%d"%i) as CanvasItem
+				if inside:inside.hide()
+	elif prop_kind in ["prisoner","nest"] and data.size()>=6:
+		var bar:=node.get_node_or_null("HpBar") as ColorRect
+		if bar:bar.size.x=clampf(float(data[5])/10.,0.,42.)
 
 
 func set_objective_fog(_enabled: bool) -> void:

@@ -881,10 +881,14 @@ func _build_world_snapshot() -> Dictionary:
 		var node = _net_objects[id]
 		if not is_instance_valid(node):
 			continue
-		objects.append([
-			int(id), str(_net_kinds.get(id, "prop")),
-			node.global_position.x, node.global_position.y
-		])
+		var kind:=str(_net_kinds.get(id,"prop"))
+		# An unregistered generic Node2D had no client replica at all. Do not
+		# spend packet budget describing scenery the client already generates.
+		if kind=="prop" and not net_object_scenes.has(kind):continue
+		var entry:Array=[int(id),kind,node.global_position.x,node.global_position.y]
+		var extra:Variant=_net_object_extra(node,kind)
+		if extra!=null:entry.append(extra)
+		objects.append(entry)
 
 	var shots: Array = []
 	for id in _net_projectiles.keys():
@@ -978,12 +982,12 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		seen[id] = true
 		var node = _net_objects.get(id, null)
 		if node == null or not is_instance_valid(node):
-			node = _create_net_object(kind, id, pos)
+			node = _create_net_object(kind, id, pos, entry)
 			if node == null:
 				continue
 			_net_objects[id] = node
 			_net_kinds[id] = kind
-		node.global_position = pos
+		_apply_net_object_state(node,kind,pos,entry)
 	for id in _net_objects.keys().duplicate():
 		if seen.has(id):
 			continue
@@ -1240,10 +1244,15 @@ func _net_candidates() -> Array[Node]:
 	for child in get_children():
 		if child is Node2D and child != current_room:
 			out.append(child)
+	# Delivered cargo may be reparented to its station; keep tracking its
+	# real host-owned visual even when it is not a direct world child.
+	for node in get_tree().get_nodes_in_group("mission_network_props"):
+		if is_instance_valid(node) and is_ancestor_of(node) and not out.has(node):out.append(node)
 	return out
 
 
 func _classify_net_node(node: Node) -> String:
+	if node.has_meta("mission_prop_kind"):return "mission_prop:"+str(node.get_meta("mission_prop_kind"))
 	if node is PlayerEntity:
 		return ""
 	# Every specialist inherits ZombieEntity. The older broad type test
@@ -1332,7 +1341,13 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
 
 ## Client: the object of the snapshot. The operation registers its own props
 ## in net_object_scenes, unknown kinds stay invisible.
-func _create_net_object(kind: String, id: int, pos: Vector2) -> Node2D:
+func _net_object_extra(_node:Node2D,_kind:String)->Variant:
+	return null
+
+func _apply_net_object_state(node:Node2D,_kind:String,pos:Vector2,_entry:Array)->void:
+	node.global_position=pos
+
+func _create_net_object(kind: String, id: int, pos: Vector2, _entry:Array=[]) -> Node2D:
 	var scene: PackedScene = net_object_scenes.get(kind, null)
 	if scene == null:
 		match kind:

@@ -112,6 +112,7 @@ func start() -> void:
 	route = ROUTES.get(mode, [])
 	if not route.is_empty():
 		station_prop = mission.spawn_prop(STATION_PROPS[mode], zone, params)
+		if is_instance_valid(station_prop):station_prop.set_meta("mission_prop_objective",index)
 		_spawned.append(station_prop)
 		if mode == "flag":
 			(station_prop as Sprite2D).texture = preload("res://assets/missions/lowered.svg")
@@ -609,6 +610,7 @@ func _start_escort() -> void:
 		if first_dir.length_squared() > 0.001:
 			jeep.call("drive", first_dir, 0.0)
 	state["jeep"] = jeep
+	jeep.set_meta("escort_active",true)
 	state["waypoints"] = waypoints
 	state["wp_index"] = 1
 	state["target_pos"] = target_pos
