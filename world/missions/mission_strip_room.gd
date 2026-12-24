@@ -734,6 +734,9 @@ func _shore_sprite(parent:Node2D,tex_name:String,pos:Vector2,height:float,mirror
 	spr.offset=Vector2(0,-tex.get_height()*.42)
 	spr.scale=Vector2.ONE*height/tex.get_height();spr.flip_h=mirrored
 	spr.z_index=2;parent.add_child(spr)
+	# New shoreline vegetation obeys the same damage and fire system as groves.
+	if tex_name in ["approved_bush","approved_fern","approved_bamboo","approved_palm"]:
+		_register_reactive(to_local(parent.to_global(pos)),{"sprite":spr,"palm":tex_name=="approved_palm"})
 
 func _decorate_pond_shore(holder:Node2D,pts:PackedVector2Array,pi:int)->void:
 	var rng:=RandomNumberGenerator.new();rng.seed=_mission_seed+pi*317+8901

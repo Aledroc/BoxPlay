@@ -12,6 +12,9 @@ func _ready()->void:
 		for d in range(8):
 			var pose:Dictionary=skin_data.directions[str(d)]
 			check(pose.size()==15,"Missing independent part on "+skin+" direction "+str(d))
+			for part in pose:
+				if part not in ["torso","pelvis","head"]:
+					check(pose[part].has("independent_rect") and pose[part].has("independent_hit_polygon"),"Complete independently drawn limb missing: "+skin+" "+part)
 			check(pose.torso.has("hidden_rect") and pose.pelvis.has("hidden_rect"),"Missing complete occluded body surfaces: "+skin)
 			var key:=str(pose.head.rect)
 			check(not seen.has(key),"Reused head artwork for different directions: "+skin)

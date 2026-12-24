@@ -12,6 +12,7 @@ static var _index: Dictionary = {}
 static var _cache: Dictionary = {}
 var _skin_data: Dictionary = {}
 var _atlas: Texture2D
+var _limb_atlas:Texture2D
 var _skeleton: Skeleton2D
 var _bones: Dictionary = {}
 var _parts: Dictionary = {}
@@ -61,6 +62,8 @@ var _weapon_mode := ""
 var _art_pose_active:=false
 var _foot_contacts: Dictionary = {}
 var _foot_swing: Dictionary = {}
+var _full_limb_parts:Dictionary={}
+var _display_forward:=Vector2.DOWN
 
 func _vec(v:Array)->Vector2:
 	return Vector2(float(v[0]),float(v[1]))
@@ -119,6 +122,7 @@ func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 	_skin_data=_index[skin]
 	_art_density=float(_skin_data.get("pixel_scale",1.0))
 	_atlas=load(str(_skin_data["atlas"])) as Texture2D
+	_limb_atlas=load(str(_skin_data["limb_atlas"])) as Texture2D if _skin_data.has("limb_atlas") else null
 	if not _atlas:
 		return false
 	_build_bones()
@@ -165,27 +169,31 @@ func _set_direction(direction:int)->void:
 			continue
 		var art:=_parts[p] as Sprite2D
 		var b:=_bones[p] as Bone2D
-		var r:Array=info["rect"]
-		var key:="%s:%s:%s:%s:%s"%[_skin,r[0],r[1],r[2],r[3]]
+		var independent:=info.has("independent_rect")
+		_full_limb_parts[p]=independent
+		var r:Array=info["independent_rect"] if independent else info["rect"]
+		var pivot:Array=info["independent_pivot"] if independent else info["pivot"]
+		var hit_poly:Array=info.get("independent_hit_polygon",[]) if independent else info.get("hit_polygon",[])
+		var key:="%s:%s:%s:%s:%s:%s"%[_skin,str(independent),r[0],r[1],r[2],r[3]]
 		var tex:=_cache.get(key) as AtlasTexture
 		if not tex:
 			tex=AtlasTexture.new()
-			tex.atlas=_atlas
+			tex.atlas=_limb_atlas if independent and _limb_atlas!=null else _atlas
 			tex.region=Rect2(float(r[0]),float(r[1]),float(r[2]),float(r[3]))
 			tex.filter_clip=true
 			_cache[key]=tex
 		art.texture=tex
-		art.offset=-_vec(info["pivot"])*_art_density
+		art.offset=-_vec(pivot)*_art_density
 		art.scale=Vector2.ONE/_art_density
 		var hull_points:=PackedVector2Array()
-		for xy:Array in info.get("hit_polygon",[]):
+		for xy:Array in hit_poly:
 			hull_points.append(Vector2(float(xy[0]),float(xy[1]))+art.offset)
 		_contact_points[p]=hull_points
 		var hidden:=_hidden_parts.get(p) as Sprite2D
 		if hidden:
 			hidden.visible=false
 			hidden.texture=null
-			if info.has("hidden_rect"):
+			if info.has("hidden_rect") and not independent:
 				var hr:Array=info["hidden_rect"]
 				var hk:="%s:hidden:%s:%s:%s:%s"%[_skin,hr[0],hr[1],hr[2],hr[3]]
 				var ht:=_cache.get(hk) as AtlasTexture
@@ -209,9 +217,9 @@ func _set_direction(direction:int)->void:
 		_bases[p]=b.position
 		_hands[p]=_vec(info["hand"])
 		if _zones.has(p):
-			if info.get("hit_polygon",[]).size()>=3:
-				_zones[p].update_art_polygon(info["hit_polygon"],_vec(info["pivot"]),_art_density)
-			else:_zones[p].update_rect(Vector2(float(r[2]),float(r[3]))/_art_density,_vec(info["pivot"]))
+			if hit_poly.size()>=3:
+				_zones[p].update_art_polygon(hit_poly,_vec(pivot),_art_density)
+			else:_zones[p].update_rect(Vector2(float(r[2]),float(r[3]))/_art_density,_vec(pivot))
 	if _cape and _cape.visible:
 		var bw:=float(_skin_data.get("body_width",60))
 		_cape.scale=Vector2.ONE*(bw/104.0)
@@ -231,7 +239,7 @@ func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 	if socket:
 		socket.z_index=z-1
 		var parent_joint:=b.get_parent() as Bone2D
-		socket.visible=absf(angle)>.085 or (parent_joint!=null and absf(parent_joint.rotation)>.10) or shift.length()>.8
+		socket.visible=not bool(_full_limb_parts.get(p,false)) and (absf(angle)>.085 or (parent_joint!=null and absf(parent_joint.rotation)>.10) or shift.length()>.8)
 	var hidden:=_hidden_parts.get(p) as Sprite2D
 	if hidden:
 		hidden.z_index=z
@@ -261,33 +269,34 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	var rest_b:Vector2=_bases[foot]
 	var offset_a:=rest_a.angle()-PI*.5
 	var offset_b:=rest_b.angle()-PI*.5
-	var ground:=Vector2(_bases["torso"])+hip+(rest_a+rest_b)*.996
-	ground+=Vector2(forward.x,forward.y*.34)*sample.x
-	# Foreshortening for motion toward/away from the camera: depth of the
-	# ankle is rendered as vertical offset rather than a sideways bent knee.
-	# This keeps the silhouette upright during the frontal walk.
-	var frontal:=clampf(1.0-absf(forward.x)/.60,0.0,1.0)
-	var depth_shift:=(forward.y*.34*sample.x-sample.y)*frontal
-	var ankle:=torso.transform.affine_inverse()*(ground-Vector2(0,sample.y+depth_shift))
-	var bend:=-1.0 if forward.x>=-.02 else 1.0
-	var sol:=GAIT.solve(ankle-hip,a,b,bend)
-	# A side-projected human leg may flex far in 3D while only slightly
-	# bending on screen. Cap apparent knee flex so the planted silhouette
-	# does not squat or cross, and solve the thigh again for that knee.
-	var knee_limit:=lerpf(.48 if sample.z>.5 else .21,1.20 if sample.z>.5 else 1.10,_crouch)
-	var knee:=clampf(sol.y,-knee_limit,knee_limit)
-	var goal_angle:float=(ankle-hip).angle()-PI*.5
-	var upper:=goal_angle-atan2(b*sin(knee),a+b*cos(knee))
-	var modelled:=Vector2.DOWN.rotated(upper)*a+Vector2.DOWN.rotated(upper+knee)*b
-	var projected_y:=clampf((ankle-hip-modelled).y,-(a+b)*.045,(a+b)*.045)
+	# A fixed-length two-bone chain. Foot contact and ankle travel are
+	# computed in the ground plane, then projected into the isometric image.
+	# No independently translating thighs, no knee caps that destroy IK.
+	var rest_ankle:=hip+rest_a+rest_b
+	var center:=float(Vector2(_bases["pelvis"]).x)
+	var narrow:=lerpf(rest_ankle.x,center+signf(rest_ankle.x-center)*maxf(5.0,absf(hip.x)*.91),.24*_strength)
+	var projected:=Vector2(forward.x,forward.y*.36)
+	var ground:=Vector2(_bases["torso"])+Vector2(narrow,rest_ankle.y)+projected*sample.x-Vector2(0,sample.y)
+	var goal:=torso.transform.affine_inverse()*ground-hip
+	var side_sign:=1.0 if forward.x>=0 else -1.0
+	# Frontal steps bend in depth, not outwards. For the near leg use the
+	# same forward bending direction as the hip and keep soles horizontal.
+	var bend:=-side_sign
+	if absf(forward.x)<.23:bend=1.0 if limb=="left" else -1.0
+	var sol:=GAIT.solve(goal,a,b,bend)
+	var a_rot:=wrapf(sol.x-offset_a,-PI,PI)
+	var b_rot:=wrapf(sol.y+offset_a-offset_b,-PI,PI)
+	# Smoothly resolve the last fraction of a step into the exact rest pose.
+	if _strength<.10 and _crouch<.01 and _crawl_blend<.01:
+		a_rot*=smoothstep(0.0,.10,_strength)
+		b_rot*=smoothstep(0.0,.10,_strength)
 	var z:=1 if near else 0
-	var a_rot:=upper-offset_a
-	var b_rot:=knee+offset_a-offset_b
-	_pose_joint(thigh,a_rot,z,Vector2(0,clampf(depth_shift+projected_y,-(a+b)*.055,(a+b)*.055)))
+	_pose_joint(thigh,a_rot,z)
 	_pose_joint(shin,b_rot,z)
 	_pose_joint(foot,-torso.rotation-a_rot-b_rot+toe,z)
 	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
 	_foot_swing[limb]=sample.z>.5
+
 func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->void:
 	var upper:="upper_arm_"+limb
 	var fore:="forearm_"+limb
@@ -366,10 +375,13 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	_run_blend=move_toward(_run_blend,1.0 if wants_run else 0.0,dt*5.0)
 	var running:=_run_blend
 	_locomotion_mode="crouch" if _crouch>.5 else "run" if running>.5 else "walk" if moving else "stop" if _settling else "idle"
-	var duty:=lerpf(lerpf(.60,.43,running),.69,_crouch)
-	var max_stride:=span*lerpf(lerpf(.19,.34,running),.115,_crouch)
+	var duty:=lerpf(lerpf(.64,.48,running),.73,_crouch)
+	var max_stride:=span*lerpf(lerpf(.31,.43,running),.20,_crouch)
 	var stride_world:=maxf(max_stride*_sprite_scale.x,1)
-	var rate:=clampf(_motion_speed*duty/(2*stride_world),.55,lerpf(3.35,4.0,running))
+	var natural_rate:=lerpf(1.02,2.25,clampf(_motion_speed/128.0,0.0,1.0))
+	if _skin=="tank":natural_rate*=.78
+	elif _skin=="runner":natural_rate*=1.14
+	var rate:=lerpf(lerpf(natural_rate,2.75,running),1.52,_crouch)
 	var amp:=minf(max_stride,_motion_speed*duty/maxf(2*rate*_sprite_scale.x,.01))*_strength
 	if moving:
 		_phase=fposmod(_phase+dt*rate,1)
@@ -377,7 +389,7 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	var side:=1.0 if forward.x>=-.01 else -1.0
 	var near:="left" if side>0 else "right"
 	var far:="right" if near=="left" else "left"
-	var support:=Vector2(beat*body_w*.007*_strength,-beat*beat*torso_h*lerpf(.012,.06,running)*_strength)
+	var support:=Vector2(beat*body_w*.018*_strength,span*lerpf(.042,.065,running)*_strength-absf(beat)*span*lerpf(.014,.028,running)*_strength)
 	support.x+=_gait_direction.x*torso_h*.075*running
 	support.y+=torso_h*.30*_crouch
 	_art_pose_active=moving or _settling or armed or _attack_blend>.01 or _crawl_blend>.01 or _crouch>.01 or _radio_pose>.01 or _throw_pose>.01
@@ -405,7 +417,7 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	var samples:Dictionary={}
 	for l in ["left","right"]:
 		var ph:=fposmod(_phase+(.5 if l=="right" else 0),1)
-		var sample:=GAIT.sample(ph,amp,span*lerpf(lerpf(.095,.19,running),.055,_crouch)*_strength,duty)
+		var sample:=GAIT.sample(ph,amp,span*lerpf(lerpf(.13,.21,running),.075,_crouch)*_strength,duty)
 		samples[l]=sample
 		var toe:=0.0
 		if ph>duty*.82 and ph<duty:
@@ -425,10 +437,12 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 		var sign:=-1.0 if l=="left" else 1.0
 		var stride:Vector3=samples[l]
 		var swing:=-stride.x/maxf(max_stride,.01)
-		var arm_swing:=gait_forward.x*swing*lerpf(lerpf(.28,.53,running),.16,_crouch)
+		var arm_swing:=gait_forward.x*swing*lerpf(lerpf(.43,.64,running),.24,_crouch)
 		var rest_arm:=Vector2(_bases["forearm_"+l])+Vector2(_bases["hand_"+l])
 		var target:=shoulder+rest_arm.rotated(-arm_swing)*lerpf(.998,.80,running)+Vector2(sign*body_w*.010,0)
-		target.y-=absf(gait_forward.y)*maxf(0.0,swing)*arm_len*.025
+		target.y-=absf(gait_forward.y)*maxf(0.0,swing)*arm_len*.105
+		if _skin in DAMAGEABLE and _attack_blend<.05:
+			target=target.lerp(shoulder+Vector2(forward.x*.28,.83+forward.y*.09)*arm_len,.28)
 		var bend:=side
 		var wrist:=0.0
 		if _crawl_blend>.01:
@@ -578,7 +592,7 @@ func detach_limb(limb:String,dir:Vector2)->void:
 	for name in names:
 		var art:=_parts[name] as Sprite2D
 		var underlying:=_hidden_parts.get(name) as Sprite2D
-		if underlying and underlying.texture:
+		if underlying and underlying.texture and not bool(_full_limb_parts.get(name,false)):
 			var patch:=Sprite2D.new()
 			patch.texture=underlying.texture
 			patch.centered=false
