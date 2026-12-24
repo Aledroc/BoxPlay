@@ -990,7 +990,7 @@ func set_prediction_input(move_v:Vector2,aim_v:Vector2,seq:int,run:bool=false)->
 
 # Immediate cosmetic response. No local shot, ammo consumption or damage;
 # the host's confirmed shot later consumes the matching visual receipt.
-func predict_shot_feedback(root:Node,firing:bool,seq:int)->void:
+func predict_shot_feedback(root:Node,firing:bool,seq:int,include_tracer:bool=true)->void:
 	var just_pressed:=firing and not _visual_trigger_down
 	_visual_trigger_down=firing
 	if not firing or not active_weapon or _visual_fire_cooldown>0. or is_dead or is_healing or is_diving or carrying_cargo or brush_clear_timer>0. or active_weapon.is_reloading or active_weapon.is_empty():return
@@ -1001,7 +1001,7 @@ func predict_shot_feedback(root:Node,firing:bool,seq:int)->void:
 	_visual_fire_cooldown=active_weapon.cooldown_time
 	_predicted_feedback.append({"seq":seq,"id":active_weapon.weapon_id,"time":Time.get_ticks_msec()})
 	while _predicted_feedback.size()>16:_predicted_feedback.pop_front()
-	WeaponBase.replay_network_feedback(root,self,self,event)
+	WeaponBase.replay_network_feedback(root,self,self,event,include_tracer)
 
 func consumes_predicted_feedback(payload:Dictionary)->bool:
 	var now:=Time.get_ticks_msec()

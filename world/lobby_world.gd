@@ -115,6 +115,8 @@ var _puppet_dummy: ZombieEntity = null
 
 var _net_hooks_connected: bool = false
 var _snapshot_accum: float = 0.0
+var _client_input_sequence:=0
+var _last_remote_shot:Dictionary={}
 var _offline_host_reason: String = ""
 var _detected_ips: Array[Dictionary] = []
 
@@ -1029,6 +1031,7 @@ func _sync_lobby_players() -> void:
 		if not desired.has(existing_slot):
 			var old_p: PlayerEntity = players_by_slot[existing_slot]
 			players_by_slot.erase(existing_slot)
+			_last_remote_shot.erase(existing_slot)
 			players.erase(old_p)
 			if is_instance_valid(old_p):
 				old_p.queue_free()
@@ -1055,6 +1058,7 @@ func _sync_lobby_players() -> void:
 			reserved_positions.append(safe_pos)
 			p.health_changed.connect(_on_lobby_player_hp_changed.bind(p))
 			p.active_weapon_changed.connect(_on_lobby_player_weapon_changed)
+			p.confirmed_shot.connect(_on_confirmed_lobby_shot)
 			players_by_slot[slot] = p
 			players.append(p)
 			if not is_client:
@@ -1064,6 +1068,7 @@ func _sync_lobby_players() -> void:
 		p.skin_id = str(info.get("skin", ""))
 		p.lobby_invulnerable = true
 		p.is_network_puppet = is_client
+		p.is_local_network_player = is_client and slot == _get_local_player_index()
 		p.is_remote_controlled = (is_host and slot >= 2)
 		p.input_locked = (slot == _get_local_player_index()) and is_any_menu_open()
 
@@ -1161,6 +1166,7 @@ func _on_network_all_ready(ready: bool) -> void:
 
 
 func _on_connected_to_server() -> void:
+	_last_remote_shot.clear()
 	_offline_host_reason = ""
 	_clear_shooting_range()
 	_close_modals()
@@ -1214,6 +1220,7 @@ func _on_server_disconnected() -> void:
 
 
 func _rehost_after_disconnect() -> void:
+	_last_remote_shot.clear()
 	if not is_inside_tree():
 		return
 	_clear_shooting_range()
@@ -1239,11 +1246,11 @@ func _on_client_input_received(peer_id: int, input_data: Dictionary) -> void:
 	var p: PlayerEntity = players_by_slot.get(slot, null)
 	if not is_instance_valid(p):
 		return
-	p.set_remote_input(
-		input_data.get("move", Vector2.ZERO),
-		input_data.get("aim", Vector2.ZERO),
-		bool(input_data.get("fire", false))
-	)
+	if slot < 2 or not p.is_remote_controlled:return
+	var move_v:Variant=input_data.get("move",Vector2.ZERO)
+	var aim_v:Variant=input_data.get("aim",Vector2.ZERO)
+	if not move_v is Vector2 or not aim_v is Vector2:return
+	p.set_remote_input(move_v,aim_v,bool(input_data.get("fire",false)),int(input_data.get("seq",0)),bool(input_data.get("run",false)))
 	if bool(input_data.get("interact", false)):
 		_try_remote_skin_hint(p)
 
@@ -1257,7 +1264,7 @@ func _on_client_weapon_action_received(peer_id: int, action_type: String, value:
 		return
 	var slot: int = int(get_node("/root/NetworkManager").get_peer_slot(peer_id))
 	var p: PlayerEntity = players_by_slot.get(slot, null)
-	if not is_instance_valid(p):
+	if not is_instance_valid(p) or slot < 2 or not p.is_remote_controlled:
 		return
 	match action_type:
 		"next":
@@ -1266,6 +1273,17 @@ func _on_client_weapon_action_received(peer_id: int, action_type: String, value:
 			p.prev_weapon()
 		"slot":
 			p.select_weapon_by_slot(value)
+		"reload":
+			if p.active_weapon:p.active_weapon.start_reload()
+		"crouch":
+			p.toggle_crouch()
+
+
+func _on_confirmed_lobby_shot(player:PlayerEntity,payload:Dictionary)->void:
+	if not _is_lan_host():return
+	payload["slot"]=player.player_index
+	payload["actor_pos"]=player.global_position
+	get_node("/root/NetworkManager").send_world_event("player_shot",payload)
 
 
 func _on_host_projectile_added(node: Node) -> void:
@@ -1279,7 +1297,8 @@ func _on_host_projectile_added(node: Node) -> void:
 			"pos": node.global_position,
 			"dir": node.direction,
 			"spd": node.speed,
-			"rng": node.max_range
+			"rng": node.max_range,
+			"visual_id":node.projectile_visual_id
 		})
 	elif node is Line2D:
 		nm.send_world_event("railgun_fx", {
@@ -1342,29 +1361,31 @@ func _physics_process(delta: float) -> void:
 
 
 func _send_local_client_input() -> void:
-	if not has_node("/root/InputManager") or not has_node("/root/NetworkManager"):
-		return
-	var im = get_node("/root/InputManager")
-	var nm = get_node("/root/NetworkManager")
-	if is_any_menu_open():
-		nm.send_client_input({"move": Vector2.ZERO, "aim": Vector2.ZERO, "fire": false})
-		return
-
-	var move_v: Vector2 = im.get_p1_move_vector()
-	var aim_v: Vector2 = move_v
-	var local_p := _get_local_player()
-	if is_instance_valid(local_p) and local_p.use_mouse_aim:
-		aim_v = (get_global_mouse_position() - local_p.global_position).normalized()
-	var fire_b: bool = im.is_p1_firing(true)
-
-	nm.send_client_input({"move": move_v, "aim": aim_v, "fire": fire_b})
-	if im.is_p1_next_weapon():
-		nm.send_client_weapon_action("next", 0)
-	elif im.is_p1_prev_weapon():
-		nm.send_client_weapon_action("prev", 0)
-	var shortcut := int(im.get_selected_weapon_shortcut())
-	if shortcut != -1:
-		nm.send_client_weapon_action("slot", shortcut)
+	var im:=get_node_or_null("/root/InputManager")
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var local_p:=_get_local_player()
+	if not im or not nm or not is_instance_valid(local_p) or nm.get_connected_peer_count()==0:return
+	_client_input_sequence+=1
+	var blocked:=is_any_menu_open() or local_p.is_dead or local_p.input_locked or local_p.is_stunned()
+	var move_v:Vector2=Vector2.ZERO if blocked else im.get_p1_move_vector()
+	var aim_v:=move_v
+	if local_p.use_mouse_aim:
+		var mouse_delta:=get_global_mouse_position()-local_p.global_position
+		if mouse_delta.length_squared()>1.:aim_v=mouse_delta.normalized()
+	var fire_b:bool=not blocked and (im.is_p1_firing(true) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var run:bool=not blocked and im.is_p1_sprinting()
+	local_p.set_prediction_input(move_v,aim_v,_client_input_sequence,run)
+	# The practice range already replicates its own bullet/beam sprites.
+	# Only the local recoil, light, and audio are predicted here.
+	local_p.predict_shot_feedback(self,fire_b,_client_input_sequence,false)
+	nm.send_client_input({"move":move_v,"aim":aim_v,"fire":fire_b,"seq":_client_input_sequence,"run":run})
+	if blocked:return
+	if im.is_p1_reload_just_pressed():nm.send_client_weapon_action("reload",0)
+	if im.is_p1_crouch_just_pressed():nm.send_client_weapon_action("crouch",0)
+	if im.is_p1_next_weapon():nm.send_client_weapon_action("next",0)
+	elif im.is_p1_prev_weapon():nm.send_client_weapon_action("prev",0)
+	var shortcut:=int(im.get_selected_weapon_shortcut())
+	if shortcut!=-1:nm.send_client_weapon_action("slot",shortcut)
 
 
 func _broadcast_lobby_snapshot() -> void:
@@ -1389,7 +1410,8 @@ func _broadcast_lobby_snapshot() -> void:
 			"ang": pl.facing_direction.angle(),
 			"wid": wid,
 			"name": pl.player_name,
-			"skin": pl.skin_id
+			"skin": pl.skin_id,
+			"ack":pl.remote_consumed_seq,"crouch":pl.is_crouching,"run":pl.is_sprinting,"stamina":pl.stamina
 		})
 
 	var barrels_state: Array = []
@@ -1449,8 +1471,10 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 			false,
 			str(pd["wid"]),
 			WeaponBase.INFINITE_AMMO,
-			WeaponBase.INFINITE_AMMO
+			WeaponBase.INFINITE_AMMO,false,{"ack":int(pd.get("ack",0)),"stamina":float(pd.get("stamina",pl.stamina))}
 		)
+		pl.is_crouching=bool(pd.get("crouch",false))
+		if slot!=local_slot:pl.is_sprinting=bool(pd.get("run",false))
 		if slot == local_slot:
 			_update_weapon_hint(str(pd["wid"]).capitalize())
 
@@ -1496,6 +1520,14 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 	if not is_inside_tree():
 		return
 	match event_name:
+		"player_shot":
+			var slot:=int(payload.get("slot",0));var seq:=int(payload.get("seq",0))
+			if slot>0 and seq>int(_last_remote_shot.get(slot,0)):
+				_last_remote_shot[slot]=seq
+				var actor:PlayerEntity=players_by_slot.get(slot,null)
+				var listener:=_get_local_player()
+				if not (actor==listener and is_instance_valid(actor) and actor.consumes_predicted_feedback(payload)):
+					WeaponBase.replay_network_feedback(self,listener,actor,payload,false)
 		"bullet_fx":
 			if BULLET_SCENE and projectiles:
 				var b := BULLET_SCENE.instantiate() as BulletProjectile
@@ -1504,7 +1536,9 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 				b.direction = payload.get("dir", Vector2.RIGHT)
 				b.speed = float(payload.get("spd", 700.0))
 				b.max_range = float(payload.get("rng", 256.0))
+				b.collision_layer = 0
 				b.collision_mask = 1
+				b.projectile_visual_id=str(payload.get("visual_id","pistol"))
 				projectiles.add_child(b)
 		"railgun_fx":
 			if projectiles:
