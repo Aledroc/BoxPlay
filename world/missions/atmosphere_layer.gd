@@ -187,16 +187,34 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 			_firefly_origins.append(pos)
 
 
+# Culling uses an expanded viewport in canvas coordinates, so a firefly
+# whose glow overlaps the screen remains on even when its centre is outside.
+func _firefly_on_screen(glow:LocalLight)->bool:
+	var vp:=get_viewport()
+	if not vp.get_camera_2d() or not glow.texture:
+		return true
+	var half_size:=Vector2(glow.texture.get_size())*glow.texture_scale*.5
+	var rect:=Rect2(-half_size,half_size*2.)
+	var canvas_bounds:=glow.get_global_transform_with_canvas()*rect
+	return vp.get_visible_rect().grow(12.).intersects(canvas_bounds)
+
 func _process(delta:float)->void:
 	_firefly_time+=delta
+	var redraw:=false
 	for i in _firefly_lights.size():
 		var glow:=_firefly_lights[i]
-		glow.enabled=darkness>.25
-		if glow.enabled:
+		var was_on:=glow.enabled
+		if darkness>.25:
 			var p:=_firefly_time*.65+i*1.7
 			glow.position=_firefly_origins[i]+Vector2(sin(p)*19,cos(p*.82)*12)
-			glow.energy=(.05+.28*pow(.5+.5*sin(p*3),2))*darkness
-	queue_redraw()
+			glow.enabled=_firefly_on_screen(glow)
+			if glow.enabled:
+				glow.energy=(.05+.28*pow(.5+.5*sin(p*3),2))*darkness
+		else:
+			glow.enabled=false
+		redraw=redraw or was_on or glow.enabled
+	if redraw:
+		queue_redraw()
 
 func _draw()->void:
 	for l in _firefly_lights:

@@ -407,11 +407,10 @@ func _sync_visuals(delta: float) -> void:
 	char_sprite.visible=not rig_ok
 	if shadow_sprite:
 		shadow_sprite.visible=false if _ground_shadow else true
-	if _ground_shadow:
-		var width:float=_body_rig.shadow_width() if rig_ok else 42.0
+	if _ground_shadow and not rig_ok:
+		var width:float=42.0
 		_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
-		_ground_shadow.position=_body_rig.ground_anchor() if rig_ok else Vector2.ZERO
-		_ground_shadow.position.y-=position.y
+		_ground_shadow.position=Vector2(0,-position.y)
 	if rig_ok:
 		var weapon=parent.get("active_weapon") if "active_weapon" in parent else null
 		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon else "")

@@ -10,6 +10,7 @@ const LOOSE_PART := preload("res://effects/detached_limb.gd")
 const DAMAGEABLE := ["zombie","runner","devil","screamer","spitter","swamper","bomber","tank"]
 static var _index: Dictionary = {}
 static var _cache: Dictionary = {}
+static var _contact_hull_cache: Dictionary = {}
 var _skin_data: Dictionary = {}
 var _atlas: Texture2D
 var _limb_atlas:Texture2D
@@ -185,10 +186,13 @@ func _set_direction(direction:int)->void:
 		art.texture=tex
 		art.offset=-_vec(pivot)*_art_density
 		art.scale=Vector2.ONE/_art_density
-		var hull_points:=PackedVector2Array()
-		for xy:Array in hit_poly:
-			hull_points.append(Vector2(float(xy[0]),float(xy[1]))+art.offset)
-		_contact_points[p]=hull_points
+		var pose_key:="%s:%d:%s"%[_skin,direction,p]
+		if not _contact_hull_cache.has(pose_key):
+			var hull_points:=PackedVector2Array()
+			for xy:Array in hit_poly:
+				hull_points.append(Vector2(float(xy[0]),float(xy[1]))+art.offset)
+			_contact_hull_cache[pose_key]=hull_points
+		_contact_points[p]=_contact_hull_cache[pose_key]
 		var hidden:=_hidden_parts.get(p) as Sprite2D
 		if hidden:
 			hidden.visible=false
@@ -218,8 +222,8 @@ func _set_direction(direction:int)->void:
 		_hands[p]=_vec(info["hand"])
 		if _zones.has(p):
 			if hit_poly.size()>=3:
-				_zones[p].update_art_polygon(hit_poly,_vec(pivot),_art_density)
-			else:_zones[p].update_rect(Vector2(float(r[2]),float(r[3]))/_art_density,_vec(pivot))
+				_zones[p].update_art_polygon(hit_poly,_vec(pivot),_art_density,pose_key)
+			else:_zones[p].update_rect(Vector2(float(r[2]),float(r[3]))/_art_density,_vec(pivot),pose_key)
 	if _cape and _cape.visible:
 		var bw:=float(_skin_data.get("body_width",60))
 		_cape.scale=Vector2.ONE*(bw/104.0)

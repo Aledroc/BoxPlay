@@ -1,6 +1,9 @@
 class_name LimbHitZone
 extends Area2D
 const HIT_LAYER := 32
+# Directional art is immutable and shared. Each Area2D keeps its own transform,
+# collision layer and limb state while sharing only the Shape2D resource.
+static var _art_shapes: Dictionary = {}
 var actor: Node2D
 var part_id := ""
 var limb_id := "torso"
@@ -24,26 +27,41 @@ func configure(target: Node2D, part: String) -> void:
 	shape_node.shape = RectangleShape2D.new()
 	add_child(shape_node)
 
-func update_rect(size: Vector2, pivot: Vector2) -> void:
-	if shape_node:
-		if not shape_node.shape is RectangleShape2D:
-			shape_node.shape=RectangleShape2D.new()
-		(shape_node.shape as RectangleShape2D).size = size * 0.9
-		shape_node.position = size*0.5-pivot
+func _use_art_shape(cache_key: String) -> bool:
+	if not shape_node or cache_key.is_empty() or not _art_shapes.has(cache_key):
+		return false
+	var cached: Dictionary = _art_shapes[cache_key]
+	shape_node.shape = cached.shape
+	shape_node.position = cached.center
+	return true
 
-func update_art_polygon(points:Array,pivot:Vector2,density:float)->void:
-	if points.size()<3 or not shape_node:return
+func _store_art_shape(cache_key: String, shape: Shape2D, center: Vector2) -> void:
+	if not cache_key.is_empty():
+		_art_shapes[cache_key] = {"shape": shape, "center": center}
+	shape_node.shape = shape
+	shape_node.position = center
+
+func update_rect(size: Vector2, pivot: Vector2, cache_key: String = "") -> void:
+	if not shape_node or _use_art_shape(cache_key):
+		return
+	# Never mutate a shape that may be shared by another creature.
+	var shape := RectangleShape2D.new()
+	shape.size = size * 0.9
+	_store_art_shape(cache_key, shape, size*0.5-pivot)
+
+func update_art_polygon(points:Array,pivot:Vector2,density:float, cache_key: String = "")->void:
+	if points.size()<3 or not shape_node or _use_art_shape(cache_key):return
 	var poly:=PackedVector2Array()
 	var bounds:=Rect2(Vector2(float(points[0][0]),float(points[0][1]))/density-pivot,Vector2.ZERO)
 	for pt:Array in points:
 		var p:=Vector2(float(pt[0]),float(pt[1]))/density-pivot
 		poly.append(p)
 		bounds=bounds.expand(p)
-	shape_node.position=bounds.get_center()
-	for i in poly.size():poly[i]-=bounds.get_center()
+	var center := bounds.get_center()
+	for i in poly.size():poly[i]-=center
 	var shape:=ConvexPolygonShape2D.new()
 	shape.points=poly
-	shape_node.shape=shape
+	_store_art_shape(cache_key, shape, center)
 
 func set_active(on: bool) -> void:
 	if _enabled == on:
