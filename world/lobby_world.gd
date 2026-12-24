@@ -52,10 +52,10 @@ const NET_WEAPON_IDS: Array[String] = [
 ## The two red drums and the target block standing on the firing range
 ## platform of the painted camp.
 const BARREL_POSITIONS: Array[Vector2] = [
-	Vector2(507.0, 410.0),
-	Vector2(597.0, 410.0)
+	Vector2(479.0, 383.0),
+	Vector2(563.0, 383.0)
 ]
-const DUMMY_POSITION: Vector2 = Vector2(552.0, 412.0)
+const DUMMY_POSITION: Vector2 = Vector2(521.0, 386.0)
 ## How close the player has to be to an object for it to light up.
 ## The radius is measured from the object itself, so the station reacts the
 ## same from every side the player can walk up to.
@@ -239,10 +239,10 @@ func _create_lobby_zones() -> void:
 	# the command post, the order board, the map table and the weapons crate.
 	# `pos` is where the player stands, `label` is where the sign hangs.
 	var specs: Array[Dictionary] = [
-		{"id": "start", "pos": Vector2(352.0, 226.0), "prop": "radio"},
-		{"id": "operations", "pos": Vector2(585.0, 318.0), "prop": "map_table"},
-		{"id": "skin", "pos": Vector2(213.0, 448.0), "prop": "weapon_crate"},
-		{"id": "armory", "pos": Vector2(145.0, 415.0), "prop": "tent_green"}
+		{"id": "start", "pos": Vector2(221.0, 229.0), "prop": "radio"},
+		{"id": "operations", "pos": Vector2(559.0, 298.0), "prop": "map_table"},
+		{"id": "skin", "pos": Vector2(225.0, 411.0), "prop": "weapon_crate"},
+		{"id": "armory", "pos": Vector2(161.0, 390.0), "prop": "tent_green"}
 	]
 
 	for spec in specs:

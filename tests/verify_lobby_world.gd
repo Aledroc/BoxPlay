@@ -51,6 +51,10 @@ func _run_tests() -> void:
 		var room:LobbyVietnamRoom=lobby.current_room as LobbyVietnamRoom
 		_check(room!=null,"Actual Vietnam room is missing")
 		if room:
+			var ground:=room.get_node_or_null("CampGround/GroundIllustration") as Sprite2D
+			_check(ground!=null and ground.texture.resource_path.ends_with("vn14_laterite_camp.jpg"),"New independent camp drawing loaded")
+			for edge in room.JUNGLE_EDGE:
+				_check(not room.is_point_clear_of_walls(edge.pos,12.5),"Visible jungle perimeter must block walking: "+str(edge.name))
 			var start:Vector2=local_p.global_position
 			var reachable:=_reachable_station_points(lobby,room,start)
 			for id in zone_ids:

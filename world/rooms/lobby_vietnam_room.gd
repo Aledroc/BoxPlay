@@ -1,61 +1,70 @@
 class_name LobbyVietnamRoom
 extends RoomBase
 
-## Vietnam firebase camp used as the playable Boxhead lobby.
-##
-## The ground is one painted 2K illustration (vn13_ground.jpg) that covers
-## the room exactly. Every prop of the camp is a separate sprite cut out of
-## the approved faceted independent camp atlas (vn12_reference_props.png),
-## so the props and the ground share a single art style, and each prop can
-## be highlighted along its own silhouette when the player comes close.
-##
-## The props are the places of the camp: radio console at the command post
-## (north), order board (north-east), map table (east), weapons crate
-## (south), firing range platform (south-east), landing zone in the middle.
+## Compact asymmetrical Vietnam firebase, separate painted ground, authored
+## station sprites and walkable collision-safe yards. The winding laterite
+## lane is the organizing element; there is no central helipad plaza.
+const TEX_GROUND:Texture2D=preload("res://assets/lobby/vn14_laterite_camp.jpg")
+const TEX_ATLAS:Texture2D=preload("res://assets/lobby/vn12_reference_props.png")
+const ROOM_RECT:=Rect2(0.,0.,704.,544.)
+## Source ground is 1448x1086, scaled uniformly to the room height.
+const GROUND_SCALE:float=544.0/1086.0
+const GROUND_OFFSET:=Vector2((704.0-1448.0*GROUND_SCALE)*.5,0.)
 
-const TEX_GROUND: Texture2D = preload("res://assets/lobby/vn13_ground.jpg")
-const TEX_ATLAS: Texture2D = preload("res://assets/lobby/vn12_reference_props.png")
-
-const ROOM_RECT: Rect2 = Rect2(0.0, 0.0, 704.0, 544.0)
-
-## The ground illustration is 2368x1760. It is scaled to cover the room and
-## centred, so picture pixels map into room pixels through these constants.
-const GROUND_SCALE: float = 0.309091
-const GROUND_OFFSET := Vector2(-13.99, 0.0)
-
-## Every prop of the camp: the atlas region it was cut from, its width on
-## screen and the point where it stands on the ground.
-## `pad` is a transparent margin added around the cut of a station.
 ## The station crops are cut exactly along the silhouette, so without that
 ## margin the outline shader has no room to trace the object on the sides
 ## where the silhouette touches the edge of its own box.
-const PROPS: Array[Dictionary] = [
-	{"id": "tower", "region": Rect2(91.0, 22.0, 200.0, 375.0), "width": 104.0, "pos": Vector2(165.0, 205.0)},
-	{"id": "tent_green", "region": Rect2(386.0, 129.0, 294.0, 227.0), "width": 116.0, "pos": Vector2(112.0, 405.0), "pad": 16.0},
-	{"id": "tent_hq", "region": Rect2(718.0, 89.0, 349.0, 296.0), "width": 132.0, "pos": Vector2(363.0, 176.0)},
-	{"id": "radio", "region": Rect2(82.0, 445.0, 226.0, 267.0), "width": 60.0, "pos": Vector2(352.0, 208.0), "pad": 16.0},
-	{"id": "board", "region": Rect2(419.0, 436.0, 258.0, 284.0), "width": 78.0, "pos": Vector2(524.0, 226.0), "pad": 16.0},
-	{"id": "map_table", "region": Rect2(747.0, 457.0, 293.0, 263.0), "width": 100.0, "pos": Vector2(585.0, 295.0), "pad": 16.0},
-	{"id": "weapon_crate", "region": Rect2(1129.0, 452.0, 242.0, 263.0), "width": 78.0, "pos": Vector2(213.0, 420.0), "pad": 16.0},
-	{"id": "crates", "region": Rect2(55.0, 775.0, 276.0, 256.0), "width": 80.0, "pos": Vector2(124.0, 282.0)},
-	{"id": "platform", "region": Rect2(386.0, 797.0, 316.0, 218.0), "width": 134.0, "pos": Vector2(552.0, 452.0)},
-	{"id": "sandbags", "region": Rect2(732.0, 867.0, 336.0, 96.0), "width": 150.0, "pos": Vector2(235.0, 476.0)},
-	{"id": "ammo", "region": Rect2(1108.0, 763.0, 286.0, 279.0), "width": 56.0, "pos": Vector2(650.0, 394.0)}
+const PROPS:Array[Dictionary]=[
+	# North-west HQ: the clearing is broad enough for one larger canvas
+	# command tent, a radio position at its entrance, and the watchtower.
+	{"id":"tower", "region":Rect2(91,22,200,375), "width":78., "pos":Vector2(101,188)},
+	{"id":"tent_hq", "region":Rect2(718,89,349,296), "width":154., "pos":Vector2(221,159)},
+	{"id":"radio", "region":Rect2(82,445,226,267), "width":64., "pos":Vector2(221,211), "pad":16.},
+	# The upper right is a supply apron set back from the winding lane.
+	{"id":"tent_supply", "region":Rect2(1107,128,298,231), "width":113., "pos":Vector2(493,125)},
+	{"id":"crates", "region":Rect2(55,775,276,256), "width":72., "pos":Vector2(558,153)},
+	# Briefing station in its own worn patch on the east side of the road.
+	{"id":"board", "region":Rect2(419,436,258,284), "width":67., "pos":Vector2(480,235)},
+	{"id":"map_table", "region":Rect2(747,457,293,263), "width":102., "pos":Vector2(559,277), "pad":16.},
+	# Southwest quarter: outfit station and armory shelter on the grass.
+	{"id":"tent_green", "region":Rect2(386,129,294,227), "width":125., "pos":Vector2(123,383), "pad":16.},
+	{"id":"weapon_crate", "region":Rect2(1129,452,242,263), "width":90., "pos":Vector2(225,390), "pad":16.},
+	# Training yard is now in the large southeast dirt apron.
+	{"id":"platform", "region":Rect2(386,797,316,218), "width":149., "pos":Vector2(521,420)},
+	{"id":"ammo", "region":Rect2(1108,763,286,279), "width":63., "pos":Vector2(621,377)},
+	{"id":"sandbags", "region":Rect2(732,867,336,96), "width":147., "pos":Vector2(521,447)}
 ]
 
-## Solid props, in room coordinates: they block movement so the player walks
-## around the camp instead of through it.
-const BLOCKERS: Array[Dictionary] = [
-	{"name": "Watchtower", "pos": Vector2(165.0, 190.0), "size": Vector2(84.0, 60.0)},
-	{"name": "SquadTent", "pos": Vector2(112.0, 372.0), "size": Vector2(92.0, 58.0)},
-	{"name": "CommandTent", "pos": Vector2(363.0, 142.0), "size": Vector2(108.0, 62.0)},
-	{"name": "RadioTable", "pos": Vector2(352.0, 192.0), "size": Vector2(50.0, 30.0)},
-	{"name": "OrderBoard", "pos": Vector2(524.0, 201.0), "size": Vector2(70.0, 36.0)},
-	{"name": "MapTable", "pos": Vector2(585.0, 266.0), "size": Vector2(84.0, 54.0)},
-	{"name": "WeaponsCrate", "pos": Vector2(213.0, 394.0), "size": Vector2(64.0, 50.0)},
-	{"name": "SupplyCrates", "pos": Vector2(124.0, 254.0), "size": Vector2(65.0, 47.0)},
-	{"name": "AmmoBoxes", "pos": Vector2(650.0, 370.0), "size": Vector2(48.0, 48.0)},
-	{"name": "SandbagWall", "pos": Vector2(235.0, 458.0), "size": Vector2(140.0, 30.0)}
+# Physical footprints follow the actual new prop positions, not roof tops.
+const BLOCKERS:Array[Dictionary]=[
+	{"name":"Watchtower", "pos":Vector2(101,175), "size":Vector2(62,43)},
+	{"name":"CommandTent", "pos":Vector2(221,125), "size":Vector2(127,62)},
+	{"name":"RadioTable", "pos":Vector2(221,194), "size":Vector2(52,30)},
+	{"name":"QuartermasterTent", "pos":Vector2(493,99), "size":Vector2(92,50)},
+	{"name":"SupplyCrates", "pos":Vector2(558,132), "size":Vector2(59,43)},
+	{"name":"OrderBoard", "pos":Vector2(480,212), "size":Vector2(61,33)},
+	{"name":"MapTable", "pos":Vector2(559,250), "size":Vector2(84,51)},
+	{"name":"SquadTent", "pos":Vector2(123,351), "size":Vector2(105,59)},
+	{"name":"WeaponsCrate", "pos":Vector2(225,360), "size":Vector2(72,52)},
+	{"name":"AmmoBoxes", "pos":Vector2(621,354), "size":Vector2(52,43)},
+	{"name":"SandbagWall", "pos":Vector2(521,433), "size":Vector2(136,29)}
+]
+
+# Irregular edge footprints are fitted to the visible dark vegetation. Each
+# is a real rectangle in Walls, so navigation, spawn clearance and LAN all
+# use the same obstacles. Preserve the wide central lane and all yards.
+const JUNGLE_EDGE:Array[Dictionary]=[
+	{"name":"NorthCanopy", "pos":Vector2(340,22), "size":Vector2(680,44)},
+	{"name":"NorthWestCanopy", "pos":Vector2(55,57), "size":Vector2(110,48)},
+	{"name":"NorthMiddlePalms", "pos":Vector2(383,69), "size":Vector2(105,98)},
+	{"name":"NorthEastCanopy", "pos":Vector2(614,46), "size":Vector2(130,45)},
+	{"name":"WestPalms", "pos":Vector2(23,143), "size":Vector2(46,195)},
+	{"name":"WestThicket", "pos":Vector2(41,267), "size":Vector2(82,86)},
+	{"name":"WestLowCanopy", "pos":Vector2(21,420), "size":Vector2(42,95)},
+	{"name":"EastPalms", "pos":Vector2(680,236), "size":Vector2(48,180)},
+	{"name":"EastLowerCanopy", "pos":Vector2(666,420), "size":Vector2(76,120)},
+	{"name":"SouthCanopy", "pos":Vector2(460,499), "size":Vector2(460,90)},
+	{"name":"SouthWestCanopy", "pos":Vector2(197,513), "size":Vector2(100,62)}
 ]
 
 
@@ -117,8 +126,8 @@ func _build_camp_scene() -> void:
 	var fire:=EnvironmentFire.new()
 	fire.name="Campfire"
 	fire.campfire=true
-	fire.fire_size=11.0
-	fire.position=Vector2(310,443)
+	fire.fire_size=10.0
+	fire.position=Vector2(241,266)
 	add_child(fire)
 
 
@@ -152,10 +161,10 @@ func _build_props(props_root: Node2D) -> void:
 # Only the equipment that belongs in this clearing, not an array of city
 # blocks. The actual helicopter remains at mission landing/extraction.
 const SMALL_DECOR:Array[Dictionary]=[
-	{"id":"jeep", "asset":"jeep", "p":Vector2(579,126),"w":86.,"block":Vector2(69,32),"offset":Vector2(0,-18)},
-	{"id":"fuel", "asset":"fuel_drum", "p":Vector2(78,285),"w":24.,"block":Vector2(22,20),"offset":Vector2(0,-9)},
-	{"id":"fire_bench_near", "asset":"bench", "p":Vector2(287,478),"w":47.,"block":Vector2(41,15),"offset":Vector2(0,-6)},
-	{"id":"fire_bench_far", "asset":"bench", "p":Vector2(320,400),"w":47.,"block":Vector2(41,15),"offset":Vector2(0,-6)}
+	{"id":"signal_mast", "asset":"radio_mast", "p":Vector2(310,162),"w":46.,"block":Vector2(36,24),"offset":Vector2(0,-12)},
+	{"id":"jeep", "asset":"jeep", "p":Vector2(630,146),"w":83.,"block":Vector2(66,31),"offset":Vector2(0,-18)},
+	{"id":"fire_bench_near", "asset":"bench", "p":Vector2(207,281),"w":45.,"block":Vector2(40,15),"offset":Vector2(0,-6)},
+	{"id":"fire_bench_far", "asset":"bench", "p":Vector2(275,273),"w":45.,"block":Vector2(40,15),"offset":Vector2(0,-6)}
 ]
 func _build_small_decor(root:Node2D)->void:
 	for d in SMALL_DECOR:
@@ -185,6 +194,8 @@ func _build_collision_perimeter() -> void:
 	]
 	for seg in segments:
 		_add_blocker(str(seg["name"]), seg["pos"] as Vector2, seg["size"] as Vector2)
+	for edge in JUNGLE_EDGE:
+		_add_blocker(str(edge.name),edge.pos,edge.size)
 
 	for blocker in BLOCKERS:
 		_add_blocker(str(blocker["name"]), blocker["pos"] as Vector2, blocker["size"] as Vector2)
@@ -215,4 +226,5 @@ func _build_outer_forest(root:Node2D)->void:
 	forest.centered=false
 	forest.position=Vector2(-368,-248)
 	forest.z_index=-1
+	forest.modulate=Color(.73,.79,.69,1.)
 	root.add_child(forest)
