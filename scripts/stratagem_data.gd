@@ -18,7 +18,7 @@ const DIR_ARROWS: Dictionary = {
 const STRATAGEMS: Dictionary = {
 	"reinforce": {
 		"id": "reinforce",
-		"name": "Подкрепление (Huey)",
+		"name": "Призвать подкрепление",
 		"combo": ["U", "D", "R", "L", "U"],
 		"cooldown": 90.0,
 		"delay": 4.0,

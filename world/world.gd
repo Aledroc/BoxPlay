@@ -1180,7 +1180,7 @@ func _send_local_client_input()->void:
 	if pl.use_mouse_aim:
 		var mouse_delta:=get_global_mouse_position()-pl.global_position
 		if mouse_delta.length_squared()>1.:aim_v=mouse_delta.normalized()
-	var firing:bool=not blocked and not holding and (im.is_p1_firing(true) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var firing:bool=not blocked and not holding and pl.stratagem_throw_timer<=0. and (im.is_p1_firing(true) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	var run:bool=not blocked and im.is_p1_sprinting()
 	pl.set_prediction_input(move_v,aim_v,_client_input_sequence,run)
 	pl.predict_shot_feedback(self,firing,_client_input_sequence)

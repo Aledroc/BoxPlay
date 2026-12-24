@@ -111,6 +111,8 @@ var _mission_deaths: int = 0
 var reinforcements_max: int = 20
 var reinforcements_left: int = 20
 var _auto_reinforce_timer: float = 0.0
+var _remote_stratagem_controllers:Dictionary={}
+var _reinforcement_initialized:bool=false
 var active_pings: Array[Dictionary] = []
 var _ping_layer: Node2D = null
 
@@ -161,6 +163,10 @@ func _build_mission_scene() -> void:
 	stratagem_controller.name = "StratagemController"
 	stratagem_controller.configure(local_stratagems)
 	add_child(stratagem_controller)
+	if _is_lan_host():
+		stratagem_controller.beacon_thrown.connect(_announce_stratagem_beacon.bind(stratagem_controller,_get_local_player().player_index))
+		var net:=get_node("/root/NetworkManager")
+		net.client_stratagem_requested.connect(_on_client_stratagem_requested)
 	if not _is_lan_client():
 		spawn_initial_patrols()
 		_spawn_trophies()
@@ -168,9 +174,11 @@ func _build_mission_scene() -> void:
 	_landing_timer = LANDING_TIME
 	operation_time_remaining = OPERATION_TIME_LIMIT
 	command_recall_triggered = false
-	reinforcements_max = MissionTypes.reinforcements_for_difficulty(difficulty_index)
-	reinforcements_left = reinforcements_max
-	_auto_reinforce_timer = 0.0
+	if not _reinforcement_initialized:
+		reinforcements_max=reinforcement_budget_for_players(players.size())
+		reinforcements_left=reinforcements_max
+		_reinforcement_initialized=true
+	_auto_reinforce_timer=0.
 	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
 		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
 	if _ping_layer == null:
@@ -361,8 +369,8 @@ func _process(delta: float) -> void:
 			_tick_station(delta)
 		"extraction":
 			_tick_extraction(delta)
-	if not _is_lan_client() and phase != "landing":
-		_tick_operation_timer(delta)
+	if not _is_lan_client():
+		if phase!="landing":_tick_operation_timer(delta)
 		_tick_reinforcements(delta)
 	_tick_pings(delta)
 	if not _is_lan_client() and phase == "station":
@@ -371,7 +379,10 @@ func _process(delta: float) -> void:
 	_update_hud(delta)
 	_update_minimap(delta)
 	if stratagem_controller != null and is_instance_valid(stratagem_controller):
-		stratagem_controller.tick(delta, self)
+		stratagem_controller.tick(delta,self)
+		if _is_lan_host():
+			for ctrl in _remote_stratagem_controllers.values():
+				if is_instance_valid(ctrl):ctrl.tick(delta,self)
 		var lp := _get_local_player()
 		if is_instance_valid(lp) and "stratagem_holding" in lp:
 			lp.stratagem_holding = (stratagem_controller.armed_stratagem_id != "")
@@ -496,49 +507,89 @@ func _unhandled_input(event: InputEvent) -> void:
 					if offset.length() > 280.0:
 						offset = offset.normalized() * 280.0
 					target_pos = lp.global_position + offset
-				stratagem_controller.throw_beacon(target_pos, lp, self)
+				if _is_lan_client():
+					if is_instance_valid(lp) and not lp.is_dead:
+						get_node("/root/NetworkManager").send_client_stratagem(stratagem_controller.armed_stratagem_id,target_pos)
+						stratagem_controller.cancel_armed()
+						lp.stratagem_holding=false
+						lp.play_stratagem_throw()
+				else:stratagem_controller.throw_beacon(target_pos,lp,self)
+				if is_instance_valid(_hud):_hud.update_stratagem_ui(stratagem_controller,self)
 				var vp := get_viewport()
 				if vp:
 					vp.set_input_as_handled()
 
 
-func revive_dead_players_at(pos: Vector2) -> int:
-	if reinforcements_left <= 0:
-		_notify("ПОДКРЕПЛЕНИЯ ИСЧЕРПАНЫ")
-		return 0
-	var revived := 0
+static func reinforcement_budget_for_players(count:int)->int:
+	return 5*clampi(count,1,4)
+
+func has_fallen_operatives()->bool:
 	for p in players:
-		if not is_instance_valid(p):
-			continue
-		if p.is_dead and reinforcements_left > 0:
-			p.is_dead = false
-			p.health = p.max_health
-			p.visible = true
-			p.global_position = pos
-			if p.has_method("grant_spawn_invulnerability"):
-				p.grant_spawn_invulnerability(2.0)
-			reinforcements_left = maxi(0, reinforcements_left - 1)
-			revived += 1
-	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
-		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
-	if revived > 0:
-		_notify("ПОДКРЕПЛЕНИЕ ВЫСАЖЕНО: %d (ОСТАЛОСЬ: %d)" % [revived, reinforcements_left])
+		if is_instance_valid(p) and p.is_dead:return true
+	return false
+
+func _remote_stratagem_controller(slot:int)->StratagemController:
+	if _remote_stratagem_controllers.has(slot):return _remote_stratagem_controllers[slot]
+	var nm:=get_node("/root/NetworkManager")
+	var extra:Array[String]=[]
+	extra.assign(nm.operation_stratagems.get(slot,nm.DEFAULT_STRATAGEMS))
+	var ctrl:=StratagemController.new();add_child(ctrl);ctrl.configure(extra)
+	ctrl.beacon_thrown.connect(_announce_stratagem_beacon.bind(ctrl,slot))
+	_remote_stratagem_controllers[slot]=ctrl
+	return ctrl
+
+func _on_client_stratagem_requested(peer_id:int,id:String,target:Vector2)->void:
+	if not _is_lan_host() or _finished:return
+	var nm:=get_node("/root/NetworkManager")
+	var slot:int=nm.get_peer_slot(peer_id)
+	var caller:=_get_player_by_index(slot)
+	if not is_instance_valid(caller) or caller.is_dead or caller.input_locked or not target.is_finite():return
+	var ctrl:=_remote_stratagem_controller(slot)
+	if not ctrl.slots.has(id):return
+	var avail:=ctrl.is_stratagem_available(id,self)
+	if not bool(avail.get("ok",false)):
+		nm.send_world_event("stratagem_reject",{"slot":slot,"reason":str(avail.get("reason","НЕДОСТУПНО"))})
+		return
+	var pos:=caller.global_position+(target-caller.global_position).limit_length(280.)
+	ctrl.armed_stratagem_id=id
+	ctrl.throw_beacon(pos,caller,self)
+
+func _announce_stratagem_beacon(id:String,pos:Vector2,ctrl:StratagemController,slot:int)->void:
+	if not _is_lan_host() or ctrl.active_beacons.is_empty():return
+	var beacon:Dictionary=ctrl.active_beacons.back()
+	get_node("/root/NetworkManager").send_world_event("stratagem_beacon",{"slot":slot,"id":id,"pos":pos,"origin":beacon.caller_pos,"delay":beacon.max_timer})
+
+func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
+	super._on_lobby_event_received(event_name,payload)
+	if not _is_lan_client() or not is_instance_valid(stratagem_controller):return
+	var actor:=_get_player_by_index(int(payload.get("slot",0)))
+	if event_name=="stratagem_beacon":
+		stratagem_controller.receive_confirmed_beacon(str(payload.get("id","")),payload.get("origin",Vector2.ZERO),payload.get("pos",Vector2.ZERO),float(payload.get("delay",3.)),actor,actor==_get_local_player(),self)
+	elif event_name=="stratagem_reject" and actor==_get_local_player():
+		_notify(str(payload.get("reason","НЕДОСТУПНО")))
+
+func revive_dead_players_at(pos:Vector2)->int:
+	if _is_lan_client() or _finished:return 0
+	if reinforcements_left<=0:
+		_notify("ПОДКРЕПЛЕНИЯ ИСЧЕРПАНЫ");return 0
+	var revived:=0
+	for p in players:
+		if not is_instance_valid(p) or not p.is_dead or reinforcements_left<=0:continue
+		p.resurrect(p.max_health,pos+Vector2(24.*revived,0))
+		p.grant_spawn_invulnerability(2.)
+		reinforcements_left-=1;revived+=1
+	if _hud and is_instance_valid(_hud):_hud.set_reinforcements(reinforcements_left,reinforcements_max)
+	if revived>0:_notify("ПОДКРЕПЛЕНИЕ ВЫСАЖЕНО: %d (ОСТАЛОСЬ: %d)"%[revived,reinforcements_left])
 	return revived
 
-
-func _tick_reinforcements(delta: float) -> void:
-	if _finished or players.is_empty():
-		return
-	if not get_alive_players().is_empty():
-		_auto_reinforce_timer = 0.0
-		return
-	if reinforcements_left <= 0:
-		_notify("ОТРЯД УНИЧТОЖЕН — ПОДКРЕПЛЕНИЙ НЕТ")
-		_finish_mission(false)
-		return
-	_auto_reinforce_timer += delta
-	if _auto_reinforce_timer >= 2.5:
-		_auto_reinforce_timer = 0.0
+func _tick_reinforcements(delta:float)->void:
+	if _finished or players.is_empty():return
+	if not get_alive_players().is_empty():_auto_reinforce_timer=0.;return
+	if reinforcements_left<=0:
+		_notify("ОТРЯД УНИЧТОЖЕН — ПОДКРЕПЛЕНИЙ НЕТ");_finish_mission(false);return
+	_auto_reinforce_timer+=delta
+	if _auto_reinforce_timer>=2.5:
+		_auto_reinforce_timer=0.
 		revive_dead_players_at(landing_pos)
 
 
@@ -1082,21 +1133,26 @@ func drop_player_trophies(player: PlayerEntity) -> Array[TrophyPickup]:
 	return dropped
 
 
-func _on_player_died(dead_player: CreatureBase) -> void:
-	_mission_deaths += 1
-	super._on_player_died(dead_player)
-	if dead_player is PlayerEntity:
-		drop_player_trophies(dead_player as PlayerEntity)
-	if not _finished:
-		var is_ff := false
-		if dead_player is PlayerEntity:
-			var dp := dead_player as PlayerEntity
-			is_ff = dp.last_attacker is PlayerEntity and dp.last_attacker != dp
-		if is_ff:
-			_notify("ОГОНЬ ПО СВОИМ! БОЕЦ ПОГИБ")
-		else:
-			_notify("БОЕЦ ПОГИБ — ОПЕРАЦИЯ ПРОВАЛЕНА")
-		_finish_mission(false)
+func _on_player_died(dead_player:CreatureBase)->void:
+	if not dead_player is PlayerEntity:
+		super._on_player_died(dead_player);return
+	if _is_lan_client():_update_spectator_state();return
+	var dp:=dead_player as PlayerEntity
+	_mission_deaths+=1
+	if dp.last_attacker is PlayerEntity and dp.last_attacker!=dp:
+		friendly_fire_kills+=1
+		var gm:=get_node_or_null("/root/GameManager")
+		if gm:gm.friendly_fire_kills+=1
+		_notify("ОГОНЬ ПО СВОИМ! БОЕЦ ПОГИБ")
+	drop_player_trophies(dp)
+	if is_instance_valid(hud):hud.set_player_health(dp.player_index,0.,dp.max_health)
+	_update_spectator_state()
+	if _finished:return
+	if get_alive_players().is_empty():
+		if reinforcements_left<=0:_finish_mission(false)
+		else:_notify("ОТРЯД ПОГИБ — ПОДКРЕПЛЕНИЕ ЧЕРЕЗ 2.5 С")
+	elif reinforcements_left>0:_notify("БОЕЦ ПОГИБ — ПРИЗОВИТЕ ПОДКРЕПЛЕНИЕ [CTRL]")
+	else:_notify("БОЕЦ ПОГИБ — ПОДКРЕПЛЕНИЙ НЕТ")
 
 
 # ==============================================================================

@@ -177,6 +177,7 @@ var _prediction_error:=Vector2.ZERO
 var _last_ack:int=0
 var _shot_sequence:int=0
 var confirmed_shot_pose:float=0.0
+var _death_visual_tween:Tween
 var _predicted_feedback: Array[Dictionary]=[]
 var _visual_fire_cooldown:float=0.
 var _visual_trigger_down:bool=false
@@ -727,7 +728,7 @@ func prev_weapon() -> void:
 
 ## Attempt to fire active weapon towards current facing direction
 func fire_active_weapon() -> bool:
-	if not active_weapon or brush_clear_timer>0. or carrying_cargo or is_dead or map_open or input_locked or is_diving:
+	if not active_weapon or stratagem_throw_timer>0. or brush_clear_timer>0. or carrying_cargo or is_dead or map_open or input_locked or is_diving:
 		return false
 
 	var fire_dir = facing_direction
@@ -939,14 +940,16 @@ func die() -> void:
 	if visual_root:
 		var tree = get_tree() if is_inside_tree() else null
 		if tree:
-			var tween = tree.create_tween()
-			if tween:
-				tween.tween_property(visual_root, "modulate:a", 0.35, 0.5)
+			_death_visual_tween=tree.create_tween()
+			if _death_visual_tween:_death_visual_tween.tween_property(visual_root,"modulate:a",.35,.5)
 		else:
 			visual_root.modulate.a = 0.35
 
 
 func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> void:
+	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
+	_prediction_history.clear();_prediction_error=Vector2.ZERO;_predicted_feedback.clear()
+	active_statuses.clear();is_healing=false;is_diving=false;stratagem_throw_timer=0.
 	is_dead = false
 	max_health = maxf(max_health, 100.0)
 	health = clampf(revive_hp, 1.0, max_health)
@@ -955,6 +958,7 @@ func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> v
 	knockback_velocity = Vector2.ZERO
 	if spawn_pos != Vector2.ZERO:
 		global_position = spawn_pos
+		reset_physics_interpolation()
 	if collision_shape:
 		collision_shape.set_deferred("disabled", false)
 	if visual_root:
@@ -1132,9 +1136,8 @@ func _apply_network_death_visual() -> void:
 	if visual_root:
 		var tree = get_tree()
 		if tree:
-			var tween = tree.create_tween()
-			if tween:
-				tween.tween_property(visual_root, "modulate:a", 0.35, 0.5)
+			_death_visual_tween=tree.create_tween()
+			if _death_visual_tween:_death_visual_tween.tween_property(visual_root,"modulate:a",.35,.5)
 		else:
 			visual_root.modulate.a = 0.35
 

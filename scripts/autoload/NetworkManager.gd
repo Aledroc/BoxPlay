@@ -12,6 +12,7 @@ signal lobby_roster_updated(roster: Dictionary)
 signal match_started(mode: int, world_index: int, difficulty: int)
 
 signal client_input_received(peer_id: int, input_data: Dictionary)
+signal client_stratagem_requested(peer_id:int,id:String,target:Vector2)
 signal client_weapon_action_received(peer_id: int, action_type: String, value: int)
 signal world_snapshot_received(snapshot: Variant)
 signal world_event_received(event_name: String, payload: Dictionary)
@@ -785,6 +786,16 @@ func send_client_weapon_action(action_type: String, value: int = 0) -> void:
 	if not is_client() or get_connected_peer_count() == 0:
 		return
 	rpc_client_weapon_action.rpc_id(1, action_type, value)
+
+
+func send_client_stratagem(id:String,target:Vector2)->void:
+	if is_client() and get_connected_peer_count()>0:rpc_client_stratagem.rpc_id(1,id,target)
+
+@rpc("any_peer","call_remote","reliable")
+func rpc_client_stratagem(id:String,target:Vector2)->void:
+	if not is_host() or not target.is_finite():return
+	var sender:=multiplayer.get_remote_sender_id()
+	if sender>1:client_stratagem_requested.emit(sender,id,target)
 
 
 func send_world_snapshot(snapshot: Variant) -> void:

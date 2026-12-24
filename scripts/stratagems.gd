@@ -125,6 +125,9 @@ func is_stratagem_available(id: String, world: Node = null) -> Dictionary:
 		return {"ok": false, "reason": "НЕТ ЗАРЯДОВ"}
 
 	if world != null:
+		if id=="reinforce" and world.has_method("has_fallen_operatives"):
+			if int(world.get("reinforcements_left"))<=0:return {"ok":false,"reason":"НЕТ РЕЗЕРВА"}
+			if not world.has_fallen_operatives():return {"ok":false,"reason":"НЕТ ПОГИБШИХ"}
 		if world.has_method("is_stratagems_blocked") and bool(world.is_stratagems_blocked()):
 			return {"ok": false, "reason": "ГЛУШИЛКА"}
 		if bool(def.get("is_air_support", false)):
@@ -268,6 +271,30 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 	return true
 
 
+# Clients display exactly the host-approved beacon; never execute its world
+# effect in another scene. The caller's local cooldown mirrors the host.
+func receive_confirmed_beacon(id:String,origin:Vector2,pos:Vector2,delay:float,owner:PlayerEntity,local_owner:bool,world:Node2D)->void:
+	if not StratagemData.STRATAGEMS.has(id):return
+	var def:=StratagemData.get_stratagem(id)
+	if local_owner:
+		var mods:=UpgradeManager.get_stratagem_modifiers(id)
+		cooldowns[id]=float(def.get("cooldown",0.0))*cooldown_multiplier*float(mods.get("cooldown_mult",1.0))
+		var uses:=int(uses_left.get(id,-1))
+		if uses>0:uses_left[id]=uses-1
+		armed_stratagem_id=""
+	var vis:=BeaconVisual.new()
+	vis.smoke_color=def.get("smoke_color",Color.WHITE);vis.category_color=StratagemData.category_color(id)
+	vis.origin=origin;vis.destination=pos;vis.countdown=delay;vis.remaining=delay
+	vis.icon=StratagemData.load_icon(id);vis.flight_duration=minf(.35,maxf(.05,delay*.8))
+	if is_instance_valid(owner) and is_instance_valid(owner.visual_root) and owner.visual_root.has_method("stratagem_hand_world"):
+		vis.launch_offset=owner.visual_root.stratagem_hand_world()-origin
+	world.add_child(vis);vis.global_position=origin
+	if is_instance_valid(owner):owner.play_stratagem_throw()
+	active_beacons.append({"id":id,"pos":pos,"caller_pos":origin,"timer":delay,"max_timer":delay,"visual":vis,"visual_only":true})
+	if has_node("/root/SoundManager"):get_node("/root/SoundManager").play_sound("Stratagem.Beacon.wav",.8,.07)
+	state_changed.emit()
+
+
 func tick(delta: float, world: Node = null) -> void:
 	for id in cooldowns.keys():
 		var cd := float(cooldowns[id])
@@ -287,7 +314,7 @@ func tick(delta: float, world: Node = null) -> void:
 			if is_instance_valid(vis):
 				vis.queue_free()
 			active_beacons.remove_at(i)
-			_execute_stratagem(beacon, world)
+			if not bool(beacon.get("visual_only",false)):_execute_stratagem(beacon, world)
 		i -= 1
 
 
