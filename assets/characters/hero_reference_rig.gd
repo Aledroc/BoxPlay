@@ -2,7 +2,7 @@ extends "res://assets/characters/rig_visual.gd"
 
 # Shared hero skeleton for individually authored skins. Unmigrated heroes
 # and each enemy use their existing base rigs until their art is ready.
-const REFERENCE_SKINS:=["boxhead","boykisser","gordon","mando"]
+const REFERENCE_SKINS:=["boxhead","boykisser","gordon","mando","bambo","bond","leon","rambo","swat","gijoe","kratos","robocop"]
 const HERO_LAYOUT_PATH:="res://assets/characters/skeletons/hero_shared_layout.json"
 static var _hero_layout:Dictionary={}
 var _uses_shared_layout:=false

@@ -16,7 +16,7 @@ func _ready()->void:
 	for p in rig.ORDER:bones[p]=rig._bones[p].get_instance_id()
 	var shared_layout:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/skeletons/hero_shared_layout.json"))
 	var atlases:Dictionary={}
-	for sid in ["boxhead","boykisser","gordon","mando"]:
+	for sid in rig.REFERENCE_SKINS:
 		actor.skin_id=sid;vis._sync_visuals(.05)
 		check(rig.uses_reference_pose() and rig.part_count()==15 and rig._skin_data.layout_id==shared_layout.layout_id,"live hero opted into shared 15-part layout: "+sid)
 		check(rig._skeleton.get_instance_id()==skeleton_id,"same Skeleton2D instance: "+sid)
@@ -49,8 +49,8 @@ func _ready()->void:
 	var distinct:Dictionary={}
 	for sid in atlases:distinct[atlases[sid]]=true
 	check(distinct.size()==atlases.size(),"each skin has independent texture atlas")
-	actor.skin_id="gijoe";vis._sync_visuals(.05)
+	actor.skin_id="chief";vis._sync_visuals(.05)
 	check(not rig.uses_reference_pose() and rig._skeleton.get_instance_id()==skeleton_id,"unmigrated hero stays on legacy art")
 	for e in failures:push_error(e)
-	if failures.is_empty():print("PASS: live four independently authored skins reuse the same 15 anatomical bones, front/back art, run/crouch/stop, held sprite and exact pivots")
+	if failures.is_empty():print("PASS: all live opted-in independently authored skins reuse the same 15 anatomical bones, front/back art, run/crouch/stop, held sprite and exact pivots")
 	get_tree().quit(0 if failures.is_empty() else 1)
