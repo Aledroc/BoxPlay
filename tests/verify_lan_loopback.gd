@@ -334,6 +334,15 @@ func _verify_world_mission_snapshot() -> void:
 	w.players[1].player_name = "BravoClient"
 	w.players[2].player_name = "CharlieP3"
 	w.players[2].global_position = Vector2(333, 222)
+	var changed_weapon:=w.players[2].equip_weapon_by_id("m16a1")
+	w.players[2].select_weapon_index(w.players[2].weapons.find(changed_weapon))
+	changed_weapon.mag_ammo=0
+	changed_weapon.magazines_left=changed_weapon.mag_count-2
+	changed_weapon.ammo=changed_weapon.mag_size*changed_weapon.magazines_left
+	changed_weapon.is_reloading=true
+	changed_weapon.reload_timer=.7
+	w.players[2].velocity=Vector2(12,4)
+	w.players[2].is_crouching=true
 
 	# An enemy of the run must show up in the snapshot.
 	var zombie := (load("res://entities/zombie.tscn") as PackedScene).instantiate() as ZombieEntity
@@ -353,7 +362,7 @@ func _verify_world_mission_snapshot() -> void:
 	var plist: Array = snapshot.get("pl", [])
 	assert(plist.size() == 3, "Snapshot must carry the 3 players (got %d)" % plist.size())
 	var p3 = plist[2]
-	assert(p3 is Array and (p3 as Array).size() == 5, "A player entry is [slot, x, y, aim_x, aim_y]")
+	assert(p3 is Array and (p3 as Array).size() == 6, "A player entry preserves the original 5 slots and appends authoritative weapon state")
 	assert(int(p3[0]) == 3, "The third player must sit in slot 3 (got %d)" % int(p3[0]))
 	assert(is_equal_approx(float(p3[1]), 333.0) and is_equal_approx(float(p3[2]), 222.0), "Decoded P3 position mismatch")
 
@@ -378,6 +387,13 @@ func _verify_world_mission_snapshot() -> void:
 	client_world._apply_world_snapshot(snapshot)
 	assert(client_world.players.size() == 3, "The client world must have the players of the snapshot")
 	assert(client_world.players[2].global_position.is_equal_approx(Vector2(333, 222)), "The client must move the puppet to the host position")
+	var remote_weapon:=client_world.players[2].active_weapon
+	assert(remote_weapon.weapon_id==changed_weapon.weapon_id and remote_weapon.mag_ammo==changed_weapon.mag_ammo and remote_weapon.magazines_left==changed_weapon.magazines_left and remote_weapon.ammo==changed_weapon.ammo and remote_weapon.max_ammo==changed_weapon.max_ammo and remote_weapon.is_reloading, "Client must receive authoritative game reserve, magazine and reload")
+	assert(client_world.players[2].velocity==Vector2(12,4) and client_world.players[2].is_crouching, "Client receives locomotion state for synced visual/audio steps")
+	var old_snapshot:=snapshot.duplicate(true)
+	old_snapshot["pl"][2]=(p3 as Array).slice(0,5)
+	client_world._apply_world_snapshot(old_snapshot)
+	assert(remote_weapon.magazines_left==changed_weapon.magazines_left and remote_weapon.is_reloading, "Old five-field player snapshot still preserves known reserve")
 	var client_enemies := 0
 	for c in client_world.entities.get_children():
 		if c is ZombieEntity:

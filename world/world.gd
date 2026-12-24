@@ -852,8 +852,15 @@ func _build_world_snapshot() -> Dictionary:
 		var aim := p.current_aim_direction
 		if aim == Vector2.ZERO:
 			aim = p.facing_direction
+		# Optional extension to the existing five-field snapshot. Clients
+		# display authority's actual magazine/reload state instead of stale
+		# locally-created reserves. Old clients can skip the dictionary.
+		var state:Dictionary={"vx":p.velocity.x,"vy":p.velocity.y,"crouch":p.is_crouching,"run":p.is_sprinting}
+		if p.active_weapon:
+			var w:=p.active_weapon
+			state.merge({"wid":w.weapon_id,"ammo":w.ammo,"max":w.max_ammo,"mag":w.mag_ammo,"size":w.mag_size,"spare":w.magazines_left,"reload":w.is_reloading,"rt":w.reload_timer},true)
 		plist.append([
-			p.player_index, p.global_position.x, p.global_position.y, aim.x, aim.y
+			p.player_index, p.global_position.x, p.global_position.y, aim.x, aim.y,state
 		])
 
 	return {
@@ -980,9 +987,18 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			wid = pl.active_weapon.weapon_id
 			ammo = pl.active_weapon.ammo
 			max_ammo = pl.active_weapon.max_ammo
+		var state:Dictionary=entry[5] if entry.size()>=6 and entry[5] is Dictionary else {}
+		var vel:=pl.velocity
+		if not state.is_empty():
+			wid=str(state.get("wid",wid))
+			ammo=int(state.get("ammo",ammo))
+			max_ammo=int(state.get("max",max_ammo))
+			vel=Vector2(float(state.get("vx",vel.x)),float(state.get("vy",vel.y)))
+			pl.is_crouching=bool(state.get("crouch",pl.is_crouching))
+			pl.is_sprinting=bool(state.get("run",pl.is_sprinting))
 		pl.apply_network_state(
-			pos, pl.velocity, aim.angle(), pl.health, pl.max_health, pl.is_dead,
-			wid, ammo, max_ammo
+			pos, vel, aim.angle(), pl.health, pl.max_health, pl.is_dead,
+			wid, ammo, max_ammo,false,state
 		)
 
 	# --- mission state
@@ -1094,7 +1110,7 @@ func _refresh_net_registry() -> void:
 		node.set_meta("net_id", id)
 		_net_kinds[id] = kind
 		match kind:
-			"zombie", "runner", "brute", "devil":
+			"zombie", "runner", "brute", "runner_special", "devil", "screamer", "spitter", "swamper", "bomber", "tank", "queen":
 				_net_enemies[id] = node
 				_connect_enemy_death(node)
 			"proj":
@@ -1118,6 +1134,13 @@ func _net_candidates() -> Array[Node]:
 func _classify_net_node(node: Node) -> String:
 	if node is PlayerEntity:
 		return ""
+	# Every specialist inherits ZombieEntity. The older broad type test
+	# silently turned them into ordinary zombies on remote clients.
+	# Legacy zombie_variant="runner" retains its wire identifier.
+	if node is CreatureBase:
+		var monster_kind:String=node.monster_id
+		if monster_kind=="runner":return "runner_special"
+		if monster_kind in ["devil","screamer","spitter","swamper","bomber","tank","queen"]:return monster_kind
 	if node is ZombieEntity:
 		var variant := str((node as ZombieEntity).zombie_variant)
 		if variant == "runner" or variant == "brute":
@@ -1167,12 +1190,26 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
 			scene = zombie_scene
 		"devil":
 			scene = devil_scene
+		"runner_special":
+			scene = preload("res://entities/runner.tscn")
+		"screamer":
+			scene = preload("res://entities/screamer.tscn")
+		"spitter":
+			scene = preload("res://entities/spitter.tscn")
+		"swamper":
+			scene = preload("res://entities/swamper.tscn")
+		"bomber":
+			scene = preload("res://entities/bomber.tscn")
+		"tank":
+			scene = preload("res://entities/tank.tscn")
+		"queen":
+			scene = preload("res://entities/queen.tscn")
 	if scene == null:
 		return null
 	var node := scene.instantiate() as Node2D
 	if node == null:
 		return null
-	if node is ZombieEntity:
+	if node is ZombieEntity and kind in ["zombie","runner","brute"]:
 		(node as ZombieEntity).zombie_variant = kind
 	entities.add_child(node)
 	node.global_position = pos

@@ -15,10 +15,10 @@ func _init() -> void:
 	cooldown_time = 5.0 / LOGIC_FPS
 	is_auto = false
 	mag_size = 5
-	mag_count = 5
+	mag_count = 8
 	reload_time = 1.8
-	max_ammo = 25
-	ammo = 25
+	max_ammo = 40
+	ammo = 40
 	range_px = 10.0 * CELL_SIZE_PX
 
 
@@ -110,7 +110,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 				if localized.has(target) and target.supports_limb_damage():
 					var h:Dictionary=localized[target]
 					var localized_amount:=damage*DamageSystem.HEADSHOT_DAMAGE_MULT if str(h.limb)=="head" else damage
-					target.take_localized_damage(localized_amount,weapon_owner,kb,str(h.limb),Vector2(h.position),dir,"bullet",true,str(h.part))
+					target.take_localized_damage(localized_amount,weapon_owner,kb,str(h.limb),Vector2(h.position),dir,"bullet",true,str(h.part),LimbImpactBalance.HEAVY)
 				else:target.take_damage(damage, weapon_owner, kb, "bullet")
 			else:
 				target.take_damage(damage, weapon_owner, kb)

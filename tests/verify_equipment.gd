@@ -123,7 +123,7 @@ func _test_flak_m69_sets_meta() -> void:
 func _test_dedicated_weapons() -> void:
 	var w_m60 := MissionWorld._make_weapon("m60")
 	_assert(w_m60 is WeaponM60, "_make_weapon('m60') returns WeaponM60")
-	_assert(w_m60.max_ammo == 100 and w_m60.is_auto, "WeaponM60 has 100 ammo and auto fire")
+	_assert(w_m60.max_ammo == 150 and w_m60.is_auto, "legacy support item has increased game reserve and auto fire")
 	w_m60.free()
 
 	var w_ft := MissionWorld._make_weapon("flamethrower_m2a1")

@@ -44,6 +44,10 @@ var hazard_speed_mult: float = 1.0
 const LIMB_BITS := {"head":1,"arm_left":2,"arm_right":4,"leg_left":8,"leg_right":16}
 var limb_mask:int=0
 var limb_health:Dictionary={}
+var _limb_rng:=RandomNumberGenerator.new()
+func configure_limb_seed(seed_value:int)->void:
+	_limb_rng.seed=seed_value
+
 var last_limb_hit_direction:=Vector2.ZERO
 var last_limb_hit_position:=Vector2.ZERO
 var _localized_blood:bool=false
@@ -68,6 +72,7 @@ func _ready() -> void:
 	# Top-down 2.5D movement: treat all surfaces as walls so move_and_slide never snags on floor/ceiling classification
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	health = max_health
+	configure_limb_seed(hash(monster_id+":"+str(name)))
 	health_changed.emit(health, max_health)
 	_update_facing_visual()
 
@@ -201,7 +206,7 @@ func take_damage_info(info: Dictionary) -> Dictionary:
 	if final_damage > 0.0:
 		var limb := str(info.get("limb_id",""))
 		if not limb.is_empty() and supports_limb_damage() and damage_type==DamageSystem.TYPE_BALLISTIC:
-			result["final_damage"]=take_localized_damage(final_damage,attacker,knockback_force,limb,info.get("hit_position",global_position),hit_direction,String(damage_type),StringName(result.get("outcome",&""))!=DamageSystem.OUTCOME_GLANCING,str(info.get("part_id","")))
+			result["final_damage"]=take_localized_damage(final_damage,attacker,knockback_force,limb,info.get("hit_position",global_position),hit_direction,String(damage_type),StringName(result.get("outcome",&""))!=DamageSystem.OUTCOME_GLANCING,str(info.get("part_id","")),int(info.get("limb_impact_tier",-1)))
 		else:
 			take_damage(final_damage, attacker, knockback_force, String(damage_type))
 
@@ -236,7 +241,7 @@ func limb_melee_mult()->float:
 	var arms:=int(has_lost_limb("arm_left"))+int(has_lost_limb("arm_right"))
 	return 1.0 if arms==0 else .62 if arms==1 else .30
 
-func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:String,hit_position:Vector2,hit_direction:Vector2,source_type:String="bullet",penetrated:bool=true,hit_part:String="")->float:
+func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:String,hit_position:Vector2,hit_direction:Vector2,source_type:String="bullet",penetrated:bool=true,hit_part:String="",impact_tier:int=-1)->float:
 	if is_dead or amount<=0:
 		return 0.0
 	if not supports_limb_damage():
@@ -254,10 +259,18 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 		# Limb integrity and actor HP are intentionally not the same pool.
 		# Focused shots can disable locomotion before killing the creature;
 		# continued hits still reduce HP and eventually kill it.
-		var threshold:=maxf(14.0,max_health*(.25 if resolved.begins_with("arm_") else .30))
+		# Scripted effects/tests without a weapon tier retain their explicit
+		# deterministic damage threshold. All actual game projectile paths
+		# supply a class, and use the enemy's individual local integrity.
+		var threshold:=maxf(14.0,max_health*(.25 if resolved.begins_with("arm_") else .30)) if impact_tier<0 else LimbImpactBalance.threshold(monster_id,resolved,max_health)
 		var remaining:=float(limb_health.get(resolved,threshold))-amount
-		limb_health[resolved]=maxf(0,remaining)
-		severed=remaining<=0
+		limb_health[resolved]=maxf(-threshold*.61,remaining)
+		if impact_tier<0:
+			severed=remaining<=0.
+		else:
+			var progress:=1.-remaining/threshold
+			var chance:=LimbImpactBalance.chance(monster_id,resolved,impact_tier,progress)
+			severed=chance>=1.0 or _limb_rng.randf()<chance
 		hit_amount=amount*.65
 	if severed:
 		limb_mask|=int(LIMB_BITS.get(resolved,0))

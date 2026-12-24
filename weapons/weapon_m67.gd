@@ -12,8 +12,8 @@ func _init() -> void:
 	fire_rate = 50.0 # 2.0s reload
 	cooldown_time = 2.0
 	is_auto = false
-	max_ammo = 6
-	ammo = 6
+	max_ammo = 9
+	ammo = 9
 	range_px = 16.0 * CELL_SIZE_PX
 	projectile_scene = preload("res://weapons/rocket_projectile.tscn")
 

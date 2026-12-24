@@ -14,8 +14,8 @@ func _ready()->void:
 	add_child(rail)
 	await get_tree().physics_frame
 	var fired:=rail.fire(p-Vector2(85,0),Vector2.RIGHT)
-	if not fired or z.is_dead or z.has_lost_limb("head") or not is_equal_approx(z.health,100.0):
-		push_error("Actual game beam must resolve x1.5 head damage without unconditional death")
+	if not fired or z.is_dead or z.has_lost_limb("head") or not is_equal_approx(z.health,110.0):
+		push_error("Actual game beam must resolve x1.4 head damage without unconditional death")
 		get_tree().quit(1)
 		return
 	rail.cooldown_timer=0.0

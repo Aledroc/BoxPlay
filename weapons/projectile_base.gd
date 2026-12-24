@@ -14,6 +14,7 @@ signal hit_wall(wall: Node2D, hit_pos: Vector2)
 @export var damage_type: String = "ballistic"
 @export var status_effect: String = ""
 @export var localized_hits:bool=false
+var game_impact_tier:int=LimbImpactBalance.LIGHT
 var _hit_limb:String=""
 var _hit_part:String=""
 var _hit_position:Vector2=Vector2.ZERO
@@ -201,11 +202,12 @@ func _apply_damage_to_target(target: Node2D) -> void:
 				hit_info["limb_id"]=_hit_limb
 				hit_info["part_id"]=_hit_part
 				hit_info["hit_position"]=_hit_position
+				hit_info["limb_impact_tier"]=game_impact_tier
 			(target as CreatureBase).take_damage_info(hit_info)
 		elif target is CreatureBase:
 			if not _hit_limb.is_empty():
 				var localized_amount:=damage*DamageSystem.HEADSHOT_DAMAGE_MULT if _hit_limb=="head" else damage
-				target.take_localized_damage(localized_amount,source_owner,kb,_hit_limb,_hit_position,direction,source_type,true,_hit_part)
+				target.take_localized_damage(localized_amount,source_owner,kb,_hit_limb,_hit_position,direction,source_type,true,_hit_part,game_impact_tier)
 			else:
 				target.take_damage(damage,source_owner,kb,source_type)
 		else:

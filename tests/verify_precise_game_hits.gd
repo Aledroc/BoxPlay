@@ -6,6 +6,7 @@ func check(ok:bool,msg:String)->void:
 func make_enemy(pos:Vector2)->CreatureBase:
 	var z:=load("res://entities/zombie.tscn").instantiate() as CreatureBase
 	add_child(z);z.position=pos;z.set_physics_process(false);z.facing_direction=Vector2.RIGHT
+	z.configure_limb_seed(42)
 	return z
 func settle_frames(count:int=2)->void:
 	for i in count:
@@ -32,6 +33,9 @@ func shoot_line(line:Dictionary,z:CreatureBase)->bool:
 	player.current_aim_direction=(Vector2(line.dest)-Vector2(line.start)).normalized()
 	player.facing_direction=player.current_aim_direction
 	player.active_weapon.cooldown_timer=0.0
+	if player.active_weapon.mag_ammo<=0:
+		player.active_weapon.start_reload()
+		player.active_weapon._physics_process(player.active_weapon.reload_time+0.1)
 	var hp:=z.health
 	await settle_frames(2)
 	var fired:=player.fire_active_weapon()
@@ -44,11 +48,19 @@ func _ready()->void:
 	player=load("res://entities/player.tscn").instantiate() as PlayerEntity
 	add_child(player);player.set_physics_process(false);player.active_weapon.spread_angle=0.0
 	var z:=make_enemy(Vector2(400,300))
+	# Fixed stream with first roll above the maximum light-leg chance.
+	var probe:=RandomNumberGenerator.new()
+	var seed_value:=42
+	probe.seed=seed_value
+	while probe.randf()<=.30:
+		seed_value+=1
+		probe.seed=seed_value
+	z.configure_limb_seed(seed_value)
 	await settle_frames(3)
 	var line:=aim_line(z,"shin_left")
 	check(Vector2(line.start)!=Vector2.ZERO and float(line.body_lead)>0.0,"known regression case: broad movement body in front of actual leg")
 	var hit:=await shoot_line(line,z)
-	check(hit and is_equal_approx(z.health,83.1) and z.limb_health.has("leg_left"),"real first pistol hit contributes to selected leg integrity, not torso")
+	check(hit and is_equal_approx(z.health,100.-.65*player.active_weapon.damage) and z.limb_health.has("leg_left"),"real first pistol hit contributes to selected leg integrity, not torso")
 	var detached_before:=get_tree().get_nodes_in_group("detached_limbs").size()
 	hit=await shoot_line(aim_line(z,"shin_left"),z)
 	var rig=z.visual_root.get("_body_rig")
@@ -74,12 +86,33 @@ func _ready()->void:
 	var head_target:=make_enemy(Vector2(400,300))
 	await settle_frames(3)
 	hit=await shoot_line(aim_line(head_target,"head"),head_target)
-	check(hit and is_equal_approx(head_target.health,61.0) and not head_target.is_dead and not head_target.has_lost_limb("head"),"ordinary real head hit gives 1.5x damage without execution")
+	check(hit and is_equal_approx(head_target.health,100.-player.active_weapon.damage*DamageSystem.HEADSHOT_DAMAGE_MULT) and not head_target.is_dead and not head_target.has_lost_limb("head"),"ordinary real head hit gives moderate bonus without execution")
 	hit=await shoot_line(aim_line(head_target,"head"),head_target)
-	check(hit and is_equal_approx(head_target.health,22.0) and not head_target.is_dead,"second standard head hit may still leave HP")
+	check(hit and is_equal_approx(head_target.health,100.-2.*player.active_weapon.damage*DamageSystem.HEADSHOT_DAMAGE_MULT) and not head_target.is_dead,"second standard head hit may still leave HP")
 	hit=await shoot_line(aim_line(head_target,"head"),head_target)
 	check(hit and head_target.is_dead and head_target.has_lost_limb("head"),"lethal real head damage kills by remaining HP")
 	head_target.queue_free();await get_tree().process_frame
+	# Verify body-vs-head count for both the legacy starter and the catalog
+	# sidearm using actual player fire and anatomically localized hits.
+	for id in ["pistol","m1911"]:
+		if player.active_weapon.weapon_id!=id:
+			var item:=player.equip_weapon_by_id(id)
+			check(item!=null,"catalog starter usable")
+			player.select_weapon_index(player.weapons.find(item))
+			item.spread_angle=0.
+		var counts:Dictionary={}
+		for part in ["head","torso"]:
+			var target:=make_enemy(Vector2(400,300))
+			await settle_frames(3)
+			var hits:=0
+			while not target.is_dead and hits<8:
+				hit=await shoot_line(aim_line(target,part),target)
+				check(hit,"actual "+id+" "+part+" hit")
+				hits+=1
+			counts[part]=hits
+			target.queue_free();await get_tree().process_frame
+		check(counts.head>=3 and counts.head<=4 and counts.torso>counts.head,"starter game balance "+id+" "+str(counts))
+		print("STARTER_PROFILE %s head=%d torso=%d"%[id,counts.head,counts.torso])
 	var blocked:=make_enemy(Vector2(400,300))
 	await settle_frames(3)
 	line=aim_line(blocked,"head")

@@ -53,6 +53,7 @@ const RECALL_EXTRACTION_DURATION := 120.0
 
 ## Set by whoever starts the run, before the scene enters the tree.
 var mission_seed: int = 0
+var _limb_spawn_serial:int=0
 var difficulty_index: int = 0
 var local_loadout: Array = ["pistol", "shotgun", "barrel", "grenade"]
 var local_stratagems: Array[String] = []
@@ -1138,6 +1139,10 @@ func _scatter_mines() -> void:
 # OBJECTIVE API (used by MissionObjective)
 # ==============================================================================
 
+func _seed_enemy_limbs(actor:CreatureBase)->void:
+	_limb_spawn_serial+=1
+	actor.configure_limb_seed(hash(str(mission_seed)+":"+str(_limb_spawn_serial)+":"+actor.monster_id))
+
 func spawn_zombie(pos: Vector2, variant: String = "normal") -> ZombieEntity:
 	var z := ZOMBIE_SCENE.instantiate() as ZombieEntity
 	if not z:
@@ -1145,6 +1150,7 @@ func spawn_zombie(pos: Vector2, variant: String = "normal") -> ZombieEntity:
 	z.zombie_variant = variant
 	entities.add_child(z)
 	z.global_position = pos
+	_seed_enemy_limbs(z)
 	z.apply_variant(variant)
 	z.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return z
@@ -1156,6 +1162,7 @@ func spawn_runner(pos: Vector2) -> RunnerEntity:
 		return null
 	entities.add_child(r)
 	r.global_position = pos
+	_seed_enemy_limbs(r)
 	r.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return r
 
@@ -1166,6 +1173,7 @@ func spawn_screamer(pos: Vector2) -> ScreamerEntity:
 		return null
 	entities.add_child(s)
 	s.global_position = pos
+	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	s.scream_started.connect(_on_screamer_started)
 	s.scream_completed.connect(_on_screamer_completed)
@@ -1189,6 +1197,7 @@ func spawn_spitter(pos: Vector2) -> SpitterEntity:
 		return null
 	entities.add_child(s)
 	s.global_position = pos
+	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return s
 
@@ -1199,6 +1208,7 @@ func spawn_swamper(pos: Vector2) -> SwamperEntity:
 		return null
 	entities.add_child(s)
 	s.global_position = pos
+	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return s
 
@@ -1209,6 +1219,7 @@ func spawn_bomber(pos: Vector2) -> BomberEntity:
 		return null
 	entities.add_child(b)
 	b.global_position = pos
+	_seed_enemy_limbs(b)
 	b.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return b
 
@@ -1219,6 +1230,7 @@ func spawn_tank(pos: Vector2) -> TankEntity:
 		return null
 	entities.add_child(t)
 	t.global_position = pos
+	_seed_enemy_limbs(t)
 	t.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return t
 
@@ -1560,6 +1572,7 @@ func spawn_devil(pos: Vector2) -> Devil:
 		return null
 	entities.add_child(d)
 	d.global_position = pos
+	_seed_enemy_limbs(d)
 	return d
 
 

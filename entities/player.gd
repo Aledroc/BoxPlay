@@ -852,7 +852,8 @@ func apply_network_state(
 	wep_id: String,
 	wep_ammo: int,
 	wep_max_ammo: int,
-	snap: bool = false
+	snap: bool = false,
+	weapon_state:Dictionary={}
 ) -> void:
 	_puppet_target_pos = pos
 	if snap or not _has_puppet_target:
@@ -873,17 +874,40 @@ func apply_network_state(
 		resurrect(health, pos)
 
 	if not wep_id.is_empty():
-		if active_weapon == null:
-			active_weapon = WeaponBase.new()
-			active_weapon.set_physics_process(false)
-			add_child(active_weapon)
-		var wep_changed := (active_weapon.weapon_id != wep_id)
-		active_weapon.weapon_id = wep_id
-		active_weapon.weapon_name = wep_id.capitalize()
-		active_weapon.ammo = wep_ammo
-		active_weapon.max_ammo = wep_max_ammo
+		var wep_changed:=active_weapon==null or active_weapon.weapon_id!=wep_id
 		if wep_changed:
-			active_weapon_changed.emit(self, active_weapon)
+			# Select the matching puppet inventory instance; never rename the
+			# old active weapon and accidentally overwrite its own ammo.
+			var item:WeaponBase=null
+			for candidate in weapons:
+				if candidate.weapon_id==wep_id:item=candidate;break
+			if item==null:
+				item=WeaponData.create_weapon_instance(wep_id) if WeaponData.has_weapon(wep_id) and WeaponData.resolve_id(wep_id)==wep_id else WeaponBase.new()
+				if item==null:item=WeaponBase.new()
+				item.weapon_id=wep_id
+				if item.weapon_name=="Weapon":item.weapon_name=wep_id.capitalize()
+				weapons.append(item)
+				add_child(item)
+			active_weapon=item
+			active_weapon_index=weapons.find(active_weapon)
+		active_weapon.set_physics_process(false)
+		var ammo_changed_now:=active_weapon.ammo!=wep_ammo or active_weapon.max_ammo!=wep_max_ammo
+		active_weapon.ammo=wep_ammo
+		active_weapon.max_ammo=wep_max_ammo
+		var mags_changed:=false
+		if weapon_state.has("mag"):
+			var mag:int=int(weapon_state.get("mag",active_weapon.mag_ammo))
+			var size:int=int(weapon_state.get("size",active_weapon.mag_size))
+			var spare:int=int(weapon_state.get("spare",active_weapon.magazines_left))
+			mags_changed=active_weapon.mag_ammo!=mag or active_weapon.mag_size!=size or active_weapon.magazines_left!=spare
+			active_weapon.mag_ammo=mag
+			active_weapon.mag_size=size
+			active_weapon.magazines_left=spare
+			active_weapon.is_reloading=bool(weapon_state.get("reload",false))
+			active_weapon.reload_timer=float(weapon_state.get("rt",0.0))
+		if wep_changed:active_weapon_changed.emit(self,active_weapon)
+		if ammo_changed_now:active_weapon.ammo_changed.emit(active_weapon.ammo,active_weapon.max_ammo)
+		if mags_changed:active_weapon.mag_changed.emit(active_weapon.mag_ammo,active_weapon.mag_size,active_weapon.magazines_left)
 
 
 func _apply_network_death_visual() -> void:

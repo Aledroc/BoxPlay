@@ -5,15 +5,15 @@ extends WeaponBase
 func _init() -> void:
 	weapon_id = "pistol"
 	weapon_name = "Pistol"
-	damage = 26.0
+	damage = 24.0
 	fire_rate = 8.0 # 8 frames at 25 FPS = 0.32s
 	cooldown_time = 8.0 / LOGIC_FPS
 	is_auto = false
 	mag_size = 12
-	mag_count = 8
+	mag_count = 12
 	reload_time = 1.1
-	max_ammo = 96
-	ammo = 96
+	max_ammo = 144
+	ammo = 144
 	range_px = 8.0 * CELL_SIZE_PX # AS2 mRange = 8 cells (256 px)
 	projectile_scene = preload("res://weapons/bullet.tscn")
 

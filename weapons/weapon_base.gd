@@ -384,6 +384,8 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 
 
 func _add_projectile_to_world(proj: Node2D) -> void:
+	if proj is ProjectileBase:
+		proj.game_impact_tier=LimbImpactBalance.weapon_tier(weapon_id,weapon_category)
 	if is_instance_valid(launch_host):proj.set_meta("game_launch_host",weakref(launch_host))
 	if is_inside_tree() and get_tree().current_scene:
 		var container := get_tree().current_scene.get_node_or_null("Projectiles")

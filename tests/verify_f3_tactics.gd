@@ -34,7 +34,7 @@ func _test_magazines_and_discard() -> void:
 	var m16: WeaponBase = p.equip_weapon_by_id("m16a1")
 	p.select_weapon_index(p.weapons.find(m16))
 	_check(m16 != null, "m16a1 equipped")
-	_check(m16.mag_ammo == 20 and m16.magazines_left == 7, "m16a1 starts 20 rounds, 7 spare mags")
+	_check(m16.mag_ammo == m16.mag_size and m16.magazines_left == m16.mag_count-1, "primary starts full with configured increased reserve")
 
 	for _i in range(5):
 		m16.reset_cooldown()
@@ -46,7 +46,7 @@ func _test_magazines_and_discard() -> void:
 	_check(reloading, "m16a1 reload started")
 	_check(m16.is_reloading, "m16a1 is_reloading true")
 	_check(m16.mag_ammo == 0, "partial mag remainder discarded")
-	_check(m16.magazines_left == 6, "spare mags decremented to 6")
+	_check(m16.magazines_left == m16.mag_count-2, "one spare magazine consumed")
 	_check(not p.fire_active_weapon(), "cannot fire while reloading")
 
 	m16._physics_process(m16.reload_time + 0.1)

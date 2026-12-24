@@ -14,8 +14,8 @@ func _init() -> void:
 	fire_rate = 3.0 # 3 frames at 25 FPS = 0.12s
 	cooldown_time = 3.0 / LOGIC_FPS
 	is_auto = true
-	max_ammo = 100
-	ammo = 100
+	max_ammo = 150
+	ammo = 150
 	spread_angle = deg_to_rad(max_inaccuracy_deg)
 	range_px = 10.0 * CELL_SIZE_PX
 	projectile_scene = preload("res://weapons/bullet.tscn")
