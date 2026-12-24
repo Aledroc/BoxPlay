@@ -4,6 +4,7 @@ var burn_duration:=10.0
 var fire_size:=18.0
 var age:=0.0
 var campfire:=false
+var visual_replica:=false
 var target_sprite:Sprite2D
 var firelight:LocalLight
 var flame:Sprite2D
@@ -68,9 +69,20 @@ func _process(delta:float)->void:
 		var dark:=clampf(age/burn_duration,0,1)
 		target_sprite.modulate=Color(1-.68*dark,1-.75*dark,1-.78*dark,target_sprite.modulate.a)
 	if not campfire and age>=burn_duration:
-		queue_free()
+		if not visual_replica:queue_free()
+		else:
+			visible=false
+			if firelight:firelight.energy=0.
 	queue_redraw()
 func _draw()->void:
 	for i in range(5):
 		var k:=fposmod(age*.6+i*.20,1.0)
 		draw_circle(Vector2(sin(k*5+i)*fire_size*.30,-fire_size*(1+k*2)),1.3*(1-k),Color(1,.70,.32,1-k))
+
+
+func network_visual_state()->PackedFloat32Array:
+	return PackedFloat32Array([burn_duration,fire_size,age])
+
+func apply_network_presentation(state:PackedFloat32Array)->void:
+	if not visual_replica or state.size()!=3:return
+	age=maxf(0.,state[2]);visible=age<burn_duration

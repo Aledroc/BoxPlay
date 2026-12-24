@@ -69,44 +69,88 @@ var _tex_cache: Dictionary = {}
 var _moon_level:float=-1
 const REACTIVE_CELL:=96.0
 var _reaction_grid:Dictionary={}
+# Four immutable cosmetic reaction states per byte. The procedural layout
+# signature ensures a differing map can never recolor an unrelated object.
+var _reaction_entries:Array[Dictionary]=[]
+var _reaction_packet:=PackedByteArray()
+var _reaction_layout_signature:=0
+var _reaction_has_changes:=false
+const REACTION_HEADER:=8
 
 func _register_reactive(p:Vector2,e:Dictionary)->void:
 	var cell:=Vector2i(floori(p.x/REACTIVE_CELL),floori(p.y/REACTIVE_CELL))
 	e["pos"]=p
+	e["rid"]=_reaction_entries.size()
+	_reaction_entries.append(e)
+	if _reaction_packet.size()<REACTION_HEADER:_reaction_packet.resize(REACTION_HEADER)
+	if int(e.rid)%4==0:_reaction_packet.append(0)
+	var shape_tag:=1 if e.has("sprite") else 0
+	_reaction_layout_signature=int((_reaction_layout_signature*16777619) ^ (roundi(p.x*4.)+(roundi(p.y*4.)<<16)+(shape_tag<<30)))&0x7fffffff
 	var bucket:Array=_reaction_grid.get(cell,[])
 	bucket.append(e)
 	_reaction_grid[cell]=bucket
 
 func react_vegetation(world_pos:Vector2,radius:float,reaction:String)->void:
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_client():return
+	if reaction not in ["fire","poison"] or not world_pos.is_finite() or not is_finite(radius) or radius<=0.:return
 	var p:=to_local(world_pos)
 	var lo:=Vector2i(floori((p.x-radius)/REACTIVE_CELL),floori((p.y-radius)/REACTIVE_CELL))
 	var hi:=Vector2i(floori((p.x+radius)/REACTIVE_CELL),floori((p.y+radius)/REACTIVE_CELL))
 	for x in range(lo.x,hi.x+1):
 		for y in range(lo.y,hi.y+1):
 			for e in _reaction_grid.get(Vector2i(x,y),[]):
-				if bool(e.get("damaged",false)) or p.distance_squared_to(e["pos"])>radius*radius:
-					continue
-				e["damaged"]=true
-				var prop:=e.get("sprite") as Sprite2D
-				if is_instance_valid(prop):
-					if reaction=="fire" and get_tree().get_nodes_in_group("burning_vegetation").size()<14:
-						var fire:=EnvironmentFire.new()
-						fire.target_sprite=prop
-						fire.fire_size=24.0 if bool(e.get("palm",false)) else 13.0
-						fire.position=e["pos"]
-						fire.add_to_group("burning_vegetation")
-						add_child(fire)
-					else:
-						prop.modulate=Color(.40,.39,.27,prop.modulate.a)
-				else:
-					var mm:=e.get("multimesh") as MultiMesh
-					if mm and not _cleared_foliage.has("%d:%d"%[mm.get_instance_id(),int(e["index"])]):
-						var id:="%d:%d"%[mm.get_instance_id(),int(e["index"])]
-						var tint:=Color(.40,.35,.22,.85) if reaction=="poison" else Color(.27,.24,.18,.84)
-						if _front_trees.has(id):
-							_tree_draw_records[id].base=tint
-							_front_trees[id].modulate=Color(tint.r,tint.g,tint.b,tint.a*.48)
-						else:mm.set_instance_color(int(e["index"]),tint)
+				if bool(e.get("damaged",false)) or p.distance_squared_to(e["pos"])>radius*radius:continue
+				var state:=1 if reaction=="fire" else 2
+				if state==1 and is_instance_valid(e.get("sprite")) and get_tree().get_nodes_in_group("burning_vegetation").size()>=14:state=3
+				_apply_reactive_presentation(e,state)
+				var id:=int(e.rid);var byte:=REACTION_HEADER+(id>>2);var shift:=(id&3)*2
+				_reaction_packet[byte]=int(_reaction_packet[byte])|(state<<shift)
+				_reaction_has_changes=true
+
+func _apply_reactive_presentation(e:Dictionary,state:int)->void:
+	e["damaged"]=true
+	var prop:=e.get("sprite") as Sprite2D
+	if is_instance_valid(prop):
+		if state==1 and get_tree().get_nodes_in_group("burning_vegetation").size()<14:
+			var fire:=EnvironmentFire.new()
+			fire.target_sprite=prop
+			fire.fire_size=24.0 if bool(e.get("palm",false)) else 13.0
+			fire.position=e["pos"]
+			fire.add_to_group("burning_vegetation")
+			add_child(fire)
+		else:prop.modulate=Color(.40,.39,.27,prop.modulate.a)
+	else:
+		var mm:=e.get("multimesh") as MultiMesh
+		if mm and not _cleared_foliage.has("%d:%d"%[mm.get_instance_id(),int(e["index"])]):
+			var id:="%d:%d"%[mm.get_instance_id(),int(e["index"])]
+			var tint:=Color(.40,.35,.22,.85) if state==2 else Color(.27,.24,.18,.84)
+			if _front_trees.has(id):
+				_tree_draw_records[id].base=tint
+				_front_trees[id].modulate=Color(tint.r,tint.g,tint.b,tint.a*.48)
+			else:mm.set_instance_color(int(e["index"]),tint)
+
+func get_reaction_packet()->PackedByteArray:
+	if not _reaction_has_changes or _reaction_packet.size()<REACTION_HEADER:return PackedByteArray()
+	_reaction_packet.encode_u32(0,_reaction_entries.size())
+	_reaction_packet.encode_u32(4,_reaction_layout_signature)
+	return _reaction_packet
+
+func apply_reaction_packet(packet:PackedByteArray)->void:
+	if packet.size()<REACTION_HEADER or packet.size()!=_reaction_packet.size():return
+	if packet.decode_u32(0)!=_reaction_entries.size() or packet.decode_u32(4)!=_reaction_layout_signature:return
+	if packet==_reaction_packet:return
+	# Compare bytes in native packed arrays; only changed 2-bit entries
+	# invoke sprite/instance updates, never reanimate previously changed plants.
+	for i in range(REACTION_HEADER,packet.size()):
+		if packet[i]==_reaction_packet[i]:continue
+		for j in 4:
+			var id:=(i-REACTION_HEADER)*4+j
+			if id>=_reaction_entries.size():break
+			var s:=(int(packet[i])>>(j*2))&3
+			var previous:=(int(_reaction_packet[i])>>(j*2))&3
+			if s!=0 and s!=previous:_apply_reactive_presentation(_reaction_entries[id],s)
+	_reaction_packet=packet;_reaction_has_changes=true
 
 
 
@@ -171,7 +215,9 @@ func configure_from_plan(plan: Dictionary) -> void:
 
 
 func _rebuild_all_from_plan() -> void:
-	_reaction_grid.clear()
+	_reaction_grid.clear();_reaction_entries.clear()
+	_reaction_packet=PackedByteArray();_reaction_packet.resize(REACTION_HEADER)
+	_reaction_layout_signature=0;_reaction_has_changes=false
 	_build_sector_sprite()
 	_build_ponds()
 	_build_rivers()

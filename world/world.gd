@@ -930,6 +930,9 @@ func _build_world_snapshot() -> Dictionary:
 	if is_instance_valid(current_room) and current_room.has_method("get_forest_hazard_packet"):
 		var hazards:PackedByteArray=current_room.get_forest_hazard_packet()
 		if not hazards.is_empty():packet["fh"]=hazards
+	if is_instance_valid(current_room) and current_room.has_method("get_reaction_packet"):
+		var environment:PackedByteArray=current_room.get_reaction_packet()
+		if not environment.is_empty():packet["env"]=environment
 	var fx:=_pack_recent_mech_visuals()
 	if not fx.is_empty():packet["mfx"]=fx
 	return packet
@@ -1087,6 +1090,8 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		current_room.apply_brush_packet(snap.brush)
 	if snap.has("fh") and snap.fh is PackedByteArray and is_instance_valid(current_room) and current_room.has_method("apply_forest_hazard_packet"):
 		current_room.apply_forest_hazard_packet(snap.fh)
+	if snap.has("env") and snap.env is PackedByteArray and is_instance_valid(current_room) and current_room.has_method("apply_reaction_packet"):
+		current_room.apply_reaction_packet(snap.env)
 	# --- mission state
 	var ms = snap.get("ms", {})
 	if ms is Dictionary:
@@ -1346,6 +1351,8 @@ func _net_candidates() -> Array[Node]:
 
 func _classify_net_node(node: Node) -> String:
 	if node.has_meta("network_fx_replicated"):return ""
+	if node is SmokeCloudEffect and node.duration>=2.:return "zone_smoke"
+	if node is EnvironmentFire and not node.campfire:return "zone_fire"
 	if node is FurryMech:return "vehicle:mech"
 	if node.has_meta("mission_prop_kind"):return "mission_prop:"+str(node.get_meta("mission_prop_kind"))
 	if node is PlayerEntity:
@@ -1437,6 +1444,8 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
 ## Client: the object of the snapshot. The operation registers its own props
 ## in net_object_scenes, unknown kinds stay invisible.
 func _net_object_extra(node:Node2D,kind:String)->Variant:
+	if kind=="zone_smoke" and node is SmokeCloudEffect:return node.network_visual_state()
+	if kind=="zone_fire" and node is EnvironmentFire:return node.network_visual_state()
 	if kind=="mine" and node is ProximityMine:
 		return PackedInt32Array([int(node.is_armed)|int(node.is_triggered)*2,1 if node.catalog_art=="mission" else (2 if node.catalog_art=="claymore" else 0),roundi(maxf(0.,node.detonate_timer)*1000.)])
 	if kind=="barrel" and node is Barrel:
@@ -1453,6 +1462,10 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	return null
 
 func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
+	if kind in ["zone_smoke","zone_fire"]:
+		node.global_position=pos
+		if entry.size()>=5 and entry[4] is PackedFloat32Array:node.apply_network_presentation(entry[4])
+		return
 	if kind=="mine" and node is ProximityMine:
 		node.global_position=pos
 		if entry.size()>=5 and entry[4] is PackedInt32Array:node.apply_network_presentation(entry[4])
@@ -1497,6 +1510,19 @@ func _sync_net_vehicle_pilots(release_only:bool=false)->void:
 		_net_vehicle_pilots[slot]=pilot
 
 func _create_net_object(kind: String, id: int, pos: Vector2, _entry:Array=[]) -> Node2D:
+	if kind=="zone_smoke":
+		if _entry.size()<5 or not _entry[4] is PackedFloat32Array or _entry[4].size()!=6:return null
+		var data:PackedFloat32Array=_entry[4]
+		var smoke:=load("res://effects/smoke_cloud.tscn").instantiate() as SmokeCloudEffect
+		smoke.visual_replica=true;smoke.duration=data[0];smoke.start_scale=data[1];smoke.end_scale=data[2];smoke.hold_fraction=data[3]
+		entities.add_child(smoke);smoke.global_position=pos;smoke.apply_network_presentation(data)
+		return smoke
+	if kind=="zone_fire":
+		if _entry.size()<5 or not _entry[4] is PackedFloat32Array or _entry[4].size()!=3:return null
+		var data:PackedFloat32Array=_entry[4]
+		var fire:=EnvironmentFire.new();fire.visual_replica=true;fire.burn_duration=data[0];fire.fire_size=data[1]
+		entities.add_child(fire);fire.global_position=pos;fire.apply_network_presentation(data)
+		return fire
 	if kind=="vehicle:mech":
 		var visual:=FurryMech.new()
 		visual.set_meta("network_visual_puppet",true);entities.add_child(visual);visual.global_position=pos
