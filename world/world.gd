@@ -72,6 +72,16 @@ var mission_state: Dictionary = {}
 ## client can rebuild them out of a snapshot ("jeep", "flag", ...).
 var net_object_scenes: Dictionary = {}
 var _net_vehicle_pilots:Dictionary={}
+# Low-volume, short-lived presentation events also ride the next world
+# snapshots. This avoids a reliable-channel backlog hiding a confirmed
+# impact during a slow client's mission load.
+signal mech_presentation_replayed(event_name:String,payload:Dictionary)
+const MECH_FX_RECORD:=9
+var _mech_fx_next:=0
+var _mech_fx_recent:Array[Dictionary]=[]
+var _mech_fx_seen:Dictionary={}
+var _mech_fx_last:=0
+
 
 ## Run counters. The base counts the kills of everything it sees dying,
 ## the operation may add to them.
@@ -920,6 +930,8 @@ func _build_world_snapshot() -> Dictionary:
 	if is_instance_valid(current_room) and current_room.has_method("get_forest_hazard_packet"):
 		var hazards:PackedByteArray=current_room.get_forest_hazard_packet()
 		if not hazards.is_empty():packet["fh"]=hazards
+	var fx:=_pack_recent_mech_visuals()
+	if not fx.is_empty():packet["mfx"]=fx
 	return packet
 
 
@@ -1070,6 +1082,7 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			elif pl.has_status(status_id):pl.clear_status(status_id)
 
 	_sync_net_vehicle_pilots(true)
+	_apply_recent_mech_visuals(snap.get("mfx",PackedFloat32Array()))
 	if snap.has("brush") and snap.brush is PackedByteArray and is_instance_valid(current_room) and current_room.has_method("apply_brush_packet"):
 		current_room.apply_brush_packet(snap.brush)
 	if snap.has("fh") and snap.fh is PackedByteArray and is_instance_valid(current_room) and current_room.has_method("apply_forest_hazard_packet"):
@@ -1147,6 +1160,66 @@ func _on_confirmed_player_shot(player:PlayerEntity,payload:Dictionary)->void:
 	get_node("/root/NetworkManager").send_world_event("player_shot",payload)
 
 
+# Send the same confirmed visual by reliable RPC and in a bounded compact
+# snapshot tail. Both deliveries use a single monotonically increasing ID;
+# the receiving client replays the graphics and existing sound exactly once.
+func broadcast_mech_visual(event_name:String,payload:Dictionary)->void:
+	if not _is_lan_host():return
+	_mech_fx_next+=1
+	var data:=payload.duplicate()
+	data["fx_seq"]=_mech_fx_next
+	var pos:Vector2=data.get("pos",Vector2.ZERO)
+	var record:PackedFloat32Array
+	if event_name=="mech_visual_feedback":
+		var direction:Vector2=data.get("dir",Vector2.RIGHT)
+		record=PackedFloat32Array([_mech_fx_next,int(data.get("mount",0)),int(data.get("vehicle",-1)),pos.x,pos.y,direction.x,direction.y,float(data.get("range",0.)),int(bool(data.get("tracer",false)))])
+	else:
+		record=PackedFloat32Array([_mech_fx_next,2,0,pos.x,pos.y,float(data.get("radius",0.)),int(bool(data.get("sound",true))),0.,0.])
+	_mech_fx_recent.append({"ms":Time.get_ticks_msec(),"record":record})
+	while _mech_fx_recent.size()>8:_mech_fx_recent.pop_front()
+	get_node("/root/NetworkManager").send_world_event(event_name,data)
+
+func _pack_recent_mech_visuals()->PackedFloat32Array:
+	var now:=Time.get_ticks_msec()
+	while not _mech_fx_recent.is_empty() and now-int(_mech_fx_recent[0].ms)>850:_mech_fx_recent.pop_front()
+	var data:=PackedFloat32Array()
+	for event in _mech_fx_recent:data.append_array(event.record)
+	return data
+
+func _apply_recent_mech_visuals(raw:Variant)->void:
+	if not raw is PackedFloat32Array or raw.size()%MECH_FX_RECORD!=0 or raw.size()>8*MECH_FX_RECORD:return
+	for i in range(0,raw.size(),MECH_FX_RECORD):
+		var sequence:=int(raw[i])
+		var kind:=int(raw[i+1])
+		var pos:=Vector2(raw[i+3],raw[i+4])
+		if not pos.is_finite():continue
+		if kind==2:
+			_apply_confirmed_mech_visual("mech_impact_visual",{"fx_seq":sequence,"pos":pos,"radius":raw[i+5],"sound":bool(raw[i+6])})
+		elif kind in [0,1]:
+			var direction:=Vector2(raw[i+5],raw[i+6])
+			if not direction.is_finite():continue
+			_apply_confirmed_mech_visual("mech_visual_feedback",{"fx_seq":sequence,"vehicle":int(raw[i+2]),"mount":kind,"pos":pos,"dir":direction,"id":"m60" if kind==0 else "m79","cue":"Weapon.UZI.Fire.wav" if kind==0 else "Weapon.ShotGun.Fire.wav","flash":false,"tracer":bool(raw[i+8]),"range":raw[i+7]})
+
+func _apply_confirmed_mech_visual(event_name:String,payload:Dictionary)->void:
+	var sequence:=int(payload.get("fx_seq",0))
+	if sequence<=0 or sequence<=_mech_fx_last-128 or _mech_fx_seen.has(sequence):return
+	var vehicle:FurryMech=null
+	if event_name=="mech_visual_feedback":
+		vehicle=_net_objects.get(int(payload.get("vehicle",-1)),null) as FurryMech
+		# A reliable event can arrive before its visual puppet. Leave it
+		# unconsumed so the next snapshot can create the mount first.
+		if not is_instance_valid(vehicle):return
+	_mech_fx_seen[sequence]=true
+	_mech_fx_last=maxi(_mech_fx_last,sequence)
+	while _mech_fx_seen.size()>128:_mech_fx_seen.erase(_mech_fx_seen.keys()[0])
+	if event_name=="mech_visual_feedback":
+		vehicle.replay_visual_feedback(payload)
+		WeaponBase.replay_network_feedback(self,_get_local_player(),null,payload)
+	elif event_name=="mech_impact_visual":
+		ExplosionHelper.replay_network_visual(self,payload.get("pos",Vector2.ZERO),float(payload.get("radius",0.)),bool(payload.get("sound",true)))
+	mech_presentation_replayed.emit(event_name,payload)
+
+
 ## Client: the events of the world (messages, sounds, explosions).
 func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 	match event_name:
@@ -1158,12 +1231,8 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 				var listener:=_get_local_player()
 				if not (actor==listener and is_instance_valid(actor) and actor.consumes_predicted_feedback(payload)):
 					WeaponBase.replay_network_feedback(self,listener,actor,payload)
-		"mech_visual_feedback":
-			var vehicle:FurryMech=_net_objects.get(int(payload.get("vehicle",-1)),null) as FurryMech
-			if is_instance_valid(vehicle):vehicle.replay_visual_feedback(payload)
-			WeaponBase.replay_network_feedback(self,_get_local_player(),null,payload)
-		"mech_impact_visual":
-			ExplosionHelper.replay_network_visual(self,payload.get("pos",Vector2.ZERO),float(payload.get("radius",0.)),bool(payload.get("sound",true)))
+		"mech_visual_feedback","mech_impact_visual":
+			_apply_confirmed_mech_visual(event_name,payload)
 		"mission_message":
 			if hud and is_instance_valid(hud):
 				hud.add_message(str(payload.get("text", "")))

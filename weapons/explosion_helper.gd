@@ -38,7 +38,7 @@ static func detonate(
 	var nm:=origin_node.get_node_or_null("/root/NetworkManager")
 	if mech_impact and nm and nm.is_host() and tree.current_scene is WorldScene:
 		if is_instance_valid(fx):fx.set_meta("network_fx_replicated",true)
-		nm.send_world_event("mech_impact_visual",{"pos":pos,"radius":radius,"sound":play_sound})
+		tree.current_scene.broadcast_mech_visual("mech_impact_visual",{"pos":pos,"radius":radius,"sound":play_sound})
 
 	# AS2 CThing_Effect_Explosion.as: mClusterExplode spawns 4 cluster shells
 	if cluster_explode > 0 and tree:

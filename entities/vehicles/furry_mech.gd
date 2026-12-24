@@ -385,7 +385,7 @@ func _send_visual_feedback(slot:int,item:WeaponBase,pos:Vector2,direction:Vector
 	if not has_meta("net_id"):return
 	var payload:=item.network_shot_feedback(pos,direction,0,0)
 	payload["vehicle"]=int(get_meta("net_id"));payload["mount"]=slot
-	nm.send_world_event("mech_visual_feedback",payload)
+	world.broadcast_mech_visual("mech_visual_feedback",payload)
 
 func replay_visual_feedback(payload:Dictionary)->void:
 	if not has_meta("network_visual_puppet"):return

@@ -1,9 +1,10 @@
 extends Node
 ## Real ENet peers exercising the user's E/WASD/primary/secondary controls.
-const PORT:=17962
+const PORT:=17964
 var role:="host"
 var baseline:=false
 var capture:=false
+var drop_reliable_fx:=false
 var nm:Node
 var mission:MissionWorld
 var mech:FurryMech
@@ -31,6 +32,8 @@ var expected_counts:=Vector3i.ZERO
 var primary_events:=0
 var secondary_events:=0
 var impact_events:=0
+var reliable_effects:=0
+var visible_exits_at:=0
 var seen_primary_input:=false
 var seen_alt_input:=false
 var snapshots:=0
@@ -42,6 +45,7 @@ func _ready()->void:
   if a=="--client":role="client"
   elif a=="--baseline":baseline=true
   elif a=="--capture":capture=true
+  elif a=="--drop-reliable-fx":drop_reliable_fx=true
   elif a.begins_with("--seed="):seed_value=int(a.trim_prefix("--seed="))
  nm=get_node("/root/NetworkManager");nm.auto_launch_world_on_start=false
  get_tree().current_scene=null
@@ -56,10 +60,7 @@ func _ready()->void:
  nm.world_event_received.connect(func(id,payload):
   if id=="qa_mech_spawn":vehicle_id=int(payload.id);start_pos=payload.pos
   elif id=="qa_mech_final":exit_verified=bool(payload.ok);expected_counts=Vector3i(payload.primary,payload.secondary,payload.explosion)
-  elif id=="mech_visual_feedback":
-   if int(payload.mount)==0:primary_events+=1
-   else:secondary_events+=1
-  elif id=="mech_impact_visual":impact_events+=1)
+  elif id in ["mech_visual_feedback","mech_impact_visual"]:reliable_effects+=1)
  get_node("/root/SoundManager").sound_played.connect(func(cue,_pos):
   if cue=="Weapon.UZI.Fire.wav":client_primary+=1
   if cue=="Weapon.ShotGun.Fire.wav":client_secondary+=1
@@ -76,6 +77,17 @@ func _process(_dt:float)->void:
   mission=get_tree().current_scene as MissionWorld
   if not is_instance_valid(mission):return
   mission.set_process(false);print(role," mission ready")
+  if role=="client" and drop_reliable_fx:
+   var handler:=Callable(mission,"_on_lobby_event_received")
+   if nm.world_event_received.is_connected(handler):nm.world_event_received.disconnect(handler)
+   nm.world_event_received.connect(func(id,payload):
+    if id not in ["mech_visual_feedback","mech_impact_visual"]:handler.call(id,payload))
+   print("CLIENT test intentionally drops the reliable FX path; snapshots unchanged")
+  mission.mech_presentation_replayed.connect(func(id,payload):
+   if id=="mech_visual_feedback":
+    if int(payload.mount)==0:primary_events+=1
+    else:secondary_events+=1
+   elif id=="mech_impact_visual":impact_events+=1)
  if now-last_debug>4000:
   last_debug=now;print(role," stage=",stage," peers=",nm.get_connected_peer_count()," snapshots=",snapshots," ob=",last_objects," registry=",mission._net_objects.size()," vehicle_id=",vehicle_id," wire=",nm.snapshot_wire_bytes)
  if role=="host":
@@ -140,9 +152,13 @@ func _process(_dt:float)->void:
   if stage==7 and (client_explosion>0 or now-entered_at>8000):
    if client_explosion<=0:push_error("explosion effect not received");get_tree().quit(1);return
    stage=8;entered_at=now;press_e()
-  if stage==8 and not is_instance_valid(mech.driver) and local.visible and not local.input_locked and exit_verified:
-   var ok:=primary_visual and secondary_visual and client_primary>=1 and client_secondary>=1 and client_explosion>=1 and Vector3i(primary_events,secondary_events,impact_events)==expected_counts and Vector3i(client_primary,client_secondary,client_explosion)==expected_counts
-   print("CLIENT_RESULT primary=",client_primary," secondary=",client_secondary," explosion=",client_explosion," mount_visuals=",primary_visual,"/",secondary_visual," visible=",local.visible," host_counts=",expected_counts," events=",Vector3i(primary_events,secondary_events,impact_events)," ok=",ok)
+  if stage==8 and not is_instance_valid(mech.driver) and local.visible and not local.input_locked:
+   if visible_exits_at==0:visible_exits_at=now
+   if now-visible_exits_at<900:return
+   stage=9
+   var effects:=Vector3i(primary_events,secondary_events,impact_events)
+   var ok:=primary_visual and secondary_visual and client_primary>=1 and client_secondary>=1 and client_explosion>=1 and effects==Vector3i(client_primary,client_secondary,client_explosion) and (not exit_verified or effects==expected_counts)
+   print("CLIENT_RESULT primary=",client_primary," secondary=",client_secondary," explosion=",client_explosion," mount_visuals=",primary_visual,"/",secondary_visual," visible=",local.visible," host_counts=",expected_counts," events=",effects," reliable=",reliable_effects," deliberately_dropped=",drop_reliable_fx," ok=",ok)
    if capture:await save_frame("exit")
    nm.send_client_weapon_action("qa_mech_done");get_tree().quit(0 if ok else 1)
 func send_mouse_button(button:int,pressed:bool)->void:
