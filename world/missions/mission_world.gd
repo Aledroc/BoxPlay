@@ -121,7 +121,89 @@ var _day_elapsed: float = 0.0
 var _alarm_notice_cooldown: float = 0.0
 var _wave_notice_cooldown: float = 0.0
 
+var _replica_jeeps := {}
+
+
+func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
+	if action != "jeep" or not _is_lan_host():
+		return
+	var nm := get_node("/root/NetworkManager")
+	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
+	if is_instance_valid(actor) and not actor.is_dead:
+		var vehicle := JeepM151.nearest_for(actor)
+		if vehicle:
+			vehicle.toggle_seat(actor)
+
+
+func _classify_net_node(node: Node) -> String:
+	if node is JeepM151:
+		return ""
+	return super._classify_net_node(node)
+
+
+func _build_world_snapshot() -> Dictionary:
+	var packet := super._build_world_snapshot()
+	var cars := []
+	if is_instance_valid(entities):
+		for child in entities.get_children():
+			if child is JeepM151 and not child.is_dead and not child.is_queued_for_deletion():
+				cars.append(child.network_state())
+	packet["m151"] = cars
+	return packet
+
+
+func _apply_world_snapshot(snap: Dictionary) -> void:
+	super._apply_world_snapshot(snap)
+	_apply_jeep_snapshot(snap)
+
+
+func _apply_jeep_snapshot(snap: Dictionary) -> void:
+	if not is_instance_valid(entities):
+		return
+	var seen := {}
+	for data in snap.get("m151", []):
+		seen[data[0]] = true
+	for id in _replica_jeeps.keys():
+		var old: JeepM151 = _replica_jeeps[id]
+		if not is_instance_valid(old) or not seen.has(id):
+			if is_instance_valid(old):
+				old._empty()
+				old.queue_free()
+			_replica_jeeps.erase(id)
+	# Release old seats first, including direct transfers between two cars.
+	for data in snap.get("m151", []):
+		var car: JeepM151 = _replica_jeeps.get(data[0])
+		if car:
+			for i in car.riders.size():
+				if is_instance_valid(car.riders[i]) and car.riders[i].player_index != data[5][i]:
+					car.leave(car.riders[i], true)
+	for data in snap.get("m151", []):
+		var car: JeepM151 = _replica_jeeps.get(data[0])
+		if not car:
+			car = JeepM151.new()
+			car.replica = true
+			entities.add_child(car)
+			_replica_jeeps[data[0]] = car
+		car.apply_replica(data, self)
+
+
+func _send_local_client_input() -> void:
+	var local := _get_local_player()
+	if is_instance_valid(local) and local.input_locked:
+		for vehicle in _replica_jeeps.values():
+			if is_instance_valid(vehicle) and local in vehicle.riders:
+				var controls := Vector2.ZERO
+				if vehicle.driver == local and not local.map_open and not local.is_dead and not (is_instance_valid(hud) and hud.is_paused):
+					controls = get_node("/root/InputManager").get_p1_move_vector()
+				get_node("/root/NetworkManager").send_client_input({"move":controls, "aim":local.facing_direction, "fire":false})
+				return
+	super._send_local_client_input()
+
+
 func _ready() -> void:
+	var jeep_network := get_node_or_null("/root/NetworkManager")
+	if jeep_network and not jeep_network.client_weapon_action_received.is_connected(_on_jeep_action):
+		jeep_network.client_weapon_action_received.connect(_on_jeep_action)
 	plan = MissionGenerator.generate(mission_seed, difficulty_index)
 	mission_name = str(plan.get("name", "ОПЕРАЦИЯ"))
 	var lp = plan.get("landing_pos", null)
@@ -2589,7 +2671,7 @@ func _ground_y() -> float:
 func _notify(text: String) -> void:
 	if _hud and is_instance_valid(_hud):
 		_hud.add_message(text)
-	if has_node("/root/NetworkManager"):
+	if is_inside_tree() and has_node("/root/NetworkManager"):
 		var nm := get_node("/root/NetworkManager")
 		if nm.is_network_active():
 			nm.send_world_event("mission_message", {"text": text})

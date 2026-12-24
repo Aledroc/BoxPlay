@@ -3,12 +3,23 @@ import {writeFileSync} from "node:fs"
 const tau=2*Math.PI, {sin,cos}=Math
 const black="#15130f", green="#716e40", shade="#4b4b2d", light="#a39a5d", edge="#f6d8a3", rubber="#302c26"
 const size=144
-let svg='<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="2304" viewBox="0 0 1152 1152"><g stroke-linejoin="round" stroke-linecap="round">\n'
+let layer, svg='<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="2304" viewBox="0 0 1152 1152"><g stroke-linejoin="round" stroke-linecap="round">\n'
 // Axial elevations: widen the track and expose the tread below the bumpers.
 function axial(front,phase){
   const p=(d,f,w=2)=>svg+='<path d="M'+d+'" fill="'+f+'" stroke="'+black+'" stroke-width="'+w+'"/>\n'
   const l=(d,k=black,w=1.5)=>svg+='<path d="M'+d+'" fill="none" stroke="'+k+'" stroke-width="'+w+'"/>\n'
   const circle=(x,y,r,f,w=1.8)=>svg+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+f+'" stroke="'+black+'" stroke-width="'+w+'"/>\n'
+  if(layer==='seat')return
+  if(layer==='back'){
+    p('45 40h54v44H45z','#3d3828')
+    if(!front){
+      p('44 58l3-32h50l3 32z',green)
+      p('50 30h20v21H48zM74 30h20l2 21H74z','#847659')
+      l('49 27h46M52 44l12-12m-5 15 9-9m10 3 10-9',edge,2)
+      p('47 49h50l9 23H38z','#463e2b')
+    }
+    return
+  }
   for(const x of [37,93]){
     p(x+' 83h14v22l-2 3h-10l-2-3z',rubber)
     for(let i=0;i<4;i++){
@@ -18,9 +29,15 @@ function axial(front,phase){
   }
   p('44 82h56v13H44z','#342f25')
   circle(72,94,5,'#3f392d')
-  p('44 58l3-32h50l3 32z',green)
-  p('50 30h20v21H48zM74 30h20l2 21H74z',front?'#ae9977':'#847659')
-  l('49 27h46M52 44l12-12m-5 15 9-9m10 3 10-9',edge,2)
+  if(front){
+    svg+='<g opacity=".17">'
+    p('48 17h48l3 36H45z','#e6ce9c',0)
+    svg+='</g>'
+    l('45 52l2-35h50l2 35M72 17v35',black,3)
+    l('48 18h48',edge,1)
+    l('48 51h47',green,1)
+    l('49 23l3-3m37 5 5-5',edge,1)
+  }
   l('45 51l-5-6m59 6 5-6')
   for(const x of [37,101])p(x+' 39h6v8h-6z',green)
   if(front){
@@ -37,12 +54,6 @@ function axial(front,phase){
     p('46 62l-10 4-4 14h15V73zM98 62l10 4 4 14H97v-7z',green)
     l('34 77h11m54 0h11',edge,2)
   }else{
-    p('47 49h50l9 23H38z','#463e2b')
-    for(const x of [50,74]){
-      p(x+' 64v-16l3-3h14l3 3v16z','#a77748')
-      l(x+3+' 48h14',edge)
-      l(x+2+' 53h16m-16 5h16','#674329')
-    }
     p('45 55l-10 19v13h74V74L99 55h-5l4 15H46l4-15z',green)
     p('43 69h58v23H43z',green)
     l('44 70h56',edge,2)
@@ -50,20 +61,20 @@ function axial(front,phase){
       p(x+' 79h6v10h-6z','#9e3923')
       l(x+1+' 81h4','#ffb77c',2)
     }
-    circle(72,76,16,rubber)
+    circle(72,79,13,rubber)
     for(let i=0;i<14;i++){
       const a=i*tau/14
-      l((72+12*cos(a))+' '+(76+12*sin(a))+'l'+2*cos(a)+' '+2*sin(a),'#736249',1.8)
+      l((72+10*cos(a))+' '+(79+10*sin(a))+'l'+2*cos(a)+' '+2*sin(a),'#736249',1.8)
     }
-    circle(72,76,9,green)
-    circle(72,76,4,shade)
+    circle(72,79,7,green)
+    circle(72,79,3,shade)
   }
   p('34 91h76v6H34z',green)
   l('36 92h72',edge)
   l('48 94h5m38 0h5')
 }
 function draw(heading,phase){
-  if(heading===2||heading===6)return axial(heading===2,phase)
+  if(layer!=="seat" && (heading===2||heading===6))return axial(heading===2,phase)
   const a=heading*tau/8, c=cos(a), s=sin(a)
   function project([x,y,z]){
     return [72+c*x-s*y,91+.50*(s*x+c*y)-.866*z].map(v=>Math.round(v*10)/10).join(',')
@@ -105,21 +116,39 @@ function draw(heading,phase){
     }
     disc(3,near,'#837748',1)
   }
-  function seat(y){
-    box(-18,y,23,6,y+17,28,'#cca06b','#986f4a','#775335')
-    box(-19,y,26,-14,y+17,45,'#dab57f','#af8054','#775335')
-    for(let z=31;z<44;z+=5)line([[-14,y,z],[-14,y+17,z]],1,'#563c29')
+  function seat(index){
+    const y=index%2===0?-21:2, x=index<2?-18:-48
+    box(x,y,27,x+4,y+19,43,'#e1ba7e','#ac7949','#754b2f')
+    const face=s<0?x:x+4
+    for(let z=32;z<42;z+=5)line([[face,y+1,z],[face,y+18,z]],1,'#674329')
   }
   function windscreen(){
-    if(Math.abs(s)<.01){path([[11,23,41],[7,23,65],[11,23,65],[16,23,41],[16,-23,41],[11,-23,65],[7,-23,65],[11,-23,41]],green);return}
+    if(Math.abs(s)<.01){
+      const y=c>0?23:-23
+      path([[12,y,41],[8,y,69],[11,y,69],[16,y,41]],green)
+      line([[10,y,63],[14,y,43]],1,edge)
+      return
+    }
     const glass=(y,z)=>[14-(z-40)*.22,y,z]
-    path([glass(-24,40),glass(24,40),glass(24,65),glass(-24,65)],green,2.6)
+    if(s>0){
+      svg+='<g opacity=".17">'
+      path([glass(-24,40),glass(24,40),glass(24,70),glass(-24,70)],'#efd4a3',0)
+      svg+='</g>'
+      const frame=[glass(-24,40),glass(24,40),glass(24,70),glass(-24,70),glass(-24,40)]
+      line(frame,2.4)
+      line(frame,0.8,green)
+      line([glass(0,40),glass(0,70)],1.2)
+      line([glass(-22,70),glass(22,70)],1.2,edge)
+      for(const y of [-21,2])line([glass(y,62),glass(y+4,66)],1.3,edge)
+      return
+    }
+    path([glass(-24,40),glass(24,40),glass(24,70),glass(-24,70)],green,2.6)
     for(const y of [-21,1]){
-      path([glass(y,43),glass(y+20,43),glass(y+20,62),glass(y,62)],'#ab9b78',1.5)
+      path([glass(y,43),glass(y+20,43),glass(y+20,67),glass(y,67)],'#ab9b78',1.5)
       line([glass(y+2,46),glass(y+16,60)],2.8,edge)
       line([glass(y+9,45),glass(y+18,54)],1,edge)
     }
-    line([glass(-23,65),glass(23,65)],1.5,edge)
+    line([glass(-23,70),glass(23,70)],1.5,edge)
   }
   function hood(){
     box(12,-21,18,53,21,41,'#968e53',green,green)
@@ -134,7 +163,7 @@ function draw(heading,phase){
   function panel(y){
     path([[-52,y,19],[15,y,19],[15,y,42],[8,y,42],[3,y,28],[-16,y,28],[-21,y,42],[-52,y,42]],green)
     line([[-51,y,41],[-22,y,41],[-16,y,27],[4,y,27]],1.5,edge)
-    path(ring(10,t=>[-36+sin(t*2)*7,y,36+cos(t*2)*5]).filter((_,i)=>i%2===0),edge,0)
+    path(ring(10,t=>[-36+sin(t)*((Math.round(t*10/tau)%2)?3:7),y,36-cos(t)*((Math.round(t*10/tau)%2)?2:5)]),edge,0)
     box(-18,y-4,17,14,y+4,20)
   }
   function rear(){
@@ -161,25 +190,41 @@ function draw(heading,phase){
   }
   const near=c>=0?1:-1
   const axles=s>0?[-32,33]:[33,-32]
+  if(layer==='seat')return seat(phase)
+  if(layer==='back'){
   for(const x of axles)wheel(x,-near*24)
   box(-50,-22,13,51,22,22,'#544b34','#353126','#373224')
   if(s>=0)rear()
-  if(Math.abs(s)>.01)panel(-near*23)
+  panel(-near*23)
   for(const x of axles)fender(x,-near*31)
   if(s<-.01){hood();windscreen()}
   box(-47,-20,23,-25,20,29,'#bf905a','#94653d')
-  for(const y of (near>0?[-19,2]:[2,-19]))seat(y)
+  box(-17,-20,22,6,20,28,'#bf905a','#94653d')
+  return
+  }
   if(s>=-.01){windscreen();hood()}
+  if(Math.abs(s)<.01){
+    const y=near*21
+    for(let i=0;i<5;i++)line([[21+i*4,y,33],[21+i*4,y,38]],1.6)
+    line([[15,y,40],[52,y,40]],1.6,edge)
+    box(-58,-10,24,-53,10,46,rubber,rubber,rubber)
+  }
   if(Math.abs(c)>.01)panel(near*23)
-  if(s<0)rear()
+  if(s<-.01)rear()
   for(const x of axles){
     wheel(x,near*24)
     fender(x,near*31)
   }
 }
-for(let h=0;h<8;h++)for(let f=0;f<8;f++){
-  svg+='<g transform="translate('+f*size+' '+h*size+')">\n'
-  draw(h,f)
-  svg+='</g>\n'
+// Rows are headings. Moving layers use wheel phases, seat columns use slot indices.
+const header=svg
+for(const [name,part,columns] of [['jeep','front',8],['jeep_base','back',8],['jeep_seats','seat',4]]){
+  layer=part
+  svg=header.replace('width="2304"','width="'+columns*288+'"').replace('0 0 1152','0 0 '+columns*size)
+  for(let h=0;h<8;h++)for(let f=0;f<columns;f++){
+    svg+='<g transform="translate('+f*size+' '+h*size+')">\n'
+    draw(h,f)
+    svg+='</g>\n'
+  }
+  writeFileSync('assets/missions/'+name+'.svg',svg+'</g></svg>\n')
 }
-writeFileSync('assets/missions/jeep.svg',svg+'</g></svg>\n')
