@@ -1160,7 +1160,7 @@ func _on_confirmed_player_shot(player:PlayerEntity,payload:Dictionary)->void:
 	get_node("/root/NetworkManager").send_world_event("player_shot",payload)
 
 
-# Send the same confirmed visual by reliable RPC and in a bounded compact
+# Send the same confirmed vehicle or world impact visual by reliable RPC and in a bounded compact
 # snapshot tail. Both deliveries use a single monotonically increasing ID;
 # the receiving client replays the graphics and existing sound exactly once.
 func broadcast_mech_visual(event_name:String,payload:Dictionary)->void:
@@ -1174,7 +1174,7 @@ func broadcast_mech_visual(event_name:String,payload:Dictionary)->void:
 		var direction:Vector2=data.get("dir",Vector2.RIGHT)
 		record=PackedFloat32Array([_mech_fx_next,int(data.get("mount",0)),int(data.get("vehicle",-1)),pos.x,pos.y,direction.x,direction.y,float(data.get("range",0.)),int(bool(data.get("tracer",false)))])
 	else:
-		record=PackedFloat32Array([_mech_fx_next,2,0,pos.x,pos.y,float(data.get("radius",0.)),int(bool(data.get("sound",true))),0.,0.])
+		record=PackedFloat32Array([_mech_fx_next,3 if event_name=="object_impact_visual" else 2,0,pos.x,pos.y,float(data.get("radius",0.)),int(bool(data.get("sound",true))),0.,0.])
 	_mech_fx_recent.append({"ms":Time.get_ticks_msec(),"record":record})
 	while _mech_fx_recent.size()>8:_mech_fx_recent.pop_front()
 	get_node("/root/NetworkManager").send_world_event(event_name,data)
@@ -1193,8 +1193,8 @@ func _apply_recent_mech_visuals(raw:Variant)->void:
 		var kind:=int(raw[i+1])
 		var pos:=Vector2(raw[i+3],raw[i+4])
 		if not pos.is_finite():continue
-		if kind==2:
-			_apply_confirmed_mech_visual("mech_impact_visual",{"fx_seq":sequence,"pos":pos,"radius":raw[i+5],"sound":bool(raw[i+6])})
+		if kind in [2,3]:
+			_apply_confirmed_mech_visual("mech_impact_visual" if kind==2 else "object_impact_visual",{"fx_seq":sequence,"pos":pos,"radius":raw[i+5],"sound":bool(raw[i+6])})
 		elif kind in [0,1]:
 			var direction:=Vector2(raw[i+5],raw[i+6])
 			if not direction.is_finite():continue
@@ -1215,7 +1215,7 @@ func _apply_confirmed_mech_visual(event_name:String,payload:Dictionary)->void:
 	if event_name=="mech_visual_feedback":
 		vehicle.replay_visual_feedback(payload)
 		WeaponBase.replay_network_feedback(self,_get_local_player(),null,payload)
-	elif event_name=="mech_impact_visual":
+	elif event_name in ["mech_impact_visual","object_impact_visual"]:
 		ExplosionHelper.replay_network_visual(self,payload.get("pos",Vector2.ZERO),float(payload.get("radius",0.)),bool(payload.get("sound",true)))
 	mech_presentation_replayed.emit(event_name,payload)
 
@@ -1231,7 +1231,7 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 				var listener:=_get_local_player()
 				if not (actor==listener and is_instance_valid(actor) and actor.consumes_predicted_feedback(payload)):
 					WeaponBase.replay_network_feedback(self,listener,actor,payload)
-		"mech_visual_feedback","mech_impact_visual":
+		"mech_visual_feedback","mech_impact_visual","object_impact_visual":
 			_apply_confirmed_mech_visual(event_name,payload)
 		"mission_message":
 			if hud and is_instance_valid(hud):
@@ -1437,6 +1437,11 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
 ## Client: the object of the snapshot. The operation registers its own props
 ## in net_object_scenes, unknown kinds stay invisible.
 func _net_object_extra(node:Node2D,kind:String)->Variant:
+	if kind=="mine" and node is ProximityMine:
+		return PackedInt32Array([int(node.is_armed)|int(node.is_triggered)*2,1 if node.catalog_art=="mission" else (2 if node.catalog_art=="claymore" else 0),roundi(maxf(0.,node.detonate_timer)*1000.)])
+	if kind=="barrel" and node is Barrel:
+		var art:=node.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		return int(art!=null and art.texture!=null and art.texture.resource_path=="res://assets/missions/drum.svg")
 	if kind=="pickup" and node is SupplyPickup:
 		var flags:=int(node.is_available)|int(node.has_meta("supply_cache_visual"))*2|int(node.delete_on_pickup)*4
 		return [str(node.get_meta("weapon_id","")),flags,roundi(clampf(node.modulate.a,0.,1.)*255.)]
@@ -1448,6 +1453,10 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	return null
 
 func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
+	if kind=="mine" and node is ProximityMine:
+		node.global_position=pos
+		if entry.size()>=5 and entry[4] is PackedInt32Array:node.apply_network_presentation(entry[4])
+		return
 	if kind=="pickup" and node is SupplyPickup:
 		node.global_position=pos
 		if entry.size()>=5 and entry[4] is Array and entry[4].size()==3:
@@ -1506,11 +1515,19 @@ func _create_net_object(kind: String, id: int, pos: Vector2, _entry:Array=[]) ->
 	var node := scene.instantiate() as Node2D
 	if node == null:
 		return null
+	if node is ProximityMine:
+		node.visual_replica=true;node.monitoring=false
+		if _entry.size()>=5 and _entry[4] is PackedInt32Array and _entry[4].size()==3:
+			node.catalog_art="mission" if int(_entry[4][1])==1 else ("claymore" if int(_entry[4][1])==2 else "")
+	elif node is Barrel:node.visual_replica=true
 	if node is SupplyPickup:
 		# Replicas cannot collect, heal, or respawn independently of the host.
 		node.is_network_puppet=true;node.monitoring=false
 	entities.add_child(node)
 	node.global_position = pos
+	if node is Barrel and _entry.size()>=5 and int(_entry[4])==1:
+		var art:=node.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		if art:art.texture=preload("res://assets/missions/drum.svg");art.scale=Vector2.ONE*.18
 	return node
 
 

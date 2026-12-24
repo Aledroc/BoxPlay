@@ -36,9 +36,11 @@ static func detonate(
 	var launch_ref:Variant=origin_node.get_meta("game_launch_host") if origin_node.has_meta("game_launch_host") else null
 	var mech_impact:=origin_node is FurryMech or (launch_ref is WeakRef and launch_ref.get_ref() is FurryMech)
 	var nm:=origin_node.get_node_or_null("/root/NetworkManager")
-	if mech_impact and nm and nm.is_host() and tree.current_scene is WorldScene:
+	if nm and nm.is_host() and tree.current_scene is WorldScene:
+		# Generic snapshot sprites were not the actual game effect. Reuse the
+		# bounded confirmed visual journal for all existing digital impacts.
 		if is_instance_valid(fx):fx.set_meta("network_fx_replicated",true)
-		tree.current_scene.broadcast_mech_visual("mech_impact_visual",{"pos":pos,"radius":radius,"sound":play_sound})
+		tree.current_scene.broadcast_mech_visual("mech_impact_visual" if mech_impact else "object_impact_visual",{"pos":pos,"radius":radius,"sound":play_sound})
 
 	# AS2 CThing_Effect_Explosion.as: mClusterExplode spawns 4 cluster shells
 	if cluster_explode > 0 and tree:
@@ -172,7 +174,10 @@ static func _spawn_bigger_bang(
 			if p_tree and parent_node.has_node("/root/SoundManager"):
 				parent_node.get_node("/root/SoundManager").play_sound("Effect.Explosion.wav", 0.85)
 			_apply_damage(p_tree, w2d, null, sub_pos, damage, radius, source_owner)
-			_spawn_explosion_fx(p_tree, parent_node, sub_pos, radius)
+			var fx:=_spawn_explosion_fx(p_tree,parent_node,sub_pos,radius)
+			if p_tree and p_tree.current_scene is WorldScene and p_tree.current_scene._is_lan_host():
+				if is_instance_valid(fx):fx.set_meta("network_fx_replicated",true)
+				p_tree.current_scene.broadcast_mech_visual("object_impact_visual",{"pos":sub_pos,"radius":radius,"sound":true})
 		)
 		ang += step
 

@@ -12,6 +12,7 @@ signal damaged(barrel: Barrel, amount: float)
 
 var health: float = 1.0
 var is_exploded: bool = false
+var visual_replica:=false
 var source_owner: Node2D = null
 var bigger_bang: int = 0
 var cluster_explode: int = 0
@@ -47,7 +48,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func take_damage(amount: float, attacker: Node = null, _knockback: Vector2 = Vector2.ZERO) -> void:
-	if is_exploded:
+	if visual_replica or is_exploded:
 		return
 
 	if attacker is Node2D and source_owner == null:
@@ -61,7 +62,7 @@ func take_damage(amount: float, attacker: Node = null, _knockback: Vector2 = Vec
 
 
 func explode() -> void:
-	if is_exploded:
+	if visual_replica or is_exploded:
 		return
 	is_exploded = true
 
