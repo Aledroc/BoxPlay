@@ -455,7 +455,26 @@ func _sync_visuals(delta: float) -> void:
 		if reference_hero:_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0.)
 		var armed:bool=_active_skin not in ENEMY_SKINS
 		if reference_hero:armed=weapon!=null or radio or beacon
-		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,armed,delta,char_sprite.modulate)
+		var pose_tint:Color=char_sprite.modulate
+		if _body_rig.has_method("uses_enemy_reference_pose") and _body_rig.uses_enemy_reference_pose():
+			# The newly authored materials already carry each infected's
+			# identity. Keep only the temporary gameplay state color cues.
+			pose_tint=Color.WHITE
+			match _active_skin:
+				"zombie":pose_tint=char_sprite.modulate # preserve legacy normal/runner/brute variant cues
+				"devil":
+					if bool(parent.get("is_attacking")):pose_tint=Color(1.07,.94,.87)
+				"screamer":
+					if str(parent.get("scream_state"))=="screaming":pose_tint=Color(1.12,.76,.87)
+				"spitter":
+					if str(parent.get("spit_state"))=="windup":pose_tint=Color(1.04,1.10,.83)
+				"swamper":
+					if bool(parent.get("submerged")):pose_tint=Color(.55,.78,.62,.42)
+				"bomber":
+					if bool(parent.get("fuse_active")) and int(floor(float(parent.get("fuse_timer"))*14.))%2==0:pose_tint=Color(1.12,.92,.57)
+				"tank":
+					if bool(parent.get("is_charging")):pose_tint=Color(1.10,.82,.65)
+		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,armed,delta,pose_tint)
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
 			var width:float=_body_rig.shadow_width()
