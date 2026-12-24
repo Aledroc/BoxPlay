@@ -272,7 +272,10 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 
 	armed_stratagem_id = ""
 	if is_inside_tree() and has_node("/root/SoundManager"):
-		get_node("/root/SoundManager").play_sound("Stratagem.Beacon.wav",.8,.07)
+		var sm:=get_node("/root/SoundManager")
+		var listener:PlayerEntity=world._get_local_player() if world is WorldScene else null
+		if is_instance_valid(listener):sm.play_sound_positional("Stratagem.Beacon.wav",listener.global_position,caller_pos,550.,.8)
+		else:sm.play_sound("Stratagem.Beacon.wav",.8,.07)
 	beacon_thrown.emit(id, world_pos)
 	state_changed.emit()
 	return true
@@ -298,7 +301,11 @@ func receive_confirmed_beacon(id:String,origin:Vector2,pos:Vector2,delay:float,o
 	world.add_child(vis);vis.global_position=origin
 	if is_instance_valid(owner):owner.play_stratagem_throw()
 	active_beacons.append({"id":id,"pos":pos,"caller_pos":origin,"timer":delay,"max_timer":delay,"visual":vis,"visual_only":true})
-	if has_node("/root/SoundManager"):get_node("/root/SoundManager").play_sound("Stratagem.Beacon.wav",.8,.07)
+	if has_node("/root/SoundManager"):
+		var sm:=get_node("/root/SoundManager")
+		var listener:PlayerEntity=world._get_local_player() if world is WorldScene else null
+		if is_instance_valid(listener):sm.play_sound_positional("Stratagem.Beacon.wav",listener.global_position,origin,550.,.8)
+		else:sm.play_sound("Stratagem.Beacon.wav",.8,.07)
 	state_changed.emit()
 
 
@@ -364,7 +371,12 @@ func _execute_stratagem(beacon: Dictionary, world: Node) -> void:
 
 	if is_inside_tree() and has_node("/root/SoundManager"):
 		var cue:="Stratagem.Drop.Air.wav" if is_strike else "Stratagem.Drop.Heavy.wav"
-		get_node("/root/SoundManager").play_sound_positional(cue,caller_pos,pos,1000.0)
+		var listener:PlayerEntity=world._get_local_player() if world is WorldScene else null
+		get_node("/root/SoundManager").play_sound_positional(cue,listener.global_position if is_instance_valid(listener) else caller_pos,pos,1000.0)
+	if world is WorldScene and world._is_lan_host():
+		# The client hears the actual confirmed arrival, not a local countdown
+		# guessing when the game effect might execute. Reuse authorized WAVs.
+		world.get_node("/root/NetworkManager").send_world_event("stratagem_arrived",{"id":id,"pos":pos})
 	stratagem_executed.emit(id, pos)
 	state_changed.emit()
 

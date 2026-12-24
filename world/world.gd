@@ -1244,6 +1244,15 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 					WeaponBase.replay_network_feedback(self,listener,actor,payload)
 		"mech_visual_feedback","mech_impact_visual","object_impact_visual":
 			_apply_confirmed_mech_visual(event_name,payload)
+		"stratagem_arrived":
+			var id:=str(payload.get("id",""))
+			var data:=StratagemData.get_stratagem(id)
+			var receiver:=_get_local_player()
+			var pos:Vector2=payload.get("pos",Vector2.ZERO)
+			if not data.is_empty() and is_instance_valid(receiver) and pos.is_finite():
+				var sm:=get_node_or_null("/root/SoundManager")
+				var cue:="Stratagem.Drop.Air.wav" if str(data.get("category",""))=="strike" else "Stratagem.Drop.Heavy.wav"
+				if sm:sm.play_sound_positional(cue,receiver.global_position,pos,1000.)
 		"mission_message":
 			if hud and is_instance_valid(hud):
 				hud.add_message(str(payload.get("text", "")))
