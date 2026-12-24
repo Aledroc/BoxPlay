@@ -918,7 +918,12 @@ func _build_world_snapshot() -> Dictionary:
 		var art:=node.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
 		if not art:art=node.get_node_or_null("Visual") as Sprite2D
 		var path:=art.texture.resource_path if art and art.texture else ""
-		shots.append([int(id),node.global_position.x,node.global_position.y,node.global_rotation,path,art.scale.x if art else .19,art.scale.y if art else .19])
+		# Send the rendered transform, not the collision node transform. A
+		# thrown sprite spins on VisualRoot while its game-body stays upright.
+		var art_pos:Vector2=art.global_position if art else node.global_position
+		var art_angle:float=art.global_rotation if art else node.global_rotation
+		var art_scale:Vector2=art.global_scale if art else Vector2.ONE*.19
+		shots.append([int(id),art_pos.x,art_pos.y,art_angle,path,art_scale.x,art_scale.y])
 
 	var plist: Array = []
 	for p in players:

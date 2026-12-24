@@ -33,10 +33,17 @@ var game_effect_time_mult:=1.0
 func _ready() -> void:
 	top_level = true
 	velocity = direction.normalized() * speed
-	if catalog_id in ["m18_smoke","m34_wp","dynamite"]:
-		var art:=load("res://assets/weapons/sprites/"+catalog_id+".png") as Texture2D
+	# The four throwable game items use the same authored facet art seen in
+	# the inventory. Preserve the silhouette at a consistent display height;
+	# the scale is purely cosmetic and does not change the collision shape.
+	var art_id:=catalog_id
+	if art_id in ["","grenade"]:art_id="m26"
+	if art_id in ["m26","m18_smoke","m34_wp","dynamite"]:
+		var art:=load("res://assets/weapons/held_hd/"+art_id+".png") as Texture2D
 		var spr:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
-		if art and spr:spr.texture=art;spr.scale=Vector2.ONE*.28
+		if art and spr:
+			spr.texture=art
+			spr.scale=Vector2.ONE*.20
 	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
