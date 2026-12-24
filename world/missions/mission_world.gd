@@ -2011,20 +2011,31 @@ func _make_artillery(pos: Vector2) -> Node2D:
 	root.z_index = 2
 	add_child(root)
 
-	var shadow := Polygon2D.new()
-	var s_pts := PackedVector2Array()
-	for i in range(16):
-		var a := i * TAU / 16.0
-		s_pts.append(Vector2(cos(a) * 52.0, sin(a) * 20.0 + 18.0))
-	shadow.polygon = s_pts
-	shadow.color = Color(0.0, 0.0, 0.0, 0.35)
-	shadow.z_index = -1
+	# Reuse the exact silhouette for a low, soft cast shadow. The art
+	# remains grounded at the existing gameplay interaction anchor.
+	var sc:=142.0/maxf(1.,float(TEX_ARTILLERY.get_width()))
+	var shadow:=Sprite2D.new()
+	shadow.name="ArtilleryCastShadow"
+	shadow.texture=TEX_ARTILLERY
+	shadow.scale=Vector2(sc*1.04,sc*.23)
+	shadow.position=Vector2(12.,20.)
+	shadow.modulate=Color(.10,.12,.08,.28)
+	shadow.z_index=-1
+	shadow.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	root.add_child(shadow)
 
+	var contact:=Polygon2D.new()
+	contact.polygon=PackedVector2Array([Vector2(5,9),Vector2(32,6),Vector2(41,12),Vector2(36,21),Vector2(14,24),Vector2(2,17)])
+	contact.color=Color(.10,.12,.08,.19)
+	contact.z_index=-1
+	root.add_child(contact)
+
 	var spr := Sprite2D.new()
+	spr.name="ArtilleryReferenceArt"
 	spr.texture = TEX_ARTILLERY
-	spr.scale = Vector2(0.55, 0.55)
-	spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	spr.scale = Vector2.ONE*sc
+	spr.position=Vector2(0,24.-float(TEX_ARTILLERY.get_height())*sc*.5)
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	root.add_child(spr)
 	return root
 
@@ -2325,10 +2336,9 @@ func notify_objective_message(obj: MissionObjective, text: String) -> void:
 func artillery_strike(target: Vector2, radius: float) -> void:
 	for i in 7:
 		var pos := target + Vector2(randf_range(-radius, radius), randf_range(-radius * 0.4, radius * 0.4))
-		var fx := EXPLOSION_SCENE.instantiate()
-		if fx:
-			fx.global_position = pos
-			add_child(fx)
+		# Only cosmetic art changes; preserve original placement/count and
+		# damage logic for the mission objective.
+		GameArtilleryImpact.spawn(self,pos,64.0)
 	for e in enemies_in_radius(target, radius):
 		if e is CreatureBase:
 			(e as CreatureBase).take_damage(500.0, null, Vector2.ZERO)

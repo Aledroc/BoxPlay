@@ -373,7 +373,7 @@ const TROPHY_IDS: Array[String] = [
 
 
 static func get_icon_path(id: String) -> String:
-	return ICON_DIR + id + ".png"
+	return ICON_DIR + id + (".svg" if id=="artillery_105" else ".png")
 
 
 static func load_icon(id: String) -> Texture2D:

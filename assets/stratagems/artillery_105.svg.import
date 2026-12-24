@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cvhd5teusboyi"
-path="res://.godot/imported/artillery_105.png-101a2ec57481b75e80315bfa26531735.ctex"
+uid="uid://c5w1u2oni7k5y"
+path="res://.godot/imported/artillery_105.svg-80f4aa78d2d95294ea19660c171046fe.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/stratagems/artillery_105.png"
-dest_files=["res://.godot/imported/artillery_105.png-101a2ec57481b75e80315bfa26531735.ctex"]
+source_file="res://assets/stratagems/artillery_105.svg"
+dest_files=["res://.godot/imported/artillery_105.svg-80f4aa78d2d95294ea19660c171046fe.ctex"]
 
 [params]
 
@@ -41,3 +41,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false
