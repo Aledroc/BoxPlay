@@ -622,18 +622,28 @@ func rpc_loadout_roster(roster: Dictionary) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func rpc_loadout_ready(slot: int, ready: bool, loadout: Array) -> void:
-	if not is_host():
-		return
-	operation_loadouts[slot] = loadout.duplicate(true)
-	operation_ready[slot] = ready
-	loadout_ready_received.emit(slot, ready, loadout)
+	if not is_host() or slot<2 or slot!=get_peer_slot(multiplayer.get_remote_sender_id()):return
+	var accepted:Array[String]=[]
+	const LEGACY=["pistol","shotgun","uzi","grenade","barrel","mine","rocket","railgun","fake_wall","m79","m67"]
+	for raw in loadout:
+		if accepted.size()>=4:break
+		if not raw is String:continue
+		var id:=str(raw).strip_edges().to_lower()
+		if (id in LEGACY or WeaponData.has_weapon(id)) and not accepted.has(id):accepted.append(id)
+	operation_loadouts[slot]=accepted
+	operation_ready[slot]=ready
+	loadout_ready_received.emit(slot,ready,accepted)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func rpc_loadout_stratagems(slot: int, stratagems: Array) -> void:
-	if not is_host():
-		return
-	operation_stratagems[slot] = stratagems.duplicate(true)
+	if not is_host() or slot<2 or slot!=get_peer_slot(multiplayer.get_remote_sender_id()):return
+	var accepted:Array[String]=[]
+	for raw in stratagems:
+		if accepted.size()>=4:break
+		var id:=str(raw)
+		if StratagemData.STRATAGEMS.has(id) and not accepted.has(id):accepted.append(id)
+	operation_stratagems[slot]=accepted
 
 
 @rpc("authority", "call_local", "reliable")
@@ -964,7 +974,9 @@ func _on_multiplayer_peer_disconnected(id: int) -> void:
 	if is_host():
 		if not players_info.has(id):
 			return
+		var slot:=get_peer_slot(id)
 		players_info.erase(id)
+		operation_ready.erase(slot);operation_loadouts.erase(slot);operation_stratagems.erase(slot)
 		if id == remote_peer_id:
 			remote_peer_id = 0
 			for pid in players_info.keys():

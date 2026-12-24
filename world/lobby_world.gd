@@ -636,6 +636,7 @@ func _open_loadout_phase() -> void:
 	_local_ready = false
 	_all_ready_sent = false
 	_loadout_phase_started = true
+	if has_node("/root/NetworkManager"):get_node("/root/NetworkManager").operation_ready.clear()
 	var roster := _build_operation_roster()
 	if has_node("/root/NetworkManager"):
 		get_node("/root/NetworkManager").open_loadout_phase(roster)

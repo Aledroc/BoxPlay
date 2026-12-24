@@ -218,16 +218,32 @@ func _preload_all_stations() -> void:
 
 
 func _equip_local_loadout() -> void:
-	var p := _get_local_player()
-	if not is_instance_valid(p):
-		return
-	for id in local_loadout:
-		var w := _make_weapon(str(id))
-		if not w:
-			continue
-		# Use the configured game reserve for the mission; practice remains in the lobby.
-		p.equip_weapon(w)
-	p.select_weapon_index(0)
+	var local:=_get_local_player()
+	var nm:=get_node_or_null("/root/NetworkManager")
+	for p in players:
+		if not is_instance_valid(p):continue
+		# Every host-owned operative gets their own accepted preparation list.
+		# The client equips only its local replica; the host snapshots the rest.
+		if _is_lan_client() and p!=local:continue
+		var selected:Array=local_loadout if p==local else ["pistol","shotgun","barrel","grenade"]
+		if _is_lan_host() and nm and nm.operation_loadouts.has(p.player_index):
+			var entry:Variant=nm.operation_loadouts[p.player_index]
+			if entry is Array and not entry.is_empty():selected=entry
+		var first_id:=""
+		var seen:Dictionary={}
+		for id in selected:
+			var w:=_make_weapon(str(id))
+			if not w:continue
+			var uid:=w.weapon_id
+			if seen.has(uid):w.queue_free();continue
+			seen[uid]=true
+			if first_id.is_empty():first_id=uid
+			p.equip_weapon(w)
+		# Show the actually selected primary on entry, rather than always
+		# drawing the fallback pistol when a catalogue primary was chosen.
+		for i in p.weapons.size():
+			if _is_lan_client():p.weapons[i].set_physics_process(false)
+			if p.weapons[i].weapon_id==first_id:p.select_weapon_index(i)
 
 
 static func _make_weapon(id: String) -> WeaponBase:
@@ -256,7 +272,7 @@ static func _make_weapon(id: String) -> WeaponBase:
 			return WeaponM79.new()
 		"m67":
 			return WeaponM67.new()
-	return null
+	return WeaponData.create_weapon_instance(id) if WeaponData.has_weapon(id) else null
 
 
 func _build_hud() -> void:
