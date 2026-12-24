@@ -313,7 +313,7 @@ func play_footstep(actor:Node2D,contact:Vector2,mode:String,variation:int)->Audi
 		if not voice.playing:player=voice;break
 	if player==null:return null
 	var surface:="gravel"
-	if bool(actor.get_meta("in_river_ford",false)) or bool(actor.get_meta("in_swamp",false)) or bool(actor.get_meta("in_rice",false)):
+	if bool(actor.get_meta("in_river_ford",false)) or bool(actor.get_meta("in_swamp",false)) or bool(actor.get_meta("in_rice_paddy",false)):
 		surface="water"
 	else:
 		var room:=get_tree().get_first_node_in_group("footstep_surface_provider")

@@ -548,6 +548,7 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 		"trophies": trophies
 	}
 	plan_dict["trophy_sites"] = TrophySites.generate(seed_value, plan_dict, difficulty_index)
+	plan_dict["rice_paddies"]=RicePaddyFields.generate(plan_dict)
 	return plan_dict
 
 

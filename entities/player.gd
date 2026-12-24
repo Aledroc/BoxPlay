@@ -519,7 +519,7 @@ func _handle_movement(delta: float) -> void:
 		var meta_speed_mult := float(get_meta("speed_mult")) if has_meta("speed_mult") else 1.0
 		var wep_speed_mult: float = active_weapon.move_speed_mult if active_weapon != null else 1.0
 		var posture_mult: float = CROUCH_SPEED_MULT if is_crouching else (SPRINT_SPEED_MULT if is_sprinting else 1.0)
-		var target_vel = move_dir.normalized() * speed * speed_multiplier * (0.72 if carrying_cargo else 1.0) * hazard_speed_mult * meta_speed_mult * wep_speed_mult * posture_mult
+		var target_vel = move_dir.normalized() * speed * speed_multiplier * (0.72 if carrying_cargo else 1.0) * hazard_speed_mult * terrain_mobility_mult() * meta_speed_mult * wep_speed_mult * posture_mult
 		move_velocity = move_velocity.move_toward(target_vel, acceleration * delta)
 	else:
 		move_velocity = move_velocity.move_toward(Vector2.ZERO, friction * friction_multiplier * delta)

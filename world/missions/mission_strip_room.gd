@@ -26,6 +26,8 @@ var _dirt_patches: Array = []
 var _trails: Array = []
 var _water_bodies: Array = []
 var _ponds: Array = []
+var _rice_paddies:Array=[]
+var _paddies_root:RicePaddyFields
 var _rivers: Array = []
 var _trenches: Array = []
 var _clearings: Array = []
@@ -121,6 +123,7 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_trails = plan.get("trails", [])
 	_water_bodies = plan.get("water_bodies", [])
 	_ponds = plan.get("ponds", [])
+	_rice_paddies=plan.get("rice_paddies",[])
 	_rivers = plan.get("rivers", [])
 	_trenches = plan.get("trenches", [])
 	var mods: Array = plan.get("modifiers", [])
@@ -143,6 +146,7 @@ func _rebuild_all_from_plan() -> void:
 	_build_sector_sprite()
 	_build_ponds()
 	_build_rivers()
+	_build_paddies()
 	_build_foliage()
 	_build_atmosphere()
 	_build_chunk_colliders()
@@ -152,6 +156,7 @@ func _rebuild_all_from_plan() -> void:
 
 # Query the actual procedural path/bridge footprint, not the biome tint.
 func footstep_surface_at(world_pos:Vector2)->String:
+	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "water"
 	var pos:=to_local(world_pos)
 	for river in _rivers:
 		for f in river.get("fords",[]):
@@ -216,6 +221,7 @@ func set_day_night(elapsed: float) -> void:
 			for r in [_ponds_root,_rivers_root]:
 				if is_instance_valid(r):
 					_set_moon(r,v)
+			if is_instance_valid(_paddies_root):_paddies_root.set_moonlight(v)
 
 func _set_moon(node:Node,value:float)->void:
 	if node is CanvasItem and node.material is ShaderMaterial:
@@ -274,6 +280,13 @@ func _is_player_body(body: Node) -> bool:
 	return body.is_in_group("players") or body.is_in_group("player") or body.name.begins_with("Player")
 
 
+func _build_paddies()->void:
+	if is_instance_valid(_paddies_root):
+		remove_child(_paddies_root);_paddies_root.queue_free()
+	_paddies_root=RicePaddyFields.new();_paddies_root.name="RicePaddyFields";add_child(_paddies_root)
+	_paddies_root.configure(_rice_paddies)
+
+
 func _build_foliage() -> void:
 	if is_instance_valid(_foliage_root):
 		_foliage_root.queue_free()
@@ -290,7 +303,8 @@ func _build_foliage() -> void:
 		_ponds,
 		_clearings,
 		MissionGenerator.MAP_WIDTH,
-		MissionGenerator.MAP_HEIGHT
+		MissionGenerator.MAP_HEIGHT,
+		_rice_paddies
 	)
 	_foliage_count = int(data.get("total_count", 0))
 	var types: Dictionary = data.get("types", {})
@@ -717,16 +731,7 @@ func _build_ponds() -> void:
 			var acp := CollisionPolygon2D.new()
 			acp.polygon = pts
 			area.add_child(acp)
-			area.body_entered.connect(func(body: Node) -> void:
-				if body != null:
-					body.set_meta("in_swamp", true)
-					body.set_meta("swamp_speed_mult", 0.55)
-			)
-			area.body_exited.connect(func(body: Node) -> void:
-				if body != null and body.has_meta("in_swamp"):
-					body.remove_meta("in_swamp")
-					body.remove_meta("swamp_speed_mult")
-			)
+			TerrainSurface.configure(area,"swamp",.55)
 			holder.add_child(area)
 
 
@@ -980,16 +985,7 @@ func _build_rivers() -> void:
 				arect.size = Vector2(fw, flen * 0.85)
 				acs.shape = arect
 				area.add_child(acs)
-				area.body_entered.connect(func(body: Node) -> void:
-					if body != null:
-						body.set_meta("in_river_ford", true)
-						body.set_meta("river_ford_speed_mult", 0.6)
-				)
-				area.body_exited.connect(func(body: Node) -> void:
-					if body != null and body.has_meta("in_river_ford"):
-						body.remove_meta("in_river_ford")
-						body.remove_meta("river_ford_speed_mult")
-				)
+				TerrainSurface.configure(area,"river_ford",.60)
 				holder.add_child(area)
 
 

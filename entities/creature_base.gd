@@ -229,6 +229,8 @@ func has_lost_limb(limb:String)->bool:
 	return (limb_mask & int(LIMB_BITS.get(limb,0)))!=0
 func is_crawling()->bool:
 	return has_lost_limb("leg_left") or has_lost_limb("leg_right")
+func terrain_mobility_mult()->float:
+	return float(get_meta("terrain_move_mult",1.0))
 func limb_mobility_mult()->float:
 	var legs:=int(has_lost_limb("leg_left"))+int(has_lost_limb("leg_right"))
 	if legs==0:

@@ -22,7 +22,8 @@ static func generate(
 	ponds: Array,
 	clearings: Array,
 	map_w: float = 4800.0,
-	map_h: float = 4800.0
+	map_h: float = 4800.0,
+	paddies:Array=[]
 ) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value ^ 0x5F3759DF
@@ -56,7 +57,7 @@ static func generate(
 			var cover:=groves.get_noise_2dv(center)
 			var biome:=MapNoise.sample_biome(noise_data,center) if noise_data.has("biome_grid") else MapNoise.Biome.JUNGLE
 			var threshold:=-.43 if biome==MapNoise.Biome.JUNGLE else -.20 if biome==MapNoise.Biome.SWAMP else .19
-			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds):
+			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds,paddies):
 				var anchor:="bamboo_clump" if biome==MapNoise.Biome.SWAMP or biome==MapNoise.Biome.RICE_PADDY else "small_bush"
 				if rng.randf()<.23:anchor="fern"
 				_append_plant(types,anchor,center,rng.randf_range(.92,1.27),rng)
@@ -65,12 +66,12 @@ static func generate(
 				var angle:=rng.randf_range(0,TAU)
 				for i in range(count):
 					var p:=center+Vector2.from_angle(angle+TAU*float(i)/count+rng.randf_range(-.32,.32))*rng.randf_range(19,41)
-					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds):continue
+					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies):continue
 					var kind:="fern" if rng.randf()<.67 else "grass_tuft"
 					if biome==MapNoise.Biome.SWAMP and rng.randf()<.30:kind="bamboo_clump"
 					_append_plant(types,kind,p,rng.randf_range(.72,1.10),rng)
 					total_count+=1
-			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds):
+			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies):
 				_append_plant(types,"grass_tuft",center,rng.randf_range(.75,1.0),rng)
 				total_count+=1
 			x+=cell
@@ -94,7 +95,9 @@ static func _append_plant(types:Dictionary,kind:String,pos:Vector2,sc:float,rng:
 	bucket["colors"]=cols
 
 
-static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array) -> bool:
+static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array, paddies:Array=[]) -> bool:
+	for district in paddies:
+		if RicePaddyFields.contains_district(district,pos,20.):return true
 	for c in clearings:
 		if c is Vector2 and pos.distance_squared_to(c) < CLEARING_AVOID_RADIUS * CLEARING_AVOID_RADIUS:
 			return true
