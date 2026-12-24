@@ -20,8 +20,8 @@ signal secondary_fired()
 
 const HULL_ART:Texture2D=preload("res://assets/vehicles/mech_hull.svg")
 const FOREGROUND_ART:Texture2D=preload("res://assets/vehicles/mech_glass.svg")
-const PRIMARY_ART:Texture2D=preload("res://assets/weapons/held_hd/m60.png")
-const SECONDARY_ART:Texture2D=preload("res://assets/weapons/held_hd/m79_thumper.png")
+const PRIMARY_ART:Texture2D=preload("res://assets/vehicles/mech_primary_art.svg")
+const SECONDARY_ART:Texture2D=preload("res://assets/vehicles/mech_secondary_art.svg")
 const ExplosionHelper = preload("res://weapons/explosion_helper.gd")
 
 @export var max_health: float = 620.0
@@ -40,6 +40,14 @@ var aim_direction: Vector2 = Vector2.RIGHT
 var _primary: WeaponBase = null
 var _secondary: WeaponBase = null
 var _collision_shape: CollisionShape2D = null
+var _primary_hand:Sprite2D
+var _secondary_hand:Sprite2D
+var _primary_muzzle:Marker2D
+var _secondary_muzzle:Marker2D
+var _primary_recoil:=0.0
+var _secondary_recoil:=0.0
+var _aim_target:=Vector2.ZERO
+var _has_aim_target:=false
 
 
 func _ready() -> void:
@@ -57,6 +65,7 @@ func _ready() -> void:
 	_primary.max_ammo = WeaponBase.INFINITE_AMMO
 	_primary.ammo = WeaponBase.INFINITE_AMMO
 	_primary.cooldown_time = 0.12
+	_primary.external_visual_flash=true
 	add_child(_primary)
 
 	# Второй ствол: гранатомёт ПКМ.
@@ -65,7 +74,16 @@ func _ready() -> void:
 	_secondary.max_ammo = WeaponBase.INFINITE_AMMO
 	_secondary.ammo = WeaponBase.INFINITE_AMMO
 	_secondary.cooldown_time = 1.1
+	_secondary.external_visual_flash=true
 	add_child(_secondary)
+
+	# Two independent visual game mounts; each follows the current aim,
+	# owns a separate animated muzzle, and reacts only to its own shot.
+	_primary_hand=_create_hand("PrimaryHand_MachineGun",PRIMARY_ART,48.0,1)
+	_secondary_hand=_create_hand("SecondaryHand_Launcher",SECONDARY_ART,43.0,1)
+	_primary_muzzle=_primary_hand.get_node("Muzzle")
+	_secondary_muzzle=_secondary_hand.get_node("Muzzle")
+	_update_mounts(0.0)
 
 	var engine:=VehicleAudio.new()
 	engine.name="EngineLoop"
@@ -73,6 +91,37 @@ func _ready() -> void:
 	add_child(engine)
 
 	queue_redraw()
+
+
+func _create_hand(name_value:String,tex:Texture2D,display_width:float,depth:int)->Sprite2D:
+	var hand:=Sprite2D.new();hand.name=name_value;hand.texture=tex;hand.centered=false
+	var size:=tex.get_size();hand.offset=Vector2(-size.x*.16,-size.y*.5)
+	hand.scale=Vector2.ONE*display_width/size.x;hand.z_index=depth;add_child(hand)
+	var muzzle:=Marker2D.new();muzzle.name="Muzzle";muzzle.position=Vector2(size.x*.80,0.0);hand.add_child(muzzle)
+	return hand
+
+func _update_mounts(delta:float)->void:
+	if not is_instance_valid(_primary_hand) or not is_instance_valid(_secondary_hand):return
+	_primary_recoil=move_toward(_primary_recoil,0.0,delta*34.0)
+	_secondary_recoil=move_toward(_secondary_recoil,0.0,delta*22.0)
+	var f:=aim_direction.normalized() if aim_direction.length_squared()>.01 else Vector2.RIGHT
+	var facing_sign:=1.0 if f.x>=0 else -1.0
+	# The hull's isometric drawing stays upright; use screen-space mount
+	# sockets on its two hands instead of rotating the image into the ground.
+	_primary_hand.global_position=global_position+Vector2(-24.0*facing_sign,-28.0)-f*_primary_recoil
+	_secondary_hand.global_position=global_position+Vector2(28.0*facing_sign,-43.0)-f*_secondary_recoil
+	for mount in [_primary_hand,_secondary_hand]:
+		mount.global_rotation=f.angle();mount.flip_v=facing_sign<0
+
+func _slot_flash(muzzle:Vector2,direction:Vector2,heavy:bool)->void:
+	if not is_inside_tree() or not get_tree().current_scene:return
+	var flash:=MuzzleFlashEffect.new();flash.weapon_type="shotgun" if heavy else "uzi"
+	flash.mount_aligned=true;flash.duration=.095 if heavy else .065
+	get_tree().current_scene.add_child(flash);flash.global_position=muzzle;flash.global_rotation=direction.angle()
+
+func _slot_direction(muzzle:Vector2)->Vector2:
+	if _has_aim_target and _aim_target.distance_squared_to(muzzle)>9.0:return (_aim_target-muzzle).normalized()
+	return aim_direction.normalized() if aim_direction.length_squared()>.01 else Vector2.RIGHT
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -131,6 +180,7 @@ func exit() -> PlayerEntity:
 		return null
 	var exited := driver
 	driver = null
+	_has_aim_target=false
 	if is_instance_valid(exited):
 		exited.visible = true
 		exited.input_locked = false
@@ -171,11 +221,12 @@ func _physics_process(delta: float) -> void:
 		if im != null:
 			move_vec = im.get_p1_move_vector() if driver.player_index == 1 else im.get_p2_move_vector()
 		if driver.player_index == 1:
-			var to_mouse := get_global_mouse_position() - global_position
+			_aim_target=get_global_mouse_position();_has_aim_target=true
+			var to_mouse := _aim_target - global_position
 			if to_mouse.length_squared() > 9.0:
 				aim = to_mouse.normalized()
 		elif move_vec.length_squared() > 0.01:
-			aim = move_vec.normalized()
+			aim = move_vec.normalized();_aim_target=global_position+aim*1800.;_has_aim_target=true
 
 	if aim.length_squared() > 0.01:
 		aim_direction = aim
@@ -190,6 +241,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		global_position += velocity * delta
 
+	_update_mounts(delta)
 	if driver != null and is_instance_valid(driver):
 		driver.global_position = global_position
 		_handle_firing()
@@ -220,8 +272,13 @@ func _handle_firing() -> void:
 func fire_primary() -> bool:
 	if _primary == null or not is_instance_valid(_primary):
 		return false
-	var ok := _primary.fire(_muzzle_primary(), aim_direction)
+	_update_mounts(0.0)
+	var muzzle:=_muzzle_primary()
+	var shot_dir:=_slot_direction(muzzle)
+	var ok := _primary.fire(muzzle, shot_dir)
 	if ok:
+		_primary_recoil=3.0
+		_slot_flash(muzzle,shot_dir,false)
 		primary_fired.emit()
 	return ok
 
@@ -230,22 +287,22 @@ func fire_primary() -> bool:
 func fire_secondary() -> bool:
 	if _secondary == null or not is_instance_valid(_secondary):
 		return false
-	var ok := _secondary.fire(_muzzle_secondary(), aim_direction)
+	_update_mounts(0.0)
+	var muzzle:=_muzzle_secondary()
+	var shot_dir:=_slot_direction(muzzle)
+	var ok := _secondary.fire(muzzle, shot_dir)
 	if ok:
+		_secondary_recoil=7.0
+		_slot_flash(muzzle,shot_dir,true)
 		secondary_fired.emit()
 	return ok
 
 
 func _muzzle_primary() -> Vector2:
-	var fwd := Vector2.from_angle(rotation)
-	var side := Vector2(-fwd.y, fwd.x)
-	return global_position + fwd * 44.0 + side * -17.0
-
+	return _primary_muzzle.global_position if is_instance_valid(_primary_muzzle) else global_position
 
 func _muzzle_secondary() -> Vector2:
-	var fwd := Vector2.from_angle(rotation)
-	var side := Vector2(-fwd.y, fwd.x)
-	return global_position + fwd * 38.0 + side * 17.0
+	return _secondary_muzzle.global_position if is_instance_valid(_secondary_muzzle) else global_position
 
 
 func take_damage(amount: float, _attacker: Node = null, _knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
@@ -308,13 +365,11 @@ func _draw() -> void:
 	var flip:=1.0 if fwd.x>=0 else -1.0
 	draw_set_transform(Vector2.ZERO,-global_rotation,Vector2(flip,1))
 	var body_rect:=Rect2(-43,-86,86,100)
-	_draw_fit(SECONDARY_ART,Rect2(-38,-54,34,17))
 	if HULL_ART:draw_texture_rect(HULL_ART,body_rect,false)
 	if is_instance_valid(driver):
 		_draw_fit(_get_pilot_part("torso"),Rect2(2,-56,19,15),Color(.88,.93,.81))
 		_draw_fit(_get_pilot_texture(),Rect2(4,-69,16,16),Color(.93,.97,.86))
 	if FOREGROUND_ART:draw_texture_rect(FOREGROUND_ART,body_rect,false)
-	_draw_fit(PRIMARY_ART,Rect2(20,-41,33,16))
 	draw_set_transform(Vector2.ZERO,-global_rotation)
 	if health < max_health:
 		var ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)

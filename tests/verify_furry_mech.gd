@@ -96,6 +96,8 @@ func _test_mech() -> void:
 
 	_check(mech._primary != null, "Mech must have the primary gun")
 	_check(mech._secondary != null, "Mech must have the secondary gun")
+	_check(mech._primary_hand != null and mech._secondary_hand != null and mech._primary_hand.texture!=mech._secondary_hand.texture,"Two separate visual hand mounts")
+	_check(mech._muzzle_primary().distance_to(mech._muzzle_secondary())>15.,"Each visible hand has its own virtual muzzle")
 	if mech._primary != null and mech._secondary != null:
 		_check(mech._primary.weapon_id != mech._secondary.weapon_id, "The two mech guns must be different")
 		_check(mech._primary.weapon_id == "m60", "ЛКМ gun must be the M60 (got " + str(mech._primary.weapon_id) + ")")
@@ -129,9 +131,11 @@ func _test_mech() -> void:
 	_check(mech.fire_primary(), "ЛКМ must fire the machine gun")
 	var after_primary := _count_projectiles()
 	_check(after_primary > before, "ЛКМ must spawn a projectile")
+	_check(mech._primary_recoil>0.0 and mech._secondary_recoil==0.0,"Only primary hand recoils when it fires")
 	_check(mech.fire_secondary(), "ПКМ must fire the grenade launcher")
 	var after_secondary := _count_projectiles()
 	_check(after_secondary > after_primary, "ПКМ must spawn a projectile")
+	_check(mech._secondary_recoil>mech._primary_recoil,"Independent secondary recoil")
 
 	# Стратагема вызывает мех
 	var mw := MISSION_WORLD_SCENE.instantiate() as MissionWorld

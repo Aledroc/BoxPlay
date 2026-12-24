@@ -33,6 +33,7 @@ const LOGIC_FPS: float = 25.0
 @export var blast_radius: float = 0.0
 @export var status_effect: String = ""
 @export var is_silent: bool = false
+var external_visual_flash:bool=false
 @export var move_speed_mult: float = 1.0
 var data_applied: bool = false
 
@@ -277,7 +278,7 @@ func fire(from_pos: Vector2, direction: Vector2) -> bool:
 
 
 func _spawn_visual_flash(pos:Vector2,dir:Vector2)->void:
-	if not is_inside_tree() or not get_tree().current_scene or is_silent:
+	if not is_inside_tree() or not get_tree().current_scene or is_silent or external_visual_flash:
 		return
 	if weapon_id in ["grenade","barrel","mine","fake_wall","claymore","dynamite","m18_smoke","m26","m34_wp","crossbow"]:
 		return
