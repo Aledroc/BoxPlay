@@ -10,6 +10,9 @@ const ROOM_RECT:=Rect2(0.,0.,704.,544.)
 ## Source ground is 1448x1086, scaled uniformly to the room height.
 const GROUND_SCALE:float=544.0/1086.0
 const GROUND_OFFSET:=Vector2((704.0-1448.0*GROUND_SCALE)*.5,0.)
+const MATTE_SHADER:Shader=preload("res://assets/lobby/decor/camp_prop_matte.gdshader")
+const FOREST_SHADER:Shader=preload("res://assets/lobby/decor/forest_edge_palette.gdshader")
+var _matte:ShaderMaterial
 
 ## The station crops are cut exactly along the silhouette, so without that
 ## margin the outline shader has no room to trace the object on the sides
@@ -117,8 +120,10 @@ func _build_camp_scene() -> void:
 	if pieces:
 		pieces.z_index = 0
 		pieces.y_sort_enabled = true
+	_matte=ShaderMaterial.new();_matte.shader=MATTE_SHADER
 	_build_props(props_root)
 	_build_small_decor(props_root)
+	_build_boundary_vegetation(props_root)
 	GameGroundShadow.apply_darkness(get_tree(),0.0)
 	var ambience:=AmbientSoundscape.new()
 	add_child(ambience)
@@ -154,6 +159,7 @@ func _build_props(props_root: Node2D) -> void:
 		spr.scale = Vector2(sc, sc)
 		spr.offset = Vector2(0.0, -content.size.y * 0.5)
 		spr.position = base_pos
+		spr.material=_matte
 		props_root.add_child(spr)
 		GameGroundShadow.attach(props_root,spr,str(spec["id"]),-3)
 
@@ -161,7 +167,7 @@ func _build_props(props_root: Node2D) -> void:
 # Only the equipment that belongs in this clearing, not an array of city
 # blocks. The actual helicopter remains at mission landing/extraction.
 const SMALL_DECOR:Array[Dictionary]=[
-	{"id":"signal_mast", "asset":"radio_mast", "p":Vector2(310,162),"w":46.,"block":Vector2(36,24),"offset":Vector2(0,-12)},
+	{"id":"signal_mast", "asset":"radio_mast_v2", "p":Vector2(310,162),"w":46.,"block":Vector2(36,24),"offset":Vector2(0,-12)},
 	{"id":"jeep", "asset":"jeep", "p":Vector2(630,146),"w":83.,"block":Vector2(66,31),"offset":Vector2(0,-18)},
 	{"id":"fire_bench_near", "asset":"bench", "p":Vector2(207,281),"w":45.,"block":Vector2(40,15),"offset":Vector2(0,-6)},
 	{"id":"fire_bench_far", "asset":"bench", "p":Vector2(275,273),"w":45.,"block":Vector2(40,15),"offset":Vector2(0,-6)}
@@ -176,6 +182,7 @@ func _build_small_decor(root:Node2D)->void:
 		sprite.position=d.p
 		sprite.scale=Vector2.ONE*float(d.w)/float(tex.get_width())
 		sprite.offset=Vector2(0,-tex.get_height()*.5)
+		sprite.material=_matte
 		root.add_child(sprite)
 		GameGroundShadow.attach(root,sprite,str(d.asset),-3)
 
@@ -201,6 +208,9 @@ func _build_collision_perimeter() -> void:
 		_add_blocker(str(blocker["name"]), blocker["pos"] as Vector2, blocker["size"] as Vector2)
 	for d in SMALL_DECOR:
 		_add_blocker("Decor_"+str(d.id),Vector2(d.p)+Vector2(d.offset),Vector2(d.block))
+	for i in BORDER_PLANTS.size():
+		var plant:Dictionary=BORDER_PLANTS[i];var size:=_boundary_footprint(plant)
+		_add_blocker("BorderPlant_%02d"%i,Vector2(plant.p)+Vector2(0,-size.y*.25),size)
 
 
 func _add_blocker(blocker_name: String, center: Vector2, size: Vector2) -> void:
@@ -224,7 +234,59 @@ func _build_outer_forest(root:Node2D)->void:
 	forest.name="OuterForest"
 	forest.texture=load("res://assets/lobby/decor/forest_perimeter.svg") as Texture2D
 	forest.centered=false
-	forest.position=Vector2(-368,-248)
+	forest.position=Vector2(-477,-327)
+	forest.scale=Vector2.ONE*1.15
 	forest.z_index=-1
-	forest.modulate=Color(.73,.79,.69,1.)
+	var palette:=ShaderMaterial.new();palette.shader=FOREST_SHADER
+	forest.material=palette
 	root.add_child(forest)
+
+
+# Sparse, deliberately clustered real vegetation beyond the camp edges.
+# Plants sit in world space with separate bases, occluders and contact casts;
+# the recessed backdrop only fills the distant dark canopy. No mirroring or
+# uniform repeated rows. Heights are relative to the 46px operative.
+const BORDER_PLANTS:Array[Dictionary]=[
+	{"kind":"palm","p":Vector2(-62,121),"w":104.,"flip":false},
+	{"kind":"bush","p":Vector2(-97,164),"w":65.,"flip":true},
+	{"kind":"fern","p":Vector2(-15,177),"w":47.,"flip":false},
+	{"kind":"bamboo","p":Vector2(-65,218),"w":55.,"flip":true},
+	{"kind":"bush","p":Vector2(4,244),"w":55.,"flip":false},
+	{"kind":"palm","p":Vector2(-86,336),"w":116.,"flip":true},
+	{"kind":"fern","p":Vector2(-18,324),"w":44.,"flip":true},
+	{"kind":"bush","p":Vector2(-42,381),"w":67.,"flip":false},
+	{"kind":"bamboo","p":Vector2(-91,458),"w":58.,"flip":false},
+	{"kind":"fern","p":Vector2(-20,454),"w":48.,"flip":true},
+	{"kind":"palm","p":Vector2(-60,541),"w":99.,"flip":false},
+	{"kind":"bush","p":Vector2(-10,520),"w":54.,"flip":true},
+	{"kind":"palm","p":Vector2(781,125),"w":112.,"flip":true},
+	{"kind":"bamboo","p":Vector2(739,170),"w":51.,"flip":false},
+	{"kind":"bush","p":Vector2(698,207),"w":57.,"flip":true},
+	{"kind":"fern","p":Vector2(758,221),"w":45.,"flip":false},
+	{"kind":"palm","p":Vector2(788,310),"w":119.,"flip":false},
+	{"kind":"bush","p":Vector2(748,316),"w":62.,"flip":false},
+	{"kind":"fern","p":Vector2(696,314),"w":44.,"flip":true},
+	{"kind":"bamboo","p":Vector2(759,395),"w":56.,"flip":true},
+	{"kind":"palm","p":Vector2(792,484),"w":111.,"flip":true},
+	{"kind":"bush","p":Vector2(708,426),"w":66.,"flip":false},
+	{"kind":"fern","p":Vector2(748,488),"w":48.,"flip":false},
+	{"kind":"bush","p":Vector2(692,526),"w":58.,"flip":true}
+]
+func _boundary_texture(kind:String)->Texture2D:
+	return load("res://assets/missions/foliage/approved_%s.png"%kind) as Texture2D
+
+func _build_boundary_vegetation(parent:Node2D)->void:
+	var root:=Node2D.new();root.name="BoundaryVegetation";root.y_sort_enabled=true;parent.add_child(root)
+	var palette:=ShaderMaterial.new();palette.shader=FOREST_SHADER;palette.set_shader_parameter("foreground",1.0)
+	for i in BORDER_PLANTS.size():
+		var d:Dictionary=BORDER_PLANTS[i];var tex:=_boundary_texture(str(d.kind))
+		if not tex:continue
+		var spr:=Sprite2D.new();spr.name="Plant_%02d"%i;spr.texture=tex;spr.position=d.p
+		spr.scale=Vector2.ONE*float(d.w)/float(tex.get_width());spr.offset=Vector2(0,-tex.get_height()*.5)
+		spr.flip_h=bool(d.flip);spr.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;spr.material=palette
+		root.add_child(spr)
+		GameGroundShadow.attach(root,spr,"bamboo_clump" if d.kind=="bamboo" else str(d.kind),-3)
+
+func _boundary_footprint(d:Dictionary)->Vector2:
+	var w:=float(d.w)
+	return Vector2(w*.22,w*.14) if d.kind=="palm" else Vector2(w*.67,w*.29)

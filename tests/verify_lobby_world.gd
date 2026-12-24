@@ -73,6 +73,20 @@ func _run_tests() -> void:
 					_check(prop.texture.resource_path.ends_with("vn12_reference_props.png"),"Old atlas used by "+str(spec.id))
 					_check(Rect2(Vector2.ZERO,prop.texture.get_size()).encloses(prop.region_rect),"Atlas crop out of bounds "+str(spec.id))
 					_check(prop.position==spec.pos,"Station or prop moved unexpectedly "+str(spec.id))
+			var boundary:=room.pieces.get_node_or_null("BoundaryVegetation") as Node2D
+			_check(boundary!=null,"World-space border vegetation missing")
+			if boundary:
+				var boundary_casts:=0;var boundary_occluders:=0
+				for i in room.BORDER_PLANTS.size():
+					var plant:=boundary.get_node_or_null("Plant_%02d"%i) as Sprite2D
+					_check(plant!=null and plant.texture.resource_path.contains("/foliage/approved_"),"Missing actual reference plant %d"%i)
+					_check(room.walls.has_node("BorderPlant_%02d"%i),"Missing vegetation collider %d"%i)
+				for child in boundary.get_children():
+					if child is Polygon2D and child.is_in_group(GameGroundShadow.GROUP):boundary_casts+=1
+					elif child is LightOccluder2D and child.has_meta("ground_kind"):boundary_occluders+=1
+				_check(boundary_casts==room.BORDER_PLANTS.size() and boundary_occluders==boundary_casts,"Border vegetation must have real cast and light footprint")
+			var mast:=room.pieces.get_node_or_null("Decor_signal_mast") as Sprite2D
+			_check(mast!=null and mast.texture.resource_path.ends_with("radio_mast_v2.svg"),"New decorative faceted mast is missing")
 			var casts:Array[Polygon2D]=[]
 			var occluders:=0
 			for child in room.pieces.get_children():

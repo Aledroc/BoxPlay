@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="275" viewBox="0 0 180 275">
+<g stroke="#171b12" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+<!-- A compact, faceted radio-post prop, drawn in the same angular isometric palette as the camp atlas. -->
+<path d="M14 233 76 208 165 235 105 264 14 243Z" fill="#4c4a34"/>
+<path d="M14 233 76 208 165 235 105 255Z" fill="#8d8356"/>
+<path d="M25 234 76 217 151 235 105 249Z" fill="#6c6d45" stroke-width="3"/>
+<path d="M34 211 69 195 104 209 101 238 67 250 34 235Z" fill="#4f5935"/>
+<path d="M34 211 69 195 104 209 68 223Z" fill="#8d9160"/>
+<path d="M68 223 104 209 101 238 67 250Z" fill="#333c26"/>
+<path d="M116 211 140 199 158 211 158 232 132 244 116 232Z" fill="#4d5737"/>
+<path d="M116 211 140 199 158 211 132 223Z" fill="#8f9563"/>
+<path d="M83 226 91 45 102 37 112 46 107 224 96 233Z" fill="#606746"/>
+<path d="M91 45 102 37 112 46 101 55Z" fill="#d5c294"/>
+<path d="M101 55 112 46 107 224 96 233Z" fill="#39442c"/>
+<path d="M48 225 88 146 99 151 60 235Z" fill="#697148"/>
+<path d="M109 146 141 222 131 231 102 157Z" fill="#4b5536"/>
+<path d="M64 124 102 110 139 126 133 139 100 125 65 139Z" fill="#6f7650"/>
+<path d="M48 81 101 60 153 85 146 98 102 77 54 94Z" fill="#878d62"/>
+<path d="M75 48 101 34 127 48 122 58 102 47 79 58Z" fill="#92956a"/>
+<path d="M96 35 96 12 104 7 110 13 107 34 102 39Z" fill="#aaab77"/>
+</g><g stroke="#e3cea0" stroke-width="3" stroke-linecap="round" fill="none"><path d="M22 233 76 212 105 221 M42 211 69 200 M94 48 88 216 M51 226 89 151 M53 81 99 64 M69 124 99 113 M99 12 104 10"/></g><g stroke="#242b1b" stroke-width="3" stroke-linecap="round"><path d="M77 231 90 225 M77 239 91 233 M142 220 153 214 M96 84 89 88 M95 91 89 94 M95 99 89 102 M92 174 86 178 M92 181 86 185"/></g></svg>
