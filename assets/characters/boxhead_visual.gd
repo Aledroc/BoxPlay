@@ -123,7 +123,7 @@ func _ready() -> void:
 	_weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_weapon_sprite.visible = false
 	add_child(_weapon_sprite)
-	var rig_path:="res://assets/characters/rig_visual.gd" if _active_skin in ENEMY_SKINS else "res://assets/characters/hero_reference_rig.gd"
+	var rig_path:="res://assets/characters/enemy_reference_rig.gd" if _active_skin in ENEMY_SKINS else "res://assets/characters/hero_reference_rig.gd"
 	_body_rig=load(rig_path).new()
 	_body_rig.name="BodyParts"
 	add_child(_body_rig)
@@ -372,6 +372,8 @@ func _sync_visuals(delta: float) -> void:
 		if _actor_sky_shadow:_actor_sky_shadow.hide()
 		var damaged:bool=_body_rig!=null and _body_rig.is_configured() and "limb_mask" in parent and int(parent.get("limb_mask"))!=0
 		var reference_death:bool=_body_rig!=null and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
+		if not reference_death and _body_rig and _body_rig.has_method("uses_enemy_reference_pose"):
+			reference_death=_body_rig.uses_enemy_reference_pose()
 		damaged=damaged or reference_death
 		char_sprite.visible=not damaged
 		if _body_rig:

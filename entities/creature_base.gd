@@ -507,16 +507,20 @@ func _update_facing_visual() -> void:
 		visual_root.rotation = facing_direction.angle()
 
 
+var _hit_flash_tween:Tween
+var _hit_flash_base:=Color.WHITE
+
 func _play_hit_effect() -> void:
-	# Flash effect or animation hook
-	if visual_root and visual_root.modulate != Color.RED:
-		var prev_mod = visual_root.modulate
-		visual_root.modulate = Color(1.5, 0.4, 0.4, 1.0)
-		var tree = get_tree()
-		if tree:
-			var tween = tree.create_tween()
-			if tween:
-				tween.tween_property(visual_root, "modulate", prev_mod, 0.12)
+	if not visual_root:return
+	if _hit_flash_tween and _hit_flash_tween.is_valid() and _hit_flash_tween.is_running():
+		_hit_flash_tween.kill()
+	else:
+		_hit_flash_base=visual_root.modulate
+	visual_root.modulate=Color(1.5,.4,.4,_hit_flash_base.a)
+	var tree:=get_tree()
+	if tree:
+		_hit_flash_tween=tree.create_tween()
+		_hit_flash_tween.tween_property(visual_root,"modulate",_hit_flash_base,.12)
 
 
 func _play_death_animation() -> void:
