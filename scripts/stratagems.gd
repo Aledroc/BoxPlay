@@ -89,7 +89,14 @@ class BeaconVisual extends Node2D:
 		draw_string(VietnamTheme.FONT_BOLD,Vector2(-13,-7),seconds,HORIZONTAL_ALIGNMENT_CENTER,26,10,Color("f1e2bb"))
 
 
-func configure(extra_slots: Array[String] = []) -> void:
+var operation_upgrade_levels:Dictionary={}
+var use_operation_upgrade_levels:=false
+
+func _armory_modifiers(id:String)->Dictionary:
+	return UpgradeManager.get_stratagem_modifiers(id,UpgradeManager.level_from_profile(operation_upgrade_levels,id,"stratagem") if use_operation_upgrade_levels else -1)
+
+func configure(extra_slots:Array[String]=[],upgrade_levels:Dictionary={},use_profile:bool=false)->void:
+	operation_upgrade_levels=upgrade_levels.duplicate(true);use_operation_upgrade_levels=use_profile
 	slots.clear()
 	for id in StratagemData.get_general_ids():
 		slots.append(id)
@@ -101,7 +108,7 @@ func configure(extra_slots: Array[String] = []) -> void:
 	uses_left.clear()
 	for id in slots:
 		var def := StratagemData.get_stratagem(id)
-		var mods := UpgradeManager.get_stratagem_modifiers(id)
+		var mods := _armory_modifiers(id)
 		cooldowns[id] = 0.0
 		var base_uses := int(def.get("max_uses", -1))
 		if base_uses > 0:
@@ -223,7 +230,7 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 		return false
 
 	var def := StratagemData.get_stratagem(id)
-	var mods := UpgradeManager.get_stratagem_modifiers(id)
+	var mods := _armory_modifiers(id)
 	var cur_uses := int(uses_left.get(id, -1))
 	if cur_uses > 0:
 		uses_left[id] = cur_uses - 1
@@ -277,7 +284,7 @@ func receive_confirmed_beacon(id:String,origin:Vector2,pos:Vector2,delay:float,o
 	if not StratagemData.STRATAGEMS.has(id):return
 	var def:=StratagemData.get_stratagem(id)
 	if local_owner:
-		var mods:=UpgradeManager.get_stratagem_modifiers(id)
+		var mods:=_armory_modifiers(id)
 		cooldowns[id]=float(def.get("cooldown",0.0))*cooldown_multiplier*float(mods.get("cooldown_mult",1.0))
 		var uses:=int(uses_left.get(id,-1))
 		if uses>0:uses_left[id]=uses-1
@@ -331,7 +338,9 @@ func _execute_stratagem(beacon: Dictionary, world: Node) -> void:
 	if world != null and (id == "resupply" or id == "reinforce" or is_turret or is_equipment):
 		_apply_drop_damage(pos, world)
 
-	if world != null:
+	if world!=null and world.has_method("execute_operation_stratagem"):
+		world.execute_operation_stratagem(id,caller_pos,pos,_armory_modifiers(id),self)
+	elif world != null:
 		if is_turret:
 			if world.has_method("spawn_turret_stratagem"):
 				world.spawn_turret_stratagem(id, pos)

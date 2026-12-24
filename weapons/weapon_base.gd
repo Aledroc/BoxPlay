@@ -55,6 +55,14 @@ var _base_damage: float = 25.0
 var _base_fire_rate: float = 10.0
 var _base_max_ammo: int = INFINITE_AMMO
 var _base_range_px: float = 256.0
+var _base_reload_time:=1.5
+var _base_spread_angle:=0.
+var _base_move_speed_mult:=1.
+var _base_penetration:=0
+var _base_blast_radius:=0.
+var _base_mag_count:=-1
+var _base_mag_size:=0
+var game_effect_time_mult:=1.0
 var _applied_upgrades: Dictionary = {}
 var _last_fire_attempt_tick: int = -1
 
@@ -89,6 +97,9 @@ func _capture_base_stats() -> void:
 	_base_fire_rate = fire_rate
 	_base_max_ammo = max_ammo
 	_base_range_px = range_px
+	_base_reload_time=reload_time;_base_spread_angle=spread_angle
+	_base_move_speed_mult=move_speed_mult;_base_penetration=penetration;_base_blast_radius=blast_radius
+	_base_mag_count=mag_count;_base_mag_size=mag_size
 
 
 func apply_as2_upgrades(props: Dictionary) -> void:
@@ -164,12 +175,36 @@ func apply_armory_upgrades(mods: Dictionary) -> void:
 		range_px = _base_range_px * range_mult
 	var spread_mult := float(mods.get("spread_mult", 1.0))
 	if spread_mult != 1.0:
-		spread_angle *= spread_mult
+		spread_angle = _base_spread_angle*spread_mult
+	var reload_mult:=float(mods.get("reload_mult",1.0))
+	if reload_mult!=1.:reload_time=maxf(.1,_base_reload_time*reload_mult)
+	var movement_mult:=float(mods.get("movement_mult",1.0))
+	if movement_mult!=1.:move_speed_mult=_base_move_speed_mult*movement_mult
+	if int(mods.get("penetration_bonus",0))!=0:
+		penetration=clampi(_base_penetration+int(mods.penetration_bonus),DamageSystem.ARMOR_NONE,DamageSystem.ARMOR_FORTIFIED)
+	var blast_mult:=float(mods.get("blast_mult",1.0))
+	if blast_mult!=1.:blast_radius=_base_blast_radius*blast_mult
+	game_effect_time_mult=clampf(float(mods.get("effect_time_mult",1.0)),.5,2.)
 	var ammo_mult := float(mods.get("ammo_mult", 1.0))
-	if ammo_mult != 1.0 and _base_max_ammo != INFINITE_AMMO:
-		max_ammo = maxi(1, int(round(float(_base_max_ammo) * ammo_mult)))
-		ammo = max_ammo
-		ammo_changed.emit(ammo, max_ammo)
+	if ammo_mult!=1. and _base_max_ammo!=INFINITE_AMMO:
+		# A finite magazine inventory is authoritative. Scaling only the
+		# display total used to vanish on the first actual shot.
+		if _base_mag_size>0 and _base_mag_count>0:
+			var old_mag_count:=mag_count
+			var missing:=maxi(0,old_mag_count-1-magazines_left) if magazines_left>=0 and is_inside_tree() else 0
+			mag_count=maxi(1,roundi(float(_base_mag_count)*ammo_mult))
+			mag_size=_base_mag_size
+			max_ammo=mag_count*mag_size
+			magazines_left=maxi(0,mag_count-1-missing)
+			mag_ammo=mini(mag_ammo,mag_size) if is_inside_tree() else mag_size
+			ammo=mag_ammo+magazines_left*mag_size
+			mag_changed.emit(mag_ammo,mag_size,magazines_left)
+		else:
+			var consumed:=maxi(0,max_ammo-ammo)
+			max_ammo=maxi(1,roundi(float(_base_max_ammo)*ammo_mult))
+			ammo=maxi(0,max_ammo-consumed)
+		ammo_changed.emit(ammo,max_ammo)
+
 	var bb_bonus := int(mods.get("bigger_bang_bonus", 0))
 	if bb_bonus > 0:
 		bigger_bang = maxi(bigger_bang, bb_bonus)
@@ -382,6 +417,8 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 			if proj is GrenadeProjectile:
 				proj.catalog_id=weapon_id
 				proj.configured_radius=blast_radius
+				proj.game_effect_time_mult=game_effect_time_mult
+				proj.bigger_bang=bigger_bang;proj.cluster_explode=cluster_explode
 				if weapon_id=="dynamite":proj.fuse_time=3.0
 				elif weapon_id in ["m79_thumper","blooper_m79"]:proj.fuse_time=.75
 			elif proj is RocketProjectile:proj.configured_radius=blast_radius

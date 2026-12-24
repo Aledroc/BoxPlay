@@ -41,9 +41,12 @@ const AGENT_ORANGE_DURATION := 20.0
 const AGENT_ORANGE_RISE_DELAY := 3.0
 
 var strike_id: String = ""
+# Game-only host effect profile; network replicas merely display the result.
 var visual_replica:=false
 var game_duration_mult:=1.
 var game_light_radius_mult:=1.
+var game_reveal_mult:=1.
+var game_event_bonus:=0
 var _visual_flash_sequence:=0
 var _last_replica_impact:=0
 var origin_pos: Vector2 = Vector2.ZERO
@@ -67,8 +70,12 @@ var vegetation_removed: int = 0
 var rises_scheduled: int = 0
 
 
-func setup(id: String, origin: Vector2, target: Vector2) -> void:
+func setup(id: String, origin: Vector2, target: Vector2,mods:Dictionary={}) -> void:
 	strike_id = id
+	game_duration_mult=clampf(float(mods.get("duration_mult",1.)),1.,2.)
+	game_light_radius_mult=clampf(float(mods.get("light_radius_mult",1.)),1.,2.)
+	game_reveal_mult=clampf(float(mods.get("reveal_mult",1.)),1.,2.)
+	game_event_bonus=clampi(int(mods.get("event_bonus",0)),0,3)
 	origin_pos = origin
 	target_pos = target
 	global_position = target
@@ -140,7 +147,7 @@ func tick_strike(delta: float) -> void:
 		"artillery_105":
 			_tick_artillery(delta)
 		"flare":
-			if elapsed >= FLARE_DURATION:
+			if elapsed >= (FLARE_DURATION*game_duration_mult):
 				_finish()
 		"agent_orange":
 			_tick_agent_orange(delta)
@@ -206,7 +213,7 @@ func _tick_napalm(delta: float) -> void:
 				c.take_damage(dmg, self, Vector2.ZERO)
 				_record_hit(c)
 
-	if elapsed >= NAPALM_DURATION:
+	if elapsed >= (NAPALM_DURATION*game_duration_mult):
 		_finish()
 
 
@@ -284,7 +291,7 @@ func _tick_b52(delta: float) -> void:
 
 func _tick_spooky(delta: float) -> void:
 	_event_timer -= delta
-	if _event_timer <= 0.0 and elapsed < SPOOKY_DURATION:
+	if _event_timer <= 0.0 and elapsed < (SPOOKY_DURATION*game_duration_mult):
 		_event_timer = SPOOKY_INTERVAL
 		var target := _find_nearest_enemy(target_pos, SPOOKY_RADIUS)
 		if target != null:
@@ -292,13 +299,13 @@ func _tick_spooky(delta: float) -> void:
 			_record_hit(target)
 			_add_flash(target.global_position, 18.0, Color(1.0, 0.92, 0.35, 0.9), 0.18)
 
-	if elapsed >= SPOOKY_DURATION:
+	if elapsed >= (SPOOKY_DURATION*game_duration_mult):
 		_finish()
 
 
 func _tick_artillery(delta: float) -> void:
 	_event_timer -= delta
-	if _events_fired < ARTY_SHELL_COUNT and _event_timer <= 0.0:
+	if _events_fired < (ARTY_SHELL_COUNT+game_event_bonus) and _event_timer <= 0.0:
 		_event_timer = ARTY_INTERVAL
 		var ang: float = randf() * TAU
 		var dist: float = sqrt(randf()) * ARTY_RADIUS
@@ -310,7 +317,7 @@ func _tick_artillery(delta: float) -> void:
 			GameArtilleryImpact.spawn(get_parent(),blast_pos,ARTY_BLAST_RADIUS)
 		_events_fired += 1
 
-	if _events_fired >= ARTY_SHELL_COUNT and _flashes.is_empty():
+	if _events_fired >= (ARTY_SHELL_COUNT+game_event_bonus) and _flashes.is_empty():
 		_finish()
 
 
@@ -341,7 +348,7 @@ func _tick_agent_orange(delta: float) -> void:
 			# TODO: spawn zombie via mission_world spawner API if available.
 		i -= 1
 
-	if elapsed >= AGENT_ORANGE_DURATION and _pending_rises.is_empty():
+	if elapsed >= (AGENT_ORANGE_DURATION*game_duration_mult) and _pending_rises.is_empty():
 		_finish()
 
 
@@ -357,14 +364,14 @@ func _trigger_bird_dog() -> void:
 	var tree := get_tree()
 	for node in tree.get_nodes_in_group("enemies"):
 		if is_instance_valid(node) and node is Node2D:
-			if (node as Node2D).global_position.distance_to(target_pos) <= BIRD_DOG_RADIUS:
+			if (node as Node2D).global_position.distance_to(target_pos) <= (BIRD_DOG_RADIUS*game_reveal_mult):
 				node.set_meta("revealed", true)
 	var parent_world := get_parent()
 	if parent_world != null:
 		if parent_world.has_method("reveal_area"):
-			parent_world.reveal_area(target_pos, BIRD_DOG_RADIUS)
+			parent_world.reveal_area(target_pos, (BIRD_DOG_RADIUS*game_reveal_mult))
 		elif parent_world.get_parent() != null and parent_world.get_parent().has_method("reveal_area"):
-			parent_world.get_parent().reveal_area(target_pos, BIRD_DOG_RADIUS)
+			parent_world.get_parent().reveal_area(target_pos, (BIRD_DOG_RADIUS*game_reveal_mult))
 
 
 func _remove_vegetation_in_radius(pos: Vector2, rad: float) -> void:

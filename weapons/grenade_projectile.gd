@@ -24,6 +24,7 @@ var bigger_bang: int = 0
 var cluster_explode: int = 0
 var catalog_id: String=""
 var configured_radius:=0.0
+var game_effect_time_mult:=1.0
 
 @onready var visual_root: Node2D = get_node_or_null("VisualRoot")
 @onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
@@ -135,7 +136,7 @@ func explode() -> void:
 		var cloud:=load("res://effects/smoke_cloud.tscn").instantiate() as Node2D
 		if cloud and get_parent():
 			if cloud is SmokeCloudEffect:
-				cloud.duration=12.0
+				cloud.duration=12.0*game_effect_time_mult
 				cloud.start_scale=.50
 				cloud.end_scale=explosion_radius*2.0/134.0
 				cloud.hold_fraction=.72
@@ -146,7 +147,7 @@ func explode() -> void:
 	if catalog_id=="m34_wp":
 		var fire:=EnvironmentFire.new()
 		fire.fire_size=explosion_radius*.30
-		fire.burn_duration=8.0
+		fire.burn_duration=8.0*game_effect_time_mult
 		if get_parent():
 			get_parent().add_child(fire)
 			fire.global_position=global_position

@@ -249,7 +249,8 @@ func _build_mission_scene() -> void:
 	hazards.setup(self, plan, mission_seed)
 	stratagem_controller = StratagemController.new()
 	stratagem_controller.name = "StratagemController"
-	stratagem_controller.configure(local_stratagems)
+	if _is_lan_active():stratagem_controller.configure(local_stratagems,get_node("/root/NetworkManager").get_operation_upgrade_levels(_get_local_player().player_index),true)
+	else:stratagem_controller.configure(local_stratagems)
 	add_child(stratagem_controller)
 	if _is_lan_host():
 		stratagem_controller.beacon_thrown.connect(_announce_stratagem_beacon.bind(stratagem_controller,_get_local_player().player_index))
@@ -653,7 +654,7 @@ func _remote_stratagem_controller(slot:int)->StratagemController:
 	var nm:=get_node("/root/NetworkManager")
 	var extra:Array[String]=[]
 	extra.assign(nm.operation_stratagems.get(slot,nm.DEFAULT_STRATAGEMS))
-	var ctrl:=StratagemController.new();add_child(ctrl);ctrl.configure(extra)
+	var ctrl:=StratagemController.new();add_child(ctrl);ctrl.configure(extra,nm.get_operation_upgrade_levels(slot),true)
 	ctrl.beacon_thrown.connect(_announce_stratagem_beacon.bind(ctrl,slot))
 	_remote_stratagem_controllers[slot]=ctrl
 	return ctrl
@@ -688,7 +689,7 @@ func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
 	elif event_name=="stratagem_reject" and actor==_get_local_player():
 		_notify(str(payload.get("reason","НЕДОСТУПНО")))
 
-func revive_dead_players_at(pos:Vector2)->int:
+func revive_dead_players_at(pos:Vector2,medkit_bonus:int=0)->int:
 	if _is_lan_client() or _finished:return 0
 	if reinforcements_left<=0:
 		_notify("ПОДКРЕПЛЕНИЯ ИСЧЕРПАНЫ");return 0
@@ -697,6 +698,7 @@ func revive_dead_players_at(pos:Vector2)->int:
 		if not is_instance_valid(p) or not p.is_dead or reinforcements_left<=0:continue
 		p.resurrect(p.max_health,pos+Vector2(24.*revived,0))
 		p.grant_spawn_invulnerability(2.)
+		if medkit_bonus>0:p.refill_medkits(clampi(medkit_bonus,0,PlayerEntity.MAX_MEDKITS))
 		reinforcements_left-=1;revived+=1
 	if _hud and is_instance_valid(_hud):_hud.set_reinforcements(reinforcements_left,reinforcements_max)
 	if revived>0:_notify("ПОДКРЕПЛЕНИЕ ВЫСАЖЕНО: %d (ОСТАЛОСЬ: %d)"%[revived,reinforcements_left])
@@ -783,11 +785,28 @@ func _rebuild_ping_visuals() -> void:
 		_ping_layer.add_child(ring)
 
 
-func spawn_resupply_crate(pos: Vector2) -> int:
+# Host-owned dispatch for the fictional game effects. The accepted
+# controller supplies its own game upgrade values with the beacon.
+func execute_operation_stratagem(id:String,caller_pos:Vector2,pos:Vector2,mods:Dictionary,controller:StratagemController)->void:
+	if _is_lan_client():return
+	var category:=str(StratagemData.get_stratagem(id).get("category",""))
+	match category:
+		"turret":spawn_turret_stratagem(id,pos,mods)
+		"strike":spawn_strike(id,caller_pos,pos,mods)
+		"equipment":spawn_equipment_drop(id,pos,mods,controller)
+		_:
+			match id:
+				"reinforce":revive_dead_players_at(pos,int(mods.get("revive_medkit_bonus",0)))
+				"resupply":spawn_resupply_crate(pos,int(mods.get("resupply_bonus",0)))
+				"extraction":call_extraction_from_stratagem(pos,float(mods.get("extract_hold_mult",1.)))
+
+
+func spawn_resupply_crate(pos: Vector2,additional:int=0) -> int:
 	var offsets: Array[Vector2] = [
 		Vector2(-24.0, -24.0), Vector2(24.0, -24.0),
 		Vector2(-24.0, 24.0), Vector2(24.0, 24.0)
 	]
+	for i in clampi(additional,0,4):offsets.append(Vector2.from_angle(float(i)*PI*.5)*48.)
 	var spawned := 0
 	var container: Node = entities if is_instance_valid(entities) else self
 	for off in offsets:
@@ -804,35 +823,35 @@ func spawn_resupply_crate(pos: Vector2) -> int:
 	return spawned
 
 
-func call_extraction_from_stratagem(_pos: Vector2) -> bool:
+func call_extraction_from_stratagem(_pos: Vector2,hold_mult:float=1.) -> bool:
 	if phase != "extraction" or extraction_state != "idle":
 		return false
 	extraction_state = "holding"
-	extraction_timer = extraction_hold_duration
+	extraction_timer = extraction_hold_duration * clampf(hold_mult,.7,1.)
 	_extraction_wave_timer = 10.0
-	_notify("ВЕРТОЛЁТ ВЫЗВАН — УДЕРЖИВАЙТЕ ЗОНУ %d СЕК" % int(extraction_hold_duration))
+	_notify("ВЕРТОЛЁТ ВЫЗВАН — УДЕРЖИВАЙТЕ ЗОНУ %d СЕК" % ceili(extraction_timer))
 	return true
 
 
-func spawn_strike(strike_id: String, caller_pos: Vector2, target_pos: Vector2) -> StrikeEffect:
+func spawn_strike(strike_id: String, caller_pos: Vector2, target_pos: Vector2,mods:Dictionary={}) -> StrikeEffect:
 	if strike_id == "flare":
-		return add_flare(target_pos, StrikeEffect.FLARE_RADIUS, StrikeEffect.FLARE_DURATION)
+		return add_flare(target_pos, StrikeEffect.FLARE_RADIUS, StrikeEffect.FLARE_DURATION,mods)
 	var container: Node = entities if is_instance_valid(entities) else self
 	var fx := StrikeEffect.new()
 	fx.name = "Strike_%s" % strike_id
 	container.add_child(fx)
-	fx.setup(strike_id, caller_pos, target_pos)
+	fx.setup(strike_id, caller_pos, target_pos,mods)
 	var def := StratagemData.get_stratagem(strike_id)
 	_notify("УДАР: %s" % str(def.get("name", strike_id)).to_upper())
 	return fx
 
 
-func add_flare(pos: Vector2, _radius: float, _duration: float) -> StrikeEffect:
+func add_flare(pos: Vector2, _radius: float, _duration: float,mods:Dictionary={}) -> StrikeEffect:
 	var container: Node = entities if is_instance_valid(entities) else self
 	var fx := StrikeEffect.new()
 	fx.name = "Flare"
 	container.add_child(fx)
-	fx.setup("flare", pos, pos)
+	fx.setup("flare", pos, pos,mods)
 	_notify("ОСВЕТИТЕЛЬНАЯ РАКЕТА ЗАПУЩЕНА")
 	return fx
 
@@ -850,7 +869,7 @@ func reveal_area(pos: Vector2, radius: float) -> int:
 	return revealed_count
 
 
-func spawn_equipment_drop(equip_id: String, pos: Vector2) -> Node:
+func spawn_equipment_drop(equip_id: String, pos: Vector2,mods:Dictionary={},caller_controller:StratagemController=null) -> Node:
 	var def := StratagemData.get_stratagem(equip_id)
 	var equip_name := str(def.get("name", equip_id)).to_upper()
 	if def.has("weapon"):
@@ -862,7 +881,7 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2) -> Node:
 			return null
 		pk.position = pos
 		pk.delete_on_pickup = true
-		pk.set_delete_counter(120.0)
+		pk.set_delete_counter(120.0*clampf(float(mods.get("drop_lifetime_mult",1.)),1.,2.))
 		pk.set_meta("equipment_id", equip_id)
 		pk.set_meta("weapon_id", weapon_id)
 		container.add_child(pk)
@@ -870,10 +889,11 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2) -> Node:
 		return pk
 	match equip_id:
 		"prc25":
-			if stratagem_controller != null and is_instance_valid(stratagem_controller):
-				stratagem_controller.cooldown_multiplier = 0.7
-			_notify("СНАРЯЖЕНИЕ: %s (−30%% КД)" % equip_name)
-			return stratagem_controller
+			var owner_controller:=caller_controller if is_instance_valid(caller_controller) else stratagem_controller
+			var mult:=.7*clampf(float(mods.get("radio_mult",1.)),.75,1.)
+			if is_instance_valid(owner_controller):owner_controller.cooldown_multiplier=mult
+			_notify("СНАРЯЖЕНИЕ: %s (−%d%% КД)" % [equip_name,roundi((1.-mult)*100.)])
+			return owner_controller
 		"flak_m69":
 			var nearest: CreatureBase = null
 			var best_dist := INF
@@ -885,7 +905,7 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2) -> Node:
 					best_dist = d
 					nearest = p
 			if nearest != null:
-				nearest.set_meta("damage_taken_mult", 0.75)
+				nearest.set_meta("damage_taken_mult", 0.75*clampf(float(mods.get("armor_mult",1.)),.75,1.))
 				nearest.set_meta("speed_mult", 0.9)
 			_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
 			return nearest
@@ -1776,12 +1796,17 @@ func spawn_mine(pos: Vector2) -> ProximityMine:
 	return m
 
 
-func spawn_turret_stratagem(turret_id: String, pos: Vector2) -> TurretBase:
+func spawn_turret_stratagem(turret_id: String, pos: Vector2,mods:Dictionary={}) -> TurretBase:
 	var t := TurretBase.new()
 	var parent: Node = entities if is_instance_valid(entities) else self
 	parent.add_child(t)
 	t.global_position = pos
 	t.setup(turret_id)
+	t.max_hp*=clampf(float(mods.get("object_hp_mult",1.)),1.,2.)
+	t.hp=t.max_hp
+	if t.max_ammo>0:
+		t.max_ammo=roundi(t.max_ammo*clampf(float(mods.get("object_ammo_mult",1.)),1.,2.))
+		t.ammo=t.max_ammo
 	_notify("РАЗВЁРНУТО: %s" % t.turret_name)
 	return t
 

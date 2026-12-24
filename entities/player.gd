@@ -150,6 +150,8 @@ var medkits: int = MAX_MEDKITS
 var is_healing: bool = false
 var heal_timer: float = 0.0
 
+var operation_upgrade_levels:Dictionary={}
+var use_operation_upgrade_levels:=false
 var is_network_puppet: bool = false
 var is_remote_controlled: bool = false
 var map_open := false
@@ -698,7 +700,7 @@ func equip_weapon(weapon: WeaponBase) -> void:
 	)
 	add_child(weapon)
 	weapon.weapon_owner = self
-	UpgradeManager.apply_to_weapon(weapon)
+	UpgradeManager.apply_to_weapon(weapon,UpgradeManager.level_from_profile(operation_upgrade_levels,weapon.weapon_id,"weapon") if use_operation_upgrade_levels else -1)
 
 	# If this is the first weapon, select it; otherwise keep active_weapon_index synchronized after sort
 	if active_weapon == null:

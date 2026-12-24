@@ -182,7 +182,7 @@ func select_tab(tab: String) -> void:
 
 
 func select_item(item_id: String) -> void:
-	var def := UpgradeManager.get_item_def(item_id)
+	var def := UpgradeManager.get_item_def(item_id,_active_tab)
 	if def.is_empty():
 		return
 	_selected_id = item_id
@@ -201,7 +201,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_buy_pressed() -> void:
-	var res := UpgradeManager.purchase_upgrade(_selected_id, true)
+	var res := UpgradeManager.purchase_upgrade(_selected_id,true,_active_tab)
 	if bool(res.get("ok", false)):
 		_play_click_sfx()
 		_status_label.text = "Улучшение установлено: Ур. %d" % int(res.get("level", 1))
@@ -237,9 +237,9 @@ func _refresh_list() -> void:
 		ch.queue_free()
 	var ids := UpgradeManager.get_weapon_ids() if _active_tab == "weapon" else UpgradeManager.get_stratagem_ids()
 	for id in ids:
-		var def := UpgradeManager.get_item_def(id)
-		var lvl := UpgradeManager.get_level(id)
-		var max_lvl := UpgradeManager.get_max_level(id)
+		var def := UpgradeManager.get_item_def(id,_active_tab)
+		var lvl := UpgradeManager.get_level(id,_active_tab)
+		var max_lvl := UpgradeManager.get_max_level(id,_active_tab)
 		var btn := Button.new()
 		btn.text = "%s  (%d/%d)" % [String(def.get("name", id)), lvl, max_lvl]
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -255,15 +255,15 @@ func _refresh_details() -> void:
 	for ch in _tiers_box.get_children():
 		ch.queue_free()
 
-	var def := UpgradeManager.get_item_def(_selected_id)
+	var def := UpgradeManager.get_item_def(_selected_id,_active_tab)
 	if def.is_empty():
 		_item_title_label.text = ""
 		_cost_label.text = ""
 		_buy_btn.disabled = true
 		return
 
-	var cur_lvl := UpgradeManager.get_level(_selected_id)
-	var max_lvl := UpgradeManager.get_max_level(_selected_id)
+	var cur_lvl := UpgradeManager.get_level(_selected_id,_active_tab)
+	var max_lvl := UpgradeManager.get_max_level(_selected_id,_active_tab)
 	_item_title_label.text = "%s — Ур. %d/%d" % [String(def.get("name", _selected_id)), cur_lvl, max_lvl]
 
 	var tiers: Array = def.get("tiers", [])
@@ -295,7 +295,7 @@ func _refresh_details() -> void:
 		row.add_child(lbl)
 		_tiers_box.add_child(row)
 
-	var check := UpgradeManager.can_purchase(_selected_id)
+	var check := UpgradeManager.can_purchase(_selected_id,_active_tab)
 	var cost: Dictionary = check.get("cost", {})
 	if cost.is_empty():
 		_cost_label.text = "Максимальный уровень достигнут"

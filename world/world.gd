@@ -340,6 +340,9 @@ func _spawn_players(count: int) -> void:
 		if pl == null:
 			continue
 		pl.player_index = i + 1
+		if self is MissionWorld and _is_lan_active():
+			pl.use_operation_upgrade_levels=true
+			pl.operation_upgrade_levels=get_node("/root/NetworkManager").get_operation_upgrade_levels(pl.player_index)
 		container.add_child(pl)
 		pl.global_position = _player_spawn_position(i + 1)
 		_apply_roster_profile(pl)

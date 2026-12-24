@@ -540,6 +540,13 @@ static func get_ids_by_category(category: String) -> Array[String]:
 	return ids
 
 
+# User-visible categories of the existing abstract game armor scale.
+static func game_penetration_label(value:int)->String:
+	if value>=3:return "ТЯЖЁЛОЕ"
+	if value==2:return "СРЕДНЕЕ"
+	return "ЛЁГКОЕ"
+
+
 static func get_cooldown_from_rpm(rpm: float) -> float:
 	if rpm <= 0.0:
 		return 0.5
