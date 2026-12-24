@@ -75,7 +75,13 @@ var _ground_shadow: Sprite2D
 var _queen_motion: ShaderMaterial
 var _queen_spring_pos:float=0.0
 var _queen_spring_vel:float=0.0
+var _queen_spring_secondary:float=0.0
+var _queen_secondary_vel:float=0.0
 var _queen_time:float=0.0
+var _queen_cast_fx:QueenAcidCast
+var _queen_cast_release:=0.0
+var _queen_cast_dir:=Vector2.RIGHT
+var _queen_anchor_cache:Dictionary={}
 var _active_skin: String = "gijoe"
 var _base_scale: Vector2 = Vector2.ONE
 var _zombie_variant: String = "normal"
@@ -95,6 +101,8 @@ func _ready() -> void:
 			parent.attacked_target.connect(_on_parent_attack)
 		if parent.has_signal("acid_burst_fired"):
 			parent.acid_burst_fired.connect(_on_queen_acid_burst)
+		if parent.has_signal("acid_charge_started"):
+			parent.acid_charge_started.connect(_on_queen_charge_started)
 		if parent.has_signal("fireball_shot"):
 			parent.fireball_shot.connect(_on_parent_fireball)
 		if "zombie_variant" in parent:
@@ -253,8 +261,32 @@ func _process(delta: float) -> void:
 	_update_queen_motion(delta)
 
 
+func _on_queen_charge_started(queen:Node2D,target:Vector2)->void:
+	_queen_cast_dir=(target-queen.global_position).normalized()
+	_attack_anim_timer=.48
+
 func _on_queen_acid_burst(_queen:Node2D,_count:int)->void:
-	_queen_spring_vel+=.10
+	_queen_cast_release=.40
+	_attack_anim_timer=.45
+	_queen_spring_vel+=.22
+	_queen_secondary_vel+=.17
+
+func get_queen_mouth_world(facing:Vector2)->Vector2:
+	if not char_sprite or not char_sprite.sprite_frames:return global_position+facing*24.0
+	var frame:=char_sprite.sprite_frames.get_frame_texture(char_sprite.animation,char_sprite.frame)
+	if not frame:return global_position+facing*24.0
+	var key: String = "%s:%d"%[str(char_sprite.animation),char_sprite.frame]
+	var used:=Rect2(Vector2.ZERO,Vector2(frame.get_width(),frame.get_height()))
+	if not _queen_anchor_cache.has(key):
+		var img:=frame.get_image()
+		if img and not img.is_empty():
+			var bb:=img.get_used_rect()
+			if bb.size.x>0:used=Rect2(bb)
+		_queen_anchor_cache[key]=used
+	else:used=_queen_anchor_cache[key]
+	var direction:=posmod(roundi(facing.angle()/(PI*.25)),8)
+	var frac:=Vector2(.418 if direction in [3,4,5,6] else .582,.178)
+	return char_sprite.to_global(char_sprite.offset+used.position+used.size*frac)
 
 func _update_queen_motion(delta:float)->void:
 	if not _queen_motion or not char_sprite:
@@ -264,12 +296,36 @@ func _update_queen_motion(delta:float)->void:
 		return
 	_queen_time+=delta*2.0
 	var dt:=minf(delta,.033)
-	var goal:=sin(_queen_time)*.004
-	_queen_spring_vel+=((goal-_queen_spring_pos)*75.0-_queen_spring_vel*9.0)*dt
-	_queen_spring_pos=clampf(_queen_spring_pos+_queen_spring_vel*dt,-.014,.014)
+	var goal:=sin(_queen_time)*.0045
+	_queen_spring_vel+=((goal-_queen_spring_pos)*85.0-_queen_spring_vel*8.0)*dt
+	_queen_spring_pos=clampf(_queen_spring_pos+_queen_spring_vel*dt,-.028,.028)
+	_queen_secondary_vel+=((sin(_queen_time-.17)*.004-_queen_spring_secondary)*77.0-_queen_secondary_vel*8.8)*dt
+	_queen_spring_secondary=clampf(_queen_spring_secondary+_queen_secondary_vel*dt,-.028,.028)
+	var parent:=get_parent()
+	var amount:float=float(parent.get("acid_charge_remaining")) if parent and "acid_charge_remaining" in parent else 0.0
+	var charge:float=clampf(1.0-amount/.30,0,1) if amount>.0 else 0.0
+	_queen_cast_release=maxf(0.0,_queen_cast_release-delta)
+	var release:=clampf(_queen_cast_release/.40,0,1)
+	if amount>0 and parent:
+		_queen_cast_dir=(Vector2(parent.get("acid_cast_target"))-parent.global_position).normalized()
+	var side:=1.0 if _queen_cast_dir.x>=0 else -1.0
+	char_sprite.rotation=side*(-charge*.045+release*.08)
+	char_sprite.position=Vector2(side*(-charge*1.8+release*2.7),-charge*.7)
+	if not _queen_cast_fx:
+		_queen_cast_fx=QueenAcidCast.new()
+		_queen_cast_fx.z_index=8
+		add_child(_queen_cast_fx)
+	_queen_cast_fx.position=to_local(get_queen_mouth_world(_queen_cast_dir))
+	_queen_cast_fx.update_cast(charge,release,_queen_cast_dir,delta)
+	_queen_motion.set_shader_parameter("cast_charge",charge)
+	_queen_motion.set_shader_parameter("cast_release",release)
+	_queen_motion.set_shader_parameter("cast_side",side)
 	var reg:=frame.region
 	_queen_motion.set_shader_parameter("pose_rect",Vector4(reg.position.x,reg.position.y,reg.size.x,reg.size.y))
+	var direction:=int(String(char_sprite.animation).get_slice("_",String(char_sprite.animation).get_slice_count("_")-1))
+	_queen_motion.set_shader_parameter("chest_center",Vector2(.44 if direction in [3,4,5,6] else .56,.385))
 	_queen_motion.set_shader_parameter("spring_offset",_queen_spring_pos)
+	_queen_motion.set_shader_parameter("spring_offset_secondary",_queen_spring_secondary)
 
 func _sync_visuals(delta: float) -> void:
 	var parent := get_parent()
@@ -358,6 +414,8 @@ func _sync_visuals(delta: float) -> void:
 		var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
 		var crouch:bool=radio or ("is_crouching" in parent and bool(parent.get("is_crouching")))
 		var throwing:float=float(parent.get("stratagem_throw_timer")) if "stratagem_throw_timer" in parent else 0.0
+		var sprinting:bool="is_sprinting" in parent and bool(parent.get("is_sprinting"))
+		_body_rig.set_locomotion_mode(sprinting)
 		_body_rig.set_call_pose(radio,crouch,throwing,delta)
 		if parent.has_method("is_crawling"):
 			_body_rig.set_crawling(parent.is_crawling())

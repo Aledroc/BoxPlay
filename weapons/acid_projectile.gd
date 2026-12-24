@@ -10,9 +10,12 @@ func _init() -> void:
 
 
 func _draw() -> void:
-	draw_circle(Vector2.ZERO, 6.5, Color(0.18, 0.45, 0.12, 0.95))
-	draw_circle(Vector2.ZERO, 4.8, Color(0.55, 0.98, 0.25, 1.0))
-	draw_circle(Vector2.ZERO, 2.0, Color(0.88, 1.0, 0.65, 1.0))
+	var art:=load("res://assets/effects/acid_glob.svg") as Texture2D
+	if art:
+		draw_texture_rect(art,Rect2(-7,-6,14,12),false)
+		# Tiny directional acid streak: a cohesive projectile, not a dot.
+		var back:=-direction.normalized()*5.0
+		draw_colored_polygon(PackedVector2Array([back,back*1.6+Vector2(0,-1),back*2.1,back*1.6+Vector2(0,1)]),Color(.56,.75,.22,.6))
 
 
 func _apply_damage_to_target(target: Node2D) -> void:

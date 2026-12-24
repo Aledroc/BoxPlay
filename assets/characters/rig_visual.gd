@@ -23,11 +23,24 @@ var _sprite_scale := Vector2.ONE
 var _sprite_offset := Vector2.ZERO
 var _direction := -1
 var _skin := ""
+var _art_density:=1.0
+var _cape:Sprite2D
 var _phase := 0.0
 var _strength := 0.0
 var _motion_speed := 0.0
+var _was_moving:=false
+var _settling:=false
+var _settle_elapsed:=0.0
+var _settle_duration:=.30
+var _settle_phase_from:=0.0
+var _settle_phase_to:=0.0
+var _settle_strength:=0.0
+var _settle_speed:=0.0
 var _gait_direction := Vector2.DOWN
 var _crouch := 0.0
+var _sprint_requested:=false
+var _run_blend:=0.0
+var _locomotion_mode:="idle"
 var _radio_pose := 0.0
 var _throw_pose := 0.0
 var _crawl := false
@@ -77,10 +90,18 @@ func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 		disable_hit_zones()
 		return false
 	_skin_data=_index[skin]
+	_art_density=float(_skin_data.get("pixel_scale",1.0))
 	_atlas=load(str(_skin_data["atlas"])) as Texture2D
 	if not _atlas:
 		return false
 	_build_bones()
+	if not _cape:
+		_cape=Sprite2D.new()
+		_cape.texture=load("res://assets/characters/skeletons/gijoe_cape.svg") as Texture2D
+		_cape.centered=false
+		_cape.z_index=-3
+		(_bones["torso"] as Bone2D).add_child(_cape)
+	_cape.visible=skin=="gijoe"
 	_skeleton.scale=_sprite_scale
 	_skeleton.position=_sprite_offset*_sprite_scale
 	for part in ORDER:
@@ -127,14 +148,20 @@ func _set_direction(direction:int)->void:
 			tex.filter_clip=true
 			_cache[key]=tex
 		art.texture=tex
-		art.offset=-_vec(info["pivot"])
+		art.offset=-_vec(info["pivot"])*_art_density
+		art.scale=Vector2.ONE/_art_density
 		b.position=_vec(info["joint"])
 		b.rotation=0
 		b.rest=Transform2D(0,b.position)
 		_bases[p]=b.position
 		_hands[p]=_vec(info["hand"])
 		if _zones.has(p):
-			_zones[p].update_rect(Vector2(float(r[2]),float(r[3])),_vec(info["pivot"]))
+			_zones[p].update_rect(Vector2(float(r[2]),float(r[3]))/_art_density,_vec(info["pivot"]))
+	if _cape and _cape.visible:
+		var bw:=float(_skin_data.get("body_width",60))
+		_cape.scale=Vector2.ONE*(bw/104.0)
+		_cape.offset=Vector2(-55,-3)
+		_cape.flip_h=direction in [3,4,5]
 	_refresh_hit_zones()
 func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 	if not _bases.has(p):
@@ -144,9 +171,11 @@ func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 	b.position=Vector2(_bases[p])+shift
 	b.rotation=angle
 	art.z_index=z
-	art.scale=Vector2.ONE
+	art.scale=Vector2.ONE/_art_density
 func _len(p:String)->float:
 	return Vector2(_bases.get(p,Vector2(0,1))).length()
+func set_locomotion_mode(sprinting:bool)->void:
+	_sprint_requested=sprinting
 func set_call_pose(radio:bool,crouch:bool,throw_timer:float,delta:float)->void:
 	_radio_pose=move_toward(_radio_pose,1.0 if radio else 0.0,delta*11)
 	_crouch=move_toward(_crouch,1.0 if crouch else 0.0,delta*10)
@@ -159,15 +188,29 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	var b:=_len(foot)
 	var hip:Vector2=_bases[thigh]
 	var torso:=_bones["torso"] as Bone2D
-	var ground:=Vector2(_bases["torso"])+hip+Vector2(0,(a+b)*.93)
-	ground+=Vector2(forward.x,forward.y*.19)*sample.x
-	var ankle:=torso.transform.affine_inverse()*(ground-Vector2(0,sample.y))
+	var ground:=Vector2(_bases["torso"])+hip+Vector2(0,(a+b)*.996)
+	ground+=Vector2(forward.x,forward.y*.34)*sample.x
+	# Foreshortening for motion toward/away from the camera: depth of the
+	# ankle is rendered as vertical offset rather than a sideways bent knee.
+	# This keeps the silhouette upright during the frontal walk.
+	var frontal:=clampf(1.0-absf(forward.x)/.60,0.0,1.0)
+	var depth_shift:=(forward.y*.34*sample.x-sample.y)*frontal
+	var ankle:=torso.transform.affine_inverse()*(ground-Vector2(0,sample.y+depth_shift))
 	var bend:=-1.0 if forward.x>=-.02 else 1.0
 	var sol:=GAIT.solve(ankle-hip,a,b,bend)
+	# A side-projected human leg may flex far in 3D while only slightly
+	# bending on screen. Cap apparent knee flex so the planted silhouette
+	# does not squat or cross, and solve the thigh again for that knee.
+	var knee_limit:=lerpf(.42 if sample.z>.5 else .13,.92 if sample.z>.5 else .76,_crouch)
+	var knee:=clampf(sol.y,-knee_limit,knee_limit)
+	var goal_angle:float=(ankle-hip).angle()-PI*.5
+	var upper:=goal_angle-atan2(b*sin(knee),a+b*cos(knee))
+	var modelled:=Vector2.DOWN.rotated(upper)*a+Vector2.DOWN.rotated(upper+knee)*b
+	var projected_y:=clampf((ankle-hip-modelled).y,-(a+b)*lerpf(.13,.35,_crouch),(a+b)*.13)
 	var z:=1 if near else 0
-	_pose_joint(thigh,sol.x,z)
-	_pose_joint(shin,sol.y,z)
-	_pose_joint(foot,-torso.rotation-sol.x-sol.y+toe,z)
+	_pose_joint(thigh,upper,z,Vector2(0,depth_shift+projected_y))
+	_pose_joint(shin,knee,z)
+	_pose_joint(foot,-torso.rotation-upper-knee+toe,z)
 	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
 	_foot_swing[limb]=sample.z>.5
 func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->void:
@@ -193,37 +236,74 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	var moving:=speed>5.0
 	var forward:=facing.normalized() if facing.length_squared()>.01 else Vector2.DOWN
 	if moving:
+		# Resume the phase actually reached, even if a stop animation is in progress.
+		_settling=false
 		_gait_direction=_gait_direction.lerp(velocity.normalized(),minf(1,dt*12)).normalized()
-	_motion_speed=move_toward(_motion_speed,speed,dt*450)
-	_strength=move_toward(_strength,1.0 if moving else 0.0,dt*9)
+		_motion_speed=move_toward(_motion_speed,speed,dt*450)
+		_strength=move_toward(_strength,1.0,dt*7)
+	elif _was_moving:
+		# Finish the current transfer to the next heel-contact boundary.
+		_settling=true
+		_settle_elapsed=0.0
+		_settle_phase_from=_phase
+		_settle_phase_to=ceil((_phase+.035)*2.0)*.5
+		_settle_strength=_strength
+		_settle_speed=_motion_speed
+		_settle_duration=clampf(.20+(_settle_phase_to-_settle_phase_from)*.40,.23,.40)
+	_was_moving=moving
+	if _settling:
+		_settle_elapsed=minf(_settle_duration,_settle_elapsed+dt)
+		var t:=_settle_elapsed/_settle_duration
+		var eased:=t*t*(3.0-2.0*t)
+		_phase=fposmod(lerpf(_settle_phase_from,_settle_phase_to,eased),1.0)
+		_strength=_settle_strength*(1.0-eased)
+		_motion_speed=_settle_speed*(1.0-eased)
+		if t>=1.0:
+			_settling=false
+	elif not moving:
+		_motion_speed=0.0
+		_strength=0.0
 	var span:=_len("shin_left")+_len("foot_left")
 	var body_w:=float(_skin_data.get("body_width",80))
-	var torso_h:=float((_parts["torso"] as Sprite2D).texture.get_height())
-	var running:=clampf((_motion_speed-105)/85,0,1)
-	var duty:=lerpf(.60,.46,running)
-	var max_stride:=span*lerpf(.43,.50,running)
+	var torso_h:=float((_parts["torso"] as Sprite2D).texture.get_height())/_art_density
+	# Only the explicit sprint input causes the human run cycle. Enemy
+	# fast pursuit uses the equivalent cycle based on its real velocity.
+	var wants_run:bool=(_sprint_requested if _skin not in DAMAGEABLE else (_skin=="runner" or _motion_speed>105)) and moving and _crouch<.15
+	_run_blend=move_toward(_run_blend,1.0 if wants_run else 0.0,dt*5.0)
+	var running:=_run_blend
+	_locomotion_mode="crouch" if _crouch>.5 else "run" if running>.5 else "walk" if moving else "stop" if _settling else "idle"
+	var duty:=lerpf(lerpf(.60,.43,running),.69,_crouch)
+	var max_stride:=span*lerpf(lerpf(.23,.39,running),.13,_crouch)
 	var stride_world:=maxf(max_stride*_sprite_scale.x,1)
-	var rate:=clampf(_motion_speed*duty/(2*stride_world),.55,3.35)
+	var rate:=clampf(_motion_speed*duty/(2*stride_world),.55,lerpf(3.35,4.0,running))
 	var amp:=minf(max_stride,_motion_speed*duty/maxf(2*rate*_sprite_scale.x,.01))*_strength
-	if moving or _strength>.001:
+	if moving:
 		_phase=fposmod(_phase+dt*rate,1)
 	var beat:=sin(_phase*TAU)
 	var side:=1.0 if forward.x>=-.01 else -1.0
-	var near:="right" if side>0 else "left"
-	var far:="left" if near=="right" else "right"
-	var support:=Vector2(beat*body_w*.022*_strength,-beat*beat*torso_h*.035*_strength)
-	support.y+=torso_h*.25*_crouch
+	var near:="left" if side>0 else "right"
+	var far:="right" if near=="left" else "left"
+	var support:=Vector2(beat*body_w*.007*_strength,-beat*beat*torso_h*lerpf(.012,.06,running)*_strength)
+	support.x+=_gait_direction.x*torso_h*.075*running
+	support.y+=torso_h*.30*_crouch
 	if _crawl:
 		_pose_joint("torso",-side*1.10+beat*.045,2,Vector2(side*torso_h*.10,torso_h*.63))
 	else:
-		_pose_joint("torso",beat*.023*_strength+_crouch*side*.07,2,support)
-	_pose_joint("pelvis",0,2)
-	_pose_joint("head",-beat*.026*_strength,5)
+		_pose_joint("torso",beat*.012*_strength+_crouch*side*.08+_gait_direction.x*.10*running,2,support)
+	_pose_joint("pelvis",0,1)
+	_pose_joint("head",-beat*.012*_strength,5)
 	var gait_forward:=_gait_direction if moving or _strength>.01 else forward
+	if not moving and not _settling and not _crawl and not armed and not attacking and _radio_pose<.01 and _crouch<.01 and _throw_pose<.01:
+		for l in ["left","right"]:
+			var leg_z:=1 if l==near else 0
+			var arm_z:=4 if l==near else -1
+			for name in ["thigh_","shin_","foot_"]:_pose_joint(name+l,0.0,leg_z)
+			for name in ["upper_arm_","forearm_","hand_"]:_pose_joint(name+l,0.0,arm_z)
+		return
 	var samples:Dictionary={}
 	for l in ["left","right"]:
 		var ph:=fposmod(_phase+(.5 if l=="right" else 0),1)
-		var sample:=GAIT.sample(ph,amp,span*.22*_strength,duty)
+		var sample:=GAIT.sample(ph,amp,span*lerpf(lerpf(.095,.19,running),.055,_crouch)*_strength,duty)
 		samples[l]=sample
 		var toe:=0.0
 		if ph>duty*.82 and ph<duty:
@@ -240,9 +320,9 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 		var sign:=-1.0 if l=="left" else 1.0
 		var stride:Vector3=samples[l]
 		var swing:=-stride.x/maxf(max_stride,.01)
-		var target:=shoulder+Vector2(sign*body_w*.025,arm_len*.94)
-		target+=Vector2(gait_forward.x,gait_forward.y*.20)*swing*arm_len*.31
-		target.y-=absf(swing)*arm_len*.04
+		var arm_swing:=gait_forward.x*swing*lerpf(lerpf(.28,.53,running),.16,_crouch)
+		var target:=shoulder+Vector2(sin(arm_swing)*arm_len+sign*body_w*.016,cos(arm_swing)*arm_len*lerpf(.998,.80,running))
+		target.y-=absf(gait_forward.y)*maxf(0.0,swing)*arm_len*.025
 		var bend:=side
 		var wrist:=0.0
 		if _crawl:
@@ -253,10 +333,10 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			target=shoulder+Vector2(side*lerpf(-.25,.82,progress),lerpf(-.40,.45,progress))*arm_len
 		elif l==near and _radio_pose>.01:
 			target=target.lerp(Vector2(sign*body_w*.23,-torso_h*.12),_radio_pose)
-		elif armed and l==near:
+		elif armed and l==near and (running<.5 or attacking):
 			target=shoulder+Vector2(forward.x*.58,.42+forward.y*.15)*arm_len
 			wrist=forward.angle()*.32
-		elif armed and l==far and _weapon_mode not in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite","barrel","fake_wall",""]:
+		elif armed and l==far and (running<.5 or attacking) and _weapon_mode not in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite","barrel","fake_wall",""]:
 			var main_hand:=_bones["hand_"+near] as Bone2D
 			var torso:=_bones["torso"] as Bone2D
 			target=torso.to_local(main_hand.global_position+forward*body_w*_sprite_scale.x*.35)
@@ -265,7 +345,7 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			target=shoulder+Vector2(forward.x*.82,.38+forward.y*.15)*arm_len
 		_solve_arm(l,target,bend,l==near,wrist)
 func hand_anchor(facing:Vector2)->Vector2:
-	var key:="hand_right" if facing.x>=-.01 else "hand_left"
+	var key:="hand_left" if facing.x>=-.01 else "hand_right"
 	if not _bones.has(key):
 		return Vector2(0,-14)+facing*10
 	return (get_parent() as Node2D).to_local((_bones[key] as Bone2D).to_global(Vector2(_hands[key])*.60))
@@ -359,5 +439,5 @@ func update_death_pose(delta:float,facing:Vector2)->void:
 	disable_hit_zones()
 	_death_progress=minf(1,_death_progress+delta*4)
 	var side:=1.0 if facing.x>=0 else -1.0
-	var h:=float((_parts["torso"] as Sprite2D).texture.get_height())
+	var h:=float((_parts["torso"] as Sprite2D).texture.get_height())/_art_density
 	_pose_joint("torso",-side*lerpf(0,1.48,_death_progress),2,Vector2(0,h*.6*_death_progress))
