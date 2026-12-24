@@ -57,6 +57,12 @@ func _ready() -> void:
 	var ctrl := StratagemController.new()
 	add_child(ctrl)
 	ctrl.configure(["turret_m60", "napalm_f4", "m60", "artillery_105"])
+	hud.update_stratagem_ui(ctrl)
+	for i in 4: await get_tree().process_frame
+	var closed_size := hud._stratagem_panel.size
+	if closed_size.x > 150.0 or closed_size.y > 28.0:
+		push_error("Idle radio hint is not compact: %s" % closed_size)
+		failed += 1
 	ctrl.set_menu_open(true)
 	hud.update_stratagem_ui(ctrl)
 	for i in 4: await get_tree().process_frame
@@ -66,10 +72,16 @@ func _ready() -> void:
 	for row in hud._stratagem_list.get_children():
 		for child in row.get_children():
 			if child is TextureRect and child.texture != null: radio_icons += 1
-	if radio_icons != ctrl.slots.size() or panel.position.y + panel.size.y > bound.y - 60.0:
+	if radio_icons != ctrl.slots.size() or panel.position.y + panel.size.y > bound.y - 62.0 or panel.size.x > 296.0 or panel.size.y > 210.0:
 		push_error("Radio panel clipped or icons missing: %d / %d, panel %s, viewport %s" % [radio_icons, ctrl.slots.size(), panel.get_rect(), bound])
 		failed += 1
 	var full_h := panel.size.y
+	ctrl.set_menu_open(false)
+	hud.update_stratagem_ui(ctrl)
+	for i in 4: await get_tree().process_frame
+	if not panel.size.is_equal_approx(closed_size):
+		push_error("Release Ctrl did not collapse radio panel")
+		failed += 1
 	ctrl.armed_stratagem_id = "napalm_f4"
 	ctrl.menu_open = false
 	hud.update_stratagem_ui(ctrl)

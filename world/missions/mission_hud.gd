@@ -1045,7 +1045,7 @@ class StratagemArrowIcon extends Control:
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		custom_minimum_size = Vector2(20.0, 20.0)
+		custom_minimum_size = Vector2(16.0, 16.0)
 
 	func setup(dir: String, arrow_state: int) -> void:
 		direction = dir
@@ -1095,11 +1095,11 @@ class StratagemArrowIcon extends Control:
 		]
 		var pts := PackedVector2Array()
 		for p in raw_pts:
-			pts.append(center + p.rotated(angle))
+			pts.append(center + p.rotated(angle)*.78)
 		draw_colored_polygon(pts, fill_col)
 		var closed := pts.duplicate()
 		closed.append(pts[0])
-		draw_polyline(closed, outline_col, 1.2, true)
+		draw_polyline(closed, outline_col, 1.0, true)
 
 
 func update_stratagem_ui(controller: StratagemController, world: Node = null) -> void:
@@ -1108,17 +1108,11 @@ func update_stratagem_ui(controller: StratagemController, world: Node = null) ->
 		if _stratagem_panel != null:
 			_stratagem_panel.visible = false
 		return
-	var show_panel := controller.menu_open or controller.armed_stratagem_id != ""
-	if not show_panel:
-		_last_stratagem_ui_key = ""
-		if _stratagem_panel != null:
-			_stratagem_panel.visible = false
-		return
-	var ui_key := ""
+	var ui_key := "collapsed"
 	var cached_rows: Array[Dictionary] = []
 	if controller.armed_stratagem_id != "":
 		ui_key = "armed:%s" % controller.armed_stratagem_id
-	else:
+	elif controller.menu_open:
 		ui_key = "menu:%s" % StratagemData.format_combo(controller.input_buffer)
 		for id in controller.slots:
 			var def := StratagemData.get_stratagem(id)
@@ -1130,7 +1124,7 @@ func update_stratagem_ui(controller: StratagemController, world: Node = null) ->
 			ui_key += "|%s:%d:%d:%s" % [id, 1 if ok else 0, 1 if matches_prefix else 0, status]
 			cached_rows.append({
 				"id": id,
-				"name": str(def.get("name", id)),
+				"name": _radio_short_name(id,str(def.get("name", id))),
 				"combo": combo,
 				"ok": ok,
 				"matches": matches_prefix,
@@ -1143,50 +1137,63 @@ func update_stratagem_ui(controller: StratagemController, world: Node = null) ->
 		_stratagem_panel = PanelContainer.new()
 		_stratagem_panel.name = "StratagemPanel"
 		_stratagem_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_stratagem_panel.custom_minimum_size = Vector2(356.0, 0.0)
+		_stratagem_panel.custom_minimum_size = Vector2.ZERO
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color("152018ed")
 		sb.border_color = Color("56634b")
 		sb.set_border_width_all(1)
-		sb.set_content_margin_all(7)
+		sb.set_content_margin_all(5)
 		sb.set_corner_radius_all(3)
 		_stratagem_panel.add_theme_stylebox_override("panel", sb)
 		_stratagem_list = VBoxContainer.new()
 		_stratagem_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_stratagem_list.add_theme_constant_override("separation", 3)
+		_stratagem_list.add_theme_constant_override("separation", 2)
 		_stratagem_panel.add_child(_stratagem_list)
 		_root.add_child(_stratagem_panel)
 		_stratagem_panel.resized.connect(_layout_stratagem_panel)
 		get_viewport().size_changed.connect(_layout_stratagem_panel)
+		var combat_hud := get_parent().get_node_or_null("HUD") as InGameHUD
+		if is_instance_valid(combat_hud) and is_instance_valid(combat_hud.tactical_status_panel):
+			combat_hud.tactical_status_panel.item_rect_changed.connect(_layout_stratagem_panel)
 	_stratagem_panel.visible = true
 	for child in _stratagem_list.get_children():
 		_stratagem_list.remove_child(child)
 		child.queue_free()
-	if controller.armed_stratagem_id != "":
+	if ui_key == "collapsed":
+		_stratagem_panel.custom_minimum_size = Vector2(132,0)
+		var hint := HBoxContainer.new()
+		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hint.add_theme_constant_override("separation",6)
+		hint.add_child(_mk_label("CTRL",11,Color("dfc37f")))
+		hint.add_child(_mk_label("СТРАТАГЕМЫ",10,Color("c3c6b5")))
+		_stratagem_list.add_child(hint)
+	elif controller.armed_stratagem_id != "":
+		_stratagem_panel.custom_minimum_size = Vector2(244,0)
 		var sid := controller.armed_stratagem_id
 		var armed_def := StratagemData.get_stratagem(sid)
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 8)
-		row.add_child(_stratagem_pictogram(sid, 40.0))
+		row.add_theme_constant_override("separation", 5)
+		row.add_child(_stratagem_pictogram(sid, 28.0))
 		var text_box := VBoxContainer.new()
 		text_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		text_box.add_theme_constant_override("separation", 2)
-		var title := _mk_label(str(armed_def.get("name", sid)), 14, StratagemData.category_color(sid))
+		var title := _mk_label(str(armed_def.get("name", sid)), 12, StratagemData.category_color(sid))
 		title.clip_text = true
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		text_box.add_child(title)
-		text_box.add_child(_mk_label("ЛКМ · БРОСОК     ПКМ · ОТМЕНА", 11, VietnamTheme.COL_CREAM))
+		text_box.add_child(_mk_label("ЛКМ бросок  ·  ПКМ отмена", 10, VietnamTheme.COL_CREAM))
 		row.add_child(text_box)
 		_stratagem_list.add_child(row)
 	else:
+		_stratagem_panel.custom_minimum_size = Vector2(282,0)
 		var header := HBoxContainer.new()
 		header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var title := _mk_label("РАДИО / СТРАТАГЕМЫ", 13, VietnamTheme.COL_CREAM)
+		var title := _mk_label("РАДИО / СТРАТАГЕМЫ", 11, VietnamTheme.COL_CREAM)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		header.add_child(title)
-		header.add_child(_mk_label("CTRL", 12, Color("dfc37f")))
+		header.add_child(_mk_label("CTRL", 10, Color("dfc37f")))
 		_stratagem_list.add_child(header)
 		var divider := ColorRect.new()
 		divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1200,32 +1207,32 @@ func update_stratagem_ui(controller: StratagemController, world: Node = null) ->
 			var category_col := StratagemData.category_color(sid)
 			var row := HBoxContainer.new()
 			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_theme_constant_override("separation", 6)
+			row.add_theme_constant_override("separation", 4)
 			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var accent := ColorRect.new()
 			accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			accent.custom_minimum_size = Vector2(2, 0)
 			accent.color = category_col if matches_prefix else category_col.darkened(.45)
 			row.add_child(accent)
-			var pictogram := _stratagem_pictogram(sid, 30.0)
+			var pictogram := _stratagem_pictogram(sid, 23.0)
 			if not matches_prefix: pictogram.modulate = Color(.60, .60, .60)
 			row.add_child(pictogram)
-			var name_lbl := _mk_label(str(entry["name"]), 12, Color("f0eedb") if matches_prefix else COL_DIM)
+			var name_lbl := _mk_label(str(entry["name"]), 11, Color("f0eedb") if matches_prefix else COL_DIM)
 			name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			name_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			name_lbl.clip_text = true
 			name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			name_lbl.custom_minimum_size.x = 174.0
+			name_lbl.custom_minimum_size.x = 128.0
 			row.add_child(name_lbl)
 			if not bool(entry["ok"]):
-				var reason_lbl := _mk_label(str(entry["reason"]), 11, COL_DIM)
+				var reason_lbl := _mk_label(str(entry["reason"]), 10, COL_DIM)
 				reason_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				row.add_child(reason_lbl)
 			else:
 				var arrows_box := HBoxContainer.new()
 				arrows_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				arrows_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				arrows_box.add_theme_constant_override("separation", 2)
+				arrows_box.add_theme_constant_override("separation", 1)
 				var combo: Array = entry["combo"]
 				for i in range(combo.size()):
 					var arrow := StratagemArrowIcon.new()
@@ -1237,6 +1244,12 @@ func update_stratagem_ui(controller: StratagemController, world: Node = null) ->
 				row.add_child(arrows_box)
 			_stratagem_list.add_child(row)
 	_resize_stratagem_panel.call_deferred()
+
+
+# Compact names only in the radio list; the selected card retains full text.
+func _radio_short_name(id:String,full:String)->String:
+	const SHORT={"reinforce":"Подкрепление", "resupply":"Снабжение", "turret_m60":"Турель M60", "turret_m2":"Тяжёлая турель M2", "turret_flamer":"Огненная турель", "turret_mortar":"Миномётная турель", "turret_rocket":"Ракетная турель", "barricade_sandbags":"Баррикада", "b52":"Бомбардировка B-52", "artillery_105":"Артобстрел", "flare":"Осветительная ракета", "bird_dog":"Разведчик Bird Dog", "flamethrower_m2a1":"Огнемёт M2A1"}
+	return str(SHORT.get(id,full))
 
 
 func _stratagem_pictogram(id: String, edge: float) -> TextureRect:
@@ -1260,8 +1273,13 @@ func _layout_stratagem_panel() -> void:
 	if not is_instance_valid(_stratagem_panel) or not _stratagem_panel.visible: return
 	var viewport_h := get_viewport().get_visible_rect().size.y
 	var panel_h := _stratagem_panel.size.y
-	# Stay above the existing bottom combat HUD instead of a fixed y=420.
-	var panel_y := maxf(PANEL_TOP, viewport_h - 76.0 - panel_h)
+	# Dock just above the actual status card, not on its ammo/stamina text.
+	# This leaves the compact list lower than the prior oversized list.
+	var bottom := viewport_h - 66.0
+	var combat_hud := get_parent().get_node_or_null("HUD") as InGameHUD
+	if is_instance_valid(combat_hud) and is_instance_valid(combat_hud.tactical_status_panel) and combat_hud.tactical_status_panel.visible:
+		bottom = minf(bottom, combat_hud.tactical_status_panel.get_global_rect().position.y - 5.0)
+	var panel_y := maxf(PANEL_TOP, bottom - panel_h)
 	_stratagem_panel.position = Vector2(PANEL_LEFT, panel_y)
 
 
