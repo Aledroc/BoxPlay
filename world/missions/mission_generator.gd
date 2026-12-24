@@ -150,6 +150,13 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 	var pool: Array[Dictionary] = []
 	pool.append_array(MissionTypes.OBJECTIVES)
 	_shuffle(pool, rng)
+	# Both variants use the same gun. Keep only the first one drawn.
+	var has_gun := false
+	for entry in pool.duplicate():
+		if entry.mode in ["deliver", "artillery_battery"]:
+			if has_gun:
+				pool.erase(entry)
+			has_gun = true
 
 	# 3. Sample well-spaced objective points via Bridson Poisson-disk sampling (>= 900px).
 	var seed_points: Array[Vector2] = [landing_pos, extract_pos]
@@ -809,7 +816,7 @@ static func _roll_params(objective: Dictionary, diff: Dictionary, rng: RandomNum
 	params["count"] = maxi(1, base_count + int(round(extra * ramp)))
 	if objective.get("mode") == "destroy":
 		params["count"] = 3
-	if objective.get("mode") in ["deliver", "search", "demolition"]:
+	if objective.get("mode") in ["deliver", "artillery_battery", "search", "demolition"]:
 		params["count"] = mini(base_count + 1, int(params["count"]))
 	params["time"] = float(objective.get("time", 45.0)) * float(diff.get("time_mult", 1.0)) * rng.randf_range(0.92, 1.12)
 	params["radius"] = float(objective.get("radius", 0.0))

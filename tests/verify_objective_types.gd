@@ -5,7 +5,7 @@ extends Node2D
 ##   2. rescue (open cage -> 2 prisoners spawn -> escort to extract -> done)
 ##   3. nests (spawn 3..5 nests -> destroy all -> done)
 ##   4. blackbox_hack (hold zone -> fog on -> finish 45s -> fog off & done)
-##   5. artillery_battery (activate 3 guns in sequence -> done)
+##   5. artillery_battery (load one gun repeatedly -> done)
 ##   6. extraction (call heli -> hold -> land -> board & depart-fail)
 
 const MISSION_SCENE = preload("res://world/missions/mission_world.tscn")
@@ -125,12 +125,17 @@ func _run_tests() -> void:
 	var bat_zone := Vector2(2000.0, 2600.0)
 	var bat := _make_obj(mission, "artillery_battery", bat_zone)
 	bat._start_main()
-	var guns: Array = bat.state.get("guns", [])
-	_check(guns.size() == 3, "artillery_battery must spawn 3 guns, got %d" % guns.size())
-	for i in guns.size():
-		pl.global_position = guns[i].get("pos", bat_zone)
-		bat.tick(31.0)
-	_check(bat.is_done(), "artillery_battery must complete after all 3 guns activated")
+	var gun := bat.station_prop
+	for i in int(bat.params.count):
+		pl.global_position = bat.cargo[0].box.global_position
+		bat.tick(0.1)
+		_check(pl.carrying_shell and pl.cargo_speed_factor() < 0.5, "heavy shell pickup")
+		pl.global_position = bat_zone
+		bat.tick(1.0)
+		_check(bat.state.delivered == i, "loading takes time")
+		bat.tick(2.1)
+		_check(not pl.carrying_shell and bat.station_prop == gun, "same gun after firing")
+	_check(bat.is_done(), "all shells fired")
 	bat.cleanup()
 	print("[PASS] artillery_battery")
 

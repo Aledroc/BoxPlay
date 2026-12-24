@@ -90,7 +90,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{
 		"id": "artillery",
 		"title": "АРТИЛЛЕРИЯ",
-		"desc": "Отнести снаряды к орудию",
+		"desc": "Носите тяжёлые снаряды со склада к пушке по одному",
 		"icon": "shell",
 		"mode": "deliver",
 		"color": Color(0.80, 0.75, 0.40),
@@ -185,8 +185,8 @@ const OBJECTIVES: Array[Dictionary] = [
 	},
 	{
 		"id": "artillery_battery",
-		"title": "БАТАРЕЯ",
-		"desc": "Включить 3 артиллерийских орудия по очереди (по 30 с)",
+		"title": "ОГНЕВАЯ ПОДДЕРЖКА",
+		"desc": "Соберите разбросанные снаряды и заряжайте орудие по одному",
 		"icon": "shell",
 		"mode": "artillery_battery",
 		"color": Color(0.88, 0.76, 0.32),

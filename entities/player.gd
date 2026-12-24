@@ -153,6 +153,11 @@ var is_network_puppet: bool = false
 var is_remote_controlled: bool = false
 var map_open := false
 var carrying_cargo := false
+var carrying_shell := false
+
+func cargo_speed_factor() -> float:
+	return 0.45 if carrying_shell else (0.72 if carrying_cargo else 1.0)
+
 var input_locked: bool = false
 var remote_move_vec: Vector2 = Vector2.ZERO
 var remote_aim_vec: Vector2 = Vector2.ZERO
@@ -353,7 +358,7 @@ func toggle_crouch() -> void:
 
 func try_dive(dir: Vector2 = Vector2.ZERO) -> bool:
 	if brush_clear_timer>0.:return false
-	if is_dead or is_diving or is_stunned() or stamina < DIVE_STAMINA_COST:
+	if carrying_shell or is_dead or is_diving or is_stunned() or stamina < DIVE_STAMINA_COST:
 		return false
 	stamina = maxf(0.0, stamina - DIVE_STAMINA_COST)
 	stamina_regen_delay_timer = STAMINA_REGEN_DELAY
@@ -597,7 +602,7 @@ func _handle_movement(delta: float) -> void:
 		var wep_speed_mult: float = active_weapon.move_speed_mult if active_weapon != null else 1.0
 		var posture_mult: float = CROUCH_SPEED_MULT if is_crouching else (SPRINT_SPEED_MULT if is_sprinting else 1.0)
 		var brush_mult:=.35 if brush_clear_timer>0. else 1.
-		var target_vel = move_dir.normalized() * speed * brush_mult * speed_multiplier * (0.72 if carrying_cargo else 1.0) * hazard_speed_mult * terrain_mobility_mult() * meta_speed_mult * wep_speed_mult * posture_mult
+		var target_vel = move_dir.normalized() * speed * brush_mult * speed_multiplier * cargo_speed_factor() * hazard_speed_mult * terrain_mobility_mult() * meta_speed_mult * wep_speed_mult * posture_mult
 		move_velocity = move_velocity.move_toward(target_vel, acceleration * delta)
 	else:
 		move_velocity = move_velocity.move_toward(Vector2.ZERO, friction * friction_multiplier * delta)

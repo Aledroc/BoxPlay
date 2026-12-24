@@ -2182,6 +2182,8 @@ func projectile_positions() -> Array[Vector2]:
 func set_carrying(player: PlayerEntity, carrying: bool) -> void:
 	if is_instance_valid(player):
 		player.carrying_cargo = carrying
+		if not carrying:
+			player.carrying_shell = false
 
 
 func _ring(point: Vector2, radius: float, progress := 0.0) -> void:
@@ -2204,7 +2206,7 @@ func _draw_objectives() -> void:
 			_ring(obj.zone, STATION_TRIGGER)
 			continue
 		if not obj.cargo.is_empty():
-			_ring(obj.dropoff, obj.drop_radius)
+			_ring(obj.dropoff, obj.drop_radius, obj.load_progress)
 			for item in obj.cargo:
 				if not is_instance_valid(item.carrier):
 					_ring(item.box.global_position, 32)
@@ -2215,10 +2217,6 @@ func _draw_objectives() -> void:
 		var st := obj.state
 		var radius := float(obj.params.get("zone_radius", 0))
 		match obj.mode:
-			"artillery_battery":
-				var idx := int(st.active_gun)
-				if idx < st.guns.size():
-					_ring(st.guns[idx].pos, radius, st.guns[idx].progress)
 			"destroy", "breach", "defuse", "nests":
 				for n in obj._spawned:
 					if is_instance_valid(n) and n is Node2D and n.visible:
@@ -2449,6 +2447,20 @@ func notify_objective_message(obj: MissionObjective, text: String) -> void:
 
 
 ## The gun fires on the spot: everything in the radius dies.
+func fire_loaded_shell(gun: Vector2, fallback: Vector2) -> void:
+	var target := fallback
+	var nearest := 900.0
+	for enemy in enemies_in_radius(gun, nearest):
+		var distance := gun.distance_to(enemy.global_position)
+		if distance < nearest:
+			target = enemy.global_position
+			nearest = distance
+	GameArtilleryImpact.spawn(self, target, 112.0)
+	for enemy in enemies_in_radius(target, 112.0):
+		if enemy is CreatureBase:
+			enemy.take_damage(500.0, null, Vector2.ZERO)
+
+
 func artillery_strike(target: Vector2, radius: float) -> void:
 	for i in 7:
 		var pos := target + Vector2(randf_range(-radius, radius), randf_range(-radius * 0.4, radius * 0.4))
@@ -2634,8 +2646,6 @@ func _update_minimap(delta: float) -> void:
 					pos = item.box.global_position
 			elif obj.stage < obj.route.size():
 				pos = obj.checkpoint
-			elif obj.mode == "artillery_battery" and obj.state.active_gun < obj.state.guns.size():
-				pos = obj.state.guns[obj.state.active_gun].pos
 		if obj.mode == "escort":
 			var jp: Node2D = obj.state.get("jeep")
 			if is_instance_valid(jp):

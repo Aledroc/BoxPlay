@@ -1,7 +1,7 @@
 class_name LobbyWorld
 extends Node2D
 
-## Playable Boxhead 2Play Lobby / Hub scene.
+## Playable Black Lotus Lobby / Hub scene.
 ## Launches immediately on game start, auto-hosts LAN on DEFAULT_PORT,
 ## lets 1-4 players walk around & shoot on the range, and provides interactive
 ## floor pads + hybrid UI for mode/map/skin selection and Join IP.
@@ -2052,7 +2052,7 @@ func _build_pause_modal(root: Control) -> void:
 	dossier_btn.pressed.connect(_open_bestiary_screen)
 	vb.add_child(dossier_btn)
 
-	var upd_btn := _make_hud_button("CHECK UPDATES", Color(0.82, 0.72, 0.50, 1.0), Color.BLACK, Color.BLACK)
+	var upd_btn := _make_hud_button("ОБНОВЛЕНИЯ", Color(0.82, 0.72, 0.50, 1.0), Color.BLACK, Color.BLACK)
 	upd_btn.pressed.connect(_on_check_updates_pressed)
 	vb.add_child(upd_btn)
 
