@@ -30,6 +30,8 @@ var distance_traveled: float = 0.0
 var has_hit: bool = false
 
 
+var projectile_visual_id: String=""
+
 func _ready() -> void:
 	top_level = true
 	body_entered.connect(_on_body_entered)

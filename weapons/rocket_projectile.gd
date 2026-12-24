@@ -24,6 +24,7 @@ var smoke_effect: Node2D = null
 var _flight_light:LocalLight
 var bigger_bang: int = 0
 var cluster_explode: int = 0
+var configured_radius:=0.0
 
 @onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
 @onready var visual_root: Node2D = get_node_or_null("VisualRoot")
@@ -32,7 +33,7 @@ var cluster_explode: int = 0
 func _ready() -> void:
 	top_level = true
 	rotation = direction.angle()
-	explosion_radius = ExplosionHelper.compute_radius(damage)
+	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
 	_attach_smoke_trail()
@@ -95,7 +96,7 @@ func explode() -> void:
 		if smoke_effect.has_method("stop_emitting"):
 			smoke_effect.stop_emitting()
 
-	explosion_radius = ExplosionHelper.compute_radius(damage)
+	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
 	ExplosionHelper.detonate(
 		self,
 		global_position,

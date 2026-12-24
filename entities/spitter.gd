@@ -87,6 +87,7 @@ func _fire_acid(dir: Vector2) -> Node2D:
 	proj.global_position = global_position + norm_dir * 14.0
 	if is_inside_tree() and get_parent() != null:
 		get_parent().add_child(proj)
+	play_action_sound("Creature.Spitter.Cast.wav",520,.73)
 	acid_spat.emit(self, proj, norm_dir)
 	return proj
 

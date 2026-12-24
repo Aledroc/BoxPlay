@@ -28,8 +28,15 @@ var cluster_explode: int = 0
 @onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
 
 
+var catalog_art: String=""
+var configured_radius:=0.0
+
 func _ready() -> void:
-	explosion_radius = ExplosionHelper.compute_radius(damage)
+	if catalog_art=="claymore":
+		var tex:=load("res://assets/weapons/held_hd/claymore.png") as Texture2D
+		var spr:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		if tex and spr:spr.texture=tex;spr.scale=Vector2.ONE*.12
+	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
 	add_to_group("mines")
 	add_to_group("objects")
 	body_entered.connect(_on_body_entered)
@@ -58,7 +65,7 @@ func _physics_process(delta: float) -> void:
 			armed_changed.emit(true)
 			if armed_indicator:
 				armed_indicator.color = Color(1.0, 0.1, 0.1, 1.0)
-			if mine_sprite:
+			if mine_sprite and catalog_art!="claymore":
 				var armed_tex = load("res://assets/sprites/objects/mine_armed.png")
 				if armed_tex:
 					mine_sprite.texture = armed_tex
@@ -141,7 +148,7 @@ func explode() -> void:
 		collision_shape.set_deferred("disabled", true)
 
 	_sync_object_upgrades()
-	explosion_radius = ExplosionHelper.compute_radius(damage)
+	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
 	exploded.emit(self, global_position)
 
 	ExplosionHelper.detonate(

@@ -415,6 +415,7 @@ func perform_attack(target: Node2D) -> void:
 		var knock_dir = facing_direction * 240.0
 		target.take_damage(attack_damage * limb_melee_mult(), self, knock_dir)
 
+	play_action_sound("Creature.Zombie.Attack.wav",420,.56)
 	attacked_target.emit(target, attack_damage * limb_melee_mult())
 
 

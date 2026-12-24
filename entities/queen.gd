@@ -156,6 +156,7 @@ func fire_acid_burst(target_pos: Vector2) -> int:
 		parent_node.add_child(proj)
 		proj.global_position = mouth + dir * 6.0
 		spawned += 1
+	play_action_sound("Creature.Acid.Cast.wav",760,.85)
 	acid_burst_fired.emit(self, spawned)
 	return spawned
 

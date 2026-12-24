@@ -298,7 +298,7 @@ func play_zombie_sound(sound_id: String, variant: String = "normal", volume_scal
 	return play_sound(sound_id, volume_scale, 0.0, get_zombie_variant_pitch(normalized))
 
 
-func play_sound_positional(sound_id: String, listener_pos: Vector2, source_pos: Vector2, max_distance: float = 800.0) -> AudioStreamPlayer:
+func play_sound_positional(sound_id: String, listener_pos: Vector2, source_pos: Vector2, max_distance: float = 800.0, gain:float=1.0) -> AudioStreamPlayer:
 	if not sound_active:
 		return null
 	
@@ -309,7 +309,7 @@ func play_sound_positional(sound_id: String, listener_pos: Vector2, source_pos: 
 	
 	# AS2 distance attenuation: linear falloff within max_distance
 	var distance_factor: float = clampf(1.0 - (dist / max_distance), 0.0, 1.0)
-	var player := _play_sound_internal(sound_id, distance_factor, 0.05)
+	var player := _play_sound_internal(sound_id, distance_factor*clampf(gain,0.0,1.0), 0.05)
 	if player != null:
 		sound_played.emit(sound_id, source_pos)
 	return player

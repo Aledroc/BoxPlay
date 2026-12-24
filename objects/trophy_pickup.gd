@@ -8,6 +8,12 @@ extends Area2D
 
 signal collected(trophy: TrophyPickup, player: PlayerEntity)
 
+const TROPHY_ART:Dictionary={
+	"dogtag":preload("res://assets/stratagems/visuals/trophy_dogtag.svg"),
+	"intel":preload("res://assets/stratagems/visuals/trophy_intel.svg"),
+	"blackbox":preload("res://assets/stratagems/visuals/trophy_blackbox.svg")
+}
+
 const TYPE_NAMES: Dictionary = {
 	"dogtag": "Солдатские жетоны",
 	"intel": "Разведпакет Вьетконга",
@@ -105,7 +111,6 @@ static func color_for_type(t_type: String) -> Color:
 func _draw() -> void:
 	if is_collected:
 		return
-	var base_col: Color = color_for_type(trophy_type)
 
 	# Ground shadow
 	draw_circle(Vector2(0.0, 3.0), 9.0, Color(0.0, 0.0, 0.0, 0.32))
@@ -115,22 +120,8 @@ func _draw() -> void:
 		var a := 0.55 + 0.35 * sin(_pulse)
 		draw_arc(Vector2.ZERO, 14.0 + 1.5 * sin(_pulse), 0.0, TAU, 24, Color(1.0, 0.88, 0.25, a), 2.0)
 
-	match trophy_type:
-		"intel":
-			# Bamboo scroll / intelligence tube with red strap
-			draw_rect(Rect2(-9.0, -4.0, 18.0, 8.0), Color(0.68, 0.52, 0.22), true)
-			draw_rect(Rect2(-9.0, -4.0, 18.0, 8.0), Color(0.25, 0.18, 0.08), false, 1.5)
-			draw_rect(Rect2(-2.0, -4.0, 4.0, 8.0), Color(0.82, 0.22, 0.16), true)
-		"blackbox":
-			# Orange "Ranch Hand" flight recorder box with white stripe
-			draw_rect(Rect2(-9.0, -7.0, 18.0, 14.0), base_col, true)
-			draw_rect(Rect2(-9.0, -7.0, 18.0, 14.0), Color(0.25, 0.10, 0.04), false, 1.8)
-			draw_rect(Rect2(-7.0, -1.5, 14.0, 3.0), Color(0.95, 0.95, 0.92), true)
-			draw_circle(Vector2(5.0, -3.5), 1.8, Color(0.2, 1.0, 0.3))
-		_:
-			# Pair of steel dogtags on a chain
-			draw_arc(Vector2(0.0, -4.0), 6.0, 0.0, PI, 12, Color(0.55, 0.58, 0.62), 1.2)
-			draw_rect(Rect2(-7.0, -2.0, 7.0, 9.0), base_col, true)
-			draw_rect(Rect2(-7.0, -2.0, 7.0, 9.0), Color(0.22, 0.25, 0.28), false, 1.0)
-			draw_rect(Rect2(1.0, -4.0, 7.0, 9.0), base_col.lightened(0.08), true)
-			draw_rect(Rect2(1.0, -4.0, 7.0, 9.0), Color(0.22, 0.25, 0.28), false, 1.0)
+	var art:=TROPHY_ART.get(trophy_type,TROPHY_ART["dogtag"]) as Texture2D
+	if art:
+		var width:=21.0
+		var h:=width*art.get_height()/art.get_width()
+		draw_texture_rect(art,Rect2(-width*.5,-h*.65,width,h),false)

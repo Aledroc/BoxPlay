@@ -1,7 +1,7 @@
 [gd_scene load_steps=4 format=3 uid="uid://cbarrel001boxhead"]
 
 [ext_resource type="Script" path="res://objects/barrel.gd" id="1_barrel"]
-[ext_resource type="Texture2D" path="res://assets/sprites/objects/barrel.png" id="2_barrel_tex"]
+[ext_resource type="Texture2D" path="res://assets/sprites/objects/barrel.svg" id="2_barrel_tex"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_barrel"]
 radius = 12.0
@@ -19,5 +19,5 @@ shape = SubResource("CircleShape2D_barrel")
 [node name="Sprite2D" type="Sprite2D" parent="VisualRoot"]
 texture_filter = 2
 position = Vector2(0, -6)
-scale = Vector2(0.2, 0.2)
+scale = Vector2(0.1, 0.1)
 texture = ExtResource("2_barrel_tex")

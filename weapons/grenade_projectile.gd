@@ -22,6 +22,8 @@ var source_owner: Node2D = null
 var last_bounce_time: float = -1.0
 var bigger_bang: int = 0
 var cluster_explode: int = 0
+var catalog_id: String=""
+var configured_radius:=0.0
 
 @onready var visual_root: Node2D = get_node_or_null("VisualRoot")
 @onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
@@ -30,7 +32,11 @@ var cluster_explode: int = 0
 func _ready() -> void:
 	top_level = true
 	velocity = direction.normalized() * speed
-	explosion_radius = ExplosionHelper.compute_radius(damage)
+	if catalog_id in ["m18_smoke","m34_wp","dynamite"]:
+		var art:=load("res://assets/weapons/sprites/"+catalog_id+".png") as Texture2D
+		var spr:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		if art and spr:spr.texture=art;spr.scale=Vector2.ONE*.28
+	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
 
@@ -112,7 +118,30 @@ func explode() -> void:
 		collision_shape.set_deferred("disabled", true)
 
 	exploded.emit(self, global_position)
-	explosion_radius = ExplosionHelper.compute_radius(damage)
+	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
+	if catalog_id=="m18_smoke":
+		# Smoke grenade is non-damaging. Its persistent game effect uses
+		# an existing smoke texture and the documented 12-second duration.
+		var cloud:=load("res://effects/smoke_cloud.tscn").instantiate() as Node2D
+		if cloud and get_parent():
+			if cloud is SmokeCloudEffect:
+				cloud.duration=12.0
+				cloud.start_scale=.50
+				cloud.end_scale=explosion_radius*2.0/134.0
+				cloud.hold_fraction=.72
+			get_parent().add_child(cloud)
+			cloud.global_position=global_position
+		queue_free()
+		return
+	if catalog_id=="m34_wp":
+		var fire:=EnvironmentFire.new()
+		fire.fire_size=explosion_radius*.30
+		fire.burn_duration=8.0
+		if get_parent():
+			get_parent().add_child(fire)
+			fire.global_position=global_position
+		var room:=get_tree().get_first_node_in_group("environment_reactive_room")
+		if room:room.call_deferred("react_vegetation",global_position,explosion_radius,"fire")
 	ExplosionHelper.detonate(
 		self,
 		global_position,

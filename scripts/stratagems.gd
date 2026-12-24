@@ -308,7 +308,8 @@ func _execute_stratagem(beacon: Dictionary, world: Node) -> void:
 						world.call_extraction_from_stratagem(pos)
 
 	if is_inside_tree() and has_node("/root/SoundManager"):
-		get_node("/root/SoundManager").play_sound_positional("Stratagem.Arrival.wav",caller_pos,pos,1000.0)
+		var cue:="Stratagem.Drop.Air.wav" if is_strike else "Stratagem.Drop.Heavy.wav"
+		get_node("/root/SoundManager").play_sound_positional(cue,caller_pos,pos,1000.0)
 	stratagem_executed.emit(id, pos)
 	state_changed.emit()
 

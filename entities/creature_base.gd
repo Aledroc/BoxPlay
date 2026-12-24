@@ -45,6 +45,7 @@ const LIMB_BITS := {"head":1,"arm_left":2,"arm_right":4,"leg_left":8,"leg_right"
 var limb_mask:int=0
 var limb_health:Dictionary={}
 var _localized_blood:bool=false
+var _foot_audio_timer:=0.0
 var stun_timer: float = 0.0
 var active_statuses: Dictionary = {}
 var facing_direction: Vector2 = Vector2.RIGHT:
@@ -66,6 +67,7 @@ func _ready() -> void:
 	# Top-down 2.5D movement: treat all surfaces as walls so move_and_slide never snags on floor/ceiling classification
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	health = max_health
+	_foot_audio_timer=randf_range(.15,.55)
 	health_changed.emit(health, max_health)
 	_update_facing_visual()
 
@@ -88,12 +90,28 @@ func _physics_process(delta: float) -> void:
 			emerged_from_cover.emit(self, emerge_source)
 
 	_update_statuses(delta)
+	if not monster_id.is_empty() and monster_id!="queen" and not is_emerging:
+		_foot_audio_timer-=delta
+		if _foot_audio_timer<=0.0 and velocity.length_squared()>64.0:
+			_foot_audio_timer=randf_range(.42,.64) if is_crawling() else clampf(18.0/maxf(velocity.length(),1.0),.24,.72)
+			play_action_sound("Creature.Crawl.wav" if is_crawling() else "Creature.Footstep.Dry.wav",155.0,.22)
 
 	# Handle knockback decay
 	if knockback_velocity.length_squared() > 1.0:
 		knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, knockback_decay * delta)
 	else:
 		knockback_velocity = Vector2.ZERO
+
+
+func play_action_sound(cue:String,max_distance:float=500.0,gain:float=.80)->void:
+	if not is_inside_tree() or not has_node("/root/SoundManager"):return
+	var listener:Node2D=null
+	var best:=max_distance*max_distance
+	for actor in get_tree().get_nodes_in_group("players"):
+		if not actor is Node2D or bool(actor.get("is_dead")):continue
+		var d:=global_position.distance_squared_to(actor.global_position)
+		if d<best:listener=actor;best=d
+	if listener:get_node("/root/SoundManager").play_sound_positional(cue,listener.global_position,global_position,max_distance,gain)
 
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
@@ -243,8 +261,7 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 		limb_mask|=int(LIMB_BITS.get(resolved,0))
 		rig.detach_limb(resolved,hit_direction)
 		limb_lost.emit(self,resolved,hit_position)
-		if has_node("/root/SoundManager"):
-			get_node("/root/SoundManager").play_sound("Creature.Limb.Lost.wav",.70,.08)
+		play_action_sound("Creature.Limb.Lost.wav",550.0,.74)
 	else:
 		rig.add_impact_mark(hit_part if not hit_part.is_empty() else resolved,hit_position)
 	rig.set_crawling(is_crawling())

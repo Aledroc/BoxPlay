@@ -230,6 +230,7 @@ func _start_attack_windup(dir: Vector2, is_object: bool, target_node: Node2D = n
 	_pending_attack_target = target_node
 	if visual_root and "_attack_anim_timer" in visual_root:
 		visual_root.set("_attack_anim_timer", attack_windup_duration + 0.15)
+	play_action_sound("Creature.Devil.Cast.wav",500,.63)
 	attack_windup_started.emit(facing_direction)
 
 

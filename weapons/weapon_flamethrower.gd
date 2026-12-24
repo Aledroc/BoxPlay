@@ -52,4 +52,4 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 func _play_fire_sound() -> void:
 	if is_inside_tree() and has_node("/root/SoundManager"):
 		var sm = get_node("/root/SoundManager")
-		sm.play_sound("Weapon.ShotGun.Fire.wav", 0.5)
+		sm.play_sound("Weapon.flamethrower_m2a1.Fire.wav",0.51,.06)
