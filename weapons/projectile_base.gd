@@ -59,24 +59,50 @@ func _physics_process(delta: float) -> void:
 		query.exclude=excluded
 		var space := get_world_2d().direct_space_state
 		var hit := space.intersect_ray(query)
-		if localized_hits and not get_meta("is_visual_only",false):
+		if _uses_precise_game_hits():
+			# The broad body circle exists for pathfinding/movement. A bullet
+			# must reach the visible articulated art, not stop at empty space
+			# inside that circle before a later physics step can reach a leg.
+			for _i in range(24):
+				if hit.is_empty():break
+				var broad = hit.get("collider")
+				if not _is_precise_game_target(broad):break
+				excluded.append((broad as CollisionObject2D).get_rid())
+				query.exclude=excluded
+				hit=space.intersect_ray(query)
+			# Bounded worst-case fallback for overlapping crowds: never strand
+			# a projectile against an ignored movement body. Preserve walls
+			# and players while exact limb areas are tested below.
+			if not hit.is_empty() and _is_precise_game_target(hit.get("collider")):
+				query.collision_mask=collision_mask&~4
+				hit=space.intersect_ray(query)
 			var q:=PhysicsRayQueryParameters2D.create(global_position,global_position+step_vec)
 			q.collision_mask=LimbHitZone.HIT_LAYER
 			q.collide_with_bodies=false
 			q.collide_with_areas=true
-			var h:=space.intersect_ray(q)
-			if not h.is_empty():
+			q.hit_from_inside=true
+			var zone_excludes:Array[RID]=[]
+			for _i in range(24):
+				q.exclude=zone_excludes
+				var h:=space.intersect_ray(q)
+				if h.is_empty():break
 				var zone:=h.get("collider") as LimbHitZone
+				if not zone:break
+				if not zone._enabled or not is_instance_valid(zone.actor) or zone.actor==source_owner or bool(zone.actor.get("is_dead")):
+					zone_excludes.append(zone.get_rid())
+					continue
 				var lp:Vector2=h.get("position",global_position)
-				if zone and zone._enabled and is_instance_valid(zone.actor) and zone.actor!=source_owner and not bool(zone.actor.get("is_dead")):
-					var d:=INF if hit.is_empty() else global_position.distance_squared_to(hit.position)
-					if global_position.distance_squared_to(lp)<=d or (not hit.is_empty() and hit.get("collider")==zone.actor):
-						_hit_limb=zone.limb_id
-						_hit_part=zone.part_id
-						_hit_position=lp
-						global_position=lp
-						_apply_damage_to_target(zone.actor)
-						return
+				var d:=INF if hit.is_empty() else global_position.distance_squared_to(hit.position)
+				# A wall, other non-articulated body or player still blocks
+				# the shot before the precise enemy surface.
+				if global_position.distance_squared_to(lp)<=d:
+					_hit_limb=zone.limb_id
+					_hit_part=zone.part_id
+					_hit_position=lp
+					global_position=lp
+					_apply_damage_to_target(zone.actor)
+					return
+				break
 		if not hit.is_empty():
 			global_position = hit.position
 			var col = hit.get("collider")
@@ -96,6 +122,12 @@ func _physics_process(delta: float) -> void:
 		_expire()
 
 
+func _uses_precise_game_hits()->bool:
+	return localized_hits and not bool(get_meta("is_visual_only",false))
+
+func _is_precise_game_target(target:Variant)->bool:
+	return target is CreatureBase and target.supports_limb_damage()
+
 func _get_game_launch_host()->CollisionObject2D:
 	if not has_meta("game_launch_host"):return null
 	var ref:Variant=get_meta("game_launch_host")
@@ -112,6 +144,8 @@ func _on_body_entered(body: Node2D) -> void:
 		queue_free()
 		return
 
+	if _uses_precise_game_hits() and _is_precise_game_target(body):
+		return # swept art-area query owns this collision
 	if body is CreatureBase:
 		_apply_damage_to_target(body)
 		return
@@ -136,6 +170,7 @@ func _on_area_entered(area: Area2D) -> void:
 	if area.has_method("take_damage"):
 		_apply_damage_to_target(area)
 	elif area.get_parent() and area.get_parent().has_method("take_damage"):
+		if _uses_precise_game_hits() and _is_precise_game_target(area.get_parent()):return
 		_apply_damage_to_target(area.get_parent())
 
 
@@ -169,7 +204,8 @@ func _apply_damage_to_target(target: Node2D) -> void:
 			(target as CreatureBase).take_damage_info(hit_info)
 		elif target is CreatureBase:
 			if not _hit_limb.is_empty():
-				target.take_localized_damage(damage,source_owner,kb,_hit_limb,_hit_position,direction,source_type,true,_hit_part)
+				var localized_amount:=damage*DamageSystem.HEADSHOT_DAMAGE_MULT if _hit_limb=="head" else damage
+				target.take_localized_damage(localized_amount,source_owner,kb,_hit_limb,_hit_position,direction,source_type,true,_hit_part)
 			else:
 				target.take_damage(damage,source_owner,kb,source_type)
 		else:

@@ -76,6 +76,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 			local_query.collision_mask=LimbHitZone.HIT_LAYER
 			local_query.collide_with_bodies=false
 			local_query.collide_with_areas=true
+			local_query.hit_from_inside=true
 			local_query.exclude=area_excludes
 			var local_hit:=space_state.intersect_ray(local_query)
 			if local_hit.is_empty():break
@@ -88,6 +89,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 		var results := space_state.intersect_shape(shape_query, 64)
 		for res in results:
 			var collider = res.get("collider")
+			if collider is CreatureBase and collider.supports_limb_damage() and not localized.has(collider):continue
 			if collider and collider != weapon_owner and collider.has_method("take_damage") and not hit_targets.has(collider):
 				hit_targets.append(collider)
 
@@ -96,6 +98,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 		for grp in groups:
 			for node in get_tree().get_nodes_in_group(grp):
 				if node is Node2D and node != weapon_owner and not hit_targets.has(node) and is_instance_valid(node):
+					if node is CreatureBase and node.supports_limb_damage() and not localized.has(node):continue
 					var dist_to_segment := _distance_to_segment(node.global_position, from_pos, end_pos)
 					if dist_to_segment <= 20.0:
 						hit_targets.append(node)
@@ -106,7 +109,8 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 			if target is CreatureBase:
 				if localized.has(target) and target.supports_limb_damage():
 					var h:Dictionary=localized[target]
-					target.take_localized_damage(damage,weapon_owner,kb,str(h.limb),Vector2(h.position),dir,"bullet",true,str(h.part))
+					var localized_amount:=damage*DamageSystem.HEADSHOT_DAMAGE_MULT if str(h.limb)=="head" else damage
+					target.take_localized_damage(localized_amount,weapon_owner,kb,str(h.limb),Vector2(h.position),dir,"bullet",true,str(h.part))
 				else:target.take_damage(damage, weapon_owner, kb, "bullet")
 			else:
 				target.take_damage(damage, weapon_owner, kb)

@@ -243,6 +243,7 @@ func _tick_multi_branch() -> void:
 			str(_client1_nm.players_info) if _client1_nm else "null",
 			str(_client2_nm.players_info) if _client2_nm else "null"
 		])
+		print("LAN FLAGS input1=",_host_got_c1_input," input2=",_host_got_c2_input," weapon=",_host_got_c2_weapon," snapshot1=",_c1_received_snapshot," snapshot2=",_c2_received_snapshot," event1=",_c1_received_event," event2=",_c2_received_event)
 		get_tree().quit(1)
 		return
 
@@ -287,6 +288,11 @@ func _tick_multi_branch() -> void:
 		print("[PASS] Per-peer input routing (P2 & P3), weapon action, mission snapshot, and event RPCs verified")
 		# Disconnect only Client 2 first -> Host and Client 1 must stay alive
 		_client2_nm.disconnect_network()
+
+	elif _step == 3 and _ticks%12==0:
+		if not _host_got_c1_input:_client1_nm.send_client_input({"move": Vector2(1,0),"aim": Vector2.RIGHT,"fire":true})
+		if not _host_got_c2_input:_client2_nm.send_client_input({"move": Vector2(0,-1),"aim": Vector2.UP,"fire":false})
+		if not _c1_received_snapshot or not _c2_received_snapshot:_host_nm.send_world_snapshot(_mission_snapshot)
 
 	elif _step == 4 and _host_nm.get_connected_peer_count() == 1:
 		if not _c2_left_verified:
@@ -334,6 +340,10 @@ func _verify_world_mission_snapshot() -> void:
 	zombie.zombie_variant = "brute"
 	w.entities.add_child(zombie)
 	zombie.global_position = Vector2(120, 140)
+	zombie.apply_limb_mask(8)
+	zombie.velocity=Vector2(12,4)
+	zombie.last_limb_hit_direction=Vector2.RIGHT
+	zombie.last_limb_hit_position=Vector2(118,143)
 
 	var snapshot: Dictionary = w._build_world_snapshot()
 	assert(str(snapshot.get("k", "")) == "mission", "Snapshot must carry the 'mission' marker")
@@ -350,7 +360,9 @@ func _verify_world_mission_snapshot() -> void:
 	var elist: Array = snapshot.get("en", [])
 	assert(elist.size() == 1, "Snapshot must carry the spawned enemy (got %d)" % elist.size())
 	var e0 = elist[0]
-	assert(e0 is Array and (e0 as Array).size() == 5, "An enemy entry is [id, kind, x, y, hp]")
+	assert(e0 is Array and (e0 as Array).size() == 14, "Enemy snapshot preserves first 5 fields and appends limb mask, facing, velocity and last limb impact")
+	assert(int(e0[5])==8 and Vector2(float(e0[8]),float(e0[9]))==Vector2(12,4), "Host crawl mask and velocity must be serialized")
+	assert(Vector2(float(e0[10]),float(e0[11]))==Vector2.RIGHT and Vector2(float(e0[12]),float(e0[13]))==Vector2(118,143), "Host impact position and direction must be serialized")
 	assert(str(e0[1]) == "brute", "The enemy kind must reach the client (got %s)" % str(e0[1]))
 	assert(is_equal_approx(float(e0[2]), 120.0) and is_equal_approx(float(e0[3]), 140.0), "Enemy position mismatch")
 
@@ -370,6 +382,7 @@ func _verify_world_mission_snapshot() -> void:
 	for c in client_world.entities.get_children():
 		if c is ZombieEntity:
 			client_enemies += 1
+			assert(c.is_crawling() and c.velocity==Vector2(12,4), "Client must reconstruct crawling pose state and velocity")
 	assert(client_enemies == 1, "The client must create the enemy of the snapshot (got %d)" % client_enemies)
 	assert(client_world.mission_state.has("phase"), "The client must store the mission state")
 

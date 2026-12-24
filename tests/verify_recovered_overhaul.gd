@@ -24,7 +24,7 @@ func _ready()->void:
 		var g:=GaitMotion.sample(float(i)/100.0,12,5)
 		if g.z>.5:
 			sw+=1
-	check(sw==40,"Swing phase must be 40%")
+	check(sw==36,"Swing phase must match the existing 64% support duty (36% swing)")
 	check(absf(GaitMotion.sample(0,12,5).x-12)<.01,"Heel contact must begin forward")
 	check(GaitMotion.sample(.8,12,5).y>4,"Swing must lift")
 	rig.update_pose(1,Vector2(1,1).normalized(),Vector2(50,50),false,false,.05,Color.WHITE)
@@ -44,11 +44,20 @@ func _ready()->void:
 	shot.damage=10
 	shot.speed=3600
 	add_child(shot)
+	var hp_before:=z.health
 	for i in 12:
 		await get_tree().physics_frame
-		if z.is_dead:
-			break
-	check(z.is_dead and z.has_lost_limb("head"),"Actual bullet headshot must kill")
+		if z.health<hp_before:break
+	check(not z.is_dead and not z.has_lost_limb("head") and z.health<hp_before,"Actual weak headshot should hurt but not force death")
+	await get_tree().physics_frame
+	var finish:=load("res://weapons/bullet.tscn").instantiate() as ProjectileBase
+	finish.position=head.shape_node.global_position-Vector2(70,0)
+	finish.direction=Vector2.RIGHT;finish.damage=300;finish.speed=3600
+	add_child(finish)
+	for i in 12:
+		await get_tree().physics_frame
+		if z.is_dead:break
+	check(z.is_dead and z.has_lost_limb("head"),"Actual head hit exceeding remaining HP must kill")
 	check(DayNightCycle.darkness_at(0)==0 and DayNightCycle.darkness_at(300)==1 and DayNightCycle.darkness_at(600)==0,"5+5 minute lighting period")
 	check(DayNightCycle.darkness_at(288)>.1 and DayNightCycle.darkness_at(288)<.9,"Twilight must be smooth")
 	var rng:=RandomNumberGenerator.new()

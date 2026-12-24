@@ -593,7 +593,8 @@ func detach_limb(limb:String,dir:Vector2)->void:
 	var loose:=LOOSE_PART.new()
 	actor.get_parent().add_child(loose)
 	loose.global_position=(_bones[names[0]] as Bone2D).global_position
-	for name in names:
+	for limb_index in names.size():
+		var name:=names[limb_index]
 		var art:=_parts[name] as Sprite2D
 		var underlying:=_hidden_parts.get(name) as Sprite2D
 		if underlying and underlying.texture and not bool(_full_limb_parts.get(name,false)):
@@ -601,12 +602,14 @@ func detach_limb(limb:String,dir:Vector2)->void:
 			patch.texture=underlying.texture
 			patch.centered=false
 			patch.offset=underlying.offset
+			patch.z_index=(names.size()-limb_index)*2-1
 			loose.add_child(patch)
 			patch.global_transform=underlying.global_transform
 		var copy:=Sprite2D.new()
 		copy.texture=art.texture
 		copy.centered=false
 		copy.offset=art.offset
+		copy.z_index=(names.size()-limb_index)*2
 		loose.add_child(copy)
 		copy.global_transform=art.global_transform
 	loose.kick(dir)

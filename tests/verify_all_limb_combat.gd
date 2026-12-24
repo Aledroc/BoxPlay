@@ -53,9 +53,11 @@ func _ready()->void:
 		if r and r.is_configured():
 			var head:=r._zones["head"] as LimbHitZone
 			headshot.take_localized_damage(2.0,null,Vector2.ZERO,"head",head.shape_node.global_position,Vector2.RIGHT,"bullet",true,"head")
-			check(headshot.is_dead and headshot.has_lost_limb("head"),kind+": penetrating headshot instantly lethal")
+			check(not headshot.is_dead and not headshot.has_lost_limb("head") and headshot.health<300.0,kind+": weak head hit must not auto-kill")
+			headshot.take_localized_damage(400.0,null,Vector2.ZERO,"head",head.shape_node.global_position,Vector2.RIGHT,"bullet",true,"head")
+			check(headshot.is_dead and headshot.has_lost_limb("head"),kind+": lethal damage still kills")
 		headshot.queue_free()
 		await get_tree().process_frame
 	for msg in failures:push_error(msg)
-	if failures.is_empty():print("PASS: all eight actual monster scenes, 32 independent hand/foot branch severings, directed detached sprite effects, crawl and eight lethal head hits")
+	if failures.is_empty():print("PASS: all eight actual monster scenes, 32 independent hand/foot branch severings, directed detached sprite effects, crawl and eight nonlethal weak head hits and subsequent lethal damage")
 	get_tree().quit(0 if failures.is_empty() else 1)

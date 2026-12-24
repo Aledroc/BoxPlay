@@ -44,6 +44,8 @@ var hazard_speed_mult: float = 1.0
 const LIMB_BITS := {"head":1,"arm_left":2,"arm_right":4,"leg_left":8,"leg_right":16}
 var limb_mask:int=0
 var limb_health:Dictionary={}
+var last_limb_hit_direction:=Vector2.ZERO
+var last_limb_hit_position:=Vector2.ZERO
 var _localized_blood:bool=false
 var _foot_audio_timer:=0.0
 var stun_timer: float = 0.0
@@ -224,7 +226,7 @@ func supports_limb_damage()->bool:
 	if is_in_group("players") or monster_id=="queen" or not visual_root:
 		return false
 	var rig=visual_root.get("_body_rig")
-	return rig!=null and rig.is_configured()
+	return rig!=null and rig.is_configured() and not rig._zones.is_empty()
 func has_lost_limb(limb:String)->bool:
 	return (limb_mask & int(LIMB_BITS.get(limb,0)))!=0
 func is_crawling()->bool:
@@ -249,16 +251,23 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 	var resolved:=limb if LIMB_BITS.has(limb) else "torso"
 	var hit_amount:=amount
 	var severed:=false
-	if resolved=="head" and penetrated:
-		hit_amount=maxf(hit_amount,health)
-		severed=not has_lost_limb("head")
+	if resolved=="head":
+		# The head is a weak spot, not an unconditional execution. Ballistic
+		# callers provide their regular weak-spot/armor-adjusted amount.
+		severed=penetrated and hit_amount>=health and not has_lost_limb("head")
 	elif resolved!="torso" and penetrated and not has_lost_limb(resolved):
-		var threshold:=maxf(18.0,max_health*(.32 if resolved.begins_with("arm_") else .42))
+		# Limb integrity and actor HP are intentionally not the same pool.
+		# Focused shots can disable locomotion before killing the creature;
+		# continued hits still reduce HP and eventually kill it.
+		var threshold:=maxf(14.0,max_health*(.25 if resolved.begins_with("arm_") else .30))
 		var remaining:=float(limb_health.get(resolved,threshold))-amount
 		limb_health[resolved]=maxf(0,remaining)
 		severed=remaining<=0
+		hit_amount=amount*.65
 	if severed:
 		limb_mask|=int(LIMB_BITS.get(resolved,0))
+		last_limb_hit_direction=hit_direction
+		last_limb_hit_position=hit_position
 		rig.detach_limb(resolved,hit_direction)
 		limb_lost.emit(self,resolved,hit_position)
 		play_action_sound("Creature.Limb.Lost.wav",550.0,.74)
@@ -271,24 +280,29 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 	_spawn_localized_blood(hit_position,hit_direction,hit_amount,severed)
 	return hit_amount
 
-func apply_limb_mask(value:int)->void:
+func apply_limb_mask(value:int, replicate_effects:bool=false, hit_direction:Vector2=Vector2.ZERO, hit_position:Vector2=Vector2.ZERO)->void:
+	var new_bits:=(value&31)&~limb_mask
 	limb_mask=value&31
 	if not supports_limb_damage():
 		return
 	var rig=visual_root.get("_body_rig")
 	for limb in LIMB_BITS:
+		if replicate_effects and (new_bits&int(LIMB_BITS[limb]))!=0:
+			rig.detach_limb(limb,hit_direction)
+			_spawn_localized_blood(hit_position if hit_position!=Vector2.ZERO else global_position,hit_direction,25.0,true)
 		rig.set_part_visible(limb,not has_lost_limb(limb))
 	rig.set_crawling(is_crawling())
 
 func _spawn_localized_blood(pos:Vector2,dir:Vector2,amount:float,severed:bool)->void:
-	if not is_inside_tree():
+	if not is_inside_tree() or not get_parent():
 		return
 	var splat:=load("res://effects/blood_splat.tscn").instantiate() as Node2D
 	splat.set("origin_offset",Vector2.ZERO)
-	splat.set("particle_count",clampi(roundi(amount*.10)+(8 if severed else 3),5,28))
-	splat.set("max_speed",250.0 if severed else 175.0)
-	splat.set("lifetime",.48 if severed else .32)
-	splat.init_splat(dir,Color(.48,.065,.07,.98))
+	splat.set("particle_count",clampi(roundi(amount*.20)+(24 if severed else 12),14,44))
+	splat.set("max_speed",260.0 if severed else 185.0)
+	splat.set("lifetime",.62 if severed else .43)
+	splat.set("intense_splat",severed)
+	splat.init_splat(dir,Color(.61,.07,.08,.97))
 	splat.global_position=pos
 	get_parent().add_child(splat)
 	splat.global_position=pos

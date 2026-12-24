@@ -14,9 +14,16 @@ func _ready()->void:
 	add_child(rail)
 	await get_tree().physics_frame
 	var fired:=rail.fire(p-Vector2(85,0),Vector2.RIGHT)
-	if not fired or not z.is_dead or not z.has_lost_limb("head"):
-		push_error("Actual penetrating railgun must resolve a head hit through anatomical collision layer")
+	if not fired or z.is_dead or z.has_lost_limb("head") or not is_equal_approx(z.health,100.0):
+		push_error("Actual game beam must resolve x1.5 head damage without unconditional death")
 		get_tree().quit(1)
 		return
-	print("PASS: actual game beam intersects and resolves penetrating anatomical head damage")
+	rail.cooldown_timer=0.0
+	await get_tree().physics_frame;await get_tree().physics_frame
+	var fired_again:=rail.fire(head.shape_node.global_position-Vector2(85,0),Vector2.RIGHT)
+	if not fired_again or not z.is_dead or not z.has_lost_limb("head"):
+		push_error("Second head beam exceeding HP must kill")
+		get_tree().quit(1)
+		return
+	print("PASS: actual game beam intersects anatomical head, applies bonus without unconditional kill, later lethal shot")
 	get_tree().quit(0)
