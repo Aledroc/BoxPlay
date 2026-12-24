@@ -650,7 +650,7 @@ func _trigger_game_over(reason: String) -> void:
 	if _is_lan_host() and has_node("/root/NetworkManager"):
 		var nm = get_node("/root/NetworkManager")
 		if nm.has_method("send_match_ended"):
-			nm.send_match_ended(reason, score, 0, -1, kills, wave)
+			nm.send_match_ended(reason,score,0,-1,kills,wave,network_mission_result())
 
 	game_over.emit(reason)
 	_open_debrief(reason)
@@ -683,6 +683,10 @@ func _publish_run_stats(stats: Dictionary) -> void:
 	gm.player2_score = 0
 	gm.total_kills = int(stats.get("kills", 0))
 	gm.current_wave = int(stats.get("wave", 1))
+
+
+func network_mission_result()->Dictionary:
+	return {}
 
 
 func _open_debrief(reason: String) -> void:

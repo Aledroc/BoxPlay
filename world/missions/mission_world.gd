@@ -124,11 +124,16 @@ var _replica_jeeps := {}
 
 
 func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
-	if action != "jeep" or not _is_lan_host():
+	if not _is_lan_host():
 		return
 	var nm := get_node("/root/NetworkManager")
 	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
 	if is_instance_valid(actor) and not actor.is_dead:
+		if action=="extract":
+			if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
+				mission_state["force_call_extraction"]=true
+			return
+		if action!="jeep":return
 		var vehicle := JeepM151.nearest_for(actor)
 		if vehicle:
 			vehicle.toggle_seat(actor)
@@ -473,7 +478,8 @@ func _process(delta: float) -> void:
 		"station":
 			_tick_station(delta)
 		"extraction":
-			_tick_extraction(delta)
+			if _is_lan_client():_tick_client_extraction_visual(delta)
+			else:_tick_extraction(delta)
 	if not _is_lan_client():
 		if phase!="landing":_tick_operation_timer(delta)
 		_tick_reinforcements(delta)
@@ -553,6 +559,10 @@ func _input(event:InputEvent)->void:
 	if is_instance_valid(hud) and hud.is_paused:return
 	var actor:=_get_local_player()
 	if not is_instance_valid(actor) or actor.is_dead or actor.map_open:return
+	if _is_lan_client() and phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
+		get_node("/root/NetworkManager").send_client_weapon_action("extract")
+		get_viewport().set_input_as_handled()
+		return
 	var vehicle:=FurryMech.nearest_for(actor)
 	if not is_instance_valid(vehicle):return
 	var jeep:=JeepM151.nearest_for(actor)
@@ -1030,6 +1040,21 @@ func _tick_station(delta: float) -> void:
 			station_index = best_idx
 
 
+func _tick_client_extraction_visual(delta:float)->void:
+	# Only the server changes extraction state and awards the operation.
+	# A first snapshot can already show a landed helicopter: replace the old
+	# insertion helicopter instead of interpolating it across the whole map.
+	if extraction_state=="landed":
+		var confirmed:Vector2=mission_state.get("heli_pos",extract_pos)
+		if not is_instance_valid(_heli) or _heli_target.distance_to(extract_pos)>1.:
+			if is_instance_valid(_heli):_heli.queue_free();_heli=null
+			_place_heli(extract_pos);_heli.position=confirmed
+		else:_heli.position=_heli.position.lerp(confirmed,clampf(delta*7.,0.,1.))
+		_update_heli_shadow()
+	elif is_instance_valid(_heli):
+		_heli.queue_free();_heli=null
+
+
 func _tick_extraction(delta: float) -> void:
 	match extraction_state:
 		"idle":
@@ -1119,6 +1144,7 @@ func _open_extraction() -> void:
 
 
 func _finish_mission(success: bool) -> void:
+	if _is_lan_client():return
 	if _finished:
 		return
 	_finished = true
@@ -1174,6 +1200,45 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 		if gm != null and "last_mission_summary" in gm:
 			gm.last_mission_summary = summary.duplicate(true)
 	return summary
+
+
+# Shared, authority-resolved game results, without transmitting local saves.
+func network_mission_result()->Dictionary:
+	var gm:=get_node_or_null("/root/GameManager")
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if not gm or not nm:return {}
+	var source:Dictionary=gm.last_mission_summary
+	if source.is_empty():return {}
+	var result:Dictionary={}
+	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","total_objectives","modifier_count","extracted_trophies"]:
+		result[key]=source.get(key,0)
+	var xp_by_slot:Dictionary={}
+	for entry in nm.get_sorted_roster():
+		var slot:=int(entry.slot)
+		xp_by_slot[slot]=source.get("xp_breakdown",{}).duplicate(true)
+	result["xp_by_slot"]=xp_by_slot
+	return result
+
+
+func _on_match_ended_received(reason:String,p1_score:int,p2_score:int,winner_idx:int,total_kills:int,wave:int)->void:
+	if _finished:return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var result:Dictionary=nm.operation_result if nm else {}
+	if result.is_empty():
+		super._on_match_ended_received(reason,p1_score,p2_score,winner_idx,total_kills,wave)
+		return
+	_finished=true;is_game_over=true
+	var summary:=result.duplicate(true)
+	var xp:Dictionary=summary.get("xp_by_slot",{}).get(nm.get_local_player_index(),{})
+	summary.erase("xp_by_slot")
+	summary["xp_breakdown"]=xp
+	summary["rank_result"]=get_node("/root/SaveData").add_xp(int(xp.get("total_xp",0)))
+	if bool(summary.get("success",false)):
+		var trophies:Dictionary=summary.get("extracted_trophies",{})
+		get_node("/root/SaveData").add_trophies(trophies)
+	var gm:=get_node_or_null("/root/GameManager")
+	if gm:gm.last_mission_summary=summary
+	_open_debrief(reason)
 
 
 func _credit_extracted_trophies(persist: bool = true) -> Dictionary:
@@ -2790,6 +2855,8 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 	mission_state["recall"] = command_recall_triggered
 	mission_state["extract_state"] = extraction_state
 	mission_state["extract_timer"] = extraction_timer
+	if phase=="extraction" and is_instance_valid(_heli):mission_state["heli_pos"]=_heli.position
+	else:mission_state.erase("heli_pos")
 	mission_state["reinforcements_left"] = reinforcements_left
 	mission_state["reinforcements_max"] = reinforcements_max
 	# A station index is a focus, not a sequential completion counter.

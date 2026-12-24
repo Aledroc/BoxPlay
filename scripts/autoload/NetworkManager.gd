@@ -43,7 +43,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=13 # Persistent environmental zone and foliage visual state
+const LAN_PROTOCOL_VERSION:=14 # Authoritative operation finish and extraction presentation
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -108,6 +108,7 @@ var operation_loadouts: Dictionary = {}
 var operation_stratagems: Dictionary = {}
 var operation_ready: Dictionary = {}
 var operation_profiles:Dictionary={}
+var operation_result:Dictionary={}
 
 
 func _ready() -> void:
@@ -339,7 +340,7 @@ func disconnect_network() -> void:
 	is_lan_session = false
 	remote_peer_id = 0
 	players_info.clear()
-	operation_profiles.clear()
+	operation_profiles.clear();operation_result.clear()
 	_auth_pending.clear();_auth_rejections.clear()
 	_closing_network=false
 	lobby_roster_updated.emit({})
@@ -752,6 +753,7 @@ func set_operation_all_ready(ready: bool) -> void:
 func start_operation(mission_seed: int, difficulty: int, loadouts: Dictionary) -> void:
 	if is_client():
 		return
+	operation_result.clear()
 	operation_loadouts = loadouts.duplicate(true)
 	if not operation_profiles.has(1):operation_profiles[1]=local_operation_profile()
 	if get_connected_peer_count() > 0:
@@ -821,6 +823,7 @@ func rpc_operation_all_ready(ready: bool) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_start_operation(mission_seed:int,difficulty:int,loadouts:Dictionary,stratagems:Dictionary={},profiles:Dictionary={}) -> void:
+	operation_result.clear()
 	_last_client_mission_snapshot=0
 	operation_loadouts=loadouts.duplicate(true)
 	operation_stratagems=stratagems.duplicate(true)
@@ -1068,10 +1071,10 @@ func send_world_event(event_name: String, payload: Dictionary = {}) -> void:
 	rpc_world_event.rpc(event_name, payload)
 
 
-func send_match_ended(reason: String, p1_score: int, p2_score: int, winner_idx: int, total_kills: int, wave: int) -> void:
+func send_match_ended(reason:String,p1_score:int,p2_score:int,winner_idx:int,total_kills:int,wave:int,result:Dictionary={}) -> void:
 	if not is_host() or get_connected_peer_count() == 0:
 		return
-	rpc_match_ended.rpc(reason, p1_score, p2_score, winner_idx, total_kills, wave)
+	rpc_match_ended.rpc(reason,p1_score,p2_score,winner_idx,total_kills,wave,result)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
@@ -1112,9 +1115,10 @@ func rpc_world_event(event_name: String, payload: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func rpc_match_ended(reason: String, p1_score: int, p2_score: int, winner_idx: int, total_kills: int, wave: int) -> void:
+func rpc_match_ended(reason:String,p1_score:int,p2_score:int,winner_idx:int,total_kills:int,wave:int,result:Dictionary={}) -> void:
 	if not is_client():
 		return
+	operation_result=result.duplicate(true)
 	match_ended_received.emit(reason, p1_score, p2_score, winner_idx, total_kills, wave)
 
 
