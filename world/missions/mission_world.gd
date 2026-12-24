@@ -104,6 +104,7 @@ var _minimap_timer: float = 0.0
 var landing_pos: Vector2 = Vector2(560.0, 560.0)
 var extract_pos: Vector2 = Vector2(3040.0, 3040.0)
 var _trophies: Array[TrophyPickup] = []
+var _trophy_drop_serial:=0
 var extracted_trophies: Dictionary = {"dogtag": 0, "intel": 0, "blackbox": 0}
 var _mission_elapsed: float = 0.0
 var _mission_deaths: int = 0
@@ -132,6 +133,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 		if action=="extract":
 			if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
 				mission_state["force_call_extraction"]=true
+			return
+		if action=="trophy":
+			_collect_nearest_trophy(actor)
 			return
 		if action!="jeep":return
 		var vehicle := JeepM151.nearest_for(actor)
@@ -264,6 +268,7 @@ func _build_mission_scene() -> void:
 	if not _is_lan_client():
 		spawn_initial_patrols()
 		_spawn_trophies()
+	else:_spawn_trophy_sites(false)
 	_place_heli(landing_pos)
 	_landing_timer = LANDING_TIME
 	operation_time_remaining = OPERATION_TIME_LIMIT
@@ -559,17 +564,23 @@ func _input(event:InputEvent)->void:
 	if is_instance_valid(hud) and hud.is_paused:return
 	var actor:=_get_local_player()
 	if not is_instance_valid(actor) or actor.is_dead or actor.map_open:return
-	if _is_lan_client() and phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
-		get_node("/root/NetworkManager").send_client_weapon_action("extract")
+	if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("extract")
+		else:mission_state["force_call_extraction"]=true
 		get_viewport().set_input_as_handled()
 		return
 	var vehicle:=FurryMech.nearest_for(actor)
-	if not is_instance_valid(vehicle):return
 	var jeep:=JeepM151.nearest_for(actor)
-	if is_instance_valid(jeep) and (actor in jeep.riders or (vehicle.driver!=actor and jeep.global_position.distance_to(actor.global_position)<=vehicle.global_position.distance_to(actor.global_position))):return
-	if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("mech")
-	else:vehicle.toggle_pilot(actor)
-	get_viewport().set_input_as_handled()
+	if is_instance_valid(jeep) and (actor in jeep.riders or not is_instance_valid(vehicle) or (vehicle.driver!=actor and jeep.global_position.distance_to(actor.global_position)<=vehicle.global_position.distance_to(actor.global_position))):return
+	if is_instance_valid(vehicle):
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("mech")
+		else:vehicle.toggle_pilot(actor)
+		get_viewport().set_input_as_handled();return
+	if is_instance_valid(_nearest_trophy_for(actor)):
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("trophy")
+		else:_collect_nearest_trophy(actor)
+		get_viewport().set_input_as_handled()
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _finished or stratagem_controller == null or not is_instance_valid(stratagem_controller):
@@ -1261,7 +1272,9 @@ func _credit_extracted_trophies(persist: bool = true) -> Dictionary:
 func spawn_trophy(trophy_type: String, pos: Vector2, trophy_id: String = "") -> TrophyPickup:
 	var t := TrophyPickup.new()
 	t.trophy_type = trophy_type
-	t.trophy_id = trophy_id if not trophy_id.is_empty() else "trophy_drop_%d" % _trophies.size()
+	if trophy_id.is_empty():
+		_trophy_drop_serial+=1;t.trophy_id="trophy_drop_%d"%_trophy_drop_serial
+	else:t.trophy_id=trophy_id
 	t.global_position = pos
 	var parent_node: Node = entities if is_instance_valid(entities) else self
 	parent_node.add_child(t)
@@ -1277,10 +1290,14 @@ func _spawn_trophies() -> void:
 			var t_type := String(entry.get("type", "dogtag"))
 			var t_id := String(entry.get("id", ""))
 			spawn_trophy(t_type, pos, t_id)
+	_spawn_trophy_sites(true)
+
+func _spawn_trophy_sites(spawn_drops:bool)->void:
 	for site in plan.get("trophy_sites", []):
 		if site is Dictionary:
 			var vis := TrophySites.build_site_visual(site)
 			add_child(vis)
+			if not spawn_drops:continue
 			var s_pos: Vector2 = site.get("pos", Vector2.ZERO)
 			var s_type: String = String(site.get("trophy_type", "dogtag"))
 			var s_id: String = String(site.get("id", ""))
@@ -1290,13 +1307,31 @@ func _spawn_trophies() -> void:
 				spawn_trophy(s_type, s_pos + off, "%s_%d" % [s_id, k])
 
 
-func _on_trophy_collected(trophy: TrophyPickup, _player: PlayerEntity) -> void:
+func _nearest_trophy_for(actor:PlayerEntity)->TrophyPickup:
+	if not is_instance_valid(actor) or actor.is_dead or actor.input_locked or actor.map_open or actor.stratagem_input_active or actor.stratagem_holding:return null
+	var best:TrophyPickup=null
+	var distance:=INF
+	for t in _trophies:
+		if not is_instance_valid(t) or t.is_collected or t.is_queued_for_deletion():continue
+		var d:=actor.global_position.distance_to(t.global_position)
+		if d<=t.pickup_radius and d<distance:best=t;distance=d
+	return best
+
+func _collect_nearest_trophy(actor:PlayerEntity)->bool:
+	if _is_lan_client():return false
+	var nearest:=_nearest_trophy_for(actor)
+	return nearest.collect_by(actor) if is_instance_valid(nearest) else false
+
+func _on_trophy_collected(trophy:TrophyPickup,player:PlayerEntity) -> void:
 	_trophies.erase(trophy)
 	if is_inside_tree():
 		_notify("ПОДОБРАНО: " + TrophyPickup.display_name(trophy.trophy_type))
 		var nm := get_node_or_null("/root/NetworkManager")
 		if nm != null and nm.is_network_active() and nm.is_host() and nm.has_method("send_world_event"):
-			nm.send_world_event("trophy_collected", {"id": trophy.trophy_id, "type": trophy.trophy_type})
+			nm.send_world_event("trophy_collected", {"id":trophy.trophy_id,"type":trophy.trophy_type,"slot":player.player_index})
+		if player==_get_local_player():
+			var sm:=get_node_or_null("/root/SoundManager")
+			if sm:sm.play_sound(sm.SOUND_PICKUP,1.0)
 
 
 func drop_player_trophies(player: PlayerEntity) -> Array[TrophyPickup]:
@@ -1980,6 +2015,13 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	return data
 
 func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
+	if kind=="trophy":
+		if entry.size()<5 or not entry[4] is int or int(entry[4])<0 or int(entry[4])>=TrophyPickup.TROPHY_TYPES.size():return null
+		var trophy:=TrophyPickup.new();trophy.visual_replica=true;trophy.monitoring=false;trophy.monitorable=false
+		trophy.trophy_type=TrophyPickup.TROPHY_TYPES[int(entry[4])];trophy.trophy_id="net:%d"%id
+		entities.add_child(trophy);trophy.global_position=pos;_trophies.append(trophy)
+		trophy.tree_exited.connect(func():_trophies.erase(trophy))
+		return trophy
 	if kind=="pickup":
 		var pickup:=super._create_net_object(kind,id,pos,entry)
 		if is_instance_valid(pickup) and entry.size()>=5 and entry[4] is Array and entry[4].size()==3 and (int(entry[4][1])&2):

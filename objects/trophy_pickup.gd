@@ -8,6 +8,7 @@ extends Area2D
 
 signal collected(trophy: TrophyPickup, player: PlayerEntity)
 
+const TROPHY_TYPES:Array[String]=["dogtag","intel","blackbox"]
 const TROPHY_ART:Dictionary={
 	"dogtag":preload("res://assets/stratagems/visuals/trophy_dogtag.svg"),
 	"intel":preload("res://assets/stratagems/visuals/trophy_intel.svg"),
@@ -32,6 +33,7 @@ const TYPE_COLORS: Dictionary = {
 @export var hint_radius: float = 150.0
 
 var is_collected: bool = false
+var visual_replica:=false
 var _near_player: bool = false
 var _pulse: float = 0.0
 var _e_was_pressed: bool = false
@@ -63,6 +65,7 @@ func _physics_process(delta: float) -> void:
 	var nearest_dist := INF
 	for node in get_tree().get_nodes_in_group("players"):
 		if node is PlayerEntity and not (node as PlayerEntity).is_dead:
+			if NetworkManager and NetworkManager.is_network_active() and node.player_index!=NetworkManager.get_local_player_index():continue
 			var d := global_position.distance_to((node as Node2D).global_position)
 			if d < nearest_dist:
 				nearest_dist = d
@@ -71,9 +74,12 @@ func _physics_process(delta: float) -> void:
 	var now_near := nearest != null and nearest_dist <= hint_radius
 	if now_near != _near_player:
 		_near_player = now_near
+		queue_redraw()
 	if _near_player:
 		queue_redraw()
 
+	# Operation input is arbitrated once, for the actual local slot.
+	if visual_replica or get_tree().current_scene is MissionWorld:return
 	var e_down := Input.is_key_pressed(KEY_E)
 	var e_just := e_down and not _e_was_pressed
 	_e_was_pressed = e_down
@@ -90,7 +96,7 @@ func try_collect_local(player: PlayerEntity) -> bool:
 
 
 func collect_by(player: PlayerEntity) -> bool:
-	if is_collected or not is_instance_valid(player) or player.is_dead:
+	if visual_replica or (NetworkManager and NetworkManager.is_client()) or is_collected or not is_instance_valid(player) or player.is_dead:
 		return false
 	is_collected = true
 	if player.has_method("add_carried_trophy"):

@@ -1110,6 +1110,8 @@ func apply_network_state(
 	if weapon_state.has("stamina"):stamina=float(weapon_state.stamina)
 	if weapon_state.has("medkits") and medkits!=int(weapon_state.medkits):
 		medkits=int(weapon_state.medkits);medkits_changed.emit(medkits,MAX_MEDKITS)
+	if weapon_state.get("trophies") is PackedInt32Array and weapon_state.trophies.size()==3:
+		for i in 3:carried_trophies[TrophyPickup.TROPHY_TYPES[i]]=maxi(0,weapon_state.trophies[i])
 
 	var hp_changed := (not is_equal_approx(health, hp)) or (not is_equal_approx(max_health, m_hp))
 	max_health = maxf(m_hp, 1.0)

@@ -840,7 +840,7 @@ func _encode_player_extension(p:PlayerEntity)->Array:
 		wid=w.weapon_id
 		values=PackedInt32Array([w.ammo,w.max_ammo,w.mag_ammo,w.mag_size,w.magazines_left,flags|int(w.is_reloading)*4])
 		motion[2]=w.reload_timer
-	values.append_array(PackedInt32Array([roundi(p.health*10.),roundi(p.max_health*10.),int(p.is_dead),p.remote_consumed_seq,roundi(p.stamina*10.),p.medkits]))
+	values.append_array(PackedInt32Array([roundi(p.health*10.),roundi(p.max_health*10.),int(p.is_dead),p.remote_consumed_seq,roundi(p.stamina*10.),p.medkits,int(p.carried_trophies.get("dogtag",0)),int(p.carried_trophies.get("intel",0)),int(p.carried_trophies.get("blackbox",0))]))
 	var poison:float=float(p.active_statuses.get(DamageSystem.STATUS_POISON,{}).get("time_left",0.))
 	var slow:float=float(p.active_statuses.get(DamageSystem.STATUS_SLOW,{}).get("time_left",0.))
 	if p.brush_clear_timer>0. or poison>0. or slow>0.:
@@ -861,6 +861,7 @@ func _decode_player_extension(raw:Variant)->Dictionary:
 	if v.size()>=12:
 		state["ack"]=v[9];state["stamina"]=float(v[10])*.1;state["medkits"]=v[11]
 		state["radio"]=bool(v[5]&8);state["holding"]=bool(v[5]&16)
+	if v.size()>=15:state["trophies"]=PackedInt32Array([v[12],v[13],v[14]])
 	if m.size()>=6:
 		state["brush"]=m[3];state["brush_x"]=m[4];state["brush_y"]=m[5]
 	if m.size()>=8:
@@ -898,6 +899,7 @@ func _build_world_snapshot() -> Dictionary:
 		if not is_instance_valid(node):
 			continue
 		var kind:=str(_net_kinds.get(id,"prop"))
+		if node is TrophyPickup and node.is_collected:continue
 		# An unregistered generic Node2D had no client replica at all. Do not
 		# spend packet budget describing scenery the client already generates.
 		if kind=="prop" and not net_object_scenes.has(kind):continue
@@ -1245,7 +1247,7 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 		"mission_message":
 			if hud and is_instance_valid(hud):
 				hud.add_message(str(payload.get("text", "")))
-		"pickup_confirmed":
+		"pickup_confirmed","trophy_collected":
 			var receiver:=_get_local_player()
 			if is_instance_valid(receiver) and receiver.player_index==int(payload.get("slot",0)):
 				var sm:=get_node_or_null("/root/SoundManager")
@@ -1381,6 +1383,7 @@ func _classify_net_node(node: Node) -> String:
 		return "mine"
 	if node is SupplyPickup:
 		return "pickup"
+	if node is TrophyPickup:return "trophy" if not node.is_collected else ""
 	if projectiles and node.get_parent() == projectiles:
 		return "proj"
 	return "prop"
@@ -1448,6 +1451,7 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
 ## Client: the object of the snapshot. The operation registers its own props
 ## in net_object_scenes, unknown kinds stay invisible.
 func _net_object_extra(node:Node2D,kind:String)->Variant:
+	if kind=="trophy" and node is TrophyPickup:return maxi(0,TrophyPickup.TROPHY_TYPES.find(node.trophy_type))
 	if kind=="zone_smoke" and node is SmokeCloudEffect:return node.network_visual_state()
 	if kind=="zone_fire" and node is EnvironmentFire:return node.network_visual_state()
 	if kind=="mine" and node is ProximityMine:
