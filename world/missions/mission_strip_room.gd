@@ -268,9 +268,11 @@ func _build_foliage() -> void:
 			continue
 		var approved:={"small_bush":"approved_bush","fern":"approved_fern","bamboo_clump":"approved_bamboo"}
 		var tex:Texture2D=null
-		if approved.has(ftype):tex=_load_chunk_tex("res://assets/missions/foliage/%s.png"%approved[ftype])
-		if tex==null:tex=_load_chunk_tex("res://assets/missions/foliage/%s.svg" % ftype)
-		if tex==null:tex=_load_chunk_tex("res://assets/missions/foliage/%s.png" % ftype)
+		if approved.has(ftype):
+			tex=_load_chunk_tex("res://assets/missions/foliage/%s.png"%approved[ftype])
+		else:
+			tex=_load_chunk_tex("res://assets/missions/foliage/%s.svg" % ftype)
+			if tex==null:tex=_load_chunk_tex("res://assets/missions/foliage/%s.png" % ftype)
 		if tex == null:
 			continue
 
@@ -282,7 +284,7 @@ func _build_foliage() -> void:
 		var quad := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		var sizes:={"grass_tuft":46.0,"fern":77.0,"small_bush":106.0,"bamboo_clump":118.0}
+		var sizes:={"grass_tuft":20.0,"fern":34.0,"small_bush":47.0,"bamboo_clump":67.0}
 		var hh:float=sizes.get(ftype,68.0)
 		var hw:float=hh*float(tex.get_width())/maxf(1.0,float(tex.get_height()))*.5
 		arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-hw,-hh*.91),Vector2(hw,-hh*.91),Vector2(hw,hh*.09),Vector2(-hw,hh*.09)])
@@ -470,12 +472,15 @@ func _build_sector_sprite() -> void:
 			tex = atlas_tex
 			if pr.has("target_w"):
 				sc = float(pr["target_w"]) / maxf(reg.size.x, 1.0)
+		if not pr.has("region") and pr.has("target_w"):
+			sc=float(pr["target_w"])/maxf(1.,float(tex.get_width()))
 		var p_pos: Vector2 = pr.get("pos", Vector2.ZERO)
 		var rot: float = float(pr.get("rot", 0.0))
+		if str(pr.get("kind",""))=="rock":rot=wrapf(rot,-.18,.18)
 		var zi: int = int(pr.get("z_index", -2))
 		var solid: bool = bool(pr.get("solid", true))
 		var has_shadow: bool = bool(pr.get("shadow", solid))
-		var is_palm: bool = tex_path.contains("vn_palm")
+		var is_palm: bool = str(pr.get("kind",""))=="palm" or tex_path.contains("vn_palm")
 
 		var palm_mat: ShaderMaterial = shared_palm_mat if is_palm else null
 
@@ -486,6 +491,7 @@ func _build_sector_sprite() -> void:
 			sh.position = p_pos + Vector2(10.0, 12.0)
 			sh.scale = Vector2(sc, sc * 0.85)
 			sh.rotation = rot
+			sh.flip_h=bool(pr.get("flip_h",false))
 			sh.modulate = Color(0.0, 0.0, 0.0, 0.32)
 			sh.z_index = zi - 1
 			sh.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -499,6 +505,7 @@ func _build_sector_sprite() -> void:
 		spr.position = p_pos
 		spr.scale = Vector2(sc, sc)
 		spr.rotation = rot
+		spr.flip_h=bool(pr.get("flip_h",false))
 		spr.modulate = Color.WHITE
 		spr.z_index = 15 if is_palm else zi
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -692,20 +699,20 @@ func _paint_pond_bank_facets(holder:Node2D,pts:PackedVector2Array,seed_offset:in
 	var outer:=_shore_profile(pts,1.17,seed_offset,.055)
 	var inner:=_shore_profile(pts,1.025,seed_offset,.027)
 	var verts:=PackedVector2Array();var cols:=PackedColorArray()
-	var palette:=[Color("#5c5633"),Color("#72613b"),Color("#8b7648"),Color("#514c2f")]
+	var palette:=[Color("#685b38"),Color("#756541"),Color("#786b43"),Color("#605632")]
 	var rng:=RandomNumberGenerator.new();rng.seed=_mission_seed+301*seed_offset+172
 	for i in range(pts.size()):
 		var k:=(i+1)%pts.size();var a:=outer[i];var b:=outer[k];var c:=inner[k];var d:=inner[i]
 		var middle:=a.lerp(b,rng.randf_range(.35,.65)).lerp(d.lerp(c,.5),rng.randf_range(.07,.22))
 		var col:Color=palette[rng.randi_range(0,palette.size()-1)]
-		_facet_tri(verts,cols,a,middle,d,col.darkened(.17))
+		_facet_tri(verts,cols,a,middle,d,col.darkened(.06))
 		_facet_tri(verts,cols,middle,b,c,col)
-		_facet_tri(verts,cols,middle,c,d,col.lightened(.08))
+		_facet_tri(verts,cols,middle,c,d,col.lightened(.035))
 	_make_facet_mesh(holder,verts,cols,"PondBankFacets")
 
 func _paint_river_bank_facets(holder:Node2D,pts:PackedVector2Array,w:float,profile:Curve,seed_offset:int)->void:
 	var verts:=PackedVector2Array();var cols:=PackedColorArray()
-	var palette:=[Color("#5b5736"),Color("#776641"),Color("#8c794d"),Color("#48472e")]
+	var palette:=[Color("#625b38"),Color("#73653f"),Color("#796b44"),Color("#5f5735")]
 	var rng:=RandomNumberGenerator.new();rng.seed=_mission_seed+211*seed_offset+1571
 	var length:=0.0
 	for i in range(pts.size()-1):length+=pts[i].distance_to(pts[i+1])
@@ -723,7 +730,7 @@ func _paint_river_bank_facets(holder:Node2D,pts:PackedVector2Array,w:float,profi
 			var ib:Vector2=b+nb*sign_side*(w*.5*fb)
 			var mid:Vector2=oa.lerp(ob,.46).lerp(ia.lerp(ib,.5),.18)
 			var col:Color=palette[rng.randi_range(0,palette.size()-1)]
-			_facet_tri(verts,cols,oa,mid,ia,col.darkened(.09));_facet_tri(verts,cols,mid,ob,ib,col);_facet_tri(verts,cols,mid,ib,ia,col.lightened(.06))
+			_facet_tri(verts,cols,oa,mid,ia,col.darkened(.04));_facet_tri(verts,cols,mid,ob,ib,col);_facet_tri(verts,cols,mid,ib,ia,col.lightened(.03))
 		along+=l
 	_make_facet_mesh(holder,verts,cols,"RiverBankFacets_%d"%seed_offset)
 
@@ -744,8 +751,8 @@ func _decorate_pond_shore(holder:Node2D,pts:PackedVector2Array,pi:int)->void:
 		var i:=int(float(j)*pts.size()/4.0+rng.randf_range(0,pts.size()*.15))%pts.size()
 		var p:=pts[i];var outward:=p.normalized();var tangent:=outward.orthogonal()
 		_shore_sprite(holder,"approved_stone",p*1.07,31.+rng.randf_range(0,15),j%2==0)
-		_shore_sprite(holder,"approved_fern",p*1.17+tangent*17.,42.+rng.randf_range(0,16),j%2!=0)
-		if j%2==0:_shore_sprite(holder,"approved_bush",p*1.24-tangent*24.,61.+rng.randf_range(0,18),true)
+		_shore_sprite(holder,"approved_fern",p*1.17+tangent*17.,31.+rng.randf_range(0,10),j%2!=0)
+		if j%2==0:_shore_sprite(holder,"approved_bush",p*1.24-tangent*24.,44.+rng.randf_range(0,12),true)
 
 
 func _build_rivers() -> void:
@@ -771,10 +778,14 @@ func _build_rivers() -> void:
 
 		# Continuously varying banks; widened only on the art layer, so the
 		# traversable ford/collision dimensions are unmodified.
-		var profile:=Curve.new();profile.min_value=.78;profile.max_value=1.27
-		for k in range(13):
-			var t:=float(k)/12.
-			profile.add_point(Vector2(t,1.0+sin(t*19.+ri*2.1)*.10+sin(t*43.+ri)*.06))
+		var profile:=Curve.new();profile.min_value=.12;profile.max_value=2.2
+		var total:=0.0
+		for k in range(pts.size()-1):total+=pts[k].distance_to(pts[k+1])
+		var traversed:=0.0
+		for k in range(pts.size()):
+			if k>0:traversed+=pts[k-1].distance_to(pts[k])
+			profile.add_point(Vector2(clampf(traversed/maxf(total,1.),0.,1.),RiverGenerator.width_at(river,k)/w))
+
 		for bank_layer in range(2):
 			var shore:=Line2D.new();shore.name="Shore_%d_%d"%[ri,bank_layer];shore.points=pts
 			shore.width=w+(49.0 if bank_layer==0 else 31.0);shore.width_curve=profile
@@ -802,6 +813,17 @@ func _build_rivers() -> void:
 			rmat.set_shader_parameter("water_tex", river_water_tex)
 			water.material = rmat
 		_rivers_root.add_child(water)
+		var headwater:=pts[0];var tangent:=(pts[1]-headwater).normalized();var side_vec:=tangent.orthogonal()
+		# Shallow spring/rock pool at the inland start. No new navigation
+		# obstacle: it is small and shallow, bounded by the channel itself.
+		var spring:=Polygon2D.new();var spring_pts:=PackedVector2Array()
+		for j in range(10):
+			var angle:=TAU*float(j)/10.
+			var rad:=RiverGenerator.width_at(river,0)*(.62+.08*sin(float(j)*1.8))
+			spring_pts.append(headwater+Vector2.from_angle(angle)*rad)
+		spring.polygon=spring_pts;spring.color=Color("#405c40");spring.z_index=0;_rivers_root.add_child(spring)
+		_shore_sprite(_rivers_root,"approved_stone",headwater-tangent*18.+side_vec*13.,33.,false)
+		_shore_sprite(_rivers_root,"approved_fern",headwater-tangent*25.-side_vec*19.,32.,true)
 		var shore_rng:=RandomNumberGenerator.new();shore_rng.seed=_mission_seed+ri*617+9014
 		var distance_since:=0.
 		for k in range(1,pts.size()-1):
@@ -810,37 +832,43 @@ func _build_rivers() -> void:
 			distance_since=0.
 			if RiverGenerator.is_in_ford([river],pts[k]):continue
 			var n:=(pts[k+1]-pts[k-1]).normalized().orthogonal()*(1.0 if shore_rng.randf()<.5 else -1.0)
-			var at:=pts[k]+n*(w*.64+25.)
+			var at:=pts[k]+n*(RiverGenerator.width_at(river,k)*.62+25.)
 			var road_near:=false
 			for trail in _trails:
 				for k2 in range(trail.size()-1):
 					if Geometry2D.get_closest_point_to_segment(at,trail[k2],trail[k2+1]).distance_to(at)<110.:road_near=true;break
 				if road_near:break
 			if road_near:continue
-			_shore_sprite(_rivers_root,"approved_stone",at,shore_rng.randf_range(35,51),k%2==0)
-			_shore_sprite(_rivers_root,"approved_fern",at+n*25.+n.orthogonal()*20.,shore_rng.randf_range(50,72),k%2!=0)
-			if shore_rng.randf()<.55:_shore_sprite(_rivers_root,"approved_bush",at+n*48.,shore_rng.randf_range(72,101),k%2==0)
+			_shore_sprite(_rivers_root,"approved_stone",at,shore_rng.randf_range(25,38),k%2==0)
+			_shore_sprite(_rivers_root,"approved_fern",at+n*25.+n.orthogonal()*20.,shore_rng.randf_range(30,40),k%2!=0)
+			if shore_rng.randf()<.55:_shore_sprite(_rivers_root,"approved_bush",at+n*48.,shore_rng.randf_range(42,56),k%2==0)
 
-		# Deep water colliders (skipping ford/bridge segments)
-		for i in range(pts.size() - 1):
-			var a := pts[i]
-			var b := pts[i + 1]
-			var mid := a.lerp(b, 0.5)
-			if RiverGenerator.is_in_ford([river], mid):
-				continue
-			var seg_len := a.distance_to(b)
-			if seg_len < 4.0:
-				continue
-			var body := StaticBody2D.new()
-			body.name = "RiverCollider_%d_%d" % [ri, i]
-			body.position = mid
-			body.rotation = (b - a).angle()
-			body.add_to_group("river_water")
-			var cs := CollisionShape2D.new()
-			var rect := RectangleShape2D.new()
-			rect.size = Vector2(seg_len + 8.0, w * 0.72)
-			cs.shape = rect
-			body.add_child(cs)
+		# Clip the actual deep-water collision strips against the exact crossing
+		# polygon. An oblique bridge is not a giant axis-aligned hole.
+		var cutouts:Array[PackedVector2Array]=[]
+		for f in river.get("fords",[]):cutouts.append(RiverGenerator.crossing_polygon(f))
+		for i in range(pts.size()-1):
+			var a:=pts[i];var b:=pts[i+1];var seg_len:=a.distance_to(b)
+			var local_width:=RiverGenerator.width_at(river,i,.5)
+			if seg_len<4.0 or local_width<32.0:continue
+			var along:Vector2=(b-a).normalized();var na:=along.orthogonal()
+			var wa:=RiverGenerator.width_at(river,i)*.36;var wb:=RiverGenerator.width_at(river,i+1)*.36
+			var qa:=a-along*3.;var qb:=b+along*3.
+			var pieces:Array[PackedVector2Array]=[PackedVector2Array([qa-na*wa,qb-na*wb,qb+na*wb,qa+na*wa])]
+			for mask in cutouts:
+				var bounds:=Rect2(mask[0],Vector2.ZERO)
+				for v in mask:bounds=bounds.expand(v)
+				if not bounds.grow(local_width+16.).has_point(a.lerp(b,.5)):continue
+				var remaining:Array[PackedVector2Array]=[]
+				for poly in pieces:remaining.append_array(Geometry2D.clip_polygons(poly,mask))
+				pieces=remaining
+				if pieces.is_empty():break
+			if pieces.is_empty():continue
+			var body:=StaticBody2D.new();body.name="RiverCollider_%d_%d"%[ri,i];body.add_to_group("river_water")
+			for poly in pieces:
+				if poly.size()<3 or absf(Geometry2D.triangulate_polygon(poly).size())<3:continue
+				var cp:=CollisionPolygon2D.new();cp.polygon=poly;body.add_child(cp)
+			if body.get_child_count()==0:body.free();continue
 			_rivers_root.add_child(body)
 
 		# Visuals & trigger zones for fords and bridges
@@ -856,66 +884,31 @@ func _build_rivers() -> void:
 			var holder := Node2D.new()
 			holder.name = ("Bridge_%d_%d" if is_bridge else "Ford_%d_%d") % [ri, fi]
 			holder.position = fpos
-			holder.rotation = fdir.angle() + PI * 0.5
+			holder.rotation = Vector2(f.get("bridge_dir",fdir.orthogonal())).angle() if is_bridge else fdir.angle()+PI*.5
 			holder.z_index = 2 if is_bridge else 1
 			_rivers_root.add_child(holder)
 
 			var hw := fw * 0.5
 			var hl := flen * 0.5
 			if is_bridge:
-				var deck_tex := _load_chunk_tex("res://assets/missions/props/wood_planks.svg")
-				var rail_tex := _load_chunk_tex("res://assets/missions/props/bridge_rail.svg")
-				if deck_tex != null:
-					var cols := maxi(2, int(round(fw / 42.0)))
-					var tile_w := fw / float(cols)
-					var deck_h := hl * 1.1
-					for ci in range(cols):
-						var spr := Sprite2D.new()
-						spr.texture = deck_tex
-						spr.centered = true
-						spr.position = Vector2(-hw + tile_w * (float(ci) + 0.5), 0.0)
-						var tw := maxf(float(deck_tex.get_width()), 1.0)
-						var th := maxf(float(deck_tex.get_height()), 1.0)
-						spr.scale = Vector2(tile_w / tw, deck_h / th)
-						spr.modulate = Color(0.86, 0.76, 0.62, 1.0)
-						holder.add_child(spr)
-				else:
-					var deck := Polygon2D.new()
-					deck.polygon = PackedVector2Array([
-						Vector2(-hw, -hl * 0.55),
-						Vector2(hw, -hl * 0.55),
-						Vector2(hw, hl * 0.55),
-						Vector2(-hw, hl * 0.55),
-					])
-					deck.color = Color(0.42, 0.29, 0.16, 1.0)
-					holder.add_child(deck)
+				var span:float=float(f.get("bridge_span",fw+30.))
+				var deck_width:float=float(f.get("deck_width",86.))
+				holder.set_meta("bridge_span",span);holder.set_meta("deck_width",deck_width)
+				_paint_road_bridge(holder,span,deck_width)
 
-				for ry in [-hl * 0.55, hl * 0.55]:
-					if rail_tex != null:
-						var rail_spr := Sprite2D.new()
-						rail_spr.texture = rail_tex
-						rail_spr.centered = true
-						rail_spr.position = Vector2(0.0, ry)
-						var rw := maxf(float(rail_tex.get_width()), 1.0)
-						rail_spr.scale = Vector2(fw / rw, 0.45*56.0/maxf(1.0,float(rail_tex.get_height())))
-						rail_spr.modulate = Color(0.78, 0.68, 0.55, 1.0)
-						holder.add_child(rail_spr)
-					else:
-						var rail := Line2D.new()
-						rail.points = PackedVector2Array([Vector2(-hw, ry), Vector2(hw, ry)])
-						rail.width = 6.0
-						rail.default_color = Color(0.24, 0.16, 0.09, 1.0)
-						holder.add_child(rail)
 			else:
-				var shallow := Polygon2D.new()
-				shallow.polygon = PackedVector2Array([
-					Vector2(-hw, -hl * 0.6),
-					Vector2(hw, -hl * 0.6),
-					Vector2(hw, hl * 0.6),
-					Vector2(-hw, hl * 0.6),
-				])
-				shallow.color = Color(0.50, 0.44, 0.30, 0.62)
-				holder.add_child(shallow)
+				# Broken sandbars rather than a conspicuous rectangular tint.
+				# The seamless water shader below is still visible; this is only
+				# an artistic visual indicator for the existing slowdown area.
+				var shallow:=Polygon2D.new()
+				shallow.polygon=PackedVector2Array([Vector2(-hw,-hl*.45),Vector2(-hw*.62,-hl*.53),Vector2(-hw*.26,-hl*.35),Vector2(hw*.22,-hl*.52),Vector2(hw*.62,-hl*.36),Vector2(hw,-hl*.46),Vector2(hw,hl*.38),Vector2(hw*.55,hl*.46),Vector2(hw*.15,hl*.26),Vector2(-hw*.28,hl*.43),Vector2(-hw*.64,hl*.30),Vector2(-hw,hl*.44)])
+				shallow.color=Color(.55,.48,.30,.34);holder.add_child(shallow)
+				for k in range(5):
+					var pebble:=Polygon2D.new();var x:=lerpf(-hw*.72,hw*.72,float(k)/4.)
+					var y:=sin(float(k)*2.1)*9.0;var r:=4.+float(k%3)*1.3
+					pebble.polygon=PackedVector2Array([Vector2(x-r,y),Vector2(x-r*.48,y-r*.50),Vector2(x+r*.60,y-r*.62),Vector2(x+r,y+r*.25),Vector2(x,y+r*.64)])
+					pebble.color=Color(.49,.46,.31,.67);holder.add_child(pebble)
+
 
 				var area := Area2D.new()
 				area.name = "FordArea"
@@ -936,6 +929,36 @@ func _build_rivers() -> void:
 						body.remove_meta("river_ford_speed_mult")
 				)
 				holder.add_child(area)
+
+
+# Scalable illustrated bridge visual: the same ochre/cream/black faceted
+# art as the supplied reference, drawn to fit each generated river crossing.
+# This is a purely virtual game prop; no real-world construction model.
+func _bridge_quad(holder:Node2D,points:PackedVector2Array,color:Color)->void:
+	var q:=Polygon2D.new();q.polygon=points;q.color=color;holder.add_child(q)
+
+func _paint_road_bridge(holder:Node2D,span:float,deck_width:float)->void:
+	var x:=span*.5;var y:=deck_width*.5
+	var ink:=Color("#1c2015");var wood:=Color("#a77b45");var top:=Color("#d0a76a")
+	_bridge_quad(holder,PackedVector2Array([Vector2(-x-3.,-y-1.),Vector2(x+3.,-y-1.),Vector2(x+5.,y+10.),Vector2(-x-1.,y+10.)]),Color(.08,.10,.045,.36))
+	_bridge_quad(holder,PackedVector2Array([Vector2(-x-2.,-y-2.),Vector2(x+2.,-y-2.),Vector2(x+2.,y+5.),Vector2(-x-2.,y+5.)]),ink)
+	var count:=maxi(4,int(round(span/14.0)));var plank:=span/count
+	for i in range(count):
+		var start:float=-x+i*plank;var end:float=start+plank-1.6
+		var shade:=wood.lightened(.10 if i%3==0 else .03) if i%2==0 else wood.darkened(.12)
+		_bridge_quad(holder,PackedVector2Array([Vector2(start,-y+2.),Vector2(end,-y+2.),Vector2(end,y-1.),Vector2(start,y-1.)]),shade)
+		_bridge_quad(holder,PackedVector2Array([Vector2(start,-y+2.),Vector2(end,-y+2.),Vector2(end,-y+5.),Vector2(start,-y+5.)]),top)
+		_bridge_quad(holder,PackedVector2Array([Vector2(start,y-1.),Vector2(end,y-1.),Vector2(end,y+3.),Vector2(start,y+3.)]),shade.darkened(.27))
+	for side in [-1.,1.]:
+		var yy:float=side*(y-5.0)
+		var rail:=Line2D.new();rail.points=PackedVector2Array([Vector2(-x,yy-5.),Vector2(x,yy-5.)]);rail.width=7.;rail.default_color=ink;holder.add_child(rail)
+		var rail_top:=Line2D.new();rail_top.points=rail.points;rail_top.width=3.0;rail_top.default_color=top;holder.add_child(rail_top)
+		var posts:=maxi(2,int(ceil(span/55.)))
+		for j in range(posts+1):
+			var px:=lerpf(-x+4.,x-4.,float(j)/posts)
+			_bridge_quad(holder,PackedVector2Array([Vector2(px-5,yy-15),Vector2(px+5,yy-15),Vector2(px+5,yy+5),Vector2(px-5,yy+5)]),ink)
+			_bridge_quad(holder,PackedVector2Array([Vector2(px-3,yy-13),Vector2(px+3,yy-13),Vector2(px+3,yy+3),Vector2(px-3,yy+3)]),wood)
+			_bridge_quad(holder,PackedVector2Array([Vector2(px-3,yy-13),Vector2(px,yy-16),Vector2(px+4,yy-14),Vector2(px+3,yy-10)]),top)
 
 
 func _build_chunk_colliders() -> void:

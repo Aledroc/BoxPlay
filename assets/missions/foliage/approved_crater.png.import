@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bv3naqu6s4ys3"
-path="res://.godot/imported/prop_fallen_log.png-c5693ce74cdcf7e827a5ab35ddd30e2e.ctex"
+uid="uid://blebbg137g1q1"
+path="res://.godot/imported/approved_crater.png-97f76c05ef4930c644f1941acfde0e2f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/missions/props/prop_fallen_log.png"
-dest_files=["res://.godot/imported/prop_fallen_log.png-c5693ce74cdcf7e827a5ab35ddd30e2e.ctex"]
+source_file="res://assets/missions/foliage/approved_crater.png"
+dest_files=["res://.godot/imported/approved_crater.png-97f76c05ef4930c644f1941acfde0e2f.ctex"]
 
 [params]
 

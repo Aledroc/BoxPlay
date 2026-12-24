@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bwryb7gedf5bq"
-path="res://.godot/imported/lobby_prop_boulder.png-e6cf573f36a2f8c5a07ba0a935fd8ae0.ctex"
+uid="uid://ca8jko37lq5a1"
+path="res://.godot/imported/approved_bridge.png-9956bee442f1567bb7b4052026cf1eec.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/missions/vn_lobby_style/lobby_prop_boulder.png"
-dest_files=["res://.godot/imported/lobby_prop_boulder.png-e6cf573f36a2f8c5a07ba0a935fd8ae0.ctex"]
+source_file="res://assets/missions/foliage/approved_bridge.png"
+dest_files=["res://.godot/imported/approved_bridge.png-9956bee442f1567bb7b4052026cf1eec.ctex"]
 
 [params]
 

@@ -13,11 +13,11 @@ void fragment(){
 	vec2 p=world;
 	float large=ns(p*vec2(.012,.024)+vec2(0.,TIME*ripple_speed*.55));
 	float broken=ns(p*vec2(.027,.073)+vec2(TIME*.10,0.));
-	vec3 c=mix(vec3(.16,.29,.26),vec3(.29,.40,.32),smoothstep(.33,.40,large)*.43+smoothstep(.56,.64,large)*.57);
+	vec3 c=mix(vec3(.16,.30,.27),vec3(.23,.36,.30),smoothstep(.33,.40,large)*.43+smoothstep(.56,.64,large)*.57);
 	float ripple=sin(p.y*.24+sin(p.x*.033+TIME*.48)*1.25+TIME*.7);
 	float line=smoothstep(.91,.995,ripple)*smoothstep(.54,.77,broken);
 	float facets=smoothstep(.66,.70,large)*smoothstep(.45,.63,broken);
-	c+=facets*vec3(.035,.045,.027);
+	c+=facets*vec3(.017,.026,.018);
 	c+=line*vec3(.14,.20,.16)*(.43+moonlight*1.10);
 	COLOR=vec4(c*water_tint.rgb,water_tint.a)*COLOR;
 }

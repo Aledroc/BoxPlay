@@ -30,10 +30,21 @@ func _ready() -> void:
 		_assert_true(pts_a.size() == pts_b.size(), "River %d point count must be deterministic" % i)
 		_assert_true(pts_a[0].distance_to(pts_b[0]) < 0.001, "River %d start point must match" % i)
 
+		var widths:PackedFloat32Array=rivers_a[i].get("widths",PackedFloat32Array())
+		_assert_true(widths.size()==pts_a.size(),"Every channel point must have a width")
+		_assert_true(widths[0]<widths[widths.size()-1]*.31,"Narrow inland source must widen into mouth")
+		_assert_true(widths==rivers_b[i].get("widths"),"Width profile deterministic")
+		var source:Vector2=rivers_a[i].source;var mouth:Vector2=rivers_a[i].mouth
+		_assert_true(source.x>150.0 and source.y>150.0 and source.x<4650.0 and source.y<4650.0,"Source is inland")
+		_assert_true(mouth.x>=4799.0 or mouth.y>=4799.0 or mouth.x<=1. or mouth.y<=1.,"Mouth exits map edge")
 		var fords: Array = rivers_a[i].get("fords", [])
 		_assert_true(fords.size() >= 1 and fords.size() <= 3, "River %d should have 1-3 fords, got %d" % [i, fords.size()])
 		for f in fords:
 			var fpos: Vector2 = f.get("pos", Vector2.ZERO)
+			var nearest:=0
+			for ni in range(pts_a.size()):
+				if pts_a[ni].distance_squared_to(fpos)<pts_a[nearest].distance_squared_to(fpos):nearest=ni
+			_assert_true(float(f.width)>=widths[nearest]+25.0,"Crossing spans local river width")
 			_assert_true(RiverGenerator.is_in_ford(rivers_a, fpos), "Ford center must report is_in_ford=true")
 			_assert_true(not RiverGenerator.is_in_deep_water(rivers_a, fpos, 0.0), "Ford center must not report deep water")
 

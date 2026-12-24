@@ -1286,23 +1286,8 @@ func is_pos_in_water(pos: Vector2, pad: float = 24.0) -> bool:
 			return true
 
 	var rivers_list: Array = plan.get("rivers", [])
-	for rv in rivers_list:
-		if not (rv is Dictionary):
-			continue
-		var on_crossing := false
-		for cr in rv.get("crossings", []):
-			if cr is Dictionary and cr.has("pos"):
-				if pos.distance_to(cr["pos"] as Vector2) <= 95.0:
-					on_crossing = true
-					break
-		if on_crossing:
-			continue
-		var pts: PackedVector2Array = rv.get("points", PackedVector2Array())
-		var half_w: float = float(rv.get("width", 110.0)) * 0.55 + pad
-		for i in range(pts.size() - 1):
-			var closest := Geometry2D.get_closest_point_to_segment(pos, pts[i], pts[i + 1])
-			if pos.distance_to(closest) <= half_w:
-				return true
+	if not RiverGenerator.is_in_ford(rivers_list,pos) and RiverGenerator.is_in_river_corridor(rivers_list,pos,pad):return true
+
 	return false
 
 
@@ -1951,8 +1936,8 @@ func build_jeep_route(start_pos: Vector2) -> Dictionary:
 			if cr is Dictionary and cr.has("pos"):
 				crossing_points.append(cr["pos"] as Vector2)
 		var pts: PackedVector2Array = rv.get("points", PackedVector2Array())
-		var rw: float = float(rv.get("width", 110.0)) * 0.65
 		for i in range(pts.size() - 1):
+			var rw:float=RiverGenerator.width_at(rv,i,.5)*.65
 			var a: Vector2 = pts[i]
 			var b: Vector2 = pts[i + 1]
 			var seg_len := a.distance_to(b)

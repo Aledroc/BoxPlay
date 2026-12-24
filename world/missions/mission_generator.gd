@@ -263,6 +263,8 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 			var pt := a.lerp(b, t) + perp * wobble
 			line_pts.append(pt)
 		trails.append(line_pts)
+	RiverGenerator.bend_shallow_approaches(rivers,trails)
+	RiverGenerator.align_trail_bridges(rivers,trails)
 	_paint_trails_to_splat(trails, noise_data["splat"], MAP_WIDTH)
 
 	var chunk_grid: Array[Dictionary] = []
@@ -324,11 +326,14 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 			var is_palm := rng.randf() < 0.72
 			var sc := rng.randf_range(0.55, 0.80) if is_palm else rng.randf_range(0.46, 0.68)
 			var palm_idx := rng.randi_range(1, 3)
-			var palm_tex := "res://assets/missions/props/vn_palm_%d.png" % palm_idx
-			var bush_tex := base_dir + "lobby_prop_bush.png" if rng.randf() < 0.5 else "res://assets/missions/props/prop_jungle_bush.png"
+			var palm_tex := "res://assets/missions/foliage/approved_palm.png"
+			var bush_variant:=rng.randf()<.5
+			var bush_tex := "res://assets/missions/foliage/approved_bush.png"
 			props.append({
 				"kind": "palm" if is_palm else "bush",
 				"tex": palm_tex if is_palm else bush_tex,
+				"target_w":(float([144,169,164][palm_idx-1]) if is_palm else 135.0)*sc,
+				"flip_h": palm_idx==2 if is_palm else bush_variant,
 				"pos": p_pos,
 				"scale": sc,
 				# Upright isometric bushes may lean slightly, but never flip upside-down.
@@ -358,13 +363,14 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 			var l_pos := Vector2(rng.randf_range(280.0, MAP_WIDTH - 280.0), rng.randf_range(280.0, MAP_HEIGHT - 280.0))
 			if not _is_far_from(l_pos, clearing_centers, 310.0):
 				continue
-			if not _is_far_from_cols(l_pos, water_bodies, 130.0):
+			if not _is_far_from_cols(l_pos, water_bodies, 130.0) or RiverGenerator.is_in_river_corridor(rivers,l_pos,105.0):
 				continue
-			var lrot := rng.randf_range(0.0, TAU)
+			var lrot := rng.randf_range(-.20,.20)
 			var sc := rng.randf_range(0.64, 0.86)
 			props.append({
 				"kind": "log",
-				"tex": base_dir + "lobby_prop_log.png",
+				"tex": "res://assets/missions/foliage/approved_log.png",
+				"target_w":235.0*sc,
 				"pos": l_pos,
 				"scale": sc,
 				"rot": lrot,
@@ -395,12 +401,13 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 			var r_pos := Vector2(rng.randf_range(280.0, MAP_WIDTH - 280.0), rng.randf_range(280.0, MAP_HEIGHT - 280.0))
 			if not _is_far_from(r_pos, clearing_centers, 300.0):
 				continue
-			if not _is_far_from_cols(r_pos, water_bodies, 110.0):
+			if not _is_far_from_cols(r_pos, water_bodies, 110.0) or RiverGenerator.is_in_river_corridor(rivers,r_pos,95.0):
 				continue
 			var sc := rng.randf_range(0.50, 0.72)
 			props.append({
 				"kind": "rock",
-				"tex": base_dir + "lobby_prop_boulder.png",
+				"tex": "res://assets/missions/foliage/approved_ruin.png" if _ri%4==0 else "res://assets/missions/foliage/approved_stone.png",
+				"target_w":162.0*sc,
 				"pos": r_pos,
 				"scale": sc,
 				"rot": rng.randf_range(0.0, TAU),
@@ -437,7 +444,8 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 			var hrot := rng.randf_range(-0.25, 0.25)
 			props.append({
 				"kind": "hut",
-				"tex": base_dir + "lobby_prop_hut.png",
+				"tex": "res://assets/missions/foliage/approved_hut.png",
+				"target_w":240.0*sc,
 				"pos": h_pos,
 				"scale": sc,
 				"rot": hrot,
@@ -647,7 +655,8 @@ static func _paint_trails_to_splat(trails: Array, splat_img: Image, world_size: 
 		return
 	var scale_x := float(mw) / maxf(world_size, 1.0)
 	var scale_y := float(mh) / maxf(world_size, 1.0)
-	var r_world := 68.0
+	var r_world := 59.0
+	var wear:=FastNoiseLite.new();wear.seed=1771;wear.frequency=.014;wear.fractal_octaves=2
 	var r_px := maxi(2, int(ceil(r_world * scale_x)))
 	for pts in trails:
 		for i in range(pts.size() - 1):
@@ -670,7 +679,9 @@ static func _paint_trails_to_splat(trails: Array, splat_img: Image, world_size: 
 							continue
 						var falloff := clampf(1.0 - dist / float(r_px), 0.0, 1.0)
 						var c := splat_img.get_pixel(px, py)
-						c.g = maxf(c.g, falloff * 0.90)
+						var world_p:=Vector2(float(px)/maxf(scale_x,.001),float(py)/maxf(scale_y,.001))
+						var exposed:=.12+.88*smoothstep(-.17,.23,wear.get_noise_2dv(world_p))
+						c.g = maxf(c.g, falloff * .62 * exposed)
 						splat_img.set_pixel(px, py, c)
 
 

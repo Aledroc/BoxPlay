@@ -64,11 +64,11 @@ static func generate(
 				var count:=rng.randi_range(2,4) if biome==MapNoise.Biome.JUNGLE else rng.randi_range(1,3)
 				var angle:=rng.randf_range(0,TAU)
 				for i in range(count):
-					var p:=center+Vector2.from_angle(angle+TAU*float(i)/count+rng.randf_range(-.32,.32))*rng.randf_range(31,67)
+					var p:=center+Vector2.from_angle(angle+TAU*float(i)/count+rng.randf_range(-.32,.32))*rng.randf_range(19,41)
 					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds):continue
 					var kind:="fern" if rng.randf()<.67 else "grass_tuft"
 					if biome==MapNoise.Biome.SWAMP and rng.randf()<.30:kind="bamboo_clump"
-					_append_plant(types,kind,p,rng.randf_range(.66,1.04),rng)
+					_append_plant(types,kind,p,rng.randf_range(.72,1.10),rng)
 					total_count+=1
 			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds):
 				_append_plant(types,"grass_tuft",center,rng.randf_range(.75,1.0),rng)
@@ -116,17 +116,7 @@ static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: A
 			if pos.distance_squared_to(closest) < trail_sq:
 				return true
 
-	for river in rivers:
-		if river is Dictionary:
-			var pts = river.get("points", [])
-			if pts.size() < 2:
-				continue
-			var margin: float = float(river.get("width", 110.0)) * 0.65 + RIVER_EXTRA_MARGIN + 24.0
-			var margin_sq := margin * margin
-			for i in range(pts.size() - 1):
-				var closest := Geometry2D.get_closest_point_to_segment(pos, pts[i], pts[i + 1])
-				if pos.distance_squared_to(closest) < margin_sq:
-					return true
+	if RiverGenerator.is_in_river_corridor(rivers,pos,RIVER_EXTRA_MARGIN+27.):return true
 
 	return false
 

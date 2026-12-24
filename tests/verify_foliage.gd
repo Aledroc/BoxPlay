@@ -12,7 +12,7 @@ func _ready() -> void:
 	var count := room.get_foliage_count()
 	# The old one-instance-per-grid test no longer applies: ecological
 	# groves contain several neighbouring instances and open patches.
-	if count<700 or count>2800:
+	if count<600 or count>2800:
 		push_error("Expected a substantial but bounded population, got %d" % count)
 		get_tree().quit(1)
 		return

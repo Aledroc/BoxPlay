@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://o2jdnync4cxw"
-path="res://.godot/imported/lobby_prop_hut.png-4a7ff8ed896354328bad6e2e17a034d4.ctex"
+uid="uid://bfx5u4fdgpsd4"
+path="res://.godot/imported/approved_hut.png-d7807f1b1d306df0176840e9a3f6e269.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/missions/vn_lobby_style/lobby_prop_hut.png"
-dest_files=["res://.godot/imported/lobby_prop_hut.png-4a7ff8ed896354328bad6e2e17a034d4.ctex"]
+source_file="res://assets/missions/foliage/approved_hut.png"
+dest_files=["res://.godot/imported/approved_hut.png-d7807f1b1d306df0176840e9a3f6e269.ctex"]
 
 [params]
 

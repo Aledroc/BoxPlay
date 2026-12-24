@@ -14,8 +14,8 @@ func _ready()->void:
 		for prop in MissionGenerator.generate(seed,1).get("props",[]):
 			if str(prop.get("kind",""))=="bush" and absf(float(prop.get("rot",0.0)))>.16:
 				push_error("Isometric bush generated upside down");get_tree().quit(1);return
-	for type in ["grass_tuft","fern","small_bush","bamboo_clump"]:
-		if not ResourceLoader.exists("res://assets/missions/foliage/"+type+".svg"):
+	for type in ["grass_tuft.svg","approved_fern.png","approved_bush.png","approved_bamboo.png","approved_palm.png","approved_stone.png","approved_log.png","approved_hut.png","approved_bridge.png"]:
+		if not ResourceLoader.exists("res://assets/missions/foliage/"+type):
 			push_error("Missing high density foliage "+type);get_tree().quit(1);return
 	print("PASS: fully opaque seam-free water, independent shore/foliage vectors, upright seeded bushes")
 	get_tree().quit(0)
