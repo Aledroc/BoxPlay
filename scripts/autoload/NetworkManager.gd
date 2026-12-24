@@ -43,7 +43,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=15 # Host-owned trophy pickup and carried inventory
+const LAN_PROTOCOL_VERSION:=16 # Compact object replica records, same decoded state
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -995,6 +995,13 @@ var snapshot_max_wire_bytes:int=0
 const REPLICA_FIELDS:Array[int]=[2,3,4,6,7,8,9,10,11,12,13]
 const REPLICA_SCALE:Array[float]=[4.,4.,10.,32767.,32767.,4.,4.,32767.,32767.,4.,4.]
 const REPLICA_RECORD:=28
+# Object order is a wire contract. Unknown future art retains the ordinary
+# dictionary encoding; positions are replica-only at quarter-pixel precision.
+const OBJECT_RECORD:=9
+const OBJECT_KINDS:Array[String]=["barrel","mine","pickup","trophy","vehicle:mech","zone_smoke","zone_fire","prop",
+	"mission_prop:flag","mission_prop:jeep","mission_prop:barricade","mission_prop:samples","mission_prop:radio","mission_prop:artillery","mission_prop:demolition_target","mission_prop:cage","mission_prop:prisoner","mission_prop:nest","mission_prop:plane_wreck",
+	"strat_turret:turret_m60","strat_turret:turret_m2","strat_turret:turret_flamer","strat_turret:turret_mortar","strat_turret:turret_rocket","strat_turret:barricade_sandbags",
+	"strat_strike:napalm_f4","strat_strike:b52","strat_strike:ac47_spooky","strat_strike:artillery_105","strat_strike:flare","strat_strike:bird_dog","strat_strike:agent_orange"]
 
 static func encode_snapshot_wire(snapshot:Variant,original_size:int=-1)->Variant:
 	if not snapshot is Dictionary or str(snapshot.get("k",""))!="mission":return snapshot
@@ -1020,6 +1027,27 @@ static func encode_snapshot_wire(snapshot:Variant,original_size:int=-1)->Variant
 		if not valid:break
 	if valid:
 		compact.erase("en");compact["eb"]=records
+
+	# Previously each object repeated a Variant envelope, a string and two
+	# floating-point coordinates. Keep exact typed extras separately; never
+	# alter the host's game state or silently clamp an unknown object.
+	var objects:Array=snapshot.get("ob",[])
+	if not objects.is_empty():
+		var object_records:=PackedByteArray();object_records.resize(objects.size()*OBJECT_RECORD)
+		var extras:Array=[];var objects_valid:=true
+		for i in objects.size():
+			var o=objects[i]
+			if not o is Array or o.size()<4 or o.size()>5:objects_valid=false;break
+			var kind:=OBJECT_KINDS.find(str(o[1]));var id:=int(o[0])
+			var x:=float(o[2])*4.;var y:=float(o[3])*4.
+			if kind<0 or id<0 or id>4294967295 or not is_finite(x) or not is_finite(y) or x>32767. or x< -32768. or y>32767. or y< -32768.:objects_valid=false;break
+			var off:=i*OBJECT_RECORD
+			object_records.encode_u32(off,id);object_records[off+4]=kind|(128 if o.size()==5 else 0)
+			object_records.encode_s16(off+5,roundi(x));object_records.encode_s16(off+7,roundi(y))
+			if o.size()==5:extras.append(o[4])
+		if objects_valid:
+			compact.erase("ob");compact["obp"]=object_records
+			if not extras.is_empty():compact["obx"]=extras
 
 	var raw:=var_to_bytes(compact)
 	if raw.size()<850:return snapshot
@@ -1051,6 +1079,22 @@ static func decode_snapshot_wire(wire:Variant)->Variant:
 				entry[REPLICA_FIELDS[j]]=float(records.decode_s16(off+6+j*2))/REPLICA_SCALE[j]
 			enemies.append(entry)
 		result.erase("eb");result["en"]=enemies
+	if result.has("obp"):
+		if not result.obp is PackedByteArray or not result.get("obx",[]) is Array:return null
+		var object_records:PackedByteArray=result.obp
+		if object_records.size()%OBJECT_RECORD!=0:return null
+		var extras:Array=result.get("obx",[]);var extra_index:=0
+		var objects:Array=[]
+		for offset in range(0,object_records.size(),OBJECT_RECORD):
+			var flags:=int(object_records[offset+4]);var kind:=flags&127
+			if kind>=OBJECT_KINDS.size():return null
+			var entry:Array=[object_records.decode_u32(offset),OBJECT_KINDS[kind],float(object_records.decode_s16(offset+5))*.25,float(object_records.decode_s16(offset+7))*.25]
+			if flags&128:
+				if extra_index>=extras.size():return null
+				entry.append(extras[extra_index]);extra_index+=1
+			objects.append(entry)
+		if extra_index!=extras.size():return null
+		result.erase("obp");result.erase("obx");result["ob"]=objects
 
 	return result
 

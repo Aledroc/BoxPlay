@@ -6,7 +6,7 @@ func _ready()->void:
  var raw:=var_to_bytes(snap)
  var wire:Variant=nm.encode_snapshot_wire(snap);var size:=var_to_bytes(wire).size()
  var decoded:Variant=nm.decode_snapshot_wire(wire)
- var passed:bool=decoded is Dictionary and decoded.en.size()==snap.en.size() and decoded.pl==snap.pl and decoded.ob==snap.ob and decoded.ms==snap.ms
+ var passed:bool=decoded is Dictionary and decoded.en.size()==snap.en.size() and decoded.pl==snap.pl and same_objects(decoded.ob,snap.ob) and decoded.ms==snap.ms
  for i in snap.en.size():
   for j in [0,1,5]:passed=passed and snap.en[i][j]==decoded.en[i][j]
   for j in [2,3,4,6,7,8,9,10,11,12,13]:
@@ -38,3 +38,11 @@ func _ready()->void:
   if is_instance_valid(o) and o.visible!=expected.has(o.get_instance_id()):same=false
  print("OCCLUSION total=",grove._occluders.size()," visible=",expected.size()," same=",same," old_usec=",old_usec," new_usec=",new_usec)
  get_tree().quit(0 if passed and size<1392 and same else 1)
+
+func same_objects(a:Array,b:Array)->bool:
+ if a.size()!=b.size():return false
+ for i in a.size():
+  if a[i].size()!=b[i].size() or a[i][0]!=b[i][0] or a[i][1]!=b[i][1]:return false
+  if absf(float(a[i][2])-float(b[i][2]))>.126 or absf(float(a[i][3])-float(b[i][3]))>.126:return false
+  if a[i].size()>4 and a[i][4]!=b[i][4]:return false
+ return true
