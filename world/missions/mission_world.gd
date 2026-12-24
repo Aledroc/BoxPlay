@@ -155,6 +155,9 @@ func _build_world_snapshot() -> Dictionary:
 func _apply_world_snapshot(snap: Dictionary) -> void:
 	super._apply_world_snapshot(snap)
 	_apply_jeep_snapshot(snap)
+	# Leaving an M151 can restore the actor's old visibility. A pilot who
+	# transferred directly into a mech in the same snapshot stays seated.
+	_sync_net_vehicle_pilots()
 
 
 func _apply_jeep_snapshot(snap: Dictionary) -> void:

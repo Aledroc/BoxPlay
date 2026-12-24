@@ -73,6 +73,35 @@ var _gait_body_shift:=Vector2.ZERO
 
 
 
+# Client-only presentation: no vehicle simulation, interaction or damage.
+var _replica_initialized:=false
+var _replica_position:=Vector2.ZERO
+var _replica_rotation:=0.0
+
+func apply_network_visual(pos:Vector2,state:PackedFloat32Array,pilot:PlayerEntity)->void:
+	if not has_meta("network_visual_puppet") or state.size()<7:return
+	_replica_position=pos
+	_replica_rotation=state[0]
+	velocity=Vector2(state[1],state[2])
+	health=clampf(state[3],0.,max_health)
+	driver=pilot
+	aim_direction=Vector2(state[5],state[6]).normalized()
+	if not _replica_initialized or global_position.distance_to(pos)>140.:
+		global_position=pos;global_rotation=_replica_rotation;_replica_initialized=true
+		reset_physics_interpolation()
+	queue_redraw()
+
+func _process(delta:float)->void:
+	if not has_meta("network_visual_puppet") or not _replica_initialized:return
+	var before:=global_position
+	global_position=global_position.lerp(_replica_position,minf(1.,delta*22.))
+	global_rotation=lerp_angle(global_rotation,_replica_rotation,minf(1.,delta*22.))
+	GameGroundShadow.refresh_cast(_volume_sky_shadow)
+	_update_ground_gait(delta,global_position-before)
+	_update_mounts(delta)
+	queue_redraw()
+
+
 var _volume_sky_shadow:Polygon2D
 var _volume_light_occluder:LightOccluder2D
 
@@ -81,32 +110,38 @@ func _ready() -> void:
 	_volume_light_occluder=GameGroundShadow.body_occluder(self)
 	GameGroundShadow.update_body_occluder(_volume_light_occluder,Vector2(0,11),66.,30.,GameGroundShadow.FLASHLIGHT_MASK,true)
 	health = max_health
-	add_to_group("vehicles")
+	if not has_meta("network_visual_puppet"):add_to_group("vehicles")
 	if _collision_shape == null:
 		var shape := RectangleShape2D.new()
 		shape.size = Vector2(58.0, 44.0)
 		_collision_shape = CollisionShape2D.new()
 		_collision_shape.shape = shape
 		add_child(_collision_shape)
+	if has_meta("network_visual_puppet"):
+		_collision_shape.disabled=true
+		collision_layer=0;collision_mask=0
+		set_physics_process(false);set_process_unhandled_input(false)
+	else:set_process(false)
 
-	# Основной ствол: тяжёлый пулемёт ЛКМ.
-	_primary = WeaponM60.new()
-	_primary.max_ammo = WeaponBase.INFINITE_AMMO
-	_primary.ammo = WeaponBase.INFINITE_AMMO
-	_primary.cooldown_time = 0.12
-	_primary.external_visual_flash=true
-	_primary.launch_host=self
-	add_child(_primary)
+	if not has_meta("network_visual_puppet"):
+		# Основной ствол: тяжёлый пулемёт ЛКМ.
+		_primary = WeaponM60.new()
+		_primary.max_ammo = WeaponBase.INFINITE_AMMO
+		_primary.ammo = WeaponBase.INFINITE_AMMO
+		_primary.cooldown_time = 0.12
+		_primary.external_visual_flash=true
+		_primary.launch_host=self
+		add_child(_primary)
 
-	# Второй ствол: гранатомёт ПКМ.
-	_secondary = WeaponM79.new()
-	_secondary.damage = 110.0
-	_secondary.max_ammo = WeaponBase.INFINITE_AMMO
-	_secondary.ammo = WeaponBase.INFINITE_AMMO
-	_secondary.cooldown_time = 1.1
-	_secondary.external_visual_flash=true
-	_secondary.launch_host=self
-	add_child(_secondary)
+		# Второй ствол: гранатомёт ПКМ.
+		_secondary = WeaponM79.new()
+		_secondary.damage = 110.0
+		_secondary.max_ammo = WeaponBase.INFINITE_AMMO
+		_secondary.ammo = WeaponBase.INFINITE_AMMO
+		_secondary.cooldown_time = 1.1
+		_secondary.external_visual_flash=true
+		_secondary.launch_host=self
+		add_child(_secondary)
 
 	# Two independent visual game mounts; each follows the current aim,
 	# owns a separate animated muzzle, and reacts only to its own shot.
@@ -194,6 +229,7 @@ func _find_nearest_player() -> PlayerEntity:
 
 
 func enter(player: PlayerEntity) -> bool:
+	if has_meta("network_visual_puppet"):return false
 	if is_dead or driver != null or player == null or not is_instance_valid(player) or player.is_dead:
 		return false
 	driver = player
@@ -345,6 +381,7 @@ func _muzzle_secondary() -> Vector2:
 
 
 func take_damage(amount: float, _attacker: Node = null, _knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
+	if has_meta("network_visual_puppet"):return
 	if is_dead:
 		return
 	health = maxf(0.0, health - amount)

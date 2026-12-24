@@ -71,6 +71,7 @@ var mission_state: Dictionary = {}
 ## kind -> PackedScene. The operation registers its own props here so the
 ## client can rebuild them out of a snapshot ("jeep", "flag", ...).
 var net_object_scenes: Dictionary = {}
+var _net_vehicle_pilots:Dictionary={}
 
 ## Run counters. The base counts the kills of everything it sees dying,
 ## the operation may add to them.
@@ -1067,6 +1068,7 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 				pl.active_statuses[status_id]["time_left"]=remain
 			elif pl.has_status(status_id):pl.clear_status(status_id)
 
+	_sync_net_vehicle_pilots()
 	if snap.has("brush") and snap.brush is PackedByteArray and is_instance_valid(current_room) and current_room.has_method("apply_brush_packet"):
 		current_room.apply_brush_packet(snap.brush)
 	if snap.has("fh") and snap.fh is PackedByteArray and is_instance_valid(current_room) and current_room.has_method("apply_forest_hazard_packet"):
@@ -1252,6 +1254,7 @@ func _net_candidates() -> Array[Node]:
 
 
 func _classify_net_node(node: Node) -> String:
+	if node is FurryMech:return "vehicle:mech"
 	if node.has_meta("mission_prop_kind"):return "mission_prop:"+str(node.get_meta("mission_prop_kind"))
 	if node is PlayerEntity:
 		return ""
@@ -1341,13 +1344,47 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
 
 ## Client: the object of the snapshot. The operation registers its own props
 ## in net_object_scenes, unknown kinds stay invisible.
-func _net_object_extra(_node:Node2D,_kind:String)->Variant:
+func _net_object_extra(node:Node2D,kind:String)->Variant:
+	if kind=="vehicle:mech":
+		var vehicle:=node as CharacterBody2D
+		var pilot:PlayerEntity=vehicle.get("driver")
+		var aim:Vector2=vehicle.get("aim_direction")
+		return PackedFloat32Array([vehicle.global_rotation,vehicle.velocity.x,vehicle.velocity.y,float(vehicle.get("health")),float(pilot.player_index) if is_instance_valid(pilot) else 0.,aim.x,aim.y])
 	return null
 
-func _apply_net_object_state(node:Node2D,_kind:String,pos:Vector2,_entry:Array)->void:
+func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
+	if kind=="vehicle:mech" and entry.size()>=5 and entry[4] is PackedFloat32Array:
+		var state:PackedFloat32Array=entry[4]
+		if state.size()>=7:node.call("apply_network_visual",pos,state,_get_player_by_index(int(state[4])))
+		return
 	node.global_position=pos
 
+# Update after the player state (which can independently revive an actor).
+# When an occupied vehicle disappears, its pilot is visible again. Do not
+# overwrite visibility of an unrelated entity that never occupied a vehicle.
+func _sync_net_vehicle_pilots()->void:
+	var occupied:Dictionary={}
+	for id in _net_objects:
+		var kind:=str(_net_kinds.get(id,""))
+		if kind!="vehicle:mech":continue
+		var vehicle:Node2D=_net_objects[id]
+		if not is_instance_valid(vehicle):continue
+		var pilot:PlayerEntity=vehicle.get("driver")
+		if is_instance_valid(pilot) and not pilot.is_dead:occupied[pilot.player_index]=pilot
+	for slot in _net_vehicle_pilots:
+		if not occupied.has(slot):
+			var old:PlayerEntity=_net_vehicle_pilots[slot]
+			if is_instance_valid(old):old.show()
+	for slot in occupied:
+		var pilot:PlayerEntity=occupied[slot]
+		pilot.hide()
+	_net_vehicle_pilots=occupied
+
 func _create_net_object(kind: String, id: int, pos: Vector2, _entry:Array=[]) -> Node2D:
+	if kind=="vehicle:mech":
+		var visual:=FurryMech.new()
+		visual.set_meta("network_visual_puppet",true);entities.add_child(visual);visual.global_position=pos
+		return visual
 	var scene: PackedScene = net_object_scenes.get(kind, null)
 	if scene == null:
 		match kind:
