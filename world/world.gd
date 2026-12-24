@@ -1239,6 +1239,8 @@ func _apply_confirmed_mech_visual(event_name:String,payload:Dictionary)->void:
 ## Client: the events of the world (messages, sounds, explosions).
 func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 	match event_name:
+		"player_reload":
+			WeaponBase.replay_reload_feedback(self,_get_local_player(),payload)
 		"player_shot":
 			var slot:=int(payload.get("slot",0));var seq:=int(payload.get("seq",0))
 			if slot>0 and seq>int(_last_remote_shot.get(slot,0)):

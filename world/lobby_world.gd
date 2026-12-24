@@ -1530,6 +1530,8 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 	if not is_inside_tree():
 		return
 	match event_name:
+		"player_reload":
+			WeaponBase.replay_reload_feedback(self,_get_local_player(),payload)
 		"player_shot":
 			var slot:=int(payload.get("slot",0));var seq:=int(payload.get("seq",0))
 			if slot>0 and seq>int(_last_remote_shot.get(slot,0)):

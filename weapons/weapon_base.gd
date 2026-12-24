@@ -490,26 +490,54 @@ func _play_fire_sound() -> void:
 	else:sm.play_sound(sm.SOUND_PISTOL_FIRE,.8,.05)
 
 func _reload_family()->String:
-	match weapon_category:
+	# Legacy instances did not set the modern category: use the actual game
+	# catalogue where available, then map only the old presentation families.
+	var catalog:=WeaponData.get_weapon(weapon_id)
+	var category:=str(catalog.get("category",weapon_category))
+	if weapon_id in ["rocket","railgun"]:category=WeaponData.CAT_HEAVY
+	elif weapon_id in ["grenade","mine","barrel","fake_wall"]:category=WeaponData.CAT_GRENADE
+	match category:
 		WeaponData.CAT_HEAVY:return "heavy"
 		WeaponData.CAT_SECONDARY:return "sidearm"
 		WeaponData.CAT_GRENADE:return "throwable"
 		_:return "rifle"
 
+static func _reload_cue(family:String,finished:bool,sm:Node)->String:
+	var cue:="Weapon.Reload.%s.%s.wav"%[family,"Finish" if finished else "Start"]
+	return cue if ResourceLoader.exists("res://assets/sounds/edited/"+cue) else (sm.SOUND_RELOAD_FINISH if finished else sm.SOUND_RELOAD_START)
 
-func _play_reload_start_sound() -> void:
-	if is_inside_tree() and has_node("/root/SoundManager"):
-		var sm = get_node("/root/SoundManager")
-		var cue:="Weapon.Reload.%s.Start.wav"%_reload_family()
-		sm.play_sound(cue if ResourceLoader.exists("res://assets/sounds/edited/"+cue) else sm.SOUND_RELOAD_START,0.85,0.06)
+static func replay_reload_feedback(scene:Node,listener:PlayerEntity,payload:Dictionary)->void:
+	if not is_instance_valid(scene) or not is_instance_valid(listener):return
+	var family:=str(payload.get("family",""));var pos:Vector2=payload.get("pos",Vector2.ZERO)
+	if family not in ["rifle","sidearm","heavy","throwable"] or not pos.is_finite():return
+	var sm:=scene.get_node_or_null("/root/SoundManager")
+	if not sm:return
+	var finished:=bool(payload.get("finished",false))
+	sm.play_sound_positional(_reload_cue(family,finished,sm),listener.global_position,pos,310.,.9 if finished else .85)
 
+func _play_reload_feedback(finished:bool)->void:
+	if not is_inside_tree():return
+	var sm:=get_node_or_null("/root/SoundManager")
+	if not sm:return
+	var family:=_reload_family()
+	var scene:=get_tree().current_scene
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if weapon_owner is PlayerEntity:
+		# Replica weapons only display the authority's ammunition snapshot.
+		# Do not invent a local start/finish while the host may reject it.
+		if nm and nm.is_client() and weapon_owner.is_network_puppet:return
+		var payload:Dictionary={"family":family,"finished":finished,"slot":weapon_owner.player_index,"pos":weapon_owner.global_position}
+		var listener:PlayerEntity=scene.call("_get_local_player") if is_instance_valid(scene) and scene.has_method("_get_local_player") else null
+		if is_instance_valid(listener):replay_reload_feedback(scene,listener,payload)
+		else:sm.play_sound(_reload_cue(family,finished,sm),.9 if finished else .85,.06)
+		if nm and nm.is_host() and is_instance_valid(listener):nm.send_world_event("player_reload",payload)
+	else:sm.play_sound(_reload_cue(family,finished,sm),.9 if finished else .85,.06)
 
-func _play_reload_finish_sound() -> void:
-	if is_inside_tree() and has_node("/root/SoundManager"):
-		var sm = get_node("/root/SoundManager")
-		var cue:="Weapon.Reload.%s.Finish.wav"%_reload_family()
-		sm.play_sound(cue if ResourceLoader.exists("res://assets/sounds/edited/"+cue) else sm.SOUND_RELOAD_FINISH,0.9,0.05)
+func _play_reload_start_sound()->void:
+	_play_reload_feedback(false)
 
+func _play_reload_finish_sound()->void:
+	_play_reload_feedback(true)
 
 func _play_empty_click_sound() -> void:
 	if is_inside_tree() and has_node("/root/SoundManager"):
