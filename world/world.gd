@@ -83,6 +83,7 @@ var run_station: int = 1
 # CONSTANTS & PRELOADS
 # =============================================================================
 
+const ExplosionHelper = preload("res://weapons/explosion_helper.gd")
 const SNAPSHOT_INTERVAL: float = 1.0 / 25.0
 const MAX_PLAYERS: int = 4
 const DEFAULT_SPAWN: Vector2 = Vector2(160.0, 240.0)
@@ -1068,7 +1069,7 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 				pl.active_statuses[status_id]["time_left"]=remain
 			elif pl.has_status(status_id):pl.clear_status(status_id)
 
-	_sync_net_vehicle_pilots()
+	_sync_net_vehicle_pilots(true)
 	if snap.has("brush") and snap.brush is PackedByteArray and is_instance_valid(current_room) and current_room.has_method("apply_brush_packet"):
 		current_room.apply_brush_packet(snap.brush)
 	if snap.has("fh") and snap.fh is PackedByteArray and is_instance_valid(current_room) and current_room.has_method("apply_forest_hazard_packet"):
@@ -1116,7 +1117,7 @@ func _on_client_input_received(peer_id: int, input_data: Dictionary) -> void:
 	pl.is_remote_controlled = true
 	var move_v := Vector2(input_data.get("move", Vector2.ZERO))
 	var aim_v := Vector2(input_data.get("aim", Vector2.ZERO))
-	pl.set_remote_input(move_v,aim_v,bool(input_data.get("fire",false)),int(input_data.get("seq",0)),bool(input_data.get("run",false)),bool(input_data.get("radio",false)),bool(input_data.get("holding",false)))
+	pl.set_remote_input(move_v,aim_v,bool(input_data.get("fire",false)),int(input_data.get("seq",0)),bool(input_data.get("run",false)),bool(input_data.get("radio",false)),bool(input_data.get("holding",false)),bool(input_data.get("alt",false)))
 
 
 # Reliable utility request. The host chooses the actual nearby gate and
@@ -1128,6 +1129,9 @@ func _on_client_utility_action_received(peer_id:int,action_type:String,value:int
 	var player:=_get_player_by_index(nm.get_peer_slot(peer_id))
 	if not is_instance_valid(player) or player.is_dead:return
 	match action_type:
+		"mech":
+			var vehicle:=FurryMech.nearest_for(player)
+			if is_instance_valid(vehicle):vehicle.toggle_pilot(player)
 		"clear_brush":player.request_brush_clear()
 		"reload":player.try_reload()
 		"crouch":player.toggle_crouch()
@@ -1154,6 +1158,12 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 				var listener:=_get_local_player()
 				if not (actor==listener and is_instance_valid(actor) and actor.consumes_predicted_feedback(payload)):
 					WeaponBase.replay_network_feedback(self,listener,actor,payload)
+		"mech_visual_feedback":
+			var vehicle:FurryMech=_net_objects.get(int(payload.get("vehicle",-1)),null) as FurryMech
+			if is_instance_valid(vehicle):vehicle.replay_visual_feedback(payload)
+			WeaponBase.replay_network_feedback(self,_get_local_player(),null,payload)
+		"mech_impact_visual":
+			ExplosionHelper.replay_network_visual(self,payload.get("pos",Vector2.ZERO),float(payload.get("radius",0.)),bool(payload.get("sound",true)))
 		"mission_message":
 			if hud and is_instance_valid(hud):
 				hud.add_message(str(payload.get("text", "")))
@@ -1178,6 +1188,13 @@ func _send_local_client_input()->void:
 	var im:=get_node_or_null("/root/InputManager")
 	if not is_instance_valid(pl) or not im:return
 	_client_input_sequence+=1
+	if is_instance_valid(pl.network_mech):
+		var blocked:=pl.is_dead or pl.map_open or pl.is_stunned() or pl.stratagem_input_active or pl.stratagem_holding or (is_instance_valid(hud) and hud.is_paused)
+		var movement:Vector2=Vector2.ZERO if blocked else im.get_p1_move_vector()
+		var aim_delta:=get_global_mouse_position()-pl.network_mech.global_position
+		var aim:=aim_delta.normalized() if aim_delta.length_squared()>1. else pl.current_aim_direction
+		nm.send_client_input({"move":movement,"aim":aim,"fire":not blocked and (im.is_p1_firing(false) or im.is_p1_firing(true)),"alt":not blocked and im.is_p1_fire_alt(),"seq":_client_input_sequence})
+		return
 	var radio:=pl.stratagem_input_active
 	var holding:=pl.stratagem_holding
 	var blocked:=pl.is_dead or pl.input_locked or pl.map_open or pl.is_stunned() or radio or (is_instance_valid(hud) and hud.is_paused)
@@ -1254,6 +1271,7 @@ func _net_candidates() -> Array[Node]:
 
 
 func _classify_net_node(node: Node) -> String:
+	if node.has_meta("network_fx_replicated"):return ""
 	if node is FurryMech:return "vehicle:mech"
 	if node.has_meta("mission_prop_kind"):return "mission_prop:"+str(node.get_meta("mission_prop_kind"))
 	if node is PlayerEntity:
@@ -1362,23 +1380,27 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 # Update after the player state (which can independently revive an actor).
 # When an occupied vehicle disappears, its pilot is visible again. Do not
 # overwrite visibility of an unrelated entity that never occupied a vehicle.
-func _sync_net_vehicle_pilots()->void:
+func _sync_net_vehicle_pilots(release_only:bool=false)->void:
 	var occupied:Dictionary={}
 	for id in _net_objects:
-		var kind:=str(_net_kinds.get(id,""))
-		if kind!="vehicle:mech":continue
+		if str(_net_kinds.get(id,""))!="vehicle:mech":continue
 		var vehicle:Node2D=_net_objects[id]
 		if not is_instance_valid(vehicle):continue
 		var pilot:PlayerEntity=vehicle.get("driver")
-		if is_instance_valid(pilot) and not pilot.is_dead:occupied[pilot.player_index]=pilot
-	for slot in _net_vehicle_pilots:
+		if is_instance_valid(pilot) and not pilot.is_dead:occupied[pilot.player_index]=vehicle
+	# Release old mech ownership before M151 processes transfers. A new
+	# mech is attached AFTER the server's four seat updates in MissionWorld.
+	for slot in _net_vehicle_pilots.keys():
 		if not occupied.has(slot):
 			var old:PlayerEntity=_net_vehicle_pilots[slot]
-			if is_instance_valid(old):old.show()
+			if is_instance_valid(old):old.set_network_mech(null)
+			_net_vehicle_pilots.erase(slot)
+	if release_only:return
 	for slot in occupied:
-		var pilot:PlayerEntity=occupied[slot]
-		pilot.hide()
-	_net_vehicle_pilots=occupied
+		var vehicle:CharacterBody2D=occupied[slot]
+		var pilot:PlayerEntity=vehicle.get("driver")
+		pilot.set_network_mech(vehicle)
+		_net_vehicle_pilots[slot]=pilot
 
 func _create_net_object(kind: String, id: int, pos: Vector2, _entry:Array=[]) -> Node2D:
 	if kind=="vehicle:mech":

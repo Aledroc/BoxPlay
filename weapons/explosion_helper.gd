@@ -30,7 +30,15 @@ static func detonate(
 		sm.play_sound("Effect.Explosion.wav", 1.0)
 
 	_apply_damage(tree, world_2d, origin_node, pos, damage, radius, source_owner)
-	_spawn_explosion_fx(tree, parent_node, pos, radius)
+	var fx:=_spawn_explosion_fx(tree, parent_node, pos, radius)
+	# Replicate the actual impact art of the mech's game projectile, never
+	# its damage calculation or a second local simulated explosion.
+	var launch_ref:Variant=origin_node.get_meta("game_launch_host") if origin_node.has_meta("game_launch_host") else null
+	var mech_impact:=origin_node is FurryMech or (launch_ref is WeakRef and launch_ref.get_ref() is FurryMech)
+	var nm:=origin_node.get_node_or_null("/root/NetworkManager")
+	if mech_impact and nm and nm.is_host() and tree.current_scene is WorldScene:
+		if is_instance_valid(fx):fx.set_meta("network_fx_replicated",true)
+		nm.send_world_event("mech_impact_visual",{"pos":pos,"radius":radius,"sound":play_sound})
 
 	# AS2 CThing_Effect_Explosion.as: mClusterExplode spawns 4 cluster shells
 	if cluster_explode > 0 and tree:
@@ -120,19 +128,24 @@ static func _affect_target(
 		target.take_damage(final_dmg, source_owner, knockback)
 
 
-static func _spawn_explosion_fx(tree: SceneTree, parent_node: Node, pos: Vector2, radius: float) -> void:
+static func _spawn_explosion_fx(tree: SceneTree, parent_node: Node, pos: Vector2, radius: float) -> Node2D:
 	var fx_scene = load("res://effects/explosion_fx.tscn")
-	if not fx_scene:
-		return
-	var fx = fx_scene.instantiate()
-	if not fx:
-		return
+	if not fx_scene:return null
+	var fx:Node2D = fx_scene.instantiate()
+	if not fx:return null
 	fx.global_position = pos
 	fx.set("max_radius", radius)
-	if parent_node and is_instance_valid(parent_node):
-		parent_node.add_child(fx)
-	elif tree and tree.root:
-		tree.root.add_child(fx)
+	if parent_node and is_instance_valid(parent_node):parent_node.add_child(fx)
+	elif tree and tree.root:tree.root.add_child(fx)
+	return fx
+
+static func replay_network_visual(world:WorldScene,pos:Vector2,radius:float,play_sound:bool)->void:
+	if not is_instance_valid(world) or not pos.is_finite() or not is_finite(radius):return
+	var fx:=_spawn_explosion_fx(world.get_tree(),world.get_node_or_null("Projectiles"),pos,radius)
+	if is_instance_valid(fx):fx.set_meta("network_fx_replicated",true)
+	var sm:=world.get_node_or_null("/root/SoundManager")
+	var listener:=world._get_local_player()
+	if play_sound and sm and is_instance_valid(listener):sm.play_sound_positional("Effect.Explosion.wav",listener.global_position,pos,800.,1.)
 
 
 static func _spawn_bigger_bang(

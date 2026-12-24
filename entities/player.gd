@@ -164,6 +164,8 @@ var input_locked: bool = false
 var remote_move_vec: Vector2 = Vector2.ZERO
 var remote_aim_vec: Vector2 = Vector2.ZERO
 var remote_fire: bool = false
+var remote_fire_alt:=false
+var network_mech:CharacterBody2D=null
 var remote_run:bool=false
 var remote_input_seq:int=0
 var remote_consumed_seq:int=0
@@ -278,6 +280,10 @@ func _physics_process(delta: float) -> void:
 	confirmed_shot_pose=maxf(0.0,confirmed_shot_pose-delta)
 	_visual_fire_cooldown=maxf(0.,_visual_fire_cooldown-delta)
 	if is_network_puppet:
+		if is_instance_valid(network_mech):
+			global_position=network_mech.global_position
+			velocity=network_mech.velocity
+			return
 		var nm:=get_node_or_null("/root/NetworkManager")
 		if is_local_network_player and (not nm or not nm.is_client() or nm.get_connected_peer_count()==0):
 			_prediction_move=Vector2.ZERO;move_velocity=Vector2.ZERO;velocity=Vector2.ZERO
@@ -300,6 +306,7 @@ func _physics_process(delta: float) -> void:
 		if _remote_input_age>.30:
 			remote_move_vec=Vector2.ZERO
 			remote_fire=false
+			remote_fire_alt=false
 			remote_run=false
 			stratagem_input_active=false
 			stratagem_holding=false
@@ -968,16 +975,37 @@ func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> v
 	health_changed.emit(health, max_health)
 
 
-func set_remote_input(move_v:Vector2,aim_v:Vector2,fire_pressed:bool,seq:int=0,run:bool=false,radio:bool=false,holding:bool=false)->void:
+func set_remote_input(move_v:Vector2,aim_v:Vector2,fire_pressed:bool,seq:int=0,run:bool=false,radio:bool=false,holding:bool=false,alt:bool=false)->void:
 	if seq>0 and seq<remote_input_seq:return
 	remote_move_vec=move_v.limit_length(1.) if move_v.is_finite() and not radio else Vector2.ZERO
 	remote_aim_vec=aim_v.normalized() if aim_v.is_finite() else Vector2.ZERO
 	remote_fire=fire_pressed and not radio and not holding
+	remote_fire_alt=alt and not radio and not holding
 	remote_run=run and not radio
 	stratagem_input_active=radio
 	stratagem_holding=holding
 	remote_input_seq=seq
 	_remote_input_age=0.
+
+# Seat ownership comes from the host snapshot, not from local keyboard
+# state. Suspend on-foot prediction while the local camera follows the hull.
+func set_network_mech(vehicle:CharacterBody2D)->void:
+	if not is_network_puppet:return
+	var was_mounted:=is_instance_valid(network_mech)
+	if vehicle==network_mech and not was_mounted:return
+	var changed:=vehicle!=network_mech
+	network_mech=vehicle
+	var mounted:=is_instance_valid(vehicle)
+	input_locked=mounted
+	visible=not mounted
+	var shape:=get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if shape and changed:shape.set_deferred("disabled",mounted or is_dead)
+	if changed:
+		_prediction_move=Vector2.ZERO;_prediction_seq=0;_prediction_history.clear();_prediction_error=Vector2.ZERO
+		_predicted_feedback.clear();_visual_trigger_down=false;move_velocity=Vector2.ZERO;velocity=Vector2.ZERO
+		global_position=vehicle.global_position if mounted else _puppet_target_pos
+		reset_physics_interpolation()
+
 
 func set_prediction_input(move_v:Vector2,aim_v:Vector2,seq:int,run:bool=false)->void:
 	_prediction_move=move_v.limit_length(1.)
@@ -1064,7 +1092,11 @@ func apply_network_state(
 	weapon_state:Dictionary={}
 ) -> void:
 	_puppet_target_pos=pos
-	if is_local_network_player and not dead and not snap:
+	if is_instance_valid(network_mech):
+		# The hull's interpolated transform owns the seated actor.
+		_last_ack=maxi(_last_ack,int(weapon_state.get("ack",0)))
+		_has_puppet_target=true
+	elif is_local_network_player and not dead and not snap:
 		_reconcile_prediction(pos,int(weapon_state.get("ack",0)),vel)
 	else:
 		if snap or not _has_puppet_target:

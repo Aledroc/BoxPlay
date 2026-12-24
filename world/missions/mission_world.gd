@@ -541,6 +541,22 @@ func _fade_overlay(delta: float) -> void:
 	_overlay.color = _overlay.color.lerp(_target_tint, clampf(delta * 1.8, 0.0, 1.0))
 
 
+# The mission arbitrates E before child unhandled-input callbacks, so the
+# nearest jeep or mech reacts once and only to the actual local operative.
+func _input(event:InputEvent)->void:
+	if _finished or not event is InputEventKey or not event.pressed or event.echo:return
+	if event.keycode!=KEY_E and event.physical_keycode!=KEY_E:return
+	if is_instance_valid(hud) and hud.is_paused:return
+	var actor:=_get_local_player()
+	if not is_instance_valid(actor) or actor.is_dead or actor.map_open:return
+	var vehicle:=FurryMech.nearest_for(actor)
+	if not is_instance_valid(vehicle):return
+	var jeep:=JeepM151.nearest_for(actor)
+	if is_instance_valid(jeep) and (actor in jeep.riders or (vehicle.driver!=actor and jeep.global_position.distance_to(actor.global_position)<=vehicle.global_position.distance_to(actor.global_position))):return
+	if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("mech")
+	else:vehicle.toggle_pilot(actor)
+	get_viewport().set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _finished or stratagem_controller == null or not is_instance_valid(stratagem_controller):
 		return
