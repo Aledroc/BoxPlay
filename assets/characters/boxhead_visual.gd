@@ -89,6 +89,7 @@ var _base_scale: Vector2 = Vector2.ONE
 var _zombie_variant: String = "normal"
 var _sway_time: float = 0.0
 var _attack_anim_timer: float = 0.0
+var _acid_visual_direction:=Vector2.ZERO
 var _death_started: bool = false
 var _last_base_anim: String = ""
 var _last_full_anim: String = ""
@@ -107,6 +108,8 @@ func _ready() -> void:
 			parent.acid_charge_started.connect(_on_queen_charge_started)
 		if parent.has_signal("fireball_shot"):
 			parent.fireball_shot.connect(_on_parent_fireball)
+		if parent.has_signal("acid_spat"):parent.connect("acid_spat",_on_infected_acid_release)
+		if parent.has_signal("grabbed_target"):parent.connect("grabbed_target",_on_infected_grab)
 		if "zombie_variant" in parent:
 			set_zombie_variant(str(parent.get("zombie_variant")))
 	if char_sprite:
@@ -257,6 +260,14 @@ func _on_parent_fireball(_fireball: Node2D) -> void:
 		_attack_anim_timer = 0.5
 
 
+func _on_infected_acid_release(_source:Node2D,_projectile:Node2D,direction:Vector2)->void:
+	_acid_visual_direction=direction.normalized()
+	_attack_anim_timer=.42
+
+func _on_infected_grab(_source:Node2D,_target:Node2D)->void:
+	_attack_anim_timer=.45
+
+
 func _on_animation_finished() -> void:
 	if _death_started and char_sprite and char_sprite.animation.begins_with("dying_"):
 		var dir_suffix := char_sprite.animation.substr(6)
@@ -362,6 +373,14 @@ func _sync_visuals(delta: float) -> void:
 		shadow_sprite.position.y = -position.y
 
 	var facing: Vector2 = parent.facing_direction if "facing_direction" in parent else Vector2.DOWN
+	# The ranged mutant stops locomotion during its windup. Show the actual
+	# cast direction rather than keeping the previous walking direction.
+	if _active_skin=="spitter" and parent is SpitterEntity:
+		if parent.spit_state=="windup" and is_instance_valid(parent.current_target):
+			var cast_dir:Vector2=parent.current_target.global_position-parent.global_position
+			if cast_dir.length_squared()>.01:facing=cast_dir.normalized()
+		elif _attack_anim_timer>0. and _acid_visual_direction.length_squared()>.01:
+			facing=_acid_visual_direction
 	var angle := facing.angle()
 	var dir8 := posmod(int(round(angle / (PI * 0.25))), 8)
 	var dir4 := posmod(int(round(angle / (PI * 0.5))), 4)
@@ -481,7 +500,9 @@ func _sync_visuals(delta: float) -> void:
 			_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
 			_ground_shadow.position=_body_rig.ground_anchor()-Vector2(0,position.y)
 	if _actor_sky_shadow and _ground_shadow:
-		_actor_sky_shadow.show()
+		var submerged:bool=_active_skin=="swamper" and bool(parent.get("submerged"))
+		_actor_sky_shadow.visible=not submerged
+		_ground_shadow.modulate.a=.35 if submerged else 1.0
 		var shadow_width:=float(_body_rig.shadow_width()) if rig_ok else 18.
 		var ground:=_ground_shadow.position
 		var height:=48.
@@ -493,7 +514,7 @@ func _sync_visuals(delta: float) -> void:
 		if _actor_light_occluder:
 			var mask:=GameGroundShadow.FLASHLIGHT_MASK
 			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)
-			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,true)
+			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged)
 	if _active_skin not in ENEMY_SKINS:
 		_update_weapon_overlay(parent,facing)
 

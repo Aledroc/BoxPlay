@@ -3,8 +3,8 @@ extends "res://assets/characters/rig_visual.gd"
 # Every infected keeps its own authored anatomy and damage masks. The
 # first independently painted soldier opts in; the seven remaining
 # variants use their current rigs until their distinct art is ready.
-const REFERENCE_ENEMIES:=["zombie","runner","devil"]
-const GAIT_PROFILES:={"runner":Vector2(.94,1.10),"devil":Vector2(.94,.82)}
+const REFERENCE_ENEMIES:=["zombie","runner","devil","screamer","spitter","swamper"]
+const GAIT_PROFILES:={"runner":Vector2(.94,1.10),"devil":Vector2(.94,.82),"screamer":Vector2(.89,.84),"spitter":Vector2(.84,.72),"swamper":Vector2(.82,.58)}
 var _uses_enemy_reference:=false
 
 func uses_enemy_reference_pose()->bool:
