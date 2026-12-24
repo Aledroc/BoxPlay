@@ -67,3 +67,12 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	_pose_joint(foot,-torso.rotation-a_rot-b_rot+toe*(1.-depth_mix*.82),z,Vector2(0,dy*.325*depth_mix))
 	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
 	_foot_swing[limb]=sample.z>.5
+
+# Direct rear-facing Devil: both shoulders are visible on opposite sides
+# of the torso. Bend each elbow inward on its own lane, without reusing
+# the far-side occlusion of the diagonal/profile poses.
+func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->void:
+	if _uses_enemy_reference and _skin=="devil" and _direction==6 and _crawl_blend<.1 and _attack_blend<.05:
+		super._solve_arm(limb,target,-1. if limb=="left" else 1.,true,wrist)
+		return
+	super._solve_arm(limb,target,bend,near,wrist)
