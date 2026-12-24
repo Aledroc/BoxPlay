@@ -883,8 +883,12 @@ func _build_rivers() -> void:
 
 			var holder := Node2D.new()
 			holder.name = ("Bridge_%d_%d" if is_bridge else "Ford_%d_%d") % [ri, fi]
-			holder.position = fpos
-			holder.rotation = Vector2(f.get("bridge_dir",fdir.orthogonal())).angle() if is_bridge else fdir.angle()+PI*.5
+			holder.position = Vector2(f.get("bridge_center",fpos)) if is_bridge else fpos
+			# The procedural route is undirected: the bridge art must not turn
+			# upside-down just because a trail was generated from its other end.
+			var visual_axis:=Vector2(f.get("bridge_dir",fdir.orthogonal())).normalized()
+			if visual_axis.x < -.0001 or (absf(visual_axis.x) <= .0001 and visual_axis.y < 0.):visual_axis=-visual_axis
+			holder.rotation = visual_axis.angle() if is_bridge else fdir.angle()+PI*.5
 			holder.z_index = 2 if is_bridge else 1
 			_rivers_root.add_child(holder)
 
@@ -940,25 +944,41 @@ func _bridge_quad(holder:Node2D,points:PackedVector2Array,color:Color)->void:
 func _paint_road_bridge(holder:Node2D,span:float,deck_width:float)->void:
 	var x:=span*.5;var y:=deck_width*.5
 	var ink:=Color("#1c2015");var wood:=Color("#a77b45");var top:=Color("#d0a76a")
-	_bridge_quad(holder,PackedVector2Array([Vector2(-x-3.,-y-1.),Vector2(x+3.,-y-1.),Vector2(x+5.,y+10.),Vector2(-x-1.,y+10.)]),Color(.08,.10,.045,.36))
-	_bridge_quad(holder,PackedVector2Array([Vector2(-x-2.,-y-2.),Vector2(x+2.,-y-2.),Vector2(x+2.,y+5.),Vector2(-x-2.,y+5.)]),ink)
+	# These vectors are defined in CAMERA/world axes, not in road axes.
+	# A bridge rotated toward any compass direction still has an upward
+	# post, an underside facing screen-down, and a down-right shadow.
+	var drop:=Vector2(1.,5.).rotated(-holder.rotation)
+	var cast:=Vector2(6.,10.).rotated(-holder.rotation)
+	var lift:=Vector2(0.,-13.).rotated(-holder.rotation)
+	var corners:=PackedVector2Array([Vector2(-x-2.,-y-2.),Vector2(x+2.,-y-2.),Vector2(x+2.,y+2.),Vector2(-x-2.,y+2.)])
+	var shadow:=PackedVector2Array();var footing:=PackedVector2Array()
+	for corner in corners:
+		shadow.append(corner);shadow.append(corner+cast)
+		footing.append(corner);footing.append(corner+drop)
+	_bridge_quad(holder,Geometry2D.convex_hull(shadow),Color(.08,.10,.045,.36))
+	_bridge_quad(holder,Geometry2D.convex_hull(footing),ink)
+	_bridge_quad(holder,corners,ink)
 	var count:=maxi(4,int(round(span/14.0)));var plank:=span/count
 	for i in range(count):
 		var start:float=-x+i*plank;var end:float=start+plank-1.6
 		var shade:=wood.lightened(.10 if i%3==0 else .03) if i%2==0 else wood.darkened(.12)
 		_bridge_quad(holder,PackedVector2Array([Vector2(start,-y+2.),Vector2(end,-y+2.),Vector2(end,y-1.),Vector2(start,y-1.)]),shade)
 		_bridge_quad(holder,PackedVector2Array([Vector2(start,-y+2.),Vector2(end,-y+2.),Vector2(end,-y+5.),Vector2(start,-y+5.)]),top)
-		_bridge_quad(holder,PackedVector2Array([Vector2(start,y-1.),Vector2(end,y-1.),Vector2(end,y+3.),Vector2(start,y+3.)]),shade.darkened(.27))
+	# Draw the far and then near fence. The rail elevation is always vertical
+	# on screen; the footprint follows the road and stays the same size.
 	for side in [-1.,1.]:
 		var yy:float=side*(y-5.0)
-		var rail:=Line2D.new();rail.points=PackedVector2Array([Vector2(-x,yy-5.),Vector2(x,yy-5.)]);rail.width=7.;rail.default_color=ink;holder.add_child(rail)
-		var rail_top:=Line2D.new();rail_top.points=rail.points;rail_top.width=3.0;rail_top.default_color=top;holder.add_child(rail_top)
 		var posts:=maxi(2,int(ceil(span/55.)))
 		for j in range(posts+1):
 			var px:=lerpf(-x+4.,x-4.,float(j)/posts)
-			_bridge_quad(holder,PackedVector2Array([Vector2(px-5,yy-15),Vector2(px+5,yy-15),Vector2(px+5,yy+5),Vector2(px-5,yy+5)]),ink)
-			_bridge_quad(holder,PackedVector2Array([Vector2(px-3,yy-13),Vector2(px+3,yy-13),Vector2(px+3,yy+3),Vector2(px-3,yy+3)]),wood)
-			_bridge_quad(holder,PackedVector2Array([Vector2(px-3,yy-13),Vector2(px,yy-16),Vector2(px+4,yy-14),Vector2(px+3,yy-10)]),top)
+			var base:=Vector2(px,yy)
+			var post_outline:=PackedVector2Array([base+Vector2(-4.,-4.),base+Vector2(4.,-4.),base+Vector2(4.,4.),base+Vector2(-4.,4.),base+Vector2(-4.,-4.)+lift,base+Vector2(4.,-4.)+lift,base+Vector2(4.,4.)+lift,base+Vector2(-4.,4.)+lift])
+			_bridge_quad(holder,Geometry2D.convex_hull(post_outline),ink)
+			var width_vec:=Vector2(2.5,0.).rotated(-holder.rotation)
+			_bridge_quad(holder,PackedVector2Array([base-width_vec,base+width_vec,base+width_vec+lift,base-width_vec+lift]),wood)
+			_bridge_quad(holder,PackedVector2Array([base+lift+Vector2(-3.,-3.),base+lift+Vector2(3.,-3.),base+lift+Vector2(3.,3.),base+lift+Vector2(-3.,3.)]),top)
+		var rail:=Line2D.new();rail.points=PackedVector2Array([Vector2(-x+4.,yy)+lift,Vector2(x-4.,yy)+lift]);rail.width=7.;rail.default_color=ink;holder.add_child(rail)
+		var rail_top:=Line2D.new();rail_top.points=rail.points;rail_top.width=3.0;rail_top.default_color=top;holder.add_child(rail_top)
 
 
 func _build_chunk_colliders() -> void:

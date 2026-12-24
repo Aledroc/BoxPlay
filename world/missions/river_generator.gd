@@ -312,11 +312,12 @@ static func bend_shallow_approaches(rivers:Array,trails:Array)->void:
 					if c==null:continue
 					var center:Vector2=c;var flow:Vector2=(pts[mini(pts.size()-1,ri+2)]-pts[maxi(0,ri-1)]).normalized()
 					var normal:=flow.orthogonal();var cos_cross:=d.normalized().dot(normal)
-					if absf(cos_cross)>=.49:continue
+					if absf(cos_cross)>=.78:continue
 					if cos_cross<0:normal=-normal
 					var w:=width_at(r,ri,pts[ri].distance_to(center)/maxf(.001,pts[ri].distance_to(pts[ri+1])))
-					var span:=w*.5+40.
-					hits.append({"t":a.distance_to(center)/maxf(.001,d.length()),"center":center,"entry":center-normal*span,"exit":center+normal*span})
+					var span_in:=_dry_landing_distance(r,center,-normal,86.0)
+					var span_out:=_dry_landing_distance(r,center,normal,86.0)
+					hits.append({"t":a.distance_to(center)/maxf(.001,d.length()),"center":center,"entry":center-normal*span_in,"exit":center+normal*span_out})
 			hits.sort_custom(func(x:Dictionary,y:Dictionary)->bool:return float(x.t)<float(y.t))
 			var prev:=Vector2(INF,INF)
 			for hit in hits:
@@ -325,11 +326,46 @@ static func bend_shallow_approaches(rivers:Array,trails:Array)->void:
 			refined.append(b)
 		trails[ti]=refined
 
+# Same outer-bank envelope that MissionStripRoom actually renders: its
+# outer shore Line2D is (base width + 49) times the local width profile,
+# and angular edge facets can reach another six world pixels outward.
+static func visible_bank_half_width(river:Dictionary,index:int,fraction:float=0.0)->float:
+	var base:=maxf(1.,float(river.get("width",90.0)))
+	return width_at(river,index,fraction)*(base+49.)/(2.*base)+9.
+
+static func inside_visible_bank(river:Dictionary,pos:Vector2,margin:float=0.0)->bool:
+	var pts:PackedVector2Array=river.get("points",PackedVector2Array())
+	for i in range(pts.size()-1):
+		var near:=Geometry2D.get_closest_point_to_segment(pos,pts[i],pts[i+1])
+		var frac:=pts[i].distance_to(near)/maxf(.001,pts[i].distance_to(pts[i+1]))
+		if pos.distance_squared_to(near)<pow(visible_bank_half_width(river,i,frac)+margin,2.):return true
+	return false
+
+# Measure the visible passage in each direction independently, then search
+# for a continuous dry run before setting the deck end. This covers curved
+# banks, oblique crossings, asymmetric local widths and mud/silt shelves.
+static func _dry_landing_distance(river:Dictionary,center:Vector2,direction:Vector2,deck_width:float)->float:
+	var dry_run:=0.0
+	var transverse:=direction.orthogonal()*(deck_width*.5+12.0)
+	var step:=4.0
+	for i in range(250):
+		var travelled:=float(i)*step
+		var dry:=true
+		# Verify the complete width, including the illustrated outer posts.
+		for side in [-1.,-.5,0.,.5,1.]:
+			if inside_visible_bank(river,center+direction*travelled+transverse*side,4.0):
+				dry=false;break
+		if not dry:dry_run=0.0
+		else:dry_run+=step
+		if dry_run>=32.0:return travelled+8.0
+	return 1000.0
+
 static func align_trail_bridges(rivers:Array,trails:Array)->void:
 	for river in rivers:
 		var pts:PackedVector2Array=river.get("points",PackedVector2Array())
 		var bridges:Array[Dictionary]=[]
-		for trail in trails:
+		for trail_index in range(trails.size()):
+			var trail:PackedVector2Array=trails[trail_index]
 			for ti in range(trail.size()-1):
 				var a:Vector2=trail[ti];var b:Vector2=trail[ti+1]
 				if a.distance_squared_to(b)<.01:continue
@@ -342,14 +378,19 @@ static func align_trail_bridges(rivers:Array,trails:Array)->void:
 					if river_dir.length_squared()<.01:continue
 					var frac:=pts[ri].distance_to(center)/maxf(.001,pts[ri].distance_to(pts[ri+1]))
 					var w:=width_at(river,ri,frac)
-					var cross_angle:=maxf(.06,absf(road_dir.dot(river_dir.orthogonal())))
-					var span:float=(w+64.)/cross_angle
+					var deck_width:=86.0
+					var approach_in:=_dry_landing_distance(river,center,-road_dir,deck_width)
+					var approach_out:=_dry_landing_distance(river,center,road_dir,deck_width)
+					var entry:=center-road_dir*approach_in
+					var exit:=center+road_dir*approach_out
+					var span:float=entry.distance_to(exit)
+					var deck_center:=entry.lerp(exit,.5)
 					var known:=false
 					for existing in bridges:
 						if center.distance_to(existing.pos)<32.0 and absf(road_dir.dot(existing.bridge_dir))>.92:
 							known=true;break
 					if known:continue
-					bridges.append({"pos":center,"dir":river_dir,"width":w+36.,"length":100.,"is_bridge":true,"road_crossing":true,"bridge_dir":road_dir,"bridge_span":span,"deck_width":86.,"local_channel_width":w})
+					bridges.append({"pos":center,"dir":river_dir,"width":w+36.,"length":100.,"is_bridge":true,"road_crossing":true,"bridge_dir":road_dir,"bridge_span":span,"bridge_center":deck_center,"bridge_entry":entry,"bridge_exit":exit,"trail_index":trail_index,"segment_index":ti,"deck_width":deck_width,"local_channel_width":w})
 		var fords:Array[Dictionary]=[]
 		for old in river.get("fords",[]):
 			var near_bridge:=false
@@ -360,8 +401,33 @@ static func align_trail_bridges(rivers:Array,trails:Array)->void:
 		fords.append_array(bridges)
 		river["fords"]=fords;river["crossings"]=fords
 
+# Insert actual bridge landings into the path; replace intermediate points
+# already on a deck rather than leaving a forked or hanging dirt approach.
+static func connect_bridge_landings(rivers:Array,trails:Array)->void:
+	for ti in range(trails.size()):
+		var points:PackedVector2Array=trails[ti]
+		if points.size()<2:continue
+		var decks:Array[Dictionary]=[]
+		for river in rivers:
+			for f in river.get("fords",[]):
+				if bool(f.get("road_crossing",false)) and int(f.get("trail_index",-1))==ti:decks.append(f)
+		if decks.is_empty():continue
+		decks.sort_custom(func(a:Dictionary,b:Dictionary)->bool:return int(a.segment_index)<int(b.segment_index) or (int(a.segment_index)==int(b.segment_index) and points[int(a.segment_index)].distance_squared_to(a.pos)<points[int(b.segment_index)].distance_squared_to(b.pos)))
+		var route:=PackedVector2Array([points[0]])
+		for k in range(points.size()-1):
+			for deck in decks:
+				if int(deck.segment_index)==k:
+					route.append(Vector2(deck.bridge_entry));route.append(Vector2(deck.bridge_exit))
+			var covered:=false
+			if k+1<points.size()-1:
+				for deck in decks:
+					if Geometry2D.is_point_in_polygon(points[k+1],crossing_polygon(deck,4.0)):
+						covered=true;break
+			if not covered:route.append(points[k+1])
+		trails[ti]=route
+
 static func crossing_polygon(f:Dictionary,padding:float=0.0)->PackedVector2Array:
-	var p:Vector2=f.get("pos",Vector2.ZERO)
+	var p:Vector2=f.get("bridge_center",f.get("pos",Vector2.ZERO))
 	var d:Vector2=Vector2(f.get("bridge_dir",Vector2(f.get("dir",Vector2.RIGHT)).orthogonal())).normalized() if bool(f.get("road_crossing",false)) else Vector2(f.get("dir",Vector2.RIGHT)).normalized()
 	var length:float=float(f.get("bridge_span",f.get("length",150.0)))*.5 if bool(f.get("road_crossing",false)) else float(f.get("length",150.0))*.55
 	var width:float=float(f.get("deck_width",86.0))*.5 if bool(f.get("road_crossing",false)) else float(f.get("width",120.0))*.65

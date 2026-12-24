@@ -265,6 +265,7 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 		trails.append(line_pts)
 	RiverGenerator.bend_shallow_approaches(rivers,trails)
 	RiverGenerator.align_trail_bridges(rivers,trails)
+	RiverGenerator.connect_bridge_landings(rivers,trails)
 	_paint_trails_to_splat(trails, noise_data["splat"], MAP_WIDTH)
 
 	var chunk_grid: Array[Dictionary] = []
