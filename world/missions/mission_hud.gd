@@ -1129,6 +1129,7 @@ func update_stratagem_ui(controller: StratagemController, world: Node = null) ->
 			var status := "" if ok else str(avail.get("reason", ""))
 			ui_key += "|%s:%d:%d:%s" % [id, 1 if ok else 0, 1 if matches_prefix else 0, status]
 			cached_rows.append({
+				"id": id,
 				"name": str(def.get("name", id)),
 				"combo": combo,
 				"ok": ok,
@@ -1142,74 +1143,126 @@ func update_stratagem_ui(controller: StratagemController, world: Node = null) ->
 		_stratagem_panel = PanelContainer.new()
 		_stratagem_panel.name = "StratagemPanel"
 		_stratagem_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_stratagem_panel.position = Vector2(PANEL_LEFT, 420.0)
-		_stratagem_panel.custom_minimum_size = Vector2(300.0, 40.0)
+		_stratagem_panel.custom_minimum_size = Vector2(356.0, 0.0)
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.08, 0.10, 0.07, 0.88)
-		sb.border_color = Color(0.76, 0.66, 0.36, 0.9)
-		sb.set_border_width_all(2)
-		sb.set_content_margin_all(8)
+		sb.bg_color = Color("152018ed")
+		sb.border_color = Color("56634b")
+		sb.set_border_width_all(1)
+		sb.set_content_margin_all(7)
+		sb.set_corner_radius_all(3)
 		_stratagem_panel.add_theme_stylebox_override("panel", sb)
 		_stratagem_list = VBoxContainer.new()
 		_stratagem_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_stratagem_list.add_theme_constant_override("separation", 5)
+		_stratagem_list.add_theme_constant_override("separation", 3)
 		_stratagem_panel.add_child(_stratagem_list)
-		add_child(_stratagem_panel)
+		_root.add_child(_stratagem_panel)
+		_stratagem_panel.resized.connect(_layout_stratagem_panel)
+		get_viewport().size_changed.connect(_layout_stratagem_panel)
 	_stratagem_panel.visible = true
 	for child in _stratagem_list.get_children():
+		_stratagem_list.remove_child(child)
 		child.queue_free()
 	if controller.armed_stratagem_id != "":
-		var armed_def := StratagemData.get_stratagem(controller.armed_stratagem_id)
-		var lbl := Label.new()
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lbl.text = "%s\nШАШКА В РУКАХ — ЛКМ БРОСОК / ПКМ ОТМЕНА" % str(armed_def.get("name", controller.armed_stratagem_id))
-		lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
-		lbl.add_theme_font_size_override("font_size", 13)
-		_stratagem_list.add_child(lbl)
-		return
-	var header := Label.new()
-	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.text = "СТРАТАГЕМЫ [CTRL]"
-	header.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55))
-	header.add_theme_font_size_override("font_size", 13)
-	_stratagem_list.add_child(header)
-	var buf_len := controller.input_buffer.size()
-	for entry in cached_rows:
-		var matches_prefix := bool(entry["matches"])
+		var sid := controller.armed_stratagem_id
+		var armed_def := StratagemData.get_stratagem(sid)
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 10)
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-		var name_lbl := Label.new()
-		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		name_lbl.text = str(entry["name"])
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_lbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.86) if matches_prefix else COL_DIM)
-		name_lbl.add_theme_font_size_override("font_size", 12)
-		row.add_child(name_lbl)
-
-		if not bool(entry["ok"]):
-			var reason_lbl := Label.new()
-			reason_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			reason_lbl.text = str(entry["reason"])
-			reason_lbl.add_theme_color_override("font_color", COL_DIM)
-			reason_lbl.add_theme_font_size_override("font_size", 11)
-			row.add_child(reason_lbl)
-		else:
-			var arrows_box := HBoxContainer.new()
-			arrows_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			arrows_box.add_theme_constant_override("separation", 3)
-			var combo: Array = entry["combo"]
-			for i in range(combo.size()):
-				var icon := StratagemArrowIcon.new()
-				var state := StratagemArrowIcon.STATE_DIMMED
-				if matches_prefix:
-					state = StratagemArrowIcon.STATE_MATCHED if i < buf_len else StratagemArrowIcon.STATE_PENDING
-				icon.setup(str(combo[i]), state)
-				arrows_box.add_child(icon)
-			row.add_child(arrows_box)
+		row.add_theme_constant_override("separation", 8)
+		row.add_child(_stratagem_pictogram(sid, 40.0))
+		var text_box := VBoxContainer.new()
+		text_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_box.add_theme_constant_override("separation", 2)
+		var title := _mk_label(str(armed_def.get("name", sid)), 14, StratagemData.category_color(sid))
+		title.clip_text = true
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		text_box.add_child(title)
+		text_box.add_child(_mk_label("ЛКМ · БРОСОК     ПКМ · ОТМЕНА", 11, VietnamTheme.COL_CREAM))
+		row.add_child(text_box)
 		_stratagem_list.add_child(row)
+	else:
+		var header := HBoxContainer.new()
+		header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var title := _mk_label("РАДИО / СТРАТАГЕМЫ", 13, VietnamTheme.COL_CREAM)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header.add_child(title)
+		header.add_child(_mk_label("CTRL", 12, Color("dfc37f")))
+		_stratagem_list.add_child(header)
+		var divider := ColorRect.new()
+		divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		divider.custom_minimum_size = Vector2(0, 1)
+		divider.color = Color("56634b")
+		_stratagem_list.add_child(divider)
+		var buf_len := controller.input_buffer.size()
+		for entry in cached_rows:
+			var sid := str(entry["id"])
+			var matches_prefix := bool(entry["matches"])
+			var category_col := StratagemData.category_color(sid)
+			var row := HBoxContainer.new()
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_theme_constant_override("separation", 6)
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var accent := ColorRect.new()
+			accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			accent.custom_minimum_size = Vector2(2, 0)
+			accent.color = category_col if matches_prefix else category_col.darkened(.45)
+			row.add_child(accent)
+			var pictogram := _stratagem_pictogram(sid, 30.0)
+			if not matches_prefix: pictogram.modulate = Color(.60, .60, .60)
+			row.add_child(pictogram)
+			var name_lbl := _mk_label(str(entry["name"]), 12, Color("f0eedb") if matches_prefix else COL_DIM)
+			name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			name_lbl.clip_text = true
+			name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			name_lbl.custom_minimum_size.x = 174.0
+			row.add_child(name_lbl)
+			if not bool(entry["ok"]):
+				var reason_lbl := _mk_label(str(entry["reason"]), 11, COL_DIM)
+				reason_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				row.add_child(reason_lbl)
+			else:
+				var arrows_box := HBoxContainer.new()
+				arrows_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				arrows_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				arrows_box.add_theme_constant_override("separation", 2)
+				var combo: Array = entry["combo"]
+				for i in range(combo.size()):
+					var arrow := StratagemArrowIcon.new()
+					var state := StratagemArrowIcon.STATE_DIMMED
+					if matches_prefix:
+						state = StratagemArrowIcon.STATE_MATCHED if i < buf_len else StratagemArrowIcon.STATE_PENDING
+					arrow.setup(str(combo[i]), state)
+					arrows_box.add_child(arrow)
+				row.add_child(arrows_box)
+			_stratagem_list.add_child(row)
+	_resize_stratagem_panel.call_deferred()
+
+
+func _stratagem_pictogram(id: String, edge: float) -> TextureRect:
+	var pic := TextureRect.new()
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.texture = StratagemData.load_icon(id)
+	pic.custom_minimum_size = Vector2.ONE * edge
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return pic
+
+
+func _resize_stratagem_panel() -> void:
+	if not is_instance_valid(_stratagem_panel): return
+	_stratagem_panel.size = _stratagem_panel.get_combined_minimum_size()
+	_layout_stratagem_panel()
+
+
+func _layout_stratagem_panel() -> void:
+	if not is_instance_valid(_stratagem_panel) or not _stratagem_panel.visible: return
+	var viewport_h := get_viewport().get_visible_rect().size.y
+	var panel_h := _stratagem_panel.size.y
+	# Stay above the existing bottom combat HUD instead of a fixed y=420.
+	var panel_y := maxf(PANEL_TOP, viewport_h - 76.0 - panel_h)
+	_stratagem_panel.position = Vector2(PANEL_LEFT, panel_y)
 
 
 func _process(delta: float) -> void:

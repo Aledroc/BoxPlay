@@ -26,6 +26,8 @@ var active_beacons: Array[Dictionary] = []
 
 class BeaconVisual extends Node2D:
 	var smoke_color: Color = Color(0.25, 0.92, 0.45)
+	var category_color: Color = Color("dfc37f")
+	var launch_offset: Vector2 = Vector2.ZERO
 	var time_elapsed: float = 0.0
 	var flight_duration: float = 0.35
 	var origin:Vector2
@@ -50,27 +52,41 @@ class BeaconVisual extends Node2D:
 	func _draw()->void:
 		var t:=clampf(time_elapsed/flight_duration,0,1)
 		if t<1:
+			draw_set_transform(Vector2.ZERO,0,Vector2(1,.55))
 			draw_circle(Vector2.ZERO,3.8,Color(0,0,0,.32))
-			draw_set_transform(Vector2(0,-sin(t*PI)*24),t*TAU)
+			draw_set_transform(launch_offset*(1-t)+Vector2(0,-sin(t*PI)*22),t*TAU)
 			if beacon_art:
 				draw_texture_rect(beacon_art,Rect2(-6,-6,12,12),false)
 			draw_set_transform(Vector2.ZERO)
 			return
-		var col:=smoke_color.lightened(.2)
-		draw_circle(Vector2.ZERO,27,Color(col.r,col.g,col.b,.08))
-		draw_arc(Vector2.ZERO,25,0,TAU,48,Color(.08,.10,.075,.85),4,true)
-		for k in range(12):
-			var a:=TAU*k/12.0
-			draw_arc(Vector2.ZERO,25,a+.06,a+.36,5,col,2,true)
+		var col:=category_color
+		var ink:=Color("151b15")
 		var progress:=clampf(remaining/maxf(countdown,.01),0,1)
-		draw_arc(Vector2.ZERO,20,-PI*.5,-PI*.5+TAU*progress,36,col,2,true)
+		# Ground-aligned projected marker, not a floating screen-facing circle.
+		draw_set_transform(Vector2.ZERO,0,Vector2(1,.63))
+		draw_circle(Vector2.ZERO,25,Color(col.r,col.g,col.b,.10))
+		draw_arc(Vector2.ZERO,25,0,TAU,48,Color(ink,.88),4.5,true)
+		for k in range(8):
+			var a:=TAU*k/8.0
+			draw_arc(Vector2.ZERO,25,a+.075,a+.64,7,Color(col,.86),2,true)
+		draw_arc(Vector2.ZERO,19,0,TAU,40,Color(ink,.66),3,true)
+		if progress>.001:
+			draw_arc(Vector2.ZERO,19,-PI*.5,-PI*.5+TAU*progress,40,col,2,true)
 		for k in range(4):
-			var n:=Vector2.from_angle(TAU*k/4.0+PI*.25)
-			draw_line(n*28,n*34,col,2,true)
+			var n:=Vector2.from_angle(TAU*k/4.0)
+			var perp:=n.orthogonal()
+			var a:=n*29.;var b:=n*25.+perp*2.7;var c:=n*25.-perp*2.7
+			draw_colored_polygon(PackedVector2Array([a,b,c]),col)
+		draw_set_transform(Vector2.ZERO)
 		if beacon_art:
-			draw_texture_rect(beacon_art,Rect2(-7,-7,14,14),false)
+			draw_texture_rect(beacon_art,Rect2(-7,-12,14,14),false)
+		# Large flat UI badge remains legible over vegetation and after dark.
 		if icon:
-			draw_texture_rect(icon,Rect2(-10,-37,20,20),false)
+			draw_texture_rect(icon,Rect2(-13,-43,26,26),false)
+		var seconds:=str(ceili(maxf(remaining,0.0)))+"с"
+		draw_rect(Rect2(-13,-17,26,13),Color(ink,.94))
+		draw_line(Vector2(-12,-17),Vector2(12,-17),col,1,true)
+		draw_string(VietnamTheme.FONT_BOLD,Vector2(-13,-7),seconds,HORIZONTAL_ALIGNMENT_CENTER,26,10,Color("f1e2bb"))
 
 
 func configure(extra_slots: Array[String] = []) -> void:
@@ -217,8 +233,11 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 	if world != null and world is Node2D:
 		vis = BeaconVisual.new()
 		vis.smoke_color = smoke_col
+		vis.category_color = StratagemData.category_color(id)
 		vis.origin=owner_node.global_position if is_instance_valid(owner_node) and owner_node is Node2D else world_pos
 		vis.destination=world_pos
+		if is_instance_valid(owner_node) and "visual_root" in owner_node and is_instance_valid(owner_node.visual_root) and owner_node.visual_root.has_method("stratagem_hand_world"):
+			vis.launch_offset=owner_node.visual_root.stratagem_hand_world()-vis.origin
 		vis.countdown=delay
 		vis.remaining=delay
 		vis.icon=StratagemData.load_icon(id)

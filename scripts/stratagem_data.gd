@@ -372,6 +372,15 @@ const TROPHY_IDS: Array[String] = [
 ]
 
 
+## UI recognition palette; the physical smoke effect keeps its own color.
+static func category_color(id: String) -> Color:
+	match str(get_stratagem(id).get("category", "general")):
+		"equipment": return Color("80bbd6")
+		"strike": return Color("e58770")
+		"turret": return Color("a0c779")
+		_: return Color("dfc37f")
+
+
 static func get_icon_path(id: String) -> String:
 	return ICON_DIR + id + (".svg" if id=="artillery_105" else ".png")
 

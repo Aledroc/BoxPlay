@@ -672,9 +672,16 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	_weapon_sprite.scale = Vector2(sc, sc)
 	_weapon_sprite.position = _body_rig.hand_anchor(facing)+facing*(1.0 if radio or armed_beacon else target_len*.20) if _body_rig and _body_rig.is_configured() else Vector2(0,-14)+facing*10
 	_weapon_sprite.rotation = 0.0 if radio or armed_beacon else facing.angle()
-	_weapon_sprite.flip_v = (facing.x < 0.0)
+	_weapon_sprite.flip_v = not (radio or armed_beacon) and facing.x < 0.0
 	_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
 	_show_held_sprite(discontinuity)
+
+func stratagem_hand_world() -> Vector2:
+	# Use the actual currently drawn held beacon location without moving the actor.
+	if is_instance_valid(_weapon_sprite) and _weapon_sprite.visible:
+		return _weapon_sprite.global_position
+	return global_position + Vector2(0, -14)
+
 
 func _show_held_sprite(discontinuity:bool)->void:
 	# Update all actual texture, pose and scale fields before revealing.
