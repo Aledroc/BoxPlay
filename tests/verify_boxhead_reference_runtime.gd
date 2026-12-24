@@ -53,7 +53,7 @@ func _ready()->void:
 	check(is_equal_approx(vis.position.y,0.),"no second legacy up/down lift")
 	# Equip another existing hero without replacing the actual skeleton; its
 	# legacy geometry is unchanged until that skin receives approved art.
-	actor.skin_id="boykisser";vis._sync_visuals(.05)
+	actor.skin_id="gijoe";vis._sync_visuals(.05)
 	check(not rig.uses_reference_pose() and rig._skeleton.get_instance_id()==skeleton_id,"existing other skin remains on old art in the same rig")
 	actor.skin_id="boxhead";vis._sync_visuals(.05)
 	check(rig.uses_reference_pose() and rig._skeleton.get_instance_id()==skeleton_id,"return to approved skin reuses same skeleton")

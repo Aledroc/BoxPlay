@@ -1,8 +1,8 @@
 extends "res://assets/characters/rig_visual.gd"
 
-# Shared hero skeleton. Only the approved first skin opts in today; all
-# existing other hero/monster poses continue through the existing base rig.
-const REFERENCE_SKINS:=["boxhead"]
+# Shared hero skeleton for individually authored skins. Unmigrated heroes
+# and each enemy use their existing base rigs until their art is ready.
+const REFERENCE_SKINS:=["boxhead","boykisser","gordon","mando"]
 const HERO_LAYOUT_PATH:="res://assets/characters/skeletons/hero_shared_layout.json"
 static var _hero_layout:Dictionary={}
 var _uses_shared_layout:=false
