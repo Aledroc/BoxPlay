@@ -10,14 +10,10 @@ func _ready() -> void:
 	add_child(room)
 
 	var count := room.get_foliage_count()
-	# The optimized seed grid contains at most one instance per cell. The
-	# former 3000 minimum predates GRID_STEP=96 and exceeds the grid itself.
-	# Require substantial coverage while preserving trail/clearing exclusions.
-	var cols:=int((MissionGenerator.MAP_WIDTH-2.0*FoliageScatter.MAP_EDGE_MARGIN)/FoliageScatter.GRID_STEP)+1
-	var rows:=int((MissionGenerator.MAP_HEIGHT-2.0*FoliageScatter.MAP_EDGE_MARGIN)/FoliageScatter.GRID_STEP)+1
-	var slots:=cols*rows
-	if count<int(slots*.60) or count>slots:
-		push_error("Expected 60–100%% of valid scatter grid (%d slots), got %d" % [slots,count])
+	# The old one-instance-per-grid test no longer applies: ecological
+	# groves contain several neighbouring instances and open patches.
+	if count<700 or count>2800:
+		push_error("Expected a substantial but bounded population, got %d" % count)
 		get_tree().quit(1)
 		return
 
@@ -51,13 +47,24 @@ func _ready() -> void:
 		return
 
 	var landing: Vector2 = plan.get("landing_pos", Vector2.ZERO)
+	var all_points:Array[Vector2]=[]
 	for ftype in FoliageScatter.FOLIAGE_TYPES:
 		var tlist: Array = d1.get("types", {}).get(ftype, {}).get("transforms", [])
 		for xf in tlist:
+			all_points.append(xf.origin)
+			if RiverGenerator.is_in_river_corridor(plan.rivers,xf.origin,12.0):
+				push_error("Plant centre in river: %s"%str(xf.origin));get_tree().quit(1);return
 			if xf.origin.distance_to(landing) < 180.0:
 				push_error("Foliage %s too close to landing_pos: %s" % [ftype, str(xf.origin)])
 				get_tree().quit(1)
 				return
 
+	var clustered:=0
+	for i in range(all_points.size()):
+		for j in range(all_points.size()):
+			if i!=j and all_points[i].distance_squared_to(all_points[j])<70.0*70.0:
+				clustered+=1;break
+	if clustered<int(all_points.size()*.45):
+		push_error("Plants must be grouped rather than evenly sprinkled");get_tree().quit(1);return
 	print("VERIFY_FOLIAGE: PASS (count=%d)" % count)
 	get_tree().quit(0)

@@ -2,17 +2,24 @@ shader_type canvas_item;
 
 uniform float moonlight=0.0;
 uniform sampler2D water_tex : filter_linear_mipmap, repeat_enable;
-uniform float flow_speed = 0.20;
-uniform float uv_scale_x = 3.0;
-
-void fragment() {
-	vec2 scrolled_uv = vec2(UV.x * uv_scale_x - TIME * flow_speed * .28, UV.y);
-	vec4 col = texture(water_tex, fract(scrolled_uv));
-	float edge_dist = min(UV.y, 1.0 - UV.y);
-	float wobble = sin(UV.x * 22.0 + TIME * 0.4) * 0.03 + sin(UV.x * 9.0) * 0.025;
-	float alpha = smoothstep(0.03 + wobble, 0.18 + wobble, edge_dist);
-	float r=sin(UV.y*80.+sin(UV.x*38.+TIME*.75)*1.5+TIME*.9);
-	float broken=smoothstep(.22,.80,sin(UV.x*38.+TIME*.9)+.25*sin(UV.x*107.-TIME*.44));
-	col.rgb+=(.018+moonlight*.14)*smoothstep(.94,.997,r)*broken*vec3(.76,.88,1.0);
-	COLOR=vec4(col.rgb,alpha);
+uniform float flow_speed=.20;
+uniform float uv_scale_x=3.0;
+varying vec2 world;
+float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);}
+void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,0.,1.)).xy;}
+void fragment(){
+	float edge=min(UV.y,1.-UV.y);
+	float n=ns(world*.037);float coast=.035+(n-.5)*.045;
+	float alpha=smoothstep(coast,coast+.045,edge);
+	float deep=smoothstep(.045,.31,edge+(n-.5)*.07);
+	vec3 shallow=vec3(.42,.43,.29);vec3 water=vec3(.15,.31,.29);
+	float broad=ns(world*vec2(.012,.021)+vec2(-TIME*flow_speed*.49,0.));
+	vec3 c=mix(shallow,water,deep)+vec3(.12,.15,.10)*((smoothstep(.34,.41,broad)*.45+smoothstep(.58,.65,broad)*.55)-.47)*deep;
+	float current=sin(UV.y*42.+sin(world.x*.025+world.y*.022-TIME*.55)*1.6);
+	float gap=ns(world*vec2(.036,.054)+vec2(TIME*.12,0));
+	float glint=smoothstep(.94,.998,current)*smoothstep(.48,.76,gap);
+	c+=glint*vec3(.12,.19,.16)*(.45+moonlight*1.35);
+	float wetline=(1.-smoothstep(.009,.025,abs(edge-coast-.055)))*smoothstep(.4,.79,n);c=mix(c,vec3(.64,.62,.40),wetline*.34);
+	COLOR=vec4(c,alpha);
 }

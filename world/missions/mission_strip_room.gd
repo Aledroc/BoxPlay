@@ -266,7 +266,10 @@ func _build_foliage() -> void:
 		var colors: PackedColorArray = bucket.get("colors", PackedColorArray())
 		if transforms.is_empty():
 			continue
-		var tex := _load_chunk_tex("res://assets/missions/foliage/%s.svg" % ftype)
+		var approved:={"small_bush":"approved_bush","fern":"approved_fern","bamboo_clump":"approved_bamboo"}
+		var tex:Texture2D=null
+		if approved.has(ftype):tex=_load_chunk_tex("res://assets/missions/foliage/%s.png"%approved[ftype])
+		if tex==null:tex=_load_chunk_tex("res://assets/missions/foliage/%s.svg" % ftype)
 		if tex==null:tex=_load_chunk_tex("res://assets/missions/foliage/%s.png" % ftype)
 		if tex == null:
 			continue
@@ -279,7 +282,10 @@ func _build_foliage() -> void:
 		var quad := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-28,-28),Vector2(28,-28),Vector2(28,28),Vector2(-28,28)])
+		var sizes:={"grass_tuft":46.0,"fern":77.0,"small_bush":106.0,"bamboo_clump":118.0}
+		var hh:float=sizes.get(ftype,68.0)
+		var hw:float=hh*float(tex.get_width())/maxf(1.0,float(tex.get_height()))*.5
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-hw,-hh*.91),Vector2(hw,-hh*.91),Vector2(hw,hh*.09),Vector2(-hw,hh*.09)])
 		arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,1)])
 		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0,1,2,0,2,3])
 		quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
@@ -309,11 +315,11 @@ func _biome_tint() -> Color:
 	# The sector is a painted picture, so the biome only shifts it slightly.
 	match _biome:
 		"swamp":
-			return Color(0.90, 1.02, 0.92, 1.0)
+			return Color(0.80, 1.03, 0.93, 1.0)
 		"jungle":
-			return Color(0.98, 1.02, 0.94, 1.0)
+			return Color(0.96, 1.02, 0.91, 1.0)
 		_:
-			return Color(1.06, 1.00, 0.88, 1.0)
+			return Color(1.16, 1.00, 0.80, 1.0)
 
 
 func get_room_bounds() -> Rect2:
@@ -404,12 +410,13 @@ func _build_sector_sprite() -> void:
 
 	# Lobby-style textured dirt trails (Line2D) connecting landing -> stations -> extraction
 	var road_tex := _load_chunk_tex("res://assets/missions/terrain/dirt_road.png")
+	var trail_shader:=load("res://world/missions/trail.gdshader") as Shader
 	for pts in _trails:
 		if pts.size() < 2:
 			continue
 		var trail := Line2D.new()
 		trail.points = pts
-		trail.width = 96.0
+		trail.width = 110.0
 		trail.default_color = Color.WHITE if road_tex != null else Color(0.50, 0.41, 0.27, 0.92)
 		if road_tex != null:
 			trail.texture = road_tex
@@ -418,6 +425,9 @@ func _build_sector_sprite() -> void:
 		trail.begin_cap_mode = Line2D.LINE_CAP_ROUND
 		trail.end_cap_mode = Line2D.LINE_CAP_ROUND
 		trail.z_index = 2
+		if trail_shader:
+			var road_mat:=ShaderMaterial.new();road_mat.shader=trail_shader
+			var road_tint:=_biome_tint();road_mat.set_shader_parameter("road_tint",Vector3(road_tint.r,road_tint.g,road_tint.b));trail.material=road_mat
 		_chunks_root.add_child(trail)
 
 	# 1:1 scale props (lobby atlas regions + clean comic-ink jungle props)
@@ -568,21 +578,20 @@ func _build_ponds() -> void:
 
 		# Layer 1: outer wet silt/bank
 		var bank := Polygon2D.new()
-		bank.polygon = pts
-		bank.scale = Vector2(1.14, 1.14)
-		bank.color = Color(0.24, 0.22, 0.14, 0.42)
+		bank.polygon = _shore_profile(pts,1.16,pi,.055)
+		bank.color = Color(0.27, 0.26, 0.17, 0.88)
 		holder.add_child(bank)
+		_paint_pond_bank_facets(holder,pts,pi)
 
 		# Layer 2: shallow water transition
 		var shallow := Polygon2D.new()
-		shallow.polygon = pts
-		shallow.scale = Vector2(1.04, 1.04)
+		shallow.polygon = _shore_profile(pts,1.065,pi,.026)
 		shallow.color = Color.WHITE
 		if pond_shader != null and water_tex != null:
 			var smat := ShaderMaterial.new()
 			smat.shader = pond_shader
 			smat.set_shader_parameter("water_tex", water_tex)
-			smat.set_shader_parameter("water_tint", Color(0.75, 0.86, 0.78, 0.72))
+			smat.set_shader_parameter("water_tint", Color(1.12, 1.02, 0.72, 0.96))
 			smat.set_shader_parameter("ripple_speed", 0.025)
 			smat.set_shader_parameter("tile_size", 240.0)
 			shallow.material = smat
@@ -592,8 +601,7 @@ func _build_ponds() -> void:
 
 		# Layer 3: inner water
 		var inner := Polygon2D.new()
-		inner.polygon = pts
-		inner.scale = Vector2(0.94, 0.94)
+		inner.polygon = _shore_profile(pts,.955,pi,.026)
 		inner.color = Color.WHITE
 		if pond_shader != null and water_tex != null:
 			var imat := ShaderMaterial.new()
@@ -601,7 +609,7 @@ func _build_ponds() -> void:
 			imat.set_shader_parameter("water_tex", water_tex)
 			imat.set_shader_parameter(
 				"water_tint",
-				Color(0.55, 0.74, 0.72, 0.94) if is_deep else Color(0.60, 0.72, 0.56, 0.88)
+				Color(0.83, 1.00, 0.95, 1.0) if is_deep else Color(0.92, 1.00, 0.80, 1.0)
 			)
 			imat.set_shader_parameter("ripple_speed", 0.035)
 			imat.set_shader_parameter("tile_size", 220.0)
@@ -609,6 +617,7 @@ func _build_ponds() -> void:
 		else:
 			inner.color = Color(0.14, 0.30, 0.28, 0.94) if is_deep else Color(0.20, 0.33, 0.22, 0.88)
 		holder.add_child(inner)
+		_decorate_pond_shore(holder,pts,pi)
 
 		# Preserve each procedural seed's position, rotation and size, but
 		# use actual reference-style art instead of raw geometric placeholders.
@@ -656,6 +665,86 @@ func _build_ponds() -> void:
 			holder.add_child(area)
 
 
+# Art-only shoreline contour. Water geometry, navigation, ford positions
+# and deterministic mission topology remain the original procedural plan.
+func _shore_profile(pts:PackedVector2Array,s:float,seed_offset:int,irregularity:float)->PackedVector2Array:
+	var out:=PackedVector2Array()
+	for i in range(pts.size()):
+		var p:=pts[i]
+		var a:=TAU*float(i)/maxf(1,pts.size())
+		var detail:=sin(a*5.+seed_offset*1.7)*.65+sin(a*9.-seed_offset)*.35
+		out.append(p*(s+detail*irregularity))
+	return out
+
+# Small angular bevels along banks, matching the inked stone/soil facets
+# in the approved environment sheet. No large flat repeated ribbon.
+func _make_facet_mesh(parent:Node2D,verts:PackedVector2Array,colors:PackedColorArray,mesh_name:String)->void:
+	if verts.size()<3:return
+	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_COLOR]=colors
+	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var inst:=MeshInstance2D.new();inst.mesh=mesh;inst.name=mesh_name;parent.add_child(inst)
+
+func _facet_tri(verts:PackedVector2Array,colors:PackedColorArray,a:Vector2,b:Vector2,c:Vector2,col:Color)->void:
+	verts.append_array(PackedVector2Array([a,b,c]));colors.append_array(PackedColorArray([col,col,col]))
+
+func _paint_pond_bank_facets(holder:Node2D,pts:PackedVector2Array,seed_offset:int)->void:
+	var outer:=_shore_profile(pts,1.17,seed_offset,.055)
+	var inner:=_shore_profile(pts,1.025,seed_offset,.027)
+	var verts:=PackedVector2Array();var cols:=PackedColorArray()
+	var palette:=[Color("#5c5633"),Color("#72613b"),Color("#8b7648"),Color("#514c2f")]
+	var rng:=RandomNumberGenerator.new();rng.seed=_mission_seed+301*seed_offset+172
+	for i in range(pts.size()):
+		var k:=(i+1)%pts.size();var a:=outer[i];var b:=outer[k];var c:=inner[k];var d:=inner[i]
+		var middle:=a.lerp(b,rng.randf_range(.35,.65)).lerp(d.lerp(c,.5),rng.randf_range(.07,.22))
+		var col:Color=palette[rng.randi_range(0,palette.size()-1)]
+		_facet_tri(verts,cols,a,middle,d,col.darkened(.17))
+		_facet_tri(verts,cols,middle,b,c,col)
+		_facet_tri(verts,cols,middle,c,d,col.lightened(.08))
+	_make_facet_mesh(holder,verts,cols,"PondBankFacets")
+
+func _paint_river_bank_facets(holder:Node2D,pts:PackedVector2Array,w:float,profile:Curve,seed_offset:int)->void:
+	var verts:=PackedVector2Array();var cols:=PackedColorArray()
+	var palette:=[Color("#5b5736"),Color("#776641"),Color("#8c794d"),Color("#48472e")]
+	var rng:=RandomNumberGenerator.new();rng.seed=_mission_seed+211*seed_offset+1571
+	var length:=0.0
+	for i in range(pts.size()-1):length+=pts[i].distance_to(pts[i+1])
+	var along:=0.0
+	for i in range(pts.size()-1):
+		var a:=pts[i];var b:=pts[i+1];var l:=a.distance_to(b)
+		if l<.5:continue
+		var na:=(pts[mini(i+1,pts.size()-1)]-pts[maxi(0,i-1)]).normalized().orthogonal()
+		var nb:=(pts[mini(i+2,pts.size()-1)]-pts[i]).normalized().orthogonal()
+		var fa:=profile.sample(along/maxf(1.,length));var fb:=profile.sample((along+l)/maxf(1.,length))
+		for sign_side in [-1.,1.]:
+			var oa:Vector2=a+na*sign_side*((w+49.)*.5*fa+sin(float(i)*1.23)*6.0)
+			var ob:Vector2=b+nb*sign_side*((w+49.)*.5*fb+sin(float(i+1)*1.23)*6.0)
+			var ia:Vector2=a+na*sign_side*(w*.5*fa)
+			var ib:Vector2=b+nb*sign_side*(w*.5*fb)
+			var mid:Vector2=oa.lerp(ob,.46).lerp(ia.lerp(ib,.5),.18)
+			var col:Color=palette[rng.randi_range(0,palette.size()-1)]
+			_facet_tri(verts,cols,oa,mid,ia,col.darkened(.09));_facet_tri(verts,cols,mid,ob,ib,col);_facet_tri(verts,cols,mid,ib,ia,col.lightened(.06))
+		along+=l
+	_make_facet_mesh(holder,verts,cols,"RiverBankFacets_%d"%seed_offset)
+
+func _shore_sprite(parent:Node2D,tex_name:String,pos:Vector2,height:float,mirrored:bool)->void:
+	var tex:=_load_chunk_tex("res://assets/missions/foliage/%s.png"%tex_name)
+	if not tex:return
+	var spr:=Sprite2D.new();spr.texture=tex;spr.position=pos
+	spr.offset=Vector2(0,-tex.get_height()*.42)
+	spr.scale=Vector2.ONE*height/tex.get_height();spr.flip_h=mirrored
+	spr.z_index=2;parent.add_child(spr)
+
+func _decorate_pond_shore(holder:Node2D,pts:PackedVector2Array,pi:int)->void:
+	var rng:=RandomNumberGenerator.new();rng.seed=_mission_seed+pi*317+8901
+	for j in range(4):
+		var i:=int(float(j)*pts.size()/4.0+rng.randf_range(0,pts.size()*.15))%pts.size()
+		var p:=pts[i];var outward:=p.normalized();var tangent:=outward.orthogonal()
+		_shore_sprite(holder,"approved_stone",p*1.07,31.+rng.randf_range(0,15),j%2==0)
+		_shore_sprite(holder,"approved_fern",p*1.17+tangent*17.,42.+rng.randf_range(0,16),j%2!=0)
+		if j%2==0:_shore_sprite(holder,"approved_bush",p*1.24-tangent*24.,61.+rng.randf_range(0,18),true)
+
+
 func _build_rivers() -> void:
 	if is_instance_valid(_rivers_root):
 		_rivers_root.queue_free()
@@ -677,11 +766,25 @@ func _build_rivers() -> void:
 			continue
 		var w := float(river.get("width", 90.0))
 
+		# Continuously varying banks; widened only on the art layer, so the
+		# traversable ford/collision dimensions are unmodified.
+		var profile:=Curve.new();profile.min_value=.78;profile.max_value=1.27
+		for k in range(13):
+			var t:=float(k)/12.
+			profile.add_point(Vector2(t,1.0+sin(t*19.+ri*2.1)*.10+sin(t*43.+ri)*.06))
+		for bank_layer in range(2):
+			var shore:=Line2D.new();shore.name="Shore_%d_%d"%[ri,bank_layer];shore.points=pts
+			shore.width=w+(49.0 if bank_layer==0 else 31.0);shore.width_curve=profile
+			shore.default_color=Color(.25,.24,.15,.82) if bank_layer==0 else Color(.43,.39,.24,.96)
+			shore.joint_mode=Line2D.LINE_JOINT_ROUND;shore.begin_cap_mode=Line2D.LINE_CAP_ROUND;shore.end_cap_mode=Line2D.LINE_CAP_ROUND
+			shore.z_index=0;_rivers_root.add_child(shore)
+		_paint_river_bank_facets(_rivers_root,pts,w,profile,ri)
 		var river_water_tex := _load_chunk_tex("res://assets/missions/terrain/river_water.png")
 		var water := Line2D.new()
 		water.name = "RiverWater_%d" % ri
 		water.points = pts
 		water.width = w + 18.0
+		water.width_curve=profile
 		water.default_color = Color.WHITE
 		water.joint_mode = Line2D.LINE_JOINT_ROUND
 		water.begin_cap_mode = Line2D.LINE_CAP_ROUND
@@ -696,6 +799,24 @@ func _build_rivers() -> void:
 			rmat.set_shader_parameter("water_tex", river_water_tex)
 			water.material = rmat
 		_rivers_root.add_child(water)
+		var shore_rng:=RandomNumberGenerator.new();shore_rng.seed=_mission_seed+ri*617+9014
+		var distance_since:=0.
+		for k in range(1,pts.size()-1):
+			distance_since+=pts[k].distance_to(pts[k-1])
+			if distance_since<135.:continue
+			distance_since=0.
+			if RiverGenerator.is_in_ford([river],pts[k]):continue
+			var n:=(pts[k+1]-pts[k-1]).normalized().orthogonal()*(1.0 if shore_rng.randf()<.5 else -1.0)
+			var at:=pts[k]+n*(w*.64+25.)
+			var road_near:=false
+			for trail in _trails:
+				for k2 in range(trail.size()-1):
+					if Geometry2D.get_closest_point_to_segment(at,trail[k2],trail[k2+1]).distance_to(at)<110.:road_near=true;break
+				if road_near:break
+			if road_near:continue
+			_shore_sprite(_rivers_root,"approved_stone",at,shore_rng.randf_range(35,51),k%2==0)
+			_shore_sprite(_rivers_root,"approved_fern",at+n*25.+n.orthogonal()*20.,shore_rng.randf_range(50,72),k%2!=0)
+			if shore_rng.randf()<.55:_shore_sprite(_rivers_root,"approved_bush",at+n*48.,shore_rng.randf_range(72,101),k%2==0)
 
 		# Deep water colliders (skipping ford/bridge segments)
 		for i in range(pts.size() - 1):

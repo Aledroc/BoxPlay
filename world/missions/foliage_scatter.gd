@@ -6,10 +6,10 @@ extends RefCounted
 ## clearings, trails, rivers, and ponds.
 
 const FOLIAGE_TYPES: Array[String] = ["grass_tuft", "fern", "small_bush", "bamboo_clump"]
-const GRID_STEP: float = 96.0
+const GRID_STEP: float = 150.0
 const MAP_EDGE_MARGIN: float = 64.0
-const CLEARING_AVOID_RADIUS: float = 220.0
-const TRAIL_AVOID_DIST: float = 72.0
+const CLEARING_AVOID_RADIUS: float = 240.0
+const TRAIL_AVOID_DIST: float = 112.0
 const RIVER_EXTRA_MARGIN: float = 24.0
 const POND_RADIUS_MULT: float = 1.15
 
@@ -39,46 +39,59 @@ static func generate(
 	var splat_w: int = splat_img.get_width() if splat_img != null else 0
 	var splat_h: int = splat_img.get_height() if splat_img != null else 0
 
-	var total_count: int = 0
-	var half_jitter: float = GRID_STEP * 0.42
-	var y: float = MAP_EDGE_MARGIN
-	while y <= map_h - MAP_EDGE_MARGIN:
-		var x: float = MAP_EDGE_MARGIN
-		while x <= map_w - MAP_EDGE_MARGIN:
-			var pos := Vector2(
-				clampf(x + rng.randf_range(-half_jitter, half_jitter), MAP_EDGE_MARGIN, map_w - MAP_EDGE_MARGIN),
-				clampf(y + rng.randf_range(-half_jitter, half_jitter), MAP_EDGE_MARGIN, map_h - MAP_EDGE_MARGIN)
-			)
-
-			if not _is_blocked(pos, clearings, trails, rivers, ponds):
-				var ftype := _pick_type(pos, map_w, map_h, splat_img, splat_w, splat_h, rng)
-				var rot: float = rng.randf_range(-0.16, 0.16) if (ftype == "fern" or ftype == "small_bush") else rng.randf_range(-0.09, 0.09)
-				var sc: float = rng.randf_range(0.65, 1.25)
-				var xform := Transform2D(rot, pos).scaled_local(Vector2(sc, sc))
-				var col := Color(
-					rng.randf_range(0.88, 1.06),
-					rng.randf_range(0.90, 1.08),
-					rng.randf_range(0.86, 1.04),
-					rng.randf_range(0.92, 1.0)
-				)
-				var bucket: Dictionary = types[ftype]
-				var t_list: Array[Transform2D] = bucket["transforms"]
-				t_list.append(xform)
-				var c_list: PackedColorArray = bucket["colors"]
-				c_list.append(col)
-				bucket["colors"] = c_list
-				total_count += 1
-			else:
-				# Advance RNG consistently even if skipped
-				rng.randf()
-
-			x += GRID_STEP
-		y += GRID_STEP
+	# Sparse, seeded groves instead of one tiny plant on every grid cell.
+	# One coherent cluster has a big anchor bush/bamboo, understory ferns,
+	# and a few small leaves at its margin. Open gaps remain navigable.
+	var groves:=FastNoiseLite.new()
+	groves.seed=seed_value+113
+	groves.frequency=.0038
+	groves.fractal_octaves=2
+	var total_count:=0
+	var cell:=GRID_STEP
+	var y:=MAP_EDGE_MARGIN+40.0
+	while y<=map_h-MAP_EDGE_MARGIN:
+		var x:=MAP_EDGE_MARGIN+40.0
+		while x<=map_w-MAP_EDGE_MARGIN:
+			var center:=Vector2(x,y)+Vector2(rng.randf_range(-53,53),rng.randf_range(-53,53))
+			var cover:=groves.get_noise_2dv(center)
+			var biome:=MapNoise.sample_biome(noise_data,center) if noise_data.has("biome_grid") else MapNoise.Biome.JUNGLE
+			var threshold:=-.43 if biome==MapNoise.Biome.JUNGLE else -.20 if biome==MapNoise.Biome.SWAMP else .19
+			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds):
+				var anchor:="bamboo_clump" if biome==MapNoise.Biome.SWAMP or biome==MapNoise.Biome.RICE_PADDY else "small_bush"
+				if rng.randf()<.23:anchor="fern"
+				_append_plant(types,anchor,center,rng.randf_range(.92,1.27),rng)
+				total_count+=1
+				var count:=rng.randi_range(2,4) if biome==MapNoise.Biome.JUNGLE else rng.randi_range(1,3)
+				var angle:=rng.randf_range(0,TAU)
+				for i in range(count):
+					var p:=center+Vector2.from_angle(angle+TAU*float(i)/count+rng.randf_range(-.32,.32))*rng.randf_range(31,67)
+					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds):continue
+					var kind:="fern" if rng.randf()<.67 else "grass_tuft"
+					if biome==MapNoise.Biome.SWAMP and rng.randf()<.30:kind="bamboo_clump"
+					_append_plant(types,kind,p,rng.randf_range(.66,1.04),rng)
+					total_count+=1
+			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds):
+				_append_plant(types,"grass_tuft",center,rng.randf_range(.75,1.0),rng)
+				total_count+=1
+			x+=cell
+		y+=cell
 
 	return {
 		"types": types,
 		"total_count": total_count,
 	}
+
+
+static func _append_plant(types:Dictionary,kind:String,pos:Vector2,sc:float,rng:RandomNumberGenerator)->void:
+	var bucket:Dictionary=types[kind]
+	var t_list:Array[Transform2D]=bucket["transforms"]
+	var flip:float=-1.0 if rng.randf()<.43 else 1.0
+	var xf:=Transform2D(rng.randf_range(-.045,.045),pos).scaled_local(Vector2(sc*flip,sc))
+	t_list.append(xf)
+	var color:=rng.randf_range(.83,1.02)
+	var cols:PackedColorArray=bucket["colors"]
+	cols.append(Color(color,color*1.01,color*.98,1.0))
+	bucket["colors"]=cols
 
 
 static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array) -> bool:
@@ -90,7 +103,7 @@ static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: A
 		if pond is Dictionary:
 			var ppos = pond.get("pos", null)
 			if ppos is Vector2:
-				var rad: float = float(pond.get("radius", 180.0)) * POND_RADIUS_MULT
+				var rad: float = float(pond.get("radius", 180.0)) * POND_RADIUS_MULT + 22.0
 				if pos.distance_squared_to(ppos) < rad * rad:
 					return true
 
@@ -105,10 +118,10 @@ static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: A
 
 	for river in rivers:
 		if river is Dictionary:
-			var pts = river.get("pts", [])
+			var pts = river.get("points", [])
 			if pts.size() < 2:
 				continue
-			var margin: float = float(river.get("width", 110.0)) * 0.65 + RIVER_EXTRA_MARGIN
+			var margin: float = float(river.get("width", 110.0)) * 0.65 + RIVER_EXTRA_MARGIN + 24.0
 			var margin_sq := margin * margin
 			for i in range(pts.size() - 1):
 				var closest := Geometry2D.get_closest_point_to_segment(pos, pts[i], pts[i + 1])
