@@ -116,7 +116,8 @@ func _ready() -> void:
 	_weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_weapon_sprite.visible = false
 	add_child(_weapon_sprite)
-	_body_rig=load("res://assets/characters/rig_visual.gd").new()
+	var rig_path:="res://assets/characters/rig_visual.gd" if _active_skin in ENEMY_SKINS else "res://assets/characters/hero_reference_rig.gd"
+	_body_rig=load(rig_path).new()
 	_body_rig.name="BodyParts"
 	add_child(_body_rig)
 	_body_rig.configure(_active_skin,char_sprite.scale,char_sprite.offset)
@@ -359,6 +360,8 @@ func _sync_visuals(delta: float) -> void:
 	var dead: bool = bool(parent.get("is_dead"))
 	if dead:
 		var damaged:bool=_body_rig!=null and _body_rig.is_configured() and "limb_mask" in parent and int(parent.get("limb_mask"))!=0
+		var reference_death:bool=_body_rig!=null and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
+		damaged=damaged or reference_death
 		char_sprite.visible=not damaged
 		if _body_rig:
 			_body_rig.visible=damaged
@@ -434,7 +437,12 @@ func _sync_visuals(delta: float) -> void:
 			stage="scream"
 			charge=.75+sin(float(parent.get("scream_timer"))*TAU*1.7)*.23
 		_body_rig.set_attack_stage(stage,charge)
-		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,_active_skin not in ENEMY_SKINS,delta,char_sprite.modulate)
+		var reference_hero:bool=_body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
+		var beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
+		if reference_hero:_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0.)
+		var armed:bool=_active_skin not in ENEMY_SKINS
+		if reference_hero:armed=weapon!=null or radio or beacon
+		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,armed,delta,char_sprite.modulate)
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
 			var width:float=_body_rig.shadow_width()
@@ -476,6 +484,15 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 		return
 	_weapon_sprite.texture = tex
 	_weapon_sprite.visible = true
+	if not radio and not armed_beacon and _body_rig and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose():
+		var pose:Dictionary=_body_rig.held_visual_pose()
+		if bool(pose.visible):
+			_weapon_sprite.position=pose.position
+			_weapon_sprite.rotation=float(pose.angle)
+			_weapon_sprite.scale=Vector2.ONE*float(pose.length)/maxf(1.,float(tex.get_width()))
+			_weapon_sprite.flip_v=bool(pose.flip_v)
+			_weapon_sprite.z_index=int(pose.z)
+			return
 	var target_len:=10.5 if radio else 8.0 if armed_beacon else 30.0
 	if not radio and not armed_beacon:
 		if wid in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite"]:

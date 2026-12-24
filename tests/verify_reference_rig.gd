@@ -15,7 +15,10 @@ func _ready()->void:
 			for part in pose:
 				if part not in ["torso","pelvis","head"]:
 					check(pose[part].has("independent_rect") and pose[part].has("independent_hit_polygon"),"Complete independently drawn limb missing: "+skin+" "+part)
-			check(pose.torso.has("hidden_rect") and pose.pelvis.has("hidden_rect"),"Missing complete occluded body surfaces: "+skin)
+			if bool(skin_data.get("full_surface_art",false)):
+				check(pose.torso.has("independent_rect") and pose.pelvis.has("independent_rect"),"Missing independently drawn complete torso/pelvis: "+skin)
+			else:
+				check(pose.torso.has("hidden_rect") and pose.pelvis.has("hidden_rect"),"Missing complete occluded body surfaces: "+skin)
 			var key:=str(pose.head.rect)
 			check(not seen.has(key),"Reused head artwork for different directions: "+skin)
 			seen[key]=true
@@ -35,7 +38,10 @@ func _ready()->void:
 		check(not rig._hidden_parts["torso"].visible,"Exact idle should hide occluded torso art when unarmed")
 		for frame in range(32):
 			rig.update_pose(d,f,f*52.0,false,false,.035,Color.WHITE)
-			check(rig._hidden_parts["torso"].visible and rig._hidden_parts["pelvis"].visible,"Movement must fill occluded torso and hips")
+			if bool(rig._skin_data.get("full_surface_art",false)):
+				check(not rig._hidden_parts["torso"].visible and not rig._hidden_parts["pelvis"].visible,"Complete torso and pelvis must not draw duplicate occlusion art")
+			else:
+				check(rig._hidden_parts["torso"].visible and rig._hidden_parts["pelvis"].visible,"Movement must fill occluded torso and hips")
 			for part in rig.ORDER:
 				check(rig.get_part(part).scale.is_equal_approx(Vector2(.5,.5)),"Rigid walking part stretched: "+part)
 		for frame in range(10):rig.update_pose(d,f,Vector2.ZERO,false,false,.05,Color.WHITE)

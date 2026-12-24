@@ -1,0 +1,384 @@
+extends "res://assets/characters/rig_visual.gd"
+
+# Shared hero skeleton. Only the approved first skin opts in today; all
+# existing other hero/monster poses continue through the existing base rig.
+const REFERENCE_SKINS:=["boxhead"]
+const HERO_LAYOUT_PATH:="res://assets/characters/skeletons/hero_shared_layout.json"
+static var _hero_layout:Dictionary={}
+var _uses_shared_layout:=false
+var _pose_dt:=.033
+var _pose_initialized:=false
+var _allow_held_visual:=true
+var _hold_side:=1.0
+var _held_axis:=Vector2.RIGHT
+var _held_center_world:=Vector2.ZERO
+var _held_sprite_center:=Vector2.ZERO
+var _held_sprite_angle:=0.0
+var _held_visible:=false
+var _held_near:="left"
+var _held_facing:=Vector2.DOWN
+var _held_length:=30.0
+var _held_grip_error:=0.0
+
+func uses_reference_pose()->bool:
+	return _uses_shared_layout
+
+func set_reference_item_mode(allow_held_visual:bool)->void:
+	_allow_held_visual=allow_held_visual
+
+func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
+	_uses_shared_layout=skin in REFERENCE_SKINS
+	_pose_initialized=false
+	_held_visible=false
+	if _uses_shared_layout:
+		if _hero_layout.is_empty():
+			var parsed:Variant=JSON.parse_string(FileAccess.get_file_as_string(HERO_LAYOUT_PATH))
+			if parsed is Dictionary:_hero_layout=parsed
+		if _hero_layout.is_empty():return false
+		sprite_scale=_vec(_hero_layout["render_scale"])
+		sprite_offset=_vec(_hero_layout["render_offset"])
+	return super.configure(skin,sprite_scale,sprite_offset)
+
+# Art can change octant, but the live joint pose must not reset with the art.
+func _set_direction(direction:int)->void:
+	if not _uses_shared_layout:
+		super._set_direction(direction)
+		return
+	if direction==_direction:return
+	var previous:Dictionary={}
+	if _direction>=0:
+		for key in _bones:
+			var b:=_bones[key] as Bone2D
+			previous[key]=[b.position,b.rotation]
+	super._set_direction(direction)
+	for key in previous:
+		var b:=_bones[key] as Bone2D
+		b.position=previous[key][0]
+		b.rotation=previous[key][1]
+
+func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
+	if not _uses_shared_layout or not _bases.has(p):
+		super._pose_joint(p,angle,z,shift)
+		return
+	var b:=_bones[p] as Bone2D
+	var blend:=1.0-exp(-24.0*_pose_dt) if _pose_initialized else 1.0
+	var smooth_pos:=b.position.lerp(Vector2(_bases[p])+shift,blend)
+	var smooth_rot:=lerp_angle(b.rotation,angle,blend)
+	super._pose_joint(p,smooth_rot,z,smooth_pos-Vector2(_bases[p]))
+
+func held_visual_length()->float:
+	if _weapon_mode in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite"]:return 16.
+	if _weapon_mode in ["m60","m67_recoilless","rocket","railgun","m72_law","flamethrower_m2a1"]:return 35.
+	if _weapon_mode in ["uzi","m3_grease_gun","tunnel_rat","xm177"]:return 23.
+	return 30.
+func held_visual_pose()->Dictionary:
+	return {"visible":_held_visible,"position":(get_parent() as Node2D).to_local(_held_sprite_center),"angle":_held_sprite_angle,"length":_held_length,"z":-1 if _held_facing.y<-.50 else 3,"flip_v":_held_axis.x<0.,"grip_error":_held_grip_error}
+func _prepare_held_visual(forward:Vector2,torso_height:float,running:float,dt:float)->void:
+	if absf(forward.x)>.16:_hold_side=signf(forward.x)
+	var axis:=Vector2(_hold_side,forward.y*.28+.15+running*.25-_crouch*.10).normalized()
+	_held_axis=Vector2.from_angle(lerp_angle(_held_axis.angle(),axis.angle(),1.-exp(-18.*dt)))
+	_held_facing=forward
+	_held_length=held_visual_length()
+	_held_near="left" if _hold_side>0. else "right"
+	var torso:=_bones["torso"] as Bone2D
+	_held_center_world=torso.to_global(Vector2(_hold_side*8.0,torso_height*(.47-.06*running-.055*_crouch)))
+func _grip_target(limb:String)->Vector2:
+	var torso:=_bones["torso"] as Bone2D
+	var offset:float=-_held_length*.21 if limb==_held_near else _held_length*.15
+	# These are sprite attachment offsets, not real equipment mechanics.
+	var world_pos:=_held_center_world+_held_axis*offset
+	return torso.to_local(world_pos)-Vector2(0,4.0)
+func _palm_world(limb:String)->Vector2:
+	var b:=_bones["hand_"+limb] as Bone2D
+	return b.to_global(Vector2(_hands.get("hand_"+limb,Vector2(0,6)))*.60)
+func _finish_held_visual()->void:
+	var primary:=_palm_world(_held_near)
+	var other:="right" if _held_near=="left" else "left"
+	var secondary:=_palm_world(other)
+	_held_sprite_center=primary+_held_axis*_held_length*.21
+	_held_sprite_angle=_held_axis.angle()
+	_held_grip_error=secondary.distance_to(_held_sprite_center+_held_axis*_held_length*.15)
+
+func _solve_reference_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool,depth_mix:float=0.)->void:
+	var thigh:="thigh_"+limb
+	var shin:="shin_"+limb
+	var foot:="foot_"+limb
+	var a:=_len(shin)
+	var b:=_len(foot)
+	var hip:Vector2=_bases[thigh]
+	var torso:=_bones["torso"] as Bone2D
+	var rest_a:Vector2=_bases[shin]
+	var rest_b:Vector2=_bases[foot]
+	var offset_a:=rest_a.angle()-PI*.5
+	var offset_b:=rest_b.angle()-PI*.5
+	# A fixed-length two-bone chain. Foot contact and ankle travel are
+	# computed in the ground plane, then projected into the isometric image.
+	# No independently translating thighs, no knee caps that destroy IK.
+	var rest_ankle:=hip+rest_a+rest_b
+	var center:=float(Vector2(_bases["pelvis"]).x)
+	var narrow:=rest_ankle.x
+	var projected:=Vector2(forward.x*.85,forward.y*.33)
+	var step_x:=projected.x*sample.x
+	# The front three-quarter perspective uses distinct hip lanes. Prevent
+	# thighs crossing the centreline; fore/aft depth is represented by lift
+	# and screen Y. Only actual side profile may intentionally occlude.
+	if absf(forward.x)<.45:
+		var lane_sign:=signf(rest_ankle.x-center)
+		step_x=clampf(step_x,-absf(rest_ankle.x-center)*.63,absf(rest_ankle.x-center)*.63)
+		if lane_sign!=0 and (narrow+step_x-center)*lane_sign<5.:step_x=center+lane_sign*5.-narrow
+	var ground:=Vector2(_bases["torso"])+Vector2(narrow+step_x,rest_ankle.y+projected.y*sample.x-sample.y)
+	var goal:=torso.transform.affine_inverse()*ground-hip
+	var side_sign:=1.0 if forward.x>=0 else -1.0
+	# Frontal steps bend in depth, not outwards. For the near leg use the
+	# same forward bending direction as the hip and keep soles horizontal.
+	var bend:=-side_sign
+	if absf(forward.x)<.35:bend=-1.0 if limb=="left" else 1.0
+	var sol:=GAIT.solve(goal,a,b,bend)
+	var a_rot:=wrapf(sol.x-offset_a,-PI,PI)
+	var b_rot:=wrapf(sol.y+offset_a-offset_b,-PI,PI)
+	# Smoothly resolve the last fraction of a step into the exact rest pose.
+	if _strength<.10 and _crouch<.01 and _crawl_blend<.01:
+		a_rot*=smoothstep(0.0,.10,_strength)
+		b_rot*=smoothstep(0.0,.10,_strength)
+	# At pure north/south, the knees flex in depth, not side-to-side.
+	# Keep the shin and thigh artwork rigid, slightly overlap the joints
+	# in their projected depth axis, and keep both feet in their own lane.
+	var leg_side:=-1.0 if limb=="left" else 1.0
+	var depth_y:=clampf(sample.x*forward.y*.62-sample.y*.90,-14.0,9.0)
+	var straight_thigh:=leg_side*.020*_strength+forward.x*.035*sample.x/maxf(a+b,1.0)
+	var straight_shin:=-straight_thigh*.72
+	a_rot=lerp_angle(a_rot,straight_thigh,depth_mix)
+	b_rot=lerp_angle(b_rot,straight_shin,depth_mix)
+	var z:=-2 if near else -5
+	if depth_mix>.55:
+		z=-2 if depth_y>=0.0 else -5
+	_pose_joint(thigh,a_rot,z+2,Vector2(0,depth_y*.35*depth_mix))
+	_pose_joint(shin,b_rot,z+1,Vector2(0,depth_y*.325*depth_mix))
+	_pose_joint(foot,-torso.rotation-a_rot-b_rot+toe*(1.0-.82*depth_mix),z,Vector2(0,depth_y*.325*depth_mix))
+	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
+	_foot_swing[limb]=sample.z>.5
+
+func _solve_reference_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0,depth_mix:float=0.,depth_y:float=0.,hold:bool=false)->void:
+	var upper:="upper_arm_"+limb
+	var fore:="forearm_"+limb
+	var hand:="hand_"+limb
+	var a:=_len(fore)
+	var b:=_len(hand)
+	var shoulder:Vector2=_bases[upper]
+	var sol:=GAIT.solve(target-shoulder,a,b,bend)
+	var z:=4 if near or depth_mix>.55 else -1
+	var a_offset:=Vector2(_bases[fore]).angle()-PI*.5
+	var b_offset:=Vector2(_bases[hand]).angle()-PI*.5
+	var a_rot:=sol.x-a_offset
+	var b_rot:=sol.y+a_offset-b_offset
+	var arm_side:=-1.0 if limb=="left" else 1.0
+	a_rot=lerp_angle(a_rot,arm_side*.025*_strength,depth_mix)
+	b_rot=lerp_angle(b_rot,-arm_side*.020*_strength,depth_mix)
+	var hand_layer:=z-1
+	var fore_layer:=z
+	var upper_layer:=z+1
+	if hold and _held_facing.y>=-.50:
+		hand_layer=6 # hands in front of the separate game sprite
+		fore_layer=4 if near else 2
+	elif hold:
+		# Looking at the actor's back: the hands and held prop are on the
+		# opposite face of the body. Never draw the fist through its back.
+		upper_layer=1
+		fore_layer=0
+		hand_layer=0
+	_pose_joint(upper,a_rot,upper_layer,Vector2(0,depth_y*.28*depth_mix))
+	_pose_joint(fore,b_rot,fore_layer,Vector2(0,depth_y*.42*depth_mix))
+	_pose_joint(hand,-a_rot-b_rot+wrist,hand_layer,Vector2(0,depth_y*.30*depth_mix))
+func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
+	if not _uses_shared_layout:
+		super.update_pose(direction,facing,velocity,attacking,armed,delta,tint)
+		return
+	if not is_configured():
+		return
+	visible=true
+	modulate=tint
+	_set_direction(direction)
+	var dt:=minf(delta,.05)
+	_pose_dt=dt
+	_pose_initialized=true
+	var speed:=velocity.length()
+	_crawl_blend=move_toward(_crawl_blend,1.0 if _crawl else 0.0,dt*4.4)
+	if _crawl and speed>3:
+		_crawl_phase=fposmod(_crawl_phase+dt*clampf(speed*.072,.65,2.1),1.0)
+	var active_attack:=attacking or not _attack_stage.is_empty()
+	if active_attack and (not _attack_was_active or (not _previous_attack_stage.is_empty() and _attack_stage.is_empty())):
+		_attack_elapsed=0.0
+	_previous_attack_stage=_attack_stage
+	if active_attack:
+		_attack_elapsed+=dt
+	_attack_was_active=active_attack
+	_attack_blend=move_toward(_attack_blend,1.0 if active_attack else 0.0,dt*(12.0 if active_attack else 5.0))
+	# Melee impact, withdrawal and recovery; windup/cast uses the actor's real timers.
+	var melee_release:=pow(clampf(1.0-_attack_elapsed/.42,0.0,1.0),.8)*_attack_blend
+	var cast_charge:=_attack_charge*_attack_blend if _attack_stage in ["windup","scream"] else 0.0
+	var cast_release:=melee_release if _attack_stage.is_empty() else 0.0
+	var moving:=speed>5.0
+	var forward:=facing.normalized() if facing.length_squared()>.01 else Vector2.DOWN
+	if moving:
+		# Resume the phase actually reached, even if a stop animation is in progress.
+		_settling=false
+		_gait_direction=_gait_direction.lerp(velocity.normalized(),minf(1,dt*12)).normalized()
+		_motion_speed=move_toward(_motion_speed,speed,dt*450)
+		_strength=move_toward(_strength,1.0,dt*7)
+	elif _was_moving:
+		# Finish the current transfer to the next heel-contact boundary.
+		_settling=true
+		_settle_elapsed=0.0
+		_settle_phase_from=_phase
+		_settle_phase_to=ceil((_phase+.035)*2.0)*.5
+		_settle_strength=_strength
+		_settle_speed=_motion_speed
+		_settle_duration=clampf(.20+(_settle_phase_to-_settle_phase_from)*.40,.23,.40)
+	_was_moving=moving
+	if _settling:
+		_settle_elapsed=minf(_settle_duration,_settle_elapsed+dt)
+		var t:=_settle_elapsed/_settle_duration
+		var eased:=t*t*(3.0-2.0*t)
+		_phase=fposmod(lerpf(_settle_phase_from,_settle_phase_to,eased),1.0)
+		_strength=_settle_strength*(1.0-eased)
+		_motion_speed=_settle_speed*(1.0-eased)
+		if t>=1.0:
+			_settling=false
+	elif not moving:
+		_motion_speed=0.0
+		_strength=0.0
+	var span:=_len("shin_left")+_len("foot_left")
+	var body_w:=float(_hero_layout.get("body_width",80) if _uses_shared_layout else _skin_data.get("body_width",80))
+	var torso_h:=float((_parts["torso"] as Sprite2D).texture.get_height())/_art_density
+	# Only the explicit sprint input causes the human run cycle. Enemy
+	# fast pursuit uses the equivalent cycle based on its real velocity.
+	var wants_run:bool=(_sprint_requested if _skin not in DAMAGEABLE else (_skin=="runner" or _motion_speed>105)) and moving and _crouch<.15
+	_run_blend=move_toward(_run_blend,1.0 if wants_run else 0.0,dt*5.0)
+	var running:=_run_blend
+	_locomotion_mode="crouch" if _crouch>.5 else "run" if running>.5 else "walk" if moving else "stop" if _settling else "idle"
+	var duty:=lerpf(lerpf(.64,.48,running),.73,_crouch)
+	var max_stride:=span*lerpf(lerpf(.40,.51,running),.20,_crouch)
+	var stride_world:=maxf(max_stride*_sprite_scale.x,1)
+	var natural_rate:=lerpf(1.25,2.60,clampf(_motion_speed/128.0,0.0,1.0))
+	if _skin=="tank":natural_rate*=.78
+	elif _skin=="runner":natural_rate*=1.14
+	var rate:=lerpf(lerpf(natural_rate,3.10,running),1.52,_crouch)
+	var amp:=minf(max_stride,_motion_speed*duty/maxf(2*rate*_sprite_scale.x,.01))*_strength
+	if moving:
+		_phase=fposmod(_phase+dt*rate,1)
+	var beat:=sin(_phase*TAU)
+	var side:=1.0 if forward.x>=-.01 else -1.0
+	var near:="left" if side>0 else "right"
+	var far:="right" if near=="left" else "left"
+	var support:=Vector2(beat*body_w*.018*_strength,span*lerpf(.015,.039,running)*_strength-absf(beat)*span*lerpf(.010,.019,running)*_strength)
+	support.x+=_gait_direction.x*torso_h*.075*running
+	support.y+=torso_h*.30*_crouch
+	_art_pose_active=moving or _settling or armed or _attack_blend>.01 or _crawl_blend>.01 or _crouch>.01 or _radio_pose>.01 or _throw_pose>.01
+	var pull:=sin(_crawl_phase*TAU)
+	var torso_angle:=beat*.008*_strength+_crouch*side*.08+_gait_direction.x*.19*running
+	if not armed:
+		torso_angle+=side*.18*cast_charge-side*.19*cast_release
+		support+=Vector2(forward.x*torso_h*.12*cast_release,-torso_h*.045*cast_charge)
+	var crawl_angle:=side*(.83 if _skin in ["tank","swamper","devil"] else 1.02)+pull*.035
+	var ground_y:=float(_skin_data.get("ground",[0,0])[1])
+	var root_base:Vector2=_bases["torso"]
+	var mean_arm:=(_len("forearm_left")+_len("hand_left")+_len("forearm_right")+_len("hand_right"))*.5
+	var crawl_shift:=Vector2(side*torso_h*(.04+.04*pull),ground_y-root_base.y-mean_arm*.76)
+	_pose_joint("torso",lerpf(torso_angle,crawl_angle,_crawl_blend),2,support.lerp(crawl_shift,_crawl_blend))
+	_pose_joint("pelvis",0,1)
+	_pose_joint("head",-beat*.012*_strength+-crawl_angle*.86*_crawl_blend-side*.20*cast_charge+side*.08*cast_release-_gait_direction.x*.09*running,6)
+	var gait_forward:=_gait_direction if moving or _strength>.01 else forward
+	_held_visible=_allow_held_visual and armed and not _weapon_mode.is_empty() and _radio_pose<.04 and _throw_pose<.01 and _crawl_blend<.01
+	if _held_visible:_prepare_held_visual(forward,torso_h,running,dt)
+	var depth_mix:=smoothstep(.88,.985,absf(forward.y)) if direction in [2,6] and _crawl_blend<.01 and _crouch<.15 else 0.0
+	if not moving and not _settling and _crawl_blend<.01 and not armed and _attack_blend<.01 and _radio_pose<.01 and _crouch<.01 and _throw_pose<.01:
+		for l in ["left","right"]:
+			var leg_z:=-2 if l==near else -5
+			var arm_z:=4 if l==near or depth_mix>.55 else -1
+			_pose_joint("foot_"+l,0.0,leg_z)
+			_pose_joint("shin_"+l,0.0,leg_z+1)
+			_pose_joint("thigh_"+l,0.0,leg_z+2)
+			_pose_joint("upper_arm_"+l,0.0,arm_z+1)
+			_pose_joint("forearm_"+l,0.0,arm_z)
+			_pose_joint("hand_"+l,0.0,arm_z-1)
+		return
+	var samples:Dictionary={}
+	for l in ["left","right"]:
+		var ph:=fposmod(_phase+(.5 if l=="right" else 0),1)
+		var lift_height:=span*lerpf(lerpf(.095,.17,running),.06,_crouch)*_strength
+		var sample:=GAIT.sample(ph,amp,lerpf(lift_height,span*.19*_strength,depth_mix),duty)
+		samples[l]=sample
+		var toe:=0.0
+		if ph>duty*.82 and ph<duty:
+			toe=-side*sin((ph-duty*.82)/(duty*.18)*PI)*.18*_strength
+		_solve_reference_leg(l,gait_forward,sample,toe,l==near,depth_mix)
+		if _crawl_blend>.01:
+			var drag:=sin(_crawl_phase*TAU+(PI if l=="right" else 0.0))
+			var th:=_bones["thigh_"+l] as Bone2D
+			var sh:=_bones["shin_"+l] as Bone2D
+			var ft:=_bones["foot_"+l] as Bone2D
+			var leg_depth:=-2 if l==near else -5
+			_pose_joint("thigh_"+l,lerpf(th.rotation,-side*(.14+drag*.13),_crawl_blend),leg_depth+2)
+			_pose_joint("shin_"+l,lerpf(sh.rotation,side*(.17+.28*maxf(0,drag)),_crawl_blend),leg_depth+1)
+			_pose_joint("foot_"+l,lerpf(ft.rotation,-.10*side,_crawl_blend),leg_depth)
+	for l in [near,far]:
+		var shoulder:Vector2=_bases["upper_arm_"+l]
+		var arm_len:=_len("forearm_"+l)+_len("hand_"+l)
+		var sign:=-1.0 if l=="left" else 1.0
+		var stride:Vector3=samples[l]
+		var swing:=-stride.x/maxf(max_stride,.01)
+		var arm_swing:=gait_forward.x*swing*lerpf(lerpf(.29,.50,running),.20,_crouch)
+		var rest_arm:=Vector2(_bases["forearm_"+l])+Vector2(_bases["hand_"+l])
+		var target:=shoulder+rest_arm.rotated(-arm_swing)*lerpf(.998,.80,running)+Vector2(sign*body_w*.010,0)
+		target.y-=absf(gait_forward.y)*maxf(0.0,swing)*arm_len*.105
+		if _skin in DAMAGEABLE and _attack_blend<.05:
+			target=target.lerp(shoulder+Vector2(forward.x*.28,.83+forward.y*.09)*arm_len,.28)
+		var bend:=side
+		var wrist:=0.0
+		if _held_visible:
+			target=_grip_target(l)
+			bend=1.0 if l==_held_near else -1.0
+			wrist=_held_axis.angle()*.18
+		elif _crawl_blend>.01:
+			# Arms alternately extend to plant, then pull the body over their hands.
+			var p:=fposmod(_crawl_phase+(.5 if l=="right" else 0.0),1.0)
+			var pull_x:=lerpf(.88,.16,smoothstep(.0,.6,p)) if p<.6 else lerpf(.16,.88,smoothstep(.6,1.0,p))
+			var lift:=sin(clampf((p-.6)/.4,0,1)*PI)*.22
+			var torso_bone:=_bones["torso"] as Bone2D
+			var shoulder_world:=torso_bone.transform*shoulder
+			var ground_target:=Vector2(shoulder_world.x+forward.x*arm_len*(pull_x*.85+.12),ground_y-arm_len*(.10+lift))
+			var crawl_target:=torso_bone.transform.affine_inverse()*ground_target
+			if active_attack and l==near:crawl_target+=Vector2(forward.x,0).rotated(-torso_bone.rotation)*arm_len*.20*melee_release
+			target=target.lerp(crawl_target,_crawl_blend)
+			bend=-side
+		elif l==near and _throw_pose>0:
+			var progress:=1-_throw_pose
+			target=shoulder+Vector2(side*lerpf(-.25,.82,progress),lerpf(-.40,.45,progress))*arm_len
+		elif l==near and _radio_pose>.01:
+			target=target.lerp(Vector2(sign*body_w*.23,-torso_h*.12),_radio_pose)
+		elif armed and l==near and (running<.5 or attacking):
+			target=shoulder+Vector2(forward.x*.58,.42+forward.y*.15)*arm_len
+			wrist=forward.angle()*.32
+		elif armed and l==far and (running<.5 or attacking) and _weapon_mode not in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite","barrel","fake_wall",""]:
+			var main_hand:=_bones["hand_"+near] as Bone2D
+			var torso:=_bones["torso"] as Bone2D
+			target=torso.to_local(main_hand.global_position+forward*body_w*_sprite_scale.x*.35)
+			bend=-side
+		elif _attack_blend>.01 and not armed:
+			var reach:=.88 if _skin in ["tank","devil","runner"] else .68
+			var strike_strength:=melee_release*(1.0 if l==near else .72)
+			var strike:=shoulder+Vector2(forward.x*reach,.28+forward.y*.23)*arm_len
+			var draw_back:=shoulder+Vector2(-forward.x*.30,-.18 if _skin in ["devil","screamer","spitter"] else .33)*arm_len
+			if _attack_stage=="scream":
+				draw_back=shoulder+Vector2(sign*.66,-.28)*arm_len
+				wrist=sign*.23*cast_charge
+			target=target.lerp(draw_back,cast_charge).lerp(strike,strike_strength)
+			if _skin=="tank":wrist=side*.22*strike_strength
+		var arm_depth_mix:=depth_mix if not armed and _radio_pose<.01 and _throw_pose<.01 and _attack_blend<.01 else 0.
+		var depth_displacement:=clampf(swing*gait_forward.y*8.2,-8.,8.)
+		_solve_reference_arm(l,target,bend,l==near,wrist,arm_depth_mix,depth_displacement,_held_visible)
+	if _held_visible:_finish_held_visual()
+	if _crawl_blend>.01:
+		_align_crawl_to_ground()
+	else:_crawl_shadow_offset=Vector2.ZERO
+
