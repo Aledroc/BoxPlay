@@ -624,7 +624,9 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	_weapon_sprite.modulate=Color.WHITE
 	if "carrying_cargo" in parent and parent.carrying_cargo:
 		var shell: bool = parent.carrying_shell
-		var cargo: Texture2D = preload("res://assets/missions/heavy_shell.svg") if shell else preload("res://assets/missions/op_samples.png")
+		var cargo: Texture2D = parent.cargo_texture
+		if cargo == null:
+			cargo = preload("res://assets/missions/heavy_shell.svg") if shell else preload("res://assets/missions/op_samples.png")
 		_weapon_sprite.texture = cargo
 		_weapon_sprite.visible = true
 		_weapon_sprite.flip_v = false

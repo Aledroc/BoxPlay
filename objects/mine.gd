@@ -68,7 +68,7 @@ func _physics_process(delta: float) -> void:
 			armed_changed.emit(true)
 			if armed_indicator:
 				armed_indicator.color = Color(1.0, 0.1, 0.1, 1.0)
-			if mine_sprite and catalog_art!="claymore":
+			if mine_sprite and catalog_art not in ["claymore", "mission"]:
 				var armed_tex = load("res://assets/sprites/objects/mine_armed.png")
 				if armed_tex:
 					mine_sprite.texture = armed_tex

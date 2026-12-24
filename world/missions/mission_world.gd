@@ -24,8 +24,8 @@ const PICKUP_SCENE: PackedScene = preload("res://objects/supply_pickup.tscn")
 const EXPLOSION_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
 
 const TEX_HELICOPTER: Texture2D = preload("res://assets/missions/op_helicopter.png")
-const TEX_JEEP: Texture2D = preload("res://assets/missions/op_jeep.png")
-const TEX_FLAG: Texture2D = preload("res://assets/missions/op_flag.png")
+const ESCORT_JEEP := preload("res://world/missions/escort_jeep.gd")
+const TEX_FLAG: Texture2D = preload("res://assets/missions/banner.svg")
 # Separate authored views keep the game's isometric projection intact.
 const TEX_ARTILLERY_VIEWS:Array[Texture2D]=[
 	preload("res://assets/missions/props/prop_artillery.png"),
@@ -1591,6 +1591,11 @@ func spawn_barrel(pos: Vector2, owner_node: Node = null) -> Barrel:
 		return null
 	entities.add_child(b)
 	b.global_position = pos
+	if owner_node == null:
+		var drum := b.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		if drum:
+			drum.texture = preload("res://assets/missions/drum.svg")
+			drum.scale = Vector2.ONE * 0.18
 	if owner_node is Node2D:
 		b.source_owner = owner_node as Node2D
 	return b
@@ -1602,6 +1607,10 @@ func spawn_mine(pos: Vector2) -> ProximityMine:
 		return null
 	entities.add_child(m)
 	m.global_position = pos
+	if m.mine_sprite:
+		m.catalog_art = "mission"
+		m.mine_sprite.texture = preload("res://assets/missions/mine.svg")
+		m.mine_sprite.scale = Vector2.ONE * 0.16
 	return m
 
 
@@ -1656,9 +1665,12 @@ func _make_cargo_outline_material(sprite_scale: float) -> ShaderMaterial:
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	match kind:
 		"flag":
-			return _make_prop_sprite(TEX_FLAG, pos, PROP_SCALE)
+			return _make_prop_sprite(TEX_FLAG, pos, 0.34)
 		"jeep":
-			return _make_prop_sprite(TEX_JEEP, pos, PROP_SCALE)
+			var vehicle := ESCORT_JEEP.new()
+			vehicle.position = pos
+			add_child(vehicle)
+			return vehicle
 		"barricade":
 			return _make_barricade(pos)
 		"samples":
@@ -1670,9 +1682,9 @@ func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 		"demolition_target":
 			return _make_demolition_target(pos)
 		"cage":
-			return _make_cage(pos)
+			return _make_cage(pos, maxi(1, data.get("count", 2)))
 		"prisoner":
-			return _make_prisoner(pos)
+			return _make_prisoner(pos, data.get("index", 0))
 		"nest":
 			return _make_nest(pos)
 		"plane_wreck":
@@ -1710,57 +1722,38 @@ func _make_demolition_target(pos: Vector2) -> Node2D:
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var base := Polygon2D.new()
-	base.polygon = PackedVector2Array([
-		Vector2(-52.0, -32.0), Vector2(52.0, -32.0),
-		Vector2(56.0, 32.0), Vector2(-56.0, 32.0),
-	])
-	base.color = Color(0.28, 0.24, 0.17, 1.0)
-	root.add_child(base)
-	var roof := Polygon2D.new()
-	roof.polygon = PackedVector2Array([
-		Vector2(-46.0, -24.0), Vector2(46.0, -24.0),
-		Vector2(46.0, 20.0), Vector2(-46.0, 20.0),
-	])
-	roof.color = Color(0.38, 0.34, 0.24, 1.0)
-	root.add_child(roof)
-	for x_off in [-24.0, 0.0, 24.0]:
-		var beam := Polygon2D.new()
-		beam.polygon = PackedVector2Array([
-			Vector2(x_off - 4.0, -28.0), Vector2(x_off + 4.0, -28.0),
-			Vector2(x_off + 4.0, 28.0), Vector2(x_off - 4.0, 28.0),
-		])
-		beam.color = Color(0.20, 0.15, 0.10, 1.0)
-		root.add_child(beam)
+	_art(root, preload("res://assets/missions/depot.svg"), 96, -22)
 	GameGroundShadow.contact_only(root,Vector2(0,23.),104.,35.)
 	return root
 
 
-func _make_cage(pos: Vector2) -> Node2D:
+const CAPTIVES := [preload("res://assets/missions/captive0.svg"), preload("res://assets/missions/captive1.svg")]
+
+
+func _art(root: Node2D, tex: Texture2D, width: float, y: float) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.texture = tex
+	sprite.scale = Vector2.ONE * (width / tex.get_width())
+	sprite.position.y = y
+	root.add_child(sprite)
+	return sprite
+
+
+func _make_cage(pos: Vector2, count: int) -> Node2D:
 	var root := Node2D.new()
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var floor_poly := Polygon2D.new()
-	floor_poly.polygon = PackedVector2Array([
-		Vector2(-32.0, -24.0), Vector2(32.0, -24.0),
-		Vector2(32.0, 24.0), Vector2(-32.0, 24.0),
-	])
-	floor_poly.color = Color(0.22, 0.18, 0.12, 0.9)
-	root.add_child(floor_poly)
-	for i in 5:
-		var bx := -24.0 + float(i) * 12.0
-		var bar := Polygon2D.new()
-		bar.polygon = PackedVector2Array([
-			Vector2(bx - 2.0, -24.0), Vector2(bx + 2.0, -24.0),
-			Vector2(bx + 2.0, 24.0), Vector2(bx - 2.0, 24.0),
-		])
-		bar.color = Color(0.54, 0.45, 0.28, 1.0)
-		root.add_child(bar)
+	_art(root, preload("res://assets/missions/cell.svg"), 119, -25)
+	for i in count:
+		var captive := _art(root, CAPTIVES[i % 2], minf(32, 90.0 / count), -21)
+		captive.name = "Inside%d" % i
+		captive.position.x = (i - (count - 1) * 0.5) * 37.0 / maxi(1, count - 1) - 6.0
+	_art(root, preload("res://assets/missions/bars.svg"), 119, -25).name = "Gate"
 	var bg := ColorRect.new()
 	bg.name = "CageProgressBg"
 	bg.size = Vector2(56.0, 6.0)
-	bg.position = Vector2(-28.0, -34.0)
+	bg.position = Vector2(-28.0, -69.0)
 	bg.color = Color(0.08, 0.08, 0.08, 0.85)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.visible = false
@@ -1768,7 +1761,7 @@ func _make_cage(pos: Vector2) -> Node2D:
 	var prog := ColorRect.new()
 	prog.name = "CageProgress"
 	prog.size = Vector2(0.0, 4.0)
-	prog.position = Vector2(-27.0, -33.0)
+	prog.position = Vector2(-27.0, -68.0)
 	prog.color = Color(0.45, 0.88, 0.65, 1.0)
 	prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prog.visible = false
@@ -1777,35 +1770,22 @@ func _make_cage(pos: Vector2) -> Node2D:
 	return root
 
 
-func _make_prisoner(pos: Vector2) -> Node2D:
+func _make_prisoner(pos: Vector2, index: int) -> Node2D:
 	var root := Node2D.new()
 	root.position = pos
 	root.z_index = 3
 	add_child(root)
-	var body := Polygon2D.new()
-	body.polygon = PackedVector2Array([
-		Vector2(-8.0, -14.0), Vector2(8.0, -14.0),
-		Vector2(8.0, 10.0), Vector2(-8.0, 10.0),
-	])
-	body.color = Color(0.42, 0.62, 0.36, 1.0)
-	root.add_child(body)
-	var head := Polygon2D.new()
-	head.polygon = PackedVector2Array([
-		Vector2(-6.0, -24.0), Vector2(6.0, -24.0),
-		Vector2(6.0, -14.0), Vector2(-6.0, -14.0),
-	])
-	head.color = Color(0.86, 0.72, 0.56, 1.0)
-	root.add_child(head)
+	_art(root, CAPTIVES[index % 2], 32, -18).name = "Portrait"
 	var hp_bg := ColorRect.new()
 	hp_bg.size = Vector2(24.0, 4.0)
-	hp_bg.position = Vector2(-12.0, -32.0)
+	hp_bg.position = Vector2(-12.0, -48.0)
 	hp_bg.color = Color(0.10, 0.10, 0.10, 0.85)
 	hp_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hp_bg)
 	var hp_bar := ColorRect.new()
 	hp_bar.name = "HpBar"
 	hp_bar.size = Vector2(22.0, 2.0)
-	hp_bar.position = Vector2(-11.0, -31.0)
+	hp_bar.position = Vector2(-11.0, -47.0)
 	hp_bar.color = Color(0.45, 0.90, 0.55, 1.0)
 	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hp_bar)
@@ -1818,23 +1798,7 @@ func _make_nest(pos: Vector2) -> Node2D:
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var outer := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for i in range(10):
-		var a := TAU * float(i) / 10.0
-		var r := 34.0 if (i % 2 == 0) else 26.0
-		pts.append(Vector2(cos(a) * r, sin(a) * r * 0.85))
-	outer.polygon = pts
-	outer.color = Color(0.32, 0.14, 0.16, 1.0)
-	root.add_child(outer)
-	var inner := Polygon2D.new()
-	var ipts := PackedVector2Array()
-	for i in range(8):
-		var a := TAU * float(i) / 8.0
-		ipts.append(Vector2(cos(a) * 16.0, sin(a) * 13.0))
-	inner.polygon = ipts
-	inner.color = Color(0.58, 0.18, 0.22, 1.0)
-	root.add_child(inner)
+	_art(root, preload("res://assets/missions/nest.svg"), 72, -2)
 	var hp_bg := ColorRect.new()
 	hp_bg.size = Vector2(44.0, 5.0)
 	hp_bg.position = Vector2(-22.0, -38.0)
@@ -1857,20 +1821,7 @@ func _make_plane_wreck(pos: Vector2) -> Node2D:
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var wing := Polygon2D.new()
-	wing.polygon = PackedVector2Array([
-		Vector2(-68.0, -10.0), Vector2(68.0, -18.0),
-		Vector2(64.0, 8.0), Vector2(-64.0, 14.0),
-	])
-	wing.color = Color(0.32, 0.36, 0.30, 1.0)
-	root.add_child(wing)
-	var fuselage := Polygon2D.new()
-	fuselage.polygon = PackedVector2Array([
-		Vector2(-16.0, -48.0), Vector2(16.0, -48.0),
-		Vector2(14.0, 44.0), Vector2(-14.0, 44.0),
-	])
-	fuselage.color = Color(0.26, 0.30, 0.24, 1.0)
-	root.add_child(fuselage)
+	_art(root, preload("res://assets/missions/wreck.svg"), 124, -12)
 	var beacon := ColorRect.new()
 	beacon.size = Vector2(10.0, 10.0)
 	beacon.position = Vector2(-5.0, -5.0)
@@ -1888,7 +1839,7 @@ func _make_prop_sprite(tex: Texture2D, pos: Vector2, sc: float) -> Sprite2D:
 	spr.position = pos
 	spr.z_index = 2
 	add_child(spr)
-	var kind:="jeep" if tex==TEX_JEEP else "flag" if tex==TEX_FLAG else "samples"
+	var kind:="flag" if tex==TEX_FLAG else "samples"
 	GameGroundShadow.attach(spr,spr,kind,-2)
 	return spr
 
@@ -1898,23 +1849,7 @@ func _make_barricade(pos: Vector2) -> Node2D:
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var log_specs := [
-		{"rot": -0.22, "offset": Vector2(0.0, -8.0), "w": 68.0, "h": 13.0, "col": Color(0.28, 0.19, 0.11, 1.0)},
-		{"rot": 0.18, "offset": Vector2(2.0, 5.0), "w": 62.0, "h": 12.0, "col": Color(0.22, 0.14, 0.08, 1.0)},
-		{"rot": -0.05, "offset": Vector2(-3.0, 15.0), "w": 54.0, "h": 10.0, "col": Color(0.32, 0.22, 0.13, 1.0)},
-	]
-	for spec in log_specs:
-		var poly := Polygon2D.new()
-		var hw: float = float(spec["w"]) * 0.5
-		var hh: float = float(spec["h"]) * 0.5
-		poly.polygon = PackedVector2Array([
-			Vector2(-hw, -hh), Vector2(hw, -hh),
-			Vector2(hw, hh), Vector2(-hw, hh),
-		])
-		poly.color = spec["col"]
-		poly.position = spec["offset"]
-		poly.rotation = float(spec["rot"])
-		root.add_child(poly)
+	_art(root, preload("res://assets/missions/block.svg"), 66, -6)
 	var bg := ColorRect.new()
 	bg.name = "BarricadeProgressBg"
 	bg.size = Vector2(56.0, 6.0)
@@ -2094,11 +2029,9 @@ func build_jeep_route(start_pos: Vector2) -> Dictionary:
 
 func _make_radio(pos: Vector2) -> Sprite2D:
 	var spr := Sprite2D.new()
-	spr.texture = TEX_LOBBY_ATLAS
-	spr.region_enabled = true
-	spr.region_rect = RADIO_REGION
-	spr.scale = Vector2(RADIO_WIDTH / RADIO_REGION.size.x, RADIO_WIDTH / RADIO_REGION.size.x)
-	spr.offset = Vector2(0.0, -RADIO_REGION.size.y * 0.5)
+	spr.texture = preload("res://assets/missions/radio.svg")
+	spr.scale = Vector2.ONE * (52.0 / spr.texture.get_width())
+	spr.offset.y = -70
 	spr.position = pos
 	spr.z_index = 2
 	add_child(spr)
@@ -2184,6 +2117,7 @@ func set_carrying(player: PlayerEntity, carrying: bool) -> void:
 		player.carrying_cargo = carrying
 		if not carrying:
 			player.carrying_shell = false
+			player.cargo_texture = null
 
 
 func _ring(point: Vector2, radius: float, progress := 0.0) -> void:
@@ -2212,7 +2146,7 @@ func _draw_objectives() -> void:
 					_ring(item.box.global_position, 32)
 			continue
 		if obj.stage < obj.route.size():
-			_ring(obj.checkpoint, 78, obj.stage_time / float(obj.route[obj.stage][3]))
+			_ring(obj.checkpoint, 32 if obj.route[obj.stage][1] == "keys" else 78, obj.stage_time / float(obj.route[obj.stage][3]))
 			continue
 		var st := obj.state
 		var radius := float(obj.params.get("zone_radius", 0))
@@ -2229,7 +2163,7 @@ func _draw_objectives() -> void:
 				if st.cage_opened:
 					_ring(extract_pos, 140)
 				else:
-					_ring(obj.zone, radius, st.open_progress)
+					_ring(obj.zone, 43, st.open_progress)
 			_:
 				if obj.mode in ["demolition", "clear"] or st.get("phase", 1) == 2:
 					radius = float(obj.params.radius)

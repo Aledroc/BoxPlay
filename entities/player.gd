@@ -153,6 +153,7 @@ var is_network_puppet: bool = false
 var is_remote_controlled: bool = false
 var map_open := false
 var carrying_cargo := false
+var cargo_texture: Texture2D
 var carrying_shell := false
 
 func cargo_speed_factor() -> float:
