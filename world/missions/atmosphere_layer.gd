@@ -12,9 +12,10 @@ var _rain_layer: CanvasLayer = null
 var _rain_particles: CPUParticles2D = null
 var _rain_tint: ColorRect = null
 var _rain_enabled: bool = false
-var _fog_layer: CanvasLayer = null
-var _fog_tint: ColorRect = null
-var _fog_enabled: bool = false
+const FOG_SHADER := preload("res://world/missions/station_fog.gdshader")
+var _fog_banks: Dictionary = {}
+var _fog_centers: Array[Vector2] = []
+var fog_observer := Vector2.ZERO
 var _night_layer: CanvasModulate = null
 var darkness: float = 0.0
 var _soundscape: AmbientSoundscape
@@ -59,9 +60,8 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_rain_particles = null
 	_rain_tint = null
 	_rain_enabled = rain_enabled
-	_fog_layer = null
-	_fog_tint = null
-	_fog_enabled = false
+	_fog_banks.clear()
+	_fog_centers.clear()
 	_night_layer = null
 	darkness = 0.0
 	_night_enabled = false
@@ -149,19 +149,6 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_rain_particles.emitting = rain_enabled
 	_rain_layer.add_child(_rain_particles)
 
-	_fog_layer = CanvasLayer.new()
-	_fog_layer.name = "FogLayer"
-	_fog_layer.layer = 5
-	_fog_layer.visible = false
-	add_child(_fog_layer)
-
-	_fog_tint = ColorRect.new()
-	_fog_tint.name = "FogTint"
-	_fog_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_fog_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fog_tint.color = Color(0.68, 0.74, 0.66, 0.38)
-	_fog_layer.add_child(_fog_tint)
-
 	_night_layer = CanvasModulate.new()
 	_night_layer.name = "WorldAmbient"
 	_night_layer.color = Color.WHITE
@@ -214,6 +201,7 @@ func _update_local_biome(delta:float)->void:
 func _process(delta:float)->void:
 	_update_local_biome(delta)
 	_firefly_time+=delta
+	_tick_fog(delta)
 	var redraw:=false
 	for i in _firefly_lights.size():
 		var glow:=_firefly_lights[i]
@@ -248,13 +236,50 @@ func is_rain_enabled() -> bool:
 
 
 func set_fog_enabled(enabled: bool) -> void:
-	_fog_enabled = enabled
-	if is_instance_valid(_fog_layer):
-		_fog_layer.visible = enabled
+	var centers: Array[Vector2] = []
+	if enabled:
+		centers.append(fog_observer)
+	set_fog_zones(centers)
 
 
 func is_fog_enabled() -> bool:
-	return _fog_enabled
+	return not _fog_centers.is_empty()
+
+
+func set_fog_zones(centers: Array[Vector2]) -> void:
+	_fog_centers = centers
+	for center in centers:
+		if _fog_banks.has(center):
+			continue
+		var bank := Polygon2D.new()
+		bank.name = "StationFog"
+		bank.z_index = 18
+		bank.polygon = PackedVector2Array([Vector2(-680,-680), Vector2(680,-680),
+			Vector2(680,680), Vector2(-680,680)])
+		var mat := ShaderMaterial.new()
+		mat.shader = FOG_SHADER
+		mat.set_shader_parameter("spread", 0.0)
+		bank.material = mat
+		add_child(bank)
+		bank.global_position = center
+		_fog_banks[center] = bank
+
+
+func _tick_fog(delta: float) -> void:
+	if _fog_banks.is_empty():
+		return
+	for center: Vector2 in _fog_banks.keys():
+		var bank: Polygon2D = _fog_banks[center]
+		var mat := bank.material as ShaderMaterial
+		var active := _fog_centers.has(center)
+		var spread := float(mat.get_shader_parameter("spread"))
+		spread = move_toward(spread, 1.0 if active else 0.0, delta / (9.0 if active else 4.0))
+		if not active and spread <= 0.0:
+			_fog_banks.erase(center)
+			bank.queue_free()
+			continue
+		mat.set_shader_parameter("spread", spread)
+		mat.set_shader_parameter("observer", fog_observer - center)
 
 
 func set_day_night(elapsed: float) -> void:

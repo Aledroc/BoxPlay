@@ -74,10 +74,23 @@ var route: Array = []
 var cargo: Array[Dictionary] = []
 var dropoff := Vector2.ZERO
 var drop_radius := 60.0
+var station_prop: Node2D
+var checkpoint_prop: Node2D
+
+const STATION_PROPS := {
+	"flag": "flag", "boss": "radio", "destroy": "demolition_target",
+	"defuse": "radio", "escort": "jeep", "clear": "flag",
+	"deliver": "flag", "upload": "radio", "breach": "barricade",
+	"search": "radio", "demolition": "demolition_target", "rescue": "cage",
+	"nests": "radio", "blackbox_hack": "plane_wreck", "artillery_battery": "artillery",
+}
 
 
 func start() -> void:
 	route = ROUTES.get(mode, [])
+	if not route.is_empty():
+		station_prop = mission.spawn_prop(STATION_PROPS[mode], zone)
+		_spawned.append(station_prop)
 	time_limit = maxf(time_limit + 135.0, 240.0 if mode in ["escort", "rescue", "artillery_battery"] else 180.0)
 	_begin_stage()
 
@@ -94,11 +107,25 @@ func _spot(angle: float, distance: float) -> Vector2:
 
 func _begin_stage() -> void:
 	stage_time = 0.0
+	if is_instance_valid(checkpoint_prop) and checkpoint_prop != station_prop:
+		_spawned.erase(checkpoint_prop)
+		checkpoint_prop.queue_free()
+	checkpoint_prop = null
 	if stage >= route.size():
+		if is_instance_valid(station_prop) and mode != "clear":
+			_spawned.erase(station_prop)
+			station_prop.queue_free()
 		_start_main()
 		return
 	var task: Array = route[stage]
 	checkpoint = zone if task[2] == -1 else _spot(float(task[2]) * PI / 4, 310)
+	if task[1] == "courier":
+		checkpoint_prop = _make_cargo_box(checkpoint)
+	elif checkpoint == zone:
+		checkpoint_prop = station_prop
+	else:
+		checkpoint_prop = mission.spawn_prop("radio" if task[1] == "hold" else "flag", checkpoint)
+		_spawned.append(checkpoint_prop)
 	_spawn_wave(5 if task[1] == "secure" else 3)
 
 
@@ -150,7 +177,9 @@ func _tick_stage(delta: float) -> void:
 		if task[1] == "secure" and not mission.enemies_in_radius(checkpoint, 78.0).is_empty():
 			return
 		if task[1] == "courier":
-			_add_cargo(checkpoint, zone)
+			dropoff = zone
+			cargo.append({"box": checkpoint_prop, "carrier": null})
+			checkpoint_prop = null
 			return
 	stage += 1
 	_begin_stage()
@@ -756,12 +785,17 @@ func _clear_ratio() -> float:
 	return float(state.get("defense", 0.0)) / 14.0
 
 
-func _add_cargo(point: Vector2, destination: Vector2) -> void:
-	dropoff = destination
+func _make_cargo_box(point: Vector2) -> Sprite2D:
 	var box: Sprite2D = mission.spawn_prop("samples", point)
 	box.scale = Vector2.ONE * (24.0 / box.texture.get_width())
 	box.offset.y = -box.texture.get_height() * 0.4
 	_spawned.append(box)
+	return box
+
+
+func _add_cargo(point: Vector2, destination: Vector2) -> void:
+	dropoff = destination
+	var box := _make_cargo_box(point)
 	cargo.append({"box": box, "carrier": null})
 
 

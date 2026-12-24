@@ -296,7 +296,7 @@ func _build_markers() -> void:
 	_markers = Node2D.new()
 	_markers.name = "StationMarkers"
 	add_child(_markers)
-	_markers.z_index = 4
+	_markers.z_index = 19
 	_markers.draw.connect(_draw_objectives)
 
 
@@ -383,6 +383,12 @@ func _process(delta: float) -> void:
 	_tick_patrol_alarms(delta)
 	_markers.queue_redraw()
 	_fade_overlay(delta)
+	if is_instance_valid(current_room) and current_room.has_method("get_atmosphere"):
+		var atmosphere: AtmosphereLayer = current_room.get_atmosphere()
+		if is_instance_valid(atmosphere) and not atmosphere._fog_banks.is_empty():
+			var viewer := _get_local_player()
+			if is_instance_valid(viewer):
+				atmosphere.fog_observer = viewer.global_position
 
 
 ## The callsign of a station. The name of the task stays hidden from the
@@ -1674,11 +1680,29 @@ func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	return Node2D.new()
 
 
-func set_objective_fog(enabled: bool) -> void:
-	if enabled:
-		_target_tint = Color(0.14, 0.18, 0.16, 0.34)
-	else:
-		_target_tint = Color(0.0, 0.0, 0.0, 0.0)
+func set_objective_fog(_enabled: bool) -> void:
+	_sync_station_fog()
+
+
+func _sync_station_fog() -> void:
+	if not is_instance_valid(current_room) or not current_room.has_method("get_atmosphere"):
+		return
+	var atmosphere: AtmosphereLayer = current_room.get_atmosphere()
+	if not is_instance_valid(atmosphere):
+		return
+	var centers: Array[Vector2] = []
+	for i in station_modifier_states.size():
+		var ms: Dictionary = station_modifier_states[i]
+		var hacking := i < objectives.size() and bool(objectives[i].state.get("fog_active", false))
+		var foggy := false
+		if ms.get("state") == "active":
+			for modifier in ms.get("mods", []):
+				if modifier.get("id") in ["rice_fog", "fog"]:
+					foggy = true
+					break
+		if hacking or foggy:
+			centers.append(ms.zone)
+	atmosphere.set_fog_zones(centers)
 
 
 func _make_demolition_target(pos: Vector2) -> Node2D:
@@ -2392,9 +2416,7 @@ func _refresh_active_modifiers() -> void:
 	if not is_modifier_active("dry_season"):
 		_dry_fires.clear()
 	_sync_atmosphere_rain()
-	if is_instance_valid(current_room):
-		if current_room.has_method("set_fog_enabled"):
-			current_room.set_fog_enabled(is_modifier_active("rice_fog"))
+	_sync_station_fog()
 	if _hud and is_instance_valid(_hud):
 		_hud.set_modifiers(_active_modifiers)
 		if _hud.has_method("set_comms_jammed"):

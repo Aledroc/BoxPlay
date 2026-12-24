@@ -56,6 +56,7 @@ func _run() -> void:
 		obj.state.started = true
 		player.global_position = obj.zone
 		obj.start()
+		_check(obj.station_prop.is_visible_in_tree() and obj.station_prop.global_position == obj.zone, obj.mode + " station prop")
 		var intrusion_checked := false
 		var put_down := false
 		var recovered := false
@@ -84,6 +85,8 @@ func _run() -> void:
 					continue
 			elif obj.stage < obj.route.size():
 				target = obj.checkpoint
+				if obj.stage_time == 0.0:
+					_check(obj.checkpoint_prop.is_visible_in_tree() and obj.checkpoint_prop.global_position == target, obj.mode + " checkpoint prop")
 				if obj.stage_time == 0.0 and target != obj.zone:
 					_check(world.is_spawn_pos_walkable(target), obj.mode + " checkpoint on dry ground")
 			else:
