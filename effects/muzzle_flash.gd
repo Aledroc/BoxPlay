@@ -16,12 +16,39 @@ var _sprite: Sprite2D = null
 var _light:LocalLight
 var _light_tail:=.26
 var _core_finished:=false
+var _actor_aligned:=false
+var _actor_tip_valid:=false
+var _actor_core_drawn:=false
+var _actor_ref:WeakRef
+var _actor_weapon_id:=""
+
+func follow_actor_visual(actor:PlayerEntity,wid:String)->void:
+	mount_aligned=true
+	_actor_aligned=true
+	_actor_ref=weakref(actor)
+	_actor_weapon_id=wid
+	# The held sprite deliberately has interpolation disabled. Match its
+	# presentation mode and update after its pose controller.
+	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	process_priority=100
+
+func sync_actor_visual()->void:
+	if not _actor_aligned or _core_finished:return
+	var actor:=_actor_ref.get_ref() as PlayerEntity if _actor_ref else null
+	_actor_tip_valid=false
+	if not is_instance_valid(actor) or not is_instance_valid(actor.visual_root) or not actor.visual_root.has_method("drawn_weapon_flash_pose"):return
+	var pose:Dictionary=actor.visual_root.drawn_weapon_flash_pose(_actor_weapon_id)
+	if pose.is_empty():return
+	_actor_tip_valid=true
+	global_position=pose.position
+	global_rotation=float(pose.angle)
+
 
 
 func _ready() -> void:
-	top_level = not mount_aligned
-	z_as_relative = mount_aligned
-	z_index = 0 if mount_aligned else 8
+	top_level = not mount_aligned or _actor_aligned
+	z_as_relative = mount_aligned and not _actor_aligned
+	z_index = 0 if mount_aligned and not _actor_aligned else 8
 	# Keep the visual core brief; illuminate the surroundings after it has vanished.
 	_light_tail=.36 if weapon_type.to_lower()=="shotgun" else .24 if weapon_type.to_lower()=="uzi" else .30
 	var warm:=Color(.50,.73,1.0) if weapon_type.to_lower()=="railgun" else Color(1,.73,.35)
@@ -29,6 +56,7 @@ func _ready() -> void:
 	# A mech's attached effect is an animated local-space shape, not a
 	# detached decal. Its parent is the moving visual output socket.
 	if mount_aligned:
+		sync_actor_visual()
 		queue_redraw()
 		return
 	_sprite = Sprite2D.new()
@@ -41,8 +69,11 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	if not mount_aligned or _core_finished:return
+	if not mount_aligned or _core_finished or (_actor_aligned and not _actor_tip_valid):return
 	var t:=clampf(_elapsed/maxf(duration,.001),0.,1.)
+	if _actor_aligned and not _actor_core_drawn:
+		# Even on a slow rendering frame show one short real attached core.
+		t=minf(t,.62);_actor_core_drawn=true
 	var heavy:=weapon_type.to_lower()=="shotgun"
 	var length:=lerpf(29.0 if heavy else 20.0,8.0,t)
 	var width:=lerpf(10.0 if heavy else 4.8,1.8,t)
@@ -66,9 +97,12 @@ static func light_energy_at(elapsed:float,core:float,tail:float)->float:
 
 
 func _process(delta: float) -> void:
+	if _actor_aligned and not _core_finished:sync_actor_visual()
 	_elapsed += delta
 	if _light:_light.energy=light_energy_at(_elapsed,duration,_light_tail)
 	if _elapsed>=duration and not _core_finished:
+		if _actor_aligned and not _actor_core_drawn and ((_actor_tip_valid and _elapsed<duration+.60) or _elapsed<duration+.25):
+			queue_redraw();return
 		_core_finished=true
 		if _sprite:_sprite.hide()
 		if mount_aligned:queue_redraw()

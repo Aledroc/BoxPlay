@@ -68,6 +68,7 @@ const SHADOWS_BY_SKIN := {
 @onready var shadow_sprite: AnimatedSprite2D = get_node_or_null("ShadowSprite")
 
 static var _weapon_sprite_cache: Dictionary = {}
+static var _held_art_tip_cache: Dictionary = {}
 
 var _weapon_sprite: Sprite2D = null
 var _body_rig: Node2D
@@ -689,6 +690,41 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	_weapon_sprite.flip_v = not (radio or armed_beacon) and facing.x < 0.0
 	_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
 	_show_held_sprite(discontinuity)
+
+# Cosmetic attachment point sampled from the alpha silhouette of the actual
+# rendered game sprite. This never changes the game's projectile/hit origin.
+func drawn_weapon_flash_pose(wid:String)->Dictionary:
+	if not is_instance_valid(_weapon_sprite) or not _weapon_sprite.visible:return {}
+	var texture:=_get_weapon_sprite_tex(wid)
+	if not texture or _weapon_sprite.texture!=texture:return {}
+	var key:=texture.get_instance_id()
+	if not _held_art_tip_cache.has(key):
+		var uv:=Vector2(1.,.5)
+		var img:=texture.get_image()
+		if img and not img.is_empty():
+			if img.is_compressed():img.decompress()
+			var used:=img.get_used_rect()
+			if used.size.x>0 and used.size.y>0:
+				# Use the end of the opaque drawing rather than transparent
+				# image padding or fixed world coordinates.
+				var edge:=used.end.x
+				var begin:=maxi(used.position.x,edge-maxi(2,roundi(used.size.x*.02)))
+				var total_y:=0.
+				var n:=0
+				for x in range(begin,edge):
+					for y in range(used.position.y,used.end.y):
+						if img.get_pixel(x,y).a>=.45:total_y+=float(y)+.5;n+=1
+				uv=Vector2(float(edge)/float(img.get_width()),(total_y/float(n) if n>0 else float(used.get_center().y))/float(img.get_height()))
+		_held_art_tip_cache[key]=uv
+	var tip:Vector2=_held_art_tip_cache[key]
+	if _weapon_sprite.flip_h:tip.x=1.-tip.x
+	if _weapon_sprite.flip_v:tip.y=1.-tip.y
+	var drawn:=_weapon_sprite.get_rect()
+	var local_point:=drawn.position+drawn.size*tip
+	var point:=_weapon_sprite.to_global(local_point)
+	var axis:=(_weapon_sprite.to_global(local_point+Vector2(-1. if _weapon_sprite.flip_h else 1.,0.))-point).normalized()
+	return {"position":point,"angle":axis.angle()}
+
 
 func stratagem_hand_world() -> Vector2:
 	# Use the actual currently drawn held beacon location without moving the actor.

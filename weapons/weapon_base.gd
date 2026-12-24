@@ -287,9 +287,11 @@ func _spawn_visual_flash(pos:Vector2,dir:Vector2)->void:
 	var root:=get_tree().current_scene
 	var fx:=MuzzleFlashEffect.new()
 	fx.weapon_type="shotgun" if weapon_id in ["shotgun","ithaca_37"] else "uzi" if is_auto else weapon_id
+	if weapon_owner is PlayerEntity:fx.follow_actor_visual(weapon_owner,weapon_id)
 	root.add_child(fx)
 	fx.global_position=pos
 	fx.rotation=dir.angle()
+	fx.sync_actor_visual()
 
 
 # Host-only confirmation of successful game shot, using existing SFX.
@@ -316,7 +318,8 @@ static func replay_network_feedback(root:Node,listener:PlayerEntity,actor:Player
 		elif is_instance_valid(listener):sm.play_sound_positional(cue,listener.global_position,pos,800.,.90)
 	if bool(payload.get("flash",false)):
 		var fx:=MuzzleFlashEffect.new();fx.weapon_type=str(payload.get("style","pistol"));fx.set_meta("net_shot_slot",int(payload.get("slot",0)))
-		root.add_child(fx);fx.global_position=pos;fx.rotation=dir.angle()
+		if is_instance_valid(actor):fx.follow_actor_visual(actor,str(payload.get("id","")))
+		root.add_child(fx);fx.global_position=pos;fx.rotation=dir.angle();fx.sync_actor_visual()
 	if include_tracer and bool(payload.get("tracer",false)):
 		var container:=root.get_node_or_null("Projectiles")
 		if container:
