@@ -52,7 +52,7 @@ func _run_tests() -> void:
 		_check(room!=null,"Actual Vietnam room is missing")
 		if room:
 			var ground:=room.get_node_or_null("CampGround/GroundIllustration") as Sprite2D
-			_check(ground!=null and ground.texture.resource_path.ends_with("vn14_laterite_camp.jpg"),"New independent camp drawing loaded")
+			_check(ground!=null and ground.texture.resource_path.ends_with("vn14_laterite_camp_wide.jpg"),"New independent camp drawing loaded")
 			for edge in room.JUNGLE_EDGE:
 				_check(not room.is_point_clear_of_walls(edge.pos,12.5),"Visible jungle perimeter must block walking: "+str(edge.name))
 			var start:Vector2=local_p.global_position
@@ -90,7 +90,9 @@ func _run_tests() -> void:
 			var casts:Array[Polygon2D]=[]
 			var occluders:=0
 			for child in room.pieces.get_children():
-				if child is Polygon2D and child.is_in_group(GameGroundShadow.GROUP):casts.append(child)
+				if child is Polygon2D and child.is_in_group(GameGroundShadow.GROUP):
+					casts.append(child)
+					_check(bool(child.get_meta("compact_lobby_projection",false)) and float(child.get_meta("cast_profile",1.0))<.30,"Camp cast must stay compact instead of thin extended projections")
 				elif child is LightOccluder2D and child.has_meta("ground_kind"):
 					occluders+=1
 					_check(child.occluder!=null and child.occluder.polygon.size()>=3,"Empty camp light footprint")

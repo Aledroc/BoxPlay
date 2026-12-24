@@ -4,12 +4,13 @@ extends RoomBase
 ## Compact asymmetrical Vietnam firebase, separate painted ground, authored
 ## station sprites and walkable collision-safe yards. The winding laterite
 ## lane is the organizing element; there is no central helipad plaza.
-const TEX_GROUND:Texture2D=preload("res://assets/lobby/vn14_laterite_camp.jpg")
+const TEX_GROUND:Texture2D=preload("res://assets/lobby/vn14_laterite_camp_wide.jpg")
 const TEX_ATLAS:Texture2D=preload("res://assets/lobby/vn12_reference_props.png")
 const ROOM_RECT:=Rect2(0.,0.,704.,544.)
-## Source ground is 1448x1086, scaled uniformly to the room height.
+## The approved 1448x1086 center is retained at the same scale; the
+## continuous 1936x1086 illustration adds 244px of new jungle each side.
 const GROUND_SCALE:float=544.0/1086.0
-const GROUND_OFFSET:=Vector2((704.0-1448.0*GROUND_SCALE)*.5,0.)
+const GROUND_OFFSET:=Vector2((704.0-1936.0*GROUND_SCALE)*.5,0.)
 const MATTE_SHADER:Shader=preload("res://assets/lobby/decor/camp_prop_matte.gdshader")
 const FOREST_SHADER:Shader=preload("res://assets/lobby/decor/forest_edge_palette.gdshader")
 var _matte:ShaderMaterial
@@ -161,7 +162,7 @@ func _build_props(props_root: Node2D) -> void:
 		spr.position = base_pos
 		spr.material=_matte
 		props_root.add_child(spr)
-		GameGroundShadow.attach(props_root,spr,str(spec["id"]),-3)
+		_attach_lobby_ground_shadow(props_root,spr,str(spec["id"]))
 
 
 # Only the equipment that belongs in this clearing, not an array of city
@@ -184,7 +185,7 @@ func _build_small_decor(root:Node2D)->void:
 		sprite.offset=Vector2(0,-tex.get_height()*.5)
 		sprite.material=_matte
 		root.add_child(sprite)
-		GameGroundShadow.attach(root,sprite,str(d.asset),-3)
+		_attach_lobby_ground_shadow(root,sprite,str(d.asset))
 
 ## The jungle edge of the painting is the border of the playable area.
 func _build_collision_perimeter() -> void:
@@ -247,30 +248,18 @@ func _build_outer_forest(root:Node2D)->void:
 # the recessed backdrop only fills the distant dark canopy. No mirroring or
 # uniform repeated rows. Heights are relative to the 46px operative.
 const BORDER_PLANTS:Array[Dictionary]=[
-	{"kind":"palm","p":Vector2(-62,121),"w":104.,"flip":false},
-	{"kind":"bush","p":Vector2(-97,164),"w":65.,"flip":true},
-	{"kind":"fern","p":Vector2(-15,177),"w":47.,"flip":false},
-	{"kind":"bamboo","p":Vector2(-65,218),"w":55.,"flip":true},
-	{"kind":"bush","p":Vector2(4,244),"w":55.,"flip":false},
-	{"kind":"palm","p":Vector2(-86,336),"w":116.,"flip":true},
-	{"kind":"fern","p":Vector2(-18,324),"w":44.,"flip":true},
-	{"kind":"bush","p":Vector2(-42,381),"w":67.,"flip":false},
-	{"kind":"bamboo","p":Vector2(-91,458),"w":58.,"flip":false},
-	{"kind":"fern","p":Vector2(-20,454),"w":48.,"flip":true},
-	{"kind":"palm","p":Vector2(-60,541),"w":99.,"flip":false},
-	{"kind":"bush","p":Vector2(-10,520),"w":54.,"flip":true},
-	{"kind":"palm","p":Vector2(781,125),"w":112.,"flip":true},
-	{"kind":"bamboo","p":Vector2(739,170),"w":51.,"flip":false},
-	{"kind":"bush","p":Vector2(698,207),"w":57.,"flip":true},
-	{"kind":"fern","p":Vector2(758,221),"w":45.,"flip":false},
-	{"kind":"palm","p":Vector2(788,310),"w":119.,"flip":false},
-	{"kind":"bush","p":Vector2(748,316),"w":62.,"flip":false},
-	{"kind":"fern","p":Vector2(696,314),"w":44.,"flip":true},
-	{"kind":"bamboo","p":Vector2(759,395),"w":56.,"flip":true},
-	{"kind":"palm","p":Vector2(792,484),"w":111.,"flip":true},
-	{"kind":"bush","p":Vector2(708,426),"w":66.,"flip":false},
-	{"kind":"fern","p":Vector2(748,488),"w":48.,"flip":false},
-	{"kind":"bush","p":Vector2(692,526),"w":58.,"flip":true}
+	# A few independent low understory silhouettes integrate into the newly
+	# painted dense canopy. No repeated wall of oversized palm cutouts.
+	{"kind":"fern","p":Vector2(-66,177),"w":41.,"flip":false},
+	{"kind":"bamboo","p":Vector2(-31,243),"w":46.,"flip":true},
+	{"kind":"bush","p":Vector2(-80,346),"w":53.,"flip":false},
+	{"kind":"fern","p":Vector2(-8,408),"w":38.,"flip":true},
+	{"kind":"palm","p":Vector2(-117,514),"w":78.,"flip":false},
+	{"kind":"fern","p":Vector2(760,159),"w":39.,"flip":true},
+	{"kind":"bush","p":Vector2(721,241),"w":48.,"flip":false},
+	{"kind":"bamboo","p":Vector2(802,331),"w":49.,"flip":false},
+	{"kind":"fern","p":Vector2(695,417),"w":37.,"flip":true},
+	{"kind":"palm","p":Vector2(809,516),"w":76.,"flip":true}
 ]
 func _boundary_texture(kind:String)->Texture2D:
 	return load("res://assets/missions/foliage/approved_%s.png"%kind) as Texture2D
@@ -285,8 +274,25 @@ func _build_boundary_vegetation(parent:Node2D)->void:
 		spr.scale=Vector2.ONE*float(d.w)/float(tex.get_width());spr.offset=Vector2(0,-tex.get_height()*.5)
 		spr.flip_h=bool(d.flip);spr.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;spr.material=palette
 		root.add_child(spr)
-		GameGroundShadow.attach(root,spr,"bamboo_clump" if d.kind=="bamboo" else str(d.kind),-3)
+		_attach_lobby_ground_shadow(root,spr,"bamboo_clump" if d.kind=="bamboo" else str(d.kind))
 
 func _boundary_footprint(d:Dictionary)->Vector2:
 	var w:=float(d.w)
 	return Vector2(w*.22,w*.14) if d.kind=="palm" else Vector2(w*.67,w*.29)
+
+
+# Preserve the actual light occluder and contact from approved global
+# shadow logic. In the compact midday camp shorten and soften the
+# directional cast only, merging needle-like silhouette protrusions from
+# thin tent struts, benches and furniture legs into one coherent projection.
+func _attach_lobby_ground_shadow(root:Node2D,spr:Sprite2D,kind:String)->void:
+	var shadow:=GameGroundShadow.attach(root,spr,kind,-3)
+	var cast:=shadow.get("cast") as Polygon2D
+	if not cast:return
+	var silhouette:=Geometry2D.convex_hull(cast.polygon)
+	if silhouette.size()>3 and silhouette[0].is_equal_approx(silhouette[-1]):silhouette.remove_at(silhouette.size()-1)
+	if silhouette.size()>=3:cast.polygon=silhouette
+	cast.set_meta("cast_profile",float(cast.get_meta("cast_profile",.25))*.47)
+	cast.set_meta("shadow_day_alpha",float(cast.get_meta("shadow_day_alpha",.2))*.63)
+	cast.set_meta("compact_lobby_projection",true)
+	GameGroundShadow.refresh_cast(cast)

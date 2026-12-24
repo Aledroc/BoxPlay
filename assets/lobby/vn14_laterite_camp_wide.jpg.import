@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c5sexjmvyw5xc"
-path="res://.godot/imported/vn14_laterite_camp.jpg-6980a070b4601fde9fd57855442f1a61.ctex"
+uid="uid://cqgr2plmdgr1l"
+path="res://.godot/imported/vn14_laterite_camp_wide.jpg-2660df6e7f3d100e562ed9900f3fe416.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/lobby/vn14_laterite_camp.jpg"
-dest_files=["res://.godot/imported/vn14_laterite_camp.jpg-6980a070b4601fde9fd57855442f1a61.ctex"]
+source_file="res://assets/lobby/vn14_laterite_camp_wide.jpg"
+dest_files=["res://.godot/imported/vn14_laterite_camp_wide.jpg-2660df6e7f3d100e562ed9900f3fe416.ctex"]
 
 [params]
 
