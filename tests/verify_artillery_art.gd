@@ -12,6 +12,26 @@ func _ready()->void:
 	var shadow:=prop.get_node_or_null("ArtilleryCastShadow") as Sprite2D
 	check(spr!=null and spr.texture.get_width()>512 and is_equal_approx(float(spr.texture.get_width())*spr.scale.x,142.),"actual objective prop is high-res independent art at intended in-game size")
 	check(shadow!=null and spr!=null and shadow.texture==spr.texture and shadow.scale.y<spr.scale.y and prop.global_position==pos,"exact flattened silhouette shadow and unchanged gameplay position")
+	# Seed changes can choose every independently painted view, without moving
+	# the objective, consuming RNG, rotating a flat sprite or changing game logic.
+	var chosen:Dictionary={}
+	for test_seed in range(777,825):
+		mission.mission_seed=test_seed
+		var art_variant:=mission._artillery_art_variant(pos)
+		check(art_variant==mission._artillery_art_variant(pos),"same seed/position uses same view")
+		if not chosen.has(art_variant):
+			var other:=mission.spawn_prop("artillery",pos,{})
+			var other_spr:=other.get_node("ArtilleryReferenceArt") as Sprite2D
+			var other_shadow:=other.get_node("ArtilleryCastShadow") as Sprite2D
+			chosen[art_variant]=other_spr.texture.resource_path
+			check(other.global_position==pos and is_zero_approx(other_spr.rotation) and not other_spr.flip_h and not other_spr.flip_v,"new view is separate art, same anchor, no plane rotation")
+			check(other_spr.texture==other_shadow.texture and other_spr.texture.get_size()==Vector2(864,720),"consistent world scale and exact silhouette for every view")
+			other.queue_free()
+	check(chosen.size()==4 and chosen.values().size()==4,"all four seed-selected views appear")
+	var unique:Dictionary={}
+	for key in chosen:unique[chosen[key]]=true
+	check(unique.size()==4,"four different texture resources")
+	mission.mission_seed=777
 	var icon:=StratagemData.load_icon("artillery_105")
 	check(icon!=null and icon.get_size()==Vector2(128,128) and StratagemData.get_icon_path("artillery_105").ends_with(".svg"),"actual independent red vector icon loaded")
 	var strike:=StrikeEffect.new();add_child(strike);strike.set_physics_process(false)
@@ -29,5 +49,5 @@ func _ready()->void:
 	mission.artillery_strike(pos+Vector2(500,500),200.)
 	check(get_tree().get_nodes_in_group("game_artillery_impact_visual").size()>=n_before+7,"mission objective creates all seven cosmetic impacts")
 	for e in failures:push_error(e)
-	if failures.is_empty():print("PASS: live artillery objective prop and exact silhouette shadow, vector icon, separate strategic and objective impact VFX, game event count unchanged")
+	if failures.is_empty():print("PASS: 4 seeded hand-authored isometric objective views and exact silhouette shadows, vector icon, separate strategic and objective impact VFX, game event count unchanged")
 	get_tree().quit(0 if failures.is_empty() else 1)

@@ -105,17 +105,22 @@ func _draw()->void:
 		draw_colored_polygon(face,Color(.36,.35,.28,smoke_fade*.86))
 		draw_colored_polygon(PackedVector2Array([face[0],face[1],face[2],center+Vector2(0,-r*.14)]),Color(.61,.55,.42,smoke_fade*.65))
 		draw_colored_polygon(PackedVector2Array([face[4],face[5],face[6],center]),Color(.25,.28,.22,smoke_fade*.73))
-	# Compact bright, faceted optical burst. Glow comes from the actual
-	# LocalLight rather than covering the terrain with a solid disc.
+	# Asymmetric clustered fire lobes replace the rejected icon-like star.
+	# Warm, compact faceted planes develop into the darker dust above.
 	if t<.34:
 		var flash:=sin(clampf(t/.34,0.,1.)*PI)
-		var r:=s*(.36+.56*flash)
+		var r:=s*(.28+.58*flash)
 		var alpha:=1.-smoothstep(.10,.34,t)
 		var core:=Vector2(0,-s*.13*flash)
-		draw_colored_polygon(_star(core,r*1.05,16,1.08),Color(.24,.18,.10,alpha*.90))
-		draw_colored_polygon(_star(core,r*.96,16,1.08),Color(.97,.42,.12,alpha*.96))
-		draw_colored_polygon(_star(core,r*.67,12,1.05),Color(1.0,.77,.30,alpha))
-		draw_colored_polygon(_star(core,r*.39,10,.95),Color(1.0,.97,.72,alpha))
+		var offsets:=[Vector2(-.43,.05),Vector2(.31,-.34),Vector2(.42,.12),Vector2(-.14,-.42),Vector2(.0,.22)]
+		for i in offsets.size():
+			var center:Vector2=core+offsets[i]*r
+			var br:=r*(.46+.085*sin(i*1.9))
+			draw_colored_polygon(_angular_blob(center,br*1.08,9,float(i)*.45,1.05),Color(.32,.23,.13,alpha*.94))
+			draw_colored_polygon(_angular_blob(center-Vector2(0,br*.035),br,9,float(i)*.45,1.05),Color(.95,.43,.14,alpha))
+			var peak:=center+Vector2(-br*.14,-br*.15)
+			draw_colored_polygon(_angular_blob(peak,br*.58,6,float(i)*.33,.96),Color(1.0,.73,.30,alpha*.93))
+		draw_colored_polygon(_angular_blob(core,r*.33,8,.35,1.04),Color(1.,.94,.72,alpha))
 	# Angular spark/dust flecks swim outward as a stylized illustrated effect.
 	var spark_alpha:=1.-smoothstep(.14,.80,t)
 	if spark_alpha>.01:

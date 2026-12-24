@@ -26,7 +26,13 @@ const EXPLOSION_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
 const TEX_HELICOPTER: Texture2D = preload("res://assets/missions/op_helicopter.png")
 const TEX_JEEP: Texture2D = preload("res://assets/missions/op_jeep.png")
 const TEX_FLAG: Texture2D = preload("res://assets/missions/op_flag.png")
-const TEX_ARTILLERY: Texture2D = preload("res://assets/missions/props/prop_artillery.png")
+# Separate authored views keep the game's isometric projection intact.
+const TEX_ARTILLERY_VIEWS:Array[Texture2D]=[
+	preload("res://assets/missions/props/prop_artillery.png"),
+	preload("res://assets/missions/props/prop_artillery_left.png"),
+	preload("res://assets/missions/props/prop_artillery_front.png"),
+	preload("res://assets/missions/props/prop_artillery_away.png"),
+]
 const TEX_SAMPLES: Texture2D = preload("res://assets/missions/op_samples.png")
 const OUTLINE_SHADER: Shader = preload("res://assets/lobby/prop_outline.gdshader")
 const TEX_LOBBY_ATLAS: Texture2D = preload("res://assets/lobby/vn12_atlas.png")
@@ -2005,18 +2011,26 @@ func _make_radio(pos: Vector2) -> Sprite2D:
 	return spr
 
 
+func _artillery_art_variant(pos:Vector2)->int:
+	# Presentation-only: stable between LAN peers, without consuming gameplay RNG.
+	return posmod(hash(Vector3i(mission_seed,roundi(pos.x),roundi(pos.y))),TEX_ARTILLERY_VIEWS.size())
+
+
 func _make_artillery(pos: Vector2) -> Node2D:
 	var root := Node2D.new()
+	var variant:=_artillery_art_variant(pos)
+	var art:Texture2D=TEX_ARTILLERY_VIEWS[variant]
+	root.set_meta("artillery_art_variant",variant)
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
 
 	# Reuse the exact silhouette for a low, soft cast shadow. The art
 	# remains grounded at the existing gameplay interaction anchor.
-	var sc:=142.0/maxf(1.,float(TEX_ARTILLERY.get_width()))
+	var sc:=142.0/maxf(1.,float(art.get_width()))
 	var shadow:=Sprite2D.new()
 	shadow.name="ArtilleryCastShadow"
-	shadow.texture=TEX_ARTILLERY
+	shadow.texture=art
 	shadow.scale=Vector2(sc*1.04,sc*.23)
 	shadow.position=Vector2(12.,20.)
 	shadow.modulate=Color(.10,.12,.08,.28)
@@ -2025,16 +2039,16 @@ func _make_artillery(pos: Vector2) -> Node2D:
 	root.add_child(shadow)
 
 	var contact:=Polygon2D.new()
-	contact.polygon=PackedVector2Array([Vector2(5,9),Vector2(32,6),Vector2(41,12),Vector2(36,21),Vector2(14,24),Vector2(2,17)])
+	contact.polygon=PackedVector2Array([Vector2(-28,12),Vector2(-14,6),Vector2(17,6),Vector2(30,12),Vector2(24,22),Vector2(-20,22)])
 	contact.color=Color(.10,.12,.08,.19)
 	contact.z_index=-1
 	root.add_child(contact)
 
 	var spr := Sprite2D.new()
 	spr.name="ArtilleryReferenceArt"
-	spr.texture = TEX_ARTILLERY
+	spr.texture = art
 	spr.scale = Vector2.ONE*sc
-	spr.position=Vector2(0,24.-float(TEX_ARTILLERY.get_height())*sc*.5)
+	spr.position=Vector2(0,24.-float(art.get_height())*sc*.5)
 	spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	root.add_child(spr)
 	return root
