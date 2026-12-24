@@ -557,6 +557,19 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 	plan_dict["trophy_sites"] = TrophySites.generate(seed_value, plan_dict, difficulty_index)
 	plan_dict["rice_paddies"]=RicePaddyFields.generate(plan_dict)
 	plan_dict["jungle_massifs"]=JungleMassifs.generate(plan_dict)
+	plan_dict["marsh_districts"]=MarshDistricts.generate(plan_dict)
+	# Refit the old oversized generic log only near the new marshes.
+	# Its physical box, visual width and minimap contour stay consistent.
+	for prop in props:
+		if prop.get("kind","")!="log" or not MarshDistricts.contains(plan_dict.marsh_districts,prop.pos,42.):continue
+		prop.tex="res://assets/missions/foliage/marsh_log.png";prop.target_w=clampf(float(prop.target_w)*.57,82.,105.)
+		for col in log_obstacles:
+			if Vector2(col.pos).distance_squared_to(prop.pos)>.1:continue
+			var adjusted:=Vector2(float(prop.target_w)*.86,float(prop.target_w)*.26)
+			col.size=adjusted;col.radius=adjusted.x*.4;col.pts=_gen_box_pts(adjusted,float(col.rot))
+			break
+	for district in plan_dict.marsh_districts:
+		for blocker in district.blockers:chunk_colliders.append(blocker);obstacles.append(blocker)
 	return plan_dict
 
 

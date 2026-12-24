@@ -27,6 +27,8 @@ var _trails: Array = []
 var _water_bodies: Array = []
 var _ponds: Array = []
 var _rice_paddies:Array=[]
+var _marsh_districts:Array=[]
+var _marsh_root:MarshDistricts
 var _paddies_root:RicePaddyFields
 var _jungle_massifs:Array=[]
 var _jungle_root:JungleThickets
@@ -143,6 +145,7 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_water_bodies = plan.get("water_bodies", [])
 	_ponds = plan.get("ponds", [])
 	_rice_paddies=plan.get("rice_paddies",[])
+	_marsh_districts=plan.get("marsh_districts",[])
 	_jungle_massifs=plan.get("jungle_massifs",[])
 	_rivers = plan.get("rivers", [])
 	_trenches = plan.get("trenches", [])
@@ -167,6 +170,7 @@ func _rebuild_all_from_plan() -> void:
 	_build_ponds()
 	_build_rivers()
 	_build_paddies()
+	_build_marshes()
 	_build_jungle_thickets()
 	_build_foliage()
 	_build_atmosphere()
@@ -177,6 +181,9 @@ func _rebuild_all_from_plan() -> void:
 
 # Query the actual procedural path/bridge footprint, not the biome tint.
 func footstep_surface_at(world_pos:Vector2)->String:
+	if is_instance_valid(_marsh_root):
+		var wet:=_marsh_root.surface_at(world_pos)
+		if not wet.is_empty():return "grass" if wet=="mud" else wet
 	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "water"
 	var pos:=to_local(world_pos)
 	for river in _rivers:
@@ -243,6 +250,7 @@ func set_day_night(elapsed: float) -> void:
 				if is_instance_valid(r):
 					_set_moon(r,v)
 			if is_instance_valid(_paddies_root):_paddies_root.set_moonlight(v)
+			if is_instance_valid(_marsh_root):_marsh_root.set_moonlight(v)
 
 func _set_moon(node:Node,value:float)->void:
 	if node is CanvasItem and node.material is ShaderMaterial:
@@ -308,6 +316,11 @@ func _build_paddies()->void:
 	_paddies_root.configure(_rice_paddies)
 
 
+func _build_marshes()->void:
+	if is_instance_valid(_marsh_root):remove_child(_marsh_root);_marsh_root.queue_free()
+	_marsh_root=MarshDistricts.new();_marsh_root.name="MarshDistricts";add_child(_marsh_root);_marsh_root.configure(_marsh_districts)
+
+
 func _build_jungle_thickets()->void:
 	if is_instance_valid(_jungle_root):
 		remove_child(_jungle_root);_jungle_root.queue_free()
@@ -331,6 +344,7 @@ func get_biome_at(world_pos:Vector2)->String:
 	var pos:=to_local(world_pos)
 	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "rice_paddy"
 	if JungleMassifs.contains(_jungle_massifs,pos):return "jungle"
+	if MarshDistricts.contains(_marsh_districts,pos):return "swamp"
 	if _noise_data.is_empty():return _biome
 	match MapNoise.sample_biome(_noise_data,pos):
 		MapNoise.Biome.JUNGLE:return "jungle"
@@ -448,7 +462,8 @@ func _build_foliage() -> void:
 		MissionGenerator.MAP_WIDTH,
 		MissionGenerator.MAP_HEIGHT,
 		_rice_paddies,
-		_jungle_massifs
+		_jungle_massifs,
+		_marsh_districts
 	)
 	_foliage_count = int(data.get("total_count", 0))
 	_dense_foliage_count=int(data.get("dense_count",0))

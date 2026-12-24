@@ -51,14 +51,21 @@ func setup(mission_world: MissionWorld, plan: Dictionary, seed_value: int) -> vo
 	var max_x := MissionGenerator.MAP_WIDTH - HAZARD_MARGIN
 	var max_y := MissionGenerator.MAP_HEIGHT - HAZARD_MARGIN
 
-	# 4-7 quicksand zones
-	var qs_target := rng.randi_range(4, 7)
-	var attempts := 0
-	while quicksands.size() < qs_target and attempts < 220:
-		attempts += 1
-		var pos := Vector2(rng.randf_range(HAZARD_MARGIN, max_x), rng.randf_range(HAZARD_MARGIN, max_y))
-		if _is_valid_hazard_pos(pos, 260.0, quicksands, stations):
-			add_quicksand(pos, rng.randf_range(65.0, 105.0))
+	# Quicksand belongs to the marsh, not arbitrarily in dry clearings.
+	# The generator already kept each bog well inside shallow water and
+	# clear of required objectives, solid roots and its dry boardwalk.
+	var qs_target:=rng.randi_range(4,7)
+	for district in plan.get("marsh_districts",[]):
+		var bog:Dictionary=district.get("bog",{})
+		if bog.is_empty() or quicksands.size()>=qs_target:continue
+		if _is_valid_hazard_pos(bog.pos,100.,quicksands,stations):add_quicksand(bog.pos,float(bog.radius),false)
+	# Legacy maps without the feature still receive their old hazards.
+	var attempts:=0
+	if not plan.has("marsh_districts"):
+		while quicksands.size()<qs_target and attempts<220:
+			attempts+=1
+			var pos:=Vector2(rng.randf_range(HAZARD_MARGIN,max_x),rng.randf_range(HAZARD_MARGIN,max_y))
+			if _is_valid_hazard_pos(pos,260.,quicksands,stations):add_quicksand(pos,rng.randf_range(65.,105.))
 
 	# 8-14 punji traps
 	var pj_target := rng.randi_range(8, 14)
@@ -115,7 +122,7 @@ func _is_valid_hazard_pos(
 	return true
 
 
-func add_quicksand(pos: Vector2, radius: float = 80.0) -> Dictionary:
+func add_quicksand(pos: Vector2, radius: float = 80.0, show_visual:bool=true) -> Dictionary:
 	var root := Node2D.new()
 	root.position = pos
 	root.z_index = 1
@@ -143,6 +150,7 @@ func add_quicksand(pos: Vector2, radius: float = 80.0) -> Dictionary:
 		mat.set_shader_parameter("seed_offset", seed_val)
 		sprite.material = mat
 	root.add_child(sprite)
+	sprite.visible=show_visual
 
 	var entry := {
 		"pos": pos,

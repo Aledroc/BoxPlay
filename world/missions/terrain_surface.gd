@@ -29,11 +29,16 @@ static func _leave(body:Node2D,id:int)->void:
 
 static func _refresh(body:CreatureBase,zones:Dictionary)->void:
 	var value:=1.0;var kinds:Dictionary={}
+	var raised:=false
 	for entry in zones.values():
-		var kind:String=entry.kind;kinds[kind]=true
+		if entry.kind=="marsh_boardwalk":raised=true
+	for entry in zones.values():
+		var kind:String=entry.kind
+		if raised and kind in ["swamp","marsh_mud"]:continue
+		kinds[kind]=true
 		# Aquatic mutant retains its swamp adaptation without letting other
 		# overlapping terrain kinds disappear.
-		if body.monster_id=="swamper" and kind=="swamp":continue
+		if body.monster_id=="swamper" and kind in ["swamp","marsh_mud"]:continue
 		value=minf(value,float(entry.multiplier))
 	body.set_meta("terrain_move_mult",value)
 	for kind in ["swamp","river_ford","rice_paddy"]:
