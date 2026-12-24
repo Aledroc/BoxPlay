@@ -31,6 +31,7 @@ const WEAPON_NAMES: Dictionary = {
 
 const DEFAULT_STRATAGEMS: Array[String] = ["turret_m60", "napalm_f4", "m60", "artillery_105"]
 const STRATAGEM_SLOT_COUNT: int = 4
+const DEFAULT_UTILITY_TOOL:String="machete"
 const MAX_PLAYERS: int = 4
 
 var local_slot: int = 1
@@ -152,6 +153,9 @@ func set_stratagem(slot_index: int, stratagem_id: String) -> void:
 	_refresh_stratagem_cards()
 	_handle_loadout_modified()
 
+
+func get_utility_loadout()->Array[String]:
+	return [DEFAULT_UTILITY_TOOL]
 
 func get_weapon_loadout() -> Array[String]:
 	var primary := current_weapons[0]
@@ -418,6 +422,7 @@ func _build_ui() -> void:
 	_add_weapon_row(weapon_vb, "primary", "ОСНОВНОЕ", PRIMARY_WEAPONS)
 	_add_weapon_row(weapon_vb, "secondary", "ВТОРИЧНОЕ", SECONDARY_WEAPONS)
 	_add_weapon_row(weapon_vb, "grenade", "ГРАНАТЫ", GRENADE_WEAPONS)
+	_add_utility_row(weapon_vb)
 
 	var strat_panel := PanelContainer.new()
 	strat_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -551,6 +556,23 @@ func _apply_fit() -> void:
 	_content.size = need
 	_content.position = Vector2((avail.x - need.x * s) * 0.5, (avail.y - need.y * s) * 0.5)
 
+
+# Fixed utility slot independent of the four legacy weapon/deployable
+# fields and the four stratagem selections. It cannot consume either.
+func _add_utility_row(parent:VBoxContainer)->void:
+	var name_label:=_mk_label("ИНСТРУМЕНТ",12,VietnamTheme.COL_GOLD)
+	parent.add_child(name_label)
+	var card:=PanelContainer.new();card.name="DefaultUtilityMachete"
+	card.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color(.13,.16,.09,.96),VietnamTheme.COL_KHAKI,1,3,7,5))
+	parent.add_child(card)
+	var row:=HBoxContainer.new();row.add_theme_constant_override("separation",7);card.add_child(row)
+	var icon:=TextureRect.new();icon.name="MacheteIcon";icon.texture=load("res://assets/utility/machete.svg") as Texture2D
+	icon.custom_minimum_size=Vector2(52,36);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+	var info:=VBoxContainer.new();info.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(info)
+	info.add_child(_mk_label("МАЧЕТЕ",13,VietnamTheme.COL_CREAM))
+	info.add_child(_mk_label("ПО УМОЛЧАНИЮ · V",10,VietnamTheme.COL_KHAKI))
 
 func _add_weapon_row(parent: VBoxContainer, category: String, title_text: String, list: Array[String]) -> void:
 	var row := VBoxContainer.new()

@@ -521,7 +521,7 @@ var _hit_flash_tween:Tween
 var _hit_flash_base:=Color.WHITE
 
 func _play_hit_effect() -> void:
-	if not visual_root:return
+	if not visual_root or not is_inside_tree():return
 	if _hit_flash_tween and _hit_flash_tween.is_valid() and _hit_flash_tween.is_running():
 		_hit_flash_tween.kill()
 	else:
@@ -535,7 +535,7 @@ func _play_hit_effect() -> void:
 
 func _play_death_animation() -> void:
 	# Animation hook for death
-	if visual_root:
+	if visual_root and is_inside_tree():
 		var tree = get_tree()
 		if tree:
 			var tween = tree.create_tween()

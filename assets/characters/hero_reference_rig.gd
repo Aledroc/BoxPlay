@@ -351,6 +351,10 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			if active_attack and l==near:crawl_target+=Vector2(forward.x,0).rotated(-torso_bone.rotation)*arm_len*.20*melee_release
 			target=target.lerp(crawl_target,_crawl_blend)
 			bend=-side
+		elif _brush_pose>=0. and _skin not in DAMAGEABLE:
+			target=_brush_hand_target(shoulder,target,arm_len,l==near,side)
+			bend=side if l==near else -side
+			wrist=side*lerpf(-.24,.30,smoothstep(.27,.64,_brush_pose)) if l==near else 0.
 		elif l==near and _throw_pose>0:
 			var progress:=1-_throw_pose
 			target=shoulder+Vector2(side*lerpf(-.25,.82,progress),lerpf(-.40,.45,progress))*arm_len

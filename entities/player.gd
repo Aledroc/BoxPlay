@@ -119,6 +119,17 @@ var tex_back: Texture2D = BOB_BACK
 var tex_top: Texture2D = BOB_TOP
 
 var walk_anim_timer: float = 0.0
+# Standard utility equipment for every operative; never consumes a firearm
+# slot or ammunition. This action only interacts with terrain vegetation.
+const DEFAULT_UTILITY_TOOL:String="machete"
+const BRUSH_ACTION_DURATION:=.72
+var utility_tool_id:String=DEFAULT_UTILITY_TOOL
+var brush_clear_timer:float=0.
+var brush_clear_direction:Vector2=Vector2.RIGHT
+var _brush_pending_gate:int=-1
+var _brush_swing_played:=false
+var _forest_poison_icon:Label
+
 var base_sprite_rotation: float = 0.0
 
 # LAN Multiplayer state (inactive during offline Single / local Coop / local DeathMatch)
@@ -237,6 +248,8 @@ func _can_switch_weapon_with_wheel() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	_update_brush_action(delta)
+	_update_forest_poison_icon()
 	stratagem_throw_timer=maxf(0.0,stratagem_throw_timer-delta)
 	if is_network_puppet:
 		if not is_dead and _has_puppet_target:
@@ -264,6 +277,65 @@ func _physics_process(delta: float) -> void:
 	_handle_movement(delta)
 	_update_walk_waddle(delta)
 
+func _update_forest_poison_icon()->void:
+	if is_poisoned() and not is_dead:
+		if not is_instance_valid(_forest_poison_icon):
+			_forest_poison_icon=Label.new();_forest_poison_icon.name="PoisonStatus";_forest_poison_icon.text="ЯД";_forest_poison_icon.position=Vector2(12.,-54.);_forest_poison_icon.z_index=21
+			_forest_poison_icon.add_theme_font_size_override("font_size",10);_forest_poison_icon.add_theme_color_override("font_color",Color("#cddd71"));_forest_poison_icon.add_theme_color_override("font_outline_color",Color("#202619"));_forest_poison_icon.add_theme_constant_override("outline_size",4);add_child(_forest_poison_icon)
+		_forest_poison_icon.visible=true
+	elif is_instance_valid(_forest_poison_icon):_forest_poison_icon.visible=false
+
+func show_forest_hazard_notice(message:String,tint:Color)->void:
+	var old:=get_node_or_null("ForestHazardNotice")
+	if old:old.queue_free()
+	var notice:=Label.new();notice.name="ForestHazardNotice";notice.text=message;notice.position=Vector2(-75.,-78.);notice.size=Vector2(150.,28.);notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;notice.z_index=22
+	notice.add_theme_font_size_override("font_size",13);notice.add_theme_color_override("font_color",tint);notice.add_theme_color_override("font_outline_color",Color("#202619"));notice.add_theme_constant_override("outline_size",5)
+	add_child(notice)
+	var tween:=notice.create_tween();tween.tween_interval(1.0);tween.tween_property(notice,"modulate:a",0.,.5);tween.tween_callback(notice.queue_free)
+
+func can_request_brush_clear()->bool:
+	return utility_tool_id==DEFAULT_UTILITY_TOOL and not is_dead and not is_diving and not input_locked and not map_open and not stratagem_input_active and not is_stunned() and brush_clear_timer<=0.0
+
+func request_brush_clear()->bool:
+	if not can_request_brush_clear():return false
+	var thickets:=get_tree().get_first_node_in_group("jungle_thicket_provider")
+	if thickets!=null and thickets.try_clear(self):return true
+	# All players have the utility even away from a removable patch. The
+	# animation can be viewed/practised, but it never damages creatures.
+	begin_brush_action(current_aim_direction,-1)
+	return true
+
+func begin_brush_action(direction:Vector2,gate_id:int=-1)->void:
+	brush_clear_direction=direction.normalized() if direction.length_squared()>.01 else facing_direction
+	brush_clear_timer=BRUSH_ACTION_DURATION
+	_brush_swing_played=false
+	_brush_pending_gate=gate_id
+	is_sprinting=false
+
+func _update_brush_action(delta:float)->void:
+	var previous:=brush_clear_timer
+	brush_clear_timer=maxf(0.,brush_clear_timer-delta)
+	if not _brush_swing_played and previous>BRUSH_ACTION_DURATION*.60 and brush_clear_timer<=BRUSH_ACTION_DURATION*.60:
+		_brush_swing_played=true
+		var sound:=get_node_or_null("/root/SoundManager")
+		if sound:
+			var listener:=global_position
+			var nm:=get_node_or_null("/root/NetworkManager")
+			var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+			for player in get_tree().get_nodes_in_group("players"):
+				if player is PlayerEntity and player.player_index==slot:listener=player.global_position;break
+			sound.play_sound_positional("brush/swing.ogg",listener,global_position,360.,.66)
+	if is_network_puppet or _brush_pending_gate<0:return
+	# The authority clears vegetation at the visual release of the stroke,
+	# not when the tool is drawn. Revalidate position at this instant.
+	var release:=BRUSH_ACTION_DURATION*.47
+	if previous>release and brush_clear_timer<=release:
+		var id:=_brush_pending_gate
+		_brush_pending_gate=-1
+		if is_dead or is_diving:return
+		var thickets:=get_tree().get_first_node_in_group("jungle_thicket_provider")
+		if thickets:thickets.apply_brush_cut(self,id)
+
 func set_crouching(enabled: bool) -> void:
 	if is_diving:
 		return
@@ -280,6 +352,7 @@ func toggle_crouch() -> void:
 
 
 func try_dive(dir: Vector2 = Vector2.ZERO) -> bool:
+	if brush_clear_timer>0.:return false
 	if is_dead or is_diving or is_stunned() or stamina < DIVE_STAMINA_COST:
 		return false
 	stamina = maxf(0.0, stamina - DIVE_STAMINA_COST)
@@ -296,6 +369,7 @@ func try_dive(dir: Vector2 = Vector2.ZERO) -> bool:
 
 
 func try_reload() -> bool:
+	if brush_clear_timer>0.:return false
 	if active_weapon == null or is_dead or is_diving:
 		return false
 	return active_weapon.start_reload()
@@ -358,7 +432,7 @@ func _update_stamina_and_dive(delta: float) -> void:
 		move_dir = input_manager.get_p1_move_vector()
 		var heavy: bool = active_weapon != null and active_weapon.weapon_category == WeaponData.CAT_HEAVY
 		var carrying_heavy: bool = carrying_cargo or speed_multiplier < 0.85
-		want_sprint = input_manager.is_p1_sprinting() and move_dir != Vector2.ZERO and not is_crouching and stamina > 0.0 and not heavy and not carrying_heavy
+		want_sprint = brush_clear_timer<=0.0 and input_manager.is_p1_sprinting() and move_dir != Vector2.ZERO and not is_crouching and stamina > 0.0 and not heavy and not carrying_heavy
 
 	if want_sprint:
 		is_sprinting = true
@@ -452,6 +526,8 @@ func _handle_input(delta: float) -> void:
 				toggle_crouch()
 			if input_manager.is_p1_medkit_just_pressed():
 				try_use_medkit()
+			if input_manager.is_p1_clear_brush_just_pressed():
+				request_brush_clear()
 			next_wep = input_manager.is_p1_next_weapon()
 			prev_wep = input_manager.is_p1_prev_weapon()
 	else:
@@ -460,6 +536,7 @@ func _handle_input(delta: float) -> void:
 		is_firing = input_manager.is_p2_firing()
 		next_wep = input_manager.is_p2_next_weapon()
 		prev_wep = input_manager.is_p2_prev_weapon()
+		if input_manager.is_p2_clear_brush_just_pressed():request_brush_clear()
 
 	# Aim / Facing handling
 	if aim_vec != Vector2.ZERO:
@@ -474,7 +551,7 @@ func _handle_input(delta: float) -> void:
 			facing_direction = Vector2.from_angle(new_angle)
 
 	# Firing & Weapon Switch
-	if is_firing and not stratagem_holding and not stratagem_input_active and not is_healing:
+	if is_firing and brush_clear_timer<=0. and not stratagem_holding and not stratagem_input_active and not is_healing:
 		weapon_fired.emit(self)
 
 	if next_wep:
@@ -519,7 +596,8 @@ func _handle_movement(delta: float) -> void:
 		var meta_speed_mult := float(get_meta("speed_mult")) if has_meta("speed_mult") else 1.0
 		var wep_speed_mult: float = active_weapon.move_speed_mult if active_weapon != null else 1.0
 		var posture_mult: float = CROUCH_SPEED_MULT if is_crouching else (SPRINT_SPEED_MULT if is_sprinting else 1.0)
-		var target_vel = move_dir.normalized() * speed * speed_multiplier * (0.72 if carrying_cargo else 1.0) * hazard_speed_mult * terrain_mobility_mult() * meta_speed_mult * wep_speed_mult * posture_mult
+		var brush_mult:=.35 if brush_clear_timer>0. else 1.
+		var target_vel = move_dir.normalized() * speed * brush_mult * speed_multiplier * (0.72 if carrying_cargo else 1.0) * hazard_speed_mult * terrain_mobility_mult() * meta_speed_mult * wep_speed_mult * posture_mult
 		move_velocity = move_velocity.move_toward(target_vel, acceleration * delta)
 	else:
 		move_velocity = move_velocity.move_toward(Vector2.ZERO, friction * friction_multiplier * delta)
@@ -605,7 +683,7 @@ func prev_weapon() -> void:
 
 ## Attempt to fire active weapon towards current facing direction
 func fire_active_weapon() -> bool:
-	if not active_weapon or carrying_cargo or is_dead or map_open or input_locked or is_diving:
+	if not active_weapon or brush_clear_timer>0. or carrying_cargo or is_dead or map_open or input_locked or is_diving:
 		return false
 
 	var fire_dir = facing_direction
@@ -809,7 +887,7 @@ func die() -> void:
 
 	# In Boxhead, downed player corpse becomes transparent/semi-transparent and stays on the floor
 	if visual_root:
-		var tree = get_tree()
+		var tree = get_tree() if is_inside_tree() else null
 		if tree:
 			var tween = tree.create_tween()
 			if tween:

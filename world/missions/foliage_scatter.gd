@@ -5,7 +5,7 @@ extends RefCounted
 ## Uses a jittered grid for fast O(N) placement (~2000–2500 shared instances with the current 96 px grid) while avoiding
 ## clearings, trails, rivers, and ponds.
 
-const FOLIAGE_TYPES: Array[String] = ["grass_tuft", "fern", "small_bush", "bamboo_clump"]
+const FOLIAGE_TYPES: Array[String] = ["grass_tuft","fern","small_bush","bush_ginger","bush_branching","bush_taro","bush_pandanus","bamboo_clump","vine_ground","palm_grove","tree_banyan","tree_dipterocarp","tree_banana","tree_mangrove","tree_leaning","vine_loop","vine_drape"]
 const GRID_STEP: float = 150.0
 const MAP_EDGE_MARGIN: float = 64.0
 const CLEARING_AVOID_RADIUS: float = 240.0
@@ -23,7 +23,8 @@ static func generate(
 	clearings: Array,
 	map_w: float = 4800.0,
 	map_h: float = 4800.0,
-	paddies:Array=[]
+	paddies:Array=[],
+	massifs:Array=[]
 ) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value ^ 0x5F3759DF
@@ -57,8 +58,9 @@ static func generate(
 			var cover:=groves.get_noise_2dv(center)
 			var biome:=MapNoise.sample_biome(noise_data,center) if noise_data.has("biome_grid") else MapNoise.Biome.JUNGLE
 			var threshold:=-.43 if biome==MapNoise.Biome.JUNGLE else -.20 if biome==MapNoise.Biome.SWAMP else .19
-			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds,paddies):
+			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs):
 				var anchor:="bamboo_clump" if biome==MapNoise.Biome.SWAMP or biome==MapNoise.Biome.RICE_PADDY else "small_bush"
+				if anchor=="small_bush":anchor=JungleMassifs.BUSHES[rng.randi_range(0,4)]
 				if rng.randf()<.23:anchor="fern"
 				_append_plant(types,anchor,center,rng.randf_range(.92,1.27),rng)
 				total_count+=1
@@ -66,21 +68,91 @@ static func generate(
 				var angle:=rng.randf_range(0,TAU)
 				for i in range(count):
 					var p:=center+Vector2.from_angle(angle+TAU*float(i)/count+rng.randf_range(-.32,.32))*rng.randf_range(19,41)
-					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies):continue
+					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs):continue
 					var kind:="fern" if rng.randf()<.67 else "grass_tuft"
 					if biome==MapNoise.Biome.SWAMP and rng.randf()<.30:kind="bamboo_clump"
 					_append_plant(types,kind,p,rng.randf_range(.72,1.10),rng)
 					total_count+=1
-			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies):
+			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs):
 				_append_plant(types,"grass_tuft",center,rng.randf_range(.75,1.0),rng)
 				total_count+=1
 			x+=cell
 		y+=cell
 
-	return {
-		"types": types,
-		"total_count": total_count,
-	}
+	# In terrain classified as forest, add a lighter passable understory.
+	# It makes the biome perceptible beyond the hard blocking polygons.
+	# Existing groves seed an occupancy grid to avoid a carpet of duplicates.
+	var occupied:Dictionary={}
+	for kind in FOLIAGE_TYPES:
+		for xf in types[kind].transforms:
+			var p:Vector2=xf.origin
+			occupied[Vector2i(floori(p.x/42.),floori(p.y/42.))]=true
+	var under:=RandomNumberGenerator.new();under.seed=seed_value^0x712CA1
+	var understory:=0
+	var loose_trees:Array[Dictionary]=[]
+	for y0 in range(220,int(map_h)-200,52):
+		for x0 in range(220,int(map_w)-200,52):
+			if understory>=1900:break
+			var p:=Vector2(x0,y0)+Vector2(under.randf_range(-32.,32.),under.randf_range(-32.,32.))
+			if MapNoise.sample_biome(noise_data,p)!=MapNoise.Biome.JUNGLE:continue
+			if groves.get_noise_2dv(p)<-.58 or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs):continue
+			var cell0:=Vector2i(floori(p.x/42.),floori(p.y/42.))
+			if occupied.has(cell0):continue
+			var roll:=under.randf()
+			var kind:String=JungleMassifs.BUSHES[under.randi_range(0,4)] if roll<.45 else "fern" if roll<.74 else "vine_ground" if roll<.85 else "grass_tuft"
+			var scale:=under.randf_range(.78,1.15)
+			if roll>.91:
+				kind=JungleMassifs.TREES[under.randi_range(0,5)]
+				loose_trees.append({"pos":p,"kind":kind,"radius":14.*scale,"loose":true})
+			_append_plant(types,kind,p,scale,under)
+			occupied[cell0]=true;understory+=1
+			if under.randf()>.35:
+				var q:=p+Vector2.from_angle(under.randf_range(0.,TAU))*under.randf_range(24.,39.)
+				var cell1:=Vector2i(floori(q.x/42.),floori(q.y/42.))
+				if not occupied.has(cell1) and not _is_blocked(q,clearings,trails,rivers,ponds,paddies,massifs):
+					_append_plant(types,"fern",q,under.randf_range(.76,1.04),under)
+					occupied[cell1]=true;understory+=1
+	total_count+=understory
+	# Dense connected silhouettes share the same five multisprites.
+	var dense_rng:=RandomNumberGenerator.new();dense_rng.seed=seed_value^0x5C19A8
+	var gate_indices:Dictionary={}
+	var loose_sections:Array[Dictionary]=[]
+	var trees:Array[Dictionary]=loose_trees.duplicate()
+	var next_id:=JungleMassifs.section_count(massifs)
+	for kind in JungleMassifs.BUSHES+["fern","bamboo_clump","vine_ground"]:
+		var transforms:Array=types[kind].transforms
+		for idx in transforms.size():
+			var pos:Vector2=transforms[idx].origin
+			# Every inner bush can be cut, even loose passable understory.
+			# Do not create clearing nodes for the locked outside fringe.
+			if minf(minf(pos.x,pos.y),minf(map_w-pos.x,map_h-pos.y))<175.:continue
+			var poly:=PackedVector2Array()
+			for j in 6:poly.append(pos+Vector2.from_angle(TAU*j/6.)*14.)
+			loose_sections.append({"id":next_id,"polygon":poly,"center":pos,"solid":false,"grove":-1})
+			gate_indices[next_id]={kind:PackedInt32Array([idx])}
+			next_id+=1
+	var dense_count:=0
+	for plant in JungleMassifs.plants(massifs):
+		var kind:String=plant.kind
+		_append_plant(types,kind,plant.pos,float(plant.scale),dense_rng)
+		dense_count+=1
+		if bool(plant.get("tree",false)) and not bool(plant.get("border",false)):
+			trees.append({"pos":plant.pos,"kind":kind,"radius":14.*float(plant.scale)})
+		var gate_id:int=int(plant.gate)
+		if gate_id<0 and not bool(plant.get("border",false)) and kind in JungleMassifs.BUSHES+["fern","bamboo_clump","vine_ground"]:
+			var pos:Vector2=plant.pos
+			var poly:=PackedVector2Array()
+			for j in 6:poly.append(pos+Vector2.from_angle(TAU*j/6.)*14.)
+			gate_id=next_id;next_id+=1
+			loose_sections.append({"id":gate_id,"polygon":poly,"center":pos,"solid":false,"grove":-1})
+		if gate_id>=0:
+			var by_type:Dictionary=gate_indices.get(gate_id,{})
+			var indices:PackedInt32Array=by_type.get(kind,PackedInt32Array())
+			indices.append(types[kind]["transforms"].size()-1)
+			by_type[kind]=indices
+			gate_indices[gate_id]=by_type
+	total_count+=dense_count
+	return {"types":types,"total_count":total_count,"dense_count":dense_count,"gate_indices":gate_indices,"loose_sections":loose_sections,"tree_footprints":trees,"clearable_count":next_id}
 
 
 static func _append_plant(types:Dictionary,kind:String,pos:Vector2,sc:float,rng:RandomNumberGenerator)->void:
@@ -95,7 +167,8 @@ static func _append_plant(types:Dictionary,kind:String,pos:Vector2,sc:float,rng:
 	bucket["colors"]=cols
 
 
-static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array, paddies:Array=[]) -> bool:
+static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array, paddies:Array=[],massifs:Array=[]) -> bool:
+	if JungleMassifs.contains(massifs,pos):return true
 	for district in paddies:
 		if RicePaddyFields.contains_district(district,pos,20.):return true
 	for c in clearings:

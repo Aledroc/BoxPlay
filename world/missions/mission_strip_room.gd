@@ -28,6 +28,20 @@ var _water_bodies: Array = []
 var _ponds: Array = []
 var _rice_paddies:Array=[]
 var _paddies_root:RicePaddyFields
+var _jungle_massifs:Array=[]
+var _jungle_root:JungleThickets
+var _forest_hazards:ForestHazards
+var _foliage_gate_indices:Dictionary={}
+var _foliage_meshes:Dictionary={}
+var _cleared_foliage:Dictionary={}
+var _last_brush_audio_msec:=-1000
+var _dense_foliage_count:int=0
+var _loose_tree_nav:Array[Dictionary]=[]
+var _near_tree_grid:Dictionary={}
+var _tree_draw_records:Dictionary={}
+var _front_trees:Dictionary={}
+var _tree_front:Node2D
+var _tree_update_timer:=0.
 var _rivers: Array = []
 var _trenches: Array = []
 var _clearings: Array = []
@@ -80,8 +94,13 @@ func react_vegetation(world_pos:Vector2,radius:float,reaction:String)->void:
 						prop.modulate=Color(.40,.39,.27,prop.modulate.a)
 				else:
 					var mm:=e.get("multimesh") as MultiMesh
-					if mm:
-						mm.set_instance_color(int(e["index"]),Color(.40,.35,.22,.85) if reaction=="poison" else Color(.27,.24,.18,.84))
+					if mm and not _cleared_foliage.has("%d:%d"%[mm.get_instance_id(),int(e["index"])]):
+						var id:="%d:%d"%[mm.get_instance_id(),int(e["index"])]
+						var tint:=Color(.40,.35,.22,.85) if reaction=="poison" else Color(.27,.24,.18,.84)
+						if _front_trees.has(id):
+							_tree_draw_records[id].base=tint
+							_front_trees[id].modulate=Color(tint.r,tint.g,tint.b,tint.a*.48)
+						else:mm.set_instance_color(int(e["index"]),tint)
 
 
 
@@ -124,6 +143,7 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_water_bodies = plan.get("water_bodies", [])
 	_ponds = plan.get("ponds", [])
 	_rice_paddies=plan.get("rice_paddies",[])
+	_jungle_massifs=plan.get("jungle_massifs",[])
 	_rivers = plan.get("rivers", [])
 	_trenches = plan.get("trenches", [])
 	var mods: Array = plan.get("modifiers", [])
@@ -147,6 +167,7 @@ func _rebuild_all_from_plan() -> void:
 	_build_ponds()
 	_build_rivers()
 	_build_paddies()
+	_build_jungle_thickets()
 	_build_foliage()
 	_build_atmosphere()
 	_build_chunk_colliders()
@@ -287,7 +308,129 @@ func _build_paddies()->void:
 	_paddies_root.configure(_rice_paddies)
 
 
+func _build_jungle_thickets()->void:
+	if is_instance_valid(_jungle_root):
+		remove_child(_jungle_root);_jungle_root.queue_free()
+	_jungle_root=JungleThickets.new();_jungle_root.name="JungleThickets";add_child(_jungle_root)
+	_jungle_root.configure(_jungle_massifs)
+	_jungle_root.gate_changed.connect(_on_jungle_gate_changed)
+
+func get_brush_packet()->PackedByteArray:
+	return _jungle_root.progress_packet() if is_instance_valid(_jungle_root) else PackedByteArray()
+
+func apply_brush_packet(packet:PackedByteArray)->void:
+	if is_instance_valid(_jungle_root):_jungle_root.apply_packet(packet)
+
+func get_forest_hazard_packet()->PackedByteArray:
+	return _forest_hazards.progress_packet() if is_instance_valid(_forest_hazards) else PackedByteArray()
+
+func apply_forest_hazard_packet(packet:PackedByteArray)->void:
+	if is_instance_valid(_forest_hazards):_forest_hazards.apply_packet(packet)
+
+func get_biome_at(world_pos:Vector2)->String:
+	var pos:=to_local(world_pos)
+	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "rice_paddy"
+	if JungleMassifs.contains(_jungle_massifs,pos):return "jungle"
+	if _noise_data.is_empty():return _biome
+	match MapNoise.sample_biome(_noise_data,pos):
+		MapNoise.Biome.JUNGLE:return "jungle"
+		MapNoise.Biome.RICE_PADDY:return "rice_paddy"
+		MapNoise.Biome.SWAMP:return "swamp"
+		MapNoise.Biome.ROCKS:return "rocks"
+		_:return "clearing"
+
+func _on_jungle_gate_changed(gate_id:int,progress:int,actor:PlayerEntity)->void:
+	var types:Dictionary=_foliage_gate_indices.get(gate_id,{})
+	for kind in types:
+		var meshes:Dictionary=_foliage_meshes.get(kind,{})
+		var mm:MultiMesh=meshes.get("art",null)
+		var shadow:MultiMesh=meshes.get("shadow",null)
+		var indices:PackedInt32Array=types[kind]
+		for k in indices.size():
+			# First cut opens the surface visually but the root barrier
+			# persists until the second. The host state is idempotent.
+			if progress<JungleThickets.CUTS_REQUIRED and k%3!=0:continue
+			var idx:int=indices[k]
+			if mm and idx<mm.instance_count:
+				_cleared_foliage["%d:%d"%[mm.get_instance_id(),idx]]=true
+				var xf:=mm.get_instance_transform_2d(idx)
+				mm.set_instance_transform_2d(idx,Transform2D(0.,xf.origin).scaled_local(Vector2.ONE*.0001))
+				mm.set_instance_color(idx,Color(0,0,0,0))
+			if shadow and idx<shadow.instance_count:
+				var xf:=shadow.get_instance_transform_2d(idx)
+				shadow.set_instance_transform_2d(idx,Transform2D(0.,xf.origin).scaled_local(Vector2.ONE*.0001))
+	# A rustle is a separate contact sound, never played for an empty swing.
+	# Nearby clients hear new cut events, but a reconnect with old state
+	# does not unleash hundreds of sounds in a frame.
+	if has_node("/root/SoundManager") and Time.get_ticks_msec()-_last_brush_audio_msec>105:
+		var sec:Dictionary=_jungle_root._gates.get(gate_id,{})
+		var listener:Vector2=Vector2.INF
+		var nm:=get_node_or_null("/root/NetworkManager")
+		var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+		for player in get_tree().get_nodes_in_group("players"):
+			if player is PlayerEntity and player.player_index==slot:listener=player.global_position;break
+		if not sec.is_empty() and listener!=Vector2.INF:
+			var source:=_jungle_root.to_global(sec.center)
+			if listener.distance_to(source)<270.:
+				get_node("/root/SoundManager").play_sound_positional("brush/leaves_%d.ogg"%posmod(gate_id,3),listener,source,340.,.76)
+				_last_brush_audio_msec=Time.get_ticks_msec()
+
+func get_dense_foliage_count()->int:return _dense_foliage_count
+
+func is_cleared_brush_plant(kind:String,index:int)->bool:
+	var mm:MultiMesh=_foliage_meshes.get(kind,{}).get("art",null)
+	return mm!=null and _cleared_foliage.has("%d:%d"%[mm.get_instance_id(),index])
+
+# The forest remains batched. Only the few individual canopies covering
+# a local operative are temporarily promoted in front with a soft fade.
+# This avoids the illusion that a character walks on treetops.
+func _register_tree_draw(mm:MultiMesh,index:int,xf:Transform2D,base:Color,tex:Texture2D,hh:float,hw:float,material:Material)->void:
+	var id:="%d:%d"%[mm.get_instance_id(),index]
+	var record:Dictionary={"mm":mm,"index":index,"xf":xf,"base":base,"tex":tex,"hh":hh,"hw":hw,"material":material}
+	_tree_draw_records[id]=record
+	var p:=xf.origin
+	var cell:=Vector2i(floori(p.x/128.),floori(p.y/128.));var entries:Array=_near_tree_grid.get(cell,[]);entries.append(id);_near_tree_grid[cell]=entries
+
+func _process(delta:float)->void:
+	if DisplayServer.get_name()=="headless" or _tree_draw_records.is_empty():return
+	_tree_update_timer-=delta
+	if _tree_update_timer>0.:return
+	_tree_update_timer=.075
+	var local_player:PlayerEntity=null
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+	for actor in get_tree().get_nodes_in_group("players"):
+		if actor is PlayerEntity and actor.player_index==slot and not actor.is_dead and get_room_bounds().has_point(to_local(actor.global_position)):
+			local_player=actor;break
+	if local_player==null:return
+	var p:=to_local(local_player.global_position);var grid:=Vector2i(floori(p.x/128.),floori(p.y/128.));var selected:Dictionary={}
+	for x in range(grid.x-2,grid.x+3):
+		for y in range(grid.y-2,grid.y+3):
+			for id in _near_tree_grid.get(Vector2i(x,y),[]):
+				var rec:Dictionary=_tree_draw_records[id];var xf:Transform2D=rec.xf;var base_pos:=xf.origin;var sc:=xf.get_scale().abs()
+				if base_pos.y>p.y+4. and base_pos.y-p.y<float(rec.hh)*sc.y*.91 and absf(base_pos.x-p.x)<float(rec.hw)*sc.x+17.:
+					selected[id]=true
+					if not _front_trees.has(id):
+						var mm:MultiMesh=rec.mm;var base_color:=mm.get_instance_color(int(rec.index));rec.base=base_color
+						mm.set_instance_color(int(rec.index),Color(base_color.r,base_color.g,base_color.b,0.))
+						var spr:=Sprite2D.new();spr.texture=rec.tex;spr.centered=false;spr.offset=Vector2(-spr.texture.get_width()*.5,-spr.texture.get_height()*.91)
+						spr.transform=xf.scaled_local(Vector2.ONE*(float(rec.hh)/maxf(1.,spr.texture.get_height())))
+						spr.modulate=Color(base_color.r,base_color.g,base_color.b,.48*base_color.a);spr.material=rec.material;spr.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+						_tree_front.add_child(spr);_front_trees[id]=spr
+	for id in _front_trees.keys():
+		if selected.has(id):continue
+		var rec:Dictionary=_tree_draw_records[id];var mm:MultiMesh=rec.mm;mm.set_instance_color(int(rec.index),rec.base)
+		var spr:Sprite2D=_front_trees[id]
+		if is_instance_valid(spr):spr.queue_free()
+		_front_trees.erase(id)
+
 func _build_foliage() -> void:
+	_foliage_meshes.clear()
+	_near_tree_grid.clear();_tree_draw_records.clear();_front_trees.clear()
+	if is_instance_valid(_tree_front):remove_child(_tree_front);_tree_front.queue_free()
+	_tree_front=Node2D.new();_tree_front.name="NearbyCanopies";_tree_front.z_index=8;add_child(_tree_front)
+	_foliage_gate_indices.clear()
+	_cleared_foliage.clear()
 	if is_instance_valid(_foliage_root):
 		_foliage_root.queue_free()
 	_foliage_root = Node2D.new()
@@ -304,9 +447,22 @@ func _build_foliage() -> void:
 		_clearings,
 		MissionGenerator.MAP_WIDTH,
 		MissionGenerator.MAP_HEIGHT,
-		_rice_paddies
+		_rice_paddies,
+		_jungle_massifs
 	)
 	_foliage_count = int(data.get("total_count", 0))
+	_dense_foliage_count=int(data.get("dense_count",0))
+	_foliage_gate_indices=data.get("gate_indices",{})
+	if is_instance_valid(_forest_hazards):
+		remove_child(_forest_hazards);_forest_hazards.queue_free()
+	if is_instance_valid(_jungle_root):
+		_jungle_root.add_loose_brush(data.get("loose_sections",[]))
+		_jungle_root.add_tree_footprints(data.get("tree_footprints",[]))
+		_loose_tree_nav.clear()
+		for entry in data.get("tree_footprints",[]):
+			if bool(entry.get("loose",false)):_loose_tree_nav.append(entry)
+		_forest_hazards=ForestHazards.new();_forest_hazards.name="ForestHazards";add_child(_forest_hazards)
+		_forest_hazards.configure(self,_jungle_root,data.get("loose_sections",[]),_mission_seed)
 	var types: Dictionary = data.get("types", {})
 	var sway_shader := load("res://world/missions/foliage_sway.gdshader") as Shader
 	var sway_strengths := {
@@ -314,6 +470,7 @@ func _build_foliage() -> void:
 		"fern": 3.5,
 		"small_bush": 2.0,
 		"bamboo_clump": 4.5,
+		"palm_grove": 4.2,
 	}
 
 	for ftype in FoliageScatter.FOLIAGE_TYPES:
@@ -322,7 +479,8 @@ func _build_foliage() -> void:
 		var colors: PackedColorArray = bucket.get("colors", PackedColorArray())
 		if transforms.is_empty():
 			continue
-		var approved:={"small_bush":"approved_bush","fern":"approved_fern","bamboo_clump":"approved_bamboo"}
+		var approved:={"small_bush":"approved_bush","fern":"approved_fern","bamboo_clump":"approved_bamboo","palm_grove":"approved_palm"}
+		if ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+JungleMassifs.VINES and not approved.has(ftype):approved[ftype]="jungle_"+ftype
 		var tex:Texture2D=null
 		if approved.has(ftype):
 			tex=_load_chunk_tex("res://assets/missions/foliage/%s.png"%approved[ftype])
@@ -340,7 +498,7 @@ func _build_foliage() -> void:
 		var quad := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		var sizes:={"grass_tuft":20.0,"fern":34.0,"small_bush":47.0,"bamboo_clump":67.0}
+		var sizes:={"grass_tuft":20.0,"fern":34.0,"small_bush":47.0,"bamboo_clump":67.0,"palm_grove":112.,"bush_ginger":48.,"bush_branching":50.,"bush_taro":48.,"bush_pandanus":54.,"tree_banyan":143.,"tree_dipterocarp":165.,"tree_banana":115.,"tree_mangrove":132.,"tree_leaning":148.,"vine_ground":26.,"vine_loop":53.,"vine_drape":54.}
 		var hh:float=sizes.get(ftype,68.0)
 		var hw:float=hh*float(tex.get_width())/maxf(1.0,float(tex.get_height()))*.5
 		arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-hw,-hh*.91),Vector2(hw,-hh*.91),Vector2(hw,hh*.09),Vector2(-hw,hh*.09)])
@@ -363,11 +521,14 @@ func _build_foliage() -> void:
 		if sway_shader != null:
 			var smat := ShaderMaterial.new()
 			smat.shader = sway_shader
-			smat.set_shader_parameter("sway_strength", float(sway_strengths.get(ftype, 3.0)))
+			smat.set_shader_parameter("sway_strength", float(sway_strengths.get(ftype, 4.1 if ftype in JungleMassifs.TREES else 2.7)))
 			smat.set_shader_parameter("sway_speed", 1.8)
 			mmi.material = smat
 		_foliage_root.add_child(mmi)
-		if ftype in ["fern","small_bush","bamboo_clump"]:
+		_foliage_meshes[ftype]={"art":mm}
+		if ftype in JungleMassifs.TREES:
+			for i in transforms.size():_register_tree_draw(mm,i,transforms[i],colors[i],tex,hh,hw,mmi.material)
+		if ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+["fern","bamboo_clump","vine_ground"]:
 			# One batched footprint per plant class, never individual shadow nodes.
 			var smm:=MultiMesh.new()
 			smm.transform_format=MultiMesh.TRANSFORM_2D
@@ -395,6 +556,7 @@ func _build_foliage() -> void:
 			shadow_mmi.modulate=Color(1,1,1,.72)
 			shadow_mmi.z_index=-1
 			_foliage_root.add_child(shadow_mmi)
+			_foliage_meshes[ftype]["shadow"]=smm
 
 
 func _biome_tint() -> Color:
@@ -1175,6 +1337,30 @@ func _build_navigation() -> void:
 				hole[i] = hole[i].round()
 			source_geom.add_obstruction_outline(hole)
 
+	# A conservative full grove outline remains a navigation hole even
+	# if the optional shortcut is cleared. Enemies can always follow
+	# the principal paths rather than sticking at an unopened brush gate.
+	for grove in _jungle_massifs:
+		var outline:PackedVector2Array=PackedVector2Array(grove.poly)
+		# A smoothed conservative navigation footprint avoids tiny sliver
+		# edges between irregular, overlapping visual/physics lobes.
+		# Border bushes reach outside the traversable map in nav only,
+		# eliminating narrow strips behind the natural boundary.
+		var snapped:=PackedVector2Array()
+		for q in outline:
+			if bool(grove.get("border",false)):
+				if q.x<18.:q.x=-24.
+				elif q.x>w-18.:q.x=w+24.
+				if q.y<18.:q.y=-24.
+				elif q.y>h-18.:q.y=h+24.
+			snapped.append((q/6.).round()*6.)
+		var hull:=Geometry2D.convex_hull(snapped)
+		if hull.size()>1 and hull[0]==hull[-1]:hull.remove_at(hull.size()-1)
+		if hull.size()>=3:source_geom.add_obstruction_outline(hull)
+	for tree in _loose_tree_nav:
+		var hole:=_make_nav_hole({"pos":tree.pos,"type":"circle","radius":tree.radius},0.)
+		for j in hole.size():hole[j]=(hole[j]/4.).round()*4.
+		source_geom.add_obstruction_outline(hole)
 	NavigationServer2D.bake_from_source_geometry_data(poly, source_geom)
 	nav_region.navigation_polygon = poly
 

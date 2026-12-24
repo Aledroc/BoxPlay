@@ -31,6 +31,7 @@ var _skin := ""
 var _art_density:=1.0
 var _cape:Sprite2D
 var _phase := 0.0
+var _brush_pose:float=-1.
 var _strength := 0.0
 var _motion_speed := 0.0
 var _was_moving:=false
@@ -161,6 +162,21 @@ func get_part(part:String)->Sprite2D:
 	return _parts.get(part) as Sprite2D
 func set_weapon_mode(id:String)->void:
 	_weapon_mode=id
+
+func set_brush_pose(phase:float)->void:
+	_brush_pose=phase
+
+func _brush_hand_target(shoulder:Vector2,rest:Vector2,arm_len:float,near:bool,side:float)->Vector2:
+	# A brief stylized three-part utility animation: reveal, broad
+	# silhouette change, return. Skeleton segment lengths remain fixed.
+	var p:=clampf(_brush_pose,0.,1.)
+	var envelope:=smoothstep(0.,.24,p)*(1.-smoothstep(.72,1.,p))
+	if not near:
+		return rest.lerp(shoulder+Vector2(-side*.16,.82)*arm_len,envelope*.35)
+	var sweep:=smoothstep(.27,.64,p)
+	var target:=shoulder+Vector2(side*lerpf(-.23,.73,sweep),lerpf(-.25,.36,sweep))*arm_len
+	return rest.lerp(target,envelope)
+
 func ground_anchor()->Vector2:
 	return (_vec(_skin_data.get("ground",[0,0]))+_sprite_offset+_crawl_shadow_offset)*_sprite_scale
 func shadow_width()->float:
@@ -506,6 +522,10 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			if active_attack and l==near:crawl_target+=Vector2(forward.x,0).rotated(-torso_bone.rotation)*arm_len*.20*melee_release
 			target=target.lerp(crawl_target,_crawl_blend)
 			bend=-side
+		elif _brush_pose>=0. and _skin not in DAMAGEABLE:
+			target=_brush_hand_target(shoulder,target,arm_len,l==near,side)
+			bend=side if l==near else -side
+			wrist=side*lerpf(-.24,.30,smoothstep(.27,.64,_brush_pose)) if l==near else 0.
 		elif l==near and _throw_pose>0:
 			var progress:=1-_throw_pose
 			target=shoulder+Vector2(side*lerpf(-.25,.82,progress),lerpf(-.40,.45,progress))*arm_len

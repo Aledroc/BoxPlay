@@ -384,6 +384,9 @@ func _sync_visuals(delta: float) -> void:
 		shadow_sprite.position.y = -position.y
 
 	var facing: Vector2 = parent.facing_direction if "facing_direction" in parent else Vector2.DOWN
+	var brushing:bool=parent is PlayerEntity and parent.brush_clear_timer>0.0
+	var brush_phase:=1.-clampf(parent.brush_clear_timer/PlayerEntity.BRUSH_ACTION_DURATION,0.,1.) if brushing else -1.
+	if brushing:facing=parent.brush_clear_direction
 	# The ranged mutant stops locomotion during its windup. Show the actual
 	# cast direction rather than keeping the previous walking direction.
 	if _active_skin=="spitter" and parent is SpitterEntity:
@@ -459,7 +462,8 @@ func _sync_visuals(delta: float) -> void:
 		_ground_shadow.position=Vector2(0,-position.y)
 	if rig_ok:
 		var weapon=parent.get("active_weapon") if "active_weapon" in parent else null
-		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon else "")
+		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon and not brushing else "")
+		_body_rig.set_brush_pose(brush_phase)
 		var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
 		var crouch:bool=radio or ("is_crouching" in parent and bool(parent.get("is_crouching")))
 		var throwing:float=float(parent.get("stratagem_throw_timer")) if "stratagem_throw_timer" in parent else 0.0
@@ -488,9 +492,10 @@ func _sync_visuals(delta: float) -> void:
 		_body_rig.set_attack_stage(stage,charge)
 		var reference_hero:bool=_body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
 		var beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
-		if reference_hero:_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0.)
+		if reference_hero:_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0. and not brushing)
 		var armed:bool=_active_skin not in ENEMY_SKINS
 		if reference_hero:armed=weapon!=null or radio or beacon
+		if brushing:armed=false
 		var pose_tint:Color=char_sprite.modulate
 		if _body_rig.has_method("uses_enemy_reference_pose") and _body_rig.uses_enemy_reference_pose():
 			# The newly authored materials already carry each infected's
@@ -510,7 +515,7 @@ func _sync_visuals(delta: float) -> void:
 					if bool(parent.get("fuse_active")) and int(floor(float(parent.get("fuse_timer"))*14.))%2==0:pose_tint=Color(1.12,.92,.57)
 				"tank":
 					if bool(parent.get("is_charging")):pose_tint=Color(1.10,.82,.65)
-		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,armed,delta,pose_tint)
+		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0 or brushing,armed,delta,pose_tint)
 		_update_contact_audio(parent,vel,delta)
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
@@ -587,9 +592,36 @@ func _get_weapon_sprite_tex(wid: String) -> Texture2D:
 	return tex
 
 
+func _get_utility_texture()->Texture2D:
+	const path:="res://assets/utility/machete.svg"
+	if not _weapon_sprite_cache.has("machete_utility"):
+		_weapon_sprite_cache["machete_utility"]=load(path) as Texture2D
+	return _weapon_sprite_cache.get("machete_utility") as Texture2D
+
 func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	if not _weapon_sprite:
 		return
+	if parent is PlayerEntity and parent.brush_clear_timer>0.:
+		var phase:=1.-clampf(parent.brush_clear_timer/PlayerEntity.BRUSH_ACTION_DURATION,0.,1.)
+		var envelope:=smoothstep(.025,.22,phase)*(1.-smoothstep(.75,.99,phase))
+		var tex:=_get_utility_texture()
+		if not tex or envelope<.015:
+			_weapon_sprite.visible=false;return
+		var discontinuity:bool=_weapon_sprite.texture!=tex or not _weapon_sprite.visible
+		_weapon_sprite.texture=tex
+		var side:=1. if facing.x>=-.01 else -1.
+		var arc:=side*lerpf(-.88,.64,smoothstep(.26,.66,phase))
+		var axis:=facing.rotated(arc).normalized()
+		var target_len:=29.
+		_weapon_sprite.scale=Vector2.ONE*(target_len/float(tex.get_width()))
+		_weapon_sprite.flip_v=facing.x<-.08
+		_weapon_sprite.rotation=axis.angle()
+		_weapon_sprite.position=(_body_rig.hand_anchor(facing) if _body_rig and _body_rig.is_configured() else Vector2(0,-14))+axis*target_len*.30
+		_weapon_sprite.z_index=-1 if facing.y<-.50 else 3
+		_weapon_sprite.modulate=Color(1,1,1,envelope)
+		_show_held_sprite(discontinuity)
+		return
+	_weapon_sprite.modulate=Color.WHITE
 	if "carrying_cargo" in parent and parent.carrying_cargo:
 		var cargo := preload("res://assets/missions/op_samples.png")
 		_weapon_sprite.texture = cargo

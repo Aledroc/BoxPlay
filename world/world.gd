@@ -757,6 +757,8 @@ func _setup_network_world_hooks() -> void:
 	var nm = get_node("/root/NetworkManager")
 	if nm.has_signal("client_input_received") and not nm.client_input_received.is_connected(_on_client_input_received):
 		nm.client_input_received.connect(_on_client_input_received)
+	if nm.has_signal("client_weapon_action_received") and not nm.client_weapon_action_received.is_connected(_on_client_utility_action_received):
+		nm.client_weapon_action_received.connect(_on_client_utility_action_received)
 	if nm.has_signal("world_snapshot_received") and not nm.world_snapshot_received.is_connected(_on_world_snapshot_received):
 		nm.world_snapshot_received.connect(_on_world_snapshot_received)
 	if nm.has_signal("world_event_received") and not nm.world_event_received.is_connected(_on_lobby_event_received):
@@ -784,6 +786,8 @@ func _disconnect_network_world_hooks() -> void:
 		var nm = get_node("/root/NetworkManager")
 		if nm.client_input_received.is_connected(_on_client_input_received):
 			nm.client_input_received.disconnect(_on_client_input_received)
+		if nm.client_weapon_action_received.is_connected(_on_client_utility_action_received):
+			nm.client_weapon_action_received.disconnect(_on_client_utility_action_received)
 		if nm.world_snapshot_received.is_connected(_on_world_snapshot_received):
 			nm.world_snapshot_received.disconnect(_on_world_snapshot_received)
 		if nm.world_event_received.is_connected(_on_lobby_event_received):
@@ -802,6 +806,40 @@ func _broadcast_world_snapshot() -> void:
 		return
 	nm.send_world_snapshot(_build_world_snapshot())
 
+
+func _encode_player_extension(p:PlayerEntity)->Array:
+	var flags:=int(p.is_crouching)|int(p.is_sprinting)*2
+	var wid:=""
+	var values:=PackedInt32Array([0,0,0,0,-1,flags])
+	var motion:=PackedFloat32Array([p.velocity.x,p.velocity.y,0.])
+	if p.active_weapon:
+		var w:=p.active_weapon
+		wid=w.weapon_id
+		values=PackedInt32Array([w.ammo,w.max_ammo,w.mag_ammo,w.mag_size,w.magazines_left,flags|int(w.is_reloading)*4])
+		motion[2]=w.reload_timer
+	values.append_array(PackedInt32Array([roundi(p.health*10.),roundi(p.max_health*10.),int(p.is_dead)]))
+	var poison:float=float(p.active_statuses.get(DamageSystem.STATUS_POISON,{}).get("time_left",0.))
+	var slow:float=float(p.active_statuses.get(DamageSystem.STATUS_SLOW,{}).get("time_left",0.))
+	if p.brush_clear_timer>0. or poison>0. or slow>0.:
+		motion.append_array(PackedFloat32Array([p.brush_clear_timer,p.brush_clear_direction.x,p.brush_clear_direction.y,poison,slow]))
+	return [wid,values,motion]
+
+func _decode_player_extension(raw:Variant)->Dictionary:
+	# The previously released six-field snapshot used a dictionary. New
+	# clients still read that version and original five-field snapshots.
+	if raw is Dictionary:return raw
+	if not raw is Array or raw.size()<3 or not raw[1] is PackedInt32Array or not raw[2] is PackedFloat32Array:return {}
+	var v:PackedInt32Array=raw[1]
+	var m:PackedFloat32Array=raw[2]
+	if v.size()<6 or m.size()<3:return {}
+	var state:Dictionary={"wid":str(raw[0]),"ammo":v[0],"max":v[1],"mag":v[2],"size":v[3],"spare":v[4],"crouch":bool(v[5]&1),"run":bool(v[5]&2),"reload":bool(v[5]&4),"vx":m[0],"vy":m[1],"rt":m[2],"brush":0.}
+	if v.size()>=9:
+		state["hp"]=float(v[6])*.1;state["max_hp"]=float(v[7])*.1;state["dead"]=bool(v[8]);state["poison"]=0.;state["slow"]=0.
+	if m.size()>=6:
+		state["brush"]=m[3];state["brush_x"]=m[4];state["brush_y"]=m[5]
+	if m.size()>=8:
+		state["poison"]=m[6];state["slow"]=m[7]
+	return state
 
 func _build_world_snapshot() -> Dictionary:
 	_refresh_net_registry()
@@ -852,25 +890,16 @@ func _build_world_snapshot() -> Dictionary:
 		var aim := p.current_aim_direction
 		if aim == Vector2.ZERO:
 			aim = p.facing_direction
-		# Optional extension to the existing five-field snapshot. Clients
-		# display authority's actual magazine/reload state instead of stale
-		# locally-created reserves. Old clients can skip the dictionary.
-		var state:Dictionary={"vx":p.velocity.x,"vy":p.velocity.y,"crouch":p.is_crouching,"run":p.is_sprinting}
-		if p.active_weapon:
-			var w:=p.active_weapon
-			state.merge({"wid":w.weapon_id,"ammo":w.ammo,"max":w.max_ammo,"mag":w.mag_ammo,"size":w.mag_size,"spare":w.magazines_left,"reload":w.is_reloading,"rt":w.reload_timer},true)
-		plist.append([
-			p.player_index, p.global_position.x, p.global_position.y, aim.x, aim.y,state
-		])
+		plist.append([p.player_index,p.global_position.x,p.global_position.y,aim.x,aim.y,_encode_player_extension(p)])
 
-	return {
-		"k": "mission",
-		"en": enemies,
-		"ob": objects,
-		"pj": shots,
-		"pl": plist,
-		"ms": get_mission_state()
-	}
+	var packet:Dictionary={"k":"mission","en":enemies,"ob":objects,"pj":shots,"pl":plist,"ms":get_mission_state()}
+	if is_instance_valid(current_room) and current_room.has_method("get_brush_packet"):
+		var brush:PackedByteArray=current_room.get_brush_packet()
+		if not brush.is_empty():packet["brush"]=brush
+	if is_instance_valid(current_room) and current_room.has_method("get_forest_hazard_packet"):
+		var hazards:PackedByteArray=current_room.get_forest_hazard_packet()
+		if not hazards.is_empty():packet["fh"]=hazards
+	return packet
 
 
 ## Client: rebuilds the world out of the snapshot of the host.
@@ -987,7 +1016,7 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			wid = pl.active_weapon.weapon_id
 			ammo = pl.active_weapon.ammo
 			max_ammo = pl.active_weapon.max_ammo
-		var state:Dictionary=entry[5] if entry.size()>=6 and entry[5] is Dictionary else {}
+		var state:Dictionary=_decode_player_extension(entry[5]) if entry.size()>=6 else {}
 		var vel:=pl.velocity
 		if not state.is_empty():
 			wid=str(state.get("wid",wid))
@@ -996,11 +1025,29 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			vel=Vector2(float(state.get("vx",vel.x)),float(state.get("vy",vel.y)))
 			pl.is_crouching=bool(state.get("crouch",pl.is_crouching))
 			pl.is_sprinting=bool(state.get("run",pl.is_sprinting))
+			if state.has("brush"):
+				if float(state.brush)>pl.brush_clear_timer+.16:pl._brush_swing_played=false
+				pl.brush_clear_timer=float(state.brush)
+				pl.brush_clear_direction=Vector2(float(state.get("brush_x",pl.brush_clear_direction.x)),float(state.get("brush_y",pl.brush_clear_direction.y)))
 		pl.apply_network_state(
-			pos, vel, aim.angle(), pl.health, pl.max_health, pl.is_dead,
+			pos, vel, aim.angle(), float(state.get("hp",pl.health)), float(state.get("max_hp",pl.max_health)), bool(state.get("dead",pl.is_dead)),
 			wid, ammo, max_ammo,false,state
 		)
+		for status_key in ["poison","slow"]:
+			if not state.has(status_key):continue
+			var status_id:StringName=DamageSystem.STATUS_POISON if status_key=="poison" else DamageSystem.STATUS_SLOW
+			var remain:float=float(state[status_key])
+			if remain>0.:
+				if not pl.has_status(status_id):
+					pl.apply_status(status_id,remain)
+					if status_id==DamageSystem.STATUS_POISON:pl.show_forest_hazard_notice("ЯД",Color("#d2da84"))
+				pl.active_statuses[status_id]["time_left"]=remain
+			elif pl.has_status(status_id):pl.clear_status(status_id)
 
+	if snap.has("brush") and snap.brush is PackedByteArray and is_instance_valid(current_room) and current_room.has_method("apply_brush_packet"):
+		current_room.apply_brush_packet(snap.brush)
+	if snap.has("fh") and snap.fh is PackedByteArray and is_instance_valid(current_room) and current_room.has_method("apply_forest_hazard_packet"):
+		current_room.apply_forest_hazard_packet(snap.fh)
 	# --- mission state
 	var ms = snap.get("ms", {})
 	if ms is Dictionary:
@@ -1047,6 +1094,16 @@ func _on_client_input_received(peer_id: int, input_data: Dictionary) -> void:
 	pl.set_remote_input(move_v, aim_v, bool(input_data.get("fire", false)))
 
 
+# Reliable utility request. The host chooses the actual nearby gate and
+# validates the player's current body, cooldown and terrain proximity.
+func _on_client_utility_action_received(peer_id:int,action_type:String,_value:int)->void:
+	if action_type!="clear_brush" or _is_lan_client():return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if not nm:return
+	var slot:int=nm.get_peer_slot(peer_id)
+	var player:=_get_player_by_index(slot)
+	if is_instance_valid(player):player.request_brush_clear()
+
 ## Client: the events of the world (messages, sounds, explosions).
 func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 	match event_name:
@@ -1080,6 +1137,7 @@ func _send_local_client_input() -> void:
 		move_vec = im.get_p1_move_vector()
 		aim_vec = move_vec
 		firing = im.is_p1_firing(true)
+		if im.is_p1_clear_brush_just_pressed():nm.send_client_weapon_action("clear_brush")
 	nm.send_client_input({"move": move_vec, "aim": aim_vec, "fire": firing})
 
 

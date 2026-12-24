@@ -198,7 +198,21 @@ func _firefly_on_screen(glow:LocalLight)->bool:
 	var canvas_bounds:=glow.get_global_transform_with_canvas()*rect
 	return vp.get_visible_rect().grow(12.).intersects(canvas_bounds)
 
+var _local_biome_timer:=0.
+func _update_local_biome(delta:float)->void:
+	_local_biome_timer-=delta
+	if _local_biome_timer>0.:return
+	_local_biome_timer=.45
+	var room:=get_parent()
+	if not room or not room.has_method("get_biome_at") or not is_instance_valid(_soundscape):return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+	for pl in get_tree().get_nodes_in_group("players"):
+		if pl is PlayerEntity and pl.player_index==slot and not pl.is_dead:
+			_soundscape.set_local_biome(room.get_biome_at(pl.global_position));break
+
 func _process(delta:float)->void:
+	_update_local_biome(delta)
 	_firefly_time+=delta
 	var redraw:=false
 	for i in _firefly_lights.size():

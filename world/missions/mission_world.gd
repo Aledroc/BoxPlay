@@ -217,8 +217,7 @@ func _equip_local_loadout() -> void:
 		var w := _make_weapon(str(id))
 		if not w:
 			continue
-		w.max_ammo = WeaponBase.INFINITE_AMMO
-		w.ammo = WeaponBase.INFINITE_AMMO
+		# Use the configured game reserve for the mission; practice remains in the lobby.
 		p.equip_weapon(w)
 	p.select_weapon_index(0)
 
@@ -1358,6 +1357,10 @@ func is_spawn_pos_walkable(pos: Vector2, pad: float = 24.0) -> bool:
 		return false
 	if is_pos_in_water(pos, pad):
 		return false
+	# Generated forest is a true obstacle from the first mission frame,
+	# even before the physics server has synchronized all new bodies.
+	for grove in plan.get("jungle_massifs",[]):
+		if Rect2(grove.bounds).grow(pad).has_point(pos) and JungleMassifs.point_distance(pos,grove.poly)<=pad:return false
 	var obstacles: Array = plan.get("obstacles", [])
 	for ob in obstacles:
 		if ob is Dictionary and ob.has("pos") and ob.has("radius"):
@@ -2010,7 +2013,40 @@ func build_jeep_route(start_pos: Vector2) -> Dictionary:
 		clampi(int(target_pos.x / CELL_SZ), 0, GRID_N - 1),
 		clampi(int(target_pos.y / CELL_SZ), 0, GRID_N - 1)
 	)
-	var raw_path: PackedVector2Array = astar.get_point_path(start_cell, end_cell)
+	# The escort follows the open network instead of visually driving
+	# through the new solid jungle groves. Keep a generous clearance at
+	# sampled cells and preserve the original water/bridge weights.
+	var forest:Array=plan.get("jungle_massifs",[])
+	var loose:Array=[]
+	if current_room is MissionStripRoom:loose=current_room._loose_tree_nav
+	var best_path:=PackedVector2Array()
+	var actual_end:=end_cell
+	for margin in [53.,30.]:
+		for gy in GRID_N:
+			for gx in GRID_N:
+				var cell:=Vector2i(gx,gy)
+				var p:=Vector2((gx+.5)*CELL_SZ,(gy+.5)*CELL_SZ)
+				var solid:=false
+				for grove in forest:
+					if Rect2(grove.bounds).grow(margin).has_point(p) and JungleMassifs.point_distance(p,grove.poly)<=margin:solid=true;break
+				if not solid:
+					for tree in loose:
+						if Vector2(tree.pos).distance_to(p)<float(tree.radius)+margin*.6:solid=true;break
+				astar.set_point_solid(cell,solid and cell!=start_cell)
+		actual_end=end_cell
+		if astar.is_point_solid(actual_end):
+			var best:=INF
+			for gy in GRID_N:
+				for gx in GRID_N:
+					var c:=Vector2i(gx,gy)
+					if astar.is_point_solid(c):continue
+					var center:=Vector2((gx+.5)*CELL_SZ,(gy+.5)*CELL_SZ)
+					var score:=center.distance_squared_to(target_pos)
+					if score<best and not is_pos_in_water(center,16.):best=score;actual_end=c
+		best_path=astar.get_point_path(start_cell,actual_end)
+		if best_path.size()>=2:break
+	var raw_path:PackedVector2Array=best_path
+	if actual_end!=end_cell and raw_path.size()>=2:target_pos=Vector2((actual_end.x+.5)*CELL_SZ,(actual_end.y+.5)*CELL_SZ)
 	var waypoints := PackedVector2Array()
 	if raw_path.size() >= 2:
 		for i in range(raw_path.size()):

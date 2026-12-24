@@ -12,7 +12,7 @@ func _ready() -> void:
 	var count := room.get_foliage_count()
 	# The old one-instance-per-grid test no longer applies: ecological
 	# groves contain several neighbouring instances and open patches.
-	if count<600 or count>2800:
+	if count<4200 or count>7200:
 		push_error("Expected a substantial but bounded population, got %d" % count)
 		get_tree().quit(1)
 		return
@@ -24,10 +24,10 @@ func _ready() -> void:
 
 	var noise_data: Dictionary = plan.get("noise_data", MapNoise.generate(777, 256))
 	var d1: Dictionary = FoliageScatter.generate(
-		777, noise_data, plan.get("trails", []), plan.get("rivers", []), plan.get("ponds", []), clearings,MissionGenerator.MAP_WIDTH,MissionGenerator.MAP_HEIGHT,plan.get("rice_paddies",[])
+		777, noise_data, plan.get("trails", []), plan.get("rivers", []), plan.get("ponds", []), clearings,MissionGenerator.MAP_WIDTH,MissionGenerator.MAP_HEIGHT,plan.get("rice_paddies",[]),plan.get("jungle_massifs",[])
 	)
 	var d2: Dictionary = FoliageScatter.generate(
-		777, noise_data, plan.get("trails", []), plan.get("rivers", []), plan.get("ponds", []), clearings,MissionGenerator.MAP_WIDTH,MissionGenerator.MAP_HEIGHT,plan.get("rice_paddies",[])
+		777, noise_data, plan.get("trails", []), plan.get("rivers", []), plan.get("ponds", []), clearings,MissionGenerator.MAP_WIDTH,MissionGenerator.MAP_HEIGHT,plan.get("rice_paddies",[]),plan.get("jungle_massifs",[])
 	)
 
 	if count!=int(d1.get("total_count",-1)):
