@@ -1165,21 +1165,6 @@ layout_mode = 2
 theme_override_constants/separation = 20
 alignment = 1
 
-[node name="RetryButton" type="Button" parent="RootControl/GameOverOverlay/Card/VBox/ButtonsMargin/ButtonsRow"]
-custom_minimum_size = Vector2(150, 40)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.45, 1, 0.45, 1)
-theme_override_colors/font_hover_color = Color(0.75, 1, 0.75, 1)
-theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
-theme_override_fonts/font = ExtResource("2_calibri_bold")
-theme_override_font_sizes/font_size = 22
-theme_override_styles/normal = SubResource("StyleBoxFlat_pause_btn")
-theme_override_styles/hover = SubResource("StyleBoxFlat_pause_btn_hover")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_pause_btn_hover")
-theme_override_styles/focus = SubResource("StyleBoxEmpty_quit")
-text = "RETRY"
-
 [node name="MenuButton" type="Button" parent="RootControl/GameOverOverlay/Card/VBox/ButtonsMargin/ButtonsRow"]
 custom_minimum_size = Vector2(170, 40)
 layout_mode = 2

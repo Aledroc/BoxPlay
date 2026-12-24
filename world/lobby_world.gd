@@ -195,6 +195,11 @@ func _ready() -> void:
 	_update_zone_visuals()
 	_update_prompt_banner()
 	_update_hud_info()
+	if has_node("/root/NetworkManager"):
+		var nm:=get_node("/root/NetworkManager")
+		if not nm.lobby_return_notice.is_empty():
+			_flash_status(nm.lobby_return_notice)
+			nm.lobby_return_notice=""
 	_update_camera(1.0, true)
 
 

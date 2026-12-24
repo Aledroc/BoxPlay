@@ -72,6 +72,7 @@ var mission_state: Dictionary = {}
 ## client can rebuild them out of a snapshot ("jeep", "flag", ...).
 var net_object_scenes: Dictionary = {}
 var _net_vehicle_pilots:Dictionary={}
+var _leaving_world:=false
 # Low-volume, short-lived presentation events also ride the next world
 # snapshots. This avoids a reliable-channel backlog hiding a confirmed
 # impact during a slow client's mission load.
@@ -425,7 +426,6 @@ func _setup_hud(p_count: int) -> void:
 	hud.set_2player_mode(p_count > 1)
 	hud.set_slot_unlocked(1, true)
 	hud.weapon_slot_clicked.connect(_on_hud_weapon_slot_clicked)
-	hud.game_over_retry_pressed.connect(_on_hud_retry_pressed)
 	hud.game_over_menu_pressed.connect(_on_hud_menu_pressed)
 	hud.quit_requested.connect(_on_hud_quit_pressed)
 
@@ -474,25 +474,22 @@ func _on_hud_weapon_slot_clicked(slot_index: int) -> void:
 		else:pl.select_weapon_by_slot(slot_index)
 
 
-func _on_hud_retry_pressed() -> void:
-	if _is_lan_client():
-		_change_world_to_scene("res://world/lobby_world.tscn")
-		return
-	var tree := get_tree()
-	if tree and tree.current_scene:
-		var path := tree.current_scene.scene_file_path
-		if not path.is_empty():
-			_change_world_to_scene(path)
-			return
-	_change_world_to_scene("res://world/world.tscn")
-
-
 func _on_hud_menu_pressed() -> void:
-	_change_world_to_scene("res://world/lobby_world.tscn")
-
+	_leave_world_for_lobby()
 
 func _on_hud_quit_pressed() -> void:
-	_change_world_to_scene("res://world/lobby_world.tscn")
+	_leave_world_for_lobby()
+
+# One transition owner, rather than both the HUD and the world disposing
+# the same scene. Keep the old host socket alive briefly to notify clients.
+func _leave_world_for_lobby()->void:
+	if _leaving_world:return
+	_leaving_world=true
+	is_game_over=true
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_host():await nm.leave_host_operation()
+	elif nm and nm.is_network_active():nm.disconnect_network()
+	if is_inside_tree():_change_world_to_scene("res://world/lobby_world.tscn")
 
 
 # =============================================================================

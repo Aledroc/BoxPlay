@@ -4,7 +4,6 @@ extends CanvasLayer
 signal weapon_slot_clicked(slot_index: int)
 signal pause_toggled(is_paused: bool)
 signal quit_requested
-signal game_over_retry_pressed
 signal game_over_menu_pressed
 
 const FONT_CALIBRI: FontFile = preload("res://assets/hud/calibri.ttf")
@@ -62,7 +61,6 @@ const SETTINGS_SCENE: PackedScene = preload("res://screens/screen_settings.tscn"
 @onready var game_over_score_label: Label = $RootControl/GameOverOverlay/Card/VBox/StatsBox/ScoreLabel
 @onready var game_over_kills_label: Label = $RootControl/GameOverOverlay/Card/VBox/StatsBox/KillsLabel
 @onready var game_over_wave_label: Label = $RootControl/GameOverOverlay/Card/VBox/StatsBox/WaveLabel
-@onready var game_over_retry_button: Button = $RootControl/GameOverOverlay/Card/VBox/ButtonsMargin/ButtonsRow/RetryButton
 @onready var game_over_menu_button: Button = $RootControl/GameOverOverlay/Card/VBox/ButtonsMargin/ButtonsRow/MenuButton
 
 const WEAPON_NAMES: Array[String] = [
@@ -346,8 +344,6 @@ func _init_signals() -> void:
 		settings_button.pressed.connect(_on_settings_pressed)
 	if quit_button:
 		quit_button.pressed.connect(_on_quit_pressed)
-	if game_over_retry_button:
-		game_over_retry_button.pressed.connect(_on_game_over_retry_pressed)
 	if game_over_menu_button:
 		game_over_menu_button.pressed.connect(_on_game_over_menu_pressed)
 
@@ -1201,20 +1197,6 @@ func _on_quit_pressed() -> void:
 		get_node("/root/SoundManager").play_sound(SoundManager.SOUND_CLICK)
 	set_paused(false)
 	quit_requested.emit()
-	if has_node("/root/NetworkManager"):
-		var nm = get_node("/root/NetworkManager")
-		if nm.is_network_active():
-			nm.disconnect_network()
-	var parent := get_parent()
-	if has_node("/root/GameManager"):
-		var gm = get_node("/root/GameManager")
-		if parent and parent != gm.current_world and parent.has_method("dispose"):
-			parent.dispose()
-		gm.change_state(GameManager.State.MAIN)
-	elif parent and parent.has_method("dispose"):
-		parent.dispose()
-	if get_tree():
-		get_tree().change_scene_to_file("res://world/lobby_world.tscn")
 
 
 # ==============================================================================
@@ -1242,7 +1224,7 @@ func is_spectating_visible() -> bool:
 	return spectator_banner != null and spectator_banner.visible
 
 
-func show_game_over(final_score: int, kills: int, wave: int, is_lan_client: bool = false) -> void:
+func show_game_over(final_score: int, kills: int, wave: int, _is_lan_client: bool = false) -> void:
 	if is_paused:
 		set_paused(false)
 	set_spectating(false)
@@ -1254,8 +1236,6 @@ func show_game_over(final_score: int, kills: int, wave: int, is_lan_client: bool
 		game_over_kills_label.text = "KILLS: %d" % maxi(kills, 0)
 	if game_over_wave_label:
 		game_over_wave_label.text = "WAVE: %d" % maxi(wave, 1)
-	if game_over_retry_button:
-		game_over_retry_button.text = "LOBBY" if is_lan_client else "RETRY"
 	if game_over_menu_button:
 		game_over_menu_button.text = "MAIN  MENU"
 	if game_over_overlay:
@@ -1265,12 +1245,6 @@ func show_game_over(final_score: int, kills: int, wave: int, is_lan_client: bool
 func hide_game_over() -> void:
 	if game_over_overlay:
 		game_over_overlay.visible = false
-
-
-func _on_game_over_retry_pressed() -> void:
-	if has_node("/root/SoundManager"):
-		get_node("/root/SoundManager").play_sound(SoundManager.SOUND_CLICK)
-	game_over_retry_pressed.emit()
 
 
 func _on_game_over_menu_pressed() -> void:

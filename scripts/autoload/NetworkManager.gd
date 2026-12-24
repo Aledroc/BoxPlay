@@ -43,7 +43,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=6 # Deduplicated confirmed mech presentation tail
+const LAN_PROTOCOL_VERSION:=7 # Explicit host departure and mission return
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -78,6 +78,10 @@ var peer: ENetMultiplayerPeer = null
 var is_lan_session: bool = false
 var remote_peer_id: int = 0
 var disconnect_reason: String = ""
+var lobby_return_notice: String = ""
+const HOST_SNAPSHOT_TIMEOUT_MS:=12000
+var _last_client_mission_snapshot:=0
+var _host_leave_in_progress:=false
 var _protocol_hosting:=false
 var _closing_network:=false
 var _auth_pending:Dictionary={}
@@ -120,6 +124,16 @@ func _ready() -> void:
 		api.auth_callback=_on_protocol_auth_data
 		api.peer_authenticating.connect(_on_protocol_peer_authenticating)
 		api.peer_authentication_failed.connect(_on_protocol_authentication_failed)
+
+
+# Client heartbeat only starts after a real mission snapshot arrived. A
+# paused in-game menu does not stop this autoload; silent process/network
+# loss returns the player instead of leaving them in an empty replica.
+func _process(_delta:float)->void:
+	if _protocol_hosting or _closing_network or not is_lan_session or _last_client_mission_snapshot<=0:return
+	if not get_tree().current_scene is WorldScene:return
+	if Time.get_ticks_msec()-_last_client_mission_snapshot>=HOST_SNAPSHOT_TIMEOUT_MS:
+		_finish_client_host_loss("Связь с хостом потеряна.")
 
 
 # SceneMultiplayer authenticates before peer_connected and before any RPC
@@ -315,6 +329,7 @@ func join_game(ip: String, port: int = DEFAULT_PORT) -> Error:
 
 func disconnect_network() -> void:
 	_closing_network=true
+	_last_client_mission_snapshot=0
 	if peer != null:
 		peer.close()
 		peer = null
@@ -326,6 +341,41 @@ func disconnect_network() -> void:
 	_auth_pending.clear();_auth_rejections.clear()
 	_closing_network=false
 	lobby_roster_updated.emit({})
+
+
+# Normal host exit announces the departure before closing the session.
+# The separate disconnect/heartbeat path also handles an abrupt process loss.
+func leave_host_operation()->void:
+	if not is_host() or _host_leave_in_progress:return
+	_host_leave_in_progress=true
+	var leaving_peer:=peer
+	if get_connected_peer_count()>0:
+		rpc_host_leaving_mission.rpc()
+		await get_tree().create_timer(.25,true).timeout
+	if peer==leaving_peer:disconnect_network()
+	_host_leave_in_progress=false
+
+@rpc("authority","call_remote","reliable")
+func rpc_host_leaving_mission()->void:
+	if is_client():_finish_client_host_loss("Хост покинул операцию.")
+
+func _finish_client_host_loss(reason:String)->void:
+	if _closing_network or _protocol_hosting or not is_lan_session:return
+	var scene:=get_tree().current_scene
+	var in_operation:=scene is WorldScene or scene is ScreenDebrief or scene is ScreenWinner
+	disconnect_reason=reason
+	if in_operation:lobby_return_notice="Хост отключился. Вы вернулись в лагерь."
+	disconnect_network()
+	server_disconnected.emit()
+	if in_operation:call_deferred("_return_client_to_lobby",weakref(scene))
+
+func _return_client_to_lobby(old_ref:WeakRef)->void:
+	var tree:=get_tree()
+	if not tree or not is_instance_valid(old_ref.get_ref()) or tree.current_scene!=old_ref.get_ref():return
+	tree.paused=false
+	var gm:=get_node_or_null("/root/GameManager")
+	if gm and gm.current_world==tree.current_scene:gm.current_world=null
+	tree.change_scene_to_file("res://world/lobby_world.tscn")
 
 
 func get_local_player_index() -> int:
@@ -735,6 +785,7 @@ func rpc_operation_all_ready(ready: bool) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_start_operation(mission_seed: int, difficulty: int, loadouts: Dictionary) -> void:
+	_last_client_mission_snapshot=0
 	operation_loadouts = loadouts.duplicate(true)
 	if has_node("/root/SaveData"):
 		var sd = get_node("/root/SaveData")
@@ -1010,7 +1061,9 @@ func rpc_world_snapshot(snapshot: Variant) -> void:
 	if not is_client():
 		return
 	var decoded:Variant=decode_snapshot_wire(snapshot)
-	if decoded!=null:world_snapshot_received.emit(decoded)
+	if decoded!=null:
+		if decoded is Dictionary and str(decoded.get("k",""))=="mission":_last_client_mission_snapshot=Time.get_ticks_msec()
+		world_snapshot_received.emit(decoded)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1096,9 +1149,7 @@ func _on_multiplayer_connection_failed() -> void:
 
 
 func _on_multiplayer_server_disconnected() -> void:
-	if _closing_network or _protocol_hosting:return
+	if _closing_network or _protocol_hosting or not is_lan_session:return
 	if disconnect_reason.is_empty() and not _auth_pending.is_empty():disconnect_reason=_protocol_notice()
-	if disconnect_reason.is_empty():
-		disconnect_reason = "Host disconnected."
-	disconnect_network()
-	server_disconnected.emit()
+	if disconnect_reason.is_empty():disconnect_reason = "Host disconnected."
+	_finish_client_host_loss(disconnect_reason)
