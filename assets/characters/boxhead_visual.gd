@@ -110,6 +110,7 @@ func _ready() -> void:
 			parent.fireball_shot.connect(_on_parent_fireball)
 		if parent.has_signal("acid_spat"):parent.connect("acid_spat",_on_infected_acid_release)
 		if parent.has_signal("grabbed_target"):parent.connect("grabbed_target",_on_infected_grab)
+		if parent.has_signal("charge_impact"):parent.connect("charge_impact",_on_infected_charge_impact)
 		if "zombie_variant" in parent:
 			set_zombie_variant(str(parent.get("zombie_variant")))
 	if char_sprite:
@@ -266,6 +267,9 @@ func _on_infected_acid_release(_source:Node2D,_projectile:Node2D,direction:Vecto
 
 func _on_infected_grab(_source:Node2D,_target:Node2D)->void:
 	_attack_anim_timer=.45
+
+func _on_infected_charge_impact(_source:Node2D,_target:Node2D,_damage:float)->void:
+	_attack_anim_timer=.48
 
 
 func _on_animation_finished() -> void:
@@ -468,6 +472,12 @@ func _sync_visuals(delta: float) -> void:
 		elif _active_skin=="screamer" and str(parent.get("scream_state"))=="screaming":
 			stage="scream"
 			charge=.75+sin(float(parent.get("scream_timer"))*TAU*1.7)*.23
+		elif _active_skin=="bomber" and parent is BomberEntity and parent.fuse_active:
+			stage="windup"
+			charge=clampf(1.0-parent.fuse_timer/BomberEntity.FUSE_DURATION,.15,1.)
+		elif _active_skin=="tank" and parent is TankEntity and parent.is_charging:
+			stage="charge"
+			charge=1.0
 		_body_rig.set_attack_stage(stage,charge)
 		var reference_hero:bool=_body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
 		var beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))

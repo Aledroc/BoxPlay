@@ -1,5 +1,5 @@
 extends Node2D
-const IDS:=["screamer","spitter","swamper"]
+const IDS:=["screamer","spitter","swamper","bomber","tank"]
 var failures:Array[String]=[]
 var actor:PlayerEntity
 func check(ok:bool,msg:String)->void:
@@ -47,8 +47,14 @@ func _ready()->void:
 				z.start_fuse();z.visual_root._sync_visuals(.05)
 				check(z.fuse_active and rig._attack_stage=="windup" and rig._attack_blend>.1,"actual fuse warning and charge pose")
 			"tank":
+				# A normal source may not carry optional explosive/fire flags.
+				# Verify the existing armor behavior without a null bool error.
+				var before:float=z.health
+				z.take_damage(20.,actor)
+				check(is_equal_approx(before-z.health,5.),"Tank ordinary damage source keeps established armor behavior")
 				z.start_charge(Vector2.RIGHT);z.visual_root._sync_visuals(.05)
-				check(z.is_charging and rig._attack_stage=="charge","actual charge-specific pose")
+				check(z.is_charging and rig._attack_stage=="charge" and rig._attack_blend>.1,"actual charge-specific pose")
+				check(absf((rig._bones["torso"] as Bone2D).rotation)>.06,"actual Tank braces torso in charge")
 		z.queue_free();await get_tree().process_frame
 		# Fresh actual actor for a surviving limb wound, so the bomber fuse or
 		# tank charge from the previous test cannot falsify the crawl result.
@@ -58,12 +64,15 @@ func _ready()->void:
 		var amount:=maxf(14.,z.max_health*.30)*1.10
 		z.take_localized_damage(amount,actor,Vector2.ZERO,"leg_left",zone.shape_node.global_position,Vector2.LEFT,"bullet",true,"thigh_left")
 		check(z.is_crawling() and not z.is_dead,"actual surviving leg sever "+id)
+		if id=="tank":
+			z.start_charge(Vector2.RIGHT);z.tick_charge(.05)
+			check(not z.is_charging,"Legless tank must stay in crawling AI, not charge")
 		z.knockback_velocity=Vector2.ZERO;z.hit_stun_timer=0.
 		start=z.global_position;z.set_physics_process(true);await frames(60)
 		check(z.global_position.distance_to(start)>2. and rig._crawl_blend>.9 and rig._crawl_phase>.01,"actual living crawl motion "+id)
 		check(not rig.get_part("foot_left").is_visible_in_tree() and rig.get_part("foot_right").is_visible_in_tree(),"correct distal mask "+id)
 		z.set_physics_process(false);z.queue_free();await get_tree().process_frame
-	check(layouts.size()==IDS.size(),"all three share no anatomy layout ID")
+	check(layouts.size()==IDS.size(),"all five share no anatomy layout ID")
 	for e in failures:push_error(e)
-	if failures.is_empty():print("PASS: live screamer, spitter and swamper use three unique anatomies, actual special attacks and living crawl after leg sever")
+	if failures.is_empty():print("PASS: live screamer, spitter, swamper, bomber and tank use five unique anatomies, actual special attacks and living crawl after leg sever")
 	get_tree().quit(0 if failures.is_empty() else 1)

@@ -80,9 +80,13 @@ func is_armor_pierced(amount: float, attacker: Node) -> bool:
 		var ap = attacker.get("armor_piercing")
 		if ap != null and int(ap) >= armor_level:
 			return true
-		if bool(attacker.get("is_explosive")):
+		# Some damage sources are ordinary PlayerEntity/CreatureBase nodes.
+		# Missing optional flags are null; never cast null to bool in Godot 4.
+		var explosive=attacker.get("is_explosive")
+		var fire=attacker.get("is_fire")
+		if explosive!=null and bool(explosive):
 			return true
-		if bool(attacker.get("is_fire")):
+		if fire!=null and bool(fire):
 			return true
 	return false
 
@@ -117,7 +121,7 @@ func _find_nearest_living_player() -> Node2D:
 
 
 func start_charge(dir: Vector2) -> void:
-	if is_charging or is_dead:
+	if is_charging or is_dead or is_crawling():
 		return
 	var norm_dir := dir.normalized() if dir.length_squared() > 0.0001 else Vector2.RIGHT
 	is_charging = true
@@ -140,6 +144,11 @@ func _end_charge() -> void:
 
 func tick_charge(delta: float) -> void:
 	if is_dead:
+		return
+	# A severed leg prevents a standing rush. A living tank continues the
+	# ordinary crawl AI, and an interrupted rush returns to that gait.
+	if is_crawling():
+		if is_charging:_end_charge()
 		return
 	if charge_cooldown > 0.0:
 		charge_cooldown = maxf(0.0, charge_cooldown - delta)

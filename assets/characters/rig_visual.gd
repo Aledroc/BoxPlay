@@ -402,6 +402,11 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	if not armed:
 		torso_angle+=side*.18*cast_charge-side*.19*cast_release
 		support+=Vector2(forward.x*torso_h*.12*cast_release,-torso_h*.045*cast_charge)
+	# Heavy mutant lowers its center of mass and braces both shoulders during
+	# the actual special charge; leg IK still solves in this torso transform.
+	var charge_brace:float=_attack_blend*_attack_charge if _skin=="tank" and _attack_stage=="charge" else 0.
+	torso_angle+=forward.x*.19*charge_brace
+	support+=Vector2(forward.x*torso_h*.07,torso_h*.075)*charge_brace
 	var crawl_angle:=side*(.83 if _skin in ["tank","swamper","devil"] else 1.02)+pull*.035
 	var ground_y:=float(_skin_data.get("ground",[0,0])[1])
 	var root_base:Vector2=_bases["torso"]
@@ -474,11 +479,18 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			var torso:=_bones["torso"] as Bone2D
 			target=torso.to_local(main_hand.global_position+forward*body_w*_sprite_scale.x*.35)
 			bend=-side
+		elif charge_brace>.01 and not armed:
+			var brace:=shoulder+Vector2(forward.x*.58+sign*.10,.42+forward.y*.20)*arm_len
+			target=target.lerp(brace,charge_brace)
+			bend=side if l==near else -side
+			wrist=side*.16*charge_brace
 		elif _attack_blend>.01 and not armed:
 			var reach:=.88 if _skin in ["tank","devil","runner"] else .68
 			var strike_strength:=melee_release*(1.0 if l==near else .72)
 			var strike:=shoulder+Vector2(forward.x*reach,.28+forward.y*.23)*arm_len
 			var draw_back:=shoulder+Vector2(-forward.x*.30,-.18 if _skin in ["devil","screamer","spitter"] else .33)*arm_len
+			if _skin=="bomber" and _attack_stage=="windup":
+				draw_back=shoulder+Vector2(sign*.35,.10)*arm_len
 			if _attack_stage=="scream":
 				draw_back=shoulder+Vector2(sign*.66,-.28)*arm_len
 				wrist=sign*.23*cast_charge
