@@ -1233,6 +1233,11 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 		"mission_message":
 			if hud and is_instance_valid(hud):
 				hud.add_message(str(payload.get("text", "")))
+		"pickup_confirmed":
+			var receiver:=_get_local_player()
+			if is_instance_valid(receiver) and receiver.player_index==int(payload.get("slot",0)):
+				var sm:=get_node_or_null("/root/SoundManager")
+				if sm:sm.play_sound(sm.SOUND_PICKUP,1.0)
 		"pickup_msg":
 			if hud and is_instance_valid(hud):
 				hud.add_message("P%d %s" % [int(payload.get("slot", 1)), str(payload.get("text", ""))])
@@ -1429,6 +1434,9 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
 ## Client: the object of the snapshot. The operation registers its own props
 ## in net_object_scenes, unknown kinds stay invisible.
 func _net_object_extra(node:Node2D,kind:String)->Variant:
+	if kind=="pickup" and node is SupplyPickup:
+		var flags:=int(node.is_available)|int(node.has_meta("supply_cache_visual"))*2|int(node.delete_on_pickup)*4
+		return [str(node.get_meta("weapon_id","")),flags,roundi(clampf(node.modulate.a,0.,1.)*255.)]
 	if kind=="vehicle:mech":
 		var vehicle:=node as CharacterBody2D
 		var pilot:PlayerEntity=vehicle.get("driver")
@@ -1437,6 +1445,14 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	return null
 
 func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
+	if kind=="pickup" and node is SupplyPickup:
+		node.global_position=pos
+		if entry.size()>=5 and entry[4] is Array and entry[4].size()==3:
+			var data:Array=entry[4];var flags:=int(data[1])
+			node.is_available=bool(flags&1);node.visible=node.is_available
+			node.delete_on_pickup=bool(flags&4);node.modulate.a=clampf(float(data[2])/255.,0.,1.)
+			if not str(data[0]).is_empty():node.set_meta("weapon_id",str(data[0]))
+		return
 	if kind=="vehicle:mech" and entry.size()>=5 and entry[4] is PackedFloat32Array:
 		var state:PackedFloat32Array=entry[4]
 		if state.size()>=7:node.call("apply_network_visual",pos,state,_get_player_by_index(int(state[4])))
@@ -1487,6 +1503,9 @@ func _create_net_object(kind: String, id: int, pos: Vector2, _entry:Array=[]) ->
 	var node := scene.instantiate() as Node2D
 	if node == null:
 		return null
+	if node is SupplyPickup:
+		# Replicas cannot collect, heal, or respawn independently of the host.
+		node.is_network_puppet=true;node.monitoring=false
 	entities.add_child(node)
 	node.global_position = pos
 	return node

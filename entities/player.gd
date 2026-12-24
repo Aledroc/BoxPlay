@@ -1106,7 +1106,8 @@ func apply_network_state(
 		facing_direction=Vector2.from_angle(facing_ang)
 		current_aim_direction=facing_direction
 	if weapon_state.has("stamina"):stamina=float(weapon_state.stamina)
-	if weapon_state.has("medkits"):medkits=int(weapon_state.medkits)
+	if weapon_state.has("medkits") and medkits!=int(weapon_state.medkits):
+		medkits=int(weapon_state.medkits);medkits_changed.emit(medkits,MAX_MEDKITS)
 
 	var hp_changed := (not is_equal_approx(health, hp)) or (not is_equal_approx(max_health, m_hp))
 	max_health = maxf(m_hp, 1.0)

@@ -1792,6 +1792,7 @@ func spawn_supply(pos: Vector2, amount: int = 1) -> SupplyPickup:
 		return null
 	collectables.add_child(s)
 	s.global_position = pos
+	s.set_meta("supply_cache_visual",true)
 	_replace_supply_visual_with_cache(s)
 	return s
 
@@ -1889,6 +1890,11 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	return data
 
 func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
+	if kind=="pickup":
+		var pickup:=super._create_net_object(kind,id,pos,entry)
+		if is_instance_valid(pickup) and entry.size()>=5 and entry[4] is Array and entry[4].size()==3 and (int(entry[4][1])&2):
+			pickup.set_meta("supply_cache_visual",true);_replace_supply_visual_with_cache(pickup)
+		return pickup
 	if kind.begins_with("strat_turret:"):
 		var turret_id:=kind.trim_prefix("strat_turret:")
 		if not TurretBase.TURRET_CONFIGS.has(turret_id) or entry.size()<5 or not entry[4] is PackedFloat32Array:return null

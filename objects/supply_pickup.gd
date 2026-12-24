@@ -107,6 +107,9 @@ func _collect_by(player: PlayerEntity) -> void:
 		player.refill_medkits()
 
 	_play_pickup_sound()
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_network_active() and nm.is_host():
+		nm.send_world_event("pickup_confirmed",{"slot":player.player_index})
 	picked_up.emit(self, player, result)
 
 	if delete_on_pickup:
