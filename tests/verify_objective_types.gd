@@ -61,10 +61,12 @@ func _run_tests() -> void:
 	# 1. Demolition
 	var demo_zone := Vector2(1800.0, 1800.0)
 	var demo := _make_obj(mission, "demolition", demo_zone)
-	demo.start()
+	demo._start_main()
 	_check(is_instance_valid(demo.state.get("target_node")), "demolition must spawn target_node")
 	for i in 2:
-		demo._on_item_picked_up(null, pl, {}, null)
+		pl.global_position = demo.cargo[0].box.global_position
+		demo.tick(0.1)
+		_check(pl.carrying_cargo, "charge picked up")
 		pl.global_position = demo_zone
 		demo.tick(0.1)
 	_check(bool(demo.state.get("armed", false)), "demolition must arm after 2 charges planted")
@@ -77,7 +79,7 @@ func _run_tests() -> void:
 	# 2. Rescue
 	var rescue_zone := Vector2(2200.0, 2200.0)
 	var rescue := _make_obj(mission, "rescue", rescue_zone)
-	rescue.start()
+	rescue._start_main()
 	pl.global_position = rescue_zone
 	rescue.tick(2.2)
 	_check(bool(rescue.state.get("cage_opened", false)), "rescue cage must open after standing near")
@@ -95,7 +97,7 @@ func _run_tests() -> void:
 	# 3. Nests
 	var nests_zone := Vector2(1600.0, 2400.0)
 	var nests := _make_obj(mission, "nests", nests_zone)
-	nests.start()
+	nests._start_main()
 	var nest_arr: Array = nests.state.get("nests", [])
 	_check(nest_arr.size() >= 3 and nest_arr.size() <= 5, "nests must spawn 3..5 nests, got %d" % nest_arr.size())
 	for i in nest_arr.size():
@@ -108,7 +110,7 @@ func _run_tests() -> void:
 	# 4. Blackbox hack
 	var hack_zone := Vector2(2600.0, 1600.0)
 	var hack := _make_obj(mission, "blackbox_hack", hack_zone)
-	hack.start()
+	hack._start_main()
 	pl.global_position = hack_zone
 	hack.tick(5.0)
 	_check(bool(hack.state.get("fog_active", false)), "blackbox_hack must enable fog during hack")
@@ -122,7 +124,7 @@ func _run_tests() -> void:
 	# 5. Artillery battery
 	var bat_zone := Vector2(2000.0, 2600.0)
 	var bat := _make_obj(mission, "artillery_battery", bat_zone)
-	bat.start()
+	bat._start_main()
 	var guns: Array = bat.state.get("guns", [])
 	_check(guns.size() == 3, "artillery_battery must spawn 3 guns, got %d" % guns.size())
 	for i in guns.size():

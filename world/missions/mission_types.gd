@@ -42,7 +42,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{
 		"id": "destroy",
 		"title": "УНИЧТОЖИТЬ",
-		"desc": "Взорвать все бочки с боеприпасами",
+		"desc": "Уничтожьте разнесённые склады боеприпасов",
 		"icon": "barrels",
 		"mode": "destroy",
 		"color": Color(0.95, 0.55, 0.15),
@@ -54,7 +54,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{
 		"id": "defuse",
 		"title": "РАЗМИНКА",
-		"desc": "Обезвредить все мины до взрыва",
+		"desc": "Расстреляйте мины с безопасного расстояния",
 		"icon": "mine",
 		"mode": "defuse",
 		"color": Color(0.55, 0.85, 0.95),
@@ -138,7 +138,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{
 		"id": "demolition",
 		"title": "ПОДРЫВ",
-		"desc": "Принести 2 заряда на цель, установить и отойти",
+		"desc": "Установите заряды по одному и отойдите",
 		"icon": "breach",
 		"mode": "demolition",
 		"color": Color(0.95, 0.48, 0.18),

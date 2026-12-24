@@ -138,6 +138,8 @@ func _draw() -> void:
 			var ember_col := Color(1.0, 0.65, 0.15, alpha_ratio * 0.9)
 			var v:Vector2=p.pos
 			var n:=3.0*alpha_ratio
+			if n < 0.1:
+				continue
 			draw_colored_polygon(PackedVector2Array([v+Vector2(-n,0),v+Vector2(0,-n*.6),v+Vector2(n*1.2,0),v+Vector2(0,n*.6)]),ember_col)
 		else:
 			var w: float = float(SMOKE_CLOUD_TEX.get_width()) * float(p.size)

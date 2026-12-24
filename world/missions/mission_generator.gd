@@ -805,6 +805,10 @@ static func _roll_params(objective: Dictionary, diff: Dictionary, rng: RandomNum
 	var extra := float(diff.get("extra_count", 0.0))
 	var ramp := (float(index) + 1.0) / float(maxi(count, 1))
 	params["count"] = maxi(1, base_count + int(round(extra * ramp)))
+	if objective.get("mode") == "destroy":
+		params["count"] = 3
+	if objective.get("mode") in ["deliver", "search", "demolition"]:
+		params["count"] = mini(base_count + 1, int(params["count"]))
 	params["time"] = float(objective.get("time", 45.0)) * float(diff.get("time_mult", 1.0)) * rng.randf_range(0.92, 1.12)
 	params["radius"] = float(objective.get("radius", 0.0))
 	params["zone_radius"] = float(objective.get("zone_radius", 0.0))

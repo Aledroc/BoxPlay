@@ -1134,6 +1134,9 @@ func _build_navigation() -> void:
 			continue
 		var hole := _make_nav_hole(col, 0.0)
 		if hole.size() >= 3:
+			# Avoid subpixel slivers where adjacent obstacle outlines intersect.
+			for i in hole.size():
+				hole[i] = hole[i].round()
 			source_geom.add_obstruction_outline(hole)
 
 	NavigationServer2D.bake_from_source_geometry_data(poly, source_geom)

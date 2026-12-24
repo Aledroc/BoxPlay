@@ -51,7 +51,7 @@ func _run_tests() -> void:
 	var obj := MissionObjective.new()
 	obj.setup(mission, 99, {"id": "escort_test", "title": "ЭСКОРТ", "mode": "escort"}, {"time": 180.0}, start_zone)
 	obj.state["spawn_enemies_on_start"] = false
-	obj.start()
+	obj._start_main()
 
 	var jeep: Node2D = obj.state.get("jeep")
 	var barricades: Array = obj.state.get("barricades", [])

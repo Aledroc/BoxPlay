@@ -60,6 +60,8 @@ func _run_tests() -> void:
 
 	for p in mission.get_alive_players():
 		p.global_position = mission.extract_pos + Vector2(900.0, 900.0)
+	# Keep the fixture alive instead of changing scenes to the debrief.
+	mission.is_game_over = true
 	mission._tick_extraction(31.0)
 	_check(mission.extraction_state == "departed", "After 31s landed without players, extraction_state must be 'departed', got %s" % mission.extraction_state)
 	_check(mission._finished, "Mission must be finished after helicopter departs")
@@ -81,6 +83,7 @@ func _run_tests() -> void:
 	mission2._tick_extraction(121.0)
 	for p in mission2.get_alive_players():
 		p.global_position = mission2.extract_pos
+	mission2.is_game_over = true
 	mission2._tick_extraction(0.1)
 	_check(mission2._finished, "Mission must finish when player boards landed recall helicopter")
 	_check(mission2.extraction_state == "landed", "Extraction state must stay 'landed' on successful extraction, got %s" % mission2.extraction_state)
