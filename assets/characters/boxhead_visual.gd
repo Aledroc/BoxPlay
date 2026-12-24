@@ -265,7 +265,8 @@ func _on_queen_charge_started(queen:Node2D,target:Vector2)->void:
 	_queen_cast_dir=(target-queen.global_position).normalized()
 	_attack_anim_timer=.48
 
-func _on_queen_acid_burst(_queen:Node2D,_count:int)->void:
+func _on_queen_acid_burst(queen:Node2D,_count:int)->void:
+	if queen and "facing_direction" in queen:_queen_cast_dir=queen.get("facing_direction")
 	_queen_cast_release=.40
 	_attack_anim_timer=.45
 	_queen_spring_vel+=.22
@@ -285,7 +286,7 @@ func get_queen_mouth_world(facing:Vector2)->Vector2:
 		_queen_anchor_cache[key]=used
 	else:used=_queen_anchor_cache[key]
 	var direction:=posmod(roundi(facing.angle()/(PI*.25)),8)
-	var frac:=Vector2(.418 if direction in [3,4,5,6] else .582,.178)
+	var frac:=Vector2(.365 if direction in [3,4,5,6] else .635,.175)
 	return char_sprite.to_global(char_sprite.offset+used.position+used.size*frac)
 
 func _update_queen_motion(delta:float)->void:
@@ -323,7 +324,10 @@ func _update_queen_motion(delta:float)->void:
 	var reg:=frame.region
 	_queen_motion.set_shader_parameter("pose_rect",Vector4(reg.position.x,reg.position.y,reg.size.x,reg.size.y))
 	var direction:=int(String(char_sprite.animation).get_slice("_",String(char_sprite.animation).get_slice_count("_")-1))
-	_queen_motion.set_shader_parameter("chest_center",Vector2(.44 if direction in [3,4,5,6] else .56,.385))
+	var key: String = "%s:%d"%[str(char_sprite.animation),char_sprite.frame]
+	var used:Rect2=_queen_anchor_cache.get(key,Rect2(Vector2.ZERO,reg.size))
+	var chest_frac:=Vector2(.377 if direction in [3,4,5,6] else .623,.33)
+	_queen_motion.set_shader_parameter("chest_center",(used.position+used.size*chest_frac)/reg.size)
 	_queen_motion.set_shader_parameter("spring_offset",_queen_spring_pos)
 	_queen_motion.set_shader_parameter("spring_offset_secondary",_queen_spring_secondary)
 
@@ -419,6 +423,18 @@ func _sync_visuals(delta: float) -> void:
 		_body_rig.set_call_pose(radio,crouch,throwing,delta)
 		if parent.has_method("is_crawling"):
 			_body_rig.set_crawling(parent.is_crawling())
+		var stage:=""
+		var charge:=0.0
+		if _active_skin=="devil" and bool(parent.get("is_attacking")):
+			stage="windup"
+			charge=1.0-float(parent.get("windup_timer"))/maxf(.01,float(parent.get("attack_windup_duration")))
+		elif _active_skin=="spitter" and str(parent.get("spit_state"))=="windup":
+			stage="windup"
+			charge=1.0-float(parent.get("spit_timer"))/maxf(.01,float(parent.get("spit_windup")))
+		elif _active_skin=="screamer" and str(parent.get("scream_state"))=="screaming":
+			stage="scream"
+			charge=.75+sin(float(parent.get("scream_timer"))*TAU*1.7)*.23
+		_body_rig.set_attack_stage(stage,charge)
 		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,_active_skin not in ENEMY_SKINS,delta,char_sprite.modulate)
 	if _active_skin not in ENEMY_SKINS:
 		_update_weapon_overlay(parent,facing)

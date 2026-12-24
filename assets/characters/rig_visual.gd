@@ -15,6 +15,7 @@ var _atlas: Texture2D
 var _skeleton: Skeleton2D
 var _bones: Dictionary = {}
 var _parts: Dictionary = {}
+var _hidden_parts: Dictionary = {}
 var _bases: Dictionary = {}
 var _hands: Dictionary = {}
 var _zones: Dictionary = {}
@@ -44,6 +45,15 @@ var _locomotion_mode:="idle"
 var _radio_pose := 0.0
 var _throw_pose := 0.0
 var _crawl := false
+var _crawl_blend:=0.0
+var _crawl_shadow_offset:=Vector2.ZERO
+var _crawl_phase:=0.0
+var _attack_elapsed:=0.0
+var _attack_blend:=0.0
+var _attack_stage:=""
+var _previous_attack_stage:=""
+var _attack_charge:=0.0
+var _attack_was_active:=false
 var _death_progress := 0.0
 var _weapon_mode := ""
 var _foot_contacts: Dictionary = {}
@@ -68,6 +78,13 @@ func _build_bones()->void:
 			_skeleton.add_child(bone)
 		else:
 			(_bones[parent_name] as Bone2D).add_child(bone)
+		var buried:=Sprite2D.new()
+		buried.name="HiddenSurface"
+		buried.centered=false
+		buried.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		buried.visible=false
+		bone.add_child(buried)
+		_hidden_parts[name]=buried
 		var art:=Sprite2D.new()
 		art.name="Art"
 		art.centered=false
@@ -101,7 +118,7 @@ func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 		_cape.centered=false
 		_cape.z_index=-3
 		(_bones["torso"] as Bone2D).add_child(_cape)
-	_cape.visible=skin=="gijoe"
+	_cape.visible=skin=="gijoe" and not bool(_skin_data.get("approved_ref",false))
 	_skeleton.scale=_sprite_scale
 	_skeleton.position=_sprite_offset*_sprite_scale
 	for part in ORDER:
@@ -124,9 +141,9 @@ func get_part(part:String)->Sprite2D:
 func set_weapon_mode(id:String)->void:
 	_weapon_mode=id
 func ground_anchor()->Vector2:
-	return (_vec(_skin_data.get("ground",[0,0]))+_sprite_offset)*_sprite_scale
+	return (_vec(_skin_data.get("ground",[0,0]))+_sprite_offset+_crawl_shadow_offset)*_sprite_scale
 func shadow_width()->float:
-	return float(_skin_data.get("body_width",80))*_sprite_scale.x*1.3
+	return float(_skin_data.get("body_width",80))*_sprite_scale.x*lerpf(1.3,1.8,_crawl_blend)
 func _set_direction(direction:int)->void:
 	if direction==_direction or not is_configured():
 		return
@@ -150,13 +167,32 @@ func _set_direction(direction:int)->void:
 		art.texture=tex
 		art.offset=-_vec(info["pivot"])*_art_density
 		art.scale=Vector2.ONE/_art_density
+		var hidden:=_hidden_parts.get(p) as Sprite2D
+		if hidden:
+			hidden.visible=false
+			hidden.texture=null
+			if info.has("hidden_rect"):
+				var hr:Array=info["hidden_rect"]
+				var hk:="%s:hidden:%s:%s:%s:%s"%[_skin,hr[0],hr[1],hr[2],hr[3]]
+				var ht:=_cache.get(hk) as AtlasTexture
+				if not ht:
+					ht=AtlasTexture.new()
+					ht.atlas=_atlas
+					ht.region=Rect2(float(hr[0]),float(hr[1]),float(hr[2]),float(hr[3]))
+					ht.filter_clip=true
+					_cache[hk]=ht
+				hidden.texture=ht
+				hidden.offset=art.offset
+				hidden.scale=art.scale
 		b.position=_vec(info["joint"])
 		b.rotation=0
 		b.rest=Transform2D(0,b.position)
 		_bases[p]=b.position
 		_hands[p]=_vec(info["hand"])
 		if _zones.has(p):
-			_zones[p].update_rect(Vector2(float(r[2]),float(r[3]))/_art_density,_vec(info["pivot"]))
+			if info.get("hit_polygon",[]).size()>=3:
+				_zones[p].update_art_polygon(info["hit_polygon"],_vec(info["pivot"]),_art_density)
+			else:_zones[p].update_rect(Vector2(float(r[2]),float(r[3]))/_art_density,_vec(info["pivot"]))
 	if _cape and _cape.visible:
 		var bw:=float(_skin_data.get("body_width",60))
 		_cape.scale=Vector2.ONE*(bw/104.0)
@@ -172,8 +208,17 @@ func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 	b.rotation=angle
 	art.z_index=z
 	art.scale=Vector2.ONE/_art_density
+	var hidden:=_hidden_parts.get(p) as Sprite2D
+	if hidden:
+		hidden.z_index=z
+		var parent_bone:=b.get_parent() as Bone2D
+		var parent_flex:=absf(parent_bone.rotation) if parent_bone else 0.0
+		hidden.visible=hidden.texture!=null and (absf(angle)>.11 or shift.length()>1.5 or parent_flex>.15 or _crawl)
 func _len(p:String)->float:
 	return Vector2(_bases.get(p,Vector2(0,1))).length()
+func set_attack_stage(stage:String,charge:float=0.0)->void:
+	_attack_stage=stage
+	_attack_charge=clampf(charge,0.0,1.0)
 func set_locomotion_mode(sprinting:bool)->void:
 	_sprint_requested=sprinting
 func set_call_pose(radio:bool,crouch:bool,throw_timer:float,delta:float)->void:
@@ -188,7 +233,11 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	var b:=_len(foot)
 	var hip:Vector2=_bases[thigh]
 	var torso:=_bones["torso"] as Bone2D
-	var ground:=Vector2(_bases["torso"])+hip+Vector2(0,(a+b)*.996)
+	var rest_a:Vector2=_bases[shin]
+	var rest_b:Vector2=_bases[foot]
+	var offset_a:=rest_a.angle()-PI*.5
+	var offset_b:=rest_b.angle()-PI*.5
+	var ground:=Vector2(_bases["torso"])+hip+(rest_a+rest_b)*.996
 	ground+=Vector2(forward.x,forward.y*.34)*sample.x
 	# Foreshortening for motion toward/away from the camera: depth of the
 	# ankle is rendered as vertical offset rather than a sideways bent knee.
@@ -208,9 +257,11 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	var modelled:=Vector2.DOWN.rotated(upper)*a+Vector2.DOWN.rotated(upper+knee)*b
 	var projected_y:=clampf((ankle-hip-modelled).y,-(a+b)*lerpf(.13,.35,_crouch),(a+b)*.13)
 	var z:=1 if near else 0
-	_pose_joint(thigh,upper,z,Vector2(0,depth_shift+projected_y))
-	_pose_joint(shin,knee,z)
-	_pose_joint(foot,-torso.rotation-upper-knee+toe,z)
+	var a_rot:=upper-offset_a
+	var b_rot:=knee+offset_a-offset_b
+	_pose_joint(thigh,a_rot,z,Vector2(0,depth_shift+projected_y))
+	_pose_joint(shin,b_rot,z)
+	_pose_joint(foot,-torso.rotation-a_rot-b_rot+toe,z)
 	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
 	_foot_swing[limb]=sample.z>.5
 func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->void:
@@ -222,9 +273,13 @@ func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->
 	var shoulder:Vector2=_bases[upper]
 	var sol:=GAIT.solve(target-shoulder,a,b,bend)
 	var z:=4 if near else -1
-	_pose_joint(upper,sol.x,z)
-	_pose_joint(fore,sol.y,z)
-	_pose_joint(hand,-sol.x-sol.y+wrist,z)
+	var a_offset:=Vector2(_bases[fore]).angle()-PI*.5
+	var b_offset:=Vector2(_bases[hand]).angle()-PI*.5
+	var a_rot:=sol.x-a_offset
+	var b_rot:=sol.y+a_offset-b_offset
+	_pose_joint(upper,a_rot,z)
+	_pose_joint(fore,b_rot,z)
+	_pose_joint(hand,-a_rot-b_rot+wrist,z)
 func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
 	if not is_configured():
 		return
@@ -233,6 +288,21 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	_set_direction(direction)
 	var dt:=minf(delta,.05)
 	var speed:=velocity.length()
+	_crawl_blend=move_toward(_crawl_blend,1.0 if _crawl else 0.0,dt*4.4)
+	if _crawl and speed>3:
+		_crawl_phase=fposmod(_crawl_phase+dt*clampf(speed*.072,.65,2.1),1.0)
+	var active_attack:=attacking or not _attack_stage.is_empty()
+	if active_attack and (not _attack_was_active or (not _previous_attack_stage.is_empty() and _attack_stage.is_empty())):
+		_attack_elapsed=0.0
+	_previous_attack_stage=_attack_stage
+	if active_attack:
+		_attack_elapsed+=dt
+	_attack_was_active=active_attack
+	_attack_blend=move_toward(_attack_blend,1.0 if active_attack else 0.0,dt*(12.0 if active_attack else 5.0))
+	# Melee impact, withdrawal and recovery; windup/cast uses the actor's real timers.
+	var melee_release:=pow(clampf(1.0-_attack_elapsed/.42,0.0,1.0),.8)*_attack_blend
+	var cast_charge:=_attack_charge*_attack_blend if _attack_stage in ["windup","scream"] else 0.0
+	var cast_release:=melee_release if _attack_stage.is_empty() else 0.0
 	var moving:=speed>5.0
 	var forward:=facing.normalized() if facing.length_squared()>.01 else Vector2.DOWN
 	if moving:
@@ -286,14 +356,21 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	var support:=Vector2(beat*body_w*.007*_strength,-beat*beat*torso_h*lerpf(.012,.06,running)*_strength)
 	support.x+=_gait_direction.x*torso_h*.075*running
 	support.y+=torso_h*.30*_crouch
-	if _crawl:
-		_pose_joint("torso",-side*1.10+beat*.045,2,Vector2(side*torso_h*.10,torso_h*.63))
-	else:
-		_pose_joint("torso",beat*.012*_strength+_crouch*side*.08+_gait_direction.x*.10*running,2,support)
+	var pull:=sin(_crawl_phase*TAU)
+	var torso_angle:=beat*.012*_strength+_crouch*side*.08+_gait_direction.x*.10*running
+	if not armed:
+		torso_angle+=side*.18*cast_charge-side*.19*cast_release
+		support+=Vector2(forward.x*torso_h*.12*cast_release,-torso_h*.045*cast_charge)
+	var crawl_angle:=side*(.83 if _skin in ["tank","swamper","devil"] else 1.02)+pull*.035
+	var ground_y:=float(_skin_data.get("ground",[0,0])[1])
+	var root_base:Vector2=_bases["torso"]
+	var mean_arm:=(_len("forearm_left")+_len("hand_left")+_len("forearm_right")+_len("hand_right"))*.5
+	var crawl_shift:=Vector2(side*torso_h*(.04+.04*pull),ground_y-root_base.y-mean_arm*.76)
+	_pose_joint("torso",lerpf(torso_angle,crawl_angle,_crawl_blend),2,support.lerp(crawl_shift,_crawl_blend))
 	_pose_joint("pelvis",0,1)
-	_pose_joint("head",-beat*.012*_strength,5)
+	_pose_joint("head",-beat*.012*_strength+-crawl_angle*.86*_crawl_blend-side*.20*cast_charge+side*.08*cast_release,5)
 	var gait_forward:=_gait_direction if moving or _strength>.01 else forward
-	if not moving and not _settling and not _crawl and not armed and not attacking and _radio_pose<.01 and _crouch<.01 and _throw_pose<.01:
+	if not moving and not _settling and _crawl_blend<.01 and not armed and _attack_blend<.01 and _radio_pose<.01 and _crouch<.01 and _throw_pose<.01:
 		for l in ["left","right"]:
 			var leg_z:=1 if l==near else 0
 			var arm_z:=4 if l==near else -1
@@ -308,12 +385,15 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 		var toe:=0.0
 		if ph>duty*.82 and ph<duty:
 			toe=-side*sin((ph-duty*.82)/(duty*.18)*PI)*.18*_strength
-		if _crawl:
-			_pose_joint("thigh_"+l,side*(.25+beat*.08),0)
-			_pose_joint("shin_"+l,side*-.45,0)
-			_pose_joint("foot_"+l,.12*side,0)
-		else:
-			_solve_leg(l,gait_forward,sample,toe,l==near)
+		_solve_leg(l,gait_forward,sample,toe,l==near)
+		if _crawl_blend>.01:
+			var drag:=sin(_crawl_phase*TAU+(PI if l=="right" else 0.0))
+			var th:=_bones["thigh_"+l] as Bone2D
+			var sh:=_bones["shin_"+l] as Bone2D
+			var ft:=_bones["foot_"+l] as Bone2D
+			_pose_joint("thigh_"+l,lerpf(th.rotation,-side*(.14+drag*.13),_crawl_blend),0)
+			_pose_joint("shin_"+l,lerpf(sh.rotation,side*(.17+.28*maxf(0,drag)),_crawl_blend),0)
+			_pose_joint("foot_"+l,lerpf(ft.rotation,-.10*side,_crawl_blend),0)
 	for l in [near,far]:
 		var shoulder:Vector2=_bases["upper_arm_"+l]
 		var arm_len:=_len("forearm_"+l)+_len("hand_"+l)
@@ -321,12 +401,22 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 		var stride:Vector3=samples[l]
 		var swing:=-stride.x/maxf(max_stride,.01)
 		var arm_swing:=gait_forward.x*swing*lerpf(lerpf(.28,.53,running),.16,_crouch)
-		var target:=shoulder+Vector2(sin(arm_swing)*arm_len+sign*body_w*.016,cos(arm_swing)*arm_len*lerpf(.998,.80,running))
+		var rest_arm:=Vector2(_bases["forearm_"+l])+Vector2(_bases["hand_"+l])
+		var target:=shoulder+rest_arm.rotated(-arm_swing)*lerpf(.998,.80,running)+Vector2(sign*body_w*.010,0)
 		target.y-=absf(gait_forward.y)*maxf(0.0,swing)*arm_len*.025
 		var bend:=side
 		var wrist:=0.0
-		if _crawl:
-			target=shoulder+Vector2(side*(.66+swing*.22)*arm_len,arm_len*.5)
+		if _crawl_blend>.01:
+			# Arms alternately extend to plant, then pull the body over their hands.
+			var p:=fposmod(_crawl_phase+(.5 if l=="right" else 0.0),1.0)
+			var pull_x:=lerpf(.88,.16,smoothstep(.0,.6,p)) if p<.6 else lerpf(.16,.88,smoothstep(.6,1.0,p))
+			var lift:=sin(clampf((p-.6)/.4,0,1)*PI)*.22
+			var torso_bone:=_bones["torso"] as Bone2D
+			var shoulder_world:=torso_bone.transform*shoulder
+			var ground_target:=Vector2(shoulder_world.x+forward.x*arm_len*(pull_x*.85+.12),ground_y-arm_len*(.10+lift))
+			var crawl_target:=torso_bone.transform.affine_inverse()*ground_target
+			if active_attack and l==near:crawl_target+=Vector2(forward.x,0).rotated(-torso_bone.rotation)*arm_len*.20*melee_release
+			target=target.lerp(crawl_target,_crawl_blend)
 			bend=-side
 		elif l==near and _throw_pose>0:
 			var progress:=1-_throw_pose
@@ -341,9 +431,46 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			var torso:=_bones["torso"] as Bone2D
 			target=torso.to_local(main_hand.global_position+forward*body_w*_sprite_scale.x*.35)
 			bend=-side
-		elif attacking:
-			target=shoulder+Vector2(forward.x*.82,.38+forward.y*.15)*arm_len
+		elif _attack_blend>.01 and not armed:
+			var reach:=.88 if _skin in ["tank","devil","runner"] else .68
+			var strike_strength:=melee_release*(1.0 if l==near else .72)
+			var strike:=shoulder+Vector2(forward.x*reach,.28+forward.y*.23)*arm_len
+			var draw_back:=shoulder+Vector2(-forward.x*.30,-.18 if _skin in ["devil","screamer","spitter"] else .33)*arm_len
+			if _attack_stage=="scream":
+				draw_back=shoulder+Vector2(sign*.66,-.28)*arm_len
+				wrist=sign*.23*cast_charge
+			target=target.lerp(draw_back,cast_charge).lerp(strike,strike_strength)
+			if _skin=="tank":wrist=side*.22*strike_strength
 		_solve_arm(l,target,bend,l==near,wrist)
+	if _crawl_blend>.01:
+		_align_crawl_to_ground()
+	else:_crawl_shadow_offset=Vector2.ZERO
+
+func _align_crawl_to_ground()->void:
+	# Rest the surviving limbs against the same ground plane as walking.
+	# Actual art extents are derived from the source alpha hulls, not the
+	# padded atlas cell. The shadow follows the horizontal body silhouette.
+	var pose:Dictionary=_skin_data["directions"].get(str(_direction),{})
+	var bottom:=-INF
+	var left:=INF
+	var right:=-INF
+	for name in ORDER:
+		var art:=_parts[name] as Sprite2D
+		if not art.is_visible_in_tree():continue
+		var info:Dictionary=pose.get(name,{})
+		var points:Array=info.get("hit_polygon",[])
+		if points.is_empty():continue
+		for xy:Array in points:
+			var local:=Vector2(float(xy[0]),float(xy[1]))+art.offset
+			var pt:=_skeleton.to_local(art.to_global(local))
+			bottom=maxf(bottom,pt.y)
+			left=minf(left,pt.x)
+			right=maxf(right,pt.x)
+	if bottom>-INF:
+		var desired:Vector2=_vec(_skin_data.get("ground",[0,0]))
+		var torso:=_bones["torso"] as Bone2D
+		torso.position.y+=(desired.y-bottom)*_crawl_blend
+		_crawl_shadow_offset=Vector2((left+right)*.5-desired.x,0)*_crawl_blend
 func hand_anchor(facing:Vector2)->Vector2:
 	var key:="hand_left" if facing.x>=-.01 else "hand_right"
 	if not _bones.has(key):
@@ -424,6 +551,14 @@ func detach_limb(limb:String,dir:Vector2)->void:
 	loose.global_position=(_bones[names[0]] as Bone2D).global_position
 	for name in names:
 		var art:=_parts[name] as Sprite2D
+		var underlying:=_hidden_parts.get(name) as Sprite2D
+		if underlying and underlying.texture:
+			var patch:=Sprite2D.new()
+			patch.texture=underlying.texture
+			patch.centered=false
+			patch.offset=underlying.offset
+			loose.add_child(patch)
+			patch.global_transform=underlying.global_transform
 		var copy:=Sprite2D.new()
 		copy.texture=art.texture
 		copy.centered=false

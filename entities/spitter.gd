@@ -118,6 +118,8 @@ func tick_spit(delta: float) -> void:
 				if current_target and is_instance_valid(current_target):
 					dir = (current_target.global_position - global_position)
 				_fire_acid(dir)
+				if visual_root and "_attack_anim_timer" in visual_root:
+					visual_root.set("_attack_anim_timer",.40)
 				spits_fired += 1
 				spit_state = "cooldown"
 				spit_timer = spit_cooldown
