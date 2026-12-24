@@ -61,8 +61,8 @@ func _process(_delta:float)->void:
    assert(is_instance_valid(smoke) and is_instance_valid(fire))
    smoke.set_process(false);fire.set_process(false)
    mission.mission_state["qa_env_count"]=damaged_count()
-   mission.mission_state["qa_fire_tint"]=sample_tint(mission.mission_state.qa_fire_pos)
-   mission.mission_state["qa_poison_tint"]=sample_tint(mission.mission_state.qa_poison_pos)
+   mission.mission_state["qa_fire_tint"]=logical_tint(mission.mission_state.qa_fire_pos)
+   mission.mission_state["qa_poison_tint"]=logical_tint(mission.mission_state.qa_poison_pos)
    mission.mission_state["qa_env_duration"]=smoke.duration
    mission.mission_state["qa_env_fire_size"]=fire.fire_size
    mission.mission_state["qa_env_phase"]=1;step=3
@@ -84,10 +84,15 @@ func _process(_delta:float)->void:
    check(fire_ok,"existing flame and local light")
    var count:=damaged_count()
    check(count==int(mission.mission_state.qa_env_count) and count>0,"same persistent foliage damage host/client "+str(mission.mission_state.qa_env_count)+"/"+str(count))
-   check(sample_tint(mission.mission_state.qa_fire_pos).is_equal_approx(mission.mission_state.qa_fire_tint),"same burned foliage art tint")
-   check(sample_tint(mission.mission_state.qa_poison_pos).is_equal_approx(mission.mission_state.qa_poison_tint),"same poisoned foliage art tint")
+   var observed_fire:=sample_tint(mission.mission_state.qa_fire_pos) if capture else logical_tint(mission.mission_state.qa_fire_pos)
+   var expected_fire:Color=mission.mission_state.qa_fire_tint
+   check(color_near(observed_fire,expected_fire),"burned foliage tint="+str(observed_fire)+" expected="+str(expected_fire))
+   var observed_poison:=sample_tint(mission.mission_state.qa_poison_pos) if capture else logical_tint(mission.mission_state.qa_poison_pos)
+   var expected_poison:Color=mission.mission_state.qa_poison_tint
+   check(color_near(observed_poison,expected_poison),"poisoned foliage tint="+str(observed_poison)+" expected="+str(expected_poison))
    step=2
    if capture:
+    await get_tree().create_timer(.85).timeout
     await RenderingServer.frame_post_draw
     get_viewport().get_texture().get_image().save_png("res://scratch/visual-qa/environment-lan-fixed.png")
    nm.send_client_weapon_action("qa_environment",1)
@@ -118,3 +123,20 @@ func sample_tint(pos:Vector2)->Color:
     if room._tree_draw_records.has(id):return room._tree_draw_records[id].base
     return mm.get_instance_color(int(e.index))
  return Color.WHITE
+
+# Headless Dummy does not read GPU MultiMesh colors. Compare the host's
+# exact persistent state against real GPU color readback on graphical clients.
+func logical_tint(pos:Vector2)->Color:
+ var packet:PackedByteArray=room.get_reaction_packet()
+ if packet.is_empty():return Color.WHITE
+ for bucket in room._reaction_grid.values():
+  for e in bucket:
+   if e.has("multimesh") and e.pos.distance_squared_to(pos)<.01:
+    var id:=int(e.rid)
+    var code:=(int(packet[8+(id>>2)])>>((id&3)*2))&3
+    if code==2:return Color(.40,.35,.22,.85)
+    if code in [1,3]:return Color(.27,.24,.18,.84)
+ return Color.WHITE
+func color_near(actual:Color,expected:Color)->bool:
+ # MultiMesh color channels can be stored at 8-bit precision by the renderer.
+ return absf(actual.r-expected.r)<=.005 and absf(actual.g-expected.g)<=.005 and absf(actual.b-expected.b)<=.005 and absf(actual.a-expected.a)<=.005
