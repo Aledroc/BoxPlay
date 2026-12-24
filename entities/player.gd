@@ -156,6 +156,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	var chest_lamp := ChestFlashlight.new()
+	chest_lamp.name = "ChestFlashlight"
+	add_child(chest_lamp)
 	max_health = 100.0
 	# AS2 CThing_Creature_Player: mSpeed = 0.16 cells/frame * 32 px/cell * 25 FPS = 128.0 px/s
 	speed = 128.0

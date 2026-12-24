@@ -96,8 +96,11 @@ func _build_camp_scene() -> void:
 	ground_spr.texture = TEX_GROUND
 	ground_spr.centered = false
 	ground_spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	ground_spr.scale = Vector2(GROUND_SCALE, GROUND_SCALE)
-	ground_spr.position = GROUND_OFFSET
+	# One wide original scene covers the playable height and natural side
+	# perimeter; no mirrored leaf strips or repeated textures.
+	var ground_scale := ROOM_RECT.size.y / float(TEX_GROUND.get_height())
+	ground_spr.scale = Vector2.ONE * ground_scale
+	ground_spr.position = Vector2((ROOM_RECT.size.x-float(TEX_GROUND.get_width())*ground_scale)*0.5,0)
 	ground.add_child(ground_spr)
 
 	var props_root: Node2D = pieces if pieces else self
@@ -105,6 +108,9 @@ func _build_camp_scene() -> void:
 		pieces.z_index = 0
 		pieces.y_sort_enabled = true
 	_build_props(props_root)
+	var ambience := AmbientSoundscape.new()
+	add_child(ambience)
+	ambience.configure("jungle",true)
 
 
 func _build_props(props_root: Node2D) -> void:

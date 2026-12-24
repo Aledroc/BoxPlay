@@ -816,7 +816,10 @@ func _build_world_snapshot() -> Dictionary:
 			hp = float(node.get("health"))
 		enemies.append([
 			int(id), str(_net_kinds.get(id, "zombie")),
-			node.global_position.x, node.global_position.y, hp
+			node.global_position.x, node.global_position.y, hp,
+			int(node.get("limb_mask")) if "limb_mask" in node else 0,
+			float(node.facing_direction.x) if "facing_direction" in node else 1.0,
+			float(node.facing_direction.y) if "facing_direction" in node else 0.0
 		])
 
 	var objects: Array = []
@@ -888,6 +891,10 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		node.global_position = pos
 		if "health" in node:
 			node.set("health", maxf(hp, 0.0))
+		if entry.size()>=6 and node.has_method("apply_limb_mask"):
+			node.apply_limb_mask(int(entry[5]))
+		if entry.size()>=8 and "facing_direction" in node:
+			node.facing_direction=Vector2(float(entry[6]),float(entry[7]))
 	for id in _net_enemies.keys().duplicate():
 		if seen.has(id):
 			continue

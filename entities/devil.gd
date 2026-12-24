@@ -157,7 +157,7 @@ func _physics_process(delta: float) -> void:
 		if aim_dir != Vector2.ZERO:
 			facing_direction = Vector2.from_angle(rotate_toward(facing_direction.angle(), aim_dir.angle(), 12.0 * delta))
 
-		velocity = move_dir * speed
+		velocity = move_dir * speed * limb_mobility_mult()
 	else:
 		velocity = Vector2.ZERO
 

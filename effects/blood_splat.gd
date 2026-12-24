@@ -9,6 +9,7 @@ const BLOOD_HIT_BACK_TEX: Texture2D = preload("res://assets/effects/blood_hit_ba
 @export var lifetime: float = 0.35
 @export var blood_color: Color = Color(0.82, 0.08, 0.08, 1.0)
 @export var leave_decal: bool = true
+@export var origin_offset:Vector2=Vector2(0,-8)
 
 var particles: Array[Dictionary] = []
 var elapsed: float = 0.0
@@ -40,7 +41,7 @@ func _setup_hit_streak() -> void:
 	_streak_sprite.centered = false
 	_streak_sprite.offset = Vector2(-4.0, -4.0)
 	_streak_sprite.rotation = splat_direction.angle()
-	_streak_sprite.position = Vector2(0.0, -10.0)
+	_streak_sprite.position = origin_offset
 	add_child(_streak_sprite)
 
 
@@ -61,7 +62,7 @@ func _init_particles() -> void:
 		var p_life := randf_range(lifetime * 0.55, lifetime)
 
 		particles.append({
-			"pos": Vector2(0.0, -8.0),
+			"pos": origin_offset,
 			"vel": vel,
 			"size": size,
 			"lifetime": p_life,

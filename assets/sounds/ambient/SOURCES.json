@@ -1,0 +1,62 @@
+[
+  {
+    "file": "jungle.ogg",
+    "original": "Walk_in_the_rainforest.ogg",
+    "creator": "ezwa",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Walk_in_the_rainforest.ogg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Walk_in_the_rainforest.ogg",
+    "modification": "Converted to 24kHz stereo Vorbis, mild highpass/lowpass and limiting. Not generated audio.",
+    "description": "Jungle field recording, Guadeloupe; generic tropical background, not a Vietnam location recording."
+  },
+  {
+    "file": "insects.ogg",
+    "original": "Grasshoppers.ogg",
+    "creator": "Mysid",
+    "license": "Public domain",
+    "source": "https://commons.wikimedia.org/wiki/File:Grasshoppers.ogg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/2/28/Grasshoppers.ogg",
+    "modification": "Converted to 24kHz stereo Vorbis, mild highpass/lowpass and limiting. Not generated audio.",
+    "description": "Bush-cricket recording, night insect layer."
+  },
+  {
+    "file": "swamp.ogg",
+    "original": "Spring_Peeper_Frogs_(Pseudacris_crucifer)_singing_on_night_of_April_21_of_2019_in_North_Pittston_PA.ogg",
+    "creator": "JohnDziak",
+    "license": "CC0-1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Spring_Peeper_Frogs_%28Pseudacris_crucifer%29_singing_on_night_of_April_21_of_2019_in_North_Pittston_PA.ogg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/0/07/Spring_Peeper_Frogs_%28Pseudacris_crucifer%29_singing_on_night_of_April_21_of_2019_in_North_Pittston_PA.ogg",
+    "modification": "Converted to 24kHz stereo Vorbis, mild highpass/lowpass and limiting. Not generated audio.",
+    "description": "Frog chorus recorded in Pennsylvania; fictional swamp soundscape (not local species claim)."
+  },
+  {
+    "file": "nightjar.ogg",
+    "original": "Jungle_nightjar_Mt_Abu.ogg",
+    "creator": "Shyamal",
+    "license": "CC0-1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Jungle_nightjar_Mt_Abu.ogg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Jungle_nightjar_Mt_Abu.ogg",
+    "modification": "Converted to 24kHz stereo Vorbis, mild highpass/lowpass and limiting. Not generated audio.",
+    "description": "Jungle nightjar, India."
+  },
+  {
+    "file": "bird.ogg",
+    "original": "20200119_083339_chestnut_hd_beeeater.ogg",
+    "creator": "Shyamal",
+    "license": "CC0-1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:20200119_083339_chestnut_hd_beeeater.ogg",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/6/62/20200119_083339_chestnut_hd_beeeater.ogg",
+    "modification": "Converted to 24kHz stereo Vorbis, mild highpass/lowpass and limiting. Not generated audio.",
+    "description": "Chestnut-headed bee-eater, India."
+  },
+  {
+    "file": "campfire.ogg",
+    "original": "Fire_Crackle.wav",
+    "creator": "Dma62",
+    "license": "CC0-1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Fire_Crackle.wav",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/3/32/Fire_Crackle.wav",
+    "modification": "Converted to 24kHz stereo Vorbis, mild highpass/lowpass and limiting. Not generated audio.",
+    "description": "Campfire crackle, own recording."
+  }
+]

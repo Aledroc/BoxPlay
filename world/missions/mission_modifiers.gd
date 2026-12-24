@@ -185,7 +185,7 @@ static func roll_for_station(difficulty_level: int, rng: RandomNumberGenerator) 
 
 	var pool: Array[Dictionary] = []
 	for m in MODIFIERS:
-		if int(m.get("min_difficulty", 1)) <= lvl:
+		if str(m.get("id","")) != "night_op" and int(m.get("min_difficulty", 1)) <= lvl:
 			pool.append(m)
 
 	while out.size() < want and not pool.is_empty():

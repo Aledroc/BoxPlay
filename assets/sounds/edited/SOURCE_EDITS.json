@@ -1,0 +1,66 @@
+{
+  "Weapon.Pistol.Fire.wav": {
+    "source": "Weapon.Pistol.Fire.wav",
+    "filter": "highpass=f=75,equalizer=f=230:t=q:w=1.1:g=2.2,acompressor=threshold=0.25:ratio=2:attack=4:release=90,alimiter=limit=0.89"
+  },
+  "Weapon.ShotGun.Fire.wav": {
+    "source": "Weapon.ShotGun.Fire.wav",
+    "filter": "highpass=f=42,equalizer=f=130:t=q:w=1:g=3,alimiter=limit=0.89"
+  },
+  "Weapon.UZI.Fire.wav": {
+    "source": "Weapon.UZI.Fire.wav",
+    "filter": "highpass=f=90,equalizer=f=450:t=q:w=1.4:g=1.5,alimiter=limit=0.82"
+  },
+  "Weapon.Railgun.Fire.wav": {
+    "source": "Weapon.Railgun.Fire.wav",
+    "filter": "highpass=f=50,equalizer=f=180:t=q:w=1:g=2,alimiter=limit=0.85"
+  },
+  "Weapon.Rocket.Fire.wav": {
+    "source": "Weapon.Rocket.Fire.wav",
+    "filter": "highpass=f=35,equalizer=f=110:t=q:w=1:g=3,alimiter=limit=0.85"
+  },
+  "Shot.Rocket.Fire.wav": {
+    "source": "Shot.Rocket.Fire.wav",
+    "filter": "highpass=f=45,equalizer=f=160:t=q:w=1:g=2,alimiter=limit=0.82"
+  },
+  "Effect.Explosion.wav": {
+    "source": "Effect.Explosion.wav",
+    "filter": "highpass=f=35,equalizer=f=90:t=q:w=1:g=3,alimiter=limit=0.88"
+  },
+  "Weapon.Reload.Start.wav": {
+    "source": "Shot.HitWall.2.wav",
+    "filter": "atrim=duration=0.115,highpass=f=520,lowpass=f=6500,afade=t=out:st=0.085:d=0.03,volume=0.72"
+  },
+  "Weapon.Reload.Finish.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "atrim=duration=0.24,highpass=f=260,equalizer=f=2100:t=q:w=1:g=3,afade=t=out:st=0.18:d=0.06,volume=0.85"
+  },
+  "Weapon.Empty.Click.wav": {
+    "source": "CLICK.wav",
+    "filter": "atrim=duration=0.07,highpass=f=850,afade=t=out:st=0.035:d=0.035,volume=0.6"
+  },
+  "Creature.Limb.Lost.wav": {
+    "source": "Creature.HitFloor.wav",
+    "filter": "asetrate=18000,aresample=22050,lowpass=f=2400,atrim=duration=0.35,afade=t=out:st=0.28:d=0.07"
+  },
+  "Creature.Footstep.Dry.wav": {
+    "source": "Object.Barrel.Place.wav",
+    "filter": "atrim=duration=0.16,highpass=f=120,lowpass=f=1450,afade=t=out:st=0.10:d=0.06,volume=0.43"
+  },
+  "Creature.Footstep.Wet.wav": {
+    "source": "Creature.HitFloor.wav",
+    "filter": "atrim=duration=0.13,highpass=f=130,lowpass=f=1100,afade=t=out:st=0.07:d=0.06,volume=0.32"
+  },
+  "Stratagem.Radio.wav": {
+    "source": "CLICK.wav",
+    "filter": "highpass=f=500,lowpass=f=3500,atrim=duration=0.12,volume=0.6"
+  },
+  "Stratagem.Beacon.wav": {
+    "source": "Shot.Grenade.Bounce.wav",
+    "filter": "highpass=f=190,lowpass=f=5800,volume=0.8"
+  },
+  "Stratagem.Arrival.wav": {
+    "source": "Effect.Explosion.wav",
+    "filter": "highpass=f=50,lowpass=f=2500,volume=0.65"
+  }
+}

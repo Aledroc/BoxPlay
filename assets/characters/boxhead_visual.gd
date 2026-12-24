@@ -4,29 +4,29 @@ extends Node2D
 ## Reads facing_direction, velocity, active_weapon, is_dead, and attack signals from its parent entity.
 
 const FRAMES_BY_SKIN := {
-	"boxhead": preload("res://assets/characters/boxhead_frames.tres"),
-	"gijoe": preload("res://assets/characters/gijoe_frames.tres"),
-	"swat": preload("res://assets/characters/swat_frames.tres"),
-	"bond": preload("res://assets/characters/bond_frames.tres"),
-	"bambo": preload("res://assets/characters/bambo_frames.tres"),
-	"chief": preload("res://assets/characters/chief_frames.tres"),
-	"gordon": preload("res://assets/characters/gordon_frames.tres"),
-	"mando": preload("res://assets/characters/mando_frames.tres"),
-	"deadpool": preload("res://assets/characters/deadpool_frames.tres"),
-	"rambo": preload("res://assets/characters/rambo_frames.tres"),
-	"robocop": preload("res://assets/characters/robocop_frames.tres"),
-	"kratos": preload("res://assets/characters/kratos_frames.tres"),
-	"leon": preload("res://assets/characters/leon_frames.tres"),
-	"boykisser": preload("res://assets/characters/boykisser_frames.tres"),
-	"zombie": preload("res://assets/characters/zombie_frames.tres"),
-	"devil": preload("res://assets/characters/devil_frames.tres"),
-	"runner": preload("res://assets/enemies/runner_frames.tres"),
-	"screamer": preload("res://assets/enemies/screamer_frames.tres"),
-	"spitter": preload("res://assets/enemies/spitter_frames.tres"),
-	"swamper": preload("res://assets/enemies/swamper_frames.tres"),
-	"bomber": preload("res://assets/enemies/bomber_frames.tres"),
-	"tank": preload("res://assets/enemies/tank_frames.tres"),
-	"queen": preload("res://assets/enemies/queen_frames.tres"),
+	"boxhead": "res://assets/characters/boxhead_frames.tres",
+	"gijoe": "res://assets/characters/gijoe_frames.tres",
+	"swat": "res://assets/characters/swat_frames.tres",
+	"bond": "res://assets/characters/bond_frames.tres",
+	"bambo": "res://assets/characters/bambo_frames.tres",
+	"chief": "res://assets/characters/chief_frames.tres",
+	"gordon": "res://assets/characters/gordon_frames.tres",
+	"mando": "res://assets/characters/mando_frames.tres",
+	"deadpool": "res://assets/characters/deadpool_frames.tres",
+	"rambo": "res://assets/characters/rambo_frames.tres",
+	"robocop": "res://assets/characters/robocop_frames.tres",
+	"kratos": "res://assets/characters/kratos_frames.tres",
+	"leon": "res://assets/characters/leon_frames.tres",
+	"boykisser": "res://assets/characters/boykisser_frames.tres",
+	"zombie": "res://assets/characters/zombie_frames.tres",
+	"devil": "res://assets/characters/devil_frames.tres",
+	"runner": "res://assets/enemies/runner_frames.tres",
+	"screamer": "res://assets/enemies/screamer_frames.tres",
+	"spitter": "res://assets/enemies/spitter_frames.tres",
+	"swamper": "res://assets/enemies/swamper_frames.tres",
+	"bomber": "res://assets/enemies/bomber_frames.tres",
+	"tank": "res://assets/enemies/tank_frames.tres",
+	"queen": "res://assets/enemies/queen_frames.tres",
 }
 
 const ENEMY_SKINS: Array[String] = ["zombie", "devil", "runner", "screamer", "spitter", "swamper", "bomber", "tank", "queen"]
@@ -70,6 +70,8 @@ const SHADOWS_BY_SKIN := {
 static var _weapon_sprite_cache: Dictionary = {}
 
 var _weapon_sprite: Sprite2D = null
+var _body_rig: Node2D
+var _ground_shadow: Sprite2D
 var _active_skin: String = "gijoe"
 var _base_scale: Vector2 = Vector2.ONE
 var _zombie_variant: String = "normal"
@@ -100,6 +102,14 @@ func _ready() -> void:
 	_weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_weapon_sprite.visible = false
 	add_child(_weapon_sprite)
+	_body_rig=load("res://assets/characters/rig_visual.gd").new()
+	_body_rig.name="BodyParts"
+	add_child(_body_rig)
+	_body_rig.configure(_active_skin,char_sprite.scale,char_sprite.offset)
+	_ground_shadow=Sprite2D.new()
+	_ground_shadow.texture=load("res://assets/characters/contact_shadow.svg") as Texture2D
+	_ground_shadow.z_index=-3
+	add_child(_ground_shadow)
 	_sync_visuals(0.0)
 
 
@@ -145,25 +155,29 @@ func _resolve_skin() -> String:
 func _apply_skin() -> void:
 	_active_skin = _resolve_skin()
 	if char_sprite and FRAMES_BY_SKIN.has(_active_skin):
-		char_sprite.sprite_frames = FRAMES_BY_SKIN[_active_skin]
+		char_sprite.sprite_frames = load(FRAMES_BY_SKIN[_active_skin]) as SpriteFrames
 	if shadow_sprite and SHADOWS_BY_SKIN.has(_active_skin):
 		shadow_sprite.sprite_frames = SHADOWS_BY_SKIN[_active_skin]
 	var is_custom_enemy: bool = _active_skin in CUSTOM_ENEMY_SKINS
 	var anchor := Vector2(-48, -66) if _active_skin == "devil" else Vector2(-44, -54)
 	if char_sprite:
+		var frame := char_sprite.sprite_frames.get_frame_texture(&"stand_2",0)
+		var legacy_width := 128.0 if is_custom_enemy else 192.0 if _active_skin=="devil" else 160.0
+		var density := maxf(1.0,float(frame.get_width())/legacy_width) if frame else 1.0
 		if is_custom_enemy:
-			char_sprite.scale = Vector2(0.75, 0.75)
-			char_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			char_sprite.offset = Vector2(-64, -72)
+			char_sprite.scale=Vector2(.75,.75)/density
+			char_sprite.offset=Vector2(-64,-72)*density
 		else:
-			char_sprite.scale = Vector2(0.5, 0.5)
-			char_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			char_sprite.offset = anchor * 2.0
+			char_sprite.scale=Vector2(.5,.5)/density
+			char_sprite.offset=anchor*2.0*density
+		char_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 		char_sprite.material = null
 	if shadow_sprite:
 		shadow_sprite.scale = Vector2(0.5, 0.5)
 		shadow_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		shadow_sprite.offset = anchor * 2.0
+	if _body_rig:
+		_body_rig.configure(_active_skin,char_sprite.scale,char_sprite.offset)
 	_last_base_anim = ""
 	_last_full_anim = ""
 	if _active_skin == "zombie":
@@ -254,6 +268,13 @@ func _sync_visuals(delta: float) -> void:
 
 	var dead: bool = bool(parent.get("is_dead"))
 	if dead:
+		var damaged:bool=_body_rig!=null and _body_rig.is_configured() and "limb_mask" in parent and int(parent.get("limb_mask"))!=0
+		char_sprite.visible=not damaged
+		if _body_rig:
+			_body_rig.visible=damaged
+			_body_rig.disable_hit_zones()
+			if damaged:
+				_body_rig.update_death_pose(delta,facing)
 		if _weapon_sprite:
 			_weapon_sprite.visible = false
 		if _active_skin == "zombie":
@@ -290,17 +311,39 @@ func _sync_visuals(delta: float) -> void:
 		var state := "walk" if moving else "stand"
 		base_anim = prefix + state
 		full_anim = "%s_%d" % [base_anim, dir8]
-		_update_weapon_overlay(parent, facing)
 
-	_play_anim(full_anim, base_anim, true)
+	_play_anim(full_anim,base_anim,true)
+	var rig_ok:bool=_body_rig!=null and _body_rig.is_configured()
+	char_sprite.visible=not rig_ok
+	if shadow_sprite:
+		shadow_sprite.visible=false if _ground_shadow else true
+	if _ground_shadow:
+		var width:float=_body_rig.shadow_width() if rig_ok else 42.0
+		_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
+		_ground_shadow.position=_body_rig.ground_anchor() if rig_ok else Vector2.ZERO
+		_ground_shadow.position.y-=position.y
+	if rig_ok:
+		var weapon=parent.get("active_weapon") if "active_weapon" in parent else null
+		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon else "")
+		var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
+		var crouch:bool=radio or ("is_crouching" in parent and bool(parent.get("is_crouching")))
+		var throwing:float=float(parent.get("stratagem_throw_timer")) if "stratagem_throw_timer" in parent else 0.0
+		_body_rig.set_call_pose(radio,crouch,throwing,delta)
+		if parent.has_method("is_crawling"):
+			_body_rig.set_crawling(parent.is_crawling())
+		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,_active_skin not in ENEMY_SKINS,delta,char_sprite.modulate)
+	if _active_skin not in ENEMY_SKINS:
+		_update_weapon_overlay(parent,facing)
 
 
 func _get_weapon_sprite_tex(wid: String) -> Texture2D:
-	if wid in ["", "pistol", "shotgun", "uzi", "rocket", "railgun"]:
+	if wid.is_empty():
 		return null
 	if _weapon_sprite_cache.has(wid):
 		return _weapon_sprite_cache[wid] as Texture2D
-	var path := "res://assets/weapons/sprites/%s.png" % wid
+	var path := "res://assets/weapons/held_hd/%s.png" % wid
+	if not ResourceLoader.exists(path):
+		path="res://assets/weapons/sprites/%s.png"%wid
 	var tex: Texture2D = null
 	if ResourceLoader.exists(path):
 		tex = load(path) as Texture2D
@@ -321,9 +364,9 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	_weapon_sprite.visible = true
 	var target_len := 26.0
 	var max_dim := maxf(float(tex.get_width()), 1.0)
-	var sc := clampf(target_len / max_dim, 0.25, 1.0)
+	var sc := clampf(target_len / max_dim, 0.035, 1.0)
 	_weapon_sprite.scale = Vector2(sc, sc)
-	_weapon_sprite.position = Vector2(0.0, -14.0) + facing * 10.0
+	_weapon_sprite.position = _body_rig.hand_anchor(facing)+facing*5.0 if _body_rig and _body_rig.is_configured() else Vector2(0,-14)+facing*10
 	_weapon_sprite.rotation = facing.angle()
 	_weapon_sprite.flip_v = (facing.x < 0.0)
 	_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2

@@ -173,7 +173,7 @@ func tick_charge(delta: float) -> void:
 					charge_impact.emit(self, n2, dmg)
 					_end_charge()
 					return
-		velocity = charge_direction * charge_speed
+		velocity = charge_direction * charge_speed * limb_mobility_mult()
 		move_and_slide()
 
 	if charge_timer <= 0.0:

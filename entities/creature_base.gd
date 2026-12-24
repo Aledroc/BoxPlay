@@ -12,6 +12,7 @@ signal blister_exploded(attacker: Node, position: Vector2)
 signal emerged_from_cover(creature: CreatureBase, source: String)
 signal elite_applied(creature: CreatureBase)
 signal elite_sample_dropped(creature: CreatureBase, drop_pos: Vector2, trophy_type: String)
+signal limb_lost(creature: CreatureBase, limb_id: String, hit_pos: Vector2)
 
 const ELITE_MIN_LEVEL: int = 6
 const ELITE_SPAWN_CHANCE: float = 0.10
@@ -40,6 +41,10 @@ var emerge_source: String = ""
 var is_elite: bool = false
 var elite_sample_type: String = "dogtag"
 var hazard_speed_mult: float = 1.0
+const LIMB_BITS := {"head":1,"arm_left":2,"arm_right":4,"leg_left":8,"leg_right":16}
+var limb_mask:int=0
+var limb_health:Dictionary={}
+var _localized_blood:bool=false
 var stun_timer: float = 0.0
 var active_statuses: Dictionary = {}
 var facing_direction: Vector2 = Vector2.RIGHT:
@@ -103,7 +108,8 @@ func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 
 		apply_knockback(knockback_force)
 
 	_play_hit_effect()
-	_spawn_blood_splat(knockback_force)
+	if not _localized_blood:
+		_spawn_blood_splat(knockback_force)
 
 	if health <= 0.0:
 		die()
@@ -180,7 +186,11 @@ func take_damage_info(info: Dictionary) -> Dictionary:
 		armor_glanced.emit(attacker, raw_damage, final_damage, effective_armor)
 
 	if final_damage > 0.0:
-		take_damage(final_damage, attacker, knockback_force, String(damage_type))
+		var limb := str(info.get("limb_id",""))
+		if not limb.is_empty() and supports_limb_damage() and damage_type==DamageSystem.TYPE_BALLISTIC:
+			result["final_damage"]=take_localized_damage(final_damage,attacker,knockback_force,limb,info.get("hit_position",global_position),hit_direction,String(damage_type),StringName(result.get("outcome",&""))!=DamageSystem.OUTCOME_GLANCING,str(info.get("part_id","")))
+		else:
+			take_damage(final_damage, attacker, knockback_force, String(damage_type))
 
 	if hit_zone == DamageSystem.ZONE_BLISTER and has_glowing_blisters:
 		result["blister_triggered"] = true
@@ -191,6 +201,80 @@ func take_damage_info(info: Dictionary) -> Dictionary:
 
 	return result
 
+
+func supports_limb_damage()->bool:
+	if is_in_group("players") or monster_id=="queen" or not visual_root:
+		return false
+	var rig=visual_root.get("_body_rig")
+	return rig!=null and rig.is_configured()
+func has_lost_limb(limb:String)->bool:
+	return (limb_mask & int(LIMB_BITS.get(limb,0)))!=0
+func is_crawling()->bool:
+	return has_lost_limb("leg_left") or has_lost_limb("leg_right")
+func limb_mobility_mult()->float:
+	var legs:=int(has_lost_limb("leg_left"))+int(has_lost_limb("leg_right"))
+	if legs==0:
+		return 1.0
+	var arms:=int(has_lost_limb("arm_left"))+int(has_lost_limb("arm_right"))
+	return (.36 if legs==1 else .23)*(1.0 if arms==0 else .78 if arms==1 else .50)
+func limb_melee_mult()->float:
+	var arms:=int(has_lost_limb("arm_left"))+int(has_lost_limb("arm_right"))
+	return 1.0 if arms==0 else .62 if arms==1 else .30
+
+func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:String,hit_position:Vector2,hit_direction:Vector2,source_type:String="bullet",penetrated:bool=true,hit_part:String="")->float:
+	if is_dead or amount<=0:
+		return 0.0
+	if not supports_limb_damage():
+		take_damage(amount,attacker,knockback,source_type)
+		return amount
+	var rig=visual_root.get("_body_rig")
+	var resolved:=limb if LIMB_BITS.has(limb) else "torso"
+	var hit_amount:=amount
+	var severed:=false
+	if resolved=="head" and penetrated:
+		hit_amount=maxf(hit_amount,health)
+		severed=not has_lost_limb("head")
+	elif resolved!="torso" and penetrated and not has_lost_limb(resolved):
+		var threshold:=maxf(18.0,max_health*(.32 if resolved.begins_with("arm_") else .42))
+		var remaining:=float(limb_health.get(resolved,threshold))-amount
+		limb_health[resolved]=maxf(0,remaining)
+		severed=remaining<=0
+	if severed:
+		limb_mask|=int(LIMB_BITS.get(resolved,0))
+		rig.detach_limb(resolved,hit_direction)
+		limb_lost.emit(self,resolved,hit_position)
+		if has_node("/root/SoundManager"):
+			get_node("/root/SoundManager").play_sound("Creature.Limb.Lost.wav",.70,.08)
+	else:
+		rig.add_impact_mark(hit_part if not hit_part.is_empty() else resolved,hit_position)
+	rig.set_crawling(is_crawling())
+	_localized_blood=true
+	take_damage(hit_amount,attacker,knockback,source_type)
+	_localized_blood=false
+	_spawn_localized_blood(hit_position,hit_direction,hit_amount,severed)
+	return hit_amount
+
+func apply_limb_mask(value:int)->void:
+	limb_mask=value&31
+	if not supports_limb_damage():
+		return
+	var rig=visual_root.get("_body_rig")
+	for limb in LIMB_BITS:
+		rig.set_part_visible(limb,not has_lost_limb(limb))
+	rig.set_crawling(is_crawling())
+
+func _spawn_localized_blood(pos:Vector2,dir:Vector2,amount:float,severed:bool)->void:
+	if not is_inside_tree():
+		return
+	var splat:=load("res://effects/blood_splat.tscn").instantiate() as Node2D
+	splat.set("origin_offset",Vector2.ZERO)
+	splat.set("particle_count",clampi(roundi(amount*.10)+(8 if severed else 3),5,28))
+	splat.set("max_speed",250.0 if severed else 175.0)
+	splat.set("lifetime",.48 if severed else .32)
+	splat.init_splat(dir,Color(.48,.065,.07,.98))
+	splat.global_position=pos
+	get_parent().add_child(splat)
+	splat.global_position=pos
 
 func start_emerge(source: String = "ground", duration: float = -1.0) -> void:
 	emerge_source = source

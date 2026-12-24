@@ -15,8 +15,9 @@ var _rain_enabled: bool = false
 var _fog_layer: CanvasLayer = null
 var _fog_tint: ColorRect = null
 var _fog_enabled: bool = false
-var _night_layer: CanvasLayer = null
-var _night_tint: ColorRect = null
+var _night_layer: CanvasModulate = null
+var darkness: float = 0.0
+var _soundscape: AmbientSoundscape
 var _night_enabled: bool = false
 
 
@@ -59,7 +60,7 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_fog_tint = null
 	_fog_enabled = false
 	_night_layer = null
-	_night_tint = null
+	darkness = 0.0
 	_night_enabled = false
 
 	var mist_tex := _make_soft_circle_tex(32)
@@ -158,18 +159,14 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_fog_tint.color = Color(0.68, 0.74, 0.66, 0.38)
 	_fog_layer.add_child(_fog_tint)
 
-	_night_layer = CanvasLayer.new()
-	_night_layer.name = "NightLayer"
-	_night_layer.layer = 5
-	_night_layer.visible = false
+	_night_layer = CanvasModulate.new()
+	_night_layer.name = "WorldAmbient"
+	_night_layer.color = Color.WHITE
 	add_child(_night_layer)
-
-	_night_tint = ColorRect.new()
-	_night_tint.name = "NightTint"
-	_night_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_night_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_night_tint.color = Color(0.03, 0.05, 0.12, 0.58)
-	_night_layer.add_child(_night_tint)
+	add_to_group("mission_atmosphere")
+	_soundscape = AmbientSoundscape.new()
+	add_child(_soundscape)
+	_soundscape.configure(biome)
 
 
 func set_rain_enabled(enabled: bool) -> void:
@@ -194,10 +191,22 @@ func is_fog_enabled() -> bool:
 	return _fog_enabled
 
 
-func set_night_enabled(enabled: bool) -> void:
-	_night_enabled = enabled
+func set_day_night(elapsed: float) -> void:
+	_apply_darkness(DayNightCycle.darkness_at(elapsed))
+
+func _apply_darkness(value: float) -> void:
+	darkness = clampf(value,0.0,1.0)
+	if is_instance_valid(_soundscape):
+		_soundscape.set_darkness(darkness)
+	_night_enabled = darkness >= 0.5
 	if is_instance_valid(_night_layer):
-		_night_layer.visible = enabled
+		_night_layer.color = Color.WHITE.lerp(Color(0.50,0.59,0.80),darkness)
+	if is_instance_valid(_wildlife_emitter):
+		_wildlife_emitter.color = Color(0.92,0.89,0.56,0.35).lerp(Color(0.84,1.0,0.50,0.90),darkness)
+
+# Compatibility for old test scenes and authored previews, not a station modifier.
+func set_night_enabled(enabled: bool) -> void:
+	_apply_darkness(1.0 if enabled else 0.0)
 
 
 func is_night_enabled() -> bool:

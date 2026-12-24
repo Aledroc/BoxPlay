@@ -127,6 +127,10 @@ func set_fog_enabled(enabled: bool) -> void:
 		_atmosphere.set_fog_enabled(enabled)
 
 
+func set_day_night(elapsed: float) -> void:
+	if is_instance_valid(_atmosphere):
+		_atmosphere.set_day_night(elapsed)
+
 func set_night_enabled(enabled: bool) -> void:
 	if is_instance_valid(_atmosphere) and _atmosphere.has_method("set_night_enabled"):
 		_atmosphere.set_night_enabled(enabled)
@@ -217,7 +221,7 @@ func _build_foliage() -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_2D
 		mm.use_colors = true
 		var quad := QuadMesh.new()
-		quad.size = Vector2(56.0, -56.0)
+		quad.size = Vector2(56.0, 56.0)
 		mm.mesh = quad
 		mm.instance_count = transforms.size()
 		for i in range(transforms.size()):

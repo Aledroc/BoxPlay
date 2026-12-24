@@ -306,7 +306,7 @@ func _tick_patrol_and_alarm(delta: float) -> bool:
 			if _nudge_timer > 0.0 and _nudge_dir != Vector2.ZERO:
 				move_dir = _nudge_dir
 			facing_direction = Vector2.from_angle(rotate_toward(facing_direction.angle(), move_dir.angle(), 10.0 * delta))
-			velocity = move_dir * (speed * patrol_speed_mult * hazard_speed_mult)
+			velocity = move_dir * (speed * patrol_speed_mult * hazard_speed_mult * limb_mobility_mult())
 			var pre_pos := global_position
 			move_and_slide()
 			var moved_dist := global_position.distance_to(pre_pos)
@@ -358,7 +358,7 @@ func _follow_path_and_move(delta: float) -> void:
 			facing_direction = Vector2.from_angle(new_angle)
 
 	if move_dir != Vector2.ZERO:
-		velocity = move_dir * (speed * hazard_speed_mult)
+		velocity = move_dir * (speed * hazard_speed_mult * limb_mobility_mult())
 	else:
 		velocity = Vector2.ZERO
 
@@ -413,9 +413,9 @@ func perform_attack(target: Node2D) -> void:
 	if target.has_method("take_damage"):
 		# AS2 State_ZombieHit: mDelta = max(dmg/5 / 32, 0.3) cells/tick -> ~240 px/s
 		var knock_dir = facing_direction * 240.0
-		target.take_damage(attack_damage, self, knock_dir)
+		target.take_damage(attack_damage * limb_melee_mult(), self, knock_dir)
 
-	attacked_target.emit(target, attack_damage)
+	attacked_target.emit(target, attack_damage * limb_melee_mult())
 
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:

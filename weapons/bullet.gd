@@ -6,6 +6,7 @@ extends "res://weapons/projectile_base.gd"
 
 func _init() -> void:
 	speed = 700.0
+	localized_hits=true
 	lifetime = 1.5
 
 

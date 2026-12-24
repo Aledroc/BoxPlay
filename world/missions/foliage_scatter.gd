@@ -52,7 +52,7 @@ static func generate(
 
 			if not _is_blocked(pos, clearings, trails, rivers, ponds):
 				var ftype := _pick_type(pos, map_w, map_h, splat_img, splat_w, splat_h, rng)
-				var rot: float = rng.randf_range(0.0, TAU) if (ftype == "fern" or ftype == "small_bush") else rng.randf_range(-0.22, 0.22)
+				var rot: float = rng.randf_range(-0.16, 0.16) if (ftype == "fern" or ftype == "small_bush") else rng.randf_range(-0.09, 0.09)
 				var sc: float = rng.randf_range(0.65, 1.25)
 				var xform := Transform2D(rot, pos).scaled_local(Vector2(sc, sc))
 				var col := Color(
