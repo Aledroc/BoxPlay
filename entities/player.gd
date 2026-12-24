@@ -2,6 +2,7 @@ class_name PlayerEntity
 extends "res://entities/creature_base.gd"
 
 signal weapon_fired(player: PlayerEntity)
+signal confirmed_shot(player:PlayerEntity,payload:Dictionary)
 signal weapon_next(player: PlayerEntity)
 signal weapon_prev(player: PlayerEntity)
 signal weapon_selected(player: PlayerEntity, index: int)
@@ -163,6 +164,22 @@ var input_locked: bool = false
 var remote_move_vec: Vector2 = Vector2.ZERO
 var remote_aim_vec: Vector2 = Vector2.ZERO
 var remote_fire: bool = false
+var remote_run:bool=false
+var remote_input_seq:int=0
+var remote_consumed_seq:int=0
+var _remote_input_age:float=0.
+var is_local_network_player:bool=false
+var _prediction_move:=Vector2.ZERO
+var _prediction_aim:=Vector2.ZERO
+var _prediction_seq:int=0
+var _prediction_history:Dictionary={}
+var _prediction_error:=Vector2.ZERO
+var _last_ack:int=0
+var _shot_sequence:int=0
+var confirmed_shot_pose:float=0.0
+var _predicted_feedback: Array[Dictionary]=[]
+var _visual_fire_cooldown:float=0.
+var _visual_trigger_down:bool=false
 var _puppet_target_pos: Vector2 = Vector2.ZERO
 var _has_puppet_target: bool = false
 var _name_explicitly_set: bool = false
@@ -257,8 +274,16 @@ func _physics_process(delta: float) -> void:
 	_update_brush_action(delta)
 	_update_forest_poison_icon()
 	stratagem_throw_timer=maxf(0.0,stratagem_throw_timer-delta)
+	confirmed_shot_pose=maxf(0.0,confirmed_shot_pose-delta)
+	_visual_fire_cooldown=maxf(0.,_visual_fire_cooldown-delta)
 	if is_network_puppet:
-		if not is_dead and _has_puppet_target:
+		var nm:=get_node_or_null("/root/NetworkManager")
+		if is_local_network_player and (not nm or not nm.is_client() or nm.get_connected_peer_count()==0):
+			_prediction_move=Vector2.ZERO;move_velocity=Vector2.ZERO;velocity=Vector2.ZERO
+			_prediction_seq=0;_prediction_history.clear();_prediction_error=Vector2.ZERO;_predicted_feedback.clear();_visual_trigger_down=false
+		if not is_dead and is_local_network_player and _prediction_seq>0:
+			_predict_local_motion(delta)
+		elif not is_dead and _has_puppet_target:
 			if global_position.distance_to(_puppet_target_pos) > 64.0:
 				global_position = _puppet_target_pos
 			else:
@@ -269,6 +294,14 @@ func _physics_process(delta: float) -> void:
 
 	if is_dead:
 		return
+	if is_remote_controlled:
+		_remote_input_age+=delta
+		if _remote_input_age>.30:
+			remote_move_vec=Vector2.ZERO
+			remote_fire=false
+			remote_run=false
+			stratagem_input_active=false
+			stratagem_holding=false
 
 	if spawn_invulnerability_timer > 0.0:
 		spawn_invulnerability_timer = maxf(0.0, spawn_invulnerability_timer - delta)
@@ -281,6 +314,7 @@ func _physics_process(delta: float) -> void:
 	_handle_input(delta)
 	_update_stamina_and_dive(delta)
 	_handle_movement(delta)
+	if is_remote_controlled:remote_consumed_seq=remote_input_seq
 	_update_walk_waddle(delta)
 
 func _update_forest_poison_icon()->void:
@@ -434,11 +468,13 @@ func _update_stamina_and_dive(delta: float) -> void:
 
 	var move_dir := Vector2.ZERO
 	var want_sprint := false
-	if input_manager and player_index == 1 and not is_remote_controlled and not is_stunned() and not input_locked and not map_open and not stratagem_input_active:
-		move_dir = input_manager.get_p1_move_vector()
-		var heavy: bool = active_weapon != null and active_weapon.weapon_category == WeaponData.CAT_HEAVY
-		var carrying_heavy: bool = carrying_cargo or speed_multiplier < 0.85
-		want_sprint = brush_clear_timer<=0.0 and input_manager.is_p1_sprinting() and move_dir != Vector2.ZERO and not is_crouching and stamina > 0.0 and not heavy and not carrying_heavy
+	if not is_stunned() and not input_locked and not map_open and not stratagem_input_active:
+		if is_remote_controlled or (input_manager and player_index==1):
+			move_dir=remote_move_vec if is_remote_controlled else input_manager.get_p1_move_vector()
+			var heavy:bool=active_weapon!=null and active_weapon.weapon_category==WeaponData.CAT_HEAVY
+			var carrying_heavy:bool=carrying_cargo or speed_multiplier<.85
+			var sprint_key:bool=remote_run if is_remote_controlled else input_manager.is_p1_sprinting()
+			want_sprint=brush_clear_timer<=0.0 and sprint_key and move_dir!=Vector2.ZERO and not is_crouching and stamina>0.0 and not heavy and not carrying_heavy
 
 	if want_sprint:
 		is_sprinting = true
@@ -589,6 +625,8 @@ func _handle_movement(delta: float) -> void:
 		move_dir = Vector2.ZERO
 	elif is_remote_controlled:
 		move_dir = remote_move_vec
+	elif is_local_network_player:
+		move_dir = _prediction_move
 	elif input_manager:
 		if player_index == 1:
 			move_dir = input_manager.get_p1_move_vector()
@@ -698,7 +736,13 @@ func fire_active_weapon() -> bool:
 
 	# Muzzle offset ~15px forward
 	var muzzle_pos = global_position + fire_dir.normalized() * 15.0
-	return active_weapon.fire(muzzle_pos, fire_dir)
+	if is_network_puppet:return false
+	var ok:=active_weapon.fire(muzzle_pos,fire_dir)
+	if ok:
+		confirmed_shot_pose=.12
+		_shot_sequence+=1
+		confirmed_shot.emit(self,active_weapon.network_shot_feedback(muzzle_pos,fire_dir,_shot_sequence,remote_input_seq))
+	return ok
 
 
 func _on_weapon_fired(_player: PlayerEntity) -> void:
@@ -920,10 +964,86 @@ func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> v
 	health_changed.emit(health, max_health)
 
 
-func set_remote_input(move_v: Vector2, aim_v: Vector2, fire_pressed: bool) -> void:
-	remote_move_vec = move_v.limit_length(1.0)
-	remote_aim_vec = aim_v
-	remote_fire = fire_pressed
+func set_remote_input(move_v:Vector2,aim_v:Vector2,fire_pressed:bool,seq:int=0,run:bool=false,radio:bool=false,holding:bool=false)->void:
+	if seq>0 and seq<remote_input_seq:return
+	remote_move_vec=move_v.limit_length(1.) if move_v.is_finite() and not radio else Vector2.ZERO
+	remote_aim_vec=aim_v.normalized() if aim_v.is_finite() else Vector2.ZERO
+	remote_fire=fire_pressed and not radio and not holding
+	remote_run=run and not radio
+	stratagem_input_active=radio
+	stratagem_holding=holding
+	remote_input_seq=seq
+	_remote_input_age=0.
+
+func set_prediction_input(move_v:Vector2,aim_v:Vector2,seq:int,run:bool=false)->void:
+	_prediction_move=move_v.limit_length(1.)
+	_prediction_aim=aim_v
+	_prediction_seq=seq
+	if aim_v.length_squared()>.001:
+		current_aim_direction=aim_v.normalized()
+		facing_direction=current_aim_direction
+	is_sprinting=run and not is_crouching and stamina>0. and brush_clear_timer<=0. and not carrying_cargo and (active_weapon==null or active_weapon.weapon_category!=WeaponData.CAT_HEAVY)
+
+# Immediate cosmetic response. No local shot, ammo consumption or damage;
+# the host's confirmed shot later consumes the matching visual receipt.
+func predict_shot_feedback(root:Node,firing:bool,seq:int)->void:
+	var just_pressed:=firing and not _visual_trigger_down
+	_visual_trigger_down=firing
+	if not firing or not active_weapon or _visual_fire_cooldown>0. or is_dead or is_healing or is_diving or carrying_cargo or brush_clear_timer>0. or active_weapon.is_reloading or active_weapon.is_empty():return
+	if not just_pressed and not active_weapon.is_auto:return
+	var pos:=global_position+current_aim_direction.normalized()*15.
+	var event:=active_weapon.network_shot_feedback(pos,current_aim_direction,0,seq)
+	event["slot"]=player_index;event["actor_pos"]=global_position
+	_visual_fire_cooldown=active_weapon.cooldown_time
+	_predicted_feedback.append({"seq":seq,"id":active_weapon.weapon_id,"time":Time.get_ticks_msec()})
+	while _predicted_feedback.size()>16:_predicted_feedback.pop_front()
+	WeaponBase.replay_network_feedback(root,self,self,event)
+
+func consumes_predicted_feedback(payload:Dictionary)->bool:
+	var now:=Time.get_ticks_msec()
+	for i in range(_predicted_feedback.size()-1,-1,-1):
+		if now-int(_predicted_feedback[i]["time"])>1800:_predicted_feedback.remove_at(i)
+	var ack:=int(payload.get("input_seq",0))
+	for i in _predicted_feedback.size():
+		var rec:Dictionary=_predicted_feedback[i]
+		if str(rec["id"])==str(payload.get("id","")) and ack>=int(rec["seq"]) and ack-int(rec["seq"])<=7:
+			_predicted_feedback.remove_at(i);return true
+	return false
+
+func _predict_local_motion(delta:float)->void:
+	# Presentation/body movement only; no damage, projectiles, inventory,
+	# cooldown, pickups or mission state are executed on a client.
+	if _prediction_error.length_squared()>.001:
+		var correction:=_prediction_error.limit_length(maxf(.5,180.*delta))
+		var before:=global_position
+		move_and_collide(correction)
+		var actual:=global_position-before
+		_prediction_error-=actual
+		if actual.length_squared()<.0001:_prediction_error=Vector2.ZERO
+		for k in _prediction_history.keys():_prediction_history[k]=Vector2(_prediction_history[k])+actual
+	if _prediction_aim.length_squared()>.001:
+		current_aim_direction=_prediction_aim.normalized();facing_direction=current_aim_direction
+	_handle_movement(delta)
+	_prediction_history[_prediction_seq]=global_position
+	while _prediction_history.size()>120:_prediction_history.erase(_prediction_history.keys()[0])
+
+func _reconcile_prediction(pos:Vector2,ack:int,vel:Vector2)->void:
+	if not _has_puppet_target or ack<=0:
+		if not _has_puppet_target or global_position.distance_to(pos)>64.:
+			global_position=pos;reset_physics_interpolation();move_velocity=vel
+		_has_puppet_target=true
+		return
+	if ack<=_last_ack:return
+	_last_ack=ack
+	if _prediction_history.has(ack):
+		var error:=pos-Vector2(_prediction_history[ack])
+		if error.length()>64.:
+			global_position=pos;reset_physics_interpolation();move_velocity=vel;_prediction_history.clear();_prediction_error=Vector2.ZERO
+		else:_prediction_error=error if error.length()>.6 else Vector2.ZERO
+	elif global_position.distance_to(pos)>75.:
+		global_position=pos;reset_physics_interpolation();move_velocity=vel;_prediction_history.clear();_prediction_error=Vector2.ZERO
+	for k in _prediction_history.keys():
+		if int(k)<=ack:_prediction_history.erase(k)
 
 
 func apply_network_state(
@@ -939,12 +1059,18 @@ func apply_network_state(
 	snap: bool = false,
 	weapon_state:Dictionary={}
 ) -> void:
-	_puppet_target_pos = pos
-	if snap or not _has_puppet_target:
-		global_position = pos
-		_has_puppet_target = true
-	velocity = vel
-	facing_direction = Vector2.from_angle(facing_ang)
+	_puppet_target_pos=pos
+	if is_local_network_player and not dead and not snap:
+		_reconcile_prediction(pos,int(weapon_state.get("ack",0)),vel)
+	else:
+		if snap or not _has_puppet_target:
+			global_position=pos
+			_has_puppet_target=true
+		velocity=vel
+		facing_direction=Vector2.from_angle(facing_ang)
+		current_aim_direction=facing_direction
+	if weapon_state.has("stamina"):stamina=float(weapon_state.stamina)
+	if weapon_state.has("medkits"):medkits=int(weapon_state.medkits)
 
 	var hp_changed := (not is_equal_approx(health, hp)) or (not is_equal_approx(max_health, m_hp))
 	max_health = maxf(m_hp, 1.0)

@@ -292,6 +292,41 @@ func _spawn_visual_flash(pos:Vector2,dir:Vector2)->void:
 	fx.rotation=dir.angle()
 
 
+# Host-only confirmation of successful game shot, using existing SFX.
+func network_shot_feedback(pos:Vector2,dir:Vector2,sequence:int,input_seq:int)->Dictionary:
+	var cue:="Weapon.%s.Fire.wav"%weapon_id
+	const LEGACY={"pistol":"Weapon.Pistol.Fire.wav","uzi":"Weapon.UZI.Fire.wav","m60":"Weapon.UZI.Fire.wav","shotgun":"Weapon.ShotGun.Fire.wav","m79":"Weapon.ShotGun.Fire.wav","rocket":"Weapon.Rocket.Fire.wav","m67":"Weapon.Rocket.Fire.wav","railgun":"Weapon.Railgun.Fire.wav","flamethrower_m2a1":"Weapon.flamethrower_m2a1.Fire.wav","grenade":"CLICK.wav","mine":"Weapon.Mine.Place.wav","barrel":"Object.Barrel.Place.wav","fake_wall":"Object.Barrel.Place.wav"}
+	if LEGACY.has(weapon_id):cue=LEGACY[weapon_id]
+	elif not ResourceLoader.exists("res://assets/sounds/edited/"+cue):cue="Stratagem.Beacon.wav" if weapon_category==WeaponData.CAT_GRENADE else "Weapon.Pistol.Fire.wav"
+	var visual:=not (is_silent or external_visual_flash or weapon_id in ["grenade","barrel","mine","fake_wall","claymore","dynamite","m18_smoke","m26","m34_wp","crossbow"])
+	return {"id":weapon_id,"seq":sequence,"input_seq":input_seq,"pos":pos,"dir":dir,"cue":cue,"flash":visual,"style":"shotgun" if weapon_id in ["shotgun","ithaca_37"] else "uzi" if is_auto else weapon_id,"silent":is_silent,"tracer":projectile_scene!=null and projectile_scene.resource_path=="res://weapons/bullet.tscn","range":range_px}
+
+
+static func replay_network_feedback(root:Node,listener:PlayerEntity,actor:PlayerEntity,payload:Dictionary,include_tracer:bool=true)->void:
+	if not is_instance_valid(root):return
+	var pos:Vector2=payload.get("pos",Vector2.ZERO)
+	var dir:=Vector2(payload.get("dir",Vector2.RIGHT)).normalized()
+	if is_instance_valid(actor):
+		actor.confirmed_shot_pose=.12
+		if actor==listener:pos=actor.global_position+pos-Vector2(payload.get("actor_pos",actor.global_position))
+	var sm:=root.get_node_or_null("/root/SoundManager")
+	var cue:=str(payload.get("cue","Weapon.Pistol.Fire.wav"))
+	if sm:
+		if actor==listener:sm.play_sound(cue,.78 if bool(payload.get("silent",false)) else .90,.04)
+		elif is_instance_valid(listener):sm.play_sound_positional(cue,listener.global_position,pos,800.,.90)
+	if bool(payload.get("flash",false)):
+		var fx:=MuzzleFlashEffect.new();fx.weapon_type=str(payload.get("style","pistol"));fx.set_meta("net_shot_slot",int(payload.get("slot",0)))
+		root.add_child(fx);fx.global_position=pos;fx.rotation=dir.angle()
+	if include_tracer and bool(payload.get("tracer",false)):
+		var container:=root.get_node_or_null("Projectiles")
+		if container:
+			var b:=load("res://weapons/bullet.tscn").instantiate() as BulletProjectile
+			b.set_meta("is_visual_only",true);b.set_meta("net_shot_slot",int(payload.get("slot",0)))
+			b.global_position=pos;b.direction=dir;b.source_owner=actor;b.collision_layer=0;b.collision_mask=1
+			b.max_range=float(payload.get("range",256.));b.projectile_visual_id=str(payload.get("id","pistol"))
+			container.add_child(b)
+
+
 func apply_weapon_data(data: Dictionary) -> void:
 	if data.is_empty():
 		return

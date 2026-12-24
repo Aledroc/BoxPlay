@@ -504,8 +504,10 @@ func set_medkits(current: int, max_val: int = 4, healing: bool = false) -> void:
 func _sync_p1_tactical_hud() -> void:
 	if tactical_status_panel == null or not is_inside_tree():
 		return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
 	for node in get_tree().get_nodes_in_group("players"):
-		if node is PlayerEntity and not node.is_network_puppet and node.player_index == 1:
+		if node is PlayerEntity and node.player_index==slot:
 			set_stamina(node.stamina, node.max_stamina)
 			set_posture(node.is_crouching, node.is_diving, node.is_sprinting)
 			set_medkits(node.medkits, PlayerEntity.MAX_MEDKITS, node.is_healing)

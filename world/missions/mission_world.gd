@@ -444,6 +444,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if ke.keycode == KEY_CTRL:
 			if not ke.echo:
 				stratagem_controller.set_menu_open(ke.pressed, self)
+				var player:=_get_local_player()
+				if is_instance_valid(player):player.stratagem_input_active=stratagem_controller.menu_open
+				if is_instance_valid(_hud):_hud.update_stratagem_ui(stratagem_controller,self)
 			return
 		if stratagem_controller.menu_open and ke.pressed and not ke.echo:
 			var dir := ""
@@ -458,6 +461,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					dir = StratagemData.DIR_RIGHT
 			if dir != "":
 				stratagem_controller.push_direction(dir, self)
+				var radio_player:=_get_local_player()
+				if is_instance_valid(radio_player):
+					radio_player.stratagem_input_active=stratagem_controller.menu_open
+					radio_player.stratagem_holding=not stratagem_controller.armed_stratagem_id.is_empty()
+				if is_instance_valid(_hud):_hud.update_stratagem_ui(stratagem_controller,self)
 				var vp := get_viewport()
 				if vp:
 					vp.set_input_as_handled()

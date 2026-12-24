@@ -653,6 +653,8 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 		var pose:Dictionary=_body_rig.held_visual_pose()
 		if bool(pose.visible):
 			_weapon_sprite.position=pose.position
+			if parent is PlayerEntity and parent.confirmed_shot_pose>0.:
+				_weapon_sprite.position-=Vector2.from_angle(float(pose.angle))*2.2*(parent.confirmed_shot_pose/.12)
 			_weapon_sprite.rotation=float(pose.angle)
 			_weapon_sprite.scale=Vector2.ONE*float(pose.length)/maxf(1.,float(tex.get_width()))
 			_weapon_sprite.flip_v=bool(pose.flip_v)

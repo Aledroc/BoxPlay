@@ -105,6 +105,8 @@ var _bg_backdrop: CanvasLayer = null
 var _last_camera_target: Vector2 = Vector2.ZERO
 var _net_hooks_connected: bool = false
 var _net_snapshot_accum: float = 0.0
+var _client_input_sequence:int=0
+var _last_remote_shot:Dictionary={}
 var _next_net_id: int = 1
 var _net_enemies: Dictionary = {}     # net id -> Node2D
 var _net_objects: Dictionary = {}     # net id -> Node2D
@@ -143,7 +145,7 @@ func _physics_process(delta: float) -> void:
 	if _is_lan_host():
 		_net_snapshot_accum += delta
 		if _net_snapshot_accum >= (SNAPSHOT_INTERVAL - 0.001):
-			_net_snapshot_accum = 0.0
+			_net_snapshot_accum = fmod(_net_snapshot_accum,SNAPSHOT_INTERVAL)
 			_broadcast_world_snapshot()
 	elif _is_lan_client():
 		_send_local_client_input()
@@ -236,6 +238,7 @@ func setup_world(room_scene: PackedScene, p_count: int = 1) -> void:
 		for p in players:
 			if is_instance_valid(p):
 				p.is_network_puppet = true
+				p.is_local_network_player=p==_get_local_player()
 	elif _is_lan_host():
 		for p in players:
 			if is_instance_valid(p) and p.player_index >= 2:
@@ -277,6 +280,8 @@ func _clear_previous_world_state(clear_room: bool) -> void:
 	_net_kinds.clear()
 	_next_net_id = 1
 	_net_snapshot_accum = 0.0
+	_client_input_sequence=0
+	_last_remote_shot.clear()
 
 	if hud and is_instance_valid(hud):
 		hud.queue_free()
@@ -328,6 +333,7 @@ func _spawn_players(count: int) -> void:
 		pl.died.connect(_on_player_died)
 		pl.health_changed.connect(_on_player_health_changed)
 		pl.active_weapon_changed.connect(_on_player_weapon_changed)
+		pl.confirmed_shot.connect(_on_confirmed_player_shot)
 		if pl.active_weapon:
 			pl.active_weapon.ammo_changed.connect(_on_weapon_ammo_changed)
 		players.append(pl)
@@ -452,7 +458,8 @@ func _weapon_slot_for(weapon_id: String) -> int:
 func _on_hud_weapon_slot_clicked(slot_index: int) -> void:
 	var pl := _get_local_player()
 	if pl and is_instance_valid(pl):
-		pl.select_weapon_by_slot(slot_index)
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("slot",slot_index)
+		else:pl.select_weapon_by_slot(slot_index)
 
 
 func _on_hud_retry_pressed() -> void:
@@ -808,7 +815,7 @@ func _broadcast_world_snapshot() -> void:
 
 
 func _encode_player_extension(p:PlayerEntity)->Array:
-	var flags:=int(p.is_crouching)|int(p.is_sprinting)*2
+	var flags:=int(p.is_crouching)|int(p.is_sprinting)*2|int(p.stratagem_input_active)*8|int(p.stratagem_holding)*16
 	var wid:=""
 	var values:=PackedInt32Array([0,0,0,0,-1,flags])
 	var motion:=PackedFloat32Array([p.velocity.x,p.velocity.y,0.])
@@ -817,7 +824,7 @@ func _encode_player_extension(p:PlayerEntity)->Array:
 		wid=w.weapon_id
 		values=PackedInt32Array([w.ammo,w.max_ammo,w.mag_ammo,w.mag_size,w.magazines_left,flags|int(w.is_reloading)*4])
 		motion[2]=w.reload_timer
-	values.append_array(PackedInt32Array([roundi(p.health*10.),roundi(p.max_health*10.),int(p.is_dead)]))
+	values.append_array(PackedInt32Array([roundi(p.health*10.),roundi(p.max_health*10.),int(p.is_dead),p.remote_consumed_seq,roundi(p.stamina*10.),p.medkits]))
 	var poison:float=float(p.active_statuses.get(DamageSystem.STATUS_POISON,{}).get("time_left",0.))
 	var slow:float=float(p.active_statuses.get(DamageSystem.STATUS_SLOW,{}).get("time_left",0.))
 	if p.brush_clear_timer>0. or poison>0. or slow>0.:
@@ -835,6 +842,9 @@ func _decode_player_extension(raw:Variant)->Dictionary:
 	var state:Dictionary={"wid":str(raw[0]),"ammo":v[0],"max":v[1],"mag":v[2],"size":v[3],"spare":v[4],"crouch":bool(v[5]&1),"run":bool(v[5]&2),"reload":bool(v[5]&4),"vx":m[0],"vy":m[1],"rt":m[2],"brush":0.}
 	if v.size()>=9:
 		state["hp"]=float(v[6])*.1;state["max_hp"]=float(v[7])*.1;state["dead"]=bool(v[8]);state["poison"]=0.;state["slow"]=0.
+	if v.size()>=12:
+		state["ack"]=v[9];state["stamina"]=float(v[10])*.1;state["medkits"]=v[11]
+		state["radio"]=bool(v[5]&8);state["holding"]=bool(v[5]&16)
 	if m.size()>=6:
 		state["brush"]=m[3];state["brush_x"]=m[4];state["brush_y"]=m[5]
 	if m.size()>=8:
@@ -881,7 +891,12 @@ func _build_world_snapshot() -> Dictionary:
 		var node = _net_projectiles[id]
 		if not is_instance_valid(node):
 			continue
-		shots.append([int(id), node.global_position.x, node.global_position.y])
+		# Player bullet feedback has a short independent cosmetic tracer.
+		if node is BulletProjectile and node.source_owner is PlayerEntity:continue
+		var art:=node.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		if not art:art=node.get_node_or_null("Visual") as Sprite2D
+		var path:=art.texture.resource_path if art and art.texture else ""
+		shots.append([int(id),node.global_position.x,node.global_position.y,node.global_rotation,path,art.scale.x if art else .19,art.scale.y if art else .19])
 
 	var plist: Array = []
 	for p in players:
@@ -987,11 +1002,12 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		seen[id] = true
 		var node = _net_projectiles.get(id, null)
 		if node == null or not is_instance_valid(node):
-			node = _create_net_projectile(id, pos)
+			node = _create_net_projectile(id, pos, entry)
 			if node == null:
 				continue
 			_net_projectiles[id] = node
 		node.global_position = pos
+		if entry.size()>=4:node.rotation=float(entry[3])
 	for id in _net_projectiles.keys().duplicate():
 		if seen.has(id):
 			continue
@@ -1024,7 +1040,10 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			max_ammo=int(state.get("max",max_ammo))
 			vel=Vector2(float(state.get("vx",vel.x)),float(state.get("vy",vel.y)))
 			pl.is_crouching=bool(state.get("crouch",pl.is_crouching))
-			pl.is_sprinting=bool(state.get("run",pl.is_sprinting))
+			if not pl.is_local_network_player:
+				pl.is_sprinting=bool(state.get("run",pl.is_sprinting))
+				pl.stratagem_input_active=bool(state.get("radio",false))
+				pl.stratagem_holding=bool(state.get("holding",false))
 			if state.has("brush"):
 				if float(state.brush)>pl.brush_clear_timer+.16:pl._brush_swing_played=false
 				pl.brush_clear_timer=float(state.brush)
@@ -1091,22 +1110,44 @@ func _on_client_input_received(peer_id: int, input_data: Dictionary) -> void:
 	pl.is_remote_controlled = true
 	var move_v := Vector2(input_data.get("move", Vector2.ZERO))
 	var aim_v := Vector2(input_data.get("aim", Vector2.ZERO))
-	pl.set_remote_input(move_v, aim_v, bool(input_data.get("fire", false)))
+	pl.set_remote_input(move_v,aim_v,bool(input_data.get("fire",false)),int(input_data.get("seq",0)),bool(input_data.get("run",false)),bool(input_data.get("radio",false)),bool(input_data.get("holding",false)))
 
 
 # Reliable utility request. The host chooses the actual nearby gate and
 # validates the player's current body, cooldown and terrain proximity.
-func _on_client_utility_action_received(peer_id:int,action_type:String,_value:int)->void:
-	if action_type!="clear_brush" or _is_lan_client():return
+func _on_client_utility_action_received(peer_id:int,action_type:String,value:int)->void:
+	if _is_lan_client():return
 	var nm:=get_node_or_null("/root/NetworkManager")
 	if not nm:return
-	var slot:int=nm.get_peer_slot(peer_id)
-	var player:=_get_player_by_index(slot)
-	if is_instance_valid(player):player.request_brush_clear()
+	var player:=_get_player_by_index(nm.get_peer_slot(peer_id))
+	if not is_instance_valid(player) or player.is_dead:return
+	match action_type:
+		"clear_brush":player.request_brush_clear()
+		"reload":player.try_reload()
+		"crouch":player.toggle_crouch()
+		"medkit":player.try_use_medkit()
+		"next":player.next_weapon()
+		"prev":player.prev_weapon()
+		"slot":player.select_weapon_by_slot(value)
+
+func _on_confirmed_player_shot(player:PlayerEntity,payload:Dictionary)->void:
+	if not _is_lan_host():return
+	payload["slot"]=player.player_index
+	payload["actor_pos"]=player.global_position
+	get_node("/root/NetworkManager").send_world_event("player_shot",payload)
+
 
 ## Client: the events of the world (messages, sounds, explosions).
 func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 	match event_name:
+		"player_shot":
+			var slot:=int(payload.get("slot",0));var seq:=int(payload.get("seq",0))
+			if slot>0 and seq>int(_last_remote_shot.get(slot,0)):
+				_last_remote_shot[slot]=seq
+				var actor:=_get_player_by_index(slot)
+				var listener:=_get_local_player()
+				if not (actor==listener and is_instance_valid(actor) and actor.consumes_predicted_feedback(payload)):
+					WeaponBase.replay_network_feedback(self,listener,actor,payload)
 		"mission_message":
 			if hud and is_instance_valid(hud):
 				hud.add_message(str(payload.get("text", "")))
@@ -1123,23 +1164,36 @@ func _on_match_ended_received(reason: String, p1_score: int, p2_score: int, winn
 
 
 ## Client: sends the input of the local player to the host.
-func _send_local_client_input() -> void:
-	if not _is_lan_client() or not has_node("/root/NetworkManager"):
-		return
-	var nm = get_node("/root/NetworkManager")
-	if nm.get_connected_peer_count() == 0:
-		return
-	var move_vec := Vector2.ZERO
-	var aim_vec := Vector2.ZERO
-	var firing := false
-	if has_node("/root/InputManager"):
-		var im = get_node("/root/InputManager")
-		move_vec = im.get_p1_move_vector()
-		aim_vec = move_vec
-		firing = im.is_p1_firing(true)
-		if im.is_p1_clear_brush_just_pressed():nm.send_client_weapon_action("clear_brush")
-	nm.send_client_input({"move": move_vec, "aim": aim_vec, "fire": firing})
-
+func _send_local_client_input()->void:
+	if not _is_lan_client() or not has_node("/root/NetworkManager"):return
+	var nm:=get_node("/root/NetworkManager")
+	if nm.get_connected_peer_count()==0:return
+	var pl:=_get_local_player()
+	var im:=get_node_or_null("/root/InputManager")
+	if not is_instance_valid(pl) or not im:return
+	_client_input_sequence+=1
+	var radio:=pl.stratagem_input_active
+	var holding:=pl.stratagem_holding
+	var blocked:=pl.is_dead or pl.input_locked or pl.map_open or pl.is_stunned() or radio or (is_instance_valid(hud) and hud.is_paused)
+	var move_v:Vector2=Vector2.ZERO if blocked else im.get_p1_move_vector()
+	var aim_v:=move_v
+	if pl.use_mouse_aim:
+		var mouse_delta:=get_global_mouse_position()-pl.global_position
+		if mouse_delta.length_squared()>1.:aim_v=mouse_delta.normalized()
+	var firing:bool=not blocked and not holding and (im.is_p1_firing(true) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var run:bool=not blocked and im.is_p1_sprinting()
+	pl.set_prediction_input(move_v,aim_v,_client_input_sequence,run)
+	pl.predict_shot_feedback(self,firing,_client_input_sequence)
+	nm.send_client_input({"move":move_v,"aim":aim_v,"fire":firing,"seq":_client_input_sequence,"run":run,"radio":radio,"holding":holding})
+	if blocked or holding:return
+	if im.is_p1_clear_brush_just_pressed():nm.send_client_weapon_action("clear_brush")
+	if im.is_p1_reload_just_pressed():nm.send_client_weapon_action("reload")
+	if im.is_p1_crouch_just_pressed():nm.send_client_weapon_action("crouch")
+	if im.is_p1_medkit_just_pressed():nm.send_client_weapon_action("medkit")
+	if im.is_p1_next_weapon():nm.send_client_weapon_action("next")
+	elif im.is_p1_prev_weapon():nm.send_client_weapon_action("prev")
+	var shortcut:int=im.get_selected_weapon_shortcut()
+	if shortcut!=-1:nm.send_client_weapon_action("slot",shortcut)
 
 # =============================================================================
 # NETWORK ENTITIES
@@ -1298,11 +1352,15 @@ func _create_net_object(kind: String, id: int, pos: Vector2) -> Node2D:
 
 
 ## Client: the projectile of the snapshot.
-func _create_net_projectile(id: int, pos: Vector2) -> Node2D:
-	var node := Node2D.new()
-	node.name = "NetProjectile"
-	projectiles.add_child(node)
-	node.global_position = pos
+func _create_net_projectile(id:int,pos:Vector2,entry:Array=[])->Node2D:
+	var node:=Node2D.new();node.name="NetProjectile"
+	var spr:=Sprite2D.new()
+	var path:=str(entry[4]) if entry.size()>=5 else ""
+	var tex:Texture2D=null
+	if path.begins_with("res://assets/") and ResourceLoader.exists(path):tex=load(path) as Texture2D
+	if tex==null:tex=preload("res://assets/sprites/weapons/bullet_projectile.svg")
+	spr.texture=tex;spr.scale=Vector2(float(entry[5]),float(entry[6])) if entry.size()>=7 else Vector2.ONE*.19
+	node.add_child(spr);projectiles.add_child(node);node.global_position=pos
 	return node
 
 
