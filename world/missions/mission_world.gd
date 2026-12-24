@@ -135,6 +135,10 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 
 
 func _classify_net_node(node: Node) -> String:
+	if node is TurretBase:
+		return "strat_turret:"+node.turret_id if TurretBase.TURRET_CONFIGS.has(node.turret_id) else ""
+	if node is StrikeEffect:
+		return "strat_strike:"+node.strike_id if node.strike_id in StratagemData.get_strike_ids() and not node.is_finished else ""
 	if node is JeepM151:
 		return ""
 	return super._classify_net_node(node)
@@ -1858,6 +1862,8 @@ func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 # Compact visual-only state; quantized transform precision is subpixel at
 # game scale, and texture choices are restricted to reviewed local assets.
 func _net_object_extra(node:Node2D,kind:String)->Variant:
+	if kind.begins_with("strat_turret:") and node is TurretBase:return node.network_visual_state()
+	if kind.begins_with("strat_strike:") and node is StrikeEffect:return node.network_visual_state()
 	if not kind.begins_with("mission_prop:"):return super._net_object_extra(node,kind)
 	var prop_kind:=kind.trim_prefix("mission_prop:")
 	var flags:=int(node.is_visible_in_tree())|int(bool(node.get_meta("escort_active",false)))*2
@@ -1883,6 +1889,20 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	return data
 
 func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
+	if kind.begins_with("strat_turret:"):
+		var turret_id:=kind.trim_prefix("strat_turret:")
+		if not TurretBase.TURRET_CONFIGS.has(turret_id) or entry.size()<5 or not entry[4] is PackedFloat32Array:return null
+		var turret:=TurretBase.new();turret.visual_replica=true
+		entities.add_child(turret);turret.global_position=pos;turret.setup(turret_id)
+		return turret
+	if kind.begins_with("strat_strike:"):
+		var strike_id:=kind.trim_prefix("strat_strike:")
+		if not strike_id in StratagemData.get_strike_ids() or entry.size()<5 or not entry[4] is Array:return null
+		var data:Array=entry[4]
+		if data.size()!=2 or not data[0] is PackedFloat32Array or data[0].size()!=5 or not data[1] is PackedInt32Array:return null
+		var strike:=StrikeEffect.new();strike.visual_replica=true
+		entities.add_child(strike);strike.setup_network_visual(strike_id,pos,data)
+		return strike
 	if not kind.begins_with("mission_prop:"):return super._create_net_object(kind,id,pos,entry)
 	var prop_kind:=kind.trim_prefix("mission_prop:")
 	if not NETWORK_MISSION_PROPS.has(prop_kind) or entry.size()<5 or not entry[4] is PackedInt32Array:return null
@@ -1893,6 +1913,13 @@ func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
 	return prop
 
 func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
+	if node is TurretBase and kind.begins_with("strat_turret:"):
+		node.global_position=pos
+		if entry.size()>=5 and entry[4] is PackedFloat32Array:node.apply_network_visual(entry[4])
+		return
+	if node is StrikeEffect and kind.begins_with("strat_strike:"):
+		if entry.size()>=5 and entry[4] is Array:node.apply_network_visual(pos,entry[4])
+		return
 	if not kind.begins_with("mission_prop:") or entry.size()<5 or not entry[4] is PackedInt32Array:
 		super._apply_net_object_state(node,kind,pos,entry);return
 	var data:PackedInt32Array=entry[4]

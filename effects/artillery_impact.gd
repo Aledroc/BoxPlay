@@ -24,6 +24,7 @@ func _ready()->void:
 	top_level=true
 	z_as_relative=false
 	z_index=9
+	set_meta("network_fx_replicated",true)
 	add_to_group("game_artillery_impact_visual")
 	var active:=get_tree().get_nodes_in_group("game_artillery_impact_visual")
 	if active.size()>MAX_VISIBLE_IMPACTS:
@@ -38,6 +39,7 @@ func _ground_mark()->void:
 	if not parent or not CRATER_ART:return
 	var decal:=Sprite2D.new()
 	decal.name="ArtilleryGroundMark"
+	decal.set_meta("network_fx_replicated",true)
 	decal.top_level=true
 	decal.z_as_relative=false
 	decal.z_index=-3
