@@ -239,10 +239,10 @@ func _create_lobby_zones() -> void:
 	# the command post, the order board, the map table and the weapons crate.
 	# `pos` is where the player stands, `label` is where the sign hangs.
 	var specs: Array[Dictionary] = [
-		{"id": "start", "pos": Vector2(352.0, 226.0), "prop": "radio"},
-		{"id": "operations", "pos": Vector2(585.0, 318.0), "prop": "map_table"},
-		{"id": "skin", "pos": Vector2(386.0, 448.0), "prop": "weapon_crate"},
-		{"id": "armory", "pos": Vector2(145.0, 415.0), "prop": "tent_green"}
+		{"id": "start", "pos": Vector2(345.0, 244.0), "prop": "radio"},
+		{"id": "operations", "pos": Vector2(567.0, 303.0), "prop": "map_table"},
+		{"id": "skin", "pos": Vector2(390.0, 448.0), "prop": "weapon_crate"},
+		{"id": "armory", "pos": Vector2(145.0, 424.0), "prop": "tent_green"}
 	]
 
 	for spec in specs:
@@ -1593,7 +1593,7 @@ func _fit_camera_to_room() -> void:
 		if rect_size.x > 0.0 and rect_size.y > 0.0:
 			vp_size = rect_size
 	var fit := minf(vp_size.x / bounds.size.x, vp_size.y / bounds.size.y)
-	fit = clampf(fit, 0.75, 3.0)
+	fit = clampf(fit*1.22, 0.75, 3.0)
 	camera.zoom = Vector2(fit, fit)
 
 
