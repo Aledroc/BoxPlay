@@ -74,7 +74,6 @@ var extraction_depart_duration: float = 30.0
 var operation_time_remaining: float = OPERATION_TIME_LIMIT
 var command_recall_triggered: bool = false
 var _extraction_wave_timer: float = 0.0
-var _barrier: StaticBody2D = null
 var _hud: MissionHud = null
 var _markers: Node2D = null
 var _overlay: ColorRect = null
@@ -920,9 +919,6 @@ func trigger_command_recall() -> void:
 	if phase == "extraction" and (extraction_state == "holding" or extraction_state == "landed"):
 		_notify("КОМАНДОВАНИЕ ОТЗЫВАЕТ ОТРЯД — ПОСЛЕДНИЙ ВЕРТОЛЁТ УЖЕ В ПУТИ!")
 		return
-	if is_instance_valid(_barrier):
-		_barrier.queue_free()
-		_barrier = null
 	if is_instance_valid(_heli):
 		_heli.queue_free()
 		_heli = null
@@ -1088,9 +1084,6 @@ func _complete_station() -> void:
 
 
 func _open_extraction() -> void:
-	if is_instance_valid(_barrier):
-		_barrier.queue_free()
-		_barrier = null
 	if is_instance_valid(_heli):
 		_heli.queue_free()
 		_heli = null
@@ -1099,22 +1092,6 @@ func _open_extraction() -> void:
 	extraction_timer = 0.0
 	_extraction_wave_timer = 0.0
 	_notify("ВСЕ ЗАДАНИЯ ВЫПОЛНЕНЫ — ВЫЗОВИТЕ ВЕРТОЛЁТ НА ТОЧКЕ ЭВАКУАЦИИ [E]")
-
-
-func _move_barrier_to(index: int) -> void:
-	if index < 0 or index >= plan.get("stations", []).size():
-		return
-	var x := float(plan["stations"][index].get("x", 0.0)) + 330.0
-	if not is_instance_valid(_barrier):
-		_barrier = StaticBody2D.new()
-		_barrier.name = "FrontLine"
-		var col := CollisionShape2D.new()
-		var rect := RectangleShape2D.new()
-		rect.size = Vector2(36.0, MissionGenerator.ROOM_HEIGHT + 200.0)
-		col.shape = rect
-		_barrier.add_child(col)
-		add_child(_barrier)
-	_barrier.position = Vector2(x, MissionGenerator.ROOM_HEIGHT * 0.5)
 
 
 func _finish_mission(success: bool) -> void:
@@ -2396,26 +2373,27 @@ func _ring(point: Vector2, radius: float, progress := 0.0) -> void:
 		_markers.draw_arc(point, radius, -PI/2, TAU * minf(progress, 1.0) - PI/2, 96, Color.WHITE, 3.5, true)
 
 
-func _draw_objectives() -> void:
+func _collect_objective_rings() -> Array[Vector4]:
+	var rings: Array[Vector4] = []
 	if phase == "extraction":
-		_ring(extract_pos, 140)
-		return
+		_add_objective_ring(rings, extract_pos, 140)
+		return rings
 	for obj in objectives:
 		if obj.done or obj.failed:
 			continue
 		if not obj.state.get("started", false):
 			if station_index >= 0 and station_index < objectives.size() and objectives[station_index].state.get("started", false) and not objectives[station_index].done:
 				continue
-			_ring(obj.zone, STATION_TRIGGER)
+			_add_objective_ring(rings, obj.zone, STATION_TRIGGER)
 			continue
 		if not obj.cargo.is_empty():
-			_ring(obj.dropoff, obj.drop_radius, obj.load_progress)
+			_add_objective_ring(rings, obj.dropoff, obj.drop_radius, obj.load_progress)
 			for item in obj.cargo:
 				if not is_instance_valid(item.carrier):
-					_ring(item.box.global_position, 32)
+					_add_objective_ring(rings, item.box.global_position, 32)
 			continue
 		if obj.stage < obj.route.size():
-			_ring(obj.checkpoint, 32 if obj.route[obj.stage][1] == "keys" else 78, obj.stage_time / float(obj.route[obj.stage][3]))
+			_add_objective_ring(rings, obj.checkpoint, 32 if obj.route[obj.stage][1] == "keys" else 78, obj.stage_time / float(obj.route[obj.stage][3]))
 			continue
 		var st := obj.state
 		var radius := float(obj.params.get("zone_radius", 0))
@@ -2423,20 +2401,38 @@ func _draw_objectives() -> void:
 			"destroy", "breach", "defuse", "nests":
 				for n in obj._spawned:
 					if is_instance_valid(n) and n is Node2D and n.visible:
-						_ring(n.global_position, 22)
+						_add_objective_ring(rings, n.global_position, 22)
 			"escort", "boss":
 				var unit: Node2D = st.get("jeep" if obj.mode == "escort" else "boss")
 				if is_instance_valid(unit):
-					_ring(unit.global_position, 95 if obj.mode == "escort" else 32)
+					_add_objective_ring(rings, unit.global_position, 95 if obj.mode == "escort" else 32)
 			"rescue":
 				if st.cage_opened:
-					_ring(extract_pos, 140)
+					_add_objective_ring(rings, extract_pos, 140)
 				else:
-					_ring(obj.zone, 43, st.open_progress)
+					_add_objective_ring(rings, obj.zone, 43, st.open_progress)
 			_:
 				if obj.mode in ["demolition", "clear"] or st.get("phase", 1) == 2:
 					radius = float(obj.params.radius)
-				_ring(obj.zone, radius, float(st.get("progress", 0.0)))
+				_add_objective_ring(rings, obj.zone, radius, float(st.get("progress", 0.0)))
+
+	return rings
+
+func _add_objective_ring(rings: Array[Vector4], point: Vector2, radius: float, progress := 0.0) -> void:
+	if radius > 0.0:
+		rings.append(Vector4(point.x, point.y, radius, clampf(progress, 0.0, 1.0)))
+
+
+func _draw_objectives() -> void:
+	if _is_lan_client():
+		# Clients render actual host-side route/cargo/zone markers without
+		# fabricating objective actors, progress or terrain collisions.
+		var packet: PackedFloat32Array = mission_state.get("rings", PackedFloat32Array())
+		for i in range(0, packet.size() - 3, 4):
+			_ring(Vector2(packet[i], packet[i + 1]), packet[i + 2], packet[i + 3])
+		return
+	for ring in _collect_objective_rings():
+		_ring(Vector2(ring.x, ring.y), ring.z, ring.w)
 
 
 func tick_station_modifiers() -> void:
@@ -2701,6 +2697,8 @@ func _update_hud(delta: float) -> void:
 	if _status_timer > 0.0:
 		return
 	_status_timer = 0.4
+	if _is_lan_client():
+		return
 	if not _hud or not is_instance_valid(_hud):
 		return
 	var obj: MissionObjective = null
@@ -2736,6 +2734,27 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 	mission_state["extract_timer"] = extraction_timer
 	mission_state["reinforcements_left"] = reinforcements_left
 	mission_state["reinforcements_max"] = reinforcements_max
+	# A station index is a focus, not a sequential completion counter.
+	# Each task owns its lifecycle, exact progress, localized status and map pin.
+	var tasks: Array = []
+	for i in objectives.size():
+		var task := objectives[i]
+		var started := bool(task.state.get("started", false))
+		var flags := int(task.done) | (int(started) << 1) | (int(task.failed) << 2)
+		var pin := _objective_map_data(i, task)
+		tasks.append([flags, task.progress_ratio(), _objective_row_status(i, task), pin.pos, pin.mod_badges])
+	mission_state["tasks"] = tasks
+	mission_state["active_desc"] = _active_objective_description()
+	var timer := operation_time_remaining
+	if phase == "extraction" and extraction_state in ["holding", "landed"]:
+		timer = maxf(extraction_timer, 0.0)
+	elif phase == "station" and obj != null and bool(obj.state.get("started", false)) and obj.time_limit > 0.0:
+		timer = minf(maxf(obj.time_limit - obj.elapsed, 0.0), operation_time_remaining)
+	mission_state["display_timer"] = timer
+	var rings := PackedFloat32Array()
+	for ring in _collect_objective_rings():
+		rings.append_array(PackedFloat32Array([ring.x, ring.y, ring.z, ring.w]))
+	mission_state["rings"] = rings
 
 
 ## The state of the run arrived from the host: the client shows it instead of
@@ -2748,8 +2767,6 @@ func _on_mission_state_received(state: Dictionary) -> void:
 	var total := stations_list.size()
 	if st >= 0 and st < total and st != station_index:
 		station_index = st
-		phase = str(state.get("phase", phase))
-		_move_barrier_to(st)
 	if state.has("phase"):
 		phase = str(state.get("phase", phase))
 	if state.has("day_elapsed"):
@@ -2773,20 +2790,23 @@ func _on_mission_state_received(state: Dictionary) -> void:
 	for m in mods:
 		_active_modifiers.append(str(m))
 	_sync_atmosphere_rain()
+	# The client owns presentation only. Completion flags are copied from the
+	# host's snapshot; the local task scripts never execute their game logic.
+	var tasks: Array = state.get("tasks", [])
+	for i in mini(tasks.size(), objectives.size()):
+		var task := objectives[i]
+		var record: Array = tasks[i]
+		if record.size() != 5:
+			continue
+		var flags := int(record[0])
+		task.done = bool(flags & 1)
+		task.state["started"] = bool(flags & 2)
+		task.failed = bool(flags & 4)
+		_apply_objective_row(i, task, str(record[2]), float(record[1]))
 	if not _hud or not is_instance_valid(_hud):
 		return
-	var status := str(state.get("status", ""))
-	for i in _hud.station_rows.size():
-		if i == station_index:
-			_hud.set_station_state(i, "active", status)
-		elif i < station_index:
-			_hud.set_station_state(i, "done", "")
-		else:
-			_hud.set_station_state(i, "pending", "")
-	var display_timer: float = operation_time_remaining
-	if phase == "extraction" and (extraction_state == "holding" or extraction_state == "landed"):
-		display_timer = maxf(extraction_timer, 0.0)
-	_hud.set_timer(display_timer)
+	_hud.set_active_desc(str(state.get("active_desc", "")))
+	_hud.set_timer(float(state.get("display_timer", operation_time_remaining)))
 
 
 func _sync_atmosphere_rain() -> void:
@@ -2801,28 +2821,69 @@ func _sync_atmosphere_rain() -> void:
 	current_room.set_rain_enabled(rain_on)
 
 
-func _update_station_markers() -> void:
-	if not _hud or not is_instance_valid(_hud):
+func _objective_row_status(i: int, obj: MissionObjective) -> String:
+	if obj.done or obj.failed:
+		return ""
+	if bool(obj.state.get("started", false)):
+		return obj.status_text()
+	return "Подойти" if i == station_index and phase == "station" else ""
+
+
+func _active_objective_description() -> String:
+	if phase == "extraction":
+		return "Эвакуация · нажмите E на площадке"
+	if phase == "station" and station_index >= 0 and station_index < objectives.size():
+		var current := objectives[station_index]
+		if not current.done and not current.failed:
+			return current.instruction() if current.state.get("started", false) else "Войдите в круг · " + _station_codename(station_index)
+	return ""
+
+
+func _apply_objective_row(i: int, obj: MissionObjective, status: String, progress: float) -> void:
+	if not is_instance_valid(_hud):
 		return
-	if _is_lan_client():
+	var st := "pending"
+	if obj.done:
+		st = "done"
+	elif not obj.failed and phase == "station" and (i == station_index or bool(obj.state.get("started", false))):
+		st = "active"
+	_hud.set_station_state(i, st, status)
+	if st == "active" and _hud.station_rows.has(i):
+		_hud.set_station_progress(i, progress)
+
+
+func _update_station_markers() -> void:
+	if not is_instance_valid(_hud) or _is_lan_client():
 		return
 	for i in objectives.size():
 		var obj := objectives[i]
-		var st := "pending"
-		var status := ""
-		if obj.is_done():
-			st = "done"
-		elif i == station_index or bool(obj.state.get("started", false)):
-			st = "active"
-			status = obj.status_text() if obj.state.get("started", false) else "Подойти"
-		_hud.set_station_state(i, st, status)
-		if st == "active" and _hud.station_rows.has(i):
-			_hud.station_rows[i].bar.value = obj.progress_ratio() * 100.0
-	if phase == "extraction":
-		_hud.set_active_desc("Эвакуация · нажмите E на площадке")
-	if phase == "station" and station_index >= 0 and station_index < objectives.size():
-		var current := objectives[station_index]
-		_hud.set_active_desc(current.instruction() if current.state.get("started", false) else "Войдите в круг · " + _station_codename(station_index))
+		_apply_objective_row(i, obj, _objective_row_status(i, obj), obj.progress_ratio())
+	_hud.set_active_desc(_active_objective_description())
+
+
+func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
+	var pos := obj.zone
+	if obj.state.get("started", false):
+		if not obj.cargo.is_empty():
+			pos = obj.dropoff
+			for item in obj.cargo:
+				if is_instance_valid(item.carrier):
+					pos = obj.dropoff
+					break
+				pos = item.box.global_position
+		elif obj.stage < obj.route.size():
+			pos = obj.checkpoint
+		if obj.mode == "escort":
+			var jp: Node2D = obj.state.get("jeep")
+			if is_instance_valid(jp):
+				pos = jp.global_position
+	var mod_badges: Array[String] = []
+	if i < station_modifier_states.size():
+		var ms: Dictionary = station_modifier_states[i]
+		if bool(ms.get("revealed", false)):
+			for m in ms.get("mods", []):
+				mod_badges.append(str(m.get("badge", "")))
+	return {"pos": pos, "mod_badges": mod_badges}
 
 
 func _update_minimap(delta: float) -> void:
@@ -2836,38 +2897,21 @@ func _update_minimap(delta: float) -> void:
 	for p in get_alive_players():
 		p_pos.append(p.global_position)
 	var obj_data: Array[Dictionary] = []
+	var tasks: Array = mission_state.get("tasks", []) if _is_lan_client() else []
 	for i in objectives.size():
 		var obj := objectives[i]
-		var pos := obj.zone
-		if obj.state.get("started", false):
-			if not obj.cargo.is_empty():
-				pos = obj.dropoff
-				for item in obj.cargo:
-					if is_instance_valid(item.carrier):
-						pos = obj.dropoff
-						break
-					pos = item.box.global_position
-			elif obj.stage < obj.route.size():
-				pos = obj.checkpoint
-		if obj.mode == "escort":
-			var jp: Node2D = obj.state.get("jeep")
-			if is_instance_valid(jp):
-				pos = jp.global_position
-		var mod_revealed := false
-		var mod_badges: Array[String] = []
-		if i < station_modifier_states.size():
-			var ms: Dictionary = station_modifier_states[i]
-			mod_revealed = bool(ms.get("revealed", false))
-			if mod_revealed:
-				for m in ms.get("mods", []):
-					mod_badges.append(str(m.get("badge", "")))
+		var pin := {"pos": obj.zone, "mod_badges": []}
+		if not _is_lan_client():
+			pin = _objective_map_data(i, obj)
+		elif i < tasks.size() and tasks[i] is Array and tasks[i].size() == 5:
+			pin = {"pos": tasks[i][3], "mod_badges": tasks[i][4]}
 		obj_data.append({
-			"pos": pos,
+			"pos": pin.pos,
 			"codename": _station_codename(i),
 			"done": obj.is_done(),
-			"active": (i == station_index or bool(obj.state.get("started", false))) and not obj.is_done(),
-			"mod_revealed": mod_revealed,
-			"mod_badges": mod_badges,
+			"active": phase == "station" and (i == station_index or bool(obj.state.get("started", false))) and not obj.is_done(),
+			"mod_revealed": not pin.mod_badges.is_empty(),
+			"mod_badges": pin.mod_badges,
 		})
 	var e_pos: Array[Vector2] = []
 	for e in enemies():

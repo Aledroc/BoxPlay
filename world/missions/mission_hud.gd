@@ -476,6 +476,20 @@ func set_station_state(index: int, state: String, status: String) -> void:
 	_refresh_header()
 
 
+## The authoritative route-wide fraction is not always encoded in status text
+## (e.g. "Доставка" or a stage countdown).
+func set_station_progress(index: int, fraction: float) -> void:
+	if not station_rows.has(index):
+		return
+	var pct := clampf(fraction, 0.0, 1.0) * 100.0
+	station_rows[index].bar.value = pct
+	if _active_index == index:
+		if progress_bar:
+			progress_bar.value = pct
+		if progress_label:
+			progress_label.text = "%d%%" % roundi(pct)
+
+
 ## The names of the modifiers are never shown: the player sees only what
 ## they do (night, fog, swamp), never how they are called.
 func set_modifiers(_list: Array) -> void:
