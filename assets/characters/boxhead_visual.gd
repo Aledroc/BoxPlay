@@ -113,6 +113,11 @@ func _ready() -> void:
 	_weapon_sprite.name = "WeaponOverlaySprite"
 	_weapon_sprite.z_index = 2
 	_weapon_sprite.centered = true
+	# Held art is animated in _process, not a physics transform. Interpolating
+	# a newly created sprite from identity exposes the full-resolution image
+	# for a rendered frame before the correct hand-sized transform.
+	_weapon_sprite.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_weapon_sprite.scale=Vector2.ONE*.01
 	_weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_weapon_sprite.visible = false
 	add_child(_weapon_sprite)
@@ -482,8 +487,8 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	if tex == null:
 		_weapon_sprite.visible = false
 		return
-	_weapon_sprite.texture = tex
-	_weapon_sprite.visible = true
+	var discontinuity:bool=_weapon_sprite.texture!=tex or not _weapon_sprite.visible
+	_weapon_sprite.texture=tex
 	if not radio and not armed_beacon and _body_rig and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose():
 		var pose:Dictionary=_body_rig.held_visual_pose()
 		if bool(pose.visible):
@@ -492,6 +497,7 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 			_weapon_sprite.scale=Vector2.ONE*float(pose.length)/maxf(1.,float(tex.get_width()))
 			_weapon_sprite.flip_v=bool(pose.flip_v)
 			_weapon_sprite.z_index=int(pose.z)
+			_show_held_sprite(discontinuity)
 			return
 	var target_len:=10.5 if radio else 8.0 if armed_beacon else 30.0
 	if not radio and not armed_beacon:
@@ -508,6 +514,12 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	_weapon_sprite.rotation = 0.0 if radio or armed_beacon else facing.angle()
 	_weapon_sprite.flip_v = (facing.x < 0.0)
 	_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
+	_show_held_sprite(discontinuity)
+
+func _show_held_sprite(discontinuity:bool)->void:
+	# Update all actual texture, pose and scale fields before revealing.
+	if discontinuity:_weapon_sprite.reset_physics_interpolation()
+	_weapon_sprite.visible=true
 
 
 func _get_weapon_prefix(parent: Node) -> String:
