@@ -1332,6 +1332,8 @@ func get_mission_state()->Dictionary:
 	# Capture the live scene clock, not the HUD's 0.4-second cached sample.
 	# Late join and every normal snapshot therefore use current time.
 	state["day_elapsed"]=_day_elapsed
+	# Optional peer-observable state; no countdown, no client scheduler.
+	if spawn_director and spawn_director.ambient_rest_active():state["ar"]=true
 	if phase=="landing" and _intro_started:
 		# 19 bytes during insertion only. The map is smaller than the u16
 		# quarter-pixel coordinate range; no dictionary per slot in snapshots.

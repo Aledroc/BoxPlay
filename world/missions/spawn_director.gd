@@ -29,6 +29,13 @@ const NEARBY_ENEMY_RADIUS: float = 550.0
 const HIBERNATE_MERGE_DIST: float = 220.0
 const TELEGRAPH_DURATION: float = 0.6
 
+# An occasional lull belongs to the fictional ambient pacing layer only.
+const REST_PRESSURE_MIN:=95.0
+const REST_PRESSURE_MAX:=145.0
+const REST_STRESS_MIN:=65.0
+const REST_DURATION_MIN:=15.0
+const REST_DURATION_MAX:=25.0
+
 const UNIT_COSTS: Dictionary = {
 	"normal": 1,
 	"zombie": 1,
@@ -74,6 +81,9 @@ var _wave_spawn_timer: float = 4.0
 var _last_noise_pos: Vector2 = Vector2.ZERO
 var _last_noise_radius: float = 450.0
 var _next_group_id: int = 1000
+var _rest_rng:=RandomNumberGenerator.new()
+var _rest_pressure_elapsed:=0.0
+var _rest_pressure_threshold:=REST_PRESSURE_MIN
 
 
 func setup(p_plan: Dictionary, p_difficulty_index: int) -> void:
@@ -94,6 +104,10 @@ func setup(p_plan: Dictionary, p_difficulty_index: int) -> void:
 	_last_noise_pos = Vector2.ZERO
 	_last_noise_radius = 450.0
 	_next_group_id = 1000
+	# Independent stream: no changes to the existing map or encounter RNG.
+	_rest_rng.seed = int(_plan.get("seed",0)) ^ 0x7f4a1b93
+	_rest_pressure_elapsed = 0.0
+	_rest_pressure_threshold = _rest_rng.randf_range(REST_PRESSURE_MIN, REST_PRESSURE_MAX)
 
 
 func register_virtual_patrols(patrols: Array[Dictionary]) -> int:
@@ -759,6 +773,27 @@ func _merge_or_create_virtual_squad(pos: Vector2, variant: String) -> void:
 
 # ---------------------------------------------------------------- internal: pacing phase machine
 
+func ambient_rest_active() -> bool:
+	return phase == PHASE_RELAX
+
+
+func _rest_due() -> bool:
+	return _rest_pressure_elapsed >= _rest_pressure_threshold or (squad_stress > 0.65 and _rest_pressure_elapsed >= REST_STRESS_MIN)
+
+
+func _begin_rare_rest() -> void:
+	phase = PHASE_RELAX
+	phase_timer = _rest_rng.randf_range(REST_DURATION_MIN, REST_DURATION_MAX)
+	_rest_pressure_elapsed = 0.0
+	_rest_pressure_threshold = _rest_rng.randf_range(REST_PRESSURE_MIN, REST_PRESSURE_MAX)
+
+
+func _resume_buildup() -> void:
+	phase = PHASE_BUILDUP
+	phase_timer = randf_range(25.0, 42.0)
+	_wave_spawn_timer = randf_range(3.0, 5.0)
+
+
 func _tick_pacing(delta: float, world: Node, living_positions: Array[Vector2]) -> void:
 	var world_phase_val: Variant = world.get("phase")
 	if world_phase_val is String:
@@ -770,43 +805,43 @@ func _tick_pacing(delta: float, world: Node, living_positions: Array[Vector2]) -
 	if phase == PHASE_CALM and squad_stress < 0.25:
 		timer_scale = 1.25
 	phase_timer -= delta * timer_scale
+	if phase == PHASE_BUILDUP or phase == PHASE_PEAK:
+		_rest_pressure_elapsed += delta
 
 	match phase:
 		PHASE_CALM:
 			# Zero ambient spawning during CALM.
 			if phase_timer <= 0.0:
-				phase = PHASE_BUILDUP
-				phase_timer = randf_range(25.0, 42.0)
-				_wave_spawn_timer = randf_range(3.0, 5.0)
+				_resume_buildup()
 		PHASE_BUILDUP:
 			_wave_spawn_timer -= delta
 			if _wave_spawn_timer <= 0.0:
 				_wave_spawn_timer = randf_range(10.0, 14.0)
 				_spawn_pacing_wave(world, living_positions, false)
 			if phase_timer <= 0.0:
-				if heat >= 40.0 or squad_stress < 0.55:
+				if _rest_due():
+					_begin_rare_rest()
+				elif heat >= 40.0 or squad_stress < 0.55:
 					phase = PHASE_PEAK
 					phase_timer = randf_range(20.0, 32.0)
 					_wave_spawn_timer = 1.5
 				else:
-					phase = PHASE_RELAX
-					phase_timer = randf_range(15.0, 22.0)
+					_resume_buildup()
 		PHASE_PEAK:
 			_wave_spawn_timer -= delta
 			if _wave_spawn_timer <= 0.0:
 				_wave_spawn_timer = randf_range(6.0, 9.0)
 				_spawn_pacing_wave(world, living_positions, true)
 			if phase_timer <= 0.0:
-				phase = PHASE_RELAX
-				if squad_stress > 0.65:
-					phase_timer = randf_range(20.0, 25.0)
+				if _rest_due():
+					_begin_rare_rest()
 				else:
-					phase_timer = randf_range(15.0, 20.0)
+					_resume_buildup()
 		PHASE_RELAX:
-			# Zero ambient spawning during RELAX.
+			# Only new ambient director waves pause. Existing world actors,
+			# objectives, patrol streaming and explicit mission queues remain.
 			if phase_timer <= 0.0:
-				phase = PHASE_CALM
-				phase_timer = randf_range(20.0, 35.0)
+				_resume_buildup()
 
 
 func _spawn_pacing_wave(world: Node, living_positions: Array[Vector2], is_peak: bool) -> void:
