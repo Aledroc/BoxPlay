@@ -1094,8 +1094,22 @@ func apply_pickup() -> Dictionary:
 	}
 
 
+# The previous life's posture must not survive either a local reset or an
+# authoritative network resurrection. Inventory and arrival flow stay intact.
+func _reset_respawn_pose()->void:
+	is_crouching=false;is_sprinting=false;is_diving=false
+	dive_timer=0.;dive_direction=Vector2.ZERO;walk_anim_timer=0.
+	brush_clear_timer=0.;_brush_swing_played=false;_brush_pending_gate=-1
+	limb_mask=0;limb_health.clear()
+	if is_instance_valid(visual_root) and visual_root.has_method("reset_life_pose"):
+		visual_root.reset_life_pose()
+	posture_changed.emit(false,false)
+
+
 func reset_state(spawn_pos: Vector2) -> void:
+	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	is_dead = false
+	_reset_respawn_pose()
 	health = max_health
 	last_attacker = null
 	last_damage_type = ""
@@ -1149,7 +1163,8 @@ func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> v
 	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	_prediction_history.clear();_prediction_error=Vector2.ZERO;_predicted_feedback.clear()
 	active_statuses.clear();is_healing=false;is_diving=false;stratagem_throw_timer=0.
-	is_dead = false
+	is_dead=false
+	_reset_respawn_pose()
 	max_health = maxf(max_health, 100.0)
 	health = clampf(revive_hp, 1.0, max_health)
 	velocity = Vector2.ZERO

@@ -686,6 +686,30 @@ func detach_limb(limb:String,dir:Vector2)->void:
 		copy.global_transform=art.global_transform
 	loose.kick(dir)
 	set_part_visible(limb,false)
+# A new life starts from the same complete authored body, not the last
+# lying/crouching frame. This is presentation state only.
+func reset_life_pose()->void:
+	_death_progress=0.;_phase=0.;_strength=0.;_motion_speed=0.
+	_was_moving=false;_settling=false;_settle_elapsed=0.
+	_gait_direction=Vector2.DOWN;_crouch=0.;_sprint_requested=false;_run_blend=0.;_locomotion_mode="idle"
+	_radio_pose=0.;_throw_pose=0.;_brush_pose=-1.
+	_crawl=false;_crawl_blend=0.;_crawl_phase=0.;_crawl_shadow_offset=Vector2.ZERO
+	_crawl_support_mode="both";_single_crawl_blend=0.;_body_crawl_blend=0.;_crawl_support_phase=0.;_crawl_support_planted=false
+	_attack_elapsed=0.;_attack_blend=0.;_attack_stage="";_previous_attack_stage="";_attack_charge=0.;_attack_was_active=false
+	_art_pose_active=false;_foot_contacts.clear();_foot_swing.clear()
+	for key in _bones:
+		var b:=_bones[key] as Bone2D
+		b.visible=true;b.rotation=0.
+		if _bases.has(key):b.position=Vector2(_bases[key])
+		var part:=_parts.get(key) as Sprite2D
+		if part:part.visible=true
+		var hidden:=_hidden_parts.get(key) as Sprite2D
+		if hidden:hidden.visible=false
+		var socket:=_joint_sockets.get(key) as Sprite2D
+		if socket:socket.visible=false
+	_refresh_hit_zones()
+
+
 func update_death_pose(delta:float,facing:Vector2)->void:
 	if not is_configured():
 		return

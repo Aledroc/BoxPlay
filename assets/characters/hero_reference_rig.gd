@@ -20,6 +20,11 @@ var _held_facing:=Vector2.DOWN
 var _held_length:=30.0
 var _held_grip_error:=0.0
 
+func reset_life_pose()->void:
+	super.reset_life_pose()
+	_pose_initialized=false;_held_visible=false;_held_grip_error=0.
+
+
 func uses_reference_pose()->bool:
 	return _uses_shared_layout
 

@@ -428,6 +428,14 @@ func _update_queen_motion(delta:float)->void:
 	_queen_motion.set_shader_parameter("spring_offset",_queen_spring_pos)
 	_queen_motion.set_shader_parameter("spring_offset_secondary",_queen_spring_secondary)
 
+func reset_life_pose()->void:
+	_death_started=false;_last_base_anim="";_last_full_anim=""
+	_attack_anim_timer=0.;_step_cooldown=0.;_step_swing.clear();_step_crawl_phase=-1.
+	rotation=0.;modulate=Color.WHITE
+	if char_sprite:char_sprite.rotation=0.;char_sprite.modulate=Color.WHITE
+	if is_instance_valid(_body_rig):_body_rig.reset_life_pose()
+
+
 func _sync_visuals(delta: float) -> void:
 	var parent := get_parent()
 	if not parent or not char_sprite:
