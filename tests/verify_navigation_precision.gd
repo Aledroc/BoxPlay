@@ -34,12 +34,23 @@ func _ready()->void:
  var tested:=0
  var scale_value:=float(ProjectSettings.get_setting("navigation/2d/merge_rasterizer_cell_scale",1.))
  var baseline:=OS.get_cmdline_user_args().has("--baseline")
- for seed in ([3] if OS.get_cmdline_user_args().has("--diagnose") else [3,777,103,431]):
-  var plan:=MissionGenerator.generate(seed,1);var room:=load("res://world/missions/mission_strip_room.tscn").instantiate() as MissionStripRoom
+ var hard_case:=OS.get_cmdline_user_args().has("--hard-case")
+ for seed in ([777] if hard_case else ([3] if OS.get_cmdline_user_args().has("--diagnose") else [3,777,103,431])):
+  var plan:=MissionGenerator.generate(seed,3 if hard_case else 1);var room:=load("res://world/missions/mission_strip_room.tscn").instantiate() as MissionStripRoom
   var timer:=Time.get_ticks_msec();room.configure_from_plan(plan);add_child(room);await frames(14)
   var nav:=room.nav_region.get_navigation_map();var cell:=NavigationServer2D.map_get_cell_size(nav)
   var poly:=room.nav_region.navigation_polygon
-  var coarse:=count_overlaps(poly,cell);var current:=count_overlaps(poly,cell*scale_value)
+  if hard_case:
+   for method in ["map_get_merge_rasterizer_cell_scale","map_get_cell_size"]:
+    if NavigationServer2D.has_method(method):print("NAV_ENGINE_SETTING ",method,"=",NavigationServer2D.call(method,nav))
+
+  var actual_scale:=NavigationServer2D.map_get_merge_rasterizer_cell_scale(nav)
+  var coarse:=count_overlaps(poly,cell);var current:=count_overlaps(poly,cell*actual_scale)
+  if hard_case:
+   for candidate in [.01,.005,.0025,.001,.0005]:
+    print("NAV_HARD_PRECISION value=",candidate," conflicts=",count_overlaps(poly,cell*candidate))
+   print("NAV_HARD_GEOMETRY hash=",hash([poly.vertices,poly.get_polygon_count()])," vertices=",poly.vertices.size())
+   if current>0:inspect_edges(poly,cell*actual_scale)
   var quarter:=count_overlaps(poly,cell*.25);var tenth:=count_overlaps(poly,cell*.10)
   if OS.get_cmdline_user_args().has("--diagnose"):
    print("NAV finest = ",count_overlaps(poly,cell*.01));inspect_edges(poly,cell*.01)
@@ -49,7 +60,7 @@ func _ready()->void:
   for target in targets:
    var route:=NavigationServer2D.map_get_path(nav,plan.landing_pos,target,true)
    if not route.is_empty() and route[-1].distance_to(target)<80.:reached+=1
-  print("NAV_PRECISION seed=",seed," polygons=",poly.get_polygon_count()," cell=",cell," scale=",scale_value," coarse=",coarse," actual=",current," quarter=",quarter," tenth=",tenth," reached=",reached,"/",targets.size()," elapsed_ms=",Time.get_ticks_msec()-timer)
+  print("NAV_PRECISION seed=",seed," polygons=",poly.get_polygon_count()," cell=",cell," scale=",actual_scale," coarse=",coarse," actual=",current," quarter=",quarter," tenth=",tenth," reached=",reached,"/",targets.size()," elapsed_ms=",Time.get_ticks_msec()-timer)
   if current!=0 or reached!=targets.size():errs+=1
   tested+=reached;room.queue_free();await frames(6)
  print("NAV_PRECISION_RESULT paths=",tested," failures=",errs)

@@ -1480,7 +1480,61 @@ func _build_navigation() -> void:
 		for j in hole.size():hole[j]=(hole[j]/4.).round()*4.
 		source_geom.add_obstruction_outline(hole)
 	NavigationServer2D.bake_from_source_geometry_data(poly, source_geom)
+	_cleanup_navigation_raster_slivers(poly)
 	nav_region.navigation_polygon = poly
+
+
+# Clipper's triangulation can emit a path-only sliver whose two distinct
+# vertices occupy one engine merge cell. Godot clamps the scale to .01,
+# so lowering the project setting is not a fix. Canonicalize only those
+# subcell vertices and omit collapsed polygons, preserving all other
+# vertices, walkable geometry and physical/visual terrain.
+func _cleanup_navigation_raster_slivers(poly:NavigationPolygon)->void:
+	# Before the region's first server synchronization a map RID can
+	# still report its default scale (1.0). Use the configured, clamped
+	# values that will actually govern this freshly baked mesh.
+	var cell:=float(ProjectSettings.get_setting("navigation/2d/default_cell_size",1.0))
+	var scale_value:=maxf(.01,float(ProjectSettings.get_setting("navigation/2d/merge_rasterizer_cell_scale",.01)))
+	var raster_cell:=maxf(.00001,cell*scale_value)
+	var vertices:=poly.vertices
+	var canonical:Dictionary={}
+	var remap:=PackedInt32Array()
+	remap.resize(vertices.size())
+	var merged:=0
+	for i in vertices.size():
+		var key:=Vector2i((vertices[i]/raster_cell).floor())
+		if canonical.has(key):
+			remap[i]=int(canonical[key])
+			merged+=1
+		else:
+			canonical[key]=i
+			remap[i]=i
+	if merged==0:return
+	# Leave already valid meshes byte-for-byte unchanged. Only raster
+	# cells implicated in an actual >2-edge collision are canonicalized.
+	var occupancy:Dictionary={}
+	var conflicted:Dictionary={}
+	for i in poly.get_polygon_count():
+		var polygon:=poly.get_polygon(i)
+		for j in polygon.size():
+			var a:=remap[polygon[j]]
+			var b:=remap[polygon[(j+1)%polygon.size()]]
+			var edge:=Vector2i(mini(a,b),maxi(a,b))
+			var count:=int(occupancy.get(edge,0))+1
+			occupancy[edge]=count
+			if count>2:conflicted[a]=true;conflicted[b]=true
+	if conflicted.is_empty():return
+	for i in remap.size():
+		if not conflicted.has(remap[i]):remap[i]=i
+	var clean:Array[PackedInt32Array]=[]
+	for i in poly.get_polygon_count():
+		var indices:=PackedInt32Array()
+		for index in poly.get_polygon(i):
+			var id:=remap[index]
+			if not indices.has(id):indices.append(id)
+		if indices.size()>=3:clean.append(indices)
+	poly.clear_polygons()
+	for indices in clean:poly.add_polygon(indices)
 
 
 func _make_nav_hole(col: Dictionary, inflate: float) -> PackedVector2Array:
