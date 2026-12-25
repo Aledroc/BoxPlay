@@ -41,8 +41,8 @@ const OBJECTIVES: Array[Dictionary] = [
 	},
 	{
 		"id": "destroy",
-		"title": "УНИЧТОЖИТЬ",
-		"desc": "Уничтожьте разнесённые склады боеприпасов",
+		"title": "СКЛАД",
+		"desc": "Верните ведомость, проверьте три партии и завершите задачу склада",
 		"icon": "barrels",
 		"mode": "destroy",
 		"color": Color(0.95, 0.55, 0.15),

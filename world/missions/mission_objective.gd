@@ -52,7 +52,7 @@ func setup(mission_ref: Node, station_index: int, def: Dictionary, station_param
 const ROUTES := {
 	"flag": [["Подготовьте площадку для флага", "secure", 4, 17], ["Заберите свёрнутый флаг и принесите его к мачте", "courier", 0, 8]],
 	"boss": [["Изучите найденное сообщение", "hold", 6, 18], ["Заберите журнал наблюдений и принесите его в архив", "courier", 2, 8], ["Сопоставьте три записи архива", "archive", -1, 21]],
-	"destroy": [["Заберите детонатор и вернитесь к складу", "courier", 5, 9], ["Отключите охрану склада", "hold", 1, 20], ["Зачистите огневую позицию", "secure", 3, 18]],
+	"destroy": [["Заберите ведомость и принесите её к складу", "courier", 5, 9], ["Проверьте три партии в любом порядке", "inventory", -1, 15], ["Дождитесь учёта запасов", "hold", -1, 18]],
 	"defuse": [["Доставьте сканер в центр поля", "courier", 7, 8], ["Просканируйте северный фланг", "hold", 6, 18], ["Просканируйте южный фланг", "hold", 2, 18]],
 	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 26]],
 	"clear": [["Займите северный рубеж", "secure", 6, 17], ["Отбейте западный фланг", "secure", 4, 18], ["Удержите центр до конца контратаки", "secure", -1, 22]],
@@ -67,7 +67,7 @@ const ROUTES := {
 
 const DELIVERY_HINTS := {
 	"flag": "Принесите свёрнутый флаг к мачте",
-	"boss": "Принесите журнал наблюдений в архив", "destroy": "Подключите детонатор у склада",
+	"boss": "Принесите журнал наблюдений в архив", "destroy": "Принесите ведомость на склад",
 	"defuse": "Установите сканер в центре поля", "escort": "Заправьте джип",
 	"upload": "Подключите аккумулятор к радио", "breach": "Установите взрыватель у завала",
 	"nests": "Передайте образец на анализ", "blackbox_hack": "Вставьте модуль в бортовой компьютер",
@@ -76,7 +76,7 @@ const DELIVERY_HINTS := {
 const ITEM_ART := {
 	"flag": preload("res://assets/missions/capture_folded.svg"),
 	"boss": preload("res://assets/missions/orders.svg"),
-	"destroy": preload("res://assets/missions/detonator.svg"),
+	"destroy": preload("res://assets/missions/warehouse_manifest.svg"),
 	"defuse": preload("res://assets/missions/scanner.svg"),
 	"escort": preload("res://assets/missions/fuel.svg"),
 	"upload": preload("res://assets/missions/battery.svg"),
@@ -256,7 +256,12 @@ func _begin_stage() -> void:
 	stage_time = 0.0
 	checkpoint_prop = null
 	if stage >= route.size():
-		if is_instance_valid(station_prop) and mode in ["destroy", "defuse", "breach", "nests"]:
+		if mode == "destroy":
+			for tag in state.get("inventory_props", []):
+				if is_instance_valid(tag):
+					_spawned.erase(tag)
+					tag.queue_free()
+		if is_instance_valid(station_prop) and mode in ["defuse", "breach", "nests"]:
 			_spawned.erase(station_prop)
 			station_prop.queue_free()
 		_start_main()
@@ -281,10 +286,39 @@ func _begin_stage() -> void:
 			state["archive_step"] = 0
 			state["archive_hold"] = 0.0
 			checkpoint = points[0]
+		elif task[1] == "inventory":
+			var points: Array[Vector2] = []
+			var tags: Array[Sprite2D] = []
+			var times: Array[float] = []
+			for i in 3:
+				var p := _spot((float(i) + 0.5) * TAU / 3.0, 115.0)
+				points.append(p)
+				times.append(0.0)
+				var tag: Sprite2D = mission.spawn_prop("samples", p)
+				tag.texture = preload("res://assets/missions/warehouse_tag_open.svg")
+				tag.scale = Vector2.ONE * (28.0 / tag.texture.get_width())
+				tag.offset.y = -tag.texture.get_height()*0.32
+				tags.append(tag)
+				_spawned.append(tag)
+			state["inventory_points"] = points
+			state["inventory_props"] = tags
+			state["inventory_times"] = times
+			checkpoint = points[0]
 	_spawn_wave(5 if task[1] in ["secure", "archive"] else 3)
 
 
 func instruction() -> String:
+	if mode == "destroy" and not route.is_empty():
+		if stage == 0:
+			for item in cargo:
+				if is_instance_valid(item.carrier):
+					return "1/4 · Принесите ведомость на склад · G — положить"
+			return "1/4 · Подберите ведомость запасов"
+		if stage == 1:
+			return "2/4 · Проверьте три отмеченные партии в любом порядке"
+		if stage == 2:
+			return "3/4 · Дождитесь учёта ведомости у склада"
+		return "4/4 · Завершите задачу склада"
 	if mode == "boss" and not route.is_empty():
 		if stage == 0:
 			return "1/4 · Изучите найденное сообщение у отметки"
@@ -366,6 +400,9 @@ func _tick_stage(delta: float) -> void:
 	if task[1] == "archive":
 		_tick_archive(delta, float(task[3]))
 		return
+	if task[1] == "inventory":
+		_tick_inventory(delta, float(task[3]))
+		return
 	if not cargo.is_empty():
 		_tick_cargo()
 		if not cargo.is_empty():
@@ -414,6 +451,43 @@ func _tick_archive(delta: float, total: float) -> void:
 	if entry < points.size():
 		checkpoint = points[entry]
 		mission.notify_objective_message(self, "ЗАПИСЬ ПОДТВЕРЖДЕНА · %d/3" % entry)
+		return
+	stage += 1
+	_begin_stage()
+	mission.notify_objective_message(self, instruction())
+
+
+# Fictional stocktaking: any unconfirmed label can be inspected, and
+# different operatives may work independently. This is purely a game
+# collection/inspection interaction; existing final objective logic is unchanged.
+func _tick_inventory(delta: float, total: float) -> void:
+	var points: Array = state.get("inventory_points", [])
+	var times: Array = state.get("inventory_times", [])
+	var tags: Array = state.get("inventory_props", [])
+	if points.size() != 3 or times.size() != 3:
+		return
+	var per := total / 3.0
+	var before := stage_time
+	stage_time = 0.0
+	var confirmed := 0
+	var next := -1
+	for i in points.size():
+		var old := float(times[i])
+		if old < per and mission.any_player_in_radius(points[i], 32.0):
+			times[i] = minf(per, old + delta)
+		if float(times[i]) >= per:
+			confirmed += 1
+			if old < per and i < tags.size() and is_instance_valid(tags[i]):
+				tags[i].texture = preload("res://assets/missions/warehouse_tag_checked.svg")
+				mission.notify_objective_message(self, "ПАРТИЯ ОТМЕЧЕНА")
+		elif next < 0:
+			next = i
+		stage_time += float(times[i])
+	if before < total*0.5 and stage_time >= total*0.5:
+		_spawn_wave(4)
+	state["inventory_confirmed"] = confirmed
+	if next >= 0:
+		checkpoint = points[next]
 		return
 	stage += 1
 	_begin_stage()
@@ -545,6 +619,14 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode == "destroy" and not done and not failed and not route.is_empty():
+		if stage == 0:
+			return "1/4 · Ведомость"
+		if stage == 1:
+			return "2/4 · %d/3" % int(state.get("inventory_confirmed", 0))
+		if stage == 2:
+			return "3/4 · %dс" % maxi(0, ceili(float(route[2][3])-stage_time))
+		return "4/4 · %d/%d" % [_destroyed_groups(), int(params.get("count",3))]
 	if mode == "boss" and not done and not failed and not route.is_empty():
 		if stage == 0:
 			return "1/4 · %dс" % maxi(0, ceili(float(route[0][3]) - stage_time))

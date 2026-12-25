@@ -91,7 +91,7 @@ func _run() -> void:
 			elif obj.stage < obj.route.size():
 				target = obj.checkpoint
 				if obj.stage_time == 0.0:
-					_check(is_instance_valid(obj.checkpoint_prop) and obj.checkpoint_prop.is_visible_in_tree() and (obj.route[obj.stage][1] == "archive" or obj.checkpoint_prop.global_position == target), obj.mode + " checkpoint prop")
+					_check(is_instance_valid(obj.checkpoint_prop) and obj.checkpoint_prop.is_visible_in_tree() and (obj.route[obj.stage][1] in ["archive", "inventory"] or obj.checkpoint_prop.global_position == target), obj.mode + " checkpoint prop")
 				if obj.stage_time == 0.0 and target != obj.zone:
 					_check(world.is_spawn_pos_walkable(target), obj.mode + " checkpoint on dry ground")
 			else:

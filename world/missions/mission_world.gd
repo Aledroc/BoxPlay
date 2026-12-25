@@ -303,6 +303,7 @@ func _ready() -> void:
 
 const CAPTURE_FLAG_VISUAL := preload("res://world/missions/capture_flag_visual.gd")
 const COMMANDER_ARCHIVE_VISUAL := preload("res://world/missions/commander_archive_visual.gd")
+const WAREHOUSE_VISUAL := preload("res://world/missions/warehouse_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -600,6 +601,7 @@ func _process(delta: float) -> void:
 	_update_hud(delta)
 	_update_capture_flag_visuals()
 	_update_commander_visuals()
+	_update_warehouse_visuals()
 	_update_minimap(delta)
 	if stratagem_controller != null and is_instance_valid(stratagem_controller):
 		stratagem_controller.tick(delta,self)
@@ -2466,7 +2468,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/detonator.svg","res://assets/missions/scanner.svg","res://assets/missions/fuel.svg",
 	"res://assets/missions/battery.svg","res://assets/missions/fuse.svg","res://assets/missions/sample.svg",
 	"res://assets/missions/memory.svg","res://assets/missions/charge.svg","res://assets/missions/keys.svg",
-	"res://assets/missions/heavy_shell.svg","res://assets/missions/capture_folded.svg"
+	"res://assets/missions/heavy_shell.svg","res://assets/missions/capture_folded.svg",
+	"res://assets/missions/warehouse_manifest.svg","res://assets/missions/warehouse_tag_open.svg","res://assets/missions/warehouse_tag_checked.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -2593,6 +2596,9 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 	node.global_position=pos
 	var rot:=float(data[4])/1000.
 	if not is_equal_approx(node.global_rotation,rot):node.global_rotation=rot
+	var warehouse_station := data[1]
+	if prop_kind == "demolition_target" and warehouse_station >= 0 and warehouse_station < objectives.size() and objectives[warehouse_station].mode == "destroy":
+		objectives[warehouse_station].station_prop = node
 	if node is Sprite2D and data.size()>=11:
 		var station := data[1]
 		if station >= 0 and station < objectives.size() and ((prop_kind == "flag" and objectives[station].mode == "flag") or (prop_kind == "radio" and objectives[station].mode == "boss")):
@@ -3101,6 +3107,14 @@ func _collect_objective_rings() -> Array[Vector4]:
 			continue
 		if obj.stage < obj.route.size():
 			var kind := str(obj.route[obj.stage][1])
+			if kind == "inventory":
+				var points: Array = obj.state.get("inventory_points", [])
+				var times: Array = obj.state.get("inventory_times", [])
+				var per := float(obj.route[obj.stage][3])/3.0
+				for i in mini(points.size(),times.size()):
+					if float(times[i]) < per:
+						_add_objective_ring(rings, points[i], 32.0, float(times[i])/per)
+				continue
 			var extent := 32.0 if kind == "keys" else (35.0 if kind == "archive" else 78.0)
 			var fraction := float(obj.state.get("archive_hold", 0.0)) / maxf(0.01, float(obj.route[obj.stage][3]) / 3.0) if kind == "archive" else obj.stage_time / float(obj.route[obj.stage][3])
 			_add_objective_ring(rings, obj.checkpoint, extent, fraction)
@@ -3108,7 +3122,14 @@ func _collect_objective_rings() -> Array[Vector4]:
 		var st := obj.state
 		var radius := float(obj.params.get("zone_radius", 0))
 		match obj.mode:
-			"destroy", "breach", "defuse", "nests":
+			"destroy":
+				# Only the existing game-object groups are shown for the final
+				# task; the ledger and inspected decorations are not targets.
+				for group in st.get("groups", []):
+					for n in group:
+						if is_instance_valid(n) and n is Node2D and n.visible:
+							_add_objective_ring(rings, n.global_position, 22)
+			"breach", "defuse", "nests":
 				for n in obj._spawned:
 					if is_instance_valid(n) and n is Node2D and n.visible:
 						_add_objective_ring(rings, n.global_position, 22)
@@ -3510,6 +3531,27 @@ func _update_commander_visuals() -> void:
 		var step := ratio * 4.0
 		var near := _any_player_near_pos(pos, 520.0)
 		art.configure(clampf(step - 2.0, 0.0, 1.0), step >= 2.0 and step < 3.0, pos, near and step >= 3.0 and not obj.done and not obj.failed, 1.0-clampf(step - 3.0, 0.0, 1.0), obj.done)
+
+
+func _update_warehouse_visuals() -> void:
+	var client := _is_lan_client()
+	var records: Array = mission_state.get("tasks", [])
+	for i in objectives.size():
+		var obj := objectives[i]
+		if obj.mode != "destroy" or not is_instance_valid(obj.station_prop):
+			continue
+		var art := obj.station_prop.get_node_or_null("WarehouseVisual")
+		if not is_instance_valid(art):
+			art = WAREHOUSE_VISUAL.new()
+			art.name = "WarehouseVisual"
+			obj.station_prop.add_child(art)
+		var ratio := obj.progress_ratio()
+		if client:
+			if i >= records.size() or records[i].size() != 5:
+				continue
+			ratio = float(records[i][1])
+		var step := ratio*4.0
+		art.configure(clampf(step-1.0,0.0,1.0),step>=1.0 and step<2.0,clampf(step-3.0,0.0,1.0),step>=3.0)
 
 
 func _publish_mission_state(obj: MissionObjective) -> void:
