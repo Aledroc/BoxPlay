@@ -865,11 +865,9 @@ func _refresh_operation_info() -> void:
 	var diff_title := str(opt.get("difficulty_title", "")).to_upper()
 	_op_stations_label.text = "СТАНЦИЙ: %d   СЛОЖНОСТЬ: %s" % [
 			int(opt.get("stations", 0)), diff_title]
-	var modifiers: Array = opt.get("modifiers", [])
-	if modifiers.is_empty():
-		_op_modifiers_label.text = "МОДИФИКАТОРЫ: НЕТ"
-	else:
-		_op_modifiers_label.text = "МОДИФИКАТОРЫ: " + ", ".join(PackedStringArray(modifiers))
+	# Station rules are discovered during the operation, not in the HQ.
+	# Always say the same thing, including a roll with zero modifiers.
+	_op_modifiers_label.text = "ОСОБЕННОСТИ ТОЧЕК: раскрываются на месте"
 	if _op_briefing_label:
 		var seed_value := int(opt.get("seed", 0))
 		var dispatch := str(LoreDataScript.get_operation_briefing(seed_value)).strip_edges()

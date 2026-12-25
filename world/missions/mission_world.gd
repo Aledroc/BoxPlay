@@ -648,23 +648,56 @@ func _update_heli_shadow()->void:
 
 var _ridge_view := 0.0
 var _low_zoom := Vector2.ONE
+var _restricted_view := 0.0
+var _visibility_zoom_factor := 1.0
+const MONSOON_VIEW_FRACTION := 0.65
+
+
+func _camera_logic_zoom() -> Vector2:
+	return super._camera_logic_zoom() / _visibility_zoom_factor
 
 
 func _update_elevation(delta: float) -> void:
 	if not is_instance_valid(camera) or _intro_camera_active or phase == "landing":
 		return
-	if _ridge_view == 0.0:
-		_low_zoom = camera.zoom
+	# The original ridge zoom remains the logical world rectangle. The
+	# confirmed Monsoon state narrows presentation only, without ratcheting
+	# the baseline or feeding the crop into movement bounds or spawn layout.
+	if _ridge_view == 0.0 and _restricted_view == 0.0:
+		_low_zoom = _camera_logic_zoom()
 	var level := 0.0
 	var local := _get_local_player()
 	if is_instance_valid(local) and not local.is_dead and current_room is MissionStripRoom:
 		level = maxf(0.0, current_room.elevation_at(local.global_position))
-	if level == 0.0 and _ridge_view == 0.0:
-		return
+	var desired_restriction := 1.0 if phase == "station" and not _finished and is_modifier_active("monsoon") else 0.0
 	_ridge_view = lerpf(_ridge_view, level, 1.0 - exp(-delta * 7.0))
 	if absf(level - _ridge_view) < 0.001:
 		_ridge_view = level
-	camera.zoom = _low_zoom / (1.0 + 0.20 * _ridge_view)
+	_restricted_view = lerpf(_restricted_view, desired_restriction, 1.0 - exp(-delta * 4.5))
+	if absf(desired_restriction - _restricted_view) < 0.001:
+		_restricted_view = desired_restriction
+	_visibility_zoom_factor = 1.0 / lerpf(1.0, MONSOON_VIEW_FRACTION, _restricted_view)
+	camera.zoom = _low_zoom / (1.0 + 0.20 * _ridge_view) * _visibility_zoom_factor
+	_update_visibility_camera_offset(local)
+
+
+func _update_visibility_camera_offset(local: PlayerEntity) -> void:
+	if _visibility_zoom_factor <= 1.0 or not is_instance_valid(local) or local.is_dead:
+		camera.offset = Vector2.ZERO
+		return
+	# A presentation offset keeps a player at a room boundary inside the
+	# now smaller rendered view, without moving the logical camera node.
+	var half_view := get_viewport().get_visible_rect().size / camera.zoom * 0.5
+	var usable := (half_view - Vector2(34.0,34.0)/camera.zoom).max(Vector2.ZERO)
+	var from_center := local.global_position - camera.global_position
+	var center := camera.global_position + from_center - from_center.clamp(-usable,usable)
+	if is_instance_valid(current_room):
+		var bounds := current_room.get_room_bounds()
+		var lo := bounds.position + half_view
+		var hi := bounds.end - half_view
+		center.x = bounds.get_center().x if lo.x > hi.x else clampf(center.x,lo.x,hi.x)
+		center.y = bounds.get_center().y if lo.y > hi.y else clampf(center.y,lo.y,hi.y)
+	camera.offset = center - camera.global_position
 
 
 var _markers_redraw_timer: float = 0.0
@@ -2383,14 +2416,17 @@ func pick_wave_monster_id(diff_idx: int = -1) -> String:
 	return "zombie"
 
 
-## Returns the visible world rectangle of the active camera.
-func get_camera_world_rect(fallback_x: float = 0.0) -> Rect2:
+## Existing gameplay rectangle by default; opt into the actual rendered
+## crop only for a screen-space indicator.
+func get_camera_world_rect(fallback_x: float = 0.0, rendered_view: bool = false) -> Rect2:
 	var cam := get_node_or_null("Camera2D") as Camera2D
 	var vp := get_viewport().get_visible_rect().size
-	var zoom := cam.zoom if (cam != null and is_instance_valid(cam)) else Vector2.ONE
+	var zoom := (cam.zoom if rendered_view else _camera_logic_zoom()) if is_instance_valid(cam) else Vector2.ONE
 	var vis_w := (vp.x / maxf(zoom.x, 0.01)) if vp.x > 0.0 else 800.0
 	var vis_h := (vp.y / maxf(zoom.y, 0.01)) if vp.y > 0.0 else 600.0
 	var center := cam.global_position if (cam != null and is_instance_valid(cam)) else Vector2(fallback_x, MissionGenerator.MAP_HEIGHT * 0.5)
+	if rendered_view and is_instance_valid(cam):
+		center += cam.offset
 	return Rect2(center - Vector2(vis_w * 0.5, vis_h * 0.5), Vector2(vis_w, vis_h))
 
 
@@ -4560,7 +4596,7 @@ func _update_minimap(delta: float) -> void:
 		if phase == "station" and station_index >= 0 and station_index < obj_data.size() and objectives[station_index].state.get("started", false):
 			mates.append({"pos": obj_data[station_index].pos, "name": "", "color": Color(1, 1, 1, 0.82)})
 		var vp_sz := get_viewport().get_visible_rect().size
-		_hud.update_teammate_indicators(mates, get_camera_world_rect(landing_pos.x), vp_sz)
+		_hud.update_teammate_indicators(mates, get_camera_world_rect(landing_pos.x,true), vp_sz)
 
 
 func _any_player_near_pos(pos: Vector2, radius: float) -> bool:

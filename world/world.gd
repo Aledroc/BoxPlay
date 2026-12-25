@@ -578,6 +578,12 @@ func _update_camera(delta: float, snap: bool = false) -> void:
 	camera.global_position = _clamp_camera_to_room(camera.global_position)
 
 
+## Baseline view used by the existing camera boundaries. An operation may
+## have a strictly presentation-only crop without changing this geometry.
+func _camera_logic_zoom() -> Vector2:
+	return camera.zoom if is_instance_valid(camera) else Vector2.ONE
+
+
 func _clamp_camera_to_room(pos: Vector2) -> Vector2:
 	if current_room == null or not is_instance_valid(current_room):
 		return pos
@@ -587,8 +593,9 @@ func _clamp_camera_to_room(pos: Vector2) -> Vector2:
 		var rect_size := get_viewport_rect().size
 		if rect_size.x > 0.0 and rect_size.y > 0.0:
 			vp_size = rect_size
-	if camera and camera.zoom.x > 0.0 and camera.zoom.y > 0.0:
-		vp_size = vp_size / camera.zoom
+	var logic_zoom := _camera_logic_zoom()
+	if logic_zoom.x > 0.0 and logic_zoom.y > 0.0:
+		vp_size = vp_size / logic_zoom
 
 	var half_vp := vp_size * 0.5
 	var min_x := bounds.position.x + half_vp.x
