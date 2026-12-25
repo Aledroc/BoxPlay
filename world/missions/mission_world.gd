@@ -171,6 +171,7 @@ var _ping_layer: Node2D = null
 
 
 var _day_elapsed: float = 0.0
+var _day_host_phase_seen:=false
 var _alarm_notice_cooldown: float = 0.0
 var _wave_notice_cooldown: float = 0.0
 
@@ -1294,6 +1295,9 @@ const PING_KINDS:Array[String]=["ground","enemy","trophy"]
 
 func get_mission_state()->Dictionary:
 	var state:=super.get_mission_state()
+	# Capture the live scene clock, not the HUD's 0.4-second cached sample.
+	# Late join and every normal snapshot therefore use current time.
+	state["day_elapsed"]=_day_elapsed
 	if phase=="landing" and _intro_started:
 		# 19 bytes during insertion only. The map is smaller than the u16
 		# quarter-pixel coordinate range; no dictionary per slot in snapshots.
@@ -4321,7 +4325,13 @@ func _on_mission_state_received(state: Dictionary) -> void:
 				if pos!=Vector2.ZERO:_intro_spots[slot]=pos
 		elif previous_phase=="landing" and phase!="landing":_end_intro()
 	if state.has("day_elapsed"):
-		_day_elapsed = float(state["day_elapsed"])
+		var received:=DayNightCycle.phase(float(state["day_elapsed"]))
+		var first:=not _day_host_phase_seen
+		_day_host_phase_seen=true
+		if first or absf(DayNightCycle.difference(received,_day_elapsed))>DayNightCycle.HOST_PHASE_TOLERANCE:
+			_day_elapsed=received
+			if is_instance_valid(current_room) and current_room.has_method("set_day_night"):
+				current_room.set_day_night(_day_elapsed,first)
 	if state.has("op_time"):
 		operation_time_remaining = float(state.get("op_time", operation_time_remaining))
 	if state.has("recall"):

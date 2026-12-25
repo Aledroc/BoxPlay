@@ -15,7 +15,8 @@ const MATTE_SHADER:Shader=preload("res://assets/lobby/decor/camp_prop_matte.gdsh
 const FOREST_SHADER:Shader=preload("res://assets/lobby/decor/forest_edge_palette.gdshader")
 var _matte:ShaderMaterial
 var darkness:float=0.0
-var _lobby_day_elapsed:=150.0
+var _lobby_day_elapsed:=0.0
+var _host_phase_seen:=false
 var _ambient_light:CanvasModulate
 var _ambient_level:=-1.0
 var _camp_ambience:AmbientSoundscape
@@ -92,8 +93,14 @@ func _process(delta:float)->void:
 func get_lobby_day_elapsed()->float:
 	return _lobby_day_elapsed
 
+func accept_host_day_phase(elapsed:float)->void:
+	var first:=not _host_phase_seen
+	_host_phase_seen=true
+	if first or absf(DayNightCycle.difference(elapsed,_lobby_day_elapsed))>DayNightCycle.HOST_PHASE_TOLERANCE:
+		set_lobby_day_elapsed(elapsed,first)
+
 func set_lobby_day_elapsed(elapsed:float,force:bool=false)->void:
-	_lobby_day_elapsed=maxf(0.,elapsed)
+	_lobby_day_elapsed=DayNightCycle.phase(elapsed)
 	var next_darkness:=DayNightCycle.darkness_at(_lobby_day_elapsed)
 	var changed:=absf(_ambient_level-next_darkness)>.002
 	darkness=next_darkness
@@ -148,8 +155,8 @@ func _build_camp_scene() -> void:
 	_build_props(props_root)
 	_build_small_decor(props_root)
 	_build_boundary_vegetation(props_root)
-	# The camp starts in the approved clear midday lighting, then follows
-	# the same gradual 5/5 cycle. Its native occluders work at night when
+	# The camp starts a full daytime half, then follows the gradual 5/5
+	# cycle. Its native occluders work at night when
 	# the operative's existing ChestFlashlight finds this atmosphere.
 	_ambient_light=CanvasModulate.new();_ambient_light.name="CampAmbientLight";add_child(_ambient_light)
 	_camp_ambience=AmbientSoundscape.new();add_child(_camp_ambience)

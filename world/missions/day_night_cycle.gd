@@ -3,6 +3,14 @@ extends RefCounted
 const HALF_SECONDS := 300.0
 const CYCLE_SECONDS := 600.0
 const TWILIGHT_SECONDS := 24.0
+const HOST_PHASE_TOLERANCE := .20
+
+static func phase(elapsed:float)->float:
+	return fposmod(elapsed,CYCLE_SECONDS)
+
+## Signed shortest interval on the circular clock, including midnight.
+static func difference(newer:float,older:float)->float:
+	return wrapf(newer-older,-HALF_SECONDS,HALF_SECONDS)
 
 ## Five minutes per half-cycle; the last 24 seconds of each half are
 ## twilight. There is no abrupt difference between t=599.99 and t=0.

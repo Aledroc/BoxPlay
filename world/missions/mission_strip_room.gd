@@ -327,17 +327,17 @@ func _weather_cloud_target()->float:
 func get_shadow_cloudiness()->float:
 	return _sky_cloudiness
 
-func set_day_night(elapsed: float) -> void:
+func set_day_night(elapsed: float,force:bool=false) -> void:
 	if is_instance_valid(_atmosphere):
 		_atmosphere.set_day_night(elapsed)
 		var target:=_weather_cloud_target()
-		var step:=elapsed-_last_shadow_phase
+		var step:=DayNightCycle.difference(elapsed,_last_shadow_phase)
 		# Normal weather changes ease over approximately one second; a load
 		# or explicit large day-phase seek initializes the right atmosphere.
-		if _last_shadow_phase<0. or step<0. or step>6.:_sky_cloudiness=target
-		else:_sky_cloudiness=move_toward(_sky_cloudiness,target,step*.82)
+		if force or _last_shadow_phase<0. or absf(step)>6.:_sky_cloudiness=target
+		else:_sky_cloudiness=move_toward(_sky_cloudiness,target,maxf(0.,step)*.82)
 		_last_shadow_phase=elapsed
-		GameGroundShadow.apply_phase(get_tree(),elapsed,false,_sky_cloudiness)
+		GameGroundShadow.apply_phase(get_tree(),elapsed,force,_sky_cloudiness)
 		var v:=DayNightCycle.darkness_at(elapsed)
 		if absf(v-_moon_level)>.01:
 			_moon_level=v
