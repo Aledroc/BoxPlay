@@ -218,6 +218,7 @@ func _prespawn_main_objects() -> void:
 				var b_pos := _point_along_route(waypoints, total_length * float(frac))
 				var b_node: Node2D = mission.spawn_prop("barricade", b_pos, {})
 				if is_instance_valid(b_node):
+					b_node.set_meta("mission_prop_objective", index)
 					_spawned.append(b_node)
 				barricades.append({
 					"node": b_node,
@@ -308,6 +309,21 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode == "escort" and not route.is_empty():
+		if stage == 0:
+			for item in cargo:
+				if is_instance_valid(item.carrier):
+					return "1/4 · Принесите груз к джипу · G — положить"
+			return "1/4 · Подберите груз для колонны"
+		if stage == 1:
+			return "2/4 · Подготовьте транспорт к отправлению"
+		if state.get("unloading", false):
+			return "4/4 · Примите груз рядом с остановившимся джипом"
+		if state.get("blocked_by_barricade", false):
+			return "3/4 · Удерживайте E у упавших веток"
+		if state.get("escort_waiting", false):
+			return "3/4 · Колонна ждёт сопровождающих"
+		return "3/4 · Сопровождайте джип по маршруту"
 	if mode == "destroy" and not route.is_empty():
 		if stage == 0:
 			for item in cargo:
@@ -595,7 +611,7 @@ func _main_ratio() -> float:
 		"defuse":
 			return _defused_ratio()
 		"escort":
-			return _escort_ratio()
+			return 0.85*_escort_ratio()+0.15*clampf(float(state.get("unload_progress",0.0)),0.0,1.0)
 		"clear":
 			return _clear_ratio()
 		"deliver", "artillery_battery":
@@ -619,6 +635,14 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode == "escort" and not done and not failed and not route.is_empty():
+		if stage == 0:
+			return "1/4 · Груз"
+		if stage == 1:
+			return "2/4 · %dс" % maxi(0, ceili(float(route[1][3])-stage_time))
+		if state.get("unloading", false):
+			return "4/4 · %d%%" % roundi(float(state.get("unload_progress",0.0))*100.0)
+		return "3/4 · %d%%" % roundi(_escort_ratio()*100.0)
 	if mode == "destroy" and not done and not failed and not route.is_empty():
 		if stage == 0:
 			return "1/4 · Ведомость"
@@ -907,6 +931,7 @@ func _start_escort() -> void:
 			var b_pos := _point_along_route(waypoints, total_length * float(frac))
 			var b_node: Node2D = mission.spawn_prop("barricade", b_pos, {})
 			if is_instance_valid(b_node):
+				b_node.set_meta("mission_prop_objective", index)
 				_spawned.append(b_node)
 			barricades.append({
 				"node": b_node,
@@ -921,6 +946,9 @@ func _start_escort() -> void:
 	state["wp_index"] = 1
 	state["traveled"] = 0.0
 	state["blocked_by_barricade"] = false
+	state["unloading"] = false
+	state["unload_progress"] = 0.0
+	state["escort_waiting"] = false
 	_spawn_wave(3)
 
 
@@ -944,7 +972,13 @@ func _point_along_route(waypoints: PackedVector2Array, target_dist: float) -> Ve
 func _tick_escort(delta: float) -> void:
 	var jeep: Node2D = state.get("jeep")
 	if not is_instance_valid(jeep):
-		_finish("КОЛОННА ДОШЛА")
+		fail("КОЛОННА ПОТЕРЯНА")
+		return
+	if state.get("unloading", false):
+		if mission.any_player_in_radius(jeep.global_position, 70.0):
+			state["unload_progress"] = minf(1.0,float(state.get("unload_progress",0.0))+delta/8.0)
+		if float(state.get("unload_progress",0.0)) >= 1.0:
+			_finish("ГРУЗ ПРИНЯТ")
 		return
 	var eng: AudioStreamPlayer = state.get("engine_player")
 	if eng == null or not is_instance_valid(eng):
@@ -953,17 +987,19 @@ func _tick_escort(delta: float) -> void:
 
 	var waypoints: PackedVector2Array = state.get("waypoints", PackedVector2Array())
 	var wp_index: int = int(state.get("wp_index", 1))
-	if waypoints.is_empty() or wp_index >= waypoints.size():
+	if waypoints.is_empty():
+		fail("МАРШРУТ КОЛОННЫ НЕДОСТУПЕН")
+		return
+	if wp_index >= waypoints.size():
 		if eng != null and is_instance_valid(eng) and eng.playing:
 			eng.stop()
-		_finish("КОЛОННА ДОШЛА")
+		_begin_escort_unload()
 		return
 
 	# Check barricades along the route
 	var blocked := false
 	var barricades: Array = state.get("barricades", [])
 	var force_clear := bool(state.get("force_clear_barricade", false))
-	var key_e := Input.is_key_pressed(KEY_E)
 	for entry in barricades:
 		if not (entry is Dictionary):
 			continue
@@ -973,8 +1009,8 @@ func _tick_escort(delta: float) -> void:
 		var b_node: Node2D = entry.get("node")
 		if jeep.global_position.distance_to(b_pos) <= 90.0:
 			blocked = true
-		var player_near_barricade: bool = mission.any_player_in_radius(b_pos, 120.0)
-		if player_near_barricade and (key_e or force_clear):
+		var interacting: bool = mission.escort_interactor_at(b_pos,120.0)
+		if interacting or (force_clear and mission.any_player_in_radius(b_pos,120.0)):
 			var prog: float = float(entry.get("progress", 0.0)) + delta / 3.0
 			entry["progress"] = prog
 			if is_instance_valid(b_node):
@@ -995,6 +1031,7 @@ func _tick_escort(delta: float) -> void:
 
 	# Player proximity requirement (250 px)
 	var player_near: bool = mission.any_player_in_radius(jeep.global_position, 250.0)
+	state["escort_waiting"] = not player_near
 	var threat := 0
 	for e in mission.enemies():
 		if is_instance_valid(e) and e.global_position.distance_to(jeep.global_position) < 95.0:
@@ -1051,7 +1088,18 @@ func _tick_escort(delta: float) -> void:
 	if wp_index >= waypoints.size():
 		if eng != null and is_instance_valid(eng):
 			eng.stop()
-		_finish("КОЛОННА ДОШЛА")
+		_begin_escort_unload()
+
+
+func _begin_escort_unload() -> void:
+	if state.get("unloading", false):
+		return
+	state["traveled"] = float(state.get("total_length",1.0))
+	state["unloading"] = true
+	state["unload_progress"] = 0.0
+	state["blocked_by_barricade"] = false
+	state["escort_waiting"] = false
+	mission.notify_objective_message(self,"КОЛОННА ПРИБЫЛА · ПРИМИТЕ ГРУЗ")
 
 
 func _ensure_jeep_engine_player(jeep: Node2D) -> AudioStreamPlayer:

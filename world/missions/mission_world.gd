@@ -148,6 +148,9 @@ var reinforcements_max: int = 20
 var reinforcements_left: int = 20
 var _auto_reinforce_timer: float = 0.0
 var _remote_stratagem_controllers:Dictionary={}
+var _escort_hold_until:Dictionary={}
+var _escort_hold_sent:=false
+var _escort_hold_sent_at:=0
 var _reinforcement_initialized:bool=false
 var _reinforcement_flight:Dictionary={}
 var _reinforcement_visual:Node2D
@@ -180,6 +183,13 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 			nm.send_world_event("hazard_layout",{"layout":hazards.base_layout()})
 		return
 	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
+	if action == "escort_hold":
+		var slot := int(nm.get_peer_slot(peer_id))
+		if _value != 1:
+			_escort_hold_until.erase(slot)
+		elif _escort_hold_eligible(actor) and _escort_near_obstacle(actor):
+			_escort_hold_until[slot] = Time.get_ticks_msec()+500
+		return
 	if is_instance_valid(actor) and not actor.is_dead and not actor.airlift_active:
 		if action=="cargo_drop":
 			if actor.carrying_cargo and not actor.map_open and not actor.input_locked:
@@ -304,6 +314,8 @@ func _ready() -> void:
 const CAPTURE_FLAG_VISUAL := preload("res://world/missions/capture_flag_visual.gd")
 const COMMANDER_ARCHIVE_VISUAL := preload("res://world/missions/commander_archive_visual.gd")
 const WAREHOUSE_VISUAL := preload("res://world/missions/warehouse_visual.gd")
+const ESCORT_OBSTACLE_VISUAL := preload("res://world/missions/escort_obstacle_visual.gd")
+const ESCORT_UNLOAD_VISUAL := preload("res://world/missions/escort_unload_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -602,6 +614,8 @@ func _process(delta: float) -> void:
 	_update_capture_flag_visuals()
 	_update_commander_visuals()
 	_update_warehouse_visuals()
+	_update_escort_visuals()
+	_tick_escort_client_hold()
 	_update_minimap(delta)
 	if stratagem_controller != null and is_instance_valid(stratagem_controller):
 		stratagem_controller.tick(delta,self)
@@ -679,6 +693,9 @@ func _input(event:InputEvent)->void:
 	if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("extract")
 		else:mission_state["force_call_extraction"]=true
+		get_viewport().set_input_as_handled()
+		return
+	if _escort_near_obstacle(actor):
 		get_viewport().set_input_as_handled()
 		return
 	var vehicle:=FurryMech.nearest_for(actor)
@@ -2583,6 +2600,8 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 	var data:PackedInt32Array=entry[4]
 	if data.size()<5:return
 	var prop_kind:=kind.trim_prefix("mission_prop:")
+	if prop_kind == "barricade":
+		node.set_meta("mission_prop_objective",data[1])
 	var shown:=bool(data[2]&1)
 	if node.visible!=shown:node.visible=shown
 	if node.z_index!=data[3]:node.z_index=clampi(data[3],-8,20)
@@ -3136,7 +3155,8 @@ func _collect_objective_rings() -> Array[Vector4]:
 			"escort", "boss":
 				var unit: Node2D = st.get("jeep" if obj.mode == "escort" else "boss")
 				if is_instance_valid(unit):
-					_add_objective_ring(rings, unit.global_position, 95 if obj.mode == "escort" else 32)
+					var unloading := obj.mode == "escort" and bool(st.get("unloading",false))
+					_add_objective_ring(rings, unit.global_position, 70.0 if unloading else (95.0 if obj.mode == "escort" else 32.0),float(st.get("unload_progress",0.0)) if unloading else 0.0)
 			"rescue":
 				if st.cage_opened:
 					_add_objective_ring(rings, extract_pos, 140)
@@ -3552,6 +3572,91 @@ func _update_warehouse_visuals() -> void:
 			ratio = float(records[i][1])
 		var step := ratio*4.0
 		art.configure(clampf(step-1.0,0.0,1.0),step>=1.0 and step<2.0,clampf(step-3.0,0.0,1.0),step>=3.0)
+
+
+# Client keepalives apply only to the actual nearby game obstacle and their
+# own living, unlocked operative. Expiry prevents a disconnected/stopped
+# client from leaving a held action behind.
+func _escort_hold_eligible(actor: PlayerEntity) -> bool:
+	return is_instance_valid(actor) and not actor.is_dead and not actor.airlift_active and not actor.input_locked and not actor.map_open and phase == "station"
+
+func _escort_near_obstacle(actor: PlayerEntity) -> bool:
+	if not _escort_hold_eligible(actor):
+		return false
+	for node in get_tree().get_nodes_in_group("mission_network_props"):
+		if not is_instance_valid(node) or not node is Node2D or node.is_queued_for_deletion() or node.get_meta("mission_prop_kind","") != "barricade":
+			continue
+		var idx:=int(node.get_meta("mission_prop_objective",-1))
+		if idx<0 or idx>=objectives.size():
+			continue
+		var obj:=objectives[idx]
+		if obj.mode!="escort" or not obj.state.get("started",false) or obj.done or actor.global_position.distance_to(node.global_position)>120.0:
+			continue
+		if _is_lan_client():
+			var records:Array=mission_state.get("tasks",[])
+			if idx>=records.size() or records[idx].size()!=5 or float(records[idx][1])<2.0/3.0-0.0001:
+				continue
+		elif obj.stage<obj.route.size() or obj.state.get("unloading",false):
+			continue
+		return true
+	return false
+
+func _tick_escort_client_hold() -> void:
+	if not _is_lan_client():
+		return
+	var actor:=_get_local_player()
+	var pressed:=Input.is_key_pressed(KEY_E) and not (is_instance_valid(hud) and hud.is_paused) and _escort_near_obstacle(actor)
+	var now:=Time.get_ticks_msec()
+	if (pressed and (not _escort_hold_sent or now-_escort_hold_sent_at>=150)) or (not pressed and _escort_hold_sent):
+		get_node("/root/NetworkManager").send_client_weapon_action("escort_hold",int(pressed))
+		_escort_hold_sent=pressed
+		_escort_hold_sent_at=now
+
+func escort_interactor_at(point:Vector2,radius:float)->bool:
+	var local:=_get_local_player()
+	var now:=Time.get_ticks_msec()
+	for actor in get_alive_players():
+		if not _escort_hold_eligible(actor) or actor.global_position.distance_to(point)>radius:
+			continue
+		if actor==local:
+			if Input.is_key_pressed(KEY_E) and not (is_instance_valid(hud) and hud.is_paused):
+				return true
+		elif int(_escort_hold_until.get(actor.player_index,0))>=now:
+			return true
+	return false
+
+func _update_escort_visuals()->void:
+	var records:Array=mission_state.get("tasks",[])
+	var client:=_is_lan_client()
+	for i in objectives.size():
+		var obj:=objectives[i]
+		if obj.mode!="escort" or not is_instance_valid(obj.station_prop):
+			continue
+		var art:=obj.station_prop.get_node_or_null("EscortUnloadVisual")
+		if not is_instance_valid(art):
+			art=ESCORT_UNLOAD_VISUAL.new()
+			art.name="EscortUnloadVisual"
+			obj.station_prop.add_child(art)
+		var ratio:=obj.progress_ratio()
+		if client:
+			if i>=records.size() or records[i].size()!=5:
+				continue
+			ratio=float(records[i][1])
+		var fraction:=clampf(ratio*3.0-2.0,0.0,1.0)
+		art.configure(clampf(fraction/.85,0.0,1.0),fraction>=.85-0.0001,clampf((fraction-.85)/.15,0.0,1.0))
+	for node in get_tree().get_nodes_in_group("mission_network_props"):
+		if not is_instance_valid(node) or node.get_meta("mission_prop_kind","")!="barricade":
+			continue
+		var i:=int(node.get_meta("mission_prop_objective",-1))
+		if i<0 or i>=objectives.size() or objectives[i].mode!="escort":
+			continue
+		var art:=node.get_node_or_null("EscortObstacleVisual")
+		if not is_instance_valid(art):
+			art=ESCORT_OBSTACLE_VISUAL.new()
+			art.name="EscortObstacleVisual"
+			node.add_child(art)
+		var bar:=node.get_node_or_null("BarricadeProgress") as ColorRect
+		art.configure(clampf(bar.size.x/54.0,0.0,1.0) if is_instance_valid(bar) and bar.visible else 0.0)
 
 
 func _publish_mission_state(obj: MissionObjective) -> void:
