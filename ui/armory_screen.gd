@@ -14,6 +14,11 @@ var _tab_weapons_btn: Button = null
 var _tab_strats_btn: Button = null
 var _item_list_box: VBoxContainer = null
 var _item_title_label: Label = null
+var _weapon_preview: HBoxContainer = null
+var _weapon_preview_icon:TextureRect=null
+var _weapon_preview_class:Label=null
+var _weapon_preview_stats:Label=null
+var _panel:PanelContainer=null
 var _tiers_box: VBoxContainer = null
 var _cost_label: Label = null
 var _status_label: Label = null
@@ -46,6 +51,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var panel := PanelContainer.new()
+	_panel=panel
 	panel.custom_minimum_size = Vector2(760.0, 470.0)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.14, 0.13, 0.09, 0.97)
@@ -111,6 +117,7 @@ func _build_ui() -> void:
 
 	var list_scroll := ScrollContainer.new()
 	list_scroll.custom_minimum_size = Vector2(240.0, 300.0)
+	list_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(list_scroll)
 
@@ -129,6 +136,35 @@ func _build_ui() -> void:
 	_item_title_label.add_theme_font_size_override("font_size", 18)
 	_item_title_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.62))
 	right.add_child(_item_title_label)
+
+	# Show existing, independent game artwork and the actual upgraded
+	# gameplay values. No baked-in descriptive numbers in the interface.
+	_weapon_preview=HBoxContainer.new()
+	_weapon_preview.add_theme_constant_override("separation",10)
+	right.add_child(_weapon_preview)
+	var frame:=PanelContainer.new()
+	frame.custom_minimum_size=Vector2(148.,76.)
+	frame.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color(.075,.085,.055,.95),Color(.34,.32,.21),1,3,7,5))
+	_weapon_preview.add_child(frame)
+	_weapon_preview_icon=TextureRect.new()
+	_weapon_preview_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	_weapon_preview_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_weapon_preview_icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	frame.add_child(_weapon_preview_icon)
+	var profile:=VBoxContainer.new()
+	profile.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	profile.add_theme_constant_override("separation",5)
+	_weapon_preview.add_child(profile)
+	_weapon_preview_class=Label.new()
+	_weapon_preview_class.add_theme_font_size_override("font_size",13)
+	_weapon_preview_class.add_theme_color_override("font_color",Color(.84,.77,.55))
+	_weapon_preview_class.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	profile.add_child(_weapon_preview_class)
+	_weapon_preview_stats=Label.new()
+	_weapon_preview_stats.add_theme_font_size_override("font_size",12)
+	_weapon_preview_stats.add_theme_color_override("font_color",VietnamTheme.COL_CREAM)
+	_weapon_preview_stats.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	profile.add_child(_weapon_preview_stats)
 
 	var tiers_scroll := ScrollContainer.new()
 	tiers_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -234,6 +270,7 @@ func _refresh_list() -> void:
 	if not _item_list_box:
 		return
 	for ch in _item_list_box.get_children():
+		_item_list_box.remove_child(ch)
 		ch.queue_free()
 	var ids := UpgradeManager.get_weapon_ids() if _active_tab == "weapon" else UpgradeManager.get_stratagem_ids()
 	for id in ids:
@@ -241,7 +278,10 @@ func _refresh_list() -> void:
 		var lvl := UpgradeManager.get_level(id,_active_tab)
 		var max_lvl := UpgradeManager.get_max_level(id,_active_tab)
 		var btn := Button.new()
-		btn.text = "%s  (%d/%d)" % [String(def.get("name", id)), lvl, max_lvl]
+		btn.text = "%s  (%d/%d)" % [_item_display_name(id,def), lvl, max_lvl]
+		btn.tooltip_text=btn.text
+		btn.clip_text=true
+		btn.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.disabled = (id == _selected_id)
 		var captured_id := id
@@ -253,9 +293,11 @@ func _refresh_details() -> void:
 	if not _tiers_box or not _item_title_label:
 		return
 	for ch in _tiers_box.get_children():
+		_tiers_box.remove_child(ch)
 		ch.queue_free()
 
 	var def := UpgradeManager.get_item_def(_selected_id,_active_tab)
+	_refresh_weapon_preview()
 	if def.is_empty():
 		_item_title_label.text = ""
 		_cost_label.text = ""
@@ -264,7 +306,7 @@ func _refresh_details() -> void:
 
 	var cur_lvl := UpgradeManager.get_level(_selected_id,_active_tab)
 	var max_lvl := UpgradeManager.get_max_level(_selected_id,_active_tab)
-	_item_title_label.text = "%s — Ур. %d/%d" % [String(def.get("name", _selected_id)), cur_lvl, max_lvl]
+	_item_title_label.text = "%s — Ур. %d/%d" % [_item_display_name(_selected_id,def), cur_lvl, max_lvl]
 
 	var tiers: Array = def.get("tiers", [])
 	for t in tiers:
@@ -302,6 +344,49 @@ func _refresh_details() -> void:
 	else:
 		_cost_label.text = "Цена следующего уровня: %s" % UpgradeManager.format_cost(cost)
 	_buy_btn.disabled = not bool(check.get("ok", false))
+
+
+func _item_display_name(id:String,definition:Dictionary)->String:
+	if _active_tab!="weapon":return str(definition.get("name",id))
+	# The old progression families grouped unrelated legacy IDs in a title.
+	# Display the actual selected game item, not that combined family name.
+	const LEGACY_NAMES={"pistol":"Пистолет","shotgun":"Дробовик","uzi":"ПП UZI","grenade":"Граната","mine":"Мина","barrel":"Бочка","fake_wall":"Заграждение","rocket":"Ракетница","railgun":"Рельсогон"}
+	if LEGACY_NAMES.has(id):return str(LEGACY_NAMES[id])
+	return str(WeaponData.get_weapon(id).get("name",definition.get("name",id)))
+
+
+func _refresh_weapon_preview()->void:
+	if not _weapon_preview:return
+	_weapon_preview.visible=_active_tab=="weapon"
+	_weapon_preview_icon.texture=null
+	_weapon_preview_class.text=""
+	_weapon_preview_stats.text=""
+	if _active_tab!="weapon":return
+	var weapon:=MissionWorld._make_weapon(_selected_id)
+	if not weapon:
+		_weapon_preview_stats.text="НЕТ ИГРОВЫХ ДАННЫХ"
+		return
+	UpgradeManager.apply_to_weapon(weapon,UpgradeManager.get_level(_selected_id,"weapon"))
+	var data:=WeaponData.get_weapon(_selected_id)
+	var category:=str(data.get("category",weapon.weapon_category))
+	if _selected_id in ["railgun","rocket","m60","m79","m67","flamethrower_m2a1"]:category=WeaponData.CAT_HEAVY
+	elif _selected_id in ["mine","barrel","fake_wall","grenade"]:category=WeaponData.CAT_GRENADE
+	var label:String=str({"primary":"ОСНОВНОЕ","secondary":"ВТОРИЧНОЕ","heavy":"ПОДДЕРЖКА · В МИССИИ","grenade":"СНАРЯЖЕНИЕ"}.get(category,"ИГРОВОЙ ПРЕДМЕТ"))
+	var kind:=WeaponData.game_penetration_label(weapon.penetration)
+	if weapon.ignores_armor or DamageSystem.ignores_armor(StringName(weapon.damage_type)):kind="СТАТУСНЫЙ ЭФФЕКТ"
+	elif category==WeaponData.CAT_GRENADE or weapon.damage_type=="explosive":kind="ЗОНАЛЬНЫЙ ЭФФЕКТ"
+	_weapon_preview_class.text=label+"
+ИГРОВОЕ ПРОБИТИЕ: "+kind
+	var reserve:="∞" if weapon.max_ammo>=WeaponBase.INFINITE_AMMO or weapon.max_ammo<0 else str(weapon.max_ammo)
+	var mag:="—" if weapon.mag_size<=0 else str(weapon.mag_size)
+	_weapon_preview_stats.text="УРОН %.1f HP   ·   ЗАПАС %s
+МАГАЗИН %s   ·   ПЕРЕЗАРЯДКА %.1f с"%[weapon.damage,reserve,mag,weapon.reload_time]
+	var resolved:=WeaponData.resolve_id(_selected_id)
+	for path in ["res://assets/weapons/held_hd/"+_selected_id+".png","res://assets/weapons/held_hd/"+resolved+".png",WeaponData.get_icon_path(_selected_id)]:
+		if not path.is_empty() and ResourceLoader.exists(path):
+			_weapon_preview_icon.texture=load(path) as Texture2D
+			break
+	weapon.free()
 
 
 func _play_click_sfx() -> void:
