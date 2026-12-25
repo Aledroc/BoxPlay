@@ -123,12 +123,19 @@ var _alarm_notice_cooldown: float = 0.0
 var _wave_notice_cooldown: float = 0.0
 
 var _replica_jeeps := {}
+var _hazard_layout_reply_at:Dictionary={}
 
 
 func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 	if not _is_lan_host():
 		return
 	var nm := get_node("/root/NetworkManager")
+	if action=="hazard_layout":
+		var now:=Time.get_ticks_msec()
+		if is_instance_valid(hazards) and now-int(_hazard_layout_reply_at.get(peer_id,-10000))>1500:
+			_hazard_layout_reply_at[peer_id]=now
+			nm.send_world_event("hazard_layout",{"layout":hazards.base_layout()})
+		return
 	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
 	if is_instance_valid(actor) and not actor.is_dead:
 		if action=="extract":
@@ -162,11 +169,13 @@ func _build_world_snapshot() -> Dictionary:
 			if child is JeepM151 and not child.is_dead and not child.is_queued_for_deletion():
 				cars.append(child.network_state())
 	packet["m151"] = cars
+	if is_instance_valid(hazards):packet["hz"]=hazards.network_state()
 	return packet
 
 
 func _apply_world_snapshot(snap: Dictionary) -> void:
 	super._apply_world_snapshot(snap)
+	if is_instance_valid(hazards) and snap.has("hz"):hazards.apply_network_state(snap.hz)
 	_apply_jeep_snapshot(snap)
 	# Leaving an M151 can restore the actor's old visibility. A pilot who
 	# transferred directly into a mech in the same snapshot stays seated.
@@ -703,6 +712,9 @@ func _announce_stratagem_beacon(id:String,pos:Vector2,ctrl:StratagemController,s
 	get_node("/root/NetworkManager").send_world_event("stratagem_beacon",{"slot":slot,"id":id,"pos":pos,"origin":beacon.caller_pos,"delay":beacon.max_timer})
 
 func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
+	if event_name=="hazard_layout":
+		if _is_lan_client() and is_instance_valid(hazards):hazards.apply_base_layout(payload.get("layout"))
+		return
 	if event_name == "modifier_revealed":
 		var revealed_mods: Array = []
 		for id in payload.get("mod_ids", []):

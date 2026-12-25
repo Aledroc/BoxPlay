@@ -1023,7 +1023,7 @@ func set_prediction_input(move_v:Vector2,aim_v:Vector2,seq:int,run:bool=false)->
 func predict_shot_feedback(root:Node,firing:bool,seq:int,include_tracer:bool=true)->void:
 	var just_pressed:=firing and not _visual_trigger_down
 	_visual_trigger_down=firing
-	if not firing or not active_weapon or _visual_fire_cooldown>0. or is_dead or is_healing or is_diving or carrying_cargo or brush_clear_timer>0. or active_weapon.is_reloading or active_weapon.is_empty():return
+	if not firing or not active_weapon or _visual_fire_cooldown>0. or is_dead or is_stunned() or is_healing or is_diving or carrying_cargo or brush_clear_timer>0. or active_weapon.is_reloading or active_weapon.is_empty():return
 	if not just_pressed and not active_weapon.is_auto:return
 	var pos:=global_position+current_aim_direction.normalized()*15.
 	var event:=active_weapon.network_shot_feedback(pos,current_aim_direction,0,seq)

@@ -880,7 +880,7 @@ func _broadcast_world_snapshot() -> void:
 
 
 func _encode_player_extension(p:PlayerEntity)->Array:
-	var flags:=int(p.is_crouching)|int(p.is_sprinting)*2|int(p.stratagem_input_active)*8|int(p.stratagem_holding)*16
+	var flags:=int(p.is_crouching)|int(p.is_sprinting)*2|int(p.stratagem_input_active)*8|int(p.stratagem_holding)*16|int(p.is_stunned())*32
 	var wid:=""
 	var values:=PackedInt32Array([0,0,0,0,-1,flags])
 	var motion:=PackedFloat32Array([p.velocity.x,p.velocity.y,0.])
@@ -909,7 +909,7 @@ func _decode_player_extension(raw:Variant)->Dictionary:
 		state["hp"]=float(v[6])*.1;state["max_hp"]=float(v[7])*.1;state["dead"]=bool(v[8]);state["poison"]=0.;state["slow"]=0.
 	if v.size()>=12:
 		state["ack"]=v[9];state["stamina"]=float(v[10])*.1;state["medkits"]=v[11]
-		state["radio"]=bool(v[5]&8);state["holding"]=bool(v[5]&16)
+		state["radio"]=bool(v[5]&8);state["holding"]=bool(v[5]&16);state["stunned"]=bool(v[5]&32)
 	if v.size()>=15:state["trophies"]=PackedInt32Array([v[12],v[13],v[14]])
 	if m.size()>=6:
 		state["brush"]=m[3];state["brush_x"]=m[4];state["brush_y"]=m[5]
@@ -1215,6 +1215,7 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			max_ammo=int(state.get("max",max_ammo))
 			vel=Vector2(float(state.get("vx",vel.x)),float(state.get("vy",vel.y)))
 			pl.is_crouching=bool(state.get("crouch",pl.is_crouching))
+			if state.has("stunned"):pl.stun_timer=1. if bool(state.stunned) else 0.
 			if not pl.is_local_network_player:
 				pl.is_sprinting=bool(state.get("run",pl.is_sprinting))
 				pl.stratagem_input_active=bool(state.get("radio",false))

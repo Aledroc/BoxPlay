@@ -31,6 +31,12 @@ var punji_traps: Array[Dictionary] = []
 var tripwires: Array[Dictionary] = []
 var _quicksand_still_timers: Dictionary = {}
 var _slowed_creatures: Dictionary = {}
+var _base_pits:=0
+var _base_lines:=0
+var _base_layout_hash:=0
+var _layout_confirmed:=true
+var _layout_request_at:=-10000
+
 
 
 func setup(mission_world: MissionWorld, plan: Dictionary, seed_value: int) -> void:
@@ -91,6 +97,110 @@ func setup(mission_world: MissionWorld, plan: Dictionary, seed_value: int) -> vo
 		var b := center + dir * half_len
 		if world.is_spawn_pos_walkable(a) and world.is_spawn_pos_walkable(b):
 			add_tripwire(a, b)
+	_base_pits=punji_traps.size()
+	_base_lines=tripwires.size()
+	_base_layout_hash=hash(base_layout())
+	_layout_confirmed=not world._is_lan_client()
+
+
+# Generated layout is usually identical. Only live state and any appended
+# mission-specific game objects travel in the frequent snapshot; a reliable
+# one-time full layout is available if a procedural layout differs.
+func base_layout()->Array:
+	var bogs:=PackedVector4Array()
+	for q in quicksands:
+		var spr:=q.node.get_child(0) as Sprite2D
+		bogs.append(Vector4(q.pos.x,q.pos.y,q.radius,float(spr.visible)))
+	var pits:=PackedVector3Array()
+	for i in _base_pits:
+		var p:=punji_traps[i]
+		pits.append(Vector3(p.pos.x,p.pos.y,p.radius))
+	var lines:=PackedVector4Array()
+	for i in _base_lines:
+		var t:=tripwires[i]
+		lines.append(Vector4(t.a.x,t.a.y,t.b.x,t.b.y))
+	return [bogs,pits,lines]
+
+
+func network_state()->Array:
+	var flags:=PackedByteArray()
+	flags.resize(ceili(float(punji_traps.size()*2+tripwires.size())/8.))
+	for i in punji_traps.size():
+		var p:=punji_traps[i]
+		var bit:=2*i
+		flags[bit/8]|=(int(p.revealed)|int(p.triggered)*2)<<(bit%8)
+	for i in tripwires.size():
+		var bit:=2*punji_traps.size()+i
+		flags[bit/8]|=int(tripwires[i].triggered)<<(bit%8)
+	var result:Array=[_base_layout_hash,flags]
+	if punji_traps.size()>_base_pits or tripwires.size()>_base_lines:
+		var pits:=PackedVector3Array()
+		for i in range(_base_pits,punji_traps.size()):
+			var p:=punji_traps[i]
+			pits.append(Vector3(p.pos.x,p.pos.y,p.radius))
+		var lines:=PackedVector4Array()
+		for i in range(_base_lines,tripwires.size()):
+			var t:=tripwires[i]
+			lines.append(Vector4(t.a.x,t.a.y,t.b.x,t.b.y))
+		result.append(pits);result.append(lines)
+	return result
+
+
+func apply_network_state(raw:Variant)->void:
+	if not raw is Array or raw.size()<2 or not raw[1] is PackedByteArray:return
+	if int(raw[0])!=_base_layout_hash:
+		_layout_confirmed=false
+		var now:=Time.get_ticks_msec()
+		if now-_layout_request_at>1500:
+			_layout_request_at=now
+			get_node("/root/NetworkManager").send_client_weapon_action("hazard_layout",0)
+		return
+	_layout_confirmed=true
+	if raw.size()==4 and raw[2] is PackedVector3Array and raw[3] is PackedVector4Array:
+		var pits:PackedVector3Array=raw[2]
+		var lines:PackedVector4Array=raw[3]
+		for i in range(punji_traps.size()-_base_pits,pits.size()):
+			var p:=pits[i];add_punji_trap(Vector2(p.x,p.y),p.z)
+		for i in range(tripwires.size()-_base_lines,lines.size()):
+			var t:=lines[i];add_tripwire(Vector2(t.x,t.y),Vector2(t.z,t.w))
+	var flags:PackedByteArray=raw[1]
+	if flags.size()!=ceili(float(punji_traps.size()*2+tripwires.size())/8.):return
+	for i in punji_traps.size():
+		var bit:=2*i
+		var state:=(flags[bit/8]>>(bit%8))&3
+		var p:=punji_traps[i]
+		p.revealed=bool(state&1);p.triggered=bool(state&2)
+		if is_instance_valid(p.node):p.node.modulate.a=1. if p.revealed else .12
+	for i in tripwires.size():
+		var bit:=2*punji_traps.size()+i
+		var t:=tripwires[i]
+		t.triggered=bool((flags[bit/8]>>(bit%8))&1)
+		if is_instance_valid(t.node):t.node.visible=not t.triggered
+
+
+func apply_base_layout(layout:Variant)->void:
+	if not layout is Array or layout.size()!=3 or not layout[0] is PackedVector4Array or not layout[1] is PackedVector3Array or not layout[2] is PackedVector4Array:return
+	if _base_layout_hash==hash(layout):return
+	for child in get_children():child.queue_free()
+	quicksands.clear();punji_traps.clear();tripwires.clear()
+	_slowed_creatures.clear();_quicksand_still_timers.clear()
+	for q in layout[0]:add_quicksand(Vector2(q.x,q.y),q.z,bool(q.w))
+	for p in layout[1]:add_punji_trap(Vector2(p.x,p.y),p.z)
+	for t in layout[2]:add_tripwire(Vector2(t.x,t.y),Vector2(t.z,t.w))
+	_base_pits=punji_traps.size();_base_lines=tripwires.size()
+	_base_layout_hash=hash(base_layout())
+	_layout_confirmed=true
+
+
+func _predict_local_bog_speed()->void:
+	var p:=world._get_local_player()
+	if not is_instance_valid(p):return
+	p.hazard_speed_mult=1.0
+	if not _layout_confirmed or p.is_dead:return
+	for q in quicksands:
+		if p.global_position.distance_to(q.pos)<=float(q.radius):
+			p.hazard_speed_mult=QUICKSAND_SPEED_MULT
+			return
 
 
 func _is_valid_hazard_pos(
@@ -245,6 +355,11 @@ func _physics_process(delta: float) -> void:
 func step_hazards(delta: float) -> void:
 	if world == null or not is_instance_valid(world):
 		return
+	# Local movement may preview a terrain modifier; damage, reveal/consume
+	# flags and all confirmed effects are exclusively the host's decision.
+	if world._is_lan_client():
+		_predict_local_bog_speed()
+		return
 
 	var players := world.get_alive_players()
 	var creatures: Array[CreatureBase] = []
@@ -363,6 +478,7 @@ func _detonate_tripwire(center: Vector2, creatures: Array[CreatureBase]) -> void
 		if fx is Node2D:
 			(fx as Node2D).global_position = center
 		world.add_child(fx)
+		world.broadcast_mech_visual("object_impact_visual",{"pos":center,"radius":TRIPWIRE_BLAST_RADIUS,"sound":false})
 
 	for c in creatures:
 		if not is_instance_valid(c) or c.is_dead:
