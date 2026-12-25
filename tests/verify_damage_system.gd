@@ -50,9 +50,9 @@ func _test_armor_penetration_table() -> void:
 
 
 func _test_weakspots_and_bypass() -> void:
-	# Headshot multiplier x1.5
+	# Headshot game multiplier x1.4
 	var rh: Dictionary = DamageSystem.resolve_hit(40.0, 2, 1, DamageSystem.TYPE_BALLISTIC, DamageSystem.ZONE_HEAD)
-	_expect(is_equal_approx(float(rh.final_damage), 60.0), "headshot should apply x1.5 multiplier")
+	_expect(is_equal_approx(float(rh.final_damage), 56.0), "headshot should apply x1.4 multiplier")
 
 	# Fire and chemical bypass fortified armor (4)
 	var rf: Dictionary = DamageSystem.resolve_hit(50.0, 0, 4, DamageSystem.TYPE_FIRE)
@@ -94,22 +94,22 @@ func _test_creature_integration_and_statuses() -> void:
 	_expect(is_equal_approx(c.health, 190.0), "creature HP should drop by 10 on glancing hit")
 	_expect(glance_count[0] == 1, "armor_glanced signal should emit once")
 
-	# head hit: head_armor_class = 1, pen 1 -> 100% * 1.5 = 60
+	# head hit: head_armor_class = 1, pen 1 -> 100% * 1.4 = 56
 	var hit_head: Dictionary = DamageSystem.make_hit(40.0, 1, DamageSystem.TYPE_BALLISTIC, null, DamageSystem.ZONE_HEAD)
 	c.take_damage_info(hit_head)
-	_expect(is_equal_approx(c.health, 130.0), "head hit should bypass body armor and apply x1.5 (60 dmg)")
+	_expect(is_equal_approx(c.health, 134.0), "head hit should bypass body armor and apply x1.4 (56 dmg)")
 
 	# auto back hit: hit_direction matches facing_direction (Vector2.RIGHT) -> armor 3-2=1
 	var hit_back: Dictionary = DamageSystem.make_hit(20.0, 1, DamageSystem.TYPE_BALLISTIC, null, &"", Vector2.RIGHT)
 	c.take_damage_info(hit_back)
-	_expect(is_equal_approx(c.health, 110.0), "back hit should use armor 3-2=1 and deal full 20 dmg")
+	_expect(is_equal_approx(c.health, 114.0), "back hit should use armor 3-2=1 and deal full 20 dmg")
 
 	# blister hit -> armor 0 + blister_exploded signal
 	var hit_blister: Dictionary = DamageSystem.make_hit(10.0, 0, DamageSystem.TYPE_BALLISTIC, null, DamageSystem.ZONE_BLISTER)
 	var res_blister: Dictionary = c.take_damage_info(hit_blister)
 	_expect(bool(res_blister.blister_triggered), "blister hit should trigger blister_triggered")
 	_expect(blister_count[0] == 1, "blister_exploded signal should emit once")
-	_expect(is_equal_approx(c.health, 100.0), "blister hit should deal full 10 dmg")
+	_expect(is_equal_approx(c.health, 104.0), "blister hit should deal full 10 dmg")
 
 	# statuses: slow, stun, burn, poison + heal block
 	c.apply_status(DamageSystem.STATUS_SLOW)

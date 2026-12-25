@@ -106,17 +106,11 @@ func _ready() -> void:
 	assert(high_scores[0]["score"] == up_mgr.score, "Recorded high score must match final score")
 	print("[PASS] High score saved to SaveData leaderboard: ", high_scores[0])
 
-	# 8. Test Debrief buttons (Play Again and Main Menu)
-	play_again_emitted = false
+	# 8. Restart was deliberately removed; the menu remains available.
 	main_menu_emitted = false
-	debrief.play_again_pressed.connect(_on_play_again)
 	debrief.main_menu_pressed.connect(_on_main_menu)
-
-	debrief.retry_button.pressed.emit()
-	assert(play_again_emitted, "play_again_pressed should be emitted")
-	assert(gm.current_state == GameManager.State.LOADING_WORLD, "Retry should transition to LOADING_WORLD")
-	print("[PASS] Retry button transitions to LOADING_WORLD")
-
+	assert(debrief.get_node_or_null("ButtonsContainer/RetryButton") == null, "Restart button must not be present")
+	print("[PASS] No restart button; Main Menu remains")
 	debrief.menu_button.pressed.emit()
 	assert(main_menu_emitted, "main_menu_pressed should be emitted")
 	assert(gm.current_state == GameManager.State.MAIN, "Main Menu should transition to MAIN")

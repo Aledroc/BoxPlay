@@ -4,7 +4,6 @@ extends CanvasLayer
 signal weapon_slot_clicked(slot_index: int)
 signal pause_toggled(is_paused: bool)
 signal quit_requested
-signal game_over_retry_pressed
 signal game_over_menu_pressed
 
 const FONT_CALIBRI: FontFile = preload("res://assets/hud/calibri.ttf")
@@ -62,7 +61,6 @@ const SETTINGS_SCENE: PackedScene = preload("res://screens/screen_settings.tscn"
 @onready var game_over_score_label: Label = $RootControl/GameOverOverlay/Card/VBox/StatsBox/ScoreLabel
 @onready var game_over_kills_label: Label = $RootControl/GameOverOverlay/Card/VBox/StatsBox/KillsLabel
 @onready var game_over_wave_label: Label = $RootControl/GameOverOverlay/Card/VBox/StatsBox/WaveLabel
-@onready var game_over_retry_button: Button = $RootControl/GameOverOverlay/Card/VBox/ButtonsMargin/ButtonsRow/RetryButton
 @onready var game_over_menu_button: Button = $RootControl/GameOverOverlay/Card/VBox/ButtonsMargin/ButtonsRow/MenuButton
 
 const WEAPON_NAMES: Array[String] = [
@@ -155,10 +153,27 @@ var _player_healths: Dictionary = {1: 100.0, 2: 100.0, 3: 100.0, 4: 100.0}
 
 # Tactical F3 HUD (magazines, stamina, posture)
 var tactical_status_panel: PanelContainer = null
+var operation_health_bar:ProgressBar
+var operation_health_label:Label
 var mag_status_label: Label = null
 var stamina_bar: ProgressBar = null
 var posture_label: Label = null
 var medkit_label: Label = null
+var operation_slot_panel:PanelContainer
+var _operation_slot_cards:Array[Dictionary]=[]
+var use_command_surface:=false
+var _operation_slot_signature:=""
+var _operation_selection_signature:=""
+var _operation_slot_ttl:=0.0
+var _operation_hud_alpha:=1.
+var _active_item_label:Label
+var _active_item_art:TextureRect
+var _utility_status:HBoxContainer
+var _grenade_label:Label
+var _operation_slot_art:Dictionary={}
+var _operation_slot_normal:StyleBoxFlat
+var _operation_slot_selected:StyleBoxFlat
+var _operation_slot_empty:StyleBoxFlat
 
 
 func _ready() -> void:
@@ -167,6 +182,7 @@ func _ready() -> void:
 	_init_overhead_bars()
 	_init_signals()
 	_init_tactical_status_panel()
+	_init_operation_slot_panel()
 	_apply_vietnam_pause_style()
 
 	set_player_health(1, 100.0, 100.0)
@@ -346,8 +362,6 @@ func _init_signals() -> void:
 		settings_button.pressed.connect(_on_settings_pressed)
 	if quit_button:
 		quit_button.pressed.connect(_on_quit_pressed)
-	if game_over_retry_button:
-		game_over_retry_button.pressed.connect(_on_game_over_retry_pressed)
 	if game_over_menu_button:
 		game_over_menu_button.pressed.connect(_on_game_over_menu_pressed)
 
@@ -381,9 +395,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+var _cinematic_fade:=preload("res://ui/cinematic_hud_fade.gd").new()
+
+func set_insertion_hud_alpha(alpha:float)->void:
+	_operation_hud_alpha=alpha
+	_cinematic_fade.apply(get_node_or_null("RootControl") as Control,alpha,[floating_layer,pause_overlay,game_over_overlay,spectator_banner])
+
 func _process(delta: float) -> void:
 	_update_overhead_players()
+	_operation_slot_ttl=maxf(0.,_operation_slot_ttl-delta)
 	_sync_p1_tactical_hud()
+	if is_instance_valid(operation_slot_panel):
+		operation_slot_panel.visible=not use_command_surface and _operation_slot_ttl>0. and _operation_hud_alpha>=.99
+		if _operation_hud_alpha>=.99:operation_slot_panel.modulate.a=smoothstep(0.,.28,_operation_slot_ttl)
 	if is_paused:
 		return
 	_update_multiplier_timer(delta)
@@ -391,85 +415,194 @@ func _process(delta: float) -> void:
 	_update_score_popups(delta)
 
 
+func _field_label(value:String,font_size:int=12,muted:bool=false)->Label:
+	var label:=Label.new()
+	label.text=value
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font",FONT_CALIBRI_BOLD)
+	label.add_theme_font_size_override("font_size",font_size)
+	label.add_theme_color_override("font_color",Color("#cfcebd") if muted else Color("#f1ecd9"))
+	label.add_theme_color_override("font_outline_color",Color("#181d14"))
+	label.add_theme_constant_override("outline_size",3)
+	return label
+
 func _init_tactical_status_panel() -> void:
 	var root := get_node_or_null("RootControl") as Control
-	if root == null or tactical_status_panel != null:
-		return
+	if root == null or tactical_status_panel != null:return
 	var panel := PanelContainer.new()
 	panel.name = "TacticalStatusPanel"
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	panel.offset_left = 12.0
-	panel.offset_top = -92.0
-	panel.offset_right = 192.0
-	panel.offset_bottom = -12.0
-
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.08, 0.10, 0.06, 0.78)
-	bg.set_border_width_all(1)
-	bg.border_color = Color(0.75, 0.70, 0.45, 0.65)
-	bg.set_corner_radius_all(3)
-	bg.content_margin_left = 8.0
-	bg.content_margin_right = 8.0
-	bg.content_margin_top = 6.0
-	bg.content_margin_bottom = 6.0
-	panel.add_theme_stylebox_override("panel", bg)
-
-	var vbox := VBoxContainer.new()
-	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_theme_constant_override("separation", 3)
-
-	var mag_lbl := Label.new()
-	mag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mag_lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
-	mag_lbl.add_theme_font_size_override("font_size", 14)
-	mag_lbl.text = "MAG: --"
-	vbox.add_child(mag_lbl)
-
-	var st_bar := ProgressBar.new()
-	st_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	st_bar.min_value = 0.0
-	st_bar.max_value = 100.0
-	st_bar.value = 100.0
-	st_bar.show_percentage = false
-	st_bar.custom_minimum_size = Vector2(160.0, 10.0)
-	var st_fill := StyleBoxFlat.new()
-	st_fill.bg_color = Color(0.95, 0.80, 0.25, 1.0)
-	st_bar.add_theme_stylebox_override("fill", st_fill)
-	vbox.add_child(st_bar)
-
-	var pos_lbl := Label.new()
-	pos_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pos_lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
-	pos_lbl.add_theme_font_size_override("font_size", 12)
-	pos_lbl.text = "STAND"
-	vbox.add_child(pos_lbl)
-
-	var med_lbl := Label.new()
-	med_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	med_lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
-	med_lbl.add_theme_font_size_override("font_size", 12)
-	med_lbl.text = "MED: 4/4"
-	vbox.add_child(med_lbl)
-
-	panel.add_child(vbox)
+	panel.offset_left=12.;panel.offset_top=-69.;panel.offset_right=186.;panel.offset_bottom=-12.
+	# A field-instrument readout, no opaque frame around the scenery.
+	panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	var stack:=VBoxContainer.new()
+	stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation",1)
+	panel.add_child(stack)
+	var weapon_row:=HBoxContainer.new()
+	weapon_row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	weapon_row.add_theme_constant_override("separation",6)
+	stack.add_child(weapon_row)
+	_active_item_art=TextureRect.new()
+	_active_item_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	_active_item_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_active_item_art.custom_minimum_size=Vector2(45,28)
+	_active_item_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	weapon_row.add_child(_active_item_art)
+	var weapon_text:=VBoxContainer.new()
+	weapon_text.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	weapon_text.add_theme_constant_override("separation",-3)
+	weapon_text.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	weapon_row.add_child(weapon_text)
+	_active_item_label=_field_label("",10,true)
+	_active_item_label.clip_text=true
+	weapon_text.add_child(_active_item_label)
+	mag_status_label=_field_label("—",17)
+	weapon_text.add_child(mag_status_label)
+	var hp_row:=HBoxContainer.new()
+	hp_row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	hp_row.add_theme_constant_override("separation",5)
+	stack.add_child(hp_row)
+	operation_health_label=_field_label("HP 100",11)
+	operation_health_label.custom_minimum_size.x=43.
+	hp_row.add_child(operation_health_label)
+	operation_health_bar=ProgressBar.new()
+	operation_health_bar.show_percentage=false
+	operation_health_bar.custom_minimum_size=Vector2(0,4)
+	operation_health_bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	operation_health_bar.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	operation_health_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	operation_health_bar.add_theme_stylebox_override("fill",VietnamTheme.flat_style(Color("#9cb66c"),Color.TRANSPARENT,0,1,0,0))
+	operation_health_bar.add_theme_stylebox_override("background",VietnamTheme.flat_style(Color(.05,.07,.04,.68),Color.TRANSPARENT,0,1,0,0))
+	hp_row.add_child(operation_health_bar)
+	_utility_status=HBoxContainer.new()
+	_utility_status.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_utility_status.add_theme_constant_override("separation",8)
+	stack.add_child(_utility_status)
+	medkit_label=_field_label("MED 4",10,true)
+	_utility_status.add_child(medkit_label)
+	_grenade_label=_field_label("G —",10,true)
+	_utility_status.add_child(_grenade_label)
+	posture_label=_field_label("",10)
+	posture_label.hide()
+	_utility_status.add_child(posture_label)
+	stamina_bar=ProgressBar.new()
+	stamina_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stamina_bar.show_percentage=false
+	stamina_bar.max_value=100.
+	stamina_bar.value=100.
+	stamina_bar.custom_minimum_size=Vector2(0,3)
+	stamina_bar.add_theme_stylebox_override("fill",VietnamTheme.flat_style(Color("#d8c077"),Color.TRANSPARENT,0,1,0,0))
+	stamina_bar.add_theme_stylebox_override("background",VietnamTheme.flat_style(Color(.05,.07,.04,.55),Color.TRANSPARENT,0,1,0,0))
+	stamina_bar.hide()
+	stack.add_child(stamina_bar)
 	root.add_child(panel)
+	tactical_status_panel=panel
 
-	tactical_status_panel = panel
-	mag_status_label = mag_lbl
-	stamina_bar = st_bar
-	posture_label = pos_lbl
-	medkit_label = med_lbl
+# Compact in-operation equipment belt beside the existing lower-left status
+# block. It is not the predeployment menu and does not expand the Ctrl panel.
+func _init_operation_slot_panel()->void:
+	var root:=get_node_or_null("RootControl") as Control
+	if not root:return
+	operation_slot_panel=PanelContainer.new()
+	operation_slot_panel.name="OperationSlots"
+	operation_slot_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	operation_slot_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	operation_slot_panel.offset_left=198.
+	operation_slot_panel.offset_top=-53.
+	operation_slot_panel.offset_bottom=-12.
+	operation_slot_panel.offset_right=422.
+	operation_slot_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color(.055,.075,.045,.58),Color.TRANSPARENT,0,2,3,2))
+	_operation_slot_normal=VietnamTheme.flat_style(Color(.10,.12,.08,.28),Color.TRANSPARENT,0,1,2,1)
+	_operation_slot_selected=VietnamTheme.flat_style(Color(.28,.32,.18,.72),Color("#cab780"),1,1,2,1)
+	_operation_slot_empty=VietnamTheme.flat_style(Color(.06,.08,.05,.22),Color.TRANSPARENT,0,1,2,1)
+	var row:=HBoxContainer.new()
+	row.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation",4)
+	operation_slot_panel.add_child(row)
+	for i in 5:
+		var chip:=PanelContainer.new()
+		chip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		chip.custom_minimum_size=Vector2(42,34)
+		chip.add_theme_stylebox_override("panel",_operation_slot_normal)
+		row.add_child(chip)
+		var stack:=VBoxContainer.new()
+		stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		stack.add_theme_constant_override("separation",0)
+		chip.add_child(stack)
+		var key:=Label.new();key.text=str(i+1) if i<4 else "G"
+		key.add_theme_font_override("font",FONT_CALIBRI_BOLD)
+		key.add_theme_font_size_override("font_size",9)
+		key.add_theme_color_override("font_color",Color("#e1c98e"))
+		key.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		stack.add_child(key)
+		var icon:=TextureRect.new()
+		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size=Vector2(32,16)
+		icon.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		stack.add_child(icon)
+		var name:=Label.new();name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;name.clip_text=true
+		name.add_theme_font_override("font",FONT_CALIBRI_BOLD);name.add_theme_font_size_override("font_size",10)
+		name.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		stack.add_child(name);name.hide()
+		var count:=Label.new();count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		count.add_theme_font_override("font",FONT_CALIBRI);count.add_theme_font_size_override("font_size",9)
+		count.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		stack.add_child(count)
+		_operation_slot_cards.append({"chip":chip,"icon":icon,"name":name,"count":count})
+	root.add_child(operation_slot_panel)
+	operation_slot_panel.hide()
+
+
+func _operation_item_art(id:String)->Texture2D:
+	if id.is_empty():return null
+	if _operation_slot_art.has(id):return _operation_slot_art[id]
+	var id_resolved:=WeaponData.resolve_id(id)
+	for path in ["res://assets/utility/machete.svg" if id=="machete" else "","res://assets/weapons/held_hd/"+id+".png","res://assets/weapons/held_hd/"+id_resolved+".png",WeaponData.get_icon_path(id)]:
+		if not path.is_empty() and ResourceLoader.exists(path):
+			_operation_slot_art[id]=load(path) as Texture2D
+			return _operation_slot_art[id]
+	return null
+
+
+func _sync_operation_slot_hud(player:PlayerEntity)->void:
+	if not is_instance_valid(operation_slot_panel):return
+	if not player.operation_slots_enabled:
+		_operation_slot_ttl=0.;return
+	if is_instance_valid(inventory_container):inventory_container.hide()
+	var ids:=player.operation_loadout_ids()
+	var ammo:=player.operation_loadout_ammo()
+	var selection:=str(ids)+str(player.operation_selected_slot)
+	if not _operation_selection_signature.is_empty() and _operation_selection_signature!=selection and _operation_hud_alpha>=.99:
+		_operation_slot_ttl=1.35
+	_operation_selection_signature=selection
+	var signature:=selection+str(ammo)
+	if signature==_operation_slot_signature:return
+	_operation_slot_signature=signature
+	var labels:=["ОСН.","ВТОР.","ТЯЖ.","МАЧЕТЕ","ГРАНАТА"]
+	for i in 5:
+		var card:Dictionary=_operation_slot_cards[i]
+		var id:String=str(ids[i]) if i<3 else ("machete" if i==3 else str(ids[3]))
+		card.icon.texture=_operation_item_art(id)
+		card.name.text="ПУСТО" if id.is_empty() else labels[i]
+		var number:=int(ammo[i]) if i<3 else (-1 if i==3 else int(ammo[3]))
+		card.count.text="—" if id.is_empty() else ("ЛКМ" if i==3 else ("∞" if number>=WeaponBase.INFINITE_AMMO else str(maxi(number,0))))
+		var selected:bool=i<4 and player.operation_selected_slot==i+1
+		card.chip.add_theme_stylebox_override("panel",_operation_slot_selected if selected else (_operation_slot_empty if id.is_empty() else _operation_slot_normal))
+		card.chip.tooltip_text=id if not id.is_empty() else "Подберите доставленное снаряжение"
 
 
 func set_magazine_status(mag_ammo: int, mag_size: int, magazines_left: int, is_reloading: bool = false) -> void:
 	if mag_status_label == null:
 		return
 	if is_reloading:
-		mag_status_label.text = "RELOADING..."
+		mag_status_label.text = "ПЕРЕЗАРЯДКА"
 		return
-	var mags_str: String = "INF" if magazines_left < 0 else str(magazines_left)
-	mag_status_label.text = "MAG: %d/%d  [%s]" % [mag_ammo, mag_size, mags_str]
+	var mags_str: String = "∞" if magazines_left < 0 else str(magazines_left)
+	mag_status_label.text = "%d/%d  ·  %s" % [mag_ammo, mag_size, mags_str]
 
 
 func set_stamina(current: float, max_val: float = 100.0) -> void:
@@ -477,41 +610,60 @@ func set_stamina(current: float, max_val: float = 100.0) -> void:
 		return
 	stamina_bar.max_value = maxf(1.0, max_val)
 	stamina_bar.value = clampf(current, 0.0, stamina_bar.max_value)
+	stamina_bar.visible=current<max_val-1.
 
 
 func set_posture(crouching: bool, diving: bool, sprinting: bool = false) -> void:
 	if posture_label == null:
 		return
 	if diving:
-		posture_label.text = "DIVE"
+		posture_label.text = "РЫВОК"
 	elif crouching:
-		posture_label.text = "CROUCH"
+		posture_label.text = "НИЗКО"
 	elif sprinting:
-		posture_label.text = "SPRINT"
+		posture_label.text = "БЕГ"
 	else:
-		posture_label.text = "STAND"
+		posture_label.text = ""
+	posture_label.visible=not posture_label.text.is_empty()
 
 
 func set_medkits(current: int, max_val: int = 4, healing: bool = false) -> void:
 	if medkit_label == null:
 		return
 	if healing:
-		medkit_label.text = "HEALING..."
+		medkit_label.text = "ЛЕЧЕНИЕ"
 	else:
-		medkit_label.text = "MED: %d/%d" % [current, max_val]
+		medkit_label.text = "+ %d/%d" % [current, max_val]
 
 
 func _sync_p1_tactical_hud() -> void:
 	if tactical_status_panel == null or not is_inside_tree():
 		return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
 	for node in get_tree().get_nodes_in_group("players"):
-		if node is PlayerEntity and not node.is_network_puppet and node.player_index == 1:
+		if node is PlayerEntity and node.player_index==slot:
 			set_stamina(node.stamina, node.max_stamina)
+			if operation_health_bar:
+				operation_health_bar.max_value=maxf(1.,node.max_health)
+				operation_health_bar.value=clampf(node.health,0.,node.max_health)
+				operation_health_label.text="HP %d"%roundi(node.health)
 			set_posture(node.is_crouching, node.is_diving, node.is_sprinting)
 			set_medkits(node.medkits, PlayerEntity.MAX_MEDKITS, node.is_healing)
-			if node.active_weapon != null and node.active_weapon.uses_magazines():
-				var w: WeaponBase = node.active_weapon
-				set_magazine_status(w.mag_ammo, w.mag_size, w.magazines_left, w.is_reloading)
+			_sync_operation_slot_hud(node)
+			_grenade_label.visible=node.operation_slots_enabled
+			if node.operation_slots_enabled:
+				_grenade_label.text="G · %d"%node.operation_grenade.ammo if node.operation_grenade else "G · —"
+			if node.operation_slots_enabled and node.operation_selected_slot==4:
+				_active_item_label.text="4 · МАЧЕТЕ"
+				_active_item_art.texture=_operation_item_art("machete")
+				mag_status_label.text="ЛКМ"
+			elif node.active_weapon!=null:
+				var w:WeaponBase=node.active_weapon
+				_active_item_label.text=("%d · "%node.operation_selected_slot if node.operation_slots_enabled else "")+w.weapon_name.to_upper()
+				_active_item_art.texture=_operation_item_art(w.weapon_id)
+				if w.uses_magazines():set_magazine_status(w.mag_ammo,w.mag_size,w.magazines_left,w.is_reloading)
+				else:mag_status_label.text="∞" if w.ammo>=WeaponBase.INFINITE_AMMO else str(w.ammo)
 			return
 
 
@@ -593,6 +745,12 @@ func _get_or_create_overhead_widgets(p_idx: int) -> Dictionary:
 
 
 func _update_overhead_players() -> void:
+	if use_command_surface:
+		for box in [p1_health_container,p2_health_container]:
+			if is_instance_valid(box):box.hide()
+		for extra in _extra_overheads.values():
+			if is_instance_valid(extra.get("box")):extra.box.hide()
+		return
 	var tree := get_tree()
 	if not tree:
 		return
@@ -611,7 +769,7 @@ func _update_overhead_players() -> void:
 			continue
 		var p_idx: int = clampi(int(node.player_index) if "player_index" in node else 1, 1, 4)
 		var is_dead_flag: bool = node.is_dead if "is_dead" in node else false
-		var is_vis: bool = node.visible and not is_dead_flag
+		var is_vis: bool = node.visible and not is_dead_flag and not (node is PlayerEntity and node.airlift_active)
 
 		var widgets := _get_or_create_overhead_widgets(p_idx)
 		var target_box: VBoxContainer = widgets.get("box", null)
@@ -630,13 +788,18 @@ func _update_overhead_players() -> void:
 
 		if "health" in node and "max_health" in node:
 			set_player_health(p_idx, float(node.health), float(node.max_health))
-		if "active_weapon" in node and node.active_weapon != null and target_lbl:
-			target_lbl.text = _format_overhead_weapon(node.active_weapon)
-
+		var prepared:bool=node is PlayerEntity and node.operation_slots_enabled
+		if target_lbl:
+			# Ammo already lives in the operation belt. Repeating the long
+			# captions above adjacent teammates obscures both characters.
+			target_lbl.visible=not prepared
+			if not prepared and "active_weapon" in node and node.active_weapon!=null:
+				target_lbl.text=_format_overhead_weapon(node.active_weapon)
+		if prepared:target_box.size=target_box.get_combined_minimum_size()
 		var screen_pos: Vector2 = node.get_global_transform_with_canvas().origin
 		var box_w: float = maxf(target_box.size.x, target_box.custom_minimum_size.x)
 		var pos_x := clampf(screen_pos.x - box_w * 0.5, 4.0, viewport_size.x - box_w - 4.0)
-		var pos_y := clampf(screen_pos.y - 62.0, 4.0, viewport_size.y - 40.0)
+		var pos_y := clampf(screen_pos.y - (42.0 if prepared else 62.0), 4.0, viewport_size.y - 40.0)
 		target_box.position = Vector2(pos_x, pos_y)
 
 	if not found_slots.has(1) and p1_health_container:
@@ -1199,20 +1362,6 @@ func _on_quit_pressed() -> void:
 		get_node("/root/SoundManager").play_sound(SoundManager.SOUND_CLICK)
 	set_paused(false)
 	quit_requested.emit()
-	if has_node("/root/NetworkManager"):
-		var nm = get_node("/root/NetworkManager")
-		if nm.is_network_active():
-			nm.disconnect_network()
-	var parent := get_parent()
-	if has_node("/root/GameManager"):
-		var gm = get_node("/root/GameManager")
-		if parent and parent != gm.current_world and parent.has_method("dispose"):
-			parent.dispose()
-		gm.change_state(GameManager.State.MAIN)
-	elif parent and parent.has_method("dispose"):
-		parent.dispose()
-	if get_tree():
-		get_tree().change_scene_to_file("res://world/lobby_world.tscn")
 
 
 # ==============================================================================
@@ -1240,7 +1389,7 @@ func is_spectating_visible() -> bool:
 	return spectator_banner != null and spectator_banner.visible
 
 
-func show_game_over(final_score: int, kills: int, wave: int, is_lan_client: bool = false) -> void:
+func show_game_over(final_score: int, kills: int, wave: int, _is_lan_client: bool = false) -> void:
 	if is_paused:
 		set_paused(false)
 	set_spectating(false)
@@ -1252,8 +1401,6 @@ func show_game_over(final_score: int, kills: int, wave: int, is_lan_client: bool
 		game_over_kills_label.text = "KILLS: %d" % maxi(kills, 0)
 	if game_over_wave_label:
 		game_over_wave_label.text = "WAVE: %d" % maxi(wave, 1)
-	if game_over_retry_button:
-		game_over_retry_button.text = "LOBBY" if is_lan_client else "RETRY"
 	if game_over_menu_button:
 		game_over_menu_button.text = "MAIN  MENU"
 	if game_over_overlay:
@@ -1263,12 +1410,6 @@ func show_game_over(final_score: int, kills: int, wave: int, is_lan_client: bool
 func hide_game_over() -> void:
 	if game_over_overlay:
 		game_over_overlay.visible = false
-
-
-func _on_game_over_retry_pressed() -> void:
-	if has_node("/root/SoundManager"):
-		get_node("/root/SoundManager").play_sound(SoundManager.SOUND_CLICK)
-	game_over_retry_pressed.emit()
 
 
 func _on_game_over_menu_pressed() -> void:

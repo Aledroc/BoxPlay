@@ -56,6 +56,8 @@ func _run() -> void:
 		obj.state.started = true
 		player.global_position = obj.zone
 		obj.start()
+		_check(obj.station_prop.is_visible_in_tree() and obj.station_prop.global_position == obj.zone, obj.mode + " station prop")
+		var initial_gun := obj.station_prop
 		var intrusion_checked := false
 		var put_down := false
 		var recovered := false
@@ -67,6 +69,10 @@ func _run() -> void:
 			if not obj.cargo.is_empty():
 				var item: Dictionary = obj.cargo[0]
 				target = obj.dropoff if player.carrying_cargo else item.box.global_position
+				if player.carrying_cargo and not put_down and obj.mode in ["deliver", "artillery_battery"]:
+					player.visual_root.call("_sync_visuals", 0.016)
+					var held := player.visual_root.get_node("WeaponOverlaySprite") as Sprite2D
+					_check(player.carrying_shell and held.visible and held.texture == MissionObjective.SHELL_TEXTURE and not item.box.visible, obj.mode + " shell in hands")
 				if player.carrying_cargo and not put_down:
 					obj.put_down(player)
 					obj.tick(0.1)
@@ -84,6 +90,8 @@ func _run() -> void:
 					continue
 			elif obj.stage < obj.route.size():
 				target = obj.checkpoint
+				if obj.stage_time == 0.0:
+					_check(obj.checkpoint_prop.is_visible_in_tree() and obj.checkpoint_prop.global_position == target, obj.mode + " checkpoint prop")
 				if obj.stage_time == 0.0 and target != obj.zone:
 					_check(world.is_spawn_pos_walkable(target), obj.mode + " checkpoint on dry ground")
 			else:
@@ -125,16 +133,15 @@ func _run() -> void:
 							if not nest.destroyed:
 								shot.global_position = nest.pos
 								break
-					"artillery_battery":
-						if obj.state.active_gun < obj.state.guns.size():
-							target = obj.state.guns[obj.state.active_gun].pos
-			player.global_position = player.global_position.move_toward(target, player.speed * 0.2 * (0.72 if player.carrying_cargo else 1.0))
+			player.global_position = player.global_position.move_toward(target, player.speed * 0.2 * player.cargo_speed_factor())
 			obj.tick(0.2)
 			if step % 10 == 0:
 				world._update_station_markers()
 				world._update_minimap(1.0)
 				world._markers.queue_redraw()
 				await get_tree().process_frame
+		if obj.mode in ["deliver", "artillery_battery"]:
+			_check(initial_gun == obj.station_prop and obj.state.delivered == params.count and not player.carrying_shell, obj.mode + " single gun")
 		if obj.mode in ["upload", "flag"]:
 			_check(intrusion_checked, obj.mode + " intrusion")
 		_check(obj.done and not obj.failed and obj.elapsed >= 35 and obj.elapsed < obj.time_limit, obj.mode)

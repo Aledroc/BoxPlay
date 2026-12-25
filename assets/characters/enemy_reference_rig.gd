@@ -1,10 +1,10 @@
 extends "res://assets/characters/rig_visual.gd"
 
 # Every infected keeps its own authored anatomy and damage masks. The
-# first independently painted soldier opts in; the seven remaining
-# variants use their current rigs until their distinct art is ready.
-const REFERENCE_ENEMIES:=["zombie","runner","devil"]
-const GAIT_PROFILES:={"runner":Vector2(.94,1.10),"devil":Vector2(.94,.82)}
+# eight independently painted infected retain their own part geometry,
+# rig anchors, gait profiles and existing damage masks.
+const REFERENCE_ENEMIES:=["zombie","runner","devil","screamer","spitter","swamper","bomber","tank"]
+const GAIT_PROFILES:={"runner":Vector2(.94,1.10),"devil":Vector2(.94,.82),"screamer":Vector2(.89,.84),"spitter":Vector2(.84,.72),"swamper":Vector2(.82,.58),"bomber":Vector2(.95,.85),"tank":Vector2(.82,.56)}
 var _uses_enemy_reference:=false
 
 func uses_enemy_reference_pose()->bool:
@@ -67,3 +67,35 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	_pose_joint(foot,-torso.rotation-a_rot-b_rot+toe*(1.-depth_mix*.82),z,Vector2(0,dy*.325*depth_mix))
 	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
 	_foot_swing[limb]=sample.z>.5
+
+# Direct rear-facing infected: the camera sees BOTH shoulders. The generic
+# profile near/far rule hides the right arm behind the entire torso when
+# looking straight north. Keep rigid, mirrored elbow lanes and draw all
+# three complete right/left arm pieces, without touching diagonal, combat,
+# crawl or the already accepted Devil's rear target geometry.
+func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->void:
+	if _uses_enemy_reference and _direction==6 and _crawl_blend<.1 and _attack_blend<.05:
+		var side:float=-1. if limb=="left" else 1.
+		if _skin!="devil":
+			var shoulder:Vector2=_bases["upper_arm_"+limb]
+			var span:=_len("forearm_"+limb)+_len("hand_"+limb)
+			# The wrist remains on the same lateral plane as its shoulder,
+			# while the planted step still controls its vertical motion.
+			target.x=side*maxf(side*target.x,absf(shoulder.x)+span*.025)
+		# The approved Devil keeps its original inward elbow silhouette.
+		# Other rear anatomies bend outward into their own lanes; otherwise
+		# the Spitter's long elbows visibly cross over the back of the torso.
+		var rear_bend:=side if _skin=="devil" else -side
+		super._solve_arm(limb,target,rear_bend,true,wrist)
+		return
+	super._solve_arm(limb,target,bend,near,wrist)
+
+func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
+	super.update_pose(direction,facing,velocity,attacking,armed,delta,tint)
+	# The last step settles into the same rear silhouette; never allow the
+	# first idle frame to hide a whole arm after the walking cycle ends.
+	if _uses_enemy_reference and direction==6 and _crawl_blend<.01 and _attack_blend<.01 and not _art_pose_active:
+		for limb in ["left","right"]:
+			for part in ["upper_arm_","forearm_","hand_"]:
+				var art:=get_part(part+limb)
+				if art:art.z_index=4

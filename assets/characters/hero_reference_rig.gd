@@ -351,6 +351,10 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			if active_attack and l==near:crawl_target+=Vector2(forward.x,0).rotated(-torso_bone.rotation)*arm_len*.20*melee_release
 			target=target.lerp(crawl_target,_crawl_blend)
 			bend=-side
+		elif _brush_pose>=0. and _skin not in DAMAGEABLE:
+			target=_brush_hand_target(shoulder,target,arm_len,l==near,side)
+			bend=side if l==near else -side
+			wrist=side*lerpf(-.24,.30,smoothstep(.27,.64,_brush_pose)) if l==near else 0.
 		elif l==near and _throw_pose>0:
 			var progress:=1-_throw_pose
 			target=shoulder+Vector2(side*lerpf(-.25,.82,progress),lerpf(-.40,.45,progress))*arm_len
@@ -382,3 +386,25 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 		_align_crawl_to_ground()
 	else:_crawl_shadow_offset=Vector2.ZERO
 
+
+
+# Illustrated suspended pose for the operation's decorative opening.
+func apply_airlift_pose(facing:Vector2)->void:
+	if not is_configured():return
+	var side:=1.0 if facing.x>=0. else -1.0
+	var near:="left" if side>0. else "right"
+	for l in ["left","right"]:
+		var sign:=-1.0 if l=="left" else 1.0
+		var depth:=2 if l==near else -1
+		_pose_joint("thigh_"+l,sign*.08,depth-2)
+		_pose_joint("shin_"+l,sign*.10,depth-3)
+		_pose_joint("foot_"+l,-sign*.10,depth-4)
+		if _uses_shared_layout:
+			var shoulder:Vector2=_bases["upper_arm_"+l]
+			var reach:=_len("forearm_"+l)+_len("hand_"+l)
+			var target:=shoulder+Vector2(-sign*.20,-.73)*reach
+			_solve_reference_arm(l,target,sign,l==near,-sign*.12,0.,0.,false)
+		else:
+			_pose_joint("upper_arm_"+l,-sign*1.85,depth+2)
+			_pose_joint("forearm_"+l,sign*.65,depth+3)
+			_pose_joint("hand_"+l,sign*.25,depth+4)

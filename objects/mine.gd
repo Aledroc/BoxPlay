@@ -13,6 +13,7 @@ signal armed_changed(is_armed: bool)
 @export var damage: float = 100.0
 @export var explosion_radius: float = 64.0
 
+var visual_replica:=false
 var is_armed: bool = false
 var is_triggered: bool = false
 var is_exploded: bool = false
@@ -47,6 +48,11 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if visual_replica:
+		# This is only the existing blinking animation, never a local action.
+		if is_triggered:detonate_timer=maxf(0.,detonate_timer-delta)
+		if mine_sprite:mine_sprite.modulate=Color(1.5,.3,.3,1.) if is_triggered and int(detonate_timer*15.)%2==0 else Color.WHITE
+		return
 	if is_exploded:
 		return
 
@@ -68,7 +74,7 @@ func _physics_process(delta: float) -> void:
 			armed_changed.emit(true)
 			if armed_indicator:
 				armed_indicator.color = Color(1.0, 0.1, 0.1, 1.0)
-			if mine_sprite and catalog_art!="claymore":
+			if mine_sprite and catalog_art not in ["claymore", "mission"]:
 				var armed_tex = load("res://assets/sprites/objects/mine_armed.png")
 				if armed_tex:
 					mine_sprite.texture = armed_tex
@@ -80,7 +86,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if is_exploded or is_triggered or not is_armed:
+	if visual_replica or is_exploded or is_triggered or not is_armed:
 		return
 
 	if _is_valid_trigger(body):
@@ -88,7 +94,7 @@ func _on_body_entered(body: Node2D) -> void:
 
 
 func _on_area_entered(area: Area2D) -> void:
-	if is_exploded:
+	if visual_replica or is_exploded:
 		return
 	if area.has_method("take_damage") or (area.get_parent() and area.get_parent().has_method("take_damage")):
 		explode()
@@ -127,7 +133,7 @@ func _is_valid_trigger(body: Node2D) -> bool:
 
 
 func _trigger_detonation() -> void:
-	if is_triggered or is_exploded:
+	if visual_replica or is_triggered or is_exploded:
 		return
 	is_triggered = true
 	detonate_timer = detonation_delay
@@ -135,7 +141,7 @@ func _trigger_detonation() -> void:
 
 
 func take_damage(_amount: float, attacker: Node = null, _knockback: Vector2 = Vector2.ZERO) -> void:
-	if is_exploded:
+	if visual_replica or is_exploded:
 		return
 	if attacker is Node2D and source_owner == null:
 		source_owner = attacker
@@ -143,7 +149,7 @@ func take_damage(_amount: float, attacker: Node = null, _knockback: Vector2 = Ve
 
 
 func explode() -> void:
-	if is_exploded:
+	if visual_replica or is_exploded:
 		return
 	is_exploded = true
 
@@ -186,3 +192,16 @@ func _play_detonate_sound() -> void:
 	if is_inside_tree() and has_node("/root/SoundManager"):
 		var sm = get_node("/root/SoundManager")
 		sm.play_sound("Object.Mine.Detonate.wav", 1.0)
+
+
+func apply_network_presentation(state:PackedInt32Array)->void:
+	if not visual_replica or state.size()!=3:return
+	var flags:=state[0]
+	var armed:=bool(flags&1);var triggered:=bool(flags&2)
+	if mine_sprite and (armed!=is_armed or catalog_art=="mission"):
+		if catalog_art=="mission":
+			mine_sprite.texture=preload("res://assets/missions/mine.svg");mine_sprite.scale=Vector2.ONE*.16
+		elif catalog_art!="claymore":
+			mine_sprite.texture=preload("res://assets/sprites/objects/mine_armed.png") if armed else preload("res://assets/sprites/objects/mine.png")
+	if triggered and not is_triggered:_play_detonate_sound()
+	is_armed=armed;is_triggered=triggered;detonate_timer=maxf(0.,float(state[2])*.001)

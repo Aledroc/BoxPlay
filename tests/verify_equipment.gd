@@ -32,7 +32,7 @@ func _assert(cond: bool, msg: String) -> void:
 
 func _test_equipment_definitions() -> void:
 	var ids := StratagemData.get_equipment_ids()
-	_assert(ids.size() == 7, "There are 7 equipment stratagems")
+	_assert(ids.size() == 8 and ids.has("jeep_m151") and ids.has("furry_mech"), "Eight equipment stratagems including both vehicles")
 	for id in ids:
 		var def := StratagemData.get_stratagem(id)
 		_assert(not def.is_empty(), "StratagemData contains %s" % id)
@@ -123,7 +123,7 @@ func _test_flak_m69_sets_meta() -> void:
 func _test_dedicated_weapons() -> void:
 	var w_m60 := MissionWorld._make_weapon("m60")
 	_assert(w_m60 is WeaponM60, "_make_weapon('m60') returns WeaponM60")
-	_assert(w_m60.max_ammo == 100 and w_m60.is_auto, "WeaponM60 has 100 ammo and auto fire")
+	_assert(w_m60.max_ammo == 150 and w_m60.is_auto, "legacy support item has increased game reserve and auto fire")
 	w_m60.free()
 
 	var w_ft := MissionWorld._make_weapon("flamethrower_m2a1")
@@ -192,6 +192,8 @@ func _test_jeep_m151() -> void:
 		add_child(z)
 		_assert(jeep.apply_ram_to(z, Vector2.RIGHT), "JeepM151 can ram a creature")
 		_assert(z.health < 200.0, "JeepM151 ram deals damage to creature")
+		_assert(jeep.health < jeep.max_health, "Jeep takes damage on impact")
+		_assert(not jeep.apply_ram_to(z, Vector2.RIGHT), "No double hit")
 		z.remove_from_group("creatures")
 		z.queue_free()
 

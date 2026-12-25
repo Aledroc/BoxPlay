@@ -10,10 +10,9 @@ var github_owner: String = GITHUB_OWNER
 var github_repo: String = GITHUB_REPO
 
 const GITHUB_API_URL_TEMPLATE: String = "https://api.github.com/repos/%s/%s/releases/latest"
-const USER_AGENT: String = "Boxhead2Play-Updater"
-const NEW_EXE_FILENAME: String = "Boxhead2Play_new.exe"
-const UPDATE_BAT_FILENAME: String = "boxhead2play_update.bat"
-const FONT_PATH: String = "res://assets/fonts/arial_rounded_mt_bold.ttf"
+const USER_AGENT: String = "BlackLotus-Updater"
+const NEW_EXE_FILENAME: String = "BlackLotus_new.exe"
+const UPDATE_BAT_FILENAME: String = "blacklotus_update.bat"
 const AUTO_CHECK_DELAY_SEC: float = 1.5
 
 enum RequestMode {
@@ -44,7 +43,6 @@ var _status_label: Label = null
 var _progress_bar: ProgressBar = null
 var _update_button: Button = null
 var _later_button: Button = null
-var _ui_font: Font = null
 
 
 func _ready() -> void:
@@ -95,7 +93,7 @@ func _process(_delta: float) -> void:
 			var pct: float = clampf(float(downloaded) / float(total) * 100.0, 0.0, 100.0)
 			_progress_bar.value = pct
 			if _status_label != null:
-				_status_label.text = "Downloading %s... %.0f%% (%.1f / %.1f MB)" % [
+				_status_label.text = "Загрузка %s... %.0f%% (%.1f / %.1f МБ)" % [
 					_pending_asset_name,
 					pct,
 					float(downloaded) / 1048576.0,
@@ -104,7 +102,7 @@ func _process(_delta: float) -> void:
 		else:
 			_progress_bar.value = 0.0
 			if _status_label != null:
-				_status_label.text = "Downloading %s... %.1f MB" % [
+				_status_label.text = "Загрузка %s... %.1f МБ" % [
 					_pending_asset_name,
 					float(downloaded) / 1048576.0,
 				]
@@ -117,8 +115,8 @@ func check_for_updates(manual: bool = false) -> void:
 	if owner.is_empty() or repo.is_empty():
 		if manual:
 			_show_status_dialog(
-				"UPDATER NOT CONFIGURED",
-				"Current version: v%s" % get_current_version(),
+				"ОБНОВЛЕНИЯ НЕ НАСТРОЕНЫ",
+				"Установлена версия v%s" % get_current_version(),
 				"GitHub repository is not configured in Updater.gd.",
 				false
 			)
@@ -136,9 +134,9 @@ func check_for_updates(manual: bool = false) -> void:
 		if manual:
 			_is_manual_check = true
 			_show_status_dialog(
-				"CHECKING FOR UPDATES",
-				"Current version: v%s" % get_current_version(),
-				"Contacting GitHub Releases...",
+				"ПОИСК ОБНОВЛЕНИЙ",
+				"Установлена версия v%s" % get_current_version(),
+				"Проверяем новые версии на GitHub…",
 				false
 			)
 		return
@@ -150,9 +148,9 @@ func check_for_updates(manual: bool = false) -> void:
 
 	if manual:
 		_show_status_dialog(
-			"CHECKING FOR UPDATES",
-			"Current version: v%s" % get_current_version(),
-			"Contacting GitHub Releases...",
+			"ПОИСК ОБНОВЛЕНИЙ",
+			"Установлена версия v%s" % get_current_version(),
+			"Проверяем новые версии на GitHub…",
 			false
 		)
 
@@ -166,9 +164,9 @@ func check_for_updates(manual: bool = false) -> void:
 		_request_mode = RequestMode.NONE
 		if manual:
 			_show_status_dialog(
-				"UPDATE CHECK FAILED",
-				"Current version: v%s" % get_current_version(),
-				"Failed to start update request (error %d)." % err,
+				"ОШИБКА ПРОВЕРКИ",
+				"Установлена версия v%s" % get_current_version(),
+				"Ошибка запроса (%d)." % err,
 				false
 			)
 		update_check_finished.emit(false, "")
@@ -189,14 +187,14 @@ func _handle_release_check_response(result: int, response_code: int, body: Packe
 
 	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
 		if _is_manual_check:
-			var msg := "Could not reach GitHub Releases (result %d, HTTP %d)." % [result, response_code]
+			var msg := "Нет связи с GitHub (код %d, HTTP %d)." % [result, response_code]
 			if response_code == 404:
-				msg = "No published releases found on GitHub (HTTP 404)."
+				msg = "На GitHub нет опубликованных версий (HTTP 404)."
 			elif response_code == 403 or response_code == 429:
-				msg = "GitHub API rate limit exceeded (HTTP %d). Try again later." % response_code
+				msg = "Лимит запросов GitHub исчерпан (HTTP %d). Повторите позже." % response_code
 			_show_status_dialog(
-				"UPDATE CHECK FAILED",
-				"Current version: v%s" % local_ver,
+				"ОШИБКА ПРОВЕРКИ",
+				"Установлена версия v%s" % local_ver,
 				msg,
 				false
 			)
@@ -208,9 +206,9 @@ func _handle_release_check_response(result: int, response_code: int, body: Packe
 	if parse_err != OK or typeof(json.data) != TYPE_DICTIONARY:
 		if _is_manual_check:
 			_show_status_dialog(
-				"UPDATE CHECK FAILED",
-				"Current version: v%s" % local_ver,
-				"Invalid response received from GitHub Releases.",
+				"ОШИБКА ПРОВЕРКИ",
+				"Установлена версия v%s" % local_ver,
+				"Некорректный ответ GitHub.",
 				false
 			)
 		update_check_finished.emit(false, "")
@@ -221,9 +219,9 @@ func _handle_release_check_response(result: int, response_code: int, body: Packe
 	if remote_tag.is_empty():
 		if _is_manual_check:
 			_show_status_dialog(
-				"UP TO DATE",
-				"Current version: v%s" % local_ver,
-				"No release version tag found.",
+				"ИГРА ОБНОВЛЕНА",
+				"Установлена версия v%s" % local_ver,
+				"Версия релиза не указана.",
 				false
 			)
 		update_check_finished.emit(false, "")
@@ -233,9 +231,9 @@ func _handle_release_check_response(result: int, response_code: int, body: Packe
 	if cmp <= 0:
 		if _is_manual_check:
 			_show_status_dialog(
-				"UP TO DATE",
-				"Current version: v%s (latest: %s)" % [local_ver, remote_tag],
-				"You already have the latest version installed.",
+				"ИГРА ОБНОВЛЕНА",
+				"Установлена версия v%s (последняя: %s)" % [local_ver, remote_tag],
+				"У вас установлена последняя версия игры.",
 				false
 			)
 		update_check_finished.emit(false, remote_tag)
@@ -247,9 +245,9 @@ func _handle_release_check_response(result: int, response_code: int, body: Packe
 	if exe_asset.is_empty():
 		if _is_manual_check:
 			_show_status_dialog(
-				"UPDATE AVAILABLE (%s)" % remote_tag,
-				"Current: v%s  ->  Latest: %s" % [local_ver, remote_tag],
-				"A new release (%s) was found, but no Windows .exe asset is attached." % remote_tag,
+				"ДОСТУПНО ОБНОВЛЕНИЕ (%s)" % remote_tag,
+				"Версия v%s   →   %s" % [local_ver, remote_tag],
+				"В релизе %s нет сборки для Windows." % remote_tag,
 				false
 			)
 		update_check_finished.emit(false, remote_tag)
@@ -258,9 +256,9 @@ func _handle_release_check_response(result: int, response_code: int, body: Packe
 	_pending_version = remote_tag
 	_pending_notes = str(release.get("body", "")).strip_edges()
 	if _pending_notes.is_empty():
-		_pending_notes = "No release notes provided."
+		_pending_notes = "Описание обновления отсутствует."
 	_pending_download_url = str(exe_asset.get("browser_download_url", ""))
-	_pending_asset_name = str(exe_asset.get("name", "Boxhead2Play.exe"))
+	_pending_asset_name = str(exe_asset.get("name", "BlackLotus.exe"))
 	_pending_asset_size = int(exe_asset.get("size", 0))
 
 	_show_update_available_dialog()
@@ -273,9 +271,9 @@ func _on_update_pressed() -> void:
 
 	if is_editor_or_non_standalone():
 		_show_status_dialog(
-			"EDITOR MODE",
-			"Current: v%s  ->  Target: %s" % [get_current_version(), _pending_version],
-			"Running from Godot Editor (non-standalone). Skipping overwrite of godot.exe.",
+			"РЕЖИМ РЕДАКТОРА",
+			"Версия v%s   →   %s" % [get_current_version(), _pending_version],
+			"Запустите игру вне редактора Godot для установки обновлений.",
 			false
 		)
 		return
@@ -293,12 +291,12 @@ func _on_update_pressed() -> void:
 	if _update_button != null:
 		_update_button.disabled = true
 	if _later_button != null:
-		_later_button.text = "CANCEL"
+		_later_button.text = "ОТМЕНА"
 	if _progress_bar != null:
 		_progress_bar.visible = true
 		_progress_bar.value = 0.0
 	if _status_label != null:
-		_status_label.text = "Starting download..."
+		_status_label.text = "Начинаем загрузку…"
 
 	var headers := PackedStringArray([
 		"User-Agent: " + USER_AGENT,
@@ -311,9 +309,9 @@ func _on_update_pressed() -> void:
 		if _update_button != null:
 			_update_button.disabled = false
 		if _later_button != null:
-			_later_button.text = "LATER"
+			_later_button.text = "ПОЗЖЕ"
 		if _status_label != null:
-			_status_label.text = "Failed to start download (error %d)." % err
+			_status_label.text = "Ошибка запуска загрузки (%d)." % err
 
 
 func _on_later_pressed() -> void:
@@ -342,18 +340,18 @@ func _handle_download_response(result: int, response_code: int) -> void:
 		if _update_button != null:
 			_update_button.disabled = false
 		if _later_button != null:
-			_later_button.text = "LATER"
+			_later_button.text = "ПОЗЖЕ"
 		if _status_label != null:
-			_status_label.text = "Download failed (result %d, HTTP %d)." % [result, response_code]
+			_status_label.text = "Ошибка загрузки (код %d, HTTP %d)." % [result, response_code]
 		return
 
 	if not FileAccess.file_exists(_pending_new_exe_path):
 		if _update_button != null:
 			_update_button.disabled = false
 		if _later_button != null:
-			_later_button.text = "LATER"
+			_later_button.text = "ПОЗЖЕ"
 		if _status_label != null:
-			_status_label.text = "Downloaded file is missing on disk."
+			_status_label.text = "Файл не найден."
 		return
 
 	var check_file := FileAccess.open(_pending_new_exe_path, FileAccess.READ)
@@ -365,17 +363,17 @@ func _handle_download_response(result: int, response_code: int) -> void:
 		if _update_button != null:
 			_update_button.disabled = false
 		if _later_button != null:
-			_later_button.text = "LATER"
+			_later_button.text = "ПОЗЖЕ"
 		if _status_label != null:
-			_status_label.text = "Downloaded file is empty."
+			_status_label.text = "Загружен пустой файл."
 		return
 
 	if is_editor_or_non_standalone():
 		_cleanup_partial_download()
 		_show_status_dialog(
-			"EDITOR MODE",
-			"Current: v%s" % get_current_version(),
-			"Update aborted safely: cannot replace Godot Editor executable.",
+			"РЕЖИМ РЕДАКТОРА",
+			"Версия %s" % get_current_version(),
+			"Обновление в редакторе Godot недоступно.",
 			false
 		)
 		return
@@ -383,7 +381,7 @@ func _handle_download_response(result: int, response_code: int) -> void:
 	if _progress_bar != null:
 		_progress_bar.value = 100.0
 	if _status_label != null:
-		_status_label.text = "Download complete! Restarting..."
+		_status_label.text = "Загрузка завершена. Перезапускаем игру…"
 
 	if has_node("/root/SaveData"):
 		get_node("/root/SaveData").save_data()
@@ -399,9 +397,9 @@ func _handle_download_response(result: int, response_code: int) -> void:
 		if _update_button != null:
 			_update_button.disabled = false
 		if _later_button != null:
-			_later_button.text = "LATER"
+			_later_button.text = "ПОЗЖЕ"
 		if _status_label != null:
-			_status_label.text = "Failed to write update script."
+			_status_label.text = "Не удалось записать сценарий обновления."
 		return
 
 	bat_file.store_string(bat_content.replace("\n", "\r\n"))
@@ -413,9 +411,9 @@ func _handle_download_response(result: int, response_code: int) -> void:
 		if _update_button != null:
 			_update_button.disabled = false
 		if _later_button != null:
-			_later_button.text = "LATER"
+			_later_button.text = "ПОЗЖЕ"
 		if _status_label != null:
-			_status_label.text = "Failed to launch updater process."
+			_status_label.text = "Не удалось запустить обновление."
 		return
 
 	get_tree().quit()
@@ -493,8 +491,11 @@ static func find_exe_asset(assets: Array) -> Dictionary:
 		var lower_name := asset_name.to_lower()
 		if not lower_name.ends_with(".exe"):
 			continue
-		if lower_name.contains("boxhead"):
+		if lower_name == "blacklotus.exe":
 			return asset
+		if lower_name.contains("boxhead"):
+			first_exe = asset
+			continue
 		if first_exe.is_empty():
 			first_exe = asset
 	return first_exe
@@ -542,9 +543,6 @@ func _ensure_dialog() -> void:
 	if _dialog_layer != null and is_instance_valid(_dialog_layer):
 		return
 
-	if _ui_font == null and ResourceLoader.exists(FONT_PATH):
-		_ui_font = load(FONT_PATH) as Font
-
 	_dialog_layer = CanvasLayer.new()
 	_dialog_layer.name = "UpdaterDialogLayer"
 	_dialog_layer.layer = 100
@@ -555,200 +553,114 @@ func _ensure_dialog() -> void:
 	var backdrop := ColorRect.new()
 	backdrop.name = "Backdrop"
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.0, 0.0, 0.0, 0.55)
+	VietnamTheme.apply_backdrop(backdrop)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dialog_layer.add_child(backdrop)
 
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.add_child(center)
-
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(520, 0)
-	var card_style := StyleBoxFlat.new()
-	card_style.bg_color = Color(0.97, 0.97, 0.97, 0.98)
-	card_style.border_width_left = 2
-	card_style.border_width_top = 2
-	card_style.border_width_right = 2
-	card_style.border_width_bottom = 2
-	card_style.border_color = Color(0.76, 0.76, 0.78, 1.0)
-	card_style.set_corner_radius_all(12)
-	card_style.content_margin_left = 24
-	card_style.content_margin_top = 20
-	card_style.content_margin_right = 24
-	card_style.content_margin_bottom = 20
-	card_style.shadow_color = Color(0, 0, 0, 0.25)
-	card_style.shadow_size = 10
-	card_style.shadow_offset = Vector2(0, 4)
-	card.add_theme_stylebox_override("panel", card_style)
+	card.custom_minimum_size.x = 540
+	VietnamTheme.apply_panel(card)
 	center.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	card.add_child(column)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
-	card.add_child(vbox)
-
-	_title_label = Label.new()
-	_title_label.text = "UPDATE AVAILABLE"
-	_title_label.add_theme_font_size_override("font_size", 24)
-	_title_label.add_theme_color_override("font_color", Color(0.82, 0.14, 0.14, 1.0))
-	if _ui_font != null:
-		_title_label.add_theme_font_override("font", _ui_font)
-	vbox.add_child(_title_label)
-
-	_version_label = Label.new()
-	_version_label.text = ""
-	_version_label.add_theme_font_size_override("font_size", 15)
-	_version_label.add_theme_color_override("font_color", Color(0.28, 0.28, 0.30, 1.0))
-	if _ui_font != null:
-		_version_label.add_theme_font_override("font", _ui_font)
-	vbox.add_child(_version_label)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 16)
+	column.add_child(header)
+	var portrait := TextureRect.new()
+	portrait.texture = preload("res://assets/black_lotus.png")
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.custom_minimum_size = Vector2(88, 88)
+	header.add_child(portrait)
+	var titles := VBoxContainer.new()
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.alignment = BoxContainer.ALIGNMENT_CENTER
+	header.add_child(titles)
+	var brand := _dialog_label(titles, 16, true)
+	brand.text = "BLACK LOTUS"
+	_title_label = _dialog_label(titles, 26)
+	_version_label = _dialog_label(titles, 16, true)
 
 	_notes_panel = PanelContainer.new()
-	_notes_panel.custom_minimum_size = Vector2(0, 150)
-	var notes_style := StyleBoxFlat.new()
-	notes_style.bg_color = Color(0.92, 0.92, 0.93, 1.0)
-	notes_style.border_width_left = 1
-	notes_style.border_width_top = 1
-	notes_style.border_width_right = 1
-	notes_style.border_width_bottom = 1
-	notes_style.border_color = Color(0.8, 0.8, 0.82, 1.0)
-	notes_style.set_corner_radius_all(8)
-	notes_style.content_margin_left = 12
-	notes_style.content_margin_top = 10
-	notes_style.content_margin_right = 12
-	notes_style.content_margin_bottom = 10
-	_notes_panel.add_theme_stylebox_override("panel", notes_style)
-	vbox.add_child(_notes_panel)
-
+	_notes_panel.custom_minimum_size.y = 164
+	_notes_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
+		VietnamTheme.COL_FIELD_BG, VietnamTheme.COL_KHAKI, 1, 3, 14, 10))
+	column.add_child(_notes_panel)
 	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_notes_panel.add_child(scroll)
-
-	_notes_label = Label.new()
-	_notes_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_notes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_notes_label.add_theme_font_size_override("font_size", 14)
-	_notes_label.add_theme_color_override("font_color", Color(0.15, 0.15, 0.17, 1.0))
-	if _ui_font != null:
-		_notes_label.add_theme_font_override("font", _ui_font)
-	scroll.add_child(_notes_label)
-
-	_status_label = Label.new()
-	_status_label.text = ""
-	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.add_theme_font_size_override("font_size", 14)
-	_status_label.add_theme_color_override("font_color", Color(0.22, 0.22, 0.25, 1.0))
-	if _ui_font != null:
-		_status_label.add_theme_font_override("font", _ui_font)
-	vbox.add_child(_status_label)
+	_notes_label = _dialog_label(scroll, 17)
+	_status_label = _dialog_label(column, 16)
 
 	_progress_bar = ProgressBar.new()
-	_progress_bar.custom_minimum_size = Vector2(0, 20)
-	_progress_bar.min_value = 0.0
-	_progress_bar.max_value = 100.0
-	_progress_bar.value = 0.0
-	_progress_bar.visible = false
-	var pb_bg := StyleBoxFlat.new()
-	pb_bg.bg_color = Color(0.86, 0.86, 0.88, 1.0)
-	pb_bg.set_corner_radius_all(6)
-	var pb_fill := StyleBoxFlat.new()
-	pb_fill.bg_color = Color(0.82, 0.14, 0.14, 1.0)
-	pb_fill.set_corner_radius_all(6)
-	_progress_bar.add_theme_stylebox_override("background", pb_bg)
-	_progress_bar.add_theme_stylebox_override("fill", pb_fill)
-	if _ui_font != null:
-		_progress_bar.add_theme_font_override("font", _ui_font)
-	vbox.add_child(_progress_bar)
+	_progress_bar.custom_minimum_size.y = 8
+	_progress_bar.show_percentage = false
+	_progress_bar.add_theme_stylebox_override("background", VietnamTheme.flat_style(
+		VietnamTheme.COL_DARK, VietnamTheme.COL_KHAKI, 1, 2, 0, 0))
+	_progress_bar.add_theme_stylebox_override("fill", VietnamTheme.flat_style(
+		VietnamTheme.COL_GOLD, VietnamTheme.COL_GOLD, 0, 2, 0, 0))
+	column.add_child(_progress_bar)
 
-	var btn_row := HBoxContainer.new()
-	btn_row.alignment = BoxContainer.ALIGNMENT_END
-	btn_row.add_theme_constant_override("separation", 12)
-	vbox.add_child(btn_row)
-
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	actions.add_theme_constant_override("separation", 12)
+	column.add_child(actions)
 	_later_button = Button.new()
-	_later_button.text = "LATER"
-	_later_button.custom_minimum_size = Vector2(120, 38)
-	_later_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_style_light_button(_later_button)
+	VietnamTheme.apply_button(_later_button, 16)
+	_later_button.custom_minimum_size.x = 126
 	_later_button.pressed.connect(_on_later_pressed)
-	btn_row.add_child(_later_button)
-
+	actions.add_child(_later_button)
 	_update_button = Button.new()
-	_update_button.text = "UPDATE"
-	_update_button.custom_minimum_size = Vector2(140, 38)
-	_update_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_style_red_button(_update_button)
+	VietnamTheme.apply_button(_update_button, 18)
+	_update_button.text = "ОБНОВИТЬ"
+	_update_button.custom_minimum_size.x = 180
+	_update_button.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
 	_update_button.pressed.connect(_on_update_pressed)
-	btn_row.add_child(_update_button)
+	actions.add_child(_update_button)
 
 
-func _style_red_button(btn: Button) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.82, 0.14, 0.14, 1.0)
-	normal.set_corner_radius_all(8)
-	var hover := StyleBoxFlat.new()
-	hover.bg_color = Color(0.92, 0.20, 0.20, 1.0)
-	hover.set_corner_radius_all(8)
-	var pressed := StyleBoxFlat.new()
-	pressed.bg_color = Color(0.65, 0.08, 0.08, 1.0)
-	pressed.set_corner_radius_all(8)
-	var disabled := StyleBoxFlat.new()
-	disabled.bg_color = Color(0.80, 0.80, 0.82, 1.0)
-	disabled.set_corner_radius_all(8)
-
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", pressed)
-	btn.add_theme_stylebox_override("disabled", disabled)
-	btn.add_theme_color_override("font_color", Color.WHITE)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
-	btn.add_theme_font_size_override("font_size", 16)
-	if _ui_font != null:
-		btn.add_theme_font_override("font", _ui_font)
+func _dialog_label(parent: Control, size_px: int, gold := false) -> Label:
+	var label := Label.new()
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	VietnamTheme.apply_label(label, gold)
+	label.add_theme_font_size_override("font_size", size_px)
+	parent.add_child(label)
+	return label
 
 
-func _style_light_button(btn: Button) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.90, 0.90, 0.92, 1.0)
-	normal.border_width_left = 1
-	normal.border_width_top = 1
-	normal.border_width_right = 1
-	normal.border_width_bottom = 1
-	normal.border_color = Color(0.74, 0.74, 0.76, 1.0)
-	normal.set_corner_radius_all(8)
-	var hover := StyleBoxFlat.new()
-	hover.bg_color = Color(0.84, 0.84, 0.87, 1.0)
-	hover.border_width_left = 1
-	hover.border_width_top = 1
-	hover.border_width_right = 1
-	hover.border_width_bottom = 1
-	hover.border_color = Color(0.65, 0.65, 0.68, 1.0)
-	hover.set_corner_radius_all(8)
-
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", hover)
-	btn.add_theme_color_override("font_color", Color(0.18, 0.18, 0.20, 1.0))
-	btn.add_theme_color_override("font_hover_color", Color(0.10, 0.10, 0.12, 1.0))
-	btn.add_theme_font_size_override("font_size", 16)
-	if _ui_font != null:
-		btn.add_theme_font_override("font", _ui_font)
-
+func _release_text(body: String) -> String:
+	# Strip GitHub image embeds and keep readable link captions.
+	var links := RegEx.new()
+	links.compile(r"!?\[([^\]]*)\]\([^)]+\)")
+	var lines := PackedStringArray()
+	for raw in body.split("\n"):
+		var line := raw.strip_edges()
+		if line.begins_with("![") or line.contains("/releases/download/"):
+			continue
+		line = links.sub(line, "$1", true).replace("**", "").trim_prefix("## ").trim_prefix("# ")
+		if not line.is_empty():
+			lines.append(line)
+	return "\n".join(lines) if not lines.is_empty() else "Описание обновления отсутствует."
 
 func _show_update_available_dialog() -> void:
 	_ensure_dialog()
-	_title_label.text = "UPDATE AVAILABLE"
-	_version_label.text = "Current: v%s   ->   New: %s" % [get_current_version(), _pending_version]
+	_title_label.text = "ДОСТУПНО ОБНОВЛЕНИЕ"
+	_version_label.text = "Версия v%s   →   %s" % [get_current_version(), _pending_version]
 	_notes_panel.visible = true
-	_notes_label.text = _pending_notes
-	_status_label.text = "Package: %s (%.1f MB)" % [_pending_asset_name, float(_pending_asset_size) / 1048576.0]
-	_progress_bar.visible = true
+	_notes_label.text = _release_text(_pending_notes)
+	_status_label.text = "%s    •    %.1f МБ" % [_pending_asset_name, float(_pending_asset_size) / 1048576.0]
+	_progress_bar.visible = false
 	_progress_bar.value = 0.0
 	_update_button.visible = true
 	_update_button.disabled = false
-	_later_button.text = "LATER"
+	_later_button.text = "ПОЗЖЕ"
 	_dialog_layer.visible = true
 
 
@@ -761,5 +673,5 @@ func _show_status_dialog(title: String, version_text: String, status_text: Strin
 	_progress_bar.visible = false
 	_update_button.visible = show_update
 	_update_button.disabled = not show_update
-	_later_button.text = "CLOSE"
+	_later_button.text = "ЗАКРЫТЬ"
 	_dialog_layer.visible = true

@@ -155,6 +155,10 @@ var shots_fired: int = 0
 var friendly_hits: int = 0
 var enemy_hits: int = 0
 var is_destroyed: bool = false
+# The client draws a host-owned object and keeps its physical obstacle for
+# local movement prediction; it must never execute digital damage or fire.
+var visual_replica:=false
+var _head_visual_tip:=Vector2(30.,0.)
 
 
 var _volume_sky_shadow:Polygon2D
@@ -169,6 +173,21 @@ func setup(id: String) -> void:
 	_barricade_art=load("res://assets/stratagems/visuals/sandbag_wall.svg") as Texture2D
 	var art_id:String={"turret_m60":"m60","turret_m2":"m14","turret_mortar":"m79","turret_flamer":"flamethrower_m2a1","turret_rocket":"m72_law"}.get(id,"m60")
 	_head_art=load("res://assets/weapons/held_hd/"+art_id+".png") as Texture2D
+	if _head_art:
+		var img:=_head_art.get_image()
+		if img and not img.is_empty():
+			if img.is_compressed():img.decompress()
+			var used:=img.get_used_rect()
+			if used.size.x>0:
+				var edge:=used.end.x
+				var begin:=maxi(used.position.x,edge-maxi(2,roundi(used.size.x*.02)))
+				var total_y:=0.
+				var n:=0
+				for x in range(begin,edge):
+					for y in range(used.position.y,used.end.y):
+						if img.get_pixel(x,y).a>=.45:total_y+=float(y)+.5;n+=1
+				var uv:=Vector2(float(edge)/float(img.get_width()),(total_y/float(n) if n>0 else float(used.get_center().y))/float(img.get_height()))
+				_head_visual_tip=Vector2(-18,-12)+Vector2(49,25)*uv
 	turret_name = str(cfg.get("name", id))
 	max_hp = float(cfg.get("hp", 100.0))
 	hp = max_hp
@@ -215,7 +234,7 @@ func setup(id: String) -> void:
 
 
 func take_damage(amount: float, _attacker: Node = null, _knockback: Vector2 = Vector2.ZERO) -> void:
-	if is_destroyed or amount <= 0.0:
+	if visual_replica or is_destroyed or amount <= 0.0:
 		return
 	hp = maxf(0.0, hp - amount)
 	if hp <= 0.0:
@@ -231,6 +250,10 @@ func _physics_process(delta: float) -> void:
 
 
 func tick_turret(delta: float) -> void:
+	if visual_replica:
+		_muzzle_flash=maxf(0.,_muzzle_flash-delta)
+		queue_redraw()
+		return
 	if is_destroyed:
 		return
 
@@ -427,6 +450,19 @@ func _record_hit(c: CreatureBase) -> void:
 		enemy_hits += 1
 
 
+func network_visual_state()->PackedFloat32Array:
+	return PackedFloat32Array([hp,max_hp,float(ammo),float(max_ammo),aim_angle,float(shots_fired),_muzzle_flash])
+
+func apply_network_visual(state:PackedFloat32Array)->void:
+	if not visual_replica or state.size()!=7:return
+	hp=maxf(0.,state[0]);max_hp=maxf(1.,state[1])
+	ammo=int(state[2]);max_ammo=int(state[3]);aim_angle=state[4]
+	var count:=int(state[5])
+	if count>shots_fired:_muzzle_flash=maxf(.08,state[6])
+	shots_fired=count
+	queue_redraw()
+
+
 func _draw() -> void:
 	if is_barricade:
 		draw_texture_rect(GameGroundShadow.CONTACT,Rect2(-57,11,114,15),false)
@@ -439,6 +475,12 @@ func _draw() -> void:
 		draw_set_transform(Vector2(0,-8),aim_angle)
 		if _head_art:
 			draw_texture_rect(_head_art,Rect2(-18,-12,49,25),false)
+		if _muzzle_flash>0.:
+			var a:=clampf(_muzzle_flash/.08,0.,1.)
+			var tip:=_head_visual_tip
+			# Purely cosmetic, faceted flicker at the actual game image edge.
+			draw_colored_polygon(PackedVector2Array([tip,tip+Vector2(6,-4),tip+Vector2(17,0),tip+Vector2(8,3)]),Color(1.,.57,.20,a))
+			draw_colored_polygon(PackedVector2Array([tip,tip+Vector2(6,-2),tip+Vector2(12,0),tip+Vector2(5,2)]),Color(1.,.93,.67,a))
 		draw_set_transform(Vector2.ZERO)
 
 	# HP bar

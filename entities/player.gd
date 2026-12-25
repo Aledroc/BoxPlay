@@ -2,6 +2,7 @@ class_name PlayerEntity
 extends "res://entities/creature_base.gd"
 
 signal weapon_fired(player: PlayerEntity)
+signal confirmed_shot(player:PlayerEntity,payload:Dictionary)
 signal weapon_next(player: PlayerEntity)
 signal weapon_prev(player: PlayerEntity)
 signal weapon_selected(player: PlayerEntity, index: int)
@@ -101,7 +102,6 @@ var fever_timer: float = 0.0
 var stratagem_holding: bool = false
 var stratagem_input_active: bool = false
 var stratagem_throw_timer:float=0.0
-var _footstep_timer:float=0.0
 
 func play_stratagem_throw()->void:
 	stratagem_throw_timer=.42
@@ -112,6 +112,12 @@ var carried_trophies: Dictionary = {"dogtag": 0, "intel": 0, "blackbox": 0}
 var weapons: Array[WeaponBase] = []
 var active_weapon_index: int = 0
 var active_weapon: WeaponBase = null
+# Fixed mission inventory; slot 3 exists only after a host-approved equipment
+# pickup. The grenade belt is independent and slot 4 is a terrain tool.
+var operation_slots_enabled:=false
+var operation_slots:Dictionary={}
+var operation_selected_slot:=1
+var operation_grenade:WeaponBase=null
 
 # 2.5D visual components
 var tex_front: Texture2D = BOB_FRONT
@@ -120,6 +126,17 @@ var tex_back: Texture2D = BOB_BACK
 var tex_top: Texture2D = BOB_TOP
 
 var walk_anim_timer: float = 0.0
+# Standard utility equipment for every operative; never consumes a firearm
+# slot or ammunition. This action only interacts with terrain vegetation.
+const DEFAULT_UTILITY_TOOL:String="machete"
+const BRUSH_ACTION_DURATION:=.72
+var utility_tool_id:String=DEFAULT_UTILITY_TOOL
+var brush_clear_timer:float=0.
+var brush_clear_direction:Vector2=Vector2.RIGHT
+var _brush_pending_gate:int=-1
+var _brush_swing_played:=false
+var _forest_poison_icon:Label
+
 var base_sprite_rotation: float = 0.0
 
 # LAN Multiplayer state (inactive during offline Single / local Coop / local DeathMatch)
@@ -139,14 +156,89 @@ var medkits: int = MAX_MEDKITS
 var is_healing: bool = false
 var heal_timer: float = 0.0
 
+var operation_upgrade_levels:Dictionary={}
+var use_operation_upgrade_levels:=false
 var is_network_puppet: bool = false
 var is_remote_controlled: bool = false
 var map_open := false
 var carrying_cargo := false
+var cargo_texture: Texture2D
+var carrying_shell := false
+
+func cargo_speed_factor() -> float:
+	return 0.45 if carrying_shell else (0.72 if carrying_cargo else 1.0)
+
 var input_locked: bool = false
+# Cinematic presentation only: grounded game coordinates remain authoritative.
+var airlift_active:=false
+var airlift_offset:=Vector2.ZERO
+var airlift_land_timer:=0.
+var _airlift_collision_layer:=0
+var _airlift_collision_mask:=0
+var _airlift_old_lock:=false
+var _airlift_old_z:=0
+var _airlift_old_interpolation:=Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+var _airlift_visual_interpolation:=Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+
+func set_airlift_visual(ground:Vector2,offset:Vector2,direction:Vector2,shown:bool)->void:
+	if not airlift_active:
+		_airlift_collision_layer=collision_layer;_airlift_collision_mask=collision_mask
+		_airlift_old_lock=false if is_dead else input_locked;_airlift_old_z=z_index
+		airlift_active=true;input_locked=true;collision_layer=0;collision_mask=0;z_index=6
+		_airlift_old_interpolation=physics_interpolation_mode;physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		if is_instance_valid(visual_root):
+			_airlift_visual_interpolation=visual_root.physics_interpolation_mode;visual_root.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		grant_spawn_invulnerability(10.)
+		if is_dead and is_instance_valid(visual_root):
+			if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
+			visual_root.modulate=Color.WHITE
+	global_position=ground;airlift_offset=offset
+	velocity=Vector2.ZERO;move_velocity=Vector2.ZERO
+	facing_direction=direction;current_aim_direction=direction
+	visible=shown
+	if is_instance_valid(name_label):name_label.hide()
+	if is_instance_valid(color_indicator):color_indicator.hide()
+	if is_instance_valid(visual_root):visual_root.position=offset
+
+func finish_airlift()->void:
+	if not airlift_active:return
+	airlift_active=false;airlift_offset=Vector2.ZERO;airlift_land_timer=.23
+	input_locked=_airlift_old_lock
+	collision_layer=_airlift_collision_layer;collision_mask=_airlift_collision_mask;z_index=_airlift_old_z
+	visible=true
+	if is_instance_valid(name_label):name_label.show()
+	if is_instance_valid(color_indicator):color_indicator.show()
+	if is_instance_valid(visual_root):
+		visual_root.position=Vector2.ZERO;visual_root.physics_interpolation_mode=_airlift_visual_interpolation
+	physics_interpolation_mode=_airlift_old_interpolation
+	velocity=Vector2.ZERO;move_velocity=Vector2.ZERO
+	remote_move_vec=Vector2.ZERO;remote_fire=false;remote_fire_alt=false
+	_prediction_move=Vector2.ZERO;_prediction_seq=0;_prediction_history.clear();_prediction_error=Vector2.ZERO
+	spawn_invulnerability_timer=2.
+	reset_physics_interpolation()
+
 var remote_move_vec: Vector2 = Vector2.ZERO
 var remote_aim_vec: Vector2 = Vector2.ZERO
 var remote_fire: bool = false
+var remote_fire_alt:=false
+var network_mech:CharacterBody2D=null
+var remote_run:bool=false
+var remote_input_seq:int=0
+var remote_consumed_seq:int=0
+var _remote_input_age:float=0.
+var is_local_network_player:bool=false
+var _prediction_move:=Vector2.ZERO
+var _prediction_aim:=Vector2.ZERO
+var _prediction_seq:int=0
+var _prediction_history:Dictionary={}
+var _prediction_error:=Vector2.ZERO
+var _last_ack:int=0
+var _shot_sequence:int=0
+var confirmed_shot_pose:float=0.0
+var _death_visual_tween:Tween
+var _predicted_feedback: Array[Dictionary]=[]
+var _visual_fire_cooldown:float=0.
+var _visual_trigger_down:bool=false
 var _puppet_target_pos: Vector2 = Vector2.ZERO
 var _has_puppet_target: bool = false
 var _name_explicitly_set: bool = false
@@ -238,9 +330,25 @@ func _can_switch_weapon_with_wheel() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if airlift_active:return
+	airlift_land_timer=maxf(0.,airlift_land_timer-delta)
+	_update_brush_action(delta)
+	_update_forest_poison_icon()
 	stratagem_throw_timer=maxf(0.0,stratagem_throw_timer-delta)
+	confirmed_shot_pose=maxf(0.0,confirmed_shot_pose-delta)
+	_visual_fire_cooldown=maxf(0.,_visual_fire_cooldown-delta)
 	if is_network_puppet:
-		if not is_dead and _has_puppet_target:
+		if is_instance_valid(network_mech):
+			global_position=network_mech.global_position
+			velocity=network_mech.velocity
+			return
+		var nm:=get_node_or_null("/root/NetworkManager")
+		if is_local_network_player and (not nm or not nm.is_client() or nm.get_connected_peer_count()==0):
+			_prediction_move=Vector2.ZERO;move_velocity=Vector2.ZERO;velocity=Vector2.ZERO
+			_prediction_seq=0;_prediction_history.clear();_prediction_error=Vector2.ZERO;_predicted_feedback.clear();_visual_trigger_down=false
+		if not is_dead and is_local_network_player and _prediction_seq>0:
+			_predict_local_motion(delta)
+		elif not is_dead and _has_puppet_target:
 			if global_position.distance_to(_puppet_target_pos) > 64.0:
 				global_position = _puppet_target_pos
 			else:
@@ -251,6 +359,15 @@ func _physics_process(delta: float) -> void:
 
 	if is_dead:
 		return
+	if is_remote_controlled:
+		_remote_input_age+=delta
+		if _remote_input_age>.30:
+			remote_move_vec=Vector2.ZERO
+			remote_fire=false
+			remote_fire_alt=false
+			remote_run=false
+			stratagem_input_active=false
+			stratagem_holding=false
 
 	if spawn_invulnerability_timer > 0.0:
 		spawn_invulnerability_timer = maxf(0.0, spawn_invulnerability_timer - delta)
@@ -263,13 +380,67 @@ func _physics_process(delta: float) -> void:
 	_handle_input(delta)
 	_update_stamina_and_dive(delta)
 	_handle_movement(delta)
+	if is_remote_controlled:remote_consumed_seq=remote_input_seq
 	_update_walk_waddle(delta)
-	_footstep_timer=maxf(0.0,_footstep_timer-delta)
-	if velocity.length()>15.0 and not is_diving and _footstep_timer<=0.0:
-		_footstep_timer=.23 if is_sprinting else .42 if is_crouching else .31
-		var wet:bool=bool(get_meta("in_river_ford",false)) or speed_multiplier<.60
-		if has_node("/root/SoundManager"):
-			get_node("/root/SoundManager").play_sound("Creature.Footstep.Wet.wav" if wet else "Creature.Footstep.Dry.wav",.66,.10)
+
+func _update_forest_poison_icon()->void:
+	if is_poisoned() and not is_dead:
+		if not is_instance_valid(_forest_poison_icon):
+			_forest_poison_icon=Label.new();_forest_poison_icon.name="PoisonStatus";_forest_poison_icon.text="ЯД";_forest_poison_icon.position=Vector2(12.,-54.);_forest_poison_icon.z_index=21
+			_forest_poison_icon.add_theme_font_size_override("font_size",10);_forest_poison_icon.add_theme_color_override("font_color",Color("#cddd71"));_forest_poison_icon.add_theme_color_override("font_outline_color",Color("#202619"));_forest_poison_icon.add_theme_constant_override("outline_size",4);add_child(_forest_poison_icon)
+		_forest_poison_icon.visible=true
+	elif is_instance_valid(_forest_poison_icon):_forest_poison_icon.visible=false
+
+func show_forest_hazard_notice(message:String,tint:Color)->void:
+	var old:=get_node_or_null("ForestHazardNotice")
+	if old:old.queue_free()
+	var notice:=Label.new();notice.name="ForestHazardNotice";notice.text=message;notice.position=Vector2(-75.,-78.);notice.size=Vector2(150.,28.);notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;notice.z_index=22
+	notice.add_theme_font_size_override("font_size",13);notice.add_theme_color_override("font_color",tint);notice.add_theme_color_override("font_outline_color",Color("#202619"));notice.add_theme_constant_override("outline_size",5)
+	add_child(notice)
+	var tween:=notice.create_tween();tween.tween_interval(1.0);tween.tween_property(notice,"modulate:a",0.,.5);tween.tween_callback(notice.queue_free)
+
+func can_request_brush_clear()->bool:
+	return utility_tool_id==DEFAULT_UTILITY_TOOL and not is_dead and not is_diving and not input_locked and not map_open and not stratagem_input_active and not is_stunned() and brush_clear_timer<=0.0
+
+func request_brush_clear()->bool:
+	if not can_request_brush_clear():return false
+	var thickets:=get_tree().get_first_node_in_group("jungle_thicket_provider")
+	if thickets!=null and thickets.try_clear(self):return true
+	# All players have the utility even away from a removable patch. The
+	# animation can be viewed/practised, but it never damages creatures.
+	begin_brush_action(current_aim_direction,-1)
+	return true
+
+func begin_brush_action(direction:Vector2,gate_id:int=-1)->void:
+	brush_clear_direction=direction.normalized() if direction.length_squared()>.01 else facing_direction
+	brush_clear_timer=BRUSH_ACTION_DURATION
+	_brush_swing_played=false
+	_brush_pending_gate=gate_id
+	is_sprinting=false
+
+func _update_brush_action(delta:float)->void:
+	var previous:=brush_clear_timer
+	brush_clear_timer=maxf(0.,brush_clear_timer-delta)
+	if not _brush_swing_played and previous>BRUSH_ACTION_DURATION*.60 and brush_clear_timer<=BRUSH_ACTION_DURATION*.60:
+		_brush_swing_played=true
+		var sound:=get_node_or_null("/root/SoundManager")
+		if sound:
+			var listener:=global_position
+			var nm:=get_node_or_null("/root/NetworkManager")
+			var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+			for player in get_tree().get_nodes_in_group("players"):
+				if player is PlayerEntity and player.player_index==slot:listener=player.global_position;break
+			sound.play_sound_positional("brush/swing.ogg",listener,global_position,360.,.66)
+	if is_network_puppet or _brush_pending_gate<0:return
+	# The authority clears vegetation at the visual release of the stroke,
+	# not when the tool is drawn. Revalidate position at this instant.
+	var release:=BRUSH_ACTION_DURATION*.47
+	if previous>release and brush_clear_timer<=release:
+		var id:=_brush_pending_gate
+		_brush_pending_gate=-1
+		if is_dead or is_diving:return
+		var thickets:=get_tree().get_first_node_in_group("jungle_thicket_provider")
+		if thickets:thickets.apply_brush_cut(self,id)
 
 func set_crouching(enabled: bool) -> void:
 	if is_diving:
@@ -287,7 +458,8 @@ func toggle_crouch() -> void:
 
 
 func try_dive(dir: Vector2 = Vector2.ZERO) -> bool:
-	if is_dead or is_diving or is_stunned() or stamina < DIVE_STAMINA_COST:
+	if brush_clear_timer>0.:return false
+	if carrying_shell or is_dead or is_diving or is_stunned() or stamina < DIVE_STAMINA_COST:
 		return false
 	stamina = maxf(0.0, stamina - DIVE_STAMINA_COST)
 	stamina_regen_delay_timer = STAMINA_REGEN_DELAY
@@ -303,6 +475,7 @@ func try_dive(dir: Vector2 = Vector2.ZERO) -> bool:
 
 
 func try_reload() -> bool:
+	if brush_clear_timer>0.:return false
 	if active_weapon == null or is_dead or is_diving:
 		return false
 	return active_weapon.start_reload()
@@ -361,11 +534,13 @@ func _update_stamina_and_dive(delta: float) -> void:
 
 	var move_dir := Vector2.ZERO
 	var want_sprint := false
-	if input_manager and player_index == 1 and not is_remote_controlled and not is_stunned() and not input_locked and not map_open and not stratagem_input_active:
-		move_dir = input_manager.get_p1_move_vector()
-		var heavy: bool = active_weapon != null and active_weapon.weapon_category == WeaponData.CAT_HEAVY
-		var carrying_heavy: bool = carrying_cargo or speed_multiplier < 0.85
-		want_sprint = input_manager.is_p1_sprinting() and move_dir != Vector2.ZERO and not is_crouching and stamina > 0.0 and not heavy and not carrying_heavy
+	if not is_stunned() and not input_locked and not map_open and not stratagem_input_active:
+		if is_remote_controlled or (input_manager and player_index==1):
+			move_dir=remote_move_vec if is_remote_controlled else input_manager.get_p1_move_vector()
+			var heavy:bool=active_weapon!=null and active_weapon.weapon_category==WeaponData.CAT_HEAVY
+			var carrying_heavy:bool=carrying_cargo or speed_multiplier<.85
+			var sprint_key:bool=remote_run if is_remote_controlled else input_manager.is_p1_sprinting()
+			want_sprint=brush_clear_timer<=0.0 and sprint_key and move_dir!=Vector2.ZERO and not is_crouching and stamina>0.0 and not heavy and not carrying_heavy
 
 	if want_sprint:
 		is_sprinting = true
@@ -459,6 +634,8 @@ func _handle_input(delta: float) -> void:
 				toggle_crouch()
 			if input_manager.is_p1_medkit_just_pressed():
 				try_use_medkit()
+			if input_manager.is_p1_clear_brush_just_pressed():
+				request_brush_clear()
 			next_wep = input_manager.is_p1_next_weapon()
 			prev_wep = input_manager.is_p1_prev_weapon()
 	else:
@@ -467,6 +644,7 @@ func _handle_input(delta: float) -> void:
 		is_firing = input_manager.is_p2_firing()
 		next_wep = input_manager.is_p2_next_weapon()
 		prev_wep = input_manager.is_p2_prev_weapon()
+		if input_manager.is_p2_clear_brush_just_pressed():request_brush_clear()
 
 	# Aim / Facing handling
 	if aim_vec != Vector2.ZERO:
@@ -481,7 +659,7 @@ func _handle_input(delta: float) -> void:
 			facing_direction = Vector2.from_angle(new_angle)
 
 	# Firing & Weapon Switch
-	if is_firing and not stratagem_holding and not stratagem_input_active and not is_healing:
+	if is_firing and brush_clear_timer<=0. and not stratagem_holding and not stratagem_input_active and not is_healing:
 		weapon_fired.emit(self)
 
 	if next_wep:
@@ -513,6 +691,8 @@ func _handle_movement(delta: float) -> void:
 		move_dir = Vector2.ZERO
 	elif is_remote_controlled:
 		move_dir = remote_move_vec
+	elif is_local_network_player:
+		move_dir = _prediction_move
 	elif input_manager:
 		if player_index == 1:
 			move_dir = input_manager.get_p1_move_vector()
@@ -526,7 +706,8 @@ func _handle_movement(delta: float) -> void:
 		var meta_speed_mult := float(get_meta("speed_mult")) if has_meta("speed_mult") else 1.0
 		var wep_speed_mult: float = active_weapon.move_speed_mult if active_weapon != null else 1.0
 		var posture_mult: float = CROUCH_SPEED_MULT if is_crouching else (SPRINT_SPEED_MULT if is_sprinting else 1.0)
-		var target_vel = move_dir.normalized() * speed * speed_multiplier * (0.72 if carrying_cargo else 1.0) * hazard_speed_mult * meta_speed_mult * wep_speed_mult * posture_mult
+		var brush_mult:=.35 if brush_clear_timer>0. else 1.
+		var target_vel = move_dir.normalized() * speed * brush_mult * speed_multiplier * cargo_speed_factor() * hazard_speed_mult * terrain_mobility_mult() * meta_speed_mult * wep_speed_mult * posture_mult
 		move_velocity = move_velocity.move_toward(target_vel, acceleration * delta)
 	else:
 		move_velocity = move_velocity.move_toward(Vector2.ZERO, friction * friction_multiplier * delta)
@@ -539,6 +720,112 @@ func _handle_movement(delta: float) -> void:
 # ==============================================================================
 # WEAPON & INVENTORY MANAGEMENT
 # ==============================================================================
+
+func configure_operation_slots(selection:Array,replica:bool=false)->void:
+	operation_slots_enabled=true
+	for old in weapons:
+		if is_instance_valid(old):old.queue_free()
+	weapons.clear();active_weapon=null;active_weapon_index=-1
+	operation_slots.clear();operation_grenade=null;operation_selected_slot=1
+	for i in 3:
+		var id:String=str(selection[i]) if i<selection.size() else ["shotgun","pistol","grenade"][i]
+		var item:=MissionWorld._make_weapon(id)
+		if not item:item=MissionWorld._make_weapon(["shotgun","pistol","grenade"][i])
+		item.weapon_category=[WeaponData.CAT_PRIMARY,WeaponData.CAT_SECONDARY,WeaponData.CAT_GRENADE][i]
+		equip_weapon(item)
+		if replica:item.set_physics_process(false)
+		if i<2:operation_slots[i+1]=item
+		else:operation_grenade=item
+	select_weapon_by_slot(1)
+
+
+func equip_operation_support(item:WeaponBase)->bool:
+	if not operation_slots_enabled or not is_instance_valid(item):return false
+	if item.weapon_id not in ["m60","flamethrower_m2a1","m79","m67","m79_thumper","m67_recoilless","m72_law"]:return false
+	var previous:WeaponBase=operation_slots.get(3)
+	item.weapon_category=WeaponData.CAT_HEAVY
+	if is_instance_valid(previous) and WeaponData.resolve_id(previous.weapon_id)==WeaponData.resolve_id(item.weapon_id):
+		if item.ammo!=WeaponBase.INFINITE_AMMO:previous.add_ammo(item.ammo)
+		item.queue_free()
+		return true
+	var selected:=operation_selected_slot
+	if is_instance_valid(previous):
+		weapons.erase(previous)
+		if active_weapon==previous:active_weapon=null
+		previous.queue_free()
+	equip_weapon(item)
+	operation_slots[3]=item
+	if selected==3:select_weapon_by_slot(3)
+	else:select_weapon_by_slot(selected)
+	return true
+
+
+func operation_loadout_ids()->Array:
+	var ids:Array=[]
+	for slot in [1,2,3]:
+		var item:WeaponBase=operation_slots.get(slot)
+		ids.append(item.weapon_id if is_instance_valid(item) else "")
+	ids.append(operation_grenade.weapon_id if is_instance_valid(operation_grenade) else "")
+	return ids
+
+
+func operation_loadout_ammo()->PackedInt32Array:
+	var counts:=PackedInt32Array()
+	for slot in [1,2,3]:
+		var item:WeaponBase=operation_slots.get(slot)
+		counts.append(item.ammo if is_instance_valid(item) else -1)
+	counts.append(operation_grenade.ammo if is_instance_valid(operation_grenade) else 0)
+	return counts
+
+
+func apply_operation_slots_snapshot(record:Array)->void:
+	if not operation_slots_enabled or record.size()!=3:return
+	var ids:Array=record[1]
+	var counts:PackedInt32Array=record[2]
+	if ids.size()!=4 or counts.size()!=4:return
+	# Spawn only visual inventory replicas from the host-selected items.
+	for i in 4:
+		var item:WeaponBase=operation_slots.get(i+1) if i<3 else operation_grenade
+		var id:=str(ids[i])
+		if is_instance_valid(item) and item.weapon_id!=id:
+			weapons.erase(item)
+			if active_weapon==item:active_weapon=null
+			item.queue_free()
+			if i<3:operation_slots.erase(i+1)
+			else:operation_grenade=null
+			item=null
+		if not id.is_empty() and not is_instance_valid(item):
+			item=MissionWorld._make_weapon(id)
+			if item:
+				item.weapon_category=[WeaponData.CAT_PRIMARY,WeaponData.CAT_SECONDARY,WeaponData.CAT_HEAVY,WeaponData.CAT_GRENADE][i]
+				equip_weapon(item);item.set_physics_process(false)
+				if i<3:operation_slots[i+1]=item
+				else:operation_grenade=item
+		if is_instance_valid(item):item.ammo=int(counts[i])
+	var selected:=int(record[0])
+	if selected!=operation_selected_slot or (selected!=4 and active_weapon!=operation_slots.get(selected)) or (selected==4 and active_weapon!=null):
+		select_weapon_by_slot(selected)
+
+
+func throw_operation_grenade()->bool:
+	if not operation_slots_enabled or not is_instance_valid(operation_grenade) or is_network_puppet or is_dead or input_locked or map_open or carrying_cargo or is_diving or is_healing or stratagem_input_active or stratagem_holding or brush_clear_timer>0.:
+		return false
+	var direction:=current_aim_direction.normalized() if current_aim_direction.length_squared()>.01 else facing_direction
+	var origin:=global_position+direction*15.
+	var ok:=operation_grenade.fire(origin,direction)
+	if ok:
+		_shot_sequence+=1
+		confirmed_shot.emit(self,operation_grenade.network_shot_feedback(origin,direction,_shot_sequence,remote_input_seq))
+	return ok
+
+
+func _cycle_operation_slots(offset:int)->void:
+	var choices:Array[int]=[1,2]
+	if is_instance_valid(operation_slots.get(3)):choices.append(3)
+	choices.append(4)
+	var i:=choices.find(operation_selected_slot)
+	select_weapon_by_slot(choices[posmod(i+offset,choices.size())])
+
 
 ## Add and equip a weapon instance by §24.3 WeaponData id (or alias).
 func equip_weapon_by_id(weapon_id: String) -> WeaponBase:
@@ -575,7 +862,7 @@ func equip_weapon(weapon: WeaponBase) -> void:
 	)
 	add_child(weapon)
 	weapon.weapon_owner = self
-	UpgradeManager.apply_to_weapon(weapon)
+	UpgradeManager.apply_to_weapon(weapon,UpgradeManager.level_from_profile(operation_upgrade_levels,weapon.weapon_id,"weapon") if use_operation_upgrade_levels else -1)
 
 	# If this is the first weapon, select it; otherwise keep active_weapon_index synchronized after sort
 	if active_weapon == null:
@@ -600,19 +887,23 @@ func select_weapon_index(idx: int) -> void:
 
 ## Cycle to next weapon
 func next_weapon() -> void:
+	if operation_slots_enabled:_cycle_operation_slots(1);return
 	if weapons.size() > 1:
 		select_weapon_index(active_weapon_index + 1)
 
 
 ## Cycle to previous weapon
 func prev_weapon() -> void:
+	if operation_slots_enabled:_cycle_operation_slots(-1);return
 	if weapons.size() > 1:
 		select_weapon_index(active_weapon_index - 1)
 
 
 ## Attempt to fire active weapon towards current facing direction
 func fire_active_weapon() -> bool:
-	if not active_weapon or carrying_cargo or is_dead or map_open or input_locked or is_diving:
+	if operation_slots_enabled and operation_selected_slot==4:
+		return false if is_network_puppet else request_brush_clear()
+	if not active_weapon or stratagem_throw_timer>0. or brush_clear_timer>0. or carrying_cargo or is_dead or map_open or input_locked or is_diving:
 		return false
 
 	var fire_dir = facing_direction
@@ -621,7 +912,13 @@ func fire_active_weapon() -> bool:
 
 	# Muzzle offset ~15px forward
 	var muzzle_pos = global_position + fire_dir.normalized() * 15.0
-	return active_weapon.fire(muzzle_pos, fire_dir)
+	if is_network_puppet:return false
+	var ok:=active_weapon.fire(muzzle_pos,fire_dir)
+	if ok:
+		confirmed_shot_pose=.12
+		_shot_sequence+=1
+		confirmed_shot.emit(self,active_weapon.network_shot_feedback(muzzle_pos,fire_dir,_shot_sequence,remote_input_seq))
+	return ok
 
 
 func _on_weapon_fired(_player: PlayerEntity) -> void:
@@ -638,6 +935,14 @@ func _on_weapon_prev(_player: PlayerEntity) -> void:
 
 ## Select weapon by slot number (1-9), e.g. from number keys
 func select_weapon_by_slot(slot: int) -> void:
+	if operation_slots_enabled:
+		if slot==4:
+			operation_selected_slot=4;active_weapon=null;active_weapon_index=-1
+			active_weapon_changed.emit(self,null)
+		elif slot in [1,2,3] and is_instance_valid(operation_slots.get(slot)):
+			operation_selected_slot=slot
+			select_weapon_index(weapons.find(operation_slots[slot]))
+		return
 	const SLOT_WEAPON_IDS: Dictionary = {
 		1: "pistol",
 		2: "shotgun",
@@ -816,16 +1121,18 @@ func die() -> void:
 
 	# In Boxhead, downed player corpse becomes transparent/semi-transparent and stays on the floor
 	if visual_root:
-		var tree = get_tree()
+		var tree = get_tree() if is_inside_tree() else null
 		if tree:
-			var tween = tree.create_tween()
-			if tween:
-				tween.tween_property(visual_root, "modulate:a", 0.35, 0.5)
+			_death_visual_tween=tree.create_tween()
+			if _death_visual_tween:_death_visual_tween.tween_property(visual_root,"modulate:a",.35,.5)
 		else:
 			visual_root.modulate.a = 0.35
 
 
 func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> void:
+	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
+	_prediction_history.clear();_prediction_error=Vector2.ZERO;_predicted_feedback.clear()
+	active_statuses.clear();is_healing=false;is_diving=false;stratagem_throw_timer=0.
 	is_dead = false
 	max_health = maxf(max_health, 100.0)
 	health = clampf(revive_hp, 1.0, max_health)
@@ -834,6 +1141,7 @@ func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> v
 	knockback_velocity = Vector2.ZERO
 	if spawn_pos != Vector2.ZERO:
 		global_position = spawn_pos
+		reset_physics_interpolation()
 	if collision_shape:
 		collision_shape.set_deferred("disabled", false)
 	if visual_root:
@@ -843,10 +1151,107 @@ func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> v
 	health_changed.emit(health, max_health)
 
 
-func set_remote_input(move_v: Vector2, aim_v: Vector2, fire_pressed: bool) -> void:
-	remote_move_vec = move_v.limit_length(1.0)
-	remote_aim_vec = aim_v
-	remote_fire = fire_pressed
+func set_remote_input(move_v:Vector2,aim_v:Vector2,fire_pressed:bool,seq:int=0,run:bool=false,radio:bool=false,holding:bool=false,alt:bool=false)->void:
+	if seq>0 and seq<remote_input_seq:return
+	remote_move_vec=move_v.limit_length(1.) if move_v.is_finite() and not radio else Vector2.ZERO
+	remote_aim_vec=aim_v.normalized() if aim_v.is_finite() else Vector2.ZERO
+	remote_fire=fire_pressed and not radio and not holding
+	remote_fire_alt=alt and not radio and not holding
+	remote_run=run and not radio
+	stratagem_input_active=radio
+	stratagem_holding=holding
+	remote_input_seq=seq
+	_remote_input_age=0.
+
+# Seat ownership comes from the host snapshot, not from local keyboard
+# state. Suspend on-foot prediction while the local camera follows the hull.
+func set_network_mech(vehicle:CharacterBody2D)->void:
+	if not is_network_puppet:return
+	var was_mounted:=is_instance_valid(network_mech)
+	if vehicle==network_mech and not was_mounted:return
+	var changed:=vehicle!=network_mech
+	network_mech=vehicle
+	var mounted:=is_instance_valid(vehicle)
+	input_locked=mounted
+	visible=not mounted
+	var shape:=get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if shape and changed:shape.set_deferred("disabled",mounted or is_dead)
+	if changed:
+		_prediction_move=Vector2.ZERO;_prediction_seq=0;_prediction_history.clear();_prediction_error=Vector2.ZERO
+		_predicted_feedback.clear();_visual_trigger_down=false;move_velocity=Vector2.ZERO;velocity=Vector2.ZERO
+		global_position=vehicle.global_position if mounted else _puppet_target_pos
+		reset_physics_interpolation()
+
+
+func set_prediction_input(move_v:Vector2,aim_v:Vector2,seq:int,run:bool=false)->void:
+	_prediction_move=move_v.limit_length(1.)
+	_prediction_aim=aim_v
+	_prediction_seq=seq
+	if aim_v.length_squared()>.001:
+		current_aim_direction=aim_v.normalized()
+		facing_direction=current_aim_direction
+	is_sprinting=run and not is_crouching and stamina>0. and brush_clear_timer<=0. and not carrying_cargo and (active_weapon==null or active_weapon.weapon_category!=WeaponData.CAT_HEAVY)
+
+# Immediate cosmetic response. No local shot, ammo consumption or damage;
+# the host's confirmed shot later consumes the matching visual receipt.
+func predict_shot_feedback(root:Node,firing:bool,seq:int,include_tracer:bool=true)->void:
+	var just_pressed:=firing and not _visual_trigger_down
+	_visual_trigger_down=firing
+	if not firing or not active_weapon or _visual_fire_cooldown>0. or is_dead or is_stunned() or is_healing or is_diving or carrying_cargo or brush_clear_timer>0. or active_weapon.is_reloading or active_weapon.is_empty():return
+	if not just_pressed and not active_weapon.is_auto:return
+	var pos:=global_position+current_aim_direction.normalized()*15.
+	var event:=active_weapon.network_shot_feedback(pos,current_aim_direction,0,seq)
+	event["slot"]=player_index;event["actor_pos"]=global_position
+	_visual_fire_cooldown=active_weapon.cooldown_time
+	_predicted_feedback.append({"seq":seq,"id":active_weapon.weapon_id,"time":Time.get_ticks_msec()})
+	while _predicted_feedback.size()>16:_predicted_feedback.pop_front()
+	WeaponBase.replay_network_feedback(root,self,self,event,include_tracer)
+
+func consumes_predicted_feedback(payload:Dictionary)->bool:
+	var now:=Time.get_ticks_msec()
+	for i in range(_predicted_feedback.size()-1,-1,-1):
+		if now-int(_predicted_feedback[i]["time"])>1800:_predicted_feedback.remove_at(i)
+	var ack:=int(payload.get("input_seq",0))
+	for i in _predicted_feedback.size():
+		var rec:Dictionary=_predicted_feedback[i]
+		if str(rec["id"])==str(payload.get("id","")) and ack>=int(rec["seq"]) and ack-int(rec["seq"])<=7:
+			_predicted_feedback.remove_at(i);return true
+	return false
+
+func _predict_local_motion(delta:float)->void:
+	# Presentation/body movement only; no damage, projectiles, inventory,
+	# cooldown, pickups or mission state are executed on a client.
+	if _prediction_error.length_squared()>.001:
+		var correction:=_prediction_error.limit_length(maxf(.5,180.*delta))
+		var before:=global_position
+		move_and_collide(correction)
+		var actual:=global_position-before
+		_prediction_error-=actual
+		if actual.length_squared()<.0001:_prediction_error=Vector2.ZERO
+		for k in _prediction_history.keys():_prediction_history[k]=Vector2(_prediction_history[k])+actual
+	if _prediction_aim.length_squared()>.001:
+		current_aim_direction=_prediction_aim.normalized();facing_direction=current_aim_direction
+	_handle_movement(delta)
+	_prediction_history[_prediction_seq]=global_position
+	while _prediction_history.size()>120:_prediction_history.erase(_prediction_history.keys()[0])
+
+func _reconcile_prediction(pos:Vector2,ack:int,vel:Vector2)->void:
+	if not _has_puppet_target or ack<=0:
+		if not _has_puppet_target or global_position.distance_to(pos)>64.:
+			global_position=pos;reset_physics_interpolation();move_velocity=vel
+		_has_puppet_target=true
+		return
+	if ack<=_last_ack:return
+	_last_ack=ack
+	if _prediction_history.has(ack):
+		var error:=pos-Vector2(_prediction_history[ack])
+		if error.length()>64.:
+			global_position=pos;reset_physics_interpolation();move_velocity=vel;_prediction_history.clear();_prediction_error=Vector2.ZERO
+		else:_prediction_error=error if error.length()>.6 else Vector2.ZERO
+	elif global_position.distance_to(pos)>75.:
+		global_position=pos;reset_physics_interpolation();move_velocity=vel;_prediction_history.clear();_prediction_error=Vector2.ZERO
+	for k in _prediction_history.keys():
+		if int(k)<=ack:_prediction_history.erase(k)
 
 
 func apply_network_state(
@@ -859,14 +1264,30 @@ func apply_network_state(
 	wep_id: String,
 	wep_ammo: int,
 	wep_max_ammo: int,
-	snap: bool = false
+	snap: bool = false,
+	weapon_state:Dictionary={}
 ) -> void:
-	_puppet_target_pos = pos
-	if snap or not _has_puppet_target:
-		global_position = pos
-		_has_puppet_target = true
-	velocity = vel
-	facing_direction = Vector2.from_angle(facing_ang)
+	_puppet_target_pos=pos
+	if airlift_active:
+		_has_puppet_target=true
+	elif is_instance_valid(network_mech):
+		# The hull's interpolated transform owns the seated actor.
+		_last_ack=maxi(_last_ack,int(weapon_state.get("ack",0)))
+		_has_puppet_target=true
+	elif is_local_network_player and not dead and not snap:
+		_reconcile_prediction(pos,int(weapon_state.get("ack",0)),vel)
+	else:
+		if snap or not _has_puppet_target:
+			global_position=pos
+			_has_puppet_target=true
+		velocity=vel
+		facing_direction=Vector2.from_angle(facing_ang)
+		current_aim_direction=facing_direction
+	if weapon_state.has("stamina"):stamina=float(weapon_state.stamina)
+	if weapon_state.has("medkits") and medkits!=int(weapon_state.medkits):
+		medkits=int(weapon_state.medkits);medkits_changed.emit(medkits,MAX_MEDKITS)
+	if weapon_state.get("trophies") is PackedInt32Array and weapon_state.trophies.size()==3:
+		for i in 3:carried_trophies[TrophyPickup.TROPHY_TYPES[i]]=maxi(0,weapon_state.trophies[i])
 
 	var hp_changed := (not is_equal_approx(health, hp)) or (not is_equal_approx(max_health, m_hp))
 	max_health = maxf(m_hp, 1.0)
@@ -880,17 +1301,40 @@ func apply_network_state(
 		resurrect(health, pos)
 
 	if not wep_id.is_empty():
-		if active_weapon == null:
-			active_weapon = WeaponBase.new()
-			active_weapon.set_physics_process(false)
-			add_child(active_weapon)
-		var wep_changed := (active_weapon.weapon_id != wep_id)
-		active_weapon.weapon_id = wep_id
-		active_weapon.weapon_name = wep_id.capitalize()
-		active_weapon.ammo = wep_ammo
-		active_weapon.max_ammo = wep_max_ammo
+		var wep_changed:=active_weapon==null or active_weapon.weapon_id!=wep_id
 		if wep_changed:
-			active_weapon_changed.emit(self, active_weapon)
+			# Select the matching puppet inventory instance; never rename the
+			# old active weapon and accidentally overwrite its own ammo.
+			var item:WeaponBase=null
+			for candidate in weapons:
+				if candidate.weapon_id==wep_id:item=candidate;break
+			if item==null:
+				item=WeaponData.create_weapon_instance(wep_id) if WeaponData.has_weapon(wep_id) and WeaponData.resolve_id(wep_id)==wep_id else WeaponBase.new()
+				if item==null:item=WeaponBase.new()
+				item.weapon_id=wep_id
+				if item.weapon_name=="Weapon":item.weapon_name=wep_id.capitalize()
+				weapons.append(item)
+				add_child(item)
+			active_weapon=item
+			active_weapon_index=weapons.find(active_weapon)
+		active_weapon.set_physics_process(false)
+		var ammo_changed_now:=active_weapon.ammo!=wep_ammo or active_weapon.max_ammo!=wep_max_ammo
+		active_weapon.ammo=wep_ammo
+		active_weapon.max_ammo=wep_max_ammo
+		var mags_changed:=false
+		if weapon_state.has("mag"):
+			var mag:int=int(weapon_state.get("mag",active_weapon.mag_ammo))
+			var size:int=int(weapon_state.get("size",active_weapon.mag_size))
+			var spare:int=int(weapon_state.get("spare",active_weapon.magazines_left))
+			mags_changed=active_weapon.mag_ammo!=mag or active_weapon.mag_size!=size or active_weapon.magazines_left!=spare
+			active_weapon.mag_ammo=mag
+			active_weapon.mag_size=size
+			active_weapon.magazines_left=spare
+			active_weapon.is_reloading=bool(weapon_state.get("reload",false))
+			active_weapon.reload_timer=float(weapon_state.get("rt",0.0))
+		if wep_changed:active_weapon_changed.emit(self,active_weapon)
+		if ammo_changed_now:active_weapon.ammo_changed.emit(active_weapon.ammo,active_weapon.max_ammo)
+		if mags_changed:active_weapon.mag_changed.emit(active_weapon.mag_ammo,active_weapon.mag_size,active_weapon.magazines_left)
 
 
 func _apply_network_death_visual() -> void:
@@ -905,9 +1349,8 @@ func _apply_network_death_visual() -> void:
 	if visual_root:
 		var tree = get_tree()
 		if tree:
-			var tween = tree.create_tween()
-			if tween:
-				tween.tween_property(visual_root, "modulate:a", 0.35, 0.5)
+			_death_visual_tween=tree.create_tween()
+			if _death_visual_tween:_death_visual_tween.tween_property(visual_root,"modulate:a",.35,.5)
 		else:
 			visual_root.modulate.a = 0.35
 

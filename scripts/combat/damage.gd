@@ -32,7 +32,7 @@ const OUTCOME_BYPASS: StringName = &"bypass"
 
 # Multipliers
 const GLANCING_DAMAGE_MULT: float = 0.25
-const HEADSHOT_DAMAGE_MULT: float = 1.5
+const HEADSHOT_DAMAGE_MULT: float = 1.4
 const BACK_HIT_DOT_THRESHOLD: float = 0.35
 
 # Status effects (§23.3)

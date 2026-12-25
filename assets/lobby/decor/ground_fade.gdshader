@@ -1,12 +1,10 @@
 shader_type canvas_item;
-// The author's original illustrated clearing remains completely opaque
-// inside. Only outer jungle foliage shades gradually into the surrounding
-// unique canopy, so widescreen has no rectangle and no mirrored strips.
-void fragment() {
+// One continuous wide painting is already composed through the sides of
+// the playable clearing. Only the extreme horizontal texture edge blends
+// into distant extra canopy on unusually wide displays, never the camp.
+void fragment(){
 	vec4 base=COLOR;
-	float jitter=0.008*sin(UV.y*91.0)+0.006*sin(UV.x*123.0+UV.y*47.0);
-	float side=min(min(UV.x,1.0-UV.x),min(UV.y,1.0-UV.y));
-	float fade=smoothstep(.002,.070,side+jitter);
-	base.a*=fade;
+	float edge=min(UV.x,1.0-UV.x);
+	base.a*=smoothstep(.0,.018,edge);
 	COLOR=base;
 }

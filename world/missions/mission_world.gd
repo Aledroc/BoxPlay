@@ -22,6 +22,11 @@ const BARREL_SCENE: PackedScene = preload("res://objects/barrel.tscn")
 const MINE_SCENE: PackedScene = preload("res://objects/mine.tscn")
 const PICKUP_SCENE: PackedScene = preload("res://objects/supply_pickup.tscn")
 const EXPLOSION_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
+const MODIFIER_ZONE_VISUAL:=preload("res://effects/modifier_zone_visual.gd")
+const REINFORCEMENT_FLIGHT_VISUAL:=preload("res://world/missions/reinforcement_airlift_visual.gd")
+const HELI_ROTOR_VISUAL:=preload("res://assets/missions/heli_rotor_visual.gd")
+const HELI_VIEWS:=preload("res://assets/missions/heli_views.gd")
+const AIRLIFT_WIND_VISUAL:=preload("res://world/missions/airlift_wind_visual.gd")
 
 const TEX_HELICOPTER: Texture2D = preload("res://assets/missions/op_helicopter.png")
 const ESCORT_JEEP := preload("res://world/missions/escort_jeep.gd")
@@ -40,9 +45,14 @@ const RADIO_REGION := Rect2(209.0, 730.0, 253.0, 321.0)
 const RADIO_WIDTH := 60.0
 
 # 1024px textures replace 2048px originals; double scale keeps world sizes unchanged.
-const HELI_SCALE := 0.15
+const HELI_SCALE := HELI_VIEWS.SCALE
 const PROP_SCALE := 0.15
-const LANDING_TIME := 2.6
+const LANDING_TIME := 5.8
+const INTRO_APPROACH:=1.55
+const INTRO_DESCENT:=1.65
+const INTRO_STAGGER:=.32
+const INTRO_HOVER:=144.
+const INTRO_FEET:Array[Vector2]=[Vector2(-42,52),Vector2(42,52),Vector2(-27,-58),Vector2(27,-58)]
 const STATION_TRIGGER := 165.0
 ## From this distance the squad gets the description of the task.
 const STATION_HINT := 420.0
@@ -53,17 +63,42 @@ const RECALL_EXTRACTION_DURATION := 120.0
 
 ## Set by whoever starts the run, before the scene enters the tree.
 var mission_seed: int = 0
+var _limb_spawn_serial:int=0
 var difficulty_index: int = 0
 var local_loadout: Array = ["pistol", "shotgun", "barrel", "grenade"]
 var local_stratagems: Array[String] = []
 
 var mission_name: String = "ОПЕРАЦИЯ"
 var plan: Dictionary = {}
+var strict_operation_slots:=false
 var objectives: Array[MissionObjective] = []
 var phase: String = "landing"
 var station_index: int = -1
 
 var _landing_timer: float = 0.0
+var _intro_elapsed:=0.
+var _intro_started:=false
+var _intro_slots:Array[int]=[]
+var _intro_spots:Dictionary={}
+var _intro_done_mask:=0
+var _intro_rope_root:Node2D
+var _intro_ropes:Dictionary={}
+var _intro_host_time:=0.
+var _intro_host_mask:=0
+var _intro_ready_slots:Dictionary={}
+var _intro_ready_retry:=.3
+var _intro_wait_time:=0.
+var _airlift_audio:Node
+var _airlift_wind:Node2D
+var _airlift_wind_amount:=0.
+var _intro_heading:=3
+var _intro_camera_active:=false
+var _intro_camera_zoom:=Vector2.ONE
+var _intro_bars:CanvasLayer
+var _intro_top:ColorRect
+var _intro_bottom:ColorRect
+var _intro_weight:=0.
+var _intro_hud_alpha:=0.
 var _heli: Sprite2D = null
 var _heli_target: Vector2 = Vector2.ZERO
 var extraction_state: String = "idle"
@@ -73,12 +108,12 @@ var extraction_depart_duration: float = 30.0
 var operation_time_remaining: float = OPERATION_TIME_LIMIT
 var command_recall_triggered: bool = false
 var _extraction_wave_timer: float = 0.0
-var _barrier: StaticBody2D = null
 var _hud: MissionHud = null
 var _markers: Node2D = null
 var _overlay: ColorRect = null
 var _active_modifiers: Array[String] = []
 var _active_modifier_ids: Array[String] = []
+var _seen_modifier_reveals: Dictionary = {}
 var station_modifier_states: Array[Dictionary] = []
 var earned_modifier_xp_bonus: float = 0.0
 var earned_modifier_samples: int = 0
@@ -104,12 +139,20 @@ var _minimap_timer: float = 0.0
 var landing_pos: Vector2 = Vector2(560.0, 560.0)
 var extract_pos: Vector2 = Vector2(3040.0, 3040.0)
 var _trophies: Array[TrophyPickup] = []
+var _trophy_drop_serial:=0
 var extracted_trophies: Dictionary = {"dogtag": 0, "intel": 0, "blackbox": 0}
+var _evacuated_slots:Array[int]=[]
 var _mission_elapsed: float = 0.0
 var _mission_deaths: int = 0
 var reinforcements_max: int = 20
 var reinforcements_left: int = 20
 var _auto_reinforce_timer: float = 0.0
+var _remote_stratagem_controllers:Dictionary={}
+var _reinforcement_initialized:bool=false
+var _reinforcement_flight:Dictionary={}
+var _reinforcement_visual:Node2D
+var _reinforcement_flight_serial:=0
+var _reinforcement_host_age:=0.
 var active_pings: Array[Dictionary] = []
 var _ping_layer: Node2D = null
 
@@ -201,6 +244,119 @@ func _send_local_client_input() -> void:
 	super._send_local_client_input()
 
 
+var _replica_jeeps := {}
+var _hazard_layout_reply_at:Dictionary={}
+
+
+func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
+	if not _is_lan_host():
+		return
+	var nm := get_node("/root/NetworkManager")
+	if action=="intro_ready":
+		var slot:=int(nm.get_peer_slot(peer_id))
+		if phase=="landing" and slot>1 and is_instance_valid(_get_player_by_index(slot)):_intro_ready_slots[slot]=true
+		return
+	if action=="hazard_layout":
+		var now:=Time.get_ticks_msec()
+		if is_instance_valid(hazards) and now-int(_hazard_layout_reply_at.get(peer_id,-10000))>1500:
+			_hazard_layout_reply_at[peer_id]=now
+			nm.send_world_event("hazard_layout",{"layout":hazards.base_layout()})
+		return
+	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
+	if is_instance_valid(actor) and not actor.is_dead and not actor.airlift_active:
+		if action=="cargo_drop":
+			if actor.carrying_cargo and not actor.map_open and not actor.input_locked:
+				for obj in objectives:
+					obj.put_down(actor)
+			return
+		if action=="extract":
+			if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
+				mission_state["force_call_extraction"]=true
+			return
+		if action=="trophy":
+			_collect_nearest_trophy(actor)
+			return
+		if action!="jeep":return
+		var vehicle := JeepM151.nearest_for(actor)
+		if vehicle:
+			vehicle.toggle_seat(actor)
+
+
+func _classify_net_node(node: Node) -> String:
+	if node.get_script()==MODIFIER_ZONE_VISUAL:return "zone_modifier"
+	if node is TurretBase:
+		return "strat_turret:"+node.turret_id if TurretBase.TURRET_CONFIGS.has(node.turret_id) else ""
+	if node is StrikeEffect:
+		return "strat_strike:"+node.strike_id if node.strike_id in StratagemData.get_strike_ids() and not node.is_finished else ""
+	if node is JeepM151:
+		return ""
+	return super._classify_net_node(node)
+
+
+func _build_world_snapshot() -> Dictionary:
+	var packet := super._build_world_snapshot()
+	var cars := []
+	if is_instance_valid(entities):
+		for child in entities.get_children():
+			if child is JeepM151 and not child.is_dead and not child.is_queued_for_deletion():
+				cars.append(child.network_state())
+	packet["m151"] = cars
+	if is_instance_valid(hazards):packet["hz"]=hazards.network_state()
+	return packet
+
+
+func _apply_world_snapshot(snap: Dictionary) -> void:
+	super._apply_world_snapshot(snap)
+	if is_instance_valid(hazards) and snap.has("hz"):hazards.apply_network_state(snap.hz)
+	_apply_jeep_snapshot(snap)
+	# Leaving an M151 can restore the actor's old visibility. A pilot who
+	# transferred directly into a mech in the same snapshot stays seated.
+	_sync_net_vehicle_pilots()
+
+
+func _apply_jeep_snapshot(snap: Dictionary) -> void:
+	if not is_instance_valid(entities):
+		return
+	var seen := {}
+	for data in snap.get("m151", []):
+		seen[data[0]] = true
+	for id in _replica_jeeps.keys():
+		var old: JeepM151 = _replica_jeeps[id]
+		if not is_instance_valid(old) or not seen.has(id):
+			if is_instance_valid(old):
+				old._empty()
+				old.queue_free()
+			_replica_jeeps.erase(id)
+	# Release old seats first, including direct transfers between two cars.
+	for data in snap.get("m151", []):
+		var car: JeepM151 = _replica_jeeps.get(data[0])
+		if car:
+			for i in car.riders.size():
+				if is_instance_valid(car.riders[i]) and car.riders[i].player_index != data[5][i]:
+					car.leave(car.riders[i], true)
+	for data in snap.get("m151", []):
+		var car: JeepM151 = _replica_jeeps.get(data[0])
+		if not car:
+			car = JeepM151.new()
+			car.replica = true
+			entities.add_child(car)
+			_replica_jeeps[data[0]] = car
+		car.apply_replica(data, self)
+
+
+func _send_local_client_input() -> void:
+	var local := _get_local_player()
+	if is_instance_valid(local) and local.input_locked:
+		for vehicle in _replica_jeeps.values():
+			if is_instance_valid(vehicle) and local in vehicle.riders:
+				var controls := Vector2.ZERO
+				if vehicle.driver == local and not local.map_open and not local.is_dead and not (is_instance_valid(hud) and hud.is_paused):
+					controls = get_node("/root/InputManager").get_p1_move_vector()
+				get_node("/root/NetworkManager").send_client_input({"move":controls, "aim":local.facing_direction, "fire":false})
+				return
+	super._send_local_client_input()
+
+
 func _ready() -> void:
 	var jeep_network := get_node_or_null("/root/NetworkManager")
 	if jeep_network and not jeep_network.client_weapon_action_received.is_connected(_on_jeep_action):
@@ -235,6 +391,7 @@ func _build_mission_scene() -> void:
 			p.grant_spawn_invulnerability(3.0)
 	_equip_local_loadout()
 	_build_hud()
+	_set_intro_hud_alpha(0.)
 	_build_markers()
 	_build_overlay()
 	_poi_states.clear()
@@ -248,18 +405,27 @@ func _build_mission_scene() -> void:
 	hazards.setup(self, plan, mission_seed)
 	stratagem_controller = StratagemController.new()
 	stratagem_controller.name = "StratagemController"
-	stratagem_controller.configure(local_stratagems)
+	if _is_lan_active():stratagem_controller.configure(local_stratagems,get_node("/root/NetworkManager").get_operation_upgrade_levels(_get_local_player().player_index),true)
+	else:stratagem_controller.configure(local_stratagems)
 	add_child(stratagem_controller)
+	if _is_lan_host():
+		stratagem_controller.beacon_thrown.connect(_announce_stratagem_beacon.bind(stratagem_controller,_get_local_player().player_index))
+		var net:=get_node("/root/NetworkManager")
+		net.client_stratagem_requested.connect(_on_client_stratagem_requested)
+		net.client_ping_requested.connect(_on_client_ping_requested)
 	if not _is_lan_client():
 		spawn_initial_patrols()
 		_spawn_trophies()
+	else:_spawn_trophy_sites(false)
 	_place_heli(landing_pos)
 	_landing_timer = LANDING_TIME
 	operation_time_remaining = OPERATION_TIME_LIMIT
 	command_recall_triggered = false
-	reinforcements_max = MissionTypes.reinforcements_for_difficulty(difficulty_index)
-	reinforcements_left = reinforcements_max
-	_auto_reinforce_timer = 0.0
+	if not _reinforcement_initialized:
+		reinforcements_max=reinforcement_budget_for_players(players.size())
+		reinforcements_left=reinforcements_max
+		_reinforcement_initialized=true
+	_auto_reinforce_timer=0.
 	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
 		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
 	if _ping_layer == null:
@@ -299,17 +465,37 @@ func _preload_all_stations() -> void:
 
 
 func _equip_local_loadout() -> void:
-	var p := _get_local_player()
-	if not is_instance_valid(p):
-		return
-	for id in local_loadout:
-		var w := _make_weapon(str(id))
-		if not w:
+	var local:=_get_local_player()
+	var nm:=get_node_or_null("/root/NetworkManager")
+	for p in players:
+		if not is_instance_valid(p):continue
+		if strict_operation_slots:
+			# The launch packet already contains every accepted player's cards.
+			var picked:Array=nm.operation_loadouts.get(p.player_index,["shotgun","pistol","grenade"]) if nm else local_loadout
+			p.configure_operation_slots(picked,_is_lan_client())
 			continue
-		w.max_ammo = WeaponBase.INFINITE_AMMO
-		w.ammo = WeaponBase.INFINITE_AMMO
-		p.equip_weapon(w)
-	p.select_weapon_index(0)
+		# Every host-owned operative gets their own accepted preparation list.
+		# The client equips only its local replica; the host snapshots the rest.
+		if _is_lan_client() and p!=local:continue
+		var selected:Array=local_loadout if p==local else ["pistol","shotgun","barrel","grenade"]
+		if _is_lan_host() and nm and nm.operation_loadouts.has(p.player_index):
+			var entry:Variant=nm.operation_loadouts[p.player_index]
+			if entry is Array and not entry.is_empty():selected=entry
+		var first_id:=""
+		var seen:Dictionary={}
+		for id in selected:
+			var w:=_make_weapon(str(id))
+			if not w:continue
+			var uid:=w.weapon_id
+			if seen.has(uid):w.queue_free();continue
+			seen[uid]=true
+			if first_id.is_empty():first_id=uid
+			p.equip_weapon(w)
+		# Show the actually selected primary on entry, rather than always
+		# drawing the fallback pistol when a catalogue primary was chosen.
+		for i in p.weapons.size():
+			if _is_lan_client():p.weapons[i].set_physics_process(false)
+			if p.weapons[i].weapon_id==first_id:p.select_weapon_index(i)
 
 
 static func _make_weapon(id: String) -> WeaponBase:
@@ -338,7 +524,7 @@ static func _make_weapon(id: String) -> WeaponBase:
 			return WeaponM79.new()
 		"m67":
 			return WeaponM67.new()
-	return null
+	return WeaponData.create_weapon_instance(id) if WeaponData.has_weapon(id) else null
 
 
 func _build_hud() -> void:
@@ -351,6 +537,7 @@ func _build_hud() -> void:
 	if not _hud:
 		return
 	add_child(_hud)
+	_hud.enable_command_surface(self,combat_hud as InGameHUD)
 	_hud.map_visibility_changed.connect(func(open: bool):
 		var player := _get_local_player()
 		if is_instance_valid(player):
@@ -358,7 +545,13 @@ func _build_hud() -> void:
 			if open:
 				player.velocity = Vector2.ZERO
 				player.move_velocity = Vector2.ZERO
+				if is_instance_valid(stratagem_controller):
+					stratagem_controller.input_buffer.clear()
+					stratagem_controller.set_menu_open(false,self)
+					player.stratagem_input_active=false
+					_hud.update_stratagem_ui(stratagem_controller,self)
 	)
+	_hud.map_ping_requested.connect(_request_mission_ping)
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	_hud.set_operation(mission_name, str(diff.get("title", "")))
 	var list: Array = []
@@ -403,11 +596,12 @@ func _build_overlay() -> void:
 
 func _place_heli(pos: Vector2) -> void:
 	_heli = Sprite2D.new()
-	_heli.texture = TEX_HELICOPTER
-	_heli.scale = Vector2(HELI_SCALE, HELI_SCALE)
+	_heli.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	HELI_VIEWS.apply_view(_heli,int([1,3,5,7][posmod(mission_seed,4)]))
 	_heli.position = Vector2(pos.x, pos.y - 260.0)
 	_heli.z_index = 5
 	add_child(_heli)
+	var rotor:=HELI_ROTOR_VISUAL.new();rotor.name="IllustratedRotor";_heli.add_child(rotor)
 	_heli_target = pos
 	var ground:=Sprite2D.new()
 	ground.name="HelicopterGroundShadow"
@@ -437,6 +631,9 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if _finished:
 		return
+	if phase!="landing" and _intro_hud_alpha<1.:
+		if _intro_hud_alpha<=.001 and _intro_started and not is_instance_valid(_intro_bars):_ensure_airlift_audio();_airlift_audio.cue_interface()
+		_set_intro_hud_alpha(move_toward(_intro_hud_alpha,1.,delta*2.0))
 	_day_elapsed = fposmod(_day_elapsed + delta, DayNightCycle.CYCLE_SECONDS)
 	_alarm_notice_cooldown = maxf(0.0,_alarm_notice_cooldown-delta)
 	_wave_notice_cooldown = maxf(0.0,_wave_notice_cooldown-delta)
@@ -450,9 +647,11 @@ func _process(delta: float) -> void:
 		"station":
 			_tick_station(delta)
 		"extraction":
-			_tick_extraction(delta)
-	if not _is_lan_client() and phase != "landing":
-		_tick_operation_timer(delta)
+			if _is_lan_client():_tick_client_extraction_visual(delta)
+			else:_tick_extraction(delta)
+	_tick_reinforcement_flight(delta)
+	if not _is_lan_client():
+		if phase!="landing":_tick_operation_timer(delta)
 		_tick_reinforcements(delta)
 	_tick_pings(delta)
 	if not _is_lan_client() and phase == "station":
@@ -461,7 +660,10 @@ func _process(delta: float) -> void:
 	_update_hud(delta)
 	_update_minimap(delta)
 	if stratagem_controller != null and is_instance_valid(stratagem_controller):
-		stratagem_controller.tick(delta, self)
+		stratagem_controller.tick(delta,self)
+		if _is_lan_host():
+			for ctrl in _remote_stratagem_controllers.values():
+				if is_instance_valid(ctrl):ctrl.tick(delta,self)
 		var lp := _get_local_player()
 		if is_instance_valid(lp) and "stratagem_holding" in lp:
 			lp.stratagem_holding = (stratagem_controller.armed_stratagem_id != "")
@@ -575,21 +777,63 @@ func _fade_overlay(delta: float) -> void:
 	_overlay.color = _overlay.color.lerp(_target_tint, clampf(delta * 1.8, 0.0, 1.0))
 
 
+# The mission arbitrates E before child unhandled-input callbacks, so the
+# nearest jeep or mech reacts once and only to the actual local operative.
+func _input(event:InputEvent)->void:
+	if _finished or not event is InputEventKey or not event.pressed or event.echo:return
+	if event.keycode!=KEY_E and event.physical_keycode!=KEY_E:return
+	if is_instance_valid(hud) and hud.is_paused:return
+	var actor:=_get_local_player()
+	if not is_instance_valid(actor) or actor.is_dead or actor.map_open or actor.airlift_active:return
+	if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("extract")
+		else:mission_state["force_call_extraction"]=true
+		get_viewport().set_input_as_handled()
+		return
+	var vehicle:=FurryMech.nearest_for(actor)
+	var jeep:=JeepM151.nearest_for(actor)
+	if is_instance_valid(jeep) and (actor in jeep.riders or not is_instance_valid(vehicle) or (vehicle.driver!=actor and jeep.global_position.distance_to(actor.global_position)<=vehicle.global_position.distance_to(actor.global_position))):return
+	if is_instance_valid(vehicle):
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("mech")
+		else:vehicle.toggle_pilot(actor)
+		get_viewport().set_input_as_handled();return
+	if is_instance_valid(_nearest_trophy_for(actor)):
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("trophy")
+		else:_collect_nearest_trophy(actor)
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _finished or stratagem_controller == null or not is_instance_valid(stratagem_controller):
 		return
+	var intro_actor:=_get_local_player()
+	if is_instance_valid(intro_actor) and intro_actor.airlift_active:return
 	if event is InputEventKey:
 		var ke := event as InputEventKey
 		if ke.keycode == KEY_G and ke.pressed and not ke.echo:
 			var carrier := _get_local_player()
 			if is_instance_valid(carrier) and carrier.carrying_cargo and not carrier.map_open:
-				for obj in objectives:
-					obj.put_down(carrier)
+				if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("cargo_drop")
+				else:
+					for obj in objectives:
+						obj.put_down(carrier)
+				get_viewport().set_input_as_handled()
+				return
+			if strict_operation_slots and is_instance_valid(carrier) and not carrier.map_open and not stratagem_controller.menu_open and not stratagem_controller.armed_stratagem_id:
+				if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("grenade")
+				else:carrier.throw_operation_grenade()
 				get_viewport().set_input_as_handled()
 				return
 		if ke.keycode == KEY_CTRL:
+			var local:=_get_local_player()
+			if is_instance_valid(local) and local.map_open:
+				get_viewport().set_input_as_handled()
+				return
 			if not ke.echo:
 				stratagem_controller.set_menu_open(ke.pressed, self)
+				var player:=_get_local_player()
+				if is_instance_valid(player):player.stratagem_input_active=stratagem_controller.menu_open
+				if is_instance_valid(_hud):_hud.update_stratagem_ui(stratagem_controller,self)
 			return
 		if stratagem_controller.menu_open and ke.pressed and not ke.echo:
 			var dir := ""
@@ -604,6 +848,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					dir = StratagemData.DIR_RIGHT
 			if dir != "":
 				stratagem_controller.push_direction(dir, self)
+				var radio_player:=_get_local_player()
+				if is_instance_valid(radio_player):
+					radio_player.stratagem_input_active=stratagem_controller.menu_open
+					radio_player.stratagem_holding=not stratagem_controller.armed_stratagem_id.is_empty()
+				if is_instance_valid(_hud):_hud.update_stratagem_ui(stratagem_controller,self)
 				var vp := get_viewport()
 				if vp:
 					vp.set_input_as_handled()
@@ -612,13 +861,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb_ping := event as InputEventMouseButton
 		if mb_ping.pressed and mb_ping.button_index == MOUSE_BUTTON_MIDDLE:
 			var lp_ping := _get_local_player()
-			var p_idx := lp_ping.player_index if is_instance_valid(lp_ping) else 1
-			place_ping(get_global_mouse_position(), p_idx)
+			if not is_instance_valid(lp_ping) or lp_ping.is_dead or lp_ping.map_open:return
+			_request_mission_ping(get_global_mouse_position())
 			var vp_ping := get_viewport()
 			if vp_ping:
 				vp_ping.set_input_as_handled()
 			return
 	if event is InputEventMouseButton and stratagem_controller.armed_stratagem_id != "":
+		var local:=_get_local_player()
+		if is_instance_valid(local) and local.map_open:return
 		var mb := event as InputEventMouseButton
 		if mb.pressed:
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -634,53 +885,234 @@ func _unhandled_input(event: InputEvent) -> void:
 					if offset.length() > 280.0:
 						offset = offset.normalized() * 280.0
 					target_pos = lp.global_position + offset
-				stratagem_controller.throw_beacon(target_pos, lp, self)
+				if _is_lan_client():
+					if is_instance_valid(lp) and not lp.is_dead:
+						get_node("/root/NetworkManager").send_client_stratagem(stratagem_controller.armed_stratagem_id,target_pos)
+						stratagem_controller.cancel_armed()
+						lp.stratagem_holding=false
+						lp.play_stratagem_throw()
+				else:stratagem_controller.throw_beacon(target_pos,lp,self)
+				if is_instance_valid(_hud):_hud.update_stratagem_ui(stratagem_controller,self)
 				var vp := get_viewport()
 				if vp:
 					vp.set_input_as_handled()
 
 
-func revive_dead_players_at(pos: Vector2) -> int:
-	if reinforcements_left <= 0:
-		_notify("ПОДКРЕПЛЕНИЯ ИСЧЕРПАНЫ")
-		return 0
-	var revived := 0
+static func reinforcement_budget_for_players(count:int)->int:
+	return 5*clampi(count,1,4)
+
+func has_fallen_operatives()->bool:
 	for p in players:
-		if not is_instance_valid(p):
-			continue
-		if p.is_dead and reinforcements_left > 0:
-			p.is_dead = false
-			p.health = p.max_health
-			p.visible = true
-			p.global_position = pos
-			if p.has_method("grant_spawn_invulnerability"):
-				p.grant_spawn_invulnerability(2.0)
-			reinforcements_left = maxi(0, reinforcements_left - 1)
-			revived += 1
-	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
-		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
-	if revived > 0:
-		_notify("ПОДКРЕПЛЕНИЕ ВЫСАЖЕНО: %d (ОСТАЛОСЬ: %d)" % [revived, reinforcements_left])
-	return revived
+		if is_instance_valid(p) and p.is_dead:return true
+	return false
 
+func _remote_stratagem_controller(slot:int)->StratagemController:
+	if _remote_stratagem_controllers.has(slot):return _remote_stratagem_controllers[slot]
+	var nm:=get_node("/root/NetworkManager")
+	var extra:Array[String]=[]
+	extra.assign(nm.operation_stratagems.get(slot,nm.DEFAULT_STRATAGEMS))
+	var ctrl:=StratagemController.new();add_child(ctrl);ctrl.configure(extra,nm.get_operation_upgrade_levels(slot),true)
+	ctrl.beacon_thrown.connect(_announce_stratagem_beacon.bind(ctrl,slot))
+	_remote_stratagem_controllers[slot]=ctrl
+	return ctrl
 
-func _tick_reinforcements(delta: float) -> void:
-	if _finished or players.is_empty():
+func _on_client_stratagem_requested(peer_id:int,id:String,target:Vector2)->void:
+	if not _is_lan_host() or _finished:return
+	var nm:=get_node("/root/NetworkManager")
+	var slot:int=nm.get_peer_slot(peer_id)
+	var caller:=_get_player_by_index(slot)
+	if not is_instance_valid(caller) or caller.is_dead or caller.input_locked or not target.is_finite():return
+	var ctrl:=_remote_stratagem_controller(slot)
+	if not ctrl.slots.has(id):return
+	var avail:=ctrl.is_stratagem_available(id,self)
+	if not bool(avail.get("ok",false)):
+		nm.send_world_event("stratagem_reject",{"slot":slot,"reason":str(avail.get("reason","НЕДОСТУПНО"))})
 		return
-	if not get_alive_players().is_empty():
-		_auto_reinforce_timer = 0.0
+	var pos:=caller.global_position+(target-caller.global_position).limit_length(280.)
+	ctrl.armed_stratagem_id=id
+	ctrl.throw_beacon(pos,caller,self)
+
+func _announce_stratagem_beacon(id:String,pos:Vector2,ctrl:StratagemController,slot:int)->void:
+	if not _is_lan_host() or ctrl.active_beacons.is_empty():return
+	var beacon:Dictionary=ctrl.active_beacons.back()
+	get_node("/root/NetworkManager").send_world_event("stratagem_beacon",{"slot":slot,"id":id,"pos":pos,"origin":beacon.caller_pos,"delay":beacon.max_timer})
+
+func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
+	# Keep current hazard/modifier delivery and the one compact operations notice area.
+	if _is_lan_client() and event_name in ["mission_message","pickup_msg"] and is_instance_valid(_hud):
+		var notice:=str(payload.get("text",""))
+		if event_name=="pickup_msg":notice="P%d · %s"%[int(payload.get("slot",1)),notice]
+		_hud.add_message(notice)
 		return
-	if reinforcements_left <= 0:
-		_notify("ОТРЯД УНИЧТОЖЕН — ПОДКРЕПЛЕНИЙ НЕТ")
-		_finish_mission(false)
+	if event_name=="hazard_layout":
+		if _is_lan_client() and is_instance_valid(hazards):hazards.apply_base_layout(payload.get("layout"))
 		return
-	_auto_reinforce_timer += delta
-	if _auto_reinforce_timer >= 2.5:
-		_auto_reinforce_timer = 0.0
+	if event_name == "modifier_revealed":
+		var revealed_mods: Array = []
+		for id in payload.get("mod_ids", []):
+			var mod := MissionModifiers.get_by_id(str(id))
+			if not mod.is_empty():revealed_mods.append(mod)
+		_show_confirmed_modifier_reveal(int(payload.get("station", -1)), revealed_mods)
+		return
+	super._on_lobby_event_received(event_name,payload)
+	if not _is_lan_client():return
+	if not is_instance_valid(stratagem_controller):return
+	var actor:=_get_player_by_index(int(payload.get("slot",0)))
+	if event_name=="stratagem_beacon":
+		stratagem_controller.receive_confirmed_beacon(str(payload.get("id","")),payload.get("origin",Vector2.ZERO),payload.get("pos",Vector2.ZERO),float(payload.get("delay",3.)),actor,actor==_get_local_player(),self)
+	elif event_name=="stratagem_reject" and actor==_get_local_player():
+		_notify(str(payload.get("reason","НЕДОСТУПНО")))
+
+func reinforcement_in_flight()->bool:
+	return not _reinforcement_flight.is_empty()
+
+# A call reserves exactly one existing team token per fallen slot. Recovery
+# is confirmed only at touchdown; repeated requests cannot reserve it twice.
+func revive_dead_players_at(pos:Vector2,medkit_bonus:int=0)->int:
+	if _is_lan_client() or _finished or reinforcement_in_flight():return 0
+	if reinforcements_left<=0:
+		_notify("ПОДКРЕПЛЕНИЯ ИСЧЕРПАНЫ");return 0
+	var slots:Array[int]=[]
+	var spots:Dictionary={}
+	for p in players:
+		if not is_instance_valid(p) or not p.is_dead or reinforcements_left<=slots.size():continue
+		var candidate:=pos+Vector2(42.*slots.size(),0)
+		var selected:=Vector2.INF
+		for n in range(33):
+			var test:=candidate if n==0 else pos+Vector2.from_angle(float(n%8)*PI/4.)*(36.+float(n/8)*24.)
+			var clear:=is_spawn_pos_walkable(test,16.)
+			for other in spots.values():
+				if test.distance_to(other)<35.:clear=false
+			if clear:selected=test.snapped(Vector2(.25,.25));break
+		if not selected.is_finite():continue
+		slots.append(p.player_index);spots[p.player_index]=selected
+	if slots.is_empty():return 0
+	slots.sort()
+	reinforcements_left-=slots.size()
+	_reinforcement_flight_serial+=1
+	_reinforcement_flight={"id":_reinforcement_flight_serial,"center":pos.clamp(Vector2.ZERO,Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)).snapped(Vector2(.25,.25)),"age":0.,"slots":slots,"spots":spots,"landed":0,"bonus":medkit_bonus}
+	_ensure_reinforcement_visual()
+	if is_instance_valid(_hud):_hud.set_reinforcements(reinforcements_left,reinforcements_max)
+	_notify("ПОДКРЕПЛЕНИЕ В ПУТИ: %d (РЕЗЕРВ: %d)"%[slots.size(),reinforcements_left])
+	return slots.size()
+
+func _ensure_reinforcement_visual()->void:
+	if is_instance_valid(_reinforcement_visual):return
+	_reinforcement_visual=REINFORCEMENT_FLIGHT_VISUAL.new();_reinforcement_visual.name="ReinforcementFlight";add_child(_reinforcement_visual)
+
+func _clear_reinforcement_visual()->void:
+	if is_instance_valid(_airlift_audio):_airlift_audio.end_reinforcement()
+	if not _reinforcement_flight.is_empty():present_airlift_wind(Vector2(_reinforcement_flight.center),0.)
+	for slot in _reinforcement_flight.get("slots",[]):
+		var player:=_get_player_by_index(int(slot))
+		if is_instance_valid(player) and player.airlift_active:player.finish_airlift()
+	if is_instance_valid(_reinforcement_visual):_reinforcement_visual.queue_free();_reinforcement_visual=null
+	_reinforcement_flight.clear()
+
+func _tick_reinforcement_flight(delta:float)->void:
+	if not reinforcement_in_flight():return
+	var flight:=_reinforcement_flight
+	var slots:Array[int]=flight.slots
+	var client:=_is_lan_client()
+	var age:=float(flight.age)+delta
+	if client:age=minf(age,_reinforcement_host_age+.12)
+	flight.age=age
+	if not client:
+		for i in slots.size():
+			var slot:=slots[i];var bit:=1<<(slot-1)
+			if int(flight.landed)&bit:continue
+			var p:=_get_player_by_index(slot)
+			if not is_instance_valid(p):
+				# A disconnected, never-delivered slot cannot consume a life.
+				flight.landed=int(flight.landed)|bit;reinforcements_left=mini(reinforcements_max,reinforcements_left+1);continue
+			if age<REINFORCEMENT_FLIGHT_VISUAL.touchdown_time(i):continue
+			flight.landed=int(flight.landed)|bit
+			if p.is_dead:
+				p.resurrect(p.max_health,flight.spots[slot])
+				p.finish_airlift()
+				p.grant_spawn_invulnerability(2.)
+				if int(flight.bonus)>0:p.refill_medkits(clampi(int(flight.bonus),0,PlayerEntity.MAX_MEDKITS))
+				_notify("ПОДКРЕПЛЕНИЕ ВЫСАЖЕНО: %s"%p.player_name)
+		if age>=REINFORCEMENT_FLIGHT_VISUAL.end_time(slots.size()):
+			_clear_reinforcement_visual();return
+	else:
+		for slot in slots:
+			if not (int(flight.landed)&(1<<(slot-1))):continue
+			var p:=_get_player_by_index(slot)
+			if is_instance_valid(p) and not p.is_dead:p.finish_airlift()
+	_ensure_reinforcement_visual()
+	_reinforcement_visual.present(flight.center,age,slots,flight.spots,int(flight.landed),self)
+	_ensure_airlift_audio()
+	var strength:=smoothstep(0.,REINFORCEMENT_FLIGHT_VISUAL.APPROACH,age)*(1.-smoothstep(REINFORCEMENT_FLIGHT_VISUAL.touchdown_time(maxi(0,slots.size()-1)),REINFORCEMENT_FLIGHT_VISUAL.end_time(slots.size()),age))
+	_airlift_audio.present_reinforcement(self,int(flight.id),age,strength,Vector2(_reinforcement_visual.aircraft.position.x,Vector2(flight.center).y),int(flight.landed),slots,flight.spots)
+
+func _pack_reinforcement_flight()->PackedByteArray:
+	var out:=PackedByteArray()
+	if not reinforcement_in_flight():return out
+	var flight:=_reinforcement_flight
+	out.resize(26);out.encode_u16(0,int(flight.id)%65536);out.encode_u16(2,roundi(float(flight.age)*100.))
+	var mask:=0
+	for slot in flight.slots:mask|=1<<(int(slot)-1)
+	out[4]=mask;out[5]=int(flight.landed)
+	var center:Vector2=flight.center
+	out.encode_u16(6,roundi(center.x*4.));out.encode_u16(8,roundi(center.y*4.))
+	for slot in flight.slots:
+		var spot:Vector2=flight.spots[slot]
+		out.encode_u16(10+(int(slot)-1)*4,roundi(spot.x*4.));out.encode_u16(12+(int(slot)-1)*4,roundi(spot.y*4.))
+	return out
+
+func _apply_reinforcement_flight(raw:Variant)->void:
+	if not raw is PackedByteArray:return
+	if raw.is_empty():
+		if reinforcement_in_flight():_clear_reinforcement_visual()
+		return
+	if raw.size()!=26:return
+	var data:PackedByteArray=raw
+	var id:=data.decode_u16(0)
+	if not reinforcement_in_flight() or id!=int(_reinforcement_flight.id):
+		_clear_reinforcement_visual()
+		var slots:Array[int]=[];var spots:Dictionary={}
+		for slot in range(1,5):
+			if not (int(data[4])&(1<<(slot-1))):continue
+			slots.append(slot);spots[slot]=Vector2(data.decode_u16(10+(slot-1)*4),data.decode_u16(12+(slot-1)*4))*.25
+		_reinforcement_flight={"id":id,"age":0.,"slots":slots,"spots":spots,"center":Vector2(data.decode_u16(6),data.decode_u16(8))*.25,"landed":int(data[5])}
+	_reinforcement_host_age=float(data.decode_u16(2))*.01
+	_reinforcement_flight.age=maxf(float(_reinforcement_flight.age),_reinforcement_host_age-.06)
+	_reinforcement_flight.landed=int(data[5])
+
+func _tick_reinforcements(delta:float)->void:
+	if _finished or players.is_empty() or phase=="landing":return
+	if not get_alive_players().is_empty():_auto_reinforce_timer=0.;return
+	if reinforcement_in_flight():_auto_reinforce_timer=0.;return
+	if reinforcements_left<=0:
+		_notify("ОТРЯД УНИЧТОЖЕН — ПОДКРЕПЛЕНИЙ НЕТ");_finish_mission(false);return
+	_auto_reinforce_timer+=delta
+	if _auto_reinforce_timer>=2.5:
+		_auto_reinforce_timer=0.
 		revive_dead_players_at(landing_pos)
 
 
+func _request_mission_ping(world_pos:Vector2)->void:
+	var local:=_get_local_player()
+	if not is_instance_valid(local) or local.is_dead or local.airlift_active or _finished:return
+	place_ping(world_pos,local.player_index)
+
+func _valid_ping_point(pos:Vector2)->bool:
+	return pos.is_finite() and Rect2(Vector2.ZERO,Vector2(MissionGenerator.MAP_WIDTH,MissionGenerator.MAP_HEIGHT)).has_point(pos)
+
+func _on_client_ping_requested(peer_id:int,target:Vector2)->void:
+	if not _is_lan_host() or _finished or not _valid_ping_point(target):return
+	var nm:=get_node("/root/NetworkManager")
+	var actor:=_get_player_by_index(nm.get_peer_slot(peer_id))
+	if not is_instance_valid(actor) or actor.is_dead or actor.airlift_active:return
+	# The confirmed owner is never client-provided.
+	place_ping(target,actor.player_index)
+
 func place_ping(world_pos: Vector2, player_index: int = 1) -> Dictionary:
+	if _finished or not _valid_ping_point(world_pos):return {}
+	if _is_lan_client():
+		get_node("/root/NetworkManager").send_client_ping(world_pos)
+		return {}
 	var kind := "ground"
 	for e in enemies_in_radius(world_pos, 48.0):
 		if is_instance_valid(e):
@@ -693,21 +1125,69 @@ func place_ping(world_pos: Vector2, player_index: int = 1) -> Dictionary:
 				kind = "trophy"
 				world_pos = t.global_position
 				break
+	return _append_confirmed_ping(world_pos,kind,player_index)
+
+
+func _append_confirmed_ping(world_pos:Vector2,kind:String,player_index:int)->Dictionary:
+	if not _valid_ping_point(world_pos) or kind not in ["ground","enemy","trophy"] or player_index<1 or player_index>MAX_PLAYERS:return {}
 	var ping := {
 		"pos": world_pos,
 		"kind": kind,
 		"player_index": player_index,
 		"ttl": 8.0,
 	}
+	# Keep the existing eight-second lifetime and allow consecutive clicks,
+	# while bounding the replicated set even if a mouse is held/repeated.
+	var owned:Array[int]=[]
+	for i in active_pings.size():
+		if int(active_pings[i].player_index)==player_index:owned.append(i)
+	if owned.size()>=8:active_pings.remove_at(owned[0])
 	active_pings.append(ping)
 	_rebuild_ping_visuals()
-	if _hud and is_instance_valid(_hud) and _hud.has_method("set_pings"):
+	if _hud and is_instance_valid(_hud):
 		_hud.set_pings(active_pings)
-	if has_node("/root/NetworkManager"):
-		var nm := get_node("/root/NetworkManager")
-		if nm.is_network_active():
-			nm.send_world_event("mission_ping", {"x": world_pos.x, "y": world_pos.y, "kind": kind, "player_index": player_index})
 	return ping
+
+
+const PING_KINDS:Array[String]=["ground","enemy","trophy"]
+
+func get_mission_state()->Dictionary:
+	var state:=super.get_mission_state()
+	if phase=="landing" and _intro_started:
+		# 19 bytes during insertion only. The map is smaller than the u16
+		# quarter-pixel coordinate range; no dictionary per slot in snapshots.
+		var packet:=PackedByteArray();packet.resize(19)
+		packet.encode_u16(0,roundi(_intro_elapsed*100.));packet[2]=_intro_done_mask
+		for slot in range(1,5):
+			var spot:Vector2=_intro_spots.get(slot,Vector2.ZERO)
+			packet.encode_u16(3+(slot-1)*4,roundi(spot.x*4.))
+			packet.encode_u16(5+(slot-1)*4,roundi(spot.y*4.))
+		state["intro"]=packet
+	if reinforcement_in_flight():state["rl"]=_pack_reinforcement_flight()
+	if not active_pings.is_empty():
+		var packed:=PackedFloat32Array()
+		for p in active_pings:
+			packed.append_array(PackedFloat32Array([p.pos.x,p.pos.y,PING_KINDS.find(p.kind),p.player_index,p.ttl]))
+		state["pg"]=packed
+	return state
+
+func _apply_confirmed_pings(raw:Variant)->void:
+	if not raw is PackedFloat32Array or raw.size()%5!=0:return
+	var next:Array[Dictionary]=[]
+	for i in range(0,raw.size(),5):
+		var pos:=Vector2(raw[i],raw[i+1])
+		var kind:=int(raw[i+2]);var slot:=int(raw[i+3]);var ttl:=float(raw[i+4])
+		if not _valid_ping_point(pos) or kind<0 or kind>=PING_KINDS.size() or slot<1 or slot>MAX_PLAYERS or ttl<=0.:continue
+		next.append({"pos":pos,"kind":PING_KINDS[kind],"player_index":slot,"ttl":ttl})
+	var changed:=next.size()!=active_pings.size()
+	if not changed:
+		for i in next.size():
+			if next[i].pos!=active_pings[i].pos or next[i].kind!=active_pings[i].kind or next[i].player_index!=active_pings[i].player_index:
+				changed=true;break
+	active_pings=next
+	if changed:
+		_rebuild_ping_visuals()
+		if is_instance_valid(_hud):_hud.set_pings(active_pings)
 
 
 func _tick_pings(delta: float) -> void:
@@ -729,6 +1209,7 @@ func _rebuild_ping_visuals() -> void:
 	if _ping_layer == null or not is_instance_valid(_ping_layer):
 		return
 	for child in _ping_layer.get_children():
+		_ping_layer.remove_child(child)
 		child.queue_free()
 	for pg in active_pings:
 		var p_pos: Vector2 = pg.get("pos", Vector2.ZERO)
@@ -750,11 +1231,28 @@ func _rebuild_ping_visuals() -> void:
 		_ping_layer.add_child(ring)
 
 
-func spawn_resupply_crate(pos: Vector2) -> int:
+# Host-owned dispatch for the fictional game effects. The accepted
+# controller supplies its own game upgrade values with the beacon.
+func execute_operation_stratagem(id:String,caller_pos:Vector2,pos:Vector2,mods:Dictionary,controller:StratagemController)->void:
+	if _is_lan_client():return
+	var category:=str(StratagemData.get_stratagem(id).get("category",""))
+	match category:
+		"turret":spawn_turret_stratagem(id,pos,mods)
+		"strike":spawn_strike(id,caller_pos,pos,mods)
+		"equipment":spawn_equipment_drop(id,pos,mods,controller)
+		_:
+			match id:
+				"reinforce":revive_dead_players_at(pos,int(mods.get("revive_medkit_bonus",0)))
+				"resupply":spawn_resupply_crate(pos,int(mods.get("resupply_bonus",0)))
+				"extraction":call_extraction_from_stratagem(pos,float(mods.get("extract_hold_mult",1.)))
+
+
+func spawn_resupply_crate(pos: Vector2,additional:int=0) -> int:
 	var offsets: Array[Vector2] = [
 		Vector2(-24.0, -24.0), Vector2(24.0, -24.0),
 		Vector2(-24.0, 24.0), Vector2(24.0, 24.0)
 	]
+	for i in clampi(additional,0,4):offsets.append(Vector2.from_angle(float(i)*PI*.5)*48.)
 	var spawned := 0
 	var container: Node = entities if is_instance_valid(entities) else self
 	for off in offsets:
@@ -771,35 +1269,35 @@ func spawn_resupply_crate(pos: Vector2) -> int:
 	return spawned
 
 
-func call_extraction_from_stratagem(_pos: Vector2) -> bool:
+func call_extraction_from_stratagem(_pos: Vector2,hold_mult:float=1.) -> bool:
 	if phase != "extraction" or extraction_state != "idle":
 		return false
 	extraction_state = "holding"
-	extraction_timer = extraction_hold_duration
+	extraction_timer = extraction_hold_duration * clampf(hold_mult,.7,1.)
 	_extraction_wave_timer = 10.0
-	_notify("ВЕРТОЛЁТ ВЫЗВАН — УДЕРЖИВАЙТЕ ЗОНУ %d СЕК" % int(extraction_hold_duration))
+	_notify("ВЕРТОЛЁТ ВЫЗВАН — УДЕРЖИВАЙТЕ ЗОНУ %d СЕК" % ceili(extraction_timer))
 	return true
 
 
-func spawn_strike(strike_id: String, caller_pos: Vector2, target_pos: Vector2) -> StrikeEffect:
+func spawn_strike(strike_id: String, caller_pos: Vector2, target_pos: Vector2,mods:Dictionary={}) -> StrikeEffect:
 	if strike_id == "flare":
-		return add_flare(target_pos, StrikeEffect.FLARE_RADIUS, StrikeEffect.FLARE_DURATION)
+		return add_flare(target_pos, StrikeEffect.FLARE_RADIUS, StrikeEffect.FLARE_DURATION,mods)
 	var container: Node = entities if is_instance_valid(entities) else self
 	var fx := StrikeEffect.new()
 	fx.name = "Strike_%s" % strike_id
 	container.add_child(fx)
-	fx.setup(strike_id, caller_pos, target_pos)
+	fx.setup(strike_id, caller_pos, target_pos,mods)
 	var def := StratagemData.get_stratagem(strike_id)
 	_notify("УДАР: %s" % str(def.get("name", strike_id)).to_upper())
 	return fx
 
 
-func add_flare(pos: Vector2, _radius: float, _duration: float) -> StrikeEffect:
+func add_flare(pos: Vector2, _radius: float, _duration: float,mods:Dictionary={}) -> StrikeEffect:
 	var container: Node = entities if is_instance_valid(entities) else self
 	var fx := StrikeEffect.new()
 	fx.name = "Flare"
 	container.add_child(fx)
-	fx.setup("flare", pos, pos)
+	fx.setup("flare", pos, pos,mods)
 	_notify("ОСВЕТИТЕЛЬНАЯ РАКЕТА ЗАПУЩЕНА")
 	return fx
 
@@ -817,7 +1315,7 @@ func reveal_area(pos: Vector2, radius: float) -> int:
 	return revealed_count
 
 
-func spawn_equipment_drop(equip_id: String, pos: Vector2) -> Node:
+func spawn_equipment_drop(equip_id: String, pos: Vector2,mods:Dictionary={},caller_controller:StratagemController=null) -> Node:
 	var def := StratagemData.get_stratagem(equip_id)
 	var equip_name := str(def.get("name", equip_id)).to_upper()
 	if def.has("weapon"):
@@ -829,7 +1327,7 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2) -> Node:
 			return null
 		pk.position = pos
 		pk.delete_on_pickup = true
-		pk.set_delete_counter(120.0)
+		pk.set_delete_counter(120.0*clampf(float(mods.get("drop_lifetime_mult",1.)),1.,2.))
 		pk.set_meta("equipment_id", equip_id)
 		pk.set_meta("weapon_id", weapon_id)
 		container.add_child(pk)
@@ -837,10 +1335,11 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2) -> Node:
 		return pk
 	match equip_id:
 		"prc25":
-			if stratagem_controller != null and is_instance_valid(stratagem_controller):
-				stratagem_controller.cooldown_multiplier = 0.7
-			_notify("СНАРЯЖЕНИЕ: %s (−30%% КД)" % equip_name)
-			return stratagem_controller
+			var owner_controller:=caller_controller if is_instance_valid(caller_controller) else stratagem_controller
+			var mult:=.7*clampf(float(mods.get("radio_mult",1.)),.75,1.)
+			if is_instance_valid(owner_controller):owner_controller.cooldown_multiplier=mult
+			_notify("СНАРЯЖЕНИЕ: %s (−%d%% КД)" % [equip_name,roundi((1.-mult)*100.)])
+			return owner_controller
 		"flak_m69":
 			var nearest: CreatureBase = null
 			var best_dist := INF
@@ -852,7 +1351,7 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2) -> Node:
 					best_dist = d
 					nearest = p
 			if nearest != null:
-				nearest.set_meta("damage_taken_mult", 0.75)
+				nearest.set_meta("damage_taken_mult", 0.75*clampf(float(mods.get("armor_mult",1.)),.75,1.))
 				nearest.set_meta("speed_mult", 0.9)
 			_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
 			return nearest
@@ -890,9 +1389,6 @@ func trigger_command_recall() -> void:
 	if phase == "extraction" and (extraction_state == "holding" or extraction_state == "landed"):
 		_notify("КОМАНДОВАНИЕ ОТЗЫВАЕТ ОТРЯД — ПОСЛЕДНИЙ ВЕРТОЛЁТ УЖЕ В ПУТИ!")
 		return
-	if is_instance_valid(_barrier):
-		_barrier.queue_free()
-		_barrier = null
 	if is_instance_valid(_heli):
 		_heli.queue_free()
 		_heli = null
@@ -904,15 +1400,167 @@ func trigger_command_recall() -> void:
 	_notify("КОМАНДОВАНИЕ ОТЗЫВАЕТ ОТРЯД — ПОСЛЕДНИЙ ВЕРТОЛЁТ ПРИБУДЕТ ЧЕРЕЗ 2 МИН!")
 
 
+func present_airlift_wind(center:Vector2,amount:float)->void:
+	var strength:=clampf(amount,0.,1.)
+	if not get_camera_world_rect().grow(220.).has_point(center):strength=0.
+	if is_zero_approx(strength) and is_zero_approx(_airlift_wind_amount):return
+	_airlift_wind_amount=strength
+	if current_room and current_room.has_method("set_airlift_wind"):current_room.set_airlift_wind(center,strength)
+	if not is_instance_valid(_airlift_wind):
+		_airlift_wind=AIRLIFT_WIND_VISUAL.new();_airlift_wind.name="AirliftGroundAir";_airlift_wind.z_index=1;add_child(_airlift_wind)
+	_airlift_wind.present(center,strength,DayNightCycle.darkness_at(_day_elapsed))
+
+func _set_intro_hud_alpha(alpha:float)->void:
+	_intro_hud_alpha=clampf(alpha,0.,1.)
+	if is_instance_valid(_hud):_hud.set_insertion_hud_alpha(_intro_hud_alpha)
+	if is_instance_valid(hud) and hud.has_method("set_insertion_hud_alpha"):hud.set_insertion_hud_alpha(_intro_hud_alpha)
+	for p in players:
+		if is_instance_valid(p):
+			if is_instance_valid(p.name_label):p.name_label.modulate.a=smoothstep(.10,1.,_intro_hud_alpha)
+			if is_instance_valid(p.color_indicator):p.color_indicator.modulate.a=smoothstep(.10,1.,_intro_hud_alpha)
+
+func _update_intro_cinema(weight:float)->void:
+	_intro_weight=clampf(weight,0.,1.)
+	if not is_instance_valid(_intro_bars):
+		_intro_bars=CanvasLayer.new();_intro_bars.layer=5;_intro_bars.name="InsertionLetterbox";add_child(_intro_bars)
+		_intro_top=ColorRect.new();_intro_bottom=ColorRect.new()
+		for bar in [_intro_top,_intro_bottom]:
+			bar.color=Color.BLACK;bar.mouse_filter=Control.MOUSE_FILTER_IGNORE;_intro_bars.add_child(bar)
+	var size:=get_viewport().get_visible_rect().size
+	var h:=maxf(0.,(size.y-size.x*9./21.)*.5)*_intro_weight
+	_intro_top.size=Vector2(size.x,h);_intro_top.position=Vector2.ZERO
+	_intro_bottom.size=Vector2(size.x,h);_intro_bottom.position=Vector2(0,size.y-h)
+
+func _update_camera(delta:float,snap:bool=false)->void:
+	super._update_camera(delta,snap)
+	if not is_instance_valid(camera) or not _intro_camera_active:return
+	# Frame the landing pad and the descending silhouettes with no shake.
+	var center:=landing_pos+Vector2(0,-40)
+	camera.zoom=_intro_camera_zoom.lerp(_intro_camera_zoom*1.22,_intro_weight)
+	camera.global_position=_clamp_camera_to_room(camera.global_position.lerp(center,_intro_weight*.92))
+
+func _ensure_airlift_audio()->void:
+	if is_instance_valid(_airlift_audio):return
+	_airlift_audio=preload("res://world/missions/airlift_audio.gd").new()
+	_airlift_audio.name="AirliftAudio";add_child(_airlift_audio)
+
+func _start_intro()->void:
+	if _intro_started:return
+	_intro_started=true;_intro_heading=int([1,3,5,7][posmod(mission_seed,4)])
+	if is_instance_valid(camera):_intro_camera_active=true;_intro_camera_zoom=camera.zoom
+	_intro_rope_root=Node2D.new();_intro_rope_root.name="InsertionRopes";_intro_rope_root.z_index=0;add_child(_intro_rope_root)
+	if is_instance_valid(_heli):_heli.z_index=24;HELI_VIEWS.apply_view(_heli,_intro_heading)
+	for p in players:
+		if is_instance_valid(p):_intro_slots.append(p.player_index)
+	_intro_slots.sort()
+	var used:Array[Vector2]=[]
+	for slot in _intro_slots:
+		var desired:=landing_pos+INTRO_FEET[slot-1]
+		var chosen:=desired
+		var desired_clear:=is_spawn_pos_walkable(desired,16.)
+		for prior in used:
+			if desired.distance_to(prior)<36.:desired_clear=false
+		if not desired_clear:
+			# Preserve a genuinely walkable, separated landing around the pad.
+			for n in range(24):
+				var candidate:=landing_pos+INTRO_FEET[slot-1].rotated(float(n%8)*PI/4.).normalized()*(62.+float(n/8)*22.)
+				var clear:=is_spawn_pos_walkable(candidate,16.)
+				for prior in used:
+					if candidate.distance_to(prior)<36.:clear=false
+				if clear:chosen=candidate;break
+		chosen=chosen.snapped(Vector2(.25,.25));_intro_spots[slot]=chosen;used.append(chosen)
+		var line:=Line2D.new();line.width=2.8;line.default_color=Color("#282b23");line.antialiased=true;line.z_index=20 if slot>=3 else 26
+		var highlight:=Line2D.new();highlight.width=1.05;highlight.default_color=Color("#b09d70");line.add_child(highlight)
+		_intro_rope_root.add_child(line);_intro_ropes[slot]=line
+		var actor:=_get_player_by_index(slot)
+		if is_instance_valid(actor):actor.set_airlift_visual(chosen,Vector2.ZERO,Vector2.DOWN,false)
+
+func _intro_ends_at()->float:
+	return INTRO_APPROACH+INTRO_DESCENT+float(maxi(0,_intro_slots.size()-1))*INTRO_STAGGER+.95
+
 func _tick_landing(delta: float) -> void:
+	_start_intro()
+	var client:=_is_lan_client()
+	if client:
+		# Give the actual client scene time to draw before it signals ready.
+		# A slow load must not skip the helicopter sequence.
+		if _intro_host_time<=.01:
+			_intro_ready_retry-=delta
+			if _intro_ready_retry<=0.:
+				_intro_ready_retry=.6;get_node("/root/NetworkManager").send_client_weapon_action("intro_ready")
+		_intro_elapsed=minf(_intro_elapsed+delta,_intro_host_time+.12) if _intro_host_time>0. else 0.
+	else:
+		var ready:=true
+		for p in players:
+			if is_instance_valid(p) and p.player_index!=1 and not _intro_ready_slots.has(p.player_index):ready=false
+		_intro_wait_time+=delta
+		if ready or not _is_lan_host() or _intro_wait_time>=30.:_intro_elapsed+=delta
+	var hover:=landing_pos+Vector2(0,-INTRO_HOVER)
+	var approach:=smoothstep(0.,INTRO_APPROACH,_intro_elapsed)
+	var last_contact:=_intro_ends_at()-.95
+	var depart:=smoothstep(last_contact,_intro_ends_at(),_intro_elapsed)
+	var weight:=smoothstep(0.,1.0,_intro_elapsed)*(1.-depart)
+	_update_intro_cinema(weight)
+	_set_intro_hud_alpha(0.)
 	if is_instance_valid(_heli):
-		_heli.position = _heli.position.lerp(_heli_target, clampf(delta * 2.2, 0.0, 1.0))
+		var flow:=Vector2.from_angle(float(_intro_heading)*PI/4.)
+		var exit_heading:=posmod(_intro_heading+2,8)
+		var exit_dir:=Vector2.from_angle(float(exit_heading)*PI/4.)
+		HELI_VIEWS.apply_view(_heli,exit_heading if depart>.01 else _intro_heading)
+		_heli.position=(hover-flow*200.+Vector2(0,-150)).lerp(hover,approach)+(exit_dir*220.+Vector2(0,-210))*depart
 		_update_heli_shadow()
-	_landing_timer -= delta
-	if _landing_timer <= 0.0:
-		phase = "station"
-		station_index = 0
+		present_airlift_wind(Vector2(_heli.position.x,landing_pos.y),approach*(1.-depart))
+	for i in _intro_slots.size():
+		var slot:=_intro_slots[i];var actor:=_get_player_by_index(slot)
+		var line:Line2D=_intro_ropes[slot]
+		var bit:=1<<(slot-1)
+		if not is_instance_valid(actor):
+			line.hide()
+			if not client:_intro_done_mask|=bit
+			continue
+		var start:=INTRO_APPROACH+float(i)*INTRO_STAGGER
+		var t:=clampf((_intro_elapsed-start)/INTRO_DESCENT,0.,1.)
+		var released:=bool((_intro_host_mask if client else _intro_done_mask)&bit)
+		if released or (not client and t>=1.):
+			if not client:_intro_done_mask|=bit
+			line.hide();actor.finish_airlift();continue
+		var ground:Vector2=_intro_spots[slot]
+		var anchor:=hover+HELI_VIEWS.door_anchor(_intro_heading,slot,slot>=3)
+		var foot:=anchor+Vector2(0,34)
+		foot=foot.lerp(ground,smoothstep(0.,1.,t))
+		var sway:=sin(_intro_elapsed*4.+float(i)*.85)*4.0*sin(t*PI)
+		foot.x+=sway
+		var shown:=_intro_elapsed>=start
+		actor.set_airlift_visual(ground,foot-ground,Vector2(-.35 if ground.x<landing_pos.x else .35,.94),shown)
+		# The entire far rig, including nested head/arm sprites, sits behind the cabin.
+		actor.z_index=9 if slot>=3 else 28
+		line.visible=shown
+		if shown:
+			var grip:=foot+Vector2(0,-34)
+			if is_instance_valid(actor.visual_root):
+				var rig=actor.visual_root.get("_body_rig")
+				if is_instance_valid(rig) and rig.is_configured():grip=actor.visual_root.to_global(rig.hand_anchor(actor.facing_direction))
+			var bottom:=ground+Vector2(0,-3)
+			var points:=PackedVector2Array([anchor,anchor.lerp(grip,.5)+Vector2(sway*.35,0),grip,bottom])
+			line.points=points;(line.get_child(0) as Line2D).points=points
+	if _intro_elapsed>.01:
+		_ensure_airlift_audio()
+		var audio_center:=Vector2(_heli.position.x,landing_pos.y) if is_instance_valid(_heli) else landing_pos
+		_airlift_audio.present_intro(self,_intro_elapsed,approach*(1.-depart),audio_center,_intro_host_mask if client else _intro_done_mask,_intro_slots,_intro_spots)
+	if not client and _intro_elapsed>=_intro_ends_at():
+		_end_intro();phase="station";station_index=0
 		_notify("ВЫСАДКА ЗАВЕРШЕНА — ОТКРОЙТЕ КАРТУ [TAB]")
+
+func _end_intro()->void:
+	_intro_weight=0.
+	if is_instance_valid(_airlift_audio):_airlift_audio.end_intro()
+	if _intro_camera_active and is_instance_valid(camera):camera.zoom=_intro_camera_zoom;_intro_camera_active=false
+	if is_instance_valid(_intro_bars):_intro_bars.queue_free();_intro_bars=null
+	present_airlift_wind(landing_pos,0.)
+	for p in players:
+		if is_instance_valid(p):p.finish_airlift()
+	if is_instance_valid(_intro_rope_root):_intro_rope_root.queue_free();_intro_rope_root=null
+	if is_instance_valid(_heli) and _heli_target==landing_pos:_heli.queue_free();_heli=null
 
 
 func _tick_station(delta: float) -> void:
@@ -980,6 +1628,21 @@ func _tick_station(delta: float) -> void:
 			station_index = best_idx
 
 
+func _tick_client_extraction_visual(delta:float)->void:
+	# Only the server changes extraction state and awards the operation.
+	# A first snapshot can already show a landed helicopter: replace the old
+	# insertion helicopter instead of interpolating it across the whole map.
+	if extraction_state=="landed":
+		var confirmed:Vector2=mission_state.get("heli_pos",extract_pos)
+		if not is_instance_valid(_heli) or _heli_target.distance_to(extract_pos)>1.:
+			if is_instance_valid(_heli):_heli.queue_free();_heli=null
+			_place_heli(extract_pos);_heli.position=confirmed
+		else:_heli.position=_heli.position.lerp(confirmed,clampf(delta*7.,0.,1.))
+		_update_heli_shadow()
+	elif is_instance_valid(_heli):
+		_heli.queue_free();_heli=null
+
+
 func _tick_extraction(delta: float) -> void:
 	match extraction_state:
 		"idle":
@@ -1019,12 +1682,22 @@ func _tick_extraction(delta: float) -> void:
 			extraction_timer -= delta
 			if _hud and is_instance_valid(_hud):
 				_hud.set_timer(maxf(extraction_timer, 0.0))
-			for p in get_alive_players():
+			var alive:=get_alive_players()
+			var present:Array[PlayerEntity]=[]
+			for p in alive:
 				if p.global_position.distance_to(_heli_target) < EXTRACTION_RADIUS:
-					_finish_mission(true)
-					return
+					present.append(p)
+			# Wait for the living squad, or for the existing boarding deadline.
+			# At departure, only the operatives actually in the zone take
+			# their carried trophies. The confirmed reward is still shared.
+			if not present.is_empty() and (present.size()==alive.size() or extraction_timer<=0.0):
+				_evacuated_slots.clear()
+				for p in present:_evacuated_slots.append(p.player_index)
+				_finish_mission(true)
+				return
 			if extraction_timer <= 0.0:
 				extraction_state = "departed"
+				_evacuated_slots.clear()
 				_notify("ВЕРТОЛЁТ УЛЕТЕЛ — ЭВАКУАЦИЯ СОРВАНА")
 				_finish_mission(false)
 		"departed":
@@ -1058,9 +1731,6 @@ func _complete_station() -> void:
 
 
 func _open_extraction() -> void:
-	if is_instance_valid(_barrier):
-		_barrier.queue_free()
-		_barrier = null
 	if is_instance_valid(_heli):
 		_heli.queue_free()
 		_heli = null
@@ -1071,23 +1741,8 @@ func _open_extraction() -> void:
 	_notify("ВСЕ ЗАДАНИЯ ВЫПОЛНЕНЫ — ВЫЗОВИТЕ ВЕРТОЛЁТ НА ТОЧКЕ ЭВАКУАЦИИ [E]")
 
 
-func _move_barrier_to(index: int) -> void:
-	if index < 0 or index >= plan.get("stations", []).size():
-		return
-	var x := float(plan["stations"][index].get("x", 0.0)) + 330.0
-	if not is_instance_valid(_barrier):
-		_barrier = StaticBody2D.new()
-		_barrier.name = "FrontLine"
-		var col := CollisionShape2D.new()
-		var rect := RectangleShape2D.new()
-		rect.size = Vector2(36.0, MissionGenerator.ROOM_HEIGHT + 200.0)
-		col.shape = rect
-		_barrier.add_child(col)
-		add_child(_barrier)
-	_barrier.position = Vector2(x, MissionGenerator.ROOM_HEIGHT * 0.5)
-
-
 func _finish_mission(success: bool) -> void:
+	if _is_lan_client():return
 	if _finished:
 		return
 	_finished = true
@@ -1099,6 +1754,7 @@ func _finish_mission(success: bool) -> void:
 		build_mission_summary(true)
 		_trigger_game_over("ЭВАКУАЦИЯ ВЕРТОЛЁТОМ")
 	else:
+		_evacuated_slots.clear()
 		build_mission_summary(false)
 		_trigger_game_over("ОПЕРАЦИЯ ПРОВАЛЕНА")
 
@@ -1108,16 +1764,22 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 	for obj in objectives:
 		if obj != null and obj.is_done():
 			completed_objectives += 1
+	# A revealed/active/dormant station alone has not earned its bonus.
+	# Count only modifiers of goals that the host actually completed.
 	var modifier_count := 0
-	for st in station_modifier_states:
-		if st is Dictionary and str(st.get("state", "hidden")) != "hidden":
-			var mods: Array = st.get("mods", [])
-			modifier_count += mods.size()
+	for i in mini(station_modifier_states.size(),objectives.size()):
+		var st:Dictionary=station_modifier_states[i]
+		if str(st.get("state","hidden"))=="cleared" and objectives[i].is_done():
+			var mods:Array=st.get("mods",[])
+			modifier_count+=mods.size()
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var random_loadout:=bool(nm.operation_profiles.get(nm.get_local_player_index(),{}).get("random",false)) if nm else false
 	var xp_breakdown := ProgressionData.calculate_mission_xp({
 		"difficulty_index": difficulty_index,
 		"completed_objectives": completed_objectives,
 		"modifier_count": modifier_count,
-		"deaths": _mission_deaths
+		"deaths": _mission_deaths,
+		"random_loadout":random_loadout
 	})
 	var rank_result: Dictionary = {}
 	if is_inside_tree():
@@ -1131,6 +1793,8 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 		"deaths": _mission_deaths,
 		"friendly_fire_kills": friendly_fire_kills,
 		"extracted_trophies": extracted_trophies.duplicate(),
+		"evacuated_slots":_evacuated_slots.duplicate(),
+		"evacuation_squad_size":players.size(),
 		"difficulty_index": difficulty_index,
 		"completed_objectives": completed_objectives,
 		"total_objectives": objectives.size(),
@@ -1145,11 +1809,53 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 	return summary
 
 
+# No private save data is transmitted. The host resolves the final mission
+# record and applies the immutable RANDOM selection independently per slot.
+func network_mission_result()->Dictionary:
+	var gm:=get_node_or_null("/root/GameManager")
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if not gm or not nm:return {}
+	var source:Dictionary=gm.last_mission_summary
+	if source.is_empty():return {}
+	var result:Dictionary={}
+	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size"]:
+		result[key]=source.get(key,0)
+	var xp_by_slot:Dictionary={}
+	for entry in nm.get_sorted_roster():
+		var slot:=int(entry.slot)
+		var random_eligible:=bool(nm.operation_profiles.get(slot,{}).get("random",false))
+		xp_by_slot[slot]=ProgressionData.calculate_mission_xp({"difficulty_index":difficulty_index,"completed_objectives":result.completed_objectives,"modifier_count":result.modifier_count,"deaths":result.deaths,"random_loadout":random_eligible})
+	result["xp_by_slot"]=xp_by_slot
+	return result
+
+
+func _on_match_ended_received(reason:String,p1_score:int,p2_score:int,winner_idx:int,total_kills:int,wave:int)->void:
+	if _finished:return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var result:Dictionary=nm.operation_result if nm else {}
+	if result.is_empty():
+		super._on_match_ended_received(reason,p1_score,p2_score,winner_idx,total_kills,wave)
+		return
+	# Only the authority may cause a LAN operation to award XP and end.
+	_finished=true;is_game_over=true
+	var summary:=result.duplicate(true)
+	var xp:Dictionary=summary.get("xp_by_slot",{}).get(nm.get_local_player_index(),{})
+	summary.erase("xp_by_slot")
+	summary["xp_breakdown"]=xp
+	summary["rank_result"]=get_node("/root/SaveData").add_xp(int(xp.get("total_xp",0)))
+	if bool(summary.get("success",false)):
+		var trophies:Dictionary=summary.get("extracted_trophies",{})
+		get_node("/root/SaveData").add_trophies(trophies)
+	var gm:=get_node_or_null("/root/GameManager")
+	if gm:gm.last_mission_summary=summary
+	_open_debrief(reason)
+
+
 func _credit_extracted_trophies(persist: bool = true) -> Dictionary:
 	extracted_trophies = {"dogtag": 0, "intel": 0, "blackbox": 0}
 	var total := 0
 	for p in players:
-		if is_instance_valid(p) and p is PlayerEntity and not (p as PlayerEntity).is_dead:
+		if is_instance_valid(p) and p is PlayerEntity and not (p as PlayerEntity).is_dead and _evacuated_slots.has((p as PlayerEntity).player_index):
 			var carried: Dictionary = (p as PlayerEntity).get_carried_trophies()
 			for k in ["dogtag", "intel", "blackbox"]:
 				var cnt := maxi(0, int(carried.get(k, 0)))
@@ -1165,7 +1871,9 @@ func _credit_extracted_trophies(persist: bool = true) -> Dictionary:
 func spawn_trophy(trophy_type: String, pos: Vector2, trophy_id: String = "") -> TrophyPickup:
 	var t := TrophyPickup.new()
 	t.trophy_type = trophy_type
-	t.trophy_id = trophy_id if not trophy_id.is_empty() else "trophy_drop_%d" % _trophies.size()
+	if trophy_id.is_empty():
+		_trophy_drop_serial+=1;t.trophy_id="trophy_drop_%d"%_trophy_drop_serial
+	else:t.trophy_id=trophy_id
 	t.global_position = pos
 	var parent_node: Node = entities if is_instance_valid(entities) else self
 	parent_node.add_child(t)
@@ -1181,10 +1889,14 @@ func _spawn_trophies() -> void:
 			var t_type := String(entry.get("type", "dogtag"))
 			var t_id := String(entry.get("id", ""))
 			spawn_trophy(t_type, pos, t_id)
+	_spawn_trophy_sites(true)
+
+func _spawn_trophy_sites(spawn_drops:bool)->void:
 	for site in plan.get("trophy_sites", []):
 		if site is Dictionary:
 			var vis := TrophySites.build_site_visual(site)
 			add_child(vis)
+			if not spawn_drops:continue
 			var s_pos: Vector2 = site.get("pos", Vector2.ZERO)
 			var s_type: String = String(site.get("trophy_type", "dogtag"))
 			var s_id: String = String(site.get("id", ""))
@@ -1194,13 +1906,31 @@ func _spawn_trophies() -> void:
 				spawn_trophy(s_type, s_pos + off, "%s_%d" % [s_id, k])
 
 
-func _on_trophy_collected(trophy: TrophyPickup, _player: PlayerEntity) -> void:
+func _nearest_trophy_for(actor:PlayerEntity)->TrophyPickup:
+	if not is_instance_valid(actor) or actor.is_dead or actor.input_locked or actor.map_open or actor.stratagem_input_active or actor.stratagem_holding:return null
+	var best:TrophyPickup=null
+	var distance:=INF
+	for t in _trophies:
+		if not is_instance_valid(t) or t.is_collected or t.is_queued_for_deletion():continue
+		var d:=actor.global_position.distance_to(t.global_position)
+		if d<=t.pickup_radius and d<distance:best=t;distance=d
+	return best
+
+func _collect_nearest_trophy(actor:PlayerEntity)->bool:
+	if _is_lan_client():return false
+	var nearest:=_nearest_trophy_for(actor)
+	return nearest.collect_by(actor) if is_instance_valid(nearest) else false
+
+func _on_trophy_collected(trophy:TrophyPickup,player:PlayerEntity) -> void:
 	_trophies.erase(trophy)
 	if is_inside_tree():
 		_notify("ПОДОБРАНО: " + TrophyPickup.display_name(trophy.trophy_type))
 		var nm := get_node_or_null("/root/NetworkManager")
 		if nm != null and nm.is_network_active() and nm.is_host() and nm.has_method("send_world_event"):
-			nm.send_world_event("trophy_collected", {"id": trophy.trophy_id, "type": trophy.trophy_type})
+			nm.send_world_event("trophy_collected", {"id":trophy.trophy_id,"type":trophy.trophy_type,"slot":player.player_index})
+		if player==_get_local_player():
+			var sm:=get_node_or_null("/root/SoundManager")
+			if sm:sm.play_sound(sm.SOUND_PICKUP,1.0)
 
 
 func drop_player_trophies(player: PlayerEntity) -> Array[TrophyPickup]:
@@ -1220,21 +1950,37 @@ func drop_player_trophies(player: PlayerEntity) -> Array[TrophyPickup]:
 	return dropped
 
 
-func _on_player_died(dead_player: CreatureBase) -> void:
-	_mission_deaths += 1
-	super._on_player_died(dead_player)
-	if dead_player is PlayerEntity:
-		drop_player_trophies(dead_player as PlayerEntity)
-	if not _finished:
-		var is_ff := false
-		if dead_player is PlayerEntity:
-			var dp := dead_player as PlayerEntity
-			is_ff = dp.last_attacker is PlayerEntity and dp.last_attacker != dp
-		if is_ff:
-			_notify("ОГОНЬ ПО СВОИМ! БОЕЦ ПОГИБ")
-		else:
-			_notify("БОЕЦ ПОГИБ — ОПЕРАЦИЯ ПРОВАЛЕНА")
-		_finish_mission(false)
+func _on_departing_authoritative_player(player:PlayerEntity)->void:
+	# Recover the existing carried mission items and loot. A connection
+	# leaving is not a game death and does not change initial reinforcement
+	# budget, mission casualty statistic, or the remaining player slots.
+	for obj in objectives:
+		if is_instance_valid(obj):obj.put_down(player)
+	drop_player_trophies(player)
+	if not _finished:_notify("Боец %s покинул операцию"%player.player_name)
+
+
+func _on_player_died(dead_player:CreatureBase)->void:
+	if not dead_player is PlayerEntity:
+		super._on_player_died(dead_player);return
+	if _is_lan_client():_update_spectator_state();return
+	var dp:=dead_player as PlayerEntity
+	_mission_deaths+=1
+	if dp.last_attacker is PlayerEntity and dp.last_attacker!=dp:
+		friendly_fire_kills+=1
+		var gm:=get_node_or_null("/root/GameManager")
+		if gm:gm.friendly_fire_kills+=1
+		_notify("ОГОНЬ ПО СВОИМ! БОЕЦ ПОГИБ")
+	for obj in objectives:obj.put_down(dp)
+	drop_player_trophies(dp)
+	if is_instance_valid(hud):hud.set_player_health(dp.player_index,0.,dp.max_health)
+	_update_spectator_state()
+	if _finished:return
+	if get_alive_players().is_empty():
+		if reinforcements_left<=0 and not reinforcement_in_flight():_finish_mission(false)
+		else:_notify("ОТРЯД ПОГИБ — ПОДКРЕПЛЕНИЕ ЧЕРЕЗ 2.5 С")
+	elif reinforcements_left>0:_notify("БОЕЦ ПОГИБ — ПРИЗОВИТЕ ПОДКРЕПЛЕНИЕ [CTRL]")
+	else:_notify("БОЕЦ ПОГИБ — ПОДКРЕПЛЕНИЙ НЕТ")
 
 
 # ==============================================================================
@@ -1290,6 +2036,10 @@ func _scatter_mines() -> void:
 # OBJECTIVE API (used by MissionObjective)
 # ==============================================================================
 
+func _seed_enemy_limbs(actor:CreatureBase)->void:
+	_limb_spawn_serial+=1
+	actor.configure_limb_seed(hash(str(mission_seed)+":"+str(_limb_spawn_serial)+":"+actor.monster_id))
+
 func spawn_zombie(pos: Vector2, variant: String = "normal") -> ZombieEntity:
 	var z := ZOMBIE_SCENE.instantiate() as ZombieEntity
 	if not z:
@@ -1297,6 +2047,7 @@ func spawn_zombie(pos: Vector2, variant: String = "normal") -> ZombieEntity:
 	z.zombie_variant = variant
 	entities.add_child(z)
 	z.global_position = pos
+	_seed_enemy_limbs(z)
 	z.apply_variant(variant)
 	z.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return z
@@ -1308,6 +2059,7 @@ func spawn_runner(pos: Vector2) -> RunnerEntity:
 		return null
 	entities.add_child(r)
 	r.global_position = pos
+	_seed_enemy_limbs(r)
 	r.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return r
 
@@ -1318,6 +2070,7 @@ func spawn_screamer(pos: Vector2) -> ScreamerEntity:
 		return null
 	entities.add_child(s)
 	s.global_position = pos
+	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	s.scream_started.connect(_on_screamer_started)
 	s.scream_completed.connect(_on_screamer_completed)
@@ -1341,6 +2094,7 @@ func spawn_spitter(pos: Vector2) -> SpitterEntity:
 		return null
 	entities.add_child(s)
 	s.global_position = pos
+	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return s
 
@@ -1351,6 +2105,7 @@ func spawn_swamper(pos: Vector2) -> SwamperEntity:
 		return null
 	entities.add_child(s)
 	s.global_position = pos
+	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return s
 
@@ -1361,6 +2116,7 @@ func spawn_bomber(pos: Vector2) -> BomberEntity:
 		return null
 	entities.add_child(b)
 	b.global_position = pos
+	_seed_enemy_limbs(b)
 	b.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return b
 
@@ -1371,6 +2127,7 @@ func spawn_tank(pos: Vector2) -> TankEntity:
 		return null
 	entities.add_child(t)
 	t.global_position = pos
+	_seed_enemy_limbs(t)
 	t.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return t
 
@@ -1498,6 +2255,10 @@ func is_spawn_pos_walkable(pos: Vector2, pad: float = 24.0) -> bool:
 		return false
 	if is_pos_in_water(pos, pad):
 		return false
+	# Generated forest is a true obstacle from the first mission frame,
+	# even before the physics server has synchronized all new bodies.
+	for grove in plan.get("jungle_massifs",[]):
+		if Rect2(grove.bounds).grow(pad).has_point(pos) and JungleMassifs.point_distance(pos,grove.poly)<=pad:return false
 	var obstacles: Array = plan.get("obstacles", [])
 	for ob in obstacles:
 		if ob is Dictionary and ob.has("pos") and ob.has("radius"):
@@ -1637,12 +2398,14 @@ func spawn_initial_patrols() -> int:
 
 
 func _on_patrol_alarm_started(_z: Node2D) -> void:
+	if phase=="landing" and _intro_done_mask==0:return
 	if _alarm_notice_cooldown <= 0.0:
 		_alarm_notice_cooldown = 4.0
 		_notify("ТРЕВОГА! Убейте лидера патруля!")
 
 
 func _on_patrol_alarm_triggered(_z: Node2D, _pos: Vector2) -> void:
+	if phase=="landing" and _intro_done_mask==0:return
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	var wave_size := int(diff.get("alarm_wave_size", 10))
 	_pending_alarm_waves.append({"timer": 8.0, "count": wave_size})
@@ -1712,6 +2475,7 @@ func spawn_devil(pos: Vector2) -> Devil:
 		return null
 	entities.add_child(d)
 	d.global_position = pos
+	_seed_enemy_limbs(d)
 	return d
 
 
@@ -1744,12 +2508,17 @@ func spawn_mine(pos: Vector2) -> ProximityMine:
 	return m
 
 
-func spawn_turret_stratagem(turret_id: String, pos: Vector2) -> TurretBase:
+func spawn_turret_stratagem(turret_id: String, pos: Vector2,mods:Dictionary={}) -> TurretBase:
 	var t := TurretBase.new()
 	var parent: Node = entities if is_instance_valid(entities) else self
 	parent.add_child(t)
 	t.global_position = pos
 	t.setup(turret_id)
+	t.max_hp*=clampf(float(mods.get("object_hp_mult",1.)),1.,2.)
+	t.hp=t.max_hp
+	if t.max_ammo>0:
+		t.max_ammo=roundi(t.max_ammo*clampf(float(mods.get("object_ammo_mult",1.)),1.,2.))
+		t.ammo=t.max_ammo
 	_notify("РАЗВЁРНУТО: %s" % t.turret_name)
 	return t
 
@@ -1760,6 +2529,7 @@ func spawn_supply(pos: Vector2, amount: int = 1) -> SupplyPickup:
 		return null
 	collectables.add_child(s)
 	s.global_position = pos
+	s.set_meta("supply_cache_visual",true)
 	_replace_supply_visual_with_cache(s)
 	return s
 
@@ -1792,47 +2562,180 @@ func _make_cargo_outline_material(sprite_scale: float) -> ShaderMaterial:
 
 
 ## Props that only the mission uses: the flag, the jeep, the radio, the gun, etc.
+# Only the authored, purely visual mission-prop builders are recreated on
+# clients. The host still owns all objective state, timers, damage and pickup.
+const NETWORK_MISSION_PROPS:=["flag","jeep","barricade","samples","radio","artillery","demolition_target","cage","prisoner","nest","plane_wreck"]
+## Stable wire indices: append new art, and bump LAN protocol when changing
+## existing indices or state layout.
+const NETWORK_PROP_ART:=[
+	"res://assets/missions/banner.svg","res://assets/missions/lowered.svg","res://assets/missions/empty_board.svg",
+	"res://assets/missions/op_samples.png","res://assets/missions/radio.svg","res://assets/missions/orders.svg",
+	"res://assets/missions/detonator.svg","res://assets/missions/scanner.svg","res://assets/missions/fuel.svg",
+	"res://assets/missions/battery.svg","res://assets/missions/fuse.svg","res://assets/missions/sample.svg",
+	"res://assets/missions/memory.svg","res://assets/missions/charge.svg","res://assets/missions/keys.svg",
+	"res://assets/missions/heavy_shell.svg"
+]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
+	var prop:Node2D
 	match kind:
-		"flag":
-			return _make_prop_sprite(TEX_FLAG, pos, 0.34)
+		"flag":prop=_make_prop_sprite(TEX_FLAG,pos,.34)
 		"jeep":
-			var vehicle := ESCORT_JEEP.new()
-			vehicle.position = pos
-			add_child(vehicle)
-			return vehicle
-		"barricade":
-			return _make_barricade(pos)
-		"samples":
-			return _make_prop_sprite(TEX_SAMPLES, pos, PROP_SCALE * 0.7)
-		"radio":
-			return _make_radio(pos)
-		"artillery":
-			return _make_artillery(pos)
-		"demolition_target":
-			return _make_demolition_target(pos)
-		"cage":
-			return _make_cage(pos, maxi(1, data.get("count", 2)))
-		"prisoner":
-			return _make_prisoner(pos, data.get("index", 0))
-		"nest":
-			return _make_nest(pos)
-		"plane_wreck":
-			return _make_plane_wreck(pos)
-	return Node2D.new()
+			prop=ESCORT_JEEP.new();prop.position=pos;add_child(prop)
+		"barricade":prop=_make_barricade(pos)
+		"samples":prop=_make_prop_sprite(TEX_SAMPLES,pos,PROP_SCALE*.7)
+		"radio":prop=_make_radio(pos)
+		"artillery":prop=_make_artillery(pos)
+		"demolition_target":prop=_make_demolition_target(pos)
+		"cage":prop=_make_cage(pos,maxi(1,int(data.get("count",2))))
+		"prisoner":prop=_make_prisoner(pos,int(data.get("index",0)))
+		"nest":prop=_make_nest(pos)
+		"plane_wreck":prop=_make_plane_wreck(pos)
+		_:return Node2D.new()
+	if is_instance_valid(prop):
+		prop.set_meta("mission_prop_kind",kind)
+		prop.set_meta("mission_prop_variant",int(data.get("count",2)) if kind=="cage" else int(data.get("index",0)))
+		prop.add_to_group("mission_network_props")
+	return prop
+
+# Compact visual-only state; quantized transform precision is subpixel at
+# game scale, and texture choices are restricted to reviewed local assets.
+func _net_object_extra(node:Node2D,kind:String)->Variant:
+	if kind=="zone_modifier" and node.get_script()==MODIFIER_ZONE_VISUAL:return node.network_visual_state()
+	if kind.begins_with("strat_turret:") and node is TurretBase:return node.network_visual_state()
+	if kind.begins_with("strat_strike:") and node is StrikeEffect:return node.network_visual_state()
+	if not kind.begins_with("mission_prop:"):return super._net_object_extra(node,kind)
+	var prop_kind:=kind.trim_prefix("mission_prop:")
+	var flags:=int(node.is_visible_in_tree())|int(bool(node.get_meta("escort_active",false)))*2
+	var data:=PackedInt32Array([int(node.get_meta("mission_prop_variant",0)),int(node.get_meta("mission_prop_objective",-1)),flags,node.z_index,roundi(node.global_rotation*1000.)])
+	if prop_kind=="jeep":
+		data.append(int(node.get("heading")));data.append(int(node.call("visual_phase")))
+	elif node is Sprite2D:
+		var spr:=node as Sprite2D
+		data.append(NETWORK_PROP_ART.find(spr.texture.resource_path) if spr.texture else -1)
+		data.append(roundi(spr.global_scale.x*10000.));data.append(roundi(spr.global_scale.y*10000.))
+		data.append(roundi(spr.offset.x*10.));data.append(roundi(spr.offset.y*10.))
+		data.append(int(spr.flip_h)|int(spr.flip_v)*2)
+	elif prop_kind in ["barricade","cage"]:
+		var bar_name:="BarricadeProgress" if prop_kind=="barricade" else "CageProgress"
+		var bar:=node.get_node_or_null(bar_name) as ColorRect
+		data.append(int(is_instance_valid(bar) and bar.visible));data.append(roundi(bar.size.x*10.) if bar else 0)
+		if prop_kind=="cage":
+			var gate:=node.get_node_or_null("Gate") as Sprite2D
+			data.append(int(is_instance_valid(gate) and gate.texture and gate.texture.resource_path.ends_with("open_gate.svg")))
+	elif prop_kind in ["prisoner","nest"]:
+		var bar:=node.get_node_or_null("HpBar") as ColorRect
+		data.append(roundi(bar.size.x*10.) if bar else 0)
+	return data
+
+func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
+	if kind=="zone_modifier":
+		if entry.size()<5 or not entry[4] is PackedFloat32Array or entry[4].size()!=2:return null
+		var data:PackedFloat32Array=entry[4]
+		if not data[0] in [0.,1.] or not is_finite(data[1]) or data[1]<=0. or data[1]>200.:return null
+		var visual:=MODIFIER_ZONE_VISUAL.new()
+		visual.zone_kind=int(data[0]);visual.radius=data[1]
+		add_child(visual);visual.global_position=pos
+		return visual
+	if kind=="trophy":
+		if entry.size()<5 or not entry[4] is int or int(entry[4])<0 or int(entry[4])>=TrophyPickup.TROPHY_TYPES.size():return null
+		var trophy:=TrophyPickup.new();trophy.visual_replica=true;trophy.monitoring=false;trophy.monitorable=false
+		trophy.trophy_type=TrophyPickup.TROPHY_TYPES[int(entry[4])];trophy.trophy_id="net:%d"%id
+		entities.add_child(trophy);trophy.global_position=pos;_trophies.append(trophy)
+		trophy.tree_exited.connect(func():_trophies.erase(trophy))
+		return trophy
+	if kind=="pickup":
+		var pickup:=super._create_net_object(kind,id,pos,entry)
+		if is_instance_valid(pickup) and entry.size()>=5 and entry[4] is Array and entry[4].size()==3 and (int(entry[4][1])&2):
+			pickup.set_meta("supply_cache_visual",true);_replace_supply_visual_with_cache(pickup)
+		return pickup
+	if kind.begins_with("strat_turret:"):
+		var turret_id:=kind.trim_prefix("strat_turret:")
+		if not TurretBase.TURRET_CONFIGS.has(turret_id) or entry.size()<5 or not entry[4] is PackedFloat32Array:return null
+		var turret:=TurretBase.new();turret.visual_replica=true
+		entities.add_child(turret);turret.global_position=pos;turret.setup(turret_id)
+		return turret
+	if kind.begins_with("strat_strike:"):
+		var strike_id:=kind.trim_prefix("strat_strike:")
+		if not strike_id in StratagemData.get_strike_ids() or entry.size()<5 or not entry[4] is Array:return null
+		var data:Array=entry[4]
+		if data.size()!=2 or not data[0] is PackedFloat32Array or data[0].size()!=5 or not data[1] is PackedInt32Array:return null
+		var strike:=StrikeEffect.new();strike.visual_replica=true
+		entities.add_child(strike);strike.setup_network_visual(strike_id,pos,data)
+		return strike
+	if not kind.begins_with("mission_prop:"):return super._create_net_object(kind,id,pos,entry)
+	var prop_kind:=kind.trim_prefix("mission_prop:")
+	if not NETWORK_MISSION_PROPS.has(prop_kind) or entry.size()<5 or not entry[4] is PackedInt32Array:return null
+	var data:PackedInt32Array=entry[4]
+	if data.size()<5:return null
+	var prop:=spawn_prop(prop_kind,pos,{"count":clampi(data[0],1,16),"index":clampi(data[0],0,16)})
+	if is_instance_valid(prop):prop.set_meta("network_visual_puppet",true);prop.set_physics_process(false)
+	return prop
+
+func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
+	if kind=="zone_modifier":
+		node.global_position=pos
+		return
+	if node is TurretBase and kind.begins_with("strat_turret:"):
+		node.global_position=pos
+		if entry.size()>=5 and entry[4] is PackedFloat32Array:node.apply_network_visual(entry[4])
+		return
+	if node is StrikeEffect and kind.begins_with("strat_strike:"):
+		if entry.size()>=5 and entry[4] is Array:node.apply_network_visual(pos,entry[4])
+		return
+	if not kind.begins_with("mission_prop:") or entry.size()<5 or not entry[4] is PackedInt32Array:
+		super._apply_net_object_state(node,kind,pos,entry);return
+	var data:PackedInt32Array=entry[4]
+	if data.size()<5:return
+	var prop_kind:=kind.trim_prefix("mission_prop:")
+	var shown:=bool(data[2]&1)
+	if node.visible!=shown:node.visible=shown
+	if node.z_index!=data[3]:node.z_index=clampi(data[3],-8,20)
+	if prop_kind=="jeep" and data.size()>=7:
+		node.call("apply_network_frame",pos,data[5],data[6])
+		var station:=data[1]
+		if station>=0 and station<objectives.size() and objectives[station].mode=="escort":
+			objectives[station].station_prop=node
+			if bool(data[2]&2):objectives[station].state["jeep"]=node
+		return
+	node.global_position=pos
+	var rot:=float(data[4])/1000.
+	if not is_equal_approx(node.global_rotation,rot):node.global_rotation=rot
+	if node is Sprite2D and data.size()>=11:
+		var spr:=node as Sprite2D;var art_index:=data[5]
+		if art_index>=0 and art_index<NETWORK_PROP_ART.size():
+			var path:String=NETWORK_PROP_ART[art_index]
+			if not spr.texture or spr.texture.resource_path!=path:spr.texture=load(path) as Texture2D
+		var scale_v:=Vector2(float(data[6]),float(data[7]))/10000.
+		if scale_v.is_finite() and scale_v.length_squared()>.000001 and not spr.global_scale.is_equal_approx(scale_v):spr.global_scale=scale_v
+		var offset_v:=Vector2(float(data[8]),float(data[9]))/10.
+		if not spr.offset.is_equal_approx(offset_v):spr.offset=offset_v
+		spr.flip_h=bool(data[10]&1);spr.flip_v=bool(data[10]&2)
+	elif prop_kind in ["barricade","cage"] and data.size()>=7:
+		var bar_name:="BarricadeProgress" if prop_kind=="barricade" else "CageProgress"
+		var bar:=node.get_node_or_null(bar_name) as ColorRect
+		var bg:=node.get_node_or_null(bar_name+"Bg") as ColorRect
+		if bg:bg.visible=bool(data[5])
+		if bar:bar.visible=bool(data[5]);bar.size.x=clampf(float(data[6])/10.,0.,56.)
+		if prop_kind=="cage" and data.size()>=8 and bool(data[7]):
+			var gate:=node.get_node_or_null("Gate") as Sprite2D
+			if gate and not gate.texture.resource_path.ends_with("open_gate.svg"):gate.texture=preload("res://assets/missions/open_gate.svg")
+			for i in clampi(data[0],1,16):
+				var inside:=node.get_node_or_null("Inside%d"%i) as CanvasItem
+				if inside:inside.hide()
+	elif prop_kind in ["prisoner","nest"] and data.size()>=6:
+		var bar:=node.get_node_or_null("HpBar") as ColorRect
+		if bar:bar.size.x=clampf(float(data[5])/10.,0.,42.)
 
 
 func set_objective_fog(_enabled: bool) -> void:
 	_sync_station_fog()
 
 
-func _sync_station_fog() -> void:
-	if not is_instance_valid(current_room) or not current_room.has_method("get_atmosphere"):
-		return
-	var atmosphere: AtmosphereLayer = current_room.get_atmosphere()
-	if not is_instance_valid(atmosphere):
-		return
-	var centers: Array[Vector2] = []
+# Stations already share their seeded positions. Transmit which ones have
+# actual fog, including task-created fog, rather than trying to infer it
+# from localized modifier names or simulating the task on the client.
+func _station_fog_mask() -> int:
+	var mask := 0
 	for i in station_modifier_states.size():
 		var ms: Dictionary = station_modifier_states[i]
 		var hacking := i < objectives.size() and bool(objectives[i].state.get("fog_active", false))
@@ -1843,7 +2746,24 @@ func _sync_station_fog() -> void:
 					foggy = true
 					break
 		if hacking or foggy:
-			centers.append(ms.zone)
+			mask |= 1 << i
+	return mask
+
+
+func _sync_station_fog() -> void:
+	_apply_station_fog_mask(_station_fog_mask())
+
+
+func _apply_station_fog_mask(mask: int) -> void:
+	if not is_instance_valid(current_room) or not current_room.has_method("get_atmosphere"):
+		return
+	var atmosphere: AtmosphereLayer = current_room.get_atmosphere()
+	if not is_instance_valid(atmosphere):
+		return
+	var centers: Array[Vector2] = []
+	for i in station_modifier_states.size():
+		if mask & (1 << i):
+			centers.append(station_modifier_states[i].zone)
 	atmosphere.set_fog_zones(centers)
 
 
@@ -2102,7 +3022,40 @@ func build_jeep_route(start_pos: Vector2) -> Dictionary:
 		clampi(int(target_pos.x / CELL_SZ), 0, GRID_N - 1),
 		clampi(int(target_pos.y / CELL_SZ), 0, GRID_N - 1)
 	)
-	var raw_path: PackedVector2Array = astar.get_point_path(start_cell, end_cell)
+	# The escort follows the open network instead of visually driving
+	# through the new solid jungle groves. Keep a generous clearance at
+	# sampled cells and preserve the original water/bridge weights.
+	var forest:Array=plan.get("jungle_massifs",[])
+	var loose:Array=[]
+	if current_room is MissionStripRoom:loose=current_room._loose_tree_nav
+	var best_path:=PackedVector2Array()
+	var actual_end:=end_cell
+	for margin in [53.,30.]:
+		for gy in GRID_N:
+			for gx in GRID_N:
+				var cell:=Vector2i(gx,gy)
+				var p:=Vector2((gx+.5)*CELL_SZ,(gy+.5)*CELL_SZ)
+				var solid:=false
+				for grove in forest:
+					if Rect2(grove.bounds).grow(margin).has_point(p) and JungleMassifs.point_distance(p,grove.poly)<=margin:solid=true;break
+				if not solid:
+					for tree in loose:
+						if Vector2(tree.pos).distance_to(p)<float(tree.radius)+margin*.6:solid=true;break
+				astar.set_point_solid(cell,solid and cell!=start_cell)
+		actual_end=end_cell
+		if astar.is_point_solid(actual_end):
+			var best:=INF
+			for gy in GRID_N:
+				for gx in GRID_N:
+					var c:=Vector2i(gx,gy)
+					if astar.is_point_solid(c):continue
+					var center:=Vector2((gx+.5)*CELL_SZ,(gy+.5)*CELL_SZ)
+					var score:=center.distance_squared_to(target_pos)
+					if score<best and not is_pos_in_water(center,16.):best=score;actual_end=c
+		best_path=astar.get_point_path(start_cell,actual_end)
+		if best_path.size()>=2:break
+	var raw_path:PackedVector2Array=best_path
+	if actual_end!=end_cell and raw_path.size()>=2:target_pos=Vector2((actual_end.x+.5)*CELL_SZ,(actual_end.y+.5)*CELL_SZ)
 	var waypoints := PackedVector2Array()
 	if raw_path.size() >= 2:
 		for i in range(raw_path.size()):
@@ -2224,26 +3177,29 @@ func _ring(point: Vector2, radius: float, progress := 0.0) -> void:
 		_markers.draw_arc(point, radius, -PI/2, TAU * minf(progress, 1.0) - PI/2, 96, Color.WHITE, 3.5, true)
 
 
-func _draw_objectives() -> void:
+func _collect_objective_rings() -> Array[Vector4]:
+	var rings: Array[Vector4] = []
 	if phase == "extraction":
-		_ring(extract_pos, 140)
-		return
+		# Calling/holding uses the existing approach zone. Once landed,
+		# display exactly the radius used by the host to award evacuation.
+		_add_objective_ring(rings, extract_pos, EXTRACTION_RADIUS if extraction_state == "landed" else 140.0)
+		return rings
 	for obj in objectives:
 		if obj.done or obj.failed:
 			continue
 		if not obj.state.get("started", false):
 			if station_index >= 0 and station_index < objectives.size() and objectives[station_index].state.get("started", false) and not objectives[station_index].done:
 				continue
-			_ring(obj.zone, STATION_TRIGGER)
+			_add_objective_ring(rings, obj.zone, STATION_TRIGGER)
 			continue
 		if not obj.cargo.is_empty():
-			_ring(obj.dropoff, obj.drop_radius, obj.load_progress)
+			_add_objective_ring(rings, obj.dropoff, obj.drop_radius, obj.load_progress)
 			for item in obj.cargo:
 				if not is_instance_valid(item.carrier):
-					_ring(item.box.global_position, 32)
+					_add_objective_ring(rings, item.box.global_position, 32)
 			continue
 		if obj.stage < obj.route.size():
-			_ring(obj.checkpoint, 32 if obj.route[obj.stage][1] == "keys" else 78, obj.stage_time / float(obj.route[obj.stage][3]))
+			_add_objective_ring(rings, obj.checkpoint, 32 if obj.route[obj.stage][1] == "keys" else 78, obj.stage_time / float(obj.route[obj.stage][3]))
 			continue
 		var st := obj.state
 		var radius := float(obj.params.get("zone_radius", 0))
@@ -2251,20 +3207,38 @@ func _draw_objectives() -> void:
 			"destroy", "breach", "defuse", "nests":
 				for n in obj._spawned:
 					if is_instance_valid(n) and n is Node2D and n.visible:
-						_ring(n.global_position, 22)
+						_add_objective_ring(rings, n.global_position, 22)
 			"escort", "boss":
 				var unit: Node2D = st.get("jeep" if obj.mode == "escort" else "boss")
 				if is_instance_valid(unit):
-					_ring(unit.global_position, 95 if obj.mode == "escort" else 32)
+					_add_objective_ring(rings, unit.global_position, 95 if obj.mode == "escort" else 32)
 			"rescue":
 				if st.cage_opened:
-					_ring(extract_pos, 140)
+					_add_objective_ring(rings, extract_pos, 140)
 				else:
-					_ring(obj.zone, 43, st.open_progress)
+					_add_objective_ring(rings, obj.zone, 43, st.open_progress)
 			_:
 				if obj.mode in ["demolition", "clear"] or st.get("phase", 1) == 2:
 					radius = float(obj.params.radius)
-				_ring(obj.zone, radius, float(st.get("progress", 0.0)))
+				_add_objective_ring(rings, obj.zone, radius, float(st.get("progress", 0.0)))
+
+	return rings
+
+func _add_objective_ring(rings: Array[Vector4], point: Vector2, radius: float, progress := 0.0) -> void:
+	if radius > 0.0:
+		rings.append(Vector4(point.x, point.y, radius, clampf(progress, 0.0, 1.0)))
+
+
+func _draw_objectives() -> void:
+	if _is_lan_client():
+		# Clients render actual host-side route/cargo/zone markers without
+		# fabricating objective actors, progress or terrain collisions.
+		var packet: PackedFloat32Array = mission_state.get("rings", PackedFloat32Array())
+		for i in range(0, packet.size() - 3, 4):
+			_ring(Vector2(packet[i], packet[i + 1]), packet[i + 2], packet[i + 3])
+		return
+	for ring in _collect_objective_rings():
+		_ring(Vector2(ring.x, ring.y), ring.z, ring.w)
 
 
 func tick_station_modifiers() -> void:
@@ -2380,6 +3354,32 @@ func _apply_station_modifier_spawns(index: int, ms: Dictionary) -> void:
 					_chemical_clouds.append({"pos": cp, "radius": 95.0, "station": index})
 
 
+# The existing game logic determines activity. These are only persistent
+# visual companions; no client or effect node may apply damage.
+func _ensure_modifier_zone_visual(area:Dictionary,kind:int)->void:
+	if is_instance_valid(area.get("visual")):return
+	var visual:=MODIFIER_ZONE_VISUAL.new()
+	visual.zone_kind=kind;visual.radius=float(area.radius)
+	add_child(visual);visual.global_position=area.pos
+	area["visual"]=visual
+
+
+func _remove_modifier_zone_visual(area:Dictionary)->void:
+	var visual=area.get("visual")
+	if is_instance_valid(visual):
+		visual.hide()
+		visual.queue_free()
+	area.erase("visual")
+
+
+func _sync_modifier_zone_visuals()->void:
+	for cloud in _chemical_clouds:
+		var i:=int(cloud.get("station",-1))
+		if i>=0 and i<station_modifier_states.size() and str(station_modifier_states[i].state)=="active":
+			_ensure_modifier_zone_visual(cloud,0)
+		else:_remove_modifier_zone_visual(cloud)
+
+
 func tick_modifier_effects(delta: float) -> void:
 	if is_modifier_active("fever"):
 		_fever_tick_timer -= delta
@@ -2415,8 +3415,10 @@ func tick_modifier_effects(delta: float) -> void:
 		var fire: Dictionary = _dry_fires[i]
 		fire["ttl"] = float(fire.get("ttl", 0.0)) - delta
 		if float(fire["ttl"]) <= 0.0:
+			_remove_modifier_zone_visual(fire)
 			_dry_fires.remove_at(i)
 			continue
+		_ensure_modifier_zone_visual(fire,1)
 		var fpos: Vector2 = fire.get("pos", Vector2.ZERO)
 		var frad: float = float(fire.get("radius", 55.0))
 		for p in get_alive_players():
@@ -2443,7 +3445,9 @@ func _refresh_active_modifiers() -> void:
 	if not is_modifier_active("fever"):
 		_fever_tick_timer = 30.0
 	if not is_modifier_active("dry_season"):
+		for fire in _dry_fires:_remove_modifier_zone_visual(fire)
 		_dry_fires.clear()
+	_sync_modifier_zone_visuals()
 	_sync_atmosphere_rain()
 	_sync_station_fog()
 	if _hud and is_instance_valid(_hud):
@@ -2529,6 +3533,8 @@ func _update_hud(delta: float) -> void:
 	if _status_timer > 0.0:
 		return
 	_status_timer = 0.4
+	if _is_lan_client():
+		return
 	if not _hud or not is_instance_valid(_hud):
 		return
 	var obj: MissionObjective = null
@@ -2555,15 +3561,48 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 	mission_state["station"] = station_index
 	mission_state["status"] = obj.status_text() if obj != null else ""
 	mission_state["progress"] = obj.progress_ratio() if obj != null else 0.0
-	mission_state["modifiers"] = _active_modifiers.duplicate()
+	# Catalogue IDs, not translated names, are authoritative. Both optional
+	# masks disappear as soon as the last relevant station becomes dormant.
+	var modifier_mask := 0
+	for i in MissionModifiers.MODIFIERS.size():
+		if _active_modifier_ids.has(str(MissionModifiers.MODIFIERS[i].id)):
+			modifier_mask |= 1 << i
+	if modifier_mask != 0:mission_state["modifier_mask"] = modifier_mask
+	else:mission_state.erase("modifier_mask")
+	var fog_mask := _station_fog_mask()
+	if fog_mask != 0:mission_state["fog_mask"] = fog_mask
+	else:mission_state.erase("fog_mask")
 	mission_state["done"] = obj.is_done() if obj != null else false
 	mission_state["op_time"] = operation_time_remaining
 	mission_state["day_elapsed"] = _day_elapsed
 	mission_state["recall"] = command_recall_triggered
 	mission_state["extract_state"] = extraction_state
 	mission_state["extract_timer"] = extraction_timer
+	if phase=="extraction" and is_instance_valid(_heli):mission_state["heli_pos"]=_heli.position
+	else:mission_state.erase("heli_pos")
 	mission_state["reinforcements_left"] = reinforcements_left
 	mission_state["reinforcements_max"] = reinforcements_max
+	# A station index is a focus, not a sequential completion counter.
+	# Each task owns its lifecycle, exact progress, localized status and map pin.
+	var tasks: Array = []
+	for i in objectives.size():
+		var task := objectives[i]
+		var started := bool(task.state.get("started", false))
+		var flags := int(task.done) | (int(started) << 1) | (int(task.failed) << 2)
+		var pin := _objective_map_data(i, task)
+		tasks.append([flags, task.progress_ratio(), _objective_row_status(i, task), pin.pos, pin.mod_badges])
+	mission_state["tasks"] = tasks
+	mission_state["active_desc"] = _active_objective_description()
+	var timer := operation_time_remaining
+	if phase == "extraction" and extraction_state in ["holding", "landed"]:
+		timer = maxf(extraction_timer, 0.0)
+	elif phase == "station" and obj != null and bool(obj.state.get("started", false)) and obj.time_limit > 0.0:
+		timer = minf(maxf(obj.time_limit - obj.elapsed, 0.0), operation_time_remaining)
+	mission_state["display_timer"] = timer
+	var rings := PackedFloat32Array()
+	for ring in _collect_objective_rings():
+		rings.append_array(PackedFloat32Array([ring.x, ring.y, ring.z, ring.w]))
+	mission_state["rings"] = rings
 
 
 ## The state of the run arrived from the host: the client shows it instead of
@@ -2571,15 +3610,25 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 func _on_mission_state_received(state: Dictionary) -> void:
 	if _is_lan_host():
 		return
+	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
+	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))
 	var st := int(state.get("station", -1))
 	var stations_list: Array = plan.get("stations", [])
 	var total := stations_list.size()
 	if st >= 0 and st < total and st != station_index:
 		station_index = st
-		phase = str(state.get("phase", phase))
-		_move_barrier_to(st)
 	if state.has("phase"):
+		var previous_phase:=phase
 		phase = str(state.get("phase", phase))
+		if phase=="landing" and state.get("intro") is PackedByteArray and state.intro.size()==19:
+			_start_intro()
+			var packet:PackedByteArray=state.intro
+			_intro_host_time=float(packet.decode_u16(0))*.01;_intro_host_mask=int(packet[2])
+			_intro_elapsed=maxf(_intro_elapsed,_intro_host_time-.06)
+			for slot in _intro_slots:
+				var pos:=Vector2(packet.decode_u16(3+(slot-1)*4),packet.decode_u16(5+(slot-1)*4))*.25
+				if pos!=Vector2.ZERO:_intro_spots[slot]=pos
+		elif previous_phase=="landing" and phase!="landing":_end_intro()
 	if state.has("day_elapsed"):
 		_day_elapsed = float(state["day_elapsed"])
 	if state.has("op_time"):
@@ -2596,25 +3645,51 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		reinforcements_max = int(state.get("reinforcements_max", reinforcements_max))
 	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
 		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
-	var mods: Array = state.get("modifiers", [])
+	var modifier_mask := int(state.get("modifier_mask", 0))
+	_active_modifier_ids.clear()
 	_active_modifiers.clear()
-	for m in mods:
-		_active_modifiers.append(str(m))
+	for i in MissionModifiers.MODIFIERS.size():
+		if modifier_mask & (1 << i):
+			var mod: Dictionary = MissionModifiers.MODIFIERS[i]
+			_active_modifier_ids.append(str(mod.id))
+			_active_modifiers.append(str(mod.title))
 	_sync_atmosphere_rain()
+	_apply_station_fog_mask(int(state.get("fog_mask", 0)))
+	if is_instance_valid(_hud):
+		_hud.set_comms_jammed(is_modifier_active("comms_intercept"))
+	# The client owns presentation only. Completion flags are copied from the
+	# host's snapshot; the local task scripts never execute their game logic.
+	var tasks: Array = state.get("tasks", [])
+	for i in mini(tasks.size(), objectives.size()):
+		var task := objectives[i]
+		var record: Array = tasks[i]
+		if record.size() != 5:
+			continue
+		var flags := int(record[0])
+		task.done = bool(flags & 1)
+		task.state["started"] = bool(flags & 2)
+		task.failed = bool(flags & 4)
+		# The persistent map badges are also a fallback if the one-shot
+		# presentation event arrived before the mission HUD was ready.
+		var revealed_mods: Array = []
+		for mod in MissionModifiers.MODIFIERS:
+			if record[4].has(str(mod.badge)):
+				revealed_mods.append(mod)
+		_show_confirmed_modifier_reveal(i, revealed_mods)
+		_apply_objective_row(i, task, str(record[2]), float(record[1]))
 	if not _hud or not is_instance_valid(_hud):
 		return
-	var status := str(state.get("status", ""))
-	for i in _hud.station_rows.size():
-		if i == station_index:
-			_hud.set_station_state(i, "active", status)
-		elif i < station_index:
-			_hud.set_station_state(i, "done", "")
-		else:
-			_hud.set_station_state(i, "pending", "")
-	var display_timer: float = operation_time_remaining
-	if phase == "extraction" and (extraction_state == "holding" or extraction_state == "landed"):
-		display_timer = maxf(extraction_timer, 0.0)
-	_hud.set_timer(display_timer)
+	_hud.set_active_desc(str(state.get("active_desc", "")))
+	_hud.set_timer(float(state.get("display_timer", operation_time_remaining)))
+
+
+func _show_confirmed_modifier_reveal(index: int, mods: Array) -> void:
+	if not _is_lan_client() or index < 0 or index >= objectives.size() or mods.is_empty():
+		return
+	if _seen_modifier_reveals.has(index) or not is_instance_valid(_hud):
+		return
+	_seen_modifier_reveals[index] = true
+	_hud.show_modifier_banner(mods)
 
 
 func _sync_atmosphere_rain() -> void:
@@ -2629,28 +3704,69 @@ func _sync_atmosphere_rain() -> void:
 	current_room.set_rain_enabled(rain_on)
 
 
-func _update_station_markers() -> void:
-	if not _hud or not is_instance_valid(_hud):
+func _objective_row_status(i: int, obj: MissionObjective) -> String:
+	if obj.done or obj.failed:
+		return ""
+	if bool(obj.state.get("started", false)):
+		return obj.status_text()
+	return "Подойти" if i == station_index and phase == "station" else ""
+
+
+func _active_objective_description() -> String:
+	if phase == "extraction":
+		return "Эвакуация · нажмите E на площадке"
+	if phase == "station" and station_index >= 0 and station_index < objectives.size():
+		var current := objectives[station_index]
+		if not current.done and not current.failed:
+			return current.instruction() if current.state.get("started", false) else "Войдите в круг · " + _station_codename(station_index)
+	return ""
+
+
+func _apply_objective_row(i: int, obj: MissionObjective, status: String, progress: float) -> void:
+	if not is_instance_valid(_hud):
 		return
-	if _is_lan_client():
+	var st := "pending"
+	if obj.done:
+		st = "done"
+	elif not obj.failed and phase == "station" and (i == station_index or bool(obj.state.get("started", false))):
+		st = "active"
+	_hud.set_station_state(i, st, status)
+	if st == "active" and _hud.station_rows.has(i):
+		_hud.set_station_progress(i, progress)
+
+
+func _update_station_markers() -> void:
+	if not is_instance_valid(_hud) or _is_lan_client():
 		return
 	for i in objectives.size():
 		var obj := objectives[i]
-		var st := "pending"
-		var status := ""
-		if obj.is_done():
-			st = "done"
-		elif i == station_index or bool(obj.state.get("started", false)):
-			st = "active"
-			status = obj.status_text() if obj.state.get("started", false) else "Подойти"
-		_hud.set_station_state(i, st, status)
-		if st == "active" and _hud.station_rows.has(i):
-			_hud.station_rows[i].bar.value = obj.progress_ratio() * 100.0
-	if phase == "extraction":
-		_hud.set_active_desc("Эвакуация · нажмите E на площадке")
-	if phase == "station" and station_index >= 0 and station_index < objectives.size():
-		var current := objectives[station_index]
-		_hud.set_active_desc(current.instruction() if current.state.get("started", false) else "Войдите в круг · " + _station_codename(station_index))
+		_apply_objective_row(i, obj, _objective_row_status(i, obj), obj.progress_ratio())
+	_hud.set_active_desc(_active_objective_description())
+
+
+func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
+	var pos := obj.zone
+	if obj.state.get("started", false):
+		if not obj.cargo.is_empty():
+			pos = obj.dropoff
+			for item in obj.cargo:
+				if is_instance_valid(item.carrier):
+					pos = obj.dropoff
+					break
+				pos = item.box.global_position
+		elif obj.stage < obj.route.size():
+			pos = obj.checkpoint
+		if obj.mode == "escort":
+			var jp: Node2D = obj.state.get("jeep")
+			if is_instance_valid(jp):
+				pos = jp.global_position
+	var mod_badges: Array[String] = []
+	if i < station_modifier_states.size():
+		var ms: Dictionary = station_modifier_states[i]
+		if bool(ms.get("revealed", false)):
+			for m in ms.get("mods", []):
+				mod_badges.append(str(m.get("badge", "")))
+	return {"pos": pos, "mod_badges": mod_badges}
 
 
 func _update_minimap(delta: float) -> void:
@@ -2664,38 +3780,21 @@ func _update_minimap(delta: float) -> void:
 	for p in get_alive_players():
 		p_pos.append(p.global_position)
 	var obj_data: Array[Dictionary] = []
+	var tasks: Array = mission_state.get("tasks", []) if _is_lan_client() else []
 	for i in objectives.size():
 		var obj := objectives[i]
-		var pos := obj.zone
-		if obj.state.get("started", false):
-			if not obj.cargo.is_empty():
-				pos = obj.dropoff
-				for item in obj.cargo:
-					if is_instance_valid(item.carrier):
-						pos = obj.dropoff
-						break
-					pos = item.box.global_position
-			elif obj.stage < obj.route.size():
-				pos = obj.checkpoint
-		if obj.mode == "escort":
-			var jp: Node2D = obj.state.get("jeep")
-			if is_instance_valid(jp):
-				pos = jp.global_position
-		var mod_revealed := false
-		var mod_badges: Array[String] = []
-		if i < station_modifier_states.size():
-			var ms: Dictionary = station_modifier_states[i]
-			mod_revealed = bool(ms.get("revealed", false))
-			if mod_revealed:
-				for m in ms.get("mods", []):
-					mod_badges.append(str(m.get("badge", "")))
+		var pin := {"pos": obj.zone, "mod_badges": []}
+		if not _is_lan_client():
+			pin = _objective_map_data(i, obj)
+		elif i < tasks.size() and tasks[i] is Array and tasks[i].size() == 5:
+			pin = {"pos": tasks[i][3], "mod_badges": tasks[i][4]}
 		obj_data.append({
-			"pos": pos,
+			"pos": pin.pos,
 			"codename": _station_codename(i),
 			"done": obj.is_done(),
-			"active": (i == station_index or bool(obj.state.get("started", false))) and not obj.is_done(),
-			"mod_revealed": mod_revealed,
-			"mod_badges": mod_badges,
+			"active": phase == "station" and (i == station_index or bool(obj.state.get("started", false))) and not obj.is_done(),
+			"mod_revealed": not pin.mod_badges.is_empty(),
+			"mod_badges": pin.mod_badges,
 		})
 	var e_pos: Array[Vector2] = []
 	for e in enemies():

@@ -29,7 +29,7 @@ const MODIFIERS: Array[Dictionary] = [
 		"id": "rice_fog",
 		"badge": "ТУМ",
 		"title": "Туман над рисом",
-		"desc": "Видимость 250px, враги видны только в свете фонаря",
+		"desc": "Туман постепенно накрывает точку. Вблизи видно лучше, чем вдали.",
 		"min_difficulty": 1,
 		"weight": 1.0,
 		"incompatible": ["night_op"],

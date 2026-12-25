@@ -14,7 +14,9 @@ func _ready() -> void:
 	super._ready()
 	if projectile_visual_id=="crossbow":
 		var art:=load("res://assets/sprites/weapons/bolt_projectile.svg") as Texture2D
-		var spr:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		var spr:=get_node_or_null("Visual") as Sprite2D
+		# The bullet scene mounts its authored sprite as Visual, not VisualRoot.
+		if not spr:spr=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
 		if art and spr:spr.texture=art;spr.scale=Vector2.ONE*.105
 
 

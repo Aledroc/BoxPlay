@@ -1,9 +1,31 @@
 class_name AmbientSoundscape
 extends Node
 
-## Real public-domain/CC0 recordings, not procedural audio. Track-specific
-## gains crossfade without restarts. License details accompany each file.
-const SOURCES := ["jungle","insects","swamp","nightjar","bird","campfire"]
+## These are existing licensed field recordings, not generated audio.
+## Campfire remains positional (EnvironmentFire), never a blanket ambience.
+const SOURCES := ["jungle","insects","swamp","nightjar","bird"]
+# Distinct habitats: rainforest canopy, open rice birds, marsh frogs, sparse
+# dry rocks, open scrub, and damp river margins. Avoid layering every file
+# at the same volume; quiet layers are actually paused after a crossfade.
+const DAY_MIX:Dictionary={
+	"jungle":[.36,.055,0.,0.,.10],
+	"rice_paddy":[.035,.10,.045,0.,.28],
+	"swamp":[.08,.055,.34,0.,.03],
+	"rocks":[0.,.055,0.,0.,.085],
+	"clearing":[.09,.12,0.,0.,.22],
+	"shore":[.075,.035,.16,0.,.075],
+	"camp":[.12,.025,0.,0.,.085],
+}
+const NIGHT_MIX:Dictionary={
+	"jungle":[.14,.28,0.,.14,0.],
+	"rice_paddy":[.015,.15,.13,.025,0.],
+	"swamp":[.045,.17,.34,.025,0.],
+	"rocks":[0.,.13,0.,.025,0.],
+	"clearing":[.025,.22,0.,.06,0.],
+	"shore":[.035,.095,.23,.015,0.],
+	"camp":[.035,.10,0.,.045,0.],
+}
+const SILENT_GAIN:=.0005
 var _layers: Dictionary = {}
 var _biome: String = "jungle"
 var _dark: float = 0.0
@@ -13,43 +35,57 @@ func configure(biome: String, camp: bool = false) -> void:
 	_biome = biome.to_lower()
 	_camp = camp
 	for key in SOURCES:
-		if key == "campfire":
-			continue
+		if _layers.has(key):continue
 		var path: String = "res://assets/sounds/ambient/" + str(key) + ".ogg"
-		if not ResourceLoader.exists(path):
-			continue
+		if not ResourceLoader.exists(path):continue
 		var original := load(path) as AudioStreamOggVorbis
-		if not original:
-			continue
+		if not original:continue
 		var stream := original.duplicate() as AudioStreamOggVorbis
 		stream.loop = true
 		var layer := AudioStreamPlayer.new()
 		layer.name = key.capitalize()
 		layer.stream = stream
 		layer.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
-		layer.volume_db = -60.0
+		layer.volume_db = -80.0
 		add_child(layer)
 		layer.play()
+		layer.stream_paused=true
 		_layers[key] = layer
+
+func set_local_biome(biome:String)->void:
+	_biome=biome.to_lower()
 
 func set_darkness(value: float) -> void:
 	_dark = clampf(value,0.0,1.0)
 
+func _mix_key()->String:
+	if _camp:return "camp"
+	if _biome.contains("rice"):return "rice_paddy"
+	if _biome.contains("swamp"):return "swamp"
+	if _biome.contains("mount") or _biome.contains("ridge"):return "rocks"
+	return _biome if DAY_MIX.has(_biome) else "jungle"
+
 func _process(delta: float) -> void:
 	var sound := get_node_or_null("/root/SoundManager")
-	var master := float(sound.sfx_volume) if sound and sound.sound_active else 0.0
-	var wet := _biome.contains("swamp") or _biome.contains("rice")
-	var open := _biome.contains("mount") or _biome.contains("ridge")
-	var amounts := {
-		"jungle": lerpf(0.35 if not wet else 0.17,0.08,_dark),
-		"bird": lerpf(0.15 if not open else 0.25,0.01,_dark),
-		"insects": lerpf(0.05,0.27 if not wet else 0.17,_dark),
-		"swamp": lerpf(0.03 if not wet else 0.20,0.25 if wet else 0.04,_dark),
-		"nightjar": lerpf(0.0,0.12,_dark),
-		"campfire":0.14 if _camp else 0.0
-	}
-	for key in _layers:
-		var layer := _layers[key] as AudioStreamPlayer
-		var gain := float(amounts[key])*master*(0.62 if _camp else 1.0)
-		var db := linear_to_db(maxf(gain,0.0001))
-		layer.volume_db = move_toward(layer.volume_db,db,delta*24.0)
+	var master := clampf(float(sound.sfx_volume),0.,1.) if sound and sound.sound_active else 0.0
+	var mix:=_mix_key()
+	var day:Array=DAY_MIX[mix]
+	var night:Array=NIGHT_MIX[mix]
+	var smooth:=1.-exp(-maxf(delta,0.)*2.7)
+	for i in SOURCES.size():
+		var layer:=_layers.get(SOURCES[i]) as AudioStreamPlayer
+		if not is_instance_valid(layer):continue
+		var target:=lerpf(float(day[i]),float(night[i]),_dark)*master
+		if master<=0.:
+			# Global SFX mute must stop independent ambient voices immediately.
+			layer.volume_db=-80.
+			layer.stream_paused=true
+			continue
+		var current:=0. if layer.stream_paused else db_to_linear(layer.volume_db)
+		var next:=lerpf(current,target,smooth)
+		if target<=SILENT_GAIN and next<=SILENT_GAIN:
+			layer.volume_db=-80.
+			layer.stream_paused=true
+		else:
+			layer.volume_db=linear_to_db(maxf(next,.0001))
+			layer.stream_paused=false

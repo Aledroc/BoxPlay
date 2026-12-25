@@ -26,6 +26,8 @@ var active_beacons: Array[Dictionary] = []
 
 class BeaconVisual extends Node2D:
 	var smoke_color: Color = Color(0.25, 0.92, 0.45)
+	var category_color: Color = Color("dfc37f")
+	var launch_offset: Vector2 = Vector2.ZERO
 	var time_elapsed: float = 0.0
 	var flight_duration: float = 0.35
 	var origin:Vector2
@@ -50,30 +52,51 @@ class BeaconVisual extends Node2D:
 	func _draw()->void:
 		var t:=clampf(time_elapsed/flight_duration,0,1)
 		if t<1:
+			draw_set_transform(Vector2.ZERO,0,Vector2(1,.55))
 			draw_circle(Vector2.ZERO,3.8,Color(0,0,0,.32))
-			draw_set_transform(Vector2(0,-sin(t*PI)*24),t*TAU)
+			draw_set_transform(launch_offset*(1-t)+Vector2(0,-sin(t*PI)*22),t*TAU)
 			if beacon_art:
 				draw_texture_rect(beacon_art,Rect2(-6,-6,12,12),false)
 			draw_set_transform(Vector2.ZERO)
 			return
-		var col:=smoke_color.lightened(.2)
-		draw_circle(Vector2.ZERO,27,Color(col.r,col.g,col.b,.08))
-		draw_arc(Vector2.ZERO,25,0,TAU,48,Color(.08,.10,.075,.85),4,true)
-		for k in range(12):
-			var a:=TAU*k/12.0
-			draw_arc(Vector2.ZERO,25,a+.06,a+.36,5,col,2,true)
+		var col:=category_color
+		var ink:=Color("151b15")
 		var progress:=clampf(remaining/maxf(countdown,.01),0,1)
-		draw_arc(Vector2.ZERO,20,-PI*.5,-PI*.5+TAU*progress,36,col,2,true)
+		# Ground-aligned projected marker, not a floating screen-facing circle.
+		draw_set_transform(Vector2.ZERO,0,Vector2(1,.63))
+		draw_circle(Vector2.ZERO,25,Color(col.r,col.g,col.b,.10))
+		draw_arc(Vector2.ZERO,25,0,TAU,48,Color(ink,.88),4.5,true)
+		for k in range(8):
+			var a:=TAU*k/8.0
+			draw_arc(Vector2.ZERO,25,a+.075,a+.64,7,Color(col,.86),2,true)
+		draw_arc(Vector2.ZERO,19,0,TAU,40,Color(ink,.66),3,true)
+		if progress>.001:
+			draw_arc(Vector2.ZERO,19,-PI*.5,-PI*.5+TAU*progress,40,col,2,true)
 		for k in range(4):
-			var n:=Vector2.from_angle(TAU*k/4.0+PI*.25)
-			draw_line(n*28,n*34,col,2,true)
+			var n:=Vector2.from_angle(TAU*k/4.0)
+			var perp:=n.orthogonal()
+			var a:=n*29.;var b:=n*25.+perp*2.7;var c:=n*25.-perp*2.7
+			draw_colored_polygon(PackedVector2Array([a,b,c]),col)
+		draw_set_transform(Vector2.ZERO)
 		if beacon_art:
-			draw_texture_rect(beacon_art,Rect2(-7,-7,14,14),false)
+			draw_texture_rect(beacon_art,Rect2(-7,-12,14,14),false)
+		# Large flat UI badge remains legible over vegetation and after dark.
 		if icon:
-			draw_texture_rect(icon,Rect2(-10,-37,20,20),false)
+			draw_texture_rect(icon,Rect2(-13,-43,26,26),false)
+		var seconds:=str(ceili(maxf(remaining,0.0)))+"с"
+		draw_rect(Rect2(-13,-17,26,13),Color(ink,.94))
+		draw_line(Vector2(-12,-17),Vector2(12,-17),col,1,true)
+		draw_string(VietnamTheme.FONT_BOLD,Vector2(-13,-7),seconds,HORIZONTAL_ALIGNMENT_CENTER,26,10,Color("f1e2bb"))
 
 
-func configure(extra_slots: Array[String] = []) -> void:
+var operation_upgrade_levels:Dictionary={}
+var use_operation_upgrade_levels:=false
+
+func _armory_modifiers(id:String)->Dictionary:
+	return UpgradeManager.get_stratagem_modifiers(id,UpgradeManager.level_from_profile(operation_upgrade_levels,id,"stratagem") if use_operation_upgrade_levels else -1)
+
+func configure(extra_slots:Array[String]=[],upgrade_levels:Dictionary={},use_profile:bool=false)->void:
+	operation_upgrade_levels=upgrade_levels.duplicate(true);use_operation_upgrade_levels=use_profile
 	slots.clear()
 	for id in StratagemData.get_general_ids():
 		slots.append(id)
@@ -85,7 +108,7 @@ func configure(extra_slots: Array[String] = []) -> void:
 	uses_left.clear()
 	for id in slots:
 		var def := StratagemData.get_stratagem(id)
-		var mods := UpgradeManager.get_stratagem_modifiers(id)
+		var mods := _armory_modifiers(id)
 		cooldowns[id] = 0.0
 		var base_uses := int(def.get("max_uses", -1))
 		if base_uses > 0:
@@ -109,6 +132,10 @@ func is_stratagem_available(id: String, world: Node = null) -> Dictionary:
 		return {"ok": false, "reason": "НЕТ ЗАРЯДОВ"}
 
 	if world != null:
+		if id=="reinforce" and world.has_method("has_fallen_operatives"):
+			if world.has_method("reinforcement_in_flight") and world.reinforcement_in_flight():return {"ok":false,"reason":"В ПУТИ"}
+			if int(world.get("reinforcements_left"))<=0:return {"ok":false,"reason":"НЕТ РЕЗЕРВА"}
+			if not world.has_fallen_operatives():return {"ok":false,"reason":"НЕТ ПОГИБШИХ"}
 		if world.has_method("is_stratagems_blocked") and bool(world.is_stratagems_blocked()):
 			return {"ok": false, "reason": "ГЛУШИЛКА"}
 		if bool(def.get("is_air_support", false)):
@@ -204,7 +231,7 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 		return false
 
 	var def := StratagemData.get_stratagem(id)
-	var mods := UpgradeManager.get_stratagem_modifiers(id)
+	var mods := _armory_modifiers(id)
 	var cur_uses := int(uses_left.get(id, -1))
 	if cur_uses > 0:
 		uses_left[id] = cur_uses - 1
@@ -217,8 +244,11 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 	if world != null and world is Node2D:
 		vis = BeaconVisual.new()
 		vis.smoke_color = smoke_col
+		vis.category_color = StratagemData.category_color(id)
 		vis.origin=owner_node.global_position if is_instance_valid(owner_node) and owner_node is Node2D else world_pos
 		vis.destination=world_pos
+		if is_instance_valid(owner_node) and "visual_root" in owner_node and is_instance_valid(owner_node.visual_root) and owner_node.visual_root.has_method("stratagem_hand_world"):
+			vis.launch_offset=owner_node.visual_root.stratagem_hand_world()-vis.origin
 		vis.countdown=delay
 		vis.remaining=delay
 		vis.icon=StratagemData.load_icon(id)
@@ -243,10 +273,41 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 
 	armed_stratagem_id = ""
 	if is_inside_tree() and has_node("/root/SoundManager"):
-		get_node("/root/SoundManager").play_sound("Stratagem.Beacon.wav",.8,.07)
+		var sm:=get_node("/root/SoundManager")
+		var listener:PlayerEntity=world._get_local_player() if world is WorldScene else null
+		if is_instance_valid(listener):sm.play_sound_positional("Stratagem.Beacon.wav",listener.global_position,caller_pos,550.,.8)
+		else:sm.play_sound("Stratagem.Beacon.wav",.8,.07)
 	beacon_thrown.emit(id, world_pos)
 	state_changed.emit()
 	return true
+
+
+# Clients display exactly the host-approved beacon; never execute its world
+# effect in another scene. The caller's local cooldown mirrors the host.
+func receive_confirmed_beacon(id:String,origin:Vector2,pos:Vector2,delay:float,owner:PlayerEntity,local_owner:bool,world:Node2D)->void:
+	if not StratagemData.STRATAGEMS.has(id):return
+	var def:=StratagemData.get_stratagem(id)
+	if local_owner:
+		var mods:=_armory_modifiers(id)
+		cooldowns[id]=float(def.get("cooldown",0.0))*cooldown_multiplier*float(mods.get("cooldown_mult",1.0))
+		var uses:=int(uses_left.get(id,-1))
+		if uses>0:uses_left[id]=uses-1
+		armed_stratagem_id=""
+	var vis:=BeaconVisual.new()
+	vis.smoke_color=def.get("smoke_color",Color.WHITE);vis.category_color=StratagemData.category_color(id)
+	vis.origin=origin;vis.destination=pos;vis.countdown=delay;vis.remaining=delay
+	vis.icon=StratagemData.load_icon(id);vis.flight_duration=minf(.35,maxf(.05,delay*.8))
+	if is_instance_valid(owner) and is_instance_valid(owner.visual_root) and owner.visual_root.has_method("stratagem_hand_world"):
+		vis.launch_offset=owner.visual_root.stratagem_hand_world()-origin
+	world.add_child(vis);vis.global_position=origin
+	if is_instance_valid(owner):owner.play_stratagem_throw()
+	active_beacons.append({"id":id,"pos":pos,"caller_pos":origin,"timer":delay,"max_timer":delay,"visual":vis,"visual_only":true})
+	if has_node("/root/SoundManager"):
+		var sm:=get_node("/root/SoundManager")
+		var listener:PlayerEntity=world._get_local_player() if world is WorldScene else null
+		if is_instance_valid(listener):sm.play_sound_positional("Stratagem.Beacon.wav",listener.global_position,origin,550.,.8)
+		else:sm.play_sound("Stratagem.Beacon.wav",.8,.07)
+	state_changed.emit()
 
 
 func tick(delta: float, world: Node = null) -> void:
@@ -268,7 +329,7 @@ func tick(delta: float, world: Node = null) -> void:
 			if is_instance_valid(vis):
 				vis.queue_free()
 			active_beacons.remove_at(i)
-			_execute_stratagem(beacon, world)
+			if not bool(beacon.get("visual_only",false)):_execute_stratagem(beacon, world)
 		i -= 1
 
 
@@ -285,7 +346,9 @@ func _execute_stratagem(beacon: Dictionary, world: Node) -> void:
 	if world != null and (id == "resupply" or id == "reinforce" or is_turret or is_equipment):
 		_apply_drop_damage(pos, world)
 
-	if world != null:
+	if world!=null and world.has_method("execute_operation_stratagem"):
+		world.execute_operation_stratagem(id,caller_pos,pos,_armory_modifiers(id),self)
+	elif world != null:
 		if is_turret:
 			if world.has_method("spawn_turret_stratagem"):
 				world.spawn_turret_stratagem(id, pos)
@@ -309,7 +372,12 @@ func _execute_stratagem(beacon: Dictionary, world: Node) -> void:
 
 	if is_inside_tree() and has_node("/root/SoundManager"):
 		var cue:="Stratagem.Drop.Air.wav" if is_strike else "Stratagem.Drop.Heavy.wav"
-		get_node("/root/SoundManager").play_sound_positional(cue,caller_pos,pos,1000.0)
+		var listener:PlayerEntity=world._get_local_player() if world is WorldScene else null
+		get_node("/root/SoundManager").play_sound_positional(cue,listener.global_position if is_instance_valid(listener) else caller_pos,pos,1000.0)
+	if world is WorldScene and world._is_lan_host():
+		# The client hears the actual confirmed arrival, not a local countdown
+		# guessing when the game effect might execute. Reuse authorized WAVs.
+		world.get_node("/root/NetworkManager").send_world_event("stratagem_arrived",{"id":id,"pos":pos})
 	stratagem_executed.emit(id, pos)
 	state_changed.emit()
 

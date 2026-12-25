@@ -41,6 +41,14 @@ const AGENT_ORANGE_DURATION := 20.0
 const AGENT_ORANGE_RISE_DELAY := 3.0
 
 var strike_id: String = ""
+# Game-only host effect profile; network replicas merely display the result.
+var visual_replica:=false
+var game_duration_mult:=1.
+var game_light_radius_mult:=1.
+var game_reveal_mult:=1.
+var game_event_bonus:=0
+var _visual_flash_sequence:=0
+var _last_replica_impact:=0
 var origin_pos: Vector2 = Vector2.ZERO
 var target_pos: Vector2 = Vector2.ZERO
 var strike_dir: Vector2 = Vector2.RIGHT
@@ -62,8 +70,12 @@ var vegetation_removed: int = 0
 var rises_scheduled: int = 0
 
 
-func setup(id: String, origin: Vector2, target: Vector2) -> void:
+func setup(id: String, origin: Vector2, target: Vector2,mods:Dictionary={}) -> void:
 	strike_id = id
+	game_duration_mult=clampf(float(mods.get("duration_mult",1.)),1.,2.)
+	game_light_radius_mult=clampf(float(mods.get("light_radius_mult",1.)),1.,2.)
+	game_reveal_mult=clampf(float(mods.get("reveal_mult",1.)),1.,2.)
+	game_event_bonus=clampi(int(mods.get("event_bonus",0)),0,3)
 	origin_pos = origin
 	target_pos = target
 	global_position = target
@@ -77,7 +89,7 @@ func setup(id: String, origin: Vector2, target: Vector2) -> void:
 	is_finished = false
 	_event_timer = 0.0
 	_events_fired = 0
-	_flashes.clear()
+	_flashes.clear();_visual_flash_sequence=0
 	_tracked_enemies.clear()
 	_pending_rises.clear()
 	_napalm_tick_acc = 0.0
@@ -97,6 +109,7 @@ func setup(id: String, origin: Vector2, target: Vector2) -> void:
 			_trigger_bird_dog()
 			is_finished = true
 			completed.emit(strike_id)
+			queue_free()
 		"agent_orange":
 			_remove_vegetation_in_radius(target_pos, AGENT_ORANGE_RADIUS)
 			if is_inside_tree():
@@ -113,6 +126,11 @@ func _physics_process(delta: float) -> void:
 
 
 func tick_strike(delta: float) -> void:
+	if visual_replica:
+		elapsed+=delta;_tick_flashes(delta)
+		if strike_id=="napalm_f4":_sync_napalm_presentation()
+		queue_redraw()
+		return
 	if is_finished:
 		return
 
@@ -129,7 +147,7 @@ func tick_strike(delta: float) -> void:
 		"artillery_105":
 			_tick_artillery(delta)
 		"flare":
-			if elapsed >= FLARE_DURATION:
+			if elapsed >= (FLARE_DURATION*game_duration_mult):
 				_finish()
 		"agent_orange":
 			_tick_agent_orange(delta)
@@ -159,7 +177,9 @@ func _tick_flashes(delta: float) -> void:
 
 
 func _add_flash(world_pos: Vector2, radius: float, color: Color, life: float = 0.35) -> void:
+	_visual_flash_sequence+=1
 	_flashes.append({
+		"seq":_visual_flash_sequence,
 		"local_pos": world_pos - global_position,
 		"radius": radius,
 		"color": color,
@@ -168,12 +188,16 @@ func _add_flash(world_pos: Vector2, radius: float, color: Color, life: float = 0
 	})
 
 
-func _tick_napalm(delta: float) -> void:
+func _sync_napalm_presentation()->void:
 	if _napalm_mat != null:
 		_napalm_mat.set_shader_parameter("sweep", clampf(elapsed / 0.45, 0.0, 1.0))
-		_napalm_mat.set_shader_parameter("intensity", clampf((NAPALM_DURATION - elapsed) / 2.2, 0.0, 1.0))
-	if _napalm_embers != null and elapsed >= NAPALM_DURATION - 1.5:
+		_napalm_mat.set_shader_parameter("intensity", clampf(((NAPALM_DURATION*game_duration_mult) - elapsed) / 2.2, 0.0, 1.0))
+	if _napalm_embers != null and elapsed >= (NAPALM_DURATION*game_duration_mult) - 1.5:
 		_napalm_embers.emitting = false
+
+
+func _tick_napalm(delta: float) -> void:
+	_sync_napalm_presentation()
 
 	_napalm_tick_acc += delta
 	if _napalm_tick_acc >= NAPALM_DAMAGE_INTERVAL:
@@ -189,7 +213,7 @@ func _tick_napalm(delta: float) -> void:
 				c.take_damage(dmg, self, Vector2.ZERO)
 				_record_hit(c)
 
-	if elapsed >= NAPALM_DURATION:
+	if elapsed >= (NAPALM_DURATION*game_duration_mult):
 		_finish()
 
 
@@ -267,7 +291,7 @@ func _tick_b52(delta: float) -> void:
 
 func _tick_spooky(delta: float) -> void:
 	_event_timer -= delta
-	if _event_timer <= 0.0 and elapsed < SPOOKY_DURATION:
+	if _event_timer <= 0.0 and elapsed < (SPOOKY_DURATION*game_duration_mult):
 		_event_timer = SPOOKY_INTERVAL
 		var target := _find_nearest_enemy(target_pos, SPOOKY_RADIUS)
 		if target != null:
@@ -275,13 +299,13 @@ func _tick_spooky(delta: float) -> void:
 			_record_hit(target)
 			_add_flash(target.global_position, 18.0, Color(1.0, 0.92, 0.35, 0.9), 0.18)
 
-	if elapsed >= SPOOKY_DURATION:
+	if elapsed >= (SPOOKY_DURATION*game_duration_mult):
 		_finish()
 
 
 func _tick_artillery(delta: float) -> void:
 	_event_timer -= delta
-	if _events_fired < ARTY_SHELL_COUNT and _event_timer <= 0.0:
+	if _events_fired < (ARTY_SHELL_COUNT+game_event_bonus) and _event_timer <= 0.0:
 		_event_timer = ARTY_INTERVAL
 		var ang: float = randf() * TAU
 		var dist: float = sqrt(randf()) * ARTY_RADIUS
@@ -293,7 +317,7 @@ func _tick_artillery(delta: float) -> void:
 			GameArtilleryImpact.spawn(get_parent(),blast_pos,ARTY_BLAST_RADIUS)
 		_events_fired += 1
 
-	if _events_fired >= ARTY_SHELL_COUNT and _flashes.is_empty():
+	if _events_fired >= (ARTY_SHELL_COUNT+game_event_bonus) and _flashes.is_empty():
 		_finish()
 
 
@@ -324,12 +348,12 @@ func _tick_agent_orange(delta: float) -> void:
 			# TODO: spawn zombie via mission_world spawner API if available.
 		i -= 1
 
-	if elapsed >= AGENT_ORANGE_DURATION and _pending_rises.is_empty():
+	if elapsed >= (AGENT_ORANGE_DURATION*game_duration_mult) and _pending_rises.is_empty():
 		_finish()
 
 
 func _create_flare_light() -> void:
-	var l:=LocalLight.attach(self,Color(1.0,.92,.55),FLARE_RADIUS,1.5)
+	var l:=LocalLight.attach(self,Color(1.0,.92,.55),FLARE_RADIUS*game_light_radius_mult,1.5)
 	if l:
 		l.name="FlareLight"
 
@@ -340,14 +364,14 @@ func _trigger_bird_dog() -> void:
 	var tree := get_tree()
 	for node in tree.get_nodes_in_group("enemies"):
 		if is_instance_valid(node) and node is Node2D:
-			if (node as Node2D).global_position.distance_to(target_pos) <= BIRD_DOG_RADIUS:
+			if (node as Node2D).global_position.distance_to(target_pos) <= (BIRD_DOG_RADIUS*game_reveal_mult):
 				node.set_meta("revealed", true)
 	var parent_world := get_parent()
 	if parent_world != null:
 		if parent_world.has_method("reveal_area"):
-			parent_world.reveal_area(target_pos, BIRD_DOG_RADIUS)
+			parent_world.reveal_area(target_pos, (BIRD_DOG_RADIUS*game_reveal_mult))
 		elif parent_world.get_parent() != null and parent_world.get_parent().has_method("reveal_area"):
-			parent_world.get_parent().reveal_area(target_pos, BIRD_DOG_RADIUS)
+			parent_world.get_parent().reveal_area(target_pos, (BIRD_DOG_RADIUS*game_reveal_mult))
 
 
 func _remove_vegetation_in_radius(pos: Vector2, rad: float) -> void:
@@ -417,15 +441,62 @@ func _record_hit(c: CreatureBase) -> void:
 		hits_enemies += 1
 
 
+func network_visual_state()->Array:
+	var head:=PackedFloat32Array([origin_pos.x,origin_pos.y,elapsed,game_duration_mult,game_light_radius_mult])
+	var flash:=PackedInt32Array()
+	for f in _flashes:
+		var point:Vector2=f.local_pos
+		var rgba:int=Color(f.color).to_rgba32()
+		if rgba>2147483647:rgba-=4294967296
+		flash.append_array(PackedInt32Array([int(f.seq),roundi(point.x*10.),roundi(point.y*10.),roundi(float(f.radius)*10.),roundi(float(f.life)*1000.),roundi(float(f.max_life)*1000.),rgba]))
+	return [head,flash]
+
+
+func setup_network_visual(id:String,target:Vector2,packet:Array)->void:
+	visual_replica=true
+	strike_id=id;target_pos=target;global_position=target
+	var head:PackedFloat32Array=packet[0]
+	origin_pos=Vector2(head[0],head[1])
+	var direction:=target-origin_pos
+	strike_dir=direction.normalized() if direction.length_squared()>1. else Vector2.RIGHT
+	game_duration_mult=clampf(head[3],1.,2.);game_light_radius_mult=clampf(head[4],1.,2.)
+	elapsed=maxf(0.,head[2])
+	match id:
+		"napalm_f4":_create_napalm_visual()
+		"flare":_create_flare_light()
+	apply_network_visual(target,packet)
+
+
+func apply_network_visual(pos:Vector2,packet:Array)->void:
+	if not visual_replica or packet.size()!=2:return
+	if not packet[0] is PackedFloat32Array or not packet[1] is PackedInt32Array:return
+	var head:PackedFloat32Array=packet[0]
+	var flash:PackedInt32Array=packet[1]
+	if head.size()!=5 or flash.size()%7!=0 or flash.size()>32*7:return
+	global_position=pos;target_pos=pos;elapsed=maxf(0.,head[2])
+	_flashes.clear()
+	for i in range(0,flash.size(),7):
+		var seq:=flash[i]
+		var point:=Vector2(float(flash[i+1]),float(flash[i+2]))*.1
+		var radius:=float(flash[i+3])*.1
+		_flashes.append({"seq":seq,"local_pos":point,"radius":radius,"life":float(flash[i+4])*.001,"max_life":float(flash[i+5])*.001,"color":Color.hex(int(flash[i+6])&0xffffffff)})
+		if strike_id=="artillery_105" and seq>_last_replica_impact and is_instance_valid(get_parent()):
+			# Existing art and light only; no second blast/damage is simulated.
+			GameArtilleryImpact.spawn(get_parent(),to_global(point),radius)
+			_last_replica_impact=seq
+	if strike_id=="napalm_f4":_sync_napalm_presentation()
+	queue_redraw()
+
+
 func _draw() -> void:
 	match strike_id:
 		"agent_orange":
-			var alpha: float = clampf(1.0 - (elapsed / AGENT_ORANGE_DURATION) * 0.5, 0.15, 0.45)
+			var alpha: float = clampf(1.0 - (elapsed / (AGENT_ORANGE_DURATION*game_duration_mult)) * 0.5, 0.15, 0.45)
 			draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS, Color(0.92, 0.55, 0.12, alpha))
 		"flare":
 			var pulse: float = 0.85 + 0.15 * sin(elapsed * 8.0)
 			draw_circle(Vector2.ZERO, 14.0 * pulse, Color(1.0, 0.95, 0.6, 0.9))
-			draw_arc(Vector2.ZERO, FLARE_RADIUS * 0.25, 0.0, TAU, 32, Color(1.0, 0.9, 0.45, 0.25), 2.0)
+			draw_arc(Vector2.ZERO, FLARE_RADIUS * game_light_radius_mult * 0.25, 0.0, TAU, 32, Color(1.0, 0.9, 0.45, 0.25), 2.0)
 		"ac47_spooky":
 			draw_arc(Vector2.ZERO, SPOOKY_RADIUS, 0.0, TAU, 48, Color(1.0, 0.85, 0.3, 0.25), 2.0)
 

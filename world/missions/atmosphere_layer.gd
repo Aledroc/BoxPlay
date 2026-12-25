@@ -12,15 +12,20 @@ var _rain_layer: CanvasLayer = null
 var _rain_particles: CPUParticles2D = null
 var _rain_tint: ColorRect = null
 var _rain_enabled: bool = false
-var _fog_layer: CanvasLayer = null
-var _fog_tint: ColorRect = null
-var _fog_enabled: bool = false
+const FOG_SHADER := preload("res://world/missions/station_fog.gdshader")
+var _fog_banks: Dictionary = {}
+var _fog_centers: Array[Vector2] = []
+var fog_observer := Vector2.ZERO
 var _night_layer: CanvasModulate = null
 var darkness: float = 0.0
 var _soundscape: AmbientSoundscape
 var _firefly_lights:Array[LocalLight]=[]
 var _firefly_origins:Array[Vector2]=[]
 var _firefly_time:float=0.0
+const FIREFLY_LIGHT_BUDGET:=4
+var _firefly_positions:Array[Vector2]=[]
+var _firefly_strengths:Array[float]=[]
+var _firefly_draw_layer:Node2D
 var _night_enabled: bool = false
 
 
@@ -59,9 +64,8 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_rain_particles = null
 	_rain_tint = null
 	_rain_enabled = rain_enabled
-	_fog_layer = null
-	_fog_tint = null
-	_fog_enabled = false
+	_fog_banks.clear()
+	_fog_centers.clear()
 	_night_layer = null
 	darkness = 0.0
 	_night_enabled = false
@@ -149,19 +153,6 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_rain_particles.emitting = rain_enabled
 	_rain_layer.add_child(_rain_particles)
 
-	_fog_layer = CanvasLayer.new()
-	_fog_layer.name = "FogLayer"
-	_fog_layer.layer = 5
-	_fog_layer.visible = false
-	add_child(_fog_layer)
-
-	_fog_tint = ColorRect.new()
-	_fog_tint.name = "FogTint"
-	_fog_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_fog_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fog_tint.color = Color(0.68, 0.74, 0.66, 0.38)
-	_fog_layer.add_child(_fog_tint)
-
 	_night_layer = CanvasModulate.new()
 	_night_layer.name = "WorldAmbient"
 	_night_layer.color = Color.WHITE
@@ -172,54 +163,117 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_soundscape.configure(biome)
 	_firefly_lights.clear()
 	_firefly_origins.clear()
-	var rng:=RandomNumberGenerator.new()
-	rng.seed=_seed_val^0x7F12
-	for i in range(mini(10,maxi(3,ponds.size()*2))):
-		var pos:=Vector2(rng.randf_range(250,map_w-250),rng.randf_range(250,map_h-250))
-		if not ponds.is_empty():
-			var pond:Dictionary=ponds[i%ponds.size()]
-			pos=pond.get("pos",pos)+Vector2.from_angle(rng.randf_range(0,TAU))*(float(pond.get("radius",120))+25.0)
-		var glow:=LocalLight.attach(self,Color(.82,.98,.48),25.0,.2)
-		if glow:
-			glow.position=pos
-			glow.enabled=false
-			_firefly_lights.append(glow)
-			_firefly_origins.append(pos)
+	_firefly_positions.clear();_firefly_strengths.clear()
+	_firefly_draw_layer=Node2D.new();_firefly_draw_layer.name="HabitatFireflies";_firefly_draw_layer.z_index=16
+	add_child(_firefly_draw_layer);_firefly_draw_layer.draw.connect(_draw_firefly_dots)
+	_configure_firefly_habitats(ponds,map_w,map_h,_seed_val)
 
+func _configure_firefly_habitats(ponds:Array,map_w:float,map_h:float,seed_value:int)->void:
+	var rng:=RandomNumberGenerator.new();rng.seed=seed_value^0x7F12
+	var room:=get_parent()
+	var actual:=is_instance_valid(room) and room.has_method("is_firefly_habitat")
+	var wet:Array[Vector2]=[];var jungle:Array[Vector2]=[]
+	if actual:
+		# Stratified deterministic sampling of real terrain, not a dot carpet.
+		for y in range(220,int(map_h)-180,265):
+			for x in range(220,int(map_w)-180,265):
+				var pos:=Vector2(x,y)+Vector2(rng.randf_range(-75.,75.),rng.randf_range(-75.,75.))
+				if not room.is_firefly_habitat(room.to_global(pos)):continue
+				var biome:String=room.get_biome_at(room.to_global(pos))
+				if biome=="jungle":jungle.append(pos)
+				else:wet.append(pos)
+		for pond in ponds:
+			var center:=Vector2(pond.get("pos",Vector2.ZERO));var rad:=float(pond.get("radius",120.))+36.
+			for i in 6:
+				var pos:=center+Vector2.from_angle(float(i)*TAU/6.+rng.randf_range(-.25,.25))*rad
+				if room.is_firefly_habitat(room.to_global(pos)):wet.append(pos)
+	else:
+		# Standalone art previews still place flies on authored pond banks.
+		for pond in ponds:
+			var center:=Vector2(pond.get("pos",Vector2.ZERO));var rad:=float(pond.get("radius",120.))+25.
+			for i in 3:wet.append(center+Vector2.from_angle(rng.randf_range(0.,TAU))*rad)
+	var sites:Array[Vector2]=[]
+	for group in 2:
+		var pool:Array[Vector2]=wet if group==0 else jungle
+		var accepted:=0;var max_sites:=14 if group==0 else 12
+		while not pool.is_empty() and accepted<max_sites:
+			var i:=rng.randi_range(0,pool.size()-1);var pos:Vector2=pool[i];pool.remove_at(i)
+			var near:=false
+			for existing in sites:
+				if existing.distance_squared_to(pos)<32400.:near=true;break
+			if near:continue
+			sites.append(pos);accepted+=1
+			for member in rng.randi_range(2,4):
+				var origin:=pos+Vector2(rng.randf_range(-19.,19.),rng.randf_range(-14.,14.))
+				if actual and not room.is_firefly_habitat(room.to_global(origin)):continue
+				_firefly_origins.append(origin)
 
-# Culling uses an expanded viewport in canvas coordinates, so a firefly
-# whose glow overlaps the screen remains on even when its centre is outside.
-func _firefly_on_screen(glow:LocalLight)->bool:
+func _firefly_on_screen(pos:Vector2)->bool:
 	var vp:=get_viewport()
-	if not vp.get_camera_2d() or not glow.texture:
-		return true
-	var half_size:=Vector2(glow.texture.get_size())*glow.texture_scale*.5
-	var rect:=Rect2(-half_size,half_size*2.)
-	var canvas_bounds:=glow.get_global_transform_with_canvas()*rect
+	if not vp.get_camera_2d():return true
+	var canvas_bounds:=get_global_transform_with_canvas()*Rect2(pos-Vector2(22.,22.),Vector2(44.,44.))
 	return vp.get_visible_rect().grow(12.).intersects(canvas_bounds)
 
-func _process(delta:float)->void:
-	_firefly_time+=delta
-	var redraw:=false
-	for i in _firefly_lights.size():
-		var glow:=_firefly_lights[i]
-		var was_on:=glow.enabled
-		if darkness>.25:
-			var p:=_firefly_time*.65+i*1.7
-			glow.position=_firefly_origins[i]+Vector2(sin(p)*19,cos(p*.82)*12)
-			glow.enabled=_firefly_on_screen(glow)
-			if glow.enabled:
-				glow.energy=(.05+.28*pow(.5+.5*sin(p*3),2))*darkness
-		else:
-			glow.enabled=false
-		redraw=redraw or was_on or glow.enabled
-	if redraw:
-		queue_redraw()
+func _release_firefly_lights()->void:
+	for glow in _firefly_lights:
+		if is_instance_valid(glow):remove_child(glow);glow.queue_free()
+	_firefly_lights.clear()
 
-func _draw()->void:
-	for l in _firefly_lights:
-		if l.enabled:
-			draw_circle(l.position,1.3,Color(.9,1,.55,minf(1,l.energy*3)))
+func _refresh_fireflies()->void:
+	var had_points:=not _firefly_positions.is_empty()
+	_firefly_positions.clear();_firefly_strengths.clear()
+	if darkness<=.22:
+		_release_firefly_lights()
+		if had_points and is_instance_valid(_firefly_draw_layer):_firefly_draw_layer.queue_redraw()
+		return
+	var strength:=smoothstep(.22,.82,darkness)*(.35 if _rain_enabled else 1.)
+	var nearest:Array[Dictionary]=[]
+	var cam:=get_viewport().get_camera_2d()
+	var observer:=to_local(cam.get_screen_center_position()) if cam else Vector2.ZERO
+	for i in _firefly_origins.size():
+		var phase:=_firefly_time*(.73+float(i%3)*.10)+float(i)*1.71
+		var pos:=_firefly_origins[i]+Vector2(sin(phase)*9.,cos(phase*.82)*6.)
+		if not _firefly_on_screen(pos):continue
+		var flicker:=.13+.87*pow(.5+.5*sin(phase*2.7),3)
+		_firefly_positions.append(pos);_firefly_strengths.append(flicker*strength)
+		nearest.append({"pos":pos,"power":flicker*strength,"dist":pos.distance_squared_to(observer)})
+	nearest.sort_custom(func(a,b):return float(a.dist)<float(b.dist))
+	var desired:=mini(FIREFLY_LIGHT_BUDGET,nearest.size())
+	while _firefly_lights.size()>desired:
+		var glow:LocalLight=_firefly_lights.pop_back();remove_child(glow);glow.queue_free()
+	while _firefly_lights.size()<desired:
+		var glow:=LocalLight.attach(self,Color(.83,.98,.46),42.,.18)
+		if not glow:break
+		_firefly_lights.append(glow)
+	for i in _firefly_lights.size():
+		var glow:=_firefly_lights[i];glow.position=nearest[i].pos
+		glow.enabled=true;glow.energy=float(nearest[i].power)*.27
+	if (had_points or not _firefly_positions.is_empty()) and is_instance_valid(_firefly_draw_layer):_firefly_draw_layer.queue_redraw()
+
+func _draw_firefly_dots()->void:
+	for i in _firefly_positions.size():
+		var pos:=_firefly_positions[i];var alpha:=_firefly_strengths[i]
+		_firefly_draw_layer.draw_circle(pos,3.2,Color(.84,1.,.45,alpha*.10))
+		_firefly_draw_layer.draw_circle(pos,1.15,Color(.96,1.,.60,alpha*.90))
+
+var _local_biome_timer:=0.
+func _update_local_biome(delta:float)->void:
+	_local_biome_timer-=delta
+	if _local_biome_timer>0.:return
+	_local_biome_timer=.45
+	var room:=get_parent()
+	if not room or not room.has_method("get_biome_at") or not is_instance_valid(_soundscape):return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+	for pl in get_tree().get_nodes_in_group("players"):
+		if pl is PlayerEntity and pl.player_index==slot and not pl.is_dead:
+			_soundscape.set_local_biome(room.get_biome_at(pl.global_position));break
+
+func _process(delta:float)->void:
+	_update_local_biome(delta)
+	_firefly_time+=delta
+	_tick_fog(delta)
+	_refresh_fireflies()
 
 func set_rain_enabled(enabled: bool) -> void:
 	_rain_enabled = enabled
@@ -234,19 +288,57 @@ func is_rain_enabled() -> bool:
 
 
 func set_fog_enabled(enabled: bool) -> void:
-	_fog_enabled = enabled
-	if is_instance_valid(_fog_layer):
-		_fog_layer.visible = enabled
+	var centers: Array[Vector2] = []
+	if enabled:
+		centers.append(fog_observer)
+	set_fog_zones(centers)
 
 
 func is_fog_enabled() -> bool:
-	return _fog_enabled
+	return not _fog_centers.is_empty()
+
+
+func set_fog_zones(centers: Array[Vector2]) -> void:
+	_fog_centers = centers
+	for center in centers:
+		if _fog_banks.has(center):
+			continue
+		var bank := Polygon2D.new()
+		bank.name = "StationFog"
+		bank.z_index = 18
+		bank.polygon = PackedVector2Array([Vector2(-680,-680), Vector2(680,-680),
+			Vector2(680,680), Vector2(-680,680)])
+		var mat := ShaderMaterial.new()
+		mat.shader = FOG_SHADER
+		mat.set_shader_parameter("spread", 0.0)
+		bank.material = mat
+		add_child(bank)
+		bank.global_position = center
+		_fog_banks[center] = bank
+
+
+func _tick_fog(delta: float) -> void:
+	if _fog_banks.is_empty():
+		return
+	for center: Vector2 in _fog_banks.keys():
+		var bank: Polygon2D = _fog_banks[center]
+		var mat := bank.material as ShaderMaterial
+		var active := _fog_centers.has(center)
+		var spread := float(mat.get_shader_parameter("spread"))
+		spread = move_toward(spread, 1.0 if active else 0.0, delta / (9.0 if active else 4.0))
+		if not active and spread <= 0.0:
+			_fog_banks.erase(center)
+			bank.queue_free()
+			continue
+		mat.set_shader_parameter("spread", spread)
+		mat.set_shader_parameter("observer", fog_observer - center)
 
 
 func set_day_night(elapsed: float) -> void:
 	_apply_darkness(DayNightCycle.darkness_at(elapsed))
 
 func _apply_darkness(value: float) -> void:
+	var was_night:=darkness>.22
 	darkness = clampf(value,0.0,1.0)
 	if is_instance_valid(_soundscape):
 		_soundscape.set_darkness(darkness)
@@ -254,7 +346,12 @@ func _apply_darkness(value: float) -> void:
 	if is_instance_valid(_night_layer):
 		_night_layer.color = Color.WHITE.lerp(Color(0.50,0.59,0.80),darkness)
 	if is_instance_valid(_wildlife_emitter):
-		_wildlife_emitter.color = Color(0.92,0.89,0.56,0.35).lerp(Color(0.84,1.0,0.50,0.90),darkness)
+		# Original daytime insects remain; no map-wide random glowing dots at night.
+		var daytime:=darkness<=.22
+		_wildlife_emitter.emitting=daytime;_wildlife_emitter.visible=daytime
+		_wildlife_emitter.color=Color(0.92,0.89,0.56,0.35)
+	if was_night!=(darkness>.22):_refresh_fireflies()
+
 
 # Compatibility for old test scenes and authored previews, not a station modifier.
 func set_night_enabled(enabled: bool) -> void:

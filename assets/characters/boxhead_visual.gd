@@ -68,6 +68,7 @@ const SHADOWS_BY_SKIN := {
 @onready var shadow_sprite: AnimatedSprite2D = get_node_or_null("ShadowSprite")
 
 static var _weapon_sprite_cache: Dictionary = {}
+static var _held_art_tip_cache: Dictionary = {}
 
 var _weapon_sprite: Sprite2D = null
 var _body_rig: Node2D
@@ -89,7 +90,14 @@ var _base_scale: Vector2 = Vector2.ONE
 var _zombie_variant: String = "normal"
 var _sway_time: float = 0.0
 var _attack_anim_timer: float = 0.0
+var _offscreen_pose_delta:float=0.
+var _acid_visual_direction:=Vector2.ZERO
 var _death_started: bool = false
+var _step_swing:Dictionary={}
+var _step_crawl_phase:float=-1.
+var _step_sequence:int=0
+var _step_cooldown:float=0.
+
 var _last_base_anim: String = ""
 var _last_full_anim: String = ""
 
@@ -107,6 +115,9 @@ func _ready() -> void:
 			parent.acid_charge_started.connect(_on_queen_charge_started)
 		if parent.has_signal("fireball_shot"):
 			parent.fireball_shot.connect(_on_parent_fireball)
+		if parent.has_signal("acid_spat"):parent.connect("acid_spat",_on_infected_acid_release)
+		if parent.has_signal("grabbed_target"):parent.connect("grabbed_target",_on_infected_grab)
+		if parent.has_signal("charge_impact"):parent.connect("charge_impact",_on_infected_charge_impact)
 		if "zombie_variant" in parent:
 			set_zombie_variant(str(parent.get("zombie_variant")))
 	if char_sprite:
@@ -177,6 +188,8 @@ func _resolve_skin() -> String:
 
 
 func _apply_skin() -> void:
+	_step_swing.clear()
+	_step_crawl_phase=-1.
 	_active_skin = _resolve_skin()
 	if char_sprite and FRAMES_BY_SKIN.has(_active_skin):
 		char_sprite.sprite_frames = load(FRAMES_BY_SKIN[_active_skin]) as SpriteFrames
@@ -257,6 +270,17 @@ func _on_parent_fireball(_fireball: Node2D) -> void:
 		_attack_anim_timer = 0.5
 
 
+func _on_infected_acid_release(_source:Node2D,_projectile:Node2D,direction:Vector2)->void:
+	_acid_visual_direction=direction.normalized()
+	_attack_anim_timer=.42
+
+func _on_infected_grab(_source:Node2D,_target:Node2D)->void:
+	_attack_anim_timer=.45
+
+func _on_infected_charge_impact(_source:Node2D,_target:Node2D,_damage:float)->void:
+	_attack_anim_timer=.48
+
+
 func _on_animation_finished() -> void:
 	if _death_started and char_sprite and char_sprite.animation.begins_with("dying_"):
 		var dir_suffix := char_sprite.animation.substr(6)
@@ -267,6 +291,17 @@ func _on_animation_finished() -> void:
 func _process(delta: float) -> void:
 	if _attack_anim_timer > 0.0:
 		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
+	var actor:=get_parent()
+	# Only client replicas, never authoritative anatomies/hit zones.
+	# Very far offscreen decorative poses are refreshed at ~5 Hz.
+	if actor and actor.has_meta("network_visual_puppet") and get_viewport().get_camera_2d():
+		var canvas_pos:=get_global_transform_with_canvas().origin
+		if not get_viewport_rect().grow(180.).has_point(canvas_pos):
+			_offscreen_pose_delta+=delta
+			if _offscreen_pose_delta<.18:return
+			delta=minf(_offscreen_pose_delta,.24)
+		else:delta=minf(delta+_offscreen_pose_delta,.12)
+	_offscreen_pose_delta=0.
 	_sync_visuals(delta)
 	_update_queen_motion(delta)
 
@@ -362,11 +397,23 @@ func _sync_visuals(delta: float) -> void:
 		shadow_sprite.position.y = -position.y
 
 	var facing: Vector2 = parent.facing_direction if "facing_direction" in parent else Vector2.DOWN
+	var suspended:bool=parent is PlayerEntity and parent.airlift_active
+	var brushing:bool=parent is PlayerEntity and parent.brush_clear_timer>0.0
+	var brush_phase:=1.-clampf(parent.brush_clear_timer/PlayerEntity.BRUSH_ACTION_DURATION,0.,1.) if brushing else -1.
+	if brushing:facing=parent.brush_clear_direction
+	# The ranged mutant stops locomotion during its windup. Show the actual
+	# cast direction rather than keeping the previous walking direction.
+	if _active_skin=="spitter" and parent is SpitterEntity:
+		if parent.spit_state=="windup" and is_instance_valid(parent.current_target):
+			var cast_dir:Vector2=parent.current_target.global_position-parent.global_position
+			if cast_dir.length_squared()>.01:facing=cast_dir.normalized()
+		elif _attack_anim_timer>0. and _acid_visual_direction.length_squared()>.01:
+			facing=_acid_visual_direction
 	var angle := facing.angle()
 	var dir8 := posmod(int(round(angle / (PI * 0.25))), 8)
 	var dir4 := posmod(int(round(angle / (PI * 0.5))), 4)
 
-	var dead: bool = bool(parent.get("is_dead"))
+	var dead: bool = bool(parent.get("is_dead")) and not suspended
 	if dead:
 		if _actor_light_occluder:_actor_light_occluder.set_meta("occluder_alive",false);_actor_light_occluder.visible=false
 		if _actor_sky_shadow:_actor_sky_shadow.hide()
@@ -429,9 +476,10 @@ func _sync_visuals(delta: float) -> void:
 		_ground_shadow.position=Vector2(0,-position.y)
 	if rig_ok:
 		var weapon=parent.get("active_weapon") if "active_weapon" in parent else null
-		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon else "")
+		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon and not brushing else "")
+		_body_rig.set_brush_pose(brush_phase)
 		var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
-		var crouch:bool=radio or ("is_crouching" in parent and bool(parent.get("is_crouching")))
+		var crouch:bool=radio or ("is_crouching" in parent and bool(parent.get("is_crouching"))) or (parent is PlayerEntity and parent.airlift_land_timer>0.)
 		var throwing:float=float(parent.get("stratagem_throw_timer")) if "stratagem_throw_timer" in parent else 0.0
 		var sprinting:bool="is_sprinting" in parent and bool(parent.get("is_sprinting"))
 		_body_rig.set_locomotion_mode(sprinting)
@@ -449,12 +497,19 @@ func _sync_visuals(delta: float) -> void:
 		elif _active_skin=="screamer" and str(parent.get("scream_state"))=="screaming":
 			stage="scream"
 			charge=.75+sin(float(parent.get("scream_timer"))*TAU*1.7)*.23
+		elif _active_skin=="bomber" and parent is BomberEntity and parent.fuse_active:
+			stage="windup"
+			charge=clampf(1.0-parent.fuse_timer/BomberEntity.FUSE_DURATION,.15,1.)
+		elif _active_skin=="tank" and parent is TankEntity and parent.is_charging:
+			stage="charge"
+			charge=1.0
 		_body_rig.set_attack_stage(stage,charge)
 		var reference_hero:bool=_body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
 		var beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
-		if reference_hero:_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0.)
+		if reference_hero:_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0. and not brushing)
 		var armed:bool=_active_skin not in ENEMY_SKINS
 		if reference_hero:armed=weapon!=null or radio or beacon
+		if brushing or suspended:armed=false
 		var pose_tint:Color=char_sprite.modulate
 		if _body_rig.has_method("uses_enemy_reference_pose") and _body_rig.uses_enemy_reference_pose():
 			# The newly authored materials already carry each infected's
@@ -474,14 +529,18 @@ func _sync_visuals(delta: float) -> void:
 					if bool(parent.get("fuse_active")) and int(floor(float(parent.get("fuse_timer"))*14.))%2==0:pose_tint=Color(1.12,.92,.57)
 				"tank":
 					if bool(parent.get("is_charging")):pose_tint=Color(1.10,.82,.65)
-		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0,armed,delta,pose_tint)
+		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0 or brushing,armed,delta,pose_tint)
+		if suspended and _body_rig.has_method("apply_airlift_pose"):_body_rig.apply_airlift_pose(facing)
+		if not suspended:_update_contact_audio(parent,vel,delta)
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
 			var width:float=_body_rig.shadow_width()
 			_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
-			_ground_shadow.position=_body_rig.ground_anchor()-Vector2(0,position.y)
+			_ground_shadow.position=_body_rig.ground_anchor()-(position if suspended else Vector2(0,position.y))
 	if _actor_sky_shadow and _ground_shadow:
-		_actor_sky_shadow.show()
+		var submerged:bool=_active_skin=="swamper" and bool(parent.get("submerged"))
+		_actor_sky_shadow.visible=not submerged
+		_ground_shadow.modulate.a=.35 if submerged else 1.0
 		var shadow_width:=float(_body_rig.shadow_width()) if rig_ok else 18.
 		var ground:=_ground_shadow.position
 		var height:=48.
@@ -493,10 +552,46 @@ func _sync_visuals(delta: float) -> void:
 		if _actor_light_occluder:
 			var mask:=GameGroundShadow.FLASHLIGHT_MASK
 			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)
-			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,true)
+			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged and not suspended)
 	if _active_skin not in ENEMY_SKINS:
-		_update_weapon_overlay(parent,facing)
+		if suspended:_weapon_sprite.visible=false
+		else:_update_weapon_overlay(parent,facing)
 
+
+# Use the exact transfer -> support transition of the animated foot.
+# Do not replay continuously when stopped, turning, diving, or missing a leg.
+func _update_contact_audio(actor:Node,vel:Vector2,dt:float)->void:
+	if not actor is CreatureBase or _active_skin=="queen":return
+	_step_cooldown=maxf(0.,_step_cooldown-dt)
+	var swings:Dictionary=_body_rig.get("_foot_swing")
+	var crawls:bool=actor.is_crawling()
+	var mode:String=str(_body_rig.get("_locomotion_mode"))
+	var eligible:bool=is_visible_in_tree() and not actor.is_dead and not actor.is_emerging and not (actor is PlayerEntity and actor.is_diving)
+	var sm:=get_node_or_null("/root/SoundManager")
+	if crawls:
+		var phase:float=float(_body_rig.get("_crawl_phase"))
+		var support:String=str(_body_rig.get("_crawl_support_mode"))
+		if support=="right":phase=fposmod(phase+.5,1.0)
+		if eligible and vel.length_squared()>.25 and _step_crawl_phase>=0 and phase<_step_crawl_phase and _step_cooldown<=0. and sm:
+			sm.play_footstep(actor,actor.global_position,"crawl",_step_sequence)
+			_step_sequence+=1
+			_step_cooldown=.24
+		_step_crawl_phase=phase
+		_step_swing.clear()
+		return
+	_step_crawl_phase=-1.
+	for side in ["left","right"]:
+		var swinging:bool=bool(swings.get(side,false))
+		var landed:bool=bool(_step_swing.get(side,false)) and not swinging
+		_step_swing[side]=swinging
+		if not landed or not eligible or _step_cooldown>0. or sm==null:continue
+		if actor.has_lost_limb("leg_"+side):continue
+		if mode=="idle" or (vel.length_squared()<=25. and mode!="stop"):continue
+		var contacts:Dictionary=_body_rig.get("_foot_contacts")
+		var point:Vector2=contacts.get(side,actor.global_position)
+		sm.play_footstep(actor,point,mode,_step_sequence)
+		_step_sequence+=1
+		_step_cooldown=.08
 
 func _get_weapon_sprite_tex(wid: String) -> Texture2D:
 	if wid.is_empty():
@@ -513,24 +608,65 @@ func _get_weapon_sprite_tex(wid: String) -> Texture2D:
 	return tex
 
 
+func _get_utility_texture()->Texture2D:
+	const path:="res://assets/utility/machete.svg"
+	if not _weapon_sprite_cache.has("machete_utility"):
+		_weapon_sprite_cache["machete_utility"]=load(path) as Texture2D
+	return _weapon_sprite_cache.get("machete_utility") as Texture2D
+
 func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	if not _weapon_sprite:
 		return
+	if parent is PlayerEntity and parent.brush_clear_timer>0.:
+		var phase:=1.-clampf(parent.brush_clear_timer/PlayerEntity.BRUSH_ACTION_DURATION,0.,1.)
+		var envelope:=smoothstep(.025,.22,phase)*(1.-smoothstep(.75,.99,phase))
+		var tex:=_get_utility_texture()
+		if not tex or envelope<.015:
+			_weapon_sprite.visible=false;return
+		var discontinuity:bool=_weapon_sprite.texture!=tex or not _weapon_sprite.visible
+		_weapon_sprite.texture=tex
+		var side:=1. if facing.x>=-.01 else -1.
+		var arc:=side*lerpf(-.88,.64,smoothstep(.26,.66,phase))
+		var axis:=facing.rotated(arc).normalized()
+		var target_len:=29.
+		_weapon_sprite.scale=Vector2.ONE*(target_len/float(tex.get_width()))
+		_weapon_sprite.flip_v=facing.x<-.08
+		_weapon_sprite.rotation=axis.angle()
+		_weapon_sprite.position=(_body_rig.hand_anchor(facing) if _body_rig and _body_rig.is_configured() else Vector2(0,-14))+axis*target_len*.30
+		_weapon_sprite.z_index=-1 if facing.y<-.50 else 3
+		_weapon_sprite.modulate=Color(1,1,1,envelope)
+		_show_held_sprite(discontinuity)
+		return
+	_weapon_sprite.modulate=Color.WHITE
 	if "carrying_cargo" in parent and parent.carrying_cargo:
-		var cargo := preload("res://assets/missions/op_samples.png")
+		var shell: bool = parent.carrying_shell
+		var cargo: Texture2D = parent.cargo_texture
+		if cargo == null:
+			cargo = preload("res://assets/missions/heavy_shell.svg") if shell else preload("res://assets/missions/op_samples.png")
 		_weapon_sprite.texture = cargo
 		_weapon_sprite.visible = true
 		_weapon_sprite.flip_v = false
-		_weapon_sprite.rotation = 0.0
-		_weapon_sprite.scale = Vector2.ONE * (21.0 / cargo.get_width())
+		_weapon_sprite.rotation = (PI + 0.22 if facing.x < 0 else -0.22) if shell else 0.0
+		_weapon_sprite.scale = Vector2.ONE * ((39.0 if shell else 21.0) / cargo.get_width())
 		_weapon_sprite.position = _body_rig.hand_anchor(facing) if _body_rig and _body_rig.is_configured() else Vector2(0, -14) + facing * 10
-		_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
+		_weapon_sprite.z_index = -1 if facing.y < -0.5 and not shell else 2
 		return
 	var wep = parent.get("active_weapon")
 	var wid: String = str(wep.get("weapon_id")) if wep != null else ""
 	var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
 	var armed_beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
 	var throwing:bool="stratagem_throw_timer" in parent and float(parent.get("stratagem_throw_timer"))>0.0
+	if parent is PlayerEntity and parent.operation_slots_enabled and parent.operation_selected_slot==4 and not radio and not armed_beacon and not throwing:
+		var tool_tex:=_get_utility_texture()
+		if not tool_tex:return
+		var fresh:bool=_weapon_sprite.texture!=tool_tex or not _weapon_sprite.visible
+		_weapon_sprite.texture=tool_tex
+		var axis:=facing.rotated(.23 if facing.x>=0 else -.23).normalized()
+		_weapon_sprite.position=(_body_rig.hand_anchor(facing) if _body_rig and _body_rig.is_configured() else Vector2(0,-14))+axis*8.
+		_weapon_sprite.rotation=axis.angle();_weapon_sprite.scale=Vector2.ONE*29./maxf(1.,tool_tex.get_width())
+		_weapon_sprite.flip_v=facing.x<-.08;_weapon_sprite.z_index=-1 if facing.y<-.50 else 3
+		_show_held_sprite(fresh)
+		return
 	var tex:Texture2D=load("res://assets/stratagems/visuals/radio.svg") as Texture2D if radio else load("res://assets/stratagems/visuals/beacon.svg") as Texture2D if armed_beacon else _get_weapon_sprite_tex(wid)
 	if throwing:
 		_weapon_sprite.visible=false
@@ -544,6 +680,8 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 		var pose:Dictionary=_body_rig.held_visual_pose()
 		if bool(pose.visible):
 			_weapon_sprite.position=pose.position
+			if parent is PlayerEntity and parent.confirmed_shot_pose>0.:
+				_weapon_sprite.position-=Vector2.from_angle(float(pose.angle))*2.2*(parent.confirmed_shot_pose/.12)
 			_weapon_sprite.rotation=float(pose.angle)
 			_weapon_sprite.scale=Vector2.ONE*float(pose.length)/maxf(1.,float(tex.get_width()))
 			_weapon_sprite.flip_v=bool(pose.flip_v)
@@ -563,9 +701,51 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	_weapon_sprite.scale = Vector2(sc, sc)
 	_weapon_sprite.position = _body_rig.hand_anchor(facing)+facing*(1.0 if radio or armed_beacon else target_len*.20) if _body_rig and _body_rig.is_configured() else Vector2(0,-14)+facing*10
 	_weapon_sprite.rotation = 0.0 if radio or armed_beacon else facing.angle()
-	_weapon_sprite.flip_v = (facing.x < 0.0)
+	_weapon_sprite.flip_v = not (radio or armed_beacon) and facing.x < 0.0
 	_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
 	_show_held_sprite(discontinuity)
+
+# Cosmetic attachment point sampled from the alpha silhouette of the actual
+# rendered game sprite. This never changes the game's projectile/hit origin.
+func drawn_weapon_flash_pose(wid:String)->Dictionary:
+	if not is_instance_valid(_weapon_sprite) or not _weapon_sprite.visible:return {}
+	var texture:=_get_weapon_sprite_tex(wid)
+	if not texture or _weapon_sprite.texture!=texture:return {}
+	var key:=texture.get_instance_id()
+	if not _held_art_tip_cache.has(key):
+		var uv:=Vector2(1.,.5)
+		var img:=texture.get_image()
+		if img and not img.is_empty():
+			if img.is_compressed():img.decompress()
+			var used:=img.get_used_rect()
+			if used.size.x>0 and used.size.y>0:
+				# Use the end of the opaque drawing rather than transparent
+				# image padding or fixed world coordinates.
+				var edge:=used.end.x
+				var begin:=maxi(used.position.x,edge-maxi(2,roundi(used.size.x*.02)))
+				var total_y:=0.
+				var n:=0
+				for x in range(begin,edge):
+					for y in range(used.position.y,used.end.y):
+						if img.get_pixel(x,y).a>=.45:total_y+=float(y)+.5;n+=1
+				uv=Vector2(float(edge)/float(img.get_width()),(total_y/float(n) if n>0 else float(used.get_center().y))/float(img.get_height()))
+		_held_art_tip_cache[key]=uv
+	var tip:Vector2=_held_art_tip_cache[key]
+	if _weapon_sprite.flip_h:tip.x=1.-tip.x
+	if _weapon_sprite.flip_v:tip.y=1.-tip.y
+	var drawn:=_weapon_sprite.get_rect()
+	var local_point:=drawn.position+drawn.size*tip
+	var point:=_weapon_sprite.to_global(local_point)
+	var axis:=(_weapon_sprite.to_global(local_point+Vector2(-1. if _weapon_sprite.flip_h else 1.,0.))-point).normalized()
+	return {"position":point,"angle":axis.angle()}
+
+
+func stratagem_hand_world() -> Vector2:
+	# Use the actual currently drawn held beacon location without moving the actor.
+	if is_instance_valid(_weapon_sprite) and _weapon_sprite.visible:
+		return _weapon_sprite.global_position
+	return global_position + Vector2(0, -14)
+
 
 func _show_held_sprite(discontinuity:bool)->void:
 	# Update all actual texture, pose and scale fields before revealing.

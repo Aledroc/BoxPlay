@@ -141,6 +141,13 @@ const SOUND_ALIASES: Dictionary = {
 const MAX_POOL_SIZE: int = 32
 var sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_cursor: int = 0
+# Reserve a tiny independent pool: a horde cannot steal gunfire/UI voices
+# or the local operative's next footfall.
+var _local_step_pool:Array[AudioStreamPlayer]=[]
+var _other_step_pool:Array[AudioStreamPlayer]=[]
+const STEP_VARIANTS:=5
+const STEP_SURFACE_GAIN:Dictionary={"grass":.72,"gravel":1.0,"water":.88,"wood":.70}
+
 var music_player: AudioStreamPlayer = null
 
 # Active fading sounds (for fade-in / fade-out loops)
@@ -173,6 +180,12 @@ func _ready() -> void:
 		add_child(player)
 		sfx_pool.append(player)
 	
+	for i in range(8):
+		var step_player:=AudioStreamPlayer.new()
+		step_player.bus="SFX" if AudioServer.get_bus_index("SFX")!=-1 else "Master"
+		add_child(step_player)
+		if i<2:_local_step_pool.append(step_player)
+		else:_other_step_pool.append(step_player)
 	music_player = AudioStreamPlayer.new()
 	music_player.bus = "Music" if AudioServer.get_bus_index("Music") != -1 else "Master"
 	music_player.finished.connect(_on_music_player_finished)
@@ -275,6 +288,56 @@ func play_sound(sound_id: String, volume_scale: float = 1.0, pitch_variance: flo
 		sound_played.emit(sound_id, Vector2.ZERO)
 	return player
 
+
+# Only actual footsteps from the rig call this method. The cue is one of
+# five pre-recorded samples per surface, with no generated audio.
+func play_footstep(actor:Node2D,contact:Vector2,mode:String,variation:int)->AudioStreamPlayer:
+	if not sound_active or sfx_volume<=0.0 or not is_instance_valid(actor):return null
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var networked:bool=nm!=null and nm.is_network_active()
+	var local_slot:int=nm.get_local_player_index() if networked else 1
+	var local_actor:bool=actor is PlayerEntity and (not networked or actor.player_index==local_slot)
+	var listener:Node2D=null
+	var radius:=300.0 if actor is PlayerEntity else 155.0
+	var distance:=radius
+	if not local_actor:
+		for candidate in get_tree().get_nodes_in_group("players"):
+			if not candidate is PlayerEntity or candidate.is_dead:continue
+			if networked and candidate.player_index!=local_slot:continue
+			var d:float=candidate.global_position.distance_to(actor.global_position)
+			if d<distance:distance=d;listener=candidate
+		if listener==null:return null
+	var pool:=_local_step_pool if local_actor else _other_step_pool
+	var player:AudioStreamPlayer=null
+	for voice in pool:
+		if not voice.playing:player=voice;break
+	if player==null:return null
+	var surface:="gravel"
+	if bool(actor.get_meta("in_river_ford",false)) or bool(actor.get_meta("in_swamp",false)) or bool(actor.get_meta("in_rice_paddy",false)):
+		surface="water"
+	else:
+		var room:=get_tree().get_first_node_in_group("footstep_surface_provider")
+		if room!=null:
+			surface=room.footstep_surface_at(contact)
+	var id:="footsteps/%s_%d.ogg"%[surface,posmod(variation,STEP_VARIANTS)]
+	if mode=="crawl":
+		id="Creature.Crawl.wav"
+	var stream:=get_sound_stream(id)
+	if stream==null:return null
+	var gain:=.42
+	match mode:
+		"run":gain=.58
+		"crouch":gain=.23
+		"stop":gain=.29
+		"crawl":gain=.22
+	if not local_actor:
+		gain*=pow(1.0-distance/radius,1.35)*(.82 if actor is PlayerEntity else .43)
+	player.stream=stream
+	player.volume_db=linear_to_db(maxf(.0001,gain*sfx_volume*float(STEP_SURFACE_GAIN.get(surface,1.0))))
+	player.pitch_scale=1.0+float(posmod(variation,3)-1)*.025
+	player.play()
+	sound_played.emit(id,contact)
+	return player
 
 func get_zombie_variant_pitch(variant: String) -> float:
 	match variant.strip_edges().to_lower():
@@ -443,6 +506,8 @@ func stop_all_sfx() -> void:
 	for player in sfx_pool:
 		if player.playing:
 			player.stop()
+	for player in _local_step_pool+_other_step_pool:
+		player.stop()
 	fade_sounds.clear()
 
 

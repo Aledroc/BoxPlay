@@ -1,580 +1,554 @@
 class_name LoadoutScreen
 extends Control
 
-## Экран выкладки на 4 игроков со стратагемами (DESIGN_HD1_VIETNAM.md §13, E12, §17.8).
-##
-## * Сверху — 4 карточки игроков (ник, ранг, статус ГОТОВ / ЖДЁТ / ПУСТО).
-## * Слева — выбор оружия (Основное, Вторичное, Гранаты).
-## * Справа — 4 слота стратагем с комбо-стрелками, КД, числом использований
-##   и жёлтой меткой-дублем «уже у <Ник>», если ту же стратагему выбрал напарник.
-## * При смене оружия или стратагемы статус «ГОТОВ» автоматически сбрасывается.
-
-signal loadout_changed(loadout: Array, stratagems: Array)
-signal ready_changed(ready: bool)
+## Black Lotus pre-operation squad cards. Four teammates are shown together;
+## only the local operative can change their own equipment and readiness.
+signal loadout_changed(loadout:Array,stratagems:Array)
+signal ready_changed(ready:bool)
 signal closed
+signal start_requested
+signal random_requested
 
-const PRIMARY_WEAPONS: Array[String] = ["pistol", "shotgun", "uzi"]
-const SECONDARY_WEAPONS: Array[String] = ["railgun", "mine", "barrel", "rocket"]
-const GRENADE_WEAPONS: Array[String] = ["grenade", "m67"]
+const MAX_PLAYERS:=4
+const STRATAGEM_SLOT_COUNT:=4
+const DEFAULT_UTILITY_TOOL:="machete"
+const DEFAULT_STRATAGEMS:Array[String]=["turret_m60","napalm_f4","m60","artillery_105"]
+const PRIMARY_WEAPONS:Array[String]=["shotgun","uzi"]
+const SECONDARY_WEAPONS:Array[String]=["pistol"]
+const GRENADE_WEAPONS:Array[String]=["grenade"]
+const WEAPON_NAMES:Dictionary={"pistol":"Пистолет M1911","shotgun":"Дробовик Ithaca 37","uzi":"ПП UZI","grenade":"Граната M26"}
+const DEFAULT_PRESETS:=[
+	{"name":"ПАТРУЛЬ","weapons":["shotgun","pistol","grenade"],"stratagems":["turret_m60","napalm_f4","m60","artillery_105"]},
+	{"name":"РЕЙД","weapons":["uzi","pistol","grenade"],"stratagems":["turret_m2","bird_dog","jeep_m151","furry_mech"]},
+	{"name":"РЕЗЕРВ","weapons":["shotgun","pistol","grenade"],"stratagems":["barricade_sandbags","flare","m79","turret_mortar"]}
+]
+const BASE_SIZE:=Vector2(1220,670)
+const INK:=Color("#13180f")
+const OLIVE:=Color("#303c27")
+const PANEL:=Color("#222d1d")
+const MUTED:=Color("#a8a485")
+const GOLD:=Color("#dcc38b")
+const CREAM:=Color("#f0e2c3")
+const READY_COLOR:=Color("#a4ca7c")
+const FIELD:=Color("#39462c")
+const SLOT_LABELS:=["ОСНОВНОЕ","ВТОРИЧНОЕ","МАЧЕТЕ"]
+const CATEGORY_LABELS:=["ОСНОВНОЕ","ВТОРИЧНОЕ","ГРАНАТЫ"]
+const CATEGORY_IDS:=["primary","secondary","grenade"]
 
-const WEAPON_NAMES: Dictionary = {
-	"pistol": "Пистолет M1911",
-	"shotgun": "Дробовик Ithaca 37",
-	"uzi": "ПП UZI",
-	"railgun": "Рельсогон",
-	"mine": "Мина",
-	"barrel": "Бочка",
-	"rocket": "Ракетница",
-	"grenade": "Граната M26",
-	"m67": "Граната M67"
-}
+var local_slot:=1
+var is_ready:=false
+var all_ready:=false
+var current_weapons:Array[String]=["shotgun","pistol","grenade"]
+var current_stratagems:Array[String]=DEFAULT_STRATAGEMS.duplicate()
+var current_preset:=0
+var random_active:=false
+var _start_button:Button
+var player_cards:Array[Control]=[]
+var stratagem_cards:Array[Control]=[]
+var duplicate_labels:Array[Label]=[]
 
-const DEFAULT_STRATAGEMS: Array[String] = ["turret_m60", "napalm_f4", "m60", "artillery_105"]
-const STRATAGEM_SLOT_COUNT: int = 4
-const MAX_PLAYERS: int = 4
+var _roster:Dictionary={}
+var _cards:Array[Dictionary]=[]
+var _available_stratagem_ids:Array[String]=[]
+var _presets:Array=[]
+var _content:Control
+var _margin:MarginContainer
+var _ready_button:Button
+var _all_ready_label:Label
+var _mission_label:Label
+var _balance_label:Label
+var _notice:Label
+var _drawer:PanelContainer
+var _drawer_title:Label
+var _drawer_list:VBoxContainer
+var _drawer_icon:TextureRect
+const StrategyPreviewScript=preload("res://ui/stratagem_preview.gd")
+var _strategy_preview:Control
+var _drawer_name:Label
+var _drawer_stats:Label
+var _drawer_detail:Label
+var _drawer_upgrade:Label
+var _drawer_pick:Button
+var _drawer_buy:Button
+var _drawer_cost:Label
+var _drawer_notice:Label
+var _drawer_kind:=""
+var _drawer_slot:=0
+var _preview_id:=""
+var _icon_cache:Dictionary={}
+var _mission:Dictionary={}
 
-var local_slot: int = 1
-var is_ready: bool = false
-var all_ready: bool = false
-var current_weapons: Array[String] = ["shotgun", "railgun", "grenade"]
-var current_stratagems: Array[String] = ["turret_m60", "napalm_f4", "m60", "artillery_105"]
-
-var player_cards: Array[Control] = []
-var stratagem_cards: Array[Control] = []
-var duplicate_labels: Array[Label] = []
-
-var _roster: Dictionary = {}
-var _player_name_labels: Array[Label] = []
-var _player_rank_labels: Array[Label] = []
-var _player_status_labels: Array[Label] = []
-var _weapon_options: Dictionary = {}
-var _stratagem_options: Array[OptionButton] = []
-var _stratagem_icons: Array[TextureRect] = []
-var _stratagem_title_labels: Array[Label] = []
-var _stratagem_combo_labels: Array[Label] = []
-var _stratagem_cd_labels: Array[Label] = []
-var _stratagem_uses_labels: Array[Label] = []
-var _ready_button: Button = null
-var _all_ready_label: Label = null
-var _available_stratagem_ids: Array[String] = []
-var _suppress_signals: bool = false
-## The whole screen is wrapped into a fitted area: when the window is small the
-## content is scaled down as a whole instead of being cut off.
-var _fit_area: Control = null
-var _content: Control = null
-var _margin: MarginContainer = null
-
-
-func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS
+func _ready()->void:
+	process_mode=Node.PROCESS_MODE_ALWAYS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_available_stratagem_ids = _collect_available_stratagems()
+	mouse_filter=Control.MOUSE_FILTER_STOP
+	_available_stratagem_ids=_collect_available_stratagems()
+	_load_presets()
 	_build_ui()
-	_sync_weapon_dropdowns()
-	_sync_stratagem_dropdowns()
-	_refresh_stratagem_cards()
 	_refresh_roster_cards()
-	_refresh_ready_button()
+	_refresh_balance()
 	resized.connect(_apply_fit)
-	if _margin:
-		_margin.minimum_size_changed.connect(_apply_fit)
 	_apply_fit.call_deferred()
-	visible = false
+	visible=false
 
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible:
-		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+func _unhandled_input(event:InputEvent)->void:
+	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		close()
+		if is_instance_valid(_drawer) and _drawer.visible:_drawer.hide()
+		else:close()
 
+func set_mission_info(info:Dictionary)->void:
+	_mission=info.duplicate()
+	if is_instance_valid(_mission_label):
+		_mission_label.text="%s   /   %s"%[str(info.get("name","ОПЕРАЦИЯ")).to_upper(),str(info.get("difficulty_title","ВЫСАДКА")).to_upper()]
 
-# ==============================================================================
-# PUBLIC API
-# ==============================================================================
+func open_loadout(roster:Dictionary,slot:int=1)->void:
+	local_slot=clampi(slot,1,MAX_PLAYERS);is_ready=false;all_ready=false;random_active=false
+	_roster=roster.duplicate(true)
+	_drawer.hide()
+	_notice.text="ВЫБЕРИ СНАРЯЖЕНИЕ, ЧЕТЫРЕ СТРАТАГЕМЫ И ПОДТВЕРДИ ГОТОВНОСТЬ."
+	_refresh_roster_cards();_refresh_balance();_refresh_ready_button()
+	show()
+	loadout_changed.emit(get_weapon_loadout(),current_stratagems.duplicate())
 
-func open_loadout(roster: Dictionary, slot: int = 1) -> void:
-	local_slot = clampi(slot, 1, MAX_PLAYERS)
-	is_ready = false
-	all_ready = false
-	_roster = roster.duplicate(true)
-	_sync_weapon_dropdowns()
-	_sync_stratagem_dropdowns()
-	_refresh_roster_cards()
-	_refresh_stratagem_cards()
-	_refresh_ready_button()
-	visible = true
+func set_roster(roster:Dictionary)->void:
+	_roster=roster.duplicate(true)
+	if _roster.has(local_slot):is_ready=bool(_roster[local_slot].get("ready",false))
+	_refresh_roster_cards();_refresh_ready_button()
 
+func set_all_ready(flag:bool)->void:
+	all_ready=flag
+	_all_ready_label.visible=flag
+	_refresh_roster_cards();_refresh_ready_button()
 
-func set_roster(roster: Dictionary) -> void:
-	_roster = roster.duplicate(true)
-	_refresh_roster_cards()
-	_refresh_stratagem_cards()
+func close()->void:
+	if is_ready:
+		is_ready=false;ready_changed.emit(false)
+	hide();closed.emit()
 
+func get_weapon_loadout()->Array[String]:
+	# Heavy gear is delivered through the chosen support stratagem, while
+	# the standard machete is an independent utility, not preissued ordnance.
+	return [current_weapons[0],current_weapons[1],current_weapons[2]]
 
-func set_all_ready(flag: bool) -> void:
-	all_ready = flag
-	if _all_ready_label:
-		_all_ready_label.visible = flag
-	_refresh_ready_button()
+func get_utility_loadout()->Array[String]:return [DEFAULT_UTILITY_TOOL]
 
-
-func set_weapon(category: String, weapon_id: String) -> void:
-	var changed := false
-	match category:
-		"primary":
-			if PRIMARY_WEAPONS.has(weapon_id) and current_weapons[0] != weapon_id:
-				current_weapons[0] = weapon_id
-				changed = true
-		"secondary":
-			if SECONDARY_WEAPONS.has(weapon_id) and current_weapons[1] != weapon_id:
-				current_weapons[1] = weapon_id
-				changed = true
-		"grenade":
-			if GRENADE_WEAPONS.has(weapon_id) and current_weapons[2] != weapon_id:
-				current_weapons[2] = weapon_id
-				changed = true
-	if changed:
-		_sync_weapon_dropdowns()
-		_handle_loadout_modified()
-
-
-func set_stratagem(slot_index: int, stratagem_id: String) -> void:
-	if slot_index < 0 or slot_index >= STRATAGEM_SLOT_COUNT:
-		return
-	if not StratagemData.STRATAGEMS.has(stratagem_id):
-		return
-	if current_stratagems[slot_index] == stratagem_id:
-		return
-	current_stratagems[slot_index] = stratagem_id
-	_sync_stratagem_dropdowns()
-	_refresh_stratagem_cards()
-	_handle_loadout_modified()
-
-
-func get_weapon_loadout() -> Array[String]:
-	var primary := current_weapons[0]
-	var secondary := current_weapons[1]
-	var grenade := current_weapons[2]
-	var extra := "barrel" if secondary != "barrel" else "mine"
-	return [primary, secondary, extra, grenade]
-
-
-func close() -> void:
-	visible = false
-	closed.emit()
-
-
-# ==============================================================================
-# INTERNAL LOGIC
-# ==============================================================================
-
-func _collect_available_stratagems() -> Array[String]:
-	var out: Array[String] = []
-	for id in StratagemData.get_turret_ids():
-		out.append(id)
-	for id in StratagemData.get_strike_ids():
-		out.append(id)
-	for id in StratagemData.get_equipment_ids():
-		out.append(id)
+func _collect_available_stratagems()->Array[String]:
+	var out:Array[String]=[]
+	out.append_array(StratagemData.get_turret_ids())
+	out.append_array(StratagemData.get_strike_ids())
+	out.append_array(StratagemData.get_equipment_ids())
 	return out
 
+func _choices(category:String)->Array[String]:
+	var out:Array[String]=[]
+	match category:
+		"primary":out.assign(PRIMARY_WEAPONS)
+		"secondary":out.assign(SECONDARY_WEAPONS)
+		"grenade":out.assign(GRENADE_WEAPONS)
+	for id in WeaponData.get_ids_by_category(category):
+		if not out.has(id):out.append(id)
+	return out
 
-func _handle_loadout_modified() -> void:
-	if _suppress_signals:
-		return
-	if is_ready:
-		is_ready = false
-		_refresh_ready_button()
-		ready_changed.emit(false)
-	loadout_changed.emit(get_weapon_loadout(), current_stratagems.duplicate())
+func _rank()->int:
+	var sd:=get_node_or_null("/root/SaveData")
+	return int(sd.get_rank()) if sd else 1
 
+func _weapon_unlocked(id:String)->bool:
+	if id in PRIMARY_WEAPONS or id in SECONDARY_WEAPONS or id in GRENADE_WEAPONS:return true
+	var data:=WeaponData.get_weapon(id)
+	if data.is_empty():return false
+	var sd:=get_node_or_null("/root/SaveData")
+	return int(data.get("rank",1))<=_rank() or (sd!=null and (sd.is_unlocked(id) or sd.is_unlocked(WeaponData.resolve_id(id))))
 
-func _on_weapon_option_selected(index: int, category: String, list: Array[String]) -> void:
-	if _suppress_signals or index < 0 or index >= list.size():
-		return
-	set_weapon(category, list[index])
+func _weapon_name(id:String)->String:
+	if id.is_empty():return "НЕ ВЫБРАНО"
+	if WEAPON_NAMES.has(id):return str(WEAPON_NAMES[id])
+	return str(WeaponData.get_weapon(id).get("name",id))
 
+func _weapon_icon(id:String)->Texture2D:
+	if id.is_empty():return null
+	if _icon_cache.has(id):return _icon_cache[id]
+	var resolved:=WeaponData.resolve_id(id)
+	for path in ["res://assets/weapons/held_hd/"+id+".png","res://assets/weapons/held_hd/"+resolved+".png",WeaponData.get_icon_path(id),"res://assets/weapons/icons/"+id+".png"]:
+		if not path.is_empty() and ResourceLoader.exists(path):
+			var tex:=load(path) as Texture2D
+			if tex:_icon_cache[id]=tex;return tex
+	return null
 
-func _on_stratagem_option_selected(index: int, slot_index: int) -> void:
-	if _suppress_signals or index < 0 or index >= _available_stratagem_ids.size():
-		return
-	set_stratagem(slot_index, _available_stratagem_ids[index])
+func set_weapon(category:String,weapon_id:String)->void:
+	var i:=CATEGORY_IDS.find(category)
+	if i<0 or not _choices(category).has(weapon_id) or not _weapon_unlocked(weapon_id):return
+	if current_weapons[i]!=weapon_id:
+		current_weapons[i]=weapon_id;_handle_loadout_modified()
 
+func set_stratagem(slot_index:int,stratagem_id:String)->void:
+	if slot_index<0 or slot_index>=STRATAGEM_SLOT_COUNT or not _available_stratagem_ids.has(stratagem_id):return
+	if current_stratagems[slot_index]!=stratagem_id:
+		var old_slot:=current_stratagems.find(stratagem_id)
+		if old_slot>=0:current_stratagems[old_slot]=current_stratagems[slot_index]
+		current_stratagems[slot_index]=stratagem_id;_handle_loadout_modified()
 
-func _on_ready_pressed() -> void:
-	if all_ready:
-		return
-	is_ready = not is_ready
-	_refresh_ready_button()
+func _handle_loadout_modified()->void:
+	random_active=false
+	var was_ready:=is_ready
+	is_ready=false;all_ready=false
+	_refresh_roster_cards();_refresh_ready_button()
+	loadout_changed.emit(get_weapon_loadout(),current_stratagems.duplicate())
+	if was_ready:ready_changed.emit(false)
+
+func _on_ready_pressed()->void:
+	is_ready=not is_ready
+	_refresh_roster_cards();_refresh_ready_button()
 	ready_changed.emit(is_ready)
 
+func _load_presets()->void:
+	var sd:=get_node_or_null("/root/SaveData")
+	_presets=DEFAULT_PRESETS.duplicate(true)
+	if sd:
+		var stored:Array=sd.loadout_presets
+		for i in mini(3,stored.size()):
+			if stored[i] is Dictionary:_presets[i]=stored[i].duplicate(true)
+		current_preset=clampi(int(sd.selected_loadout_preset),0,2)
+	_apply_preset(current_preset)
 
-func _find_duplicate_owner(stratagem_id: String) -> String:
-	for key in _roster.keys():
-		var slot_num := int(key)
-		if slot_num == local_slot:
-			continue
-		var entry: Dictionary = _roster[key]
-		var strats: Array = entry.get("stratagems", [])
-		for other_id in strats:
-			if str(other_id) == stratagem_id:
-				return str(entry.get("name", "ИГРОК %d" % slot_num))
+func _apply_preset(index:int)->void:
+	var source:Dictionary=_presets[index]
+	var fallback:Dictionary=DEFAULT_PRESETS[index]
+	var weaps:Array=source.get("weapons",fallback.weapons)
+	var strats:Array=source.get("stratagems",fallback.stratagems)
+	for i in CATEGORY_IDS.size():
+		var id:=str(weaps[i]) if i<weaps.size() else str(fallback.weapons[i])
+		current_weapons[i]=id if _choices(CATEGORY_IDS[i]).has(id) and _weapon_unlocked(id) else str(fallback.weapons[i])
+	var used:Dictionary={}
+	for i in STRATAGEM_SLOT_COUNT:
+		var sid:=str(strats[i]) if i<strats.size() else str(fallback.stratagems[i])
+		if not _available_stratagem_ids.has(sid) or used.has(sid):
+			for candidate in _available_stratagem_ids:
+				if not used.has(candidate):sid=candidate;break
+		current_stratagems[i]=sid;used[sid]=true
+
+func select_preset(index:int)->void:
+	if index<0 or index>=3:return
+	current_preset=index;_apply_preset(index)
+	var sd:=get_node_or_null("/root/SaveData")
+	if sd:sd.selected_loadout_preset=index;sd.save_data()
+	_notice.text="ВЫБРАН ПРЕСЕТ %d · %s"%[index+1,str(_presets[index].get("name",""))]
+	_handle_loadout_modified()
+
+func save_preset()->void:
+	if random_active:return
+	_presets[current_preset]={"name":str(DEFAULT_PRESETS[current_preset].name),"weapons":current_weapons.duplicate(),"stratagems":current_stratagems.duplicate()}
+	var sd:=get_node_or_null("/root/SaveData")
+	if sd:
+		sd.loadout_presets=_presets.duplicate(true);sd.selected_loadout_preset=current_preset;sd.save_data()
+	_notice.text="ПРЕСЕТ %d СОХРАНЁН"%[current_preset+1]
+
+func apply_random_loadout(_weapons:Array,_stratagems:Array)->void:
+	is_ready=false;all_ready=false;random_active=true
+	_drawer.hide()
+	_notice.text="СЛУЧАЙНАЯ ВЫКЛАДКА: +25% XP. СНАРЯЖЕНИЕ СТАНЕТ ИЗВЕСТНО ПРИ ВЫСАДКЕ."
+	_refresh_roster_cards();_refresh_ready_button()
+	loadout_changed.emit(get_weapon_loadout(),current_stratagems.duplicate())
+
+
+func _on_random_pressed()->void:
+	if random_active:
+		select_preset(current_preset)
+	else:random_requested.emit()
+
+func _mask_random_card(gear:Dictionary,rolled:bool)->void:
+	var button:Button=gear.button
+	gear.stack.visible=not rolled
+	button.text="?" if rolled else ""
+	button.add_theme_font_size_override("font_size",32 if rolled else 12)
+	button.add_theme_color_override("font_disabled_color",GOLD if rolled else MUTED)
+	if rolled:button.tooltip_text="СНАРЯЖЕНИЕ СКРЫТО ДО ВЫСАДКИ"
+
+
+func _find_duplicate_owner(sid:String)->String:
+	if sid.is_empty():return ""
+	for key in _roster:
+		if int(key)==local_slot:continue
+		var other:Dictionary=_roster[key]
+		if bool(other.get("random",false)):continue
+		if sid in other.get("stratagems",[]):return str(other.get("name","ИГРОК %d"%int(key)))
 	return ""
 
+func _refresh_balance()->void:
+	var sd:=get_node_or_null("/root/SaveData")
+	if sd:_balance_label.text="ТРОФЕИ   ЖЕТОНЫ %d    РАЗВЕДДАННЫЕ %d    ЧЁРНЫЕ ЯЩИКИ %d"%[sd.get_trophy_count("dogtag"),sd.get_trophy_count("intel"),sd.get_trophy_count("blackbox")]
+	else:_balance_label.text="ТРОФЕИ —"
 
-# ==============================================================================
-# UI REFRESH
-# ==============================================================================
+# ---------- Canvas and simultaneous squad cards ----------
+func _build_ui()->void:
+	var dim:=ColorRect.new();dim.set_anchors_preset(Control.PRESET_FULL_RECT);dim.color=Color(.035,.05,.025,.90);add_child(dim)
+	_content=Control.new();_content.size=BASE_SIZE;add_child(_content)
+	var margin:=MarginContainer.new();_margin=margin;margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left",18);margin.add_theme_constant_override("margin_right",18)
+	margin.add_theme_constant_override("margin_top",14);margin.add_theme_constant_override("margin_bottom",14);_content.add_child(margin)
+	var root:=VBoxContainer.new();root.add_theme_constant_override("separation",10);margin.add_child(root)
+	var header:=HBoxContainer.new();root.add_child(header)
+	var titles:=VBoxContainer.new();titles.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(titles)
+	titles.add_child(_label("BLACK LOTUS  /  ВЫКЛАДКА ОТРЯДА",26,GOLD))
+	_mission_label=_label("ПОДГОТОВКА К ОПЕРАЦИИ",14,CREAM);titles.add_child(_mission_label)
+	var balance:=VBoxContainer.new();balance.alignment=BoxContainer.ALIGNMENT_CENTER;header.add_child(balance)
+	_balance_label=_label("",13,MUTED);_balance_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;balance.add_child(_balance_label)
+	balance.add_child(_label("ПОЛЕВАЯ ИНСТРУКЦИЯ  •  1968",12,GOLD))
+	var bar:=ColorRect.new();bar.custom_minimum_size.y=3;bar.color=GOLD.darkened(.3);root.add_child(bar)
+	var cards:=HBoxContainer.new();cards.add_theme_constant_override("separation",10);cards.size_flags_vertical=Control.SIZE_EXPAND_FILL;root.add_child(cards)
+	for i in MAX_PLAYERS:_build_card(cards,i+1)
+	var footer:=HBoxContainer.new();footer.custom_minimum_size.y=42;root.add_child(footer)
+	var back:=_button("НАЗАД [ESC]",14,Vector2(145,38));back.pressed.connect(close);footer.add_child(back)
+	_notice=_label("",13,CREAM);_notice.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_notice.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;footer.add_child(_notice)
+	_all_ready_label=_label("ВСЕ ГОТОВЫ",13,READY_COLOR);_all_ready_label.visible=false;footer.add_child(_all_ready_label)
+	_start_button=_button("ВЫСАДКА",16,Vector2(152,38));_start_button.disabled=true;_start_button.pressed.connect(func():start_requested.emit());footer.add_child(_start_button)
+	_build_drawer()
 
-func _sync_weapon_dropdowns() -> void:
-	_suppress_signals = true
-	var p_opt: OptionButton = _weapon_options.get("primary")
-	if p_opt:
-		var idx := PRIMARY_WEAPONS.find(current_weapons[0])
-		if idx >= 0:
-			p_opt.selected = idx
-	var s_opt: OptionButton = _weapon_options.get("secondary")
-	if s_opt:
-		var idx := SECONDARY_WEAPONS.find(current_weapons[1])
-		if idx >= 0:
-			s_opt.selected = idx
-	var g_opt: OptionButton = _weapon_options.get("grenade")
-	if g_opt:
-		var idx := GRENADE_WEAPONS.find(current_weapons[2])
-		if idx >= 0:
-			g_opt.selected = idx
-	_suppress_signals = false
+func _apply_fit()->void:
+	if not is_instance_valid(_content) or size.x<=0 or size.y<=0:return
+	var need:=BASE_SIZE
+	if is_instance_valid(_margin):
+		var minimum:=_margin.get_combined_minimum_size()
+		need=Vector2(maxf(need.x,minimum.x),maxf(need.y,minimum.y))
+	_content.size=need
+	var s:=minf(size.x/need.x,size.y/need.y)
+	_content.scale=Vector2.ONE*s;_content.position=(size-need*s)*.5
 
+func _build_card(parent:HBoxContainer,slot:int)->void:
+	var card:=PanelContainer.new();card.name="Operative%d"%slot;card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size.x=270
+	parent.add_child(card);player_cards.append(card)
+	var v:=VBoxContainer.new();v.add_theme_constant_override("separation",5);card.add_child(v)
+	var top:=HBoxContainer.new();v.add_child(top)
+	var ident:=_label("0%d"%slot,22,GOLD);top.add_child(ident)
+	var top_words:=VBoxContainer.new();top_words.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top_words.add_theme_constant_override("separation",1);top.add_child(top_words)
+	var name:=_label("СЛОТ %d"%slot,16,CREAM);name.clip_text=true;top_words.add_child(name)
+	var rank:=_label("—",11,MUTED);rank.clip_text=true;top_words.add_child(rank)
+	var status:=_label("ПУСТО",12,MUTED);status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;top.add_child(status)
+	v.add_child(_label("ПРЕСЕТЫ",12,GOLD))
+	var presets:=HBoxContainer.new();presets.add_theme_constant_override("separation",4);v.add_child(presets)
+	var preset_buttons:Array[Button]=[]
+	for i in 3:
+		var preset:=_button("%d"%(i+1),14,Vector2(42,33));preset.size_flags_horizontal=Control.SIZE_EXPAND_FILL;preset.pressed.connect(select_preset.bind(i));presets.add_child(preset);preset_buttons.append(preset)
+	var save:=_button("СОХР.",11,Vector2(61,33));save.pressed.connect(save_preset);presets.add_child(save)
+	var random_button:=_button("RANDOM  •  +25% XP",13,Vector2(220,32));random_button.pressed.connect(_on_random_pressed);v.add_child(random_button)
+	var preset_note:=_label("—",11,MUTED);v.add_child(preset_note)
+	v.add_child(_label("1  /  ОСНОВНОЕ",12,GOLD))
+	var main:=_gear_button(Vector2(230,103),true);v.add_child(main.button)
+	main.button.pressed.connect(_open_weapon.bind(0))
+	var aux:=HBoxContainer.new();aux.add_theme_constant_override("separation",5);v.add_child(aux)
+	var secondary:=_gear_button(Vector2(115,60),false);secondary.button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;aux.add_child(secondary.button)
+	secondary.button.pressed.connect(_open_weapon.bind(1))
+	var gren:=_gear_button(Vector2(115,60),false);gren.button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;aux.add_child(gren.button)
+	gren.button.pressed.connect(_open_weapon.bind(2))
+	var util:=HBoxContainer.new();util.add_theme_constant_override("separation",5);v.add_child(util)
+	var machete:=_gear_button(Vector2(115,58),false);machete.button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;util.add_child(machete.button)
+	machete.title.text="4  МАЧЕТЕ";machete.sub.text="ШТАТНОЕ";machete.icon.texture=load("res://assets/utility/machete.svg") as Texture2D;machete.button.disabled=true
+	v.add_child(_label("СТРАТАГЕМЫ  /  4 СЛОТА",12,GOLD))
+	var stratrow:=HBoxContainer.new();stratrow.add_theme_constant_override("separation",4);v.add_child(stratrow)
+	var strats:Array[Dictionary]=[]
+	for i in STRATAGEM_SLOT_COUNT:
+		var st:=_gear_button(Vector2(55,78),false)
+		st.button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;stratrow.add_child(st.button)
+		st.button.pressed.connect(_open_stratagem.bind(i))
+		var dup:=_label("",9,GOLD);dup.visible=false;dup.clip_text=true;st.stack.add_child(dup);st["dup"]=dup
+		strats.append(st)
+	var spacer:=Control.new();spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL;v.add_child(spacer)
+	var confirm:=_button("ГОТОВ",16,Vector2(230,40));confirm.pressed.connect(_on_ready_pressed);v.add_child(confirm)
+	_cards.append({"panel":card,"name":name,"rank":rank,"status":status,"presets":preset_buttons,"save":save,"preset_note":preset_note,"random":random_button,"weapons":[main,secondary,gren],"stratagems":strats,"machete":machete,"confirm":confirm})
 
-func _sync_stratagem_dropdowns() -> void:
-	_suppress_signals = true
-	for i in range(STRATAGEM_SLOT_COUNT):
-		if i >= _stratagem_options.size():
-			break
-		var opt := _stratagem_options[i]
-		var idx := _available_stratagem_ids.find(current_stratagems[i])
-		if idx >= 0:
-			opt.selected = idx
-	_suppress_signals = false
+func _gear_button(min_size:Vector2,large:bool)->Dictionary:
+	var button:=_button("",12,min_size)
+	button.clip_contents=true
+	var stack:=VBoxContainer.new()
+	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT,Control.PRESET_MODE_KEEP_SIZE,5)
+	stack.offset_left=5;stack.offset_right=-5;stack.offset_top=3;stack.offset_bottom=-3
+	stack.mouse_filter=Control.MOUSE_FILTER_IGNORE;stack.add_theme_constant_override("separation",1)
+	button.add_child(stack)
+	var icon:=TextureRect.new();icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size=Vector2(12,65 if large else 27);icon.size_flags_vertical=Control.SIZE_EXPAND_FILL;icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;stack.add_child(icon)
+	var title:=_label("—",14 if large else 11,CREAM);title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;title.clip_text=true;stack.add_child(title)
+	var sub:=_label("",10 if large else 9,MUTED);sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;sub.clip_text=true;stack.add_child(sub)
+	return {"button":button,"stack":stack,"icon":icon,"title":title,"sub":sub}
 
+func _refresh_roster_cards()->void:
+	if _cards.size()!=MAX_PLAYERS:return
+	stratagem_cards.clear();duplicate_labels.clear()
+	for i in MAX_PLAYERS:
+		var slot:=i+1;var card:Dictionary=_cards[i]
+		var local:=slot==local_slot
+		var entry:Dictionary=_roster.get(slot,_roster.get(str(slot),{}))
+		var present:=local or not entry.is_empty()
+		var rank:=int(entry.get("rank",_rank() if local else 1))
+		var ready:=is_ready if local else bool(entry.get("ready",false))
+		card.panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#2e3925") if local else Color("#1c2419"),GOLD if local else Color("#4b503b"),3 if local else 1,4,10,9))
+		card.name.text=str(entry.get("name","СЛОТ %d"%slot)) if present else "СЛОТ %d"%slot
+		card.rank.text="РАНГ %d · %s"%( [rank,str(ProgressionData.get_rank_entry(rank).title)] ) if present else "—"
+		card.status.text="ГОТОВ" if ready else ("НЕ ГОТОВ" if present else "ПУСТО")
+		card.status.add_theme_color_override("font_color",READY_COLOR if ready else (Color("#de9b88") if present else MUTED))
+		var rolled:=random_active if local else bool(entry.get("random",false))
+		for p in 3:
+			var btn:Button=card.presets[p];btn.disabled=not local
+			btn.add_theme_stylebox_override("normal",VietnamTheme.flat_style(FIELD,GOLD if local and not rolled and p==current_preset else INK,2,2,5,4))
+		card.save.disabled=not local or random_active
+		card.random.disabled=not local
+		card.random.text="RANDOM  •  +25% XP" if not (local and rolled) else "RANDOM  •  +25% XP  ×"
+		card.random.add_theme_stylebox_override("normal",VietnamTheme.flat_style(FIELD,GOLD if rolled else INK,2,2,5,4))
+		card.machete.icon.texture=load("res://assets/utility/machete.svg") as Texture2D if present else null
+		card.machete.title.text="4  МАЧЕТЕ" if present else "—"
+		card.machete.sub.text="ШТАТНОЕ" if present else ""
+		card.preset_note.text="СЛУЧАЙНАЯ ВЫКЛАДКА · +25% XP" if rolled else (str(_presets[current_preset].get("name","ПРЕСЕТ")) if local else ("ПРЕСЕТ %d"%(int(entry.get("preset",0))+1) if present else "—"))
+		var weapons:Array=current_weapons if local else entry.get("weapons",[])
+		for k in 3:
+			var gear:Dictionary=card.weapons[k];var id:=str(weapons[k]) if k<weapons.size() else ""
+			gear.button.disabled=not local or rolled
+			gear.icon.texture=_weapon_icon(id)
+			gear.title.text=_weapon_name(id)
+			var lvl:=UpgradeManager.get_level(id,"weapon") if local and not id.is_empty() else 0
+			gear.sub.text=("ОСНОВНОЕ" if k==0 else ("2  ВТОРИЧНОЕ" if k==1 else "ГРАНАТЫ"))+(" · УР. %d"%lvl if lvl>0 else "")
+			gear.button.tooltip_text=_weapon_name(id)
+			_mask_random_card(gear,rolled)
+		var selected:Array=current_stratagems if local else entry.get("stratagems",[])
+		for j in STRATAGEM_SLOT_COUNT:
+			var st:Dictionary=card.stratagems[j];var sid:=str(selected[j]) if j<selected.size() else ""
+			var def:=StratagemData.get_stratagem(sid);var color:=StratagemData.category_color(sid) if not def.is_empty() else MUTED
+			st.icon.texture=StratagemData.load_icon(sid) if not def.is_empty() else null
+			st.button.disabled=not local or rolled
+			st.button.add_theme_stylebox_override("normal",VietnamTheme.flat_style(Color("#222a1e"),GOLD if rolled else color,2,2,2,2))
+			st.title.text="%d"%int(round(float(def.get("cooldown",0.))))+"с" if not def.is_empty() else "—"
+			st.sub.text=StratagemData.format_combo(def.get("combo",[]))
+			st.button.tooltip_text="%s\n%s\nКД: %dс · ЗАРЯДЫ: %s"%[str(def.get("name","НЕ ВЫБРАНО")),st.sub.text,int(round(float(def.get("cooldown",0.)))),"∞" if int(def.get("max_uses",-1))<0 else str(def.get("max_uses",0))]
+			var other:=_find_duplicate_owner(sid) if local and not rolled else ""
+			st.dup.visible=not other.is_empty()
+			st.dup.text="уже у "+other if not other.is_empty() else ""
+			_mask_random_card(st,rolled)
+			if local:stratagem_cards.append(st.button);duplicate_labels.append(st.dup)
+		card.confirm.disabled=not local
+		card.confirm.text="ОТМЕНА ГОТОВНОСТИ" if local and ready else ("ГОТОВ" if local or ready else ("НЕ ГОТОВ" if present else "ПУСТО"))
+		if local:_ready_button=card.confirm
 
-func _refresh_roster_cards() -> void:
-	for i in range(MAX_PLAYERS):
-		var slot := i + 1
-		var entry: Dictionary = {}
-		if _roster.has(slot):
-			entry = _roster[slot]
-		elif _roster.has(str(slot)):
-			entry = _roster[str(slot)]
-		if entry.is_empty():
-			_player_name_labels[i].text = "СЛОТ %d" % slot
-			_player_rank_labels[i].text = "—"
-			_player_status_labels[i].text = "ПУСТО"
-			_player_status_labels[i].add_theme_color_override("font_color", VietnamTheme.COL_KHAKI)
-		else:
-			var p_name := str(entry.get("name", "ИГРОК %d" % slot))
-			var rank_val := maxi(1, int(entry.get("rank", 1)))
-			var rank_info := ProgressionData.get_rank_entry(rank_val)
-			var rank_title := str(rank_info.get("title", ""))
-			var ready_flag := bool(entry.get("ready", false))
-			_player_name_labels[i].text = p_name
-			_player_rank_labels[i].text = "РАНГ %d • %s" % [rank_val, rank_title] if not rank_title.is_empty() else "РАНГ %d" % rank_val
-			_player_status_labels[i].text = "ГОТОВ" if ready_flag else "ЖДЁТ"
-			_player_status_labels[i].add_theme_color_override(
-				"font_color",
-				Color(0.55, 0.90, 0.45) if ready_flag else VietnamTheme.COL_CREAM
-			)
+func _refresh_ready_button()->void:
+	if is_instance_valid(_ready_button):
+		_ready_button.disabled=false;_ready_button.text="ОТМЕНА ГОТОВНОСТИ" if is_ready else "ГОТОВ"
+	if is_instance_valid(_start_button):
+		_start_button.visible=local_slot==1
+		_start_button.disabled=not all_ready
+		_start_button.text="ВЫСАДКА" if all_ready else "ЖДЁМ ОТРЯД"
 
+# ---------- Detail drawer, browsable item catalogue and real upgrade tier ----------
+func _build_drawer()->void:
+	_drawer=PanelContainer.new();_drawer.name="SelectionDrawer";_drawer.position=Vector2(98,86);_drawer.size=Vector2(1024,504)
+	_drawer.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#20291b"),GOLD,3,5,14,12));_content.add_child(_drawer)
+	var v:=VBoxContainer.new();v.add_theme_constant_override("separation",9);_drawer.add_child(v)
+	var head:=HBoxContainer.new();v.add_child(head)
+	_drawer_title=_label("ВЫБОР",22,GOLD);_drawer_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;head.add_child(_drawer_title)
+	var back:=_button("НАЗАД",14,Vector2(105,35));back.pressed.connect(func():_drawer.hide());head.add_child(back)
+	var body:=HBoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);v.add_child(body)
+	var scroll:=ScrollContainer.new();scroll.custom_minimum_size=Vector2(294,335);scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(scroll)
+	_drawer_list=VBoxContainer.new();_drawer_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_drawer_list.add_theme_constant_override("separation",4);scroll.add_child(_drawer_list)
+	var artwork:=PanelContainer.new();artwork.custom_minimum_size=Vector2(325,340);artwork.size_flags_horizontal=Control.SIZE_EXPAND_FILL;artwork.add_theme_stylebox_override("panel",VietnamTheme.flat_style(INK,Color("#4a5136"),1,3,10,10));body.add_child(artwork)
+	var av:=VBoxContainer.new();artwork.add_child(av)
+	_drawer_name=_label("",19,GOLD);_drawer_name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;av.add_child(_drawer_name)
+	_drawer_icon=TextureRect.new();_drawer_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_drawer_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;_drawer_icon.custom_minimum_size=Vector2(300,170);_drawer_icon.size_flags_vertical=Control.SIZE_EXPAND_FILL;av.add_child(_drawer_icon)
+	_strategy_preview=StrategyPreviewScript.new();av.add_child(_strategy_preview);_strategy_preview.hide()
+	_drawer_stats=_label("",15,CREAM);_drawer_stats.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;av.add_child(_drawer_stats)
+	var info:=VBoxContainer.new();info.custom_minimum_size.x=258;info.add_theme_constant_override("separation",8);body.add_child(info)
+	info.add_child(_label("ИГРОВЫЕ ПАРАМЕТРЫ",15,GOLD))
+	_drawer_detail=_label("",14,CREAM);_drawer_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.add_child(_drawer_detail)
+	info.add_child(_label("ПРОКАЧКА",15,GOLD))
+	_drawer_upgrade=_label("",13,CREAM);_drawer_upgrade.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.add_child(_drawer_upgrade)
+	_drawer_cost=_label("",12,MUTED);_drawer_cost.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.add_child(_drawer_cost)
+	_drawer_buy=_button("УЛУЧШИТЬ",14,Vector2(232,36));_drawer_buy.pressed.connect(_buy_preview_upgrade);info.add_child(_drawer_buy)
+	_drawer_notice=_label("",12,READY_COLOR);_drawer_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.add_child(_drawer_notice)
+	var bottom:=HBoxContainer.new();v.add_child(bottom)
+	var hint:=_label("Характеристики относятся только к игровой системе BLACK LOTUS.",12,MUTED);hint.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bottom.add_child(hint)
+	_drawer_pick=_button("ВЫБРАТЬ",16,Vector2(175,40));_drawer_pick.pressed.connect(_pick_preview);bottom.add_child(_drawer_pick)
+	_drawer.hide()
 
-func _refresh_stratagem_cards() -> void:
-	for i in range(STRATAGEM_SLOT_COUNT):
-		var sid := current_stratagems[i]
-		var def := StratagemData.get_stratagem(sid)
-		var s_name := str(def.get("name", sid))
-		var combo := StratagemData.format_combo(def.get("combo", []))
-		var cd := float(def.get("cooldown", 0.0))
-		var max_uses := int(def.get("max_uses", -1))
+func _open_weapon(slot:int)->void:
+	_drawer_kind="weapon";_drawer_slot=slot;_preview_id=current_weapons[slot]
+	_drawer_title.text="ВЫБОР · "+CATEGORY_LABELS[slot];_drawer_notice.text=""
+	_rebuild_drawer_list();_refresh_preview();_drawer.show()
 
-		if i < _stratagem_icons.size():
-			_stratagem_icons[i].texture = StratagemData.load_icon(sid)
-		_stratagem_title_labels[i].text = s_name
-		_stratagem_combo_labels[i].text = combo
-		_stratagem_cd_labels[i].text = "КД: %dс" % int(round(cd)) if cd > 0.0 else "КД: —"
-		_stratagem_uses_labels[i].text = "ЗАРЯДЫ: %d" % max_uses if max_uses > 0 else "ЗАРЯДЫ: ∞"
+func _open_stratagem(slot:int)->void:
+	_drawer_kind="stratagem";_drawer_slot=slot;_preview_id=current_stratagems[slot]
+	_drawer_title.text="СТРАТАГЕМЫ · СЛОТ %d"%(slot+1);_drawer_notice.text=""
+	_rebuild_drawer_list();_refresh_preview();_drawer.show()
 
-		var dup_owner := _find_duplicate_owner(sid)
-		var dup_lbl := duplicate_labels[i]
-		if dup_owner.is_empty():
-			dup_lbl.text = ""
-			dup_lbl.visible = false
-		else:
-			dup_lbl.text = "уже у %s" % dup_owner
-			dup_lbl.visible = true
+func _rebuild_drawer_list()->void:
+	for child in _drawer_list.get_children():_drawer_list.remove_child(child);child.queue_free()
+	var choices:Array[String]=_choices(CATEGORY_IDS[_drawer_slot]) if _drawer_kind=="weapon" else _available_stratagem_ids
+	for id in choices:
+		var name:=_weapon_name(id) if _drawer_kind=="weapon" else str(StratagemData.get_stratagem(id).get("name",id))
+		var unlocked:=_drawer_kind!="weapon" or _weapon_unlocked(id)
+		var row:=_button(name if unlocked else name+"  ·  РАНГ %d"%int(WeaponData.get_weapon(id).get("rank",1)),13,Vector2(276,42));row.clip_text=true
+		row.icon=_weapon_icon(id) if _drawer_kind=="weapon" else StratagemData.load_icon(id);row.expand_icon=true
+		row.add_theme_constant_override("icon_max_width",58)
+		if _drawer_kind=="stratagem":row.add_theme_stylebox_override("normal",VietnamTheme.flat_style(PANEL,StratagemData.category_color(id),1,3,6,4))
+		row.pressed.connect(_inspect.bind(id));_drawer_list.add_child(row)
 
+func _inspect(id:String)->void:
+	_preview_id=id;_drawer_notice.text="";_refresh_preview()
 
-func _refresh_ready_button() -> void:
-	if not _ready_button:
-		return
-	_ready_button.disabled = all_ready
-	_ready_button.text = "ОТМЕНА ГОТОВНОСТИ" if is_ready else "ГОТОВ"
+func _refresh_preview()->void:
+	var id:=_preview_id
+	var available:=true
+	_drawer_icon.visible=_drawer_kind=="weapon"
+	_strategy_preview.visible=_drawer_kind=="stratagem"
+	if _drawer_kind=="weapon":
+		_drawer_name.text=_weapon_name(id);_drawer_icon.texture=_weapon_icon(id)
+		var data:=WeaponData.get_weapon(id)
+		var w:=MissionWorld._make_weapon(id)
+		available=_weapon_unlocked(id)
+		if w:
+			UpgradeManager.apply_to_weapon(w)
+			_drawer_stats.text="УРОН  %.1f  HP     ТЕМП  %.1f / с\nЗАПАС  %s     МАГАЗИН  %s"%[w.damage,1.0/maxf(w.cooldown_time,.05),"∞" if w.max_ammo<0 else str(w.max_ammo),str(w.mag_size) if w.mag_size>0 else "—"]
+			_drawer_detail.text="Дальность в игре: %d px\nПерезарядка: %.1f с\nКласс пробития: %s\n%s"%[roundi(w.range_px),w.reload_time,WeaponData.game_penetration_label(w.penetration),"Доступно" if available else "Откроется на ранге %d"%int(data.get("rank",1))]
+			w.free()
+		else:_drawer_stats.text="Данные отсутствуют";_drawer_detail.text=""
+	else:
+		var def:=StratagemData.get_stratagem(id);var mods:=UpgradeManager.get_stratagem_modifiers(id)
+		_drawer_name.text=str(def.get("name",id));_drawer_icon.texture=null;_strategy_preview.select_item(id)
+		var uses:=int(def.get("max_uses",-1))
+		_drawer_stats.text=StratagemData.format_combo(def.get("combo",[]))
+		_drawer_detail.text="КД: %.1f с\nПрибытие: %.1f с\nЗаряды: %s"%[float(def.get("cooldown",0.))*float(mods.cooldown_mult),float(def.get("delay",0.))*float(mods.delay_mult),"∞" if uses<0 else str(uses+int(mods.extra_uses))]
+		var dup:=_find_duplicate_owner(id)
+		if not dup.is_empty():_drawer_detail.text+="\nУже у %s"%dup
+	var level:=UpgradeManager.get_level(id,_drawer_kind)
+	var max_level:=UpgradeManager.get_max_level(id,_drawer_kind)
+	var tier:=UpgradeManager.get_next_tier(id,_drawer_kind)
+	if max_level==0:
+		_drawer_upgrade.text="Нет улучшений в текущем дереве."
+		_drawer_cost.text="—";_drawer_buy.disabled=true
+	else:
+		_drawer_upgrade.text="Уровень %d / %d\n%s"%( [level,max_level,("Следующее: "+str(tier.get("title",""))+"\n"+str(tier.get("desc",""))) if not tier.is_empty() else "Максимальный уровень"] )
+		var check:=UpgradeManager.can_purchase(id,_drawer_kind)
+		var costs:Array[String]=[]
+		var cost:Dictionary=check.get("cost",{})
+		for key in ["dogtag","intel","blackbox"]:
+			if int(cost.get(key,0))>0:costs.append(["Жетоны","Разведданные","Ящик"][["dogtag","intel","blackbox"].find(key)]+": "+str(cost[key]))
+		_drawer_cost.text=" · ".join(costs) if not costs.is_empty() else str(check.get("reason",""))
+		_drawer_buy.disabled=not available or not bool(check.get("ok",false))
+	_drawer_pick.disabled=not available
 
+func _pick_preview()->void:
+	if _drawer_kind=="weapon":set_weapon(CATEGORY_IDS[_drawer_slot],_preview_id)
+	else:set_stratagem(_drawer_slot,_preview_id)
+	_drawer.hide()
 
-# ==============================================================================
-# UI BUILDING
-# ==============================================================================
+func _buy_preview_upgrade()->void:
+	var result:=UpgradeManager.purchase_upgrade(_preview_id,true,_drawer_kind)
+	_drawer_notice.text="Улучшение установлено" if bool(result.get("ok",false)) else str(result.get("reason","Недоступно"))
+	if bool(result.get("ok",false)):_handle_loadout_modified()
+	_refresh_balance();_refresh_preview()
 
-func _build_ui() -> void:
-	var backdrop := ColorRect.new()
-	backdrop.name = "Backdrop"
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.06, 0.08, 0.05, 0.94)
-	add_child(backdrop)
+func _button(text_value:String,font_size:int,min_size:Vector2)->Button:
+	var b:=Button.new();b.text=text_value;b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size=min_size
+	VietnamTheme.apply_button(b,font_size)
+	return b
 
-	# The screen content lives inside a fitted area: on a small window the
-	# whole block is scaled down, so nothing is ever cut off.
-	_fit_area = Control.new()
-	_fit_area.name = "FitArea"
-	_fit_area.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_fit_area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_fit_area)
-
-	_content = Control.new()
-	_content.name = "Content"
-	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fit_area.add_child(_content)
-
-	_margin = MarginContainer.new()
-	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_margin.add_theme_constant_override("margin_left", 12)
-	_margin.add_theme_constant_override("margin_right", 12)
-	_margin.add_theme_constant_override("margin_top", 10)
-	_margin.add_theme_constant_override("margin_bottom", 10)
-	_content.add_child(_margin)
-
-	var root_vb := VBoxContainer.new()
-	root_vb.add_theme_constant_override("separation", 8)
-	_margin.add_child(root_vb)
-
-	var title := _mk_label("ВЫКЛАДКА ОТРЯДА — US ARMY 1968", 18, VietnamTheme.COL_GOLD)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	root_vb.add_child(title)
-
-	# --- 4 карточки игроков сверху ---
-	var cards_hb := HBoxContainer.new()
-	cards_hb.name = "PlayerCardsRow"
-	cards_hb.add_theme_constant_override("separation", 8)
-	root_vb.add_child(cards_hb)
-
-	for i in range(MAX_PLAYERS):
-		var card := PanelContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
-			Color(0.11, 0.14, 0.09, 0.95), VietnamTheme.COL_KHAKI, 2, 4, 10, 8
-		))
-		cards_hb.add_child(card)
-		player_cards.append(card)
-
-		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 2)
-		card.add_child(cv)
-
-		var n_lbl := _mk_label("СЛОТ %d" % (i + 1), 14, VietnamTheme.COL_GOLD)
-		n_lbl.clip_text = true
-		cv.add_child(n_lbl)
-		_player_name_labels.append(n_lbl)
-
-		var r_lbl := _mk_label("РАНГ 1", 11, VietnamTheme.COL_CREAM)
-		r_lbl.clip_text = true
-		cv.add_child(r_lbl)
-		_player_rank_labels.append(r_lbl)
-
-		var s_lbl := _mk_label("ПУСТО", 12, VietnamTheme.COL_KHAKI)
-		cv.add_child(s_lbl)
-		_player_status_labels.append(s_lbl)
-
-	# --- Основная часть: оружие слева, 4 стратагемы справа ---
-	var body_hb := HBoxContainer.new()
-	body_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_hb.add_theme_constant_override("separation", 10)
-	root_vb.add_child(body_hb)
-
-	var weapon_panel := PanelContainer.new()
-	weapon_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	weapon_panel.size_flags_stretch_ratio = 0.8
-	# The weapon names are long, the column keeps enough room for them.
-	weapon_panel.custom_minimum_size = Vector2(230.0, 0.0)
-	weapon_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
-		Color(0.09, 0.12, 0.07, 0.92), VietnamTheme.COL_KHAKI, 2, 4, 12, 10
-	))
-	body_hb.add_child(weapon_panel)
-
-	var weapon_vb := VBoxContainer.new()
-	weapon_vb.add_theme_constant_override("separation", 8)
-	weapon_panel.add_child(weapon_vb)
-	weapon_vb.add_child(_mk_label("СНАРЯЖЕНИЕ", 15, VietnamTheme.COL_GOLD))
-
-	_add_weapon_row(weapon_vb, "primary", "ОСНОВНОЕ", PRIMARY_WEAPONS)
-	_add_weapon_row(weapon_vb, "secondary", "ВТОРИЧНОЕ", SECONDARY_WEAPONS)
-	_add_weapon_row(weapon_vb, "grenade", "ГРАНАТЫ", GRENADE_WEAPONS)
-
-	var strat_panel := PanelContainer.new()
-	strat_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	strat_panel.size_flags_stretch_ratio = 1.4
-	strat_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
-		Color(0.09, 0.12, 0.07, 0.92), VietnamTheme.COL_KHAKI, 2, 4, 12, 10
-	))
-	body_hb.add_child(strat_panel)
-
-	var strat_vb := VBoxContainer.new()
-	strat_vb.add_theme_constant_override("separation", 8)
-	strat_panel.add_child(strat_vb)
-	strat_vb.add_child(_mk_label("СТРАТАГЕМЫ (4 СЛОТА)", 16, VietnamTheme.COL_GOLD))
-
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	strat_vb.add_child(grid)
-
-	for i in range(STRATAGEM_SLOT_COUNT):
-		var sc := PanelContainer.new()
-		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		sc.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
-			Color(0.12, 0.16, 0.10, 0.95), VietnamTheme.COL_KHAKI, 1, 4, 8, 6
-		))
-		grid.add_child(sc)
-		stratagem_cards.append(sc)
-
-		var sv := VBoxContainer.new()
-		sv.add_theme_constant_override("separation", 3)
-		sc.add_child(sv)
-
-		var opt := OptionButton.new()
-		opt.focus_mode = Control.FOCUS_NONE
-		opt.clip_text = true
-		opt.add_theme_font_size_override("font_size", 12)
-		opt.get_popup().add_theme_font_size_override("font_size", 11)
-		for sid in _available_stratagem_ids:
-			var def := StratagemData.get_stratagem(sid)
-			opt.add_item(str(def.get("name", sid)))
-		opt.item_selected.connect(_on_stratagem_option_selected.bind(i))
-		sv.add_child(opt)
-		_stratagem_options.append(opt)
-
-		var title_hb := HBoxContainer.new()
-		title_hb.add_theme_constant_override("separation", 8)
-		sv.add_child(title_hb)
-
-		var icon_rect := TextureRect.new()
-		icon_rect.custom_minimum_size = Vector2(30, 30)
-		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		title_hb.add_child(icon_rect)
-		_stratagem_icons.append(icon_rect)
-
-		var t_lbl := _mk_label("", 12, VietnamTheme.COL_CREAM)
-		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t_lbl.clip_text = true
-		title_hb.add_child(t_lbl)
-		_stratagem_title_labels.append(t_lbl)
-
-		var c_lbl := _mk_label("", 16, VietnamTheme.COL_GOLD)
-		sv.add_child(c_lbl)
-		_stratagem_combo_labels.append(c_lbl)
-
-		var meta_hb := HBoxContainer.new()
-		meta_hb.add_theme_constant_override("separation", 12)
-		sv.add_child(meta_hb)
-
-		var cd_lbl := _mk_label("КД: —", 10, VietnamTheme.COL_KHAKI)
-		meta_hb.add_child(cd_lbl)
-		_stratagem_cd_labels.append(cd_lbl)
-
-		var u_lbl := _mk_label("ЗАРЯДЫ: ∞", 10, VietnamTheme.COL_KHAKI)
-		meta_hb.add_child(u_lbl)
-		_stratagem_uses_labels.append(u_lbl)
-
-		var dup_lbl := _mk_label("", 10, VietnamTheme.COL_GOLD)
-		dup_lbl.visible = false
-		sv.add_child(dup_lbl)
-		duplicate_labels.append(dup_lbl)
-
-	# --- Нижняя панель действий ---
-	var footer_hb := HBoxContainer.new()
-	footer_hb.add_theme_constant_override("separation", 12)
-	root_vb.add_child(footer_hb)
-
-	var close_btn := Button.new()
-	close_btn.text = "ЗАКРЫТЬ [ESC]"
-	close_btn.custom_minimum_size = Vector2(150.0, 38.0)
-	close_btn.focus_mode = Control.FOCUS_NONE
-	VietnamTheme.apply_button(close_btn, 14)
-	close_btn.pressed.connect(close)
-	footer_hb.add_child(close_btn)
-
-	_all_ready_label = _mk_label("ВСЕ ГОТОВЫ — ВЫСАДКА!", 14, Color(0.55, 0.90, 0.45))
-	_all_ready_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_all_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_all_ready_label.visible = false
-	footer_hb.add_child(_all_ready_label)
-
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer_hb.add_child(spacer)
-
-	_ready_button = Button.new()
-	_ready_button.name = "ReadyButton"
-	_ready_button.text = "ГОТОВ"
-	_ready_button.custom_minimum_size = Vector2(170.0, 38.0)
-	_ready_button.focus_mode = Control.FOCUS_NONE
-	VietnamTheme.apply_button(_ready_button, 15)
-	_ready_button.pressed.connect(_on_ready_pressed)
-	footer_hb.add_child(_ready_button)
-
-
-## Scales the whole block into the visible area, so the screen fits even a
-## small window without cutting the last slot away.
-func _apply_fit() -> void:
-	if _fit_area == null or _content == null or _margin == null:
-		return
-	var need: Vector2 = _margin.get_combined_minimum_size()
-	var avail: Vector2 = _fit_area.size
-	if need.x <= 0.0 or need.y <= 0.0 or avail.x <= 0.0 or avail.y <= 0.0:
-		return
-	var s: float = minf(1.0, minf(avail.x / need.x, avail.y / need.y))
-	_content.scale = Vector2(s, s)
-	_content.size = need
-	_content.position = Vector2((avail.x - need.x * s) * 0.5, (avail.y - need.y * s) * 0.5)
-
-
-func _add_weapon_row(parent: VBoxContainer, category: String, title_text: String, list: Array[String]) -> void:
-	var row := VBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	parent.add_child(row)
-
-	row.add_child(_mk_label(title_text, 13, VietnamTheme.COL_KHAKI))
-
-	var opt := OptionButton.new()
-	opt.focus_mode = Control.FOCUS_NONE
-	opt.clip_text = true
-	opt.add_theme_font_size_override("font_size", 13)
-	opt.get_popup().add_theme_font_size_override("font_size", 12)
-	for wid in list:
-		opt.add_item(str(WEAPON_NAMES.get(wid, wid)))
-	opt.item_selected.connect(_on_weapon_option_selected.bind(category, list))
-	row.add_child(opt)
-	_weapon_options[category] = opt
-
-
-func _mk_label(text: String, font_size: int, color: Color) -> Label:
-	var lbl := Label.new()
-	lbl.text = text
-	lbl.add_theme_font_size_override("font_size", font_size)
-	lbl.add_theme_color_override("font_color", color)
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return lbl
+func _label(text_value:String,font_size:int,color:Color)->Label:
+	var l:=Label.new();l.text=text_value;l.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+	l.add_theme_font_size_override("font_size",font_size);l.add_theme_color_override("font_color",color);l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return l

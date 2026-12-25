@@ -24,6 +24,7 @@ func _init() -> void:
 	super._init()
 	monster_id = "swamper"
 	armor_class = 0
+	head_armor_class = 1 # retain the specialist game armor grade
 	back_armor_class = 3
 	has_weak_back = false
 	add_to_group("swampers")

@@ -73,6 +73,38 @@ var _gait_body_shift:=Vector2.ZERO
 
 
 
+# Client-only presentation: no vehicle simulation, interaction or damage.
+var _replica_initialized:=false
+var _replica_position:=Vector2.ZERO
+var _replica_rotation:=0.0
+
+func apply_network_visual(pos:Vector2,state:PackedFloat32Array,pilot:PlayerEntity)->void:
+	if not has_meta("network_visual_puppet") or state.size()<7:return
+	_replica_position=pos
+	_replica_rotation=state[0]
+	velocity=Vector2(state[1],state[2])
+	health=clampf(state[3],0.,max_health)
+	driver=pilot
+	aim_direction=Vector2(state[5],state[6]).normalized()
+	if not _replica_initialized or global_position.distance_to(pos)>140.:
+		global_position=pos;global_rotation=_replica_rotation;_replica_initialized=true
+		reset_physics_interpolation()
+	queue_redraw()
+
+func _process(delta:float)->void:
+	if not has_meta("network_visual_puppet") or not _replica_initialized:return
+	var before:=global_position
+	global_position=global_position.lerp(_replica_position,minf(1.,delta*22.))
+	global_rotation=lerp_angle(global_rotation,_replica_rotation,minf(1.,delta*22.))
+	GameGroundShadow.refresh_cast(_volume_sky_shadow)
+	_update_ground_gait(delta,global_position-before)
+	_update_mounts(delta)
+	queue_redraw()
+
+
+var _driver_had_damage_before:=false
+var _driver_damage_before:Variant=null
+
 var _volume_sky_shadow:Polygon2D
 var _volume_light_occluder:LightOccluder2D
 
@@ -88,25 +120,31 @@ func _ready() -> void:
 		_collision_shape = CollisionShape2D.new()
 		_collision_shape.shape = shape
 		add_child(_collision_shape)
+	if has_meta("network_visual_puppet"):
+		_collision_shape.disabled=true
+		collision_layer=0;collision_mask=0
+		set_physics_process(false);set_process_unhandled_input(false)
+	else:set_process(false)
 
-	# Основной ствол: тяжёлый пулемёт ЛКМ.
-	_primary = WeaponM60.new()
-	_primary.max_ammo = WeaponBase.INFINITE_AMMO
-	_primary.ammo = WeaponBase.INFINITE_AMMO
-	_primary.cooldown_time = 0.12
-	_primary.external_visual_flash=true
-	_primary.launch_host=self
-	add_child(_primary)
+	if not has_meta("network_visual_puppet"):
+		# Основной ствол: тяжёлый пулемёт ЛКМ.
+		_primary = WeaponM60.new()
+		_primary.max_ammo = WeaponBase.INFINITE_AMMO
+		_primary.ammo = WeaponBase.INFINITE_AMMO
+		_primary.cooldown_time = 0.12
+		_primary.external_visual_flash=true
+		_primary.launch_host=self
+		add_child(_primary)
 
-	# Второй ствол: гранатомёт ПКМ.
-	_secondary = WeaponM79.new()
-	_secondary.damage = 110.0
-	_secondary.max_ammo = WeaponBase.INFINITE_AMMO
-	_secondary.ammo = WeaponBase.INFINITE_AMMO
-	_secondary.cooldown_time = 1.1
-	_secondary.external_visual_flash=true
-	_secondary.launch_host=self
-	add_child(_secondary)
+		# Второй ствол: гранатомёт ПКМ.
+		_secondary = WeaponM79.new()
+		_secondary.damage = 110.0
+		_secondary.max_ammo = WeaponBase.INFINITE_AMMO
+		_secondary.ammo = WeaponBase.INFINITE_AMMO
+		_secondary.cooldown_time = 1.1
+		_secondary.external_visual_flash=true
+		_secondary.launch_host=self
+		add_child(_secondary)
 
 	# Two independent visual game mounts; each follows the current aim,
 	# owns a separate animated muzzle, and reacts only to its own shot.
@@ -161,44 +199,38 @@ func _slot_direction(muzzle:Vector2)->Vector2:
 	return aim_direction.normalized() if aim_direction.length_squared()>.01 else Vector2.RIGHT
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if is_dead:
-		return
-	if event is InputEventKey:
-		var ke := event as InputEventKey
-		if ke.pressed and not ke.echo and ke.keycode == KEY_E:
-			if driver != null:
-				exit()
-			else:
-				var nearest := _find_nearest_player()
-				if nearest != null:
-					enter(nearest)
-			get_viewport().set_input_as_handled()
-
-
-func _find_nearest_player() -> PlayerEntity:
-	if not is_inside_tree():
-		return null
-	var best: PlayerEntity = null
-	var best_dist := interact_radius
-	for node in get_tree().get_nodes_in_group("players"):
-		if node is PlayerEntity:
-			var p := node as PlayerEntity
-			if p.is_dead or p.input_locked:
-				continue
-			var d := global_position.distance_to(p.global_position)
-			if d <= best_dist:
-				best_dist = d
-				best = p
+# Both peers choose the closest visible vehicle for their OWN operative;
+# only the authoritative host performs the actual seat change.
+static func nearest_for(player:PlayerEntity)->FurryMech:
+	if not is_instance_valid(player) or not player.is_inside_tree() or player.is_dead:return null
+	var best:FurryMech=null
+	var best_distance:=INF
+	for node in player.get_tree().get_nodes_in_group("vehicles"):
+		if not node is FurryMech or node.is_dead or node.is_queued_for_deletion():continue
+		if node.driver==player:return node
+		if is_instance_valid(node.driver) or player.input_locked or player.map_open or player.carrying_cargo or player.is_diving or player.stratagem_input_active or player.stratagem_holding:continue
+		var distance:float=node.global_position.distance_to(player.global_position)
+		if distance<=node.interact_radius and distance<best_distance:
+			best=node;best_distance=distance
 	return best
+
+func toggle_pilot(player:PlayerEntity)->bool:
+	if has_meta("network_visual_puppet"):return false
+	if driver==player:return is_instance_valid(exit())
+	return enter(player)
 
 
 func enter(player: PlayerEntity) -> bool:
-	if is_dead or driver != null or player == null or not is_instance_valid(player) or player.is_dead:
+	if has_meta("network_visual_puppet"):return false
+	if is_dead or is_instance_valid(driver) or not is_instance_valid(player) or player.is_dead:
 		return false
+	if player.input_locked or player.map_open or player.carrying_cargo or player.is_diving or player.stratagem_input_active or player.stratagem_holding or player.global_position.distance_to(global_position)>interact_radius:return false
 	driver = player
+	_driver_had_damage_before=driver.has_meta("damage_taken_mult")
+	_driver_damage_before=driver.get_meta("damage_taken_mult") if _driver_had_damage_before else null
 	driver.visible = false
 	driver.input_locked = true
+	driver.move_velocity=Vector2.ZERO;driver.velocity=Vector2.ZERO;driver.knockback_velocity=Vector2.ZERO
 	driver.global_position = global_position
 	driver.set_meta("damage_taken_mult", driver_damage_mult)
 	_set_driver_collision(player, false)
@@ -222,9 +254,10 @@ func exit() -> PlayerEntity:
 		exited.visible = true
 		exited.input_locked = false
 		exited.global_position = global_position + Vector2.from_angle(rotation + PI * 0.5) * 44.0
-		if exited.has_meta("damage_taken_mult"):
-			exited.remove_meta("damage_taken_mult")
-		_set_driver_collision(exited, true)
+		if _driver_had_damage_before:exited.set_meta("damage_taken_mult",_driver_damage_before)
+		elif exited.has_meta("damage_taken_mult"):exited.remove_meta("damage_taken_mult")
+		exited.remote_move_vec=Vector2.ZERO;exited.remote_fire=false;exited.remote_fire_alt=false
+		_set_driver_collision(exited, not exited.is_dead)
 	# Стволы снова принадлежат меху.
 	if _primary != null and is_instance_valid(_primary):
 		_primary.weapon_owner = self
@@ -254,17 +287,20 @@ func _physics_process(delta: float) -> void:
 
 	var move_vec := Vector2.ZERO
 	var aim := Vector2.ZERO
-	if driver != null and is_instance_valid(driver) and not driver.is_dead:
-		var im := get_node_or_null("/root/InputManager")
-		if im != null:
-			move_vec = im.get_p1_move_vector() if driver.player_index == 1 else im.get_p2_move_vector()
-		if driver.player_index == 1:
-			_aim_target=get_global_mouse_position();_has_aim_target=true
-			var to_mouse := _aim_target - global_position
-			if to_mouse.length_squared() > 9.0:
-				aim = to_mouse.normalized()
-		elif move_vec.length_squared() > 0.01:
-			aim = move_vec.normalized();_aim_target=global_position+aim*1800.;_has_aim_target=true
+	if is_instance_valid(driver) and not driver.is_dead and not driver.map_open and not driver.is_stunned():
+		if driver.is_remote_controlled:
+			move_vec=driver.remote_move_vec
+			aim=driver.remote_aim_vec
+			if aim.length_squared()>.01:_aim_target=global_position+aim*1800.;_has_aim_target=true
+		else:
+			var im := get_node_or_null("/root/InputManager")
+			if im != null:move_vec = im.get_p1_move_vector() if driver.player_index == 1 else im.get_p2_move_vector()
+			if driver.player_index == 1:
+				_aim_target=get_global_mouse_position();_has_aim_target=true
+				var to_mouse := _aim_target - global_position
+				if to_mouse.length_squared() > 9.0:aim = to_mouse.normalized()
+			elif move_vec.length_squared() > 0.01:
+				aim = move_vec.normalized();_aim_target=global_position+aim*1800.;_has_aim_target=true
 
 	if aim.length_squared() > 0.01:
 		aim_direction = aim
@@ -288,15 +324,15 @@ func _physics_process(delta: float) -> void:
 
 
 func _handle_firing() -> void:
-	if driver == null or not is_instance_valid(driver):
-		return
+	if not is_instance_valid(driver) or driver.is_dead or driver.map_open or driver.is_stunned():return
 	var im := get_node_or_null("/root/InputManager")
-	if im == null:
-		return
+	if im == null:return
 	var want_primary := false
 	var want_secondary := false
-	if driver.player_index == 1:
-		want_primary = im.is_p1_firing(false)
+	if driver.is_remote_controlled:
+		want_primary=driver.remote_fire;want_secondary=driver.remote_fire_alt
+	elif driver.player_index == 1:
+		want_primary = im.is_p1_firing(false) or im.is_p1_firing(true)
 		want_secondary = im.is_p1_fire_alt()
 	else:
 		want_primary = im.is_p2_firing()
@@ -319,6 +355,7 @@ func fire_primary() -> bool:
 		_primary_recoil=3.0
 		_slot_flash(_primary_muzzle,shot_dir,false)
 		primary_fired.emit()
+		_send_visual_feedback(0,_primary,muzzle,shot_dir)
 	return ok
 
 
@@ -334,8 +371,29 @@ func fire_secondary() -> bool:
 		_secondary_recoil=7.0
 		_slot_flash(_secondary_muzzle,shot_dir,true)
 		secondary_fired.emit()
+		_send_visual_feedback(1,_secondary,muzzle,shot_dir)
 	return ok
 
+
+# Only confirmed GAME events are distributed. Replicas never call the
+# weapon simulation; they replay its already-existing graphical/audio cues.
+func _send_visual_feedback(slot:int,item:WeaponBase,pos:Vector2,direction:Vector2)->void:
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var world:=get_tree().current_scene as WorldScene if is_inside_tree() else null
+	if not nm or not nm.is_host() or not is_instance_valid(world):return
+	if not has_meta("net_id"):world._refresh_net_registry()
+	if not has_meta("net_id"):return
+	var payload:=item.network_shot_feedback(pos,direction,0,0)
+	payload["vehicle"]=int(get_meta("net_id"));payload["mount"]=slot
+	world.broadcast_mech_visual("mech_visual_feedback",payload)
+
+func replay_visual_feedback(payload:Dictionary)->void:
+	if not has_meta("network_visual_puppet"):return
+	var direction:=Vector2(payload.get("dir",aim_direction)).normalized()
+	if int(payload.get("mount",0))==0:
+		_primary_recoil=3.0;_slot_flash(_primary_muzzle,direction,false)
+	else:
+		_secondary_recoil=7.0;_slot_flash(_secondary_muzzle,direction,true)
 
 func _muzzle_primary() -> Vector2:
 	return _primary_muzzle.global_position if is_instance_valid(_primary_muzzle) else global_position
@@ -345,6 +403,7 @@ func _muzzle_secondary() -> Vector2:
 
 
 func take_damage(amount: float, _attacker: Node = null, _knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
+	if has_meta("network_visual_puppet"):return
 	if is_dead:
 		return
 	health = maxf(0.0, health - amount)

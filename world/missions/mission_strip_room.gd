@@ -26,6 +26,28 @@ var _dirt_patches: Array = []
 var _trails: Array = []
 var _water_bodies: Array = []
 var _ponds: Array = []
+var _rice_paddies:Array=[]
+var _marsh_districts:Array=[]
+var _marsh_root:MarshDistricts
+var _rocky_districts:Array=[]
+var _rocky_root:RockyDistricts
+var _shore_margins:Array=[]
+var _shore_margin_root:RiverMargins
+var _paddies_root:RicePaddyFields
+var _jungle_massifs:Array=[]
+var _jungle_root:JungleThickets
+var _forest_hazards:ForestHazards
+var _foliage_gate_indices:Dictionary={}
+var _foliage_meshes:Dictionary={}
+var _cleared_foliage:Dictionary={}
+var _last_brush_audio_msec:=-1000
+var _dense_foliage_count:int=0
+var _loose_tree_nav:Array[Dictionary]=[]
+var _near_tree_grid:Dictionary={}
+var _tree_draw_records:Dictionary={}
+var _front_trees:Dictionary={}
+var _tree_front:Node2D
+var _tree_update_timer:=0.
 var _rivers: Array = []
 var _plateaus: Array = []
 var _pois: Array = []
@@ -41,6 +63,9 @@ var _foliage_root: Node2D = null
 var _foliage_count: int = 0
 var _atmosphere: AtmosphereLayer = null
 var _rain_enabled: bool = false
+var _fog_enabled:bool=false
+var _sky_cloudiness:=0.0
+var _last_shadow_phase:=-1.0
 var _props_root: Node2D = null
 var _canopy_entries: Array = []
 var _colliders_root: Node2D = null
@@ -49,39 +74,104 @@ var _tex_cache: Dictionary = {}
 var _moon_level:float=-1
 const REACTIVE_CELL:=96.0
 var _reaction_grid:Dictionary={}
+# Four immutable cosmetic reaction states per byte. The procedural layout
+# signature ensures a differing map can never recolor an unrelated object.
+var _reaction_entries:Array[Dictionary]=[]
+var _reaction_packet:=PackedByteArray()
+var _reaction_layout_signature:=0
+var _reaction_has_changes:=false
+var _airlift_materials:Array[ShaderMaterial]=[]
+var _shore_airlift_mat:ShaderMaterial
+const REACTION_HEADER:=8
+
+func set_airlift_wind(center:Vector2,amount:float)->void:
+	for mat in _airlift_materials:
+		if is_instance_valid(mat):
+			mat.set_shader_parameter("airlift_center",center)
+			mat.set_shader_parameter("airlift_strength",amount)
 
 func _register_reactive(p:Vector2,e:Dictionary)->void:
+	if e.get("sprite") is Sprite2D:
+		var spr:Sprite2D=e.sprite
+		if spr.material==null:
+			if not is_instance_valid(_shore_airlift_mat):
+				_shore_airlift_mat=ShaderMaterial.new();_shore_airlift_mat.shader=preload("res://world/missions/foliage_sway.gdshader")
+				_shore_airlift_mat.set_shader_parameter("sway_strength",0.)
+				_airlift_materials.append(_shore_airlift_mat)
+			spr.material=_shore_airlift_mat
 	var cell:=Vector2i(floori(p.x/REACTIVE_CELL),floori(p.y/REACTIVE_CELL))
 	e["pos"]=p
+	e["rid"]=_reaction_entries.size()
+	_reaction_entries.append(e)
+	if _reaction_packet.size()<REACTION_HEADER:_reaction_packet.resize(REACTION_HEADER)
+	if int(e.rid)%4==0:_reaction_packet.append(0)
+	var shape_tag:=1 if e.has("sprite") else 0
+	_reaction_layout_signature=int((_reaction_layout_signature*16777619) ^ (roundi(p.x*4.)+(roundi(p.y*4.)<<16)+(shape_tag<<30)))&0x7fffffff
 	var bucket:Array=_reaction_grid.get(cell,[])
 	bucket.append(e)
 	_reaction_grid[cell]=bucket
 
 func react_vegetation(world_pos:Vector2,radius:float,reaction:String)->void:
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_client():return
+	if reaction not in ["fire","poison"] or not world_pos.is_finite() or not is_finite(radius) or radius<=0.:return
 	var p:=to_local(world_pos)
 	var lo:=Vector2i(floori((p.x-radius)/REACTIVE_CELL),floori((p.y-radius)/REACTIVE_CELL))
 	var hi:=Vector2i(floori((p.x+radius)/REACTIVE_CELL),floori((p.y+radius)/REACTIVE_CELL))
 	for x in range(lo.x,hi.x+1):
 		for y in range(lo.y,hi.y+1):
 			for e in _reaction_grid.get(Vector2i(x,y),[]):
-				if bool(e.get("damaged",false)) or p.distance_squared_to(e["pos"])>radius*radius:
-					continue
-				e["damaged"]=true
-				var prop:=e.get("sprite") as Sprite2D
-				if is_instance_valid(prop):
-					if reaction=="fire" and get_tree().get_nodes_in_group("burning_vegetation").size()<14:
-						var fire:=EnvironmentFire.new()
-						fire.target_sprite=prop
-						fire.fire_size=24.0 if bool(e.get("palm",false)) else 13.0
-						fire.position=e["pos"]
-						fire.add_to_group("burning_vegetation")
-						add_child(fire)
-					else:
-						prop.modulate=Color(.40,.39,.27,prop.modulate.a)
-				else:
-					var mm:=e.get("multimesh") as MultiMesh
-					if mm:
-						mm.set_instance_color(int(e["index"]),Color(.40,.35,.22,.85) if reaction=="poison" else Color(.27,.24,.18,.84))
+				if bool(e.get("damaged",false)) or p.distance_squared_to(e["pos"])>radius*radius:continue
+				var state:=1 if reaction=="fire" else 2
+				if state==1 and is_instance_valid(e.get("sprite")) and get_tree().get_nodes_in_group("burning_vegetation").size()>=14:state=3
+				_apply_reactive_presentation(e,state)
+				var id:=int(e.rid);var byte:=REACTION_HEADER+(id>>2);var shift:=(id&3)*2
+				_reaction_packet[byte]=int(_reaction_packet[byte])|(state<<shift)
+				_reaction_has_changes=true
+
+func _apply_reactive_presentation(e:Dictionary,state:int)->void:
+	e["damaged"]=true
+	var prop:=e.get("sprite") as Sprite2D
+	if is_instance_valid(prop):
+		if state==1 and get_tree().get_nodes_in_group("burning_vegetation").size()<14:
+			var fire:=EnvironmentFire.new()
+			fire.target_sprite=prop
+			fire.fire_size=24.0 if bool(e.get("palm",false)) else 13.0
+			fire.position=e["pos"]
+			fire.add_to_group("burning_vegetation")
+			add_child(fire)
+		else:prop.modulate=Color(.40,.39,.27,prop.modulate.a)
+	else:
+		var mm:=e.get("multimesh") as MultiMesh
+		if mm and not _cleared_foliage.has("%d:%d"%[mm.get_instance_id(),int(e["index"])]):
+			var id:="%d:%d"%[mm.get_instance_id(),int(e["index"])]
+			var tint:=Color(.40,.35,.22,.85) if state==2 else Color(.27,.24,.18,.84)
+			if _front_trees.has(id):
+				_tree_draw_records[id].base=tint
+				_front_trees[id].modulate=Color(tint.r,tint.g,tint.b,tint.a*.48)
+			else:mm.set_instance_color(int(e["index"]),tint)
+
+func get_reaction_packet()->PackedByteArray:
+	if not _reaction_has_changes or _reaction_packet.size()<REACTION_HEADER:return PackedByteArray()
+	_reaction_packet.encode_u32(0,_reaction_entries.size())
+	_reaction_packet.encode_u32(4,_reaction_layout_signature)
+	return _reaction_packet
+
+func apply_reaction_packet(packet:PackedByteArray)->void:
+	if packet.size()<REACTION_HEADER or packet.size()!=_reaction_packet.size():return
+	if packet.decode_u32(0)!=_reaction_entries.size() or packet.decode_u32(4)!=_reaction_layout_signature:return
+	if packet==_reaction_packet:return
+	# Compare bytes in native packed arrays; only changed 2-bit entries
+	# invoke sprite/instance updates, never reanimate previously changed plants.
+	for i in range(REACTION_HEADER,packet.size()):
+		if packet[i]==_reaction_packet[i]:continue
+		for j in 4:
+			var id:=(i-REACTION_HEADER)*4+j
+			if id>=_reaction_entries.size():break
+			var s:=(int(packet[i])>>(j*2))&3
+			var previous:=(int(_reaction_packet[i])>>(j*2))&3
+			if s!=0 and s!=previous:_apply_reactive_presentation(_reaction_entries[id],s)
+	_reaction_packet=packet;_reaction_has_changes=true
 
 
 
@@ -90,6 +180,7 @@ func _ready() -> void:
 	room_visual_bounds = Rect2(0.0, 0.0, MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
 	super._ready()
 	add_to_group("environment_reactive_room")
+	add_to_group("footstep_surface_provider")
 	if background:
 		background.visible = false
 	_build_collision_perimeter()
@@ -122,12 +213,20 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_trails = plan.get("trails", [])
 	_water_bodies = plan.get("water_bodies", [])
 	_ponds = plan.get("ponds", [])
+	_rice_paddies=plan.get("rice_paddies",[])
+	_marsh_districts=plan.get("marsh_districts",[])
+	_rocky_districts=plan.get("rocky_districts",[])
+	_shore_margins=plan.get("shore_margins",[])
+	_jungle_massifs=plan.get("jungle_massifs",[])
 	_rivers = plan.get("rivers", [])
 	_plateaus = plan.get("plateaus", [])
 	_pois = plan.get("pois", [])
 	_trenches = plan.get("trenches", [])
 	var mods: Array = plan.get("modifiers", [])
 	_rain_enabled = str(plan.get("weather", "")) == "rain" or mods.has("rain") or mods.has("monsoon")
+	_fog_enabled=mods.has("rice_fog")
+	_sky_cloudiness=_weather_cloud_target()
+	_last_shadow_phase=-1.
 	_clearings = [landing_pos, extract_pos]
 	for st in plan.get("stations", []):
 		if st is Dictionary:
@@ -139,10 +238,17 @@ func configure_from_plan(plan: Dictionary) -> void:
 
 
 func _rebuild_all_from_plan() -> void:
-	_reaction_grid.clear()
+	_reaction_grid.clear();_reaction_entries.clear()
+	_reaction_packet=PackedByteArray();_reaction_packet.resize(REACTION_HEADER)
+	_reaction_layout_signature=0;_reaction_has_changes=false
 	_build_sector_sprite()
 	_build_ponds()
 	_build_rivers()
+	_build_shore_margins()
+	_build_paddies()
+	_build_marshes()
+	_build_rocky_districts()
+	_build_jungle_thickets()
 	_build_plateaus()
 	_build_pois()
 	_build_foliage()
@@ -151,6 +257,30 @@ func _rebuild_all_from_plan() -> void:
 	_build_pads()
 	_build_navigation()
 
+
+# Query the actual procedural path/bridge footprint, not the biome tint.
+func footstep_surface_at(world_pos:Vector2)->String:
+	if is_instance_valid(_marsh_root):
+		var wet:=_marsh_root.surface_at(world_pos)
+		if not wet.is_empty():return "grass" if wet=="mud" else wet
+	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "water"
+	if is_instance_valid(_rocky_root) and _rocky_root.surface_at(world_pos)=="gravel":return "gravel"
+	var pos:=to_local(world_pos)
+	for river in _rivers:
+		for f in river.get("fords",[]):
+			if not bool(f.get("is_bridge",false)):continue
+			var axis:=Vector2(f.get("bridge_dir",Vector2(f.get("dir",Vector2.RIGHT)).orthogonal())).normalized()
+			var offset:=pos-Vector2(f.get("bridge_center",f.get("pos",Vector2.ZERO)))
+			if absf(offset.dot(axis))<=float(f.get("bridge_span",float(f.get("width",150.))+30.))*.5 and absf(offset.dot(axis.orthogonal()))<=float(f.get("deck_width",86.))*.5:
+				return "wood"
+	for trail in _trails:
+		for i in range(trail.size()-1):
+			if Geometry2D.get_closest_point_to_segment(pos,trail[i],trail[i+1]).distance_squared_to(pos)<2025.0:
+				return "gravel"
+	if is_instance_valid(_shore_margin_root):
+		var shore:=_shore_margin_root.surface_at(world_pos)
+		if not shore.is_empty():return shore
+	return "grass"
 
 func get_rivers() -> Array:
 	return _rivers
@@ -165,26 +295,47 @@ func get_atmosphere() -> AtmosphereLayer:
 
 
 func set_rain_enabled(enabled: bool) -> void:
+	if _rain_enabled==enabled:return
 	_rain_enabled = enabled
 	if is_instance_valid(_atmosphere):
 		_atmosphere.set_rain_enabled(enabled)
 
 
 func set_fog_enabled(enabled: bool) -> void:
+	_fog_enabled=enabled
 	if is_instance_valid(_atmosphere) and _atmosphere.has_method("set_fog_enabled"):
 		_atmosphere.set_fog_enabled(enabled)
 
 
+func _weather_cloud_target()->float:
+	if _rain_enabled and _fog_enabled:return .88
+	if _rain_enabled:return .68
+	if _fog_enabled:return .48
+	return 0.
+
+func get_shadow_cloudiness()->float:
+	return _sky_cloudiness
+
 func set_day_night(elapsed: float) -> void:
 	if is_instance_valid(_atmosphere):
 		_atmosphere.set_day_night(elapsed)
-		GameGroundShadow.apply_phase(get_tree(),elapsed)
+		var target:=_weather_cloud_target()
+		var step:=elapsed-_last_shadow_phase
+		# Normal weather changes ease over approximately one second; a load
+		# or explicit large day-phase seek initializes the right atmosphere.
+		if _last_shadow_phase<0. or step<0. or step>6.:_sky_cloudiness=target
+		else:_sky_cloudiness=move_toward(_sky_cloudiness,target,step*.82)
+		_last_shadow_phase=elapsed
+		GameGroundShadow.apply_phase(get_tree(),elapsed,false,_sky_cloudiness)
 		var v:=DayNightCycle.darkness_at(elapsed)
 		if absf(v-_moon_level)>.01:
 			_moon_level=v
 			for r in [_ponds_root,_rivers_root]:
 				if is_instance_valid(r):
 					_set_moon(r,v)
+			if is_instance_valid(_paddies_root):_paddies_root.set_moonlight(v)
+			if is_instance_valid(_marsh_root):_marsh_root.set_moonlight(v)
+			if is_instance_valid(_shore_margin_root):_shore_margin_root.set_moonlight(v)
 
 func _set_moon(node:Node,value:float)->void:
 	if node is CanvasItem and node.material is ShaderMaterial:
@@ -197,7 +348,7 @@ func _set_moon(node:Node,value:float)->void:
 func set_night_enabled(enabled: bool) -> void:
 	if is_instance_valid(_atmosphere) and _atmosphere.has_method("set_night_enabled"):
 		_atmosphere.set_night_enabled(enabled)
-		GameGroundShadow.apply_darkness(get_tree(),1.0 if enabled else 0.0)
+		GameGroundShadow.apply_phase(get_tree(),450.0 if enabled else 150.0,true,_sky_cloudiness)
 
 
 func _build_atmosphere() -> void:
@@ -243,7 +394,174 @@ func _is_player_body(body: Node) -> bool:
 	return body.is_in_group("players") or body.is_in_group("player") or body.name.begins_with("Player")
 
 
+func _build_paddies()->void:
+	if is_instance_valid(_paddies_root):
+		remove_child(_paddies_root);_paddies_root.queue_free()
+	_paddies_root=RicePaddyFields.new();_paddies_root.name="RicePaddyFields";add_child(_paddies_root)
+	_paddies_root.configure(_rice_paddies)
+
+
+func _build_marshes()->void:
+	if is_instance_valid(_marsh_root):remove_child(_marsh_root);_marsh_root.queue_free()
+	_marsh_root=MarshDistricts.new();_marsh_root.name="MarshDistricts";add_child(_marsh_root);_marsh_root.configure(_marsh_districts)
+
+
+func _build_shore_margins()->void:
+	if is_instance_valid(_shore_margin_root):remove_child(_shore_margin_root);_shore_margin_root.queue_free()
+	_shore_margin_root=RiverMargins.new();_shore_margin_root.name="RiverMargins";add_child(_shore_margin_root);_shore_margin_root.configure(_shore_margins)
+
+
+func _build_rocky_districts()->void:
+	if is_instance_valid(_rocky_root):remove_child(_rocky_root);_rocky_root.queue_free()
+	_rocky_root=RockyDistricts.new();_rocky_root.name="RockyDistricts";add_child(_rocky_root);_rocky_root.configure(_rocky_districts)
+
+
+func _build_jungle_thickets()->void:
+	if is_instance_valid(_jungle_root):
+		remove_child(_jungle_root);_jungle_root.queue_free()
+	_jungle_root=JungleThickets.new();_jungle_root.name="JungleThickets";add_child(_jungle_root)
+	_jungle_root.configure(_jungle_massifs)
+	_jungle_root.gate_changed.connect(_on_jungle_gate_changed)
+
+func get_brush_packet()->PackedByteArray:
+	return _jungle_root.progress_packet() if is_instance_valid(_jungle_root) else PackedByteArray()
+
+func apply_brush_packet(packet:PackedByteArray)->void:
+	if is_instance_valid(_jungle_root):_jungle_root.apply_packet(packet)
+
+func get_forest_hazard_packet()->PackedByteArray:
+	return _forest_hazards.progress_packet() if is_instance_valid(_forest_hazards) else PackedByteArray()
+
+func apply_forest_hazard_packet(packet:PackedByteArray)->void:
+	if is_instance_valid(_forest_hazards):_forest_hazards.apply_packet(packet)
+
+func get_biome_at(world_pos:Vector2)->String:
+	var pos:=to_local(world_pos)
+	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "rice_paddy"
+	if JungleMassifs.contains(_jungle_massifs,pos):return "jungle"
+	if MarshDistricts.contains(_marsh_districts,pos):return "swamp"
+	if RockyDistricts.contains(_rocky_districts,pos):return "rocks"
+	if RiverMargins.contains(_shore_margins,pos):return "shore"
+	if _noise_data.is_empty():return _biome
+	match MapNoise.sample_biome(_noise_data,pos):
+		MapNoise.Biome.JUNGLE:return "jungle"
+		MapNoise.Biome.RICE_PADDY:return "rice_paddy"
+		MapNoise.Biome.SWAMP:return "swamp"
+		MapNoise.Biome.ROCKS:return "rocks"
+		_:return "clearing"
+
+# Firefly habitats are derived from actual generation geometry, never just
+# random positions or biome tint. Keep road/bridge/mission clearings and
+# deep water clear; wet shore vegetation can still host the small clusters.
+func is_firefly_habitat(world_pos:Vector2)->bool:
+	var p:=to_local(world_pos)
+	if not Rect2(Vector2(130.,130.),Vector2(MissionGenerator.MAP_WIDTH-260.,MissionGenerator.MAP_HEIGHT-260.)).has_point(p):return false
+	if get_biome_at(world_pos) not in ["jungle","swamp","shore"]:return false
+	for c in _clearings:
+		if p.distance_squared_to(c)<14400.:return false
+	if RiverGenerator.is_in_river_corridor(_rivers,p,12.):return false
+	for pond in _ponds:
+		if p.distance_to(Vector2(pond.get("pos",Vector2.ZERO)))<float(pond.get("radius",120.))+9.:return false
+	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return false
+	if is_instance_valid(_marsh_root) and _marsh_root.surface_at(world_pos) in ["wood","water"]:return false
+	if is_instance_valid(_shore_margin_root) and _shore_margin_root.surface_at(world_pos)=="water":return false
+	for trail in _trails:
+		for i in range(trail.size()-1):
+			if Geometry2D.get_closest_point_to_segment(p,trail[i],trail[i+1]).distance_squared_to(p)<3025.:return false
+	return true
+
+func _on_jungle_gate_changed(gate_id:int,progress:int,actor:PlayerEntity)->void:
+	var types:Dictionary=_foliage_gate_indices.get(gate_id,{})
+	for kind in types:
+		var meshes:Dictionary=_foliage_meshes.get(kind,{})
+		var mm:MultiMesh=meshes.get("art",null)
+		var shadow:MultiMesh=meshes.get("shadow",null)
+		var indices:PackedInt32Array=types[kind]
+		for k in indices.size():
+			# First cut opens the surface visually but the root barrier
+			# persists until the second. The host state is idempotent.
+			if progress<JungleThickets.CUTS_REQUIRED and k%3!=0:continue
+			var idx:int=indices[k]
+			if mm and idx<mm.instance_count:
+				_cleared_foliage["%d:%d"%[mm.get_instance_id(),idx]]=true
+				var xf:=mm.get_instance_transform_2d(idx)
+				mm.set_instance_transform_2d(idx,Transform2D(0.,xf.origin).scaled_local(Vector2.ONE*.0001))
+				mm.set_instance_color(idx,Color(0,0,0,0))
+			if shadow and idx<shadow.instance_count:
+				var xf:=shadow.get_instance_transform_2d(idx)
+				shadow.set_instance_transform_2d(idx,Transform2D(0.,xf.origin).scaled_local(Vector2.ONE*.0001))
+	# A rustle is a separate contact sound, never played for an empty swing.
+	# Nearby clients hear new cut events, but a reconnect with old state
+	# does not unleash hundreds of sounds in a frame.
+	if has_node("/root/SoundManager") and Time.get_ticks_msec()-_last_brush_audio_msec>105:
+		var sec:Dictionary=_jungle_root._gates.get(gate_id,{})
+		var listener:Vector2=Vector2.INF
+		var nm:=get_node_or_null("/root/NetworkManager")
+		var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+		for player in get_tree().get_nodes_in_group("players"):
+			if player is PlayerEntity and player.player_index==slot:listener=player.global_position;break
+		if not sec.is_empty() and listener!=Vector2.INF:
+			var source:=_jungle_root.to_global(sec.center)
+			if listener.distance_to(source)<270.:
+				get_node("/root/SoundManager").play_sound_positional("brush/leaves_%d.ogg"%posmod(gate_id,3),listener,source,340.,.76)
+				_last_brush_audio_msec=Time.get_ticks_msec()
+
+func get_dense_foliage_count()->int:return _dense_foliage_count
+
+func is_cleared_brush_plant(kind:String,index:int)->bool:
+	var mm:MultiMesh=_foliage_meshes.get(kind,{}).get("art",null)
+	return mm!=null and _cleared_foliage.has("%d:%d"%[mm.get_instance_id(),index])
+
+# The forest remains batched. Only the few individual canopies covering
+# a local operative are temporarily promoted in front with a soft fade.
+# This avoids the illusion that a character walks on treetops.
+func _register_tree_draw(mm:MultiMesh,index:int,xf:Transform2D,base:Color,tex:Texture2D,hh:float,hw:float,material:Material)->void:
+	var id:="%d:%d"%[mm.get_instance_id(),index]
+	var record:Dictionary={"mm":mm,"index":index,"xf":xf,"base":base,"tex":tex,"hh":hh,"hw":hw,"material":material}
+	_tree_draw_records[id]=record
+	var p:=xf.origin
+	var cell:=Vector2i(floori(p.x/128.),floori(p.y/128.));var entries:Array=_near_tree_grid.get(cell,[]);entries.append(id);_near_tree_grid[cell]=entries
+
+func _process(delta:float)->void:
+	if DisplayServer.get_name()=="headless" or _tree_draw_records.is_empty():return
+	_tree_update_timer-=delta
+	if _tree_update_timer>0.:return
+	_tree_update_timer=.075
+	var local_player:PlayerEntity=null
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+	for actor in get_tree().get_nodes_in_group("players"):
+		if actor is PlayerEntity and actor.player_index==slot and not actor.is_dead and get_room_bounds().has_point(to_local(actor.global_position)):
+			local_player=actor;break
+	if local_player==null:return
+	var p:=to_local(local_player.global_position);var grid:=Vector2i(floori(p.x/128.),floori(p.y/128.));var selected:Dictionary={}
+	for x in range(grid.x-2,grid.x+3):
+		for y in range(grid.y-2,grid.y+3):
+			for id in _near_tree_grid.get(Vector2i(x,y),[]):
+				var rec:Dictionary=_tree_draw_records[id];var xf:Transform2D=rec.xf;var base_pos:=xf.origin;var sc:=xf.get_scale().abs()
+				if base_pos.y>p.y+4. and base_pos.y-p.y<float(rec.hh)*sc.y*.91 and absf(base_pos.x-p.x)<float(rec.hw)*sc.x+17.:
+					selected[id]=true
+					if not _front_trees.has(id):
+						var mm:MultiMesh=rec.mm;var base_color:=mm.get_instance_color(int(rec.index));rec.base=base_color
+						mm.set_instance_color(int(rec.index),Color(base_color.r,base_color.g,base_color.b,0.))
+						var spr:=Sprite2D.new();spr.texture=rec.tex;spr.centered=false;spr.offset=Vector2(-spr.texture.get_width()*.5,-spr.texture.get_height()*.91)
+						spr.transform=xf.scaled_local(Vector2.ONE*(float(rec.hh)/maxf(1.,spr.texture.get_height())))
+						spr.modulate=Color(base_color.r,base_color.g,base_color.b,.48*base_color.a);spr.material=rec.material;spr.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+						_tree_front.add_child(spr);_front_trees[id]=spr
+	for id in _front_trees.keys():
+		if selected.has(id):continue
+		var rec:Dictionary=_tree_draw_records[id];var mm:MultiMesh=rec.mm;mm.set_instance_color(int(rec.index),rec.base)
+		var spr:Sprite2D=_front_trees[id]
+		if is_instance_valid(spr):spr.queue_free()
+		_front_trees.erase(id)
+
 func _build_foliage() -> void:
+	_foliage_meshes.clear()
+	_near_tree_grid.clear();_tree_draw_records.clear();_front_trees.clear()
+	if is_instance_valid(_tree_front):remove_child(_tree_front);_tree_front.queue_free()
+	_tree_front=Node2D.new();_tree_front.name="NearbyCanopies";_tree_front.z_index=8;add_child(_tree_front)
+	_foliage_gate_indices.clear()
+	_cleared_foliage.clear()
 	if is_instance_valid(_foliage_root):
 		_foliage_root.queue_free()
 	_foliage_root = Node2D.new()
@@ -259,9 +577,26 @@ func _build_foliage() -> void:
 		_ponds,
 		_clearings,
 		MissionGenerator.MAP_WIDTH,
-		MissionGenerator.MAP_HEIGHT
+		MissionGenerator.MAP_HEIGHT,
+		_rice_paddies,
+		_jungle_massifs,
+		_marsh_districts,
+		_rocky_districts,
+		_shore_margins
 	)
 	_foliage_count = int(data.get("total_count", 0))
+	_dense_foliage_count=int(data.get("dense_count",0))
+	_foliage_gate_indices=data.get("gate_indices",{})
+	if is_instance_valid(_forest_hazards):
+		remove_child(_forest_hazards);_forest_hazards.queue_free()
+	if is_instance_valid(_jungle_root):
+		_jungle_root.add_loose_brush(data.get("loose_sections",[]))
+		_jungle_root.add_tree_footprints(data.get("tree_footprints",[]))
+		_loose_tree_nav.clear()
+		for entry in data.get("tree_footprints",[]):
+			if bool(entry.get("loose",false)):_loose_tree_nav.append(entry)
+		_forest_hazards=ForestHazards.new();_forest_hazards.name="ForestHazards";add_child(_forest_hazards)
+		_forest_hazards.configure(self,_jungle_root,data.get("loose_sections",[]),_mission_seed)
 	var types: Dictionary = data.get("types", {})
 	var sway_shader := load("res://world/missions/foliage_sway.gdshader") as Shader
 	var sway_strengths := {
@@ -269,6 +604,7 @@ func _build_foliage() -> void:
 		"fern": 3.5,
 		"small_bush": 2.0,
 		"bamboo_clump": 4.5,
+		"palm_grove": 4.2,
 	}
 
 	for ftype in FoliageScatter.FOLIAGE_TYPES:
@@ -277,7 +613,8 @@ func _build_foliage() -> void:
 		var colors: PackedColorArray = bucket.get("colors", PackedColorArray())
 		if transforms.is_empty():
 			continue
-		var approved:={"small_bush":"approved_bush","fern":"approved_fern","bamboo_clump":"approved_bamboo"}
+		var approved:={"small_bush":"approved_bush","fern":"approved_fern","bamboo_clump":"approved_bamboo","palm_grove":"approved_palm"}
+		if ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+JungleMassifs.VINES and not approved.has(ftype):approved[ftype]="jungle_"+ftype
 		var tex:Texture2D=null
 		if approved.has(ftype):
 			tex=_load_chunk_tex("res://assets/missions/foliage/%s.png"%approved[ftype])
@@ -295,7 +632,7 @@ func _build_foliage() -> void:
 		var quad := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		var sizes:={"grass_tuft":20.0,"fern":34.0,"small_bush":47.0,"bamboo_clump":67.0}
+		var sizes:={"grass_tuft":20.0,"fern":34.0,"small_bush":47.0,"bamboo_clump":67.0,"palm_grove":112.,"bush_ginger":48.,"bush_branching":50.,"bush_taro":48.,"bush_pandanus":54.,"tree_banyan":143.,"tree_dipterocarp":165.,"tree_banana":115.,"tree_mangrove":132.,"tree_leaning":148.,"vine_ground":26.,"vine_loop":53.,"vine_drape":54.}
 		var hh:float=sizes.get(ftype,68.0)
 		var hw:float=hh*float(tex.get_width())/maxf(1.0,float(tex.get_height()))*.5
 		arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-hw,-hh*.91),Vector2(hw,-hh*.91),Vector2(hw,hh*.09),Vector2(-hw,hh*.09)])
@@ -318,11 +655,15 @@ func _build_foliage() -> void:
 		if sway_shader != null:
 			var smat := ShaderMaterial.new()
 			smat.shader = sway_shader
-			smat.set_shader_parameter("sway_strength", float(sway_strengths.get(ftype, 3.0)))
+			smat.set_shader_parameter("sway_strength", float(sway_strengths.get(ftype, 4.1 if ftype in JungleMassifs.TREES else 2.7)))
 			smat.set_shader_parameter("sway_speed", 1.8)
 			mmi.material = smat
+			_airlift_materials.append(smat)
 		_foliage_root.add_child(mmi)
-		if ftype in ["fern","small_bush","bamboo_clump"]:
+		_foliage_meshes[ftype]={"art":mm}
+		if ftype in JungleMassifs.TREES:
+			for i in transforms.size():_register_tree_draw(mm,i,transforms[i],colors[i],tex,hh,hw,mmi.material)
+		if ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+["fern","bamboo_clump","vine_ground"]:
 			# One batched footprint per plant class, never individual shadow nodes.
 			var smm:=MultiMesh.new()
 			smm.transform_format=MultiMesh.TRANSFORM_2D
@@ -350,6 +691,7 @@ func _build_foliage() -> void:
 			shadow_mmi.modulate=Color(1,1,1,.72)
 			shadow_mmi.z_index=-1
 			_foliage_root.add_child(shadow_mmi)
+			_foliage_meshes[ftype]["shadow"]=smm
 
 
 func _biome_tint() -> Color:
@@ -487,6 +829,7 @@ func _build_sector_sprite() -> void:
 		shared_palm_mat.shader = sway_shader
 		shared_palm_mat.set_shader_parameter("sway_strength", 4.0)
 		shared_palm_mat.set_shader_parameter("sway_speed", 1.4)
+		_airlift_materials.append(shared_palm_mat)
 
 	for pr in _props:
 		var tex_path := str(pr.get("tex", ""))
@@ -686,16 +1029,7 @@ func _build_ponds() -> void:
 			var acp := CollisionPolygon2D.new()
 			acp.polygon = pts
 			area.add_child(acp)
-			area.body_entered.connect(func(body: Node) -> void:
-				if body != null:
-					body.set_meta("in_swamp", true)
-					body.set_meta("swamp_speed_mult", 0.55)
-			)
-			area.body_exited.connect(func(body: Node) -> void:
-				if body != null and body.has_meta("in_swamp"):
-					body.remove_meta("in_swamp")
-					body.remove_meta("swamp_speed_mult")
-			)
+			TerrainSurface.configure(area,"swamp",.55)
 			holder.add_child(area)
 
 
@@ -739,7 +1073,7 @@ func _paint_pond_bank_facets(holder:Node2D,pts:PackedVector2Array,seed_offset:in
 
 func _paint_river_bank_facets(holder:Node2D,pts:PackedVector2Array,w:float,profile:Curve,seed_offset:int)->void:
 	var verts:=PackedVector2Array();var cols:=PackedColorArray()
-	var palette:=[Color("#625b38"),Color("#73653f"),Color("#796b44"),Color("#5f5735")]
+	var palette:=[Color("#6b6342"),Color("#736848"),Color("#756b48"),Color("#696142")]
 	var rng:=RandomNumberGenerator.new();rng.seed=_mission_seed+211*seed_offset+1571
 	var length:=0.0
 	for i in range(pts.size()-1):length+=pts[i].distance_to(pts[i+1])
@@ -751,15 +1085,24 @@ func _paint_river_bank_facets(holder:Node2D,pts:PackedVector2Array,w:float,profi
 		var nb:=(pts[mini(i+2,pts.size()-1)]-pts[i]).normalized().orthogonal()
 		var fa:=profile.sample(along/maxf(1.,length));var fb:=profile.sample((along+l)/maxf(1.,length))
 		for sign_side in [-1.,1.]:
-			var oa:Vector2=a+na*sign_side*((w+49.)*.5*fa+sin(float(i)*1.23)*6.0)
-			var ob:Vector2=b+nb*sign_side*((w+49.)*.5*fb+sin(float(i+1)*1.23)*6.0)
-			var ia:Vector2=a+na*sign_side*(w*.5*fa)
-			var ib:Vector2=b+nb*sign_side*(w*.5*fb)
-			var mid:Vector2=oa.lerp(ob,.46).lerp(ia.lerp(ib,.5),.18)
-			var col:Color=palette[rng.randi_range(0,palette.size()-1)]
-			_facet_tri(verts,cols,oa,mid,ia,col.darkened(.04));_facet_tri(verts,cols,mid,ob,ib,col);_facet_tri(verts,cols,mid,ib,ia,col.lightened(.03))
+			# Keep the existing maximum visible bank/deck measurement.
+			# Vary the sediment shoulders, feather the outside and avoid a
+			# hard repeating strip of opaque triangular facets.
+			var phase:=float(seed_offset)*1.8+float(sign_side)*2.1
+			var oa:Vector2=a+na*sign_side*((w+43.)*.5*fa+sin(float(i)*1.23+phase)*5.)
+			var ob:Vector2=b+nb*sign_side*((w+43.)*.5*fb+sin(float(i+1)*1.23+phase)*5.)
+			var ia:Vector2=a+na*sign_side*((w+7.)*.5*fa)
+			var ib:Vector2=b+nb*sign_side*((w+7.)*.5*fb)
+			var ma:=oa.lerp(ia,.52);var mb:=ob.lerp(ib,.52)
+			var c:Color=palette[rng.randi_range(0,palette.size()-1)]
+			var mid:=c;mid.a=.40+rng.randf_range(-.04,.04)
+			var sand:=c.lightened(.025);sand.a=.53
+			var fade:=c;fade.a=.04
+			for q in [oa,ob,mb,oa,mb,ma,ma,mb,ib,ma,ib,ia]:verts.append(q)
+			for shade in [fade,fade,mid,fade,mid,mid,mid,mid,sand,mid,sand,sand]:cols.append(shade)
 		along+=l
 	_make_facet_mesh(holder,verts,cols,"RiverBankFacets_%d"%seed_offset)
+
 
 func _shore_sprite(parent:Node2D,tex_name:String,pos:Vector2,height:float,mirrored:bool)->void:
 	var tex:=_load_chunk_tex("res://assets/missions/foliage/%s.png"%tex_name)
@@ -816,7 +1159,7 @@ func _build_rivers() -> void:
 		for bank_layer in range(2):
 			var shore:=Line2D.new();shore.name="Shore_%d_%d"%[ri,bank_layer];shore.points=pts
 			shore.width=w+(49.0 if bank_layer==0 else 31.0);shore.width_curve=profile
-			shore.default_color=Color(.25,.24,.15,.82) if bank_layer==0 else Color(.43,.39,.24,.96)
+			shore.default_color=Color(.31,.30,.21,.38) if bank_layer==0 else Color(.44,.41,.29,.71)
 			shore.joint_mode=Line2D.LINE_JOINT_ROUND;shore.begin_cap_mode=Line2D.LINE_CAP_ROUND;shore.end_cap_mode=Line2D.LINE_CAP_ROUND
 			shore.z_index=0;_rivers_root.add_child(shore)
 		_paint_river_bank_facets(_rivers_root,pts,w,profile,ri)
@@ -865,7 +1208,7 @@ func _build_rivers() -> void:
 				for k2 in range(trail.size()-1):
 					if Geometry2D.get_closest_point_to_segment(at,trail[k2],trail[k2+1]).distance_to(at)<110.:road_near=true;break
 				if road_near:break
-			if road_near:continue
+			if road_near or RiverMargins.contains(_shore_margins,at,18.):continue
 			_shore_sprite(_rivers_root,"approved_stone",at,shore_rng.randf_range(25,38),k%2==0)
 			_shore_sprite(_rivers_root,"approved_fern",at+n*25.+n.orthogonal()*20.,shore_rng.randf_range(30,40),k%2!=0)
 			if shore_rng.randf()<.55:_shore_sprite(_rivers_root,"approved_bush",at+n*48.,shore_rng.randf_range(42,56),k%2==0)
@@ -949,16 +1292,7 @@ func _build_rivers() -> void:
 				arect.size = Vector2(fw, flen * 0.85)
 				acs.shape = arect
 				area.add_child(acs)
-				area.body_entered.connect(func(body: Node) -> void:
-					if body != null:
-						body.set_meta("in_river_ford", true)
-						body.set_meta("river_ford_speed_mult", 0.6)
-				)
-				area.body_exited.connect(func(body: Node) -> void:
-					if body != null and body.has_meta("in_river_ford"):
-						body.remove_meta("in_river_ford")
-						body.remove_meta("river_ford_speed_mult")
-				)
+				TerrainSurface.configure(area,"river_ford",.60)
 				holder.add_child(area)
 
 
@@ -1375,8 +1709,86 @@ func _build_navigation() -> void:
 				hole[i] = hole[i].round()
 			source_geom.add_obstruction_outline(hole)
 
+	# A conservative full grove outline remains a navigation hole even
+	# if the optional shortcut is cleared. Enemies can always follow
+	# the principal paths rather than sticking at an unopened brush gate.
+	for grove in _jungle_massifs:
+		var outline:PackedVector2Array=PackedVector2Array(grove.poly)
+		# A smoothed conservative navigation footprint avoids tiny sliver
+		# edges between irregular, overlapping visual/physics lobes.
+		# Border bushes reach outside the traversable map in nav only,
+		# eliminating narrow strips behind the natural boundary.
+		var snapped:=PackedVector2Array()
+		for q in outline:
+			if bool(grove.get("border",false)):
+				if q.x<18.:q.x=-24.
+				elif q.x>w-18.:q.x=w+24.
+				if q.y<18.:q.y=-24.
+				elif q.y>h-18.:q.y=h+24.
+			snapped.append((q/6.).round()*6.)
+		var hull:=Geometry2D.convex_hull(snapped)
+		if hull.size()>1 and hull[0]==hull[-1]:hull.remove_at(hull.size()-1)
+		if hull.size()>=3:source_geom.add_obstruction_outline(hull)
+	for tree in _loose_tree_nav:
+		var hole:=_make_nav_hole({"pos":tree.pos,"type":"circle","radius":tree.radius},0.)
+		for j in hole.size():hole[j]=(hole[j]/4.).round()*4.
+		source_geom.add_obstruction_outline(hole)
 	NavigationServer2D.bake_from_source_geometry_data(poly, source_geom)
+	_cleanup_navigation_raster_slivers(poly)
 	nav_region.navigation_polygon = poly
+
+
+# Clipper's triangulation can emit a path-only sliver whose two distinct
+# vertices occupy one engine merge cell. Godot clamps the scale to .01,
+# so lowering the project setting is not a fix. Canonicalize only those
+# subcell vertices and omit collapsed polygons, preserving all other
+# vertices, walkable geometry and physical/visual terrain.
+func _cleanup_navigation_raster_slivers(poly:NavigationPolygon)->void:
+	# Before the region's first server synchronization a map RID can
+	# still report its default scale (1.0). Use the configured, clamped
+	# values that will actually govern this freshly baked mesh.
+	var cell:=float(ProjectSettings.get_setting("navigation/2d/default_cell_size",1.0))
+	var scale_value:=maxf(.01,float(ProjectSettings.get_setting("navigation/2d/merge_rasterizer_cell_scale",.01)))
+	var raster_cell:=maxf(.00001,cell*scale_value)
+	var vertices:=poly.vertices
+	var canonical:Dictionary={}
+	var remap:=PackedInt32Array()
+	remap.resize(vertices.size())
+	var merged:=0
+	for i in vertices.size():
+		var key:=Vector2i((vertices[i]/raster_cell).floor())
+		if canonical.has(key):
+			remap[i]=int(canonical[key])
+			merged+=1
+		else:
+			canonical[key]=i
+			remap[i]=i
+	if merged==0:return
+	# Leave already valid meshes byte-for-byte unchanged. Only raster
+	# cells implicated in an actual >2-edge collision are canonicalized.
+	var occupancy:Dictionary={}
+	var conflicted:Dictionary={}
+	for i in poly.get_polygon_count():
+		var polygon:=poly.get_polygon(i)
+		for j in polygon.size():
+			var a:=remap[polygon[j]]
+			var b:=remap[polygon[(j+1)%polygon.size()]]
+			var edge:=Vector2i(mini(a,b),maxi(a,b))
+			var count:=int(occupancy.get(edge,0))+1
+			occupancy[edge]=count
+			if count>2:conflicted[a]=true;conflicted[b]=true
+	if conflicted.is_empty():return
+	for i in remap.size():
+		if not conflicted.has(remap[i]):remap[i]=i
+	var clean:Array[PackedInt32Array]=[]
+	for i in poly.get_polygon_count():
+		var indices:=PackedInt32Array()
+		for index in poly.get_polygon(i):
+			var id:=remap[index]
+			if not indices.has(id):indices.append(id)
+		if indices.size()>=3:clean.append(indices)
+	poly.clear_polygons()
+	for indices in clean:poly.add_polygon(indices)
 
 
 func _make_nav_hole(col: Dictionary, inflate: float) -> PackedVector2Array:

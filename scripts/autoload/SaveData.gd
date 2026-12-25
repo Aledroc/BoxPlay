@@ -55,6 +55,9 @@ var bestiary_kills: Dictionary = {}
 
 # Campaign / operations progress (rank, xp, trophies/samples, unlocks, upgrades)
 var progress: Dictionary = _default_progress()
+# Personal, local favorites. Never overwrite another operative's preset.
+var loadout_presets:Array=[]
+var selected_loadout_preset:=0
 
 # Level selections
 var level_index_single: int = 8
@@ -135,6 +138,8 @@ func save_data() -> bool:
 	config.set_value("progress", "samples", progress.get("samples", {"dogtag": 0, "intel": 0, "blackbox": 0}))
 	config.set_value("progress", "unlocked", progress.get("unlocked", []))
 	config.set_value("progress", "upgrades", progress.get("upgrades", {}))
+	config.set_value("loadout","presets",loadout_presets)
+	config.set_value("loadout","selected",selected_loadout_preset)
 	
 	# Levels & Selection
 	config.set_value("selection", "level_index_single", level_index_single)
@@ -231,6 +236,9 @@ func load_data() -> bool:
 		if raw_upgrades is Dictionary:
 			progress["upgrades"] = (raw_upgrades as Dictionary).duplicate()
 	
+	var raw_presets:Variant=config.get_value("loadout","presets",[])
+	loadout_presets=(raw_presets as Array).duplicate(true) if raw_presets is Array else []
+	selected_loadout_preset=clampi(int(config.get_value("loadout","selected",0)),0,2)
 	# Levels & Selection
 	level_index_single = config.get_value("selection", "level_index_single", level_index_single)
 	level_index_coop = config.get_value("selection", "level_index_coop", level_index_coop)

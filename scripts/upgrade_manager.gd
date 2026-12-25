@@ -19,10 +19,10 @@ const WEAPON_UPGRADES: Dictionary = {
 		"name": "Пистолет M1911",
 		"category": "weapon",
 		"tiers": [
-			{"level": 1, "title": "Увеличенный магазин", "desc": "+20% скорострельности", "cost": COST_WEAPON_L1, "effects": {"fire_rate_mult": 0.85}},
+			{"level": 1, "title": "Быстрая серия", "desc": "−15% времени игрового цикла", "cost": COST_WEAPON_L1, "effects": {"fire_rate_mult": 0.85}},
 			{"level": 2, "title": "Усиленный заряд", "desc": "+25% урона", "cost": COST_WEAPON_L2, "effects": {"damage_mult": 1.25}},
 			{"level": 3, "title": "Длинная дальность", "desc": "+25% дальности", "cost": COST_WEAPON_L3, "effects": {"range_mult": 1.25}},
-			{"level": 4, "title": "Двойной спуск", "desc": "+35% урона, быстрее огонь", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.35, "fire_rate_mult": 0.8}}
+			{"level": 4, "title": "Ветеран", "desc": "+35% урона, −20% времени игрового цикла", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.35, "fire_rate_mult": 0.8}}
 		]
 	},
 	"shotgun": {
@@ -42,9 +42,9 @@ const WEAPON_UPGRADES: Dictionary = {
 		"category": "weapon",
 		"tiers": [
 			{"level": 1, "title": "Магазин +20%", "desc": "+20% боезапаса", "cost": COST_WEAPON_L1, "effects": {"ammo_mult": 1.2}},
-			{"level": 2, "title": "Быстрая перезарядка", "desc": "+15% скорострельности", "cost": COST_WEAPON_L2, "effects": {"fire_rate_mult": 0.85}},
-			{"level": 3, "title": "Пробитие", "desc": "+25% урона", "cost": COST_WEAPON_L3, "effects": {"damage_mult": 1.25}},
-			{"level": 4, "title": "Зажигательные", "desc": "+30% урона и дальности", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.3, "range_mult": 1.15}}
+			{"level": 2, "title": "Короткая пауза", "desc": "−15% времени игрового цикла", "cost": COST_WEAPON_L2, "effects": {"fire_rate_mult": 0.85}},
+			{"level": 3, "title": "Сильный контакт", "desc": "+25% игрового урона", "cost": COST_WEAPON_L3, "effects": {"damage_mult": 1.25}},
+			{"level": 4, "title": "Ветеран рейда", "desc": "+30% урона, +15% игровой дальности", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.3, "range_mult": 1.15}}
 		]
 	},
 	"grenade": {
@@ -109,7 +109,7 @@ const WEAPON_UPGRADES: Dictionary = {
 		"tiers": [
 			{"level": 1, "title": "Сошки", "desc": "−30% разброса", "cost": COST_WEAPON_L1, "effects": {"spread_mult": 0.7}},
 			{"level": 2, "title": "Лента 200", "desc": "+40% боезапаса", "cost": COST_WEAPON_L2, "effects": {"ammo_mult": 1.4}},
-			{"level": 3, "title": "Быстрая смена ствола", "desc": "+15% скорострельности", "cost": COST_WEAPON_L3, "effects": {"fire_rate_mult": 0.85}},
+			{"level": 3, "title": "Темп поддержки", "desc": "−15% времени игрового цикла", "cost": COST_WEAPON_L3, "effects": {"fire_rate_mult": 0.85}},
 			{"level": 4, "title": "Трассеры", "desc": "+35% урона", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.35}}
 		]
 	},
@@ -142,7 +142,7 @@ const WEAPON_UPGRADES: Dictionary = {
 		"tiers": [
 			{"level": 1, "title": "Доп. выстрелы", "desc": "+30% боезапаса", "cost": COST_WEAPON_L1, "effects": {"ammo_mult": 1.3}},
 			{"level": 2, "title": "Бронебойный снаряд", "desc": "+30% урона", "cost": COST_WEAPON_L2, "effects": {"damage_mult": 1.3}},
-			{"level": 3, "title": "Быстрая перезарядка", "desc": "+20% скорострельности", "cost": COST_WEAPON_L3, "effects": {"fire_rate_mult": 0.8}},
+			{"level": 3, "title": "Короткая пауза", "desc": "−20% времени игрового цикла", "cost": COST_WEAPON_L3, "effects": {"fire_rate_mult": 0.8}},
 			{"level": 4, "title": "Тандемная БЧ", "desc": "+40% урона и взрыв", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.4, "bigger_bang_bonus": 1}}
 		]
 	}
@@ -263,30 +263,138 @@ const STRATAGEM_UPGRADES: Dictionary = {
 }
 
 
-static func get_weapon_ids() -> Array[String]:
-	var ids: Array[String] = []
-	for k in WEAPON_UPGRADES.keys():
-		ids.append(String(k))
-	return ids
+const WEAPON_FAMILIES:Dictionary={
+	"m1911":"pistol","ithaca_37":"shotgun","m26":"grenade","claymore":"mine",
+	"m72_law":"rocket","flamethrower_m2a1":"flamethrower","m79_thumper":"m79","m67_recoilless":"m67",
+}
+const STRATAGEM_FAMILIES:Dictionary={"napalm_f4":"napalm","b52":"b52_carpet"}
+const STRATAGEM_RUNTIME_IDS:Dictionary={"napalm":"napalm_f4","b52_carpet":"b52"}
+# Percentages below are gameplay balancing only; names describe game perks,
+# not the construction or modification of real equipment.
+const EXTRA_WEAPON_TREES:Dictionary={
+	"m16a1":[["Дисциплина","−12% разброса в игре",{"spread_mult":.88}],["Запас отделения","+20% запаса",{"ammo_mult":1.20}],["Быстрый цикл","−18% времени перезарядки",{"reload_mult":.82}],["Опыт рейда","+20% игрового урона",{"damage_mult":1.20}]],
+	"m1_carbine":[["Лёгкий рейд","+8% скорости движения",{"movement_mult":1.08}],["Сумка снабжения","+25% запаса",{"ammo_mult":1.25}],["Дальний контакт","+15% игровой дальности",{"range_mult":1.15}],["Полевой опыт","−15% времени цикла",{"fire_rate_mult":.85}]],
+	"m14":[["Точный контакт","−20% разброса",{"spread_mult":.80}],["Сильный эффект","+1 класс игрового пробития",{"penetration_bonus":1}],["Резерв","+25% запаса",{"ammo_mult":1.25}],["Ветеран","+20% игрового урона",{"damage_mult":1.20}]],
+	"ak47":[["Выносливость","+15% игрового урона",{"damage_mult":1.15}],["Полевой запас","+35% запаса",{"ammo_mult":1.35}],["Уверенность","−18% разброса",{"spread_mult":.82}],["Быстрый возврат","−20% времени перезарядки",{"reload_mult":.80}]],
+	"m3_grease_gun":[["Темп рейда","−14% времени цикла",{"fire_rate_mult":.86}],["Мобильный отряд","+9% скорости движения",{"movement_mult":1.09}],["Длинная смена","+30% запаса",{"ammo_mult":1.30}],["Результативность","+18% игрового урона",{"damage_mult":1.18}]],
+	"tunnel_rat":[["Полевой темп","−22% времени перезарядки",{"reload_mult":.78}],["Сосредоточение","−18% игрового разброса",{"spread_mult":.82}],["Лёгкая выкладка","+12% скорости движения",{"movement_mult":1.12}],["Сильный контакт","+24% игрового урона",{"damage_mult":1.24}]],
+	"xm177":[["Манёвр","+10% скорости движения",{"movement_mult":1.10}],["Короткая пауза","−12% времени цикла",{"fire_rate_mult":.88}],["Полевой контроль","+18% игровой дальности",{"range_mult":1.18}],["Спокойный темп","−24% разброса",{"spread_mult":.76}]],
+	"m21":[["Дальний обзор","+18% игровой дальности",{"range_mult":1.18}],["Сосредоточение","−28% разброса",{"spread_mult":.72}],["Сильный контакт","+1 класс игрового пробития",{"penetration_bonus":1}],["Опыт наблюдателя","+22% игрового урона",{"damage_mult":1.22}]],
+	"crossbow":[["Без лишних пауз","−25% времени перезарядки",{"reload_mult":.75}],["Резерв разведчика","+30% запаса",{"ammo_mult":1.30}],["Тихий контакт","+22% игрового урона",{"damage_mult":1.22}],["Дальний подход","+22% игровой дальности",{"range_mult":1.22}]],
+	"sw_model_10":[["Натиск","+18% игрового урона",{"damage_mult":1.18}],["Короткая пауза","−24% времени перезарядки",{"reload_mult":.76}],["Полевой запас","+30% запаса",{"ammo_mult":1.30}],["Второе дыхание","+10% скорости движения",{"movement_mult":1.10}]],
+	"blooper_m79":[["Доп. запас","+25% запаса",{"ammo_mult":1.25}],["Широкий эффект","+12% радиуса игровой зоны",{"blast_mult":1.12}],["Смена ритма","−18% времени перезарядки",{"reload_mult":.82}],["Сильный контакт","+18% игрового урона",{"damage_mult":1.18}]],
+	"flare_gun":[["Долгая вахта","+30% запаса",{"ammo_mult":1.30}],["Сигнальная связь","+25% игровой дальности",{"range_mult":1.25}],["Повтор сигнала","−28% времени перезарядки",{"reload_mult":.72}]],
+	"m18_smoke":[["Дольше туман","+25% длительности дезориентации заражённых",{"effect_time_mult":1.25}],["Плотный туман","+18% области дезориентации заражённых",{"blast_mult":1.18}],["Резерв отряда","+30% запаса",{"ammo_mult":1.30}]],
+	"m34_wp":[["Остаточный эффект","+25% длительности игровой зоны",{"effect_time_mult":1.25}],["Размах","+15% радиуса игрового эффекта",{"blast_mult":1.15}],["Резерв","+20% запаса",{"ammo_mult":1.20}]],
+	"dynamite":[["Запас расчистки","+30% запаса",{"ammo_mult":1.30}],["Обширный эффект","+18% радиуса игровой зоны",{"blast_mult":1.18}],["Сильный контакт","+18% игрового урона",{"damage_mult":1.18}]],
+}
+const EXTRA_STRATAGEM_TREES:Dictionary={
+	"extraction":[["Сигнал эвакуации","−20% задержки вызова",{"delay_mult":.80}],["Готовый борт","−10% времени удержания игровой площадки",{"extract_hold_mult":.90}]],
+	"flare":[["Долгая вахта","+25% длительности игрового света",{"duration_mult":1.25}],["Светлый участок","+15% радиуса света",{"light_radius_mult":1.15}],["Резерв сигнала","−16% КД",{"cooldown_mult":.84}]],
+	"bird_dog":[["Широкий обзор","+20% радиуса раскрытия игровых отметок",{"reveal_mult":1.20}],["Свежие сведения","−25% задержки",{"delay_mult":.75}],["Повторный обзор","−16% КД",{"cooldown_mult":.84}]],
+	"agent_orange":[["Затяжная зона","+20% длительности игрового эффекта",{"duration_mult":1.20}],["Полевой вызов","−20% задержки",{"delay_mult":.80}],["Резерв вылета","−15% КД",{"cooldown_mult":.85}]],
+	"m60":[["Надёжная доставка","−15% задержки",{"delay_mult":.85}],["Ожидание отряда","+50% времени хранения игрового ящика",{"drop_lifetime_mult":1.50}],["Снабжение сектора","−18% КД",{"cooldown_mult":.82}]],
+	"flamethrower_m2a1":[["Быстрый груз","−22% задержки",{"delay_mult":.78}],["Полевое хранение","+35% времени хранения игрового ящика",{"drop_lifetime_mult":1.35}],["Готовый резерв","−15% КД",{"cooldown_mult":.85}]],
+	"m79":[["Приоритет связи","−18% задержки",{"delay_mult":.82}],["Дальняя доставка","+45% времени хранения игрового ящика",{"drop_lifetime_mult":1.45}],["Очередь снабжения","−22% КД",{"cooldown_mult":.78}]],
+	"m67":[["Тяжёлый груз","−25% задержки",{"delay_mult":.75}],["Терпеливый резерв","+60% времени хранения игрового ящика",{"drop_lifetime_mult":1.60}],["Поддержка отряда","−12% КД",{"cooldown_mult":.88}]],
+	"prc25":[["Частота отряда","−20% задержки",{"delay_mult":.80}],["Устойчивая связь","Дополнительные −10% игрового КД владельца",{"radio_mult":.90}],["Резервный канал","−20% КД вызова",{"cooldown_mult":.80}]],
+	"flak_m69":[["Полевой груз","−18% задержки",{"delay_mult":.82}],["Защита оперативника","−10% игрового множителя получаемого урона",{"armor_mult":.90}],["Новый комплект","−15% КД",{"cooldown_mult":.85}]],
+	"jeep_m151":[["Мобильный резерв","−22% задержки",{"delay_mult":.78}],["Второй экипаж","+1 игровая доставка за операцию",{"extra_uses":1}],["Полевой маршрут","−18% КД",{"cooldown_mult":.82}]],
+	"furry_mech":[["Подъёмный груз","−15% задержки",{"delay_mult":.85}],["Готовая техника","−25% КД",{"cooldown_mult":.75}],["Резервный корпус","+1 игровая доставка за операцию",{"extra_uses":1}]],
+}
+# Distinct effects for previously purchased trees are added to the existing
+# final tier without losing any already bought level.
+const STRATAGEM_SPECIALS:Dictionary={
+	"reinforce":{"desc":"Контрольный вызов; восстановление одного медкомплекта","effects":{"revive_medkit_bonus":1}},
+	"resupply":{"desc":"Дополнительно две игровые коробки","effects":{"resupply_bonus":2}},
+	"turret_m60":{"desc":"+30% игрового запаса","effects":{"object_ammo_mult":1.30}},
+	"turret_m2":{"desc":"+35% игровых HP","effects":{"object_hp_mult":1.35}},
+	"turret_flamer":{"desc":"+20% игрового запаса и +15% HP","effects":{"object_ammo_mult":1.20,"object_hp_mult":1.15}},
+	"turret_mortar":{"desc":"+25% игрового запаса","effects":{"object_ammo_mult":1.25}},
+	"turret_rocket":{"desc":"+15% игрового запаса и +20% HP","effects":{"object_ammo_mult":1.15,"object_hp_mult":1.20}},
+	"barricade_sandbags":{"desc":"+50% игровых HP заграждения","effects":{"object_hp_mult":1.50}},
+	"napalm_f4":{"desc":"+25% длительности игровой зоны","effects":{"duration_mult":1.25}},
+	"ac47_spooky":{"desc":"+18% длительности игрового эффекта","effects":{"duration_mult":1.18}},
+	"artillery_105":{"desc":"+1 дополнительный игровой эффект","effects":{"event_bonus":1}},
+}
 
+static func _made_tree(id:String,name:String,kind:String,spec:Array)->Dictionary:
+	var tiers:Array=[]
+	var prices:Array=[COST_WEAPON_L1,COST_WEAPON_L2,COST_WEAPON_L3,COST_WEAPON_L4] if kind=="weapon" else [COST_STRAT_L1,COST_STRAT_L2,COST_STRAT_L3]
+	for i in spec.size():
+		var entry:Array=spec[i]
+		tiers.append({"level":i+1,"title":entry[0],"desc":entry[1],"cost":prices[i],"effects":entry[2]})
+	return {"id":id,"name":name,"category":kind,"tiers":tiers}
 
-static func get_stratagem_ids() -> Array[String]:
-	var ids: Array[String] = []
-	for k in STRATAGEM_UPGRADES.keys():
-		ids.append(String(k))
-	return ids
-
-
-static func get_item_def(item_id: String) -> Dictionary:
-	if WEAPON_UPGRADES.has(item_id):
-		return WEAPON_UPGRADES[item_id]
-	if STRATAGEM_UPGRADES.has(item_id):
-		return STRATAGEM_UPGRADES[item_id]
+static func _weapon_def(id:String)->Dictionary:
+	var key:=str(WEAPON_FAMILIES.get(id,id))
+	if WEAPON_UPGRADES.has(key):return WEAPON_UPGRADES[key]
+	if EXTRA_WEAPON_TREES.has(key):
+		return _made_tree(key,str(WeaponData.get_weapon(key).get("name",key)),"weapon",EXTRA_WEAPON_TREES[key])
 	return {}
 
+static func _stratagem_def(id:String)->Dictionary:
+	var runtime_id:=str(STRATAGEM_RUNTIME_IDS.get(id,id))
+	var key:=str(STRATAGEM_FAMILIES.get(runtime_id,runtime_id))
+	var result:Dictionary={}
+	if STRATAGEM_UPGRADES.has(key):result=STRATAGEM_UPGRADES[key].duplicate(true)
+	elif EXTRA_STRATAGEM_TREES.has(runtime_id):
+		result=_made_tree(runtime_id,str(StratagemData.get_stratagem(runtime_id).get("name",runtime_id)),"stratagem",EXTRA_STRATAGEM_TREES[runtime_id])
+	if result.is_empty():return result
+	result["id"]=runtime_id
+	if STRATAGEM_SPECIALS.has(runtime_id) and not result.tiers.is_empty():
+		var special:Dictionary=STRATAGEM_SPECIALS[runtime_id]
+		var tier:Dictionary=result.tiers.back()
+		# Old "extra use" for an unlimited move had no gameplay effect.
+		if runtime_id=="napalm_f4":tier.effects.erase("extra_uses");tier.desc=str(special.desc)
+		else:tier.desc=str(tier.desc)+"; "+str(special.desc)
+		tier.effects.merge(special.effects,true)
+	return result
 
-static func get_max_level(item_id: String) -> int:
-	var def := get_item_def(item_id)
+static func _kind(id:String,kind:String)->String:
+	if id.begins_with("stratagem:"):return "stratagem"
+	if id.begins_with("weapon:"):return "weapon"
+	if kind in ["weapon","stratagem"]:return kind
+	return "weapon" if not _weapon_def(id).is_empty() else "stratagem"
+
+static func _bare_id(id:String)->String:
+	return id.get_slice(":",1) if id.contains(":") else id
+
+static func storage_key(id:String,kind:String="")->String:
+	var group:=_kind(id,kind)
+	var raw:=_bare_id(id)
+	if group=="weapon":return str(WEAPON_FAMILIES.get(raw,raw))
+	var actual:=str(STRATAGEM_RUNTIME_IDS.get(raw,raw))
+	var key:=str(STRATAGEM_FAMILIES.get(actual,actual))
+	# Existing unqualified levels belong to the weapon family. A delivered
+	# support item and the separate call must never purchase each other's perks.
+	return "stratagem:"+actual if not _weapon_def(actual).is_empty() else key
+
+static func level_from_profile(profile:Dictionary,id:String,kind:String="")->int:
+	var group:=_kind(id,kind)
+	var key:=storage_key(id,group)
+	var result:=maxi(0,int(profile.get(key,0)))
+	if not key.begins_with("stratagem:"):
+		result=maxi(result,int(profile.get(_bare_id(id),0)))
+	return result
+
+static func get_weapon_ids()->Array[String]:
+	var ids:Array[String]=[]
+	for key in WEAPON_UPGRADES:ids.append(str(key))
+	for key in EXTRA_WEAPON_TREES:ids.append(str(key))
+	return ids
+
+static func get_stratagem_ids()->Array[String]:
+	var ids:Array[String]=[]
+	for key in StratagemData.STRATAGEMS:ids.append(str(key))
+	return ids
+
+static func get_item_def(item_id:String,kind:String="")->Dictionary:
+	return _weapon_def(_bare_id(item_id)) if _kind(item_id,kind)=="weapon" else _stratagem_def(_bare_id(item_id))
+
+
+static func get_max_level(item_id: String,kind:String="") -> int:
+	var def := get_item_def(item_id,kind)
 	if def.is_empty():
 		return 0
 	return (def.get("tiers", []) as Array).size()
@@ -299,41 +407,41 @@ static func _get_save_data() -> Node:
 	return null
 
 
-static func get_level(item_id: String) -> int:
+static func get_level(item_id: String,kind:String="") -> int:
 	var sd := _get_save_data()
 	if sd and sd.has_method("get_upgrade_level"):
-		return int(sd.get_upgrade_level(item_id))
+		return level_from_profile(sd.progress.get("upgrades",{}),item_id,kind)
 	return 0
 
 
-static func get_next_tier(item_id: String) -> Dictionary:
-	var def := get_item_def(item_id)
+static func get_next_tier(item_id: String,kind:String="") -> Dictionary:
+	var def := get_item_def(item_id,kind)
 	if def.is_empty():
 		return {}
 	var tiers: Array = def.get("tiers", [])
-	var cur_lvl := get_level(item_id)
+	var cur_lvl := get_level(item_id,kind)
 	if cur_lvl >= tiers.size():
 		return {}
 	return tiers[cur_lvl]
 
 
-static func can_purchase(item_id: String) -> Dictionary:
-	var def := get_item_def(item_id)
+static func can_purchase(item_id: String,kind:String="") -> Dictionary:
+	var def := get_item_def(item_id,kind)
 	if def.is_empty():
 		return {"ok": false, "reason": "НЕИЗВЕСТНО", "cost": {}, "next_level": 0}
-	var next_tier := get_next_tier(item_id)
+	var next_tier := get_next_tier(item_id,kind)
 	if next_tier.is_empty():
-		return {"ok": false, "reason": "МАКС. УРОВЕНЬ", "cost": {}, "next_level": get_level(item_id)}
+		return {"ok": false, "reason": "МАКС. УРОВЕНЬ", "cost": {}, "next_level": get_level(item_id,kind)}
 	var cost: Dictionary = next_tier.get("cost", {})
-	var next_lvl := int(next_tier.get("level", get_level(item_id) + 1))
+	var next_lvl := int(next_tier.get("level", get_level(item_id,kind) + 1))
 	var sd := _get_save_data()
 	if not sd or not sd.has_method("has_trophies") or not bool(sd.has_trophies(cost)):
 		return {"ok": false, "reason": "МАЛО ТРОФЕЕВ", "cost": cost, "next_level": next_lvl}
 	return {"ok": true, "reason": "", "cost": cost, "next_level": next_lvl}
 
 
-static func purchase_upgrade(item_id: String, persist: bool = true) -> Dictionary:
-	var check := can_purchase(item_id)
+static func purchase_upgrade(item_id: String, persist: bool = true,kind:String="") -> Dictionary:
+	var check := can_purchase(item_id,kind)
 	if not bool(check.get("ok", false)):
 		return check
 	var sd := _get_save_data()
@@ -341,67 +449,39 @@ static func purchase_upgrade(item_id: String, persist: bool = true) -> Dictionar
 	var next_lvl := int(check.get("next_level", 1))
 	if not bool(sd.spend_trophies(cost, false)):
 		return {"ok": false, "reason": "МАЛО ТРОФЕЕВ", "cost": cost, "next_level": next_lvl}
-	sd.set_upgrade_level(item_id, next_lvl, persist)
+	sd.set_upgrade_level(storage_key(item_id,kind), next_lvl, persist)
 	return {"ok": true, "item_id": item_id, "level": next_lvl, "cost": cost}
 
 
-static func get_weapon_modifiers(weapon_id: String) -> Dictionary:
-	var mods := {
-		"damage_mult": 1.0,
-		"ammo_mult": 1.0,
-		"fire_rate_mult": 1.0,
-		"range_mult": 1.0,
-		"spread_mult": 1.0,
-		"bigger_bang_bonus": 0,
-		"cluster_explode": 0
-	}
-	if not WEAPON_UPGRADES.has(weapon_id):
-		return mods
-	var lvl := get_level(weapon_id)
-	if lvl <= 0:
-		return mods
-	var tiers: Array = WEAPON_UPGRADES[weapon_id].get("tiers", [])
-	for i in range(mini(lvl, tiers.size())):
-		var effects: Dictionary = tiers[i].get("effects", {})
-		for k in ["damage_mult", "ammo_mult", "fire_rate_mult", "range_mult", "spread_mult"]:
-			if effects.has(k):
-				mods[k] = float(mods[k]) * float(effects[k])
-		if effects.has("bigger_bang_bonus"):
-			mods["bigger_bang_bonus"] = int(mods["bigger_bang_bonus"]) + int(effects["bigger_bang_bonus"])
-		if effects.has("cluster_explode"):
-			mods["cluster_explode"] = maxi(int(mods["cluster_explode"]), int(effects["cluster_explode"]))
+static func get_weapon_modifiers(weapon_id:String,level_override:int=-1)->Dictionary:
+	var mods={"damage_mult":1.,"ammo_mult":1.,"fire_rate_mult":1.,"range_mult":1.,"spread_mult":1.,"reload_mult":1.,"movement_mult":1.,"blast_mult":1.,"effect_time_mult":1.,"penetration_bonus":0,"bigger_bang_bonus":0,"cluster_explode":0}
+	var def:=_weapon_def(weapon_id)
+	var tiers:Array=def.get("tiers",[])
+	var lvl:=clampi(level_override,0,tiers.size()) if level_override>=0 else clampi(get_level(weapon_id,"weapon"),0,tiers.size())
+	for i in lvl:
+		var effects:Dictionary=tiers[i].get("effects",{})
+		for key in ["damage_mult","ammo_mult","fire_rate_mult","range_mult","spread_mult","reload_mult","movement_mult","blast_mult","effect_time_mult"]:
+			if effects.has(key):mods[key]=float(mods[key])*float(effects[key])
+		for key in ["penetration_bonus","bigger_bang_bonus"]:
+			if effects.has(key):mods[key]=int(mods[key])+int(effects[key])
+		if effects.has("cluster_explode"):mods.cluster_explode=maxi(int(mods.cluster_explode),int(effects.cluster_explode))
 	return mods
 
-
-static func get_stratagem_modifiers(stratagem_id: String) -> Dictionary:
-	var mods := {
-		"cooldown_mult": 1.0,
-		"delay_mult": 1.0,
-		"extra_uses": 0
-	}
-	if not STRATAGEM_UPGRADES.has(stratagem_id):
-		return mods
-	var lvl := get_level(stratagem_id)
-	if lvl <= 0:
-		return mods
-	var tiers: Array = STRATAGEM_UPGRADES[stratagem_id].get("tiers", [])
-	for i in range(mini(lvl, tiers.size())):
-		var effects: Dictionary = tiers[i].get("effects", {})
-		if effects.has("cooldown_mult"):
-			mods["cooldown_mult"] = float(mods["cooldown_mult"]) * float(effects["cooldown_mult"])
-		if effects.has("delay_mult"):
-			mods["delay_mult"] = float(mods["delay_mult"]) * float(effects["delay_mult"])
-		if effects.has("extra_uses"):
-			mods["extra_uses"] = int(mods["extra_uses"]) + int(effects["extra_uses"])
+static func get_stratagem_modifiers(stratagem_id:String,level_override:int=-1)->Dictionary:
+	var mods={"cooldown_mult":1.,"delay_mult":1.,"extra_uses":0,"extract_hold_mult":1.,"duration_mult":1.,"light_radius_mult":1.,"reveal_mult":1.,"drop_lifetime_mult":1.,"radio_mult":1.,"armor_mult":1.,"object_hp_mult":1.,"object_ammo_mult":1.,"revive_medkit_bonus":0,"resupply_bonus":0,"event_bonus":0}
+	var def:=_stratagem_def(stratagem_id)
+	var tiers:Array=def.get("tiers",[])
+	var lvl:=clampi(level_override,0,tiers.size()) if level_override>=0 else clampi(get_level(stratagem_id,"stratagem"),0,tiers.size())
+	for i in lvl:
+		var effects:Dictionary=tiers[i].get("effects",{})
+		for key in mods:
+			if not effects.has(key):continue
+			mods[key]=int(mods[key])+int(effects[key]) if mods[key] is int else float(mods[key])*float(effects[key])
 	return mods
 
-
-static func apply_to_weapon(weapon: WeaponBase) -> void:
-	if weapon == null:
-		return
-	if not WEAPON_UPGRADES.has(weapon.weapon_id):
-		return
-	weapon.apply_armory_upgrades(get_weapon_modifiers(weapon.weapon_id))
+static func apply_to_weapon(weapon:WeaponBase,level_override:int=-1)->void:
+	if weapon==null or _weapon_def(weapon.weapon_id).is_empty():return
+	weapon.apply_armory_upgrades(get_weapon_modifiers(weapon.weapon_id,level_override))
 
 
 static func format_cost(cost: Dictionary) -> String:

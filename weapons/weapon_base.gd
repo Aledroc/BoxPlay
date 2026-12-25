@@ -55,6 +55,14 @@ var _base_damage: float = 25.0
 var _base_fire_rate: float = 10.0
 var _base_max_ammo: int = INFINITE_AMMO
 var _base_range_px: float = 256.0
+var _base_reload_time:=1.5
+var _base_spread_angle:=0.
+var _base_move_speed_mult:=1.
+var _base_penetration:=0
+var _base_blast_radius:=0.
+var _base_mag_count:=-1
+var _base_mag_size:=0
+var game_effect_time_mult:=1.0
 var _applied_upgrades: Dictionary = {}
 var _last_fire_attempt_tick: int = -1
 
@@ -89,6 +97,9 @@ func _capture_base_stats() -> void:
 	_base_fire_rate = fire_rate
 	_base_max_ammo = max_ammo
 	_base_range_px = range_px
+	_base_reload_time=reload_time;_base_spread_angle=spread_angle
+	_base_move_speed_mult=move_speed_mult;_base_penetration=penetration;_base_blast_radius=blast_radius
+	_base_mag_count=mag_count;_base_mag_size=mag_size
 
 
 func apply_as2_upgrades(props: Dictionary) -> void:
@@ -164,12 +175,36 @@ func apply_armory_upgrades(mods: Dictionary) -> void:
 		range_px = _base_range_px * range_mult
 	var spread_mult := float(mods.get("spread_mult", 1.0))
 	if spread_mult != 1.0:
-		spread_angle *= spread_mult
+		spread_angle = _base_spread_angle*spread_mult
+	var reload_mult:=float(mods.get("reload_mult",1.0))
+	if reload_mult!=1.:reload_time=maxf(.1,_base_reload_time*reload_mult)
+	var movement_mult:=float(mods.get("movement_mult",1.0))
+	if movement_mult!=1.:move_speed_mult=_base_move_speed_mult*movement_mult
+	if int(mods.get("penetration_bonus",0))!=0:
+		penetration=clampi(_base_penetration+int(mods.penetration_bonus),DamageSystem.ARMOR_NONE,DamageSystem.ARMOR_FORTIFIED)
+	var blast_mult:=float(mods.get("blast_mult",1.0))
+	if blast_mult!=1.:blast_radius=_base_blast_radius*blast_mult
+	game_effect_time_mult=clampf(float(mods.get("effect_time_mult",1.0)),.5,2.)
 	var ammo_mult := float(mods.get("ammo_mult", 1.0))
-	if ammo_mult != 1.0 and _base_max_ammo != INFINITE_AMMO:
-		max_ammo = maxi(1, int(round(float(_base_max_ammo) * ammo_mult)))
-		ammo = max_ammo
-		ammo_changed.emit(ammo, max_ammo)
+	if ammo_mult!=1. and _base_max_ammo!=INFINITE_AMMO:
+		# A finite magazine inventory is authoritative. Scaling only the
+		# display total used to vanish on the first actual shot.
+		if _base_mag_size>0 and _base_mag_count>0:
+			var old_mag_count:=mag_count
+			var missing:=maxi(0,old_mag_count-1-magazines_left) if magazines_left>=0 and is_inside_tree() else 0
+			mag_count=maxi(1,roundi(float(_base_mag_count)*ammo_mult))
+			mag_size=_base_mag_size
+			max_ammo=mag_count*mag_size
+			magazines_left=maxi(0,mag_count-1-missing)
+			mag_ammo=mini(mag_ammo,mag_size) if is_inside_tree() else mag_size
+			ammo=mag_ammo+magazines_left*mag_size
+			mag_changed.emit(mag_ammo,mag_size,magazines_left)
+		else:
+			var consumed:=maxi(0,max_ammo-ammo)
+			max_ammo=maxi(1,roundi(float(_base_max_ammo)*ammo_mult))
+			ammo=maxi(0,max_ammo-consumed)
+		ammo_changed.emit(ammo,max_ammo)
+
 	var bb_bonus := int(mods.get("bigger_bang_bonus", 0))
 	if bb_bonus > 0:
 		bigger_bang = maxi(bigger_bang, bb_bonus)
@@ -287,9 +322,47 @@ func _spawn_visual_flash(pos:Vector2,dir:Vector2)->void:
 	var root:=get_tree().current_scene
 	var fx:=MuzzleFlashEffect.new()
 	fx.weapon_type="shotgun" if weapon_id in ["shotgun","ithaca_37"] else "uzi" if is_auto else weapon_id
+	if weapon_owner is PlayerEntity:fx.follow_actor_visual(weapon_owner,weapon_id)
 	root.add_child(fx)
 	fx.global_position=pos
 	fx.rotation=dir.angle()
+	fx.sync_actor_visual()
+
+
+# Host-only confirmation of successful game shot, using existing SFX.
+func network_shot_feedback(pos:Vector2,dir:Vector2,sequence:int,input_seq:int)->Dictionary:
+	var cue:="Weapon.%s.Fire.wav"%weapon_id
+	const LEGACY={"pistol":"Weapon.Pistol.Fire.wav","uzi":"Weapon.UZI.Fire.wav","m60":"Weapon.UZI.Fire.wav","shotgun":"Weapon.ShotGun.Fire.wav","m79":"Weapon.ShotGun.Fire.wav","rocket":"Weapon.Rocket.Fire.wav","m67":"Weapon.Rocket.Fire.wav","railgun":"Weapon.Railgun.Fire.wav","flamethrower_m2a1":"Weapon.flamethrower_m2a1.Fire.wav","grenade":"CLICK.wav","mine":"Weapon.Mine.Place.wav","barrel":"Object.Barrel.Place.wav","fake_wall":"Object.Barrel.Place.wav"}
+	if LEGACY.has(weapon_id):cue=LEGACY[weapon_id]
+	elif not ResourceLoader.exists("res://assets/sounds/edited/"+cue):cue="Stratagem.Beacon.wav" if weapon_category==WeaponData.CAT_GRENADE else "Weapon.Pistol.Fire.wav"
+	var visual:=not (is_silent or external_visual_flash or weapon_id in ["grenade","barrel","mine","fake_wall","claymore","dynamite","m18_smoke","m26","m34_wp","crossbow"])
+	return {"id":weapon_id,"seq":sequence,"input_seq":input_seq,"pos":pos,"dir":dir,"cue":cue,"flash":visual,"style":"shotgun" if weapon_id in ["shotgun","ithaca_37"] else "uzi" if is_auto else weapon_id,"silent":is_silent,"tracer":projectile_scene!=null and projectile_scene.resource_path=="res://weapons/bullet.tscn","range":range_px}
+
+
+static func replay_network_feedback(root:Node,listener:PlayerEntity,actor:PlayerEntity,payload:Dictionary,include_tracer:bool=true)->void:
+	if not is_instance_valid(root):return
+	var pos:Vector2=payload.get("pos",Vector2.ZERO)
+	var dir:=Vector2(payload.get("dir",Vector2.RIGHT)).normalized()
+	if is_instance_valid(actor):
+		actor.confirmed_shot_pose=.12
+		if actor==listener:pos=actor.global_position+pos-Vector2(payload.get("actor_pos",actor.global_position))
+	var sm:=root.get_node_or_null("/root/SoundManager")
+	var cue:=str(payload.get("cue","Weapon.Pistol.Fire.wav"))
+	if sm:
+		if actor==listener:sm.play_sound(cue,.78 if bool(payload.get("silent",false)) else .90,.04)
+		elif is_instance_valid(listener):sm.play_sound_positional(cue,listener.global_position,pos,800.,.90)
+	if bool(payload.get("flash",false)):
+		var fx:=MuzzleFlashEffect.new();fx.weapon_type=str(payload.get("style","pistol"));fx.set_meta("net_shot_slot",int(payload.get("slot",0)))
+		if is_instance_valid(actor):fx.follow_actor_visual(actor,str(payload.get("id","")))
+		root.add_child(fx);fx.global_position=pos;fx.rotation=dir.angle();fx.sync_actor_visual()
+	if include_tracer and bool(payload.get("tracer",false)):
+		var container:=root.get_node_or_null("Projectiles")
+		if container:
+			var b:=load("res://weapons/bullet.tscn").instantiate() as BulletProjectile
+			b.set_meta("is_visual_only",true);b.set_meta("net_shot_slot",int(payload.get("slot",0)))
+			b.global_position=pos;b.direction=dir;b.source_owner=actor;b.collision_layer=0;b.collision_mask=1
+			b.max_range=float(payload.get("range",256.));b.projectile_visual_id=str(payload.get("id","pistol"))
+			container.add_child(b)
 
 
 func apply_weapon_data(data: Dictionary) -> void:
@@ -344,6 +417,8 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 			if proj is GrenadeProjectile:
 				proj.catalog_id=weapon_id
 				proj.configured_radius=blast_radius
+				proj.game_effect_time_mult=game_effect_time_mult
+				proj.bigger_bang=bigger_bang;proj.cluster_explode=cluster_explode
 				if weapon_id=="dynamite":proj.fuse_time=3.0
 				elif weapon_id in ["m79_thumper","blooper_m79"]:proj.fuse_time=.75
 			elif proj is RocketProjectile:proj.configured_radius=blast_radius
@@ -384,6 +459,9 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 
 
 func _add_projectile_to_world(proj: Node2D) -> void:
+	if proj is ProjectileBase:
+		proj.penetration=penetration
+		proj.game_impact_tier=LimbImpactBalance.weapon_tier(weapon_id,weapon_category)
 	if is_instance_valid(launch_host):proj.set_meta("game_launch_host",weakref(launch_host))
 	if is_inside_tree() and get_tree().current_scene:
 		var container := get_tree().current_scene.get_node_or_null("Projectiles")
@@ -413,26 +491,54 @@ func _play_fire_sound() -> void:
 	else:sm.play_sound(sm.SOUND_PISTOL_FIRE,.8,.05)
 
 func _reload_family()->String:
-	match weapon_category:
+	# Legacy instances did not set the modern category: use the actual game
+	# catalogue where available, then map only the old presentation families.
+	var catalog:=WeaponData.get_weapon(weapon_id)
+	var category:=str(catalog.get("category",weapon_category))
+	if weapon_id in ["rocket","railgun"]:category=WeaponData.CAT_HEAVY
+	elif weapon_id in ["grenade","mine","barrel","fake_wall"]:category=WeaponData.CAT_GRENADE
+	match category:
 		WeaponData.CAT_HEAVY:return "heavy"
 		WeaponData.CAT_SECONDARY:return "sidearm"
 		WeaponData.CAT_GRENADE:return "throwable"
 		_:return "rifle"
 
+static func _reload_cue(family:String,finished:bool,sm:Node)->String:
+	var cue:="Weapon.Reload.%s.%s.wav"%[family,"Finish" if finished else "Start"]
+	return cue if ResourceLoader.exists("res://assets/sounds/edited/"+cue) else (sm.SOUND_RELOAD_FINISH if finished else sm.SOUND_RELOAD_START)
 
-func _play_reload_start_sound() -> void:
-	if is_inside_tree() and has_node("/root/SoundManager"):
-		var sm = get_node("/root/SoundManager")
-		var cue:="Weapon.Reload.%s.Start.wav"%_reload_family()
-		sm.play_sound(cue if ResourceLoader.exists("res://assets/sounds/edited/"+cue) else sm.SOUND_RELOAD_START,0.85,0.06)
+static func replay_reload_feedback(scene:Node,listener:PlayerEntity,payload:Dictionary)->void:
+	if not is_instance_valid(scene) or not is_instance_valid(listener):return
+	var family:=str(payload.get("family",""));var pos:Vector2=payload.get("pos",Vector2.ZERO)
+	if family not in ["rifle","sidearm","heavy","throwable"] or not pos.is_finite():return
+	var sm:=scene.get_node_or_null("/root/SoundManager")
+	if not sm:return
+	var finished:=bool(payload.get("finished",false))
+	sm.play_sound_positional(_reload_cue(family,finished,sm),listener.global_position,pos,310.,.9 if finished else .85)
 
+func _play_reload_feedback(finished:bool)->void:
+	if not is_inside_tree():return
+	var sm:=get_node_or_null("/root/SoundManager")
+	if not sm:return
+	var family:=_reload_family()
+	var scene:=get_tree().current_scene
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if weapon_owner is PlayerEntity:
+		# Replica weapons only display the authority's ammunition snapshot.
+		# Do not invent a local start/finish while the host may reject it.
+		if nm and nm.is_client() and weapon_owner.is_network_puppet:return
+		var payload:Dictionary={"family":family,"finished":finished,"slot":weapon_owner.player_index,"pos":weapon_owner.global_position}
+		var listener:PlayerEntity=scene.call("_get_local_player") if is_instance_valid(scene) and scene.has_method("_get_local_player") else null
+		if is_instance_valid(listener):replay_reload_feedback(scene,listener,payload)
+		else:sm.play_sound(_reload_cue(family,finished,sm),.9 if finished else .85,.06)
+		if nm and nm.is_host() and is_instance_valid(listener):nm.send_world_event("player_reload",payload)
+	else:sm.play_sound(_reload_cue(family,finished,sm),.9 if finished else .85,.06)
 
-func _play_reload_finish_sound() -> void:
-	if is_inside_tree() and has_node("/root/SoundManager"):
-		var sm = get_node("/root/SoundManager")
-		var cue:="Weapon.Reload.%s.Finish.wav"%_reload_family()
-		sm.play_sound(cue if ResourceLoader.exists("res://assets/sounds/edited/"+cue) else sm.SOUND_RELOAD_FINISH,0.9,0.05)
+func _play_reload_start_sound()->void:
+	_play_reload_feedback(false)
 
+func _play_reload_finish_sound()->void:
+	_play_reload_feedback(true)
 
 func _play_empty_click_sound() -> void:
 	if is_inside_tree() and has_node("/root/SoundManager"):

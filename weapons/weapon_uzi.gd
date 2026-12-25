@@ -12,10 +12,10 @@ func _init() -> void:
 	cooldown_time = 4.0 / LOGIC_FPS
 	is_auto = true
 	mag_size = 30
-	mag_count = 6
+	mag_count = 9
 	reload_time = 1.4
-	max_ammo = 180
-	ammo = 180
+	max_ammo = 270
+	ammo = 270
 	range_px = 8.0 * CELL_SIZE_PX # AS2 mRange = 8 cells (256 px)
 	projectile_scene = preload("res://weapons/bullet.tscn")
 

@@ -54,17 +54,36 @@ const ROUTES := {
 	"boss": [["Перехватите частоту штаба", "hold", 6, 18], ["Заберите приказы и вернитесь в штаб", "courier", 2, 8], ["Удержите штаб до прибытия командира", "secure", -1, 21]],
 	"destroy": [["Заберите детонатор и вернитесь к складу", "courier", 5, 9], ["Отключите охрану склада", "hold", 1, 20], ["Зачистите огневую позицию", "secure", 3, 18]],
 	"defuse": [["Доставьте сканер в центр поля", "courier", 7, 8], ["Просканируйте северный фланг", "hold", 6, 18], ["Просканируйте южный фланг", "hold", 2, 18]],
-	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 18]],
+	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 26]],
 	"clear": [["Займите северный рубеж", "secure", 6, 17], ["Отбейте западный фланг", "secure", 4, 18], ["Удержите центр до конца контратаки", "secure", -1, 22]],
-	"deliver": [["Разверните наблюдательный пост", "hold", 6, 17], ["Защитите позицию расчёта", "secure", 0, 18]],
 	"upload": [["Доставьте аккумулятор к станции", "courier", 2, 7], ["Настройте выносную антенну", "hold", 5, 18]],
 	"breach": [["Подавите левый фланг", "secure", 4, 18], ["Подавите правый фланг", "secure", 0, 18], ["Принесите взрыватель к заграждению", "courier", 6, 9]],
 	"search": [["Настройте поисковый маяк", "hold", -1, 18], ["Расшифруйте координаты схронов", "hold", 7, 18]],
 	"demolition": [["Захватите склад взрывчатки", "secure", 3, 19], ["Отключите блокировку объекта", "hold", 7, 18]],
-	"rescue": [["Заберите ключи и вернитесь к клетке", "courier", 4, 8], ["Обеспечьте отход группы", "secure", 1, 19]],
+	"rescue": [["Зачистите путь к посту охраны", "secure", 1, 28], ["Снимите ключи со щитка охраны", "keys", 4, 1]],
 	"nests": [["Снимите показания у заражённой зоны", "hold", 5, 16], ["Доставьте образец к анализатору", "courier", 1, 7], ["Защитите анализатор", "secure", -1, 16]],
-	"blackbox_hack": [["Верните модуль памяти к самолёту", "courier", 7, 10], ["Восстановите питание", "hold", -1, 12]],
-	"artillery_battery": [["Доставьте таблицы стрельбы на батарею", "courier", 4, 10]],
+	"blackbox_hack": [["Верните модуль памяти к самолёту", "courier", 7, 10], ["Восстановите питание", "hold", -1, 23]],
+}
+
+const DELIVERY_HINTS := {
+	"boss": "Отнесите приказы в штаб", "destroy": "Подключите детонатор у склада",
+	"defuse": "Установите сканер в центре поля", "escort": "Заправьте джип",
+	"upload": "Подключите аккумулятор к радио", "breach": "Установите взрыватель у завала",
+	"nests": "Передайте образец на анализ", "blackbox_hack": "Вставьте модуль в бортовой компьютер",
+}
+
+const ITEM_ART := {
+	"boss": preload("res://assets/missions/orders.svg"),
+	"destroy": preload("res://assets/missions/detonator.svg"),
+	"defuse": preload("res://assets/missions/scanner.svg"),
+	"escort": preload("res://assets/missions/fuel.svg"),
+	"upload": preload("res://assets/missions/battery.svg"),
+	"breach": preload("res://assets/missions/fuse.svg"),
+	"nests": preload("res://assets/missions/sample.svg"),
+	"blackbox_hack": preload("res://assets/missions/memory.svg"),
+	"search": preload("res://assets/missions/orders.svg"),
+	"demolition": preload("res://assets/missions/charge.svg"),
+	"rescue": preload("res://assets/missions/keys.svg"),
 }
 
 var stage := 0
@@ -74,10 +93,29 @@ var route: Array = []
 var cargo: Array[Dictionary] = []
 var dropoff := Vector2.ZERO
 var drop_radius := 60.0
+var load_progress := 0.0
+const SHELL_LOAD_TIME := 3.0
+const SHELL_TEXTURE := preload("res://assets/missions/heavy_shell.svg")
+var station_prop: Node2D
+var checkpoint_prop: Node2D
+
+const STATION_PROPS := {
+	"flag": "flag", "boss": "radio", "destroy": "demolition_target",
+	"defuse": "radio", "escort": "jeep", "clear": "flag",
+	"upload": "radio", "breach": "barricade",
+	"search": "radio", "demolition": "demolition_target", "rescue": "cage",
+	"nests": "radio", "blackbox_hack": "plane_wreck",
+}
 
 
 func start() -> void:
 	route = ROUTES.get(mode, [])
+	if not route.is_empty():
+		station_prop = mission.spawn_prop(STATION_PROPS[mode], zone, params)
+		if is_instance_valid(station_prop):station_prop.set_meta("mission_prop_objective",index)
+		_spawned.append(station_prop)
+		if mode == "flag":
+			(station_prop as Sprite2D).texture = preload("res://assets/missions/lowered.svg")
 	time_limit = maxf(time_limit + 135.0, 240.0 if mode in ["escort", "rescue", "artillery_battery"] else 180.0)
 	_begin_stage()
 
@@ -94,22 +132,50 @@ func _spot(angle: float, distance: float) -> Vector2:
 
 func _begin_stage() -> void:
 	stage_time = 0.0
+	if is_instance_valid(checkpoint_prop) and checkpoint_prop != station_prop:
+		_spawned.erase(checkpoint_prop)
+		checkpoint_prop.queue_free()
+	checkpoint_prop = null
 	if stage >= route.size():
+		if is_instance_valid(station_prop) and mode in ["boss", "destroy", "defuse", "breach", "nests"]:
+			_spawned.erase(station_prop)
+			station_prop.queue_free()
 		_start_main()
 		return
 	var task: Array = route[stage]
 	checkpoint = zone if task[2] == -1 else _spot(float(task[2]) * PI / 4, 310)
+	if task[1] == "courier":
+		_add_cargo(checkpoint, zone)
+	elif task[1] == "keys":
+		checkpoint_prop = _make_cargo_box(checkpoint)
+	elif checkpoint == zone:
+		checkpoint_prop = station_prop
+	else:
+		checkpoint_prop = mission.spawn_prop("radio" if task[1] == "hold" else "flag", checkpoint)
+		_spawned.append(checkpoint_prop)
 	_spawn_wave(5 if task[1] == "secure" else 3)
 
 
 func instruction() -> String:
+	if mode in ["deliver", "artillery_battery"] and not cargo.is_empty():
+		if load_progress > 0.0:
+			return "Заряжание · оставайтесь у пушки %.1f с" % ((1.0 - load_progress) * SHELL_LOAD_TIME)
+		if is_instance_valid(cargo[0].carrier):
+			return "Несите снаряд к пушке · G — положить"
+		return "Подойдите к снаряду, чтобы поднять его"
 	if not cargo.is_empty():
+		if stage < route.size():
+			if is_instance_valid(cargo[0].carrier):
+				return DELIVERY_HINTS[mode] + " · G — положить"
+			return str(route[stage][0]) + " · подбор на ходу"
 		for item in cargo:
 			if is_instance_valid(item.carrier):
-				return "Отнесите груз в большой круг · G — положить"
-		return "Подойдите к ящику, затем вернитесь в большой круг"
+				return "Несите заряд к складу · G — положить" if mode == "demolition" else "Несите документы к маяку · G — положить"
+		return "Подберите заряд для подрыва склада" if mode == "demolition" else "Заберите документы из тайника"
 	if stage < route.size():
 		var task: Array = route[stage]
+		if task[1] == "keys":
+			return task[0]
 		if task[1] == "secure" and stage_time >= task[3]:
 			return "Уничтожьте врагов внутри круга"
 		return str(task[0]) + " · оставайтесь в круге"
@@ -127,6 +193,14 @@ func instruction() -> String:
 		return "Захват остановлен · выбейте зомби из круга"
 	if mode == "flag" and state.get("phase", 1) == 2:
 		return "Оставайтесь у флага и отбейте контратаку"
+	if mode == "defuse":
+		return "Расстреляйте обнаруженные мины с расстояния"
+	if mode in ["destroy", "breach"]:
+		return "Стреляйте по бочкам с безопасного расстояния"
+	if mode == "nests":
+		return "Стреляйте по гнёздам, пока они не разрушены"
+	if mode == "rescue" and not state.get("cage_opened", false):
+		return "Ключи у вас · подойдите к замку клетки"
 	if mode == "rescue" and state.get("cage_opened", false):
 		return "Ведите пленных к эвакуации"
 	return str(definition.get("desc", ""))
@@ -138,6 +212,12 @@ func _tick_stage(delta: float) -> void:
 		_tick_cargo()
 		if not cargo.is_empty():
 			return
+	elif task[1] == "keys":
+		if not mission.any_player_in_radius(checkpoint, 32.0):
+			return
+		(checkpoint_prop as Sprite2D).texture = preload("res://assets/missions/empty_board.svg")
+		checkpoint_prop = null
+		_spawn_wave(4)
 	else:
 		if not mission.any_player_in_radius(checkpoint, 78.0):
 			return
@@ -148,9 +228,6 @@ func _tick_stage(delta: float) -> void:
 		if stage_time < duration:
 			return
 		if task[1] == "secure" and not mission.enemies_in_radius(checkpoint, 78.0).is_empty():
-			return
-		if task[1] == "courier":
-			_add_cargo(checkpoint, zone)
 			return
 	stage += 1
 	_begin_stage()
@@ -171,7 +248,7 @@ func _start_main() -> void:
 			_start_escort()
 		"clear":
 			_start_clear()
-		"deliver":
+		"deliver", "artillery_battery":
 			_start_deliver()
 		"upload":
 			_start_upload()
@@ -187,8 +264,6 @@ func _start_main() -> void:
 			_start_nests()
 		"blackbox_hack":
 			_start_blackbox_hack()
-		"artillery_battery":
-			_start_artillery_battery()
 
 
 func tick(delta: float) -> void:
@@ -213,7 +288,7 @@ func tick(delta: float) -> void:
 			_tick_escort(delta)
 		"clear":
 			_tick_clear(delta)
-		"deliver":
+		"deliver", "artillery_battery":
 			_tick_deliver(delta)
 		"upload":
 			_tick_upload(delta)
@@ -229,8 +304,6 @@ func tick(delta: float) -> void:
 			_tick_nests(delta)
 		"blackbox_hack":
 			_tick_blackbox_hack(delta)
-		"artillery_battery":
-			_tick_artillery_battery(delta)
 	if not done and not failed and elapsed >= time_limit:
 		fail("ВРЕМЯ ВЫШЛО")
 
@@ -265,7 +338,7 @@ func _main_ratio() -> float:
 			return _escort_ratio()
 		"clear":
 			return _clear_ratio()
-		"deliver":
+		"deliver", "artillery_battery":
 			return _delivered_ratio()
 		"upload":
 			return clampf(float(state.get("progress", 0.0)), 0.0, 1.0)
@@ -281,8 +354,6 @@ func _main_ratio() -> float:
 			return _nests_ratio()
 		"blackbox_hack":
 			return clampf(float(state.get("progress", 0.0)), 0.0, 1.0)
-		"artillery_battery":
-			return _artillery_battery_ratio()
 	return 0.0
 
 
@@ -291,6 +362,8 @@ func status_text() -> String:
 	if stage < route.size():
 		if not cargo.is_empty():
 			return "Доставка"
+		if route[stage][1] == "keys":
+			return "Ключи"
 		if stage_time >= float(route[stage][3]):
 			return "Зачистка"
 		return "%d/%d · %dс" % [stage + 1, route.size() + 1, ceili(float(route[stage][3]) - stage_time)]
@@ -309,7 +382,7 @@ func status_text() -> String:
 			return "%d%%" % int(_escort_ratio() * 100.0)
 		"clear":
 			return _defense_status()
-		"deliver":
+		"deliver", "artillery_battery":
 			return "%d/%d" % [_delivered_count(), int(params.get("count", 3))]
 		"upload":
 			return "%d%%" % int(float(state.get("progress", 0.0)) * 100.0)
@@ -329,8 +402,6 @@ func status_text() -> String:
 			return "%d/%d" % [_destroyed_nests_count(), _total_nests_count()]
 		"blackbox_hack":
 			return "%d%%" % int(float(state.get("progress", 0.0)) * 100.0)
-		"artillery_battery":
-			return "%d/%d" % [_done_guns_count(), _total_guns_count()]
 	return ""
 
 
@@ -349,8 +420,8 @@ func cleanup() -> void:
 			mission.set_carrying(item.carrier, false)
 	cargo.clear()
 	if bool(state.get("fog_active", false)) and mission != null and mission.has_method("set_objective_fog"):
-		mission.set_objective_fog(false)
 		state["fog_active"] = false
+		mission.set_objective_fog(false)
 	for n in _spawned:
 		if is_instance_valid(n):
 			n.queue_free()
@@ -365,9 +436,7 @@ func _start_flag() -> void:
 	state["phase"] = 1
 	state["progress"] = 0.0
 	state["spawned_in_radius"] = 0
-	var flag: Node2D = mission.spawn_prop("flag", zone, {})
-	state["flag"] = flag
-	_spawned.append(flag)
+	state["flag"] = station_prop
 	_spawn_wave(3)
 
 
@@ -383,6 +452,7 @@ func _tick_flag(delta: float) -> void:
 			if float(state.get("progress", 0.0)) >= 1.0:
 				state["progress"] = 1.0
 				state["phase"] = 2
+				(flag_node as Sprite2D).texture = preload("res://assets/missions/banner.svg")
 				_spawn_wave(4)
 				mission.notify_objective_message(self, "ФЛАГ ПОДНЯТ — ЗАЧИСТИТЕ РАДИУС")
 		return
@@ -533,19 +603,20 @@ func _start_escort() -> void:
 		total_length = maxf(total_length, 1.0)
 	var start_pos: Vector2 = waypoints[0]
 	var target_pos: Vector2 = route.get("target", waypoints[waypoints.size() - 1])
-	var jeep: Node2D = mission.spawn_prop("jeep", start_pos, {})
+	var jeep := station_prop as Sprite2D
+	jeep.global_position = start_pos
 	if is_instance_valid(jeep):
 		var first_dir := (waypoints[1] - waypoints[0])
 		if first_dir.length_squared() > 0.001:
-			jeep.rotation = first_dir.angle() + PI * 0.5
+			jeep.call("drive", first_dir, 0.0)
 	state["jeep"] = jeep
+	jeep.set_meta("escort_active",true)
 	state["waypoints"] = waypoints
 	state["wp_index"] = 1
 	state["target_pos"] = target_pos
 	state["total_length"] = total_length
 	state["traveled"] = 0.0
 	state["blocked_by_barricade"] = false
-	_spawned.append(jeep)
 
 	# Place 2 barricades along the route (at ~35% and ~70% of the path length)
 	var barricades: Array = []
@@ -660,8 +731,7 @@ func _tick_escort(delta: float) -> void:
 				wp_index += 1
 				continue
 			var dir := to_wp / dist
-			var target_rot := dir.angle() + PI * 0.5
-			jeep.rotation = lerp_angle(jeep.rotation, target_rot, clampf(delta * 8.0, 0.0, 1.0))
+			jeep.call("drive", dir, minf(remaining, dist))
 			if remaining >= dist:
 				jeep.global_position = next_wp
 				moved += dist
@@ -756,12 +826,19 @@ func _clear_ratio() -> float:
 	return float(state.get("defense", 0.0)) / 14.0
 
 
-func _add_cargo(point: Vector2, destination: Vector2) -> void:
-	dropoff = destination
+func _make_cargo_box(point: Vector2) -> Sprite2D:
 	var box: Sprite2D = mission.spawn_prop("samples", point)
-	box.scale = Vector2.ONE * (24.0 / box.texture.get_width())
+	box.texture = ITEM_ART.get(mode, box.texture)
+	box.scale = Vector2.ONE * ((50.0 if mode == "rescue" else 31.0) / box.texture.get_width())
 	box.offset.y = -box.texture.get_height() * 0.4
 	_spawned.append(box)
+	return box
+
+
+func _add_cargo(point: Vector2, destination: Vector2) -> void:
+	dropoff = destination
+	var box := _make_cargo_box(point)
+	drop_radius = 42.0
 	cargo.append({"box": box, "carrier": null})
 
 
@@ -772,18 +849,21 @@ func put_down(player: PlayerEntity) -> void:
 				item.box.global_position = player.global_position
 			item.box.visible = true
 			item.carrier = null
+			load_progress = 0.0
 			item.ignore_until_exit = player
 			mission.set_carrying(player, false)
 			return
 
 
-func _tick_cargo() -> void:
+func _tick_cargo(delta := 0.0) -> void:
+	var shell := mode in ["deliver", "artillery_battery"]
 	var players: Array = mission.get_alive_players()
 	for item in cargo.duplicate():
 		var box: Sprite2D = item.box
 		if not is_instance_valid(item.carrier) or item.carrier not in players:
 			if is_instance_valid(item.carrier):
 				mission.set_carrying(item.carrier, false)
+			load_progress = 0.0
 			item.carrier = null
 			box.visible = true
 			for player in players:
@@ -795,39 +875,90 @@ func _tick_cargo() -> void:
 					item.erase("ignore_until_exit")
 					item.carrier = player
 					mission.set_carrying(player, true)
+					player.carrying_shell = shell
+					player.cargo_texture = box.texture
+					if (shell or stage < route.size()) and not item.has("wave_sent"):
+						item.wave_sent = true
+						_spawn_wave(2)
 					box.visible = false
 					break
 			continue
 		var carrier: PlayerEntity = item.carrier
 		if carrier.global_position.distance_to(dropoff) > drop_radius:
+			load_progress = 0.0
 			continue
+		if shell:
+			load_progress += delta / SHELL_LOAD_TIME
+			if load_progress < 0.99999:
+				continue
+			load_progress = 0.0
 		mission.set_carrying(carrier, false)
+		if mode in ["demolition", "upload", "blackbox_hack", "search"]:
+			var slot := int(state.get("planted", state.get("delivered", 0)))
+			box.reparent(station_prop, true)
+			box.global_position = zone + Vector2(-20 + slot * 18, 8)
+			box.global_scale = Vector2.ONE * (20.0 / box.texture.get_width())
+			box.z_index = 1
+			box.show()
+		else:
+			box.queue_free()
 		_spawned.erase(box)
-		box.queue_free()
 		cargo.erase(item)
 		if stage >= route.size():
 			var key := "planted" if mode == "demolition" else "delivered"
 			state[key] = int(state.get(key, 0)) + 1
+			if shell:
+				return
 			mission.notify_objective_message(self, "Груз принят · %d/%d" % [state[key], params.count])
 			_spawn_wave(2)
 
 
 func _start_deliver() -> void:
 	state["delivered"] = 0
-	var gun: Node2D = mission.spawn_prop("artillery", _spot(0, 300))
-	_spawned.append(gun)
-	state["gun_pos"] = gun.global_position
-	for i in int(params.count):
-		_add_cargo(_spot(PI + (i - 1) * 0.55, 190), gun.global_position)
+	station_prop = mission.spawn_prop("artillery", zone)
+	_spawned.append(station_prop)
+	dropoff = zone
+	drop_radius = 68.0
+	_spawn_shell()
 	_spawn_wave(3)
 
 
-func _tick_deliver(_delta: float) -> void:
-	_tick_cargo()
-	if cargo.is_empty():
-		mission.artillery_strike(zone, float(params.get("radius", 260.0)))
-		_finish("СНАРЯДЫ ДОСТАВЛЕНЫ")
+func _spawn_shell() -> void:
+	var angle := PI
+	if mode == "artillery_battery":
+		angle += TAU * _delivered_count() / int(params.count)
+	var point := _spot(angle, 510.0)
+	if point == zone:
+		point = _spot(angle, 230.0)
+	var shell := Sprite2D.new()
+	shell.texture = SHELL_TEXTURE
+	shell.scale = Vector2.ONE * (46.0 / SHELL_TEXTURE.get_width())
+	shell.offset.y = -SHELL_TEXTURE.get_height() * 0.4
+	shell.rotation = -0.22
+	shell.z_index = 3
+	mission.add_child(shell)
+	shell.global_position = point
+	# The heavy task item is the same existing visual-only cargo class.
+	# Its authoritative texture, scale, rotation and visibility already
+	# travel through the mission-prop codec.
+	shell.set_meta("mission_prop_kind","samples")
+	shell.set_meta("mission_prop_objective",index)
+	shell.add_to_group("mission_network_props")
+	_spawned.append(shell)
+	cargo.append({"box": shell, "carrier": null})
 
+
+func _tick_deliver(delta: float) -> void:
+	var source: Vector2 = cargo[0].box.global_position
+	_tick_cargo(delta)
+	if not cargo.is_empty():
+		return
+	mission.fire_loaded_shell(zone, zone + source.direction_to(zone) * 380.0)
+	mission.notify_objective_message(self, "Выстрел · %d/%d" % [_delivered_count(), params.count])
+	if _delivered_count() >= int(params.count):
+		_finish("ОГНЕВАЯ ЗАДАЧА ВЫПОЛНЕНА")
+	else:
+		_spawn_shell()
 
 func _delivered_count() -> int:
 	return int(state.get("delivered", 0))
@@ -839,8 +970,6 @@ func _delivered_ratio() -> float:
 
 func _start_upload() -> void:
 	state["progress"] = 0.0
-	var radio: Node2D = mission.spawn_prop("radio", zone, {})
-	_spawned.append(radio)
 	_spawn_wave(3)
 
 
@@ -903,7 +1032,6 @@ func _breach_ratio() -> float:
 func _start_search() -> void:
 	state["delivered"] = 0
 	_reveal_cache()
-	_spawned.append(mission.spawn_prop("flag", zone))
 	_spawn_wave(2)
 
 
@@ -928,13 +1056,11 @@ func _start_demolition() -> void:
 	state["planted"] = 0
 	state["armed"] = false
 	state["detonate_timer"] = 4.0
-	var target: Node2D = mission.spawn_prop("demolition_target", zone, {})
-	state["target_node"] = target
-	_spawned.append(target)
+	state["target_node"] = station_prop
 	for i in count:
 		var ang := TAU * float(i) / float(count)
 		_add_cargo(_spot(ang, 285), zone)
-	drop_radius = float(params.get("zone_radius", 75.0))
+	drop_radius = 42.0
 	_spawn_wave(3)
 
 
@@ -971,16 +1097,14 @@ func _start_rescue() -> void:
 	state["prisoners"] = []
 	state["rescued"] = 0
 	state["lost"] = 0
-	var cage: Node2D = mission.spawn_prop("cage", zone, {})
-	state["cage"] = cage
-	_spawned.append(cage)
+	state["cage"] = station_prop
 	_spawn_wave(3)
 
 
 func _tick_rescue(delta: float) -> void:
 	var count := maxi(1, int(params.get("count", 2)))
 	if not bool(state.get("cage_opened", false)):
-		var zr := float(params.get("zone_radius", 85.0))
+		var zr := 43.0
 		if mission.any_player_in_radius(zone, zr) or bool(state.get("force_open", false)):
 			var prog := float(state.get("open_progress", 0.0)) + delta / 2.0
 			state["open_progress"] = prog
@@ -996,11 +1120,15 @@ func _tick_rescue(delta: float) -> void:
 			if prog >= 1.0:
 				state["cage_opened"] = true
 				if is_instance_valid(cage):
-					cage.queue_free()
+					(cage.get_node("Gate") as Sprite2D).texture = preload("res://assets/missions/open_gate.svg")
+					cage.get_node("CageProgressBg").hide()
+					cage.get_node("CageProgress").hide()
+					for index in count:
+						cage.get_node("Inside%d" % index).hide()
 				var prisoners: Array = []
 				for i in count:
-					var offset := Vector2(float(i) * 28.0 - 14.0, 12.0)
-					var pnode: Node2D = mission.spawn_prop("prisoner", zone + offset, {})
+					var offset := Vector2((float(i) - (count - 1) * 0.5) * 30.0, 12.0)
+					var pnode: Node2D = mission.spawn_prop("prisoner", zone + offset, {"index": i})
 					_spawned.append(pnode)
 					prisoners.append({
 						"node": pnode,
@@ -1040,6 +1168,7 @@ func _tick_rescue(delta: float) -> void:
 				if d < best_d:
 					best_d = d
 					target_pl = pl
+			pnode.get_node("Portrait").position.y = -18.0 + (sin(elapsed * 15.0) * 1.8 if best_d > 65.0 else 0.0)
 			if best_d > 65.0:
 				var dir := (target_pl.global_position - pnode.global_position).normalized()
 				pnode.global_position += dir * 110.0 * delta
@@ -1179,8 +1308,6 @@ func _start_blackbox_hack() -> void:
 	state["hack_duration"] = float(params.get("hack_duration", 45.0))
 	state["elite_timer"] = 10.0
 	state["fog_active"] = false
-	var wreck: Node2D = mission.spawn_prop("plane_wreck", zone, {})
-	_spawned.append(wreck)
 	_spawn_wave(3)
 
 
@@ -1214,73 +1341,6 @@ func _tick_blackbox_hack(delta: float) -> void:
 		_finish("ДАННЫЕ С САМОЛЁТА ПОЛУЧЕНЫ")
 
 
-func _start_artillery_battery() -> void:
-	var guns: Array = []
-	for i in 3:
-		var ang := TAU * float(i) / 3.0
-		var pos := _spot(ang, 230)
-		var g_node: Node2D = mission.spawn_prop("artillery", pos, {})
-		_spawned.append(g_node)
-		guns.append({
-			"node": g_node,
-			"pos": pos,
-			"progress": 0.0,
-			"done": false,
-			"wave_sent": false,
-		})
-	state["guns"] = guns
-	state["active_gun"] = 0
-	state["gun_duration"] = float(params.get("gun_duration", 30.0))
-	_spawn_wave(3)
-
-
-func _tick_artillery_battery(delta: float) -> void:
-	var guns: Array = state.get("guns", [])
-	var active_idx := int(state.get("active_gun", 0))
-	if active_idx >= guns.size():
-		mission.artillery_strike(zone, 260.0)
-		_finish("АРТИЛЛЕРИЯ НАВЕДЕНА")
-		return
-	var g: Dictionary = guns[active_idx]
-	var g_pos: Vector2 = g.get("pos", zone)
-	var zr := float(params.get("zone_radius", 90.0))
-	if mission.any_player_in_radius(g_pos, zr):
-		if not bool(g.get("wave_sent", false)):
-			g["wave_sent"] = true
-			_spawn_wave(3)
-		var dur := maxf(1.0, float(state.get("gun_duration", 30.0)))
-		var prog := float(g.get("progress", 0.0)) + delta / dur
-		g["progress"] = prog
-		if prog >= 1.0:
-			g["progress"] = 1.0
-			g["done"] = true
-			active_idx += 1
-			state["active_gun"] = active_idx
-			mission.notify_objective_message(self, "ОРУДИЕ %d/3 ГОТОВО" % active_idx)
-			if active_idx >= guns.size():
-				mission.artillery_strike(zone, 260.0)
-				_finish("АРТИЛЛЕРИЯ НАВЕДЕНА")
-
-
-func _done_guns_count() -> int:
-	var guns: Array = state.get("guns", [])
-	var done_g := 0
-	for g in guns:
-		if bool(g.get("done", false)):
-			done_g += 1
-	return done_g
-
-
-func _total_guns_count() -> int:
-	var guns: Array = state.get("guns", [])
-	return maxi(1, guns.size()) if not guns.is_empty() else 3
-
-
-func _artillery_battery_ratio() -> float:
-	return float(_done_guns_count()) / float(_total_guns_count())
-
-
-# ==============================================================================
 # Helpers
 # ==============================================================================
 

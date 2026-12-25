@@ -24,6 +24,7 @@ var bigger_bang: int = 0
 var cluster_explode: int = 0
 var catalog_id: String=""
 var configured_radius:=0.0
+var game_effect_time_mult:=1.0
 
 @onready var visual_root: Node2D = get_node_or_null("VisualRoot")
 @onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
@@ -32,10 +33,17 @@ var configured_radius:=0.0
 func _ready() -> void:
 	top_level = true
 	velocity = direction.normalized() * speed
-	if catalog_id in ["m18_smoke","m34_wp","dynamite"]:
-		var art:=load("res://assets/weapons/sprites/"+catalog_id+".png") as Texture2D
+	# The four throwable game items use the same authored facet art seen in
+	# the inventory. Preserve the silhouette at a consistent display height;
+	# the scale is purely cosmetic and does not change the collision shape.
+	var art_id:=catalog_id
+	if art_id in ["","grenade"]:art_id="m26"
+	if art_id in ["m26","m18_smoke","m34_wp","dynamite"]:
+		var art:=load("res://assets/weapons/held_hd/"+art_id+".png") as Texture2D
 		var spr:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
-		if art and spr:spr.texture=art;spr.scale=Vector2.ONE*.28
+		if art and spr:
+			spr.texture=art
+			spr.scale=Vector2.ONE*.20
 	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
@@ -82,9 +90,10 @@ func _get_game_launch_host()->CollisionObject2D:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if is_exploded or body == source_owner or body == _get_game_launch_host():
+	if is_exploded or body == source_owner or body == _get_game_launch_host() or body.is_in_group("enemies"):
 		return
-	# AS2 CThing_Shot_Grenade.as: grenades bounce off walls/objects until fuse expires
+	# Infected bodies never reflect the thrown game item; solid terrain and
+	# other existing contact rules remain unchanged.
 	var normal := (global_position - body.global_position).normalized()
 	if normal == Vector2.ZERO:
 		normal = -velocity.normalized()
@@ -134,10 +143,11 @@ func explode() -> void:
 		var cloud:=load("res://effects/smoke_cloud.tscn").instantiate() as Node2D
 		if cloud and get_parent():
 			if cloud is SmokeCloudEffect:
-				cloud.duration=12.0
+				cloud.duration=12.0*game_effect_time_mult
 				cloud.start_scale=.50
 				cloud.end_scale=explosion_radius*2.0/134.0
 				cloud.hold_fraction=.72
+				cloud.infected_disorientation=true
 			get_parent().add_child(cloud)
 			cloud.global_position=global_position
 		queue_free()
@@ -145,7 +155,7 @@ func explode() -> void:
 	if catalog_id=="m34_wp":
 		var fire:=EnvironmentFire.new()
 		fire.fire_size=explosion_radius*.30
-		fire.burn_duration=8.0
+		fire.burn_duration=8.0*game_effect_time_mult
 		if get_parent():
 			get_parent().add_child(fire)
 			fire.global_position=global_position

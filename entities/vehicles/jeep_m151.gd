@@ -1,7 +1,6 @@
 class_name JeepM151
 extends CharacterBody2D
 
-const JEEP_ART:Texture2D=preload("res://assets/lobby/decor/jeep.svg")
 const ExplosionHelper = preload("res://weapons/explosion_helper.gd")
 
 signal driver_entered(jeep: JeepM151, player: PlayerEntity)
@@ -10,11 +9,11 @@ signal destroyed(jeep: JeepM151, pos: Vector2)
 
 @export var max_health: float = 400.0
 @export var max_speed: float = 320.0 # ~2.5x player speed (128 px/s)
-@export var accel: float = 420.0
+@export var accel: float = 235.0
 @export var turn_speed: float = 2.6
-@export var interact_radius: float = 56.0
+@export var interact_radius: float = 83.0
 @export var ram_damage: float = 120.0
-@export var ram_min_speed: float = 60.0
+@export var ram_min_speed: float = 8.0
 @export var ram_knockback: float = 380.0
 @export var ram_cooldown_sec: float = 0.35
 
@@ -26,172 +25,320 @@ var _current_speed: float = 0.0
 var _collision_shape: CollisionShape2D = null
 
 
+const JeepSprite := preload("res://world/missions/escort_jeep.gd")
+const RIDER_SCALE := 1.32
+const DISPLAY_SCALE := 0.98
+const WHEELBASE := 64.0
+const REVERSE_LIMIT := 125.0
+const BRAKING := 620.0
+const ROLL_RESISTANCE := 88.0
+# Seat centers in the same model coordinates as tools/escort_jeep.mjs.
+const SEATS := JeepSprite.SEATS
+var riders: Array[PlayerEntity] = [null, null, null, null]
+var _saved: Dictionary = {}
+var replica := false
+var _network_target := Vector2.ZERO
+var _received := false
+var _art := JeepSprite.new()
+var _view := Node2D.new()
+var _occupant := _art.cabin
+var _bar := Node2D.new()
+var _steering := 0.0
+var _contacts := {}
+var _impact_flash := 0.0
+
+
 func _init() -> void:
 	health = max_health
 	add_to_group("vehicles")
 
 
-var _volume_sky_shadow:Polygon2D
-var _volume_light_occluder:LightOccluder2D
-
 func _ready() -> void:
-	_volume_sky_shadow=GameGroundShadow.volume_cast(self,"jeep",Vector2(0,24),68.,38.)
-	_volume_light_occluder=GameGroundShadow.body_occluder(self)
-	GameGroundShadow.update_body_occluder(_volume_light_occluder,Vector2(0,24),68.,25.,GameGroundShadow.FLASHLIGHT_MASK,true)
+	motion_mode = MOTION_MODE_FLOATING
+	# Terrain blocks the chassis. Infected are handled by the impact query.
+	collision_layer = 1
+	collision_mask = 1
+	rotation = -PI * 0.5
 	health = max_health
-	if _collision_shape == null:
-		var shape := RectangleShape2D.new()
-		shape.size = Vector2(54.0, 30.0)
-		_collision_shape = CollisionShape2D.new()
-		_collision_shape.shape = shape
-		add_child(_collision_shape)
-	var engine:=VehicleAudio.new()
-	engine.name="EngineLoop"
-	engine.heavy=false
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(103, 50)
+	_collision_shape = CollisionShape2D.new()
+	_collision_shape.shape = shape
+	add_child(_collision_shape)
+	_view.name = "VehicleView"
+	_view.scale = Vector2.ONE * DISPLAY_SCALE
+	_view.rotation = -rotation
+	add_child(_view)
+	_view.add_child(_art)
+	_art.drive(Vector2.UP, 0.0)
+	_art.draw_rider.connect(_draw_rider)
+	_bar.z_index = 3
+	_bar.draw.connect(_draw_health)
+	_view.add_child(_bar)
+	var engine := VehicleAudio.new()
+	engine.name = "EngineLoop"
 	add_child(engine)
-
-	queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_dead:
+	if is_dead or not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if event is InputEventKey:
-		var ke := event as InputEventKey
-		if ke.pressed and not ke.echo and ke.keycode == KEY_E:
-			if driver != null:
-				exit()
-				get_viewport().set_input_as_handled()
+	var nm := get_node_or_null("/root/NetworkManager")
+	var online: bool = nm != null and nm.is_network_active()
+	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+	var slot := [KEY_E, KEY_PERIOD, KEY_KP_3, KEY_KP_4].find(key) + 1
+	if online:
+		if slot != 1:
+			return
+		slot = nm.get_local_player_index()
+	if slot == 0:
+		return
+	for p in get_tree().get_nodes_in_group("players"):
+		if p is PlayerEntity and p.player_index == slot and not p.is_dead and not p.map_open:
+			if nearest_for(p) != self:
+				return
+			if replica:
+				nm.send_client_weapon_action("jeep")
 			else:
-				var nearest := _find_nearest_player()
-				if nearest != null and enter(nearest):
-					get_viewport().set_input_as_handled()
+				toggle_seat(p)
+			get_viewport().set_input_as_handled()
+			return
 
 
-func _find_nearest_player() -> PlayerEntity:
-	if not is_inside_tree():
-		return null
-	var best: PlayerEntity = null
-	var best_dist := interact_radius
-	for node in get_tree().get_nodes_in_group("players"):
-		if node is PlayerEntity:
-			var p := node as PlayerEntity
-			if p.is_dead or p.input_locked:
-				continue
-			var d := global_position.distance_to(p.global_position)
-			if d <= best_dist:
-				best_dist = d
-				best = p
+static func nearest_for(player: PlayerEntity) -> JeepM151:
+	var best: JeepM151
+	var distance := INF
+	for car in player.get_tree().get_nodes_in_group("vehicles"):
+		if not car is JeepM151 or car.is_dead or car.is_queued_for_deletion():
+			continue
+		if player in car.riders:
+			return car
+		var d := player.global_position.distance_to(car.global_position)
+		if d <= car.interact_radius and d < distance and null in car.riders:
+			best = car
+			distance = d
 	return best
 
 
+func toggle_seat(player: PlayerEntity) -> void:
+	if player in riders:
+		leave(player)
+	elif global_position.distance_to(player.global_position) <= interact_radius:
+		enter(player)
+
+
 func enter(player: PlayerEntity) -> bool:
-	if is_dead or driver != null or player == null or not is_instance_valid(player) or player.is_dead:
+	if is_dead or not is_instance_valid(player) or player.is_dead or null not in riders:
 		return false
-	driver = player
-	driver.visible = false
-	driver.input_locked = true
-	driver.lobby_invulnerable = true
-	driver.global_position = global_position
-	driver_entered.emit(self, driver)
-	queue_redraw()
+	if player.input_locked or player.map_open or player.carrying_cargo or player.is_diving:
+		return false
+	_seat(player, riders.find(null))
 	return true
 
 
+func _seat(player: PlayerEntity, index: int) -> void:
+	riders[index] = player
+	_saved[player] = [player.collision_layer, player.collision_mask, player.lobby_invulnerable, player.visible, player.input_locked]
+	player.collision_layer = 0
+	player.collision_mask = 0
+	player.visible = false
+	player.input_locked = true
+	player.lobby_invulnerable = true
+	player.move_velocity = Vector2.ZERO
+	player.velocity = Vector2.ZERO
+	player.knockback_velocity = Vector2.ZERO
+	player.global_position = global_position
+	player.facing_direction = Vector2.from_angle(rotation)
+	if index == 0:
+		driver = player
+		driver_entered.emit(self, player)
+	_occupant.queue_redraw()
+
+
+func _exit_tree() -> void:
+	is_dead = true
+	_empty()
+
+
+func _empty() -> void:
+	for p in riders.duplicate():
+		if is_instance_valid(p):
+			leave(p, true)
+
+
+func _exit_point(player: PlayerEntity) -> Vector2:
+	var index := riders.find(player)
+	var side := -1.0 if index % 2 == 0 else 1.0
+	var x: float = SEATS[index].x
+	if not is_inside_tree() or is_queued_for_deletion():
+		return global_position + Vector2(x, side * 46).rotated(rotation)
+	var query := PhysicsShapeQueryParameters2D.new()
+	var shape := CircleShape2D.new()
+	shape.radius = 13.0
+	query.shape = shape
+	query.collision_mask = 7
+	query.exclude = [player.get_rid(), get_rid()]
+	var space := get_world_2d().direct_space_state
+	for offset in [Vector2(x,side*46),Vector2(x,-side*46),Vector2(31,-46),Vector2(31,46),Vector2(-69,0),Vector2(69,0)]:
+		var target := global_position + Vector2(offset).rotated(rotation)
+		query.transform = Transform2D(0.0, target)
+		if space.intersect_shape(query, 1).is_empty():
+			return target
+	return Vector2.INF
+
+
 func exit() -> PlayerEntity:
-	if driver == null or not is_instance_valid(driver):
-		driver = null
+	return leave(driver)
+
+
+func leave(player: PlayerEntity, force := false) -> PlayerEntity:
+	if not is_instance_valid(player) or player not in riders:
 		return null
-	var exited := driver
-	driver = null
-	exited.visible = true
-	exited.input_locked = false
-	exited.lobby_invulnerable = false
-	exited.global_position = global_position + Vector2.from_angle(rotation + PI * 0.5) * 34.0
-	driver_exited.emit(self, exited)
-	queue_redraw()
-	return exited
+	var point := player.global_position if replica else _exit_point(player)
+	if point == Vector2.INF:
+		if not force:
+			return null
+		point = global_position
+	var index := riders.find(player)
+	riders[index] = null
+	var saved: Array = _saved[player]
+	_saved.erase(player)
+	player.global_position = point
+	player.collision_layer = saved[0]
+	player.collision_mask = saved[1]
+	player.lobby_invulnerable = saved[2]
+	player.visible = saved[3]
+	player.input_locked = saved[4]
+	if index == 0:
+		driver = null
+		_current_speed = 0.0
+		_steering = 0.0
+		velocity = Vector2.ZERO
+		driver_exited.emit(self, player)
+		if not replica and not is_dead:
+			_promote()
+	_occupant.queue_redraw()
+	return player
+
+
+func _promote() -> void:
+	for i in range(1, riders.size()):
+		if is_instance_valid(riders[i]) and not riders[i].is_dead:
+			driver = riders[i]
+			riders[0] = driver
+			riders[i] = null
+			driver_entered.emit(self, driver)
+			return
+
+
+func _sync_riders() -> void:
+	for player in riders:
+		if is_instance_valid(player):
+			player.global_position = global_position
+			player.facing_direction = Vector2.from_angle(_art.heading * PI / 4.0)
+			player.visible = false
+	_occupant.queue_redraw()
 
 
 func _physics_process(delta: float) -> void:
-	GameGroundShadow.refresh_cast(_volume_sky_shadow)
 	if is_dead:
 		return
-
-	# Tick ram cooldowns
-	if not _ram_cooldowns.is_empty():
-		var expired: Array[int] = []
-		for nid in _ram_cooldowns.keys():
-			var t := float(_ram_cooldowns[nid]) - delta
-			if t <= 0.0:
-				expired.append(nid)
-			else:
-				_ram_cooldowns[nid] = t
-		for nid in expired:
-			_ram_cooldowns.erase(nid)
-
-	var throttle := 0.0
-	var steer := 0.0
-	if driver != null and is_instance_valid(driver) and not driver.is_dead:
-		if is_inside_tree() and has_node("/root/InputManager"):
-			var im := get_node("/root/InputManager")
-			var mv: Vector2 = im.get_p1_move_vector() if driver.player_index == 1 else im.get_p2_move_vector()
-			throttle = -mv.y
-			steer = mv.x
-		elif is_inside_tree():
-			if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-				throttle += 1.0
-			if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-				throttle -= 1.0
-			if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-				steer += 1.0
-			if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-				steer -= 1.0
-
-	if absf(throttle) > 0.01:
-		_current_speed = move_toward(_current_speed, throttle * max_speed, accel * delta)
+	if replica:
+		global_position = global_position.lerp(_network_target, minf(1.0, delta * 24.0))
+		_sync_riders()
+		return
+	for i in riders.size():
+		if not is_instance_valid(riders[i]):
+			riders[i] = null
+		elif riders[i].is_dead:
+			leave(riders[i], true)
+	if not is_instance_valid(driver):
+		driver = null
+		_promote()
+	if _impact_flash > 0.0:
+		_impact_flash = maxf(0.0, _impact_flash - delta)
+		_art.modulate = Color.WHITE.lerp(Color(1.5, 0.55, 0.45), _impact_flash / 0.14)
+	for id in _ram_cooldowns.keys():
+		_ram_cooldowns[id] -= delta
+		if _ram_cooldowns[id] <= 0.0:
+			_ram_cooldowns.erase(id)
+	if not is_instance_valid(driver):
+		_contacts.clear()
+		return
+	var controls := Vector2.ZERO
+	if driver.map_open:
+		_current_speed = 0.0
+	elif driver.is_remote_controlled:
+		controls = driver.remote_move_vec
 	else:
-		_current_speed = move_toward(_current_speed, 0.0, accel * 1.4 * delta)
+		var im := get_node_or_null("/root/InputManager")
+		if im:
+			controls = im.get_p1_move_vector() if driver.player_index == 1 else im.get_p2_move_vector()
+	_drive(controls, delta)
+	_sync_riders()
+	_check_ram_targets()
 
-	if absf(_current_speed) > 10.0 and absf(steer) > 0.01:
-		var dir_sign := 1.0 if _current_speed >= 0.0 else -1.0
-		rotation += steer * turn_speed * dir_sign * delta
 
-	velocity = Vector2.from_angle(rotation) * _current_speed
-	if is_inside_tree():
-		move_and_slide()
+func _drive(controls: Vector2, delta: float) -> void:
+	# Restore full pedal travel when the input manager normalizes two keys.
+	var pedal := clampf(-controls.y * 1.42, -1.0, 1.0)
+	var steer := clampf(controls.x * 1.42, -1.0, 1.0)
+	var braking := pedal * _current_speed < 0.0
+	if is_zero_approx(pedal) or braking:
+		_current_speed = move_toward(_current_speed, 0.0, (BRAKING if braking else ROLL_RESISTANCE) * delta)
 	else:
-		global_position += velocity * delta
-
-	if driver != null and is_instance_valid(driver):
-		driver.global_position = global_position
-		queue_redraw()
-
-	if absf(_current_speed) >= ram_min_speed:
-		_check_ram_targets()
+		var limit := max_speed if pedal > 0.0 else REVERSE_LIMIT
+		_current_speed = move_toward(_current_speed, pedal * limit, accel * delta)
+	_steering = move_toward(_steering, steer, delta * (5.0 if is_zero_approx(steer) else 3.5))
+	var speed_ratio := absf(_current_speed) / max_speed
+	var wheel_angle := _steering * lerpf(0.68, 0.31, speed_ratio)
+	var yaw := clampf(_current_speed * tan(wheel_angle) / WHEELBASE, -turn_speed, turn_speed)
+	rotation += yaw * delta
+	var forward := Vector2.from_angle(rotation)
+	velocity = forward * _current_speed
+	var before := global_position
+	move_and_slide()
+	var travel := global_position - before
+	if get_slide_collision_count() > 0:
+		_current_speed = velocity.dot(forward)
+	_view.rotation = -rotation
+	_art.drive(forward, travel.dot(forward) / DISPLAY_SCALE)
 
 
 func _check_ram_targets() -> void:
-	var targets: Array = []
-	if is_inside_tree():
-		targets = get_tree().get_nodes_in_group("creatures")
-	if targets.is_empty():
-		return
-	var forward := Vector2.from_angle(rotation)
-	for node in targets:
-		if not is_instance_valid(node) or node == driver:
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = _collision_shape.shape
+	query.transform = _collision_shape.global_transform
+	query.collision_mask = 4
+	query.margin = 1.0
+	var touching := {}
+	for hit in get_world_2d().direct_space_state.intersect_shape(query, 64):
+		var enemy := hit.collider as CreatureBase
+		if not is_instance_valid(enemy) or enemy.is_dead or enemy is PlayerEntity:
 			continue
-		if not (node is Node2D):
+		var id := enemy.get_instance_id()
+		var local := to_local(enemy.global_position)
+		var extents := (_collision_shape.shape as RectangleShape2D).size * 0.5
+		var nearest := local.clamp(-extents, extents)
+		var normal := (local - nearest).normalized().rotated(rotation)
+		if normal.is_zero_approx():
+			normal = velocity.normalized()
+		var impact := maxf(0.0, (velocity - enemy.velocity).dot(normal))
+		if _contacts.has(id):
+			touching[id] = true
 			continue
-		var n2 := node as Node2D
-		if "is_dead" in n2 and bool(n2.is_dead):
+		if impact < ram_min_speed:
 			continue
-		if global_position.distance_to(n2.global_position) <= 34.0:
-			apply_ram_to(n2, forward)
+		touching[id] = true
+		if apply_ram_to(enemy, normal, impact):
+			_current_speed *= 0.88
+			if is_dead:
+				return
+	_contacts = touching
 
 
-func apply_ram_to(target: Node2D, dir: Vector2 = Vector2.ZERO) -> bool:
-	if target == null or not is_instance_valid(target) or target == driver:
+func apply_ram_to(target: Node2D, dir: Vector2 = Vector2.ZERO, impact: float = 320.0) -> bool:
+	if is_dead or not is_instance_valid(target) or target is PlayerEntity:
 		return false
 	var nid: int = target.get_instance_id()
 	if _ram_cooldowns.has(nid):
@@ -199,7 +346,10 @@ func apply_ram_to(target: Node2D, dir: Vector2 = Vector2.ZERO) -> bool:
 	if not target.has_method("take_damage"):
 		return false
 	var push_dir := dir.normalized() if dir.length_squared() > 0.001 else Vector2.from_angle(rotation)
-	target.take_damage(ram_damage, self, push_dir * ram_knockback)
+	var force := clampf(impact / max_speed, 0.0, 1.0)
+	var damage := ram_damage * lerpf(0.08, 1.0, force)
+	target.take_damage(damage, self, push_dir * ram_knockback * maxf(0.2, force))
+	take_damage(lerpf(3.0, 16.0, force), target)
 	_ram_cooldowns[nid] = ram_cooldown_sec
 	return true
 
@@ -208,7 +358,8 @@ func take_damage(amount: float, _attacker: Node = null, _knockback: Vector2 = Ve
 	if is_dead:
 		return
 	health = maxf(0.0, health - amount)
-	queue_redraw()
+	_impact_flash = 0.14
+	_bar.queue_redraw()
 	if health <= 0.0:
 		die()
 
@@ -218,35 +369,106 @@ func die() -> void:
 		return
 	is_dead = true
 	health = 0.0
-	if driver != null:
-		exit()
+	_empty()
 	destroyed.emit(self, global_position)
 	if is_inside_tree():
 		ExplosionHelper.detonate(self, global_position, 220.0, 110.0, self, 1, 0, true)
 	queue_free()
 
 
-func _draw() -> void:
-	# Same approved isometric vehicle art used in the firebase and missions.
-	# Keep the sprite in world projection while vehicle heading still drives
-	# physics; mirror the silhouette instead of tilting it upside down.
-	draw_set_transform(Vector2.ZERO,-global_rotation)
-	draw_texture_rect(GameGroundShadow.CONTACT,Rect2(-34,15,68,24),false)
-	var art:=JEEP_ART
-	if art:
-		var facing:=Vector2.from_angle(global_rotation)
-		var flip:=1.0 if facing.x<0 else -1.0
-		draw_set_transform(Vector2(0,-5),-global_rotation,Vector2(flip,1))
-		draw_texture_rect(art,Rect2(-37,-28,74,60),false)
-		draw_set_transform(Vector2.ZERO,-global_rotation)
-		if is_instance_valid(driver):
-			var rig=driver.visual_root.get("_body_rig") if driver.visual_root else null
-			if rig and rig.is_configured():
-				var head:Texture2D=rig.get_part("head").texture
-				if head:draw_texture_rect(head,Rect2(flip*6-7,-11,15,15),false)
+func network_state() -> Array:
+	var slots := PackedInt32Array()
+	for p in riders:
+		slots.append(p.player_index if is_instance_valid(p) else 0)
+	return [get_instance_id(), global_position, rotation, _art.rolling_distance, health, slots, velocity]
 
-	# Health bar if damaged
+
+func apply_replica(data: Array, world: Node) -> void:
+	_network_target = data[1]
+	if not _received or global_position.distance_to(_network_target) > 160.0:
+		global_position = _network_target
+	_received = true
+	rotation = data[2]
+	_view.rotation = -rotation
+	_art.rolling_distance = data[3]
+	_art.drive(Vector2.from_angle(rotation), 0.0)
+	health = data[4]
+	_bar.queue_redraw()
+	velocity = data[6]
+	for i in riders.size():
+		if data[5][i] and not is_instance_valid(riders[i]):
+			var p: PlayerEntity = world._get_player_by_index(data[5][i])
+			if is_instance_valid(p):
+				_seat(p, i)
+	_sync_riders()
+
+
+func _draw_limb(rig: Node, part: String, start: Vector2, end: Vector2, width: float) -> void:
+	var sprite := rig.get_part(part) as Sprite2D
+	if not sprite or not sprite.texture:
+		return
+	width *= RIDER_SCALE
+	var axis := end - start
+	_occupant.draw_set_transform(start, axis.angle() - PI * 0.5)
+	_occupant.draw_texture_rect(sprite.texture, Rect2(-width * 0.5, -0.5, width, axis.length() + 1), false)
+	_occupant.draw_set_transform(Vector2.ZERO)
+
+
+func _draw_rider(i: int, center: Vector2) -> void:
+	var actor := riders[i]
+	if not is_instance_valid(actor) or not is_instance_valid(actor.visual_root):
+		return
+	var rig = actor.visual_root.get("_body_rig")
+	if not rig or not rig.is_configured():
+		return
+	var head := rig.get_part("head") as Sprite2D
+	var torso := rig.get_part("torso") as Sprite2D
+	var forward := Vector2.from_angle(_art.heading * PI / 4.0)
+	var across := forward.orthogonal() * Vector2(1,0.5)
+	var reach := forward * Vector2(1,0.5)
+	# Keep the pelvis on the cushion and the steering wheel fixed to the dashboard.
+	var hips := center + Vector2(0, 17)
+	var wheel := center + reach * 10 + Vector2(0, 12)
+	center = hips - Vector2(0, 17 * RIDER_SCALE)
+	if _art.heading in [0, 4]:
+		center.x += 3.0 if SEATS[i].rotated(_art.heading * PI / 4.0).y < 0 else -2.0
+	elif _art.heading == 2 and i >= 2:
+		center.y += 3.0
+	elif _art.heading == 6 and i < 2:
+		center.y -= 2.0
+	var shoulder := center + Vector2(0, 9 * RIDER_SCALE)
+	for side: int in [-1, 1]:
+		var suffix := "_left" if side < 0 else "_right"
+		var hip := hips + across * side * 3.0
+		var knee := hip + reach * 8 + Vector2.UP
+		_draw_limb(rig, "shin" + suffix, knee, knee + Vector2(0, 6), 4.3)
+		_draw_limb(rig, "thigh" + suffix, hip, knee, 5)
+	if torso and torso.texture:
+		var size := torso.texture.get_size()
+		size *= 13.0 * RIDER_SCALE / maxf(size.x, size.y)
+		_occupant.draw_texture_rect(torso.texture, Rect2(center + Vector2(0, 11 * RIDER_SCALE) - size * 0.5, size), false)
+	if i == 0 and forward.y >= -0.1:
+		_occupant.draw_arc(wheel, 4.4, 0, TAU, 12, Color("211e16"), 1.8)
+	for side: int in [-1, 1]:
+		if side * across.y < -0.1 or forward.y < -0.9:
+			continue
+		var suffix := "_left" if side < 0 else "_right"
+		var arm := shoulder + across * side * 5.0 * RIDER_SCALE
+		var elbow := arm + Vector2(0, 5 * RIDER_SCALE) + reach * 2
+		var hand := hips + across * side * 4.0 + reach * 6 + Vector2.UP * 2
+		if i == 0:
+			hand = wheel + across * side * 4.0 + Vector2(0, side * _steering * 2)
+		_draw_limb(rig, "upper_arm" + suffix, arm, elbow, 4.5)
+		_draw_limb(rig, "forearm" + suffix, elbow, hand, 3.8)
+		_draw_limb(rig, "hand" + suffix, hand - Vector2.UP * RIDER_SCALE, hand + Vector2.UP * RIDER_SCALE, 3.4)
+	if head and head.texture:
+		var size := head.texture.get_size()
+		size *= 15.0 * RIDER_SCALE / maxf(size.x, size.y)
+		_occupant.draw_texture_rect(head.texture, Rect2(center - size * 0.5, size), false)
+
+
+func _draw_health() -> void:
 	if health < max_health:
-		var ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
-		draw_rect(Rect2(-20, -24, 40, 4), Color(0.1, 0.1, 0.1, 0.8))
-		draw_rect(Rect2(-20, -24, 40.0 * ratio, 4), Color(0.35, 0.85, 0.35, 1.0) if ratio > 0.35 else Color(0.95, 0.3, 0.25, 1.0))
+		var ratio := health / max_health
+		_bar.draw_rect(Rect2(-26, -88, 52, 6), Color("211f19"))
+		_bar.draw_rect(Rect2(-25, -87, 50 * ratio, 4), Color("96b562") if ratio > 0.35 else Color("de603d"))

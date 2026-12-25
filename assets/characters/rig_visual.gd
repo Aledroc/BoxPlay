@@ -31,6 +31,7 @@ var _skin := ""
 var _art_density:=1.0
 var _cape:Sprite2D
 var _phase := 0.0
+var _brush_pose:float=-1.
 var _strength := 0.0
 var _motion_speed := 0.0
 var _was_moving:=false
@@ -52,6 +53,12 @@ var _crawl := false
 var _crawl_blend:=0.0
 var _crawl_shadow_offset:=Vector2.ZERO
 var _crawl_phase:=0.0
+# Derived from the same authoritative/replicated limb visibility as damage.
+var _crawl_support_mode:="both"
+var _single_crawl_blend:=0.0
+var _body_crawl_blend:=0.0
+var _crawl_support_phase:=0.0
+var _crawl_support_planted:=false
 var _attack_elapsed:=0.0
 var _attack_blend:=0.0
 var _attack_stage:=""
@@ -155,6 +162,21 @@ func get_part(part:String)->Sprite2D:
 	return _parts.get(part) as Sprite2D
 func set_weapon_mode(id:String)->void:
 	_weapon_mode=id
+
+func set_brush_pose(phase:float)->void:
+	_brush_pose=phase
+
+func _brush_hand_target(shoulder:Vector2,rest:Vector2,arm_len:float,near:bool,side:float)->Vector2:
+	# A brief stylized three-part utility animation: reveal, broad
+	# silhouette change, return. Skeleton segment lengths remain fixed.
+	var p:=clampf(_brush_pose,0.,1.)
+	var envelope:=smoothstep(0.,.24,p)*(1.-smoothstep(.72,1.,p))
+	if not near:
+		return rest.lerp(shoulder+Vector2(-side*.16,.82)*arm_len,envelope*.35)
+	var sweep:=smoothstep(.27,.64,p)
+	var target:=shoulder+Vector2(side*lerpf(-.23,.73,sweep),lerpf(-.25,.36,sweep))*arm_len
+	return rest.lerp(target,envelope)
+
 func ground_anchor()->Vector2:
 	return (_vec(_skin_data.get("ground",[0,0]))+_sprite_offset+_crawl_shadow_offset)*_sprite_scale
 func shadow_width()->float:
@@ -326,8 +348,26 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	var dt:=minf(delta,.05)
 	var speed:=velocity.length()
 	_crawl_blend=move_toward(_crawl_blend,1.0 if _crawl else 0.0,dt*4.4)
-	if _crawl and speed>3:
-		_crawl_phase=fposmod(_crawl_phase+dt*clampf(speed*.072,.65,2.1),1.0)
+	var left_present:bool=(_bones["upper_arm_left"] as Bone2D).visible
+	var right_present:bool=(_bones["upper_arm_right"] as Bone2D).visible
+	_crawl_support_mode="both"
+	if _crawl:
+		if left_present and not right_present:_crawl_support_mode="left"
+		elif right_present and not left_present:_crawl_support_mode="right"
+		elif not left_present and not right_present:_crawl_support_mode="body"
+	var single_support:=_crawl_support_mode in ["left","right"]
+	_single_crawl_blend=move_toward(_single_crawl_blend,1.0 if single_support else 0.0,dt*6.0)
+	_body_crawl_blend=move_toward(_body_crawl_blend,1.0 if _crawl_support_mode=="body" else 0.0,dt*5.0)
+	if _crawl and (speed>3.0 or (single_support and speed>.5) or (_crawl_support_mode=="body" and speed>.15)):
+		var rate:=clampf(speed*.072,.65,2.1)
+		if _crawl_support_mode=="body":rate=clampf(speed*.12,.25,.65)
+		_crawl_phase=fposmod(_crawl_phase+dt*rate,1.0)
+	elif _crawl and single_support:
+		# Stop after the support hand finishes its recovery, not mid-air.
+		var prior:=fposmod(_crawl_phase+(.5 if _crawl_support_mode=="right" else 0.),1.)
+		if prior>.72:_crawl_phase=fposmod(_crawl_phase+minf(1.-prior,dt*1.4),1.)
+	_crawl_support_phase=fposmod(_crawl_phase+(.5 if _crawl_support_mode=="right" else 0.),1.)
+	_crawl_support_planted=false
 	var active_attack:=attacking or not _attack_stage.is_empty()
 	if active_attack and (not _attack_was_active or (not _previous_attack_stage.is_empty() and _attack_stage.is_empty())):
 		_attack_elapsed=0.0
@@ -397,16 +437,28 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	support.x+=_gait_direction.x*torso_h*.075*running
 	support.y+=torso_h*.30*_crouch
 	_art_pose_active=moving or _settling or armed or _attack_blend>.01 or _crawl_blend>.01 or _crouch>.01 or _radio_pose>.01 or _throw_pose>.01
-	var pull:=sin(_crawl_phase*TAU)
+	var pull:=lerpf(sin(_crawl_phase*TAU),sin(_crawl_support_phase*TAU),_single_crawl_blend)
 	var torso_angle:=beat*.012*_strength+_crouch*side*.08+_gait_direction.x*.10*running
 	if not armed:
 		torso_angle+=side*.18*cast_charge-side*.19*cast_release
 		support+=Vector2(forward.x*torso_h*.12*cast_release,-torso_h*.045*cast_charge)
+	# Heavy mutant lowers its center of mass and braces both shoulders during
+	# the actual special charge; leg IK still solves in this torso transform.
+	var charge_brace:float=_attack_blend*_attack_charge if _skin=="tank" and _attack_stage=="charge" else 0.
+	torso_angle+=forward.x*.19*charge_brace
+	support+=Vector2(forward.x*torso_h*.07,torso_h*.075)*charge_brace
 	var crawl_angle:=side*(.83 if _skin in ["tank","swamper","devil"] else 1.02)+pull*.035
+	# The surviving shoulder bears weight, and the torso follows the same
+	# hand's pull/recovery cycle. Ordinary alternating crawl is unchanged.
+	var support_side:float=-1. if _crawl_support_mode=="left" else 1.
+	crawl_angle+=support_side*_single_crawl_blend*(.038+.024*pull)
+	crawl_angle+=side*.045*_body_crawl_blend
 	var ground_y:=float(_skin_data.get("ground",[0,0])[1])
 	var root_base:Vector2=_bases["torso"]
 	var mean_arm:=(_len("forearm_left")+_len("hand_left")+_len("forearm_right")+_len("hand_right"))*.5
 	var crawl_shift:=Vector2(side*torso_h*(.04+.04*pull),ground_y-root_base.y-mean_arm*.76)
+	crawl_shift+=Vector2(forward.x*mean_arm*.08*pull+support_side*body_w*.025,-mean_arm*.018*pull)*_single_crawl_blend
+	crawl_shift.y+=mean_arm*.07*_body_crawl_blend
 	_pose_joint("torso",lerpf(torso_angle,crawl_angle,_crawl_blend),2,support.lerp(crawl_shift,_crawl_blend))
 	_pose_joint("pelvis",0,1)
 	_pose_joint("head",-beat*.012*_strength+-crawl_angle*.86*_crawl_blend-side*.20*cast_charge+side*.08*cast_release,5)
@@ -452,15 +504,28 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 		if _crawl_blend>.01:
 			# Arms alternately extend to plant, then pull the body over their hands.
 			var p:=fposmod(_crawl_phase+(.5 if l=="right" else 0.0),1.0)
-			var pull_x:=lerpf(.88,.16,smoothstep(.0,.6,p)) if p<.6 else lerpf(.16,.88,smoothstep(.6,1.0,p))
-			var lift:=sin(clampf((p-.6)/.4,0,1)*PI)*.22
+			var one_arm:bool=single_support and l==_crawl_support_mode
+			var solo_mix:=_single_crawl_blend if one_arm else 0.0
+			# One arm spends more of its own cycle in contact, pulls the torso
+			# forward, then lifts/reaches again. The missing branch never takes
+			# a turn or occludes its visible counterpart.
+			var contact_duty:=lerpf(.60,.72,solo_mix)
+			var reach_front:=lerpf(.88,.97,solo_mix);var reach_back:=lerpf(.16,.09,solo_mix)
+			var pull_x:=lerpf(reach_front,reach_back,smoothstep(0.,contact_duty,p)) if p<contact_duty else lerpf(reach_back,reach_front,smoothstep(contact_duty,1.,p))
+			var lift:=sin(clampf((p-contact_duty)/maxf(1.-contact_duty,.01),0.,1.)*PI)*lerpf(.22,.33,solo_mix)
+			var clearance:=lerpf(.10,.045,solo_mix)
 			var torso_bone:=_bones["torso"] as Bone2D
 			var shoulder_world:=torso_bone.transform*shoulder
-			var ground_target:=Vector2(shoulder_world.x+forward.x*arm_len*(pull_x*.85+.12),ground_y-arm_len*(.10+lift))
+			var ground_target:=Vector2(shoulder_world.x+forward.x*arm_len*(pull_x*.85+.12),ground_y-arm_len*(clearance+lift))
+			if one_arm:_crawl_support_planted=p<contact_duty
 			var crawl_target:=torso_bone.transform.affine_inverse()*ground_target
 			if active_attack and l==near:crawl_target+=Vector2(forward.x,0).rotated(-torso_bone.rotation)*arm_len*.20*melee_release
 			target=target.lerp(crawl_target,_crawl_blend)
 			bend=-side
+		elif _brush_pose>=0. and _skin not in DAMAGEABLE:
+			target=_brush_hand_target(shoulder,target,arm_len,l==near,side)
+			bend=side if l==near else -side
+			wrist=side*lerpf(-.24,.30,smoothstep(.27,.64,_brush_pose)) if l==near else 0.
 		elif l==near and _throw_pose>0:
 			var progress:=1-_throw_pose
 			target=shoulder+Vector2(side*lerpf(-.25,.82,progress),lerpf(-.40,.45,progress))*arm_len
@@ -474,17 +539,24 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			var torso:=_bones["torso"] as Bone2D
 			target=torso.to_local(main_hand.global_position+forward*body_w*_sprite_scale.x*.35)
 			bend=-side
+		elif charge_brace>.01 and not armed:
+			var brace:=shoulder+Vector2(forward.x*.58+sign*.10,.42+forward.y*.20)*arm_len
+			target=target.lerp(brace,charge_brace)
+			bend=side if l==near else -side
+			wrist=side*.16*charge_brace
 		elif _attack_blend>.01 and not armed:
 			var reach:=.88 if _skin in ["tank","devil","runner"] else .68
 			var strike_strength:=melee_release*(1.0 if l==near else .72)
 			var strike:=shoulder+Vector2(forward.x*reach,.28+forward.y*.23)*arm_len
 			var draw_back:=shoulder+Vector2(-forward.x*.30,-.18 if _skin in ["devil","screamer","spitter"] else .33)*arm_len
+			if _skin=="bomber" and _attack_stage=="windup":
+				draw_back=shoulder+Vector2(sign*.35,.10)*arm_len
 			if _attack_stage=="scream":
 				draw_back=shoulder+Vector2(sign*.66,-.28)*arm_len
 				wrist=sign*.23*cast_charge
 			target=target.lerp(draw_back,cast_charge).lerp(strike,strike_strength)
 			if _skin=="tank":wrist=side*.22*strike_strength
-		_solve_arm(l,target,bend,l==near,wrist)
+		_solve_arm(l,target,bend,l==near or (_crawl_blend>.1 and single_support and l==_crawl_support_mode),wrist)
 	if _crawl_blend>.01:
 		_align_crawl_to_ground()
 	else:_crawl_shadow_offset=Vector2.ZERO

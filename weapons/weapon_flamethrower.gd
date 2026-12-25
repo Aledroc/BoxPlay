@@ -15,8 +15,8 @@ func _init() -> void:
 	fire_rate = 2.0 # 0.08s
 	cooldown_time = 2.0 / LOGIC_FPS
 	is_auto = true
-	max_ammo = 120
-	ammo = 120
+	max_ammo = 180
+	ammo = 180
 	spread_angle = deg_to_rad(cone_spread_deg)
 	range_px = 180.0
 	projectile_scene = preload("res://weapons/fireball_projectile.tscn")

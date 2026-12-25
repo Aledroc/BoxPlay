@@ -135,7 +135,7 @@ func _ready() -> void:
 	assert(bool(WeaponData.get_weapon("flamethrower_m2a1").get("ignores_armor", false)) == true, "Flamethrower should ignore armor")
 	assert(int(WeaponData.get_weapon("m67_recoilless").get("penetration", 0)) == 4, "M67 should have pen 4")
 	assert(int(WeaponData.get_weapon("m72_law").get("penetration", 0)) == 4, "M72 LAW should have pen 4")
-	assert(WeaponData.get_total_ammo(WeaponData.get_weapon("m72_law")) == 3, "M72 LAW should have 3 shots")
+	assert(WeaponData.get_total_ammo(WeaponData.get_weapon("m72_law")) == 5, "limited support item has increased game reserve")
 
 	var test_player: PlayerEntity = PlayerEntity.new()
 	add_child(test_player)

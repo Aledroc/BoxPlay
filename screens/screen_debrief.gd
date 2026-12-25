@@ -2,18 +2,16 @@ class_name ScreenDebrief
 extends Control
 
 ## ScreenDebrief displays final game stats (Single & Coop modes),
-## records high scores in SaveData, and provides options to retry or exit to menu.
+## records high scores in SaveData, and provides an option to return to the lobby.
 
 @onready var title_label: Label = $TitleLabel
 @onready var score_label: Label = $StatsContainer/ScoreLabel
 @onready var zombies_killed_label: Label = $StatsContainer/ZombiesKilledLabel
 @onready var wave_reached_label: Label = $StatsContainer/WaveReachedLabel
 @onready var time_survived_label: Label = $StatsContainer/TimeSurvivedLabel
-@onready var retry_button: Button = $ButtonsContainer/RetryButton
 @onready var menu_button: Button = $ButtonsContainer/MenuButton
 @onready var back_button: Button = $BackButton
 
-signal play_again_pressed
 signal main_menu_pressed
 
 const END_TEXTS: Array[String] = [
@@ -36,8 +34,6 @@ var _mission_extra_nodes: Array[Control] = []
 
 
 func _ready() -> void:
-	if retry_button:
-		retry_button.pressed.connect(_on_retry_pressed)
 	if menu_button:
 		menu_button.pressed.connect(_on_menu_pressed)
 	if back_button:
@@ -45,8 +41,6 @@ func _ready() -> void:
 
 	if has_node("/root/NetworkManager"):
 		var nm = get_node("/root/NetworkManager")
-		if nm.is_client() and retry_button:
-			retry_button.text = "LOBBY"
 		if nm.is_network_active() and menu_button:
 			menu_button.text = "LAN LOBBY"
 
@@ -84,7 +78,6 @@ func _apply_vietnam_style() -> void:
 	VietnamTheme.apply_label(time_survived_label)
 
 	VietnamTheme.apply_button(menu_button, 20)
-	VietnamTheme.apply_button(retry_button, 20)
 	_style_footer_links()
 
 
@@ -178,6 +171,8 @@ func _update_mission_display() -> void:
 
 	if title_label:
 		title_label.text = "ЭВАКУАЦИЯ УСПЕШНА" if success else "ОПЕРАЦИЯ ПРОВАЛЕНА"
+		if mission_summary.get("evacuated_slots") is Array:
+			title_label.text += " · %d/%d" % [mission_summary.evacuated_slots.size(),int(mission_summary.get("evacuation_squad_size",0))]
 	if score_label:
 		score_label.text = "+%d XP" % xp_total
 	if zombies_killed_label:
@@ -201,6 +196,7 @@ func _update_mission_display() -> void:
 	var breakdown_label := Label.new()
 	breakdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	breakdown_label.text = "Цели: +%d XP | Модификаторы: +%d XP | Штраф: -%d XP" % [obj_xp, mod_xp, penalty]
+	if int(xp_b.get("random_bonus",0))>0:breakdown_label.text+=" | RANDOM: +%d XP"%int(xp_b.random_bonus)
 	VietnamTheme.apply_label(breakdown_label)
 	breakdown_label.add_theme_font_size_override("font_size", 15)
 	stats_container.add_child(breakdown_label)
@@ -258,27 +254,6 @@ func _record_high_score() -> void:
 		if not sd.username.is_empty():
 			p_name = sd.username
 		sd.add_high_score(p_name, score, wave, kills)
-
-
-func _on_retry_pressed() -> void:
-	if has_node("/root/SoundManager"):
-		get_node("/root/SoundManager").play_sound(SoundManager.SOUND_WORLD_END)
-	play_again_pressed.emit()
-	if has_node("/root/NetworkManager"):
-		var nm = get_node("/root/NetworkManager")
-		if nm.is_host() and nm.get_connected_peer_count() > 0:
-			nm.start_lan_match(nm.synced_mode, nm.synced_world_index, nm.synced_difficulty)
-			return
-		elif nm.is_network_active():
-			if get_tree().current_scene == self:
-				get_tree().change_scene_to_file("res://world/lobby_world.tscn")
-			return
-	if has_node("/root/GameManager"):
-		get_node("/root/GameManager").change_state(GameManager.State.LOADING_WORLD)
-	if get_tree().current_scene == self:
-		var world_path := "res://world/world.tscn"
-		if ResourceLoader.exists(world_path):
-			get_tree().change_scene_to_file(world_path)
 
 
 func _on_menu_pressed() -> void:

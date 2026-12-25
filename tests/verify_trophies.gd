@@ -4,10 +4,13 @@ var _failures: Array[String] = []
 
 
 func _ready() -> void:
-	_test_generation_counts_and_determinism()
-	_test_collect_and_drop()
-	_test_credit_only_on_extraction()
-	_test_radar_visibility()
+	if "--credit-only" in OS.get_cmdline_user_args():
+		_test_credit_only_on_extraction()
+	else:
+		_test_generation_counts_and_determinism()
+		_test_collect_and_drop()
+		_test_credit_only_on_extraction()
+		_test_radar_visibility()
 
 	if _failures.is_empty():
 		print("ALL TROPHY TESTS PASSED")
@@ -96,10 +99,17 @@ func _test_credit_only_on_extraction() -> void:
 	w.entities.add_child(p_alive)
 
 	var p_dead := PlayerEntity.new()
+	p_dead.player_index=2
 	p_dead.is_dead = true
 	p_dead.add_carried_trophy("intel", 3)
 	w.players.append(p_dead)
 	w.entities.add_child(p_dead)
+	var p_left:=PlayerEntity.new()
+	p_left.player_index=3
+	p_left.add_carried_trophy("intel",1)
+	w.players.append(p_left)
+	w.entities.add_child(p_left)
+	w._evacuated_slots=[1]
 
 	var before_dogtag: int = sd.get_trophy_count("dogtag")
 	var before_intel: int = sd.get_trophy_count("intel")
@@ -112,11 +122,11 @@ func _test_credit_only_on_extraction() -> void:
 	var prev_bb: int = sd.get_trophy_count("blackbox")
 	_assert(prev_dogtag == before_dogtag and prev_intel == before_intel and prev_bb == before_bb, "fail must not credit SaveData")
 
-	# Successful extraction credits only alive players
+	# Successful extraction credits only those actually evacuated
 	var credited := w._credit_extracted_trophies(false)
 	sd.add_trophies(credited, false)
 	_assert(int(credited["dogtag"]) == 2, "credited dogtag should be 2")
-	_assert(int(credited["intel"]) == 0, "dead player intel must not be credited")
+	_assert(int(credited["intel"]) == 0, "dead or living non-evacuated player intel must not be credited")
 	_assert(int(credited["blackbox"]) == 1, "credited blackbox should be 1")
 	_assert(sd.get_trophy_count("dogtag") == before_dogtag + 2, "SaveData dogtag updated")
 	_assert(sd.get_trophy_count("blackbox") == before_bb + 1, "SaveData blackbox updated")

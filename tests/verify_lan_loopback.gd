@@ -25,6 +25,7 @@ var _c2_started: bool = false
 var _host_got_c1_input: bool = false
 var _host_got_c2_input: bool = false
 var _host_got_c2_weapon: bool = false
+var _host_got_c1_brush: bool = false
 var _c1_received_snapshot: bool = false
 var _c2_received_snapshot: bool = false
 var _c1_received_event: bool = false
@@ -200,6 +201,8 @@ func _run_multi_branch_test() -> void:
 	_host_nm.client_weapon_action_received.connect(func(peer_id: int, action: String, val: int):
 		if _host_nm.get_peer_slot(peer_id) == 3 and action == "slot" and val == 3:
 			_host_got_c2_weapon = true
+		if _host_nm.get_peer_slot(peer_id)==2 and action=="clear_brush":
+			_host_got_c1_brush=true
 	)
 
 	_client1_nm.world_snapshot_received.connect(func(snap: Variant):
@@ -280,12 +283,13 @@ func _tick_multi_branch() -> void:
 		_client1_nm.send_client_input({"move": Vector2(1, 0), "aim": Vector2(1, 0), "fire": true})
 		_client2_nm.send_client_input({"move": Vector2(0, -1), "aim": Vector2(0, -1), "fire": false})
 		_client2_nm.send_client_weapon_action("slot", 3)
+		_client1_nm.send_client_weapon_action("clear_brush")
 		_host_nm.send_world_snapshot(_mission_snapshot)
 		_host_nm.send_world_event("explosion_fx", {"pos": Vector2(100, 100), "rad": 64.0})
 
-	elif _step == 3 and _host_got_c1_input and _host_got_c2_input and _host_got_c2_weapon and _c1_received_snapshot and _c2_received_snapshot and _c1_received_event and _c2_received_event:
+	elif _step == 3 and _host_got_c1_input and _host_got_c2_input and _host_got_c2_weapon and _host_got_c1_brush and _c1_received_snapshot and _c2_received_snapshot and _c1_received_event and _c2_received_event:
 		_step = 4
-		print("[PASS] Per-peer input routing (P2 & P3), weapon action, mission snapshot, and event RPCs verified")
+		print("[PASS] Per-peer input routing (P2 & P3), weapon/tool action, mission snapshot, and event RPCs verified")
 		# Disconnect only Client 2 first -> Host and Client 1 must stay alive
 		_client2_nm.disconnect_network()
 
@@ -334,6 +338,15 @@ func _verify_world_mission_snapshot() -> void:
 	w.players[1].player_name = "BravoClient"
 	w.players[2].player_name = "CharlieP3"
 	w.players[2].global_position = Vector2(333, 222)
+	var changed_weapon:=w.players[2].equip_weapon_by_id("m16a1")
+	w.players[2].select_weapon_index(w.players[2].weapons.find(changed_weapon))
+	changed_weapon.mag_ammo=0
+	changed_weapon.magazines_left=changed_weapon.mag_count-2
+	changed_weapon.ammo=changed_weapon.mag_size*changed_weapon.magazines_left
+	changed_weapon.is_reloading=true
+	changed_weapon.reload_timer=.7
+	w.players[2].velocity=Vector2(12,4)
+	w.players[2].is_crouching=true
 
 	# An enemy of the run must show up in the snapshot.
 	var zombie := (load("res://entities/zombie.tscn") as PackedScene).instantiate() as ZombieEntity
@@ -345,6 +358,9 @@ func _verify_world_mission_snapshot() -> void:
 	zombie.last_limb_hit_direction=Vector2.RIGHT
 	zombie.last_limb_hit_position=Vector2(118,143)
 
+	w.players[1].begin_brush_action(Vector2.UP,-1)
+	w.players[1].health=80.
+	w.players[1].apply_status(DamageSystem.STATUS_POISON,3.)
 	var snapshot: Dictionary = w._build_world_snapshot()
 	assert(str(snapshot.get("k", "")) == "mission", "Snapshot must carry the 'mission' marker")
 	for key in ["en", "ob", "pj", "pl", "ms"]:
@@ -353,7 +369,7 @@ func _verify_world_mission_snapshot() -> void:
 	var plist: Array = snapshot.get("pl", [])
 	assert(plist.size() == 3, "Snapshot must carry the 3 players (got %d)" % plist.size())
 	var p3 = plist[2]
-	assert(p3 is Array and (p3 as Array).size() == 5, "A player entry is [slot, x, y, aim_x, aim_y]")
+	assert(p3 is Array and (p3 as Array).size() == 6, "A player entry preserves the original 5 slots and appends authoritative weapon state")
 	assert(int(p3[0]) == 3, "The third player must sit in slot 3 (got %d)" % int(p3[0]))
 	assert(is_equal_approx(float(p3[1]), 333.0) and is_equal_approx(float(p3[2]), 222.0), "Decoded P3 position mismatch")
 
@@ -378,6 +394,15 @@ func _verify_world_mission_snapshot() -> void:
 	client_world._apply_world_snapshot(snapshot)
 	assert(client_world.players.size() == 3, "The client world must have the players of the snapshot")
 	assert(client_world.players[2].global_position.is_equal_approx(Vector2(333, 222)), "The client must move the puppet to the host position")
+	var remote_weapon:=client_world.players[2].active_weapon
+	assert(remote_weapon.weapon_id==changed_weapon.weapon_id and remote_weapon.mag_ammo==changed_weapon.mag_ammo and remote_weapon.magazines_left==changed_weapon.magazines_left and remote_weapon.ammo==changed_weapon.ammo and remote_weapon.max_ammo==changed_weapon.max_ammo and remote_weapon.is_reloading, "Client must receive authoritative game reserve, magazine and reload")
+	assert(client_world.players[1].brush_clear_timer>0. and client_world.players[1].brush_clear_direction==Vector2.UP,"Client receives the timed clearing tool pose")
+	assert(client_world.players[1].is_poisoned() and is_equal_approx(client_world.players[1].health,80.),"Host poison status and actual HP reach the client")
+	assert(client_world.players[2].velocity==Vector2(12,4) and client_world.players[2].is_crouching, "Client receives locomotion state for synced visual/audio steps")
+	var old_snapshot:=snapshot.duplicate(true)
+	old_snapshot["pl"][2]=(p3 as Array).slice(0,5)
+	client_world._apply_world_snapshot(old_snapshot)
+	assert(remote_weapon.magazines_left==changed_weapon.magazines_left and remote_weapon.is_reloading, "Old five-field player snapshot still preserves known reserve")
 	var client_enemies := 0
 	for c in client_world.entities.get_children():
 		if c is ZombieEntity:
@@ -404,6 +429,9 @@ func _verify_world_mission_snapshot() -> void:
 	assert(w.players[1].is_remote_controlled == true, "The remote player must be marked as remote controlled")
 	assert(w.players[1].remote_move_vec.is_equal_approx(Vector2(1, 0)), "The remote input must reach the player")
 	assert(w.players[1].remote_fire == true, "The fire flag must reach the player")
+	w.players[1].brush_clear_timer=0.
+	w._on_client_utility_action_received(77,"clear_brush",0)
+	assert(w.players[1].brush_clear_timer>0.,"Host routes clearing utility request to the authoritative remote actor")
 	nm_auto.players_info = saved_roster
 
 	_mission_snapshot = snapshot

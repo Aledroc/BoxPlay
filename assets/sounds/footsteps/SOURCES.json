@@ -1,0 +1,38 @@
+[
+  {
+    "files": "grass_0.ogg to grass_4.ogg",
+    "collection": "Footsteps on different surfaces — congusbongus",
+    "collection_url": "https://opengameart.org/content/footsteps-on-different-surfaces",
+    "collection_license": "CC BY 3.0",
+    "collection_license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "original_credit_and_license": "Derived from footstep-grass.wav by swuing\nhttps://freesound.org/people/swuing/sounds/38874/\n\nhttp://creativecommons.org/licenses/by/3.0/",
+    "changes": "Copied existing Ogg recordings from the source archive; no new audio was synthesized. In-game volume, distance and subtle pitch adjustment only."
+  },
+  {
+    "files": "gravel_0.ogg to gravel_4.ogg",
+    "collection": "Footsteps on different surfaces — congusbongus",
+    "collection_url": "https://opengameart.org/content/footsteps-on-different-surfaces",
+    "collection_license": "CC BY 3.0",
+    "collection_license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "original_credit_and_license": "Derived from Pack: Gravel Footsteps by Ali_6868\nhttps://freesound.org/people/Ali_6868/packs/21608/\n\nhttps://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "Copied existing Ogg recordings from the source archive; no new audio was synthesized. In-game volume, distance and subtle pitch adjustment only."
+  },
+  {
+    "files": "water_0.ogg to water_4.ogg",
+    "collection": "Footsteps on different surfaces — congusbongus",
+    "collection_url": "https://opengameart.org/content/footsteps-on-different-surfaces",
+    "collection_license": "CC BY 3.0",
+    "collection_license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "original_credit_and_license": "Derived from Water Footsteps by EminYILDIRIM\nhttps://freesound.org/people/EminYILDIRIM/sounds/608663/\n\nAnd footstep-concrete.wav by swuing\nhttp://www.freesound.org/people/swuing/sounds/38873/\n\nhttp://creativecommons.org/licenses/by/3.0/",
+    "changes": "Copied existing Ogg recordings from the source archive; no new audio was synthesized. In-game volume, distance and subtle pitch adjustment only."
+  },
+  {
+    "files": "wood_0.ogg to wood_4.ogg",
+    "collection": "Footsteps on different surfaces — congusbongus",
+    "collection_url": "https://opengameart.org/content/footsteps-on-different-surfaces",
+    "collection_license": "CC BY 3.0",
+    "collection_license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "original_credit_and_license": "Derived from footstep-wood.wav by swuing\nhttps://freesound.org/people/swuing/sounds/38876/\n\nhttp://creativecommons.org/licenses/by/3.0/",
+    "changes": "Copied existing Ogg recordings from the source archive; no new audio was synthesized. In-game volume, distance and subtle pitch adjustment only."
+  }
+]

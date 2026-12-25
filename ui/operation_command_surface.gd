@@ -1,0 +1,437 @@
+extends Control
+## Black Lotus's own coherent field instrument. Reads authoritative presentation
+## data and never changes gameplay or sends requests. The existing map/radio
+## controllers remain responsible for actual interactions.
+const F:FontFile=preload("res://assets/hud/calibri.ttf")
+const B:FontFile=preload("res://assets/hud/calibri_bold.ttf")
+const CREAM:=Color("#f0e7cb")
+const GOLD:=Color("#ddc58c")
+const MUTED:=Color("#c1c3ad")
+const GREEN:=Color("#a5c280")
+const RED:=Color("#e9957c")
+const DARK:=Color("#141b13")
+var mission:Node
+var source:Node
+var reveal:=0.
+var _a:=1.
+var _refresh:=0.
+var _slot_ttl:=0.
+var _selection:=""
+var _radio_state:=""
+var _radio_reveal:=0.
+var _art:Dictionary={}
+var _strat_art:Dictionary={}
+var _last_layout:Dictionary={}
+func _ready()->void:
+ mouse_filter=Control.MOUSE_FILTER_IGNORE
+ set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func configure(world:Node,mission_hud:Node)->void:
+ mission=world;source=mission_hud
+ queue_redraw()
+
+func _process(delta:float)->void:
+ if not is_instance_valid(mission):return
+ _slot_ttl=maxf(0.,_slot_ttl-delta)
+ var p:PlayerEntity=mission._get_local_player()
+ if is_instance_valid(p) and p.operation_slots_enabled:
+  var signature:=str(p.operation_selected_slot)+str(p.operation_loadout_ids())
+  if not _selection.is_empty() and _selection!=signature and reveal>.99:_slot_ttl=1.35
+  _selection=signature
+ var radio_open:bool=is_instance_valid(mission.stratagem_controller) and (mission.stratagem_controller.menu_open or not mission.stratagem_controller.armed_stratagem_id.is_empty())
+ var next_reveal:=move_toward(_radio_reveal,1. if radio_open else 0.,delta*7.)
+ if absf(next_reveal-_radio_reveal)>.001:queue_redraw()
+ _radio_reveal=next_reveal
+ _refresh-=delta
+ if _refresh<=0.:
+  _refresh=.05;queue_redraw()
+
+func set_reveal(value:float)->void:
+ var next:=clampf(value,0.,1.)
+ if absf(reveal-next)<.001:return
+ reveal=next;queue_redraw()
+
+func update_radio_state(controller:StratagemController)->void:
+ var signature:="" if not is_instance_valid(controller) else str(controller.menu_open)+controller.armed_stratagem_id+str(controller.input_buffer)
+ if signature!=_radio_state:
+  _radio_state=signature;queue_redraw()
+
+func _col(c:Color,alpha:float=1.)->Color:return Color(c,c.a*_a*alpha)
+func _line(a:Vector2,b:Vector2,c:Color,width:float=1.)->void:draw_line(a,b,_col(c),width,true)
+func _rect(r:Rect2,c:Color)->void:draw_rect(r,_col(c),true)
+func _poly(points:PackedVector2Array,c:Color)->void:draw_colored_polygon(points,_col(c))
+func _plate(r:Rect2,accent:Color=GOLD,opacity:float=.72)->void:
+ # Small angled field plates, tuned to the content; no big opaque screen border.
+ var x:=r.position.x;var y:=r.position.y;var w:=r.size.x;var h:=r.size.y
+ _poly(PackedVector2Array([Vector2(x,y),Vector2(x+w-7,y),Vector2(x+w,y+7),Vector2(x+w,y+h),Vector2(x+7,y+h),Vector2(x,y+h-7)]),Color(DARK,opacity))
+ _line(Vector2(x,y),Vector2(x+minf(w*.43,83.),y),Color(accent,.70),1.5)
+ _line(Vector2(x,y+5),Vector2(x,y+minf(h-5,24.)),Color(accent,.55),2.)
+func _fit(value:String,max_width:float,font:Font,n:int)->String:
+ if font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x<=max_width:return value
+ var t:=value
+ while t.length()>1 and font.get_string_size(t+"…",HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>max_width:t=t.left(t.length()-1)
+ return t+"…"
+func _text(pos:Vector2,value:String,n:int=13,color:Color=CREAM,bold:bool=false,width:float=-1,align:int=HORIZONTAL_ALIGNMENT_LEFT)->void:
+ var f:Font=B if bold else F
+ var t:=_fit(value,width,f,n) if width>0. else value
+ draw_string_outline(f,pos,t,align,width,n,2,_col(Color("#101710"),.94))
+ draw_string(f,pos,t,align,width,n,_col(color))
+func _right(pos:Vector2,value:String,n:int=13,c:Color=CREAM,bold:bool=false)->void:
+ var f:Font=B if bold else F
+ _text(pos-Vector2(f.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x,0),value,n,c,bold)
+func _wrap(value:String,max_width:float,n:int,max_lines:int=2)->Array[String]:
+ var out:Array[String]=[];var line:=""
+ for word in value.split(" ",false):
+  var candidate:=(line+" "+word).strip_edges()
+  if F.get_string_size(candidate,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>max_width and not line.is_empty():
+   out.append(line);line=word
+   if out.size()>=max_lines:break
+  else:line=candidate
+ if out.size()<max_lines and not line.is_empty():out.append(line)
+ return out
+func _diamond(center:Vector2,r:float,c:Color,filled:bool=false)->void:
+ var pts:=PackedVector2Array([center+Vector2(0,-r),center+Vector2(r,0),center+Vector2(0,r),center+Vector2(-r,0)])
+ if filled:_poly(pts,c)
+ else:
+  pts.append(pts[0]);draw_polyline(pts,_col(c),1.5,true)
+func _bar(r:Rect2,ratio:float,c:Color,segments:int=0)->void:
+ _rect(r,Color("#080d09"))
+ var inner:=r.grow(-1.)
+ if inner.size.x<=0 or inner.size.y<=0:return
+ if segments<=1:
+  _rect(Rect2(inner.position,Vector2(inner.size.x*clampf(ratio,0.,1.),inner.size.y)),c)
+ else:
+  var gap:=2.;var sw:float=(inner.size.x-gap*float(segments-1))/float(segments)
+  for i in segments:
+   var amount:=clampf(ratio*segments-i,0.,1.)
+   _rect(Rect2(inner.position+Vector2(i*(sw+gap),0),Vector2(sw,inner.size.y)),Color("#394233"))
+   if amount>0.:_rect(Rect2(inner.position+Vector2(i*(sw+gap),0),Vector2(sw*amount,inner.size.y)),c)
+func _health(p:PlayerEntity)->Color:
+ var r:=p.health/maxf(1.,p.max_health)
+ return RED if r<.30 else (GOLD if r<.62 else GREEN)
+func _weapon_art(id:String)->Texture2D:
+ if id.is_empty():return null
+ if _art.has(id):return _art[id]
+ var resolved:=WeaponData.resolve_id(id)
+ for path in ["res://assets/utility/machete.svg" if id=="machete" else "", "res://assets/weapons/held_hd/"+id+".png","res://assets/weapons/held_hd/"+resolved+".png",WeaponData.get_icon_path(id)]:
+  if not path.is_empty() and ResourceLoader.exists(path):
+   _art[id]=load(path) as Texture2D;return _art[id]
+ _art[id]=null
+ return null
+func _strat_icon(id:String)->Texture2D:
+ if not _strat_art.has(id):_strat_art[id]=StratagemData.load_icon(id)
+ return _strat_art[id]
+func _icon(tex:Texture2D,r:Rect2,tint:Color=Color.WHITE)->void:
+ if not is_instance_valid(tex):return
+ var dims:=tex.get_size()
+ if dims.x<=0 or dims.y<=0:return
+ var s:=minf(r.size.x/dims.x,r.size.y/dims.y)
+ var fit:=dims*s
+ draw_texture_rect(tex,Rect2(r.get_center()-fit*.5,fit),false,_col(tint))
+func _cross(p:Vector2,c:Color,n:float=8.)->void:
+ _rect(Rect2(p-Vector2(n*.5,n*.16),Vector2(n,n*.32)),c)
+ _rect(Rect2(p-Vector2(n*.16,n*.5),Vector2(n*.32,n)),c)
+func _grenade(p:Vector2,c:Color)->void:
+ _poly(PackedVector2Array([p+Vector2(-4,-2),p+Vector2(-2,-5),p+Vector2(3,-5),p+Vector2(5,-2),p+Vector2(5,5),p+Vector2(1,7),p+Vector2(-4,4)]),c)
+ _line(p+Vector2(-1,-5),p+Vector2(-1,-8),c,2.)
+ _line(p+Vector2(-1,-8),p+Vector2(4,-8),c,1.5)
+func _arrow(center:Vector2,d:String,c:Color)->void:
+ var v:=Vector2.UP
+ match d:
+  "D":v=Vector2.DOWN
+  "L":v=Vector2.LEFT
+  "R":v=Vector2.RIGHT
+ var side:=v.orthogonal()
+ _poly(PackedVector2Array([center+v*5,center-v*1+side*5,center-v*1+side*2,center-v*5+side*2,center-v*5-side*2,center-v*1-side*2,center-v*1-side*5]),c)
+func _slot_mark(pos:Vector2,slot:int,c:Color)->void:
+ _poly(PackedVector2Array([pos,pos+Vector2(19,0),pos+Vector2(19,13),pos+Vector2(15,17),pos+Vector2(0,17)]),c)
+ draw_string(B,pos+Vector2(6,13),str(slot),HORIZONTAL_ALIGNMENT_LEFT,-1,12,_col(DARK))
+func _local_weapon_id(p:PlayerEntity)->String:
+ if p.operation_slots_enabled and p.operation_selected_slot==4:return "machete"
+ return p.active_weapon.weapon_id if is_instance_valid(p.active_weapon) else ""
+func _reserve_header()->void:
+ var x:=14.;var y:=14.;var w:=195.
+ _plate(Rect2(x,y,w,42.),GOLD,.64)
+ _text(Vector2(x+10,y+15),"РАДИОСЕТЬ",10,MUTED,true)
+ var jammed:bool=mission.is_stratagems_blocked()
+ _text(Vector2(x+10,y+32),"СВЯЗЬ ПОДАВЛЕНА" if jammed else "CTRL  ·  ВЫЗОВ",13,RED if jammed else CREAM,true,w-70.)
+ _cross(Vector2(x+w-61,y+14),GREEN,12.)
+ _right(Vector2(x+w-8,y+18),"%d/%d"%[mission.reinforcements_left,mission.reinforcements_max],15,GREEN if mission.reinforcements_left>3 else RED,true)
+ _right(Vector2(x+w-8,y+32),"РЕЗЕРВ",10,MUTED)
+ _last_layout["radio_header"]=Rect2(x,y,w,42.)
+
+func objective_bottom()->float:
+ var map_open:bool=is_instance_valid(source) and is_instance_valid(source._tactical_panel) and source._tactical_panel.visible
+ return 133.+(minf(4,source.station_rows.size())*18.+12. if map_open else 0.)
+
+func _near_task(p:PlayerEntity)->bool:
+ if not is_instance_valid(p) or p.is_dead or p.airlift_active or mission.phase!="station":return false
+ var i:int=mission.station_index
+ if i<0 or i>=mission.objectives.size():return false
+ var task:MissionObjective=mission.objectives[i]
+ if task.done or task.failed:return false
+ # The entrance ring is the existing server trigger; once the objective is
+ # active, its confirmed route/cargo/convoy marker is also part of the task.
+ # Never reveal its hidden instruction merely because another peer is near.
+ var radius:float=mission.STATION_TRIGGER
+ if p.global_position.distance_to(task.zone)<=radius:return true
+ if bool(task.state.get("started",false)):
+  return p.global_position.distance_to(_objective_target(p))<=radius
+ return false
+
+func _objective(p:PlayerEntity)->void:
+ var map_open:bool=source._tactical_panel.visible
+ var extraction:bool=mission.phase=="extraction"
+ if not map_open and not extraction and not _near_task(p):return
+ var w:=minf(238.,size.x*.30);var x:=size.x-w-14.;var y:=14.
+ var title:String=source.active_task_label.text if is_instance_valid(source.active_task_label) else "ПРИКАЗ"
+ var codename:=title
+ var desc:String=source.active_desc_label.text if is_instance_valid(source.active_desc_label) else ""
+ var station_count:String=source.station_count_label.text if is_instance_valid(source.station_count_label) else ""
+ station_count=station_count.replace("ЗАДАНИЯ","").replace("ЦЕЛЬ","").strip_edges().trim_prefix("·").strip_edges()
+ var extraction_timer:float=-1.
+ if extraction:
+  title="ЭВАКУАЦИЯ"
+  match mission.extraction_state:
+   "idle":desc="Вызовите вертолёт в зоне [E]"
+   "holding":desc="Удерживайте площадку";extraction_timer=mission.extraction_timer
+   "landed":desc="Войдите в кольцо посадки";extraction_timer=mission.extraction_timer
+   "departed":desc="Вертолёт покидает сектор"
+ elif title.is_empty() or title=="-":title="КОНТАКТ С ШТАБОМ"
+ elif mission.station_index>=0 and mission.station_index<mission.objectives.size() and not desc.begins_with("Войдите в круг"):
+  var task:MissionObjective=mission.objectives[mission.station_index]
+  if not desc.is_empty() and bool(task.state.get("started",false)):title=str(task.definition.get("title",title))
+ var lines:=_wrap(desc,w-28.,12)
+ var frac:float=source.progress_bar.value/100. if is_instance_valid(source.progress_bar) else 0.
+ var progress:=frac>.001 and frac<.999 and not extraction
+ var height:=57.+maxi(lines.size(),1)*15.+(12. if progress else 0.)
+ if map_open:height+=minf(source.station_rows.size(),4)*17.+12.
+ var box:=Rect2(x,y,w,height)
+ _plate(box,GOLD,.74)
+ var header:="ОП. "+str(mission.mission_name).to_upper() if map_open else ("ПРИКАЗ · ЭВАКУАЦИЯ" if extraction else "ЗАДАЧА · "+codename.to_upper())
+ _text(Vector2(x+10,y+15),header,11,MUTED,true,w-70 if map_open else w-18)
+ if map_open:
+  var total:=maxi(0,ceili(mission.operation_time_remaining))
+  _right(Vector2(x+w-9,y+19),"%02d:%02d"%[total/60,total%60],20,CREAM,true)
+  _last_layout["general_timer"]=Rect2(x+w-69,y+2,61.,22.)
+ _line(Vector2(x+10,y+25),Vector2(x+w-10,y+25),Color(GOLD,.3))
+ _diamond(Vector2(x+17,y+40),6.,GOLD)
+ _text(Vector2(x+29,y+45),title.to_upper(),16,CREAM,true,w-85. if map_open or extraction_timer>=0. else w-38.)
+ if extraction_timer>=0.:
+  var total:=maxi(0,ceili(extraction_timer))
+  _right(Vector2(x+w-10,y+44),"%02d:%02d"%[total/60,total%60],15,GOLD,true)
+ elif map_open:_right(Vector2(x+w-10,y+44),station_count,12,GOLD,true)
+ var yy:=y+61.
+ for line in lines:
+  _text(Vector2(x+12,yy),line,12,CREAM,false,w-22.);yy+=15.
+ if progress:
+  _bar(Rect2(x+12,yy-5,w-60,5),frac,GOLD)
+  _right(Vector2(x+w-11,yy+1),"%d%%"%roundi(frac*100.),11,GOLD,true);yy+=12.
+ if map_open:
+  _line(Vector2(x+10,yy-3),Vector2(x+w-10,yy-3),Color(GOLD,.25));yy+=10.
+  for i in source.station_rows.keys():
+   var row:Dictionary=source.station_rows[i];var done:bool=row.get("done",false)
+   var active:bool=int(i)==source._active_index and not done
+   _diamond(Vector2(x+17,yy-4),4.,GREEN if done else GOLD if active else MUTED,done or active)
+   _text(Vector2(x+28,yy),row.title.text,12,CREAM if active else MUTED,active,w-95)
+   if not row.status.text.is_empty():_right(Vector2(x+w-10,yy),_fit(row.status.text,62,F,10),10,GREEN if done else MUTED)
+   yy+=17.
+ _last_layout["objective"]=box
+func _objective_target(p:PlayerEntity)->Vector2:
+ if mission.phase=="extraction":return mission.extract_pos
+ var index:int=mission.station_index
+ if is_instance_valid(source.tactical_map):
+  var data:Array=source.tactical_map.objective_data
+  if index>=0 and index<data.size():return data[index].get("pos",p.global_position)
+ if index>=0 and index<mission.objectives.size():return mission.objectives[index].zone
+ return p.global_position
+func _bearing(p:PlayerEntity)->void:
+ # A top-down sector indicator, not a fictional rotating 3D horizon.
+ var x:=size.x*.5;var top:=14.;var w:=minf(226.,size.x*.29)
+ var r:=Rect2(x-w*.5,top,w,35)
+ _plate(r,GOLD,.55)
+ var target:=_objective_target(p)-p.global_position
+ var dir:=target.normalized() if target.length_squared()>.01 else Vector2.UP
+ var heading:=fposmod(rad_to_deg(p.facing_direction.angle())+90.,360.)
+ _text(Vector2(r.position.x+9,top+14),"КУРС",10,MUTED,true)
+ _right(Vector2(r.end.x-9,top+14),"%03d°"%roundi(heading),11,GOLD,true)
+ var dial:=Vector2(x-24,top+23.)
+ _line(dial-Vector2(46,0),dial+Vector2(46,0),Color(MUTED,.72))
+ for i in range(-4,5):_line(dial+Vector2(i*11.5,-2 if i%2 else -4),dial+Vector2(i*11.5,3),MUTED)
+ var mark:=dial+Vector2(clampf(dir.x,-1.,1.)*42.,0.)
+ _diamond(mark,4.,GOLD,true)
+ _text(Vector2(r.end.x-76,top+27),"%d ед."%roundi(target.length()),12,CREAM,true)
+ for teammate in mission.players:
+  if not is_instance_valid(teammate) or teammate==p or teammate.is_dead:continue
+  var rel:Vector2=(teammate.global_position-p.global_position).normalized()
+  draw_circle(dial+Vector2(rel.x*43.,5.),2.5,_col(teammate.get_slot_color()),true)
+ _last_layout["bearing"]=r
+
+func _squad_status(p:PlayerEntity)->Rect2:
+ var list:Array[PlayerEntity]=[]
+ for each in mission.players:
+  if is_instance_valid(each) and each!=p:list.append(each)
+ var r:=Rect2(14.,size.y-14.-78.,218.,78.)
+ var y:=r.position.y-list.size()*24.-(8. if not list.is_empty() else 0.)
+ for other in list:
+  var row:=Rect2(r.position.x,y,r.size.x,21.)
+  var tint:Color=other.get_slot_color()
+  _plate(row,tint,.54)
+  _slot_mark(row.position+Vector2(4,2),other.player_index,tint)
+  _text(row.position+Vector2(29,13.),str(other.player_name),12,CREAM,true,88.)
+  if other.is_dead or other.airlift_active:
+   _right(Vector2(row.end.x-7,row.position.y+14.),"В ПУТИ" if other.airlift_active else "ПОГИБ",11,GOLD if other.airlift_active else RED,true)
+  else:
+   _icon(_weapon_art(_local_weapon_id(other)),Rect2(row.position+Vector2(117,1),Vector2(34,17)))
+   _bar(Rect2(row.position+Vector2(156,7),Vector2(row.size.x-164,8)),other.health/maxf(1.,other.max_health),_health(other),4)
+  y+=24.
+ var c:=p.get_slot_color()
+ _plate(r,c,.78)
+ _slot_mark(r.position+Vector2(8,7),p.player_index,c)
+ _text(r.position+Vector2(33,19),str(p.player_name).to_upper(),12,CREAM,true,88.)
+ _right(Vector2(r.end.x-8,r.position.y+19),"ОПЕРАТИВНИК",10,MUTED)
+ var wid:=_local_weapon_id(p)
+ var weapon_name:="МАЧЕТЕ" if wid=="machete" else (p.active_weapon.weapon_name.to_upper() if is_instance_valid(p.active_weapon) else "БЕЗ СНАРЯЖЕНИЯ")
+ _icon(_weapon_art(wid),Rect2(r.position+Vector2(9,24),Vector2(65,30)))
+ _text(r.position+Vector2(76,32),("%d  "%p.operation_selected_slot if p.operation_slots_enabled else "")+weapon_name,12,MUTED,true,r.size.x-86.)
+ var readout:="ЛКМ" if wid=="machete" else "—"
+ var detail:=""
+ if is_instance_valid(p.active_weapon):
+  var weapon:WeaponBase=p.active_weapon
+  if weapon.is_reloading:readout="ПЕРЕЗАРЯДКА"
+  elif weapon.uses_magazines():
+   readout="%d/%d"%[weapon.mag_ammo,weapon.mag_size]
+   detail="× %d"%weapon.magazines_left if weapon.magazines_left>=0 else "∞"
+  else:readout=str(weapon.ammo) if weapon.ammo<WeaponBase.INFINITE_AMMO else "∞"
+ _text(r.position+Vector2(76,51),readout,18 if not weapon_name=="МАЧЕТЕ" else 15,RED if p.is_dead else CREAM,true,r.size.x-86.)
+ if not detail.is_empty():_right(Vector2(r.end.x-9,r.position.y+48),detail,13,GOLD,true)
+ _cross(r.position+Vector2(15,64),GREEN,10.)
+ _text(r.position+Vector2(24,68),"%d/%d"%[p.medkits,PlayerEntity.MAX_MEDKITS],12,CREAM,true)
+ _grenade(r.position+Vector2(65,63),GOLD)
+ var grenade_count:="—"
+ if p.operation_slots_enabled and is_instance_valid(p.operation_grenade):grenade_count=str(p.operation_grenade.ammo)
+ _text(r.position+Vector2(74,68),grenade_count,12,CREAM,true)
+ _text(r.position+Vector2(105,68),"%d"%roundi(p.health),12,_health(p),true)
+ _bar(Rect2(r.position+Vector2(133,60),Vector2(r.size.x-142,9)),p.health/maxf(1.,p.max_health),_health(p),6)
+ var total:=Rect2(r.position.x,r.position.y-list.size()*24.-(8. if not list.is_empty() else 0.),r.size.x,r.size.y+list.size()*24.+(8. if not list.is_empty() else 0.))
+ _last_layout["squad"]=total
+ return total
+
+func _slot_strip(p:PlayerEntity,squad:Rect2)->void:
+ if _slot_ttl<=0. or not p.operation_slots_enabled:return
+ var prev:=_a;_a*=smoothstep(0.,.26,_slot_ttl)
+ var ids:=p.operation_loadout_ids();var counts:=p.operation_loadout_ammo()
+ var x:=squad.end.x+10.;var y:=size.y-14.-48.
+ for i in 5:
+  var row:=Rect2(x+i*46.,y,43.,48.)
+  var current:bool=i<4 and p.operation_selected_slot==i+1
+  _plate(row,GOLD if current else MUTED,.82 if current else .52)
+  _text(row.position+Vector2(4,12),str(i+1) if i<4 else "G",10,GOLD if current else MUTED,true)
+  var id:String=str(ids[i]) if i<3 else ("machete" if i==3 else str(ids[3]))
+  _icon(_weapon_art(id),Rect2(row.position+Vector2(4,12),Vector2(35,21)))
+  var amount:="ЛКМ" if i==3 else ("—" if id.is_empty() else str(counts[i] if i<3 else counts[3]))
+  _text(row.position+Vector2(4,42),amount,10,CREAM,true)
+ _a=prev
+ _last_layout["slots"]=Rect2(x,y,227.,48.)
+
+func _radio(squad:Rect2)->void:
+ var c:StratagemController=mission.stratagem_controller
+ if not is_instance_valid(c):return
+ var armed:=not c.armed_stratagem_id.is_empty()
+ if not armed and not c.menu_open:return
+ var w:=minf(269.,size.x*.37)
+ var ids:Array[String]=[c.armed_stratagem_id] if armed else c.slots
+ var row_h:=27.;var h:=24.+row_h*ids.size()*_radio_reveal
+ var y:=62.
+ var box:=Rect2(14.,y,w,h)
+ _plate(box,GOLD,.84)
+ _text(box.position+Vector2(10,16),"ВЫЗОВ ПОДГОТОВЛЕН" if armed else "РАДИО · КОМАНДЫ",12,GOLD,true)
+ _right(Vector2(box.end.x-7,box.position.y+16),"ЛКМ / ПКМ" if armed else "CTRL",11,MUTED,true)
+ for i in ids.size():
+  var exposed:=clampf(_radio_reveal*ids.size()-i,0.,1.)
+  if exposed<.98:continue
+  var id:String=ids[i];var def:=StratagemData.get_stratagem(id)
+  var avail:Dictionary=c.is_stratagem_available(id,mission)
+  var usable:=bool(avail.get("ok",false))
+  var combo:Array=def.get("combo",[])
+  var valid_prefix:bool=usable and StratagemController._is_prefix(c.input_buffer,combo)
+  var active:=armed or valid_prefix
+  var color:=StratagemData.category_color(id)
+  var row:=Rect2(box.position+Vector2(5,24.+i*row_h),Vector2(w-10.,25.))
+  _rect(row,Color("#263024") if active else Color(DARK,.52))
+  _rect(Rect2(row.position,Vector2(3,row.size.y)),color if active else color.darkened(.42))
+  _icon(_strat_icon(id),Rect2(row.position+Vector2(6,2),Vector2(21,21)),Color.WHITE if active else Color(.65,.65,.65))
+  var name:String=source._radio_short_name(id,str(def.get("name",id)))
+  _text(row.position+Vector2(31,16),name,12,CREAM if active else MUTED,true,w-136.)
+  if armed:
+   _right(row.end-Vector2(7,8),"БРОСОК",11,GOLD,true)
+  elif not usable:
+   _right(row.end-Vector2(7,8),str(avail.get("reason","ОЖИДАНИЕ")),11,MUTED)
+  else:
+   for j in combo.size():
+    var point:=Vector2(row.end.x-10.-(combo.size()-1-j)*14.,row.position.y+12.)
+    var matched:=j<c.input_buffer.size() and valid_prefix
+    _rect(Rect2(point-Vector2(6,6),Vector2(12,12)),Color(GOLD,.29) if matched else Color("#4b5344"))
+    _arrow(point,str(combo[j]),GOLD if matched else CREAM if active else MUTED)
+ _last_layout["radio"]=box
+
+func _condition(p:PlayerEntity)->void:
+ var words:Array[String]=[]
+ if p.is_dead:words.append("ПОГИБ" if not p.airlift_active else "ПОДКРЕПЛЕНИЕ В ПУТИ")
+ if p.is_poisoned():words.append("ОТРАВЛЕНИЕ")
+ if p.is_stunned():words.append("ОГЛУШЕНИЕ")
+ if p.is_healing:words.append("ЛЕЧЕНИЕ")
+ if p.carrying_cargo:words.append("ГРУЗ · G СБРОС")
+ if p.is_crouching:words.append("ПРИСЕД")
+ if p.health<p.max_health*.25 and not p.is_dead:words.append("КРИТИЧЕСКОЕ HP")
+ var x:=size.x*.5
+ if not words.is_empty():
+  var str_words:="  ·  ".join(words)
+  var width:=minf(270.,F.get_string_size(str_words,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+18.)
+  _plate(Rect2(x-width*.5,size.y-38.,width,24.),RED,.63)
+  _text(Vector2(x-width*.5+9,size.y-22),str_words,12,CREAM,true,width-18.)
+ if p.stamina<p.max_stamina*.98 and not p.is_dead:
+  _bar(Rect2(x-66.,size.y-12.,132.,4.),p.stamina/maxf(1.,p.max_stamina),GOLD)
+
+func _alerts()->void:
+ if source._messages.is_empty():return
+ var value:=""
+ for entry in source._messages:
+  if not is_instance_valid(entry.node):continue
+  var text:String=entry.node.text
+  if "ТРЕВОГА" in text or "ЭВАКУАЦ" in text or "ПОДКРЕПЛЕНИ" in text:value=text
+  elif value.is_empty():value=text
+ if value.is_empty():return
+ var warning:bool="ТРЕВОГА" in value or "ЯД" in value or "УГРОЗА" in value
+ var color:=RED if warning else GOLD
+ var left:=14.
+ var right:=size.x-14.
+ if _last_layout.has("radio"):left=Rect2(_last_layout.radio).end.x+8.
+ if _last_layout.has("objective"):right=Rect2(_last_layout.objective).position.x-8.
+ var avail:=maxf(145.,right-left)
+ var w:=minf(minf(size.x*.43,avail),maxf(145.,B.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+34.))
+ var lines:=_wrap(value,w-30.,12,3)
+ var center:=clampf(size.x*.5,left+w*.5,right-w*.5) if right-left>=w else size.x*.5
+ var box:=Rect2(center-w*.5,92. if is_instance_valid(source._modifier_banner) and source._modifier_banner.visible else 55.,w,9.+15.*maxi(1,lines.size()))
+ _plate(box,color,.70)
+ _diamond(box.position+Vector2(10,12),4.,color,true)
+ for i in lines.size():_text(box.position+Vector2(20,16.+15.*i),lines[i],12,CREAM,true,w-23.)
+
+func _draw()->void:
+ if not is_instance_valid(mission) or not is_instance_valid(source):return
+ var p:PlayerEntity=mission._get_local_player()
+ if not is_instance_valid(p):return
+ _last_layout.clear();_a=1.
+ if reveal>.001:
+  _a=smoothstep(0.,1.,reveal)
+  _objective(p)
+  _bearing(p)
+  _a=smoothstep(.10,1.,reveal)
+  var squad:=_squad_status(p)
+  _condition(p)
+  _slot_strip(p,squad)
+  _a=smoothstep(.22,1.,reveal)
+  _reserve_header()
+  _radio(squad)
+ _a=1.
+ _alerts()

@@ -37,6 +37,14 @@ func _ready() -> void:
 		return
 
 	var player: PlayerEntity = players[0]
+	# Production already grants a three-second spawn shield; this test
+	# executes its hazards immediately, so explicitly verify the shield
+	# and then model the post-spawn state before testing actual damage.
+	_check(player.is_invulnerable(),"new mission preserves spawn protection")
+	var protected_hp:=player.health
+	player.take_damage(5.)
+	_check(is_equal_approx(player.health,protected_hp),"spawn protection blocks damage")
+	player.spawn_invulnerability_timer=0.
 	var zombie := world.spawn_zombie(Vector2(2000.0, 2000.0), "normal") as ZombieEntity
 	_check(zombie != null, "Failed to spawn test zombie")
 	if zombie == null:
@@ -112,6 +120,9 @@ func _ready() -> void:
 	_check(zombie.is_stunned() and zombie.stun_timer >= 0.9, "Zombie should be stunned ~1s by punji trap")
 
 	# --- 3. Tripwire mine test (AoE on player + zombie) ---
+	# Independent scenario: avoid ending the whole mission before the
+	# second actor can be tested after the preceding two damage fixtures.
+	player.health=player.max_health
 	var tw_a := Vector2(2400.0, 2360.0)
 	var tw_b := Vector2(2400.0, 2440.0)
 	var tw := hz.add_tripwire(tw_a, tw_b)

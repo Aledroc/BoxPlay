@@ -18,7 +18,7 @@ const DIR_ARROWS: Dictionary = {
 const STRATAGEMS: Dictionary = {
 	"reinforce": {
 		"id": "reinforce",
-		"name": "Подкрепление (Huey)",
+		"name": "Призвать подкрепление",
 		"combo": ["U", "D", "R", "L", "U"],
 		"cooldown": 90.0,
 		"delay": 4.0,
@@ -370,6 +370,15 @@ const TROPHY_IDS: Array[String] = [
 	"trophy_secret_map",
 	"trophy_radio_part"
 ]
+
+
+## UI recognition palette; the physical smoke effect keeps its own color.
+static func category_color(id: String) -> Color:
+	match str(get_stratagem(id).get("category", "general")):
+		"equipment": return Color("80bbd6")
+		"strike": return Color("e58770")
+		"turret": return Color("a0c779")
+		_: return Color("dfc37f")
 
 
 static func get_icon_path(id: String) -> String:

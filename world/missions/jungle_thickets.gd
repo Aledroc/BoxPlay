@@ -1,0 +1,225 @@
+class_name JungleThickets
+extends Node2D
+
+signal gate_changed(gate_id:int,progress:int,actor:PlayerEntity)
+const CUTS_REQUIRED:=1
+const QUERY_CELL:=96.0
+const CLEAR_REACH:=56.0
+const SOIL:=Color(.16,.23,.095,.48)
+var _gates:Dictionary={}
+var _brush_grid:Dictionary={}
+var _cleared_bits:=PackedByteArray()
+var _tree_bodies:Array[StaticBody2D]=[]
+var _records:Array[Dictionary]=[]
+var _occluders:Array[LightOccluder2D]=[]
+const OCC_CELL:=384.
+const OCC_RADIUS:=1050.
+var _occluder_grid:Dictionary={}
+var _visible_occluders:Dictionary={}
+var _prompt:Label
+var _prompt_timer:=0.0
+
+func configure(massifs:Array)->void:
+	_records.assign(massifs)
+	add_to_group("jungle_thicket_provider")
+	_paint_grove_ground()
+	for m in _records:
+		if bool(m.border):
+			_add_collision(Vector2(m.center),m.poly,"ForestBorder_%d"%int(m.id))
+			continue
+		for sec in m.get("sections",[]):_register_section(sec)
+	_prompt=Label.new();_prompt.name="BrushPrompt";_prompt.z_index=20
+	_prompt.add_theme_font_size_override("font_size",15)
+	_prompt.add_theme_color_override("font_color",Color("#e2d6a1"))
+	_prompt.add_theme_color_override("font_outline_color",Color("#252918"))
+	_prompt.add_theme_constant_override("outline_size",5)
+	_prompt.visible=false;add_child(_prompt)
+
+# Loose bushes and each cell of a connected grove have distinct
+# persistent identifiers. The world boundary and tree trunks do not.
+func _register_section(sec:Dictionary)->void:
+	var id:int=int(sec.id)
+	var body:StaticBody2D=null
+	if bool(sec.solid):
+		body=_add_collision(sec.center,sec.polygon,"Brush_%d"%id)
+		body.add_to_group("jungle_brush_gate")
+	var entry:=sec.duplicate();entry["body"]=body;entry["progress"]=0
+	_gates[id]=entry
+	var key:=Vector2i(floori(Vector2(sec.center).x/QUERY_CELL),floori(Vector2(sec.center).y/QUERY_CELL))
+	var ids:Array=_brush_grid.get(key,[]);ids.append(id);_brush_grid[key]=ids
+
+func add_loose_brush(sections:Array)->void:
+	for sec in sections:_register_section(sec)
+
+func add_tree_footprints(entries:Array)->void:
+	for i in entries.size():
+		var center:Vector2=entries[i].pos
+		var radius:float=entries[i].radius
+		var poly:=PackedVector2Array()
+		for j in 8:poly.append(center+Vector2.from_angle(TAU*j/8.)*radius)
+		var body:=_add_collision(center,poly,"ForestTrunk_%d"%i)
+		body.add_to_group("jungle_tree_collision");_tree_bodies.append(body)
+
+func get_clearable_count()->int:return _gates.size()
+
+func _paint_grove_ground()->void:
+	var verts:=PackedVector2Array()
+	var colors:=PackedColorArray()
+	for m in _records:
+		var poly:PackedVector2Array=m.poly
+		var center:Vector2=m.center
+		for i in poly.size():
+			var a:=poly[i];var b:=poly[(i+1)%poly.size()]
+			var ao:=a+(a-center).normalized()*17.
+			var bo:=b+(b-center).normalized()*17.
+			var col:=Color(.20,.29,.12,.43);var fade:=Color(.20,.29,.12,0.)
+			_tri(verts,colors,center,a,b,SOIL,col,col)
+			_tri(verts,colors,a,b,bo,col,col,fade)
+			_tri(verts,colors,a,bo,ao,col,fade,fade)
+	if verts.is_empty():return
+	var mesh:=ArrayMesh.new();var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_COLOR]=colors
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var mi:=MeshInstance2D.new();mi.name="ContinuousGroveFloor";mi.mesh=mesh;mi.z_index=-6;add_child(mi)
+
+func _tri(v:PackedVector2Array,c:PackedColorArray,a:Vector2,b:Vector2,d:Vector2,ca:Color,cb:Color,cd:Color)->void:
+	v.append(a);v.append(b);v.append(d);c.append(ca);c.append(cb);c.append(cd)
+
+func _add_collision(center:Vector2,world_poly:PackedVector2Array,node_name:String)->StaticBody2D:
+	var body:=StaticBody2D.new();body.name=node_name;body.position=center
+	body.collision_layer=1;body.collision_mask=0;add_child(body)
+	var local:=PackedVector2Array()
+	for q in world_poly:local.append(q-center)
+	var shape:=CollisionPolygon2D.new();shape.polygon=local;body.add_child(shape)
+	body.add_to_group("jungle_massif_collision")
+	# True flashlight occlusion at the same navigational footprint. It is
+	# not a separate fake silhouette or raised sprite bounding rectangle.
+	var occ:=LightOccluder2D.new();var polygon:=OccluderPolygon2D.new()
+	polygon.polygon=local;occ.occluder=polygon;occ.occluder_light_mask=GameGroundShadow.FLASHLIGHT_MASK
+	body.add_child(occ);_occluders.append(occ)
+	var cell:=Vector2i(floori(center.x/OCC_CELL),floori(center.y/OCC_CELL))
+	var nearby:Array=_occluder_grid.get(cell,[]);nearby.append(occ);_occluder_grid[cell]=nearby
+	_visible_occluders[occ.get_instance_id()]=occ
+	return body
+
+func has_live_brush_near(pos:Vector2,reach:float)->bool:
+	var cell:=Vector2i(floori(pos.x/QUERY_CELL),floori(pos.y/QUERY_CELL))
+	for x in range(cell.x-1,cell.x+2):
+		for y in range(cell.y-1,cell.y+2):
+			for id in _brush_grid.get(Vector2i(x,y),[]):
+				var brush:Dictionary=_gates[id]
+				if int(brush.progress)==0 and JungleMassifs.point_distance(pos,brush.polygon)<reach:return true
+	return false
+
+func _nearest_gate(actor:PlayerEntity,reach:float)->Dictionary:
+	if not is_instance_valid(actor) or actor.is_dead:return {}
+	var p:=to_local(actor.global_position)
+	var aim:=actor.current_aim_direction.normalized()
+	if aim.length_squared()<.01:aim=actor.facing_direction.normalized()
+	var best:=INF
+	var out:Dictionary={}
+	var cell:=Vector2i(floori(p.x/QUERY_CELL),floori(p.y/QUERY_CELL))
+	for x in range(cell.x-2,cell.x+3):
+		for y in range(cell.y-2,cell.y+3):
+			for id in _brush_grid.get(Vector2i(x,y),[]):
+				var gate:Dictionary=_gates[id]
+				if int(gate.progress)>=CUTS_REQUIRED:continue
+				var polygon:PackedVector2Array=gate.polygon
+				var box:=JungleMassifs.bounds(polygon).grow(reach)
+				if not box.has_point(p):continue
+				var distance:=JungleMassifs.point_distance(p,polygon)
+				if distance>reach:continue
+				var center:Vector2=gate.center
+				var dir:Vector2=(center-p).normalized()
+				var score:=distance+(1.-aim.dot(dir))*26.+(0. if bool(gate.solid) else 5.)
+				if score>=best:continue
+				best=score
+				out={"id":int(id),"point":center,"progress":int(gate.progress),"solid":bool(gate.solid)}
+	return out
+
+func try_clear(actor:PlayerEntity)->bool:
+	if not actor.can_request_brush_clear():return false
+	var selected:=_nearest_gate(actor,CLEAR_REACH)
+	if selected.is_empty():return false
+	var direction:Vector2=to_global(selected.point)-actor.global_position
+	actor.begin_brush_action(direction,int(selected.id))
+	return true
+
+func apply_brush_cut(actor:PlayerEntity,id:int)->bool:
+	if not is_instance_valid(actor) or actor.is_dead or actor.utility_tool_id!=PlayerEntity.DEFAULT_UTILITY_TOOL:return false
+	if not _gates.has(id):return false
+	var gate:Dictionary=_gates[id]
+	if int(gate.progress)>=CUTS_REQUIRED:return false
+	if JungleMassifs.point_distance(to_local(actor.global_position),gate.polygon)>CLEAR_REACH+12.:return false
+	_set_progress(id,int(gate.progress)+1,actor)
+	return true
+
+func _set_progress(id:int,progress:int,actor:PlayerEntity=null)->void:
+	if not _gates.has(id):return
+	var gate:Dictionary=_gates[id]
+	var previous:int=int(gate.progress)
+	var next:=clampi(progress,0,CUTS_REQUIRED)
+	if next<=previous:return
+	gate.progress=next
+	if next>=CUTS_REQUIRED:
+		var body:StaticBody2D=gate.body
+		if is_instance_valid(body):
+			body.set_deferred("collision_layer",0)
+			body.queue_free()
+		var byte_index:=id>>3
+		if byte_index>=_cleared_bits.size():_cleared_bits.resize(byte_index+1)
+		_cleared_bits[byte_index]=int(_cleared_bits[byte_index])|(1<<(id&7))
+	_gates[id]=gate
+	gate_changed.emit(id,next,actor)
+
+# Compact bitset: hundreds of individually removed shrubs fit in a small
+# message. Duplicate or out-of-order snapshots can never regrow foliage.
+func progress_packet()->PackedByteArray:return _cleared_bits
+
+func apply_packet(packet:PackedByteArray)->void:
+	for i in packet.size():
+		var local:int=_cleared_bits[i] if i<_cleared_bits.size() else 0
+		var fresh:int=int(packet[i])&~local
+		if fresh==0:continue
+		for bit in 8:
+			if fresh&(1<<bit):_set_progress(i*8+bit,CUTS_REQUIRED)
+
+func get_gate_progress(id:int)->int:
+	return int(_gates[id].progress) if _gates.has(id) else 0
+
+# Exact prior visibility radius, but query spatial buckets rather than
+# scanning/writing the whole forest every player prompt tick.
+func update_occlusion_visibility(origin:Vector2)->void:
+	var p:=to_local(origin)
+	var lo:=Vector2i(floori((p.x-OCC_RADIUS)/OCC_CELL),floori((p.y-OCC_RADIUS)/OCC_CELL))
+	var hi:=Vector2i(floori((p.x+OCC_RADIUS)/OCC_CELL),floori((p.y+OCC_RADIUS)/OCC_CELL))
+	var next:Dictionary={}
+	for x in range(lo.x,hi.x+1):
+		for y in range(lo.y,hi.y+1):
+			for occ in _occluder_grid.get(Vector2i(x,y),[]):
+				if not is_instance_valid(occ) or origin.distance_squared_to(occ.global_position)>=OCC_RADIUS*OCC_RADIUS:continue
+				var id:int=occ.get_instance_id();next[id]=occ
+				if not _visible_occluders.has(id):occ.visible=true
+	for id in _visible_occluders:
+		if not next.has(id):
+			var old=_visible_occluders[id]
+			if is_instance_valid(old):old.visible=false
+	_visible_occluders=next
+
+func _process(delta:float)->void:
+	_prompt_timer-=delta
+	if _prompt_timer>0. or not is_instance_valid(_prompt):return
+	_prompt_timer=.12
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var local_slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+	var actor:PlayerEntity=null
+	for p in get_tree().get_nodes_in_group("players"):
+		if p is PlayerEntity and p.player_index==local_slot and not p.is_dead:actor=p;break
+	# Only occluders near the live camera/player can affect a directed
+	# chest light. Culling is infrequent and does not alter static bodies.
+	if actor:update_occlusion_visibility(actor.global_position)
+	var near:=_nearest_gate(actor,CLEAR_REACH+18.) if actor else {}
+	_prompt.visible=not near.is_empty()
+	if _prompt.visible:
+		_prompt.text="V · Расчистить заросли" if bool(near.solid) else "V · Срезать куст"
+		_prompt.position=Vector2(near.point)+Vector2(-_prompt.size.x*.5,-45.)

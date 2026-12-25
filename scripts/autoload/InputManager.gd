@@ -18,6 +18,7 @@ const ACTION_P1_CROUCH := "p1_crouch"
 const ACTION_P1_DIVE := "p1_dive"
 const ACTION_P1_SPRINT := "p1_sprint"
 const ACTION_P1_MEDKIT := "p1_medkit"
+const ACTION_P1_CLEAR_BRUSH := "p1_clear_brush"
 
 const ACTION_P2_UP := "p2_move_up"
 const ACTION_P2_DOWN := "p2_move_down"
@@ -26,6 +27,7 @@ const ACTION_P2_RIGHT := "p2_move_right"
 const ACTION_P2_FIRE := "p2_fire"
 const ACTION_P2_NEXT_WEAPON := "p2_next_weapon"
 const ACTION_P2_PREV_WEAPON := "p2_prev_weapon"
+const ACTION_P2_CLEAR_BRUSH := "p2_clear_brush"
 
 const ACTION_PAUSE := "game_pause"
 const ACTION_SELECT_PREFIX := "weapon_select_"
@@ -118,6 +120,7 @@ func register_input_actions() -> void:
 		ACTION_P1_DIVE: [KEY_SPACE],
 		ACTION_P1_SPRINT: [KEY_SHIFT],
 		ACTION_P1_MEDKIT: [KEY_F],
+		ACTION_P1_CLEAR_BRUSH: [KEY_V],
 		ACTION_P2_UP: [p2_up],
 		ACTION_P2_DOWN: [p2_down],
 		ACTION_P2_LEFT: [p2_left],
@@ -125,6 +128,7 @@ func register_input_actions() -> void:
 		ACTION_P2_FIRE: [p2_fire],
 		ACTION_P2_NEXT_WEAPON: [p2_next],
 		ACTION_P2_PREV_WEAPON: [p2_prev],
+		ACTION_P2_CLEAR_BRUSH: [KEY_K],
 		ACTION_PAUSE: [KEY_P, KEY_ESCAPE],
 	}
 	for i in range(10):
@@ -163,6 +167,7 @@ func register_input_actions() -> void:
 	_bind_key(ACTION_P1_DIVE, KEY_SPACE)
 	_bind_key(ACTION_P1_SPRINT, KEY_SHIFT)
 	_bind_key(ACTION_P1_MEDKIT, KEY_F)
+	_bind_key(ACTION_P1_CLEAR_BRUSH, KEY_V)
 
 	_bind_key(ACTION_P2_UP, p2_up)
 	_bind_key(ACTION_P2_DOWN, p2_down)
@@ -171,6 +176,7 @@ func register_input_actions() -> void:
 	_bind_key(ACTION_P2_FIRE, p2_fire)
 	_bind_key(ACTION_P2_NEXT_WEAPON, p2_next)
 	_bind_key(ACTION_P2_PREV_WEAPON, p2_prev)
+	_bind_key(ACTION_P2_CLEAR_BRUSH, KEY_K)
 
 	# Global Actions
 	_bind_keys(ACTION_PAUSE, [KEY_P, KEY_ESCAPE])
@@ -273,6 +279,12 @@ func is_p1_dive_just_pressed() -> bool:
 
 func is_p1_sprinting() -> bool:
 	return Input.is_action_pressed(ACTION_P1_SPRINT)
+
+func is_p1_clear_brush_just_pressed()->bool:
+	return Input.is_action_just_pressed(ACTION_P1_CLEAR_BRUSH)
+
+func is_p2_clear_brush_just_pressed()->bool:
+	return Input.is_action_just_pressed(ACTION_P2_CLEAR_BRUSH)
 
 func is_p1_medkit_just_pressed() -> bool:
 	return Input.is_action_just_pressed(ACTION_P1_MEDKIT)

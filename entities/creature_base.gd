@@ -44,10 +44,13 @@ var hazard_speed_mult: float = 1.0
 const LIMB_BITS := {"head":1,"arm_left":2,"arm_right":4,"leg_left":8,"leg_right":16}
 var limb_mask:int=0
 var limb_health:Dictionary={}
+var _limb_rng:=RandomNumberGenerator.new()
+func configure_limb_seed(seed_value:int)->void:
+	_limb_rng.seed=seed_value
+
 var last_limb_hit_direction:=Vector2.ZERO
 var last_limb_hit_position:=Vector2.ZERO
 var _localized_blood:bool=false
-var _foot_audio_timer:=0.0
 var stun_timer: float = 0.0
 var active_statuses: Dictionary = {}
 var facing_direction: Vector2 = Vector2.RIGHT:
@@ -69,7 +72,7 @@ func _ready() -> void:
 	# Top-down 2.5D movement: treat all surfaces as walls so move_and_slide never snags on floor/ceiling classification
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	health = max_health
-	_foot_audio_timer=randf_range(.15,.55)
+	configure_limb_seed(hash(monster_id+":"+str(name)))
 	health_changed.emit(health, max_health)
 	_update_facing_visual()
 
@@ -92,11 +95,6 @@ func _physics_process(delta: float) -> void:
 			emerged_from_cover.emit(self, emerge_source)
 
 	_update_statuses(delta)
-	if not monster_id.is_empty() and monster_id!="queen" and not is_emerging:
-		_foot_audio_timer-=delta
-		if _foot_audio_timer<=0.0 and velocity.length_squared()>64.0:
-			_foot_audio_timer=randf_range(.42,.64) if is_crawling() else clampf(18.0/maxf(velocity.length(),1.0),.24,.72)
-			play_action_sound("Creature.Crawl.wav" if is_crawling() else "Creature.Footstep.Dry.wav",155.0,.22)
 
 	# Handle knockback decay
 	if knockback_velocity.length_squared() > 1.0:
@@ -105,15 +103,60 @@ func _physics_process(delta: float) -> void:
 		knockback_velocity = Vector2.ZERO
 
 
-func play_action_sound(cue:String,max_distance:float=500.0,gain:float=.80)->void:
-	if not is_inside_tree() or not has_node("/root/SoundManager"):return
+# Every LAN peer hears the world around its own operative (or the living
+# actor actually being spectated), not around the nearest teammate.
+static func _action_sound_listener(context:Node,source:Vector2,max_distance:float)->Node2D:
+	if not is_instance_valid(context) or not context.is_inside_tree():return null
+	var nm:=context.get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_network_active():
+		var slot:int=nm.get_local_player_index()
+		for actor in context.get_tree().get_nodes_in_group("players"):
+			if actor is PlayerEntity and actor.player_index==slot and not actor.is_dead:return actor
+		var scene:=context.get_tree().current_scene
+		if is_instance_valid(scene) and "spectator_target" in scene:
+			var spectator:=scene.get("spectator_target") as PlayerEntity
+			if is_instance_valid(spectator) and not spectator.is_dead:return spectator
+		return null
 	var listener:Node2D=null
 	var best:=max_distance*max_distance
-	for actor in get_tree().get_nodes_in_group("players"):
+	for actor in context.get_tree().get_nodes_in_group("players"):
 		if not actor is Node2D or bool(actor.get("is_dead")):continue
-		var d:=global_position.distance_squared_to(actor.global_position)
+		var d:=source.distance_squared_to(actor.global_position)
 		if d<best:listener=actor;best=d
+	return listener
+
+static func play_confirmed_limb_sound(context:Node,pos:Vector2)->void:
+	if not is_instance_valid(context) or not pos.is_finite():return
+	var listener:=_action_sound_listener(context,pos,550.)
+	var sm:=context.get_node_or_null("/root/SoundManager")
+	if listener and sm:sm.play_sound_positional("Creature.Limb.Lost.wav",listener.global_position,pos,550.,.74)
+
+# Only existing recorded attack cues are allowed in the confirmed event.
+# Range/gain are the game's existing presentation values, not remote input.
+const NETWORK_ACTION_SOUNDS:Dictionary={
+	"Creature.Zombie.Attack.wav":Vector2(420.,.56),
+	"Creature.Devil.Cast.wav":Vector2(500.,.63),
+	"Creature.Screamer.Cast.wav":Vector2(700.,.82),
+	"Creature.Spitter.Cast.wav":Vector2(520.,.73),
+	"Creature.Acid.Cast.wav":Vector2(760.,.85),
+}
+static func play_confirmed_creature_action(context:Node,cue:String,pos:Vector2)->void:
+	if not is_instance_valid(context) or not NETWORK_ACTION_SOUNDS.has(cue) or not pos.is_finite():return
+	var settings:Vector2=NETWORK_ACTION_SOUNDS[cue]
+	var listener:=_action_sound_listener(context,pos,settings.x)
+	var sm:=context.get_node_or_null("/root/SoundManager")
+	if listener and sm:sm.play_sound_positional(cue,listener.global_position,pos,settings.x,settings.y)
+
+func play_action_sound(cue:String,max_distance:float=500.0,gain:float=.80)->void:
+	if not is_inside_tree() or not has_node("/root/SoundManager"):return
+	var listener:=_action_sound_listener(self,global_position,max_distance)
 	if listener:get_node("/root/SoundManager").play_sound_positional(cue,listener.global_position,global_position,max_distance,gain)
+	# A creature's gameplay action is authoritative, but its listener is
+	# individual. Send the actual position even when the host cannot hear.
+	# Death/floor audio already has its own confirmed visual path.
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_host() and NETWORK_ACTION_SOUNDS.has(cue):
+		nm.send_world_event("creature_action_sound",{"cue":cue,"pos":global_position})
 
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
@@ -158,6 +201,8 @@ func get_effective_armor(hit_zone: StringName, hit_direction: Vector2 = Vector2.
 			return armor_class
 
 
+# The typed game hit has already accounted for armor when it reaches HP.
+var _resolved_game_armor_hit:=false
 func take_damage_info(info: Dictionary) -> Dictionary:
 	if is_dead:
 		return {
@@ -206,9 +251,11 @@ func take_damage_info(info: Dictionary) -> Dictionary:
 		armor_glanced.emit(attacker, raw_damage, final_damage, effective_armor)
 
 	if final_damage > 0.0:
+		var previous:=_resolved_game_armor_hit
+		_resolved_game_armor_hit=true
 		var limb := str(info.get("limb_id",""))
 		if not limb.is_empty() and supports_limb_damage() and damage_type==DamageSystem.TYPE_BALLISTIC:
-			result["final_damage"]=take_localized_damage(final_damage,attacker,knockback_force,limb,info.get("hit_position",global_position),hit_direction,String(damage_type),StringName(result.get("outcome",&""))!=DamageSystem.OUTCOME_GLANCING,str(info.get("part_id","")))
+			result["final_damage"]=take_localized_damage(final_damage,attacker,knockback_force,limb,info.get("hit_position",global_position),hit_direction,String(damage_type),StringName(result.get("outcome",&""))!=DamageSystem.OUTCOME_GLANCING,str(info.get("part_id","")),int(info.get("limb_impact_tier",-1)))
 		else:
 			take_damage(final_damage, attacker, knockback_force, String(damage_type))
 
@@ -231,17 +278,21 @@ func has_lost_limb(limb:String)->bool:
 	return (limb_mask & int(LIMB_BITS.get(limb,0)))!=0
 func is_crawling()->bool:
 	return has_lost_limb("leg_left") or has_lost_limb("leg_right")
+func terrain_mobility_mult()->float:
+	return float(get_meta("terrain_move_mult",1.0))
 func limb_mobility_mult()->float:
 	var legs:=int(has_lost_limb("leg_left"))+int(has_lost_limb("leg_right"))
 	if legs==0:
 		return 1.0
 	var arms:=int(has_lost_limb("arm_left"))+int(has_lost_limb("arm_right"))
-	return (.36 if legs==1 else .23)*(1.0 if arms==0 else .78 if arms==1 else .50)
+	# Both arms support ordinary crawl. One arm still pulls the creature
+	# along, while torso-only crawling is a very limited slow drag.
+	return (.36 if legs==1 else .23)*(1.0 if arms==0 else .62 if arms==1 else .12)
 func limb_melee_mult()->float:
 	var arms:=int(has_lost_limb("arm_left"))+int(has_lost_limb("arm_right"))
 	return 1.0 if arms==0 else .62 if arms==1 else .30
 
-func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:String,hit_position:Vector2,hit_direction:Vector2,source_type:String="bullet",penetrated:bool=true,hit_part:String="")->float:
+func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:String,hit_position:Vector2,hit_direction:Vector2,source_type:String="bullet",penetrated:bool=true,hit_part:String="",impact_tier:int=-1)->float:
 	if is_dead or amount<=0:
 		return 0.0
 	if not supports_limb_damage():
@@ -259,10 +310,18 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 		# Limb integrity and actor HP are intentionally not the same pool.
 		# Focused shots can disable locomotion before killing the creature;
 		# continued hits still reduce HP and eventually kill it.
-		var threshold:=maxf(14.0,max_health*(.25 if resolved.begins_with("arm_") else .30))
+		# Scripted effects/tests without a weapon tier retain their explicit
+		# deterministic damage threshold. All actual game projectile paths
+		# supply a class, and use the enemy's individual local integrity.
+		var threshold:=maxf(14.0,max_health*(.25 if resolved.begins_with("arm_") else .30)) if impact_tier<0 else LimbImpactBalance.threshold(monster_id,resolved,max_health)
 		var remaining:=float(limb_health.get(resolved,threshold))-amount
-		limb_health[resolved]=maxf(0,remaining)
-		severed=remaining<=0
+		limb_health[resolved]=maxf(-threshold*.61,remaining)
+		if impact_tier<0:
+			severed=remaining<=0.
+		else:
+			var progress:=1.-remaining/threshold
+			var chance:=LimbImpactBalance.chance(monster_id,resolved,impact_tier,progress)
+			severed=chance>=1.0 or _limb_rng.randf()<chance
 		hit_amount=amount*.65
 	if severed:
 		limb_mask|=int(LIMB_BITS.get(resolved,0))
@@ -270,7 +329,11 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 		last_limb_hit_position=hit_position
 		rig.detach_limb(resolved,hit_direction)
 		limb_lost.emit(self,resolved,hit_position)
-		play_action_sound("Creature.Limb.Lost.wav",550.0,.74)
+		play_confirmed_limb_sound(self,global_position)
+		# One reliable confirmed sound, even if the actor dies before its next
+		# replica snapshot. Mask replication still owns the visual parts only.
+		var nm:=get_node_or_null("/root/NetworkManager") if is_inside_tree() else null
+		if nm and nm.is_host():nm.send_world_event("creature_limb_sound",{"pos":global_position})
 	else:
 		rig.add_impact_mark(hit_part if not hit_part.is_empty() else resolved,hit_position)
 	rig.set_crawling(is_crawling())
@@ -369,10 +432,15 @@ func clear_status(status_id: StringName) -> void:
 	status_expired.emit(status_id)
 
 
+# Fictional infected react differently to the game mist. No damage or
+# permanent state, and overlapping clouds do not multiply the modifier.
+var mist_expiry_frame:int=0
+const MIST_MOBILITY={"zombie":.60,"runner":.75,"devil":.80,"screamer":.65,"spitter":.70,"swamper":.85,"bomber":.70,"tank":.90,"queen":.95}
 func get_status_speed_mult() -> float:
-	if active_statuses.has(DamageSystem.STATUS_SLOW):
-		return DamageSystem.SLOW_SPEED_MULT
-	return 1.0
+	var slow:=DamageSystem.SLOW_SPEED_MULT if active_statuses.has(DamageSystem.STATUS_SLOW) else 1.0
+	if mist_expiry_frame>Engine.get_physics_frames():
+		slow=minf(slow,float(MIST_MOBILITY.get(monster_id,1.0)))
+	return slow
 
 
 func is_burning() -> bool:
@@ -440,6 +508,29 @@ func die() -> void:
 		_drop_elite_sample()
 	_play_death_animation()
 
+
+# Only visual LAN replicas enter this path. Calling die() here would write
+# local progress, drop loot and run enemy-specific host gameplay again.
+func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
+	if not bool(get_meta("network_visual_puppet",false)) or is_dead:return
+	is_dead=true;health=0.;velocity=Vector2.ZERO;knockback_velocity=Vector2.ZERO
+	active_statuses.clear();stun_timer=0.
+	if is_emerging and is_instance_valid(visual_root):visual_root.scale=Vector2.ONE
+	is_emerging=false
+	if collision_shape:collision_shape.set_deferred("disabled",true)
+	if is_instance_valid(visual_root):
+		var rig=visual_root.get("_body_rig")
+		if is_instance_valid(rig) and rig.is_configured():
+			rig.disable_hit_zones()
+			if fresh_snapshot:rig.update_death_pose(.25,facing_direction)
+		# The server owns corpse removal. The local visual only plays the
+		# existing fall, then fades; there is never a second kill or drop.
+		var tween:=create_tween()
+		tween.tween_interval(1.)
+		tween.tween_property(visual_root,"modulate:a",0.,.6)
+	if not fresh_snapshot:
+		_spawn_blood_pool()
+		play_action_sound("Creature.HitFloor.wav",440.,.65)
 
 func apply_elite() -> void:
 	if is_elite:
@@ -511,7 +602,7 @@ var _hit_flash_tween:Tween
 var _hit_flash_base:=Color.WHITE
 
 func _play_hit_effect() -> void:
-	if not visual_root:return
+	if not visual_root or not is_inside_tree():return
 	if _hit_flash_tween and _hit_flash_tween.is_valid() and _hit_flash_tween.is_running():
 		_hit_flash_tween.kill()
 	else:
@@ -525,7 +616,7 @@ func _play_hit_effect() -> void:
 
 func _play_death_animation() -> void:
 	# Animation hook for death
-	if visual_root:
+	if visual_root and is_inside_tree():
 		var tree = get_tree()
 		if tree:
 			var tween = tree.create_tween()

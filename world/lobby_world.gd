@@ -1,7 +1,7 @@
 class_name LobbyWorld
 extends Node2D
 
-## Playable Boxhead 2Play Lobby / Hub scene.
+## Playable Black Lotus Lobby / Hub scene.
 ## Launches immediately on game start, auto-hosts LAN on DEFAULT_PORT,
 ## lets 1-4 players walk around & shoot on the range, and provides interactive
 ## floor pads + hybrid UI for mode/map/skin selection and Join IP.
@@ -52,10 +52,10 @@ const NET_WEAPON_IDS: Array[String] = [
 ## The two red drums and the target block standing on the firing range
 ## platform of the painted camp.
 const BARREL_POSITIONS: Array[Vector2] = [
-	Vector2(507.0, 410.0),
-	Vector2(597.0, 410.0)
+	Vector2(479.0, 383.0),
+	Vector2(563.0, 383.0)
 ]
-const DUMMY_POSITION: Vector2 = Vector2(552.0, 412.0)
+const DUMMY_POSITION: Vector2 = Vector2(521.0, 386.0)
 ## How close the player has to be to an object for it to light up.
 ## The radius is measured from the object itself, so the station reacts the
 ## same from every side the player can walk up to.
@@ -115,6 +115,8 @@ var _puppet_dummy: ZombieEntity = null
 
 var _net_hooks_connected: bool = false
 var _snapshot_accum: float = 0.0
+var _client_input_sequence:=0
+var _last_remote_shot:Dictionary={}
 var _offline_host_reason: String = ""
 var _detected_ips: Array[Dictionary] = []
 
@@ -193,6 +195,11 @@ func _ready() -> void:
 	_update_zone_visuals()
 	_update_prompt_banner()
 	_update_hud_info()
+	if has_node("/root/NetworkManager"):
+		var nm:=get_node("/root/NetworkManager")
+		if not nm.lobby_return_notice.is_empty():
+			_flash_status(nm.lobby_return_notice)
+			nm.lobby_return_notice=""
 	_update_camera(1.0, true)
 
 
@@ -239,10 +246,10 @@ func _create_lobby_zones() -> void:
 	# the command post, the order board, the map table and the weapons crate.
 	# `pos` is where the player stands, `label` is where the sign hangs.
 	var specs: Array[Dictionary] = [
-		{"id": "start", "pos": Vector2(352.0, 226.0), "prop": "radio"},
-		{"id": "operations", "pos": Vector2(585.0, 318.0), "prop": "map_table"},
-		{"id": "skin", "pos": Vector2(213.0, 448.0), "prop": "weapon_crate"},
-		{"id": "armory", "pos": Vector2(145.0, 415.0), "prop": "tent_green"}
+		{"id": "start", "pos": Vector2(221.0, 229.0), "prop": "radio"},
+		{"id": "operations", "pos": Vector2(559.0, 298.0), "prop": "map_table"},
+		{"id": "skin", "pos": Vector2(225.0, 411.0), "prop": "weapon_crate"},
+		{"id": "armory", "pos": Vector2(161.0, 390.0), "prop": "tent_green"}
 	]
 
 	for spec in specs:
@@ -528,6 +535,9 @@ func _build_operation_screen() -> void:
 	_loadout_screen.loadout_changed.connect(_on_loadout_screen_changed)
 	_loadout_screen.ready_changed.connect(_on_operation_ready_changed)
 	_loadout_screen.closed.connect(_on_operation_closed)
+	_loadout_screen.start_requested.connect(func():_on_operation_start_requested(_selected_operation))
+	_loadout_screen.random_requested.connect(func():get_node("/root/NetworkManager").request_random_loadout(_get_local_player_index()))
+	get_node("/root/NetworkManager").random_loadout_issued.connect(_loadout_screen.apply_random_loadout)
 
 
 ## The host rolls a few operations and offers them on the island map.
@@ -634,6 +644,7 @@ func _open_loadout_phase() -> void:
 	_local_ready = false
 	_all_ready_sent = false
 	_loadout_phase_started = true
+	if has_node("/root/NetworkManager"):get_node("/root/NetworkManager").operation_ready.clear()
 	var roster := _build_operation_roster()
 	if has_node("/root/NetworkManager"):
 		get_node("/root/NetworkManager").open_loadout_phase(roster)
@@ -657,11 +668,16 @@ func _build_operation_roster() -> Dictionary:
 			var strats: Array = nm.operation_stratagems.get(slot, [])
 			if slot == local_slot and strats.is_empty():
 				strats = _local_stratagems.duplicate()
+			var profile:Dictionary=nm.operation_profiles.get(slot,nm.local_operation_profile() if slot==local_slot else {})
 			roster[slot] = {
 				"name": str(entry.get("name", "ИГРОК %d" % slot)),
 				"ready": bool(nm.operation_ready.get(slot, false)),
-				"rank": local_rank if slot == local_slot else 1,
-				"stratagems": strats
+				"rank": int(profile.get("rank",local_rank if slot==local_slot else 1)),
+				"preset":int(profile.get("preset",0)),
+				"random":bool(profile.get("random",false)),
+				"skin":str(entry.get("skin","")),
+				"weapons":[] if bool(profile.get("random",false)) else nm.operation_loadouts.get(slot,[]),
+				"stratagems":[] if bool(profile.get("random",false)) else strats
 			}
 	if roster.is_empty():
 		roster[1] = {
@@ -674,10 +690,12 @@ func _build_operation_roster() -> Dictionary:
 
 
 func _show_loadout_phase(roster: Dictionary) -> void:
-	if _operation_screen:
-		_operation_screen.open_loadout(roster)
+	# The existing island/briefing screen is not a second editable loadout.
+	if _operation_screen:_operation_screen.hide()
 	if _loadout_screen:
-		_loadout_screen.open_loadout(roster, _get_local_player_index())
+		if _selected_operation>=0 and _selected_operation<_operation_options.size():
+			_loadout_screen.set_mission_info(_operation_options[_selected_operation])
+		_loadout_screen.open_loadout(roster,_get_local_player_index())
 	_sync_local_player_input_lock()
 
 
@@ -691,9 +709,10 @@ func _on_loadout_screen_changed(loadout: Array, stratagems: Array) -> void:
 	_local_stratagems.clear()
 	for sid in stratagems:
 		_local_stratagems.append(str(sid))
-	var slot := _get_local_player_index()
+	_local_ready=false
+	var slot:=_get_local_player_index()
 	if has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").sync_loadout_stratagems(slot, _local_stratagems)
+		get_node("/root/NetworkManager").report_loadout_ready(slot,false,_local_loadout,_local_stratagems,_loadout_screen.random_active)
 
 
 ## The player marked himself ready (or took it back).
@@ -701,7 +720,7 @@ func _on_operation_ready_changed(ready: bool) -> void:
 	_local_ready = ready
 	var slot := _get_local_player_index()
 	if has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").report_loadout_ready(slot, ready, _local_loadout, _local_stratagems)
+		get_node("/root/NetworkManager").report_loadout_ready(slot, ready, _local_loadout, _local_stratagems, _loadout_screen.random_active)
 
 
 ## Everybody is ready, the host starts the run.
@@ -715,12 +734,13 @@ func _on_operation_start_requested(index: int) -> void:
 		_selected_operation = index
 		_open_loadout_phase()
 		return
+	if not get_node("/root/NetworkManager").all_operation_ready():return
 	var opt: Dictionary = _operation_options[index]
 	var loadouts: Dictionary = {}
 	if has_node("/root/NetworkManager"):
 		loadouts = get_node("/root/NetworkManager").operation_loadouts.duplicate(true)
 	if _local_loadout.is_empty():
-		_local_loadout = ["pistol", "shotgun", "barrel", "grenade"]
+		_local_loadout = ["shotgun","pistol","grenade"]
 	loadouts[1] = _local_loadout.duplicate()
 	if has_node("/root/NetworkManager"):
 		get_node("/root/NetworkManager").start_operation(
@@ -753,14 +773,11 @@ func _on_loadout_ready_received(_slot: int, _ready: bool, _loadout: Array) -> vo
 
 
 func _check_all_ready(roster: Dictionary) -> void:
-	if _all_ready_sent or roster.is_empty():
-		return
-	for slot in roster.keys():
-		if not bool(roster[slot].get("ready", false)):
-			return
-	_all_ready_sent = true
-	if has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").set_operation_all_ready(true)
+	var all_ready:=not roster.is_empty()
+	for slot in roster:
+		if not bool(roster[slot].get("ready",false)):all_ready=false;break
+	_all_ready_sent=all_ready
+	get_node("/root/NetworkManager").set_operation_all_ready(all_ready)
 
 
 ## A short line in the corner of the lobby, it fades on its own.
@@ -952,6 +969,8 @@ func _connect_network_hooks() -> void:
 		nm.server_disconnected.connect(_on_server_disconnected)
 	if not nm.join_rejected.is_connected(_on_join_rejected):
 		nm.join_rejected.connect(_on_join_rejected)
+	if not nm.protocol_incompatible.is_connected(_on_join_rejected):
+		nm.protocol_incompatible.connect(_on_join_rejected)
 	if not nm.operation_options_received.is_connected(_on_network_operation_options):
 		nm.operation_options_received.connect(_on_network_operation_options)
 	if not nm.operation_selection_received.is_connected(_on_network_operation_selection):
@@ -993,6 +1012,8 @@ func _disconnect_network_hooks() -> void:
 		nm.server_disconnected.disconnect(_on_server_disconnected)
 	if nm.join_rejected.is_connected(_on_join_rejected):
 		nm.join_rejected.disconnect(_on_join_rejected)
+	if nm.protocol_incompatible.is_connected(_on_join_rejected):
+		nm.protocol_incompatible.disconnect(_on_join_rejected)
 	if nm.operation_options_received.is_connected(_on_network_operation_options):
 		nm.operation_options_received.disconnect(_on_network_operation_options)
 	if nm.operation_selection_received.is_connected(_on_network_operation_selection):
@@ -1029,6 +1050,7 @@ func _sync_lobby_players() -> void:
 		if not desired.has(existing_slot):
 			var old_p: PlayerEntity = players_by_slot[existing_slot]
 			players_by_slot.erase(existing_slot)
+			_last_remote_shot.erase(existing_slot)
 			players.erase(old_p)
 			if is_instance_valid(old_p):
 				old_p.queue_free()
@@ -1055,6 +1077,7 @@ func _sync_lobby_players() -> void:
 			reserved_positions.append(safe_pos)
 			p.health_changed.connect(_on_lobby_player_hp_changed.bind(p))
 			p.active_weapon_changed.connect(_on_lobby_player_weapon_changed)
+			p.confirmed_shot.connect(_on_confirmed_lobby_shot)
 			players_by_slot[slot] = p
 			players.append(p)
 			if not is_client:
@@ -1064,6 +1087,7 @@ func _sync_lobby_players() -> void:
 		p.skin_id = str(info.get("skin", ""))
 		p.lobby_invulnerable = true
 		p.is_network_puppet = is_client
+		p.is_local_network_player = is_client and slot == _get_local_player_index()
 		p.is_remote_controlled = (is_host and slot >= 2)
 		p.input_locked = (slot == _get_local_player_index()) and is_any_menu_open()
 
@@ -1118,6 +1142,10 @@ func _on_lobby_player_weapon_changed(plr: PlayerEntity, wep: WeaponBase) -> void
 
 func _on_lobby_roster_updated(_roster: Dictionary) -> void:
 	_sync_lobby_players()
+	if _loadout_phase_started and not _is_lan_client():
+		var roster:=_build_operation_roster()
+		get_node("/root/NetworkManager").update_loadout_roster(roster)
+		_check_all_ready(roster)
 
 
 func _on_lobby_settings_updated(mode: int, world_idx: int, diff: int) -> void:
@@ -1152,15 +1180,17 @@ func _on_network_operation_selection(index: int) -> void:
 func _on_network_loadout_roster(roster: Dictionary) -> void:
 	if _operation_screen:
 		_operation_screen.set_roster(roster)
+	if _loadout_screen and _loadout_screen.visible:_loadout_screen.set_roster(roster)
 
 
 ## The whole squad is ready.
 func _on_network_all_ready(ready: bool) -> void:
-	if _operation_screen:
-		_operation_screen.set_all_ready(ready)
+	if _loadout_screen:_loadout_screen.set_all_ready(ready)
+
 
 
 func _on_connected_to_server() -> void:
+	_last_remote_shot.clear()
 	_offline_host_reason = ""
 	_clear_shooting_range()
 	_close_modals()
@@ -1214,6 +1244,7 @@ func _on_server_disconnected() -> void:
 
 
 func _rehost_after_disconnect() -> void:
+	_last_remote_shot.clear()
 	if not is_inside_tree():
 		return
 	_clear_shooting_range()
@@ -1239,11 +1270,11 @@ func _on_client_input_received(peer_id: int, input_data: Dictionary) -> void:
 	var p: PlayerEntity = players_by_slot.get(slot, null)
 	if not is_instance_valid(p):
 		return
-	p.set_remote_input(
-		input_data.get("move", Vector2.ZERO),
-		input_data.get("aim", Vector2.ZERO),
-		bool(input_data.get("fire", false))
-	)
+	if slot < 2 or not p.is_remote_controlled:return
+	var move_v:Variant=input_data.get("move",Vector2.ZERO)
+	var aim_v:Variant=input_data.get("aim",Vector2.ZERO)
+	if not move_v is Vector2 or not aim_v is Vector2:return
+	p.set_remote_input(move_v,aim_v,bool(input_data.get("fire",false)),int(input_data.get("seq",0)),bool(input_data.get("run",false)))
 	if bool(input_data.get("interact", false)):
 		_try_remote_skin_hint(p)
 
@@ -1257,7 +1288,7 @@ func _on_client_weapon_action_received(peer_id: int, action_type: String, value:
 		return
 	var slot: int = int(get_node("/root/NetworkManager").get_peer_slot(peer_id))
 	var p: PlayerEntity = players_by_slot.get(slot, null)
-	if not is_instance_valid(p):
+	if not is_instance_valid(p) or slot < 2 or not p.is_remote_controlled:
 		return
 	match action_type:
 		"next":
@@ -1266,6 +1297,17 @@ func _on_client_weapon_action_received(peer_id: int, action_type: String, value:
 			p.prev_weapon()
 		"slot":
 			p.select_weapon_by_slot(value)
+		"reload":
+			if p.active_weapon:p.active_weapon.start_reload()
+		"crouch":
+			p.toggle_crouch()
+
+
+func _on_confirmed_lobby_shot(player:PlayerEntity,payload:Dictionary)->void:
+	if not _is_lan_host():return
+	payload["slot"]=player.player_index
+	payload["actor_pos"]=player.global_position
+	get_node("/root/NetworkManager").send_world_event("player_shot",payload)
 
 
 func _on_host_projectile_added(node: Node) -> void:
@@ -1279,7 +1321,8 @@ func _on_host_projectile_added(node: Node) -> void:
 			"pos": node.global_position,
 			"dir": node.direction,
 			"spd": node.speed,
-			"rng": node.max_range
+			"rng": node.max_range,
+			"visual_id":node.projectile_visual_id
 		})
 	elif node is Line2D:
 		nm.send_world_event("railgun_fx", {
@@ -1342,29 +1385,31 @@ func _physics_process(delta: float) -> void:
 
 
 func _send_local_client_input() -> void:
-	if not has_node("/root/InputManager") or not has_node("/root/NetworkManager"):
-		return
-	var im = get_node("/root/InputManager")
-	var nm = get_node("/root/NetworkManager")
-	if is_any_menu_open():
-		nm.send_client_input({"move": Vector2.ZERO, "aim": Vector2.ZERO, "fire": false})
-		return
-
-	var move_v: Vector2 = im.get_p1_move_vector()
-	var aim_v: Vector2 = move_v
-	var local_p := _get_local_player()
-	if is_instance_valid(local_p) and local_p.use_mouse_aim:
-		aim_v = (get_global_mouse_position() - local_p.global_position).normalized()
-	var fire_b: bool = im.is_p1_firing(true)
-
-	nm.send_client_input({"move": move_v, "aim": aim_v, "fire": fire_b})
-	if im.is_p1_next_weapon():
-		nm.send_client_weapon_action("next", 0)
-	elif im.is_p1_prev_weapon():
-		nm.send_client_weapon_action("prev", 0)
-	var shortcut := int(im.get_selected_weapon_shortcut())
-	if shortcut != -1:
-		nm.send_client_weapon_action("slot", shortcut)
+	var im:=get_node_or_null("/root/InputManager")
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var local_p:=_get_local_player()
+	if not im or not nm or not is_instance_valid(local_p) or nm.get_connected_peer_count()==0:return
+	_client_input_sequence+=1
+	var blocked:=is_any_menu_open() or local_p.is_dead or local_p.input_locked or local_p.is_stunned()
+	var move_v:Vector2=Vector2.ZERO if blocked else im.get_p1_move_vector()
+	var aim_v:=move_v
+	if local_p.use_mouse_aim:
+		var mouse_delta:=get_global_mouse_position()-local_p.global_position
+		if mouse_delta.length_squared()>1.:aim_v=mouse_delta.normalized()
+	var fire_b:bool=not blocked and (im.is_p1_firing(true) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var run:bool=not blocked and im.is_p1_sprinting()
+	local_p.set_prediction_input(move_v,aim_v,_client_input_sequence,run)
+	# The practice range already replicates its own bullet/beam sprites.
+	# Only the local recoil, light, and audio are predicted here.
+	local_p.predict_shot_feedback(self,fire_b,_client_input_sequence,false)
+	nm.send_client_input({"move":move_v,"aim":aim_v,"fire":fire_b,"seq":_client_input_sequence,"run":run})
+	if blocked:return
+	if im.is_p1_reload_just_pressed():nm.send_client_weapon_action("reload",0)
+	if im.is_p1_crouch_just_pressed():nm.send_client_weapon_action("crouch",0)
+	if im.is_p1_next_weapon():nm.send_client_weapon_action("next",0)
+	elif im.is_p1_prev_weapon():nm.send_client_weapon_action("prev",0)
+	var shortcut:=int(im.get_selected_weapon_shortcut())
+	if shortcut!=-1:nm.send_client_weapon_action("slot",shortcut)
 
 
 func _broadcast_lobby_snapshot() -> void:
@@ -1389,7 +1434,8 @@ func _broadcast_lobby_snapshot() -> void:
 			"ang": pl.facing_direction.angle(),
 			"wid": wid,
 			"name": pl.player_name,
-			"skin": pl.skin_id
+			"skin": pl.skin_id,
+			"ack":pl.remote_consumed_seq,"crouch":pl.is_crouching,"run":pl.is_sprinting,"stamina":pl.stamina
 		})
 
 	var barrels_state: Array = []
@@ -1409,6 +1455,7 @@ func _broadcast_lobby_snapshot() -> void:
 		"mode": selected_mode,
 		"world_index": selected_world_index,
 		"difficulty": selected_difficulty,
+		"lobby_day_elapsed":current_room.get_lobby_day_elapsed() if current_room is LobbyVietnamRoom else 150.,
 		"players": p_arr,
 		"barrels": barrels_state,
 		"dummy": dummy_state
@@ -1430,6 +1477,9 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 		_update_zone_visuals()
 		_update_hud_info()
 
+	if current_room is LobbyVietnamRoom and snap.has("lobby_day_elapsed"):
+		var host_phase:=float(snap.lobby_day_elapsed)
+		if absf(host_phase-current_room.get_lobby_day_elapsed())>.20:current_room.set_lobby_day_elapsed(host_phase)
 	var local_slot := _get_local_player_index()
 	for pd in snap.get("players", []):
 		var slot := int(pd.get("slot", 0))
@@ -1445,8 +1495,10 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 			false,
 			str(pd["wid"]),
 			WeaponBase.INFINITE_AMMO,
-			WeaponBase.INFINITE_AMMO
+			WeaponBase.INFINITE_AMMO,false,{"ack":int(pd.get("ack",0)),"stamina":float(pd.get("stamina",pl.stamina))}
 		)
+		pl.is_crouching=bool(pd.get("crouch",false))
+		if slot!=local_slot:pl.is_sprinting=bool(pd.get("run",false))
 		if slot == local_slot:
 			_update_weapon_hint(str(pd["wid"]).capitalize())
 
@@ -1492,6 +1544,18 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 	if not is_inside_tree():
 		return
 	match event_name:
+		"creature_limb_sound":
+			CreatureBase.play_confirmed_limb_sound(self,Vector2(payload.get("pos",Vector2.ZERO)))
+		"player_reload":
+			WeaponBase.replay_reload_feedback(self,_get_local_player(),payload)
+		"player_shot":
+			var slot:=int(payload.get("slot",0));var seq:=int(payload.get("seq",0))
+			if slot>0 and seq>int(_last_remote_shot.get(slot,0)):
+				_last_remote_shot[slot]=seq
+				var actor:PlayerEntity=players_by_slot.get(slot,null)
+				var listener:=_get_local_player()
+				if not (actor==listener and is_instance_valid(actor) and actor.consumes_predicted_feedback(payload)):
+					WeaponBase.replay_network_feedback(self,listener,actor,payload,false)
 		"bullet_fx":
 			if BULLET_SCENE and projectiles:
 				var b := BULLET_SCENE.instantiate() as BulletProjectile
@@ -1500,7 +1564,9 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 				b.direction = payload.get("dir", Vector2.RIGHT)
 				b.speed = float(payload.get("spd", 700.0))
 				b.max_range = float(payload.get("rng", 256.0))
+				b.collision_layer = 0
 				b.collision_mask = 1
+				b.projectile_visual_id=str(payload.get("visual_id","pistol"))
 				projectiles.add_child(b)
 		"railgun_fx":
 			if projectiles:
@@ -1721,6 +1787,7 @@ func _build_top_bar(root: Control) -> void:
 
 	_copy_ip_btn = _make_hud_button("IP: 127.0.0.1 (COPY)", Color(0.14, 0.16, 0.13, 0.88), Color.BLACK, Color(1.0, 0.92, 0.40, 1.0), 13)
 	_copy_ip_btn.pressed.connect(_on_copy_ip_pressed)
+	_copy_ip_btn.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	left_vbox.add_child(_copy_ip_btn)
 
 	_roster_label = Label.new()
@@ -1732,6 +1799,8 @@ func _build_top_bar(root: Control) -> void:
 	_status_label = Label.new()
 	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status_label.visible = false
+	_status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_status_label.custom_minimum_size.x=224.
 	_style_outlined_label(_status_label, 12, Color(1.0, 0.65, 0.55, 1.0))
 	left_vbox.add_child(_status_label)
 
@@ -2048,7 +2117,7 @@ func _build_pause_modal(root: Control) -> void:
 	dossier_btn.pressed.connect(_open_bestiary_screen)
 	vb.add_child(dossier_btn)
 
-	var upd_btn := _make_hud_button("CHECK UPDATES", Color(0.82, 0.72, 0.50, 1.0), Color.BLACK, Color.BLACK)
+	var upd_btn := _make_hud_button("ОБНОВЛЕНИЯ", Color(0.82, 0.72, 0.50, 1.0), Color.BLACK, Color.BLACK)
 	upd_btn.pressed.connect(_on_check_updates_pressed)
 	vb.add_child(upd_btn)
 

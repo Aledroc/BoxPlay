@@ -1,0 +1,23 @@
+{
+  "rotor.ogg": {
+    "title": "Chinook helicopter flying over Greenwich in London",
+    "author": "Jo Brodie (JoBrodie)",
+    "source": "https://commons.wikimedia.org/wiki/File:Chinook_helicopter_flying_over_Greenwich_in_London.ogg",
+    "recording": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Chinook_helicopter_flying_over_Greenwich_in_London.ogg",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_sha1": "8ba41cc585d61f3bc2a3c436b44b68dfeeebd79d",
+    "edits": "18-second extract from 39s, low/high-pass filtering, level +2.3dB, initial and tail fades, Vorbis encoding. No synthetic sound effects."
+  },
+  "insertion.ogg":{
+    "title": "Black Lotus — First Light, original six-second insertion cue",
+    "source": "Original score written for this game, editable note data in art_source/audio/insertion.mid and composition source in art_source/audio/compose_insertion.py",
+    "render": "FluidSynth local virtual instruments, TimGM6mb.sf2 (GPL-2.0, Tim Brechbill and David Bolton). No third-party song, recording of a song, melody, loop or soundtrack incorporated. The instrument bank is not distributed with the game.",
+    "instrument_source": "https://packages.debian.org/stable/timgm6mb-soundfont",
+    "changes": "Original note events, rendered stereo, final fades, normalized peak 0.84, Ogg Vorbis."
+  },
+  "wind/contact/interface": {
+    "source": "Existing authorized project assets: assets/sounds/brush/leaves_0.ogg, assets/sounds/footsteps/<surface>_<variant>.ogg, assets/sounds/edited/CLICK.wav",
+    "licenses": "Tree branch leaves recording CC0; footsteps CC BY 3.0/CC0, full source/author credit in their SOURCES.json; click existing edited project resource SOURCE_EDITS.json."
+  }
+}
