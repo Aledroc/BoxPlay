@@ -65,8 +65,8 @@ func register_input_actions() -> void:
 	var p1_left: Key = KEY_A
 	var p1_right: Key = KEY_D
 	var p1_fire: Key = KEY_SPACE
-	var p1_next: Key = KEY_E
-	var p1_prev: Key = KEY_Q
+	var p1_next:Key=KEY_NONE
+	var p1_prev:Key=KEY_NONE
 
 	# P2 Key Bindings (Arrow keys default)
 	var p2_up: Key = KEY_UP
@@ -85,16 +85,16 @@ func register_input_actions() -> void:
 		if save_data.p1_key_move_left != 0: p1_left = save_data.p1_key_move_left as Key
 		if save_data.p1_key_move_right != 0: p1_right = save_data.p1_key_move_right as Key
 		if save_data.p1_key_shoot != 0: p1_fire = save_data.p1_key_shoot as Key
-		if save_data.p1_key_next_weapon != 0: p1_next = save_data.p1_key_next_weapon as Key
-		if save_data.p1_key_prev_weapon != 0: p1_prev = save_data.p1_key_prev_weapon as Key
+		if save_data.p1_key_next_weapon not in [0,KEY_Q,KEY_E]:p1_next=save_data.p1_key_next_weapon as Key
+		if save_data.p1_key_prev_weapon not in [0,KEY_Q,KEY_E]:p1_prev=save_data.p1_key_prev_weapon as Key
 
 		if save_data.p2_key_move_up != 0: p2_up = save_data.p2_key_move_up as Key
 		if save_data.p2_key_move_down != 0: p2_down = save_data.p2_key_move_down as Key
 		if save_data.p2_key_move_left != 0: p2_left = save_data.p2_key_move_left as Key
 		if save_data.p2_key_move_right != 0: p2_right = save_data.p2_key_move_right as Key
 		if save_data.p2_key_shoot != 0: p2_fire = save_data.p2_key_shoot as Key
-		if save_data.p2_key_next_weapon != 0: p2_next = save_data.p2_key_next_weapon as Key
-		if save_data.p2_key_prev_weapon != 0: p2_prev = save_data.p2_key_prev_weapon as Key
+		if save_data.p2_key_next_weapon not in [0,KEY_Q,KEY_E]:p2_next=save_data.p2_key_next_weapon as Key
+		if save_data.p2_key_prev_weapon not in [0,KEY_Q,KEY_E]:p2_prev=save_data.p2_key_prev_weapon as Key
 
 	# Weapon selection shortcuts 0-9
 	var weapon_keys: Array[Key] = [
@@ -201,6 +201,7 @@ func _bind_keys(action_name: String, key_codes: Array, extra_mouse_buttons: Arra
 		InputMap.action_erase_events(action_name)
 
 	for key_code in key_codes:
+		if int(key_code)==0:continue
 		var key_event := InputEventKey.new()
 		key_event.physical_keycode = key_code
 		InputMap.action_add_event(action_name, key_event)

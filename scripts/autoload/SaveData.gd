@@ -77,8 +77,8 @@ var p1_key_move_down: int = KEY_S
 var p1_key_move_left: int = KEY_A
 var p1_key_move_right: int = KEY_D
 var p1_key_shoot: int = KEY_SPACE
-var p1_key_next_weapon: int = KEY_E
-var p1_key_prev_weapon: int = KEY_Q
+var p1_key_next_weapon:int=0
+var p1_key_prev_weapon:int=0
 
 # Controls - Player 2 (Arrow keys default)
 # Up=Up, Down=Down, Left=Left, Right=Right, Shoot='/', Next='.', Prev=','
@@ -268,6 +268,9 @@ func load_data() -> bool:
 	p1_key_shoot = config.get_value("controls_p1", "shoot", p1_key_shoot)
 	p1_key_next_weapon = config.get_value("controls_p1", "next_weapon", p1_key_next_weapon)
 	p1_key_prev_weapon = config.get_value("controls_p1", "prev_weapon", p1_key_prev_weapon)
+	# E remains interaction, Q is no longer an inventory cycle shortcut.
+	if p1_key_next_weapon in [KEY_Q,KEY_E]:p1_key_next_weapon=0
+	if p1_key_prev_weapon in [KEY_Q,KEY_E]:p1_key_prev_weapon=0
 	
 	# Controls P2
 	p2_key_move_up = config.get_value("controls_p2", "move_up", p2_key_move_up)
@@ -289,8 +292,8 @@ func reset_controls_to_defaults() -> void:
 	p1_key_move_left = KEY_A
 	p1_key_move_right = KEY_D
 	p1_key_shoot = KEY_SPACE
-	p1_key_next_weapon = KEY_E
-	p1_key_prev_weapon = KEY_Q
+	p1_key_next_weapon=0
+	p1_key_prev_weapon=0
 
 	p2_key_move_up = KEY_UP
 	p2_key_move_down = KEY_DOWN
