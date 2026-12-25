@@ -209,11 +209,12 @@ func _objective(p:PlayerEntity)->void:
  var box:=Rect2(x,y,w,height)
  _plate(box,GOLD,.74)
  var header:="ОП. "+str(mission.mission_name).to_upper() if map_open else ("ПРИКАЗ · ЭВАКУАЦИЯ" if extraction else "ЗАДАЧА · "+codename.to_upper())
- _text(Vector2(x+10,y+15),header,11,MUTED,true,w-70 if map_open else w-18)
- if map_open:
-  var total:=maxi(0,ceili(mission.operation_time_remaining))
+ var task_timer:float=mission.current_task_timer() if not extraction else -1.
+ _text(Vector2(x+10,y+15),header,11,MUTED,true,w-70 if task_timer>0. else w-18)
+ if task_timer>0.:
+  var total:=ceili(task_timer)
   _right(Vector2(x+w-9,y+19),"%02d:%02d"%[total/60,total%60],20,CREAM,true)
-  _last_layout["general_timer"]=Rect2(x+w-69,y+2,61.,22.)
+  _last_layout["task_timer"]=Rect2(x+w-69,y+2,61.,22.)
  _line(Vector2(x+10,y+25),Vector2(x+w-10,y+25),Color(GOLD,.3))
  _diamond(Vector2(x+17,y+40),6.,GOLD)
  _text(Vector2(x+29,y+45),title.to_upper(),16,CREAM,true,w-85. if map_open or extraction_timer>=0. else w-38.)

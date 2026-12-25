@@ -268,9 +268,10 @@ class MissionMinimap extends Control:
 		for obj in objective_data:
 			var pos: Vector2 = obj.get("pos", Vector2.ZERO)
 			var op := _world_to_map(pos, view_center, view_half)
-			var done := bool(obj.get("done", false))
-			var active := bool(obj.get("active", false))
-			if is_local_radar and done:
+			var done:=bool(obj.get("done",false))
+			var failed:=bool(obj.get("failed",false))
+			var active:=bool(obj.get("active",false))
+			if is_local_radar and (done or failed):
 				if op.x < 0.0 or op.x > w or op.y < 0.0 or op.y > h:
 					continue
 			var draw_p := Vector2(clampf(op.x, 8.0, w - 8.0), clampf(op.y, 8.0, h - 8.0)) if is_local_radar else op
@@ -283,6 +284,10 @@ class MissionMinimap extends Control:
 				col=Color(Color("#d0bd7c"),.45 if done else .97)
 				draw_arc(draw_p,r,0.,TAU,16,col,1.8,true)
 				if done:draw_line(draw_p+Vector2(-2,0),draw_p+Vector2(2,0),col,1.6,true)
+			elif failed:
+				col=Color("#d68770")
+				draw_line(draw_p-Vector2.ONE*r*.65,draw_p+Vector2.ONE*r*.65,col,1.8,true)
+				draw_line(draw_p+Vector2(-1,1)*r*.65,draw_p+Vector2(1,-1)*r*.65,col,1.8,true)
 			elif done:
 				draw_circle(draw_p, r * 0.75, col)
 			else:
@@ -526,6 +531,13 @@ func set_station_state(index: int, state: String, status: String) -> void:
 			status_lbl.add_theme_color_override("font_color", COL_DIM)
 			bar.visible = false
 			bar.value = 100.0
+		"failed":
+			var failed_col:=Color("#d68770")
+			mark.set_mark("×",failed_col,false)
+			title.add_theme_color_override("font_color",failed_col)
+			status_lbl.add_theme_color_override("font_color",failed_col)
+			bar.visible=false;bar.value=0.
+			if _active_index==index:_active_index=-1
 		"active":
 			# The description belongs to the station: it is only replaced when
 			# the squad moves to another one.

@@ -1027,7 +1027,7 @@ func tick(delta: float) -> void:
 	if stage < route.size():
 		_tick_stage(delta)
 		if elapsed >= time_limit:
-			fail("ВРЕМЯ ВЫШЛО")
+			fail("ВРЕМЯ ВЫШЛО",true)
 		return
 	match mode:
 		"flag":
@@ -1059,7 +1059,7 @@ func tick(delta: float) -> void:
 		"blackbox_hack":
 			_tick_blackbox_hack(delta)
 	if not done and not failed and elapsed >= time_limit:
-		fail("ВРЕМЯ ВЫШЛО")
+		fail("ВРЕМЯ ВЫШЛО",true)
 
 
 # ==============================================================================
@@ -2344,8 +2344,9 @@ func _finish(_reason: String) -> void:
 	mission.complete_objective(self)
 
 
-func fail(reason: String) -> void:
-	if done or failed:
-		return
-	failed = true
-	mission.fail_objective(self, reason)
+func fail(reason:String,timed_out:bool=false)->void:
+	if done or failed:return
+	failed=true
+	state["failure_reason"]=reason
+	state["timed_out"]=timed_out
+	mission.fail_objective(self,reason,timed_out)

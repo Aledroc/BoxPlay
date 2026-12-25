@@ -1481,9 +1481,9 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2,mods:Dictionary={},call
 func _tick_operation_timer(delta: float) -> void:
 	if command_recall_triggered or _finished:
 		return
-	operation_time_remaining = maxf(operation_time_remaining - delta, 0.0)
-	if operation_time_remaining <= 0.0:
-		trigger_command_recall()
+	# Retain this legacy wire field as informational only. Reaching zero
+	# never recalls the squad; each active task owns its own deadline.
+	operation_time_remaining=maxf(operation_time_remaining-delta,0.)
 
 
 func trigger_command_recall() -> void:
@@ -1729,7 +1729,7 @@ func _tick_station(delta: float) -> void:
 		_open_extraction()
 		return
 	if best_idx >= 0 and best_idx < objectives.size():
-		if station_index < 0 or station_index >= objectives.size() or objectives[station_index].is_done():
+		if station_index<0 or station_index>=objectives.size() or objectives[station_index].is_done() or objectives[station_index].is_failed():
 			station_index = best_idx
 
 
@@ -1828,10 +1828,11 @@ func _activate_station(index: int) -> void:
 
 func _complete_station() -> void:
 	for obj in objectives:
-		if not obj.is_done():
+		if not obj.is_done() and not obj.is_failed():
 			_update_station_markers()
 			return
-	phase = "extraction"
+	if phase=="extraction":return
+	phase="extraction"
 	_open_extraction()
 
 
@@ -1843,7 +1844,8 @@ func _open_extraction() -> void:
 	extraction_state = "idle"
 	extraction_timer = 0.0
 	_extraction_wave_timer = 0.0
-	_notify("ВСЕ ЗАДАНИЯ ВЫПОЛНЕНЫ — ВЫЗОВИТЕ ВЕРТОЛЁТ НА ТОЧКЕ ЭВАКУАЦИИ [E]")
+	var resolved_with_failures:=objectives.any(func(obj):return obj.is_failed())
+	_notify("ОСТАЛЬНЫЕ ЗАДАНИЯ ЗАКРЫТЫ — ЭВАКУАЦИЯ [E]" if resolved_with_failures else "ВСЕ ЗАДАНИЯ ВЫПОЛНЕНЫ — ВЫЗОВИТЕ ВЕРТОЛЁТ НА ТОЧКЕ ЭВАКУАЦИИ [E]")
 
 
 func _finish_mission(success: bool) -> void:
@@ -3469,7 +3471,7 @@ func tick_station_modifiers() -> void:
 	for i in station_modifier_states.size():
 		var ms: Dictionary = station_modifier_states[i]
 		var st_name := str(ms.get("state", "hidden"))
-		if st_name == "cleared":
+		if st_name in ["cleared","failed"]:
 			continue
 		var zone_pos: Vector2 = ms.get("zone", Vector2.ZERO)
 		if i < objectives.size() and objectives[i].mode == "escort":
@@ -3498,7 +3500,7 @@ func reveal_station_modifiers(index: int, show_banner: bool = true) -> void:
 	if index < 0 or index >= station_modifier_states.size():
 		return
 	var ms: Dictionary = station_modifier_states[index]
-	if str(ms.get("state", "hidden")) == "cleared":
+	if str(ms.get("state","hidden")) in ["cleared","failed"]:
 		return
 	var was_revealed := bool(ms.get("revealed", false))
 	ms["state"] = "active"
@@ -3692,9 +3694,32 @@ func complete_objective(obj: MissionObjective) -> void:
 	_complete_station()
 
 
-func fail_objective(obj: MissionObjective, reason: String) -> void:
-	_notify(reason)
-	_finish_mission(false)
+func fail_objective(obj:MissionObjective,reason:String,timed_out:bool=false)->void:
+	if not timed_out:
+		_notify(reason)
+		_finish_mission(false)
+		return
+	if _is_lan_client() or _finished:return
+	var idx:=objectives.find(obj)
+	if idx<0:return
+	# Resolve just that ordinary task. Its existing cleanup releases cargo
+	# and removes its own props; other tasks and their rewards remain intact.
+	obj.cleanup()
+	if idx<station_modifier_states.size():
+		station_modifier_states[idx]["state"]="failed"
+		_refresh_active_modifiers()
+	_notify("ЗАДАНИЕ НЕ ВЫПОЛНЕНО: "+str(obj.definition.get("title",""))+" · ВРЕМЯ ВЫШЛО")
+	if station_index==idx:
+		for offset in range(1,objectives.size()+1):
+			var next:=posmod(idx+offset,objectives.size())
+			if not objectives[next].is_done() and not objectives[next].is_failed():
+				station_index=next
+				break
+	_complete_station()
+	_update_station_markers()
+	if _is_lan_host():
+		var current:MissionObjective=objectives[station_index] if station_index>=0 and station_index<objectives.size() else null
+		_publish_mission_state(current)
 
 
 func notify_objective_message(obj: MissionObjective, text: String) -> void:
@@ -3748,6 +3773,19 @@ func _notify(text: String) -> void:
 			nm.send_world_event("mission_message", {"text": text})
 
 
+func _task_display_timer(obj:MissionObjective)->float:
+	if phase=="extraction" and extraction_state in ["holding","landed"]:
+		return maxf(extraction_timer,0.)
+	if phase=="station" and is_instance_valid(obj) and not obj.done and not obj.failed and bool(obj.state.get("started",false)) and obj.time_limit>0.:
+		return maxf(obj.time_limit-obj.elapsed,0.)
+	return -1.
+
+func current_task_timer()->float:
+	if _is_lan_client():return float(mission_state.get("display_timer",-1.))
+	var current:MissionObjective=objectives[station_index] if station_index>=0 and station_index<objectives.size() else null
+	return _task_display_timer(current)
+
+
 func _update_hud(delta: float) -> void:
 	_status_timer -= delta
 	if _status_timer > 0.0:
@@ -3760,15 +3798,7 @@ func _update_hud(delta: float) -> void:
 	var obj: MissionObjective = null
 	if station_index >= 0 and station_index < objectives.size():
 		obj = objectives[station_index]
-	var display_timer: float = operation_time_remaining
-	if phase == "extraction":
-		if extraction_state == "holding" or extraction_state == "landed":
-			display_timer = maxf(extraction_timer, 0.0)
-		else:
-			display_timer = operation_time_remaining
-	elif obj != null and bool(obj.state.get("started", false)) and obj.time_limit > 0.0:
-		display_timer = minf(maxf(obj.time_limit - obj.elapsed, 0.0), operation_time_remaining)
-	_hud.set_timer(display_timer)
+	_hud.set_timer(_task_display_timer(obj))
 	_apply_side_rows()
 	_update_station_markers()
 	if _is_lan_host():
@@ -4206,12 +4236,7 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 		tasks.append([flags, task.progress_ratio(), _objective_row_status(i, task), pin.pos, pin.mod_badges])
 	mission_state["tasks"] = tasks
 	mission_state["active_desc"] = _active_objective_description()
-	var timer := operation_time_remaining
-	if phase == "extraction" and extraction_state in ["holding", "landed"]:
-		timer = maxf(extraction_timer, 0.0)
-	elif phase == "station" and obj != null and bool(obj.state.get("started", false)) and obj.time_limit > 0.0:
-		timer = minf(maxf(obj.time_limit - obj.elapsed, 0.0), operation_time_remaining)
-	mission_state["display_timer"] = timer
+	mission_state["display_timer"]=_task_display_timer(obj)
 	var rings := PackedFloat32Array()
 	for ring in _collect_objective_rings():
 		rings.append_array(PackedFloat32Array([ring.x, ring.y, ring.z, ring.w]))
@@ -4310,7 +4335,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 	if not _hud or not is_instance_valid(_hud):
 		return
 	_hud.set_active_desc(str(state.get("active_desc", "")))
-	_hud.set_timer(float(state.get("display_timer", operation_time_remaining)))
+	_hud.set_timer(float(state.get("display_timer",-1.)))
 
 
 func _show_confirmed_modifier_reveal(index: int, mods: Array) -> void:
@@ -4335,8 +4360,8 @@ func _sync_atmosphere_rain() -> void:
 
 
 func _objective_row_status(i: int, obj: MissionObjective) -> String:
-	if obj.done or obj.failed:
-		return ""
+	if obj.done:return ""
+	if obj.failed:return "Время вышло" if bool(obj.state.get("timed_out",false)) else "Не выполнено"
 	if bool(obj.state.get("started", false)):
 		return obj.status_text()
 	return "Подойти" if i == station_index and phase == "station" else ""
@@ -4358,7 +4383,9 @@ func _apply_objective_row(i: int, obj: MissionObjective, status: String, progres
 	var st := "pending"
 	if obj.done:
 		st = "done"
-	elif not obj.failed and phase == "station" and (i == station_index or bool(obj.state.get("started", false))):
+	elif obj.failed:
+		st="failed"
+	elif phase == "station" and (i == station_index or bool(obj.state.get("started", false))):
 		st = "active"
 	_hud.set_station_state(i, st, status)
 	if st == "active" and _hud.station_rows.has(i):
@@ -4440,8 +4467,9 @@ func _update_minimap(delta: float) -> void:
 		obj_data.append({
 			"pos": pin.pos,
 			"codename": _station_codename(i),
-			"done": obj.is_done(),
-			"active": phase == "station" and (i == station_index or bool(obj.state.get("started", false))) and not obj.is_done(),
+			"done":obj.is_done(),
+			"failed":obj.is_failed(),
+			"active":phase=="station" and (i==station_index or bool(obj.state.get("started",false))) and not obj.is_done() and not obj.is_failed(),
 			"mod_revealed": not pin.mod_badges.is_empty(),
 			"mod_badges": pin.mod_badges,
 		})

@@ -87,7 +87,7 @@ func _process(_delta:float)->void:
   key(KEY_TAB);started_at=mission._mission_elapsed
  elif step==4 and mission._mission_elapsed>started_at+.5:
   step=5;check(actor.map_open and mh._tactical_panel.visible and not mission.stratagem_controller.menu_open and not get_tree().paused,"Tab remains live, cancels radio")
-  check(surface._last_layout.has("objective") and surface._last_layout.has("general_timer"),"map alone shows full itinerary and overall clock outside task")
+  check(surface._last_layout.has("objective") and not surface._last_layout.has("general_timer"),"map shows full itinerary without an overall deadline")
   print("MAP_STATE ",actor.map_open," ",mh._tactical_panel.visible," ",mission.stratagem_controller.menu_open," jammed=",mh.is_comms_jammed())
   var m:=mh.tactical_map;var ev:=InputEventMouseButton.new();ev.button_index=MOUSE_BUTTON_LEFT;ev.pressed=true;ev.position=m.size*Vector2(.58,.52);m.gui_input.emit(ev)
   nm.send_client_weapon_action("qa_command_hud",1)

@@ -35,7 +35,7 @@ func _process(_delta:float)->void:
   mission.spawn_trophy("dogtag",actor.global_position,"qa_solo_pickup")
   mission._collect_nearest_trophy(actor)
   assert(actor.carried_trophies.dogtag==1)
-  mission._tick_operation_timer(mission.operation_time_remaining+.1)
+  mission.trigger_command_recall()
   mission.extraction_timer=.03;mission._tick_extraction(.05)
   check(mission.players.size()==1 and mission.extraction_state=="landed","actual solo helicopter landing")
   check(sd.get_trophy_count("dogtag")==original_trophies,"no trophy credit before boarding")
