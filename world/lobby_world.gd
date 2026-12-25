@@ -380,7 +380,7 @@ func _update_prompt_banner() -> void:
 		"skin":
 			_prompt_label.text = "[E] SKIN & NAME"
 		"armory":
-			_prompt_label.text = "[E] ПАЛАТКА ОРУЖЕЙНИКА"
+			_prompt_label.text = "[E] ПАЛАТКА ОРУЖЕЙНИКА · [L] ВЫКЛАДКА"
 
 
 func _activate_zone(zone_id: String) -> void:
@@ -467,6 +467,16 @@ func _open_armory_screen() -> void:
 	_sync_lobby_players()
 
 
+func _open_camp_loadout_screen()->void:
+	if not is_instance_valid(_loadout_screen) or _loadout_phase_started:return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and nm.operation_preparing:return
+	_close_modals();_play_click_sfx()
+	_active_modal="camp_loadout"
+	_loadout_screen.open_camp_loadout(_build_operation_roster(),_get_local_player_index())
+	_sync_local_player_input_lock()
+
+
 func _on_armory_screen_closed() -> void:
 	if _active_modal == "armory":
 		_active_modal = ""
@@ -536,6 +546,7 @@ func _build_operation_screen() -> void:
 	_armory_screen.name = "ArmoryScreen"
 	_ui_layer.add_child(_armory_screen)
 	_armory_screen.closed.connect(_on_armory_screen_closed)
+	_armory_screen.loadout_requested.connect(_open_camp_loadout_screen)
 	_loadout_screen = LOADOUT_SCENE.instantiate() as LoadoutScreen
 	_loadout_screen.name = "LoadoutScreen"
 	_ui_layer.add_child(_loadout_screen)
@@ -755,6 +766,7 @@ func _on_operation_start_requested(index: int) -> void:
 
 
 func _on_operation_closed() -> void:
+	if _active_modal=="camp_loadout":_active_modal=""
 	if _operation_screen:
 		_operation_screen.visible = false
 	if _difficulty_screen:
@@ -771,12 +783,13 @@ func _on_operation_closed() -> void:
 ## Somebody of the squad became ready: redraw the roster and look whether
 ## the whole squad is set.
 func _on_loadout_ready_received(_slot: int, _ready: bool, _loadout: Array) -> void:
-	if _is_lan_client():
-		return
-	var roster := _build_operation_roster()
-	if has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").update_loadout_roster(roster)
-	_check_all_ready(roster)
+	if _is_lan_client():return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and not nm.operation_preparing and not _loadout_phase_started:
+		_apply_camp_loadout_preview(_slot,_loadout)
+	var roster:=_build_operation_roster()
+	if nm:nm.update_loadout_roster(roster)
+	if nm and nm.operation_preparing:_check_all_ready(roster)
 
 
 func _check_all_ready(roster: Dictionary) -> void:
@@ -903,6 +916,46 @@ func _on_range_dummy_died(_creature: CreatureBase) -> void:
 	)
 
 
+# The lobby has its own disposable training inventory. Apply the existing
+# infinite count sentinel *after* ordinary item initialization, without
+# carrying it into the operation's separately created inventory.
+func _set_training_inventory_count(item:WeaponBase)->void:
+	if not is_instance_valid(item):return
+	var changed:=item.max_ammo!=WeaponBase.INFINITE_AMMO or item.ammo!=WeaponBase.INFINITE_AMMO
+	item.max_ammo=WeaponBase.INFINITE_AMMO;item.ammo=WeaponBase.INFINITE_AMMO
+	if item.uses_magazines():
+		var count_changed:=item.mag_count!=-1 or item.magazines_left!=-1
+		item.mag_count=-1;item.magazines_left=-1
+		if count_changed:item.mag_changed.emit(item.mag_ammo,item.mag_size,item.magazines_left)
+	if changed:item.ammo_changed.emit(item.ammo,item.max_ammo)
+
+func _apply_camp_loadout_preview(slot:int,loadout:Array)->void:
+	var p:=players_by_slot.get(slot) as PlayerEntity
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if not is_instance_valid(p) or p.is_network_puppet or not nm:return
+	var strats:Array=nm.operation_stratagems.get(slot,[])
+	var profile:Dictionary=nm.operation_profiles.get(slot,{})
+	if not nm._valid_preparation(loadout,strats,profile):return
+	var primary:WeaponBase
+	for i in loadout.size():
+		var id:=str(loadout[i])
+		var item:WeaponBase
+		for candidate in p.weapons:
+			if candidate.weapon_id==id or WeaponData.resolve_id(candidate.weapon_id)==WeaponData.resolve_id(id):
+				item=candidate;break
+		if not is_instance_valid(item):
+			item=MissionWorld._make_weapon(id)
+			if not is_instance_valid(item):continue
+			p.equip_weapon(item)
+			if not p.weapons.has(item):
+				for candidate in p.weapons:
+					if candidate.weapon_id==item.weapon_id:item=candidate;break
+		if not is_instance_valid(item) or not p.weapons.has(item):continue
+		_set_training_inventory_count(item)
+		if i==0:primary=item
+	if is_instance_valid(primary):p.select_weapon_index(p.weapons.find(primary))
+
+
 func _equip_lobby_arsenal(p: PlayerEntity) -> void:
 	if not is_instance_valid(p) or p.is_network_puppet:
 		return
@@ -916,10 +969,8 @@ func _equip_lobby_arsenal(p: PlayerEntity) -> void:
 		WeaponRocket.new(),
 		WeaponRailgun.new()
 	]
-	for w in arsenal:
-		w.max_ammo = WeaponBase.INFINITE_AMMO
-		w.ammo = WeaponBase.INFINITE_AMMO
-		p.equip_weapon(w)
+	for w in arsenal:p.equip_weapon(w)
+	for item in p.weapons:_set_training_inventory_count(item)
 	p.select_weapon_by_slot(1)
 
 
@@ -1090,6 +1141,7 @@ func _sync_lobby_players() -> void:
 			players.append(p)
 			if not is_client:
 				_equip_lobby_arsenal(p)
+				if nm and nm.operation_loadouts.has(slot):_apply_camp_loadout_preview(slot,nm.operation_loadouts[slot])
 
 		p.player_name = str(info.get("name", "Player %d" % slot))
 		p.skin_id = str(info.get("skin", ""))
@@ -1141,10 +1193,10 @@ func _on_lobby_player_hp_changed(cur_hp: float, max_hp: float, p: PlayerEntity) 
 		p.resurrect(max_hp, p.global_position)
 
 
-func _on_lobby_player_weapon_changed(plr: PlayerEntity, wep: WeaponBase) -> void:
-	if not is_instance_valid(plr) or not wep:
-		return
-	if plr == _get_local_player():
+func _on_lobby_player_weapon_changed(plr:PlayerEntity,wep:WeaponBase)->void:
+	if not is_instance_valid(plr) or not wep:return
+	_set_training_inventory_count(wep)
+	if plr==_get_local_player():
 		_update_weapon_hint(wep.weapon_name)
 
 
@@ -1554,6 +1606,7 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 			WeaponBase.INFINITE_AMMO,
 			WeaponBase.INFINITE_AMMO,false,{"ack":int(pd.get("ack",0)),"stamina":float(pd.get("stamina",pl.stamina))}
 		)
+		if is_instance_valid(pl.active_weapon):_set_training_inventory_count(pl.active_weapon)
 		pl.is_crouching=bool(pd.get("crouch",false))
 		if slot!=local_slot:pl.is_sprinting=bool(pd.get("run",false))
 		if slot == local_slot:
@@ -1664,6 +1717,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			return
 
+		if not is_any_menu_open() and (key_ev.keycode==KEY_L or key_ev.physical_keycode==KEY_L):
+			_open_camp_loadout_screen()
+			get_viewport().set_input_as_handled()
+			return
 		if not is_any_menu_open() and (key_ev.keycode == KEY_E or key_ev.physical_keycode == KEY_E):
 			if not _active_zone_id.is_empty():
 				_activate_zone(_active_zone_id)
@@ -1918,7 +1975,9 @@ func _build_bottom_bar(root: Control) -> void:
 
 func _update_weapon_hint(w_name: String) -> void:
 	if _weapon_hint_label and is_instance_valid(_weapon_hint_label):
-		_weapon_hint_label.text = w_name.to_upper()
+		var p:=_get_local_player()
+		var training:=is_instance_valid(p) and is_instance_valid(p.active_weapon) and p.active_weapon.max_ammo==WeaponBase.INFINITE_AMMO
+		_weapon_hint_label.text=w_name.to_upper()+(" · ∞" if training else "")
 
 
 func _build_modals(root: Control) -> void:

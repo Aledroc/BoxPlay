@@ -36,6 +36,7 @@ const CATEGORY_LABELS:=["ОСНОВНОЕ","ВТОРИЧНОЕ","ГРАНАТЫ"
 const CATEGORY_IDS:=["primary","secondary","grenade"]
 
 var local_slot:=1
+var camp_mode:=false
 var is_ready:=false
 var all_ready:=false
 var current_weapons:Array[String]=["shotgun","pistol","grenade"]
@@ -104,6 +105,8 @@ func set_mission_info(info:Dictionary)->void:
 		_mission_label.text="%s   /   %s"%[str(info.get("name","ОПЕРАЦИЯ")).to_upper(),str(info.get("difficulty_title","ВЫСАДКА")).to_upper()]
 
 func open_loadout(roster:Dictionary,slot:int=1)->void:
+	if camp_mode:_load_presets()
+	camp_mode=false
 	local_slot=clampi(slot,1,MAX_PLAYERS);is_ready=false;all_ready=false;random_active=false
 	_roster=roster.duplicate(true)
 	_drawer.hide()
@@ -112,12 +115,27 @@ func open_loadout(roster:Dictionary,slot:int=1)->void:
 	show()
 	loadout_changed.emit(get_weapon_loadout(),current_stratagems.duplicate())
 
+# Independent local cards, using the existing preparation UI without
+# starting the squad's operation or setting anybody READY.
+func open_camp_loadout(roster:Dictionary,slot:int=1)->void:
+	camp_mode=true;local_slot=clampi(slot,1,MAX_PLAYERS)
+	is_ready=false;all_ready=false;random_active=false
+	_roster=roster.duplicate(true)
+	_load_presets()
+	_drawer.hide();_mission_label.text="ЛАГЕРЬ  /  ЛИЧНАЯ ВЫКЛАДКА"
+	_notice.text="ВЫБЕРИ СВОИ КАРТОЧКИ И НАЖМИ ПРИМЕНИТЬ. ОТРЯД НЕ ВЫЛЕТАЕТ."
+	_all_ready_label.hide()
+	_refresh_roster_cards();_refresh_balance();_refresh_ready_button()
+	show()
+
+
 func set_roster(roster:Dictionary)->void:
 	_roster=roster.duplicate(true)
-	if _roster.has(local_slot):is_ready=bool(_roster[local_slot].get("ready",false))
+	if not camp_mode and _roster.has(local_slot):is_ready=bool(_roster[local_slot].get("ready",false))
 	_refresh_roster_cards();_refresh_ready_button()
 
 func set_all_ready(flag:bool)->void:
+	if camp_mode:return
 	all_ready=flag
 	_all_ready_label.visible=flag
 	_refresh_roster_cards();_refresh_ready_button()
@@ -195,10 +213,17 @@ func _handle_loadout_modified()->void:
 	var was_ready:=is_ready
 	is_ready=false;all_ready=false
 	_refresh_roster_cards();_refresh_ready_button()
+	if camp_mode:
+		_notice.text="ИЗМЕНЕНИЯ ВЫКЛАДКИ · ПРИМЕНИТЬ ИЛИ НАЖАТЬ НАЗАД"
+		return
 	loadout_changed.emit(get_weapon_loadout(),current_stratagems.duplicate())
 	if was_ready:ready_changed.emit(false)
 
 func _on_ready_pressed()->void:
+	if camp_mode:
+		save_preset()
+		close()
+		return
 	is_ready=not is_ready
 	_refresh_roster_cards();_refresh_ready_button()
 	ready_changed.emit(is_ready)
@@ -233,7 +258,7 @@ func select_preset(index:int)->void:
 	if index<0 or index>=3:return
 	current_preset=index;_apply_preset(index)
 	var sd:=get_node_or_null("/root/SaveData")
-	if sd:sd.selected_loadout_preset=index;sd.save_data()
+	if sd and not camp_mode:sd.selected_loadout_preset=index;sd.save_data()
 	_notice.text="ВЫБРАН ПРЕСЕТ %d · %s"%[index+1,str(_presets[index].get("name",""))]
 	_handle_loadout_modified()
 
@@ -244,6 +269,7 @@ func save_preset()->void:
 	if sd:
 		sd.loadout_presets=_presets.duplicate(true);sd.selected_loadout_preset=current_preset;sd.save_data()
 	_notice.text="ПРЕСЕТ %d СОХРАНЁН"%[current_preset+1]
+	if camp_mode:loadout_changed.emit(get_weapon_loadout(),current_stratagems.duplicate())
 
 func apply_random_loadout(_weapons:Array,_stratagems:Array)->void:
 	is_ready=false;all_ready=false;random_active=true
@@ -254,6 +280,7 @@ func apply_random_loadout(_weapons:Array,_stratagems:Array)->void:
 
 
 func _on_random_pressed()->void:
+	if camp_mode:return
 	if random_active:
 		select_preset(current_preset)
 	else:random_requested.emit()
@@ -386,14 +413,15 @@ func _refresh_roster_cards()->void:
 		card.panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#2e3925") if local else Color("#1c2419"),GOLD if local else Color("#4b503b"),3 if local else 1,4,10,9))
 		card.name.text=str(entry.get("name","СЛОТ %d"%slot)) if present else "СЛОТ %d"%slot
 		card.rank.text="РАНГ %d · %s"%( [rank,str(ProgressionData.get_rank_entry(rank).title)] ) if present else "—"
-		card.status.text="ГОТОВ" if ready else ("НЕ ГОТОВ" if present else "ПУСТО")
+		card.status.text=("ВАША ВЫКЛАДКА" if local else "В ЛАГЕРЕ" if present else "ПУСТО") if camp_mode else ("ГОТОВ" if ready else ("НЕ ГОТОВ" if present else "ПУСТО"))
 		card.status.add_theme_color_override("font_color",READY_COLOR if ready else (Color("#de9b88") if present else MUTED))
 		var rolled:=random_active if local else bool(entry.get("random",false))
 		for p in 3:
 			var btn:Button=card.presets[p];btn.disabled=not local
 			btn.add_theme_stylebox_override("normal",VietnamTheme.flat_style(FIELD,GOLD if local and not rolled and p==current_preset else INK,2,2,5,4))
 		card.save.disabled=not local or random_active
-		card.random.disabled=not local
+		card.random.visible=not camp_mode
+		card.random.disabled=not local or camp_mode
 		card.random.text="RANDOM  •  +25% XP" if not (local and rolled) else "RANDOM  •  +25% XP  ×"
 		card.random.add_theme_stylebox_override("normal",VietnamTheme.flat_style(FIELD,GOLD if rolled else INK,2,2,5,4))
 		card.machete.icon.texture=MACHETE_ICON if present else null
@@ -422,18 +450,19 @@ func _refresh_roster_cards()->void:
 			st.button.tooltip_text="%s\n%s\nКД: %dс · ЗАРЯДЫ: %s"%[str(def.get("name","НЕ ВЫБРАНО")),st.sub.text,int(round(float(def.get("cooldown",0.)))),"∞" if int(def.get("max_uses",-1))<0 else str(def.get("max_uses",0))]
 			var other:=_find_duplicate_owner(sid) if local and not rolled else ""
 			st.dup.visible=not other.is_empty()
-			st.dup.text="уже у "+other if not other.is_empty() else ""
+			st.dup.text="также у "+other if not other.is_empty() else ""
+			st.dup.add_theme_color_override("font_color",MUTED)
 			_mask_random_card(st,rolled)
 			if local:stratagem_cards.append(st.button);duplicate_labels.append(st.dup)
 		card.confirm.disabled=not local
-		card.confirm.text="ОТМЕНА ГОТОВНОСТИ" if local and ready else ("ГОТОВ" if local or ready else ("НЕ ГОТОВ" if present else "ПУСТО"))
+		card.confirm.text=("ПРИМЕНИТЬ" if local else "В ЛАГЕРЕ" if present else "ПУСТО") if camp_mode else ("ОТМЕНА ГОТОВНОСТИ" if local and ready else ("ГОТОВ" if local or ready else ("НЕ ГОТОВ" if present else "ПУСТО")))
 		if local:_ready_button=card.confirm
 
 func _refresh_ready_button()->void:
 	if is_instance_valid(_ready_button):
-		_ready_button.disabled=false;_ready_button.text="ОТМЕНА ГОТОВНОСТИ" if is_ready else "ГОТОВ"
+		_ready_button.disabled=false;_ready_button.text="ПРИМЕНИТЬ" if camp_mode else ("ОТМЕНА ГОТОВНОСТИ" if is_ready else "ГОТОВ")
 	if is_instance_valid(_start_button):
-		_start_button.visible=local_slot==1
+		_start_button.visible=not camp_mode and local_slot==1
 		_start_button.disabled=not all_ready
 		_start_button.text="ВЫСАДКА" if all_ready else "ЖДЁМ ОТРЯД"
 
@@ -515,7 +544,7 @@ func _refresh_preview()->void:
 		_drawer_stats.text=StratagemData.format_combo(def.get("combo",[]))
 		_drawer_detail.text="КД: %.1f с\nПрибытие: %.1f с\nЗаряды: %s"%[float(def.get("cooldown",0.))*float(mods.cooldown_mult),float(def.get("delay",0.))*float(mods.delay_mult),"∞" if uses<0 else str(uses+int(mods.extra_uses))]
 		var dup:=_find_duplicate_owner(id)
-		if not dup.is_empty():_drawer_detail.text+="\nУже у %s"%dup
+		if not dup.is_empty():_drawer_detail.text+="\nТакже у %s · доступно каждому"%dup
 	var level:=UpgradeManager.get_level(id,_drawer_kind)
 	var max_level:=UpgradeManager.get_max_level(id,_drawer_kind)
 	var tier:=UpgradeManager.get_next_tier(id,_drawer_kind)

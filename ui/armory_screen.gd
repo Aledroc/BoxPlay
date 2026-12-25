@@ -12,6 +12,7 @@ const ARCHIVE_OPERATIVE_IDS: Array[String] = [
 ## Uses VietnamTheme styling and delegates all prices/logic to UpgradeManager.
 
 signal closed
+signal loadout_requested
 
 var _active_tab: String = "weapon" # "weapon" | "stratagem" | "archive"
 var _selected_id: String = "pistol"
@@ -99,6 +100,11 @@ func _build_ui() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
+	var loadout_btn:=Button.new()
+	loadout_btn.text="ВЫКЛАДКА [L]"
+	VietnamTheme.apply_button(loadout_btn,13)
+	loadout_btn.pressed.connect(func():loadout_requested.emit())
+	header.add_child(loadout_btn)
 	var close_btn := Button.new()
 	close_btn.text = "ЗАКРЫТЬ [ESC]"
 	VietnamTheme.apply_button(close_btn, 13)
