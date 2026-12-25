@@ -44,7 +44,7 @@
 - **Лицензия**: CC0 1.0 / Project-internal
 
 ## Legacy Weapon Icon Redraw
-- **Файлы**: 16 исходных иконок оружия в `assets/weapons/icons/` без изменений имён, размера 512×256 RGBA и прозрачного фона. M14, M34 WP и M67 сохранены в актуальных утверждённых версиях.
+- **Файлы**: 16 моделей оружия и два дубликата для совместимости в `assets/weapons/` (icons, held_hd, sprites). M14, M34 WP и M67 сохранены в актуальных утверждённых версиях.
 - **Автор**: Boxhead 2Play (локальная векторная отрисовка через `tools/redraw_legacy_weapon_icons.ps1`)
 - **Лицензия**: CC0 1.0 / Project-internal
 
