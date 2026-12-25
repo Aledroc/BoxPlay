@@ -297,6 +297,7 @@ func host_game(port: int = DEFAULT_PORT) -> Error:
 	var enet := ENetMultiplayerPeer.new()
 	var err := enet.create_server(valid_port, ENET_ACCEPT_SLOTS)
 	if err != OK:
+		_protocol_hosting = false
 		return err
 	peer = enet
 	multiplayer.multiplayer_peer = peer

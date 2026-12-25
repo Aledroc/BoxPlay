@@ -37,6 +37,8 @@ var visual_replica:=false
 var _near_player: bool = false
 var _pulse: float = 0.0
 var _e_was_pressed: bool = false
+var _check_timer: float = 0.0
+var _redraw_timer: float = 0.0
 
 
 func _init() -> void:
@@ -46,6 +48,7 @@ func _init() -> void:
 func _ready() -> void:
 	add_to_group("trophies")
 	z_index = 5
+	_check_timer = randf_range(0.0, 0.2)
 	if get_node_or_null("CollisionShape2D") == null:
 		var col := CollisionShape2D.new()
 		col.name = "CollisionShape2D"
@@ -59,32 +62,47 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if is_collected:
 		return
+	if not _near_player:
+		_check_timer -= delta
+		if _check_timer > 0.0:
+			return
+		_check_timer = 0.2
 	_pulse += delta * 3.5
 
+	var hint_sq := hint_radius * hint_radius
+	var pickup_sq := pickup_radius * pickup_radius
 	var nearest: PlayerEntity = null
-	var nearest_dist := INF
+	var nearest_dist_sq := INF
 	for node in get_tree().get_nodes_in_group("players"):
 		if node is PlayerEntity and not (node as PlayerEntity).is_dead:
 			if NetworkManager and NetworkManager.is_network_active() and node.player_index!=NetworkManager.get_local_player_index():continue
-			var d := global_position.distance_to((node as Node2D).global_position)
-			if d < nearest_dist:
-				nearest_dist = d
+			var d_sq := global_position.distance_squared_to((node as Node2D).global_position)
+			if d_sq < nearest_dist_sq:
+				nearest_dist_sq = d_sq
 				nearest = node as PlayerEntity
 
-	var now_near := nearest != null and nearest_dist <= hint_radius
+	var now_near := nearest != null and nearest_dist_sq <= hint_sq
 	if now_near != _near_player:
 		_near_player = now_near
+		_redraw_timer = 0.0
 		queue_redraw()
-	if _near_player:
-		queue_redraw()
+	elif _near_player:
+		_redraw_timer += delta
+		if _redraw_timer >= 0.066:
+			_redraw_timer = 0.0
+			queue_redraw()
 
 	# Operation input is arbitrated once, for the actual local slot.
 	if visual_replica or get_tree().current_scene is MissionWorld:return
-	var e_down := Input.is_key_pressed(KEY_E)
-	var e_just := e_down and not _e_was_pressed
-	_e_was_pressed = e_down
+	var e_just := false
+	if InputMap.has_action("interact"):
+		e_just = Input.is_action_just_pressed("interact")
+	else:
+		var e_down := Input.is_key_pressed(KEY_E)
+		e_just = e_down and not _e_was_pressed
+		_e_was_pressed = e_down
 
-	if e_just and nearest != null and nearest_dist <= pickup_radius:
+	if e_just and nearest != null and nearest_dist_sq <= pickup_sq:
 		try_collect_local(nearest)
 
 
