@@ -302,6 +302,7 @@ func _ready() -> void:
 # ==============================================================================
 
 const CAPTURE_FLAG_VISUAL := preload("res://world/missions/capture_flag_visual.gd")
+const COMMANDER_ARCHIVE_VISUAL := preload("res://world/missions/commander_archive_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -598,6 +599,7 @@ func _process(delta: float) -> void:
 		tick_modifier_effects(delta)
 	_update_hud(delta)
 	_update_capture_flag_visuals()
+	_update_commander_visuals()
 	_update_minimap(delta)
 	if stratagem_controller != null and is_instance_valid(stratagem_controller):
 		stratagem_controller.tick(delta,self)
@@ -2593,7 +2595,7 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 	if not is_equal_approx(node.global_rotation,rot):node.global_rotation=rot
 	if node is Sprite2D and data.size()>=11:
 		var station := data[1]
-		if prop_kind == "flag" and station >= 0 and station < objectives.size() and objectives[station].mode == "flag":
+		if station >= 0 and station < objectives.size() and ((prop_kind == "flag" and objectives[station].mode == "flag") or (prop_kind == "radio" and objectives[station].mode == "boss")):
 			objectives[station].station_prop = node
 		var spr:=node as Sprite2D;var art_index:=data[5]
 		if art_index>=0 and art_index<NETWORK_PROP_ART.size():
@@ -3098,7 +3100,10 @@ func _collect_objective_rings() -> Array[Vector4]:
 					_add_objective_ring(rings, item.box.global_position, 32)
 			continue
 		if obj.stage < obj.route.size():
-			_add_objective_ring(rings, obj.checkpoint, 32 if obj.route[obj.stage][1] == "keys" else 78, obj.stage_time / float(obj.route[obj.stage][3]))
+			var kind := str(obj.route[obj.stage][1])
+			var extent := 32.0 if kind == "keys" else (35.0 if kind == "archive" else 78.0)
+			var fraction := float(obj.state.get("archive_hold", 0.0)) / maxf(0.01, float(obj.route[obj.stage][3]) / 3.0) if kind == "archive" else obj.stage_time / float(obj.route[obj.stage][3])
+			_add_objective_ring(rings, obj.checkpoint, extent, fraction)
 			continue
 		var st := obj.state
 		var radius := float(obj.params.get("zone_radius", 0))
@@ -3481,6 +3486,32 @@ func _update_capture_flag_visuals() -> void:
 		var lift := clampf(main_fraction / 0.6, 0.0, 1.0)
 		art.configure(lift, delivered, obj.done)
 
+# Commander-specific archive and arrival readout use the same host-confirmed
+# task records as the existing HUD. Clients never execute archive or boss logic.
+func _update_commander_visuals() -> void:
+	var client := _is_lan_client()
+	var records: Array = mission_state.get("tasks", [])
+	for i in objectives.size():
+		var obj := objectives[i]
+		if obj.mode != "boss" or not is_instance_valid(obj.station_prop):
+			continue
+		var art := obj.station_prop.get_node_or_null("CommanderArchiveVisual")
+		if not is_instance_valid(art):
+			art = COMMANDER_ARCHIVE_VISUAL.new()
+			art.name = "CommanderArchiveVisual"
+			obj.station_prop.add_child(art)
+		var ratio := obj.progress_ratio()
+		var pos: Vector2 = _objective_map_data(i, obj).pos
+		if client:
+			if i >= records.size() or records[i].size() != 5:
+				continue
+			ratio = float(records[i][1])
+			pos = records[i][3]
+		var step := ratio * 4.0
+		var near := _any_player_near_pos(pos, 520.0)
+		art.configure(clampf(step - 2.0, 0.0, 1.0), step >= 2.0 and step < 3.0, pos, near and step >= 3.0 and not obj.done and not obj.failed, 1.0-clampf(step - 3.0, 0.0, 1.0), obj.done)
+
+
 func _publish_mission_state(obj: MissionObjective) -> void:
 	mission_state["phase"] = phase
 	mission_state["station"] = station_index
@@ -3685,6 +3716,10 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 			var jp: Node2D = obj.state.get("jeep")
 			if is_instance_valid(jp):
 				pos = jp.global_position
+		elif obj.mode == "boss" and obj.stage >= obj.route.size():
+			var commander: Node2D = obj.state.get("boss")
+			if is_instance_valid(commander):
+				pos = commander.global_position
 	var mod_badges: Array[String] = []
 	if i < station_modifier_states.size():
 		var ms: Dictionary = station_modifier_states[i]

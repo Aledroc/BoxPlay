@@ -51,7 +51,7 @@ func setup(mission_ref: Node, station_index: int, def: Dictionary, station_param
 # Negative bearing means the station itself. Relays preserve partial progress.
 const ROUTES := {
 	"flag": [["Подготовьте площадку для флага", "secure", 4, 17], ["Заберите свёрнутый флаг и принесите его к мачте", "courier", 0, 8]],
-	"boss": [["Перехватите частоту штаба", "hold", 6, 18], ["Заберите приказы и вернитесь в штаб", "courier", 2, 8], ["Удержите штаб до прибытия командира", "secure", -1, 21]],
+	"boss": [["Изучите найденное сообщение", "hold", 6, 18], ["Заберите журнал наблюдений и принесите его в архив", "courier", 2, 8], ["Сопоставьте три записи архива", "archive", -1, 21]],
 	"destroy": [["Заберите детонатор и вернитесь к складу", "courier", 5, 9], ["Отключите охрану склада", "hold", 1, 20], ["Зачистите огневую позицию", "secure", 3, 18]],
 	"defuse": [["Доставьте сканер в центр поля", "courier", 7, 8], ["Просканируйте северный фланг", "hold", 6, 18], ["Просканируйте южный фланг", "hold", 2, 18]],
 	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 26]],
@@ -67,7 +67,7 @@ const ROUTES := {
 
 const DELIVERY_HINTS := {
 	"flag": "Принесите свёрнутый флаг к мачте",
-	"boss": "Отнесите приказы в штаб", "destroy": "Подключите детонатор у склада",
+	"boss": "Принесите журнал наблюдений в архив", "destroy": "Подключите детонатор у склада",
 	"defuse": "Установите сканер в центре поля", "escort": "Заправьте джип",
 	"upload": "Подключите аккумулятор к радио", "breach": "Установите взрыватель у завала",
 	"nests": "Передайте образец на анализ", "blackbox_hack": "Вставьте модуль в бортовой компьютер",
@@ -256,7 +256,7 @@ func _begin_stage() -> void:
 	stage_time = 0.0
 	checkpoint_prop = null
 	if stage >= route.size():
-		if is_instance_valid(station_prop) and mode in ["boss", "destroy", "defuse", "breach", "nests"]:
+		if is_instance_valid(station_prop) and mode in ["destroy", "defuse", "breach", "nests"]:
 			_spawned.erase(station_prop)
 			station_prop.queue_free()
 		_start_main()
@@ -273,10 +273,29 @@ func _begin_stage() -> void:
 			_add_cargo(checkpoint, zone)
 	else:
 		checkpoint_prop = prop
-	_spawn_wave(5 if task[1] == "secure" else 3)
+		if task[1] == "archive":
+			var points: Array[Vector2] = []
+			for i in 3:
+				points.append(_spot(float(i) * TAU / 3.0, 70.0))
+			state["archive_points"] = points
+			state["archive_step"] = 0
+			state["archive_hold"] = 0.0
+			checkpoint = points[0]
+	_spawn_wave(5 if task[1] in ["secure", "archive"] else 3)
 
 
 func instruction() -> String:
+	if mode == "boss" and not route.is_empty():
+		if stage == 0:
+			return "1/4 · Изучите найденное сообщение у отметки"
+		if stage == 1:
+			for item in cargo:
+				if is_instance_valid(item.carrier):
+					return "2/4 · Принесите журнал в архив · G — положить"
+			return "2/4 · Подберите журнал наблюдений"
+		if stage == 2:
+			return "3/4 · Запись %d/3 · посетите отмеченную точку архива" % (int(state.get("archive_step", 0)) + 1)
+		return "4/4 · Заражённый командир появился"
 	if mode == "flag":
 		if stage == 0:
 			return "1/4 · Подготовьте площадку у малого флажка" if stage_time < float(route[0][3]) else "1/4 · Завершите проверку площадки"
@@ -344,6 +363,9 @@ func instruction() -> String:
 
 func _tick_stage(delta: float) -> void:
 	var task: Array = route[stage]
+	if task[1] == "archive":
+		_tick_archive(delta, float(task[3]))
+		return
 	if not cargo.is_empty():
 		_tick_cargo()
 		if not cargo.is_empty():
@@ -365,6 +387,34 @@ func _tick_stage(delta: float) -> void:
 			return
 		if task[1] == "secure" and not mission.enemies_in_radius(checkpoint, 78.0).is_empty():
 			return
+	stage += 1
+	_begin_stage()
+	mission.notify_objective_message(self, instruction())
+
+
+# Fictional archive puzzle: three separate entries must be visited in
+# order. Nothing advances when no operative stands at the current mark.
+func _tick_archive(delta: float, total: float) -> void:
+	var entry := int(state.get("archive_step", 0))
+	var points: Array = state.get("archive_points", [])
+	if entry >= points.size() or not mission.any_player_in_radius(checkpoint, 35.0):
+		return
+	var per_entry := total / 3.0
+	var before := stage_time
+	var hold := minf(per_entry, float(state.get("archive_hold", 0.0)) + delta)
+	state["archive_hold"] = hold
+	stage_time = entry * per_entry + hold
+	if before < total * 0.5 and stage_time >= total * 0.5:
+		_spawn_wave(4)
+	if hold < per_entry:
+		return
+	entry += 1
+	state["archive_step"] = entry
+	state["archive_hold"] = 0.0
+	if entry < points.size():
+		checkpoint = points[entry]
+		mission.notify_objective_message(self, "ЗАПИСЬ ПОДТВЕРЖДЕНА · %d/3" % entry)
+		return
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
@@ -464,8 +514,8 @@ func _main_ratio() -> float:
 				return 0.6 * clampf(float(state.get("progress", 0.0)), 0.0, 1.0)
 			return 0.6 + 0.4 * _clear_ratio()
 		"boss":
-			var boss_alive := is_instance_valid(state.get("boss"))
-			return 0.0 if boss_alive else 1.0
+			var boss: CreatureBase = state.get("boss")
+			return 1.0 - clampf(boss.health / maxf(1.0, boss.max_health), 0.0, 1.0) if is_instance_valid(boss) else (1.0 if done else 0.0)
 		"destroy":
 			return _destroyed_ratio()
 		"defuse":
@@ -495,6 +545,14 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode == "boss" and not done and not failed and not route.is_empty():
+		if stage == 0:
+			return "1/4 · %dс" % maxi(0, ceili(float(route[0][3]) - stage_time))
+		if stage == 1:
+			return "2/4 · Журнал"
+		if stage == 2:
+			return "3/4 · %d/3" % int(state.get("archive_step", 0))
+		return "4/4 · %d%%" % roundi((1.0 - _main_ratio()) * 100.0)
 	if mode == "flag" and not done and not failed:
 		if stage == 0:
 			return "1/4 · %dс" % maxi(0, ceili(float(route[0][3]) - stage_time))
