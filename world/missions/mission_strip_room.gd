@@ -49,16 +49,11 @@ var _front_trees:Dictionary={}
 var _tree_front:Node2D
 var _tree_update_timer:=0.
 var _rivers: Array = []
-var _plateaus: Array = []
-var _pois: Array = []
 var _trenches: Array = []
 var _clearings: Array = []
 var _chunks_root: Node2D = null
 var _ponds_root: Node2D = null
 var _rivers_root: Node2D = null
-var _plateaus_root: Node2D = null
-var _pois_root: Node2D = null
-var poi_crate_nodes: Dictionary = {}
 var _foliage_root: Node2D = null
 var _foliage_count: int = 0
 var _atmosphere: AtmosphereLayer = null
@@ -219,8 +214,6 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_shore_margins=plan.get("shore_margins",[])
 	_jungle_massifs=plan.get("jungle_massifs",[])
 	_rivers = plan.get("rivers", [])
-	_plateaus = plan.get("plateaus", [])
-	_pois = plan.get("pois", [])
 	_trenches = plan.get("trenches", [])
 	var mods: Array = plan.get("modifiers", [])
 	_rain_enabled = str(plan.get("weather", "")) == "rain" or mods.has("rain") or mods.has("monsoon")
@@ -249,8 +242,6 @@ func _rebuild_all_from_plan() -> void:
 	_build_marshes()
 	_build_rocky_districts()
 	_build_jungle_thickets()
-	_build_plateaus()
-	_build_pois()
 	_build_foliage()
 	_build_atmosphere()
 	_build_chunk_colliders()
@@ -1347,233 +1338,6 @@ func _paint_road_bridge(holder:Node2D,span:float,deck_width:float)->void:
 			_bridge_quad(holder,PackedVector2Array([base+lift+Vector2(-3.,-3.),base+lift+Vector2(3.,-3.),base+lift+Vector2(3.,3.),base+lift+Vector2(-3.,3.)]),top)
 		var rail:=Line2D.new();rail.points=PackedVector2Array([Vector2(-x+4.,yy)+lift,Vector2(x-4.,yy)+lift]);rail.width=7.;rail.default_color=ink;holder.add_child(rail)
 		var rail_top:=Line2D.new();rail_top.points=rail.points;rail_top.width=3.0;rail_top.default_color=top;holder.add_child(rail_top)
-
-
-func _build_plateaus() -> void:
-	if is_instance_valid(_plateaus_root):
-		_plateaus_root.queue_free()
-	_plateaus_root = Node2D.new()
-	_plateaus_root.name = "Plateaus"
-	_plateaus_root.z_index = -7
-	add_child(_plateaus_root)
-	var ink := Color("#1c2015")
-	for i in range(_plateaus.size()):
-		var p: Dictionary = _plateaus[i]
-		var center: Vector2 = p.get("pos", Vector2.ZERO)
-		var sz: Vector2 = p.get("size", Vector2(460.0, 320.0))
-		var ramp_w: float = float(p.get("ramp_width", 112.0))
-		var r_sides: Array = p.get("ramp_sides", ["south", "east"])
-		var hw := sz.x * 0.5
-		var hh := sz.y * 0.5
-		var holder := Node2D.new()
-		holder.name = "Plateau_%d" % i
-		holder.position = center
-		_plateaus_root.add_child(holder)
-
-		# Ground shadow (down-right offset)
-		var shadow := Polygon2D.new()
-		shadow.polygon = PackedVector2Array([
-			Vector2(-hw + 14.0, -hh + 18.0),
-			Vector2(hw + 18.0, -hh + 18.0),
-			Vector2(hw + 18.0, hh + 34.0),
-			Vector2(-hw + 14.0, hh + 34.0),
-		])
-		shadow.color = Color(0.06, 0.08, 0.03, 0.30)
-		holder.add_child(shadow)
-
-		# Cliff skirt (2.5D height illusion)
-		var cliff := Polygon2D.new()
-		cliff.polygon = PackedVector2Array([
-			Vector2(-hw - 8.0, -hh - 6.0),
-			Vector2(hw + 8.0, -hh - 6.0),
-			Vector2(hw + 8.0, hh + 20.0),
-			Vector2(-hw - 8.0, hh + 20.0),
-		])
-		cliff.color = Color("#4a3f2d")
-		holder.add_child(cliff)
-		var cliff_outline := Line2D.new()
-		cliff_outline.points = PackedVector2Array([
-			Vector2(-hw - 8.0, -hh - 6.0),
-			Vector2(hw + 8.0, -hh - 6.0),
-			Vector2(hw + 8.0, hh + 20.0),
-			Vector2(-hw - 8.0, hh + 20.0),
-			Vector2(-hw - 8.0, -hh - 6.0),
-		])
-		cliff_outline.width = 4.0
-		cliff_outline.default_color = ink
-		holder.add_child(cliff_outline)
-
-		# Sunlit elevated plateau top
-		var top := Polygon2D.new()
-		top.polygon = PackedVector2Array([
-			Vector2(-hw, -hh),
-			Vector2(hw, -hh),
-			Vector2(hw, hh),
-			Vector2(-hw, hh),
-		])
-		top.color = Color("#6f7d47")
-		holder.add_child(top)
-		var rim := Line2D.new()
-		rim.points = PackedVector2Array([
-			Vector2(-hw, -hh),
-			Vector2(hw, -hh),
-			Vector2(hw, hh),
-			Vector2(-hw, hh),
-			Vector2(-hw, -hh),
-		])
-		rim.width = 3.0
-		rim.default_color = Color("#9aa968")
-		holder.add_child(rim)
-
-		# Draw ramps on ramp_sides
-		var rhw := ramp_w * 0.5
-		for side in r_sides:
-			var rpts := PackedVector2Array()
-			if side == "south":
-				rpts = PackedVector2Array([Vector2(-rhw, hh - 8.0), Vector2(rhw, hh - 8.0), Vector2(rhw, hh + 34.0), Vector2(-rhw, hh + 34.0)])
-			elif side == "north":
-				rpts = PackedVector2Array([Vector2(-rhw, -hh - 26.0), Vector2(rhw, -hh - 26.0), Vector2(rhw, -hh + 10.0), Vector2(-rhw, -hh + 10.0)])
-			elif side == "east":
-				rpts = PackedVector2Array([Vector2(hw - 8.0, -rhw), Vector2(hw + 30.0, -rhw), Vector2(hw + 30.0, rhw), Vector2(hw - 8.0, rhw)])
-			elif side == "west":
-				rpts = PackedVector2Array([Vector2(-hw - 30.0, -rhw), Vector2(-hw + 8.0, -rhw), Vector2(-hw + 8.0, rhw), Vector2(-hw - 30.0, rhw)])
-			if rpts.size() >= 4:
-				var rpoly := Polygon2D.new()
-				rpoly.polygon = rpts
-				rpoly.color = Color("#9d7b4b")
-				holder.add_child(rpoly)
-				var rout := Line2D.new()
-				rout.points = PackedVector2Array([rpts[0], rpts[1], rpts[2], rpts[3], rpts[0]])
-				rout.width = 3.0
-				rout.default_color = ink
-				holder.add_child(rout)
-
-		# HighGroundArea for player vision bonus
-		var area := Area2D.new()
-		area.name = "HighGroundArea"
-		area.add_to_group("high_ground_area")
-		var cs := CollisionShape2D.new()
-		var rect := RectangleShape2D.new()
-		rect.size = sz - Vector2(28.0, 28.0)
-		cs.shape = rect
-		area.add_child(cs)
-		area.body_entered.connect(func(body: Node) -> void:
-			if _is_player_body(body):
-				var cnt := int(body.get_meta("high_ground_count", 0)) + 1
-				body.set_meta("high_ground_count", cnt)
-				body.set_meta("on_high_ground", cnt > 0)
-		)
-		area.body_exited.connect(func(body: Node) -> void:
-			if _is_player_body(body):
-				var cnt := maxi(0, int(body.get_meta("high_ground_count", 0)) - 1)
-				body.set_meta("high_ground_count", cnt)
-				body.set_meta("on_high_ground", cnt > 0)
-		)
-		holder.add_child(area)
-
-
-func _build_pois() -> void:
-	if is_instance_valid(_pois_root):
-		_pois_root.queue_free()
-	poi_crate_nodes.clear()
-	_pois_root = Node2D.new()
-	_pois_root.name = "POIs"
-	_pois_root.z_index = -4
-	add_child(_pois_root)
-	var ink := Color("#1c2015")
-	for i in range(_pois.size()):
-		var poi: Dictionary = _pois[i]
-		var kind := str(poi.get("kind", ""))
-		var pos: Vector2 = poi.get("pos", Vector2.ZERO)
-		var holder := Node2D.new()
-		holder.name = "POI_%d_%s" % [i, kind]
-		holder.position = pos
-		_pois_root.add_child(holder)
-
-		if kind == "crashed_heli":
-			var scorch := Polygon2D.new()
-			var pts := PackedVector2Array()
-			for k in range(16):
-				var a := TAU * float(k) / 16.0
-				pts.append(Vector2(cos(a) * 92.0, sin(a) * 62.0))
-			scorch.polygon = pts
-			scorch.color = Color(0.11, 0.09, 0.07, 0.55)
-			holder.add_child(scorch)
-
-			var heli_tex := load("res://assets/missions/op_helicopter.png") as Texture2D
-			if heli_tex != null:
-				var spr := Sprite2D.new()
-				spr.texture = heli_tex
-				spr.scale = Vector2(0.14, 0.14)
-				spr.rotation = 0.28
-				spr.modulate = Color(0.72, 0.68, 0.62, 1.0)
-				holder.add_child(spr)
-
-			var crate := _make_poi_crate(Vector2(76.0, 40.0))
-			holder.add_child(crate)
-			poi_crate_nodes[i] = crate
-		elif kind == "bunker":
-			var sz: Vector2 = poi.get("size", Vector2(220.0, 170.0))
-			var door_w: float = float(poi.get("door_width", 88.0))
-			var hw := sz.x * 0.5
-			var hh := sz.y * 0.5
-			var wt := 22.0
-			var floor_poly := Polygon2D.new()
-			floor_poly.polygon = PackedVector2Array([Vector2(-hw, -hh), Vector2(hw, -hh), Vector2(hw, hh), Vector2(-hw, hh)])
-			floor_poly.color = Color("#5b5e55")
-			holder.add_child(floor_poly)
-
-			var seg := (sz.x - door_w) * 0.5
-			var wall_rects := [
-				Rect2(-hw - wt * 0.5, -hh - wt * 0.5, sz.x + wt, wt),
-				Rect2(-hw - wt * 0.5, -hh - wt * 0.5, wt, sz.y + wt),
-				Rect2(hw - wt * 0.5, -hh - wt * 0.5, wt, sz.y + wt),
-				Rect2(-hw, hh - wt * 0.5, seg, wt),
-				Rect2(door_w * 0.5, hh - wt * 0.5, seg, wt),
-			]
-			for wr in wall_rects:
-				var wpoly := Polygon2D.new()
-				wpoly.polygon = PackedVector2Array([wr.position, Vector2(wr.end.x, wr.position.y), wr.end, Vector2(wr.position.x, wr.end.y)])
-				wpoly.color = Color("#7d8073")
-				holder.add_child(wpoly)
-				var wline := Line2D.new()
-				wline.points = PackedVector2Array([wr.position, Vector2(wr.end.x, wr.position.y), wr.end, Vector2(wr.position.x, wr.end.y), wr.position])
-				wline.width = 3.0
-				wline.default_color = ink
-				holder.add_child(wline)
-
-			var crate := _make_poi_crate(Vector2(0.0, -18.0))
-			holder.add_child(crate)
-			poi_crate_nodes[i] = crate
-
-
-func _make_poi_crate(offset: Vector2) -> Node2D:
-	var n := Node2D.new()
-	n.position = offset
-	var box := Polygon2D.new()
-	box.polygon = PackedVector2Array([Vector2(-18.0, -14.0), Vector2(18.0, -14.0), Vector2(18.0, 14.0), Vector2(-18.0, 14.0)])
-	box.color = Color("#d8a62d")
-	n.add_child(box)
-	var border := Line2D.new()
-	border.points = PackedVector2Array([Vector2(-18.0, -14.0), Vector2(18.0, -14.0), Vector2(18.0, 14.0), Vector2(-18.0, 14.0), Vector2(-18.0, -14.0)])
-	border.width = 2.5
-	border.default_color = Color("#1c2015")
-	n.add_child(border)
-	var lbl := Label.new()
-	lbl.text = "ЛУТ"
-	lbl.position = Vector2(-22.0, -34.0)
-	lbl.size = Vector2(44.0, 20.0)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", Color("#ffe066"))
-	n.add_child(lbl)
-	return n
-
-
-func mark_poi_looted(index: int) -> void:
-	var node: Node2D = poi_crate_nodes.get(index) as Node2D
-	if node != null and is_instance_valid(node):
-		node.visible = false
 
 
 func _build_chunk_colliders() -> void:

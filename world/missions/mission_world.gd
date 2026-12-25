@@ -160,89 +160,6 @@ var _ping_layer: Node2D = null
 var _day_elapsed: float = 0.0
 var _alarm_notice_cooldown: float = 0.0
 var _wave_notice_cooldown: float = 0.0
-var _high_ground_zoom: float = 1.0
-var _high_ground_notice_cd: float = 0.0
-var _was_on_high_ground: bool = false
-var _poi_states: Array[Dictionary] = []
-
-var _replica_jeeps := {}
-
-
-func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
-	if action != "jeep" or not _is_lan_host():
-		return
-	var nm := get_node("/root/NetworkManager")
-	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
-	if is_instance_valid(actor) and not actor.is_dead:
-		var vehicle := JeepM151.nearest_for(actor)
-		if vehicle:
-			vehicle.toggle_seat(actor)
-
-
-func _classify_net_node(node: Node) -> String:
-	if node is JeepM151:
-		return ""
-	return super._classify_net_node(node)
-
-
-func _build_world_snapshot() -> Dictionary:
-	var packet := super._build_world_snapshot()
-	var cars := []
-	if is_instance_valid(entities):
-		for child in entities.get_children():
-			if child is JeepM151 and not child.is_dead and not child.is_queued_for_deletion():
-				cars.append(child.network_state())
-	packet["m151"] = cars
-	return packet
-
-
-func _apply_world_snapshot(snap: Dictionary) -> void:
-	super._apply_world_snapshot(snap)
-	_apply_jeep_snapshot(snap)
-
-
-func _apply_jeep_snapshot(snap: Dictionary) -> void:
-	if not is_instance_valid(entities):
-		return
-	var seen := {}
-	for data in snap.get("m151", []):
-		seen[data[0]] = true
-	for id in _replica_jeeps.keys():
-		var old: JeepM151 = _replica_jeeps[id]
-		if not is_instance_valid(old) or not seen.has(id):
-			if is_instance_valid(old):
-				old._empty()
-				old.queue_free()
-			_replica_jeeps.erase(id)
-	# Release old seats first, including direct transfers between two cars.
-	for data in snap.get("m151", []):
-		var car: JeepM151 = _replica_jeeps.get(data[0])
-		if car:
-			for i in car.riders.size():
-				if is_instance_valid(car.riders[i]) and car.riders[i].player_index != data[5][i]:
-					car.leave(car.riders[i], true)
-	for data in snap.get("m151", []):
-		var car: JeepM151 = _replica_jeeps.get(data[0])
-		if not car:
-			car = JeepM151.new()
-			car.replica = true
-			entities.add_child(car)
-			_replica_jeeps[data[0]] = car
-		car.apply_replica(data, self)
-
-
-func _send_local_client_input() -> void:
-	var local := _get_local_player()
-	if is_instance_valid(local) and local.input_locked:
-		for vehicle in _replica_jeeps.values():
-			if is_instance_valid(vehicle) and local in vehicle.riders:
-				var controls := Vector2.ZERO
-				if vehicle.driver == local and not local.map_open and not local.is_dead and not (is_instance_valid(hud) and hud.is_paused):
-					controls = get_node("/root/InputManager").get_p1_move_vector()
-				get_node("/root/NetworkManager").send_client_input({"move":controls, "aim":local.facing_direction, "fire":false})
-				return
-	super._send_local_client_input()
-
 
 var _replica_jeeps := {}
 var _hazard_layout_reply_at:Dictionary={}
@@ -394,10 +311,6 @@ func _build_mission_scene() -> void:
 	_set_intro_hud_alpha(0.)
 	_build_markers()
 	_build_overlay()
-	_poi_states.clear()
-	for poi in plan.get("pois", []):
-		if poi is Dictionary:
-			_poi_states.append(poi.duplicate(true))
 	_preload_all_stations()
 	hazards = MissionHazards.new()
 	hazards.name = "MissionHazards"
@@ -673,7 +586,6 @@ func _process(delta: float) -> void:
 			_hud.update_stratagem_ui(stratagem_controller, self)
 	_tick_ambient_spawner(delta)
 	_tick_patrol_alarms(delta)
-	_tick_high_ground_and_pois(delta)
 	_markers.queue_redraw()
 	_fade_overlay(delta)
 	if is_instance_valid(current_room) and current_room.has_method("get_atmosphere"):
@@ -682,61 +594,6 @@ func _process(delta: float) -> void:
 			var viewer := _get_local_player()
 			if is_instance_valid(viewer):
 				atmosphere.fog_observer = viewer.global_position
-
-
-func _tick_high_ground_and_pois(delta: float) -> void:
-	_high_ground_notice_cd = maxf(0.0, _high_ground_notice_cd - delta)
-	var local := _get_local_player()
-	var on_hg := is_instance_valid(local) and not local.is_dead and bool(local.get_meta("on_high_ground", false))
-	var target_zoom := 0.82 if on_hg else 1.0
-	_high_ground_zoom = lerpf(_high_ground_zoom, target_zoom, clampf(delta * 3.5, 0.0, 1.0))
-	var cam := get_node_or_null("Camera2D") as Camera2D
-	if cam != null and is_instance_valid(cam):
-		cam.zoom = Vector2(_high_ground_zoom, _high_ground_zoom)
-	if on_hg and not _was_on_high_ground and _high_ground_notice_cd <= 0.0:
-		_high_ground_notice_cd = 12.0
-		if _hud and is_instance_valid(_hud) and _hud.has_method("show_banner"):
-			_hud.show_banner("ВЫСОТА: ОБЗОР +22%", 2.0)
-	_was_on_high_ground = on_hg
-
-	if _is_lan_client() or _poi_states.is_empty():
-		return
-	var alive := get_alive_players()
-	if alive.is_empty():
-		return
-	for i in range(_poi_states.size()):
-		var poi: Dictionary = _poi_states[i]
-		if bool(poi.get("looted", false)):
-			continue
-		var p_pos: Vector2 = poi.get("pos", Vector2.ZERO)
-		var triggered := false
-		for pl in alive:
-			if is_instance_valid(pl) and pl.global_position.distance_to(p_pos) <= 95.0:
-				triggered = true
-				break
-		if not triggered:
-			continue
-		poi["looted"] = true
-		_poi_states[i] = poi
-		if is_instance_valid(current_room) and current_room.has_method("mark_poi_looted"):
-			current_room.mark_poi_looted(i)
-		for k in range(3):
-			var pk := PICKUP_SCENE.instantiate() as SupplyPickup
-			var ang := TAU * float(k) / 3.0
-			pk.global_position = p_pos + Vector2(cos(ang) * 44.0, sin(ang) * 44.0)
-			if is_instance_valid(collectables):
-				collectables.add_child(pk)
-			else:
-				add_child(pk)
-		earned_modifier_xp_bonus += 0.10
-		if str(poi.get("kind", "")) == "crashed_heli":
-			for _w in range(5):
-				_wave_queue.append("zombie")
-			if _hud and is_instance_valid(_hud) and _hud.has_method("show_banner"):
-				_hud.show_banner("ПОДБИТЫЙ ВЕРТОЛЁТ: ПРИПАСЫ ЗАБРАНЫ! ТРЕВОГА!", 3.0)
-		else:
-			if _hud and is_instance_valid(_hud) and _hud.has_method("show_banner"):
-				_hud.show_banner("ЗАБРОШЕННЫЙ БУНКЕР: СХРОН ОТКРЫТ!", 3.0)
 
 
 ## The callsign of a station. The name of the task stays hidden from the
