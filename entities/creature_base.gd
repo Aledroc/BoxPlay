@@ -131,10 +131,32 @@ static func play_confirmed_limb_sound(context:Node,pos:Vector2)->void:
 	var sm:=context.get_node_or_null("/root/SoundManager")
 	if listener and sm:sm.play_sound_positional("Creature.Limb.Lost.wav",listener.global_position,pos,550.,.74)
 
+# Only existing recorded attack cues are allowed in the confirmed event.
+# Range/gain are the game's existing presentation values, not remote input.
+const NETWORK_ACTION_SOUNDS:Dictionary={
+	"Creature.Zombie.Attack.wav":Vector2(420.,.56),
+	"Creature.Devil.Cast.wav":Vector2(500.,.63),
+	"Creature.Screamer.Cast.wav":Vector2(700.,.82),
+	"Creature.Spitter.Cast.wav":Vector2(520.,.73),
+	"Creature.Acid.Cast.wav":Vector2(760.,.85),
+}
+static func play_confirmed_creature_action(context:Node,cue:String,pos:Vector2)->void:
+	if not is_instance_valid(context) or not NETWORK_ACTION_SOUNDS.has(cue) or not pos.is_finite():return
+	var settings:Vector2=NETWORK_ACTION_SOUNDS[cue]
+	var listener:=_action_sound_listener(context,pos,settings.x)
+	var sm:=context.get_node_or_null("/root/SoundManager")
+	if listener and sm:sm.play_sound_positional(cue,listener.global_position,pos,settings.x,settings.y)
+
 func play_action_sound(cue:String,max_distance:float=500.0,gain:float=.80)->void:
 	if not is_inside_tree() or not has_node("/root/SoundManager"):return
 	var listener:=_action_sound_listener(self,global_position,max_distance)
 	if listener:get_node("/root/SoundManager").play_sound_positional(cue,listener.global_position,global_position,max_distance,gain)
+	# A creature's gameplay action is authoritative, but its listener is
+	# individual. Send the actual position even when the host cannot hear.
+	# Death/floor audio already has its own confirmed visual path.
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_host() and NETWORK_ACTION_SOUNDS.has(cue):
+		nm.send_world_event("creature_action_sound",{"cue":cue,"pos":global_position})
 
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
