@@ -1365,6 +1365,7 @@ func spawn_resupply_crate(pos: Vector2,additional:int=0) -> int:
 			continue
 		pk.position = pos + off
 		pk.delete_on_pickup = true
+		pk.prefer_primary_inventory=true
 		pk.set_delete_counter(120.0)
 		container.add_child(pk)
 		spawned += 1

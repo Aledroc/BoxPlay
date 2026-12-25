@@ -12,6 +12,7 @@ signal respawned(pickup: SupplyPickup)
 @export var respawn_time_deathmatch: float = 10.0
 @export var delete_on_pickup: bool = false
 @export var temporary_lifetime: float = 0.0
+@export var prefer_primary_inventory:=false
 
 var is_available: bool = true
 var respawn_timer: float = 0.0
@@ -112,7 +113,7 @@ func _collect_by(player: PlayerEntity) -> void:
 				"message": "Weapon: %s" % wep.weapon_name
 			}
 	elif player.has_method("apply_pickup"):
-		result = player.apply_pickup()
+		result=player.apply_pickup(prefer_primary_inventory)
 	if player.has_method("refill_medkits"):
 		player.refill_medkits()
 

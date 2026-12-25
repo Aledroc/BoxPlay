@@ -1028,9 +1028,27 @@ func _update_regen(delta: float) -> void:
 		health_changed.emit(health, max_health)
 
 
-func apply_pickup() -> Dictionary:
+func apply_pickup(prefer_primary_inventory:bool=false)->Dictionary:
 	if is_dead:
 		return {"applied": false, "type": "none", "message": ""}
+	if prefer_primary_inventory:
+		# A delivered squad supply box always serves the missing primary
+		# inventory first, regardless of which card is currently selected.
+		# Other ordinary legacy pickups keep their original random choice.
+		var order:Array[WeaponBase]=[]
+		if operation_slots_enabled:
+			for slot in [1,2,3]:
+				var item:=operation_slots.get(slot) as WeaponBase
+				if is_instance_valid(item):order.append(item)
+			if is_instance_valid(operation_grenade):order.append(operation_grenade)
+		else:
+			for item in weapons:
+				if is_instance_valid(item) and item.weapon_category==WeaponData.CAT_PRIMARY:order.append(item)
+			for item in weapons:
+				if is_instance_valid(item) and not order.has(item):order.append(item)
+		for item in order:
+			if item.max_ammo>0 and item.max_ammo!=WeaponBase.INFINITE_AMMO and item.ammo<item.max_ammo:
+				return _apply_supply_inventory(item)
 
 	# AS2 CThing_Creature_Player.as:528-570 (RandomPickup):
 	# Weighted selection among unlocked finite-ammo weapons and (if wounded) full HP heal.
@@ -1083,21 +1101,16 @@ func apply_pickup() -> Dictionary:
 			"message": "Health Full"
 		}
 
-	var chosen_wep: WeaponBase = chosen["weapon"]
-	var prev_ammo: int = chosen_wep.ammo
-	chosen_wep.ammo = chosen_wep.max_ammo
-	chosen_wep.ammo_changed.emit(chosen_wep.ammo, chosen_wep.max_ammo)
-	var added: int = maxi(0, chosen_wep.ammo - prev_ammo)
-	return {
-		"applied": true,
-		"type": "ammo",
-		"weapon_id": chosen_wep.weapon_id,
-		"weapon_name": chosen_wep.weapon_name,
-		"added": added,
-		"ammo": chosen_wep.ammo,
-		"max_ammo": chosen_wep.max_ammo,
-		"message": "Ammo: %s" % chosen_wep.weapon_name
-	}
+	return _apply_supply_inventory(chosen["weapon"])
+
+func _apply_supply_inventory(item:WeaponBase)->Dictionary:
+	# Use the existing inventory-supply API rather than overwriting just a
+	# displayed aggregate; both the actual stored reserve and HUD agree.
+	var before:=item.ammo
+	var missing:=maxi(0,item.max_ammo-before)
+	if missing>0:item.add_ammo(missing)
+	return {"applied":true,"type":"ammo","weapon_id":item.weapon_id,"weapon_name":item.weapon_name,"added":maxi(0,item.ammo-before),"ammo":item.ammo,"max_ammo":item.max_ammo,"message":"Ammo: %s"%item.weapon_name}
+
 
 
 # The previous life's posture must not survive either a local reset or an
