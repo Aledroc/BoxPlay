@@ -88,6 +88,9 @@ func _process(_delta:float)->void:
     actor.global_position=mission.extract_pos;step=5
   elif step==5:
    mission._tick_extraction(.05)
+   if not mission._finished:
+    mission.extraction_timer=.02
+    mission._tick_extraction(.03)
    if mission._finished:
     var summary:Dictionary=get_node("/root/GameManager").last_mission_summary
     check(bool(summary.get("success",false)) and int(summary.get("completed_objectives",0))==1,"host actual boarding produces mission success")

@@ -171,6 +171,8 @@ func _update_mission_display() -> void:
 
 	if title_label:
 		title_label.text = "ЭВАКУАЦИЯ УСПЕШНА" if success else "ОПЕРАЦИЯ ПРОВАЛЕНА"
+		if mission_summary.get("evacuated_slots") is Array:
+			title_label.text += " · %d/%d" % [mission_summary.evacuated_slots.size(),int(mission_summary.get("evacuation_squad_size",0))]
 	if score_label:
 		score_label.text = "+%d XP" % xp_total
 	if zombies_killed_label:

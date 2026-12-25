@@ -108,6 +108,7 @@ var extract_pos: Vector2 = Vector2(3040.0, 3040.0)
 var _trophies: Array[TrophyPickup] = []
 var _trophy_drop_serial:=0
 var extracted_trophies: Dictionary = {"dogtag": 0, "intel": 0, "blackbox": 0}
+var _evacuated_slots:Array[int]=[]
 var _mission_elapsed: float = 0.0
 var _mission_deaths: int = 0
 var reinforcements_max: int = 20
@@ -1134,12 +1135,22 @@ func _tick_extraction(delta: float) -> void:
 			extraction_timer -= delta
 			if _hud and is_instance_valid(_hud):
 				_hud.set_timer(maxf(extraction_timer, 0.0))
-			for p in get_alive_players():
+			var alive:=get_alive_players()
+			var present:Array[PlayerEntity]=[]
+			for p in alive:
 				if p.global_position.distance_to(_heli_target) < EXTRACTION_RADIUS:
-					_finish_mission(true)
-					return
+					present.append(p)
+			# Wait for the living squad, or for the existing boarding deadline.
+			# At departure, only the operatives actually in the zone take
+			# their carried trophies. The confirmed reward is still shared.
+			if not present.is_empty() and (present.size()==alive.size() or extraction_timer<=0.0):
+				_evacuated_slots.clear()
+				for p in present:_evacuated_slots.append(p.player_index)
+				_finish_mission(true)
+				return
 			if extraction_timer <= 0.0:
 				extraction_state = "departed"
+				_evacuated_slots.clear()
 				_notify("ВЕРТОЛЁТ УЛЕТЕЛ — ЭВАКУАЦИЯ СОРВАНА")
 				_finish_mission(false)
 		"departed":
@@ -1196,6 +1207,7 @@ func _finish_mission(success: bool) -> void:
 		build_mission_summary(true)
 		_trigger_game_over("ЭВАКУАЦИЯ ВЕРТОЛЁТОМ")
 	else:
+		_evacuated_slots.clear()
 		build_mission_summary(false)
 		_trigger_game_over("ОПЕРАЦИЯ ПРОВАЛЕНА")
 
@@ -1205,11 +1217,14 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 	for obj in objectives:
 		if obj != null and obj.is_done():
 			completed_objectives += 1
+	# A revealed/active/dormant station alone has not earned its bonus.
+	# Count only modifiers of goals that the host actually completed.
 	var modifier_count := 0
-	for st in station_modifier_states:
-		if st is Dictionary and str(st.get("state", "hidden")) != "hidden":
-			var mods: Array = st.get("mods", [])
-			modifier_count += mods.size()
+	for i in mini(station_modifier_states.size(),objectives.size()):
+		var st:Dictionary=station_modifier_states[i]
+		if str(st.get("state","hidden"))=="cleared" and objectives[i].is_done():
+			var mods:Array=st.get("mods",[])
+			modifier_count+=mods.size()
 	var xp_breakdown := ProgressionData.calculate_mission_xp({
 		"difficulty_index": difficulty_index,
 		"completed_objectives": completed_objectives,
@@ -1228,6 +1243,8 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 		"deaths": _mission_deaths,
 		"friendly_fire_kills": friendly_fire_kills,
 		"extracted_trophies": extracted_trophies.duplicate(),
+		"evacuated_slots":_evacuated_slots.duplicate(),
+		"evacuation_squad_size":players.size(),
 		"difficulty_index": difficulty_index,
 		"completed_objectives": completed_objectives,
 		"total_objectives": objectives.size(),
@@ -1250,7 +1267,7 @@ func network_mission_result()->Dictionary:
 	var source:Dictionary=gm.last_mission_summary
 	if source.is_empty():return {}
 	var result:Dictionary={}
-	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","total_objectives","modifier_count","extracted_trophies"]:
+	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size"]:
 		result[key]=source.get(key,0)
 	var xp_by_slot:Dictionary={}
 	for entry in nm.get_sorted_roster():
@@ -1285,7 +1302,7 @@ func _credit_extracted_trophies(persist: bool = true) -> Dictionary:
 	extracted_trophies = {"dogtag": 0, "intel": 0, "blackbox": 0}
 	var total := 0
 	for p in players:
-		if is_instance_valid(p) and p is PlayerEntity and not (p as PlayerEntity).is_dead:
+		if is_instance_valid(p) and p is PlayerEntity and not (p as PlayerEntity).is_dead and _evacuated_slots.has((p as PlayerEntity).player_index):
 			var carried: Dictionary = (p as PlayerEntity).get_carried_trophies()
 			for k in ["dogtag", "intel", "blackbox"]:
 				var cnt := maxi(0, int(carried.get(k, 0)))
