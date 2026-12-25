@@ -35,7 +35,7 @@ func _process(delta:float)->void:
  _slot_ttl=maxf(0.,_slot_ttl-delta)
  var p:PlayerEntity=mission._get_local_player()
  if is_instance_valid(p) and p.operation_slots_enabled:
-  var signature:=str(p.operation_selected_slot)+str(p.operation_loadout_ids())
+  var signature:=str(p.operation_selected_slot)+str(p.operation_loadout_ids())+str(p.operation_grenade_selected)
   if not _selection.is_empty() and _selection!=signature and reveal>.99:_slot_ttl=1.35
   _selection=signature
  var radio_open:bool=is_instance_valid(mission.stratagem_controller) and (mission.stratagem_controller.menu_open or not mission.stratagem_controller.armed_stratagem_id.is_empty())
@@ -319,19 +319,25 @@ func _squad_status(p:PlayerEntity)->Rect2:
  return total
 
 func _slot_strip(p:PlayerEntity,squad:Rect2)->void:
- if _slot_ttl<=0. or not p.operation_slots_enabled:return
- var prev:=_a;_a*=smoothstep(0.,.26,_slot_ttl)
+ if not p.operation_slots_enabled or (_slot_ttl<=0. and not p.operation_grenade_selected):return
+ var prev:=_a
+ if not p.operation_grenade_selected:_a*=smoothstep(0.,.26,_slot_ttl)
  var ids:=p.operation_loadout_ids();var counts:=p.operation_loadout_ammo()
  var x:=squad.end.x+10.;var y:=size.y-14.-48.
  for i in 5:
   var row:=Rect2(x+i*46.,y,43.,48.)
-  var current:bool=i<4 and p.operation_selected_slot==i+1
+  var current:bool=(i<4 and not p.operation_grenade_selected and p.operation_selected_slot==i+1) or (i==4 and p.operation_grenade_selected)
   _plate(row,GOLD if current else MUTED,.82 if current else .52)
   _text(row.position+Vector2(4,12),str(i+1) if i<4 else "G",10,GOLD if current else MUTED,true)
   var id:String=str(ids[i]) if i<3 else ("machete" if i==3 else str(ids[3]))
   _icon(_weapon_art(id),Rect2(row.position+Vector2(4,12),Vector2(35,21)))
   var amount:="ЛКМ" if i==3 else ("—" if id.is_empty() else str(counts[i] if i<3 else counts[3]))
   _text(row.position+Vector2(4,42),amount,10,CREAM,true)
+ if p.operation_grenade_selected:
+  var note:=Rect2(x,y-22.,227.,20.)
+  _plate(note,GOLD,.86)
+  _text(note.position+Vector2(7,14),"G: ЛКМ подтвердить · ПКМ отменить",10,CREAM,true,216.)
+  _last_layout["inventory_confirmation"]=note
  _a=prev
  _last_layout["slots"]=Rect2(x,y,227.,48.)
 

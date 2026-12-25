@@ -64,7 +64,7 @@ func _process(_delta:float)->void:
    assert(actor.operation_selected_slot==4 and actor.active_weapon==null)
    step=5
   elif step==5 and ack>=4:
-   assert(actor.operation_selected_slot==4 and actor.operation_grenade.ammo==initial_grenades-1)
+   assert(actor.operation_selected_slot==4 and actor.operation_grenade.ammo==initial_grenades and actor.operation_grenade_selected)
    print("HOST SLOT_RESULT final=",actor.operation_loadout_ids()," selected=",actor.operation_selected_slot," grenades=",actor.operation_grenade.ammo," raw=",nm.snapshot_raw_bytes," wire=",nm.snapshot_wire_bytes)
    get_tree().quit(0)
  else:
@@ -98,11 +98,11 @@ func _process(_delta:float)->void:
    step=10
    var key:=InputEventKey.new();key.keycode=KEY_G;key.pressed=true
    mission._unhandled_input(key)
-  elif step==10 and actor.operation_grenade.ammo==initial_grenades-1:
+  elif step==10 and actor.operation_grenade.ammo==initial_grenades and actor.operation_grenade_selected and not actor.operation_selection_pending:
    assert(actor.active_weapon==null and actor.operation_selected_slot==4)
    print("CLIENT SLOT_RESULT final=",actor.operation_loadout_ids()," selected=",actor.operation_selected_slot," grenade=",actor.operation_grenade.ammo)
    step=11
-   if capture:await shot("grenade")
+   if capture:await shot("grenade-selection")
    nm.send_client_weapon_action("qa_slots",4)
    await get_tree().create_timer(.7).timeout
    get_tree().quit(0)

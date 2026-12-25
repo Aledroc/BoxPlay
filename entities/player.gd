@@ -118,6 +118,11 @@ var operation_slots_enabled:=false
 var operation_slots:Dictionary={}
 var operation_selected_slot:=1
 var operation_grenade:WeaponBase=null
+# A separate inventory UI selection, not the current hand item.
+var operation_grenade_selected:=false
+var operation_selection_seq:=0
+var operation_selection_pending:=false
+var operation_confirm_click_latch:=false
 
 # 2.5D visual components
 var tex_front: Texture2D = BOB_FRONT
@@ -337,6 +342,8 @@ func _can_switch_weapon_with_wheel() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if operation_confirm_click_latch and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):operation_confirm_click_latch=false
+	if operation_grenade_selected and not is_network_puppet and is_remote_controlled and not can_select_operation_grenade():set_operation_grenade_selection(false)
 	if is_network_puppet and _network_vehicle_claim and not is_instance_valid(network_mech):set_network_mech(null)
 	if airlift_active:return
 	airlift_land_timer=maxf(0.,airlift_land_timer-delta)
@@ -666,6 +673,9 @@ func _handle_input(delta: float) -> void:
 			var new_angle = rotate_toward(current_angle, target_angle, rotation_speed * delta)
 			facing_direction = Vector2.from_angle(new_angle)
 
+	# A selected inventory card owns the confirmation click, not the
+	# ordinary hand-item input. Keep the existing common facing/movement.
+	if operation_grenade_selected or operation_confirm_click_latch:return
 	# Firing & Weapon Switch
 	if is_firing and brush_clear_timer<=0. and not stratagem_holding and not stratagem_input_active and not is_healing:
 		weapon_fired.emit(self)
@@ -735,6 +745,7 @@ func configure_operation_slots(selection:Array,replica:bool=false)->void:
 		if is_instance_valid(old):old.queue_free()
 	weapons.clear();active_weapon=null;active_weapon_index=-1
 	operation_slots.clear();operation_grenade=null;operation_selected_slot=1
+	operation_grenade_selected=false;operation_selection_pending=false
 	for i in 3:
 		var id:String=str(selection[i]) if i<selection.size() else ["shotgun","pistol","grenade"][i]
 		var item:=MissionWorld._make_weapon(id)
@@ -813,6 +824,21 @@ func apply_operation_slots_snapshot(record:Array)->void:
 	var selected:=int(record[0])
 	if selected!=operation_selected_slot or (selected!=4 and active_weapon!=operation_slots.get(selected)) or (selected==4 and active_weapon!=null):
 		select_weapon_by_slot(selected)
+
+
+func can_select_operation_grenade()->bool:
+	return operation_slots_enabled and is_instance_valid(operation_grenade) and operation_grenade.ammo!=0 and not is_dead and not input_locked and not map_open and not carrying_cargo and not is_diving and not is_healing and not stratagem_input_active and not stratagem_holding and brush_clear_timer<=0. and not airlift_active
+
+func set_operation_grenade_selection(enabled:bool)->bool:
+	operation_grenade_selected=enabled and can_select_operation_grenade()
+	if operation_grenade_selected:remote_fire=false
+	return operation_grenade_selected
+
+func acknowledge_operation_selection(sequence:int,selected:bool)->void:
+	if sequence<operation_selection_seq:return
+	operation_selection_seq=sequence
+	operation_selection_pending=false
+	operation_grenade_selected=selected
 
 
 func throw_operation_grenade()->bool:
@@ -1120,6 +1146,7 @@ func _reset_respawn_pose()->void:
 	dive_timer=0.;dive_direction=Vector2.ZERO;walk_anim_timer=0.
 	brush_clear_timer=0.;_brush_swing_played=false;_brush_pending_gate=-1
 	limb_mask=0;limb_health.clear()
+	operation_grenade_selected=false;operation_selection_pending=false;operation_confirm_click_latch=false
 	if is_instance_valid(visual_root) and visual_root.has_method("reset_life_pose"):
 		visual_root.reset_life_pose()
 	posture_changed.emit(false,false)

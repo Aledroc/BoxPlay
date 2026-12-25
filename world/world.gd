@@ -891,7 +891,7 @@ func _broadcast_world_snapshot() -> void:
 
 
 func _encode_player_extension(p:PlayerEntity)->Array:
-	var flags:=int(p.is_crouching)|int(p.is_sprinting)*2|int(p.stratagem_input_active)*8|int(p.stratagem_holding)*16|int(p.is_stunned())*32|int(p.carrying_cargo)*64|int(p.carrying_shell)*128
+	var flags:=int(p.is_crouching)|int(p.is_sprinting)*2|int(p.stratagem_input_active)*8|int(p.stratagem_holding)*16|int(p.is_stunned())*32|int(p.carrying_cargo)*64|int(p.carrying_shell)*128|int(p.operation_grenade_selected)*256
 	var wid:=""
 	var values:=PackedInt32Array([0,0,0,0,-1,flags])
 	var motion:=PackedFloat32Array([p.velocity.x,p.velocity.y,0.])
@@ -925,7 +925,7 @@ func _decode_player_extension(raw:Variant)->Dictionary:
 		state["hp"]=float(v[6])*.1;state["max_hp"]=float(v[7])*.1;state["dead"]=bool(v[8]);state["poison"]=0.;state["slow"]=0.
 	if v.size()>=12:
 		state["ack"]=v[9];state["stamina"]=float(v[10])*.1;state["medkits"]=v[11]
-		state["radio"]=bool(v[5]&8);state["holding"]=bool(v[5]&16);state["stunned"]=bool(v[5]&32);state["carrying"]=bool(v[5]&64);state["heavy_cargo"]=bool(v[5]&128)
+		state["radio"]=bool(v[5]&8);state["holding"]=bool(v[5]&16);state["stunned"]=bool(v[5]&32);state["carrying"]=bool(v[5]&64);state["heavy_cargo"]=bool(v[5]&128);state["inventory_g_selected"]=bool(v[5]&256)
 	if v.size()>=15:state["trophies"]=PackedInt32Array([v[12],v[13],v[14]])
 	if v.size()>=16:state["cargo_art"]=v[15]
 	if m.size()>=6:
@@ -1238,6 +1238,8 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			vel=Vector2(float(state.get("vx",vel.x)),float(state.get("vy",vel.y)))
 			pl.is_crouching=bool(state.get("crouch",pl.is_crouching))
 			if state.has("stunned"):pl.stun_timer=1. if bool(state.stunned) else 0.
+			if state.has("inventory_g_selected") and not pl.is_local_network_player:
+				pl.operation_grenade_selected=bool(state.inventory_g_selected)
 			if not pl.is_local_network_player:
 				pl.is_sprinting=bool(state.get("run",pl.is_sprinting))
 				pl.stratagem_input_active=bool(state.get("radio",false))
@@ -1346,13 +1348,30 @@ func _on_client_utility_action_received(peer_id:int,action_type:String,value:int
 	var nm:=get_node_or_null("/root/NetworkManager")
 	if not nm:return
 	var player:=_get_player_by_index(nm.get_peer_slot(peer_id))
-	if not is_instance_valid(player) or player.is_dead or player.airlift_active:return
+	if not is_instance_valid(player):return
+	# Reliable inventory UI requests are ordered per operative. No item
+	# is consumed on selection, cancellation or an old duplicate message.
+	if action_type=="inventory_select":
+		var seq:=value>>1
+		if seq<=player.operation_selection_seq:return
+		player.operation_selection_seq=seq
+		player.set_operation_grenade_selection(bool(value&1))
+		nm.send_world_event("inventory_selection",{"slot":player.player_index,"seq":seq,"selected":player.operation_grenade_selected})
+		return
+	if action_type=="grenade":
+		if value<=player.operation_selection_seq:return
+		var confirmed:=player.operation_grenade_selected and player.can_select_operation_grenade()
+		player.operation_selection_seq=value
+		player.set_operation_grenade_selection(false);player.remote_fire=false
+		if confirmed:player.throw_operation_grenade()
+		nm.send_world_event("inventory_selection",{"slot":player.player_index,"seq":value,"selected":false})
+		return
+	if player.is_dead or player.airlift_active:return
 	match action_type:
 		"mech":
 			var vehicle:=FurryMech.nearest_for(player)
 			if is_instance_valid(vehicle):vehicle.toggle_pilot(player)
 		"clear_brush":player.request_brush_clear()
-		"grenade":player.throw_operation_grenade()
 		"reload":player.try_reload()
 		"crouch":player.toggle_crouch()
 		"medkit":player.try_use_medkit()
@@ -1430,6 +1449,9 @@ func _apply_confirmed_mech_visual(event_name:String,payload:Dictionary)->void:
 ## Client: the events of the world (messages, sounds, explosions).
 func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 	match event_name:
+		"inventory_selection":
+			var actor:=_get_player_by_index(int(payload.get("slot",0)))
+			if is_instance_valid(actor):actor.acknowledge_operation_selection(int(payload.get("seq",0)),bool(payload.get("selected",false)))
 		"creature_limb_sound":
 			CreatureBase.play_confirmed_limb_sound(self,Vector2(payload.get("pos",Vector2.ZERO)))
 		"creature_action_sound":
@@ -1499,7 +1521,7 @@ func _send_local_client_input()->void:
 	if pl.use_mouse_aim:
 		var mouse_delta:=get_global_mouse_position()-pl.global_position
 		if mouse_delta.length_squared()>1.:aim_v=mouse_delta.normalized()
-	var firing:bool=not blocked and not holding and pl.stratagem_throw_timer<=0. and (im.is_p1_firing(true) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var firing:bool=not blocked and not holding and not pl.operation_grenade_selected and not pl.operation_confirm_click_latch and pl.stratagem_throw_timer<=0. and (im.is_p1_firing(true) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	var run:bool=not blocked and im.is_p1_sprinting()
 	pl.set_prediction_input(move_v,aim_v,_client_input_sequence,run)
 	pl.predict_shot_feedback(self,firing,_client_input_sequence)

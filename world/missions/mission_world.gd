@@ -671,6 +671,9 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if _finished:
 		return
+	var inventory_actor:=_get_local_player()
+	if is_instance_valid(inventory_actor) and inventory_actor.operation_grenade_selected and not inventory_actor.can_select_operation_grenade():
+		_request_grenade_selection(inventory_actor,false)
 	if phase!="landing" and _intro_hud_alpha<1.:
 		if _intro_hud_alpha<=.001 and _intro_started and not is_instance_valid(_intro_bars):_ensure_airlift_audio();_airlift_audio.cue_interface()
 		_set_intro_hud_alpha(move_toward(_intro_hud_alpha,1.,delta*2.0))
@@ -804,6 +807,28 @@ func _input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 
 
+# Independent UI state: pressing G only selects/cancels its own card.
+# The explicit confirmation calls the unchanged existing game action.
+func _request_grenade_selection(actor:PlayerEntity,enabled:bool)->void:
+	if not is_instance_valid(actor):return
+	actor.operation_selection_seq+=1
+	actor.set_operation_grenade_selection(enabled)
+	if _is_lan_client():
+		actor.operation_selection_pending=true
+		get_node("/root/NetworkManager").send_client_weapon_action("inventory_select",(actor.operation_selection_seq<<1)|int(enabled))
+
+func _confirm_grenade_selection(actor:PlayerEntity)->void:
+	if not is_instance_valid(actor) or not actor.operation_grenade_selected:return
+	var confirmed:=actor.can_select_operation_grenade()
+	actor.operation_selection_seq+=1
+	actor.operation_confirm_click_latch=true
+	actor.set_operation_grenade_selection(false)
+	if _is_lan_client():
+		actor.operation_selection_pending=true
+		get_node("/root/NetworkManager").send_client_weapon_action("grenade",actor.operation_selection_seq)
+	elif confirmed:actor.throw_operation_grenade()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _finished or stratagem_controller == null or not is_instance_valid(stratagem_controller):
 		return
@@ -811,9 +836,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(intro_actor) and intro_actor.airlift_active:return
 	if event is InputEventKey:
 		var ke := event as InputEventKey
-		if ke.keycode == KEY_G and ke.pressed and not ke.echo:
+		if (ke.keycode==KEY_G or ke.physical_keycode==KEY_G) and ke.pressed and not ke.echo:
 			var carrier := _get_local_player()
 			if is_instance_valid(carrier) and carrier.carrying_cargo and not carrier.map_open:
+				if carrier.operation_grenade_selected or carrier.operation_selection_pending:_request_grenade_selection(carrier,false)
 				if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("cargo_drop")
 				else:
 					for obj in objectives:
@@ -822,10 +848,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			if strict_operation_slots and is_instance_valid(carrier) and not carrier.map_open and not stratagem_controller.menu_open and not stratagem_controller.armed_stratagem_id:
-				if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("grenade")
-				else:carrier.throw_operation_grenade()
+				_request_grenade_selection(carrier,not carrier.operation_grenade_selected)
 				get_viewport().set_input_as_handled()
 				return
+		if ke.pressed and not ke.echo and is_instance_valid(intro_actor) and intro_actor.operation_grenade_selected and (ke.keycode in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_TAB,KEY_ESCAPE,KEY_CTRL] or ke.physical_keycode in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_TAB,KEY_ESCAPE,KEY_CTRL]):
+			_request_grenade_selection(intro_actor,false)
 		if ke.keycode == KEY_CTRL:
 			var local:=_get_local_player()
 			if is_instance_valid(local) and local.map_open:
@@ -859,6 +886,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				if vp:
 					vp.set_input_as_handled()
 			return
+	if event is InputEventMouseButton and is_instance_valid(intro_actor) and intro_actor.operation_grenade_selected and event.pressed:
+		if event.button_index==MOUSE_BUTTON_RIGHT:
+			_request_grenade_selection(intro_actor,false)
+			get_viewport().set_input_as_handled()
+			return
+		if event.button_index==MOUSE_BUTTON_LEFT:
+			_confirm_grenade_selection(intro_actor)
+			get_viewport().set_input_as_handled()
+			return
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:_request_grenade_selection(intro_actor,false)
 	if event is InputEventMouseButton:
 		var mb_ping := event as InputEventMouseButton
 		if mb_ping.pressed and mb_ping.button_index == MOUSE_BUTTON_MIDDLE:
