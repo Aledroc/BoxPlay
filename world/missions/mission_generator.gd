@@ -93,36 +93,19 @@ const CALLSIGN_WORDS: Array[String] = [
 ]
 
 
-## Lightweight preview of an operation for the lobby map (no rivers, ponds,
-## terrain grids, or routes). Runs in < 1 ms instead of ~1.5 s per option.
+## Lightweight lobby metadata from the same deterministic station prefix as
+## the full operation. No terrain, rivers, ponds, scenery or routes are built.
 static func generate_summary(seed_value: int, difficulty_index: int, station_count: int = -1) -> Dictionary:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var diff := MissionTypes.difficulty_by_index(difficulty_index)
-	var count := station_count
-	if count <= 0:
-		var obj_min := int(diff.get("objectives_min", MIN_STATIONS))
-		var obj_max := int(diff.get("objectives_max", MAX_STATIONS))
-		count = rng.randi_range(obj_min, obj_max)
-	var is_night: bool = rng.randf() < float(diff.get("night_chance", 0.0))
-	var stations: Array[Dictionary] = []
-	for i in range(count):
-		var station_rng := RandomNumberGenerator.new()
-		station_rng.seed = int(seed_value) * 7919 + i * 104729
-		stations.append({"modifiers": _roll_modifiers(diff, station_rng, i, count)})
-	return {
-		"seed": seed_value,
-		"difficulty": difficulty_index,
-		"name": MissionTypes.operation_name(rng),
-		"station_count": count,
-		"is_night": is_night,
-		"stations": stations,
-	}
+	return _generate(seed_value, difficulty_index, station_count, true)
 
 
 ## Builds the plan of a run.
 ## `station_count` of -1 means "roll it" (4..6 stations).
 static func generate(seed_value: int, difficulty_index: int, station_count: int = -1) -> Dictionary:
+	return _generate(seed_value, difficulty_index, station_count, false)
+
+
+static func _generate(seed_value: int, difficulty_index: int, station_count: int, summary_only: bool) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 
@@ -133,6 +116,12 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 		var obj_max := int(diff.get("objectives_max", MAX_STATIONS))
 		count = rng.randi_range(obj_min, obj_max)
 	var is_night: bool = rng.randf() < float(diff.get("night_chance", 0.0))
+	# Keep the lobby's existing deterministic display name, independent of
+	# geometry RNG. The full generator keeps every original random draw.
+	var name_rng := RandomNumberGenerator.new()
+	name_rng.seed = seed_value
+	name_rng.state = rng.state
+	var operation_title := MissionTypes.operation_name(name_rng)
 
 	# 0. Pick one of the 4 cohesive full-sector Vietnam jungle map paintings.
 	var map_defs: Array[Dictionary] = MissionMapsScript.DEFINITIONS
@@ -231,6 +220,15 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 			"damage_mult": float(diff.get("damage_mult", 1.0)),
 			"base_count": base_count
 		})
+
+	# Metadata must use the exact same actual station roll, including any
+	# RNG consumed by its parameters. Return before expensive terrain work.
+	if summary_only:
+		var metadata_stations: Array[Dictionary] = []
+		for st in stations:
+			metadata_stations.append({"modifiers": st.get("modifiers", [])})
+		return {"seed": seed_value, "difficulty": difficulty_index, "name": operation_title,
+			"station_count": count, "is_night": is_night, "stations": metadata_stations}
 
 	# 3b. Optional side objectives (2..4) placed on remaining Poisson points.
 	var side_pool: Array[Dictionary] = []
@@ -541,6 +539,9 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 
 	var trophies := _generate_trophies(seed_value, difficulty_index, landing_pos, stations, water_bodies, rivers)
 
+	# The old full-plan name consumed a draw on this stream. Preserve it,
+	# because later terrain-facet generation still uses this RNG.
+	MissionTypes.operation_name(rng)
 	var plan_dict: Dictionary = {
 		"seed": seed_value,
 		"difficulty": difficulty_index,
@@ -548,7 +549,7 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 		"enemy_pool": diff.get("enemy_pool", ["zombie", "devil"]).duplicate(),
 		"xp_mult": float(diff.get("xp_mult", 1.0)),
 		"min_objective_dist": float(diff.get("min_objective_dist", MIN_OBJ_DIST)),
-		"name": MissionTypes.operation_name(rng),
+		"name": operation_title,
 		"biome": biome,
 		"stations": stations,
 		"station_count": count,
