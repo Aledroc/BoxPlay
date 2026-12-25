@@ -1351,6 +1351,16 @@ func drop_player_trophies(player: PlayerEntity) -> Array[TrophyPickup]:
 	return dropped
 
 
+func _on_departing_authoritative_player(player:PlayerEntity)->void:
+	# Recover the existing carried mission items and loot. A connection
+	# leaving is not a game death and does not change initial reinforcement
+	# budget, mission casualty statistic, or the remaining player slots.
+	for obj in objectives:
+		if is_instance_valid(obj):obj.put_down(player)
+	drop_player_trophies(player)
+	if not _finished:_notify("Боец %s покинул операцию"%player.player_name)
+
+
 func _on_player_died(dead_player:CreatureBase)->void:
 	if not dead_player is PlayerEntity:
 		super._on_player_died(dead_player);return

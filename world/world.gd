@@ -334,17 +334,25 @@ func dispose() -> void:
 
 func _spawn_players(count: int) -> void:
 	var p_count := clampi(count, 1, MAX_PLAYERS)
+	var slots:Array[int]=[]
+	if _is_lan_active():
+		var nm:=get_node("/root/NetworkManager")
+		for info in nm.get_sorted_roster():
+			var slot:=int(info.get("slot",0))
+			if slot in range(1,MAX_PLAYERS+1) and not slots.has(slot):slots.append(slot)
+	if slots.is_empty():
+		for i in p_count:slots.append(i+1)
 	var container: Node = entities if entities != null else self
-	for i in p_count:
+	for slot in slots:
 		var pl := player_scene.instantiate() as PlayerEntity
 		if pl == null:
 			continue
-		pl.player_index = i + 1
+		pl.player_index = slot
 		if self is MissionWorld and _is_lan_active():
 			pl.use_operation_upgrade_levels=true
 			pl.operation_upgrade_levels=get_node("/root/NetworkManager").get_operation_upgrade_levels(pl.player_index)
 		container.add_child(pl)
-		pl.global_position = _player_spawn_position(i + 1)
+		pl.global_position = _player_spawn_position(slot)
 		_apply_roster_profile(pl)
 		pl.died.connect(_on_player_died)
 		pl.health_changed.connect(_on_player_health_changed)
@@ -778,6 +786,8 @@ func _setup_network_world_hooks() -> void:
 	if not has_node("/root/NetworkManager"):
 		return
 	var nm = get_node("/root/NetworkManager")
+	if nm.has_signal("peer_disconnected") and not nm.peer_disconnected.is_connected(_on_world_peer_disconnected):
+		nm.peer_disconnected.connect(_on_world_peer_disconnected)
 	if nm.has_signal("client_input_received") and not nm.client_input_received.is_connected(_on_client_input_received):
 		nm.client_input_received.connect(_on_client_input_received)
 	if nm.has_signal("client_weapon_action_received") and not nm.client_weapon_action_received.is_connected(_on_client_utility_action_received):
@@ -807,6 +817,8 @@ func _disconnect_network_world_hooks() -> void:
 		return
 	if has_node("/root/NetworkManager"):
 		var nm = get_node("/root/NetworkManager")
+		if nm.peer_disconnected.is_connected(_on_world_peer_disconnected):
+			nm.peer_disconnected.disconnect(_on_world_peer_disconnected)
 		if nm.client_input_received.is_connected(_on_client_input_received):
 			nm.client_input_received.disconnect(_on_client_input_received)
 		if nm.client_weapon_action_received.is_connected(_on_client_utility_action_received):
@@ -818,6 +830,43 @@ func _disconnect_network_world_hooks() -> void:
 		if nm.match_ended_received.is_connected(_on_match_ended_received):
 			nm.match_ended_received.disconnect(_on_match_ended_received)
 	_net_hooks_connected = false
+
+
+# A disconnected peer is not a dead operative: no death, reinforcements or
+# private simulation remains. Release real occupants before freeing the
+# actor, while preserving unrelated occupied seats and their slot numbers.
+func _on_world_peer_disconnected(_peer:int)->void:
+	if not _is_lan_host():return
+	var nm:=get_node("/root/NetworkManager")
+	var roster:Dictionary={1:true}
+	for info in nm.get_sorted_roster():roster[int(info.get("slot",0))]=true
+	for p in players.duplicate():
+		if is_instance_valid(p) and not roster.has(p.player_index):_remove_departed_player(p,true)
+
+func _remove_departed_player(player:PlayerEntity,authority:bool)->void:
+	if not is_instance_valid(player) or not players.has(player):return
+	player.remote_move_vec=Vector2.ZERO;player.remote_fire=false;player.remote_fire_alt=false
+	player.velocity=Vector2.ZERO;player.move_velocity=Vector2.ZERO
+	for vehicle in get_tree().get_nodes_in_group("vehicles"):
+		if vehicle is FurryMech and vehicle.driver==player:
+			if authority:vehicle.exit();vehicle.velocity=Vector2.ZERO
+			else:vehicle.driver=null
+		elif vehicle is JeepM151 and player in vehicle.riders:
+			vehicle.leave(player,true)
+	if authority:_on_departing_authoritative_player(player)
+	_net_vehicle_pilots.erase(player.player_index)
+	if spectator_target==player:spectator_target=null
+	if player.died.is_connected(_on_player_died):player.died.disconnect(_on_player_died)
+	if player.health_changed.is_connected(_on_player_health_changed):player.health_changed.disconnect(_on_player_health_changed)
+	if player.active_weapon_changed.is_connected(_on_player_weapon_changed):player.active_weapon_changed.disconnect(_on_player_weapon_changed)
+	if player.confirmed_shot.is_connected(_on_confirmed_player_shot):player.confirmed_shot.disconnect(_on_confirmed_player_shot)
+	player.set_physics_process(false);player.collision_layer=0;player.collision_mask=0
+	players.erase(player)
+	_free_node(player)
+	_update_spectator_state()
+
+func _on_departing_authoritative_player(_player:PlayerEntity)->void:
+	pass
 
 
 ## Host: pushes the state of the world to the clients (25 times per second).
@@ -1140,10 +1189,12 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		_net_projectiles.erase(id)
 
 	# --- players
+	var seen_players:Dictionary={}
 	for entry in snap.get("pl", []):
 		if not (entry is Array) or (entry as Array).size() < 5:
 			continue
 		var slot := int(entry[0])
+		seen_players[slot]=true
 		var pos := Vector2(float(entry[1]), float(entry[2]))
 		var aim := Vector2(float(entry[3]), float(entry[4]))
 		var pl := _get_player_by_index(slot)
@@ -1186,6 +1237,15 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 					if status_id==DamageSystem.STATUS_POISON:pl.show_forest_hazard_notice("ЯД",Color("#d2da84"))
 				pl.active_statuses[status_id]["time_left"]=remain
 			elif pl.has_status(status_id):pl.clear_status(status_id)
+
+	# Only a complete authoritative roster snapshot can remove remote
+	# presentation actors. Omitted player arrays in partial QA/legacy data
+	# are not departures, and the local controlled slot is never removed.
+	if _is_lan_client():
+		var local_slot:int=get_node("/root/NetworkManager").get_local_player_index()
+		if seen_players.has(1) and seen_players.has(local_slot):
+			for p in players.duplicate():
+				if is_instance_valid(p) and p.player_index!=local_slot and not seen_players.has(p.player_index):_remove_departed_player(p,false)
 
 	_sync_net_vehicle_pilots(true)
 	_apply_recent_mech_visuals(snap.get("mfx",PackedFloat32Array()))
