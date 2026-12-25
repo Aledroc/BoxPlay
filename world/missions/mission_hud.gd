@@ -442,6 +442,10 @@ func enable_command_surface(world:Node,combat_hud:InGameHUD)->void:
 	_root.add_child(command_surface)
 	command_surface.configure(world,self)
 	command_surface.set_reveal(_insertion_hud_alpha)
+	var emphasis := preload("res://ui/focus_vignette.gd").new()
+	emphasis.name = "FocusVignette"
+	emphasis.configure(world,self,combat_hud)
+	add_child(emphasis)
 	# These carry actual text/state for the new surface and map, but are no
 	# longer rendered as duplicate cards.
 	station_panel.hide();_operation_header.hide();message_box.hide()
