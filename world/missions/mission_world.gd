@@ -76,6 +76,7 @@ var objectives: Array[MissionObjective] = []
 const SIDE_JOB:=preload("res://world/missions/mission_side_objective.gd")
 const SIDE_MIA:=preload("res://world/missions/mission_side_mia.gd")
 const SIDE_TRANSCRIPT:=preload("res://world/missions/mission_side_transcript.gd")
+const SIDE_FIELD:=preload("res://world/missions/mission_side_field.gd")
 var side_jobs:Array[RefCounted]=[]
 var phase: String = "landing"
 var station_index: int = -1
@@ -201,6 +202,7 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 			if actor.carrying_cargo and not actor.map_open and not actor.input_locked:
 				for obj in objectives:
 					obj.put_down(actor)
+				_put_down_side_cargo(actor)
 			return
 		if action=="extract":
 			if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
@@ -422,6 +424,7 @@ func _setup_side_objectives()->void:
 			"side_cache":job=SIDE_JOB.new()
 			"side_mia":job=SIDE_MIA.new()
 			"side_jammer":job=SIDE_TRANSCRIPT.new()
+			"side_sam":job=SIDE_FIELD.new()
 			_:continue
 		job.setup(self,entry);side_jobs.append(job)
 		rows.append({"title":job.title,"desc":"Необязательно · +%d XP при эвакуации"%job.bonus_xp})
@@ -430,6 +433,10 @@ func _setup_side_objectives()->void:
 func _tick_side_objectives(delta:float)->void:
 	if _is_lan_client() or _finished or phase=="landing":return
 	for job in side_jobs:job.tick(delta)
+
+func _put_down_side_cargo(player:PlayerEntity)->void:
+	for job in side_jobs:
+		if job.has_method("put_down"):job.put_down(player)
 
 func _side_bonus()->int:
 	var total:=0
@@ -800,6 +807,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					for obj in objectives:
 						obj.put_down(carrier)
+					_put_down_side_cargo(carrier)
 				get_viewport().set_input_as_handled()
 				return
 			if strict_operation_slots and is_instance_valid(carrier) and not carrier.map_open and not stratagem_controller.menu_open and not stratagem_controller.armed_stratagem_id:
@@ -1731,6 +1739,8 @@ func _finish_mission(success: bool) -> void:
 	_finished = true
 	for obj in objectives:
 		obj.cleanup()
+	for job in side_jobs:
+		if job.has_method("cleanup"):job.cleanup()
 	extracted_trophies = {"dogtag": 0, "intel": 0, "blackbox": 0}
 	if success:
 		_credit_extracted_trophies()
@@ -1945,6 +1955,7 @@ func _on_departing_authoritative_player(player:PlayerEntity)->void:
 	# budget, mission casualty statistic, or the remaining player slots.
 	for obj in objectives:
 		if is_instance_valid(obj):obj.put_down(player)
+	_put_down_side_cargo(player)
 	drop_player_trophies(player)
 	if not _finished:_notify("Боец %s покинул операцию"%player.player_name)
 
@@ -1961,6 +1972,7 @@ func _on_player_died(dead_player:CreatureBase)->void:
 		if gm:gm.friendly_fire_kills+=1
 		_notify("ОГОНЬ ПО СВОИМ! БОЕЦ ПОГИБ")
 	for obj in objectives:obj.put_down(dp)
+	_put_down_side_cargo(dp)
 	drop_player_trophies(dp)
 	if is_instance_valid(hud):hud.set_player_health(dp.player_index,0.,dp.max_health)
 	_update_spectator_state()
@@ -2568,7 +2580,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/route_marker_idle.svg","res://assets/missions/route_marker_checked.svg","res://assets/missions/breach_route_sheet.svg",
 	"res://assets/missions/depot_archive_closed.svg","res://assets/missions/depot_archive_open.svg","res://assets/missions/depot_archive_folio.svg","res://assets/missions/depot_receipt_idle.svg","res://assets/missions/depot_receipt_checked.svg",
 	"res://assets/missions/dispatch_ticket.svg","res://assets/missions/dispatch_desk_0.svg","res://assets/missions/dispatch_desk_1.svg","res://assets/missions/dispatch_desk_2.svg","res://assets/missions/dispatch_desk_3.svg",
-	"res://assets/missions/support_lantern_idle.svg","res://assets/missions/support_lantern_checked.svg","res://assets/missions/support_board_0.svg","res://assets/missions/support_board_1.svg","res://assets/missions/support_board_2.svg"
+	"res://assets/missions/support_lantern_idle.svg","res://assets/missions/support_lantern_checked.svg","res://assets/missions/support_board_0.svg","res://assets/missions/support_board_1.svg","res://assets/missions/support_board_2.svg",
+	"res://assets/missions/side_field_diary.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
