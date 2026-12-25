@@ -162,7 +162,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{
 		"id": "nests",
 		"title": "ГНЁЗДА",
-		"desc": "Уничтожить все гнёзда зомби в секторе",
+		"desc": "Отметить следы мутации, принести образец и завершить задачу гнёзд",
 		"icon": "skulls",
 		"mode": "nests",
 		"color": Color(0.82, 0.30, 0.45),

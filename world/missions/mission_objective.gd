@@ -61,7 +61,7 @@ const ROUTES := {
 	"search": [["Настройте поисковый маяк", "hold", -1, 18], ["Расшифруйте координаты схронов", "hold", 7, 18]],
 	"demolition": [["Захватите склад взрывчатки", "secure", 3, 19], ["Отключите блокировку объекта", "hold", 7, 18]],
 	"rescue": [["Зачистите путь к посту охраны", "secure", 1, 28], ["Снимите ключи со щитка охраны", "keys", 4, 1]],
-	"nests": [["Снимите показания у заражённой зоны", "hold", 5, 16], ["Доставьте образец к анализатору", "courier", 1, 7], ["Защитите анализатор", "secure", -1, 16]],
+	"nests": [["Отметьте три следа мутации", "trace", 5, 16], ["Доставьте образец к анализатору", "courier", 1, 7], ["Защитите анализатор", "secure", -1, 16]],
 	"blackbox_hack": [["Верните модуль памяти к самолёту", "courier", 7, 10], ["Восстановите питание", "hold", -1, 23]],
 }
 
@@ -182,7 +182,7 @@ func _prespawn_main_objects() -> void:
 			for i in count:
 				var ang := TAU * float(i) / float(count)
 				var pos := _spot(ang, 225)
-				var n_node: Node2D = mission.spawn_prop("nest", pos, {})
+				var n_node: Node2D = mission.spawn_prop("nest", pos, {"index":i})
 				_spawned.append(n_node)
 				nests.append({
 					"node": n_node,
@@ -281,7 +281,27 @@ func _begin_stage() -> void:
 			_add_cargo(checkpoint, zone)
 	else:
 		checkpoint_prop = prop
-		if task[1] == "archive":
+		if task[1] == "trace":
+			if is_instance_valid(checkpoint_prop):
+				_spawned.erase(checkpoint_prop)
+				checkpoint_prop.queue_free()
+				checkpoint_prop=null
+			var points:Array[Vector2]=[]
+			var marks:Array[Sprite2D]=[]
+			for i in 3:
+				var p:=_spot((float(i)*2.0+1.0)*TAU/6.0,135.0+float(i)*25.0)
+				points.append(p)
+				var mark:Sprite2D=mission.spawn_prop("samples",p)
+				mark.texture=preload("res://assets/missions/spore_trace.svg")
+				mark.scale=Vector2.ONE*(37.0/mark.texture.get_width())
+				mark.offset.y=-mark.texture.get_height()*.28
+				marks.append(mark)
+				_spawned.append(mark)
+			state["trace_points"]=points
+			state["trace_props"]=marks
+			state["traces"]=0
+			checkpoint=points[0]
+		elif task[1] == "archive":
 			var points: Array[Vector2] = []
 			for i in 3:
 				points.append(_spot(float(i) * TAU / 3.0, 70.0))
@@ -311,6 +331,11 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode=="nests" and not route.is_empty():
+		if stage==0:return "1/4 · Подойдите к следующему следу мутации · %d/3" % int(state.get("traces",0))
+		if stage==1:return "2/4 · Отнесите игровой образец к анализатору · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Подберите образец"
+		if stage==2:return "3/4 · Дождитесь результата анализа рядом с маяком"
+		return "4/4 · Завершите игровую задачу · %d/%d" % [_destroyed_nests_count(),_total_nests_count()]
 	if mode == "blackbox_hack" and not route.is_empty():
 		if stage == 0:
 			return "1/4 · Принесите модуль памяти к самолёту · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1/4 · Найдите модуль памяти"
@@ -458,6 +483,9 @@ func instruction() -> String:
 
 func _tick_stage(delta: float) -> void:
 	var task: Array = route[stage]
+	if task[1]=="trace":
+		_tick_trace(float(task[3]))
+		return
 	if task[1] == "archive":
 		_tick_archive(delta, float(task[3]))
 		return
@@ -488,6 +516,27 @@ func _tick_stage(delta: float) -> void:
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
+
+
+# Locate three abstract fictional traces by walking through the marked trail.
+# This visual interaction does not represent real biological sampling.
+func _tick_trace(duration:float)->void:
+	var step:=int(state.get("traces",0))
+	var points:Array=state.get("trace_points",[])
+	var marks:Array=state.get("trace_props",[])
+	if step>=points.size() or not mission.any_player_in_radius(points[step],34.0):return
+	if step<marks.size() and is_instance_valid(marks[step]):
+		marks[step].texture=preload("res://assets/missions/spore_trace_checked.svg")
+	step+=1
+	state["traces"]=step
+	stage_time=duration*float(step)/maxf(1.0,float(points.size()))
+	mission.notify_objective_message(self,"СЛЕД ОТМЕЧЕН · %d/3" % step)
+	if step<points.size():
+		checkpoint=points[step]
+		return
+	stage+=1
+	_begin_stage()
+	mission.notify_objective_message(self,instruction())
 
 
 # Fictional archive puzzle: three separate entries must be visited in
@@ -680,6 +729,11 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode=="nests" and not done and not failed and not route.is_empty():
+		if stage==0:return "1/4 · %d/3" % int(state.get("traces",0))
+		if stage==1:return "2/4 · Образец"
+		if stage==2:return "3/4 · %dс" % maxi(0,ceili(float(route[2][3])-stage_time))
+		return "4/4 · %d/%d" % [_destroyed_nests_count(),_total_nests_count()]
 	if mode == "blackbox_hack" and not done and not failed and not route.is_empty():
 		if stage==0:return "1/4 · Модуль"
 		if stage==1:return "2/4 · %dс" % maxi(0,ceili(float(route[1][3])-stage_time))
@@ -1676,7 +1730,7 @@ func _start_nests() -> void:
 		for i in count:
 			var ang := TAU * float(i) / float(count)
 			var pos := _spot(ang, 225)
-			var n_node: Node2D = mission.spawn_prop("nest", pos, {})
+			var n_node: Node2D = mission.spawn_prop("nest", pos, {"index":i})
 			_spawned.append(n_node)
 			nests.append({
 				"node": n_node,

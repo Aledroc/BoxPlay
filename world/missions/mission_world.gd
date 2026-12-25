@@ -321,6 +321,7 @@ const RESCUE_GATE_VISUAL:=preload("res://world/missions/rescue_gate_visual.gd")
 const SEARCH_BEACON_VISUAL:=preload("res://world/missions/search_beacon_visual.gd")
 const UPLOAD_TERMINAL_VISUAL:=preload("res://world/missions/upload_terminal_visual.gd")
 const PLANE_WRECK_VISUAL:=preload("res://world/missions/plane_wreck_visual.gd")
+const NEST_SCENE_VISUAL:=preload("res://world/missions/nest_scene_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -2496,7 +2497,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/memory.svg","res://assets/missions/charge.svg","res://assets/missions/keys.svg",
 	"res://assets/missions/heavy_shell.svg","res://assets/missions/capture_folded.svg",
 	"res://assets/missions/warehouse_manifest.svg","res://assets/missions/warehouse_tag_open.svg","res://assets/missions/warehouse_tag_checked.svg",
-	"res://assets/missions/search_cache.svg","res://assets/missions/blackbox_record.svg"
+	"res://assets/missions/search_cache.svg","res://assets/missions/blackbox_record.svg",
+	"res://assets/missions/spore_trace.svg","res://assets/missions/spore_trace_checked.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -2511,7 +2513,7 @@ func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 		"demolition_target":prop=_make_demolition_target(pos)
 		"cage":prop=_make_cage(pos,maxi(1,int(data.get("count",2))))
 		"prisoner":prop=_make_prisoner(pos,int(data.get("index",0)))
-		"nest":prop=_make_nest(pos)
+		"nest":prop=_make_nest(pos,int(data.get("index",0)))
 		"plane_wreck":prop=_make_plane_wreck(pos)
 		_:return Node2D.new()
 	if is_instance_valid(prop):
@@ -2791,22 +2793,25 @@ func _make_prisoner(pos: Vector2, index: int) -> Node2D:
 	return root
 
 
-func _make_nest(pos: Vector2) -> Node2D:
+func _make_nest(pos: Vector2,variant:int=0) -> Node2D:
 	var root := Node2D.new()
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	_art(root, preload("res://assets/missions/nest.svg"), 72, -2)
+	var art:=NEST_SCENE_VISUAL.new()
+	art.variant=posmod(variant,3)
+	art.name="NestSceneVisual"
+	root.add_child(art)
 	var hp_bg := ColorRect.new()
 	hp_bg.size = Vector2(44.0, 5.0)
-	hp_bg.position = Vector2(-22.0, -38.0)
+	hp_bg.position = Vector2(-22.0, -47.0)
 	hp_bg.color = Color(0.10, 0.10, 0.10, 0.85)
 	hp_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hp_bg)
 	var hp_bar := ColorRect.new()
 	hp_bar.name = "HpBar"
 	hp_bar.size = Vector2(42.0, 3.0)
-	hp_bar.position = Vector2(-21.0, -37.0)
+	hp_bar.position = Vector2(-21.0, -46.0)
 	hp_bar.color = Color(0.88, 0.28, 0.34, 1.0)
 	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hp_bar)
@@ -3157,7 +3162,7 @@ func _collect_objective_rings() -> Array[Vector4]:
 					if float(times[i]) < per:
 						_add_objective_ring(rings, points[i], 32.0, float(times[i])/per)
 				continue
-			var extent := 32.0 if kind == "keys" else (35.0 if kind == "archive" else 78.0)
+			var extent := 32.0 if kind == "keys" else (34.0 if kind=="trace" else (35.0 if kind == "archive" else 78.0))
 			var fraction := float(obj.state.get("archive_hold", 0.0)) / maxf(0.01, float(obj.route[obj.stage][3]) / 3.0) if kind == "archive" else obj.stage_time / float(obj.route[obj.stage][3])
 			_add_objective_ring(rings, obj.checkpoint, extent, fraction)
 			continue
@@ -3171,7 +3176,12 @@ func _collect_objective_rings() -> Array[Vector4]:
 					for n in group:
 						if is_instance_valid(n) and n is Node2D and n.visible:
 							_add_objective_ring(rings, n.global_position, 22)
-			"breach", "defuse", "nests":
+			"nests":
+				for nest in st.get("nests",[]):
+					var n:Node2D=nest.get("node")
+					if not nest.get("destroyed",false) and is_instance_valid(n) and n.visible:
+						_add_objective_ring(rings,n.global_position,22)
+			"breach", "defuse":
 				for n in obj._spawned:
 					if is_instance_valid(n) and n is Node2D and n.visible:
 						_add_objective_ring(rings, n.global_position, 22)
