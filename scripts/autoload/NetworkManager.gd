@@ -45,7 +45,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=40 # Fictional training board texture states
+const LAN_PROTOCOL_VERSION:=41 # Fictional route marker and paper visuals
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16

@@ -57,7 +57,7 @@ const ROUTES := {
 	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 26]],
 	"clear": [["Подтвердите три площадки в любом порядке", "survey", -1, 57]],
 	"upload": [["Доставьте аккумулятор к станции", "courier", 2, 7], ["Подтвердите контрольную запись", "hold", 5, 18]],
-	"breach": [["Подавите левый фланг", "secure", 4, 18], ["Подавите правый фланг", "secure", 0, 18], ["Принесите взрыватель к заграждению", "courier", 6, 9]],
+	"breach": [["Подтвердите первую путевую отметку", "route_mark", 4, 18], ["Подтвердите вторую путевую отметку", "route_mark", 0, 18], ["Принесите собранную схему к игровой станции", "courier", 6, 9]],
 	"search": [["Настройте поисковый маяк", "hold", -1, 18], ["Расшифруйте координаты схронов", "hold", 7, 18]],
 	"demolition": [["Захватите склад взрывчатки", "secure", 3, 19], ["Отключите блокировку объекта", "hold", 7, 18]],
 	"rescue": [["Зачистите путь к посту охраны", "secure", 1, 28], ["Снимите ключи со щитка охраны", "keys", 4, 1]],
@@ -69,7 +69,7 @@ const DELIVERY_HINTS := {
 	"flag": "Принесите свёрнутый флаг к мачте",
 	"boss": "Принесите журнал наблюдений в архив", "destroy": "Принесите ведомость на склад",
 	"defuse": "Принесите учебную карточку", "escort": "Заправьте джип",
-	"upload": "Подключите аккумулятор к радио", "breach": "Установите взрыватель у завала",
+	"upload": "Подключите аккумулятор к радио", "breach": "Принесите игровую схему",
 	"nests": "Передайте образец на анализ", "blackbox_hack": "Вставьте модуль в бортовой компьютер",
 }
 
@@ -80,7 +80,7 @@ const ITEM_ART := {
 	"defuse": preload("res://assets/missions/scanner.svg"),
 	"escort": preload("res://assets/missions/fuel.svg"),
 	"upload": preload("res://assets/missions/battery.svg"),
-	"breach": preload("res://assets/missions/fuse.svg"),
+	"breach": preload("res://assets/missions/breach_route_sheet.svg"),
 	"nests": preload("res://assets/missions/sample.svg"),
 	"blackbox_hack": preload("res://assets/missions/memory.svg"),
 	"search": preload("res://assets/missions/search_cache.svg"),
@@ -133,7 +133,9 @@ func start() -> void:
 			var pt := zone if task[2] == -1 else _spot(float(task[2]) * PI / 4, 310)
 			_stage_points.append(pt)
 			if task[1] == "courier" or task[1] == "keys":
-				_stage_props.append(_make_cargo_box(pt))
+				var item:=_make_cargo_box(pt)
+				if mode=="breach":item.hide()
+				_stage_props.append(item)
 			elif pt == zone and is_instance_valid(station_prop):
 				_stage_props.append(station_prop)
 			else:
@@ -274,6 +276,7 @@ func _begin_stage() -> void:
 	var prop: Node2D = _stage_props[stage] if stage < _stage_props.size() else null
 	if task[1] == "courier":
 		if is_instance_valid(prop):
+			if mode=="breach":prop.show()
 			dropoff = zone
 			drop_radius = 42.0
 			cargo.append({"box": prop, "carrier": null})
@@ -281,7 +284,17 @@ func _begin_stage() -> void:
 			_add_cargo(checkpoint, zone)
 	else:
 		checkpoint_prop = prop
-		if task[1]=="calibration":
+		if task[1]=="route_mark":
+			var mark:=checkpoint_prop as Sprite2D
+			if is_instance_valid(mark):
+				mark.texture=preload("res://assets/missions/route_marker_idle.svg")
+				mark.scale=Vector2.ONE*(59.0/mark.texture.get_width())
+				mark.offset.y=-mark.texture.get_height()*.28
+				mission.attach_route_marker(mark)
+				var marks:Array=state.get("route_markers",[])
+				marks.append(mark)
+				state["route_markers"]=marks
+		elif task[1]=="calibration":
 			var board:=checkpoint_prop as Sprite2D
 			if is_instance_valid(board):
 				board.texture=preload("res://assets/missions/training_board_0.svg")
@@ -375,10 +388,14 @@ func _begin_stage() -> void:
 			state["inventory_props"] = tags
 			state["inventory_times"] = times
 			checkpoint = points[0]
-	_spawn_wave(5 if task[1] in ["secure", "archive"] else 3)
+	_spawn_wave(5 if task[1] in ["secure", "archive", "route_mark"] else 3)
 
 
 func instruction() -> String:
+	if mode=="breach" and not route.is_empty():
+		if stage<2:return "%d/4 · Подтвердите путевую отметку · %d/2" % [stage+1,int(state.get("route_confirmed",0))]
+		if stage==2:return "3/4 · Принесите схему прохода · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "3/4 · Заберите собранную игровую схему"
+		return "4/4 · Завершите исходную игровую проверку прохода"
 	if mode=="defuse" and not route.is_empty():
 		if stage==0:return "1/4 · Принесите учебную карточку к панели · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1/4 · Подберите учебную карточку"
 		if stage in [1,2]:return "%d/4 · Сопоставьте условный символ %d/3" % [stage+1,mini(3,int(state.get("training_step",0))+1)]
@@ -572,8 +589,13 @@ func _tick_stage(delta: float) -> void:
 		stage_time = minf(duration, stage_time + delta)
 		if stage_time < duration:
 			return
-		if task[1] == "secure" and not mission.enemies_in_radius(checkpoint, 78.0).is_empty():
+		if task[1] in ["secure","route_mark"] and not mission.enemies_in_radius(checkpoint, 78.0).is_empty():
 			return
+		if task[1]=="route_mark":
+			state["route_confirmed"]=int(state.get("route_confirmed",0))+1
+			if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:
+				checkpoint_prop.texture=preload("res://assets/missions/route_marker_checked.svg")
+			mission.notify_objective_message(self,"ОТМЕТКА ПРИНЯТА · %d/2" % int(state["route_confirmed"]))
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
@@ -857,6 +879,10 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode=="breach" and not done and not failed and not route.is_empty():
+		if stage<2:return "%d/4 · %dс" % [stage+1,maxi(0,ceili(float(route[stage][3])-stage_time))]
+		if stage==2:return "3/4 · Схема"
+		return "4/4 · %d%%" % roundi(_breach_ratio()*100.0)
 	if mode=="defuse" and not done and not failed and not route.is_empty():
 		if stage==0:return "1/4 · Карточка"
 		if stage in [1,2]:return "%d/4 · %d/3" % [stage+1,int(state.get("training_step",0))]
