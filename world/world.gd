@@ -868,10 +868,94 @@ func _decode_player_extension(raw:Variant)->Dictionary:
 		state["poison"]=m[6];state["slow"]=m[7]
 	return state
 
+# Sparse presentation state: each active enemy contributes only seven
+# bytes. The base 28-byte record and idle population remain unchanged.
+const ENEMY_POSE_RECORD:=7
+func _enemy_pose_fraction(remaining:float,duration:float)->int:
+	return clampi(roundi(255.*remaining/maxf(.001,duration)),1,255)
+
+func _append_enemy_action_pose(packet:PackedByteArray,id:int,node:CreatureBase)->void:
+	if node.is_dead or not is_instance_valid(node.visual_root):return
+	var visual=node.visual_root
+	var attack:=clampi(ceili(float(visual.get("_attack_anim_timer"))*100.),0,255)
+	var special:=0
+	var cast_release:=0
+	if node is Devil and node.is_attacking:special=_enemy_pose_fraction(node.windup_timer,node.attack_windup_duration)
+	elif node is ScreamerEntity and node.scream_state=="screaming":special=_enemy_pose_fraction(node.scream_timer,node.scream_duration)
+	elif node is SpitterEntity and node.spit_state=="windup":special=_enemy_pose_fraction(node.spit_timer,node.spit_windup)
+	elif node is SwamperEntity and node.submerged:special=255
+	elif node is BomberEntity and node.fuse_active:special=_enemy_pose_fraction(node.fuse_timer,BomberEntity.FUSE_DURATION)
+	elif node is TankEntity and node.is_charging:special=_enemy_pose_fraction(node.charge_timer,TankEntity.CHARGE_DURATION)
+	elif node is QueenEntity:
+		if node.acid_charge_remaining>0.:special=_enemy_pose_fraction(node.acid_charge_remaining,QueenEntity.ACID_CHARGE_DURATION)
+		cast_release=clampi(ceili(float(visual.get("_queen_cast_release"))*100.),0,255)
+	if attack==0 and special==0 and cast_release==0:return
+	var offset:=packet.size();packet.resize(offset+ENEMY_POSE_RECORD)
+	packet.encode_u32(offset,id);packet[offset+4]=attack;packet[offset+5]=special;packet[offset+6]=cast_release
+
+func _snapshot_enemy_facing(node:Node2D)->Vector2:
+	var facing:Vector2=node.facing_direction if "facing_direction" in node else Vector2.RIGHT
+	# The host rig deliberately turns towards the actual cast while winding
+	# up, not towards the previous locomotion direction.
+	if node is SpitterEntity:
+		if node.spit_state=="windup" and is_instance_valid(node.current_target):
+			var direction:Vector2=node.current_target.global_position-node.global_position
+			if direction.length_squared()>.01:return direction.normalized()
+		elif is_instance_valid(node.visual_root) and node.visual_root._attack_anim_timer>0. and node.visual_root._acid_visual_direction.length_squared()>.01:
+			return node.visual_root._acid_visual_direction
+	return facing
+
+func _read_enemy_action_poses(raw:Variant)->Dictionary:
+	var result:Dictionary={}
+	if not raw is PackedByteArray or raw.size()%ENEMY_POSE_RECORD!=0:return result
+	for offset in range(0,raw.size(),ENEMY_POSE_RECORD):
+		result[raw.decode_u32(offset)]=Vector3i(raw[offset+4],raw[offset+5],raw[offset+6])
+	return result
+
+# The fields below are consumed by existing authored rigs and telegraph
+# drawings. Client physics is disabled; never call attack/ability methods,
+# emit gameplay signals or apply damage here.
+func _apply_enemy_action_pose(node:CreatureBase,pose:Vector3i)->void:
+	if not node.get_meta("network_visual_puppet",false) or not is_instance_valid(node.visual_root):return
+	var visual=node.visual_root
+	var active:=pose.y>0 and not node.is_dead
+	var fraction:=float(pose.y)/255.
+	visual._attack_anim_timer=float(pose.x)*.01 if not node.is_dead else 0.
+	if node is Devil:
+		node.is_attacking=active;node.windup_timer=fraction*node.attack_windup_duration if active else 0.
+	elif node is ScreamerEntity:
+		var changed:bool=node.scream_state=="screaming" or active
+		node.scream_state="screaming" if active else "idle";node.scream_timer=fraction*node.scream_duration if active else 0.
+		if changed:node.queue_redraw()
+	elif node is SpitterEntity:
+		var changed:bool=node.spit_state=="windup" or active
+		node.spit_state="windup" if active else "idle";node.spit_timer=fraction*node.spit_windup if active else 0.
+		visual._acid_visual_direction=node.facing_direction if pose.x>0 else Vector2.ZERO
+		if changed:node.queue_redraw()
+	elif node is SwamperEntity:
+		var changed:bool=node.submerged!=active
+		node.submerged=active
+		if changed:node.queue_redraw()
+	elif node is BomberEntity:
+		var changed:bool=node.fuse_active or active
+		node.fuse_active=active;node.fuse_timer=fraction*BomberEntity.FUSE_DURATION if active else 0.
+		if changed:node.queue_redraw()
+	elif node is TankEntity:
+		var changed:bool=node.is_charging or active
+		node.is_charging=active;node.charge_timer=fraction*TankEntity.CHARGE_DURATION if active else 0.
+		node.charge_direction=node.facing_direction
+		if changed:node.queue_redraw()
+	elif node is QueenEntity:
+		node.acid_charge_remaining=fraction*QueenEntity.ACID_CHARGE_DURATION if active else 0.
+		node.acid_cast_target=node.global_position+node.facing_direction*50.
+		visual._queen_cast_dir=node.facing_direction
+		visual._queen_cast_release=float(pose.z)*.01 if not node.is_dead else 0.
+
 func _build_world_snapshot() -> Dictionary:
 	_refresh_net_registry()
 
 	var enemies: Array = []
+	var enemy_poses:=PackedByteArray()
 	for id in _net_enemies.keys():
 		var node = _net_enemies[id]
 		if not is_instance_valid(node):
@@ -879,12 +963,13 @@ func _build_world_snapshot() -> Dictionary:
 		var hp := 100.0
 		if "health" in node:
 			hp = float(node.get("health"))
+		var visual_facing:=_snapshot_enemy_facing(node)
+		if node is CreatureBase:_append_enemy_action_pose(enemy_poses,int(id),node)
 		enemies.append([
 			int(id), str(_net_kinds.get(id, "zombie")),
 			node.global_position.x, node.global_position.y, hp,
 			(int(node.get("limb_mask"))&31 if "limb_mask" in node else 0)|(32 if "is_dead" in node and bool(node.get("is_dead")) else 0),
-			float(node.facing_direction.x) if "facing_direction" in node else 1.0,
-			float(node.facing_direction.y) if "facing_direction" in node else 0.0,
+			visual_facing.x,visual_facing.y,
 			float(node.velocity.x) if "velocity" in node else 0.0,
 			float(node.velocity.y) if "velocity" in node else 0.0,
 			float(node.last_limb_hit_direction.x) if "last_limb_hit_direction" in node else 0.0,
@@ -935,6 +1020,7 @@ func _build_world_snapshot() -> Dictionary:
 		plist.append([p.player_index,p.global_position.x,p.global_position.y,aim.x,aim.y,_encode_player_extension(p)])
 
 	var packet:Dictionary={"k":"mission","en":enemies,"ob":objects,"pj":shots,"pl":plist,"ms":get_mission_state()}
+	if not enemy_poses.is_empty():packet["ep"]=enemy_poses
 	if is_instance_valid(current_room) and current_room.has_method("get_brush_packet"):
 		var brush:PackedByteArray=current_room.get_brush_packet()
 		if not brush.is_empty():packet["brush"]=brush
@@ -961,6 +1047,7 @@ func _on_world_snapshot_received(snap: Variant) -> void:
 
 func _apply_world_snapshot(snap: Dictionary) -> void:
 	# --- enemies
+	var enemy_poses:=_read_enemy_action_poses(snap.get("ep",PackedByteArray()))
 	var seen: Dictionary = {}
 	for entry in snap.get("en", []):
 		if not (entry is Array) or (entry as Array).size() < 5:
@@ -995,6 +1082,7 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		# a very small positive game HP from looking like a confirmed death.
 		if entry.size()>=6 and node is CreatureBase and (int(entry[5])&32)!=0:
 			node.apply_replica_death_visual(new_enemy)
+		if node is CreatureBase:_apply_enemy_action_pose(node,enemy_poses.get(id,Vector3i.ZERO))
 	for id in _net_enemies.keys().duplicate():
 		if seen.has(id):
 			continue
