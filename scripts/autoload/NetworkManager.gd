@@ -43,7 +43,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=16 # Compact object replica records, same decoded state
+const LAN_PROTOCOL_VERSION:=17 # Enemy record flag explicitly carries confirmed death
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -1016,7 +1016,7 @@ static func encode_snapshot_wire(snapshot:Variant,original_size:int=-1)->Variant
 	for i in enemies.size():
 		var e=enemies[i]
 		if not e is Array or e.size()!=14:valid=false;break
-		var kind:=ENEMY_KINDS.find(str(e[1]));var mask:=int(e[5])
+		var kind:=ENEMY_KINDS.find(str(e[1]));var mask:=int(e[5]) # 0..4 limb mask; bit 5 confirmed death
 		if kind<0 or mask<0 or mask>255 or int(e[0])<0 or int(e[0])>4294967295:valid=false;break
 		var off:=i*REPLICA_RECORD
 		records.encode_u32(off,int(e[0]));records[off+4]=kind;records[off+5]=mask

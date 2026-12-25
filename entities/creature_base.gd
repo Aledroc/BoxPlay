@@ -478,6 +478,29 @@ func die() -> void:
 	_play_death_animation()
 
 
+# Only visual LAN replicas enter this path. Calling die() here would write
+# local progress, drop loot and run enemy-specific host gameplay again.
+func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
+	if not bool(get_meta("network_visual_puppet",false)) or is_dead:return
+	is_dead=true;health=0.;velocity=Vector2.ZERO;knockback_velocity=Vector2.ZERO
+	active_statuses.clear();stun_timer=0.
+	if is_emerging and is_instance_valid(visual_root):visual_root.scale=Vector2.ONE
+	is_emerging=false
+	if collision_shape:collision_shape.set_deferred("disabled",true)
+	if is_instance_valid(visual_root):
+		var rig=visual_root.get("_body_rig")
+		if is_instance_valid(rig) and rig.is_configured():
+			rig.disable_hit_zones()
+			if fresh_snapshot:rig.update_death_pose(.25,facing_direction)
+		# The server owns corpse removal. The local visual only plays the
+		# existing fall, then fades; there is never a second kill or drop.
+		var tween:=create_tween()
+		tween.tween_interval(1.)
+		tween.tween_property(visual_root,"modulate:a",0.,.6)
+	if not fresh_snapshot:
+		_spawn_blood_pool()
+		play_action_sound("Creature.HitFloor.wav",440.,.65)
+
 func apply_elite() -> void:
 	if is_elite:
 		return

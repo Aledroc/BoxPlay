@@ -882,7 +882,7 @@ func _build_world_snapshot() -> Dictionary:
 		enemies.append([
 			int(id), str(_net_kinds.get(id, "zombie")),
 			node.global_position.x, node.global_position.y, hp,
-			int(node.get("limb_mask")) if "limb_mask" in node else 0,
+			(int(node.get("limb_mask"))&31 if "limb_mask" in node else 0)|(32 if "is_dead" in node and bool(node.get("is_dead")) else 0),
 			float(node.facing_direction.x) if "facing_direction" in node else 1.0,
 			float(node.facing_direction.y) if "facing_direction" in node else 0.0,
 			float(node.velocity.x) if "velocity" in node else 0.0,
@@ -990,7 +990,11 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			# while fresh changes include the host's visual impact direction.
 			var impact_dir:=Vector2(float(entry[10]),float(entry[11])) if entry.size()>=12 else Vector2.ZERO
 			var impact_pos:Vector2=Vector2(float(entry[12]),float(entry[13])) if entry.size()>=14 else node.global_position
-			node.apply_limb_mask(int(entry[5]),not new_enemy and entry.size()>=14,impact_dir,impact_pos)
+			node.apply_limb_mask(int(entry[5])&31,not new_enemy and entry.size()>=14,impact_dir,impact_pos)
+		# Health is quantized for the replica; the explicit state bit prevents
+		# a very small positive game HP from looking like a confirmed death.
+		if entry.size()>=6 and node is CreatureBase and (int(entry[5])&32)!=0:
+			node.apply_replica_death_visual(new_enemy)
 	for id in _net_enemies.keys().duplicate():
 		if seen.has(id):
 			continue
