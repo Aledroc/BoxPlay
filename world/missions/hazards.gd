@@ -278,28 +278,13 @@ func add_punji_trap(pos: Vector2, radius: float = PUNJI_TRIGGER_RADIUS) -> Dicti
 	root.modulate.a = 0.12
 	add_child(root)
 
-	var pit := Polygon2D.new()
-	pit.polygon = _circle_poly(radius * 0.95, 8)
-	pit.color = Color(0.18, 0.12, 0.07, 0.95)
-	root.add_child(pit)
-
-	var border := Line2D.new()
-	border.points = _circle_poly(radius * 0.98, 8)
-	border.closed = true
-	border.width = 2.0
-	border.default_color = Color(0.08, 0.06, 0.03, 0.9)
-	root.add_child(border)
-
-	for s in 5:
-		var spike := Polygon2D.new()
-		var offset := Vector2.from_angle(float(s) * TAU / 5.0) * (radius * 0.4)
-		spike.polygon = PackedVector2Array([
-			offset + Vector2(-3.0, 4.0),
-			offset + Vector2(3.0, 4.0),
-			offset + Vector2(0.0, -7.0),
-		])
-		spike.color = Color(0.62, 0.56, 0.38, 1.0)
-		root.add_child(spike)
+	# A purely decorative stylized ground-hollow decal. Detection and reveal state
+	# remain on the existing root and entry, independent of this artwork.
+	var art := Sprite2D.new()
+	art.texture = load("res://assets/missions/hazards/ground_hollow.svg") as Texture2D
+	if art.texture != null:
+		art.scale = Vector2.ONE * (radius * 2.0 / maxf(1.0, art.texture.get_width()))
+	root.add_child(art)
 
 	var entry := {
 		"pos": pos,
@@ -317,25 +302,26 @@ func add_tripwire(a: Vector2, b: Vector2) -> Dictionary:
 	root.z_index = 2
 	add_child(root)
 
+	# Nonphysical game-warning graphic only; no depiction of a trap mechanism.
+	var line_underlay := Line2D.new()
+	line_underlay.points = PackedVector2Array([a, b])
+	line_underlay.width = 3.8
+	line_underlay.default_color = Color("#29251c")
+	root.add_child(line_underlay)
+
 	var wire := Line2D.new()
 	wire.points = PackedVector2Array([a, b])
 	wire.width = 2.0
-	wire.default_color = Color(0.85, 0.22, 0.16, 0.85)
+	wire.default_color = Color("#b9654b")
 	root.add_child(wire)
 
-	for pt in [a, b]:
-		var stake := Polygon2D.new()
-		stake.position = pt
-		stake.polygon = _circle_poly(4.5, 6)
-		stake.color = Color(0.28, 0.20, 0.11, 1.0)
-		root.add_child(stake)
-
 	var mid := (a + b) * 0.5
-	var canister := Polygon2D.new()
-	canister.position = mid
-	canister.polygon = _circle_poly(5.5, 6)
-	canister.color = Color(0.22, 0.28, 0.16, 1.0)
-	root.add_child(canister)
+	var marker := Sprite2D.new()
+	marker.texture = load("res://assets/missions/hazards/warning_decal.svg") as Texture2D
+	marker.position = mid
+	if marker.texture != null:
+		marker.scale = Vector2.ONE * (16.0 / maxf(1.0, marker.texture.get_width()))
+	root.add_child(marker)
 
 	var entry := {
 		"a": a,

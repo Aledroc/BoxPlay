@@ -33,7 +33,7 @@ func configure(owner_room:MissionStripRoom,thickets:JungleThickets,loose:Array,s
 		if near_existing:continue
 		# An abstract foliage hazard marker with a revealed warning icon;
 		# no real-world trap construction or operating mechanism.
-		var spr:=Sprite2D.new();spr.texture=load("res://assets/missions/foliage/jungle_vine_ground.png") as Texture2D
+		var spr:=Sprite2D.new();spr.texture=load("res://assets/missions/hazards/forest_floor_hazard.svg") as Texture2D
 		spr.position=pos;spr.scale=Vector2.ONE*(36./maxf(1.,spr.texture.get_width()));spr.modulate=Color(.73,.65,.43,.85);spr.z_index=-3;add_child(spr)
 		var icon:=Label.new();icon.text="!";icon.add_theme_font_size_override("font_size",20);icon.add_theme_color_override("font_color",Color("#e9c777"));icon.add_theme_color_override("font_outline_color",Color("#28251a"));icon.add_theme_constant_override("outline_size",4)
 		icon.position=pos+Vector2(-5,-33);icon.visible=false;icon.z_index=9;add_child(icon)
