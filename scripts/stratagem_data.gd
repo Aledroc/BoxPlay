@@ -364,6 +364,7 @@ static func format_combo(combo: Array) -> String:
 
 
 const ICON_DIR := "res://assets/stratagems/"
+const _LORE_SCRIPT = preload("res://scripts/lore_data.gd")
 
 const TROPHY_IDS: Array[String] = [
 	"trophy_dog_tag",
@@ -390,3 +391,7 @@ static func load_icon(id: String) -> Texture2D:
 	if ResourceLoader.exists(path):
 		return load(path) as Texture2D
 	return null
+
+
+static func get_lore(stratagem_id: String) -> String:
+	return String(_LORE_SCRIPT.get_stratagem_lore(stratagem_id))

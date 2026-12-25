@@ -14,16 +14,7 @@ extends Control
 
 signal main_menu_pressed
 
-const END_TEXTS: Array[String] = [
-	"YOU WERE EATEN!",
-	"DEATH!",
-	"WIMPISH!",
-	"YOUR HEAD WAS RIPPED OFF!",
-	"GAME OVER!",
-	"LOSER!",
-	"BLED TO DEATH",
-	"DRAINED OF BLOOD"
-]
+const LoreDataScript = preload("res://scripts/lore_data.gd")
 
 var score: int = 0
 var kills: int = 0
@@ -46,9 +37,6 @@ func _ready() -> void:
 
 	if has_node("/root/SoundManager"):
 		get_node("/root/SoundManager").play_sound(SoundManager.SOUND_WORLD_END)
-
-	if title_label:
-		title_label.text = END_TEXTS[randi() % END_TEXTS.size()]
 
 	_load_stats()
 	_update_display()
@@ -135,11 +123,45 @@ func _clear_mission_extras() -> void:
 	_mission_extra_nodes.clear()
 
 
+func _get_debrief_seed(victory: bool) -> int:
+	if mission_summary.has("seed"):
+		return int(mission_summary.get("seed", 0))
+	var derived := score * 31 + kills * 17 + wave * 7 + (1 if victory else 0)
+	return derived if derived != 0 else randi()
+
+
+func _add_debrief_lore_note(note_text: String) -> void:
+	var clean_note := note_text.strip_edges()
+	if clean_note.is_empty():
+		return
+	var stats_container := get_node_or_null("StatsContainer") as VBoxContainer
+	if stats_container == null:
+		return
+	var note_panel := PanelContainer.new()
+	note_panel.name = "DebriefLoreNote"
+	note_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
+			Color(0.06, 0.08, 0.05, 0.90), VietnamTheme.COL_KHAKI, 1, 3, 12, 8))
+	var note_label := Label.new()
+	note_label.text = clean_note
+	note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	VietnamTheme.apply_label(note_label)
+	note_label.add_theme_font_size_override("font_size", 13)
+	note_label.add_theme_color_override("font_color", Color(0.86, 0.80, 0.60, 0.96))
+	note_panel.add_child(note_label)
+	stats_container.add_child(note_panel)
+	_mission_extra_nodes.append(note_panel)
+
+
 func _update_display() -> void:
 	_clear_mission_extras()
 	if not mission_summary.is_empty():
 		_update_mission_display()
 		return
+	var report: Dictionary = LoreDataScript.get_debrief_report(false, _get_debrief_seed(false))
+	if title_label:
+		var stamp := str(report.get("stamp", "")).strip_edges()
+		title_label.text = stamp if not stamp.is_empty() else "СВЯЗЬ ПОТЕРЯНА — СЕКТОР ДЕЛЬТА-9"
 	if time_survived_label:
 		time_survived_label.visible = false
 	if score_label:
@@ -151,10 +173,12 @@ func _update_display() -> void:
 		zombies_killed_label.text = kill_text
 	if wave_reached_label:
 		wave_reached_label.text = "Wave Reached: %d" % wave
+	_add_debrief_lore_note(str(report.get("note", "")))
 
 
 func _update_mission_display() -> void:
 	var success := bool(mission_summary.get("success", false))
+	var report: Dictionary = LoreDataScript.get_debrief_report(success, _get_debrief_seed(success))
 	var elapsed := float(mission_summary.get("time_elapsed", 0.0))
 	var mins := int(elapsed) / 60
 	var secs := int(elapsed) % 60
@@ -170,7 +194,8 @@ func _update_mission_display() -> void:
 	var rank_res: Dictionary = mission_summary.get("rank_result", {})
 
 	if title_label:
-		title_label.text = "ЭВАКУАЦИЯ УСПЕШНА" if success else "ОПЕРАЦИЯ ПРОВАЛЕНА"
+		var stamp := str(report.get("stamp", "")).strip_edges()
+		title_label.text = stamp if not stamp.is_empty() else ("ЭВАКУАЦИЯ УСПЕШНА" if success else "ОПЕРАЦИЯ ПРОВАЛЕНА")
 		if mission_summary.get("evacuated_slots") is Array:
 			title_label.text += " · %d/%d" % [mission_summary.evacuated_slots.size(),int(mission_summary.get("evacuation_squad_size",0))]
 	if score_label:
@@ -245,6 +270,8 @@ func _update_mission_display() -> void:
 		up_label.add_theme_font_size_override("font_size", 15)
 		stats_container.add_child(up_label)
 		_mission_extra_nodes.append(up_label)
+
+	_add_debrief_lore_note(str(report.get("note", "")))
 
 
 func _record_high_score() -> void:

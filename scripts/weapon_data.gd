@@ -9,6 +9,7 @@ const CAT_GRENADE: String = "grenade"
 const CAT_HEAVY: String = "heavy"
 const ICON_DIR: String = "res://assets/weapons/icons"
 const SPRITE_DIR: String = "res://assets/weapons/sprites"
+const _LORE_SCRIPT = preload("res://scripts/lore_data.gd")
 
 const ALIASES: Dictionary = {
 	"pistol": "m1911",
@@ -512,6 +513,10 @@ static func get_sprite_path(id: String) -> String:
 	if not WEAPONS.has(resolved):
 		return ""
 	return "%s/%s.png" % [SPRITE_DIR, resolved]
+
+
+static func get_lore(weapon_id: String) -> String:
+	return String(_LORE_SCRIPT.get_weapon_lore(resolve_id(weapon_id)))
 
 
 static func get_weapon(id: String) -> Dictionary:

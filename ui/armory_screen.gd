@@ -2,24 +2,40 @@ class_name ArmoryScreen
 extends Control
 
 const UpgradeTreeCanvasScript = preload("res://ui/upgrade_tree_canvas.gd")
+const LoreDataScript = preload("res://scripts/lore_data.gd")
+const ARCHIVE_OPERATIVE_IDS: Array[String] = [
+	"boxhead", "gijoe", "bond", "swat", "bambo", "chief", "gordon",
+	"mando", "deadpool", "rambo", "robocop", "kratos", "leon", "boykisser"
+]
 
 ## Armory tent upgrade screen (DESIGN_HD1_VIETNAM.md §12.4).
 ## Uses VietnamTheme styling and delegates all prices/logic to UpgradeManager.
 
 signal closed
 
-var _active_tab: String = "weapon" # "weapon" | "stratagem"
+var _active_tab: String = "weapon" # "weapon" | "stratagem" | "archive"
 var _selected_id: String = "pistol"
+var _selected_archive_key: String = ""
 
 var _balance_label: Label = null
 var _tab_weapons_btn: Button = null
 var _tab_strats_btn: Button = null
+var _tab_archive_btn: Button = null
 var _item_list_box: VBoxContainer = null
 var _item_title_label: Label = null
 var _weapon_preview: HBoxContainer = null
 var _weapon_preview_icon:TextureRect=null
 var _weapon_preview_class:Label=null
 var _weapon_preview_stats:Label=null
+var _armorer_lore_label: Label = null
+var _archive_panel: PanelContainer = null
+var _archive_scroll: ScrollContainer = null
+var _archive_stamp_label: Label = null
+var _archive_meta_label: Label = null
+var _archive_title_label: Label = null
+var _archive_body_label: Label = null
+var _archive_quote_panel: PanelContainer = null
+var _archive_quote_label: Label = null
 var _panel:PanelContainer=null
 var _tiers_box: VBoxContainer = null
 var _branches_container: VBoxContainer = null
@@ -114,6 +130,13 @@ func _build_ui() -> void:
 	_tab_strats_btn.pressed.connect(func() -> void: select_tab("stratagem"))
 	tabs.add_child(_tab_strats_btn)
 
+	_tab_archive_btn = Button.new()
+	_tab_archive_btn.text = "АРХИВ «ЛОТОСА»"
+	_tab_archive_btn.custom_minimum_size = Vector2(172.0, 34.0)
+	VietnamTheme.apply_button(_tab_archive_btn, 14)
+	_tab_archive_btn.pressed.connect(func() -> void: select_tab("archive"))
+	tabs.add_child(_tab_archive_btn)
+
 	# Content split
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 14)
@@ -134,7 +157,7 @@ func _build_ui() -> void:
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 8)
+	right.add_theme_constant_override("separation", 5)
 	body.add_child(right)
 
 	_item_title_label = Label.new()
@@ -170,6 +193,84 @@ func _build_ui() -> void:
 	_weapon_preview_stats.add_theme_color_override("font_color",VietnamTheme.COL_CREAM)
 	_weapon_preview_stats.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	profile.add_child(_weapon_preview_stats)
+
+	_armorer_lore_label = Label.new()
+	_armorer_lore_label.add_theme_font_size_override("font_size", 11)
+	_armorer_lore_label.add_theme_color_override("font_color", Color("#d2cca8"))
+	_armorer_lore_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_armorer_lore_label.max_lines_visible = 2
+	_armorer_lore_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_armorer_lore_label.visible = false
+	right.add_child(_armorer_lore_label)
+
+	_archive_panel = PanelContainer.new()
+	_archive_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_archive_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_archive_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(Color("#192115"), Color("#b9aa72"), 2, 2, 14, 12))
+	_archive_panel.visible = false
+	right.add_child(_archive_panel)
+
+	_archive_scroll = ScrollContainer.new()
+	_archive_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_archive_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_archive_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_archive_panel.add_child(_archive_scroll)
+
+	var archive_vb := VBoxContainer.new()
+	archive_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	archive_vb.add_theme_constant_override("separation", 8)
+	_archive_scroll.add_child(archive_vb)
+
+	var archive_meta_row := HBoxContainer.new()
+	archive_meta_row.add_theme_constant_override("separation", 10)
+	archive_vb.add_child(archive_meta_row)
+
+	var stamp_box := PanelContainer.new()
+	stamp_box.add_theme_stylebox_override("panel", VietnamTheme.flat_style(Color("#2a1614"), Color("#b84b3e"), 1, 2, 8, 2))
+	archive_meta_row.add_child(stamp_box)
+
+	_archive_stamp_label = Label.new()
+	VietnamTheme.apply_label(_archive_stamp_label, false)
+	_archive_stamp_label.add_theme_font_size_override("font_size", 11)
+	_archive_stamp_label.add_theme_color_override("font_color", Color("#e87c6e"))
+	stamp_box.add_child(_archive_stamp_label)
+
+	_archive_meta_label = Label.new()
+	_archive_meta_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_archive_meta_label.add_theme_font_size_override("font_size", 12)
+	_archive_meta_label.add_theme_color_override("font_color", Color("#b9aa72"))
+	_archive_meta_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	archive_meta_row.add_child(_archive_meta_label)
+
+	var archive_rule := ColorRect.new()
+	archive_rule.custom_minimum_size = Vector2(0.0, 1.0)
+	archive_rule.color = Color(0.725, 0.667, 0.447, 0.4)
+	archive_vb.add_child(archive_rule)
+
+	_archive_title_label = Label.new()
+	VietnamTheme.apply_label(_archive_title_label, true)
+	_archive_title_label.add_theme_font_size_override("font_size", 16)
+	_archive_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	archive_vb.add_child(_archive_title_label)
+
+	_archive_body_label = Label.new()
+	_archive_body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_archive_body_label.add_theme_font_size_override("font_size", 13)
+	_archive_body_label.add_theme_color_override("font_color", VietnamTheme.COL_CREAM)
+	_archive_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	archive_vb.add_child(_archive_body_label)
+
+	_archive_quote_panel = PanelContainer.new()
+	_archive_quote_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(Color("#232d1c"), Color("#b9aa72"), 1, 2, 10, 7))
+	_archive_quote_panel.visible = false
+	archive_vb.add_child(_archive_quote_panel)
+
+	_archive_quote_label = Label.new()
+	_archive_quote_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_archive_quote_label.add_theme_font_size_override("font_size", 12)
+	_archive_quote_label.add_theme_color_override("font_color", Color("#d2cca8"))
+	_archive_quote_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_archive_quote_panel.add_child(_archive_quote_label)
 
 	_branches_container = VBoxContainer.new()
 	_branches_container.add_theme_constant_override("separation", 6)
@@ -264,17 +365,32 @@ func close_screen() -> void:
 
 
 func select_tab(tab: String) -> void:
-	if tab != "weapon" and tab != "stratagem":
+	if tab != "weapon" and tab != "stratagem" and tab != "archive":
 		return
 	_active_tab = tab
-	var ids := UpgradeManager.get_weapon_ids() if _active_tab == "weapon" else UpgradeManager.get_stratagem_ids()
-	if not ids.is_empty() and not ids.has(_selected_id):
-		_selected_id = ids[0]
+	if _active_tab == "archive":
+		if _selected_archive_key.is_empty():
+			_selected_archive_key = _default_archive_key()
+	else:
+		var ids := UpgradeManager.get_weapon_ids() if _active_tab == "weapon" else UpgradeManager.get_stratagem_ids()
+		if not ids.is_empty() and not ids.has(_selected_id):
+			_selected_id = ids[0]
 	_status_label.text = ""
 	_refresh_all()
 
 
 func select_item(item_id: String) -> void:
+	if _active_tab == "archive":
+		var resolved_key := _resolve_archive_key(item_id)
+		if resolved_key.is_empty():
+			return
+		_selected_archive_key = resolved_key
+		if _archive_scroll:
+			_archive_scroll.scroll_vertical = 0
+		_status_label.text = ""
+		_refresh_details()
+		_refresh_list()
+		return
 	var def := UpgradeManager.get_item_def(item_id,_active_tab)
 	if def.is_empty():
 		return
@@ -342,6 +458,8 @@ func _refresh_all() -> void:
 		_tab_weapons_btn.disabled = (_active_tab == "weapon")
 	if _tab_strats_btn:
 		_tab_strats_btn.disabled = (_active_tab == "stratagem")
+	if _tab_archive_btn:
+		_tab_archive_btn.disabled = (_active_tab == "archive")
 
 
 func _refresh_balance() -> void:
@@ -360,6 +478,9 @@ func _refresh_list() -> void:
 	for ch in _item_list_box.get_children():
 		_item_list_box.remove_child(ch)
 		ch.queue_free()
+	if _active_tab == "archive":
+		_populate_archive_list()
+		return
 	var ids := UpgradeManager.get_weapon_ids() if _active_tab == "weapon" else UpgradeManager.get_stratagem_ids()
 	for id in ids:
 		var def := UpgradeManager.get_item_def(id,_active_tab)
@@ -384,8 +505,39 @@ func _refresh_details() -> void:
 		_tiers_box.remove_child(ch)
 		ch.queue_free()
 
+	var legacy_scroll := _tiers_box.get_parent() as Control
+	if _active_tab == "archive":
+		if _weapon_preview:
+			_weapon_preview.visible = false
+		if _armorer_lore_label:
+			_armorer_lore_label.visible = false
+		if _branches_container:
+			_branches_container.visible = false
+		if legacy_scroll:
+			legacy_scroll.visible = false
+		if _cost_label:
+			_cost_label.visible = false
+		if _status_label:
+			_status_label.visible = false
+		if _buy_btn:
+			_buy_btn.visible = false
+		if _archive_panel:
+			_archive_panel.visible = true
+		_refresh_archive_details()
+		return
+
+	if _archive_panel:
+		_archive_panel.visible = false
+	if _cost_label:
+		_cost_label.visible = true
+	if _status_label:
+		_status_label.visible = true
+	if _buy_btn:
+		_buy_btn.visible = true
+
 	var def := UpgradeManager.get_item_def(_selected_id,_active_tab)
 	_refresh_weapon_preview()
+	_refresh_armorer_lore()
 	if def.is_empty():
 		_item_title_label.text = ""
 		_cost_label.text = ""
@@ -399,7 +551,6 @@ func _refresh_details() -> void:
 	var branches: Array = UpgradeManager.get_branches(_selected_id, _active_tab)
 	var active_branch_id: String = ""
 	var tiers: Array = def.get("tiers", [])
-	var legacy_scroll := _tiers_box.get_parent() as Control
 
 	if _branches_container and _tree_canvas:
 		if branches.is_empty():
@@ -560,3 +711,152 @@ func _play_click_sfx() -> void:
 	var sm := get_node_or_null("/root/SoundManager")
 	if sm and sm.has_method("play_sound"):
 		sm.play_sound("pickup")
+
+
+func _refresh_armorer_lore() -> void:
+	if not _armorer_lore_label:
+		return
+	var lore_text: String = ""
+	if _active_tab == "weapon":
+		lore_text = String(LoreDataScript.get_weapon_lore(WeaponData.resolve_id(_selected_id)))
+		if lore_text.is_empty():
+			lore_text = String(LoreDataScript.get_weapon_lore(_selected_id))
+	elif _active_tab == "stratagem":
+		lore_text = String(LoreDataScript.get_stratagem_lore(_selected_id))
+	_armorer_lore_label.text = lore_text
+	_armorer_lore_label.tooltip_text = lore_text
+	_armorer_lore_label.visible = not lore_text.is_empty()
+
+
+func _default_archive_key() -> String:
+	var files: Array = LoreDataScript.get_organization_files()
+	if not files.is_empty():
+		var first: Dictionary = files[0] as Dictionary
+		var code := String(first.get("code", "0"))
+		return "doc:" + (code if not code.is_empty() else "0")
+	return "op:" + ARCHIVE_OPERATIVE_IDS[0]
+
+
+func _resolve_archive_key(raw_id: String) -> String:
+	if raw_id.begins_with("doc:") or raw_id.begins_with("op:"):
+		return raw_id
+	var files: Array = LoreDataScript.get_organization_files()
+	for i in range(files.size()):
+		var f: Dictionary = files[i] as Dictionary
+		var code := String(f.get("code", str(i)))
+		if raw_id == code or raw_id == str(i):
+			return "doc:" + code
+	if ARCHIVE_OPERATIVE_IDS.has(raw_id):
+		return "op:" + raw_id
+	return ""
+
+
+func _add_archive_section_header(text: String, top_pad: bool = false) -> void:
+	if top_pad:
+		var sp := Control.new()
+		sp.custom_minimum_size = Vector2(0.0, 6.0)
+		_item_list_box.add_child(sp)
+	var hdr := Label.new()
+	hdr.text = text
+	VietnamTheme.apply_label(hdr, true)
+	hdr.add_theme_font_size_override("font_size", 11)
+	hdr.add_theme_color_override("font_color", Color("#b9aa72"))
+	_item_list_box.add_child(hdr)
+
+
+func _populate_archive_list() -> void:
+	if _selected_archive_key.is_empty():
+		_selected_archive_key = _default_archive_key()
+	_add_archive_section_header("ДОКУМЕНТЫ «ЧЁРНОГО ЛОТОСА»", false)
+	var files: Array = LoreDataScript.get_organization_files()
+	for i in range(files.size()):
+		var entry: Dictionary = files[i] as Dictionary
+		var code := String(entry.get("code", str(i)))
+		var title := String(entry.get("title", code))
+		var key := "doc:" + (code if not code.is_empty() else str(i))
+		var btn := Button.new()
+		btn.text = "%s · %s" % [code, title] if not code.is_empty() else title
+		btn.tooltip_text = btn.text
+		btn.clip_text = true
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.disabled = (key == _selected_archive_key)
+		var captured_key := key
+		btn.pressed.connect(func() -> void:
+			_play_click_sfx()
+			select_item(captured_key)
+		)
+		_item_list_box.add_child(btn)
+
+	_add_archive_section_header("ДОСЬЕ ОПЕРАТИВНИКОВ", true)
+	for skin_id in ARCHIVE_OPERATIVE_IDS:
+		var ch: Dictionary = LoreDataScript.get_character(skin_id)
+		if ch.is_empty():
+			continue
+		var callsign := String(ch.get("callsign", skin_id.to_upper()))
+		var key := "op:" + skin_id
+		var btn := Button.new()
+		btn.text = callsign
+		btn.tooltip_text = "%s — %s" % [callsign, String(ch.get("role", ""))]
+		btn.clip_text = true
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.disabled = (key == _selected_archive_key)
+		var captured_key := key
+		btn.pressed.connect(func() -> void:
+			_play_click_sfx()
+			select_item(captured_key)
+		)
+		_item_list_box.add_child(btn)
+
+
+func _refresh_archive_details() -> void:
+	if _selected_archive_key.is_empty():
+		_selected_archive_key = _default_archive_key()
+	if _selected_archive_key.begins_with("op:"):
+		var skin_id := _selected_archive_key.substr(3)
+		var ch: Dictionary = LoreDataScript.get_character(skin_id)
+		var callsign := String(ch.get("callsign", skin_id.to_upper()))
+		var role := String(ch.get("role", ""))
+		var dossier := String(ch.get("dossier", ""))
+		var quote := String(ch.get("quote", ""))
+		_item_title_label.text = "ДОСЬЕ ОПЕРАТИВНИКА — %s" % callsign
+		_archive_stamp_label.text = "ЛИЧНОЕ ДЕЛО"
+		_archive_meta_label.text = "ПОЗЫВНОЙ: %s  ·  %s" % [callsign, role] if not role.is_empty() else "ПОЗЫВНОЙ: %s" % callsign
+		_archive_title_label.text = callsign
+		_archive_body_label.text = dossier
+		if _archive_quote_panel and _archive_quote_label:
+			_archive_quote_panel.visible = not quote.is_empty()
+			_archive_quote_label.text = "«%s»" % quote
+		return
+
+	var target_code := _selected_archive_key.substr(4) if _selected_archive_key.begins_with("doc:") else _selected_archive_key
+	var files: Array = LoreDataScript.get_organization_files()
+	var doc: Dictionary = {}
+	for i in range(files.size()):
+		var entry: Dictionary = files[i] as Dictionary
+		var code := String(entry.get("code", str(i)))
+		if code == target_code or str(i) == target_code:
+			doc = entry
+			break
+	if doc.is_empty() and not files.is_empty():
+		doc = files[0] as Dictionary
+
+	var code_txt := String(doc.get("code", ""))
+	var title_txt := String(doc.get("title", "АРХИВ «ЧЁРНОГО ЛОТОСА»"))
+	var date_txt := String(doc.get("date", ""))
+	var cls_txt := String(doc.get("classification", "РАССЕКРЕЧЕНО"))
+	var body_txt := String(doc.get("body", ""))
+
+	_item_title_label.text = "АРХИВ «ЧЁРНОГО ЛОТОСА»"
+	_archive_stamp_label.text = cls_txt.to_upper()
+	var meta_parts: Array[String] = []
+	if not code_txt.is_empty():
+		meta_parts.append(code_txt)
+	if not date_txt.is_empty():
+		meta_parts.append(date_txt)
+	_archive_meta_label.text = "  ·  ".join(meta_parts)
+	_archive_title_label.text = title_txt
+	_archive_body_label.text = body_txt
+	if _archive_quote_panel:
+		_archive_quote_panel.visible = false

@@ -7,6 +7,7 @@ extends Node2D
 ## floor pads + hybrid UI for mode/map/skin selection and Join IP.
 
 const LOBBY_VIETNAM_ROOM_SCENE: PackedScene = preload("res://world/rooms/lobby_vietnam_room.tscn")
+const LoreDataScript = preload("res://scripts/lore_data.gd")
 const PLAYER_SCENE: PackedScene = preload("res://entities/player.tscn")
 const BARREL_SCENE: PackedScene = preload("res://objects/barrel.tscn")
 const ZOMBIE_SCENE: PackedScene = preload("res://entities/zombie.tscn")
@@ -142,6 +143,9 @@ var _skin_name_input: LineEdit = null
 var _skin_buttons: Dictionary = {}
 var _skin_preview_sprite: AnimatedSprite2D = null
 var _skin_preview_name: Label = null
+var _skin_dossier_callsign: Label = null
+var _skin_dossier_text: Label = null
+var _skin_dossier_quote: Label = null
 var _pending_skin_id: String = "gijoe"
 
 var _pause_panel: PanelContainer = null
@@ -1964,7 +1968,7 @@ func _build_join_modal(root: Control) -> void:
 
 
 func _build_skin_modal(root: Control) -> void:
-	_skin_panel = _make_centered_card(root, 700.0, 500.0, 44.0)
+	_skin_panel = _make_centered_card(root, 720.0, 520.0, 30.0)
 	_skin_frame = _skin_panel.get_meta("vietnam_frame") as NinePatchRect if _skin_panel.has_meta("vietnam_frame") else null
 
 	var vb := VBoxContainer.new()
@@ -2046,13 +2050,13 @@ func _build_skin_modal(root: Control) -> void:
 	preview_panel.add_child(preview_vb)
 
 	var stage := Control.new()
-	stage.custom_minimum_size = Vector2(180.0, 145.0)
+	stage.custom_minimum_size = Vector2(160.0, 120.0)
 	stage.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	preview_vb.add_child(stage)
 
 	_skin_preview_sprite = AnimatedSprite2D.new()
-	_skin_preview_sprite.position = Vector2(90.0, 80.0)
-	_skin_preview_sprite.scale = Vector2(0.85, 0.85)
+	_skin_preview_sprite.position = Vector2(80.0, 68.0)
+	_skin_preview_sprite.scale = Vector2(0.80, 0.80)
 	_skin_preview_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	stage.add_child(_skin_preview_sprite)
 
@@ -2063,12 +2067,47 @@ func _build_skin_modal(root: Control) -> void:
 	_skin_preview_name.add_theme_font_size_override("font_size", 18)
 	preview_vb.add_child(_skin_preview_name)
 
-	var preview_sub := Label.new()
-	preview_sub.text = "READY FOR DEPLOYMENT"
-	preview_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	VietnamTheme.apply_label(preview_sub)
-	preview_sub.add_theme_font_size_override("font_size", 11)
-	preview_vb.add_child(preview_sub)
+	var dossier_panel := PanelContainer.new()
+	dossier_panel.name = "DossierPanel"
+	dossier_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dossier_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dossier_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
+			Color(0.07, 0.09, 0.06, 0.92), VietnamTheme.COL_KHAKI, 1, 3, 10, 7))
+	preview_vb.add_child(dossier_panel)
+
+	var dossier_vb := VBoxContainer.new()
+	dossier_vb.add_theme_constant_override("separation", 4)
+	dossier_panel.add_child(dossier_vb)
+
+	_skin_dossier_callsign = Label.new()
+	_skin_dossier_callsign.text = "ДОСЬЕ «ЧЁРНЫЙ ЛОТОС»"
+	_skin_dossier_callsign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skin_dossier_callsign.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	VietnamTheme.apply_label(_skin_dossier_callsign, true)
+	_skin_dossier_callsign.add_theme_font_size_override("font_size", 12)
+	dossier_vb.add_child(_skin_dossier_callsign)
+
+	var dossier_div := ColorRect.new()
+	dossier_div.custom_minimum_size = Vector2(0.0, 1.0)
+	dossier_div.color = Color(0.45, 0.39, 0.24, 0.65)
+	dossier_vb.add_child(dossier_div)
+
+	_skin_dossier_text = Label.new()
+	_skin_dossier_text.text = ""
+	_skin_dossier_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_skin_dossier_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	VietnamTheme.apply_label(_skin_dossier_text)
+	_skin_dossier_text.add_theme_font_size_override("font_size", 12)
+	dossier_vb.add_child(_skin_dossier_text)
+
+	_skin_dossier_quote = Label.new()
+	_skin_dossier_quote.text = ""
+	_skin_dossier_quote.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skin_dossier_quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	VietnamTheme.apply_label(_skin_dossier_quote)
+	_skin_dossier_quote.add_theme_font_size_override("font_size", 11)
+	_skin_dossier_quote.add_theme_color_override("font_color", Color(0.84, 0.77, 0.56, 0.96))
+	dossier_vb.add_child(_skin_dossier_quote)
 
 	var btns := HBoxContainer.new()
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2252,6 +2291,32 @@ func _refresh_skin_buttons() -> void:
 			if str(s_opt["id"]) == _pending_skin_id:
 				_skin_preview_name.text = str(s_opt["label"])
 				break
+
+	var char_lore: Dictionary = LoreDataScript.get_character(_pending_skin_id)
+	if _skin_dossier_callsign:
+		var callsign := str(char_lore.get("callsign", "")).strip_edges()
+		var role := str(char_lore.get("role", "")).strip_edges()
+		if not callsign.is_empty() and not role.is_empty():
+			_skin_dossier_callsign.text = "%s · %s" % [callsign.to_upper(), role]
+		elif not callsign.is_empty():
+			_skin_dossier_callsign.text = callsign.to_upper()
+		elif not role.is_empty():
+			_skin_dossier_callsign.text = role
+		else:
+			_skin_dossier_callsign.text = "ДОСЬЕ «ЧЁРНЫЙ ЛОТОС»"
+	if _skin_dossier_text:
+		_skin_dossier_text.text = str(char_lore.get("dossier", "")).strip_edges()
+	if _skin_dossier_quote:
+		var quote := str(char_lore.get("quote", "")).strip_edges()
+		if quote.is_empty():
+			_skin_dossier_quote.text = ""
+			_skin_dossier_quote.visible = false
+		else:
+			_skin_dossier_quote.visible = true
+			if quote.begins_with("«") or quote.begins_with("\""):
+				_skin_dossier_quote.text = quote
+			else:
+				_skin_dossier_quote.text = "«%s»" % quote
 
 
 func _on_select_skin_pressed(sid: String) -> void:

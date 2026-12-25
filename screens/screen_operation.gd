@@ -21,6 +21,7 @@ signal ready_changed(ready: bool)
 signal closed
 
 const TEX_ISLAND: Texture2D = preload("res://assets/missions/op_island_map.jpg")
+const LoreDataScript = preload("res://scripts/lore_data.gd")
 
 ## Skin used when the player has none.
 const DEFAULT_SKIN: String = "gijoe"
@@ -161,6 +162,8 @@ var _op_info_panel: PanelContainer = null
 var _op_name_label: Label = null
 var _op_stations_label: Label = null
 var _op_modifiers_label: Label = null
+var _op_briefing_divider: ColorRect = null
+var _op_briefing_label: Label = null
 var _diff_panel: PanelContainer = null
 var _diff_label: Label = null
 var _start_button: Button = null
@@ -342,13 +345,13 @@ func _build_operation_phase() -> void:
 	_phase_title.offset_bottom = 40.0
 	add_child(_phase_title)
 
-	# The card of the picked operation: name, stations and modifiers.
+	# The card of the picked operation: name, stations, modifiers and HQ dispatch.
 	_op_info_panel = PanelContainer.new()
 	_op_info_panel.name = "OperationInfo"
 	_op_info_panel.offset_left = 8.0
 	_op_info_panel.offset_top = 44.0
-	_op_info_panel.offset_right = 348.0
-	_op_info_panel.offset_bottom = 142.0
+	_op_info_panel.offset_right = 388.0
+	_op_info_panel.offset_bottom = 228.0
 	# The map is busy behind the card, a dark plate keeps the text readable.
 	_op_info_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
 			Color(0.05, 0.07, 0.04, 0.90), VietnamTheme.COL_KHAKI, 2, 4, 12, 10))
@@ -368,6 +371,18 @@ func _build_operation_phase() -> void:
 	_op_modifiers_label = _mk_label("", 12, VietnamTheme.COL_CREAM)
 	_op_modifiers_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_vb.add_child(_op_modifiers_label)
+
+	_op_briefing_divider = ColorRect.new()
+	_op_briefing_divider.custom_minimum_size = Vector2(0.0, 1.0)
+	_op_briefing_divider.color = Color(0.45, 0.39, 0.24, 0.65)
+	_op_briefing_divider.visible = false
+	info_vb.add_child(_op_briefing_divider)
+
+	_op_briefing_label = _mk_label("", 11, Color(0.84, 0.78, 0.56, 0.96))
+	_op_briefing_label.name = "OperationBriefing"
+	_op_briefing_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_op_briefing_label.visible = false
+	info_vb.add_child(_op_briefing_label)
 
 	_start_button = Button.new()
 	_start_button.name = "StartButton"
@@ -839,6 +854,11 @@ func _refresh_operation_info() -> void:
 		_op_name_label.text = "ОПЕРАЦИЯ НЕ ВЫБРАНА"
 		_op_stations_label.text = ""
 		_op_modifiers_label.text = ""
+		if _op_briefing_divider:
+			_op_briefing_divider.visible = false
+		if _op_briefing_label:
+			_op_briefing_label.text = ""
+			_op_briefing_label.visible = false
 		return
 	var opt: Dictionary = _options[selected_index]
 	_op_name_label.text = str(opt.get("name", "ОПЕРАЦИЯ")).to_upper()
@@ -850,6 +870,20 @@ func _refresh_operation_info() -> void:
 		_op_modifiers_label.text = "МОДИФИКАТОРЫ: НЕТ"
 	else:
 		_op_modifiers_label.text = "МОДИФИКАТОРЫ: " + ", ".join(PackedStringArray(modifiers))
+	if _op_briefing_label:
+		var seed_value := int(opt.get("seed", 0))
+		var dispatch := str(LoreDataScript.get_operation_briefing(seed_value)).strip_edges()
+		var has_dispatch := not dispatch.is_empty()
+		if _op_briefing_divider:
+			_op_briefing_divider.visible = has_dispatch
+		_op_briefing_label.visible = has_dispatch
+		if has_dispatch:
+			if dispatch.begins_with("[") or dispatch.to_upper().contains("ШИФРОГРАММ"):
+				_op_briefing_label.text = dispatch
+			else:
+				_op_briefing_label.text = "ШИФРОГРАММА «ЧЁРНОГО ЛОТОСА»:\n" + dispatch
+		else:
+			_op_briefing_label.text = ""
 
 
 func _on_pin_pressed(index: int) -> void:
