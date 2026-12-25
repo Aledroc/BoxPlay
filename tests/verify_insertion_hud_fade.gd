@@ -31,7 +31,7 @@ func _process(_delta:float)->void:
   mission._hud.toggle_tactical_map();check(not mission._hud._tactical_panel.visible,"no invisible map/input lock during opening")
   if capture and not frame_pending:capture_frame("hidden")
  if mission._intro_hud_alpha>.28 and mission._intro_hud_alpha<.9 and not saw_middle:
-  saw_middle=true;check(mission._hud.station_panel.modulate.a>=tactical.modulate.a and tactical.modulate.a>=ordinary.modulate.a and ordinary.modulate.a<1.,"objective first, status follows, map last")
+  saw_middle=true;check(mission.phase=="station" and not is_instance_valid(mission._intro_bars) and mission._hud.station_panel.modulate.a>=tactical.modulate.a and tactical.modulate.a>=ordinary.modulate.a and ordinary.modulate.a<1.,"letterbox fully gone; objective first, status follows, map last")
   if capture and not frame_pending:capture_frame("fade")
  if mission.phase=="station" and mission._intro_hud_alpha>=.999 and not frame_pending:
   check(saw_hidden and saw_middle,"hidden and partially visible frames observed")

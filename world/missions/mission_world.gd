@@ -87,6 +87,7 @@ var _intro_host_mask:=0
 var _intro_ready_slots:Dictionary={}
 var _intro_ready_retry:=.3
 var _intro_wait_time:=0.
+var _airlift_audio:Node
 var _airlift_wind:Node2D
 var _airlift_wind_amount:=0.
 var _intro_heading:=3
@@ -530,7 +531,9 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if _finished:
 		return
-	if phase!="landing" and _intro_hud_alpha<1.:_set_intro_hud_alpha(move_toward(_intro_hud_alpha,1.,delta*2.0))
+	if phase!="landing" and _intro_hud_alpha<1.:
+		if _intro_hud_alpha<=.001 and _intro_started and not is_instance_valid(_intro_bars):_ensure_airlift_audio();_airlift_audio.cue_interface()
+		_set_intro_hud_alpha(move_toward(_intro_hud_alpha,1.,delta*2.0))
 	_day_elapsed = fposmod(_day_elapsed + delta, DayNightCycle.CYCLE_SECONDS)
 	_alarm_notice_cooldown = maxf(0.0,_alarm_notice_cooldown-delta)
 	_wave_notice_cooldown = maxf(0.0,_wave_notice_cooldown-delta)
@@ -824,6 +827,7 @@ func _ensure_reinforcement_visual()->void:
 	_reinforcement_visual=REINFORCEMENT_FLIGHT_VISUAL.new();_reinforcement_visual.name="ReinforcementFlight";add_child(_reinforcement_visual)
 
 func _clear_reinforcement_visual()->void:
+	if is_instance_valid(_airlift_audio):_airlift_audio.end_reinforcement()
 	if not _reinforcement_flight.is_empty():present_airlift_wind(Vector2(_reinforcement_flight.center),0.)
 	for slot in _reinforcement_flight.get("slots",[]):
 		var player:=_get_player_by_index(int(slot))
@@ -864,6 +868,9 @@ func _tick_reinforcement_flight(delta:float)->void:
 			if is_instance_valid(p) and not p.is_dead:p.finish_airlift()
 	_ensure_reinforcement_visual()
 	_reinforcement_visual.present(flight.center,age,slots,flight.spots,int(flight.landed),self)
+	_ensure_airlift_audio()
+	var strength:=smoothstep(0.,REINFORCEMENT_FLIGHT_VISUAL.APPROACH,age)*(1.-smoothstep(REINFORCEMENT_FLIGHT_VISUAL.touchdown_time(maxi(0,slots.size()-1)),REINFORCEMENT_FLIGHT_VISUAL.end_time(slots.size()),age))
+	_airlift_audio.present_reinforcement(self,int(flight.id),age,strength,Vector2(_reinforcement_visual.aircraft.position.x,Vector2(flight.center).y),int(flight.landed),slots,flight.spots)
 
 func _pack_reinforcement_flight()->PackedByteArray:
 	var out:=PackedByteArray()
@@ -1252,6 +1259,11 @@ func _update_camera(delta:float,snap:bool=false)->void:
 	camera.zoom=_intro_camera_zoom.lerp(_intro_camera_zoom*1.22,_intro_weight)
 	camera.global_position=_clamp_camera_to_room(camera.global_position.lerp(center,_intro_weight*.92))
 
+func _ensure_airlift_audio()->void:
+	if is_instance_valid(_airlift_audio):return
+	_airlift_audio=preload("res://world/missions/airlift_audio.gd").new()
+	_airlift_audio.name="AirliftAudio";add_child(_airlift_audio)
+
 func _start_intro()->void:
 	if _intro_started:return
 	_intro_started=true;_intro_heading=int([1,3,5,7][posmod(mission_seed,4)])
@@ -1309,7 +1321,7 @@ func _tick_landing(delta: float) -> void:
 	var depart:=smoothstep(last_contact,_intro_ends_at(),_intro_elapsed)
 	var weight:=smoothstep(0.,1.0,_intro_elapsed)*(1.-depart)
 	_update_intro_cinema(weight)
-	_set_intro_hud_alpha(depart)
+	_set_intro_hud_alpha(0.)
 	if is_instance_valid(_heli):
 		var flow:=Vector2.from_angle(float(_intro_heading)*PI/4.)
 		var exit_heading:=posmod(_intro_heading+2,8)
@@ -1351,12 +1363,17 @@ func _tick_landing(delta: float) -> void:
 			var bottom:=ground+Vector2(0,-3)
 			var points:=PackedVector2Array([anchor,anchor.lerp(grip,.5)+Vector2(sway*.35,0),grip,bottom])
 			line.points=points;(line.get_child(0) as Line2D).points=points
+	if _intro_elapsed>.01:
+		_ensure_airlift_audio()
+		var audio_center:=Vector2(_heli.position.x,landing_pos.y) if is_instance_valid(_heli) else landing_pos
+		_airlift_audio.present_intro(self,_intro_elapsed,approach*(1.-depart),audio_center,_intro_host_mask if client else _intro_done_mask,_intro_slots,_intro_spots)
 	if not client and _intro_elapsed>=_intro_ends_at():
 		_end_intro();phase="station";station_index=0
 		_notify("ВЫСАДКА ЗАВЕРШЕНА — ОТКРОЙТЕ КАРТУ [TAB]")
 
 func _end_intro()->void:
 	_intro_weight=0.
+	if is_instance_valid(_airlift_audio):_airlift_audio.end_intro()
 	if _intro_camera_active and is_instance_valid(camera):camera.zoom=_intro_camera_zoom;_intro_camera_active=false
 	if is_instance_valid(_intro_bars):_intro_bars.queue_free();_intro_bars=null
 	present_airlift_wind(landing_pos,0.)
