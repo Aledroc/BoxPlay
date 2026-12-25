@@ -590,6 +590,11 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 	plan_dict["shore_margins"]=RiverMargins.generate(plan_dict)
 	for margin in plan_dict.shore_margins:
 		for blocker in margin.blockers:chunk_colliders.append(blocker);obstacles.append(blocker)
+	plan_dict["plateaus"] = preload("res://world/missions/high_ground.gd").generate(plan_dict)
+	for hill in plan_dict.plateaus:
+		for wall in hill.walls:
+			chunk_colliders.append(wall)
+			obstacles.append(wall)
 	return plan_dict
 
 
