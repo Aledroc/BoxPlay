@@ -56,6 +56,7 @@ const ROUTES := {
 	"defuse": [["Доставьте учебную карточку", "courier", 7, 8], ["Сопоставьте символы первой панели", "calibration", 6, 18], ["Подтвердите символы второй панели", "calibration", 2, 18]],
 	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 26]],
 	"clear": [["Подтвердите три площадки в любом порядке", "survey", -1, 57]],
+	"deliver": [["Соберите три лагерные квитанции и подтвердите реестр", "dispatch", 4, 15]],
 	"upload": [["Доставьте аккумулятор к станции", "courier", 2, 7], ["Подтвердите контрольную запись", "hold", 5, 18]],
 	"breach": [["Подтвердите первую путевую отметку", "route_mark", 4, 18], ["Подтвердите вторую путевую отметку", "route_mark", 0, 18], ["Принесите собранную схему к игровой станции", "courier", 6, 9]],
 	"search": [["Настройте поисковый маяк", "hold", -1, 18], ["Расшифруйте координаты схронов", "hold", 7, 18]],
@@ -107,7 +108,7 @@ var _main_prespawned: bool = false
 
 const STATION_PROPS := {
 	"flag": "flag", "boss": "radio", "destroy": "demolition_target",
-	"defuse": "radio", "escort": "jeep", "clear": "flag",
+	"defuse": "radio", "escort": "jeep", "clear": "flag", "deliver": "radio",
 	"upload": "radio", "breach": "barricade",
 	"search": "radio", "demolition": "demolition_target", "rescue": "cage",
 	"nests": "radio", "blackbox_hack": "plane_wreck",
@@ -270,7 +271,7 @@ func _begin_stage() -> void:
 				if is_instance_valid(tag):
 					_spawned.erase(tag)
 					tag.queue_free()
-		if is_instance_valid(station_prop) and mode in ["defuse", "breach", "nests"]:
+		if is_instance_valid(station_prop) and mode in ["defuse", "breach", "nests", "deliver", "artillery_battery"]:
 			_spawned.erase(station_prop)
 			station_prop.queue_free()
 		_start_main()
@@ -289,7 +290,37 @@ func _begin_stage() -> void:
 			_add_cargo(checkpoint, zone)
 	else:
 		checkpoint_prop = prop
-		if task[1] in ["depot_archive","depot_receipt"]:
+		if task[1]=="dispatch":
+			var desk:=checkpoint_prop as Sprite2D
+			var base:=checkpoint
+			if is_instance_valid(desk):
+				desk.texture=preload("res://assets/missions/dispatch_desk_0.svg")
+				desk.scale=Vector2.ONE*(80.0/desk.texture.get_width())
+				desk.offset.y=-desk.texture.get_height()*.28
+				mission.attach_dispatch_visual(desk)
+			state["dispatch_desk"]=desk
+			state["dispatch_base"]=base
+			var points:Array[Vector2]=[]
+			var papers:Array[Sprite2D]=[]
+			for i in 3:
+				var pos:=base
+				for k in 8:
+					var candidate:=base+Vector2.from_angle(float(i)*TAU/3.0+float(k)*PI/8.0)*100.0
+					if mission.is_spawn_pos_walkable(candidate):pos=candidate;break
+				points.append(pos)
+				var paper:Sprite2D=mission.spawn_prop("samples",pos)
+				paper.texture=preload("res://assets/missions/dispatch_ticket.svg")
+				paper.scale=Vector2.ONE*(30.0/paper.texture.get_width())
+				paper.offset.y=-paper.texture.get_height()*.3
+				papers.append(paper);_spawned.append(paper)
+			state["dispatch_points"]=points
+			state["dispatch_papers"]=papers
+			state["dispatch_found"]=[false,false,false]
+			state["dispatch_count"]=0
+			state["dispatch_hold"]=0.0
+			checkpoint=points[0]
+			return
+		elif task[1] in ["depot_archive","depot_receipt"]:
 			var art:=checkpoint_prop as Sprite2D
 			if is_instance_valid(art):
 				art.texture=preload("res://assets/missions/depot_archive_closed.svg") if task[1]=="depot_archive" else preload("res://assets/missions/depot_receipt_idle.svg")
@@ -407,6 +438,8 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode=="deliver" and not route.is_empty() and stage<route.size():
+		return "1/2 · Соберите лагерные квитанции · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
 	if mode=="demolition" and not route.is_empty() and stage<route.size():
 		if stage==0:return "1/4 · Подтвердите сохранение архивной ведомости"
 		if stage==1:return "2/4 · Отнесите ведомость на пост учета · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Заберите сохраненную ведомость"
@@ -574,6 +607,9 @@ func instruction() -> String:
 
 func _tick_stage(delta: float) -> void:
 	var task: Array = route[stage]
+	if task[1]=="dispatch":
+		_tick_dispatch(delta,float(task[3]))
+		return
 	if task[1]=="calibration":
 		_tick_calibration(delta,float(task[3]))
 		return
@@ -626,6 +662,42 @@ func _tick_stage(delta: float) -> void:
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
+
+
+const DISPATCH_DESK_ART:=[preload("res://assets/missions/dispatch_desk_0.svg"),preload("res://assets/missions/dispatch_desk_1.svg"),preload("res://assets/missions/dispatch_desk_2.svg"),preload("res://assets/missions/dispatch_desk_3.svg")]
+
+# Three harmless fictional camp receipts can be collected in any order.
+# This record-keeping quest does not configure or control any weapon.
+func _tick_dispatch(delta:float,duration:float)->void:
+	var points:Array=state.get("dispatch_points",[])
+	var papers:Array=state.get("dispatch_papers",[])
+	var found:Array=state.get("dispatch_found",[])
+	var count:=int(state.get("dispatch_count",0))
+	var old_count:=count
+	if points.size()!=3:return
+	for i in 3:
+		if not bool(found[i]) and mission.any_player_in_radius(points[i],30.0):
+			found[i]=true;count+=1
+			if is_instance_valid(papers[i]):papers[i].hide()
+			mission.notify_objective_message(self,"КВИТАНЦИЯ ПРИНЯТА · %d/3" % count)
+	state["dispatch_count"]=count
+	var desk:Sprite2D=state.get("dispatch_desk")
+	if is_instance_valid(desk) and count!=old_count:desk.texture=DISPATCH_DESK_ART[count]
+	stage_time=duration*.2*float(count)+float(state.get("dispatch_hold",0.0))
+	if count<3:
+		for i in 3:
+			if not bool(found[i]):checkpoint=points[i];break
+		return
+	checkpoint=state.get("dispatch_base",zone)
+	if not mission.any_player_in_radius(checkpoint,45.0):return
+	var hold:=minf(duration*.4,float(state.get("dispatch_hold",0.0))+delta)
+	state["dispatch_hold"]=hold
+	stage_time=duration*.6+hold
+	if hold<duration*.4:return
+	state["dispatch_verified"]=true
+	stage+=1
+	_begin_stage()
+	mission.notify_objective_message(self,"ЛАГЕРНЫЙ РЕЕСТР ПОДТВЕРЖДЕН")
 
 
 const TRAINING_BOARD_ART:=[preload("res://assets/missions/training_board_0.svg"),preload("res://assets/missions/training_board_1.svg"),preload("res://assets/missions/training_board_2.svg"),preload("res://assets/missions/training_board_3.svg")]
@@ -906,6 +978,8 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode=="deliver" and not done and not failed and not route.is_empty() and stage<route.size():
+		return "1/2 · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Реестр %dс" % maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.0))))
 	if mode=="demolition" and not done and not failed and not route.is_empty() and stage<route.size():
 		if stage==0:return "1/4 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
 		if stage==1:return "2/4 · Ведомость"
