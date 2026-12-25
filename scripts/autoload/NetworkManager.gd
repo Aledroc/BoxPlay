@@ -43,7 +43,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=23 # Confirmed carried mission art, posture and inventory actions
+const LAN_PROTOCOL_VERSION:=24 # Visible authoritative mission-area effects
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -1001,7 +1001,7 @@ const OBJECT_RECORD:=9
 const OBJECT_KINDS:Array[String]=["barrel","mine","pickup","trophy","vehicle:mech","zone_smoke","zone_fire","prop",
 	"mission_prop:flag","mission_prop:jeep","mission_prop:barricade","mission_prop:samples","mission_prop:radio","mission_prop:artillery","mission_prop:demolition_target","mission_prop:cage","mission_prop:prisoner","mission_prop:nest","mission_prop:plane_wreck",
 	"strat_turret:turret_m60","strat_turret:turret_m2","strat_turret:turret_flamer","strat_turret:turret_mortar","strat_turret:turret_rocket","strat_turret:barricade_sandbags",
-	"strat_strike:napalm_f4","strat_strike:b52","strat_strike:ac47_spooky","strat_strike:artillery_105","strat_strike:flare","strat_strike:bird_dog","strat_strike:agent_orange"]
+	"strat_strike:napalm_f4","strat_strike:b52","strat_strike:ac47_spooky","strat_strike:artillery_105","strat_strike:flare","strat_strike:bird_dog","strat_strike:agent_orange","zone_modifier"]
 
 static func encode_snapshot_wire(snapshot:Variant,original_size:int=-1)->Variant:
 	if not snapshot is Dictionary or str(snapshot.get("k",""))!="mission":return snapshot

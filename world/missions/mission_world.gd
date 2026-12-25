@@ -22,6 +22,7 @@ const BARREL_SCENE: PackedScene = preload("res://objects/barrel.tscn")
 const MINE_SCENE: PackedScene = preload("res://objects/mine.tscn")
 const PICKUP_SCENE: PackedScene = preload("res://objects/supply_pickup.tscn")
 const EXPLOSION_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
+const MODIFIER_ZONE_VISUAL:=preload("res://effects/modifier_zone_visual.gd")
 
 const TEX_HELICOPTER: Texture2D = preload("res://assets/missions/op_helicopter.png")
 const ESCORT_JEEP := preload("res://world/missions/escort_jeep.gd")
@@ -157,6 +158,7 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 
 
 func _classify_net_node(node: Node) -> String:
+	if node.get_script()==MODIFIER_ZONE_VISUAL:return "zone_modifier"
 	if node is TurretBase:
 		return "strat_turret:"+node.turret_id if TurretBase.TURRET_CONFIGS.has(node.turret_id) else ""
 	if node is StrikeEffect:
@@ -2026,6 +2028,7 @@ func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 # Compact visual-only state; quantized transform precision is subpixel at
 # game scale, and texture choices are restricted to reviewed local assets.
 func _net_object_extra(node:Node2D,kind:String)->Variant:
+	if kind=="zone_modifier" and node.get_script()==MODIFIER_ZONE_VISUAL:return node.network_visual_state()
 	if kind.begins_with("strat_turret:") and node is TurretBase:return node.network_visual_state()
 	if kind.begins_with("strat_strike:") and node is StrikeEffect:return node.network_visual_state()
 	if not kind.begins_with("mission_prop:"):return super._net_object_extra(node,kind)
@@ -2053,6 +2056,14 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	return data
 
 func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
+	if kind=="zone_modifier":
+		if entry.size()<5 or not entry[4] is PackedFloat32Array or entry[4].size()!=2:return null
+		var data:PackedFloat32Array=entry[4]
+		if not data[0] in [0.,1.] or not is_finite(data[1]) or data[1]<=0. or data[1]>200.:return null
+		var visual:=MODIFIER_ZONE_VISUAL.new()
+		visual.zone_kind=int(data[0]);visual.radius=data[1]
+		add_child(visual);visual.global_position=pos
+		return visual
 	if kind=="trophy":
 		if entry.size()<5 or not entry[4] is int or int(entry[4])<0 or int(entry[4])>=TrophyPickup.TROPHY_TYPES.size():return null
 		var trophy:=TrophyPickup.new();trophy.visual_replica=true;trophy.monitoring=false;trophy.monitorable=false
@@ -2089,6 +2100,9 @@ func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
 	return prop
 
 func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
+	if kind=="zone_modifier":
+		node.global_position=pos
+		return
 	if node is TurretBase and kind.begins_with("strat_turret:"):
 		node.global_position=pos
 		if entry.size()>=5 and entry[4] is PackedFloat32Array:node.apply_network_visual(entry[4])
@@ -2766,6 +2780,32 @@ func _apply_station_modifier_spawns(index: int, ms: Dictionary) -> void:
 					_chemical_clouds.append({"pos": cp, "radius": 95.0, "station": index})
 
 
+# The existing game logic determines activity. These are only persistent
+# visual companions; no client or effect node may apply damage.
+func _ensure_modifier_zone_visual(area:Dictionary,kind:int)->void:
+	if is_instance_valid(area.get("visual")):return
+	var visual:=MODIFIER_ZONE_VISUAL.new()
+	visual.zone_kind=kind;visual.radius=float(area.radius)
+	add_child(visual);visual.global_position=area.pos
+	area["visual"]=visual
+
+
+func _remove_modifier_zone_visual(area:Dictionary)->void:
+	var visual=area.get("visual")
+	if is_instance_valid(visual):
+		visual.hide()
+		visual.queue_free()
+	area.erase("visual")
+
+
+func _sync_modifier_zone_visuals()->void:
+	for cloud in _chemical_clouds:
+		var i:=int(cloud.get("station",-1))
+		if i>=0 and i<station_modifier_states.size() and str(station_modifier_states[i].state)=="active":
+			_ensure_modifier_zone_visual(cloud,0)
+		else:_remove_modifier_zone_visual(cloud)
+
+
 func tick_modifier_effects(delta: float) -> void:
 	if is_modifier_active("fever"):
 		_fever_tick_timer -= delta
@@ -2801,8 +2841,10 @@ func tick_modifier_effects(delta: float) -> void:
 		var fire: Dictionary = _dry_fires[i]
 		fire["ttl"] = float(fire.get("ttl", 0.0)) - delta
 		if float(fire["ttl"]) <= 0.0:
+			_remove_modifier_zone_visual(fire)
 			_dry_fires.remove_at(i)
 			continue
+		_ensure_modifier_zone_visual(fire,1)
 		var fpos: Vector2 = fire.get("pos", Vector2.ZERO)
 		var frad: float = float(fire.get("radius", 55.0))
 		for p in get_alive_players():
@@ -2829,7 +2871,9 @@ func _refresh_active_modifiers() -> void:
 	if not is_modifier_active("fever"):
 		_fever_tick_timer = 30.0
 	if not is_modifier_active("dry_season"):
+		for fire in _dry_fires:_remove_modifier_zone_visual(fire)
 		_dry_fires.clear()
+	_sync_modifier_zone_visuals()
 	_sync_atmosphere_rain()
 	_sync_station_fog()
 	if _hud and is_instance_valid(_hud):
