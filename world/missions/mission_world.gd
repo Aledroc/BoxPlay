@@ -2737,7 +2737,8 @@ func _make_cage(pos: Vector2, count: int) -> Node2D:
 	for i in count:
 		var captive := _art(root, CAPTIVES[i % 2], minf(32, 90.0 / count), -21)
 		captive.name = "Inside%d" % i
-		captive.position.x = (i - (count - 1) * 0.5) * 37.0 / maxi(1, count - 1) - 6.0
+		captive.position.x = (i - (count - 1) * 0.5) * 25.0 / maxi(1, count - 1) - 6.0
+		captive.position.y = -27.0 + (i - (count - 1) * 0.5) * 7.0 / maxi(1, count - 1)
 	_art(root, preload("res://assets/missions/bars.svg"), 119, -25).name = "Gate"
 	var bg := ColorRect.new()
 	bg.name = "CageProgressBg"

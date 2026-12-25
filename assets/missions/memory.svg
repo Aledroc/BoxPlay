@@ -1,54 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 96 96">
-<g stroke-linejoin="round" stroke-linecap="round">
-<g transform="matrix(1 .23 0 1 0 -10)">
-<g transform="translate(12 29)">
-<path d="M0 0h58v43H0z" fill="#808047" stroke="#17150f" stroke-width="3"/>
-<path d="M58 0l12 -7.800000000000001v43l-12 7.800000000000001z" fill="#46482d" stroke="#17150f" stroke-width="3"/>
-<path d="M0 0l12 -7.800000000000001h58L58 0z" fill="#aaa564" stroke="#17150f" stroke-width="3"/>
-<path d="M2 2H56" fill="none" stroke="#ffe1aa" stroke-width="1.3"/>
-</g>
-<g transform="translate(18 36)">
-<path d="M0 0h42v26H0z" fill="#403a30" stroke="#17150f" stroke-width="2"/>
-<path d="M42 0l3 -1.9500000000000002v26l-3 1.9500000000000002z" fill="#28251f" stroke="#17150f" stroke-width="2"/>
-<path d="M0 0l3 -1.9500000000000002h42L42 0z" fill="#625845" stroke="#17150f" stroke-width="2"/>
-<path d="M2 2H40" fill="none" stroke="#ffe1aa" stroke-width="1.3"/>
-</g>
-<g transform="translate(17 72)">
-<path d="M0 0h5v8H0z" fill="#d79a41" stroke="#17150f" stroke-width="1"/>
-<path d="M5 0l2 -1.3v8l-2 1.3z" fill="#875424" stroke="#17150f" stroke-width="1"/>
-<path d="M0 0l2 -1.3h5L5 0z" fill="#f6cc73" stroke="#17150f" stroke-width="1"/>
-<path d="M2 2H3" fill="none" stroke="#ffe1aa" stroke-width="1.3"/>
-</g>
-<g transform="translate(25 72)">
-<path d="M0 0h5v8H0z" fill="#d79a41" stroke="#17150f" stroke-width="1"/>
-<path d="M5 0l2 -1.3v8l-2 1.3z" fill="#875424" stroke="#17150f" stroke-width="1"/>
-<path d="M0 0l2 -1.3h5L5 0z" fill="#f6cc73" stroke="#17150f" stroke-width="1"/>
-<path d="M2 2H3" fill="none" stroke="#ffe1aa" stroke-width="1.3"/>
-</g>
-<g transform="translate(33 72)">
-<path d="M0 0h5v8H0z" fill="#d79a41" stroke="#17150f" stroke-width="1"/>
-<path d="M5 0l2 -1.3v8l-2 1.3z" fill="#875424" stroke="#17150f" stroke-width="1"/>
-<path d="M0 0l2 -1.3h5L5 0z" fill="#f6cc73" stroke="#17150f" stroke-width="1"/>
-<path d="M2 2H3" fill="none" stroke="#ffe1aa" stroke-width="1.3"/>
-</g>
-<g transform="translate(41 72)">
-<path d="M0 0h5v8H0z" fill="#d79a41" stroke="#17150f" stroke-width="1"/>
-<path d="M5 0l2 -1.3v8l-2 1.3z" fill="#875424" stroke="#17150f" stroke-width="1"/>
-<path d="M0 0l2 -1.3h5L5 0z" fill="#f6cc73" stroke="#17150f" stroke-width="1"/>
-<path d="M2 2H3" fill="none" stroke="#ffe1aa" stroke-width="1.3"/>
-</g>
-<g transform="translate(49 72)">
-<path d="M0 0h5v8H0z" fill="#d79a41" stroke="#17150f" stroke-width="1"/>
-<path d="M5 0l2 -1.3v8l-2 1.3z" fill="#875424" stroke="#17150f" stroke-width="1"/>
-<path d="M0 0l2 -1.3h5L5 0z" fill="#f6cc73" stroke="#17150f" stroke-width="1"/>
-<path d="M2 2H3" fill="none" stroke="#ffe1aa" stroke-width="1.3"/>
-</g>
-<g transform="translate(57 72)">
-<path d="M0 0h5v8H0z" fill="#d79a41" stroke="#17150f" stroke-width="1"/>
-<path d="M5 0l2 -1.3v8l-2 1.3z" fill="#875424" stroke="#17150f" stroke-width="1"/>
-<path d="M0 0l2 -1.3h5L5 0z" fill="#f6cc73" stroke="#17150f" stroke-width="1"/>
-<path d="M2 2H3" fill="none" stroke="#ffe1aa" stroke-width="1.3"/>
-</g>
-<path d="M24 43h28m-28 8h17" fill="none" stroke="#ffe1aa" stroke-width="3"/>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="256" viewBox="31.30 34.27 98.90 79.12"><g stroke-linejoin="round" stroke-linecap="round">
+<polygon points="74.00,44.60 126.20,70.70 126.20,83.70 87.50,103.05 35.30,76.95 35.30,63.95" fill="#676a3c" stroke="#10110d" stroke-width="4.7"/>
+<polygon points="126.20,70.70 87.50,90.05 87.50,103.05 126.20,83.70" fill="#36432d" stroke="#10110d" stroke-width="3.1"/>
+<polygon points="35.30,63.95 87.50,90.05 87.50,103.05 35.30,76.95" fill="#676a3c" stroke="#10110d" stroke-width="3.1"/>
+<polygon points="74.00,44.60 126.20,70.70 87.50,90.05 35.30,63.95" fill="#a49d66" stroke="#10110d" stroke-width="3.1"/>
+<polygon points="74.90,46.55 116.30,67.25 116.30,70.25 87.50,84.65 46.10,63.95 46.10,60.95" fill="#2a392a" stroke="#10110d" stroke-width="3.6"/>
+<polygon points="116.30,67.25 87.50,81.65 87.50,84.65 116.30,70.25" fill="#263328" stroke="#10110d" stroke-width="2.0"/>
+<polygon points="46.10,60.95 87.50,81.65 87.50,84.65 46.10,63.95" fill="#2a392a" stroke="#10110d" stroke-width="2.0"/>
+<polygon points="74.90,46.55 116.30,67.25 87.50,81.65 46.10,60.95" fill="#424e38" stroke="#10110d" stroke-width="2.0"/>
+<polygon points="75.80,50.60 107.30,66.35 88.40,75.80 56.90,60.05" fill="#b3a56c" stroke="#10110d" stroke-width="1.9"/>
+<polyline points="75.80,55.10 97.40,65.90" fill="none" stroke="#efe0ac" stroke-width="2.2"/>
+<polyline points="71.30,57.35 88.40,65.90" fill="none" stroke="#efe0ac" stroke-width="2.2"/>
+<polyline points="66.80,59.60 91.10,71.75" fill="none" stroke="#efe0ac" stroke-width="2.2"/>
+<polyline points="38.90,63.95 87.50,88.25" fill="none" stroke="#f1d39a" stroke-width="1.5"/>
 </g></svg>
