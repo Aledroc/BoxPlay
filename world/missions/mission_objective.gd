@@ -53,7 +53,7 @@ const ROUTES := {
 	"flag": [["Подготовьте площадку для флага", "secure", 4, 17], ["Заберите свёрнутый флаг и принесите его к мачте", "courier", 0, 8]],
 	"boss": [["Изучите найденное сообщение", "hold", 6, 18], ["Заберите журнал наблюдений и принесите его в архив", "courier", 2, 8], ["Сопоставьте три записи архива", "archive", -1, 21]],
 	"destroy": [["Заберите ведомость и принесите её к складу", "courier", 5, 9], ["Проверьте три партии в любом порядке", "inventory", -1, 15], ["Дождитесь учёта запасов", "hold", -1, 18]],
-	"defuse": [["Доставьте сканер в центр поля", "courier", 7, 8], ["Просканируйте северный фланг", "hold", 6, 18], ["Просканируйте южный фланг", "hold", 2, 18]],
+	"defuse": [["Доставьте учебную карточку", "courier", 7, 8], ["Сопоставьте символы первой панели", "calibration", 6, 18], ["Подтвердите символы второй панели", "calibration", 2, 18]],
 	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 26]],
 	"clear": [["Подтвердите три площадки в любом порядке", "survey", -1, 57]],
 	"upload": [["Доставьте аккумулятор к станции", "courier", 2, 7], ["Подтвердите контрольную запись", "hold", 5, 18]],
@@ -68,7 +68,7 @@ const ROUTES := {
 const DELIVERY_HINTS := {
 	"flag": "Принесите свёрнутый флаг к мачте",
 	"boss": "Принесите журнал наблюдений в архив", "destroy": "Принесите ведомость на склад",
-	"defuse": "Установите сканер в центре поля", "escort": "Заправьте джип",
+	"defuse": "Принесите учебную карточку", "escort": "Заправьте джип",
 	"upload": "Подключите аккумулятор к радио", "breach": "Установите взрыватель у завала",
 	"nests": "Передайте образец на анализ", "blackbox_hack": "Вставьте модуль в бортовой компьютер",
 }
@@ -281,7 +281,33 @@ func _begin_stage() -> void:
 			_add_cargo(checkpoint, zone)
 	else:
 		checkpoint_prop = prop
-		if task[1]=="survey":
+		if task[1]=="calibration":
+			var board:=checkpoint_prop as Sprite2D
+			if is_instance_valid(board):
+				board.texture=preload("res://assets/missions/training_board_0.svg")
+				board.scale=Vector2.ONE*(72.0/board.texture.get_width())
+				board.offset.y=-board.texture.get_height()*.26
+				mission.attach_training_visual(board)
+				var boards:Array=state.get("training_boards",[])
+				boards.append(board)
+				state["training_boards"]=boards
+			var base:=checkpoint
+			var points:Array[Vector2]=[]
+			# Abstract three-symbol trail around the painted board, independent
+			# of any hazard locations. Fallback stays at the game marker.
+			for i in 3:
+				var pos:=base
+				for k in 6:
+					var candidate:=base+Vector2.from_angle(float(i)*TAU/3.0+float(stage)*.6+float(k)*PI/6.0)*62.0
+					if mission.is_spawn_pos_walkable(candidate) and (not mission.has_method("archive_relay_reachable") or mission.archive_relay_reachable(base,candidate)):
+						pos=candidate
+						break
+				points.append(pos)
+			state["training_points"]=points
+			state["training_step"]=0
+			state["training_hold"]=0.0
+			checkpoint=points[0]
+		elif task[1]=="survey":
 			var points:Array[Vector2]=[_spot(6.0*PI/4.0,310.0),_spot(4.0*PI/4.0,310.0),zone]
 			if points[0].distance_to(points[1])<120.0 or points[0].distance_to(zone)<120.0:points[0]=_spot(0.0,310.0)
 			if points[1].distance_to(zone)<120.0 or points[1].distance_to(points[0])<120.0:points[1]=_spot(PI,240.0)
@@ -353,6 +379,10 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode=="defuse" and not route.is_empty():
+		if stage==0:return "1/4 · Принесите учебную карточку к панели · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1/4 · Подберите учебную карточку"
+		if stage in [1,2]:return "%d/4 · Сопоставьте условный символ %d/3" % [stage+1,mini(3,int(state.get("training_step",0))+1)]
+		return "4/4 · Завершите игровую проверку зоны"
 	if mode=="clear" and not route.is_empty():
 		if stage==0:return "1/2 · Подтвердите три отмеченные площадки в любом порядке · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · Вернитесь к центральному сигналу и завершите задачу"
@@ -508,6 +538,9 @@ func instruction() -> String:
 
 func _tick_stage(delta: float) -> void:
 	var task: Array = route[stage]
+	if task[1]=="calibration":
+		_tick_calibration(delta,float(task[3]))
+		return
 	if task[1]=="survey":
 		_tick_survey(delta)
 		return
@@ -544,6 +577,34 @@ func _tick_stage(delta: float) -> void:
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
+
+
+const TRAINING_BOARD_ART:=[preload("res://assets/missions/training_board_0.svg"),preload("res://assets/missions/training_board_1.svg"),preload("res://assets/missions/training_board_2.svg"),preload("res://assets/missions/training_board_3.svg")]
+
+# A simple fictional symbol-matching exercise; no information about, or
+# simulation of, real detection/disarming equipment.
+func _tick_calibration(delta:float,duration:float)->void:
+	var step:=int(state.get("training_step",0))
+	var points:Array=state.get("training_points",[])
+	if step>=points.size() or not mission.any_player_in_radius(points[step],32.0):return
+	var per:=duration/3.0
+	var before:=stage_time
+	var held:=minf(per,float(state.get("training_hold",0.0))+delta)
+	state["training_hold"]=held
+	stage_time=step*per+held
+	if before<duration*.5 and stage_time>=duration*.5:_spawn_wave(4)
+	if held<per:return
+	step+=1
+	state["training_step"]=step
+	state["training_hold"]=0.0
+	if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:checkpoint_prop.texture=TRAINING_BOARD_ART[step]
+	mission.notify_objective_message(self,"СИМВОЛ ПОДТВЕРЖДЁН · %d/3" % step)
+	if step<points.size():
+		checkpoint=points[step]
+		return
+	stage+=1
+	_begin_stage()
+	mission.notify_objective_message(self,instruction())
 
 
 # Three independent fictional game checkpoints. Each retains its own existing
@@ -796,6 +857,10 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode=="defuse" and not done and not failed and not route.is_empty():
+		if stage==0:return "1/4 · Карточка"
+		if stage in [1,2]:return "%d/4 · %d/3" % [stage+1,int(state.get("training_step",0))]
+		return "4/4 · %d/%d" % [_defused_count(),int(params.get("count",4))]
 	if mode=="clear" and not done and not failed and not route.is_empty():
 		if stage==0:return "1/2 · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · " + _defense_status()
