@@ -10,6 +10,7 @@ const GREEN := Color("#a5b77b")
 var archive_progress := 0.0
 var scanning := false
 var complete := false
+var archive_marks:Array=[]
 var table: Sprite2D
 var presence: Node2D
 var _time := 0.0
@@ -79,8 +80,9 @@ func _ready() -> void:
 	add_child(presence)
 	_ready_draw = true
 
-func configure(fraction: float, is_scanning: bool, boss_pos: Vector2, show_boss: bool, boss_health: float, done: bool) -> void:
+func configure(fraction: float, is_scanning: bool, boss_pos: Vector2, show_boss: bool, boss_health: float, done: bool, marks:Array=[]) -> void:
 	archive_progress = clampf(fraction, 0.0, 1.0)
+	archive_marks=marks.duplicate()
 	scanning = is_scanning
 	complete = done
 	if is_instance_valid(presence):
@@ -98,10 +100,13 @@ func _draw() -> void:
 	# Three clearly distinguished decorative archive acknowledgements. They
 	# do not encode or simulate communications, targeting or real equipment.
 	var y := -46.0
-	var confirmed := floori(archive_progress * 3.0 + 0.001)
 	draw_rect(Rect2(-78,y-11,156,22), INK, true)
 	for i in 3:
-		var color := GREEN if i < confirmed else GOLD.darkened(0.55)
-		if scanning and i == confirmed:
-			color = GOLD.lerp(CREAM, 0.5 + 0.5*sin(_time*5.0))
-		draw_rect(Rect2(-69+i*48,y-5,42,10), color, true)
+		var progress:=clampf(float(archive_marks[i]),0.,1.) if archive_marks.size()==3 else clampf(archive_progress*3.-float(i),0.,1.)
+		if progress>=1.:
+			draw_rect(Rect2(-69+i*48,y-5,42,10),GREEN,true)
+		else:
+			draw_rect(Rect2(-69+i*48,y-5,42,10),GOLD.darkened(.55),true)
+			if scanning and progress>0.:
+				var color:=GOLD.lerp(CREAM,.5+.3*sin(_time*5.0+float(i)))
+				draw_rect(Rect2(-69+i*48,y-5,42*progress,10),color,true)

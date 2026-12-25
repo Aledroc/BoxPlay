@@ -1334,6 +1334,9 @@ func get_mission_state()->Dictionary:
 	state["day_elapsed"]=_day_elapsed
 	# Optional peer-observable state; no countdown, no client scheduler.
 	if spawn_director and spawn_director.ambient_rest_active():state["ar"]=true
+	var archive:=_pack_archive_roles()
+	if not archive.is_empty():state["apr"]=archive
+	else:state.erase("apr")
 	if phase=="landing" and _intro_started:
 		# 19 bytes during insertion only. The map is smaller than the u16
 		# quarter-pixel coordinate range; no dictionary per slot in snapshots.
@@ -3486,6 +3489,13 @@ func _collect_objective_rings() -> Array[Vector4]:
 					if float(times[i]) < per:
 						_add_objective_ring(rings, points[i], 32.0, float(times[i])/per)
 				continue
+			if kind=="archive":
+				var points:Array=obj.state.get("archive_points",[])
+				var times:Array=obj.state.get("archive_times",[])
+				var per:=float(obj.route[obj.stage][3])/3.0
+				for i in mini(points.size(),times.size()):
+					if float(times[i])<per:_add_objective_ring(rings,points[i],35.0,float(times[i])/per)
+				continue
 			if kind=="calibration":
 				_add_objective_ring(rings,obj.checkpoint,32.0,float(obj.state.get("training_hold",0.0))/maxf(.01,float(obj.route[obj.stage][3])/3.0))
 				continue
@@ -3942,7 +3952,12 @@ func _update_commander_visuals() -> void:
 			pos = records[i][3]
 		var step := ratio * 4.0
 		var near := _any_player_near_pos(pos, 520.0)
-		art.configure(clampf(step - 2.0, 0.0, 1.0), step >= 2.0 and step < 3.0, pos, near and step >= 3.0 and not obj.done and not obj.failed, 1.0-clampf(step - 3.0, 0.0, 1.0), obj.done)
+		var marks:Array=[]
+		if step>=2.0 and step<3.0:
+			marks.resize(3);marks.fill(0.0)
+			for record in _archive_role_records():
+				if int(record.task)==i:marks[int(record.entry)]=float(record.progress)
+		art.configure(clampf(step - 2.0, 0.0, 1.0), step >= 2.0 and step < 3.0, pos, near and step >= 3.0 and not obj.done and not obj.failed, 1.0-clampf(step - 3.0, 0.0, 1.0), obj.done,marks)
 
 
 func _update_warehouse_visuals() -> void:
@@ -4235,6 +4250,38 @@ func _update_plane_wreck_visuals()->void:
 					value=int(flags[k+1]);break
 		art.configure(bool(value&1),fraction,bool(value&2) and not obj.done and not obj.failed,bool(value&4))
 
+
+const ARCHIVE_ROLE_LABELS:=["ХРОНИКА","СВИДЕТЕЛЬСТВО","ПОДПИСЬ"]
+
+func _archive_role_records()->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	if phase!="station":return result
+	if _is_lan_client():
+		var packet:PackedByteArray=mission_state.get("apr",PackedByteArray())
+		for off in range(0,packet.size()-6,7):
+			var entry:=int(packet[off+1])
+			if entry>=3:continue
+			result.append({"task":int(packet[off]),"entry":entry,"pos":Vector2(packet.decode_u16(off+2),packet.decode_u16(off+4))*.25,"progress":float(packet[off+6])/255.})
+		return result
+	for task in objectives:
+		if task.mode!="boss" or task.stage!=2 or task.done or task.failed or not bool(task.state.get("started",false)):continue
+		var points:Array=task.state.get("archive_points",[])
+		var times:Array=task.state.get("archive_times",[])
+		var per:=float(task.route[task.stage][3])/3.
+		for i in mini(points.size(),times.size()):
+			result.append({"task":task.index,"entry":i,"pos":points[i],"progress":clampf(float(times[i])/per,0.,1.)})
+	return result
+
+func _pack_archive_roles()->PackedByteArray:
+	var packet:=PackedByteArray()
+	for record in _archive_role_records():
+		var pos:Vector2=record.pos
+		var off:=packet.size();packet.resize(off+7)
+		packet[off]=int(record.task);packet[off+1]=int(record.entry)
+		packet.encode_u16(off+2,roundi(pos.x*4.));packet.encode_u16(off+4,roundi(pos.y*4.))
+		# Never present a fractional record as already complete.
+		packet[off+6]=255 if float(record.progress)>=1. else clampi(roundi(float(record.progress)*255.),0,254)
+	return packet
 
 func _capture_role_pins()->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
@@ -4565,6 +4612,9 @@ func _update_minimap(delta: float) -> void:
 			"mod_revealed": not pin.mod_badges.is_empty(),
 			"mod_badges": pin.mod_badges,
 		})
+	for pin in _archive_role_records():
+		if float(pin.progress)<1.:
+			obj_data.append({"pos":pin.pos,"codename":ARCHIVE_ROLE_LABELS[int(pin.entry)],"done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	for pin in _capture_role_pins():
 		obj_data.append({"pos":pin.pos,"codename":"ПЛОЩАДКА" if int(pin.role)==0 else "ПОЛОТНО","done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	for job in side_jobs:

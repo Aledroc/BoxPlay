@@ -68,7 +68,7 @@ func _run() -> void:
 	check(player.carrying_cargo and player.cargo_texture == journal.texture, "real journal pickup")
 	player.global_position = obj.dropoff
 	obj.tick(0.1)
-	check(obj.stage == 2 and not player.carrying_cargo and obj.instruction().contains("Запись 1/3"), "stage 3 real journal delivery")
+	check(obj.stage == 2 and not player.carrying_cargo and obj.instruction().contains("Архив 0/3"), "stage 3 real journal delivery")
 	var points: Array = obj.state.archive_points
 	var duration := float(obj.route[2][3])/3.0
 	check(points.size() == 3 and points[0].distance_to(points[1]) > 70.0 and points[0].distance_to(points[2]) > 70.0 and points[1].distance_to(points[2]) > 70.0, "three distinct archive positions")
@@ -76,9 +76,9 @@ func _run() -> void:
 	for point in points:
 		accessible = accessible and world.is_spawn_pos_walkable(point)
 	check(accessible, "all archive positions are walkable")
-	player.global_position = points[1]
+	player.global_position = obj.zone + Vector2(0,200)
 	obj.tick(duration)
-	check(obj.stage_time == 0.0 and obj.state.archive_step == 0, "out-of-order position never advances")
+	check(obj.stage_time == 0.0 and obj.state.archive_step == 0, "position outside all records never advances")
 	for i in 3:
 		player.global_position = points[i]
 		obj.tick(duration * 0.5)

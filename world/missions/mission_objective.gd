@@ -466,6 +466,7 @@ func _begin_stage() -> void:
 			for i in 3:
 				points.append(_spot(float(i) * TAU / 3.0, 70.0))
 			state["archive_points"] = points
+			state["archive_times"] = [0.0, 0.0, 0.0]
 			state["archive_step"] = 0
 			state["archive_hold"] = 0.0
 			checkpoint = points[0]
@@ -593,7 +594,7 @@ func instruction() -> String:
 					return "2/4 · Принесите журнал в архив · G — положить"
 			return "2/4 · Подберите журнал наблюдений"
 		if stage == 2:
-			return "3/4 · Запись %d/3 · посетите отмеченную точку архива" % (int(state.get("archive_step", 0)) + 1)
+			return "3/4 · Архив %d/3 · сверяйте записи в любом порядке" % int(state.get("archive_step", 0))
 		return "4/4 · Заражённый командир появился"
 	if mode == "flag":
 		if stage<2:
@@ -923,32 +924,48 @@ func _tick_trace(duration:float)->void:
 	mission.notify_objective_message(self,instruction())
 
 
-# Fictional archive puzzle: three separate entries must be visited in
-# order. Nothing advances when no operative stands at the current mark.
+# Three ordinary fictional documents can be checked independently. One
+# operative can visit all three in any order; each point advances at most
+# once per tick even if several people stand on it. Partial work belongs
+# to the station, not the player, and survives someone leaving the session.
 func _tick_archive(delta: float, total: float) -> void:
-	var entry := int(state.get("archive_step", 0))
 	var points: Array = state.get("archive_points", [])
-	if entry >= points.size() or not mission.any_player_in_radius(checkpoint, 35.0):
-		return
+	var times: Array = state.get("archive_times", [])
+	if points.size()!=3 or times.size()!=3:return
 	var per_entry := total / 3.0
 	var before := stage_time
-	var hold := minf(per_entry, float(state.get("archive_hold", 0.0)) + delta)
-	state["archive_hold"] = hold
-	stage_time = entry * per_entry + hold
+	var confirmed := 0
+	var next := -1
+	var occupied:Dictionary={}
+	for operative in mission.get_alive_players():
+		var nearest:=-1
+		var distance:=35.001
+		for i in 3:
+			var candidate:float=operative.global_position.distance_to(points[i])
+			if float(times[i])<per_entry and candidate<distance:
+				distance=candidate;nearest=i
+		if nearest>=0:occupied[nearest]=true
+	stage_time=0.0
+	for i in 3:
+		var old:=float(times[i])
+		if old<per_entry and occupied.has(i):
+			times[i]=minf(per_entry,old+delta)
+		var value:=float(times[i])
+		stage_time+=value
+		if value>=per_entry:
+			confirmed+=1
+			if old<per_entry:mission.notify_objective_message(self,"ЗАПИСЬ ПОДТВЕРЖДЕНА · %d"%(i+1))
+		elif next<0:next=i
+	state["archive_step"]=confirmed
+	state["archive_hold"]=float(times[next]) if next>=0 else 0.0
 	if before < total * 0.5 and stage_time >= total * 0.5:
 		_spawn_wave(4)
-	if hold < per_entry:
-		return
-	entry += 1
-	state["archive_step"] = entry
-	state["archive_hold"] = 0.0
-	if entry < points.size():
-		checkpoint = points[entry]
-		mission.notify_objective_message(self, "ЗАПИСЬ ПОДТВЕРЖДЕНА · %d/3" % entry)
+	if next>=0:
+		checkpoint=points[next]
 		return
 	stage += 1
 	_begin_stage()
-	mission.notify_objective_message(self, instruction())
+	mission.notify_objective_message(self,instruction())
 
 
 # Fictional stocktaking: any unconfirmed label can be inspected, and
