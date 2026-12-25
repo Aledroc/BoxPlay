@@ -381,6 +381,9 @@ func _execute_stratagem(beacon: Dictionary, world: Node) -> void:
 					if world.has_method("call_extraction_from_stratagem"):
 						world.call_extraction_from_stratagem(pos)
 
+	if is_strike and world != null and world.has_method("report_noise"):
+		world.report_noise(pos, 30.0, 1200.0)
+
 	if is_inside_tree() and has_node("/root/SoundManager"):
 		var cue:="Stratagem.Drop.Air.wav" if is_strike else "Stratagem.Drop.Heavy.wav"
 		var listener:PlayerEntity=world._get_local_player() if world is WorldScene else null

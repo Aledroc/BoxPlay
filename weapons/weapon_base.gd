@@ -342,8 +342,28 @@ func fire(from_pos: Vector2, direction: Vector2) -> bool:
 
 	_play_fire_sound()
 	_spawn_visual_flash(from_pos,direction)
+	_emit_weapon_noise(from_pos)
 	weapon_fired.emit(self)
 	return true
+
+
+func _emit_weapon_noise(pos: Vector2) -> void:
+	if not is_inside_tree():
+		return
+	if is_silent or weapon_id == "crossbow" or (weapon_id == "m3_grease_gun" and branch_id == "a"):
+		return
+	var scene := get_tree().current_scene
+	if scene == null or not scene.has_method("report_noise"):
+		return
+	var amount := 2.0
+	var radius := 450.0
+	if weapon_id in ["shotgun", "ithaca_37", "tunnel_rat", "m60"] or pellets > 1:
+		amount = 6.0
+		radius = 520.0
+	elif damage_type == "explosive" or blast_radius > 0.0 or weapon_category == WeaponData.CAT_HEAVY or weapon_id in ["rocket", "railgun", "m79", "m79_thumper", "blooper_m79", "m67", "m67_recoilless", "dynamite", "m26", "grenade", "flamethrower_m2a1"]:
+		amount = 12.0
+		radius = 650.0
+	scene.report_noise(pos, amount, radius)
 
 
 func _spawn_visual_flash(pos:Vector2,dir:Vector2)->void:

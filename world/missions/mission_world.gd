@@ -8,6 +8,7 @@ extends WorldScene
 
 const STRIP_ROOM_SCENE: PackedScene = preload("res://world/missions/mission_strip_room.tscn")
 const HUD_SCENE: PackedScene = preload("res://world/missions/mission_hud.tscn")
+const SpawnDirectorScript = preload("res://world/missions/spawn_director.gd")
 
 const ZOMBIE_SCENE: PackedScene = preload("res://entities/zombie.tscn")
 const RUNNER_SCENE: PackedScene = preload("res://entities/runner.tscn")
@@ -128,6 +129,7 @@ var _wave_queue_timer: float = 0.0
 var patrol_groups_spawned: int = 0
 var _pending_alarm_waves: Array[Dictionary] = []
 var alarm_waves_triggered: int = 0
+var spawn_director = null
 var hazards: MissionHazards = null
 var stratagem_controller: StratagemController = null
 var _finished: bool = false
@@ -289,6 +291,8 @@ func _ready() -> void:
 	if jeep_network and not jeep_network.client_weapon_action_received.is_connected(_on_jeep_action):
 		jeep_network.client_weapon_action_received.connect(_on_jeep_action)
 	plan = MissionGenerator.generate(mission_seed, difficulty_index)
+	spawn_director = SpawnDirectorScript.new()
+	spawn_director.setup(plan, difficulty_index)
 	mission_name = str(plan.get("name", "ОПЕРАЦИЯ"))
 	var lp = plan.get("landing_pos", null)
 	if lp is Vector2:
@@ -2006,6 +2010,8 @@ func _on_screamer_completed(_s: Node2D, _pos: Vector2) -> void:
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	var wave_size := int(diff.get("alarm_wave_size", 10))
 	_pending_alarm_waves.append({"timer": 8.0, "count": wave_size})
+	if spawn_director:
+		spawn_director.trigger_alarm_peak(_pos)
 	_notify("КРИКУН ВЫЗВАЛ ПОДКРЕПЛЕНИЕ!")
 
 
@@ -2252,12 +2258,26 @@ func queue_zombie_spawn(variant: String = "normal") -> void:
 	_wave_queue.append(variant)
 
 
+func _connect_patrol_member(z: Node2D, trail: PackedVector2Array, wp_idx: int, is_leader: bool, group_id: int) -> void:
+	if z is ZombieEntity:
+		var ze := z as ZombieEntity
+		if is_leader:
+			if not ze.alarm_started.is_connected(_on_patrol_alarm_started):
+				ze.alarm_started.connect(_on_patrol_alarm_started)
+			if not ze.alarm_triggered.is_connected(_on_patrol_alarm_triggered):
+				ze.alarm_triggered.connect(_on_patrol_alarm_triggered)
+		ze.setup_patrol(trail, wp_idx, is_leader, group_id)
+
+
 func spawn_initial_patrols() -> int:
+	if spawn_director == null:
+		spawn_director = SpawnDirectorScript.new()
+		spawn_director.setup(plan, difficulty_index)
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	var patrol_count := int(diff.get("patrol_count", 10))
 	var trails: Array = plan.get("trails", [])
+	var patrol_defs: Array[Dictionary] = []
 	var spawned_groups := 0
-	var occupied: Array[Vector2] = []
 	for g in range(patrol_count):
 		var trail: PackedVector2Array = PackedVector2Array()
 		if not trails.is_empty():
@@ -2286,40 +2306,31 @@ func spawn_initial_patrols() -> int:
 				wp_idx = next
 				base_pos = trail[wp_idx]
 		var group_size := 2 + (g % 2)
-		for i in range(group_size):
-			var offset := Vector2(float(i - 1) * 28.0, float((i % 2) * 20 - 10))
-			var pt := base_pos + offset
-			var found := false
-			for r in range(10):
-				for j in range(16):
-					var candidate := pt if r == 0 else base_pos + Vector2.from_angle(j*TAU/16.0+g*.13+i*.61)*(30.0+r*28.0)
-					if not is_spawn_pos_walkable(candidate,16.0) or candidate.distance_to(landing_pos) < 400.0:
-						continue
-					var clear := true
-					for q in occupied:
-						if candidate.distance_squared_to(q) < 34.0*34.0:
-							clear = false
-							break
-					if clear:
-						pt = candidate
-						found = true
-						break
-				if found:
-					break
-			if not found:
-				continue
-			occupied.append(pt)
-			var z := spawn_zombie(pt, "normal")
-			if z is ZombieEntity:
-				var ze := z as ZombieEntity
-				var is_leader := (i == 0)
-				if is_leader:
-					ze.alarm_started.connect(_on_patrol_alarm_started)
-					ze.alarm_triggered.connect(_on_patrol_alarm_triggered)
-				ze.setup_patrol(trail, wp_idx, is_leader, g)
+		var members: Array[String] = ["normal"]
+		for i in range(1, group_size):
+			if difficulty_index >= 5 and i == group_size - 1 and (g % 4 == 0):
+				members.append("screamer")
+			elif difficulty_index >= 2 and i == group_size - 1 and (g % 3 == 0):
+				members.append("runner")
+			else:
+				members.append("normal")
+		patrol_defs.append({
+			"trail": trail,
+			"wp_idx": wp_idx,
+			"pos": base_pos,
+			"members": members,
+			"group_id": g,
+			"is_patrol": true,
+		})
 		spawned_groups += 1
+	spawn_director.register_virtual_patrols(patrol_defs)
 	patrol_groups_spawned = spawned_groups
 	return spawned_groups
+
+
+func report_noise(pos: Vector2, amount: float, radius: float = 450.0) -> void:
+	if spawn_director:
+		spawn_director.add_noise(pos, amount, radius)
 
 
 func _on_patrol_alarm_started(_z: Node2D) -> void:
@@ -2334,6 +2345,8 @@ func _on_patrol_alarm_triggered(_z: Node2D, _pos: Vector2) -> void:
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	var wave_size := int(diff.get("alarm_wave_size", 10))
 	_pending_alarm_waves.append({"timer": 8.0, "count": wave_size})
+	if spawn_director:
+		spawn_director.trigger_alarm_peak(_pos)
 	if _wave_notice_cooldown <= 0.0:
 		_wave_notice_cooldown = 4.0
 		_notify("ПОДКРЕПЛЕНИЕ ВРАГА В ПУТИ!")
@@ -2363,14 +2376,9 @@ func _tick_ambient_spawner(delta: float) -> void:
 	if phase != "station" and phase != "extraction":
 		return
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
-	var mult := float(diff.get("enemy_mult", 1.0))
-	var spawn_interval := float(diff.get("spawn_interval", 6.0))
 	var max_alive := int(diff.get("max_alive", 40))
 	var horde_mults := get_horde_spawn_multipliers()
-	spawn_interval *= float(horde_mults["interval_mult"])
 	max_alive = maxi(1, int(round(float(max_alive) * float(horde_mults["max_alive_mult"]))))
-	var group_min := int(diff.get("group_min", 2))
-	var group_max := int(diff.get("group_max", 3))
 	# Drain wave queue gradually so zombies trickle in instead of popping at once.
 	if not _wave_queue.is_empty():
 		_wave_queue_timer -= delta
@@ -2379,19 +2387,8 @@ func _tick_ambient_spawner(delta: float) -> void:
 			if enemies().size() < max_alive:
 				var v: String = _wave_queue.pop_front()
 				spawn_monster(get_edge_spawn_pos(_camera_floor), v)
-	_ambient_spawn_timer -= delta
-	if _ambient_spawn_timer > 0.0:
-		return
-	_ambient_spawn_timer = spawn_interval
-	var current_alive := enemies().size()
-	if current_alive >= max_alive:
-		return
-	var group_size := randi_range(group_min, group_max)
-	for _i in range(group_size):
-		if current_alive >= max_alive:
-			break
-		spawn_monster(get_edge_spawn_pos(_camera_floor), pick_wave_monster_id(difficulty_index))
-		current_alive += 1
+	if spawn_director:
+		spawn_director.tick(delta, self)
 
 
 func spawn_devil(pos: Vector2) -> Devil:
