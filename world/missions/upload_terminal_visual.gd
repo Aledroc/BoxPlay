@@ -40,20 +40,21 @@ func _process(delta:float)->void:
 		queue_redraw()
 
 func point(x:float,y:float)->Vector2:
-	return art.position+Vector2(x/160.0-.5,y/144.0-.5)*Vector2(CONSOLE.get_size())*art.scale
+	return art.position+Vector2(x/180.0-.5,y/180.0-.5)*Vector2(CONSOLE.get_size())*art.scale
 
 func _draw()->void:
 	if not is_instance_valid(art) or not powered:return
 	var color:=GREEN if progress>=0.999 else (STOP if jammed else (GREEN if online else WARM))
 	var points:=PackedVector2Array()
 	for i in 28:
-		var x:=40.0+float(i)*2.1
-		var wave:=sin(float(i)*.67-phase*6.0)*3.3+sin(float(i)*1.8-phase*2.7)*1.4 if online and not jammed else 0.0
-		points.append(point(x,46.0+(x-40.0)*.04+wave))
-	draw_polyline(points,color,3.8,true)
+		var t:=float(i)/27.0
+		var x:=lerpf(47.4,85.2,t)
+		var wave:=sin(float(i)*.67-phase*6.0)*2.0+sin(float(i)*1.8-phase*2.7)*.7 if online and not jammed else 0.0
+		points.append(point(x,lerpf(60.1,79.0,t)+wave))
+	draw_polyline(points,color,3.0,true)
 	var count:=floori(progress*3.0+.0001)
 	for i in 3:
 		var tint:=GREEN if i<count else (WARM if i==count and online else WARM.darkened(.65))
 		if i==count-1 and acknowledge and online:tint=GREEN.lerp(Color.WHITE,.28+.28*sin(phase*8.0))
-		var a:=point(41.0+float(i)*21.0,65.5+float(i)*.65)
-		draw_circle(a,4.0,tint)
+		var a:=point(51.9+float(i)*14.4,80.75+float(i)*7.2)
+		draw_circle(a,3.0,tint)
