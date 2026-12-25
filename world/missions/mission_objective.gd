@@ -50,7 +50,7 @@ func setup(mission_ref: Node, station_index: int, def: Dictionary, station_param
 # Each stage lists the instruction, interaction, bearing and required seconds.
 # Negative bearing means the station itself. Relays preserve partial progress.
 const ROUTES := {
-	"flag": [["Закрепите западный подход", "secure", 4, 17], ["Поднимите связь на востоке", "hold", 0, 16]],
+	"flag": [["Подготовьте площадку для флага", "secure", 4, 17], ["Заберите свёрнутый флаг и принесите его к мачте", "courier", 0, 8]],
 	"boss": [["Перехватите частоту штаба", "hold", 6, 18], ["Заберите приказы и вернитесь в штаб", "courier", 2, 8], ["Удержите штаб до прибытия командира", "secure", -1, 21]],
 	"destroy": [["Заберите детонатор и вернитесь к складу", "courier", 5, 9], ["Отключите охрану склада", "hold", 1, 20], ["Зачистите огневую позицию", "secure", 3, 18]],
 	"defuse": [["Доставьте сканер в центр поля", "courier", 7, 8], ["Просканируйте северный фланг", "hold", 6, 18], ["Просканируйте южный фланг", "hold", 2, 18]],
@@ -66,6 +66,7 @@ const ROUTES := {
 }
 
 const DELIVERY_HINTS := {
+	"flag": "Принесите свёрнутый флаг к мачте",
 	"boss": "Отнесите приказы в штаб", "destroy": "Подключите детонатор у склада",
 	"defuse": "Установите сканер в центре поля", "escort": "Заправьте джип",
 	"upload": "Подключите аккумулятор к радио", "breach": "Установите взрыватель у завала",
@@ -73,6 +74,7 @@ const DELIVERY_HINTS := {
 }
 
 const ITEM_ART := {
+	"flag": preload("res://assets/missions/capture_folded.svg"),
 	"boss": preload("res://assets/missions/orders.svg"),
 	"destroy": preload("res://assets/missions/detonator.svg"),
 	"defuse": preload("res://assets/missions/scanner.svg"),
@@ -275,6 +277,21 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode == "flag":
+		if stage == 0:
+			return "1/4 · Подготовьте площадку у малого флажка" if stage_time < float(route[0][3]) else "1/4 · Завершите проверку площадки"
+		if stage == 1:
+			for item in cargo:
+				if is_instance_valid(item.carrier):
+					return "2/4 · Несите свёрнутый флаг к мачте · G — положить"
+			return "2/4 · Подберите свёрнутый флаг у отмеченного поста"
+		if int(state.get("phase", 1)) == 1:
+			if state.get("contested", false):
+				return "3/4 · Подъём флага приостановлен"
+			if state.get("raising", false):
+				return "3/4 · Подъём флага · оставайтесь в круге"
+			return "3/4 · Войдите в круг, чтобы поднять флаг"
+		return "4/4 · Флаг поднят · дождитесь закрепления зоны"
 	if mode in ["deliver", "artillery_battery"] and not cargo.is_empty():
 		if load_progress > 0.0:
 			return "Заряжание · оставайтесь у пушки %.1f с" % ((1.0 - load_progress) * SHELL_LOAD_TIME)
@@ -478,6 +495,14 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode == "flag" and not done and not failed:
+		if stage == 0:
+			return "1/4 · %dс" % maxi(0, ceili(float(route[0][3]) - stage_time))
+		if stage == 1:
+			return "2/4 · Флаг"
+		if int(state.get("phase", 1)) == 1:
+			return "3/4 · %d%%" % int(float(state.get("progress", 0.0)) * 100.0)
+		return "4/4 · %dс" % maxi(0, ceili(14.0 - float(state.get("defense", 0.0))))
 	if stage < route.size():
 		if not cargo.is_empty():
 			return "Доставка"
@@ -565,13 +590,15 @@ func _tick_flag(delta: float) -> void:
 		var center: Vector2 = flag_node.global_position if is_instance_valid(flag_node) else zone
 		var radius := float(params.get("zone_radius", 70.0))
 		state["contested"] = not mission.enemies_in_radius(center, radius).is_empty()
-		if not state.contested and mission.any_player_in_radius(center, radius):
+		state["raising"] = not state.contested and mission.any_player_in_radius(center, radius)
+		if state.raising:
 			var hold_time := clampf(time_limit * 0.45, 10.0, 22.0)
 			state["progress"] = float(state.get("progress", 0.0)) + delta / hold_time
 			if float(state.get("progress", 0.0)) >= 1.0:
 				state["progress"] = 1.0
 				state["phase"] = 2
-				(flag_node as Sprite2D).texture = preload("res://assets/missions/banner.svg")
+				if is_instance_valid(flag_node) and flag_node is Sprite2D:
+					(flag_node as Sprite2D).texture = preload("res://assets/missions/banner.svg")
 				_spawn_wave(4)
 				mission.notify_objective_message(self, "ФЛАГ ПОДНЯТ — ЗАЧИСТИТЕ РАДИУС")
 		return

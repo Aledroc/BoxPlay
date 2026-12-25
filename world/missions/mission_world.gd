@@ -301,6 +301,8 @@ func _ready() -> void:
 # SETUP
 # ==============================================================================
 
+const CAPTURE_FLAG_VISUAL := preload("res://world/missions/capture_flag_visual.gd")
+
 func _build_mission_scene() -> void:
 	for p in players:
 		if is_instance_valid(p):
@@ -595,6 +597,7 @@ func _process(delta: float) -> void:
 		tick_station_modifiers()
 		tick_modifier_effects(delta)
 	_update_hud(delta)
+	_update_capture_flag_visuals()
 	_update_minimap(delta)
 	if stratagem_controller != null and is_instance_valid(stratagem_controller):
 		stratagem_controller.tick(delta,self)
@@ -2461,7 +2464,7 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/detonator.svg","res://assets/missions/scanner.svg","res://assets/missions/fuel.svg",
 	"res://assets/missions/battery.svg","res://assets/missions/fuse.svg","res://assets/missions/sample.svg",
 	"res://assets/missions/memory.svg","res://assets/missions/charge.svg","res://assets/missions/keys.svg",
-	"res://assets/missions/heavy_shell.svg"
+	"res://assets/missions/heavy_shell.svg","res://assets/missions/capture_folded.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -2589,6 +2592,9 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 	var rot:=float(data[4])/1000.
 	if not is_equal_approx(node.global_rotation,rot):node.global_rotation=rot
 	if node is Sprite2D and data.size()>=11:
+		var station := data[1]
+		if prop_kind == "flag" and station >= 0 and station < objectives.size() and objectives[station].mode == "flag":
+			objectives[station].station_prop = node
 		var spr:=node as Sprite2D;var art_index:=data[5]
 		if art_index>=0 and art_index<NETWORK_PROP_ART.size():
 			var path:String=NETWORK_PROP_ART[art_index]
@@ -3449,6 +3455,32 @@ func _update_hud(delta: float) -> void:
 
 ## The host tells the clients how the run goes, the state rides along with
 ## the snapshots.
+# Both peers draw exactly the same raising progress derived from the
+# already authoritative route-wide fraction. Decorative wind is local.
+func _update_capture_flag_visuals() -> void:
+	var client := _is_lan_client()
+	var records: Array = mission_state.get("tasks", [])
+	for i in objectives.size():
+		var obj := objectives[i]
+		if obj.mode != "flag" or not is_instance_valid(obj.station_prop):
+			continue
+		var art := obj.station_prop.get_node_or_null("CaptureFlagVisual")
+		if not is_instance_valid(art):
+			art = CAPTURE_FLAG_VISUAL.new()
+			art.name = "CaptureFlagVisual"
+			obj.station_prop.add_child(art)
+		var total := float(MissionObjective.ROUTES["flag"].size() + 1)
+		var fraction := obj.progress_ratio()
+		if client:
+			if i >= records.size() or records[i].size() != 5:
+				continue
+			fraction = float(records[i][1])
+		var main_fraction := clampf(fraction * total - (total - 1.0), 0.0, 1.0)
+		# Main phase reserves .6 of its existing progress for raising.
+		var delivered := fraction >= (total - 1.0) / total - 0.0001
+		var lift := clampf(main_fraction / 0.6, 0.0, 1.0)
+		art.configure(lift, delivered, obj.done)
+
 func _publish_mission_state(obj: MissionObjective) -> void:
 	mission_state["phase"] = phase
 	mission_state["station"] = station_index
