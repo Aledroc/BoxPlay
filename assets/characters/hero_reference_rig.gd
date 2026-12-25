@@ -386,3 +386,25 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 		_align_crawl_to_ground()
 	else:_crawl_shadow_offset=Vector2.ZERO
 
+
+
+# Illustrated suspended pose for the operation's decorative opening.
+func apply_airlift_pose(facing:Vector2)->void:
+	if not is_configured():return
+	var side:=1.0 if facing.x>=0. else -1.0
+	var near:="left" if side>0. else "right"
+	for l in ["left","right"]:
+		var sign:=-1.0 if l=="left" else 1.0
+		var depth:=2 if l==near else -1
+		_pose_joint("thigh_"+l,sign*.08,depth-2)
+		_pose_joint("shin_"+l,sign*.10,depth-3)
+		_pose_joint("foot_"+l,-sign*.10,depth-4)
+		if _uses_shared_layout:
+			var shoulder:Vector2=_bases["upper_arm_"+l]
+			var reach:=_len("forearm_"+l)+_len("hand_"+l)
+			var target:=shoulder+Vector2(-sign*.20,-.73)*reach
+			_solve_reference_arm(l,target,sign,l==near,-sign*.12,0.,0.,false)
+		else:
+			_pose_joint("upper_arm_"+l,-sign*1.85,depth+2)
+			_pose_joint("forearm_"+l,sign*.65,depth+3)
+			_pose_joint("hand_"+l,sign*.25,depth+4)

@@ -1321,7 +1321,7 @@ func _on_client_utility_action_received(peer_id:int,action_type:String,value:int
 	var nm:=get_node_or_null("/root/NetworkManager")
 	if not nm:return
 	var player:=_get_player_by_index(nm.get_peer_slot(peer_id))
-	if not is_instance_valid(player) or player.is_dead:return
+	if not is_instance_valid(player) or player.is_dead or player.airlift_active:return
 	match action_type:
 		"mech":
 			var vehicle:=FurryMech.nearest_for(player)

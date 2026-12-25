@@ -397,6 +397,7 @@ func _sync_visuals(delta: float) -> void:
 		shadow_sprite.position.y = -position.y
 
 	var facing: Vector2 = parent.facing_direction if "facing_direction" in parent else Vector2.DOWN
+	var suspended:bool=parent is PlayerEntity and parent.airlift_active
 	var brushing:bool=parent is PlayerEntity and parent.brush_clear_timer>0.0
 	var brush_phase:=1.-clampf(parent.brush_clear_timer/PlayerEntity.BRUSH_ACTION_DURATION,0.,1.) if brushing else -1.
 	if brushing:facing=parent.brush_clear_direction
@@ -508,7 +509,7 @@ func _sync_visuals(delta: float) -> void:
 		if reference_hero:_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0. and not brushing)
 		var armed:bool=_active_skin not in ENEMY_SKINS
 		if reference_hero:armed=weapon!=null or radio or beacon
-		if brushing:armed=false
+		if brushing or suspended:armed=false
 		var pose_tint:Color=char_sprite.modulate
 		if _body_rig.has_method("uses_enemy_reference_pose") and _body_rig.uses_enemy_reference_pose():
 			# The newly authored materials already carry each infected's
@@ -529,12 +530,13 @@ func _sync_visuals(delta: float) -> void:
 				"tank":
 					if bool(parent.get("is_charging")):pose_tint=Color(1.10,.82,.65)
 		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0 or brushing,armed,delta,pose_tint)
-		_update_contact_audio(parent,vel,delta)
+		if suspended and _body_rig.has_method("apply_airlift_pose"):_body_rig.apply_airlift_pose(facing)
+		if not suspended:_update_contact_audio(parent,vel,delta)
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
 			var width:float=_body_rig.shadow_width()
 			_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
-			_ground_shadow.position=_body_rig.ground_anchor()-Vector2(0,position.y)
+			_ground_shadow.position=_body_rig.ground_anchor()-(position if suspended else Vector2(0,position.y))
 	if _actor_sky_shadow and _ground_shadow:
 		var submerged:bool=_active_skin=="swamper" and bool(parent.get("submerged"))
 		_actor_sky_shadow.visible=not submerged
@@ -550,9 +552,10 @@ func _sync_visuals(delta: float) -> void:
 		if _actor_light_occluder:
 			var mask:=GameGroundShadow.FLASHLIGHT_MASK
 			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)
-			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged)
+			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged and not suspended)
 	if _active_skin not in ENEMY_SKINS:
-		_update_weapon_overlay(parent,facing)
+		if suspended:_weapon_sprite.visible=false
+		else:_update_weapon_overlay(parent,facing)
 
 
 # Use the exact transfer -> support transition of the animated foot.

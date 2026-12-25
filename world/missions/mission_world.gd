@@ -43,7 +43,13 @@ const RADIO_WIDTH := 60.0
 # 1024px textures replace 2048px originals; double scale keeps world sizes unchanged.
 const HELI_SCALE := 0.15
 const PROP_SCALE := 0.15
-const LANDING_TIME := 2.6
+const LANDING_TIME := 5.8
+const INTRO_APPROACH:=1.55
+const INTRO_DESCENT:=1.65
+const INTRO_STAGGER:=.22
+const INTRO_HOVER:=144.
+const INTRO_FEET:Array[Vector2]=[Vector2(-76,24),Vector2(66,44),Vector2(-46,-64),Vector2(76,-45)]
+const INTRO_ANCHORS:Array[Vector2]=[Vector2(-40,10),Vector2(-8,31),Vector2(-18,-5),Vector2(34,-5)]
 const STATION_TRIGGER := 165.0
 ## From this distance the squad gets the description of the task.
 const STATION_HINT := 420.0
@@ -66,6 +72,18 @@ var phase: String = "landing"
 var station_index: int = -1
 
 var _landing_timer: float = 0.0
+var _intro_elapsed:=0.
+var _intro_started:=false
+var _intro_slots:Array[int]=[]
+var _intro_spots:Dictionary={}
+var _intro_done_mask:=0
+var _intro_rope_root:Node2D
+var _intro_ropes:Dictionary={}
+var _intro_host_time:=0.
+var _intro_host_mask:=0
+var _intro_ready_slots:Dictionary={}
+var _intro_ready_retry:=.3
+var _intro_wait_time:=0.
 var _heli: Sprite2D = null
 var _heli_target: Vector2 = Vector2.ZERO
 var extraction_state: String = "idle"
@@ -132,6 +150,10 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 	if not _is_lan_host():
 		return
 	var nm := get_node("/root/NetworkManager")
+	if action=="intro_ready":
+		var slot:=int(nm.get_peer_slot(peer_id))
+		if phase=="landing" and slot>1 and is_instance_valid(_get_player_by_index(slot)):_intro_ready_slots[slot]=true
+		return
 	if action=="hazard_layout":
 		var now:=Time.get_ticks_msec()
 		if is_instance_valid(hazards) and now-int(_hazard_layout_reply_at.get(peer_id,-10000))>1500:
@@ -139,7 +161,7 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 			nm.send_world_event("hazard_layout",{"layout":hazards.base_layout()})
 		return
 	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
-	if is_instance_valid(actor) and not actor.is_dead:
+	if is_instance_valid(actor) and not actor.is_dead and not actor.airlift_active:
 		if action=="cargo_drop":
 			if actor.carrying_cargo and not actor.map_open and not actor.input_locked:
 				for obj in objectives:
@@ -582,7 +604,7 @@ func _input(event:InputEvent)->void:
 	if event.keycode!=KEY_E and event.physical_keycode!=KEY_E:return
 	if is_instance_valid(hud) and hud.is_paused:return
 	var actor:=_get_local_player()
-	if not is_instance_valid(actor) or actor.is_dead or actor.map_open:return
+	if not is_instance_valid(actor) or actor.is_dead or actor.map_open or actor.airlift_active:return
 	if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("extract")
 		else:mission_state["force_call_extraction"]=true
@@ -604,6 +626,8 @@ func _input(event:InputEvent)->void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _finished or stratagem_controller == null or not is_instance_valid(stratagem_controller):
 		return
+	var intro_actor:=_get_local_player()
+	if is_instance_valid(intro_actor) and intro_actor.airlift_active:return
 	if event is InputEventKey:
 		var ke := event as InputEventKey
 		if ke.keycode == KEY_G and ke.pressed and not ke.echo:
@@ -823,6 +847,16 @@ const PING_KINDS:Array[String]=["ground","enemy","trophy"]
 
 func get_mission_state()->Dictionary:
 	var state:=super.get_mission_state()
+	if phase=="landing" and _intro_started:
+		# 19 bytes during insertion only. The map is smaller than the u16
+		# quarter-pixel coordinate range; no dictionary per slot in snapshots.
+		var packet:=PackedByteArray();packet.resize(19)
+		packet.encode_u16(0,roundi(_intro_elapsed*100.));packet[2]=_intro_done_mask
+		for slot in range(1,5):
+			var spot:Vector2=_intro_spots.get(slot,Vector2.ZERO)
+			packet.encode_u16(3+(slot-1)*4,roundi(spot.x*4.))
+			packet.encode_u16(5+(slot-1)*4,roundi(spot.y*4.))
+		state["intro"]=packet
 	if not active_pings.is_empty():
 		var packed:=PackedFloat32Array()
 		for p in active_pings:
@@ -1058,15 +1092,99 @@ func trigger_command_recall() -> void:
 	_notify("КОМАНДОВАНИЕ ОТЗЫВАЕТ ОТРЯД — ПОСЛЕДНИЙ ВЕРТОЛЁТ ПРИБУДЕТ ЧЕРЕЗ 2 МИН!")
 
 
+func _start_intro()->void:
+	if _intro_started:return
+	_intro_started=true;_intro_rope_root=Node2D.new();_intro_rope_root.name="InsertionRopes";_intro_rope_root.z_index=4;add_child(_intro_rope_root)
+	for p in players:
+		if is_instance_valid(p):_intro_slots.append(p.player_index)
+	_intro_slots.sort()
+	var used:Array[Vector2]=[]
+	for slot in _intro_slots:
+		var desired:=landing_pos+INTRO_FEET[slot-1]
+		var chosen:=desired
+		var desired_clear:=is_spawn_pos_walkable(desired,16.)
+		for prior in used:
+			if desired.distance_to(prior)<36.:desired_clear=false
+		if not desired_clear:
+			# Preserve a genuinely walkable, separated landing around the pad.
+			for n in range(24):
+				var candidate:=landing_pos+INTRO_FEET[slot-1].rotated(float(n%8)*PI/4.).normalized()*(62.+float(n/8)*22.)
+				var clear:=is_spawn_pos_walkable(candidate,16.)
+				for prior in used:
+					if candidate.distance_to(prior)<36.:clear=false
+				if clear:chosen=candidate;break
+		chosen=chosen.snapped(Vector2(.25,.25));_intro_spots[slot]=chosen;used.append(chosen)
+		var line:=Line2D.new();line.width=2.8;line.default_color=Color("#282b23");line.antialiased=true
+		var highlight:=Line2D.new();highlight.width=1.05;highlight.default_color=Color("#b09d70");line.add_child(highlight)
+		_intro_rope_root.add_child(line);_intro_ropes[slot]=line
+		var actor:=_get_player_by_index(slot)
+		if is_instance_valid(actor):actor.set_airlift_visual(chosen,Vector2.ZERO,Vector2.DOWN,false)
+
+func _intro_ends_at()->float:
+	return INTRO_APPROACH+INTRO_DESCENT+float(maxi(0,_intro_slots.size()-1))*INTRO_STAGGER+.95
+
 func _tick_landing(delta: float) -> void:
+	_start_intro()
+	var client:=_is_lan_client()
+	if client:
+		# Give the actual client scene time to draw before it signals ready.
+		# A slow load must not skip the helicopter sequence.
+		if _intro_host_time<=.01:
+			_intro_ready_retry-=delta
+			if _intro_ready_retry<=0.:
+				_intro_ready_retry=.6;get_node("/root/NetworkManager").send_client_weapon_action("intro_ready")
+		_intro_elapsed=minf(_intro_elapsed+delta,_intro_host_time+.12) if _intro_host_time>0. else 0.
+	else:
+		var ready:=true
+		for p in players:
+			if is_instance_valid(p) and p.player_index!=1 and not _intro_ready_slots.has(p.player_index):ready=false
+		_intro_wait_time+=delta
+		if ready or not _is_lan_host() or _intro_wait_time>=30.:_intro_elapsed+=delta
+	var hover:=landing_pos+Vector2(0,-INTRO_HOVER)
+	var approach:=smoothstep(0.,INTRO_APPROACH,_intro_elapsed)
+	var last_contact:=_intro_ends_at()-.95
+	var depart:=smoothstep(last_contact,_intro_ends_at(),_intro_elapsed)
 	if is_instance_valid(_heli):
-		_heli.position = _heli.position.lerp(_heli_target, clampf(delta * 2.2, 0.0, 1.0))
+		_heli.position=(landing_pos+Vector2(-170,-310)).lerp(hover,approach)+Vector2(220,-230)*depart
 		_update_heli_shadow()
-	_landing_timer -= delta
-	if _landing_timer <= 0.0:
-		phase = "station"
-		station_index = 0
+	for i in _intro_slots.size():
+		var slot:=_intro_slots[i];var actor:=_get_player_by_index(slot)
+		var line:Line2D=_intro_ropes[slot]
+		var bit:=1<<(slot-1)
+		if not is_instance_valid(actor):
+			line.hide()
+			if not client:_intro_done_mask|=bit
+			continue
+		var start:=INTRO_APPROACH+float(i)*INTRO_STAGGER
+		var t:=clampf((_intro_elapsed-start)/INTRO_DESCENT,0.,1.)
+		var released:=bool((_intro_host_mask if client else _intro_done_mask)&bit)
+		if released or (not client and t>=1.):
+			if not client:_intro_done_mask|=bit
+			line.hide();actor.finish_airlift();continue
+		var ground:Vector2=_intro_spots[slot]
+		var anchor:=hover+INTRO_ANCHORS[slot-1]
+		var foot:=anchor+Vector2(0,34)
+		foot=foot.lerp(ground,smoothstep(0.,1.,t))
+		var shown:=_intro_elapsed>=start
+		actor.set_airlift_visual(ground,foot-ground,Vector2(-.35 if ground.x<landing_pos.x else .35,.94),shown)
+		line.visible=shown
+		if shown:
+			var grip:=foot+Vector2(0,-34)
+			if is_instance_valid(actor.visual_root):
+				var rig=actor.visual_root.get("_body_rig")
+				if is_instance_valid(rig) and rig.is_configured():grip=actor.visual_root.to_global(rig.hand_anchor(actor.facing_direction))
+			var bottom:=ground+Vector2(0,-3)
+			var points:=PackedVector2Array([anchor,grip,bottom])
+			line.points=points;(line.get_child(0) as Line2D).points=points
+	if not client and _intro_elapsed>=_intro_ends_at():
+		_end_intro();phase="station";station_index=0
 		_notify("ВЫСАДКА ЗАВЕРШЕНА — ОТКРОЙТЕ КАРТУ [TAB]")
+
+func _end_intro()->void:
+	for p in players:
+		if is_instance_valid(p):p.finish_airlift()
+	if is_instance_valid(_intro_rope_root):_intro_rope_root.queue_free();_intro_rope_root=null
+	if is_instance_valid(_heli) and _heli_target==landing_pos:_heli.queue_free();_heli=null
 
 
 func _tick_station(delta: float) -> void:
@@ -1898,12 +2016,14 @@ func spawn_initial_patrols() -> int:
 
 
 func _on_patrol_alarm_started(_z: Node2D) -> void:
+	if phase=="landing" and _intro_done_mask==0:return
 	if _alarm_notice_cooldown <= 0.0:
 		_alarm_notice_cooldown = 4.0
 		_notify("ТРЕВОГА! Убейте лидера патруля!")
 
 
 func _on_patrol_alarm_triggered(_z: Node2D, _pos: Vector2) -> void:
+	if phase=="landing" and _intro_done_mask==0:return
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	var wave_size := int(diff.get("alarm_wave_size", 10))
 	_pending_alarm_waves.append({"timer": 8.0, "count": wave_size})
@@ -3115,7 +3235,17 @@ func _on_mission_state_received(state: Dictionary) -> void:
 	if st >= 0 and st < total and st != station_index:
 		station_index = st
 	if state.has("phase"):
+		var previous_phase:=phase
 		phase = str(state.get("phase", phase))
+		if phase=="landing" and state.get("intro") is PackedByteArray and state.intro.size()==19:
+			_start_intro()
+			var packet:PackedByteArray=state.intro
+			_intro_host_time=float(packet.decode_u16(0))*.01;_intro_host_mask=int(packet[2])
+			_intro_elapsed=maxf(_intro_elapsed,_intro_host_time-.06)
+			for slot in _intro_slots:
+				var pos:=Vector2(packet.decode_u16(3+(slot-1)*4),packet.decode_u16(5+(slot-1)*4))*.25
+				if pos!=Vector2.ZERO:_intro_spots[slot]=pos
+		elif previous_phase=="landing" and phase!="landing":_end_intro()
 	if state.has("day_elapsed"):
 		_day_elapsed = float(state["day_elapsed"])
 	if state.has("op_time"):

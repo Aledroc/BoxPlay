@@ -609,7 +609,7 @@ func _update_overhead_players() -> void:
 			continue
 		var p_idx: int = clampi(int(node.player_index) if "player_index" in node else 1, 1, 4)
 		var is_dead_flag: bool = node.is_dead if "is_dead" in node else false
-		var is_vis: bool = node.visible and not is_dead_flag
+		var is_vis: bool = node.visible and not is_dead_flag and not (node is PlayerEntity and node.airlift_active)
 
 		var widgets := _get_or_create_overhead_widgets(p_idx)
 		var target_box: VBoxContainer = widgets.get("box", null)

@@ -163,6 +163,43 @@ func cargo_speed_factor() -> float:
 	return 0.45 if carrying_shell else (0.72 if carrying_cargo else 1.0)
 
 var input_locked: bool = false
+# Cinematic presentation only: grounded game coordinates remain authoritative.
+var airlift_active:=false
+var airlift_offset:=Vector2.ZERO
+var _airlift_collision_layer:=0
+var _airlift_collision_mask:=0
+var _airlift_old_lock:=false
+var _airlift_old_z:=0
+
+func set_airlift_visual(ground:Vector2,offset:Vector2,direction:Vector2,shown:bool)->void:
+	if not airlift_active:
+		_airlift_collision_layer=collision_layer;_airlift_collision_mask=collision_mask
+		_airlift_old_lock=input_locked;_airlift_old_z=z_index
+		airlift_active=true;input_locked=true;collision_layer=0;collision_mask=0;z_index=6
+		grant_spawn_invulnerability(10.)
+	global_position=ground;airlift_offset=offset
+	velocity=Vector2.ZERO;move_velocity=Vector2.ZERO
+	facing_direction=direction;current_aim_direction=direction
+	visible=shown
+	if is_instance_valid(name_label):name_label.hide()
+	if is_instance_valid(color_indicator):color_indicator.hide()
+	if is_instance_valid(visual_root):visual_root.position=offset
+
+func finish_airlift()->void:
+	if not airlift_active:return
+	airlift_active=false;airlift_offset=Vector2.ZERO
+	input_locked=_airlift_old_lock
+	collision_layer=_airlift_collision_layer;collision_mask=_airlift_collision_mask;z_index=_airlift_old_z
+	visible=true
+	if is_instance_valid(name_label):name_label.show()
+	if is_instance_valid(color_indicator):color_indicator.show()
+	if is_instance_valid(visual_root):visual_root.position=Vector2.ZERO
+	velocity=Vector2.ZERO;move_velocity=Vector2.ZERO
+	remote_move_vec=Vector2.ZERO;remote_fire=false;remote_fire_alt=false
+	_prediction_move=Vector2.ZERO;_prediction_seq=0;_prediction_history.clear();_prediction_error=Vector2.ZERO
+	spawn_invulnerability_timer=2.
+	reset_physics_interpolation()
+
 var remote_move_vec: Vector2 = Vector2.ZERO
 var remote_aim_vec: Vector2 = Vector2.ZERO
 var remote_fire: bool = false
@@ -276,6 +313,7 @@ func _can_switch_weapon_with_wheel() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if airlift_active:return
 	_update_brush_action(delta)
 	_update_forest_poison_icon()
 	stratagem_throw_timer=maxf(0.0,stratagem_throw_timer-delta)
@@ -1094,7 +1132,9 @@ func apply_network_state(
 	weapon_state:Dictionary={}
 ) -> void:
 	_puppet_target_pos=pos
-	if is_instance_valid(network_mech):
+	if airlift_active:
+		_has_puppet_target=true
+	elif is_instance_valid(network_mech):
 		# The hull's interpolated transform owns the seated actor.
 		_last_ack=maxi(_last_ack,int(weapon_state.get("ack",0)))
 		_has_puppet_target=true
