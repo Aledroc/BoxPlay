@@ -43,6 +43,11 @@
 - **Автор**: Boxhead 2Play (локальная процедурная генерация через `tools/generate_weapon_assets.gd`)
 - **Лицензия**: CC0 1.0 / Project-internal
 
+## Legacy Weapon Icon Redraw
+- **Файлы**: 16 исходных иконок оружия в `assets/weapons/icons/` без изменений имён, размера 512×256 RGBA и прозрачного фона. M14, M34 WP и M67 сохранены в актуальных утверждённых версиях.
+- **Автор**: Boxhead 2Play (локальная векторная отрисовка через `tools/redraw_legacy_weapon_icons.ps1`)
+- **Лицензия**: CC0 1.0 / Project-internal
+
 ## Спрайты монстров (F6, §25)
 - `assets/enemies/*_sheet.png` (1280×512, 10×4 кадра по 128×128) и `assets/enemies/*_frames.tres` (`runner`, `screamer`, `spitter`, `swamper`, `bomber`, `tank`, `queen`):
   - Процедурно сгенерированы для проекта скриптом `tools/generate_enemy_assets.gd` по описаниям бестиария §25 `docs/DESIGN_HD1_VIETNAM.md` (стиль Boxhead, 4 направления, анимации stand/walk/attack/dying/dead).
