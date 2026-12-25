@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="92" height="87" viewBox="0 0 92 87">
+  <!-- Stylized field-catalogue light suspended over the river. No item model. -->
+  <g stroke="#34352a" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <g stroke-width="2.1"><path d="M12 28 46 69 27 31M47 29 46 69 66 29M79 28 46 69"/></g>
+    <g stroke="#c6ac7e" stroke-width="1"><path d="M13 29 46 68M47 30 46 68M77 29 46 68"/></g>
+    <path d="M5 31 12 20 24 11 39 5 53 4 69 10 82 20 88 30 78 28 67 34 56 29 45 34 34 30 24 34 16 28Z" stroke-width="3.1" fill="#d8c99a"/>
+    <path d="m8 28 14-13 18-9-10 10-7 12-8-2Z" fill="#ab865e" stroke="none"/>
+    <path d="m24 31 8-13 9-10 7-2-5 12-1 13-9-3Z" fill="#eee2b8" stroke="none"/>
+    <path d="m46 31 1-13 4-12 8 3 2 9-4 9Z" fill="#c49e73" stroke="none"/>
+    <path d="m60 29 .4-11-3-10 11 4 8 9 2 5-11 5Z" fill="#ead3a2" stroke="none"/>
+    <path d="m79 26-3-8 7 6 3 5Z" fill="#998065" stroke="none"/>
+    <path d="m19 21 9-8m6 3 7-7m23 3 7 5" stroke="#fff1cd" stroke-width="2.1"/>
+    <path d="m42 68 6-1 2 5-3 5-5-3Z" fill="#847750" stroke-width="2.8"/>
+    <path d="m44 73 4-1 2 5-4 7-4-7Z" stroke="#edba67" fill="#fff5c3" stroke-width="1.7"/>
+  </g>
+</svg>

@@ -21,6 +21,8 @@ var _head:Texture2D
 var _asset_id:=""
 static var _explosion_frames_cache: Array[Texture2D] = []
 var _redraw_timer: float = 0.0
+var _field_light: TextureRect
+const FIELD_LIGHT_PATH := "res://ui/field_light_preview.gd"
 var _flare:Texture2D=preload("res://assets/effects/flare_glob.svg")
 var _frames:Array[Texture2D]=[]
 
@@ -35,6 +37,7 @@ func _ready()->void:
 func select_item(id:String)->void:
 	item_id=id
 	elapsed=0.0
+	_redraw_timer=0.0
 	category=str(StratagemData.get_stratagem(id).get("category",""))
 	cue=StratagemData.category_color(id)
 	_asset_id=""
@@ -44,11 +47,27 @@ func select_item(id:String)->void:
 func _refresh_activity()->void:
 	var active:=is_visible_in_tree() and not item_id.is_empty()
 	set_process(active)
+	if active and item_id=="flare":
+		if _field_light==null:
+			# Load the plates only when the catalogue actually needs this card.
+			var miniature:=load(FIELD_LIGHT_PATH) as Script
+			_field_light=miniature.new() as TextureRect
+			add_child(_field_light)
+			_field_light.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			_field_light.offset_bottom=-28.
+		_field_light.call("show_moment",elapsed)
+	elif _field_light!=null:
+		_field_light.hide()
+		_field_light.queue_free()
+		_field_light=null
 	if not active:
 		_art=null;_head=null;_frames.clear();_asset_id=""
 		return
 	if _asset_id==item_id:return
 	_asset_id=item_id
+	if item_id=="flare":
+		_art=null;_head=null;_frames.clear()
+		return
 	_art=StratagemData.load_icon(item_id)
 	_head=null;_frames.clear()
 	if category=="turret" and item_id!="barricade_sandbags":
@@ -77,6 +96,7 @@ func _process(delta:float)->void:
 	_redraw_timer += delta
 	if _redraw_timer >= 0.033:
 		_redraw_timer = 0.0
+		if _field_light!=null:_field_light.call("show_moment",elapsed)
 		queue_redraw()
 
 func _icon(tex:Texture2D,center:Vector2,extent:Vector2,tint:=Color.WHITE)->void:
@@ -111,6 +131,13 @@ func _effect(point:Vector2,phase:float,extent:float)->void:
 
 func _draw()->void:
 	if item_id.is_empty():return
+	if item_id=="flare" and _field_light!=null:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("#172422"))
+		draw_rect(Rect2(0,size.y-28.,size.x,28.),Color("#202b28"))
+		var legend:=str(_field_light.call("moment_label",elapsed))
+		draw_string(VietnamTheme.FONT_REGULAR,Vector2(9,size.y-10),legend,HORIZONTAL_ALIGNMENT_LEFT,size.x-18,12,Color("#eee1be"))
+		draw_rect(Rect2(0,size.y-2.,size.x*elapsed/LOOP_SECONDS,2),cue)
+		return
 	var bounds:=Rect2(Vector2.ZERO,size)
 	draw_texture_rect(GROUND,bounds,false,Color(.88,.91,.76))
 	draw_rect(bounds,Color(.07,.10,.045,.15))
