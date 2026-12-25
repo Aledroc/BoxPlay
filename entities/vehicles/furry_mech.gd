@@ -299,6 +299,8 @@ func exit() -> PlayerEntity:
 		if _driver_had_damage_before:exited.set_meta("damage_taken_mult",_driver_damage_before)
 		elif exited.has_meta("damage_taken_mult"):exited.remove_meta("damage_taken_mult")
 		exited.remote_move_vec=Vector2.ZERO;exited.remote_fire=false;exited.remote_fire_alt=false
+		exited.remote_run=false;exited.move_velocity=Vector2.ZERO;exited.velocity=Vector2.ZERO;exited.knockback_velocity=Vector2.ZERO
+		exited.is_sprinting=false;exited.reset_physics_interpolation()
 		_set_driver_collision(exited, not exited.is_dead)
 	# Стволы снова принадлежат меху.
 	if _primary != null and is_instance_valid(_primary):

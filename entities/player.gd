@@ -222,6 +222,11 @@ var remote_aim_vec: Vector2 = Vector2.ZERO
 var remote_fire: bool = false
 var remote_fire_alt:=false
 var network_mech:CharacterBody2D=null
+# A freed network vehicle may compare equal to null while it still owns
+# the avatar's input/visibility. Track that ownership independently.
+var _network_vehicle_claim:=false
+var _network_vehicle_previous_lock:=false
+var _network_vehicle_previous_visibility:=true
 var remote_run:bool=false
 var remote_input_seq:int=0
 var remote_consumed_seq:int=0
@@ -332,6 +337,7 @@ func _can_switch_weapon_with_wheel() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if is_network_puppet and _network_vehicle_claim and not is_instance_valid(network_mech):set_network_mech(null)
 	if airlift_active:return
 	airlift_land_timer=maxf(0.,airlift_land_timer-delta)
 	_update_brush_action(delta)
@@ -1198,19 +1204,29 @@ func set_remote_input(move_v:Vector2,aim_v:Vector2,fire_pressed:bool,seq:int=0,r
 # state. Suspend on-foot prediction while the local camera follows the hull.
 func set_network_mech(vehicle:CharacterBody2D)->void:
 	if not is_network_puppet:return
-	var was_mounted:=is_instance_valid(network_mech)
-	if vehicle==network_mech and not was_mounted:return
-	var changed:=vehicle!=network_mech
-	network_mech=vehicle
 	var mounted:=is_instance_valid(vehicle)
-	input_locked=mounted
-	visible=not mounted
+	var had_claim:=_network_vehicle_claim
+	if not mounted and not had_claim:
+		network_mech=null
+		return
+	var changed:=not mounted or not had_claim or vehicle!=network_mech
+	if mounted and not had_claim:
+		_network_vehicle_previous_lock=input_locked
+		_network_vehicle_previous_visibility=visible
+	network_mech=vehicle if mounted else null
+	_network_vehicle_claim=mounted
+	if mounted:
+		input_locked=true;visible=false
+	elif not airlift_active:
+		input_locked=_network_vehicle_previous_lock
+		visible=_network_vehicle_previous_visibility
 	var shape:=get_node_or_null("CollisionShape2D") as CollisionShape2D
-	if shape and changed:shape.set_deferred("disabled",mounted or is_dead)
+	if shape and changed and not airlift_active:shape.set_deferred("disabled",mounted or is_dead)
 	if changed:
 		_prediction_move=Vector2.ZERO;_prediction_seq=0;_prediction_history.clear();_prediction_error=Vector2.ZERO
 		_predicted_feedback.clear();_visual_trigger_down=false;move_velocity=Vector2.ZERO;velocity=Vector2.ZERO
-		global_position=vehicle.global_position if mounted else _puppet_target_pos
+		is_sprinting=false
+		if not airlift_active:global_position=vehicle.global_position if mounted else _puppet_target_pos
 		reset_physics_interpolation()
 
 
