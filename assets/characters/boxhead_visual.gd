@@ -69,6 +69,7 @@ const SHADOWS_BY_SKIN := {
 
 static var _weapon_sprite_cache: Dictionary = {}
 static var _held_art_tip_cache: Dictionary = {}
+static var _held_art_layout_cache:Dictionary={}
 
 var _weapon_sprite: Sprite2D = null
 var _weapon_branch_id: String = ""
@@ -568,7 +569,12 @@ func _sync_visuals(delta: float) -> void:
 		_body_rig.set_attack_stage(stage,charge)
 		var reference_hero:bool=_body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
 		var beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
-		if reference_hero:_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0. and not brushing)
+		if reference_hero:
+			_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0. and not brushing)
+			if is_instance_valid(weapon) and not radio and not beacon and throwing<=0. and not brushing:
+				var art:=_get_weapon_sprite_tex(str(weapon.weapon_id))
+				var layout:=_held_art_layout(art,_body_rig.held_visual_is_compact())
+				_body_rig.set_held_art_layout(float(layout.aspect),Vector2(layout.near),Vector2(layout.far))
 		var armed:bool=_active_skin not in ENEMY_SKINS
 		if reference_hero:armed=weapon!=null or radio or beacon
 		if brushing or suspended:armed=false
@@ -681,6 +687,42 @@ func _get_utility_texture()->Texture2D:
 		_weapon_sprite_cache["machete_utility"]=load(path) as Texture2D
 	return _weapon_sprite_cache.get("machete_utility") as Texture2D
 
+# Inventory card canvases deliberately contain transparent margins. Use
+# the actual visible illustration for hand scale and place its purely
+# artistic contact markers on opaque pixels, never on a transparent margin.
+func _art_contact_uv(img:Image,bounds:Rect2i,wanted:Vector2)->Vector2:
+	var best:=wanted
+	var score:=INF
+	for y in range(bounds.position.y,bounds.end.y,2):
+		for x in range(bounds.position.x,bounds.end.x,2):
+			if img.get_pixel(x,y).a<.58:continue
+			var uv:=(Vector2(x,y)+Vector2(.5,.5)-Vector2(bounds.position))/Vector2(bounds.size)
+			var distance:=uv.distance_squared_to(wanted)
+			if distance<score:score=distance;best=uv
+	return best
+
+func _held_art_layout(texture:Texture2D,compact:bool)->Dictionary:
+	var fallback:Dictionary={"texture":texture,"aspect":.45,"near":Vector2(.29,.5),"far":Vector2(.65,.5)}
+	if not is_instance_valid(texture):return fallback
+	var key:="%d:%d"%[texture.get_instance_id(),int(compact)]
+	if _held_art_layout_cache.has(key):return _held_art_layout_cache[key]
+	var img:=texture.get_image()
+	if img==null or img.is_empty():return fallback
+	if img.is_compressed():img.decompress()
+	var bounds:=img.get_used_rect()
+	if bounds.size.x<2 or bounds.size.y<2:return fallback
+	var cropped:Texture2D=texture
+	if bounds.position!=Vector2i.ZERO or bounds.size!=Vector2i(texture.get_size()):
+		var atlas:=AtlasTexture.new()
+		atlas.atlas=texture;atlas.region=Rect2(bounds);atlas.filter_clip=true
+		cropped=atlas
+	var desired_near:=Vector2(.35,.68) if compact else Vector2(.27,.58)
+	var desired_far:=Vector2(.56,.60) if compact else Vector2(.64,.52)
+	var result:Dictionary={"texture":cropped,"aspect":float(bounds.size.y)/float(bounds.size.x),"near":_art_contact_uv(img,bounds,desired_near),"far":_art_contact_uv(img,bounds,desired_far)}
+	_held_art_layout_cache[key]=result
+	return result
+
+
 func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	if not _weapon_sprite:
 		return
@@ -746,10 +788,16 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 		_weapon_sprite.visible = false
 		_hide_weapon_branch_overlay()
 		return
+	var reference_pose:bool=not radio and not armed_beacon and _body_rig and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
+	var pose:Dictionary=_body_rig.held_visual_pose() if reference_pose else {}
+	var art_layout:Dictionary={}
+	if not radio and not armed_beacon:
+		var compact:bool=_body_rig.held_visual_is_compact() if _body_rig and _body_rig.has_method("held_visual_is_compact") else false
+		art_layout=_held_art_layout(tex,compact)
+		tex=art_layout.texture
 	var discontinuity:bool=_weapon_sprite.texture!=tex or not _weapon_sprite.visible
 	_weapon_sprite.texture=tex
-	if not radio and not armed_beacon and _body_rig and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose():
-		var pose:Dictionary=_body_rig.held_visual_pose()
+	if reference_pose:
 		if bool(pose.visible):
 			_weapon_sprite.position=pose.position
 			if parent is PlayerEntity and parent.confirmed_shot_pose>0.:
@@ -769,12 +817,17 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 			target_len=35.0
 		elif wid in ["uzi","m3_grease_gun","tunnel_rat","xm177"]:
 			target_len=23.0
+		if not art_layout.is_empty():target_len=minf(target_len,21./maxf(.1,float(art_layout.aspect)))
 	var max_dim := maxf(float(tex.get_width()), 1.0)
 	var sc := clampf(target_len / max_dim, 0.035, 1.0)
 	_weapon_sprite.scale = Vector2(sc, sc)
 	_weapon_sprite.position = _body_rig.hand_anchor(facing)+facing*(1.0 if radio or armed_beacon else target_len*.20) if _body_rig and _body_rig.is_configured() else Vector2(0,-14)+facing*10
 	_weapon_sprite.rotation = 0.0 if radio or armed_beacon else facing.angle()
 	_weapon_sprite.flip_v = not (radio or armed_beacon) and facing.x < 0.0
+	if not art_layout.is_empty() and _body_rig and _body_rig.is_configured():
+		var contact:=Vector2(art_layout.near)-Vector2(.5,.5)
+		var art_offset:=Vector2(contact.x*target_len,contact.y*target_len*float(art_layout.aspect)*(-1. if _weapon_sprite.flip_v else 1.))
+		_weapon_sprite.position=_body_rig.hand_anchor(facing)-art_offset.rotated(_weapon_sprite.rotation)
 	_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
 	_show_held_sprite(discontinuity)
 	if radio or armed_beacon:

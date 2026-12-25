@@ -19,6 +19,11 @@ var _held_near:="left"
 var _held_facing:=Vector2.DOWN
 var _held_length:=30.0
 var _held_grip_error:=0.0
+# Image-space contact markers on the existing illustration; these are
+# visual rig attachments only and do not describe the depicted object.
+var _held_art_aspect:=.45
+var _held_near_uv:=Vector2(.29,.5)
+var _held_far_uv:=Vector2(.65,.5)
 
 func reset_life_pose()->void:
 	super.reset_life_pose()
@@ -71,11 +76,20 @@ func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 	var smooth_rot:=lerp_angle(b.rotation,angle,blend)
 	super._pose_joint(p,smooth_rot,z,smooth_pos-Vector2(_bases[p]))
 
-func held_visual_length()->float:
+func held_visual_base_length()->float:
 	if _weapon_mode in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite"]:return 16.
 	if _weapon_mode in ["m60","m67_recoilless","rocket","railgun","m72_law","flamethrower_m2a1"]:return 35.
 	if _weapon_mode in ["uzi","m3_grease_gun","tunnel_rat","xm177"]:return 23.
 	return 30.
+func held_visual_is_compact()->bool:
+	return held_visual_base_length()<19.
+
+func held_visual_length()->float:
+	# A tall illustrated inventory prop must not cover an entire person.
+	# This is only the on-screen art envelope; item data is unchanged.
+	return minf(held_visual_base_length(),21./maxf(.1,_held_art_aspect))
+
+
 func held_visual_pose()->Dictionary:
 	return {"visible":_held_visible,"position":(get_parent() as Node2D).to_local(_held_sprite_center),"angle":_held_sprite_angle,"length":_held_length,"z":-1 if _held_facing.y<-.50 else 3,"flip_v":_held_axis.x<0.,"grip_error":_held_grip_error}
 func _prepare_held_visual(forward:Vector2,torso_height:float,running:float,dt:float)->void:
@@ -87,12 +101,21 @@ func _prepare_held_visual(forward:Vector2,torso_height:float,running:float,dt:fl
 	_held_near="left" if _hold_side>0. else "right"
 	var torso:=_bones["torso"] as Bone2D
 	_held_center_world=torso.to_global(Vector2(_hold_side*8.0,torso_height*(.47-.06*running-.055*_crouch)))
+func set_held_art_layout(aspect:float,near_uv:Vector2,far_uv:Vector2)->void:
+	_held_art_aspect=clampf(aspect,.1,8.)
+	_held_near_uv=near_uv.clamp(Vector2.ZERO,Vector2.ONE)
+	_held_far_uv=far_uv.clamp(Vector2.ZERO,Vector2.ONE)
+
+func _held_contact_offset(limb:String)->Vector2:
+	var uv:=_held_near_uv if limb==_held_near else _held_far_uv
+	var mirror:=-1. if _held_axis.x<0. else 1.
+	return _held_axis*((uv.x-.5)*_held_length)+_held_axis.rotated(PI*.5)*((uv.y-.5)*_held_length*_held_art_aspect*mirror)
+
 func _grip_target(limb:String)->Vector2:
 	var torso:=_bones["torso"] as Bone2D
-	var offset:float=-_held_length*.21 if limb==_held_near else _held_length*.15
-	# These are sprite attachment offsets, not real equipment mechanics.
-	var world_pos:=_held_center_world+_held_axis*offset
-	return torso.to_local(world_pos)-Vector2(0,4.0)
+	var world_pos:=_held_center_world+_held_contact_offset(limb)
+	return torso.to_local(world_pos)-Vector2(0,4.)
+
 func _palm_world(limb:String)->Vector2:
 	var b:=_bones["hand_"+limb] as Bone2D
 	return b.to_global(Vector2(_hands.get("hand_"+limb,Vector2(0,6)))*.60)
@@ -100,9 +123,9 @@ func _finish_held_visual()->void:
 	var primary:=_palm_world(_held_near)
 	var other:="right" if _held_near=="left" else "left"
 	var secondary:=_palm_world(other)
-	_held_sprite_center=primary+_held_axis*_held_length*.21
+	_held_sprite_center=primary-_held_contact_offset(_held_near)
 	_held_sprite_angle=_held_axis.angle()
-	_held_grip_error=secondary.distance_to(_held_sprite_center+_held_axis*_held_length*.15)
+	_held_grip_error=secondary.distance_to(_held_sprite_center+_held_contact_offset(other))
 
 func _solve_reference_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool,depth_mix:float=0.)->void:
 	var thigh:="thigh_"+limb
