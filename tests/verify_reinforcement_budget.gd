@@ -39,7 +39,7 @@ func solo_test()->void:
  p.die();await get_tree().process_frame
  check(not mission._finished and p.is_dead and mission.has_fallen_operatives(),"solo death must not end operation with reserve")
  check(mission.stratagem_controller.is_stratagem_available("reinforce",mission).ok,"reinforce becomes available after death")
- mission._tick_reinforcements(2.6);await get_tree().physics_frame;await get_tree().process_frame
+ mission.phase="station";mission._tick_reinforcements(2.6);mission._tick_reinforcement_flight(3.0);await get_tree().physics_frame;await get_tree().process_frame
  check(not p.is_dead and mission.reinforcements_left==4 and not p.collision_shape.disabled,"auto solo reserve consumed once and collider restored")
  mission.reinforcements_left=0;p.die();mission._tick_reinforcements(.1)
  check(mission._finished and not mission.stratagem_controller.is_stratagem_available("reinforce",mission).ok,"zero reserve ends all-dead operation")
@@ -54,7 +54,7 @@ func _process(_dt:float)->void:
  var t:=Time.get_ticks_msec()-started
  var host_player:=mission._get_player_by_index(1)
  if role=="host":
-  if phase==1 and t>3000:
+  if phase==1 and mission.phase=="station":
    host_player.die();phase=2
    check(not mission._finished and mission.get_alive_players().size()==1,"single death preserves active mission")
   if phase==2 and not host_player.is_dead and t>4000:

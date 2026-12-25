@@ -23,6 +23,10 @@ const MINE_SCENE: PackedScene = preload("res://objects/mine.tscn")
 const PICKUP_SCENE: PackedScene = preload("res://objects/supply_pickup.tscn")
 const EXPLOSION_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
 const MODIFIER_ZONE_VISUAL:=preload("res://effects/modifier_zone_visual.gd")
+const REINFORCEMENT_FLIGHT_VISUAL:=preload("res://world/missions/reinforcement_airlift_visual.gd")
+const HELI_ROTOR_VISUAL:=preload("res://assets/missions/heli_rotor_visual.gd")
+const HELI_VIEWS:=preload("res://assets/missions/heli_views.gd")
+const AIRLIFT_WIND_VISUAL:=preload("res://world/missions/airlift_wind_visual.gd")
 
 const TEX_HELICOPTER: Texture2D = preload("res://assets/missions/op_helicopter.png")
 const ESCORT_JEEP := preload("res://world/missions/escort_jeep.gd")
@@ -41,15 +45,14 @@ const RADIO_REGION := Rect2(209.0, 730.0, 253.0, 321.0)
 const RADIO_WIDTH := 60.0
 
 # 1024px textures replace 2048px originals; double scale keeps world sizes unchanged.
-const HELI_SCALE := 0.15
+const HELI_SCALE := HELI_VIEWS.SCALE
 const PROP_SCALE := 0.15
 const LANDING_TIME := 5.8
 const INTRO_APPROACH:=1.55
 const INTRO_DESCENT:=1.65
-const INTRO_STAGGER:=.22
+const INTRO_STAGGER:=.32
 const INTRO_HOVER:=144.
-const INTRO_FEET:Array[Vector2]=[Vector2(-76,24),Vector2(66,44),Vector2(-46,-64),Vector2(76,-45)]
-const INTRO_ANCHORS:Array[Vector2]=[Vector2(-40,10),Vector2(-8,31),Vector2(-18,-5),Vector2(34,-5)]
+const INTRO_FEET:Array[Vector2]=[Vector2(-42,52),Vector2(42,52),Vector2(-27,-58),Vector2(27,-58)]
 const STATION_TRIGGER := 165.0
 ## From this distance the squad gets the description of the task.
 const STATION_HINT := 420.0
@@ -84,6 +87,15 @@ var _intro_host_mask:=0
 var _intro_ready_slots:Dictionary={}
 var _intro_ready_retry:=.3
 var _intro_wait_time:=0.
+var _airlift_wind:Node2D
+var _airlift_wind_amount:=0.
+var _intro_heading:=3
+var _intro_camera_active:=false
+var _intro_camera_zoom:=Vector2.ONE
+var _intro_bars:CanvasLayer
+var _intro_top:ColorRect
+var _intro_bottom:ColorRect
+var _intro_weight:=0.
 var _heli: Sprite2D = null
 var _heli_target: Vector2 = Vector2.ZERO
 var extraction_state: String = "idle"
@@ -134,6 +146,10 @@ var reinforcements_left: int = 20
 var _auto_reinforce_timer: float = 0.0
 var _remote_stratagem_controllers:Dictionary={}
 var _reinforcement_initialized:bool=false
+var _reinforcement_flight:Dictionary={}
+var _reinforcement_visual:Node2D
+var _reinforcement_flight_serial:=0
+var _reinforcement_host_age:=0.
 var active_pings: Array[Dictionary] = []
 var _ping_layer: Node2D = null
 
@@ -477,11 +493,12 @@ func _build_overlay() -> void:
 
 func _place_heli(pos: Vector2) -> void:
 	_heli = Sprite2D.new()
-	_heli.texture = TEX_HELICOPTER
-	_heli.scale = Vector2(HELI_SCALE, HELI_SCALE)
+	_heli.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	HELI_VIEWS.apply_view(_heli,int([1,3,5,7][posmod(mission_seed,4)]))
 	_heli.position = Vector2(pos.x, pos.y - 260.0)
 	_heli.z_index = 5
 	add_child(_heli)
+	var rotor:=HELI_ROTOR_VISUAL.new();rotor.name="IllustratedRotor";_heli.add_child(rotor)
 	_heli_target = pos
 	var ground:=Sprite2D.new()
 	ground.name="HelicopterGroundShadow"
@@ -526,6 +543,7 @@ func _process(delta: float) -> void:
 		"extraction":
 			if _is_lan_client():_tick_client_extraction_visual(delta)
 			else:_tick_extraction(delta)
+	_tick_reinforcement_flight(delta)
 	if not _is_lan_client():
 		if phase!="landing":_tick_operation_timer(delta)
 		_tick_reinforcements(delta)
@@ -765,24 +783,123 @@ func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
 	elif event_name=="stratagem_reject" and actor==_get_local_player():
 		_notify(str(payload.get("reason","НЕДОСТУПНО")))
 
+func reinforcement_in_flight()->bool:
+	return not _reinforcement_flight.is_empty()
+
+# A call reserves exactly one existing team token per fallen slot. Recovery
+# is confirmed only at touchdown; repeated requests cannot reserve it twice.
 func revive_dead_players_at(pos:Vector2,medkit_bonus:int=0)->int:
-	if _is_lan_client() or _finished:return 0
+	if _is_lan_client() or _finished or reinforcement_in_flight():return 0
 	if reinforcements_left<=0:
 		_notify("ПОДКРЕПЛЕНИЯ ИСЧЕРПАНЫ");return 0
-	var revived:=0
+	var slots:Array[int]=[]
+	var spots:Dictionary={}
 	for p in players:
-		if not is_instance_valid(p) or not p.is_dead or reinforcements_left<=0:continue
-		p.resurrect(p.max_health,pos+Vector2(24.*revived,0))
-		p.grant_spawn_invulnerability(2.)
-		if medkit_bonus>0:p.refill_medkits(clampi(medkit_bonus,0,PlayerEntity.MAX_MEDKITS))
-		reinforcements_left-=1;revived+=1
-	if _hud and is_instance_valid(_hud):_hud.set_reinforcements(reinforcements_left,reinforcements_max)
-	if revived>0:_notify("ПОДКРЕПЛЕНИЕ ВЫСАЖЕНО: %d (ОСТАЛОСЬ: %d)"%[revived,reinforcements_left])
-	return revived
+		if not is_instance_valid(p) or not p.is_dead or reinforcements_left<=slots.size():continue
+		var candidate:=pos+Vector2(42.*slots.size(),0)
+		var selected:=Vector2.INF
+		for n in range(33):
+			var test:=candidate if n==0 else pos+Vector2.from_angle(float(n%8)*PI/4.)*(36.+float(n/8)*24.)
+			var clear:=is_spawn_pos_walkable(test,16.)
+			for other in spots.values():
+				if test.distance_to(other)<35.:clear=false
+			if clear:selected=test.snapped(Vector2(.25,.25));break
+		if not selected.is_finite():continue
+		slots.append(p.player_index);spots[p.player_index]=selected
+	if slots.is_empty():return 0
+	slots.sort()
+	reinforcements_left-=slots.size()
+	_reinforcement_flight_serial+=1
+	_reinforcement_flight={"id":_reinforcement_flight_serial,"center":pos.clamp(Vector2.ZERO,Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)).snapped(Vector2(.25,.25)),"age":0.,"slots":slots,"spots":spots,"landed":0,"bonus":medkit_bonus}
+	_ensure_reinforcement_visual()
+	if is_instance_valid(_hud):_hud.set_reinforcements(reinforcements_left,reinforcements_max)
+	_notify("ПОДКРЕПЛЕНИЕ В ПУТИ: %d (РЕЗЕРВ: %d)"%[slots.size(),reinforcements_left])
+	return slots.size()
+
+func _ensure_reinforcement_visual()->void:
+	if is_instance_valid(_reinforcement_visual):return
+	_reinforcement_visual=REINFORCEMENT_FLIGHT_VISUAL.new();_reinforcement_visual.name="ReinforcementFlight";add_child(_reinforcement_visual)
+
+func _clear_reinforcement_visual()->void:
+	if not _reinforcement_flight.is_empty():present_airlift_wind(Vector2(_reinforcement_flight.center),0.)
+	for slot in _reinforcement_flight.get("slots",[]):
+		var player:=_get_player_by_index(int(slot))
+		if is_instance_valid(player) and player.airlift_active:player.finish_airlift()
+	if is_instance_valid(_reinforcement_visual):_reinforcement_visual.queue_free();_reinforcement_visual=null
+	_reinforcement_flight.clear()
+
+func _tick_reinforcement_flight(delta:float)->void:
+	if not reinforcement_in_flight():return
+	var flight:=_reinforcement_flight
+	var slots:Array[int]=flight.slots
+	var client:=_is_lan_client()
+	var age:=float(flight.age)+delta
+	if client:age=minf(age,_reinforcement_host_age+.12)
+	flight.age=age
+	if not client:
+		for i in slots.size():
+			var slot:=slots[i];var bit:=1<<(slot-1)
+			if int(flight.landed)&bit:continue
+			var p:=_get_player_by_index(slot)
+			if not is_instance_valid(p):
+				# A disconnected, never-delivered slot cannot consume a life.
+				flight.landed=int(flight.landed)|bit;reinforcements_left=mini(reinforcements_max,reinforcements_left+1);continue
+			if age<REINFORCEMENT_FLIGHT_VISUAL.touchdown_time(i):continue
+			flight.landed=int(flight.landed)|bit
+			if p.is_dead:
+				p.resurrect(p.max_health,flight.spots[slot])
+				p.finish_airlift()
+				p.grant_spawn_invulnerability(2.)
+				if int(flight.bonus)>0:p.refill_medkits(clampi(int(flight.bonus),0,PlayerEntity.MAX_MEDKITS))
+				_notify("ПОДКРЕПЛЕНИЕ ВЫСАЖЕНО: %s"%p.player_name)
+		if age>=REINFORCEMENT_FLIGHT_VISUAL.end_time(slots.size()):
+			_clear_reinforcement_visual();return
+	else:
+		for slot in slots:
+			if not (int(flight.landed)&(1<<(slot-1))):continue
+			var p:=_get_player_by_index(slot)
+			if is_instance_valid(p) and not p.is_dead:p.finish_airlift()
+	_ensure_reinforcement_visual()
+	_reinforcement_visual.present(flight.center,age,slots,flight.spots,int(flight.landed),self)
+
+func _pack_reinforcement_flight()->PackedByteArray:
+	var out:=PackedByteArray()
+	if not reinforcement_in_flight():return out
+	var flight:=_reinforcement_flight
+	out.resize(26);out.encode_u16(0,int(flight.id)%65536);out.encode_u16(2,roundi(float(flight.age)*100.))
+	var mask:=0
+	for slot in flight.slots:mask|=1<<(int(slot)-1)
+	out[4]=mask;out[5]=int(flight.landed)
+	var center:Vector2=flight.center
+	out.encode_u16(6,roundi(center.x*4.));out.encode_u16(8,roundi(center.y*4.))
+	for slot in flight.slots:
+		var spot:Vector2=flight.spots[slot]
+		out.encode_u16(10+(int(slot)-1)*4,roundi(spot.x*4.));out.encode_u16(12+(int(slot)-1)*4,roundi(spot.y*4.))
+	return out
+
+func _apply_reinforcement_flight(raw:Variant)->void:
+	if not raw is PackedByteArray:return
+	if raw.is_empty():
+		if reinforcement_in_flight():_clear_reinforcement_visual()
+		return
+	if raw.size()!=26:return
+	var data:PackedByteArray=raw
+	var id:=data.decode_u16(0)
+	if not reinforcement_in_flight() or id!=int(_reinforcement_flight.id):
+		_clear_reinforcement_visual()
+		var slots:Array[int]=[];var spots:Dictionary={}
+		for slot in range(1,5):
+			if not (int(data[4])&(1<<(slot-1))):continue
+			slots.append(slot);spots[slot]=Vector2(data.decode_u16(10+(slot-1)*4),data.decode_u16(12+(slot-1)*4))*.25
+		_reinforcement_flight={"id":id,"age":0.,"slots":slots,"spots":spots,"center":Vector2(data.decode_u16(6),data.decode_u16(8))*.25,"landed":int(data[5])}
+	_reinforcement_host_age=float(data.decode_u16(2))*.01
+	_reinforcement_flight.age=maxf(float(_reinforcement_flight.age),_reinforcement_host_age-.06)
+	_reinforcement_flight.landed=int(data[5])
 
 func _tick_reinforcements(delta:float)->void:
-	if _finished or players.is_empty():return
+	if _finished or players.is_empty() or phase=="landing":return
 	if not get_alive_players().is_empty():_auto_reinforce_timer=0.;return
+	if reinforcement_in_flight():_auto_reinforce_timer=0.;return
 	if reinforcements_left<=0:
 		_notify("ОТРЯД УНИЧТОЖЕН — ПОДКРЕПЛЕНИЙ НЕТ");_finish_mission(false);return
 	_auto_reinforce_timer+=delta
@@ -857,6 +974,7 @@ func get_mission_state()->Dictionary:
 			packet.encode_u16(3+(slot-1)*4,roundi(spot.x*4.))
 			packet.encode_u16(5+(slot-1)*4,roundi(spot.y*4.))
 		state["intro"]=packet
+	if reinforcement_in_flight():state["rl"]=_pack_reinforcement_flight()
 	if not active_pings.is_empty():
 		var packed:=PackedFloat32Array()
 		for p in active_pings:
@@ -1092,9 +1210,42 @@ func trigger_command_recall() -> void:
 	_notify("КОМАНДОВАНИЕ ОТЗЫВАЕТ ОТРЯД — ПОСЛЕДНИЙ ВЕРТОЛЁТ ПРИБУДЕТ ЧЕРЕЗ 2 МИН!")
 
 
+func present_airlift_wind(center:Vector2,amount:float)->void:
+	var strength:=clampf(amount,0.,1.)
+	if not get_camera_world_rect().grow(220.).has_point(center):strength=0.
+	if is_zero_approx(strength) and is_zero_approx(_airlift_wind_amount):return
+	_airlift_wind_amount=strength
+	if current_room and current_room.has_method("set_airlift_wind"):current_room.set_airlift_wind(center,strength)
+	if not is_instance_valid(_airlift_wind):
+		_airlift_wind=AIRLIFT_WIND_VISUAL.new();_airlift_wind.name="AirliftGroundAir";_airlift_wind.z_index=1;add_child(_airlift_wind)
+	_airlift_wind.present(center,strength,DayNightCycle.darkness_at(_day_elapsed))
+
+func _update_intro_cinema(weight:float)->void:
+	_intro_weight=clampf(weight,0.,1.)
+	if not is_instance_valid(_intro_bars):
+		_intro_bars=CanvasLayer.new();_intro_bars.layer=5;_intro_bars.name="InsertionLetterbox";add_child(_intro_bars)
+		_intro_top=ColorRect.new();_intro_bottom=ColorRect.new()
+		for bar in [_intro_top,_intro_bottom]:
+			bar.color=Color.BLACK;bar.mouse_filter=Control.MOUSE_FILTER_IGNORE;_intro_bars.add_child(bar)
+	var size:=get_viewport().get_visible_rect().size
+	var h:=maxf(0.,(size.y-size.x*9./21.)*.5)*_intro_weight
+	_intro_top.size=Vector2(size.x,h);_intro_top.position=Vector2.ZERO
+	_intro_bottom.size=Vector2(size.x,h);_intro_bottom.position=Vector2(0,size.y-h)
+
+func _update_camera(delta:float,snap:bool=false)->void:
+	super._update_camera(delta,snap)
+	if not is_instance_valid(camera) or not _intro_camera_active:return
+	# Frame the landing pad and the descending silhouettes with no shake.
+	var center:=landing_pos+Vector2(0,-40)
+	camera.zoom=_intro_camera_zoom.lerp(_intro_camera_zoom*1.22,_intro_weight)
+	camera.global_position=_clamp_camera_to_room(camera.global_position.lerp(center,_intro_weight*.92))
+
 func _start_intro()->void:
 	if _intro_started:return
-	_intro_started=true;_intro_rope_root=Node2D.new();_intro_rope_root.name="InsertionRopes";_intro_rope_root.z_index=4;add_child(_intro_rope_root)
+	_intro_started=true;_intro_heading=int([1,3,5,7][posmod(mission_seed,4)])
+	if is_instance_valid(camera):_intro_camera_active=true;_intro_camera_zoom=camera.zoom
+	_intro_rope_root=Node2D.new();_intro_rope_root.name="InsertionRopes";_intro_rope_root.z_index=0;add_child(_intro_rope_root)
+	if is_instance_valid(_heli):_heli.z_index=24;HELI_VIEWS.apply_view(_heli,_intro_heading)
 	for p in players:
 		if is_instance_valid(p):_intro_slots.append(p.player_index)
 	_intro_slots.sort()
@@ -1114,7 +1265,7 @@ func _start_intro()->void:
 					if candidate.distance_to(prior)<36.:clear=false
 				if clear:chosen=candidate;break
 		chosen=chosen.snapped(Vector2(.25,.25));_intro_spots[slot]=chosen;used.append(chosen)
-		var line:=Line2D.new();line.width=2.8;line.default_color=Color("#282b23");line.antialiased=true
+		var line:=Line2D.new();line.width=2.8;line.default_color=Color("#282b23");line.antialiased=true;line.z_index=20 if slot>=3 else 26
 		var highlight:=Line2D.new();highlight.width=1.05;highlight.default_color=Color("#b09d70");line.add_child(highlight)
 		_intro_rope_root.add_child(line);_intro_ropes[slot]=line
 		var actor:=_get_player_by_index(slot)
@@ -1144,9 +1295,16 @@ func _tick_landing(delta: float) -> void:
 	var approach:=smoothstep(0.,INTRO_APPROACH,_intro_elapsed)
 	var last_contact:=_intro_ends_at()-.95
 	var depart:=smoothstep(last_contact,_intro_ends_at(),_intro_elapsed)
+	var weight:=smoothstep(0.,1.0,_intro_elapsed)*(1.-depart)
+	_update_intro_cinema(weight)
 	if is_instance_valid(_heli):
-		_heli.position=(landing_pos+Vector2(-170,-310)).lerp(hover,approach)+Vector2(220,-230)*depart
+		var flow:=Vector2.from_angle(float(_intro_heading)*PI/4.)
+		var exit_heading:=posmod(_intro_heading+2,8)
+		var exit_dir:=Vector2.from_angle(float(exit_heading)*PI/4.)
+		HELI_VIEWS.apply_view(_heli,exit_heading if depart>.01 else _intro_heading)
+		_heli.position=(hover-flow*200.+Vector2(0,-150)).lerp(hover,approach)+(exit_dir*220.+Vector2(0,-210))*depart
 		_update_heli_shadow()
+		present_airlift_wind(Vector2(_heli.position.x,landing_pos.y),approach*(1.-depart))
 	for i in _intro_slots.size():
 		var slot:=_intro_slots[i];var actor:=_get_player_by_index(slot)
 		var line:Line2D=_intro_ropes[slot]
@@ -1162,11 +1320,15 @@ func _tick_landing(delta: float) -> void:
 			if not client:_intro_done_mask|=bit
 			line.hide();actor.finish_airlift();continue
 		var ground:Vector2=_intro_spots[slot]
-		var anchor:=hover+INTRO_ANCHORS[slot-1]
+		var anchor:=hover+HELI_VIEWS.door_anchor(_intro_heading,slot,slot>=3)
 		var foot:=anchor+Vector2(0,34)
 		foot=foot.lerp(ground,smoothstep(0.,1.,t))
+		var sway:=sin(_intro_elapsed*4.+float(i)*.85)*4.0*sin(t*PI)
+		foot.x+=sway
 		var shown:=_intro_elapsed>=start
 		actor.set_airlift_visual(ground,foot-ground,Vector2(-.35 if ground.x<landing_pos.x else .35,.94),shown)
+		# The entire far rig, including nested head/arm sprites, sits behind the cabin.
+		actor.z_index=9 if slot>=3 else 28
 		line.visible=shown
 		if shown:
 			var grip:=foot+Vector2(0,-34)
@@ -1174,13 +1336,17 @@ func _tick_landing(delta: float) -> void:
 				var rig=actor.visual_root.get("_body_rig")
 				if is_instance_valid(rig) and rig.is_configured():grip=actor.visual_root.to_global(rig.hand_anchor(actor.facing_direction))
 			var bottom:=ground+Vector2(0,-3)
-			var points:=PackedVector2Array([anchor,grip,bottom])
+			var points:=PackedVector2Array([anchor,anchor.lerp(grip,.5)+Vector2(sway*.35,0),grip,bottom])
 			line.points=points;(line.get_child(0) as Line2D).points=points
 	if not client and _intro_elapsed>=_intro_ends_at():
 		_end_intro();phase="station";station_index=0
 		_notify("ВЫСАДКА ЗАВЕРШЕНА — ОТКРОЙТЕ КАРТУ [TAB]")
 
 func _end_intro()->void:
+	_intro_weight=0.
+	if _intro_camera_active and is_instance_valid(camera):camera.zoom=_intro_camera_zoom;_intro_camera_active=false
+	if is_instance_valid(_intro_bars):_intro_bars.queue_free();_intro_bars=null
+	present_airlift_wind(landing_pos,0.)
 	for p in players:
 		if is_instance_valid(p):p.finish_airlift()
 	if is_instance_valid(_intro_rope_root):_intro_rope_root.queue_free();_intro_rope_root=null
@@ -1595,7 +1761,7 @@ func _on_player_died(dead_player:CreatureBase)->void:
 	_update_spectator_state()
 	if _finished:return
 	if get_alive_players().is_empty():
-		if reinforcements_left<=0:_finish_mission(false)
+		if reinforcements_left<=0 and not reinforcement_in_flight():_finish_mission(false)
 		else:_notify("ОТРЯД ПОГИБ — ПОДКРЕПЛЕНИЕ ЧЕРЕЗ 2.5 С")
 	elif reinforcements_left>0:_notify("БОЕЦ ПОГИБ — ПРИЗОВИТЕ ПОДКРЕПЛЕНИЕ [CTRL]")
 	else:_notify("БОЕЦ ПОГИБ — ПОДКРЕПЛЕНИЙ НЕТ")
@@ -3229,6 +3395,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 	if _is_lan_host():
 		return
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
+	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))
 	var st := int(state.get("station", -1))
 	var stations_list: Array = plan.get("stations", [])
 	var total := stations_list.size()

@@ -75,9 +75,25 @@ var _reaction_entries:Array[Dictionary]=[]
 var _reaction_packet:=PackedByteArray()
 var _reaction_layout_signature:=0
 var _reaction_has_changes:=false
+var _airlift_materials:Array[ShaderMaterial]=[]
+var _shore_airlift_mat:ShaderMaterial
 const REACTION_HEADER:=8
 
+func set_airlift_wind(center:Vector2,amount:float)->void:
+	for mat in _airlift_materials:
+		if is_instance_valid(mat):
+			mat.set_shader_parameter("airlift_center",center)
+			mat.set_shader_parameter("airlift_strength",amount)
+
 func _register_reactive(p:Vector2,e:Dictionary)->void:
+	if e.get("sprite") is Sprite2D:
+		var spr:Sprite2D=e.sprite
+		if spr.material==null:
+			if not is_instance_valid(_shore_airlift_mat):
+				_shore_airlift_mat=ShaderMaterial.new();_shore_airlift_mat.shader=preload("res://world/missions/foliage_sway.gdshader")
+				_shore_airlift_mat.set_shader_parameter("sway_strength",0.)
+				_airlift_materials.append(_shore_airlift_mat)
+			spr.material=_shore_airlift_mat
 	var cell:=Vector2i(floori(p.x/REACTIVE_CELL),floori(p.y/REACTIVE_CELL))
 	e["pos"]=p
 	e["rid"]=_reaction_entries.size()
@@ -633,6 +649,7 @@ func _build_foliage() -> void:
 			smat.set_shader_parameter("sway_strength", float(sway_strengths.get(ftype, 4.1 if ftype in JungleMassifs.TREES else 2.7)))
 			smat.set_shader_parameter("sway_speed", 1.8)
 			mmi.material = smat
+			_airlift_materials.append(smat)
 		_foliage_root.add_child(mmi)
 		_foliage_meshes[ftype]={"art":mm}
 		if ftype in JungleMassifs.TREES:
@@ -803,6 +820,7 @@ func _build_sector_sprite() -> void:
 		shared_palm_mat.shader = sway_shader
 		shared_palm_mat.set_shader_parameter("sway_strength", 4.0)
 		shared_palm_mat.set_shader_parameter("sway_speed", 1.4)
+		_airlift_materials.append(shared_palm_mat)
 
 	for pr in _props:
 		var tex_path := str(pr.get("tex", ""))

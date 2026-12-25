@@ -413,7 +413,7 @@ func _sync_visuals(delta: float) -> void:
 	var dir8 := posmod(int(round(angle / (PI * 0.25))), 8)
 	var dir4 := posmod(int(round(angle / (PI * 0.5))), 4)
 
-	var dead: bool = bool(parent.get("is_dead"))
+	var dead: bool = bool(parent.get("is_dead")) and not suspended
 	if dead:
 		if _actor_light_occluder:_actor_light_occluder.set_meta("occluder_alive",false);_actor_light_occluder.visible=false
 		if _actor_sky_shadow:_actor_sky_shadow.hide()
@@ -479,7 +479,7 @@ func _sync_visuals(delta: float) -> void:
 		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon and not brushing else "")
 		_body_rig.set_brush_pose(brush_phase)
 		var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
-		var crouch:bool=radio or ("is_crouching" in parent and bool(parent.get("is_crouching")))
+		var crouch:bool=radio or ("is_crouching" in parent and bool(parent.get("is_crouching"))) or (parent is PlayerEntity and parent.airlift_land_timer>0.)
 		var throwing:float=float(parent.get("stratagem_throw_timer")) if "stratagem_throw_timer" in parent else 0.0
 		var sprinting:bool="is_sprinting" in parent and bool(parent.get("is_sprinting"))
 		_body_rig.set_locomotion_mode(sprinting)

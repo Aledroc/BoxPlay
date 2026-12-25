@@ -80,6 +80,7 @@ func run()->void:
  player.is_dead=true;player.medkits=0
  var reserve_before:=mw.reinforcements_left
  check(mw.revive_dead_players_at(mw.landing_pos,int(UpgradeManager.get_stratagem_modifiers("reinforce",3).revive_medkit_bonus))==1,"actual game reinforcement")
+ mw._tick_reinforcement_flight(3.0)
  check(player.medkits==1 and mw.reinforcements_left==reserve_before-1 and mw.reinforcements_max==5,"unique medkit perk preserves fixed team reserve")
  print("UPGRADE_CATALOG_RESULT checks=",checks," failures=",failures," weapons=",weapon_count," stratagems=",strat_count)
  get_tree().quit(0 if failures==0 else 1)

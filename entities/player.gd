@@ -166,17 +166,26 @@ var input_locked: bool = false
 # Cinematic presentation only: grounded game coordinates remain authoritative.
 var airlift_active:=false
 var airlift_offset:=Vector2.ZERO
+var airlift_land_timer:=0.
 var _airlift_collision_layer:=0
 var _airlift_collision_mask:=0
 var _airlift_old_lock:=false
 var _airlift_old_z:=0
+var _airlift_old_interpolation:=Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+var _airlift_visual_interpolation:=Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 
 func set_airlift_visual(ground:Vector2,offset:Vector2,direction:Vector2,shown:bool)->void:
 	if not airlift_active:
 		_airlift_collision_layer=collision_layer;_airlift_collision_mask=collision_mask
-		_airlift_old_lock=input_locked;_airlift_old_z=z_index
+		_airlift_old_lock=false if is_dead else input_locked;_airlift_old_z=z_index
 		airlift_active=true;input_locked=true;collision_layer=0;collision_mask=0;z_index=6
+		_airlift_old_interpolation=physics_interpolation_mode;physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		if is_instance_valid(visual_root):
+			_airlift_visual_interpolation=visual_root.physics_interpolation_mode;visual_root.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 		grant_spawn_invulnerability(10.)
+		if is_dead and is_instance_valid(visual_root):
+			if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
+			visual_root.modulate=Color.WHITE
 	global_position=ground;airlift_offset=offset
 	velocity=Vector2.ZERO;move_velocity=Vector2.ZERO
 	facing_direction=direction;current_aim_direction=direction
@@ -187,13 +196,15 @@ func set_airlift_visual(ground:Vector2,offset:Vector2,direction:Vector2,shown:bo
 
 func finish_airlift()->void:
 	if not airlift_active:return
-	airlift_active=false;airlift_offset=Vector2.ZERO
+	airlift_active=false;airlift_offset=Vector2.ZERO;airlift_land_timer=.23
 	input_locked=_airlift_old_lock
 	collision_layer=_airlift_collision_layer;collision_mask=_airlift_collision_mask;z_index=_airlift_old_z
 	visible=true
 	if is_instance_valid(name_label):name_label.show()
 	if is_instance_valid(color_indicator):color_indicator.show()
-	if is_instance_valid(visual_root):visual_root.position=Vector2.ZERO
+	if is_instance_valid(visual_root):
+		visual_root.position=Vector2.ZERO;visual_root.physics_interpolation_mode=_airlift_visual_interpolation
+	physics_interpolation_mode=_airlift_old_interpolation
 	velocity=Vector2.ZERO;move_velocity=Vector2.ZERO
 	remote_move_vec=Vector2.ZERO;remote_fire=false;remote_fire_alt=false
 	_prediction_move=Vector2.ZERO;_prediction_seq=0;_prediction_history.clear();_prediction_error=Vector2.ZERO
@@ -314,6 +325,7 @@ func _can_switch_weapon_with_wheel() -> bool:
 
 func _physics_process(delta: float) -> void:
 	if airlift_active:return
+	airlift_land_timer=maxf(0.,airlift_land_timer-delta)
 	_update_brush_action(delta)
 	_update_forest_poison_icon()
 	stratagem_throw_timer=maxf(0.0,stratagem_throw_timer-delta)

@@ -133,6 +133,7 @@ func is_stratagem_available(id: String, world: Node = null) -> Dictionary:
 
 	if world != null:
 		if id=="reinforce" and world.has_method("has_fallen_operatives"):
+			if world.has_method("reinforcement_in_flight") and world.reinforcement_in_flight():return {"ok":false,"reason":"В ПУТИ"}
 			if int(world.get("reinforcements_left"))<=0:return {"ok":false,"reason":"НЕТ РЕЗЕРВА"}
 			if not world.has_fallen_operatives():return {"ok":false,"reason":"НЕТ ПОГИБШИХ"}
 		if world.has_method("is_stratagems_blocked") and bool(world.is_stratagems_blocked()):
