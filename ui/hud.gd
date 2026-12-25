@@ -377,6 +377,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+var _cinematic_fade:=preload("res://ui/cinematic_hud_fade.gd").new()
+
+func set_insertion_hud_alpha(alpha:float)->void:
+	_cinematic_fade.apply(get_node_or_null("RootControl") as Control,alpha,[floating_layer,pause_overlay,game_over_overlay,spectator_banner])
+
 func _process(delta: float) -> void:
 	_update_overhead_players()
 	_sync_p1_tactical_hud()

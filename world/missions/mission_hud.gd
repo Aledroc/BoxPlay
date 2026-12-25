@@ -364,6 +364,8 @@ class TeammateIndicatorsLayer extends Control:
 
 
 var _root: Control = null
+var _cinematic_fade:=preload("res://ui/cinematic_hud_fade.gd").new()
+var _insertion_hud_alpha:=1.
 var _stations_list: VBoxContainer = null
 var _messages: Array = []
 var _total: int = 0
@@ -388,6 +390,13 @@ var active_teammate_indicators: Array[Dictionary] = []
 func _ready() -> void:
 	layer = 12
 	_build_ui()
+
+func set_insertion_hud_alpha(alpha:float)->void:
+	# Keep important transient notices readable; both normal and future
+	# operation layouts can use this same root-level presentation hook.
+	_insertion_hud_alpha=alpha
+	_cinematic_fade.apply(_root,alpha,[message_box,_modifier_banner])
+
 
 
 # ==============================================================================
@@ -682,7 +691,7 @@ func set_comms_jammed(jammed: bool) -> void:
 
 
 func toggle_tactical_map() -> void:
-	if _comms_jammed:
+	if _comms_jammed or _insertion_hud_alpha<.15:
 		return
 	if _tactical_panel != null and is_instance_valid(_tactical_panel):
 		var show_big := not _tactical_panel.visible

@@ -96,6 +96,7 @@ var _intro_bars:CanvasLayer
 var _intro_top:ColorRect
 var _intro_bottom:ColorRect
 var _intro_weight:=0.
+var _intro_hud_alpha:=0.
 var _heli: Sprite2D = null
 var _heli_target: Vector2 = Vector2.ZERO
 var extraction_state: String = "idle"
@@ -305,6 +306,7 @@ func _build_mission_scene() -> void:
 			p.grant_spawn_invulnerability(3.0)
 	_equip_local_loadout()
 	_build_hud()
+	_set_intro_hud_alpha(0.)
 	_build_markers()
 	_build_overlay()
 	_preload_all_stations()
@@ -528,6 +530,7 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if _finished:
 		return
+	if phase!="landing" and _intro_hud_alpha<1.:_set_intro_hud_alpha(move_toward(_intro_hud_alpha,1.,delta*2.0))
 	_day_elapsed = fposmod(_day_elapsed + delta, DayNightCycle.CYCLE_SECONDS)
 	_alarm_notice_cooldown = maxf(0.0,_alarm_notice_cooldown-delta)
 	_wave_notice_cooldown = maxf(0.0,_wave_notice_cooldown-delta)
@@ -1220,6 +1223,15 @@ func present_airlift_wind(center:Vector2,amount:float)->void:
 		_airlift_wind=AIRLIFT_WIND_VISUAL.new();_airlift_wind.name="AirliftGroundAir";_airlift_wind.z_index=1;add_child(_airlift_wind)
 	_airlift_wind.present(center,strength,DayNightCycle.darkness_at(_day_elapsed))
 
+func _set_intro_hud_alpha(alpha:float)->void:
+	_intro_hud_alpha=clampf(alpha,0.,1.)
+	if is_instance_valid(_hud):_hud.set_insertion_hud_alpha(_intro_hud_alpha)
+	if is_instance_valid(hud) and hud.has_method("set_insertion_hud_alpha"):hud.set_insertion_hud_alpha(_intro_hud_alpha)
+	for p in players:
+		if is_instance_valid(p):
+			if is_instance_valid(p.name_label):p.name_label.modulate.a=smoothstep(.10,1.,_intro_hud_alpha)
+			if is_instance_valid(p.color_indicator):p.color_indicator.modulate.a=smoothstep(.10,1.,_intro_hud_alpha)
+
 func _update_intro_cinema(weight:float)->void:
 	_intro_weight=clampf(weight,0.,1.)
 	if not is_instance_valid(_intro_bars):
@@ -1297,6 +1309,7 @@ func _tick_landing(delta: float) -> void:
 	var depart:=smoothstep(last_contact,_intro_ends_at(),_intro_elapsed)
 	var weight:=smoothstep(0.,1.0,_intro_elapsed)*(1.-depart)
 	_update_intro_cinema(weight)
+	_set_intro_hud_alpha(depart)
 	if is_instance_valid(_heli):
 		var flow:=Vector2.from_angle(float(_intro_heading)*PI/4.)
 		var exit_heading:=posmod(_intro_heading+2,8)
