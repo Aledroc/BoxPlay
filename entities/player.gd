@@ -112,6 +112,12 @@ var carried_trophies: Dictionary = {"dogtag": 0, "intel": 0, "blackbox": 0}
 var weapons: Array[WeaponBase] = []
 var active_weapon_index: int = 0
 var active_weapon: WeaponBase = null
+# Fixed mission inventory; slot 3 exists only after a host-approved equipment
+# pickup. The grenade belt is independent and slot 4 is a terrain tool.
+var operation_slots_enabled:=false
+var operation_slots:Dictionary={}
+var operation_selected_slot:=1
+var operation_grenade:WeaponBase=null
 
 # 2.5D visual components
 var tex_front: Texture2D = BOB_FRONT
@@ -715,6 +721,112 @@ func _handle_movement(delta: float) -> void:
 # WEAPON & INVENTORY MANAGEMENT
 # ==============================================================================
 
+func configure_operation_slots(selection:Array,replica:bool=false)->void:
+	operation_slots_enabled=true
+	for old in weapons:
+		if is_instance_valid(old):old.queue_free()
+	weapons.clear();active_weapon=null;active_weapon_index=-1
+	operation_slots.clear();operation_grenade=null;operation_selected_slot=1
+	for i in 3:
+		var id:String=str(selection[i]) if i<selection.size() else ["shotgun","pistol","grenade"][i]
+		var item:=MissionWorld._make_weapon(id)
+		if not item:item=MissionWorld._make_weapon(["shotgun","pistol","grenade"][i])
+		item.weapon_category=[WeaponData.CAT_PRIMARY,WeaponData.CAT_SECONDARY,WeaponData.CAT_GRENADE][i]
+		equip_weapon(item)
+		if replica:item.set_physics_process(false)
+		if i<2:operation_slots[i+1]=item
+		else:operation_grenade=item
+	select_weapon_by_slot(1)
+
+
+func equip_operation_support(item:WeaponBase)->bool:
+	if not operation_slots_enabled or not is_instance_valid(item):return false
+	if item.weapon_id not in ["m60","flamethrower_m2a1","m79","m67","m79_thumper","m67_recoilless","m72_law"]:return false
+	var previous:WeaponBase=operation_slots.get(3)
+	item.weapon_category=WeaponData.CAT_HEAVY
+	if is_instance_valid(previous) and WeaponData.resolve_id(previous.weapon_id)==WeaponData.resolve_id(item.weapon_id):
+		if item.ammo!=WeaponBase.INFINITE_AMMO:previous.add_ammo(item.ammo)
+		item.queue_free()
+		return true
+	var selected:=operation_selected_slot
+	if is_instance_valid(previous):
+		weapons.erase(previous)
+		if active_weapon==previous:active_weapon=null
+		previous.queue_free()
+	equip_weapon(item)
+	operation_slots[3]=item
+	if selected==3:select_weapon_by_slot(3)
+	else:select_weapon_by_slot(selected)
+	return true
+
+
+func operation_loadout_ids()->Array:
+	var ids:Array=[]
+	for slot in [1,2,3]:
+		var item:WeaponBase=operation_slots.get(slot)
+		ids.append(item.weapon_id if is_instance_valid(item) else "")
+	ids.append(operation_grenade.weapon_id if is_instance_valid(operation_grenade) else "")
+	return ids
+
+
+func operation_loadout_ammo()->PackedInt32Array:
+	var counts:=PackedInt32Array()
+	for slot in [1,2,3]:
+		var item:WeaponBase=operation_slots.get(slot)
+		counts.append(item.ammo if is_instance_valid(item) else -1)
+	counts.append(operation_grenade.ammo if is_instance_valid(operation_grenade) else 0)
+	return counts
+
+
+func apply_operation_slots_snapshot(record:Array)->void:
+	if not operation_slots_enabled or record.size()!=3:return
+	var ids:Array=record[1]
+	var counts:PackedInt32Array=record[2]
+	if ids.size()!=4 or counts.size()!=4:return
+	# Spawn only visual inventory replicas from the host-selected items.
+	for i in 4:
+		var item:WeaponBase=operation_slots.get(i+1) if i<3 else operation_grenade
+		var id:=str(ids[i])
+		if is_instance_valid(item) and item.weapon_id!=id:
+			weapons.erase(item)
+			if active_weapon==item:active_weapon=null
+			item.queue_free()
+			if i<3:operation_slots.erase(i+1)
+			else:operation_grenade=null
+			item=null
+		if not id.is_empty() and not is_instance_valid(item):
+			item=MissionWorld._make_weapon(id)
+			if item:
+				item.weapon_category=[WeaponData.CAT_PRIMARY,WeaponData.CAT_SECONDARY,WeaponData.CAT_HEAVY,WeaponData.CAT_GRENADE][i]
+				equip_weapon(item);item.set_physics_process(false)
+				if i<3:operation_slots[i+1]=item
+				else:operation_grenade=item
+		if is_instance_valid(item):item.ammo=int(counts[i])
+	var selected:=int(record[0])
+	if selected!=operation_selected_slot or (selected!=4 and active_weapon!=operation_slots.get(selected)) or (selected==4 and active_weapon!=null):
+		select_weapon_by_slot(selected)
+
+
+func throw_operation_grenade()->bool:
+	if not operation_slots_enabled or not is_instance_valid(operation_grenade) or is_network_puppet or is_dead or input_locked or map_open or carrying_cargo or is_diving or is_healing or stratagem_input_active or stratagem_holding or brush_clear_timer>0.:
+		return false
+	var direction:=current_aim_direction.normalized() if current_aim_direction.length_squared()>.01 else facing_direction
+	var origin:=global_position+direction*15.
+	var ok:=operation_grenade.fire(origin,direction)
+	if ok:
+		_shot_sequence+=1
+		confirmed_shot.emit(self,operation_grenade.network_shot_feedback(origin,direction,_shot_sequence,remote_input_seq))
+	return ok
+
+
+func _cycle_operation_slots(offset:int)->void:
+	var choices:Array[int]=[1,2]
+	if is_instance_valid(operation_slots.get(3)):choices.append(3)
+	choices.append(4)
+	var i:=choices.find(operation_selected_slot)
+	select_weapon_by_slot(choices[posmod(i+offset,choices.size())])
+
+
 ## Add and equip a weapon instance by §24.3 WeaponData id (or alias).
 func equip_weapon_by_id(weapon_id: String) -> WeaponBase:
 	var w: WeaponBase = WeaponData.create_weapon_instance(weapon_id)
@@ -775,18 +887,22 @@ func select_weapon_index(idx: int) -> void:
 
 ## Cycle to next weapon
 func next_weapon() -> void:
+	if operation_slots_enabled:_cycle_operation_slots(1);return
 	if weapons.size() > 1:
 		select_weapon_index(active_weapon_index + 1)
 
 
 ## Cycle to previous weapon
 func prev_weapon() -> void:
+	if operation_slots_enabled:_cycle_operation_slots(-1);return
 	if weapons.size() > 1:
 		select_weapon_index(active_weapon_index - 1)
 
 
 ## Attempt to fire active weapon towards current facing direction
 func fire_active_weapon() -> bool:
+	if operation_slots_enabled and operation_selected_slot==4:
+		return false if is_network_puppet else request_brush_clear()
 	if not active_weapon or stratagem_throw_timer>0. or brush_clear_timer>0. or carrying_cargo or is_dead or map_open or input_locked or is_diving:
 		return false
 
@@ -819,6 +935,14 @@ func _on_weapon_prev(_player: PlayerEntity) -> void:
 
 ## Select weapon by slot number (1-9), e.g. from number keys
 func select_weapon_by_slot(slot: int) -> void:
+	if operation_slots_enabled:
+		if slot==4:
+			operation_selected_slot=4;active_weapon=null;active_weapon_index=-1
+			active_weapon_changed.emit(self,null)
+		elif slot in [1,2,3] and is_instance_valid(operation_slots.get(slot)):
+			operation_selected_slot=slot
+			select_weapon_index(weapons.find(operation_slots[slot]))
+		return
 	const SLOT_WEAPON_IDS: Dictionary = {
 		1: "pistol",
 		2: "shotgun",

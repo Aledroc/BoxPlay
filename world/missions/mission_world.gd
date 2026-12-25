@@ -70,6 +70,7 @@ var local_stratagems: Array[String] = []
 
 var mission_name: String = "ОПЕРАЦИЯ"
 var plan: Dictionary = {}
+var strict_operation_slots:=false
 var objectives: Array[MissionObjective] = []
 var phase: String = "landing"
 var station_index: int = -1
@@ -381,6 +382,11 @@ func _equip_local_loadout() -> void:
 	var nm:=get_node_or_null("/root/NetworkManager")
 	for p in players:
 		if not is_instance_valid(p):continue
+		if strict_operation_slots:
+			# The launch packet already contains every accepted player's cards.
+			var picked:Array=nm.operation_loadouts.get(p.player_index,["shotgun","pistol","grenade"]) if nm else local_loadout
+			p.configure_operation_slots(picked,_is_lan_client())
+			continue
 		# Every host-owned operative gets their own accepted preparation list.
 		# The client equips only its local replica; the host snapshots the rest.
 		if _is_lan_client() and p!=local:continue
@@ -444,6 +450,7 @@ func _build_hud() -> void:
 	if not _hud:
 		return
 	add_child(_hud)
+	_hud.enable_command_surface(self,combat_hud as InGameHUD)
 	_hud.map_visibility_changed.connect(func(open: bool):
 		var player := _get_local_player()
 		if is_instance_valid(player):
@@ -451,7 +458,13 @@ func _build_hud() -> void:
 			if open:
 				player.velocity = Vector2.ZERO
 				player.move_velocity = Vector2.ZERO
+				if is_instance_valid(stratagem_controller):
+					stratagem_controller.input_buffer.clear()
+					stratagem_controller.set_menu_open(false,self)
+					player.stratagem_input_active=false
+					_hud.update_stratagem_ui(stratagem_controller,self)
 	)
+	_hud.map_ping_requested.connect(_request_mission_ping)
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	_hud.set_operation(mission_name, str(diff.get("title", "")))
 	var list: Array = []
@@ -663,7 +676,16 @@ func _unhandled_input(event: InputEvent) -> void:
 						obj.put_down(carrier)
 				get_viewport().set_input_as_handled()
 				return
+			if strict_operation_slots and is_instance_valid(carrier) and not carrier.map_open and not stratagem_controller.menu_open and not stratagem_controller.armed_stratagem_id:
+				if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("grenade")
+				else:carrier.throw_operation_grenade()
+				get_viewport().set_input_as_handled()
+				return
 		if ke.keycode == KEY_CTRL:
+			var local:=_get_local_player()
+			if is_instance_valid(local) and local.map_open:
+				get_viewport().set_input_as_handled()
+				return
 			if not ke.echo:
 				stratagem_controller.set_menu_open(ke.pressed, self)
 				var player:=_get_local_player()
@@ -696,13 +718,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb_ping := event as InputEventMouseButton
 		if mb_ping.pressed and mb_ping.button_index == MOUSE_BUTTON_MIDDLE:
 			var lp_ping := _get_local_player()
-			if not is_instance_valid(lp_ping) or lp_ping.is_dead:return
-			place_ping(get_global_mouse_position(), lp_ping.player_index)
+			if not is_instance_valid(lp_ping) or lp_ping.is_dead or lp_ping.map_open:return
+			_request_mission_ping(get_global_mouse_position())
 			var vp_ping := get_viewport()
 			if vp_ping:
 				vp_ping.set_input_as_handled()
 			return
 	if event is InputEventMouseButton and stratagem_controller.armed_stratagem_id != "":
+		var local:=_get_local_player()
+		if is_instance_valid(local) and local.map_open:return
 		var mb := event as InputEventMouseButton
 		if mb.pressed:
 			if mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -771,6 +795,12 @@ func _announce_stratagem_beacon(id:String,pos:Vector2,ctrl:StratagemController,s
 	get_node("/root/NetworkManager").send_world_event("stratagem_beacon",{"slot":slot,"id":id,"pos":pos,"origin":beacon.caller_pos,"delay":beacon.max_timer})
 
 func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
+	# Keep current hazard/modifier delivery and the one compact operations notice area.
+	if _is_lan_client() and event_name in ["mission_message","pickup_msg"] and is_instance_valid(_hud):
+		var notice:=str(payload.get("text",""))
+		if event_name=="pickup_msg":notice="P%d · %s"%[int(payload.get("slot",1)),notice]
+		_hud.add_message(notice)
+		return
 	if event_name=="hazard_layout":
 		if _is_lan_client() and is_instance_valid(hazards):hazards.apply_base_layout(payload.get("layout"))
 		return
@@ -782,7 +812,8 @@ func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
 		_show_confirmed_modifier_reveal(int(payload.get("station", -1)), revealed_mods)
 		return
 	super._on_lobby_event_received(event_name,payload)
-	if not _is_lan_client() or not is_instance_valid(stratagem_controller):return
+	if not _is_lan_client():return
+	if not is_instance_valid(stratagem_controller):return
 	var actor:=_get_player_by_index(int(payload.get("slot",0)))
 	if event_name=="stratagem_beacon":
 		stratagem_controller.receive_confirmed_beacon(str(payload.get("id","")),payload.get("origin",Vector2.ZERO),payload.get("pos",Vector2.ZERO),float(payload.get("delay",3.)),actor,actor==_get_local_player(),self)
@@ -918,6 +949,11 @@ func _tick_reinforcements(delta:float)->void:
 		revive_dead_players_at(landing_pos)
 
 
+func _request_mission_ping(world_pos:Vector2)->void:
+	var local:=_get_local_player()
+	if not is_instance_valid(local) or local.is_dead or local.airlift_active or _finished:return
+	place_ping(world_pos,local.player_index)
+
 func _valid_ping_point(pos:Vector2)->bool:
 	return pos.is_finite() and Rect2(Vector2.ZERO,Vector2(MissionGenerator.MAP_WIDTH,MissionGenerator.MAP_HEIGHT)).has_point(pos)
 
@@ -925,7 +961,7 @@ func _on_client_ping_requested(peer_id:int,target:Vector2)->void:
 	if not _is_lan_host() or _finished or not _valid_ping_point(target):return
 	var nm:=get_node("/root/NetworkManager")
 	var actor:=_get_player_by_index(nm.get_peer_slot(peer_id))
-	if not is_instance_valid(actor) or actor.is_dead:return
+	if not is_instance_valid(actor) or actor.is_dead or actor.airlift_active:return
 	# The confirmed owner is never client-provided.
 	place_ping(target,actor.player_index)
 
@@ -1030,6 +1066,7 @@ func _rebuild_ping_visuals() -> void:
 	if _ping_layer == null or not is_instance_valid(_ping_layer):
 		return
 	for child in _ping_layer.get_children():
+		_ping_layer.remove_child(child)
 		child.queue_free()
 	for pg in active_pings:
 		var p_pos: Vector2 = pg.get("pos", Vector2.ZERO)
@@ -1592,11 +1629,14 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 		if str(st.get("state","hidden"))=="cleared" and objectives[i].is_done():
 			var mods:Array=st.get("mods",[])
 			modifier_count+=mods.size()
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var random_loadout:=bool(nm.operation_profiles.get(nm.get_local_player_index(),{}).get("random",false)) if nm else false
 	var xp_breakdown := ProgressionData.calculate_mission_xp({
 		"difficulty_index": difficulty_index,
 		"completed_objectives": completed_objectives,
 		"modifier_count": modifier_count,
-		"deaths": _mission_deaths
+		"deaths": _mission_deaths,
+		"random_loadout":random_loadout
 	})
 	var rank_result: Dictionary = {}
 	if is_inside_tree():
@@ -1626,7 +1666,8 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 	return summary
 
 
-# Shared, authority-resolved game results, without transmitting local saves.
+# No private save data is transmitted. The host resolves the final mission
+# record and applies the immutable RANDOM selection independently per slot.
 func network_mission_result()->Dictionary:
 	var gm:=get_node_or_null("/root/GameManager")
 	var nm:=get_node_or_null("/root/NetworkManager")
@@ -1639,7 +1680,8 @@ func network_mission_result()->Dictionary:
 	var xp_by_slot:Dictionary={}
 	for entry in nm.get_sorted_roster():
 		var slot:=int(entry.slot)
-		xp_by_slot[slot]=source.get("xp_breakdown",{}).duplicate(true)
+		var random_eligible:=bool(nm.operation_profiles.get(slot,{}).get("random",false))
+		xp_by_slot[slot]=ProgressionData.calculate_mission_xp({"difficulty_index":difficulty_index,"completed_objectives":result.completed_objectives,"modifier_count":result.modifier_count,"deaths":result.deaths,"random_loadout":random_eligible})
 	result["xp_by_slot"]=xp_by_slot
 	return result
 
@@ -1651,6 +1693,7 @@ func _on_match_ended_received(reason:String,p1_score:int,p2_score:int,winner_idx
 	if result.is_empty():
 		super._on_match_ended_received(reason,p1_score,p2_score,winner_idx,total_kills,wave)
 		return
+	# Only the authority may cause a LAN operation to award XP and end.
 	_finished=true;is_game_over=true
 	var summary:=result.duplicate(true)
 	var xp:Dictionary=summary.get("xp_by_slot",{}).get(nm.get_local_player_index(),{})

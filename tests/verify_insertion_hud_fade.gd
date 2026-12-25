@@ -23,19 +23,20 @@ func _process(_delta:float)->void:
   if not is_instance_valid(mission):return
  var ordinary:=mission._hud._minimap_corner
  var tactical:=mission.hud.tactical_status_panel
+ var surface:Control=mission._hud.command_surface
  var map_button:Button=ordinary.get_node("MapToggleButton")
  if mission.phase=="landing" and mission._intro_elapsed>1.8 and mission._intro_elapsed<3.0 and not saw_hidden:
   saw_hidden=true
-  check(ordinary.modulate.a<.01 and tactical.modulate.a<.01 and map_button.mouse_filter==Control.MOUSE_FILTER_IGNORE,"ordinary HUD invisible; hidden map cannot intercept mouse")
+  check(ordinary.modulate.a<.01 and surface.reveal<.01 and map_button.mouse_filter==Control.MOUSE_FILTER_IGNORE,"ordinary HUD invisible; hidden map cannot intercept mouse")
   check(mission._hud.message_box.modulate.a==1. and mission.hud.floating_layer.modulate.a==1.,"important notices remain readable")
   mission._hud.toggle_tactical_map();check(not mission._hud._tactical_panel.visible,"no invisible map/input lock during opening")
   if capture and not frame_pending:capture_frame("hidden")
  if mission._intro_hud_alpha>.28 and mission._intro_hud_alpha<.9 and not saw_middle:
-  saw_middle=true;check(mission.phase=="station" and not is_instance_valid(mission._intro_bars) and mission._hud.station_panel.modulate.a>=tactical.modulate.a and tactical.modulate.a>=ordinary.modulate.a and ordinary.modulate.a<1.,"letterbox fully gone; objective first, status follows, map last")
+  saw_middle=true;check(mission.phase=="station" and not is_instance_valid(mission._intro_bars) and surface.reveal>.0 and surface.reveal<1. and ordinary.modulate.a<1.,"letterbox fully gone; actual command surface fades with navigation following")
   if capture and not frame_pending:capture_frame("fade")
  if mission.phase=="station" and mission._intro_hud_alpha>=.999 and not frame_pending:
   check(saw_hidden and saw_middle,"hidden and partially visible frames observed")
-  check(ordinary.modulate.a==1. and tactical.modulate.a==1. and map_button.mouse_filter!=Control.MOUSE_FILTER_IGNORE,"full original opacity and map interaction restored")
+  check(ordinary.modulate.a==1. and surface.reveal>=.999 and map_button.mouse_filter!=Control.MOUSE_FILTER_IGNORE,"full command-surface opacity and map interaction restored")
   if capture and not captured.has("restored"):capture_frame("restored");return
   print("HUD_FADE_RESULT failures=",failures);get_tree().quit(0 if failures==0 else 1)
 func capture_frame(name:String)->void:

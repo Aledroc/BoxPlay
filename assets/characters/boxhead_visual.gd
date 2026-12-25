@@ -656,6 +656,17 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
 	var armed_beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
 	var throwing:bool="stratagem_throw_timer" in parent and float(parent.get("stratagem_throw_timer"))>0.0
+	if parent is PlayerEntity and parent.operation_slots_enabled and parent.operation_selected_slot==4 and not radio and not armed_beacon and not throwing:
+		var tool_tex:=_get_utility_texture()
+		if not tool_tex:return
+		var fresh:bool=_weapon_sprite.texture!=tool_tex or not _weapon_sprite.visible
+		_weapon_sprite.texture=tool_tex
+		var axis:=facing.rotated(.23 if facing.x>=0 else -.23).normalized()
+		_weapon_sprite.position=(_body_rig.hand_anchor(facing) if _body_rig and _body_rig.is_configured() else Vector2(0,-14))+axis*8.
+		_weapon_sprite.rotation=axis.angle();_weapon_sprite.scale=Vector2.ONE*29./maxf(1.,tool_tex.get_width())
+		_weapon_sprite.flip_v=facing.x<-.08;_weapon_sprite.z_index=-1 if facing.y<-.50 else 3
+		_show_held_sprite(fresh)
+		return
 	var tex:Texture2D=load("res://assets/stratagems/visuals/radio.svg") as Texture2D if radio else load("res://assets/stratagems/visuals/beacon.svg") as Texture2D if armed_beacon else _get_weapon_sprite_tex(wid)
 	if throwing:
 		_weapon_sprite.visible=false

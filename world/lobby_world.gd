@@ -535,6 +535,9 @@ func _build_operation_screen() -> void:
 	_loadout_screen.loadout_changed.connect(_on_loadout_screen_changed)
 	_loadout_screen.ready_changed.connect(_on_operation_ready_changed)
 	_loadout_screen.closed.connect(_on_operation_closed)
+	_loadout_screen.start_requested.connect(func():_on_operation_start_requested(_selected_operation))
+	_loadout_screen.random_requested.connect(func():get_node("/root/NetworkManager").request_random_loadout(_get_local_player_index()))
+	get_node("/root/NetworkManager").random_loadout_issued.connect(_loadout_screen.apply_random_loadout)
 
 
 ## The host rolls a few operations and offers them on the island map.
@@ -665,11 +668,16 @@ func _build_operation_roster() -> Dictionary:
 			var strats: Array = nm.operation_stratagems.get(slot, [])
 			if slot == local_slot and strats.is_empty():
 				strats = _local_stratagems.duplicate()
+			var profile:Dictionary=nm.operation_profiles.get(slot,nm.local_operation_profile() if slot==local_slot else {})
 			roster[slot] = {
 				"name": str(entry.get("name", "ИГРОК %d" % slot)),
 				"ready": bool(nm.operation_ready.get(slot, false)),
-				"rank": local_rank if slot == local_slot else 1,
-				"stratagems": strats
+				"rank": int(profile.get("rank",local_rank if slot==local_slot else 1)),
+				"preset":int(profile.get("preset",0)),
+				"random":bool(profile.get("random",false)),
+				"skin":str(entry.get("skin","")),
+				"weapons":[] if bool(profile.get("random",false)) else nm.operation_loadouts.get(slot,[]),
+				"stratagems":[] if bool(profile.get("random",false)) else strats
 			}
 	if roster.is_empty():
 		roster[1] = {
@@ -682,10 +690,12 @@ func _build_operation_roster() -> Dictionary:
 
 
 func _show_loadout_phase(roster: Dictionary) -> void:
-	if _operation_screen:
-		_operation_screen.open_loadout(roster)
+	# The existing island/briefing screen is not a second editable loadout.
+	if _operation_screen:_operation_screen.hide()
 	if _loadout_screen:
-		_loadout_screen.open_loadout(roster, _get_local_player_index())
+		if _selected_operation>=0 and _selected_operation<_operation_options.size():
+			_loadout_screen.set_mission_info(_operation_options[_selected_operation])
+		_loadout_screen.open_loadout(roster,_get_local_player_index())
 	_sync_local_player_input_lock()
 
 
@@ -699,9 +709,10 @@ func _on_loadout_screen_changed(loadout: Array, stratagems: Array) -> void:
 	_local_stratagems.clear()
 	for sid in stratagems:
 		_local_stratagems.append(str(sid))
-	var slot := _get_local_player_index()
+	_local_ready=false
+	var slot:=_get_local_player_index()
 	if has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").sync_loadout_stratagems(slot, _local_stratagems)
+		get_node("/root/NetworkManager").report_loadout_ready(slot,false,_local_loadout,_local_stratagems,_loadout_screen.random_active)
 
 
 ## The player marked himself ready (or took it back).
@@ -709,7 +720,7 @@ func _on_operation_ready_changed(ready: bool) -> void:
 	_local_ready = ready
 	var slot := _get_local_player_index()
 	if has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").report_loadout_ready(slot, ready, _local_loadout, _local_stratagems)
+		get_node("/root/NetworkManager").report_loadout_ready(slot, ready, _local_loadout, _local_stratagems, _loadout_screen.random_active)
 
 
 ## Everybody is ready, the host starts the run.
@@ -723,12 +734,13 @@ func _on_operation_start_requested(index: int) -> void:
 		_selected_operation = index
 		_open_loadout_phase()
 		return
+	if not get_node("/root/NetworkManager").all_operation_ready():return
 	var opt: Dictionary = _operation_options[index]
 	var loadouts: Dictionary = {}
 	if has_node("/root/NetworkManager"):
 		loadouts = get_node("/root/NetworkManager").operation_loadouts.duplicate(true)
 	if _local_loadout.is_empty():
-		_local_loadout = ["pistol", "shotgun", "barrel", "grenade"]
+		_local_loadout = ["shotgun","pistol","grenade"]
 	loadouts[1] = _local_loadout.duplicate()
 	if has_node("/root/NetworkManager"):
 		get_node("/root/NetworkManager").start_operation(
@@ -761,14 +773,11 @@ func _on_loadout_ready_received(_slot: int, _ready: bool, _loadout: Array) -> vo
 
 
 func _check_all_ready(roster: Dictionary) -> void:
-	if _all_ready_sent or roster.is_empty():
-		return
-	for slot in roster.keys():
-		if not bool(roster[slot].get("ready", false)):
-			return
-	_all_ready_sent = true
-	if has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").set_operation_all_ready(true)
+	var all_ready:=not roster.is_empty()
+	for slot in roster:
+		if not bool(roster[slot].get("ready",false)):all_ready=false;break
+	_all_ready_sent=all_ready
+	get_node("/root/NetworkManager").set_operation_all_ready(all_ready)
 
 
 ## A short line in the corner of the lobby, it fades on its own.
@@ -1133,6 +1142,10 @@ func _on_lobby_player_weapon_changed(plr: PlayerEntity, wep: WeaponBase) -> void
 
 func _on_lobby_roster_updated(_roster: Dictionary) -> void:
 	_sync_lobby_players()
+	if _loadout_phase_started and not _is_lan_client():
+		var roster:=_build_operation_roster()
+		get_node("/root/NetworkManager").update_loadout_roster(roster)
+		_check_all_ready(roster)
 
 
 func _on_lobby_settings_updated(mode: int, world_idx: int, diff: int) -> void:
@@ -1167,12 +1180,13 @@ func _on_network_operation_selection(index: int) -> void:
 func _on_network_loadout_roster(roster: Dictionary) -> void:
 	if _operation_screen:
 		_operation_screen.set_roster(roster)
+	if _loadout_screen and _loadout_screen.visible:_loadout_screen.set_roster(roster)
 
 
 ## The whole squad is ready.
 func _on_network_all_ready(ready: bool) -> void:
-	if _operation_screen:
-		_operation_screen.set_all_ready(ready)
+	if _loadout_screen:_loadout_screen.set_all_ready(ready)
+
 
 
 func _on_connected_to_server() -> void:

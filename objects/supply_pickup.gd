@@ -93,7 +93,12 @@ func _collect_by(player: PlayerEntity) -> void:
 		var wid := str(get_meta("weapon_id"))
 		var wep := MissionWorld._make_weapon(wid)
 		if wep != null and player.has_method("equip_weapon"):
-			player.equip_weapon(wep)
+			if player.operation_slots_enabled:
+				var equip_id:=str(get_meta("equipment_id",""))
+				if str(StratagemData.get_stratagem(equip_id).get("weapon",""))!=wid or not player.equip_operation_support(wep):
+					wep.queue_free()
+					return
+			else:player.equip_weapon(wep)
 			result = {
 				"applied": true,
 				"type": "weapon",

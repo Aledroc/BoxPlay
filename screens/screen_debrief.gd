@@ -196,6 +196,7 @@ func _update_mission_display() -> void:
 	var breakdown_label := Label.new()
 	breakdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	breakdown_label.text = "Цели: +%d XP | Модификаторы: +%d XP | Штраф: -%d XP" % [obj_xp, mod_xp, penalty]
+	if int(xp_b.get("random_bonus",0))>0:breakdown_label.text+=" | RANDOM: +%d XP"%int(xp_b.random_bonus)
 	VietnamTheme.apply_label(breakdown_label)
 	breakdown_label.add_theme_font_size_override("font_size", 15)
 	stats_container.add_child(breakdown_label)

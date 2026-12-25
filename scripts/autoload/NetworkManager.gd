@@ -33,6 +33,7 @@ signal loadout_roster_updated(roster: Dictionary)
 signal loadout_ready_received(slot: int, ready: bool, loadout: Array)
 ## Everybody of the squad is ready, the run may start.
 signal operation_all_ready(ready: bool)
+signal random_loadout_issued(weapons:Array,stratagems:Array)
 ## The run starts: seed, difficulty and the loadout of every slot.
 signal operation_started(mission_seed: int, difficulty: int, loadouts: Dictionary)
 
@@ -44,7 +45,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=28 # Authoritative reinforcement flight presentation
+const LAN_PROTOCOL_VERSION:=29 # Prepared slots, readiness, RANDOM and current flight/reward protocol
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -109,6 +110,9 @@ var operation_loadouts: Dictionary = {}
 var operation_stratagems: Dictionary = {}
 var operation_ready: Dictionary = {}
 var operation_profiles:Dictionary={}
+var operation_preparing:=false
+var operation_slot_layout:=false
+var operation_random_choices:Dictionary={}
 var operation_result:Dictionary={}
 
 
@@ -341,7 +345,7 @@ func disconnect_network() -> void:
 	is_lan_session = false
 	remote_peer_id = 0
 	players_info.clear()
-	operation_profiles.clear();operation_result.clear()
+	operation_loadouts.clear();operation_stratagems.clear();operation_ready.clear();operation_profiles.clear();operation_random_choices.clear();operation_preparing=false;operation_slot_layout=false;operation_result.clear()
 	_auth_pending.clear();_auth_rejections.clear()
 	_closing_network=false
 	lobby_roster_updated.emit({})
@@ -679,7 +683,9 @@ func sync_operation_selection(index: int) -> void:
 
 ## The squad moves from the island map to the weapon pick.
 func open_loadout_phase(roster: Dictionary) -> void:
-	operation_profiles.clear()
+	operation_preparing=true
+	operation_ready.clear();operation_random_choices.clear();operation_result.clear()
+	for slot in operation_profiles:operation_profiles[slot]["random"]=false
 	if is_host() and get_connected_peer_count() > 0:
 		rpc_loadout_phase.rpc(roster)
 	else:
@@ -694,7 +700,12 @@ func update_loadout_roster(roster: Dictionary) -> void:
 		loadout_roster_updated.emit(roster)
 
 
+# Local progression stays local storage; the server receives a bounded
+# gameplay-only snapshot for that peer's actual slot. No player can write
+# another slot's rank, upgrades, weapon or readiness through these RPCs.
 func _sanitize_operation_profile(raw:Dictionary)->Dictionary:
+	var rank_value:Variant=raw.get("rank",1)
+	var rank:=int(clampf(float(rank_value),1.,float(ProgressionData.MAX_RANK))) if (rank_value is int or rank_value is float) and is_finite(float(rank_value)) else 1
 	var levels:Dictionary={}
 	var upgrades:Variant=raw.get("upgrades",{})
 	if upgrades is Dictionary:
@@ -706,39 +717,143 @@ func _sanitize_operation_profile(raw:Dictionary)->Dictionary:
 			if cap<=0:continue
 			var key:=UpgradeManager.storage_key(id)
 			levels[key]=maxi(int(levels.get(key,0)),int(clampf(float(value),0.,float(cap))))
-	var rank:Variant=raw.get("rank",1)
-	return {"rank":int(clampf(float(rank),1.,float(ProgressionData.MAX_RANK))) if (rank is int or rank is float) and is_finite(float(rank)) else 1,"upgrades":levels}
+	var preset_value:Variant=raw.get("preset",0)
+	var unlocked:Array[String]=[]
+	var raw_unlocks:Variant=raw.get("unlocks",[])
+	if raw_unlocks is Array:
+		for id in raw_unlocks:
+			if id is String and WeaponData.has_weapon(id) and not unlocked.has(id) and unlocked.size()<64:unlocked.append(id)
+	return {"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false}
 
 func local_operation_profile()->Dictionary:
 	var sd:=get_node_or_null("/root/SaveData")
-	return _sanitize_operation_profile({"rank":sd.get_rank(),"upgrades":sd.progress.get("upgrades",{})}) if sd else {"rank":1,"upgrades":{}}
+	if not sd:return {"rank":1,"upgrades":{},"preset":0}
+	return _sanitize_operation_profile({"rank":sd.get_rank(),"upgrades":sd.progress.get("upgrades",{}),"preset":sd.selected_loadout_preset,"unlocks":sd.get_unlocked_ids()})
 
 func get_operation_upgrade_levels(slot:int)->Dictionary:
 	if operation_profiles.has(slot):return operation_profiles[slot].get("upgrades",{}).duplicate(true)
 	if slot==get_local_player_index():return local_operation_profile().upgrades
 	return {}
 
-## One player reports his readiness and the weapons he picked.
-func report_loadout_ready(slot: int, ready: bool, loadout: Array, stratagems: Array = []) -> void:
-	if slot!=get_local_player_index() or get_tree().current_scene is MissionWorld:return
+func _sanitize_operation_weapons(loadout:Array)->Array[String]:
+	var accepted:Array[String]=[]
+	const LEGACY=["pistol","shotgun","uzi","grenade","barrel","mine","rocket","railgun","fake_wall","m79","m67"]
+	for raw in loadout:
+		if accepted.size()>=4:break
+		if not raw is String:continue
+		var id:=str(raw).strip_edges().to_lower()
+		if (id in LEGACY or WeaponData.has_weapon(id)) and not accepted.has(id):accepted.append(id)
+	return accepted
+
+func _sanitize_operation_stratagems(stratagems:Array)->Array[String]:
+	var accepted:Array[String]=[]
+	for raw in stratagems:
+		if accepted.size()>=4:break
+		if not raw is String:continue
+		var id:=str(raw)
+		if StratagemData.STRATAGEMS.has(id) and not accepted.has(id):accepted.append(id)
+	return accepted
+
+# Preparation accepts one selectable item from each category; heavy equipment
+# is never issued by a preparation card.
+func _preparation_choices(category:String,profile:Dictionary)->Array[String]:
+	var choices:Array[String]=[]
+	match category:
+		"primary":choices.assign(["shotgun","uzi"])
+		"secondary":choices.assign(["pistol"])
+		"grenade":choices.assign(["grenade"])
+	for id in WeaponData.get_ids_by_category(category):
+		var data:=WeaponData.get_weapon(id)
+		if int(data.get("rank",1))<=int(profile.get("rank",1)) or id in profile.get("unlocks",[]):
+			if not choices.has(id):choices.append(id)
+	return choices
+
+func _valid_preparation(weapons:Array,stratagems:Array,profile:Dictionary)->bool:
+	if weapons.size()!=3 or stratagems.size()!=4:return false
+	for i in 3:
+		if not weapons[i] in _preparation_choices(["primary","secondary","grenade"][i],profile):return false
+	return _sanitize_operation_stratagems(stratagems).size()==4
+
+func all_operation_ready()->bool:
+	var roster:=get_sorted_roster()
+	if roster.is_empty():return bool(operation_ready.get(1,false))
+	for entry in roster:
+		if not bool(operation_ready.get(int(entry.slot),false)):return false
+	return true
+
+func request_random_loadout(slot:int)->void:
+	if slot!=get_local_player_index():return
+	if is_client():
+		rpc_request_random_loadout.rpc_id(1,slot,local_operation_profile())
+	else:_issue_random_loadout(slot,local_operation_profile(),1)
+
+@rpc("any_peer","call_remote","reliable")
+func rpc_request_random_loadout(slot:int,raw_profile:Dictionary)->void:
+	if not is_host() or slot!=get_peer_slot(multiplayer.get_remote_sender_id()):return
+	_issue_random_loadout(slot,raw_profile,multiplayer.get_remote_sender_id())
+
+func _issue_random_loadout(slot:int,raw_profile:Dictionary,recipient:int)->void:
+	if not operation_preparing:return
+	var profile:=_sanitize_operation_profile(raw_profile)
+	var weapons:Array[String]=[]
+	for category in ["primary","secondary","grenade"]:
+		var pool:=_preparation_choices(category,profile)
+		weapons.append(pool.pick_random())
+	var pool:Array[String]=[]
+	pool.append_array(StratagemData.get_turret_ids());pool.append_array(StratagemData.get_strike_ids());pool.append_array(StratagemData.get_equipment_ids())
+	pool.shuffle()
+	var strats:Array[String]=[]
+	for i in 4:strats.append(pool[i])
+	operation_random_choices[slot]={"weapons":weapons.duplicate(),"stratagems":strats.duplicate()}
+	profile["random"]=true
+	operation_loadouts[slot]=weapons;operation_stratagems[slot]=strats;operation_profiles[slot]=profile;operation_ready[slot]=false
+	# Keep the rolled contents server-only until the launch RPC. Other peers
+	# receive a RANDOM marker, not a list they could inspect in the menu.
+	if recipient==1:random_loadout_issued.emit([],[])
+	else:rpc_random_loadout_issued.rpc_id(recipient,[],[])
+	loadout_ready_received.emit(slot,false,weapons)
+
+@rpc("authority","call_remote","reliable")
+func rpc_random_loadout_issued(weapons:Array,stratagems:Array)->void:
+	if is_client():random_loadout_issued.emit(weapons,stratagems)
+
+func _accept_random_profile(slot:int,weapons:Array,stratagems:Array,profile:Dictionary,keep_random:bool)->void:
+	var rolled:Dictionary=operation_random_choices.get(slot,{})
+	var valid:bool=keep_random and not rolled.is_empty() and rolled.weapons==weapons and rolled.stratagems==stratagems
+	profile["random"]=valid
+	if not valid:operation_random_choices.erase(slot)
+
+
+## Selection plus readiness is a single transaction. Previously the host
+## could start the mission after the ready message but before the stratagems.
+func report_loadout_ready(slot:int,ready:bool,loadout:Array,stratagems:Array=[],keep_random:bool=false)->void:
+	if (is_network_active() and slot!=get_local_player_index()) or get_tree().current_scene is MissionWorld:return
+	var accepted:=_sanitize_operation_weapons(loadout)
+	var selected:=_sanitize_operation_stratagems(stratagems)
+	if selected.is_empty():selected.assign(operation_stratagems.get(slot,DEFAULT_STRATAGEMS))
 	var profile:=local_operation_profile()
-	operation_profiles[slot]=profile
-	operation_loadouts[slot] = loadout.duplicate(true)
-	operation_ready[slot] = ready
-	if not stratagems.is_empty():
-		operation_stratagems[slot] = stratagems.duplicate(true)
-	if is_client() and get_connected_peer_count() > 0:
-		rpc_loadout_ready.rpc_id(1,slot,ready,loadout,stratagems,profile)
-	else:
-		loadout_ready_received.emit(slot, ready, loadout)
+	if not is_client():
+		if keep_random and operation_random_choices.has(slot):
+			accepted.assign(operation_random_choices[slot].weapons);selected.assign(operation_random_choices[slot].stratagems)
+		_accept_random_profile(slot,accepted,selected,profile,keep_random)
+	if operation_preparing and not _valid_preparation(accepted,selected,profile):ready=false
+	operation_loadouts[slot]=accepted;operation_ready[slot]=ready
+	operation_stratagems[slot]=selected;operation_profiles[slot]=profile
+	if is_client() and get_connected_peer_count()>0:
+		rpc_loadout_ready.rpc_id(1,slot,ready,accepted,selected,profile,keep_random)
+	else:loadout_ready_received.emit(slot,ready,accepted)
 
-
-## Syncs one player's chosen 4 stratagems.
-func sync_loadout_stratagems(slot: int, stratagems: Array) -> void:
-	if slot!=get_local_player_index() or get_tree().current_scene is MissionWorld:return
-	operation_stratagems[slot] = stratagems.duplicate(true)
-	if is_client() and get_connected_peer_count() > 0:
-		rpc_loadout_stratagems.rpc_id(1, slot, stratagems)
+## Compatibility helper for old callers; the current loadout screen uses
+## the single atomic report above.
+func sync_loadout_stratagems(slot:int,stratagems:Array)->void:
+	if (is_network_active() and slot!=get_local_player_index()) or get_tree().current_scene is MissionWorld:return
+	var selected:=_sanitize_operation_stratagems(stratagems)
+	operation_stratagems[slot]=selected
+	operation_random_choices.erase(slot)
+	if operation_profiles.has(slot):operation_profiles[slot]["random"]=false
+	operation_ready[slot]=false
+	if is_client() and get_connected_peer_count()>0:rpc_loadout_stratagems.rpc_id(1,slot,selected)
+	else:loadout_ready_received.emit(slot,false,operation_loadouts.get(slot,[]))
 
 
 ## Everybody is ready, the squad may jump.
@@ -752,13 +867,19 @@ func set_operation_all_ready(ready: bool) -> void:
 ## The host starts the run: seed of the operation, difficulty and the loadout
 ## of every slot.
 func start_operation(mission_seed: int, difficulty: int, loadouts: Dictionary) -> void:
-	if is_client():
-		return
+	if is_client():return
+	if operation_preparing:
+		if not all_operation_ready():return
+		operation_slot_layout=true
+		# Use the host's accepted frozen cards, never caller-supplied substitutions.
+		operation_preparing=false
+	else:
+		operation_slot_layout=false
+		operation_loadouts = loadouts.duplicate(true)
 	operation_result.clear()
-	operation_loadouts = loadouts.duplicate(true)
 	if not operation_profiles.has(1):operation_profiles[1]=local_operation_profile()
 	if get_connected_peer_count() > 0:
-		rpc_start_operation.rpc(mission_seed,_clamp_difficulty(difficulty),operation_loadouts,operation_stratagems,operation_profiles)
+		rpc_start_operation.rpc(mission_seed,_clamp_difficulty(difficulty),operation_loadouts,operation_stratagems,operation_profiles,operation_slot_layout)
 	else:
 		_launch_mission_scene(mission_seed, _clamp_difficulty(difficulty), operation_loadouts)
 
@@ -777,7 +898,7 @@ func rpc_operation_selection(index: int) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_loadout_phase(roster: Dictionary) -> void:
-	operation_profiles.clear()
+	operation_preparing=true
 	loadout_phase_received.emit(roster)
 
 
@@ -787,34 +908,32 @@ func rpc_loadout_roster(roster: Dictionary) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func rpc_loadout_ready(slot:int,ready:bool,loadout:Array,stratagems:Array=[],profile:Dictionary={}) -> void:
+func rpc_loadout_ready(slot:int,ready:bool,loadout:Array,stratagems:Array=[],profile:Dictionary={},keep_random:bool=false)->void:
 	if not is_host() or slot<2 or slot!=get_peer_slot(multiplayer.get_remote_sender_id()) or get_tree().current_scene is MissionWorld:return
-	var accepted:Array[String]=[]
-	const LEGACY=["pistol","shotgun","uzi","grenade","barrel","mine","rocket","railgun","fake_wall","m79","m67"]
-	for raw in loadout:
-		if accepted.size()>=4:break
-		if not raw is String:continue
-		var id:=str(raw).strip_edges().to_lower()
-		if (id in LEGACY or WeaponData.has_weapon(id)) and not accepted.has(id):accepted.append(id)
+	var accepted:=_sanitize_operation_weapons(loadout)
+	var selected:=_sanitize_operation_stratagems(stratagems)
+	if selected.is_empty():selected.assign(operation_stratagems.get(slot,DEFAULT_STRATAGEMS))
 	operation_loadouts[slot]=accepted
-	if not stratagems.is_empty():_store_slot_stratagems(slot,stratagems)
-	operation_profiles[slot]=_sanitize_operation_profile(profile if not profile.is_empty() else operation_profiles.get(slot,{}))
+	operation_stratagems[slot]=selected
+	if keep_random and operation_random_choices.has(slot):
+		accepted.assign(operation_random_choices[slot].weapons);selected.assign(operation_random_choices[slot].stratagems)
+		operation_loadouts[slot]=accepted;operation_stratagems[slot]=selected
+	var accepted_profile:=_sanitize_operation_profile(profile if not profile.is_empty() else operation_profiles.get(slot,{}))
+	_accept_random_profile(slot,accepted,selected,accepted_profile,keep_random)
+	operation_profiles[slot]=accepted_profile
+	if operation_preparing and not _valid_preparation(accepted,selected,accepted_profile):ready=false
 	operation_ready[slot]=ready
 	loadout_ready_received.emit(slot,ready,accepted)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func rpc_loadout_stratagems(slot: int, stratagems: Array) -> void:
+func rpc_loadout_stratagems(slot:int,stratagems:Array)->void:
 	if not is_host() or slot<2 or slot!=get_peer_slot(multiplayer.get_remote_sender_id()) or get_tree().current_scene is MissionWorld:return
-	_store_slot_stratagems(slot,stratagems)
-
-func _store_slot_stratagems(slot:int,stratagems:Array)->void:
-	var accepted:Array[String]=[]
-	for raw in stratagems:
-		if accepted.size()>=4:break
-		var id:=str(raw)
-		if StratagemData.STRATAGEMS.has(id) and not accepted.has(id):accepted.append(id)
-	operation_stratagems[slot]=accepted
+	operation_stratagems[slot]=_sanitize_operation_stratagems(stratagems)
+	operation_random_choices.erase(slot)
+	if operation_profiles.has(slot):operation_profiles[slot]["random"]=false
+	operation_ready[slot]=false
+	loadout_ready_received.emit(slot,false,operation_loadouts.get(slot,[]))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -823,7 +942,9 @@ func rpc_operation_all_ready(ready: bool) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func rpc_start_operation(mission_seed:int,difficulty:int,loadouts:Dictionary,stratagems:Dictionary={},profiles:Dictionary={}) -> void:
+func rpc_start_operation(mission_seed:int,difficulty:int,loadouts:Dictionary,stratagems:Dictionary={},profiles:Dictionary={},slot_layout:bool=false)->void:
+	operation_preparing=false
+	operation_slot_layout=slot_layout
 	operation_result.clear()
 	_last_client_mission_snapshot=0
 	operation_loadouts=loadouts.duplicate(true)
@@ -902,6 +1023,7 @@ func _launch_mission_scene(mission_seed: int, difficulty: int, loadouts: Diction
 	world_inst.mission_seed = mission_seed
 	world_inst.difficulty_index = _clamp_difficulty(difficulty)
 	world_inst.local_loadout = get_local_loadout(loadouts)
+	world_inst.strict_operation_slots=operation_slot_layout
 	world_inst.local_stratagems = get_local_stratagems()
 
 	tree.root.add_child(world_inst)
@@ -1209,7 +1331,7 @@ func _on_multiplayer_peer_disconnected(id: int) -> void:
 			return
 		var slot:=get_peer_slot(id)
 		players_info.erase(id)
-		operation_ready.erase(slot);operation_loadouts.erase(slot);operation_stratagems.erase(slot);operation_profiles.erase(slot)
+		operation_ready.erase(slot);operation_loadouts.erase(slot);operation_stratagems.erase(slot);operation_profiles.erase(slot);operation_random_choices.erase(slot)
 		if id == remote_peer_id:
 			remote_peer_id = 0
 			for pid in players_info.keys():

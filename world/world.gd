@@ -451,18 +451,20 @@ func _sync_local_player_hud() -> void:
 	hud.set_player_health(pl.player_index, pl.health, pl.max_health)
 	if pl.active_weapon:
 		hud.set_weapon(pl.active_weapon.weapon_name, pl.active_weapon.ammo, pl.active_weapon.max_ammo)
-		hud.select_weapon_slot(_weapon_slot_for(pl.active_weapon.weapon_id))
+		if not pl.operation_slots_enabled:hud.select_weapon_slot(_weapon_slot_for(pl.active_weapon.weapon_id))
 
 
 func _on_player_weapon_changed(plr: PlayerEntity, wep: WeaponBase) -> void:
-	if plr == null or wep == null:
+	if plr==null:return
+	if wep==null:
+		if plr==_get_local_player() and is_instance_valid(hud):hud.set_weapon("Мачете",0,0,true)
 		return
 	if hud == null or not is_instance_valid(hud):
 		return
 	if plr != _get_local_player():
 		return
 	hud.set_weapon(wep.weapon_name, wep.ammo, wep.max_ammo)
-	hud.select_weapon_slot(_weapon_slot_for(wep.weapon_id))
+	if not plr.operation_slots_enabled:hud.select_weapon_slot(_weapon_slot_for(wep.weapon_id))
 
 
 func _on_weapon_ammo_changed(current_ammo: int, total_ammo: int) -> void:
@@ -897,7 +899,9 @@ func _encode_player_extension(p:PlayerEntity)->Array:
 	var slow:float=float(p.active_statuses.get(DamageSystem.STATUS_SLOW,{}).get("time_left",0.))
 	if p.brush_clear_timer>0. or poison>0. or slow>0.:
 		motion.append_array(PackedFloat32Array([p.brush_clear_timer,p.brush_clear_direction.x,p.brush_clear_direction.y,poison,slow]))
-	return [wid,values,motion]
+	var packet: Array=[wid,values,motion]
+	if p.operation_slots_enabled:packet.append([p.operation_selected_slot,p.operation_loadout_ids(),p.operation_loadout_ammo()])
+	return packet
 
 func _decode_player_extension(raw:Variant)->Dictionary:
 	# The previously released six-field snapshot used a dictionary. New
@@ -919,6 +923,7 @@ func _decode_player_extension(raw:Variant)->Dictionary:
 		state["brush"]=m[3];state["brush_x"]=m[4];state["brush_y"]=m[5]
 	if m.size()>=8:
 		state["poison"]=m[6];state["slow"]=m[7]
+	if raw.size()>=4 and raw[3] is Array:state["operation_slots"]=raw[3]
 	return state
 
 # Sparse presentation state: each active enemy contributes only seven
@@ -1228,6 +1233,7 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 				if float(state.brush)>pl.brush_clear_timer+.16:pl._brush_swing_played=false
 				pl.brush_clear_timer=float(state.brush)
 				pl.brush_clear_direction=Vector2(float(state.get("brush_x",pl.brush_clear_direction.x)),float(state.get("brush_y",pl.brush_clear_direction.y)))
+		if state.has("operation_slots"):pl.apply_operation_slots_snapshot(state.operation_slots)
 		pl.apply_network_state(
 			pos, vel, aim.angle(), float(state.get("hp",pl.health)), float(state.get("max_hp",pl.max_health)), bool(state.get("dead",pl.is_dead)),
 			wid, ammo, max_ammo,false,state
@@ -1327,6 +1333,7 @@ func _on_client_utility_action_received(peer_id:int,action_type:String,value:int
 			var vehicle:=FurryMech.nearest_for(player)
 			if is_instance_valid(vehicle):vehicle.toggle_pilot(player)
 		"clear_brush":player.request_brush_clear()
+		"grenade":player.throw_operation_grenade()
 		"reload":player.try_reload()
 		"crouch":player.toggle_crouch()
 		"medkit":player.try_use_medkit()

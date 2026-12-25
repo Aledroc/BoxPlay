@@ -4,6 +4,7 @@ extends RefCounted
 ## Player rank table (1..25) and mission XP calculation per DESIGN_HD1_VIETNAM.md §11.3 & §12.1.
 
 const MAX_RANK: int = 25
+const RANDOM_LOADOUT_XP_RATE:=0.25
 
 const RANK_TABLE: Array[Dictionary] = [
 	{"rank": 1, "xp_required": 0, "title": "Рядовой", "unlock_id": "", "unlock_name": ""},
@@ -105,7 +106,9 @@ static func calculate_mission_xp(params: Dictionary) -> Dictionary:
 	var subtotal := objective_xp + modifier_bonus
 	var death_penalty_pct := minf(0.50, float(deaths) * 0.05)
 	var death_penalty := int(round(float(subtotal) * death_penalty_pct))
-	var total_xp := maxi(0, subtotal - death_penalty)
+	var earned_xp := maxi(0, subtotal - death_penalty)
+	var random_bonus := roundi(earned_xp * RANDOM_LOADOUT_XP_RATE) if bool(params.get("random_loadout",false)) else 0
+	var total_xp := earned_xp + random_bonus
 
 	return {
 		"base_per_objective": base_per_objective,
@@ -115,5 +118,6 @@ static func calculate_mission_xp(params: Dictionary) -> Dictionary:
 		"deaths": deaths,
 		"death_penalty_pct": death_penalty_pct,
 		"death_penalty": death_penalty,
-		"total_xp": total_xp
+		"total_xp": total_xp,
+		"random_bonus": random_bonus
 	}

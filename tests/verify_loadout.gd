@@ -67,7 +67,7 @@ func _run_tests() -> void:
 	var card1_txt := _collect_text(screen.player_cards[0])
 	var card2_txt := _collect_text(screen.player_cards[1])
 	var card3_txt := _collect_text(screen.player_cards[2])
-	_check(card1_txt.contains("Aledroc") and card1_txt.contains("РАНГ 5") and card1_txt.contains("ЖДЁТ"),
+	_check(card1_txt.contains("Aledroc") and card1_txt.contains("РАНГ 5") and card1_txt.contains("НЕ ГОТОВ"),
 		"Card 1 must show name, rank and waiting status, got: " + card1_txt)
 	_check(card2_txt.contains("Ranger") and card2_txt.contains("РАНГ 3") and card2_txt.contains("ГОТОВ"),
 		"Card 2 must show name, rank and ready status, got: " + card2_txt)
@@ -80,8 +80,12 @@ func _run_tests() -> void:
 	var sc0_txt := _collect_text(screen.stratagem_cards[0])
 	_check(sc0_txt.contains(expected_combo),
 		"Stratagem card 0 must show combo arrows %s, got: %s" % [expected_combo, sc0_txt])
-	_check(sc0_txt.contains("КД:") and sc0_txt.contains("ЗАРЯДЫ:"),
-		"Stratagem card 0 must show cooldown and uses, got: " + sc0_txt)
+	# Compact squad cards show combo/cooldown; the full selected card shows
+	# uses and actual cooldown without pushing the confirmed squad off-screen.
+	screen._open_stratagem(0)
+	_check(screen._drawer_detail.text.contains("КД:") and screen._drawer_detail.text.contains("Заряды:"),
+		"Stratagem detail must show cooldown and uses, got: " + screen._drawer_detail.text)
+	screen._drawer.hide()
 
 	# 3. Duplicate warning for turret_m60 (already owned by Ranger).
 	_check(screen.duplicate_labels[0].visible and screen.duplicate_labels[0].text == "уже у Ranger",
