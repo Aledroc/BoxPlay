@@ -2625,7 +2625,9 @@ func _ring(point: Vector2, radius: float, progress := 0.0) -> void:
 func _collect_objective_rings() -> Array[Vector4]:
 	var rings: Array[Vector4] = []
 	if phase == "extraction":
-		_add_objective_ring(rings, extract_pos, 140)
+		# Calling/holding uses the existing approach zone. Once landed,
+		# display exactly the radius used by the host to award evacuation.
+		_add_objective_ring(rings, extract_pos, EXTRACTION_RADIUS if extraction_state == "landed" else 140.0)
 		return rings
 	for obj in objectives:
 		if obj.done or obj.failed:
