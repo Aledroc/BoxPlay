@@ -75,6 +75,7 @@ var strict_operation_slots:=false
 var objectives: Array[MissionObjective] = []
 const SIDE_JOB:=preload("res://world/missions/mission_side_objective.gd")
 const SIDE_MIA:=preload("res://world/missions/mission_side_mia.gd")
+const SIDE_TRANSCRIPT:=preload("res://world/missions/mission_side_transcript.gd")
 var side_jobs:Array[RefCounted]=[]
 var phase: String = "landing"
 var station_index: int = -1
@@ -420,6 +421,7 @@ func _setup_side_objectives()->void:
 		match str(entry.get("id","")):
 			"side_cache":job=SIDE_JOB.new()
 			"side_mia":job=SIDE_MIA.new()
+			"side_jammer":job=SIDE_TRANSCRIPT.new()
 			_:continue
 		job.setup(self,entry);side_jobs.append(job)
 		rows.append({"title":job.title,"desc":"Необязательно · +%d XP при эвакуации"%job.bonus_xp})
