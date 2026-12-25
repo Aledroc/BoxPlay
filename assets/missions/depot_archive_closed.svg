@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 128 128"><g stroke-linejoin="round" stroke-linecap="round"><polygon points="48.00,40.00 104.76,68.38 104.76,94.38 67.78,112.87 11.02,84.49 11.02,58.49" fill="#a37241" stroke="#10110d" stroke-width="4"/><polygon points="104.76,68.38 67.78,86.87 67.78,112.87 104.76,94.38" fill="#614124" stroke="#10110d" stroke-width="3"/><polygon points="11.02,58.49 67.78,86.87 67.78,112.87 11.02,84.49" fill="#a37241" stroke="#10110d" stroke-width="3"/><polygon points="48.00,40.00 104.76,68.38 67.78,86.87 11.02,58.49" fill="#d7ad72" stroke="#10110d" stroke-width="3"/>
+<polyline points="14.46,84.21 14.46,62.21" fill="none" stroke="#604323" stroke-width="1.8"/>
+<polyline points="29.94,91.95 29.94,69.95" fill="none" stroke="#604323" stroke-width="1.8"/>
+<polyline points="48.86,101.41 48.86,79.41" fill="none" stroke="#604323" stroke-width="1.8"/>
+<polyline points="64.34,109.15 64.34,87.15" fill="none" stroke="#604323" stroke-width="1.8"/>
+<polyline points="14.46,82.21 64.34,107.15" fill="none" stroke="#d39f5c" stroke-width="2.0"/>
+<polygon points="48.00,34.14 106.48,63.38 106.48,70.38 67.78,89.73 9.30,60.49 9.30,53.49" fill="#ae7c42" stroke="#10110d" stroke-width="3.8"/><polygon points="106.48,63.38 67.78,82.73 67.78,89.73 106.48,70.38" fill="#624223" stroke="#10110d" stroke-width="2.8"/><polygon points="9.30,53.49 67.78,82.73 67.78,89.73 9.30,60.49" fill="#ae7c42" stroke="#10110d" stroke-width="2.8"/><polygon points="48.00,34.14 106.48,63.38 67.78,82.73 9.30,53.49" fill="#dfb778" stroke="#10110d" stroke-width="2.8"/>
+<polyline points="12.74,54.35 66.92,81.44" fill="none" stroke="#f1d398" stroke-width="1.6"/>
+<polygon points="55.74,47.47 83.26,61.23 66.06,69.83 38.54,56.07" fill="#d8c18a" stroke="#10110d" stroke-width="2.0"/>
+<polyline points="54.88,52.20 73.80,61.66" fill="none" stroke="#776140" stroke-width="2.0"/>
+<polyline points="49.72,54.78 63.48,61.66" fill="none" stroke="#776140" stroke-width="1.8"/>
+<polygon points="35.10,75.53 45.42,80.69 45.42,88.69 35.10,83.53" fill="#c6a674" stroke="#10110d" stroke-width="1.6"/></g></svg>

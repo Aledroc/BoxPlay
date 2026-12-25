@@ -329,6 +329,7 @@ const NEST_SCENE_VISUAL:=preload("res://world/missions/nest_scene_visual.gd")
 const SECTOR_SIGNAL_VISUAL:=preload("res://world/missions/sector_signal_visual.gd")
 const TRAINING_BOARD_VISUAL:=preload("res://world/missions/training_board_visual.gd")
 const ROUTE_MARKER_VISUAL:=preload("res://world/missions/route_marker_visual.gd")
+const ARCHIVE_SEAL_VISUAL:=preload("res://world/missions/archive_seal_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -2501,7 +2502,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/spore_trace.svg","res://assets/missions/spore_trace_checked.svg",
 	"res://assets/missions/sector_post_idle.svg","res://assets/missions/sector_post_checked.svg",
 	"res://assets/missions/training_board_0.svg","res://assets/missions/training_board_1.svg","res://assets/missions/training_board_2.svg","res://assets/missions/training_board_3.svg",
-	"res://assets/missions/route_marker_idle.svg","res://assets/missions/route_marker_checked.svg","res://assets/missions/breach_route_sheet.svg"
+	"res://assets/missions/route_marker_idle.svg","res://assets/missions/route_marker_checked.svg","res://assets/missions/breach_route_sheet.svg",
+	"res://assets/missions/depot_archive_closed.svg","res://assets/missions/depot_archive_open.svg","res://assets/missions/depot_archive_folio.svg","res://assets/missions/depot_receipt_idle.svg","res://assets/missions/depot_receipt_checked.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -2649,6 +2651,7 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 			if path.ends_with("sector_post_idle.svg") or path.ends_with("sector_post_checked.svg"):attach_sector_signal(spr)
 			if path.begins_with("res://assets/missions/training_board_"):attach_training_visual(spr)
 			if path.ends_with("route_marker_idle.svg") or path.ends_with("route_marker_checked.svg"):attach_route_marker(spr)
+			if path.ends_with("depot_archive_closed.svg") or path.ends_with("depot_archive_open.svg") or path.begins_with("res://assets/missions/depot_receipt_"):attach_archive_seal(spr)
 		var scale_v:=Vector2(float(data[6]),float(data[7]))/10000.
 		if scale_v.is_finite() and scale_v.length_squared()>.000001 and not spr.global_scale.is_equal_approx(scale_v):spr.global_scale=scale_v
 		var offset_v:=Vector2(float(data[8]),float(data[9]))/10.
@@ -3831,6 +3834,13 @@ func archive_relay_reachable(origin:Vector2,destination:Vector2)->bool:
 	var nav:=current_room.nav_region.get_navigation_map()
 	var path:=NavigationServer2D.map_get_path(nav,origin,destination,false)
 	return path.size()>=2 and path[-1].distance_to(destination)<2.0
+
+
+func attach_archive_seal(sprite:Sprite2D)->void:
+	if not is_instance_valid(sprite) or sprite.has_node("ArchiveSealVisual"):return
+	var visual:=ARCHIVE_SEAL_VISUAL.new()
+	visual.name="ArchiveSealVisual"
+	sprite.add_child(visual)
 
 
 func attach_route_marker(sprite:Sprite2D)->void:

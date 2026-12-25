@@ -138,7 +138,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{
 		"id": "demolition",
 		"title": "ПОДРЫВ",
-		"desc": "Установите заряды по одному и отойдите",
+		"desc": "Сохранить архивную ведомость, доставить её и завершить исходную игровую задачу",
 		"icon": "breach",
 		"mode": "demolition",
 		"color": Color(0.95, 0.48, 0.18),

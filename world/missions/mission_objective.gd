@@ -59,7 +59,7 @@ const ROUTES := {
 	"upload": [["Доставьте аккумулятор к станции", "courier", 2, 7], ["Подтвердите контрольную запись", "hold", 5, 18]],
 	"breach": [["Подтвердите первую путевую отметку", "route_mark", 4, 18], ["Подтвердите вторую путевую отметку", "route_mark", 0, 18], ["Принесите собранную схему к игровой станции", "courier", 6, 9]],
 	"search": [["Настройте поисковый маяк", "hold", -1, 18], ["Расшифруйте координаты схронов", "hold", 7, 18]],
-	"demolition": [["Захватите склад взрывчатки", "secure", 3, 19], ["Отключите блокировку объекта", "hold", 7, 18]],
+	"demolition": [["Сохраните архивную ведомость", "depot_archive", 3, 19], ["Доставьте восстановленную ведомость", "courier", 3, 8], ["Подтвердите её получение", "depot_receipt", 7, 18]],
 	"rescue": [["Зачистите путь к посту охраны", "secure", 1, 28], ["Снимите ключи со щитка охраны", "keys", 4, 1]],
 	"nests": [["Отметьте три следа мутации", "trace", 5, 16], ["Доставьте образец к анализатору", "courier", 1, 7], ["Защитите анализатор", "secure", -1, 16]],
 	"blackbox_hack": [["Верните модуль памяти к самолёту", "courier", 7, 10], ["Восстановите питание", "hold", -1, 23]],
@@ -134,7 +134,11 @@ func start() -> void:
 			_stage_points.append(pt)
 			if task[1] == "courier" or task[1] == "keys":
 				var item:=_make_cargo_box(pt)
-				if mode=="breach":item.hide()
+				if mode in ["breach","demolition"]:item.hide()
+				if mode=="demolition":
+					item.texture=preload("res://assets/missions/depot_archive_folio.svg")
+					item.scale=Vector2.ONE*(31.0/item.texture.get_width())
+					item.offset.y=-item.texture.get_height()*.4
 				_stage_props.append(item)
 			elif pt == zone and is_instance_valid(station_prop):
 				_stage_props.append(station_prop)
@@ -276,7 +280,8 @@ func _begin_stage() -> void:
 	var prop: Node2D = _stage_props[stage] if stage < _stage_props.size() else null
 	if task[1] == "courier":
 		if is_instance_valid(prop):
-			if mode=="breach":prop.show()
+			if mode in ["breach","demolition"]:prop.show()
+			if mode=="demolition" and mission.is_spawn_pos_walkable(checkpoint+Vector2(26,12),0.0):prop.global_position=checkpoint+Vector2(26,12)
 			dropoff = zone
 			drop_radius = 42.0
 			cargo.append({"box": prop, "carrier": null})
@@ -284,7 +289,17 @@ func _begin_stage() -> void:
 			_add_cargo(checkpoint, zone)
 	else:
 		checkpoint_prop = prop
-		if task[1]=="route_mark":
+		if task[1] in ["depot_archive","depot_receipt"]:
+			var art:=checkpoint_prop as Sprite2D
+			if is_instance_valid(art):
+				art.texture=preload("res://assets/missions/depot_archive_closed.svg") if task[1]=="depot_archive" else preload("res://assets/missions/depot_receipt_idle.svg")
+				art.scale=Vector2.ONE*((72.0 if task[1]=="depot_archive" else 64.0)/art.texture.get_width())
+				art.offset.y=-art.texture.get_height()*.26
+				mission.attach_archive_seal(art)
+				var prep:Array=state.get("depot_prep_props",[])
+				prep.append(art)
+				state["depot_prep_props"]=prep
+		elif task[1]=="route_mark":
 			var mark:=checkpoint_prop as Sprite2D
 			if is_instance_valid(mark):
 				mark.texture=preload("res://assets/missions/route_marker_idle.svg")
@@ -388,10 +403,14 @@ func _begin_stage() -> void:
 			state["inventory_props"] = tags
 			state["inventory_times"] = times
 			checkpoint = points[0]
-	_spawn_wave(5 if task[1] in ["secure", "archive", "route_mark"] else 3)
+	_spawn_wave(5 if task[1] in ["secure", "archive", "route_mark", "depot_archive"] else 3)
 
 
 func instruction() -> String:
+	if mode=="demolition" and not route.is_empty() and stage<route.size():
+		if stage==0:return "1/4 · Подтвердите сохранение архивной ведомости"
+		if stage==1:return "2/4 · Отнесите ведомость на пост учета · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Заберите сохраненную ведомость"
+		if stage==2:return "3/4 · Подтвердите получение архива у стола"
 	if mode=="breach" and not route.is_empty():
 		if stage<2:return "%d/4 · Подтвердите путевую отметку · %d/2" % [stage+1,int(state.get("route_confirmed",0))]
 		if stage==2:return "3/4 · Принесите схему прохода · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "3/4 · Заберите собранную игровую схему"
@@ -589,8 +608,16 @@ func _tick_stage(delta: float) -> void:
 		stage_time = minf(duration, stage_time + delta)
 		if stage_time < duration:
 			return
-		if task[1] in ["secure","route_mark"] and not mission.enemies_in_radius(checkpoint, 78.0).is_empty():
+		if task[1] in ["secure","route_mark","depot_archive"] and not mission.enemies_in_radius(checkpoint, 78.0).is_empty():
 			return
+		if task[1]=="depot_archive":
+			state["archive_secured"]=true
+			if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:checkpoint_prop.texture=preload("res://assets/missions/depot_archive_open.svg")
+			mission.notify_objective_message(self,"АРХИВ СОХРАНЕН")
+		if task[1]=="depot_receipt":
+			state["archive_verified"]=true
+			if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:checkpoint_prop.texture=preload("res://assets/missions/depot_receipt_checked.svg")
+			mission.notify_objective_message(self,"ПОЛУЧЕНИЕ АРХИВА ПОДТВЕРЖДЕНО")
 		if task[1]=="route_mark":
 			state["route_confirmed"]=int(state.get("route_confirmed",0))+1
 			if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:
@@ -879,6 +906,10 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode=="demolition" and not done and not failed and not route.is_empty() and stage<route.size():
+		if stage==0:return "1/4 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
+		if stage==1:return "2/4 · Ведомость"
+		if stage==2:return "3/4 · %dс" % maxi(0,ceili(float(route[2][3])-stage_time))
 	if mode=="breach" and not done and not failed and not route.is_empty():
 		if stage<2:return "%d/4 · %dс" % [stage+1,maxi(0,ceili(float(route[stage][3])-stage_time))]
 		if stage==2:return "3/4 · Схема"
@@ -1532,6 +1563,9 @@ func _tick_cargo(delta := 0.0) -> void:
 			var receiver:Node2D=state.get("relay_prop",station_prop) if mode=="blackbox_hack" and state.get("data_retrieved",false) else station_prop
 			box.reparent(receiver,true)
 			box.global_position = receiver.global_position + Vector2(-20 + slot * 18, 8)
+			if mode=="demolition" and stage<route.size() and box.texture.resource_path.ends_with("depot_archive_folio.svg"):
+				box.global_position=receiver.global_position+Vector2(-32,18)
+				state["archive_received"]=true
 			box.global_scale = Vector2.ONE * (20.0 / box.texture.get_width())
 			box.z_index = 1
 			box.show()
