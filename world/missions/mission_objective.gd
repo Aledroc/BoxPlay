@@ -83,7 +83,7 @@ const ITEM_ART := {
 	"breach": preload("res://assets/missions/fuse.svg"),
 	"nests": preload("res://assets/missions/sample.svg"),
 	"blackbox_hack": preload("res://assets/missions/memory.svg"),
-	"search": preload("res://assets/missions/orders.svg"),
+	"search": preload("res://assets/missions/search_cache.svg"),
 	"demolition": preload("res://assets/missions/charge.svg"),
 	"rescue": preload("res://assets/missions/keys.svg"),
 }
@@ -234,7 +234,9 @@ func _prespawn_main_objects() -> void:
 		"search":
 			var count := int(params.get("count", 3))
 			for i in count:
-				_main_cargo_boxes.append(_make_cargo_box(_spot(TAU * i / maxf(1.0, float(count)), 320 + 45 * i)))
+				var cache:=_make_cargo_box(_spot(TAU * i / maxf(1.0, float(count)), 320 + 45 * i))
+				cache.hide()
+				_main_cargo_boxes.append(cache)
 		"demolition":
 			var count := maxi(1, int(params.get("count", 2)))
 			for i in count:
@@ -309,6 +311,18 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode == "search" and not route.is_empty():
+		if stage == 0:
+			return "1/3 · Настройте поисковый маяк"
+		if stage == 1:
+			return "2/3 · Изучите найденную подсказку"
+		var count:=int(params.get("count",3))
+		var found:=int(state.get("found",0))
+		var delivered:=int(state.get("delivered",0))
+		for item in cargo:
+			if is_instance_valid(item.carrier):
+				return "3/3 · Сдайте документы маяку · G — положить · %d/%d" % [delivered,count]
+		return "3/3 · Исследуйте вокруг маяка · найдено %d/%d, сдано %d" % [found,count,delivered]
 	if mode == "rescue" and not route.is_empty():
 		if stage == 0:
 			return "1/4 · Подготовьте путь к месту спасения"
@@ -629,7 +643,7 @@ func _main_ratio() -> float:
 		"breach":
 			return _breach_ratio()
 		"search":
-			return _delivered_ratio()
+			return 0.25*clampf(float(state.get("found",0))/maxf(1.0,float(params.get("count",3))),0.0,1.0)+0.75*_delivered_ratio()
 		"demolition":
 			return _demolition_ratio()
 		"rescue":
@@ -643,6 +657,12 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode == "search" and not done and not failed and not route.is_empty():
+		if stage == 0:
+			return "1/3 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
+		if stage == 1:
+			return "2/3 · %dс" % maxi(0,ceili(float(route[1][3])-stage_time))
+		return "Н%d · С%d/%d" % [int(state.get("found",0)),int(state.get("delivered",0)),int(params.get("count",3))]
 	if mode == "rescue" and not done and not failed and not route.is_empty():
 		if stage == 0:
 			return "1/4 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
@@ -1213,6 +1233,16 @@ func _tick_cargo(delta := 0.0) -> void:
 	var players: Array = mission.get_alive_players()
 	for item in cargo.duplicate():
 		var box: Sprite2D = item.box
+		# Optional game document collectibles are only revealed when a real
+		# operative reaches their search area. This is not a trap system.
+		if mode=="search" and stage>=route.size() and not item.get("revealed",false):
+			if not mission.any_player_in_radius(box.global_position,130.0):
+				box.hide()
+				continue
+			item["revealed"]=true
+			state["found"]=int(state.get("found",0))+1
+			box.show()
+			mission.notify_objective_message(self,"ТАЙНИК НАЙДЕН · %d/%d" % [state["found"],params.count])
 		if not is_instance_valid(item.carrier) or item.carrier not in players:
 			if is_instance_valid(item.carrier):
 				mission.set_carrying(item.carrier, false)
@@ -1399,6 +1429,7 @@ func _breach_ratio() -> float:
 
 func _start_search() -> void:
 	state["delivered"] = 0
+	state["found"] = 0
 	dropoff = zone
 	drop_radius = 42.0
 	if not _main_cargo_boxes.is_empty():
@@ -1410,6 +1441,9 @@ func _start_search() -> void:
 		var count := int(params.get("count", 3))
 		for i in count:
 			_add_cargo(_spot(TAU * i / maxf(1.0, float(count)), 320 + 45 * i), zone)
+	for item in cargo:
+		item["revealed"]=false
+		if is_instance_valid(item.box):item.box.hide()
 	_spawn_wave(2)
 
 

@@ -318,6 +318,7 @@ const ESCORT_OBSTACLE_VISUAL := preload("res://world/missions/escort_obstacle_vi
 const ESCORT_UNLOAD_VISUAL := preload("res://world/missions/escort_unload_visual.gd")
 const RESCUE_WALKER_VISUAL:=preload("res://world/missions/rescue_walker_visual.gd")
 const RESCUE_GATE_VISUAL:=preload("res://world/missions/rescue_gate_visual.gd")
+const SEARCH_BEACON_VISUAL:=preload("res://world/missions/search_beacon_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -618,6 +619,7 @@ func _process(delta: float) -> void:
 	_update_warehouse_visuals()
 	_update_escort_visuals()
 	_update_rescue_visuals()
+	_update_search_visuals()
 	_tick_escort_client_hold()
 	_update_minimap(delta)
 	if stratagem_controller != null and is_instance_valid(stratagem_controller):
@@ -2489,7 +2491,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/battery.svg","res://assets/missions/fuse.svg","res://assets/missions/sample.svg",
 	"res://assets/missions/memory.svg","res://assets/missions/charge.svg","res://assets/missions/keys.svg",
 	"res://assets/missions/heavy_shell.svg","res://assets/missions/capture_folded.svg",
-	"res://assets/missions/warehouse_manifest.svg","res://assets/missions/warehouse_tag_open.svg","res://assets/missions/warehouse_tag_checked.svg"
+	"res://assets/missions/warehouse_manifest.svg","res://assets/missions/warehouse_tag_open.svg","res://assets/missions/warehouse_tag_checked.svg",
+	"res://assets/missions/search_cache.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -2626,7 +2629,7 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 		objectives[warehouse_station].station_prop = node
 	if node is Sprite2D and data.size()>=11:
 		var station := data[1]
-		if station >= 0 and station < objectives.size() and ((prop_kind == "flag" and objectives[station].mode == "flag") or (prop_kind == "radio" and objectives[station].mode == "boss")):
+		if station >= 0 and station < objectives.size() and ((prop_kind == "flag" and objectives[station].mode == "flag") or (prop_kind == "radio" and objectives[station].mode in ["boss","search"])):
 			objectives[station].station_prop = node
 		var spr:=node as Sprite2D;var art_index:=data[5]
 		if art_index>=0 and art_index<NETWORK_PROP_ART.size():
@@ -3138,7 +3141,7 @@ func _collect_objective_rings() -> Array[Vector4]:
 		if not obj.cargo.is_empty():
 			_add_objective_ring(rings, obj.dropoff, obj.drop_radius, obj.load_progress)
 			for item in obj.cargo:
-				if not is_instance_valid(item.carrier):
+				if not is_instance_valid(item.carrier) and (obj.mode!="search" or obj.stage<obj.route.size() or item.get("revealed",false)):
 					_add_objective_ring(rings, item.box.global_position, 32)
 			continue
 		if obj.stage < obj.route.size():
@@ -3745,6 +3748,26 @@ func _update_rescue_visuals()->void:
 			art.configure(progress)
 
 
+func _update_search_visuals()->void:
+	var records:Array=mission_state.get("tasks",[])
+	var client:=_is_lan_client()
+	for i in objectives.size():
+		var obj:=objectives[i]
+		if obj.mode!="search" or not is_instance_valid(obj.station_prop):
+			continue
+		var art:=obj.station_prop.get_node_or_null("SearchBeaconVisual")
+		if not is_instance_valid(art):
+			art=SEARCH_BEACON_VISUAL.new()
+			art.name="SearchBeaconVisual"
+			obj.station_prop.add_child(art)
+		var ratio:=obj.progress_ratio()
+		if client:
+			if i>=records.size() or records[i].size()!=5:
+				continue
+			ratio=float(records[i][1])
+		art.configure(clampf(ratio*3.0-2.0,0.0,1.0),bool(obj.state.get("started",false)) and not obj.done and not obj.failed)
+
+
 func _publish_mission_state(obj: MissionObjective) -> void:
 	mission_state["phase"] = phase
 	mission_state["station"] = station_index
@@ -3938,11 +3961,23 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 	if obj.state.get("started", false):
 		if not obj.cargo.is_empty():
 			pos = obj.dropoff
-			for item in obj.cargo:
-				if is_instance_valid(item.carrier):
-					pos = obj.dropoff
-					break
-				pos = item.box.global_position
+			if obj.mode=="search" and obj.stage>=obj.route.size():
+				var carrying:=false
+				for item in obj.cargo:
+					if is_instance_valid(item.carrier):
+						carrying=true
+						break
+				if not carrying:
+					for item in obj.cargo:
+						if item.get("revealed",false):
+							pos=item.box.global_position
+							break
+			else:
+				for item in obj.cargo:
+					if is_instance_valid(item.carrier):
+						pos = obj.dropoff
+						break
+					pos = item.box.global_position
 		elif obj.stage < obj.route.size():
 			pos = obj.checkpoint
 		if obj.mode == "escort":
