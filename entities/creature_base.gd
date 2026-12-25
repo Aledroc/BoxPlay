@@ -406,10 +406,15 @@ func clear_status(status_id: StringName) -> void:
 	status_expired.emit(status_id)
 
 
+# Fictional infected react differently to the game mist. No damage or
+# permanent state, and overlapping clouds do not multiply the modifier.
+var mist_expiry_frame:int=0
+const MIST_MOBILITY={"zombie":.60,"runner":.75,"devil":.80,"screamer":.65,"spitter":.70,"swamper":.85,"bomber":.70,"tank":.90,"queen":.95}
 func get_status_speed_mult() -> float:
-	if active_statuses.has(DamageSystem.STATUS_SLOW):
-		return DamageSystem.SLOW_SPEED_MULT
-	return 1.0
+	var slow:=DamageSystem.SLOW_SPEED_MULT if active_statuses.has(DamageSystem.STATUS_SLOW) else 1.0
+	if mist_expiry_frame>Engine.get_physics_frames():
+		slow=minf(slow,float(MIST_MOBILITY.get(monster_id,1.0)))
+	return slow
 
 
 func is_burning() -> bool:

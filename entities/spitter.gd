@@ -145,7 +145,7 @@ func _physics_process(delta: float) -> void:
 	if current_target and is_instance_valid(current_target) and not current_target.get("is_dead"):
 		var dist := global_position.distance_to(current_target.global_position)
 		if dist < preferred_min_range:
-			velocity = (global_position - current_target.global_position).normalized() * speed * 0.85 * limb_mobility_mult() * terrain_mobility_mult()
+			velocity = (global_position - current_target.global_position).normalized() * speed * 0.85 * limb_mobility_mult() * terrain_mobility_mult() * get_status_speed_mult()
 			move_and_slide()
 			return
 		if dist <= spit_range:

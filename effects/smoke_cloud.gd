@@ -8,6 +8,9 @@ const SMOKE_CLOUD_TEX: Texture2D = preload("res://assets/effects/smoke_cloud.png
 @export var end_scale: float = 1.1
 var hold_fraction:float=0.0
 var visual_replica:=false
+# Only the persistent fictional mission mist affects infected.
+var infected_disorientation:=false
+var _mist_pulse:=0.0
 var _elapsed: float = 0.0
 var _sprite: Sprite2D = null
 
@@ -31,8 +34,26 @@ func _process(delta: float) -> void:
 		_sprite.scale=Vector2.ONE*lerpf(start_scale,end_scale,minf(1.0,t*3.0) if hold_fraction>0.0 else t)
 		_sprite.position.y=-12.0*t
 		_sprite.modulate.a=1.0-smoothstep(hold_fraction,1.0,t) if hold_fraction>0.0 else 1.0-t
+	if infected_disorientation and not visual_replica and t<.88:
+		_mist_pulse-=delta
+		if _mist_pulse<=0.0:
+			_mist_pulse=.20
+			_refresh_infected_mist(t)
 	if t >= 1.0 and not visual_replica:
 		queue_free()
+
+
+# A bounded gameplay aura for the game's mutated infected, not a physical
+# smoke model. Short refresh expires automatically when a creature leaves.
+func _refresh_infected_mist(t:float)->void:
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_client():return
+	var radius:=67.0*lerpf(start_scale,end_scale,minf(1.0,t*3.0))
+	var expires:=Engine.get_physics_frames()+ceili(.40*Engine.physics_ticks_per_second)
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if not node is CreatureBase or node.is_dead or node.get_meta("network_visual_puppet",false):continue
+		if global_position.distance_squared_to(node.global_position)<=radius*radius:
+			node.mist_expiry_frame=maxi(node.mist_expiry_frame,expires)
 
 
 func network_visual_state()->PackedFloat32Array:

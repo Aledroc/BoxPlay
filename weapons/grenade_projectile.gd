@@ -147,6 +147,7 @@ func explode() -> void:
 				cloud.start_scale=.50
 				cloud.end_scale=explosion_radius*2.0/134.0
 				cloud.hold_fraction=.72
+				cloud.infected_disorientation=true
 			get_parent().add_child(cloud)
 			cloud.global_position=global_position
 		queue_free()

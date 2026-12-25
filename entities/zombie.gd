@@ -306,7 +306,7 @@ func _tick_patrol_and_alarm(delta: float) -> bool:
 			if _nudge_timer > 0.0 and _nudge_dir != Vector2.ZERO:
 				move_dir = _nudge_dir
 			facing_direction = Vector2.from_angle(rotate_toward(facing_direction.angle(), move_dir.angle(), 10.0 * delta))
-			velocity = move_dir * (speed * patrol_speed_mult * hazard_speed_mult * limb_mobility_mult() * terrain_mobility_mult())
+			velocity = move_dir * (speed * patrol_speed_mult * hazard_speed_mult * limb_mobility_mult() * terrain_mobility_mult() * get_status_speed_mult())
 			var pre_pos := global_position
 			move_and_slide()
 			var moved_dist := global_position.distance_to(pre_pos)
@@ -358,7 +358,7 @@ func _follow_path_and_move(delta: float) -> void:
 			facing_direction = Vector2.from_angle(new_angle)
 
 	if move_dir != Vector2.ZERO:
-		velocity = move_dir * (speed * hazard_speed_mult * limb_mobility_mult() * terrain_mobility_mult())
+		velocity = move_dir * (speed * hazard_speed_mult * limb_mobility_mult() * terrain_mobility_mult() * get_status_speed_mult())
 	else:
 		velocity = Vector2.ZERO
 
