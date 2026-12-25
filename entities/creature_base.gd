@@ -103,14 +103,37 @@ func _physics_process(delta: float) -> void:
 		knockback_velocity = Vector2.ZERO
 
 
-func play_action_sound(cue:String,max_distance:float=500.0,gain:float=.80)->void:
-	if not is_inside_tree() or not has_node("/root/SoundManager"):return
+# Every LAN peer hears the world around its own operative (or the living
+# actor actually being spectated), not around the nearest teammate.
+static func _action_sound_listener(context:Node,source:Vector2,max_distance:float)->Node2D:
+	if not is_instance_valid(context) or not context.is_inside_tree():return null
+	var nm:=context.get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_network_active():
+		var slot:int=nm.get_local_player_index()
+		for actor in context.get_tree().get_nodes_in_group("players"):
+			if actor is PlayerEntity and actor.player_index==slot and not actor.is_dead:return actor
+		var scene:=context.get_tree().current_scene
+		if is_instance_valid(scene) and "spectator_target" in scene:
+			var spectator:=scene.get("spectator_target") as PlayerEntity
+			if is_instance_valid(spectator) and not spectator.is_dead:return spectator
+		return null
 	var listener:Node2D=null
 	var best:=max_distance*max_distance
-	for actor in get_tree().get_nodes_in_group("players"):
+	for actor in context.get_tree().get_nodes_in_group("players"):
 		if not actor is Node2D or bool(actor.get("is_dead")):continue
-		var d:=global_position.distance_squared_to(actor.global_position)
+		var d:=source.distance_squared_to(actor.global_position)
 		if d<best:listener=actor;best=d
+	return listener
+
+static func play_confirmed_limb_sound(context:Node,pos:Vector2)->void:
+	if not is_instance_valid(context) or not pos.is_finite():return
+	var listener:=_action_sound_listener(context,pos,550.)
+	var sm:=context.get_node_or_null("/root/SoundManager")
+	if listener and sm:sm.play_sound_positional("Creature.Limb.Lost.wav",listener.global_position,pos,550.,.74)
+
+func play_action_sound(cue:String,max_distance:float=500.0,gain:float=.80)->void:
+	if not is_inside_tree() or not has_node("/root/SoundManager"):return
+	var listener:=_action_sound_listener(self,global_position,max_distance)
 	if listener:get_node("/root/SoundManager").play_sound_positional(cue,listener.global_position,global_position,max_distance,gain)
 
 
@@ -280,7 +303,11 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 		last_limb_hit_position=hit_position
 		rig.detach_limb(resolved,hit_direction)
 		limb_lost.emit(self,resolved,hit_position)
-		play_action_sound("Creature.Limb.Lost.wav",550.0,.74)
+		play_confirmed_limb_sound(self,global_position)
+		# One reliable confirmed sound, even if the actor dies before its next
+		# replica snapshot. Mask replication still owns the visual parts only.
+		var nm:=get_node_or_null("/root/NetworkManager") if is_inside_tree() else null
+		if nm and nm.is_host():nm.send_world_event("creature_limb_sound",{"pos":global_position})
 	else:
 		rig.add_impact_mark(hit_part if not hit_part.is_empty() else resolved,hit_position)
 	rig.set_crawling(is_crawling())

@@ -1530,6 +1530,8 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 	if not is_inside_tree():
 		return
 	match event_name:
+		"creature_limb_sound":
+			CreatureBase.play_confirmed_limb_sound(self,Vector2(payload.get("pos",Vector2.ZERO)))
 		"player_reload":
 			WeaponBase.replay_reload_feedback(self,_get_local_player(),payload)
 		"player_shot":
