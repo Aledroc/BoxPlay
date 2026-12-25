@@ -49,6 +49,7 @@ const RADIO_WIDTH := 60.0
 const HELI_SCALE := HELI_VIEWS.SCALE
 const PROP_SCALE := 0.15
 const LANDING_TIME := 5.8
+const INSERTION_ROPE:=preload("res://world/missions/insertion_rope.gd")
 const INTRO_APPROACH:=1.55
 const INTRO_DESCENT:=1.65
 const INTRO_STAGGER:=.32
@@ -615,7 +616,7 @@ func _build_overlay() -> void:
 func _place_heli(pos: Vector2) -> void:
 	_heli = Sprite2D.new()
 	_heli.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
-	HELI_VIEWS.apply_view(_heli,int([1,3,5,7][posmod(mission_seed,4)]))
+	HELI_VIEWS.apply_view(_heli,posmod(mission_seed,8))
 	_heli.position = Vector2(pos.x, pos.y - 260.0)
 	_heli.z_index = 5
 	add_child(_heli)
@@ -1592,10 +1593,16 @@ func _ensure_airlift_audio()->void:
 
 func _start_intro()->void:
 	if _intro_started:return
-	_intro_started=true;_intro_heading=int([1,3,5,7][posmod(mission_seed,4)])
+	_intro_started=true;_intro_heading=posmod(mission_seed,8)
 	if is_instance_valid(camera):_intro_camera_active=true;_intro_camera_zoom=camera.zoom
 	_intro_rope_root=Node2D.new();_intro_rope_root.name="InsertionRopes";_intro_rope_root.z_index=0;add_child(_intro_rope_root)
-	if is_instance_valid(_heli):_heli.z_index=24;HELI_VIEWS.apply_view(_heli,_intro_heading)
+	if is_instance_valid(_heli):
+		_heli.z_index=INSERTION_ROPE.CABIN_Z
+		HELI_VIEWS.apply_view(_heli,_intro_heading)
+		var rotor:=_heli.get_node_or_null("IllustratedRotor") as Node2D
+		if rotor:rotor.z_index=INSERTION_ROPE.ROTOR_Z-INSERTION_ROPE.CABIN_Z
+		var ground_shadow:=_heli.get_node_or_null("HelicopterGroundShadow") as Sprite2D
+		if ground_shadow:ground_shadow.z_as_relative=false;ground_shadow.z_index=-3
 	for p in players:
 		if is_instance_valid(p):_intro_slots.append(p.player_index)
 	_intro_slots.sort()
@@ -1615,10 +1622,10 @@ func _start_intro()->void:
 					if candidate.distance_to(prior)<36.:clear=false
 				if clear:chosen=candidate;break
 		chosen=chosen.snapped(Vector2(.25,.25));_intro_spots[slot]=chosen;used.append(chosen)
-		var line:=Line2D.new();line.width=2.8;line.default_color=Color("#282b23");line.antialiased=true;line.z_index=20 if slot>=3 else 26
-		var highlight:=Line2D.new();highlight.width=1.05;highlight.default_color=Color("#b09d70");line.add_child(highlight)
-		_intro_rope_root.add_child(line);_intro_ropes[slot]=line
 		var actor:=_get_player_by_index(slot)
+		var line:=INSERTION_ROPE.new()
+		line.configure(actor,slot)
+		_intro_rope_root.add_child(line);_intro_ropes[slot]=line
 		if is_instance_valid(actor):actor.set_airlift_visual(chosen,Vector2.ZERO,Vector2.DOWN,false)
 
 func _intro_ends_at()->float:
@@ -1658,7 +1665,7 @@ func _tick_landing(delta: float) -> void:
 		present_airlift_wind(Vector2(_heli.position.x,landing_pos.y),approach*(1.-depart))
 	for i in _intro_slots.size():
 		var slot:=_intro_slots[i];var actor:=_get_player_by_index(slot)
-		var line:Line2D=_intro_ropes[slot]
+		var line:INSERTION_ROPE=_intro_ropes[slot]
 		var bit:=1<<(slot-1)
 		if not is_instance_valid(actor):
 			line.hide()
@@ -1667,28 +1674,28 @@ func _tick_landing(delta: float) -> void:
 		var start:=INTRO_APPROACH+float(i)*INTRO_STAGGER
 		var t:=clampf((_intro_elapsed-start)/INTRO_DESCENT,0.,1.)
 		var released:=bool((_intro_host_mask if client else _intro_done_mask)&bit)
-		if released or (not client and t>=1.):
-			if not client:_intro_done_mask|=bit
-			line.hide();actor.finish_airlift();continue
+		var landed:=released or (not client and t>=1.)
 		var ground:Vector2=_intro_spots[slot]
-		var anchor:=hover+HELI_VIEWS.door_anchor(_intro_heading,slot,slot>=3)
-		var foot:=anchor+Vector2(0,34)
-		foot=foot.lerp(ground,smoothstep(0.,1.,t))
-		var sway:=sin(_intro_elapsed*4.+float(i)*.85)*4.0*sin(t*PI)
-		foot.x+=sway
+		var mount:=(_heli.position if is_instance_valid(_heli) else hover)+HELI_VIEWS.door_anchor(_intro_heading,slot,slot>=3)
+		var payout:=smoothstep(start-INSERTION_ROPE.PAYOUT,start,_intro_elapsed)
+		line.stage(mount,ground+Vector2(0,-1),_intro_elapsed,payout,t,landed)
+		if landed:
+			if not client:_intro_done_mask|=bit
+			actor.finish_airlift()
+			continue
+		var facing:=Vector2(-.58 if ground.x<landing_pos.x else .58,.82).normalized()
 		var shown:=_intro_elapsed>=start
-		actor.set_airlift_visual(ground,foot-ground,Vector2(-.35 if ground.x<landing_pos.x else .35,.94),shown)
-		# The entire far rig, including nested head/arm sprites, sits behind the cabin.
-		actor.z_index=9 if slot>=3 else 28
-		line.visible=shown
+		var grip:=line.local_grip(actor)
+		var u:=smoothstep(0.,1.,t)
+		var target_grip:=line.point_on_strand(mount,ground+grip,u)
+		actor.set_airlift_visual(ground,target_grip-grip-ground,facing,shown)
+		actor.z_index=INSERTION_ROPE.RIDER_Z[slot-1]
+		# Local presentation clock only; the original server contact/locks
+		# and the existing letterbox -> HUD handoff remain authoritative.
 		if shown:
-			var grip:=foot+Vector2(0,-34)
-			if is_instance_valid(actor.visual_root):
-				var rig=actor.visual_root.get("_body_rig")
-				if is_instance_valid(rig) and rig.is_configured():grip=actor.visual_root.to_global(rig.hand_anchor(actor.facing_direction))
-			var bottom:=ground+Vector2(0,-3)
-			var points:=PackedVector2Array([anchor,anchor.lerp(grip,.5)+Vector2(sway*.35,0),grip,bottom])
-			line.points=points;(line.get_child(0) as Line2D).points=points
+			_ensure_airlift_audio()
+			_airlift_audio.cue_rope(self,slot,ground,_intro_slots.size(),t)
+
 	if _intro_elapsed>.01:
 		_ensure_airlift_audio()
 		var audio_center:=Vector2(_heli.position.x,landing_pos.y) if is_instance_valid(_heli) else landing_pos

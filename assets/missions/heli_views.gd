@@ -27,7 +27,12 @@ static func apply_view(sprite:Sprite2D,heading:int)->void:
 static func heading_from(direction:Vector2)->int:
  return posmod(roundi(direction.angle()/(PI*.25)),8)
 static func door_anchor(index:int,slot:int,far:bool=false)->Vector2:
- var near:=DOOR[posmod(index,8)]
+ var octant:=posmod(index,8)
+ # Face-on art shows two side openings, not a door in the windshield.
+ if octant in [2,6]:
+  var side:float=-1.0 if slot%2==1 else 1.0
+  return Vector2(side*(13.0 if far else 17.0),(2.0 if far else 9.0) if octant==2 else (-1.0 if far else 7.0))
+ var near:=DOOR[octant]
  var lane:float=-5.0 if slot%2==1 else 5.0
  # Far doors are behind the cabin silhouette, not beyond the tail.
  return near+Vector2(lane,0.) if not far else Vector2(-near.x*.60+lane,near.y-9.)

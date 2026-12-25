@@ -6,6 +6,9 @@ const REFERENCE_SKINS:=["boxhead","boykisser","gordon","mando","bambo","bond","l
 const HERO_LAYOUT_PATH:="res://assets/characters/skeletons/hero_shared_layout.json"
 static var _hero_layout:Dictionary={}
 var _uses_shared_layout:=false
+var _insertion_slide:=-1.0
+var _insertion_contact:=-1.0
+var _insertion_keyed:=false
 var _pose_dt:=.033
 var _pose_initialized:=false
 var _allow_held_visual:=true
@@ -67,7 +70,7 @@ func _set_direction(direction:int)->void:
 		b.rotation=previous[key][1]
 
 func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
-	if not _uses_shared_layout or not _bases.has(p):
+	if _insertion_keyed or not _uses_shared_layout or not _bases.has(p):
 		super._pose_joint(p,angle,z,shift)
 		return
 	var b:=_bones[p] as Bone2D
@@ -218,6 +221,13 @@ func _solve_reference_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:
 	_pose_joint(fore,b_rot,fore_layer,Vector2(0,depth_y*.42*depth_mix))
 	_pose_joint(hand,-a_rot-b_rot+wrist,hand_layer,Vector2(0,depth_y*.30*depth_mix))
 func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
+	_update_normal_pose(direction,facing,velocity,attacking,armed,delta,tint)
+	# Overlay the landing compression before held-art positioning. Do not
+	# steal controls: a rider who is already moving/acting gets the live pose.
+	if _insertion_contact>=0. and _insertion_contact<.46 and velocity.length_squared()<25. and not attacking and not _crawl and is_configured():
+		_apply_ground_contact(facing)
+
+func _update_normal_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
 	if not _uses_shared_layout:
 		super.update_pose(direction,facing,velocity,attacking,armed,delta,tint)
 		return
@@ -416,23 +426,106 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 
 
 
-# Illustrated suspended pose for the operation's decorative opening.
+func set_insertion_pose(slide:float,contact_seconds:float)->void:
+	_insertion_slide=slide
+	_insertion_contact=contact_seconds
+
+# An identifiable three-beat profile at gameplay size: hanging from a high
+# glove; asymmetric folded legs; leading boot reaching before arrival.
 func apply_airlift_pose(facing:Vector2)->void:
 	if not is_configured():return
 	var side:=1.0 if facing.x>=0. else -1.0
 	var near:="left" if side>0. else "right"
-	for l in ["left","right"]:
-		var sign:=-1.0 if l=="left" else 1.0
-		var depth:=2 if l==near else -1
-		_pose_joint("thigh_"+l,sign*.08,depth-2)
-		_pose_joint("shin_"+l,sign*.10,depth-3)
-		_pose_joint("foot_"+l,-sign*.10,depth-4)
-		if _uses_shared_layout:
-			var shoulder:Vector2=_bases["upper_arm_"+l]
-			var reach:=_len("forearm_"+l)+_len("hand_"+l)
+	var keyed:=_insertion_slide>=0.0
+	var t:=clampf(_insertion_slide,0.,1.)
+	var extend:=smoothstep(.65,.97,t)
+	var take:=smoothstep(.05,.46,t)*(1.-smoothstep(.58,.93,t))
+	_insertion_keyed=keyed
+	var torso_rot:=side*(-.27-.055*take)*(1.-extend) if keyed else 0.
+	if keyed:
+		_pose_joint("torso",torso_rot,2)
+		_pose_joint("head",-torso_rot*.74+side*.035*take,6)
+	var far:="right" if near=="left" else "left"
+	for limb in [near,far]:
+		var sign:=-1.0 if limb=="left" else 1.0
+		var front:bool=limb==near
+		var depth:=2 if front else -1
+		var thigh:=sign*.08
+		var shin:=sign*.10
+		var heel:=-sign*.10
+		if keyed:
+			# One raised knee and one trailing heel; intentionally too
+			# asymmetric to be mistaken for an idle/standing silhouette.
+			thigh=-side*lerpf(1.11+.18*take if front else .47-.24*take,.10 if front else .34,extend)
+			shin=side*lerpf(2.05+.14*take if front else 1.47+.13*take,.32 if front else .78,extend)
+			heel=-torso_rot-thigh-shin+side*(.14 if front else .30)*(1.-extend)
+		_pose_joint("thigh_"+limb,thigh,depth-2)
+		_pose_joint("shin_"+limb,shin,depth-3)
+		_pose_joint("foot_"+limb,heel,depth-4)
+		if _uses_shared_layout or keyed:
+			var shoulder:Vector2=_bases["upper_arm_"+limb]
+			var reach:=_len("forearm_"+limb)+_len("hand_"+limb)
 			var target:=shoulder+Vector2(-sign*.20,-.73)*reach
-			_solve_reference_arm(l,target,sign,l==near,-sign*.12,0.,0.,false)
+			if keyed:
+				# Place the second glove below the first on the same visible
+				# strand, across the front of the jacket (not behind it).
+				if front:
+					target=shoulder+Vector2(-side*(.07-.02*extend),-.77+.12*extend)*reach
+				else:
+					var root_bone:=_bones["torso"] as Bone2D
+					var high:=root_bone.to_local(_palm_world(near))
+					var separation:=Vector2(side*.34,.57+.07*take)*reach
+					var palm_offset:=Vector2(_hands.get("hand_"+str(limb),Vector2(0,6)))*.60
+					target=high+separation.rotated(-root_bone.rotation)-palm_offset.rotated(-sign*.12)
+			_solve_reference_arm(limb,target,sign,front,-sign*.12,0.,0.,false)
+			if keyed:
+				# The picture is painted actor -> foreground strand -> both
+				# sleeves -> actual illustrated palms. Never put a hand
+				# through the cabin to achieve the foreground glove effect.
+				for piece in ["upper_arm_","forearm_","hand_"]:
+					var name_key:String=piece+limb
+					var bone:=_bones[name_key] as Bone2D
+					var layer:int={"upper_arm_":8,"forearm_":9,"hand_":11}[piece]
+					_pose_joint(name_key,bone.rotation,layer+(1 if front else 0))
 		else:
-			_pose_joint("upper_arm_"+l,-sign*1.85,depth+2)
-			_pose_joint("forearm_"+l,sign*.65,depth+3)
-			_pose_joint("hand_"+l,sign*.25,depth+4)
+			_pose_joint("upper_arm_"+limb,-sign*1.85,depth+2)
+			_pose_joint("forearm_"+limb,sign*.65,depth+3)
+			_pose_joint("hand_"+limb,sign*.25,depth+4)
+	_insertion_keyed=false
+
+func insertion_grips_world(facing:Vector2)->PackedVector2Array:
+	var near:="left" if facing.x>=-.01 else "right"
+	var far:="right" if near=="left" else "left"
+	return PackedVector2Array([_palm_world(near),_palm_world(far)])
+
+func _apply_ground_contact(facing:Vector2)->void:
+	var u:=clampf(_insertion_contact/.46,0.,1.)
+	var weight:=smoothstep(0.,.26,u)*(1.-smoothstep(.31,1.,u))
+	if weight<=.001:return
+	var side:=1. if facing.x>=0. else -1.
+	var near:="left" if side>0. else "right"
+	var leg_len:=_len("shin_left")+_len("foot_left")
+	var torso:Bone2D=_bones["torso"]
+	_insertion_keyed=true
+	_pose_joint("torso",side*.16*weight,2,Vector2(side*.055,.43)*weight*leg_len)
+	_pose_joint("head",-side*.12*weight,6)
+	for limb in ["left","right"]:
+		var th:="thigh_"+str(limb)
+		var sh:="shin_"+str(limb)
+		var ft:="foot_"+str(limb)
+		var hip:Vector2=_bases[th]
+		var shin:Vector2=_bases[sh]
+		var toe:Vector2=_bases[ft]
+		# The body sinks relative to *grounded soles*, never by moving
+		# the player transform. Keep the two original bone lengths.
+		var rest:Vector2=Vector2(_bases["torso"])+hip+shin+toe
+		var goal:=torso.transform.affine_inverse()*rest-hip
+		var sol:=GAIT.solve(goal,shin.length(),toe.length(),-side)
+		var a:=sol.x-(shin.angle()-PI*.5)
+		var b:=sol.y+shin.angle()-toe.angle()
+		var z:=-2 if limb==near else -5
+		_pose_joint(th,a,z+2)
+		_pose_joint(sh,b,z+1)
+		_pose_joint(ft,-torso.rotation-a-b,z)
+	if _held_visible:_finish_held_visual()
+	_insertion_keyed=false

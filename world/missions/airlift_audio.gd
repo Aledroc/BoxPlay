@@ -7,6 +7,7 @@ var music:AudioStreamPlayer
 var intro_rotor:AudioStreamPlayer
 var reinforcement_rotor:AudioStreamPlayer
 var music_committed:=false
+var intro_rope_mask:=0
 var intro_contacts:=0
 var reinforcement_contacts:=0
 var reinforcement_id:=-1
@@ -74,6 +75,15 @@ func present_intro(world:Node,age:float,strength:float,center:Vector2,mask:int,s
   intro_rustle=true
   if sm.sound_active and sm.sfx_volume>0.:sm.play_sound_positional("brush/leaves_0.ogg",listener,center,650.,.55)
  intro_contacts=_contact(world,mask,intro_contacts,slots,spots,listener)
+
+# Start once per real rider, not on rope creation, and never replay a
+# missed event on catch-up. Four copies must not quadruple the loudness.
+func cue_rope(world:Node,slot:int,point:Vector2,count:int,progress:float)->void:
+ var bit:=1<<(slot-1)
+ if intro_rope_mask&bit:return
+ intro_rope_mask|=bit
+ if progress>.32 or not sm.sound_active or sm.sfx_volume<=0.:return
+ sm.play_sound_positional("airlift/rope_slide.ogg",_listener(world,point),point,520.,.88/sqrt(float(maxi(1,count))))
 
 func end_intro()->void:
  if is_instance_valid(intro_rotor):intro_rotor.stop()

@@ -9,7 +9,7 @@
     "source_sha1": "8ba41cc585d61f3bc2a3c436b44b68dfeeebd79d",
     "edits": "18-second extract from 39s, low/high-pass filtering, level +2.3dB, initial and tail fades, Vorbis encoding. No synthetic sound effects."
   },
-  "insertion.ogg":{
+  "insertion.ogg": {
     "title": "Black Lotus — First Light, original six-second insertion cue",
     "source": "Original score written for this game, editable note data in art_source/audio/insertion.mid and composition source in art_source/audio/compose_insertion.py",
     "render": "FluidSynth local virtual instruments, TimGM6mb.sf2 (GPL-2.0, Tim Brechbill and David Bolton). No third-party song, recording of a song, melody, loop or soundtrack incorporated. The instrument bank is not distributed with the game.",
@@ -19,5 +19,15 @@
   "wind/contact/interface": {
     "source": "Existing authorized project assets: assets/sounds/brush/leaves_0.ogg, assets/sounds/footsteps/<surface>_<variant>.ogg, assets/sounds/edited/CLICK.wav",
     "licenses": "Tree branch leaves recording CC0; footsteps CC BY 3.0/CC0, full source/author credit in their SOURCES.json; click existing edited project resource SOURCE_EDITS.json."
+  },
+  "rope_slide.ogg": {
+    "title": "Sliding rope #2 (Corde qui glisse #2), sound 1819",
+    "author": "Joseph Sardin / BigSoundBank (La Sonothèque)",
+    "source": "https://bigsoundbank.com/sliding-rope-2-s1819.html",
+    "recording": "https://bigsoundbank.com/UPLOAD/ogg/1819.ogg",
+    "license": "CC0 1.0 Universal",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_sha256": "36119e53f7459388da2ec36e27e72d137a6f67b80107b72855361b441b447b8f",
+    "edits": "Unmodified 48 kHz mono Ogg Vorbis recording, played once as each illustrated rider leaves the door; local gain only."
   }
 }
