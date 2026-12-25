@@ -57,6 +57,7 @@ const ROUTES := {
 	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 26]],
 	"clear": [["Подтвердите три площадки в любом порядке", "survey", -1, 57]],
 	"deliver": [["Соберите три лагерные квитанции и подтвердите реестр", "dispatch", 4, 15]],
+	"artillery_battery": [["Подтвердите два лагерных сигнала и общий журнал", "support_relay", 2, 22]],
 	"upload": [["Доставьте аккумулятор к станции", "courier", 2, 7], ["Подтвердите контрольную запись", "hold", 5, 18]],
 	"breach": [["Подтвердите первую путевую отметку", "route_mark", 4, 18], ["Подтвердите вторую путевую отметку", "route_mark", 0, 18], ["Принесите собранную схему к игровой станции", "courier", 6, 9]],
 	"search": [["Настройте поисковый маяк", "hold", -1, 18], ["Расшифруйте координаты схронов", "hold", 7, 18]],
@@ -108,7 +109,7 @@ var _main_prespawned: bool = false
 
 const STATION_PROPS := {
 	"flag": "flag", "boss": "radio", "destroy": "demolition_target",
-	"defuse": "radio", "escort": "jeep", "clear": "flag", "deliver": "radio",
+	"defuse": "radio", "escort": "jeep", "clear": "flag", "deliver": "radio", "artillery_battery": "radio",
 	"upload": "radio", "breach": "barricade",
 	"search": "radio", "demolition": "demolition_target", "rescue": "cage",
 	"nests": "radio", "blackbox_hack": "plane_wreck",
@@ -290,7 +291,39 @@ func _begin_stage() -> void:
 			_add_cargo(checkpoint, zone)
 	else:
 		checkpoint_prop = prop
-		if task[1]=="dispatch":
+		if task[1]=="support_relay":
+			var board:=checkpoint_prop as Sprite2D
+			var base:=checkpoint
+			if is_instance_valid(board):
+				board.texture=preload("res://assets/missions/support_board_0.svg")
+				board.scale=Vector2.ONE*(73.0/board.texture.get_width())
+				board.offset.y=-board.texture.get_height()*.28
+				mission.attach_support_visual(board)
+			state["support_board"]=board
+			state["support_base"]=base
+			var points:Array[Vector2]=[]
+			var posts:Array[Sprite2D]=[]
+			for i in 2:
+				var pos:=base
+				for k in 8:
+					var candidate:=base+Vector2.from_angle(float(i)*PI+PI*.25+float(k)*PI/8.0)*112.0
+					if mission.is_spawn_pos_walkable(candidate):pos=candidate;break
+				points.append(pos)
+				var post:Sprite2D=mission.spawn_prop("samples",pos)
+				post.texture=preload("res://assets/missions/support_lantern_idle.svg")
+				post.scale=Vector2.ONE*(55.0/post.texture.get_width())
+				post.offset.y=-post.texture.get_height()*.28
+				mission.attach_support_visual(post)
+				posts.append(post);_spawned.append(post)
+			state["support_points"]=points
+			state["support_posts"]=posts
+			state["support_times"]=[0.0,0.0]
+			state["support_acked"]=[false,false]
+			state["support_count"]=0
+			state["support_hold"]=0.0
+			checkpoint=points[0]
+			return
+		elif task[1]=="dispatch":
 			var desk:=checkpoint_prop as Sprite2D
 			var base:=checkpoint
 			if is_instance_valid(desk):
@@ -438,6 +471,8 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode=="artillery_battery" and not route.is_empty() and stage<route.size():
+		return "1/2 · Подтвердите два лагерных сигнала в любом порядке · %d/2" % int(state.get("support_count",0)) if int(state.get("support_count",0))<2 else "1/2 · Подтвердите общий журнал у доски"
 	if mode=="deliver" and not route.is_empty() and stage<route.size():
 		return "1/2 · Соберите лагерные квитанции · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
 	if mode=="demolition" and not route.is_empty() and stage<route.size():
@@ -607,6 +642,9 @@ func instruction() -> String:
 
 func _tick_stage(delta: float) -> void:
 	var task: Array = route[stage]
+	if task[1]=="support_relay":
+		_tick_support_relay(delta,float(task[3]))
+		return
 	if task[1]=="dispatch":
 		_tick_dispatch(delta,float(task[3]))
 		return
@@ -662,6 +700,52 @@ func _tick_stage(delta: float) -> void:
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
+
+
+const SUPPORT_BOARD_ART:=[preload("res://assets/missions/support_board_0.svg"),preload("res://assets/missions/support_board_1.svg"),preload("res://assets/missions/support_board_2.svg")]
+
+# Fictional camp acknowledgement, independent of all weapon/device systems.
+# Each player may help at one marker; a lone player completes the same two sequentially.
+func _tick_support_relay(delta:float,duration:float)->void:
+	var points:Array=state.get("support_points",[])
+	var posts:Array=state.get("support_posts",[])
+	var times:Array=state.get("support_times",[])
+	var acked:Array=state.get("support_acked",[])
+	if points.size()!=2:return
+	var count:=0
+	var old_count:=int(state.get("support_count",0))
+	var per:=8.0
+	stage_time=0.0
+	var next:=-1
+	for i in 2:
+		if not bool(acked[i]) and mission.any_player_in_radius(points[i],44.0):
+			times[i]=minf(per,float(times[i])+delta)
+			if float(times[i])>=per:
+				acked[i]=true
+				if is_instance_valid(posts[i]):posts[i].texture=preload("res://assets/missions/support_lantern_checked.svg")
+				mission.notify_objective_message(self,"ЛАГЕРНЫЙ СИГНАЛ ПОДТВЕРЖДЕН")
+		stage_time+=float(times[i])
+		if bool(acked[i]):count+=1
+		elif next<0:next=i
+	state["support_count"]=count
+	var board:Sprite2D=state.get("support_board")
+	if is_instance_valid(board) and count!=old_count:board.texture=SUPPORT_BOARD_ART[count]
+	if next>=0:
+		checkpoint=points[next]
+		return
+	checkpoint=state.get("support_base",zone)
+	if not mission.any_player_in_radius(checkpoint,45.0):
+		stage_time+=float(state.get("support_hold",0.0))
+		return
+	var final_duration:=duration-2.0*per
+	var hold:=minf(final_duration,float(state.get("support_hold",0.0))+delta)
+	state["support_hold"]=hold
+	stage_time+=hold
+	if hold<final_duration:return
+	state["support_verified"]=true
+	stage+=1
+	_begin_stage()
+	mission.notify_objective_message(self,"ОБЩИЙ ЖУРНАЛ ПОДТВЕРЖДЕН")
 
 
 const DISPATCH_DESK_ART:=[preload("res://assets/missions/dispatch_desk_0.svg"),preload("res://assets/missions/dispatch_desk_1.svg"),preload("res://assets/missions/dispatch_desk_2.svg"),preload("res://assets/missions/dispatch_desk_3.svg")]
@@ -978,6 +1062,8 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode=="artillery_battery" and not done and not failed and not route.is_empty() and stage<route.size():
+		return "1/2 · %d/2" % int(state.get("support_count",0)) if int(state.get("support_count",0))<2 else "1/2 · Журнал %dс" % maxi(0,ceili(6.0-float(state.get("support_hold",0.0))))
 	if mode=="deliver" and not done and not failed and not route.is_empty() and stage<route.size():
 		return "1/2 · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Реестр %dс" % maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.0))))
 	if mode=="demolition" and not done and not failed and not route.is_empty() and stage<route.size():

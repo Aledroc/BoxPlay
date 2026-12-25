@@ -186,7 +186,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{
 		"id": "artillery_battery",
 		"title": "ОГНЕВАЯ ПОДДЕРЖКА",
-		"desc": "Соберите разбросанные снаряды и заряжайте орудие по одному",
+		"desc": "Подтвердить два лагерных сигнала и общий журнал, затем перейти к исходной игровой задаче",
 		"icon": "shell",
 		"mode": "artillery_battery",
 		"color": Color(0.88, 0.76, 0.32),

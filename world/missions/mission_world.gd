@@ -331,6 +331,7 @@ const TRAINING_BOARD_VISUAL:=preload("res://world/missions/training_board_visual
 const ROUTE_MARKER_VISUAL:=preload("res://world/missions/route_marker_visual.gd")
 const ARCHIVE_SEAL_VISUAL:=preload("res://world/missions/archive_seal_visual.gd")
 const DISPATCH_DESK_VISUAL:=preload("res://world/missions/dispatch_desk_visual.gd")
+const SUPPORT_READINESS_VISUAL:=preload("res://world/missions/support_readiness_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -2505,7 +2506,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/training_board_0.svg","res://assets/missions/training_board_1.svg","res://assets/missions/training_board_2.svg","res://assets/missions/training_board_3.svg",
 	"res://assets/missions/route_marker_idle.svg","res://assets/missions/route_marker_checked.svg","res://assets/missions/breach_route_sheet.svg",
 	"res://assets/missions/depot_archive_closed.svg","res://assets/missions/depot_archive_open.svg","res://assets/missions/depot_archive_folio.svg","res://assets/missions/depot_receipt_idle.svg","res://assets/missions/depot_receipt_checked.svg",
-	"res://assets/missions/dispatch_ticket.svg","res://assets/missions/dispatch_desk_0.svg","res://assets/missions/dispatch_desk_1.svg","res://assets/missions/dispatch_desk_2.svg","res://assets/missions/dispatch_desk_3.svg"
+	"res://assets/missions/dispatch_ticket.svg","res://assets/missions/dispatch_desk_0.svg","res://assets/missions/dispatch_desk_1.svg","res://assets/missions/dispatch_desk_2.svg","res://assets/missions/dispatch_desk_3.svg",
+	"res://assets/missions/support_lantern_idle.svg","res://assets/missions/support_lantern_checked.svg","res://assets/missions/support_board_0.svg","res://assets/missions/support_board_1.svg","res://assets/missions/support_board_2.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -2655,6 +2657,7 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 			if path.ends_with("route_marker_idle.svg") or path.ends_with("route_marker_checked.svg"):attach_route_marker(spr)
 			if path.ends_with("depot_archive_closed.svg") or path.ends_with("depot_archive_open.svg") or path.begins_with("res://assets/missions/depot_receipt_"):attach_archive_seal(spr)
 			if path.begins_with("res://assets/missions/dispatch_desk_"):attach_dispatch_visual(spr)
+			if path.begins_with("res://assets/missions/support_lantern_") or path.begins_with("res://assets/missions/support_board_"):attach_support_visual(spr)
 		var scale_v:=Vector2(float(data[6]),float(data[7]))/10000.
 		if scale_v.is_finite() and scale_v.length_squared()>.000001 and not spr.global_scale.is_equal_approx(scale_v):spr.global_scale=scale_v
 		var offset_v:=Vector2(float(data[8]),float(data[9]))/10.
@@ -3166,6 +3169,15 @@ func _collect_objective_rings() -> Array[Vector4]:
 			continue
 		if obj.stage < obj.route.size():
 			var kind := str(obj.route[obj.stage][1])
+			if kind=="support_relay":
+				var points:Array=obj.state.get("support_points",[])
+				var times:Array=obj.state.get("support_times",[])
+				var acked:Array=obj.state.get("support_acked",[])
+				if int(obj.state.get("support_count",0))<2:
+					for i in points.size():
+						if not acked[i]:_add_objective_ring(rings,points[i],44.0,float(times[i])/8.0)
+				else:_add_objective_ring(rings,obj.checkpoint,45.0,float(obj.state.get("support_hold",0.0))/6.0)
+				continue
 			if kind=="dispatch":
 				var points:Array=obj.state.get("dispatch_points",[])
 				var found:Array=obj.state.get("dispatch_found",[])
@@ -3845,6 +3857,13 @@ func archive_relay_reachable(origin:Vector2,destination:Vector2)->bool:
 	var nav:=current_room.nav_region.get_navigation_map()
 	var path:=NavigationServer2D.map_get_path(nav,origin,destination,false)
 	return path.size()>=2 and path[-1].distance_to(destination)<2.0
+
+
+func attach_support_visual(sprite:Sprite2D)->void:
+	if not is_instance_valid(sprite) or sprite.has_node("SupportReadinessVisual"):return
+	var visual:=SUPPORT_READINESS_VISUAL.new()
+	visual.name="SupportReadinessVisual"
+	sprite.add_child(visual)
 
 
 func attach_dispatch_visual(sprite:Sprite2D)->void:
