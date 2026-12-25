@@ -343,7 +343,7 @@ func _build(d:Dictionary)->void:
 		if kind!="lotus":art.offset=Vector2(0,-float(tex.get_height())*.43)
 		holder.add_child(art)
 		if bool(item.get("solid",false)):
-			var shadow:=GameGroundShadow.attach(holder,art,"palm" if kind=="mangrove" else "log",-7)
+			var shadow:=GameGroundShadow.attach(holder,art,"palm" if kind=="mangrove" else "log",-6)
 			var cast:Polygon2D=shadow.get("cast")
 			if is_instance_valid(cast):
 				var hull:=Geometry2D.convex_hull(cast.polygon)

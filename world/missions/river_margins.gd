@@ -169,7 +169,7 @@ func _build(d:Dictionary)->void:
 		if item.kind in ["drift","pebbles","reeds","shore_scrub"]:art.modulate=Color(1.05,1.02,.92)
 		holder.add_child(art)
 		if bool(item.solid):
-			var sh:=GameGroundShadow.attach(holder,art,"log",-7);var cast:Polygon2D=sh.get("cast")
+			var sh:=GameGroundShadow.attach(holder,art,"log",-6);var cast:Polygon2D=sh.get("cast")
 			if is_instance_valid(cast):
 				var hull:=Geometry2D.convex_hull(cast.polygon)
 				if hull.size()>3 and hull[0].is_equal_approx(hull[-1]):hull.remove_at(hull.size()-1)

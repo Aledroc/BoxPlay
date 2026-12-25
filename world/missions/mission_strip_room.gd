@@ -295,6 +295,25 @@ func footstep_surface_at(world_pos:Vector2)->String:
 		if not shore.is_empty():return shore
 	return "grass"
 
+# Visual ground-mark clipping only; no navigation/interaction rule.
+# The generous margin keeps an entire irregular pigment fragment off
+# surface water, including its rotated ends, rather than a floating ring.
+func is_ground_mark_surface(world_pos:Vector2,extent:float)->bool:
+	var p:=to_local(world_pos)
+	var r:=maxf(0.,extent)
+	if not Rect2(Vector2(r,r),Vector2(MissionGenerator.MAP_WIDTH-r*2.,MissionGenerator.MAP_HEIGHT-r*2.)).has_point(p):return false
+	if RiverGenerator.is_in_river_corridor(_rivers,p,12.+r):return false
+	for pond in _ponds:
+		if p.distance_to(Vector2(pond.get("pos",Vector2.ZERO)))<float(pond.get("radius",120.))+9.+r:return false
+	# Actual authored terrain classification on the patch envelope.
+	for offset:Vector2 in [Vector2.ZERO,Vector2(r,0),Vector2(-r,0),Vector2(0,r),Vector2(0,-r)]:
+		var sample:=world_pos+offset
+		if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(sample):return false
+		if is_instance_valid(_marsh_root) and _marsh_root.surface_at(sample) in ["wood","water"]:return false
+		if is_instance_valid(_shore_margin_root) and _shore_margin_root.surface_at(sample)=="water":return false
+	return true
+
+
 func get_rivers() -> Array:
 	return _rivers
 
@@ -1019,7 +1038,7 @@ func _build_ponds() -> void:
 			pad.rotation=float(lily.get("rot",0.0))
 			pad.texture=tex
 			pad.scale=Vector2.ONE*float(lily.get("radius",11.0))*2.0/tex.get_width()
-			pad.z_index=1
+			pad.z_index=2 # Pond foliage must cover ground-level mission marks.
 			holder.add_child(pad)
 		var reed_tex:=_load_chunk_tex("res://assets/missions/foliage/reeds.svg")
 		for reed in pond.get("reeds",[]):
@@ -1294,10 +1313,10 @@ func _build_rivers() -> void:
 				shallow.polygon=PackedVector2Array([Vector2(-hw,-hl*.45),Vector2(-hw*.62,-hl*.53),Vector2(-hw*.26,-hl*.35),Vector2(hw*.22,-hl*.52),Vector2(hw*.62,-hl*.36),Vector2(hw,-hl*.46),Vector2(hw,hl*.38),Vector2(hw*.55,hl*.46),Vector2(hw*.15,hl*.26),Vector2(-hw*.28,hl*.43),Vector2(-hw*.64,hl*.30),Vector2(-hw,hl*.44)])
 				shallow.color=Color(.55,.48,.30,.34);holder.add_child(shallow)
 				for k in range(5):
-					var pebble:=Polygon2D.new();var x:=lerpf(-hw*.72,hw*.72,float(k)/4.)
+					var pebble:=Polygon2D.new();pebble.name="FordPebble_%d"%k;var x:=lerpf(-hw*.72,hw*.72,float(k)/4.)
 					var y:=sin(float(k)*2.1)*9.0;var r:=4.+float(k%3)*1.3
 					pebble.polygon=PackedVector2Array([Vector2(x-r,y),Vector2(x-r*.48,y-r*.50),Vector2(x+r*.60,y-r*.62),Vector2(x+r,y+r*.25),Vector2(x,y+r*.64)])
-					pebble.color=Color(.49,.46,.31,.67);holder.add_child(pebble)
+					pebble.color=Color(.49,.46,.31,.67);pebble.z_index=1;holder.add_child(pebble)
 
 
 				var area := Area2D.new()

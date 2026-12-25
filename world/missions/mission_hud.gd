@@ -72,6 +72,7 @@ var station_rows: Dictionary = {}
 var optional_rows:Dictionary={}
 
 class MissionMinimap extends Control:
+	const ZoneArt = preload("res://ui/objective_zone_visual.gd")
 	var map_size: Vector2 = Vector2(3600.0, 3600.0)
 	var player_positions: Array[Vector2] = []
 	var objective_data: Array[Dictionary] = []
@@ -246,7 +247,7 @@ class MissionMinimap extends Control:
 			var gy := h * float(g) / float(MissionGenerator.GRID_ROWS)
 			draw_line(Vector2(gx, 0.0), Vector2(gx, h), grid_col, 1.0)
 			draw_line(Vector2(0.0, gy), Vector2(w, gy), grid_col, 1.0)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(1,1,1,0.72), false, 2.0)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(ZoneArt.RING,.66), false, 1.6)
 
 		# Enemies
 		for ep in enemy_positions:
@@ -256,13 +257,14 @@ class MissionMinimap extends Control:
 
 		# Extraction pad (clamp onto radar edge if off-radar)
 		var ex := _world_to_map(extract_pos, view_center, view_half)
-		var ex_col := Color(1, 1, 1, 1.0 if extraction_open else 0.66)
+		var ex_col := Color(ZoneArt.MAP_EVAC, .96 if extraction_open else .62)
 		var ex_clamped := Vector2(clampf(ex.x, 8.0, w - 8.0), clampf(ex.y, 8.0, h - 8.0))
 		var ex_r := 6.0 if show_labels else 4.5
-		draw_arc(ex_clamped, ex_r + 2.0, 0.0, TAU, 16, ex_col, 1.8)
+		draw_arc(ex_clamped, ex_r + 2.0, 0.0, TAU, 24, Color(ZoneArt.INK,.9), 3.2,true)
+		draw_arc(ex_clamped, ex_r + 2.0, 0.0, TAU, 24, ex_col, 1.8,true)
 		draw_circle(ex_clamped, ex_r * 0.55, ex_col)
 		if show_labels:
-			_map_label(ex_clamped,"ЭВАК",12,Color.WHITE)
+			_map_label(ex_clamped,"ЭВАК",12,ex_col)
 
 		# Objectives (clamp incomplete markers to radar edge on local radar)
 		for obj in objective_data:
@@ -275,17 +277,17 @@ class MissionMinimap extends Control:
 				if op.x < 0.0 or op.x > w or op.y < 0.0 or op.y > h:
 					continue
 			var draw_p := Vector2(clampf(op.x, 8.0, w - 8.0), clampf(op.y, 8.0, h - 8.0)) if is_local_radar else op
-			var col := Color(1, 1, 1, 0.42 if done else (1.0 if active else 0.82))
-			var r := 5.5 if show_labels else 4.2
+			var col := Color(ZoneArt.MAP_DONE,.74) if done else (ZoneArt.MAP_ACTIVE if active else ZoneArt.MAP_IDLE)
+			var r := (7.0 if show_labels else 5.6) if active else (5.8 if show_labels else 4.4)
 			if bool(obj.get("coop",false)):
-				col=Color("#b2d8ca")
+				col=ZoneArt.MAP_COOP
 				draw_rect(Rect2(draw_p-Vector2.ONE*r,Vector2.ONE*r*2.),col,false,1.8,true)
 			elif bool(obj.get("optional",false)):
-				col=Color(Color("#d0bd7c"),.45 if done else .97)
+				col=Color(ZoneArt.MAP_OPTIONAL,.64 if done else .94)
 				draw_arc(draw_p,r,0.,TAU,16,col,1.8,true)
 				if done:draw_line(draw_p+Vector2(-2,0),draw_p+Vector2(2,0),col,1.6,true)
 			elif failed:
-				col=Color("#d68770")
+				col=ZoneArt.MAP_FAILED
 				draw_line(draw_p-Vector2.ONE*r*.65,draw_p+Vector2.ONE*r*.65,col,1.8,true)
 				draw_line(draw_p+Vector2(-1,1)*r*.65,draw_p+Vector2(1,-1)*r*.65,col,1.8,true)
 			elif done:
@@ -297,7 +299,12 @@ class MissionMinimap extends Control:
 					draw_p + Vector2(0.0, r),
 					draw_p + Vector2(-r, 0.0)
 				])
-				draw_colored_polygon(diamond, col)
+				draw_colored_polygon(diamond,Color(ZoneArt.INK,.86))
+				var perimeter:=diamond.duplicate()
+				perimeter.append(diamond[0])
+				draw_polyline(perimeter,Color(ZoneArt.INK,.9),3.0,true)
+				draw_polyline(perimeter,col,1.5,true)
+				if active:draw_circle(draw_p,2.0,col)
 			if show_labels:
 				var label := str(obj.get("codename", ""))
 				_map_label(draw_p,label,12,col)
@@ -307,7 +314,7 @@ class MissionMinimap extends Control:
 						var badge_str := ""
 						for b in badges:
 							badge_str += "[%s]" % str(b)
-						_map_label(draw_p,badge_str,10,Color.WHITE,15. if draw_p.y<size.y-20. else -9.)
+						_map_label(draw_p,badge_str,10,ZoneArt.MAP_IDLE,15. if draw_p.y<size.y-20. else -9.)
 
 		# Trophies (visible on radar only when within 300 px of a player)
 		for tr in trophies:

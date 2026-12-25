@@ -163,7 +163,7 @@ static func feather_ground(parent:Node2D,outline:PackedVector2Array,tint:Color,m
 			var p:=bounds.position+Vector2(x,y)*PIXEL
 			var drift:=sin(p.x*.095+cos(p.y*.062))* .42
 			mask.set_pixel(x,y,Color(1,1,1,smoothstep(-1.7,3.3,d+drift)*.94))
-	var ground:=Sprite2D.new();ground.name="ErodedRidgeSurface";ground.texture=ImageTexture.create_from_image(mask);ground.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR;ground.centered=false;ground.position=bounds.position;ground.scale=Vector2.ONE*PIXEL;ground.modulate=tint;ground.z_index=z_index;ground.material=material;parent.add_child(ground)
+	var ground:=Sprite2D.new();ground.name="ErodedRidgeSurface";ground.set_meta("ground_receiver",true);ground.texture=ImageTexture.create_from_image(mask);ground.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR;ground.centered=false;ground.position=bounds.position;ground.scale=Vector2.ONE*PIXEL;ground.modulate=tint;ground.z_index=z_index;ground.material=material;parent.add_child(ground)
 
 func _texture(kind:String)->Texture2D:
 	if not _textures.has(kind):
@@ -197,7 +197,7 @@ func _build(d:Dictionary)->void:
 		var art:=Sprite2D.new();art.texture=tex;art.position=p.pos;art.flip_h=bool(p.flip);art.scale=Vector2.ONE*float(p.width)/float(tex.get_width())
 		art.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;art.offset=Vector2(0,-float(tex.get_height())*.43);art.z_index=-4;holder.add_child(art)
 		if bool(p.solid):
-			var sh:=GameGroundShadow.attach(holder,art,"rock",-7)
+			var sh:=GameGroundShadow.attach(holder,art,"rock",-6)
 			var cast:Polygon2D=sh.get("cast")
 			if is_instance_valid(cast):
 				var hull:=Geometry2D.convex_hull(cast.polygon)

@@ -80,7 +80,7 @@ func _paint_grove_ground()->void:
 	var mesh:=ArrayMesh.new();var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_COLOR]=colors
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	var mi:=MeshInstance2D.new();mi.name="ContinuousGroveFloor";mi.mesh=mesh;mi.z_index=-6;add_child(mi)
+	var mi:=MeshInstance2D.new();mi.name="ContinuousGroveFloor";mi.mesh=mesh;mi.z_index=-7;add_child(mi)
 
 func _tri(v:PackedVector2Array,c:PackedColorArray,a:Vector2,b:Vector2,d:Vector2,ca:Color,cb:Color,cd:Color)->void:
 	v.append(a);v.append(b);v.append(d);c.append(ca);c.append(cb);c.append(cd)

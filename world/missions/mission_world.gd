@@ -468,13 +468,11 @@ func _apply_side_rows()->void:
 		_hud.set_optional_state(i,job.done,job.status(),job.progress())
 
 func _draw_side_rings()->void:
-	var gold:=Color("#d0bd7c")
+	var gold:=Color("#a99b6b")
 	for job in side_jobs:
 		for ring in job.rings():
 			var at:=Vector2(ring.x,ring.y)
-			_markers.draw_circle(at,ring.z,Color(gold,.05))
-			_markers.draw_arc(at,ring.z,0.,TAU,64,Color(gold,.78),1.6,true)
-			if ring.w>0.:_markers.draw_arc(at,ring.z,-PI/2.,TAU*ring.w-PI/2.,64,gold,3.,true)
+			preload("res://ui/objective_zone_visual.gd").draw_world_zone(_markers,at,ring.z,ring.w,true,current_room)
 			var label:String=job.ring_label(at)
 			var start:=at+Vector2(-80.,-ring.z-6.)
 			_markers.draw_string_outline(VietnamTheme.FONT_REGULAR,start,label,HORIZONTAL_ALIGNMENT_CENTER,160,11,3,Color("#1a1d13"))
@@ -596,9 +594,12 @@ func _build_hud() -> void:
 ## No glow/highlight on stations: only the actual props mark each task.
 func _build_markers() -> void:
 	_markers = Node2D.new()
-	_markers.name = "StationMarkers"
+	_markers.name = "GroundObjectiveMarks"
 	add_child(_markers)
-	_markers.z_index = 19
+	_markers.z_index = preload("res://ui/objective_zone_visual.gd").GROUND_Z
+	# Draw after the actual room soil at -7, before every object at -6+.
+	if is_instance_valid(current_room) and current_room.get_parent()==self:
+		move_child(_markers,current_room.get_index()+1)
 	_markers.draw.connect(_draw_objectives)
 
 
@@ -3419,10 +3420,9 @@ func set_carrying(player: PlayerEntity, carrying: bool) -> void:
 
 
 func _ring(point: Vector2, radius: float, progress := 0.0) -> void:
-	_markers.draw_circle(point, radius, Color(1, 1, 1, 0.065))
-	_markers.draw_arc(point, radius, 0, TAU, 96, Color(1, 1, 1, 0.68), 1.5, true)
-	if progress > 0.0:
-		_markers.draw_arc(point, radius, -PI/2, TAU * minf(progress, 1.0) - PI/2, 96, Color.WHITE, 3.5, true)
+	# Presentation only: the perimeter remains exactly at the host's
+	# authoritative interaction radius; no widened hit/trigger region.
+	preload("res://ui/objective_zone_visual.gd").draw_world_zone(_markers,point,radius,progress,false,current_room)
 
 
 func _collect_objective_rings() -> Array[Vector4]:

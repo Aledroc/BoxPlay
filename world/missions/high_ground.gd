@@ -225,7 +225,7 @@ func _ramp(h: Dictionary,side: int,rng: RandomNumberGenerator) -> void:
 		var rough := rng.randf_range(0.85,1.15)
 		path.append(lip+axis*cos(t)*83*rough+cross*sin(t)*span*rough)
 	var tint := Color(0.34,0.32,0.18,0.46) if h.basin else Color(0.68,0.54,0.32,0.48)
-	RockyDistricts.feather_ground(self,path,tint,_soil,-6)
+	RockyDistricts.feather_ground(self,path,tint,_soil,-7)
 	for edge in [-1,1]:
 		var outward := cross*float(edge)
 		var start := lip + outward*(span+9) - axis*19
