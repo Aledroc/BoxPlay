@@ -1,0 +1,492 @@
+{
+  "counter": {
+    "file": "counter.svg",
+    "draw_bounds": [
+      -89.5,
+      -79.2,
+      89.5,
+      39.876
+    ],
+    "pixel_anchor": [
+      89.5,
+      79.2
+    ],
+    "preview_units_per_texel": 1
+  },
+  "draft_taps": {
+    "file": "draft_taps.svg",
+    "draw_bounds": [
+      -14.6,
+      -23.751,
+      12.5,
+      8.0
+    ],
+    "pixel_anchor": [
+      14.6,
+      23.751
+    ],
+    "preview_units_per_texel": 1
+  },
+  "stool": {
+    "file": "stool.svg",
+    "draw_bounds": [
+      -17.96,
+      -28.3,
+      17.96,
+      10.23
+    ],
+    "pixel_anchor": [
+      17.96,
+      28.3
+    ],
+    "preview_units_per_texel": 1
+  },
+  "field_chair": {
+    "file": "field_chair.svg",
+    "draw_bounds": [
+      -20.02,
+      -39.925,
+      20.02,
+      11.26
+    ],
+    "pixel_anchor": [
+      20.02,
+      39.925
+    ],
+    "preview_units_per_texel": 1
+  },
+  "archive_table": {
+    "file": "archive_table.svg",
+    "draw_bounds": [
+      -31.3,
+      -36.9,
+      31.3,
+      14.681
+    ],
+    "pixel_anchor": [
+      31.3,
+      36.9
+    ],
+    "preview_units_per_texel": 1
+  },
+  "game_table": {
+    "file": "game_table.svg",
+    "draw_bounds": [
+      -27.8,
+      -35.15,
+      27.8,
+      13.369
+    ],
+    "pixel_anchor": [
+      27.8,
+      35.15
+    ],
+    "preview_units_per_texel": 1
+  },
+  "draughts_board": {
+    "file": "draughts_board.svg",
+    "draw_bounds": [
+      -23.7,
+      -14.05,
+      23.7,
+      13.15
+    ],
+    "pixel_anchor": [
+      23.7,
+      14.05
+    ],
+    "preview_units_per_texel": 1
+  },
+  "names_ledger": {
+    "file": "names_ledger.svg",
+    "draw_bounds": [
+      -15.25,
+      -9.625,
+      15.15,
+      9.025
+    ],
+    "pixel_anchor": [
+      15.25,
+      9.625
+    ],
+    "preview_units_per_texel": 1
+  },
+  "enamel_mug": {
+    "file": "enamel_mug.svg",
+    "draw_bounds": [
+      -7.46,
+      -11.964,
+      7.9,
+      4.214
+    ],
+    "pixel_anchor": [
+      7.46,
+      11.964
+    ],
+    "preview_units_per_texel": 1
+  },
+  "hurricane_lamp": {
+    "file": "hurricane_lamp.svg",
+    "draw_bounds": [
+      -7.679,
+      -24.05,
+      7.679,
+      5.008
+    ],
+    "pixel_anchor": [
+      7.679,
+      24.05
+    ],
+    "preview_units_per_texel": 1
+  },
+  "oyster_sign": {
+    "file": "oyster_sign.svg",
+    "draw_bounds": [
+      -41.5,
+      -36.4,
+      44.8,
+      27.5
+    ],
+    "pixel_anchor": [
+      41.5,
+      36.4
+    ],
+    "preview_units_per_texel": 1
+  },
+  "darts_board": {
+    "file": "darts_board.svg",
+    "draw_bounds": [
+      -15.4,
+      -16.762,
+      15.4,
+      16.762
+    ],
+    "pixel_anchor": [
+      15.4,
+      16.762
+    ],
+    "preview_units_per_texel": 1
+  },
+  "bottle_shelf": {
+    "file": "bottle_shelf.svg",
+    "draw_bounds": [
+      -34.3,
+      -23.501,
+      33.3,
+      19.85
+    ],
+    "pixel_anchor": [
+      34.3,
+      23.501
+    ],
+    "preview_units_per_texel": 1
+  },
+  "crew_photographs": {
+    "file": "crew_photographs.svg",
+    "draw_bounds": [
+      -16.5,
+      -30.0,
+      16.5,
+      8.5
+    ],
+    "pixel_anchor": [
+      16.5,
+      30.0
+    ],
+    "preview_units_per_texel": 1
+  },
+  "rush_mat": {
+    "file": "rush_mat.svg",
+    "draw_bounds": [
+      -21.8,
+      -12.77,
+      21.8,
+      12.23
+    ],
+    "pixel_anchor": [
+      21.8,
+      12.77
+    ],
+    "preview_units_per_texel": 1
+  },
+  "canvas_wall_west": {
+    "file": "canvas_wall_west.svg",
+    "draw_bounds": [
+      -61.5,
+      -61.5,
+      2.5,
+      31.0
+    ],
+    "pixel_anchor": [
+      61.5,
+      61.5
+    ],
+    "preview_units_per_texel": 1
+  },
+  "canvas_wall_north": {
+    "file": "canvas_wall_north.svg",
+    "draw_bounds": [
+      -2.5,
+      -61.5,
+      60.5,
+      30.5
+    ],
+    "pixel_anchor": [
+      2.5,
+      61.5
+    ],
+    "preview_units_per_texel": 1
+  },
+  "canvas_patched_west": {
+    "file": "canvas_patched_west.svg",
+    "draw_bounds": [
+      -61.5,
+      -61.5,
+      2.5,
+      31.0
+    ],
+    "pixel_anchor": [
+      61.5,
+      61.5
+    ],
+    "preview_units_per_texel": 1
+  },
+  "canvas_patched_north": {
+    "file": "canvas_patched_north.svg",
+    "draw_bounds": [
+      -2.5,
+      -61.5,
+      60.5,
+      30.5
+    ],
+    "pixel_anchor": [
+      2.5,
+      61.5
+    ],
+    "preview_units_per_texel": 1
+  },
+  "bamboo_post": {
+    "file": "bamboo_post.svg",
+    "draw_bounds": [
+      -6.75,
+      -65.65,
+      6.55,
+      4.05
+    ],
+    "pixel_anchor": [
+      6.75,
+      65.65
+    ],
+    "preview_units_per_texel": 1
+  },
+  "west_rolled_fly": {
+    "file": "west_rolled_fly.svg",
+    "draw_bounds": [
+      -64.5,
+      -64.0,
+      5.5,
+      -20.75
+    ],
+    "pixel_anchor": [
+      64.5,
+      64.0
+    ],
+    "preview_units_per_texel": 1
+  },
+  "north_rolled_fly": {
+    "file": "north_rolled_fly.svg",
+    "draw_bounds": [
+      -5.5,
+      -64.0,
+      63.5,
+      -21.25
+    ],
+    "pixel_anchor": [
+      5.5,
+      64.0
+    ],
+    "preview_units_per_texel": 1
+  },
+  "tied_entrance_flap": {
+    "file": "tied_entrance_flap.svg",
+    "draw_bounds": [
+      -7.5,
+      -56.5,
+      9.5,
+      8.5
+    ],
+    "pixel_anchor": [
+      7.5,
+      56.5
+    ],
+    "preview_units_per_texel": 1
+  },
+  "floorboards": {
+    "file": "floorboards.svg",
+    "draw_bounds": [
+      -179.5,
+      -2.4,
+      234.5,
+      212.7
+    ],
+    "pixel_anchor": [
+      179.5,
+      2.4
+    ],
+    "preview_units_per_texel": 1
+  },
+  "cask": {
+    "file": "cask.svg",
+    "draw_bounds": [
+      -15.0,
+      -26.496,
+      15.1,
+      8.7
+    ],
+    "pixel_anchor": [
+      15.0,
+      26.496
+    ],
+    "preview_units_per_texel": 1
+  },
+  "bar_towel": {
+    "file": "bar_towel.svg",
+    "draw_bounds": [
+      -6.8,
+      -9.7,
+      9.3,
+      7.4
+    ],
+    "pixel_anchor": [
+      6.8,
+      9.7
+    ],
+    "preview_units_per_texel": 1
+  },
+  "lantern_hook": {
+    "file": "lantern_hook.svg",
+    "draw_bounds": [
+      -11.5,
+      -11.9,
+      5.2,
+      4.5
+    ],
+    "pixel_anchor": [
+      11.5,
+      11.9
+    ],
+    "preview_units_per_texel": 1
+  },
+  "chalk_tally": {
+    "file": "chalk_tally.svg",
+    "draw_bounds": [
+      -11.5,
+      -16.0,
+      11.5,
+      14.0
+    ],
+    "pixel_anchor": [
+      11.5,
+      16.0
+    ],
+    "preview_units_per_texel": 1
+  },
+  "field_pendant": {
+    "file": "field_pendant.svg",
+    "draw_bounds": [
+      -12.368,
+      -14.8,
+      12.368,
+      3.344
+    ],
+    "pixel_anchor": [
+      12.368,
+      14.8
+    ],
+    "preview_units_per_texel": 1
+  },
+  "ridge_canvas": {
+    "file": "ridge_canvas.svg",
+    "draw_bounds": [
+      -51.5,
+      -73.5,
+      51.5,
+      -32.1
+    ],
+    "pixel_anchor": [
+      51.5,
+      73.5
+    ],
+    "preview_units_per_texel": 1
+  },
+  "beer_marshglass": {
+    "file": "beer_marshglass.svg",
+    "draw_bounds": [
+      -6.444,
+      -16.229,
+      5.81,
+      4.155
+    ],
+    "pixel_anchor": [
+      6.444,
+      16.229
+    ],
+    "preview_units_per_texel": 1
+  },
+  "beer_amberdelta": {
+    "file": "beer_amberdelta.svg",
+    "draw_bounds": [
+      -7.459,
+      -13.894,
+      6.661,
+      4.581
+    ],
+    "pixel_anchor": [
+      7.459,
+      13.894
+    ],
+    "preview_units_per_texel": 1
+  },
+  "beer_lowtide": {
+    "file": "beer_lowtide.svg",
+    "draw_bounds": [
+      -6.058,
+      -16.928,
+      5.486,
+      3.993
+    ],
+    "pixel_anchor": [
+      6.058,
+      16.928
+    ],
+    "preview_units_per_texel": 1
+  },
+  "beer_mug_amber": {
+    "file": "beer_mug_amber.svg",
+    "draw_bounds": [
+      -6.844,
+      -13.133,
+      8.08,
+      4.466
+    ],
+    "pixel_anchor": [
+      6.844,
+      13.133
+    ],
+    "preview_units_per_texel": 1
+  },
+  "beer_mug_tidal": {
+    "file": "beer_mug_tidal.svg",
+    "draw_bounds": [
+      -6.257,
+      -14.158,
+      7.36,
+      4.027
+    ],
+    "pixel_anchor": [
+      6.257,
+      14.158
+    ],
+    "preview_units_per_texel": 1
+  }
+}
