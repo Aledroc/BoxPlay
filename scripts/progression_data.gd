@@ -103,7 +103,8 @@ static func calculate_mission_xp(params: Dictionary) -> Dictionary:
 	var base_per_objective := 100 + difficulty_index * 35
 	var objective_xp := base_per_objective * completed_objectives
 	var modifier_bonus := modifier_count * (40 + difficulty_index * 15)
-	var subtotal := objective_xp + modifier_bonus
+	var side_bonus:=maxi(0,int(params.get("side_bonus",0)))
+	var subtotal := objective_xp + modifier_bonus + side_bonus
 	var death_penalty_pct := minf(0.50, float(deaths) * 0.05)
 	var death_penalty := int(round(float(subtotal) * death_penalty_pct))
 	var earned_xp := maxi(0, subtotal - death_penalty)
@@ -114,6 +115,7 @@ static func calculate_mission_xp(params: Dictionary) -> Dictionary:
 		"base_per_objective": base_per_objective,
 		"objective_xp": objective_xp,
 		"modifier_bonus": modifier_bonus,
+		"side_bonus": side_bonus,
 		"subtotal": subtotal,
 		"deaths": deaths,
 		"death_penalty_pct": death_penalty_pct,

@@ -35,7 +35,7 @@ const SIDE_OBJECTIVE_TYPES: Array[Dictionary] = [
 	{
 		"id": "side_cache",
 		"title": "ТАЙНИК СНАБЖЕНИЯ",
-		"desc": "Найдите и вскройте скрытый схрон боеприпасов.",
+		"desc": "Осмотрите тайник и соберите два пакета лагерного снабжения.",
 		"kind": "cache",
 		"bonus_xp": 120,
 	},

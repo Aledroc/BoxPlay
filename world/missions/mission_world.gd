@@ -73,6 +73,8 @@ var mission_name: String = "ОПЕРАЦИЯ"
 var plan: Dictionary = {}
 var strict_operation_slots:=false
 var objectives: Array[MissionObjective] = []
+const SIDE_JOB:=preload("res://world/missions/mission_side_objective.gd")
+var side_jobs:Array[RefCounted]=[]
 var phase: String = "landing"
 var station_index: int = -1
 
@@ -344,6 +346,7 @@ func _build_mission_scene() -> void:
 	_build_markers()
 	_build_overlay()
 	_preload_all_stations()
+	_setup_side_objectives()
 	hazards = MissionHazards.new()
 	hazards.name = "MissionHazards"
 	add_child(hazards)
@@ -407,6 +410,50 @@ func _preload_all_stations() -> void:
 		})
 		if not is_client:
 			obj.start()
+
+func _setup_side_objectives()->void:
+	side_jobs.clear()
+	var rows:Array=[]
+	for entry in plan.get("side_objectives",[]):
+		if not SIDE_JOB.supports(str(entry.get("id",""))):continue
+		var job:=SIDE_JOB.new();job.setup(self,entry);side_jobs.append(job)
+		rows.append({"title":job.title,"desc":"Необязательно · +%d XP при эвакуации"%job.bonus_xp})
+	if is_instance_valid(_hud):_hud.set_optional_stations(rows)
+
+func _tick_side_objectives(delta:float)->void:
+	if _is_lan_client() or _finished or phase=="landing":return
+	for job in side_jobs:job.tick(delta)
+
+func _side_bonus()->int:
+	var total:=0
+	for job in side_jobs:
+		if job.done:total+=int(job.bonus_xp)
+	return total
+
+func _completed_side_ids()->Array[String]:
+	var ids:Array[String]=[]
+	for job in side_jobs:
+		if job.done:ids.append(str(job.id))
+	return ids
+
+func _apply_side_rows()->void:
+	if not is_instance_valid(_hud):return
+	for i in side_jobs.size():
+		var job=side_jobs[i]
+		_hud.set_optional_state(i,job.done,job.status(),job.progress())
+
+func _draw_side_rings()->void:
+	var gold:=Color("#d0bd7c")
+	for job in side_jobs:
+		for ring in job.rings():
+			var at:=Vector2(ring.x,ring.y)
+			_markers.draw_circle(at,ring.z,Color(gold,.05))
+			_markers.draw_arc(at,ring.z,0.,TAU,64,Color(gold,.78),1.6,true)
+			if ring.w>0.:_markers.draw_arc(at,ring.z,-PI/2.,TAU*ring.w-PI/2.,64,gold,3.,true)
+			var label:String=job.title if not job.flags&1 else "ПАКЕТ"
+			var start:=at+Vector2(-80.,-ring.z-6.)
+			_markers.draw_string_outline(ThemeDB.fallback_font,start,label,HORIZONTAL_ALIGNMENT_CENTER,160,11,3,Color("#1a1d13"))
+			_markers.draw_string(ThemeDB.fallback_font,start,label,HORIZONTAL_ALIGNMENT_CENTER,160,11,gold)
 
 
 func _equip_local_loadout() -> void:
@@ -609,6 +656,7 @@ func _process(delta: float) -> void:
 		current_room.set_day_night(_day_elapsed)
 	if phase != "landing":
 		_mission_elapsed += delta
+	_tick_side_objectives(delta)
 	match phase:
 		"landing":
 			_tick_landing(delta)
@@ -1702,12 +1750,15 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 			modifier_count+=mods.size()
 	var nm:=get_node_or_null("/root/NetworkManager")
 	var random_loadout:=bool(nm.operation_profiles.get(nm.get_local_player_index(),{}).get("random",false)) if nm else false
+	var local_slot:int=nm.get_local_player_index() if nm else 1
+	var side_bonus:int=_side_bonus() if success else 0
 	var xp_breakdown := ProgressionData.calculate_mission_xp({
 		"difficulty_index": difficulty_index,
 		"completed_objectives": completed_objectives,
 		"modifier_count": modifier_count,
 		"deaths": _mission_deaths,
-		"random_loadout":random_loadout
+		"random_loadout":random_loadout,
+		"side_bonus":side_bonus if _evacuated_slots.has(local_slot) else 0
 	})
 	var rank_result: Dictionary = {}
 	if is_inside_tree():
@@ -1727,6 +1778,8 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 		"completed_objectives": completed_objectives,
 		"total_objectives": objectives.size(),
 		"modifier_count": modifier_count,
+		"side_completed":_completed_side_ids(),
+		"side_bonus_total":side_bonus,
 		"xp_breakdown": xp_breakdown,
 		"rank_result": rank_result
 	}
@@ -1746,13 +1799,14 @@ func network_mission_result()->Dictionary:
 	var source:Dictionary=gm.last_mission_summary
 	if source.is_empty():return {}
 	var result:Dictionary={}
-	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size"]:
+	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size","side_completed","side_bonus_total"]:
 		result[key]=source.get(key,0)
 	var xp_by_slot:Dictionary={}
 	for entry in nm.get_sorted_roster():
 		var slot:=int(entry.slot)
 		var random_eligible:=bool(nm.operation_profiles.get(slot,{}).get("random",false))
-		xp_by_slot[slot]=ProgressionData.calculate_mission_xp({"difficulty_index":difficulty_index,"completed_objectives":result.completed_objectives,"modifier_count":result.modifier_count,"deaths":result.deaths,"random_loadout":random_eligible})
+		var side_bonus:int=int(result.side_bonus_total) if bool(result.success) and result.evacuated_slots.has(slot) else 0
+		xp_by_slot[slot]=ProgressionData.calculate_mission_xp({"difficulty_index":difficulty_index,"completed_objectives":result.completed_objectives,"modifier_count":result.modifier_count,"deaths":result.deaths,"random_loadout":random_eligible,"side_bonus":side_bonus})
 	result["xp_by_slot"]=xp_by_slot
 	return result
 
@@ -3253,6 +3307,7 @@ func _add_objective_ring(rings: Array[Vector4], point: Vector2, radius: float, p
 
 
 func _draw_objectives() -> void:
+	_draw_side_rings()
 	if _is_lan_client():
 		# Clients render actual host-side route/cargo/zone markers without
 		# fabricating objective actors, progress or terrain collisions.
@@ -3572,6 +3627,7 @@ func _update_hud(delta: float) -> void:
 	elif obj != null and bool(obj.state.get("started", false)) and obj.time_limit > 0.0:
 		display_timer = minf(maxf(obj.time_limit - obj.elapsed, 0.0), operation_time_remaining)
 	_hud.set_timer(display_timer)
+	_apply_side_rows()
 	_update_station_markers()
 	if _is_lan_host():
 		_publish_mission_state(obj)
@@ -3923,6 +3979,10 @@ func _update_plane_wreck_visuals()->void:
 
 
 func _publish_mission_state(obj: MissionObjective) -> void:
+	var optional_packet:=PackedByteArray()
+	for job in side_jobs:optional_packet.append_array(job.pack())
+	if optional_packet.is_empty():mission_state.erase("opt")
+	else:mission_state["opt"]=optional_packet
 	var blackbox_visual:=PackedByteArray()
 	for i in objectives.size():
 		var task:=objectives[i]
@@ -3992,6 +4052,10 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 func _on_mission_state_received(state: Dictionary) -> void:
 	if _is_lan_host():
 		return
+	var optional_packet:PackedByteArray=state.get("opt",PackedByteArray())
+	if optional_packet.size()==side_jobs.size()*2:
+		for i in side_jobs.size():side_jobs[i].unpack(optional_packet.slice(i*2,i*2+2))
+		_apply_side_rows()
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
 	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))
 	var st := int(state.get("station", -1))
@@ -4196,6 +4260,8 @@ func _update_minimap(delta: float) -> void:
 			"mod_revealed": not pin.mod_badges.is_empty(),
 			"mod_badges": pin.mod_badges,
 		})
+	for job in side_jobs:
+		obj_data.append({"pos":job.pin(),"codename":"СХРОН","done":job.done,"active":not job.done,"optional":true,"mod_revealed":false,"mod_badges":[]})
 	var e_pos: Array[Vector2] = []
 	for e in enemies():
 		if is_instance_valid(e):

@@ -69,6 +69,7 @@ var message_box: VBoxContainer = null
 ## The compass that shows the way to the task.
 ## index -> {"title": Label, "status": Label, "bar": ProgressBar, "mark": StationMark}
 var station_rows: Dictionary = {}
+var optional_rows:Dictionary={}
 
 class MissionMinimap extends Control:
 	var map_size: Vector2 = Vector2(3600.0, 3600.0)
@@ -275,7 +276,11 @@ class MissionMinimap extends Control:
 			var draw_p := Vector2(clampf(op.x, 8.0, w - 8.0), clampf(op.y, 8.0, h - 8.0)) if is_local_radar else op
 			var col := Color(1, 1, 1, 0.42 if done else (1.0 if active else 0.82))
 			var r := 5.5 if show_labels else 4.2
-			if done:
+			if bool(obj.get("optional",false)):
+				col=Color(Color("#d0bd7c"),.45 if done else .97)
+				draw_arc(draw_p,r,0.,TAU,16,col,1.8,true)
+				if done:draw_line(draw_p+Vector2(-2,0),draw_p+Vector2(2,0),col,1.6,true)
+			elif done:
 				draw_circle(draw_p, r * 0.75, col)
 			else:
 				var diamond := PackedVector2Array([
@@ -454,6 +459,7 @@ func set_stations(stations: Array) -> void:
 		_stations_list.remove_child(child)
 		child.queue_free()
 	station_rows.clear()
+	optional_rows.clear()
 	_total = stations.size()
 	_active_index = -1
 
@@ -470,6 +476,29 @@ func set_stations(stations: Array) -> void:
 	# The first station of a fresh run is the current one.
 	if _total > 0:
 		set_station_state(0, "active", "")
+
+func set_optional_stations(rows:Array)->void:
+	if _stations_list==null:return
+	for row in optional_rows.values():
+		if is_instance_valid(row.root):row.root.queue_free()
+	optional_rows.clear()
+	for i in rows.size():
+		var st:Dictionary=rows[i]
+		var row:=_make_station_row(i,"+ "+str(st.title),str(st.desc))
+		_stations_list.add_child(row.root)
+		optional_rows[i]=row
+		set_optional_state(i,false,"ОСМОТР",0.)
+
+func set_optional_state(index:int,done:bool,status:String,fraction:float)->void:
+	if not optional_rows.has(index):return
+	var row:Dictionary=optional_rows[index]
+	var col:=COL_DIM if done else Color("#d0bd7c")
+	row.mark.set_mark("+",col,done)
+	row.title.add_theme_color_override("font_color",col)
+	row.status.add_theme_color_override("font_color",col)
+	row.status.text=status;row.done=done
+	row.bar.visible=not done and fraction>0.
+	row.bar.value=clampf(fraction,0.,1.)*100.
 
 
 ## Marks one station. "state" is "done", "active" or "pending",
