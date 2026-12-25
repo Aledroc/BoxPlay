@@ -55,7 +55,7 @@ const ROUTES := {
 	"destroy": [["Заберите ведомость и принесите её к складу", "courier", 5, 9], ["Проверьте три партии в любом порядке", "inventory", -1, 15], ["Дождитесь учёта запасов", "hold", -1, 18]],
 	"defuse": [["Доставьте сканер в центр поля", "courier", 7, 8], ["Просканируйте северный фланг", "hold", 6, 18], ["Просканируйте южный фланг", "hold", 2, 18]],
 	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 26]],
-	"clear": [["Займите северный рубеж", "secure", 6, 17], ["Отбейте западный фланг", "secure", 4, 18], ["Удержите центр до конца контратаки", "secure", -1, 22]],
+	"clear": [["Подтвердите три площадки в любом порядке", "survey", -1, 57]],
 	"upload": [["Доставьте аккумулятор к станции", "courier", 2, 7], ["Подтвердите контрольную запись", "hold", 5, 18]],
 	"breach": [["Подавите левый фланг", "secure", 4, 18], ["Подавите правый фланг", "secure", 0, 18], ["Принесите взрыватель к заграждению", "courier", 6, 9]],
 	"search": [["Настройте поисковый маяк", "hold", -1, 18], ["Расшифруйте координаты схронов", "hold", 7, 18]],
@@ -281,7 +281,29 @@ func _begin_stage() -> void:
 			_add_cargo(checkpoint, zone)
 	else:
 		checkpoint_prop = prop
-		if task[1] == "trace":
+		if task[1]=="survey":
+			var points:Array[Vector2]=[_spot(6.0*PI/4.0,310.0),_spot(4.0*PI/4.0,310.0),zone]
+			if points[0].distance_to(points[1])<120.0 or points[0].distance_to(zone)<120.0:points[0]=_spot(0.0,310.0)
+			if points[1].distance_to(zone)<120.0 or points[1].distance_to(points[0])<120.0:points[1]=_spot(PI,240.0)
+			var posts:Array[Sprite2D]=[]
+			for i in 3:
+				var node:Sprite2D=station_prop as Sprite2D if i==2 else mission.spawn_prop("samples",points[i])
+				node.texture=preload("res://assets/missions/sector_post_idle.svg")
+				node.scale=Vector2.ONE*(52.0/node.texture.get_width())
+				node.offset.y=-node.texture.get_height()*.28
+				mission.attach_sector_signal(node)
+				posts.append(node)
+				if i!=2:_spawned.append(node)
+			state["survey_points"]=points
+			state["survey_posts"]=posts
+			state["survey_durations"]=[17.0,18.0,22.0]
+			state["survey_times"]=[0.0,0.0,0.0]
+			state["survey_confirmed"]=[false,false,false]
+			state["survey_entered"]=[false,false,false]
+			state["survey_count"]=0
+			checkpoint=points[0]
+			return
+		elif task[1] == "trace":
 			if is_instance_valid(checkpoint_prop):
 				_spawned.erase(checkpoint_prop)
 				checkpoint_prop.queue_free()
@@ -331,6 +353,9 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode=="clear" and not route.is_empty():
+		if stage==0:return "1/2 · Подтвердите три отмеченные площадки в любом порядке · %d/3" % int(state.get("survey_count",0))
+		return "2/2 · Вернитесь к центральному сигналу и завершите задачу"
 	if mode=="nests" and not route.is_empty():
 		if stage==0:return "1/4 · Подойдите к следующему следу мутации · %d/3" % int(state.get("traces",0))
 		if stage==1:return "2/4 · Отнесите игровой образец к анализатору · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Подберите образец"
@@ -483,6 +508,9 @@ func instruction() -> String:
 
 func _tick_stage(delta: float) -> void:
 	var task: Array = route[stage]
+	if task[1]=="survey":
+		_tick_survey(delta)
+		return
 	if task[1]=="trace":
 		_tick_trace(float(task[3]))
 		return
@@ -516,6 +544,45 @@ func _tick_stage(delta: float) -> void:
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
+
+
+# Three independent fictional game checkpoints. Each retains its own existing
+# secure-zone duration and confirmation rule; co-op players can progress different
+# locations without waiting for the host to visit them in a prescribed order.
+func _tick_survey(delta:float)->void:
+	var points:Array=state.get("survey_points",[])
+	var times:Array=state.get("survey_times",[])
+	var durations:Array=state.get("survey_durations",[])
+	var confirmed:Array=state.get("survey_confirmed",[])
+	var entered:Array=state.get("survey_entered",[])
+	var posts:Array=state.get("survey_posts",[])
+	if points.size()!=3:return
+	stage_time=0.0
+	var count:=0
+	var next:=-1
+	for i in 3:
+		if not bool(confirmed[i]) and mission.any_player_in_radius(points[i],78.0):
+			if not bool(entered[i]):
+				entered[i]=true
+				_spawn_wave(5)
+			var old:=float(times[i])
+			var total:=float(durations[i])
+			times[i]=minf(total,old+delta)
+			if old<total*.5 and float(times[i])>=total*.5:_spawn_wave(4)
+			if float(times[i])>=total and mission.enemies_in_radius(points[i],78.0).is_empty():
+				confirmed[i]=true
+				if is_instance_valid(posts[i]):posts[i].texture=preload("res://assets/missions/sector_post_checked.svg")
+				mission.notify_objective_message(self,"СИГНАЛ ПЛОЩАДКИ ПОДТВЕРЖДЁН")
+		stage_time+=float(times[i])
+		if bool(confirmed[i]):count+=1
+		elif next<0:next=i
+	state["survey_count"]=count
+	if next>=0:
+		checkpoint=points[next]
+		return
+	stage+=1
+	_begin_stage()
+	mission.notify_objective_message(self,instruction())
 
 
 # Locate three abstract fictional traces by walking through the marked trail.
@@ -729,6 +796,9 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode=="clear" and not done and not failed and not route.is_empty():
+		if stage==0:return "1/2 · %d/3" % int(state.get("survey_count",0))
+		return "2/2 · " + _defense_status()
 	if mode=="nests" and not done and not failed and not route.is_empty():
 		if stage==0:return "1/4 · %d/3" % int(state.get("traces",0))
 		if stage==1:return "2/4 · Образец"

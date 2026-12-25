@@ -322,6 +322,7 @@ const SEARCH_BEACON_VISUAL:=preload("res://world/missions/search_beacon_visual.g
 const UPLOAD_TERMINAL_VISUAL:=preload("res://world/missions/upload_terminal_visual.gd")
 const PLANE_WRECK_VISUAL:=preload("res://world/missions/plane_wreck_visual.gd")
 const NEST_SCENE_VISUAL:=preload("res://world/missions/nest_scene_visual.gd")
+const SECTOR_SIGNAL_VISUAL:=preload("res://world/missions/sector_signal_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -2498,7 +2499,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/heavy_shell.svg","res://assets/missions/capture_folded.svg",
 	"res://assets/missions/warehouse_manifest.svg","res://assets/missions/warehouse_tag_open.svg","res://assets/missions/warehouse_tag_checked.svg",
 	"res://assets/missions/search_cache.svg","res://assets/missions/blackbox_record.svg",
-	"res://assets/missions/spore_trace.svg","res://assets/missions/spore_trace_checked.svg"
+	"res://assets/missions/spore_trace.svg","res://assets/missions/spore_trace_checked.svg",
+	"res://assets/missions/sector_post_idle.svg","res://assets/missions/sector_post_checked.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -2643,6 +2645,7 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 		if art_index>=0 and art_index<NETWORK_PROP_ART.size():
 			var path:String=NETWORK_PROP_ART[art_index]
 			if not spr.texture or spr.texture.resource_path!=path:spr.texture=load(path) as Texture2D
+			if path.ends_with("sector_post_idle.svg") or path.ends_with("sector_post_checked.svg"):attach_sector_signal(spr)
 		var scale_v:=Vector2(float(data[6]),float(data[7]))/10000.
 		if scale_v.is_finite() and scale_v.length_squared()>.000001 and not spr.global_scale.is_equal_approx(scale_v):spr.global_scale=scale_v
 		var offset_v:=Vector2(float(data[8]),float(data[9]))/10.
@@ -3154,6 +3157,14 @@ func _collect_objective_rings() -> Array[Vector4]:
 			continue
 		if obj.stage < obj.route.size():
 			var kind := str(obj.route[obj.stage][1])
+			if kind=="survey":
+				var points:Array=obj.state.get("survey_points",[])
+				var times:Array=obj.state.get("survey_times",[])
+				var durations:Array=obj.state.get("survey_durations",[])
+				var confirmed:Array=obj.state.get("survey_confirmed",[])
+				for i in points.size():
+					if not confirmed[i]:_add_objective_ring(rings,points[i],78.0,float(times[i])/float(durations[i]))
+				continue
 			if kind == "inventory":
 				var points: Array = obj.state.get("inventory_points", [])
 				var times: Array = obj.state.get("inventory_times", [])
@@ -3812,6 +3823,13 @@ func archive_relay_reachable(origin:Vector2,destination:Vector2)->bool:
 	var nav:=current_room.nav_region.get_navigation_map()
 	var path:=NavigationServer2D.map_get_path(nav,origin,destination,false)
 	return path.size()>=2 and path[-1].distance_to(destination)<2.0
+
+
+func attach_sector_signal(sprite:Sprite2D)->void:
+	if not is_instance_valid(sprite) or sprite.has_node("SectorSignalVisual"):return
+	var visual:=SECTOR_SIGNAL_VISUAL.new()
+	visual.name="SectorSignalVisual"
+	sprite.add_child(visual)
 
 
 func _update_plane_wreck_visuals()->void:

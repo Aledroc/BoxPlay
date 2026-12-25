@@ -78,7 +78,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{
 		"id": "clear",
 		"title": "ЗАЧИСТКА",
-		"desc": "Убить всех врагов в отмеченном секторе",
+		"desc": "Подтвердить три площадки в любом порядке и завершить проверку сектора",
 		"icon": "skulls",
 		"mode": "clear",
 		"color": Color(0.85, 0.45, 0.75),
