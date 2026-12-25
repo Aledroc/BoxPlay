@@ -74,6 +74,7 @@ var plan: Dictionary = {}
 var strict_operation_slots:=false
 var objectives: Array[MissionObjective] = []
 const SIDE_JOB:=preload("res://world/missions/mission_side_objective.gd")
+const SIDE_MIA:=preload("res://world/missions/mission_side_mia.gd")
 var side_jobs:Array[RefCounted]=[]
 var phase: String = "landing"
 var station_index: int = -1
@@ -415,8 +416,12 @@ func _setup_side_objectives()->void:
 	side_jobs.clear()
 	var rows:Array=[]
 	for entry in plan.get("side_objectives",[]):
-		if not SIDE_JOB.supports(str(entry.get("id",""))):continue
-		var job:=SIDE_JOB.new();job.setup(self,entry);side_jobs.append(job)
+		var job:RefCounted
+		match str(entry.get("id","")):
+			"side_cache":job=SIDE_JOB.new()
+			"side_mia":job=SIDE_MIA.new()
+			_:continue
+		job.setup(self,entry);side_jobs.append(job)
 		rows.append({"title":job.title,"desc":"Необязательно · +%d XP при эвакуации"%job.bonus_xp})
 	if is_instance_valid(_hud):_hud.set_optional_stations(rows)
 
@@ -450,7 +455,7 @@ func _draw_side_rings()->void:
 			_markers.draw_circle(at,ring.z,Color(gold,.05))
 			_markers.draw_arc(at,ring.z,0.,TAU,64,Color(gold,.78),1.6,true)
 			if ring.w>0.:_markers.draw_arc(at,ring.z,-PI/2.,TAU*ring.w-PI/2.,64,gold,3.,true)
-			var label:String=job.title if not job.flags&1 else "ПАКЕТ"
+			var label:String=job.ring_label(at)
 			var start:=at+Vector2(-80.,-ring.z-6.)
 			_markers.draw_string_outline(ThemeDB.fallback_font,start,label,HORIZONTAL_ALIGNMENT_CENTER,160,11,3,Color("#1a1d13"))
 			_markers.draw_string(ThemeDB.fallback_font,start,label,HORIZONTAL_ALIGNMENT_CENTER,160,11,gold)
@@ -4053,8 +4058,13 @@ func _on_mission_state_received(state: Dictionary) -> void:
 	if _is_lan_host():
 		return
 	var optional_packet:PackedByteArray=state.get("opt",PackedByteArray())
-	if optional_packet.size()==side_jobs.size()*2:
-		for i in side_jobs.size():side_jobs[i].unpack(optional_packet.slice(i*2,i*2+2))
+	var expected_size:=0
+	for job in side_jobs:expected_size+=int(job.wire_size())
+	if optional_packet.size()==expected_size:
+		var offset:=0
+		for job in side_jobs:
+			var next:int=offset+int(job.wire_size())
+			job.unpack(optional_packet.slice(offset,next));offset=next
 		_apply_side_rows()
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
 	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))
@@ -4261,7 +4271,7 @@ func _update_minimap(delta: float) -> void:
 			"mod_badges": pin.mod_badges,
 		})
 	for job in side_jobs:
-		obj_data.append({"pos":job.pin(),"codename":"СХРОН","done":job.done,"active":not job.done,"optional":true,"mod_revealed":false,"mod_badges":[]})
+		obj_data.append({"pos":job.pin(),"codename":job.map_label(),"done":job.done,"active":not job.done,"optional":true,"mod_revealed":false,"mod_badges":[]})
 	var e_pos: Array[Vector2] = []
 	for e in enemies():
 		if is_instance_valid(e):

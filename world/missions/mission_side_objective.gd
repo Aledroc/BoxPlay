@@ -90,6 +90,10 @@ func rings()->Array[Vector4]:
 			if not flags&(2<<i):result.append(Vector4(points[i].x,points[i].y,PICK_RADIUS,0.0))
 	return result
 
+func map_label()->String:return "СХРОН"
+func ring_label(_point:Vector2)->String:return title if not flags&1 else "ПАКЕТ"
+func wire_size()->int:return 2
+
 func pack()->PackedByteArray:
 	return PackedByteArray([flags,roundi(clampf(elapsed/OPEN_TIME,0.,1.)*255.)])
 

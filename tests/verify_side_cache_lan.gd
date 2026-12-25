@@ -6,6 +6,7 @@ var role:="host"
 var network:Node
 var world:MissionWorld
 var target:RefCounted
+var job_index:=-1
 var first:=0
 var step:=-1
 var ack:=-2
@@ -40,8 +41,9 @@ func _process(_delta:float)->void:
 		world=get_tree().current_scene as MissionWorld
 		if not is_instance_valid(world):return
 		world.set_process(false);world._end_intro();world.phase="station"
-		for job in world.side_jobs:
-			if job.id=="side_cache":target=job;break
+		for i in world.side_jobs.size():
+			var job=world.side_jobs[i]
+			if job.id=="side_cache":target=job;job_index=i;break
 		assert(target!=null)
 		if role=="host" and network.client_ping_requested.is_connected(world._on_client_ping_requested):
 			network.client_ping_requested.disconnect(world._on_client_ping_requested)
@@ -61,8 +63,10 @@ func _process(_delta:float)->void:
 		var art:String=target.chest.texture.resource_path.get_file()
 		var visible_count:int=int(target.parcels[0].visible)+int(target.parcels[1].visible)
 		var packet:PackedByteArray=world.mission_state.get("opt",PackedByteArray())
-		var row:Dictionary=world._hud.optional_rows[0]
-		var ok:bool=packet.size()==2 and target.flags==int(expected.flags) and absf(float(target.elapsed)-float(expected.elapsed))<.021 and target.done==bool(expected.done) and visible_count==int(expected.visible_count) and art==str(expected.art) and row.done==target.done and target.rings().size()==int(expected.rings) and Vector2(target.pin()).distance_to(expected.pin)<.1
+		var row:Dictionary=world._hud.optional_rows[job_index]
+		var total_size:=0
+		for job in world.side_jobs:total_size+=int(job.wire_size())
+		var ok:bool=packet.size()==total_size and target.flags==int(expected.flags) and absf(float(target.elapsed)-float(expected.elapsed))<.021 and target.done==bool(expected.done) and visible_count==int(expected.visible_count) and art==str(expected.art) and row.done==target.done and target.rings().size()==int(expected.rings) and Vector2(target.pin()).distance_to(expected.pin)<.1
 		var received_sample:=int(expected.sample)
 		print("CLIENT_SIDE_CACHE sample=",received_sample," flags=",target.flags," elapsed=",target.elapsed," art=",art," visible=",visible_count," row=",row.status.text," ok=",ok)
 		if not ok:failures+=1

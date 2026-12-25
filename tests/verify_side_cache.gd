@@ -19,11 +19,15 @@ func _run()->void:
 	world.mission_seed=seed_value;world.difficulty_index=2
 	add_child(world);await get_tree().process_frame;await get_tree().process_frame
 	world.set_process(false);world._end_intro();world.phase="station"
-	var job=world.side_jobs[0]
-	check(job.id=="side_cache" and world._hud.optional_rows.size()==1,"optional HUD row created")
+	var job:RefCounted
+	var index:=-1
+	for i in world.side_jobs.size():
+		if world.side_jobs[i].id=="side_cache":job=world.side_jobs[i];index=i;break
+	check(job!=null and world._hud.optional_rows.has(index),"optional HUD row created")
 	var primary_total:int=world._hud._total
 	check(primary_total==world.objectives.size(),"primary objective count unchanged")
 	check(job.chest.texture.resource_path.ends_with("side_cache_closed.svg") and not job.parcels[0].visible and not job.parcels[1].visible,"closed chest and hidden parcels")
+	await get_tree().create_timer(.25).timeout
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var nav:RID=world.current_room.nav_region.get_navigation_map()
@@ -49,7 +53,7 @@ func _run()->void:
 	check(job.count()==1 and world._side_bonus()==0,"no duplicated pickup or incomplete award")
 	player.global_position=job.points[0];world._tick_side_objectives(.1);world._apply_side_rows()
 	check(job.done and job.count()==2 and job.rings().is_empty(),"complete and clear objective indicators")
-	check(world._hud.optional_rows[0].done and world._hud._total==primary_total,"optional status independent of primary HUD")
+	check(world._hud.optional_rows[index].done and world._hud._total==primary_total,"optional status independent of primary HUD")
 	check(world._side_bonus()==120 and world._completed_side_ids()==["side_cache"],"confirmed bonus once")
 	world._evacuated_slots.clear()
 	var no_evac:=world.build_mission_summary(true,false)
