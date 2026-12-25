@@ -602,6 +602,10 @@ weapon_select_9={
 )]
 }
 
+[navigation]
+
+2d/merge_rasterizer_cell_scale=0.01
+
 [physics]
 
 common/physics_interpolation=true
