@@ -25,6 +25,7 @@ func _init() -> void:
 	super._init()
 	monster_id = "spitter"
 	armor_class = 1
+	head_armor_class = 1 # retain the specialist game armor grade
 	add_to_group("spitters")
 
 

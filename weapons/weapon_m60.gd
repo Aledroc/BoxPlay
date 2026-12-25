@@ -10,6 +10,8 @@ extends WeaponBase
 func _init() -> void:
 	weapon_id = "m60"
 	weapon_name = "M60"
+	weapon_category=WeaponData.CAT_HEAVY
+	penetration=int(WeaponData.get_weapon(weapon_id).get("penetration",0))
 	damage = 42.0
 	fire_rate = 3.0 # 3 frames at 25 FPS = 0.12s
 	cooldown_time = 3.0 / LOGIC_FPS

@@ -201,6 +201,8 @@ func get_effective_armor(hit_zone: StringName, hit_direction: Vector2 = Vector2.
 			return armor_class
 
 
+# The typed game hit has already accounted for armor when it reaches HP.
+var _resolved_game_armor_hit:=false
 func take_damage_info(info: Dictionary) -> Dictionary:
 	if is_dead:
 		return {
@@ -249,6 +251,8 @@ func take_damage_info(info: Dictionary) -> Dictionary:
 		armor_glanced.emit(attacker, raw_damage, final_damage, effective_armor)
 
 	if final_damage > 0.0:
+		var previous:=_resolved_game_armor_hit
+		_resolved_game_armor_hit=true
 		var limb := str(info.get("limb_id",""))
 		if not limb.is_empty() and supports_limb_damage() and damage_type==DamageSystem.TYPE_BALLISTIC:
 			result["final_damage"]=take_localized_damage(final_damage,attacker,knockback_force,limb,info.get("hit_position",global_position),hit_direction,String(damage_type),StringName(result.get("outcome",&""))!=DamageSystem.OUTCOME_GLANCING,str(info.get("part_id","")),int(info.get("limb_impact_tier",-1)))

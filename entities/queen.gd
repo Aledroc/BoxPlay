@@ -48,6 +48,7 @@ func _init() -> void:
 	super._init()
 	monster_id = "queen"
 	armor_class = 4
+	head_armor_class = 1 # retain the specialist game armor grade
 	back_armor_class = 2
 	has_weak_back = true
 	has_glowing_blisters = true

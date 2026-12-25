@@ -92,7 +92,7 @@ func is_armor_pierced(amount: float, attacker: Node) -> bool:
 
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
-	if not is_dead and amount > 0.0 and not is_armor_pierced(amount, attacker):
+	if not _resolved_game_armor_hit and not is_dead and amount > 0.0 and not is_armor_pierced(amount, attacker):
 		var reduced := amount * ARMOR_LIGHT_DAMAGE_MULT
 		armor_deflected.emit(self, amount, reduced)
 		super.take_damage(reduced, attacker, knockback_force * 0.25)

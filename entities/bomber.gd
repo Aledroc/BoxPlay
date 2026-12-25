@@ -31,6 +31,7 @@ func _init() -> void:
 	super._init()
 	monster_id = "bomber"
 	armor_class = 2
+	head_armor_class = 1 # retain the specialist game armor grade
 	has_glowing_blisters = true
 	add_to_group("bombers")
 

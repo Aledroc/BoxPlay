@@ -186,13 +186,13 @@ func _apply_damage_to_target(target: Node2D) -> void:
 		_hit_part=rig.part_at_world_point(_hit_position)
 		_hit_limb=rig.limb_at_world_point(_hit_position)
 	if target.has_method("take_damage"):
-		if target is CreatureBase and (penetration > 0 or not status_effect.is_empty() or damage_type != "ballistic"):
+		if target is CreatureBase:
 			var hit_info: Dictionary = DamageSystem.make_hit(
 				damage,
 				penetration,
 				StringName(damage_type),
 				source_owner,
-				DamageSystem.ZONE_HEAD if _hit_limb=="head" else DamageSystem.ZONE_BODY,
+				DamageSystem.ZONE_HEAD if _hit_limb=="head" else &"",
 				direction,
 				kb,
 				false,
@@ -204,12 +204,6 @@ func _apply_damage_to_target(target: Node2D) -> void:
 				hit_info["hit_position"]=_hit_position
 				hit_info["limb_impact_tier"]=game_impact_tier
 			(target as CreatureBase).take_damage_info(hit_info)
-		elif target is CreatureBase:
-			if not _hit_limb.is_empty():
-				var localized_amount:=damage*DamageSystem.HEADSHOT_DAMAGE_MULT if _hit_limb=="head" else damage
-				target.take_localized_damage(localized_amount,source_owner,kb,_hit_limb,_hit_position,direction,source_type,true,_hit_part,game_impact_tier)
-			else:
-				target.take_damage(damage,source_owner,kb,source_type)
 		else:
 			target.take_damage(damage, source_owner, kb)
 

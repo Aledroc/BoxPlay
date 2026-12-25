@@ -62,7 +62,7 @@ var patrol_group_id: int = -1
 func _init() -> void:
 	monster_id = "zombie"
 	armor_class = 0
-	head_armor_class = 1
+	head_armor_class = 0 # ordinary infected keep the agreed head bonus
 	add_to_group("enemies")
 	add_to_group("zombies")
 
