@@ -283,6 +283,7 @@ func _build_mission_scene() -> void:
 		stratagem_controller.beacon_thrown.connect(_announce_stratagem_beacon.bind(stratagem_controller,_get_local_player().player_index))
 		var net:=get_node("/root/NetworkManager")
 		net.client_stratagem_requested.connect(_on_client_stratagem_requested)
+		net.client_ping_requested.connect(_on_client_ping_requested)
 	if not _is_lan_client():
 		spawn_initial_patrols()
 		_spawn_trophies()
@@ -647,8 +648,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb_ping := event as InputEventMouseButton
 		if mb_ping.pressed and mb_ping.button_index == MOUSE_BUTTON_MIDDLE:
 			var lp_ping := _get_local_player()
-			var p_idx := lp_ping.player_index if is_instance_valid(lp_ping) else 1
-			place_ping(get_global_mouse_position(), p_idx)
+			if not is_instance_valid(lp_ping) or lp_ping.is_dead:return
+			place_ping(get_global_mouse_position(), lp_ping.player_index)
 			var vp_ping := get_viewport()
 			if vp_ping:
 				vp_ping.set_input_as_handled()
@@ -766,7 +767,22 @@ func _tick_reinforcements(delta:float)->void:
 		revive_dead_players_at(landing_pos)
 
 
+func _valid_ping_point(pos:Vector2)->bool:
+	return pos.is_finite() and Rect2(Vector2.ZERO,Vector2(MissionGenerator.MAP_WIDTH,MissionGenerator.MAP_HEIGHT)).has_point(pos)
+
+func _on_client_ping_requested(peer_id:int,target:Vector2)->void:
+	if not _is_lan_host() or _finished or not _valid_ping_point(target):return
+	var nm:=get_node("/root/NetworkManager")
+	var actor:=_get_player_by_index(nm.get_peer_slot(peer_id))
+	if not is_instance_valid(actor) or actor.is_dead:return
+	# The confirmed owner is never client-provided.
+	place_ping(target,actor.player_index)
+
 func place_ping(world_pos: Vector2, player_index: int = 1) -> Dictionary:
+	if _finished or not _valid_ping_point(world_pos):return {}
+	if _is_lan_client():
+		get_node("/root/NetworkManager").send_client_ping(world_pos)
+		return {}
 	var kind := "ground"
 	for e in enemies_in_radius(world_pos, 48.0):
 		if is_instance_valid(e):
@@ -779,21 +795,58 @@ func place_ping(world_pos: Vector2, player_index: int = 1) -> Dictionary:
 				kind = "trophy"
 				world_pos = t.global_position
 				break
+	return _append_confirmed_ping(world_pos,kind,player_index)
+
+
+func _append_confirmed_ping(world_pos:Vector2,kind:String,player_index:int)->Dictionary:
+	if not _valid_ping_point(world_pos) or kind not in ["ground","enemy","trophy"] or player_index<1 or player_index>MAX_PLAYERS:return {}
 	var ping := {
 		"pos": world_pos,
 		"kind": kind,
 		"player_index": player_index,
 		"ttl": 8.0,
 	}
+	# Keep the existing eight-second lifetime and allow consecutive clicks,
+	# while bounding the replicated set even if a mouse is held/repeated.
+	var owned:Array[int]=[]
+	for i in active_pings.size():
+		if int(active_pings[i].player_index)==player_index:owned.append(i)
+	if owned.size()>=8:active_pings.remove_at(owned[0])
 	active_pings.append(ping)
 	_rebuild_ping_visuals()
-	if _hud and is_instance_valid(_hud) and _hud.has_method("set_pings"):
+	if _hud and is_instance_valid(_hud):
 		_hud.set_pings(active_pings)
-	if has_node("/root/NetworkManager"):
-		var nm := get_node("/root/NetworkManager")
-		if nm.is_network_active():
-			nm.send_world_event("mission_ping", {"x": world_pos.x, "y": world_pos.y, "kind": kind, "player_index": player_index})
 	return ping
+
+
+const PING_KINDS:Array[String]=["ground","enemy","trophy"]
+
+func get_mission_state()->Dictionary:
+	var state:=super.get_mission_state()
+	if not active_pings.is_empty():
+		var packed:=PackedFloat32Array()
+		for p in active_pings:
+			packed.append_array(PackedFloat32Array([p.pos.x,p.pos.y,PING_KINDS.find(p.kind),p.player_index,p.ttl]))
+		state["pg"]=packed
+	return state
+
+func _apply_confirmed_pings(raw:Variant)->void:
+	if not raw is PackedFloat32Array or raw.size()%5!=0:return
+	var next:Array[Dictionary]=[]
+	for i in range(0,raw.size(),5):
+		var pos:=Vector2(raw[i],raw[i+1])
+		var kind:=int(raw[i+2]);var slot:=int(raw[i+3]);var ttl:=float(raw[i+4])
+		if not _valid_ping_point(pos) or kind<0 or kind>=PING_KINDS.size() or slot<1 or slot>MAX_PLAYERS or ttl<=0.:continue
+		next.append({"pos":pos,"kind":PING_KINDS[kind],"player_index":slot,"ttl":ttl})
+	var changed:=next.size()!=active_pings.size()
+	if not changed:
+		for i in next.size():
+			if next[i].pos!=active_pings[i].pos or next[i].kind!=active_pings[i].kind or next[i].player_index!=active_pings[i].player_index:
+				changed=true;break
+	active_pings=next
+	if changed:
+		_rebuild_ping_visuals()
+		if is_instance_valid(_hud):_hud.set_pings(active_pings)
 
 
 func _tick_pings(delta: float) -> void:
@@ -3055,6 +3108,7 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 func _on_mission_state_received(state: Dictionary) -> void:
 	if _is_lan_host():
 		return
+	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
 	var st := int(state.get("station", -1))
 	var stations_list: Array = plan.get("stations", [])
 	var total := stations_list.size()

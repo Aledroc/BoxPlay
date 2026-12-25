@@ -14,6 +14,7 @@ signal match_started(mode: int, world_index: int, difficulty: int)
 
 signal client_input_received(peer_id: int, input_data: Dictionary)
 signal client_stratagem_requested(peer_id:int,id:String,target:Vector2)
+signal client_ping_requested(peer_id:int,target:Vector2)
 signal client_weapon_action_received(peer_id: int, action_type: String, value: int)
 signal world_snapshot_received(snapshot: Variant)
 signal world_event_received(event_name: String, payload: Dictionary)
@@ -43,7 +44,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=25 # Confirmed evacuation participants and earned objective rewards
+const LAN_PROTOCOL_VERSION:=26 # Confirmed squad ping request / event
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -980,6 +981,16 @@ func rpc_client_stratagem(id:String,target:Vector2)->void:
 	if not is_host() or not target.is_finite():return
 	var sender:=multiplayer.get_remote_sender_id()
 	if sender>1:client_stratagem_requested.emit(sender,id,target)
+
+
+func send_client_ping(target:Vector2)->void:
+	if is_client() and get_connected_peer_count()>0 and target.is_finite():rpc_client_ping.rpc_id(1,target)
+
+@rpc("any_peer","call_remote","reliable")
+func rpc_client_ping(target:Vector2)->void:
+	if not is_host() or not target.is_finite():return
+	var sender:=multiplayer.get_remote_sender_id()
+	if sender>1:client_ping_requested.emit(sender,target)
 
 
 # High-frequency mission state stays byte-for-byte compatible at the
