@@ -93,6 +93,33 @@ const CALLSIGN_WORDS: Array[String] = [
 ]
 
 
+## Lightweight preview of an operation for the lobby map (no rivers, ponds,
+## terrain grids, or routes). Runs in < 1 ms instead of ~1.5 s per option.
+static func generate_summary(seed_value: int, difficulty_index: int, station_count: int = -1) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var diff := MissionTypes.difficulty_by_index(difficulty_index)
+	var count := station_count
+	if count <= 0:
+		var obj_min := int(diff.get("objectives_min", MIN_STATIONS))
+		var obj_max := int(diff.get("objectives_max", MAX_STATIONS))
+		count = rng.randi_range(obj_min, obj_max)
+	var is_night: bool = rng.randf() < float(diff.get("night_chance", 0.0))
+	var stations: Array[Dictionary] = []
+	for i in range(count):
+		var station_rng := RandomNumberGenerator.new()
+		station_rng.seed = int(seed_value) * 7919 + i * 104729
+		stations.append({"modifiers": _roll_modifiers(diff, station_rng, i, count)})
+	return {
+		"seed": seed_value,
+		"difficulty": difficulty_index,
+		"name": MissionTypes.operation_name(rng),
+		"station_count": count,
+		"is_night": is_night,
+		"stations": stations,
+	}
+
+
 ## Builds the plan of a run.
 ## `station_count` of -1 means "roll it" (4..6 stations).
 static func generate(seed_value: int, difficulty_index: int, station_count: int = -1) -> Dictionary:

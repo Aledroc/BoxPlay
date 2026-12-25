@@ -389,8 +389,89 @@ static func get_stratagem_ids()->Array[String]:
 	for key in StratagemData.STRATAGEMS:ids.append(str(key))
 	return ids
 
+static func get_branches(item_id: String, kind: String = "") -> Array:
+	var group := _kind(item_id, kind)
+	var raw := _bare_id(item_id)
+	if group == "weapon":
+		var canonical := str(WeaponData.ALIASES.get(raw, raw)) if WeaponData.ALIASES.has(raw) else raw
+		var br := UpgradeBranchesData.get_weapon_branches(canonical)
+		if not br.is_empty():
+			return br
+		var fam := str(WEAPON_FAMILIES.get(raw, raw))
+		return UpgradeBranchesData.get_weapon_branches(fam)
+	var actual := str(STRATAGEM_RUNTIME_IDS.get(raw, raw))
+	var sbr := UpgradeBranchesData.get_stratagem_branches(actual)
+	if not sbr.is_empty():
+		return sbr
+	var sfam := str(STRATAGEM_FAMILIES.get(actual, actual))
+	return UpgradeBranchesData.get_stratagem_branches(sfam)
+
+
+static func _find_branch(branches: Array, branch_id: String) -> Dictionary:
+	for b in branches:
+		if b is Dictionary and str(b.get("id", "")) == branch_id:
+			return b
+	return {}
+
+
+static func get_selected_branch(item_id: String, kind: String = "") -> String:
+	var branches := get_branches(item_id, kind)
+	if branches.is_empty():
+		return ""
+	var sd := _get_save_data()
+	var key := storage_key(item_id, kind)
+	var stored := ""
+	if sd and sd.has_method("get_upgrade_branch"):
+		stored = str(sd.get_upgrade_branch(key))
+	if not stored.is_empty() and not _find_branch(branches, stored).is_empty():
+		return stored
+	# Backward compatibility: old saves with level > 0 default to branch "a".
+	if get_level(item_id, kind) > 0:
+		return str(branches[0].get("id", "a"))
+	return ""
+
+
+static func select_branch(item_id: String, branch_id: String, kind: String = "", persist: bool = true) -> bool:
+	var branches := get_branches(item_id, kind)
+	if branches.is_empty() or _find_branch(branches, branch_id).is_empty():
+		return false
+	# Enforce exclusivity: cannot switch branch once any tier is purchased.
+	if get_level(item_id, kind) > 0:
+		var current := get_selected_branch(item_id, kind)
+		return current == branch_id
+	var sd := _get_save_data()
+	if sd and sd.has_method("set_upgrade_branch"):
+		sd.set_upgrade_branch(storage_key(item_id, kind), branch_id, persist)
+		return true
+	return false
+
+
+static func reset_branch(item_id: String, kind: String = "", persist: bool = true) -> void:
+	var sd := _get_save_data()
+	var key := storage_key(item_id, kind)
+	if sd and sd.has_method("set_upgrade_branch"):
+		sd.set_upgrade_branch(key, "", false)
+	if sd and sd.has_method("set_upgrade_level"):
+		sd.set_upgrade_level(key, 0, persist)
+
+
 static func get_item_def(item_id:String,kind:String="")->Dictionary:
-	return _weapon_def(_bare_id(item_id)) if _kind(item_id,kind)=="weapon" else _stratagem_def(_bare_id(item_id))
+	var base := _weapon_def(_bare_id(item_id)) if _kind(item_id,kind)=="weapon" else _stratagem_def(_bare_id(item_id))
+	var branches := get_branches(item_id, kind)
+	if not branches.is_empty():
+		var sel := get_selected_branch(item_id, kind)
+		var branch := _find_branch(branches, sel) if not sel.is_empty() else (branches[0] as Dictionary)
+		if not branch.is_empty():
+			var out := base.duplicate(true)
+			out["id"] = str(out.get("id", _bare_id(item_id)))
+			out["category"] = _kind(item_id, kind)
+			out["branch_id"] = str(branch.get("id", "a"))
+			out["branch_title"] = str(branch.get("title", ""))
+			out["visual_style"] = str(branch.get("visual_style", ""))
+			out["accent_color"] = branch.get("accent_color", Color.WHITE)
+			out["tiers"] = branch.get("tiers", [])
+			return out
+	return base
 
 
 static func get_max_level(item_id: String,kind:String="") -> int:
@@ -449,34 +530,52 @@ static func purchase_upgrade(item_id: String, persist: bool = true,kind:String="
 	var next_lvl := int(check.get("next_level", 1))
 	if not bool(sd.spend_trophies(cost, false)):
 		return {"ok": false, "reason": "МАЛО ТРОФЕЕВ", "cost": cost, "next_level": next_lvl}
-	sd.set_upgrade_level(storage_key(item_id,kind), next_lvl, persist)
+	var key := storage_key(item_id, kind)
+	var branches := get_branches(item_id, kind)
+	if not branches.is_empty() and sd.has_method("get_upgrade_branch") and str(sd.get_upgrade_branch(key)).is_empty():
+		sd.set_upgrade_branch(key, str(branches[0].get("id", "a")), false)
+	sd.set_upgrade_level(key, next_lvl, persist)
 	return {"ok": true, "item_id": item_id, "level": next_lvl, "cost": cost}
 
 
 static func get_weapon_modifiers(weapon_id:String,level_override:int=-1)->Dictionary:
-	var mods={"damage_mult":1.,"ammo_mult":1.,"fire_rate_mult":1.,"range_mult":1.,"spread_mult":1.,"reload_mult":1.,"movement_mult":1.,"blast_mult":1.,"effect_time_mult":1.,"penetration_bonus":0,"bigger_bang_bonus":0,"cluster_explode":0}
-	var def:=_weapon_def(weapon_id)
+	var mods={"damage_mult":1.,"ammo_mult":1.,"fire_rate_mult":1.,"range_mult":1.,"spread_mult":1.,"reload_mult":1.,"movement_mult":1.,"blast_mult":1.,"blast_radius_mult":1.,"knockback_mult":1.,"effect_time_mult":1.,"penetration_bonus":0,"bigger_bang_bonus":0,"cluster_explode":0,"move_speed_bonus":0.,"burn_on_hit":0,"poison_on_hit":0,"branch_id":"","accent_color":Color.WHITE,"visual_style":""}
+	var def:=get_item_def(weapon_id,"weapon")
 	var tiers:Array=def.get("tiers",[])
 	var lvl:=clampi(level_override,0,tiers.size()) if level_override>=0 else clampi(get_level(weapon_id,"weapon"),0,tiers.size())
+	mods["branch_id"]=str(def.get("branch_id",""))
+	mods["accent_color"]=def.get("accent_color",Color.WHITE)
+	mods["visual_style"]=str(def.get("visual_style",""))
 	for i in lvl:
 		var effects:Dictionary=tiers[i].get("effects",{})
-		for key in ["damage_mult","ammo_mult","fire_rate_mult","range_mult","spread_mult","reload_mult","movement_mult","blast_mult","effect_time_mult"]:
+		for key in ["damage_mult","ammo_mult","fire_rate_mult","range_mult","spread_mult","reload_mult","movement_mult","blast_mult","blast_radius_mult","knockback_mult","effect_time_mult"]:
 			if effects.has(key):mods[key]=float(mods[key])*float(effects[key])
-		for key in ["penetration_bonus","bigger_bang_bonus"]:
+		for key in ["move_speed_bonus"]:
+			if effects.has(key):mods[key]=float(mods[key])+float(effects[key])
+		for key in ["penetration_bonus","bigger_bang_bonus","burn_on_hit","poison_on_hit"]:
 			if effects.has(key):mods[key]=int(mods[key])+int(effects[key])
 		if effects.has("cluster_explode"):mods.cluster_explode=maxi(int(mods.cluster_explode),int(effects.cluster_explode))
+		for key in ["tracer_color","smoke_color","branch_perk_id"]:
+			if effects.has(key):mods[key]=effects[key]
 	return mods
 
 static func get_stratagem_modifiers(stratagem_id:String,level_override:int=-1)->Dictionary:
-	var mods={"cooldown_mult":1.,"delay_mult":1.,"extra_uses":0,"extract_hold_mult":1.,"duration_mult":1.,"light_radius_mult":1.,"reveal_mult":1.,"drop_lifetime_mult":1.,"radio_mult":1.,"armor_mult":1.,"object_hp_mult":1.,"object_ammo_mult":1.,"revive_medkit_bonus":0,"resupply_bonus":0,"event_bonus":0}
-	var def:=_stratagem_def(stratagem_id)
+	var mods={"cooldown_mult":1.,"delay_mult":1.,"extra_uses":0,"extract_hold_mult":1.,"duration_mult":1.,"light_radius_mult":1.,"reveal_mult":1.,"drop_lifetime_mult":1.,"radio_mult":1.,"armor_mult":1.,"object_hp_mult":1.,"object_ammo_mult":1.,"damage_mult":1.,"blast_radius_mult":1.,"knockback_mult":1.,"spread_mult":1.,"reload_mult":1.,"fire_rate_mult":1.,"range_mult":1.,"move_speed_bonus":0.,"revive_medkit_bonus":0,"resupply_bonus":0,"event_bonus":0,"penetration_bonus":0,"cluster_explode":0,"burn_on_hit":0,"poison_on_hit":0,"branch_id":"","accent_color":Color.WHITE,"visual_style":""}
+	var def:=get_item_def(stratagem_id,"stratagem")
 	var tiers:Array=def.get("tiers",[])
 	var lvl:=clampi(level_override,0,tiers.size()) if level_override>=0 else clampi(get_level(stratagem_id,"stratagem"),0,tiers.size())
+	mods["branch_id"]=str(def.get("branch_id",""))
+	mods["accent_color"]=def.get("accent_color",Color.WHITE)
+	mods["visual_style"]=str(def.get("visual_style",""))
 	for i in lvl:
 		var effects:Dictionary=tiers[i].get("effects",{})
-		for key in mods:
-			if not effects.has(key):continue
-			mods[key]=int(mods[key])+int(effects[key]) if mods[key] is int else float(mods[key])*float(effects[key])
+		for key in effects:
+			if key in ["tracer_color","smoke_color","branch_perk_id"]:
+				mods[key]=effects[key]
+			elif mods.has(key):
+				if mods[key] is int:mods[key]=int(mods[key])+int(effects[key])
+				elif key=="move_speed_bonus":mods[key]=float(mods[key])+float(effects[key])
+				else:mods[key]=float(mods[key])*float(effects[key])
 	return mods
 
 static func apply_to_weapon(weapon:WeaponBase,level_override:int=-1)->void:

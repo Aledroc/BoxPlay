@@ -208,20 +208,23 @@ func _physics_process(delta: float) -> void:
 static var _cached_players_frame: int = -1
 static var _cached_players: Array = []
 
+static func get_cached_players(tree: SceneTree) -> Array:
+	var phys_frame := Engine.get_physics_frames()
+	if phys_frame != _cached_players_frame:
+		_cached_players_frame = phys_frame
+		_cached_players = tree.get_nodes_in_group("players")
+	return _cached_players
+
 func _find_nearest_target() -> void:
 	if not is_inside_tree():
 		return
 	var tree = get_tree()
 	if not tree:
 		return
-	var phys_frame := Engine.get_physics_frames()
-	if phys_frame != _cached_players_frame:
-		_cached_players_frame = phys_frame
-		_cached_players = tree.get_nodes_in_group("players")
 	var closest: Node2D = null
 	var min_dist_sq: float = INF
 
-	for p in _cached_players:
+	for p in get_cached_players(tree):
 		if not is_instance_valid(p):
 			continue
 		if p is CreatureBase and (p as CreatureBase).is_dead:

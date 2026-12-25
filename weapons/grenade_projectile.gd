@@ -23,6 +23,7 @@ var last_bounce_time: float = -1.0
 var bigger_bang: int = 0
 var cluster_explode: int = 0
 var catalog_id: String=""
+var branch_id: String = ""
 var configured_radius:=0.0
 var game_effect_time_mult:=1.0
 
@@ -44,6 +45,16 @@ func _ready() -> void:
 		if art and spr:
 			spr.texture=art
 			spr.scale=Vector2.ONE*.20
+	var eff_branch := _resolve_branch_id()
+	if not eff_branch.is_empty():
+		var spr := get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		if spr:
+			if catalog_id == "m18_smoke" and eff_branch == "a":
+				spr.modulate = Color(0.55, 1.0, 0.62, 1.0)
+			elif catalog_id == "m18_smoke" and eff_branch == "b":
+				spr.modulate = Color(0.95, 0.95, 0.42, 1.0)
+			elif catalog_id == "m26" and eff_branch == "a":
+				spr.modulate = Color(1.0, 0.72, 0.45, 1.0)
 	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
@@ -127,6 +138,62 @@ func _play_bounce_sound() -> void:
 		sm.play_sound("Shot.Grenade.Bounce.wav", 0.6)
 
 
+func _resolve_branch_id() -> String:
+	if not branch_id.is_empty():
+		return branch_id
+	if not is_instance_valid(source_owner):
+		return ""
+	var op_g = source_owner.get("operation_grenade")
+	if op_g is WeaponBase and op_g.weapon_id == catalog_id and not op_g.branch_id.is_empty():
+		branch_id = op_g.branch_id
+		return branch_id
+	var act = source_owner.get("active_weapon")
+	if act is WeaponBase and act.weapon_id == catalog_id and not act.branch_id.is_empty():
+		branch_id = act.branch_id
+		return branch_id
+	var ws = source_owner.get("weapons")
+	if ws is Array:
+		for w in ws:
+			if w is WeaponBase and w.weapon_id == catalog_id and not w.branch_id.is_empty():
+				branch_id = w.branch_id
+				return branch_id
+	return ""
+
+
+func _attach_smoke_branch_aura(cloud: Node2D, eff_branch: String, aura_radius: float) -> void:
+	if eff_branch != "a" and eff_branch != "b":
+		return
+	var owner_ref := source_owner
+	var tick_timer := Timer.new()
+	tick_timer.wait_time = 0.5
+	tick_timer.one_shot = false
+	tick_timer.autostart = true
+	tick_timer.timeout.connect(func():
+		if not is_instance_valid(cloud) or not cloud.is_inside_tree():
+			return
+		var nm := cloud.get_node_or_null("/root/NetworkManager")
+		if nm and nm.is_client():
+			return
+		var r_sq := aura_radius * aura_radius
+		if eff_branch == "a":
+			for p in cloud.get_tree().get_nodes_in_group("players"):
+				if not (p is Node2D) or not is_instance_valid(p) or bool(p.get("is_dead")):
+					continue
+				if cloud.global_position.distance_squared_to((p as Node2D).global_position) <= r_sq:
+					if p.has_method("heal"):
+						p.heal(4.0)
+		elif eff_branch == "b":
+			for e in cloud.get_tree().get_nodes_in_group("enemies"):
+				if not (e is CreatureBase) or not is_instance_valid(e) or e.is_dead or e.get_meta("network_visual_puppet", false):
+					continue
+				if cloud.global_position.distance_squared_to(e.global_position) <= r_sq:
+					var att: Node = owner_ref if is_instance_valid(owner_ref) else null
+					e.take_damage_info(DamageSystem.make_hit(8.0, 0, DamageSystem.TYPE_CHEMICAL, att, DamageSystem.ZONE_BODY, Vector2.ZERO, Vector2.ZERO, false, DamageSystem.STATUS_SLOW, 1.2))
+					e.apply_status(DamageSystem.STATUS_SLOW, 1.2, att)
+	)
+	cloud.add_child(tick_timer)
+
+
 func explode() -> void:
 	if is_exploded:
 		return
@@ -136,6 +203,7 @@ func explode() -> void:
 		collision_shape.set_deferred("disabled", true)
 
 	exploded.emit(self, global_position)
+	var eff_branch := _resolve_branch_id()
 	explosion_radius=configured_radius if configured_radius>0 else ExplosionHelper.compute_radius(damage)
 	if catalog_id=="m18_smoke":
 		# Smoke grenade is non-damaging. Its persistent game effect uses
@@ -148,8 +216,13 @@ func explode() -> void:
 				cloud.end_scale=explosion_radius*2.0/134.0
 				cloud.hold_fraction=.72
 				cloud.infected_disorientation=true
+			if eff_branch == "a":
+				cloud.modulate = Color(0.35, 0.95, 0.45, 1.0)
+			elif eff_branch == "b":
+				cloud.modulate = Color(0.85, 0.92, 0.25, 1.0)
 			get_parent().add_child(cloud)
 			cloud.global_position=global_position
+			_attach_smoke_branch_aura(cloud, eff_branch, explosion_radius)
 		queue_free()
 		return
 	if catalog_id=="m34_wp":
@@ -161,6 +234,8 @@ func explode() -> void:
 			fire.global_position=global_position
 		var room:=get_tree().get_first_node_in_group("environment_reactive_room")
 		if room:room.call_deferred("react_vegetation",global_position,explosion_radius,"fire")
+	if catalog_id == "m26" and eff_branch == "a":
+		cluster_explode = maxi(cluster_explode, 1)
 	ExplosionHelper.detonate(
 		self,
 		global_position,

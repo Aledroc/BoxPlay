@@ -105,13 +105,17 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 
 	for target in hit_targets:
 		if is_instance_valid(target) and target.has_method("take_damage"):
-			var kb := dir * maxf(damage * 4.0, 240.0)
+			var kb := dir * maxf(damage * 4.0, 240.0) * maxf(0.0, knockback_mult)
 			if target is CreatureBase:
 				if localized.has(target) and target.supports_limb_damage():
 					var h:Dictionary=localized[target]
 					var localized_amount:=damage*DamageSystem.HEADSHOT_DAMAGE_MULT if str(h.limb)=="head" else damage
 					target.take_localized_damage(localized_amount,weapon_owner,kb,str(h.limb),Vector2(h.position),dir,"bullet",true,str(h.part),LimbImpactBalance.HEAVY)
 				else:target.take_damage(damage, weapon_owner, kb, "bullet")
+				if burn_on_hit and not target.is_dead:
+					target.apply_status(DamageSystem.STATUS_BURN, -1.0, weapon_owner)
+				if poison_on_hit and not target.is_dead:
+					target.apply_status(DamageSystem.STATUS_POISON, -1.0, weapon_owner)
 			else:
 				target.take_damage(damage, weapon_owner, kb)
 
@@ -132,7 +136,7 @@ func _distance_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
 func _create_beam_effect(start_pos: Vector2, end_pos: Vector2) -> void:
 	var line := Line2D.new()
 	line.top_level = true
-	line.default_color = beam_color
+	line.default_color = tracer_color if tracer_color.a > 0.01 else beam_color
 	line.width = 3.0
 	line.points = PackedVector2Array([start_pos, end_pos])
 	_add_projectile_to_world(line)
@@ -146,6 +150,24 @@ func _create_beam_effect(start_pos: Vector2, end_pos: Vector2) -> void:
 		timer.queue_free()
 	)
 	line.add_child(timer)
+
+
+func _spawn_visual_flash(pos: Vector2, dir: Vector2) -> void:
+	if tracer_color.a <= 0.01:
+		super._spawn_visual_flash(pos, dir)
+		return
+	if not is_inside_tree() or not get_tree().current_scene or is_silent or external_visual_flash:
+		return
+	var root := get_tree().current_scene
+	var fx := MuzzleFlashEffect.new()
+	fx.weapon_type = "railgun"
+	fx.set_tint(tracer_color)
+	if weapon_owner is PlayerEntity:
+		fx.follow_actor_visual(weapon_owner, weapon_id)
+	root.add_child(fx)
+	fx.global_position = pos
+	fx.rotation = dir.angle()
+	fx.sync_actor_visual()
 
 
 func _play_fire_sound() -> void:

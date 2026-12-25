@@ -239,6 +239,11 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 
 	var delay := float(def.get("delay", 3.0)) * float(mods.get("delay_mult", 1.0))
 	var smoke_col: Color = def.get("smoke_color", Color(0.25, 0.92, 0.45))
+	var tint_val = mods.get("smoke_color", mods.get("accent_color", null))
+	if tint_val is Color:
+		smoke_col = tint_val
+	elif tint_val is String and not str(tint_val).is_empty():
+		smoke_col = Color(str(tint_val))
 
 	var vis: BeaconVisual = null
 	if world != null and world is Node2D:
@@ -287,14 +292,20 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 func receive_confirmed_beacon(id:String,origin:Vector2,pos:Vector2,delay:float,owner:PlayerEntity,local_owner:bool,world:Node2D)->void:
 	if not StratagemData.STRATAGEMS.has(id):return
 	var def:=StratagemData.get_stratagem(id)
+	var mods := _armory_modifiers(id)
 	if local_owner:
-		var mods:=_armory_modifiers(id)
 		cooldowns[id]=float(def.get("cooldown",0.0))*cooldown_multiplier*float(mods.get("cooldown_mult",1.0))
 		var uses:=int(uses_left.get(id,-1))
 		if uses>0:uses_left[id]=uses-1
 		armed_stratagem_id=""
+	var smoke_col: Color = def.get("smoke_color", Color.WHITE)
+	var tint_val = mods.get("smoke_color", mods.get("accent_color", null))
+	if tint_val is Color:
+		smoke_col = tint_val
+	elif tint_val is String and not str(tint_val).is_empty():
+		smoke_col = Color(str(tint_val))
 	var vis:=BeaconVisual.new()
-	vis.smoke_color=def.get("smoke_color",Color.WHITE);vis.category_color=StratagemData.category_color(id)
+	vis.smoke_color=smoke_col;vis.category_color=StratagemData.category_color(id)
 	vis.origin=origin;vis.destination=pos;vis.countdown=delay;vis.remaining=delay
 	vis.icon=StratagemData.load_icon(id);vis.flight_duration=minf(.35,maxf(.05,delay*.8))
 	if is_instance_valid(owner) and is_instance_valid(owner.visual_root) and owner.visual_root.has_method("stratagem_hand_world"):

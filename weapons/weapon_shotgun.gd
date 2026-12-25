@@ -28,30 +28,87 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 		return false
 
 	var base_angle := direction.angle()
-	var step := spread_step_deg * float(wide_shot + 1)
-	var pairs := 1 if wide_shot == 0 else 2
-	var angles: Array[float] = [base_angle]
-	for i in range(1, pairs + 1):
-		var offset := deg_to_rad(step * float(i))
-		angles.append(base_angle - offset)
-		angles.append(base_angle + offset)
+	var is_catapult := branch_id == "a" and weapon_id == "tunnel_rat"
+	var is_dragons_breath := branch_id == "a" and (weapon_id == "ithaca_37" or weapon_id == "shotgun")
+	var is_tungsten_slug := branch_id == "c" and (weapon_id == "ithaca_37" or weapon_id == "shotgun")
+
+	if is_catapult and is_instance_valid(weapon_owner):
+		var recoil_dir := -direction.normalized()
+		if weapon_owner.has_method("apply_knockback"):
+			weapon_owner.apply_knockback(recoil_dir * 260.0)
+		elif "velocity" in weapon_owner:
+			weapon_owner.velocity += recoil_dir * 260.0
+
+	var angles: Array[float] = []
+	if is_tungsten_slug:
+		var tight_offset := deg_to_rad(randf_range(-0.35, 0.35))
+		angles.append(base_angle + tight_offset)
+	else:
+		var step := spread_step_deg * float(wide_shot + 1)
+		var pairs := 1 if wide_shot == 0 else 2
+		angles.append(base_angle)
+		for i in range(1, pairs + 1):
+			var offset := deg_to_rad(step * float(i))
+			angles.append(base_angle - offset)
+			angles.append(base_angle + offset)
+
+	var eff_tracer := tracer_color
+	if is_dragons_breath and eff_tracer.a <= 0.01:
+		eff_tracer = Color(1.0, 0.52, 0.12, 1.0)
+	elif is_tungsten_slug and eff_tracer.a <= 0.01:
+		eff_tracer = Color(0.55, 0.85, 1.0, 1.0)
 
 	for ang in angles:
 		var pellet_dir := Vector2.from_angle(ang)
 		var proj = projectile_scene.instantiate()
 		if "damage" in proj:
-			proj.damage = damage
+			proj.damage = damage * 3.5 if is_tungsten_slug else damage
 		if "direction" in proj:
 			proj.direction = pellet_dir
 		if "max_range" in proj:
-			proj.max_range = range_px
+			proj.max_range = range_px * 1.8 if is_tungsten_slug else range_px
 		proj.global_position = from_pos
 		if "source_owner" in proj:
 			proj.source_owner = weapon_owner
 		if "speed" in proj:
-			proj.speed = 650.0
+			proj.speed = 920.0 if is_tungsten_slug else 650.0
+		if "tracer_color" in proj and eff_tracer.a > 0.01:
+			proj.tracer_color = eff_tracer
+		if "burn_on_hit" in proj:
+			proj.burn_on_hit = burn_on_hit or is_dragons_breath
+		if "poison_on_hit" in proj:
+			proj.poison_on_hit = poison_on_hit
+		if "knockback_mult" in proj:
+			proj.knockback_mult = knockback_mult * (1.35 if is_tungsten_slug else 1.0)
+		if "penetration_bonus" in proj:
+			proj.penetration_bonus = penetration_bonus + (2 if is_tungsten_slug else 0)
 		_add_projectile_to_world(proj)
+		if is_tungsten_slug and "penetration" in proj:
+			proj.penetration = clampi(penetration + 2, DamageSystem.ARMOR_NONE, DamageSystem.ARMOR_FORTIFIED)
 	return true
+
+
+func _spawn_visual_flash(pos: Vector2, dir: Vector2) -> void:
+	var flash_tint := tracer_color
+	if branch_id == "a" and (weapon_id == "ithaca_37" or weapon_id == "shotgun"):
+		flash_tint = Color(1.0, 0.52, 0.12, 1.0) if flash_tint.a <= 0.01 else flash_tint
+	elif branch_id == "c" and (weapon_id == "ithaca_37" or weapon_id == "shotgun"):
+		flash_tint = Color(0.55, 0.85, 1.0, 1.0) if flash_tint.a <= 0.01 else flash_tint
+	if flash_tint.a <= 0.01:
+		super._spawn_visual_flash(pos, dir)
+		return
+	if not is_inside_tree() or not get_tree().current_scene or is_silent or external_visual_flash:
+		return
+	var root := get_tree().current_scene
+	var fx := MuzzleFlashEffect.new()
+	fx.weapon_type = "shotgun"
+	fx.set_tint(flash_tint)
+	if weapon_owner is PlayerEntity:
+		fx.follow_actor_visual(weapon_owner, weapon_id)
+	root.add_child(fx)
+	fx.global_position = pos
+	fx.rotation = dir.angle()
+	fx.sync_actor_visual()
 
 
 func _play_fire_sound() -> void:

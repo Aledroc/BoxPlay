@@ -138,6 +138,7 @@ func save_data() -> bool:
 	config.set_value("progress", "samples", progress.get("samples", {"dogtag": 0, "intel": 0, "blackbox": 0}))
 	config.set_value("progress", "unlocked", progress.get("unlocked", []))
 	config.set_value("progress", "upgrades", progress.get("upgrades", {}))
+	config.set_value("progress", "upgrade_branches", progress.get("upgrade_branches", {}))
 	config.set_value("loadout","presets",loadout_presets)
 	config.set_value("loadout","selected",selected_loadout_preset)
 	
@@ -235,6 +236,9 @@ func load_data() -> bool:
 		var raw_upgrades: Variant = config.get_value("progress", "upgrades", {})
 		if raw_upgrades is Dictionary:
 			progress["upgrades"] = (raw_upgrades as Dictionary).duplicate()
+		var raw_branches: Variant = config.get_value("progress", "upgrade_branches", {})
+		if raw_branches is Dictionary:
+			progress["upgrade_branches"] = (raw_branches as Dictionary).duplicate()
 	
 	var raw_presets:Variant=config.get_value("loadout","presets",[])
 	loadout_presets=(raw_presets as Array).duplicate(true) if raw_presets is Array else []
@@ -392,7 +396,8 @@ static func _default_progress() -> Dictionary:
 		"xp": 0,
 		"samples": {"dogtag": 0, "intel": 0, "blackbox": 0},
 		"unlocked": [],
-		"upgrades": {}
+		"upgrades": {},
+		"upgrade_branches": {}
 	}
 
 
@@ -488,6 +493,24 @@ func set_upgrade_level(item_id: String, level: int, persist: bool = true) -> voi
 	var clamped_level := maxi(0, level)
 	(progress["upgrades"] as Dictionary)[item_id] = clamped_level
 	upgrades_updated.emit(item_id, clamped_level)
+	if persist:
+		save_data()
+
+
+func get_upgrade_branch(item_id: String) -> String:
+	if not progress.has("upgrade_branches") or not (progress["upgrade_branches"] is Dictionary):
+		progress["upgrade_branches"] = {}
+	return String((progress["upgrade_branches"] as Dictionary).get(item_id, ""))
+
+
+func set_upgrade_branch(item_id: String, branch_id: String, persist: bool = true) -> void:
+	if not progress.has("upgrade_branches") or not (progress["upgrade_branches"] is Dictionary):
+		progress["upgrade_branches"] = {}
+	var branches: Dictionary = progress["upgrade_branches"]
+	if branch_id.is_empty():
+		branches.erase(item_id)
+	else:
+		branches[item_id] = branch_id
 	if persist:
 		save_data()
 

@@ -29,17 +29,24 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_to_group("pickups")
+	monitorable = false
 	var art:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
 	if art and visual_root:GameGroundShadow.attach(visual_root,art,"supplies",-2)
 	if temporary_lifetime > 0.0 and delete_timer < 0.0:
 		delete_timer = temporary_lifetime
 	body_entered.connect(_on_body_entered)
+	_update_process_state()
+
+
+func _update_process_state() -> void:
+	set_physics_process(not is_network_puppet and ((delete_on_pickup and delete_timer > 0.0) or not is_available))
 
 
 func set_delete_counter(duration_sec: float) -> void:
 	delete_on_pickup = true
 	temporary_lifetime = maxf(duration_sec, 0.0)
 	delete_timer = temporary_lifetime
+	_update_process_state()
 
 
 func _physics_process(delta: float) -> void:
@@ -64,8 +71,6 @@ func _physics_process(delta: float) -> void:
 			respawned.emit(self)
 			_check_overlapping_players()
 		return
-
-	_check_overlapping_players()
 
 
 func _check_overlapping_players() -> void:
@@ -133,6 +138,7 @@ func _set_available(avail: bool) -> void:
 	modulate.a = 1.0
 	if avail:
 		respawn_timer = 0.0
+	_update_process_state()
 
 
 func _is_deathmatch_mode() -> bool:

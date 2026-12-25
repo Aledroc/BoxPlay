@@ -14,10 +14,16 @@ signal hit_wall(wall: Node2D, hit_pos: Vector2)
 @export var damage_type: String = "ballistic"
 @export var status_effect: String = ""
 @export var localized_hits:bool=false
+@export var tracer_color: Color = Color.TRANSPARENT
+@export var burn_on_hit: bool = false
+@export var poison_on_hit: bool = false
+@export var knockback_mult: float = 1.0
+@export var penetration_bonus: int = 0
 var game_impact_tier:int=LimbImpactBalance.LIGHT
 var _hit_limb:String=""
 var _hit_part:String=""
 var _hit_position:Vector2=Vector2.ZERO
+var _pierced_targets: Array[Node2D] = []
 
 var direction: Vector2 = Vector2.RIGHT:
 	set(val):
@@ -57,6 +63,9 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(source_owner) and source_owner is CollisionObject2D:excluded.append((source_owner as CollisionObject2D).get_rid())
 		var launch_host:=_get_game_launch_host()
 		if is_instance_valid(launch_host):excluded.append(launch_host.get_rid())
+		for pierced in _pierced_targets:
+			if is_instance_valid(pierced) and pierced is CollisionObject2D:
+				excluded.append((pierced as CollisionObject2D).get_rid())
 		query.exclude=excluded
 		var space := get_world_2d().direct_space_state
 		var hit := space.intersect_ray(query)
@@ -89,7 +98,7 @@ func _physics_process(delta: float) -> void:
 				if h.is_empty():break
 				var zone:=h.get("collider") as LimbHitZone
 				if not zone:break
-				if not zone._enabled or not is_instance_valid(zone.actor) or zone.actor==source_owner or bool(zone.actor.get("is_dead")):
+				if not zone._enabled or not is_instance_valid(zone.actor) or zone.actor==source_owner or bool(zone.actor.get("is_dead")) or _pierced_targets.has(zone.actor):
 					zone_excludes.append(zone.get_rid())
 					continue
 				var lp:Vector2=h.get("position",global_position)
@@ -97,19 +106,30 @@ func _physics_process(delta: float) -> void:
 				# A wall, other non-articulated body or player still blocks
 				# the shot before the precise enemy surface.
 				if global_position.distance_squared_to(lp)<=d:
+					var prev_pos := global_position
 					_hit_limb=zone.limb_id
 					_hit_part=zone.part_id
 					_hit_position=lp
 					global_position=lp
 					_apply_damage_to_target(zone.actor)
-					return
+					if has_hit:
+						return
+					_hit_limb=""
+					_hit_part=""
+					_hit_position=Vector2.ZERO
+					global_position=prev_pos
+					zone_excludes.append(zone.get_rid())
+					continue
 				break
 		if not hit.is_empty():
+			var prev_pos := global_position
 			global_position = hit.position
 			var col = hit.get("collider")
 			if col is Node2D:
 				_on_body_entered(col as Node2D)
-				return
+				if has_hit:
+					return
+			global_position = prev_pos
 
 	global_position += step_vec
 	distance_traveled += step_vec.length()
@@ -138,7 +158,7 @@ func _get_game_launch_host()->CollisionObject2D:
 func _on_body_entered(body: Node2D) -> void:
 	if has_hit:
 		return
-	if body == source_owner or body == _get_game_launch_host():
+	if body == source_owner or body == _get_game_launch_host() or _pierced_targets.has(body):
 		return
 	if get_meta("is_visual_only", false):
 		has_hit = true
@@ -163,6 +183,8 @@ func _on_area_entered(area: Area2D) -> void:
 		return
 	if area == source_owner or area.get_parent() == source_owner or area.get_parent() == _get_game_launch_host():
 		return
+	if _pierced_targets.has(area) or (area.get_parent() is Node2D and _pierced_targets.has(area.get_parent() as Node2D)):
+		return
 
 	if get_meta("is_visual_only",false):
 		has_hit=true
@@ -176,9 +198,10 @@ func _on_area_entered(area: Area2D) -> void:
 
 
 func _apply_damage_to_target(target: Node2D) -> void:
-	has_hit = true
+	if _pierced_targets.has(target):
+		return
 	# AS2 State_BulletHit: knockback scales with damage (~240 px/s minimum)
-	var kb_mag := maxf(knockback_strength, maxf(damage * 4.0, 240.0))
+	var kb_mag := maxf(knockback_strength, maxf(damage * 4.0, 240.0)) * maxf(0.0, knockback_mult)
 	var kb = direction * kb_mag
 	if localized_hits and target is CreatureBase and target.supports_limb_damage() and _hit_limb.is_empty():
 		_hit_position=global_position
@@ -195,7 +218,7 @@ func _apply_damage_to_target(target: Node2D) -> void:
 				DamageSystem.ZONE_HEAD if _hit_limb=="head" else &"",
 				direction,
 				kb,
-				false,
+				penetration_bonus > 0,
 				StringName(status_effect)
 			)
 			if not _hit_limb.is_empty():
@@ -207,9 +230,55 @@ func _apply_damage_to_target(target: Node2D) -> void:
 		else:
 			target.take_damage(damage, source_owner, kb)
 
+	if burn_on_hit and is_instance_valid(target):
+		if target.has_method("apply_status"):
+			target.apply_status(DamageSystem.STATUS_BURN, -1.0, source_owner)
+		elif target.has_method("apply_burn"):
+			target.apply_burn(source_owner)
+		elif target.has_method("ignite"):
+			target.ignite(source_owner)
+		_spawn_status_spark(Color(1.0, 0.52, 0.12, 0.95))
+
+	if poison_on_hit and is_instance_valid(target):
+		if target.has_method("apply_status"):
+			target.apply_status(DamageSystem.STATUS_POISON, -1.0, source_owner)
+		_spawn_status_spark(Color(0.38, 0.95, 0.28, 0.92))
+
+	_pierced_targets.append(target)
 	hit_target.emit(target, global_position)
 	_spawn_hit_effect()
+	if penetration_bonus > 0 and _pierced_targets.size() <= penetration_bonus:
+		return
+	has_hit = true
 	queue_free()
+
+
+func _spawn_status_spark(spark_color: Color) -> void:
+	if not is_inside_tree() or not get_parent():
+		return
+	var fx := Node2D.new()
+	fx.top_level = true
+	fx.z_as_relative = false
+	fx.z_index = 9
+	fx.global_position = global_position
+	var poly := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in range(8):
+		var ang := TAU * float(i) / 8.0
+		var r := 7.0 if (i % 2) == 0 else 3.2
+		pts.append(Vector2(cos(ang), sin(ang)) * r)
+	poly.polygon = pts
+	poly.color = spark_color
+	fx.add_child(poly)
+	get_parent().add_child(fx)
+	var tween := fx.create_tween()
+	if tween:
+		tween.set_parallel(true)
+		tween.tween_property(fx, "scale", Vector2(1.9, 1.9), 0.18)
+		tween.tween_property(poly, "color:a", 0.0, 0.18)
+		tween.chain().tween_callback(fx.queue_free)
+	else:
+		fx.queue_free()
 
 
 func _on_hit_wall(wall: Node2D) -> void:

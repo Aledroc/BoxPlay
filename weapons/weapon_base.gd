@@ -63,6 +63,13 @@ var _base_blast_radius:=0.
 var _base_mag_count:=-1
 var _base_mag_size:=0
 var game_effect_time_mult:=1.0
+var branch_id: String = ""
+var branch_perk_id: String = ""
+var tracer_color: Color = Color.TRANSPARENT
+var burn_on_hit: bool = false
+var poison_on_hit: bool = false
+var knockback_mult: float = 1.0
+var penetration_bonus: int = 0
 var _applied_upgrades: Dictionary = {}
 var _last_fire_attempt_tick: int = -1
 
@@ -179,11 +186,36 @@ func apply_armory_upgrades(mods: Dictionary) -> void:
 	var reload_mult:=float(mods.get("reload_mult",1.0))
 	if reload_mult!=1.:reload_time=maxf(.1,_base_reload_time*reload_mult)
 	var movement_mult:=float(mods.get("movement_mult",1.0))
-	if movement_mult!=1.:move_speed_mult=_base_move_speed_mult*movement_mult
-	if int(mods.get("penetration_bonus",0))!=0:
-		penetration=clampi(_base_penetration+int(mods.penetration_bonus),DamageSystem.ARMOR_NONE,DamageSystem.ARMOR_FORTIFIED)
-	var blast_mult:=float(mods.get("blast_mult",1.0))
+	var move_speed_bonus:=float(mods.get("move_speed_bonus",0.0))
+	if movement_mult!=1. or move_speed_bonus!=0.:
+		move_speed_mult=_base_move_speed_mult*movement_mult+move_speed_bonus
+	var pen_bonus:=int(mods.get("penetration_bonus",0))
+	penetration_bonus=pen_bonus
+	if pen_bonus!=0:
+		penetration=clampi(_base_penetration+pen_bonus,DamageSystem.ARMOR_NONE,DamageSystem.ARMOR_FORTIFIED)
+	var blast_mult:=float(mods.get("blast_radius_mult",mods.get("blast_mult",1.0)))
 	if blast_mult!=1.:blast_radius=_base_blast_radius*blast_mult
+	if mods.has("knockback_mult"):
+		knockback_mult=float(mods.get("knockback_mult",1.0))
+	if mods.has("burn_on_hit"):
+		burn_on_hit=bool(mods.get("burn_on_hit",false))
+	if mods.has("poison_on_hit"):
+		poison_on_hit=bool(mods.get("poison_on_hit",false))
+	if mods.has("branch_id"):
+		branch_id=str(mods.get("branch_id",""))
+	if mods.has("branch_perk_id"):
+		branch_perk_id=str(mods.get("branch_perk_id",""))
+	var tc=mods.get("tracer_color",null)
+	if tc is Color:
+		tracer_color=tc
+	elif tc is String and not str(tc).is_empty():
+		tracer_color=Color(str(tc))
+	else:
+		var ac=mods.get("accent_color",null)
+		if ac is Color:
+			tracer_color=ac
+		elif ac is String and not str(ac).is_empty():
+			tracer_color=Color(str(ac))
 	game_effect_time_mult=clampf(float(mods.get("effect_time_mult",1.0)),.5,2.)
 	var ammo_mult := float(mods.get("ammo_mult", 1.0))
 	if ammo_mult!=1. and _base_max_ammo!=INFINITE_AMMO:

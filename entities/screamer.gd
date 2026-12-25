@@ -64,7 +64,7 @@ func _find_nearest_living_player() -> Node2D:
 		return null
 	var best: Node2D = null
 	var best_dist := INF
-	for p in tree.get_nodes_in_group("players"):
+	for p in ZombieEntity.get_cached_players(tree):
 		if not (p is Node2D):
 			continue
 		if p.get("is_dead"):

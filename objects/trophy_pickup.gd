@@ -47,6 +47,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_to_group("trophies")
+	monitoring = false
+	monitorable = false
 	z_index = 5
 	_check_timer = randf_range(0.0, 0.2)
 	if get_node_or_null("CollisionShape2D") == null:

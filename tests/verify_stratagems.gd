@@ -84,6 +84,11 @@ func _run_tests() -> void:
 
 	# 5. Prefix collision: reinforce (U D R L U) vs extraction (U D R L U U)
 	mw.phase = "station"
+	mw.reinforcements_left = maxi(1, int(mw.reinforcements_left))
+	if is_instance_valid(player):
+		player.is_dead = true
+		player.health = 0.0
+		player.visible = false
 	sc.cooldowns["reinforce"] = 0.0
 	sc.set_menu_open(true, mw)
 	sc.push_direction("U", mw)
@@ -94,13 +99,13 @@ func _run_tests() -> void:
 	_check(res == "armed" and sc.armed_stratagem_id == "reinforce", "Outside extraction, UDRLU must immediately arm reinforce")
 
 	# 6. Reinforce revives dead player at beacon pos
-	if is_instance_valid(player):
-		player.is_dead = true
-		player.health = 0.0
-		player.visible = false
 	var revive_pos := Vector2(950.0, 900.0)
 	_check(sc.throw_beacon(revive_pos, player, mw), "throw_beacon should succeed for reinforce")
 	sc.tick(4.1, mw)
+	var flight_steps := 0
+	while mw.reinforcement_in_flight() and flight_steps < 60:
+		mw._tick_reinforcement_flight(0.25)
+		flight_steps += 1
 	if is_instance_valid(player):
 		_check(not player.is_dead, "reinforce must revive dead player")
 		_check(player.global_position.distance_to(revive_pos) < 5.0, "revived player must spawn at beacon")

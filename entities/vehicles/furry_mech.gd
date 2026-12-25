@@ -36,6 +36,11 @@ var health: float = 620.0
 var is_dead: bool = false
 var driver: PlayerEntity = null
 var aim_direction: Vector2 = Vector2.RIGHT
+var branch_id: String = ""
+var branch_accent: Color = Color.WHITE
+var ammo_capacity_mult: float = 1.0
+var _base_max_health: float = 620.0
+var _base_max_speed: float = 235.0
 
 var _primary: WeaponBase = null
 var _secondary: WeaponBase = null
@@ -112,6 +117,8 @@ func _ready() -> void:
 	_volume_sky_shadow=GameGroundShadow.volume_cast(self,"mech",Vector2(0,11),66.,78.)
 	_volume_light_occluder=GameGroundShadow.body_occluder(self)
 	GameGroundShadow.update_body_occluder(_volume_light_occluder,Vector2(0,11),66.,30.,GameGroundShadow.FLASHLIGHT_MASK,true)
+	_base_max_health = max_health
+	_base_max_speed = max_speed
 	health = max_health
 	add_to_group("vehicles")
 	if _collision_shape == null:
@@ -159,6 +166,41 @@ func _ready() -> void:
 	engine.heavy=true
 	add_child(engine)
 
+	if branch_id.is_empty() and not has_meta("network_visual_puppet") and UpgradeManager.get_level("furry_mech", "stratagem") > 0:
+		apply_branch_mods(UpgradeManager.get_stratagem_modifiers("furry_mech"))
+
+	queue_redraw()
+
+
+func apply_branch_mods(mods: Dictionary) -> void:
+	branch_id = str(mods.get("branch_id", ""))
+	var accent_raw = mods.get("accent_color", Color.WHITE)
+	if accent_raw is Color:
+		branch_accent = accent_raw
+	elif accent_raw is String and not str(accent_raw).is_empty():
+		branch_accent = Color(str(accent_raw))
+	else:
+		branch_accent = Color.WHITE
+
+	max_health = _base_max_health
+	max_speed = _base_max_speed
+	ammo_capacity_mult = 1.0
+
+	if branch_id == "a":
+		# Assault Predator: +20% speed, +40% HP, orange claw/stripe accents.
+		max_speed = _base_max_speed * 1.2
+		max_health = _base_max_health * 1.4
+	elif branch_id == "b":
+		# Siege Arsenal: +50% ammo + Eject & Self-Destruct on destruction.
+		ammo_capacity_mult = 1.5
+		if _primary != null and is_instance_valid(_primary) and _primary.max_ammo > 0:
+			_primary.max_ammo = roundi(float(_primary.max_ammo) * ammo_capacity_mult)
+			_primary.ammo = _primary.max_ammo
+		if _secondary != null and is_instance_valid(_secondary) and _secondary.max_ammo > 0:
+			_secondary.max_ammo = roundi(float(_secondary.max_ammo) * ammo_capacity_mult)
+			_secondary.ammo = _secondary.max_ammo
+
+	health = max_health
 	queue_redraw()
 
 
@@ -417,11 +459,27 @@ func die() -> void:
 		return
 	is_dead = true
 	health = 0.0
+	var eject_pilot: PlayerEntity = driver
+	var eject_back_dir: Vector2 = -aim_direction.normalized() if aim_direction.length_squared() > 0.01 else Vector2.LEFT
 	if driver != null:
 		exit()
 	destroyed.emit(self, global_position)
-	if is_inside_tree():
-		ExplosionHelper.detonate(self, global_position, 260.0, 140.0, self, 1, 0, true)
+	if branch_id == "b":
+		# Siege Arsenal: safely eject pilot backward and detonate a big self-destruct explosion.
+		var prev_invuln: bool = false
+		if is_instance_valid(eject_pilot):
+			eject_pilot.global_position = global_position + eject_back_dir * 130.0
+			prev_invuln = eject_pilot.lobby_invulnerable
+			eject_pilot.lobby_invulnerable = true
+			if "spawn_invulnerability_timer" in eject_pilot:
+				eject_pilot.spawn_invulnerability_timer = maxf(float(eject_pilot.spawn_invulnerability_timer), 1.5)
+		if is_inside_tree():
+			ExplosionHelper.detonate(self, global_position, 420.0, 240.0, self, 2, 1, true)
+		if is_instance_valid(eject_pilot):
+			eject_pilot.lobby_invulnerable = prev_invuln
+	else:
+		if is_inside_tree():
+			ExplosionHelper.detonate(self, global_position, 260.0, 140.0, self, 1, 0, true)
 	queue_free()
 
 
@@ -539,6 +597,24 @@ func _draw() -> void:
 		_draw_fit(_get_pilot_part("torso"),Rect2(Vector2(2,-56)+shift,Vector2(19,15)),Color(.88,.93,.81))
 		_draw_fit(_get_pilot_texture(),Rect2(Vector2(4,-69)+shift,Vector2(16,16)),Color(.93,.97,.86))
 	if FOREGROUND_ART:draw_texture_rect(FOREGROUND_ART,Rect2(HULL_RECT.position+shift,HULL_RECT.size),false)
+
+	if branch_id == "a":
+		# Assault Predator: orange war-paint claw stripes & titanium claw prongs.
+		var stripe_col := Color(1.0, 0.55, 0.1, 0.92)
+		for k in range(3):
+			var oy: float = -48.0 + float(k) * 6.5
+			draw_line(Vector2(-20, oy) + shift, Vector2(-6, oy - 7.0) + shift, stripe_col, 2.8, true)
+			draw_line(Vector2(18, oy) + shift, Vector2(28, oy - 5.0) + shift, stripe_col, 2.4, true)
+		# Forward claw prongs near chassis base.
+		for k in range(3):
+			var cx: float = 18.0 + float(k) * 5.0
+			draw_line(Vector2(cx, -18.0) + shift, Vector2(cx + 8.0, -10.0) + shift, Color(0.95, 0.72, 0.3, 0.95), 2.2, true)
+	elif branch_id == "b":
+		# Siege Arsenal: extended cyan-trimmed ammo pods & emergency eject beacon.
+		var cyan := Color(0.45, 0.85, 1.0, 0.92)
+		draw_rect(Rect2(Vector2(-32, -52) + shift, Vector2(10, 18)), Color(0.22, 0.28, 0.32, 0.95))
+		draw_rect(Rect2(Vector2(-32, -52) + shift, Vector2(10, 18)), cyan, false, 1.8)
+		draw_circle(Vector2(-27, -56) + shift, 3.2, Color(1.0, 0.25, 0.2, 0.95))
 
 	draw_set_transform(Vector2.ZERO,-global_rotation)
 	if health < max_health:

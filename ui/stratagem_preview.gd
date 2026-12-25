@@ -19,6 +19,8 @@ var category:=""
 var _art:Texture2D
 var _head:Texture2D
 var _asset_id:=""
+static var _explosion_frames_cache: Array[Texture2D] = []
+var _redraw_timer: float = 0.0
 var _flare:Texture2D=preload("res://assets/effects/flare_glob.svg")
 var _frames:Array[Texture2D]=[]
 
@@ -65,12 +67,17 @@ func _refresh_activity()->void:
 		var path:="res://assets/weapons/held_hd/"+item_id+".png"
 		if ResourceLoader.exists(path):_head=load(path) as Texture2D
 	if category=="strike" or item_id in ["turret_mortar","turret_rocket"]:
-		for i in range(1,19):
-			_frames.append(load("res://assets/effects/explosion/%02d.png"%i) as Texture2D)
+		if _explosion_frames_cache.is_empty():
+			for i in range(1,19):
+				_explosion_frames_cache.append(load("res://assets/effects/explosion/%02d.png"%i) as Texture2D)
+		_frames = _explosion_frames_cache
 
 func _process(delta:float)->void:
 	elapsed=fposmod(elapsed+delta,LOOP_SECONDS)
-	queue_redraw()
+	_redraw_timer += delta
+	if _redraw_timer >= 0.033:
+		_redraw_timer = 0.0
+		queue_redraw()
 
 func _icon(tex:Texture2D,center:Vector2,extent:Vector2,tint:=Color.WHITE)->void:
 	if not tex:return

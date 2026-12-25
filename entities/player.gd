@@ -288,6 +288,8 @@ func _ready() -> void:
 	# Equip default weapon (Pistol) if no weapons yet
 	if weapons.is_empty():
 		equip_weapon(WeaponPistol.new())
+	else:
+		_sync_visual_weapon_branch()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -871,6 +873,17 @@ func equip_weapon(weapon: WeaponBase) -> void:
 		var idx := weapons.find(active_weapon)
 		if idx != -1:
 			active_weapon_index = idx
+		_sync_visual_weapon_branch()
+
+
+## Sync the active weapon's armory branch visuals onto BoxheadVisual.
+func _sync_visual_weapon_branch() -> void:
+	var visual := visual_root if is_instance_valid(visual_root) else get_node_or_null("VisualRoot")
+	if is_instance_valid(visual) and visual.has_method("set_weapon_branch"):
+		if is_instance_valid(active_weapon):
+			visual.set_weapon_branch(active_weapon.weapon_id, active_weapon.branch_id, active_weapon.tracer_color)
+		else:
+			visual.set_weapon_branch("", "", Color.TRANSPARENT)
 
 
 ## Switch weapon by index in inventory
@@ -878,10 +891,12 @@ func select_weapon_index(idx: int) -> void:
 	if weapons.is_empty():
 		active_weapon = null
 		active_weapon_index = -1
+		_sync_visual_weapon_branch()
 		return
 
 	active_weapon_index = posmod(idx, weapons.size())
 	active_weapon = weapons[active_weapon_index]
+	_sync_visual_weapon_branch()
 	active_weapon_changed.emit(self, active_weapon)
 
 
@@ -938,6 +953,7 @@ func select_weapon_by_slot(slot: int) -> void:
 	if operation_slots_enabled:
 		if slot==4:
 			operation_selected_slot=4;active_weapon=null;active_weapon_index=-1
+			_sync_visual_weapon_branch()
 			active_weapon_changed.emit(self,null)
 		elif slot in [1,2,3] and is_instance_valid(operation_slots.get(slot)):
 			operation_selected_slot=slot
@@ -1332,7 +1348,9 @@ func apply_network_state(
 			active_weapon.magazines_left=spare
 			active_weapon.is_reloading=bool(weapon_state.get("reload",false))
 			active_weapon.reload_timer=float(weapon_state.get("rt",0.0))
-		if wep_changed:active_weapon_changed.emit(self,active_weapon)
+		if wep_changed:
+			_sync_visual_weapon_branch()
+			active_weapon_changed.emit(self,active_weapon)
 		if ammo_changed_now:active_weapon.ammo_changed.emit(active_weapon.ammo,active_weapon.max_ammo)
 		if mags_changed:active_weapon.mag_changed.emit(active_weapon.mag_ammo,active_weapon.mag_size,active_weapon.magazines_left)
 

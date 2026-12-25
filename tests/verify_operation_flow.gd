@@ -61,7 +61,7 @@ func _run_tests() -> void:
 	var picked: Dictionary = lobby._operation_options[1]
 	var picked_seed := int(picked.get("seed", 0))
 	var picked_diff := int(picked.get("difficulty", 0))
-	lobby._on_operation_loadout_changed(["shotgun", "railgun", "barrel", "grenade"])
+	lobby._on_operation_loadout_changed(["shotgun", "pistol", "grenade"])
 	lobby._on_operation_ready_changed(true)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -70,6 +70,9 @@ func _run_tests() -> void:
 	var nm := get_node("/root/NetworkManager")
 	_check(bool(nm.operation_ready.get(1, false)),
 		"The readiness must reach the network manager")
+	lobby._on_operation_start_requested(1)
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 	# 5. The mission is running with the seed of the picked operation.
 	var mission := get_tree().current_scene as MissionWorld
@@ -80,7 +83,7 @@ func _run_tests() -> void:
 				% [mission.mission_seed, picked_seed])
 		_check(mission.difficulty_index == picked_diff,
 			"The mission must use the picked difficulty")
-		_check(mission.local_loadout.size() == 4,
+		_check(mission.local_loadout.size() == 3,
 			"The mission must equip the loadout of the player, got %d" % mission.local_loadout.size())
 		_check(mission.plan.get("stations", []).size() >= int(MissionTypes.difficulty_by_index(picked_diff).get("objectives_min", MissionGenerator.MIN_STATIONS)),
 			"The mission must build its stations")

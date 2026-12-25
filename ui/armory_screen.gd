@@ -1,6 +1,8 @@
 class_name ArmoryScreen
 extends Control
 
+const UpgradeTreeCanvasScript = preload("res://ui/upgrade_tree_canvas.gd")
+
 ## Armory tent upgrade screen (DESIGN_HD1_VIETNAM.md §12.4).
 ## Uses VietnamTheme styling and delegates all prices/logic to UpgradeManager.
 
@@ -20,6 +22,15 @@ var _weapon_preview_class:Label=null
 var _weapon_preview_stats:Label=null
 var _panel:PanelContainer=null
 var _tiers_box: VBoxContainer = null
+var _branches_container: VBoxContainer = null
+var _branches_row: HBoxContainer = null
+var _reset_branch_btn: Button = null
+var _tree_canvas: Control = null
+var _node_detail_panel: PanelContainer = null
+var _node_detail_title: Label = null
+var _node_detail_desc: Label = null
+var _inspected_branch_id: String = ""
+var _inspected_tier: int = 1
 var _cost_label: Label = null
 var _status_label: Label = null
 var _buy_btn: Button = null
@@ -42,7 +53,7 @@ func _build_ui() -> void:
 
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.05, 0.06, 0.04, 0.80)
+	dim.color = VietnamTheme.COL_BACKDROP
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
 
@@ -52,17 +63,8 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	_panel=panel
-	panel.custom_minimum_size = Vector2(760.0, 470.0)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.14, 0.13, 0.09, 0.97)
-	style.border_color = Color(0.76, 0.62, 0.30, 0.95)
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(6)
-	style.content_margin_left = 18.0
-	style.content_margin_right = 18.0
-	style.content_margin_top = 14.0
-	style.content_margin_bottom = 14.0
-	panel.add_theme_stylebox_override("panel", style)
+	panel.custom_minimum_size = Vector2(900.0, 565.0)
+	VietnamTheme.apply_panel(panel, 20.0, 16.0)
 	center.add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -76,20 +78,21 @@ func _build_ui() -> void:
 
 	var title := Label.new()
 	title.text = "ПАЛАТКА ОРУЖЕЙНИКА"
+	VietnamTheme.apply_label(title, true)
 	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", Color(0.95, 0.86, 0.56))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
 	var close_btn := Button.new()
 	close_btn.text = "ЗАКРЫТЬ [ESC]"
+	VietnamTheme.apply_button(close_btn, 13)
 	close_btn.pressed.connect(close_screen)
 	header.add_child(close_btn)
 
 	# Balance bar
 	_balance_label = Label.new()
+	VietnamTheme.apply_label(_balance_label, false)
 	_balance_label.add_theme_font_size_override("font_size", 14)
-	_balance_label.add_theme_color_override("font_color", Color(0.88, 0.90, 0.78))
 	root.add_child(_balance_label)
 
 	# Tabs
@@ -99,13 +102,15 @@ func _build_ui() -> void:
 
 	_tab_weapons_btn = Button.new()
 	_tab_weapons_btn.text = "ОРУЖИЕ"
-	_tab_weapons_btn.custom_minimum_size = Vector2(140.0, 32.0)
+	_tab_weapons_btn.custom_minimum_size = Vector2(148.0, 34.0)
+	VietnamTheme.apply_button(_tab_weapons_btn, 14)
 	_tab_weapons_btn.pressed.connect(func() -> void: select_tab("weapon"))
 	tabs.add_child(_tab_weapons_btn)
 
 	_tab_strats_btn = Button.new()
 	_tab_strats_btn.text = "СТРАТАГЕМЫ"
-	_tab_strats_btn.custom_minimum_size = Vector2(140.0, 32.0)
+	_tab_strats_btn.custom_minimum_size = Vector2(148.0, 34.0)
+	VietnamTheme.apply_button(_tab_strats_btn, 14)
 	_tab_strats_btn.pressed.connect(func() -> void: select_tab("stratagem"))
 	tabs.add_child(_tab_strats_btn)
 
@@ -116,7 +121,7 @@ func _build_ui() -> void:
 	root.add_child(body)
 
 	var list_scroll := ScrollContainer.new()
-	list_scroll.custom_minimum_size = Vector2(240.0, 300.0)
+	list_scroll.custom_minimum_size = Vector2(215.0, 300.0)
 	list_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(list_scroll)
@@ -166,8 +171,59 @@ func _build_ui() -> void:
 	_weapon_preview_stats.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	profile.add_child(_weapon_preview_stats)
 
+	_branches_container = VBoxContainer.new()
+	_branches_container.add_theme_constant_override("separation", 6)
+	_branches_container.visible = false
+	right.add_child(_branches_container)
+
+	var branch_header := HBoxContainer.new()
+	branch_header.add_theme_constant_override("separation", 8)
+	_branches_container.add_child(branch_header)
+
+	var branch_hdr_lbl := Label.new()
+	branch_hdr_lbl.text = "ДРЕВО МОДИФИКАЦИИ (выберите одну ветку · кликните по узлу)"
+	branch_hdr_lbl.add_theme_font_size_override("font_size", 12)
+	branch_hdr_lbl.add_theme_color_override("font_color", Color(0.84, 0.77, 0.55))
+	branch_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	branch_header.add_child(branch_hdr_lbl)
+
+	_reset_branch_btn = Button.new()
+	_reset_branch_btn.text = "СБРОСИТЬ ВЕТКУ"
+	VietnamTheme.apply_button(_reset_branch_btn, 11)
+	_reset_branch_btn.custom_minimum_size = Vector2(140.0, 26.0)
+	_reset_branch_btn.visible = false
+	_reset_branch_btn.pressed.connect(_on_reset_branch_pressed)
+	branch_header.add_child(_reset_branch_btn)
+
+	_tree_canvas = UpgradeTreeCanvasScript.new()
+	_tree_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tree_canvas.node_clicked.connect(_on_tree_node_clicked)
+	_branches_container.add_child(_tree_canvas)
+
+	_node_detail_panel = PanelContainer.new()
+	_node_detail_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(Color("#1d2618"), Color("#12170e"), 2, 2, 12, 8))
+	_branches_container.add_child(_node_detail_panel)
+	var nd_vb := VBoxContainer.new()
+	nd_vb.add_theme_constant_override("separation", 3)
+	_node_detail_panel.add_child(nd_vb)
+	_node_detail_title = Label.new()
+	_node_detail_title.add_theme_font_size_override("font_size", 13)
+	_node_detail_title.add_theme_color_override("font_color", Color(0.98, 0.88, 0.52))
+	_node_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nd_vb.add_child(_node_detail_title)
+	_node_detail_desc = Label.new()
+	_node_detail_desc.add_theme_font_size_override("font_size", 12)
+	_node_detail_desc.add_theme_color_override("font_color", Color(0.90, 0.90, 0.84))
+	_node_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nd_vb.add_child(_node_detail_desc)
+
+	_branches_row = HBoxContainer.new()
+	_branches_row.visible = false
+	_branches_container.add_child(_branches_row)
+
 	var tiers_scroll := ScrollContainer.new()
 	tiers_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tiers_scroll.name = "LegacyTiersScroll"
 	right.add_child(tiers_scroll)
 
 	_tiers_box = VBoxContainer.new()
@@ -187,6 +243,7 @@ func _build_ui() -> void:
 
 	_buy_btn = Button.new()
 	_buy_btn.text = "УЛУЧШИТЬ"
+	VietnamTheme.apply_button(_buy_btn, 15)
 	_buy_btn.custom_minimum_size = Vector2(200.0, 36.0)
 	_buy_btn.pressed.connect(_on_buy_pressed)
 	right.add_child(_buy_btn)
@@ -222,6 +279,8 @@ func select_item(item_id: String) -> void:
 	if def.is_empty():
 		return
 	_selected_id = item_id
+	_inspected_branch_id = ""
+	_inspected_tier = maxi(1, mini(3, UpgradeManager.get_level(_selected_id, _active_tab) + 1))
 	_status_label.text = ""
 	_refresh_details()
 	_refresh_list()
@@ -243,6 +302,35 @@ func _on_buy_pressed() -> void:
 		_status_label.text = "Улучшение установлено: Ур. %d" % int(res.get("level", 1))
 	else:
 		_status_label.text = String(res.get("reason", "НЕДОСТУПНО"))
+	_refresh_all()
+
+
+func _on_branch_selected(branch_id: String) -> void:
+	if UpgradeManager.get_level(_selected_id, _active_tab) > 0:
+		return
+	UpgradeManager.select_branch(_selected_id, branch_id, _active_tab)
+	_inspected_branch_id = branch_id
+	_inspected_tier = 1
+	_play_click_sfx()
+	_status_label.text = ""
+	_refresh_details()
+
+
+func _on_tree_node_clicked(branch_id: String, tier_level: int) -> void:
+	var cur_lvl := UpgradeManager.get_level(_selected_id, _active_tab)
+	_inspected_branch_id = branch_id
+	_inspected_tier = clampi(tier_level, 1, 3)
+	if cur_lvl == 0:
+		UpgradeManager.select_branch(_selected_id, branch_id, _active_tab)
+	_play_click_sfx()
+	_status_label.text = ""
+	_refresh_details()
+
+
+func _on_reset_branch_pressed() -> void:
+	UpgradeManager.reset_branch(_selected_id, _active_tab)
+	_play_click_sfx()
+	_status_label.text = "Ветка сброшена"
 	_refresh_all()
 
 
@@ -308,34 +396,113 @@ func _refresh_details() -> void:
 	var max_lvl := UpgradeManager.get_max_level(_selected_id,_active_tab)
 	_item_title_label.text = "%s — Ур. %d/%d" % [_item_display_name(_selected_id,def), cur_lvl, max_lvl]
 
+	var branches: Array = UpgradeManager.get_branches(_selected_id, _active_tab)
+	var active_branch_id: String = ""
 	var tiers: Array = def.get("tiers", [])
-	for t in tiers:
-		var t_lvl := int(t.get("level", 1))
-		var row := PanelContainer.new()
-		var rs := StyleBoxFlat.new()
-		var bought := t_lvl <= cur_lvl
-		var is_next := t_lvl == cur_lvl + 1
-		rs.bg_color = Color(0.18, 0.25, 0.14, 0.9) if bought else (Color(0.24, 0.20, 0.12, 0.95) if is_next else Color(0.12, 0.12, 0.10, 0.85))
-		rs.border_color = Color(0.45, 0.80, 0.38) if bought else (Color(0.88, 0.72, 0.32) if is_next else Color(0.32, 0.32, 0.28))
-		rs.set_border_width_all(1)
-		rs.content_margin_left = 10.0
-		rs.content_margin_right = 10.0
-		rs.content_margin_top = 6.0
-		rs.content_margin_bottom = 6.0
-		row.add_theme_stylebox_override("panel", rs)
+	var legacy_scroll := _tiers_box.get_parent() as Control
 
-		var lbl := Label.new()
-		var state_txt := "КУПЛЕНО" if bought else ("ДОСТУПНО" if is_next else "ЗАКРЫТО")
-		lbl.text = "Ур. %d — %s: %s  [%s]" % [
-			t_lvl,
-			String(t.get("title", "")),
-			String(t.get("desc", "")),
-			state_txt
-		]
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.add_theme_font_size_override("font_size", 13)
-		row.add_child(lbl)
-		_tiers_box.add_child(row)
+	if _branches_container and _tree_canvas:
+		if branches.is_empty():
+			_branches_container.visible = false
+			if legacy_scroll:
+				legacy_scroll.visible = true
+		else:
+			_branches_container.visible = true
+			if legacy_scroll:
+				legacy_scroll.visible = false
+			active_branch_id = String(UpgradeManager.get_selected_branch(_selected_id, _active_tab))
+			if active_branch_id.is_empty() and branches.size() > 0:
+				active_branch_id = String(branches[0].get("id", ""))
+			if _inspected_branch_id.is_empty():
+				_inspected_branch_id = active_branch_id
+			var is_locked_in := cur_lvl > 0
+			if _reset_branch_btn:
+				_reset_branch_btn.visible = is_locked_in
+
+			var base_tex: Texture2D = _weapon_preview_icon.texture if _weapon_preview_icon else null
+			if base_tex == null and _active_tab == "stratagem":
+				base_tex = StratagemData.load_icon(_selected_id)
+			_tree_canvas.configure(
+				branches,
+				active_branch_id,
+				cur_lvl,
+				_inspected_branch_id,
+				_inspected_tier,
+				base_tex,
+				"БАЗА"
+			)
+
+			# Populate inspected node card below the tree
+			var inspected_b: Dictionary = {}
+			for b in branches:
+				if String(b.get("id", "")) == _inspected_branch_id:
+					inspected_b = b
+					break
+			if inspected_b.is_empty() and not branches.is_empty():
+				inspected_b = branches[0]
+			var b_tiers: Array = inspected_b.get("tiers", [])
+			var t_idx := clampi(_inspected_tier - 1, 0, maxi(0, b_tiers.size() - 1))
+			var t_dict: Dictionary = b_tiers[t_idx] if t_idx < b_tiers.size() else {}
+			var raw_col = inspected_b.get("accent_color", Color(0.88, 0.74, 0.34))
+			var accent: Color = raw_col if raw_col is Color else Color(0.88, 0.74, 0.34)
+			var is_b_active := String(inspected_b.get("id", "")) == active_branch_id
+			var is_b_blocked := is_locked_in and not is_b_active
+			var roman := ["I", "II", "III"]
+			var r_lbl: String = roman[clampi(t_idx, 0, 2)]
+			var status_tag := "ЗАБЛОКИРОВАНО" if is_b_blocked else ("КУПЛЕНО" if (is_b_active and _inspected_tier <= cur_lvl) else ("ДОСТУПНО" if (is_b_active and _inspected_tier == cur_lvl + 1) or (not is_locked_in and _inspected_tier == 1) else "ЗАКРЫТО"))
+
+			if _node_detail_panel:
+				_node_detail_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
+					Color("#1d2618") if not is_b_blocked else Color("#1b1a16"),
+					Color("#b9aa72") if not is_b_blocked else Color("#6e362e"),
+					2, 2, 12, 8
+				))
+			if _node_detail_title:
+				_node_detail_title.text = "%s · Ур. %s — %s  [%s]" % [
+					String(inspected_b.get("title", "")).to_upper(),
+					r_lbl,
+					String(t_dict.get("title", "")),
+					status_tag
+				]
+				_node_detail_title.add_theme_color_override("font_color", Color("#b84b3e") if is_b_blocked else VietnamTheme.COL_GOLD)
+			if _node_detail_desc:
+				var desc_parts: Array[String] = []
+				var d_str := String(t_dict.get("desc", ""))
+				if not d_str.is_empty():
+					desc_parts.append(d_str)
+				var vis_str := String(inspected_b.get("visual_style", ""))
+				if not vis_str.is_empty():
+					desc_parts.append("Стиль ветки: %s" % vis_str)
+				_node_detail_desc.text = "\n".join(desc_parts)
+
+	if branches.is_empty():
+		for t in tiers:
+			var t_lvl := int(t.get("level", 1))
+			var row := PanelContainer.new()
+			var rs := StyleBoxFlat.new()
+			var bought := t_lvl <= cur_lvl
+			var is_next := t_lvl == cur_lvl + 1
+			rs.bg_color = Color(0.18, 0.25, 0.14, 0.9) if bought else (Color(0.24, 0.20, 0.12, 0.95) if is_next else Color(0.12, 0.12, 0.10, 0.85))
+			rs.border_color = Color(0.45, 0.80, 0.38) if bought else (Color(0.88, 0.72, 0.32) if is_next else Color(0.32, 0.32, 0.28))
+			rs.set_border_width_all(1)
+			rs.content_margin_left = 10.0
+			rs.content_margin_right = 10.0
+			rs.content_margin_top = 6.0
+			rs.content_margin_bottom = 6.0
+			row.add_theme_stylebox_override("panel", rs)
+
+			var lbl := Label.new()
+			var state_txt := "КУПЛЕНО" if bought else ("ДОСТУПНО" if is_next else "ЗАКРЫТО")
+			lbl.text = "Ур. %d — %s: %s  [%s]" % [
+				t_lvl,
+				String(t.get("title", "")),
+				String(t.get("desc", "")),
+				state_txt
+			]
+			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lbl.add_theme_font_size_override("font_size", 13)
+			row.add_child(lbl)
+			_tiers_box.add_child(row)
 
 	var check := UpgradeManager.can_purchase(_selected_id,_active_tab)
 	var cost: Dictionary = check.get("cost", {})

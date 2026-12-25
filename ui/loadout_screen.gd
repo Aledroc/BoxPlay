@@ -63,6 +63,7 @@ var _drawer_title:Label
 var _drawer_list:VBoxContainer
 var _drawer_icon:TextureRect
 const StrategyPreviewScript=preload("res://ui/stratagem_preview.gd")
+const MACHETE_ICON:Texture2D=preload("res://assets/utility/machete.svg")
 var _strategy_preview:Control
 var _drawer_name:Label
 var _drawer_stats:Label
@@ -344,7 +345,7 @@ func _build_card(parent:HBoxContainer,slot:int)->void:
 	gren.button.pressed.connect(_open_weapon.bind(2))
 	var util:=HBoxContainer.new();util.add_theme_constant_override("separation",5);v.add_child(util)
 	var machete:=_gear_button(Vector2(115,58),false);machete.button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;util.add_child(machete.button)
-	machete.title.text="4  МАЧЕТЕ";machete.sub.text="ШТАТНОЕ";machete.icon.texture=load("res://assets/utility/machete.svg") as Texture2D;machete.button.disabled=true
+	machete.title.text="4  МАЧЕТЕ";machete.sub.text="ШТАТНОЕ";machete.icon.texture=MACHETE_ICON;machete.button.disabled=true
 	v.add_child(_label("СТРАТАГЕМЫ  /  4 СЛОТА",12,GOLD))
 	var stratrow:=HBoxContainer.new();stratrow.add_theme_constant_override("separation",4);v.add_child(stratrow)
 	var strats:Array[Dictionary]=[]
@@ -395,7 +396,7 @@ func _refresh_roster_cards()->void:
 		card.random.disabled=not local
 		card.random.text="RANDOM  •  +25% XP" if not (local and rolled) else "RANDOM  •  +25% XP  ×"
 		card.random.add_theme_stylebox_override("normal",VietnamTheme.flat_style(FIELD,GOLD if rolled else INK,2,2,5,4))
-		card.machete.icon.texture=load("res://assets/utility/machete.svg") as Texture2D if present else null
+		card.machete.icon.texture=MACHETE_ICON if present else null
 		card.machete.title.text="4  МАЧЕТЕ" if present else "—"
 		card.machete.sub.text="ШТАТНОЕ" if present else ""
 		card.preset_note.text="СЛУЧАЙНАЯ ВЫКЛАДКА · +25% XP" if rolled else (str(_presets[current_preset].get("name","ПРЕСЕТ")) if local else ("ПРЕСЕТ %d"%(int(entry.get("preset",0))+1) if present else "—"))

@@ -71,6 +71,14 @@ static var _weapon_sprite_cache: Dictionary = {}
 static var _held_art_tip_cache: Dictionary = {}
 
 var _weapon_sprite: Sprite2D = null
+var _weapon_branch_id: String = ""
+var _weapon_branch_weapon_id: String = ""
+var _weapon_branch_color: Color = Color.TRANSPARENT
+var _weapon_branch_overlay: Node2D = null
+var _branch_fx_time: float = 0.0
+var _branch_overlay_len: float = 28.0
+var _branch_overlay_muzzle: Vector2 = Vector2(14.0, -1.0)
+var _branch_overlay_dirty: bool = false
 var _body_rig: Node2D
 var _ground_shadow: Sprite2D
 var _actor_sky_shadow:Polygon2D
@@ -150,6 +158,24 @@ func _ready() -> void:
 
 func set_skin(skin_name: String) -> void:
 	character_skin = skin_name
+
+
+func set_weapon_branch(w_id: String, b_id: String, accent: Color) -> void:
+	var norm_w := w_id.strip_edges().to_lower()
+	var norm_b := b_id.strip_edges().to_lower()
+	if _weapon_branch_weapon_id == norm_w and _weapon_branch_id == norm_b and _weapon_branch_color == accent:
+		return
+	_weapon_branch_weapon_id = norm_w
+	_weapon_branch_id = norm_b
+	_weapon_branch_color = accent
+	_branch_overlay_dirty = true
+	if _weapon_branch_id.is_empty():
+		_hide_weapon_branch_overlay()
+	else:
+		_ensure_weapon_branch_overlay()
+		if is_instance_valid(_weapon_branch_overlay):
+			_weapon_branch_overlay.queue_redraw()
+	queue_redraw()
 
 
 func set_zombie_variant(variant: String) -> void:
@@ -456,6 +482,7 @@ func _sync_visuals(delta: float) -> void:
 				_body_rig.update_death_pose(delta,facing)
 		if _weapon_sprite:
 			_weapon_sprite.visible = false
+		_hide_weapon_branch_overlay()
 		if _active_skin == "zombie":
 			char_sprite.skew = 0.0
 			char_sprite.speed_scale = 1.0
@@ -478,6 +505,7 @@ func _sync_visuals(delta: float) -> void:
 	if _active_skin in ENEMY_SKINS:
 		if _weapon_sprite:
 			_weapon_sprite.visible = false
+		_hide_weapon_branch_overlay()
 		if _attack_anim_timer > 0.0:
 			base_anim = "attack"
 		elif moving:
@@ -580,8 +608,13 @@ func _sync_visuals(delta: float) -> void:
 			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)
 			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged and not suspended)
 	if _active_skin not in ENEMY_SKINS:
-		if suspended:_weapon_sprite.visible=false
-		else:_update_weapon_overlay(parent,facing)
+		if suspended:
+			_weapon_sprite.visible=false
+			_hide_weapon_branch_overlay()
+		else:
+			if is_instance_valid(_weapon_branch_overlay) and _weapon_branch_overlay.visible and _has_animated_branch_fx():
+				_branch_fx_time += delta
+			_update_weapon_overlay(parent,facing)
 
 
 # Use the exact transfer -> support transition of the animated foot.
@@ -644,6 +677,7 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	if not _weapon_sprite:
 		return
 	if parent is PlayerEntity and parent.brush_clear_timer>0.:
+		_hide_weapon_branch_overlay()
 		var phase:=1.-clampf(parent.brush_clear_timer/PlayerEntity.BRUSH_ACTION_DURATION,0.,1.)
 		var envelope:=smoothstep(.025,.22,phase)*(1.-smoothstep(.75,.99,phase))
 		var tex:=_get_utility_texture()
@@ -665,6 +699,7 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 		return
 	_weapon_sprite.modulate=Color.WHITE
 	if "carrying_cargo" in parent and parent.carrying_cargo:
+		_hide_weapon_branch_overlay()
 		var shell: bool = parent.carrying_shell
 		var cargo: Texture2D = parent.cargo_texture
 		if cargo == null:
@@ -683,6 +718,7 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	var armed_beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
 	var throwing:bool="stratagem_throw_timer" in parent and float(parent.get("stratagem_throw_timer"))>0.0
 	if parent is PlayerEntity and parent.operation_slots_enabled and parent.operation_selected_slot==4 and not radio and not armed_beacon and not throwing:
+		_hide_weapon_branch_overlay()
 		var tool_tex:=_get_utility_texture()
 		if not tool_tex:return
 		var fresh:bool=_weapon_sprite.texture!=tool_tex or not _weapon_sprite.visible
@@ -696,9 +732,11 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	var tex:Texture2D=load("res://assets/stratagems/visuals/radio.svg") as Texture2D if radio else load("res://assets/stratagems/visuals/beacon.svg") as Texture2D if armed_beacon else _get_weapon_sprite_tex(wid)
 	if throwing:
 		_weapon_sprite.visible=false
+		_hide_weapon_branch_overlay()
 		return
 	if tex == null:
 		_weapon_sprite.visible = false
+		_hide_weapon_branch_overlay()
 		return
 	var discontinuity:bool=_weapon_sprite.texture!=tex or not _weapon_sprite.visible
 	_weapon_sprite.texture=tex
@@ -713,6 +751,7 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 			_weapon_sprite.flip_v=bool(pose.flip_v)
 			_weapon_sprite.z_index=int(pose.z)
 			_show_held_sprite(discontinuity)
+			_sync_weapon_branch_overlay(wid, tex, discontinuity)
 			return
 	var target_len:=10.5 if radio else 8.0 if armed_beacon else 30.0
 	if not radio and not armed_beacon:
@@ -730,6 +769,214 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	_weapon_sprite.flip_v = not (radio or armed_beacon) and facing.x < 0.0
 	_weapon_sprite.z_index = -1 if facing.y < -0.5 else 2
 	_show_held_sprite(discontinuity)
+	if radio or armed_beacon:
+		_hide_weapon_branch_overlay()
+	else:
+		_sync_weapon_branch_overlay(wid, tex, discontinuity)
+
+func _get_held_art_tip_uv(texture: Texture2D) -> Vector2:
+	var key := texture.get_instance_id()
+	if not _held_art_tip_cache.has(key):
+		var uv := Vector2(1.0, 0.5)
+		var img := texture.get_image()
+		if img and not img.is_empty():
+			if img.is_compressed():
+				img.decompress()
+			var used := img.get_used_rect()
+			if used.size.x > 0 and used.size.y > 0:
+				# Use the end of the opaque drawing rather than transparent
+				# image padding or fixed world coordinates.
+				var edge := used.end.x
+				var begin := maxi(used.position.x, edge - maxi(2, roundi(used.size.x * 0.02)))
+				var total_y := 0.0
+				var n := 0
+				for x in range(begin, edge):
+					for y in range(used.position.y, used.end.y):
+						if img.get_pixel(x, y).a >= 0.45:
+							total_y += float(y) + 0.5
+							n += 1
+				uv = Vector2(float(edge) / float(img.get_width()), (total_y / float(n) if n > 0 else float(used.get_center().y)) / float(img.get_height()))
+		_held_art_tip_cache[key] = uv
+	return _held_art_tip_cache[key] as Vector2
+
+
+func _canonical_branch_weapon_id(wid: String) -> String:
+	match wid.strip_edges().to_lower():
+		"pistol": return "m1911"
+		"shotgun": return "ithaca_37"
+		"flamethrower": return "flamethrower_m2a1"
+		"rocket": return "m72_law"
+		"m79": return "m79_thumper"
+		"m67": return "m67_recoilless"
+		var other: return other
+
+
+func _has_animated_branch_fx() -> bool:
+	if _weapon_branch_id.is_empty():
+		return false
+	var wid := _canonical_branch_weapon_id(_weapon_branch_weapon_id)
+	if (wid == "ithaca_37" and _weapon_branch_id == "a") or (wid == "flamethrower_m2a1" and _weapon_branch_id in ["a", "b"]) or (wid == "flare_gun" and _weapon_branch_id == "b"):
+		return true
+	return false
+
+
+func _ensure_weapon_branch_overlay() -> void:
+	if is_instance_valid(_weapon_branch_overlay):
+		return
+	_weapon_branch_overlay = Node2D.new()
+	_weapon_branch_overlay.name = "WeaponBranchOverlay"
+	_weapon_branch_overlay.z_index = 2
+	_weapon_branch_overlay.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_weapon_branch_overlay.visible = false
+	_weapon_branch_overlay.draw.connect(_draw_weapon_branch_overlay)
+	add_child(_weapon_branch_overlay)
+
+
+func _hide_weapon_branch_overlay() -> void:
+	if is_instance_valid(_weapon_branch_overlay) and _weapon_branch_overlay.visible:
+		_weapon_branch_overlay.visible = false
+
+
+func _sync_weapon_branch_overlay(wid: String, tex: Texture2D, discontinuity: bool) -> void:
+	if _weapon_branch_id.is_empty():
+		_hide_weapon_branch_overlay()
+		return
+	var canon_held := _canonical_branch_weapon_id(wid)
+	var canon_branch := _canonical_branch_weapon_id(_weapon_branch_weapon_id)
+	if not canon_branch.is_empty() and canon_held != canon_branch:
+		_hide_weapon_branch_overlay()
+		return
+	_ensure_weapon_branch_overlay()
+	var drawn_len := maxf(12.0, float(tex.get_width()) * _weapon_sprite.scale.x)
+	var tip_uv := _get_held_art_tip_uv(tex)
+	var muzzle := Vector2(
+		(tip_uv.x - 0.5) * float(tex.get_width()) * _weapon_sprite.scale.x,
+		(tip_uv.y - 0.5) * float(tex.get_height()) * _weapon_sprite.scale.y
+	)
+	var geom_changed := absf(drawn_len - _branch_overlay_len) > 0.25 or muzzle.distance_squared_to(_branch_overlay_muzzle) > 0.16
+	if geom_changed:
+		_branch_overlay_len = drawn_len
+		_branch_overlay_muzzle = muzzle
+		_branch_overlay_dirty = true
+	var was_hidden := not _weapon_branch_overlay.visible
+	_weapon_branch_overlay.position = _weapon_sprite.position
+	_weapon_branch_overlay.rotation = _weapon_sprite.rotation
+	_weapon_branch_overlay.scale = Vector2(1.0, -1.0 if _weapon_sprite.flip_v else 1.0)
+	_weapon_branch_overlay.z_index = _weapon_sprite.z_index
+	if discontinuity or was_hidden:
+		_weapon_branch_overlay.reset_physics_interpolation()
+	_weapon_branch_overlay.visible = true
+	if _branch_overlay_dirty or _has_animated_branch_fx():
+		_branch_overlay_dirty = false
+		_weapon_branch_overlay.queue_redraw()
+
+
+func _draw_weapon_branch_overlay() -> void:
+	if not is_instance_valid(_weapon_branch_overlay) or _weapon_branch_id.is_empty():
+		return
+	var c := _weapon_branch_overlay
+	var wid := _canonical_branch_weapon_id(_weapon_branch_weapon_id)
+	var bid := _weapon_branch_id
+	var accent := _weapon_branch_color if _weapon_branch_color.a > 0.05 else Color(0.95, 0.78, 0.25, 0.92)
+	var muzzle := _branch_overlay_muzzle
+	var half_len := _branch_overlay_len * 0.5
+
+	# 1. Universal tactical wrap / branch indicator strip on the weapon body
+	var wrap_x := clampf(muzzle.x * 0.12 - 2.0, -half_len * 0.35, half_len * 0.25)
+	var wrap_y := muzzle.y + 0.5
+	var wrap_w := clampf(_branch_overlay_len * 0.18, 3.5, 6.0)
+	var wrap_h := 3.2
+	c.draw_rect(Rect2(wrap_x - 0.6, wrap_y - wrap_h * 0.5 - 0.5, wrap_w + 1.2, wrap_h + 1.0), Color(0.06, 0.07, 0.09, 0.82), true)
+	c.draw_rect(Rect2(wrap_x, wrap_y - wrap_h * 0.5, wrap_w, wrap_h), Color(accent.r, accent.g, accent.b, 0.90), true)
+	c.draw_line(Vector2(wrap_x + 1.0, wrap_y - wrap_h * 0.5), Vector2(wrap_x + wrap_w - 1.0, wrap_y + wrap_h * 0.5), Color(1.0, 1.0, 1.0, 0.42), 1.0)
+	c.draw_circle(Vector2(wrap_x + wrap_w * 0.5, wrap_y - wrap_h * 0.5 - 0.6), 0.95, Color(accent.r, accent.g, accent.b, 0.95))
+
+	# 2. Sniper / Marksman / Recon: glowing laser sight beam extending in aim direction
+	var is_laser := wid == "m21" or (wid == "m16a1" and bid == "b") or (wid == "xm177" and bid == "a") or (wid == "sw_model_10" and bid == "a")
+	if is_laser:
+		var is_night_recon := (wid == "m21" and bid == "b") or (wid == "xm177" and bid == "a") or (accent.g > accent.r * 1.18 and accent.g > accent.b * 1.15)
+		var laser_col := Color(0.24, 1.0, 0.46, 1.0) if is_night_recon else (Color(1.0, 0.78, 0.24, 1.0) if wid == "sw_model_10" else Color(1.0, 0.22, 0.16, 1.0))
+		var emit_pt := Vector2(muzzle.x - 1.0, muzzle.y + 0.8)
+		var beam_len := 118.0 if wid == "m21" else 92.0
+		var mid_pt := emit_pt + Vector2(beam_len * 0.48, 0.0)
+		var end_pt := emit_pt + Vector2(beam_len, 0.0)
+		# Emitter housing + glowing diode
+		c.draw_rect(Rect2(emit_pt.x - 2.6, emit_pt.y - 1.1, 3.0, 2.2), Color(0.12, 0.14, 0.16, 0.95), true)
+		c.draw_circle(emit_pt, 1.5, Color(laser_col.r, laser_col.g, laser_col.b, 0.95))
+		# Outer soft beam + crisp core fading with distance
+		c.draw_line(emit_pt, mid_pt, Color(laser_col.r, laser_col.g, laser_col.b, 0.24), 2.8)
+		c.draw_line(mid_pt, end_pt, Color(laser_col.r, laser_col.g, laser_col.b, 0.09), 2.2)
+		c.draw_line(emit_pt, mid_pt, Color(laser_col.r, laser_col.g, laser_col.b, 0.78), 1.0)
+		c.draw_line(mid_pt, end_pt, Color(laser_col.r, laser_col.g, laser_col.b, 0.26), 0.8)
+		c.draw_circle(emit_pt + Vector2(beam_len * 0.72, 0.0), 1.3, Color(laser_col.r, laser_col.g, laser_col.b, 0.55))
+
+	# 3. Pyro / Thermite: animated glowing barrel tip (orange embers or cyan-blue pilot flame)
+	var is_pyro := (wid == "ithaca_37" and bid == "a") or (wid == "flamethrower_m2a1" and bid in ["a", "b"]) or (wid == "flare_gun" and bid == "b")
+	if is_pyro:
+		var is_blue := bid == "b"
+		var pulse := 0.82 + 0.18 * sin(_branch_fx_time * 15.0)
+		var flicker := sin(_branch_fx_time * 27.0) * 0.85
+		var outer_col := Color(0.18, 0.78, 1.0, 0.36 * pulse) if is_blue else Color(1.0, 0.36, 0.08, 0.38 * pulse)
+		var mid_col := Color(0.42, 0.94, 1.0, 0.88 * pulse) if is_blue else Color(1.0, 0.62, 0.14, 0.90 * pulse)
+		var core_col := Color(0.92, 0.99, 1.0, 0.96) if is_blue else Color(1.0, 0.95, 0.68, 0.96)
+		var tip := Vector2(muzzle.x + 1.0, muzzle.y)
+		# Heated barrel collar glow
+		c.draw_line(Vector2(muzzle.x - 3.5, muzzle.y), Vector2(muzzle.x + 0.5, muzzle.y), Color(mid_col.r, mid_col.g, mid_col.b, 0.55), 2.4)
+		# Pilot flame / ember halo
+		c.draw_circle(tip + Vector2(1.2, flicker * 0.25), 3.6 * pulse, outer_col)
+		c.draw_circle(tip + Vector2(1.6, flicker * 0.35), 2.1 * pulse, mid_col)
+		c.draw_circle(tip + Vector2(0.8, 0.0), 1.1, core_col)
+		# Drifting sparks/embers
+		var spark_a := fposmod(_branch_fx_time * 3.4, 1.0)
+		var spark_b := fposmod(_branch_fx_time * 2.7 + 0.48, 1.0)
+		c.draw_circle(tip + Vector2(2.0 + spark_a * 6.0, sin(_branch_fx_time * 11.0) * 2.0 - spark_a * 1.4), 0.9 * (1.0 - spark_a * 0.5), Color(mid_col.r, mid_col.g, mid_col.b, (1.0 - spark_a) * 0.85))
+		c.draw_circle(tip + Vector2(1.5 + spark_b * 5.0, cos(_branch_fx_time * 9.0) * 1.8 + spark_b * 1.2), 0.75 * (1.0 - spark_b * 0.5), Color(core_col.r, core_col.g, core_col.b, (1.0 - spark_b) * 0.8))
+
+	# 4. Stealth / Suppressor: dark elongated suppressor barrel extension at muzzle
+	var is_suppressor := (wid == "m3_grease_gun" and bid == "a") or (wid == "ak47" and bid == "b")
+	if is_suppressor:
+		var sup_len := 8.5 if wid == "ak47" else 7.2
+		var sup_h := 3.0
+		var sup_x := muzzle.x - 1.2
+		var sup_y := muzzle.y - sup_h * 0.5
+		c.draw_rect(Rect2(sup_x - 0.5, sup_y - 0.5, sup_len + 1.0, sup_h + 1.0), Color(0.05, 0.06, 0.07, 0.90), true)
+		c.draw_rect(Rect2(sup_x, sup_y, sup_len, sup_h), Color(0.15, 0.17, 0.20, 0.98), true)
+		c.draw_line(Vector2(sup_x + 0.6, sup_y + 0.6), Vector2(sup_x + sup_len - 0.8, sup_y + 0.6), Color(0.38, 0.42, 0.48, 0.78), 0.8)
+		c.draw_line(Vector2(sup_x + sup_len * 0.38, sup_y), Vector2(sup_x + sup_len * 0.38, sup_y + sup_h), Color(0.07, 0.08, 0.10, 0.85), 0.8)
+		c.draw_line(Vector2(sup_x + sup_len * 0.72, sup_y), Vector2(sup_x + sup_len * 0.72, sup_y + sup_h), Color(0.07, 0.08, 0.10, 0.85), 0.8)
+		c.draw_rect(Rect2(sup_x + sup_len - 1.1, sup_y + 0.4, 1.1, sup_h - 0.8), Color(accent.r, accent.g, accent.b, 0.55), true)
+
+	# 5. Heavy / Drum / Underbarrel / Twin silhouettes near weapon mount
+	if (wid == "ak47" and bid == "a") or (wid == "m60" and bid == "a"):
+		# Drum magazine underneath the receiver
+		var drum_pos := Vector2(wrap_x + wrap_w * 0.55, muzzle.y + 4.4)
+		var drum_r := 3.8 if wid == "m60" else 3.3
+		c.draw_circle(drum_pos, drum_r + 0.7, Color(0.05, 0.06, 0.07, 0.92))
+		c.draw_circle(drum_pos, drum_r, Color(0.18, 0.20, 0.23, 0.98))
+		c.draw_arc(drum_pos, drum_r - 0.8, 0.0, TAU, 14, Color(0.42, 0.46, 0.52, 0.72), 0.8)
+		c.draw_circle(drum_pos, 1.1, Color(accent.r, accent.g, accent.b, 0.88))
+	elif wid == "m16a1" and bid == "c":
+		# Underbarrel grenade launcher tube under forend
+		var ub_x := wrap_x + 1.5
+		var ub_len := maxf(7.5, muzzle.x - ub_x - 1.5)
+		var ub_y := muzzle.y + 1.6
+		c.draw_rect(Rect2(ub_x - 0.5, ub_y - 0.5, ub_len + 1.0, 3.8), Color(0.06, 0.07, 0.08, 0.92), true)
+		c.draw_rect(Rect2(ub_x, ub_y, ub_len, 2.8), Color(0.20, 0.24, 0.19, 0.98), true)
+		c.draw_line(Vector2(ub_x + 0.6, ub_y + 0.6), Vector2(ub_x + ub_len - 1.2, ub_y + 0.6), Color(0.45, 0.50, 0.42, 0.75), 0.8)
+		c.draw_rect(Rect2(ub_x + ub_len - 1.4, ub_y - 0.2, 1.4, 3.2), Color(accent.r, accent.g, accent.b, 0.82), true)
+	elif (wid == "m1911" and bid == "b") or (wid == "m72_law" and bid == "a"):
+		# Twin-barrel / twin-tube silhouette accent
+		var tb_x := wrap_x - 0.5
+		var tb_len := maxf(6.0, muzzle.x - tb_x + 1.2)
+		var tb_y := muzzle.y + (2.6 if wid == "m72_law" else 1.8)
+		var tb_h := 2.8 if wid == "m72_law" else 2.0
+		c.draw_rect(Rect2(tb_x - 0.5, tb_y - 0.5, tb_len + 1.0, tb_h + 1.0), Color(0.05, 0.06, 0.08, 0.90), true)
+		c.draw_rect(Rect2(tb_x, tb_y, tb_len, tb_h), Color(0.22, 0.24, 0.27, 0.98), true)
+		c.draw_line(Vector2(tb_x + 0.5, tb_y + 0.5), Vector2(tb_x + tb_len - 0.8, tb_y + 0.5), Color(0.55, 0.58, 0.64, 0.75), 0.8)
+		# Coupling band linking twin barrels
+		var clamp_x := tb_x + tb_len * 0.62
+		c.draw_rect(Rect2(clamp_x, muzzle.y - 1.2, 2.0, tb_y - muzzle.y + tb_h + 1.4), Color(accent.r, accent.g, accent.b, 0.85), true)
+
 
 # Cosmetic attachment point sampled from the alpha silhouette of the actual
 # rendered game sprite. This never changes the game's projectile/hit origin.
@@ -737,26 +984,7 @@ func drawn_weapon_flash_pose(wid:String)->Dictionary:
 	if not is_instance_valid(_weapon_sprite) or not _weapon_sprite.visible:return {}
 	var texture:=_get_weapon_sprite_tex(wid)
 	if not texture or _weapon_sprite.texture!=texture:return {}
-	var key:=texture.get_instance_id()
-	if not _held_art_tip_cache.has(key):
-		var uv:=Vector2(1.,.5)
-		var img:=texture.get_image()
-		if img and not img.is_empty():
-			if img.is_compressed():img.decompress()
-			var used:=img.get_used_rect()
-			if used.size.x>0 and used.size.y>0:
-				# Use the end of the opaque drawing rather than transparent
-				# image padding or fixed world coordinates.
-				var edge:=used.end.x
-				var begin:=maxi(used.position.x,edge-maxi(2,roundi(used.size.x*.02)))
-				var total_y:=0.
-				var n:=0
-				for x in range(begin,edge):
-					for y in range(used.position.y,used.end.y):
-						if img.get_pixel(x,y).a>=.45:total_y+=float(y)+.5;n+=1
-				uv=Vector2(float(edge)/float(img.get_width()),(total_y/float(n) if n>0 else float(used.get_center().y))/float(img.get_height()))
-		_held_art_tip_cache[key]=uv
-	var tip:Vector2=_held_art_tip_cache[key]
+	var tip:Vector2=_get_held_art_tip_uv(texture)
 	if _weapon_sprite.flip_h:tip.x=1.-tip.x
 	if _weapon_sprite.flip_v:tip.y=1.-tip.y
 	var drawn:=_weapon_sprite.get_rect()

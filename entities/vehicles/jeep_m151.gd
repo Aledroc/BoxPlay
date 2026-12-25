@@ -20,6 +20,13 @@ signal destroyed(jeep: JeepM151, pos: Vector2)
 var health: float = 400.0
 var is_dead: bool = false
 var driver: PlayerEntity = null
+var branch_id: String = ""
+var branch_accent: Color = Color.WHITE
+var max_turret_ammo: int = 200
+var turret_ammo: int = 200
+var _base_max_health: float = 400.0
+var _base_ram_damage: float = 120.0
+var _base_turret_ammo: int = 200
 var _ram_cooldowns: Dictionary = {}
 var _current_speed: float = 0.0
 var _collision_shape: CollisionShape2D = null
@@ -43,6 +50,7 @@ var _art := JeepSprite.new()
 var _view := Node2D.new()
 var _occupant := _art.cabin
 var _bar := Node2D.new()
+var _branch_fx := Node2D.new()
 var _steering := 0.0
 var _contacts := {}
 var _impact_flash := 0.0
@@ -59,7 +67,11 @@ func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 1
 	rotation = -PI * 0.5
+	_base_max_health = max_health
+	_base_ram_damage = ram_damage
+	_base_turret_ammo = max_turret_ammo
 	health = max_health
+	turret_ammo = max_turret_ammo
 	var shape := RectangleShape2D.new()
 	shape.size = Vector2(103, 50)
 	_collision_shape = CollisionShape2D.new()
@@ -72,12 +84,47 @@ func _ready() -> void:
 	_view.add_child(_art)
 	_art.drive(Vector2.UP, 0.0)
 	_art.draw_rider.connect(_draw_rider)
+	_branch_fx.z_index = 2
+	_branch_fx.draw.connect(_draw_branch_fx)
+	_view.add_child(_branch_fx)
 	_bar.z_index = 3
 	_bar.draw.connect(_draw_health)
 	_view.add_child(_bar)
 	var engine := VehicleAudio.new()
 	engine.name = "EngineLoop"
 	add_child(engine)
+	if branch_id.is_empty() and not replica and UpgradeManager.get_level("jeep_m151", "stratagem") > 0:
+		apply_branch_mods(UpgradeManager.get_stratagem_modifiers("jeep_m151"))
+
+
+func apply_branch_mods(mods: Dictionary) -> void:
+	branch_id = str(mods.get("branch_id", ""))
+	var accent_raw = mods.get("accent_color", Color.WHITE)
+	if accent_raw is Color:
+		branch_accent = accent_raw
+	elif accent_raw is String and not str(accent_raw).is_empty():
+		branch_accent = Color(str(accent_raw))
+	else:
+		branch_accent = Color.WHITE
+
+	max_health = _base_max_health
+	ram_damage = _base_ram_damage
+	max_turret_ammo = _base_turret_ammo
+
+	if branch_id == "a":
+		# Jungle Ram: x2.5 ram damage, +60% HP, spiky steel wedge bumper.
+		ram_damage = _base_ram_damage * 2.5
+		max_health = _base_max_health * 1.6
+	elif branch_id == "b":
+		# Mobile Pillbox: +50% turret ammo, armored gun shield on turret.
+		max_turret_ammo = roundi(float(_base_turret_ammo) * 1.5)
+
+	health = max_health
+	turret_ammo = max_turret_ammo
+	if is_instance_valid(_bar):
+		_bar.queue_redraw()
+	if is_instance_valid(_branch_fx):
+		_branch_fx.queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -303,6 +350,8 @@ func _drive(controls: Vector2, delta: float) -> void:
 		_current_speed = velocity.dot(forward)
 	_view.rotation = -rotation
 	_art.drive(forward, travel.dot(forward) / DISPLAY_SCALE)
+	if not branch_id.is_empty():
+		_branch_fx.queue_redraw()
 
 
 func _check_ram_targets() -> void:
@@ -465,6 +514,41 @@ func _draw_rider(i: int, center: Vector2) -> void:
 		var size := head.texture.get_size()
 		size *= 15.0 * RIDER_SCALE / maxf(size.x, size.y)
 		_occupant.draw_texture_rect(head.texture, Rect2(center - size * 0.5, size), false)
+
+
+func _draw_branch_fx() -> void:
+	if branch_id.is_empty():
+		return
+	var forward := Vector2.from_angle(_art.heading * PI / 4.0)
+	var reach := forward * Vector2(1.0, 0.52)
+	var across := forward.orthogonal() * Vector2(1.0, 0.52)
+	if branch_id == "a":
+		# Spiky steel wedge bumper at the front of the jeep.
+		var base_c := reach * 42.0 + Vector2(0, 6.0)
+		var tip := base_c + reach * 19.0
+		var left_pt := base_c - across * 24.0
+		var right_pt := base_c + across * 24.0
+		var wedge := PackedVector2Array([left_pt, tip, right_pt, base_c - reach * 4.0])
+		_branch_fx.draw_colored_polygon(wedge, Color(0.28, 0.30, 0.32, 0.96))
+		_branch_fx.draw_polyline(PackedVector2Array([left_pt, tip, right_pt]), Color(0.95, 0.52, 0.2, 0.95), 2.4, true)
+		for t: float in [-0.65, -0.25, 0.25, 0.65]:
+			var sp_base: Vector2 = base_c + across * (t * 22.0) + reach * ((1.0 - absf(t)) * 10.0)
+			var sp_tip: Vector2 = sp_base + reach * 11.0
+			_branch_fx.draw_line(sp_base, sp_tip, Color(0.86, 0.88, 0.9, 0.98), 2.4, true)
+	elif branch_id == "b":
+		# Armored gun shield on the rear turret mount.
+		var turret_c := -reach * 10.0 + Vector2(0, -18.0)
+		var p_l := turret_c - across * 16.0
+		var p_r := turret_c + across * 16.0
+		var p_tl := p_l + Vector2(0, -13.0) + reach * 5.0
+		var p_tr := p_r + Vector2(0, -13.0) + reach * 5.0
+		var shield := PackedVector2Array([p_l, p_tl, p_tr, p_r])
+		_branch_fx.draw_colored_polygon(shield, Color(0.32, 0.38, 0.42, 0.95))
+		_branch_fx.draw_polyline(PackedVector2Array([p_l, p_tl, p_tr, p_r, p_l]), Color(0.68, 0.82, 0.92, 0.95), 2.0, true)
+		# Barrel slit & dual barrel tips.
+		var slit_c := (p_tl + p_tr) * 0.5 + Vector2(0, 4.0)
+		_branch_fx.draw_line(slit_c - across * 3.0, slit_c - across * 3.0 + reach * 14.0, Color(0.16, 0.18, 0.2, 0.95), 2.2, true)
+		_branch_fx.draw_line(slit_c + across * 3.0, slit_c + across * 3.0 + reach * 14.0, Color(0.16, 0.18, 0.2, 0.95), 2.2, true)
 
 
 func _draw_health() -> void:

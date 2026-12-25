@@ -564,7 +564,7 @@ func _roll_operation_options() -> Array:
 	var diff := MissionTypes.difficulty_by_index(selected_difficulty)
 	for i in range(OPERATION_OPTION_COUNT):
 		var seed_value := rng.randi()
-		var plan := MissionGenerator.generate(seed_value, selected_difficulty)
+		var plan := MissionGenerator.generate_summary(seed_value, selected_difficulty)
 		out.append({
 			"name": str(plan.get("name", "ОПЕРАЦИЯ")),
 			"difficulty": selected_difficulty,

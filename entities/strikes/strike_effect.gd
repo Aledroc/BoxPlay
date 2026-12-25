@@ -39,8 +39,12 @@ const BIRD_DOG_RADIUS := 1500.0
 const AGENT_ORANGE_RADIUS := 300.0
 const AGENT_ORANGE_DURATION := 20.0
 const AGENT_ORANGE_RISE_DELAY := 3.0
+const AGENT_ORANGE_DPS := 8.0
+const AGENT_ORANGE_DAMAGE_INTERVAL := 0.5
 
 var strike_id: String = ""
+var branch_id: String = ""
+var branch_accent: Color = Color.WHITE
 # Game-only host effect profile; network replicas merely display the result.
 var visual_replica:=false
 var game_duration_mult:=1.
@@ -61,6 +65,7 @@ var _flashes: Array[Dictionary] = []
 var _tracked_enemies: Dictionary = {}
 var _pending_rises: Array[Dictionary] = []
 var _napalm_tick_acc: float = 0.0
+var _agent_orange_tick_acc: float = 0.0
 var _napalm_mat: ShaderMaterial = null
 var _napalm_embers: CPUParticles2D = null
 
@@ -72,6 +77,14 @@ var rises_scheduled: int = 0
 
 func setup(id: String, origin: Vector2, target: Vector2,mods:Dictionary={}) -> void:
 	strike_id = id
+	branch_id = str(mods.get("branch_id", ""))
+	var accent_raw = mods.get("accent_color", Color.WHITE)
+	if accent_raw is Color:
+		branch_accent = accent_raw
+	elif accent_raw is String and not str(accent_raw).is_empty():
+		branch_accent = Color(str(accent_raw))
+	else:
+		branch_accent = Color.WHITE
 	game_duration_mult=clampf(float(mods.get("duration_mult",1.)),1.,2.)
 	game_light_radius_mult=clampf(float(mods.get("light_radius_mult",1.)),1.,2.)
 	game_reveal_mult=clampf(float(mods.get("reveal_mult",1.)),1.,2.)
@@ -93,18 +106,33 @@ func setup(id: String, origin: Vector2, target: Vector2,mods:Dictionary={}) -> v
 	_tracked_enemies.clear()
 	_pending_rises.clear()
 	_napalm_tick_acc = 0.0
+	_agent_orange_tick_acc = 0.0
 
 	match strike_id:
 		"napalm_f4":
 			_create_napalm_visual()
+			var veg_half_w: float = _napalm_half_width() + 4.0
 			if is_inside_tree():
 				var room:=get_tree().get_first_node_in_group("environment_reactive_room")
 				if room:
 					for n in range(-5,6):
-						room.call_deferred("react_vegetation",target_pos+strike_dir*float(n)*NAPALM_LENGTH/10.0,NAPALM_HALF_WIDTH+4.0,"fire")
+						room.call_deferred("react_vegetation",target_pos+strike_dir*float(n)*NAPALM_LENGTH/10.0,veg_half_w,"fire")
+			if branch_id == "b":
+				# Fast Intercept: immediate high-damage shockwave burst on arrival.
+				_detonate_aoe(target_pos, 145.0, 150.0)
+				_add_flash(target_pos, 150.0, Color(1.0, 0.88, 0.38, 0.95), 0.45)
+				_add_flash(target_pos - strike_dir * 110.0, 85.0, Color(1.0, 0.72, 0.22, 0.8), 0.35)
+				_add_flash(target_pos + strike_dir * 110.0, 85.0, Color(1.0, 0.72, 0.22, 0.8), 0.35)
+		"ac47_spooky":
+			if branch_id == "a":
+				var l := LocalLight.attach(self, Color(1.0, 0.86, 0.48), SPOOKY_RADIUS * 1.15, 1.25)
+				if l:
+					l.name = "SpookySectorLight"
 		"flare":
 			add_to_group("flares")
 			_create_flare_light()
+			if branch_id == "b":
+				_trigger_flare_strobe()
 		"bird_dog":
 			_trigger_bird_dog()
 			is_finished = true
@@ -147,7 +175,7 @@ func tick_strike(delta: float) -> void:
 		"artillery_105":
 			_tick_artillery(delta)
 		"flare":
-			if elapsed >= (FLARE_DURATION*game_duration_mult):
+			if elapsed >= _flare_duration():
 				_finish()
 		"agent_orange":
 			_tick_agent_orange(delta)
@@ -188,11 +216,48 @@ func _add_flash(world_pos: Vector2, radius: float, color: Color, life: float = 0
 	})
 
 
+func _napalm_half_width() -> float:
+	return NAPALM_HALF_WIDTH * (1.6 if branch_id == "a" else 1.0)
+
+
+func _napalm_duration() -> float:
+	return NAPALM_DURATION * game_duration_mult * (1.35 if branch_id == "a" else 1.0)
+
+
+func _flare_light_radius() -> float:
+	return FLARE_RADIUS * game_light_radius_mult * (1.6 if branch_id == "a" else 1.0)
+
+
+func _flare_duration() -> float:
+	return FLARE_DURATION * game_duration_mult * (1.6 if branch_id == "a" else 1.0)
+
+
+func _spooky_duration() -> float:
+	return SPOOKY_DURATION * game_duration_mult * (1.5 if branch_id == "a" else 1.0)
+
+
+func _trigger_flare_strobe() -> void:
+	const STROBE_RADIUS := 260.0
+	_add_flash(target_pos, STROBE_RADIUS, Color(0.92, 0.98, 1.0, 0.95), 0.55)
+	if not is_inside_tree():
+		return
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(node) or not (node is CreatureBase):
+			continue
+		var c := node as CreatureBase
+		if c.is_dead:
+			continue
+		if c.global_position.distance_to(target_pos) <= STROBE_RADIUS:
+			c.apply_stun(2.5)
+			c.apply_status(DamageSystem.STATUS_SLOW, 4.0, self)
+
+
 func _sync_napalm_presentation()->void:
+	var dur: float = _napalm_duration()
 	if _napalm_mat != null:
 		_napalm_mat.set_shader_parameter("sweep", clampf(elapsed / 0.45, 0.0, 1.0))
-		_napalm_mat.set_shader_parameter("intensity", clampf(((NAPALM_DURATION*game_duration_mult) - elapsed) / 2.2, 0.0, 1.0))
-	if _napalm_embers != null and elapsed >= (NAPALM_DURATION*game_duration_mult) - 1.5:
+		_napalm_mat.set_shader_parameter("intensity", clampf((dur - elapsed) / 2.2, 0.0, 1.0))
+	if _napalm_embers != null and elapsed >= dur - 1.5:
 		_napalm_embers.emitting = false
 
 
@@ -204,7 +269,8 @@ func _tick_napalm(delta: float) -> void:
 		var seg_start: Vector2 = target_pos - strike_dir * (NAPALM_LENGTH * 0.5)
 		var seg_end: Vector2 = target_pos + strike_dir * (NAPALM_LENGTH * 0.5)
 		var dmg: float = NAPALM_DPS * _napalm_tick_acc
-		var half_w_sq: float = NAPALM_HALF_WIDTH * NAPALM_HALF_WIDTH
+		var half_w: float = _napalm_half_width()
+		var half_w_sq: float = half_w * half_w
 		_napalm_tick_acc = 0.0
 
 		for c in _get_all_living_creatures():
@@ -213,7 +279,7 @@ func _tick_napalm(delta: float) -> void:
 				c.take_damage(dmg, self, Vector2.ZERO)
 				_record_hit(c)
 
-	if elapsed >= (NAPALM_DURATION*game_duration_mult):
+	if elapsed >= _napalm_duration():
 		_finish()
 
 
@@ -228,8 +294,9 @@ func _create_napalm_visual() -> void:
 	vis.z_index = -1
 	add_child(vis)
 
+	var half_w: float = _napalm_half_width()
 	var rect_w: float = NAPALM_LENGTH + 90.0
-	var rect_h: float = NAPALM_HALF_WIDTH * 3.8
+	var rect_h: float = half_w * 3.8
 	var fire_rect := ColorRect.new()
 	fire_rect.size = Vector2(rect_w, rect_h)
 	fire_rect.position = Vector2(-rect_w * 0.5, -rect_h * 0.5)
@@ -254,10 +321,10 @@ func _create_napalm_visual() -> void:
 
 	var embers := CPUParticles2D.new()
 	embers.texture = _ember_texture
-	embers.amount = 28
+	embers.amount = 42 if branch_id == "a" else 28
 	embers.lifetime = 0.9
 	embers.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	embers.emission_rect_extents = Vector2(NAPALM_LENGTH * 0.46, NAPALM_HALF_WIDTH * 0.65)
+	embers.emission_rect_extents = Vector2(NAPALM_LENGTH * 0.46, half_w * 0.65)
 	embers.direction = Vector2(0.0, -1.0)
 	embers.spread = 45.0
 	embers.gravity = Vector2(0.0, -45.0)
@@ -275,49 +342,81 @@ func _create_napalm_visual() -> void:
 
 func _tick_b52(delta: float) -> void:
 	_event_timer -= delta
-	var interval: float = B52_DURATION / float(B52_BLAST_COUNT)
-	if _events_fired < B52_BLAST_COUNT and _event_timer <= 0.0:
+	var total_blasts: int = B52_BLAST_COUNT + (4 if branch_id == "a" else 0)
+	var total_dur: float = B52_DURATION * (1.25 if branch_id == "a" else 1.0)
+	var interval: float = total_dur / float(total_blasts)
+	if _events_fired < total_blasts and _event_timer <= 0.0:
 		_event_timer = interval
-		var ang: float = randf() * TAU
-		var dist: float = sqrt(randf()) * B52_RADIUS
-		var blast_pos: Vector2 = target_pos + Vector2.from_angle(ang) * dist
-		_detonate_aoe(blast_pos, B52_BLAST_RADIUS, B52_BLAST_DAMAGE)
-		_add_flash(blast_pos, B52_BLAST_RADIUS, Color(1.0, 0.55, 0.12, 0.75), 0.45)
+		var blast_pos: Vector2
+		if branch_id == "a":
+			# Rolling Thunder: extended carpet strip along strike_dir.
+			var progress: float = (float(_events_fired) / maxf(1.0, float(total_blasts - 1))) - 0.5
+			var strip_len: float = B52_RADIUS * 1.65
+			var perp := strike_dir.orthogonal()
+			blast_pos = target_pos + strike_dir * (progress * strip_len) + perp * randf_range(-B52_RADIUS * 0.42, B52_RADIUS * 0.42)
+		else:
+			var ang: float = randf() * TAU
+			var dist: float = sqrt(randf()) * B52_RADIUS
+			blast_pos = target_pos + Vector2.from_angle(ang) * dist
+		var blast_dmg: float = B52_BLAST_DAMAGE * (1.6 if branch_id == "b" else 1.0)
+		_detonate_aoe(blast_pos, B52_BLAST_RADIUS, blast_dmg)
+		if branch_id == "b":
+			_add_flash(blast_pos, B52_BLAST_RADIUS * 1.15, Color(1.0, 0.96, 0.72, 0.92), 0.5)
+		else:
+			_add_flash(blast_pos, B52_BLAST_RADIUS, Color(1.0, 0.55, 0.12, 0.75), 0.45)
 		_events_fired += 1
 
-	if _events_fired >= B52_BLAST_COUNT and _flashes.is_empty():
+	if _events_fired >= total_blasts and _flashes.is_empty():
 		_finish()
 
 
 func _tick_spooky(delta: float) -> void:
 	_event_timer -= delta
-	if _event_timer <= 0.0 and elapsed < (SPOOKY_DURATION*game_duration_mult):
+	var spooky_dur: float = _spooky_duration()
+	if _event_timer <= 0.0 and elapsed < spooky_dur:
 		_event_timer = SPOOKY_INTERVAL
 		var target := _find_nearest_enemy(target_pos, SPOOKY_RADIUS)
 		if target != null:
-			target.take_damage(SPOOKY_DAMAGE, self, Vector2.ZERO)
-			_record_hit(target)
-			_add_flash(target.global_position, 18.0, Color(1.0, 0.92, 0.35, 0.9), 0.18)
+			_events_fired += 1
+			if branch_id == "b" and (_events_fired % 5) == 0:
+				# AC-130: every 5th shot fires an explosive AoE shell with gold-orange flash.
+				_detonate_aoe(target.global_position, 78.0, SPOOKY_DAMAGE * 2.8)
+				_add_flash(target.global_position, 78.0, Color(1.0, 0.72, 0.16, 0.92), 0.38)
+				_add_flash(target.global_position, 34.0, Color(1.0, 0.95, 0.65, 0.95), 0.24)
+			else:
+				target.take_damage(SPOOKY_DAMAGE, self, Vector2.ZERO)
+				_record_hit(target)
+				_add_flash(target.global_position, 18.0, Color(1.0, 0.92, 0.35, 0.9), 0.18)
 
-	if elapsed >= (SPOOKY_DURATION*game_duration_mult):
+	if elapsed >= spooky_dur:
 		_finish()
 
 
 func _tick_artillery(delta: float) -> void:
 	_event_timer -= delta
-	if _events_fired < (ARTY_SHELL_COUNT+game_event_bonus) and _event_timer <= 0.0:
+	var total_shells: int = ARTY_SHELL_COUNT + game_event_bonus + (4 if branch_id == "a" else 0)
+	if _events_fired < total_shells and _event_timer <= 0.0:
 		_event_timer = ARTY_INTERVAL
-		var ang: float = randf() * TAU
-		var dist: float = sqrt(randf()) * ARTY_RADIUS
-		var blast_pos: Vector2 = target_pos + Vector2.from_angle(ang) * dist
-		_detonate_aoe(blast_pos, ARTY_BLAST_RADIUS, ARTY_BLAST_DAMAGE)
+		var blast_pos: Vector2
+		if branch_id == "a":
+			# Creeping Barrage: walks impacts forward along strike_dir.
+			var creep_offset: float = float(_events_fired) * 55.0 - 110.0
+			var perp := strike_dir.orthogonal()
+			blast_pos = target_pos + strike_dir * (creep_offset + randf_range(-28.0, 28.0)) + perp * randf_range(-ARTY_RADIUS * 0.48, ARTY_RADIUS * 0.48)
+		else:
+			var scatter_rad: float = ARTY_RADIUS * (0.65 if branch_id == "b" else 1.0)
+			var ang: float = randf() * TAU
+			var dist: float = sqrt(randf()) * scatter_rad
+			blast_pos = target_pos + Vector2.from_angle(ang) * dist
+		var shell_dmg: float = ARTY_BLAST_DAMAGE * (1.35 if branch_id == "b" else 1.0)
+		_detonate_aoe(blast_pos, ARTY_BLAST_RADIUS, shell_dmg)
 		_add_flash(blast_pos, ARTY_BLAST_RADIUS, Color(1.0, 0.68, 0.2, 0.8), 0.4)
 		# Same gameplay event and existing flash lifetime; separate cosmetic art.
 		if is_inside_tree() and get_parent():
 			GameArtilleryImpact.spawn(get_parent(),blast_pos,ARTY_BLAST_RADIUS)
 		_events_fired += 1
 
-	if _events_fired >= (ARTY_SHELL_COUNT+game_event_bonus) and _flashes.is_empty():
+	if _events_fired >= total_shells and _flashes.is_empty():
 		_finish()
 
 
@@ -338,6 +437,26 @@ func _tick_agent_orange(delta: float) -> void:
 				_pending_rises.append({"pos": death_pos, "timer": AGENT_ORANGE_RISE_DELAY})
 				rises_scheduled += 1
 
+		if branch_id == "a" or branch_id == "b":
+			_agent_orange_tick_acc += delta
+			if _agent_orange_tick_acc >= AGENT_ORANGE_DAMAGE_INTERVAL:
+				var tick_dt: float = _agent_orange_tick_acc
+				_agent_orange_tick_acc = 0.0
+				var dps: float = AGENT_ORANGE_DPS * (1.35 if branch_id == "a" else 1.0)
+				for c in _get_all_living_creatures():
+					if c.global_position.distance_to(target_pos) > AGENT_ORANGE_RADIUS:
+						continue
+					if c.is_in_group("players"):
+						var ff_mult: float = 0.2 if branch_id == "b" else 1.0
+						c.take_damage(dps * tick_dt * ff_mult, self, Vector2.ZERO)
+						_record_hit(c)
+					else:
+						c.take_damage(dps * tick_dt, self, Vector2.ZERO)
+						_record_hit(c)
+						if branch_id == "b":
+							c.apply_status(DamageSystem.STATUS_SLOW, 1.5, self)
+							c.mist_expiry_frame = Engine.get_physics_frames() + 60
+
 	var i := _pending_rises.size() - 1
 	while i >= 0:
 		var r: Dictionary = _pending_rises[i]
@@ -353,7 +472,9 @@ func _tick_agent_orange(delta: float) -> void:
 
 
 func _create_flare_light() -> void:
-	var l:=LocalLight.attach(self,Color(1.0,.92,.55),FLARE_RADIUS*game_light_radius_mult,1.5)
+	var light_col := Color(1.0, 0.98, 0.78) if branch_id == "a" else Color(1.0, 0.92, 0.55)
+	var light_energy := 1.85 if branch_id == "a" else 1.5
+	var l:=LocalLight.attach(self,light_col,_flare_light_radius(),light_energy)
 	if l:
 		l.name="FlareLight"
 
@@ -492,13 +613,29 @@ func _draw() -> void:
 	match strike_id:
 		"agent_orange":
 			var alpha: float = clampf(1.0 - (elapsed / (AGENT_ORANGE_DURATION*game_duration_mult)) * 0.5, 0.15, 0.45)
-			draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS, Color(0.92, 0.55, 0.12, alpha))
+			if branch_id == "a":
+				draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS, Color(1.0, 0.58, 0.08, alpha * 1.15))
+				draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS * 0.6, Color(1.0, 0.78, 0.18, alpha * 0.55))
+				draw_arc(Vector2.ZERO, AGENT_ORANGE_RADIUS, 0.0, TAU, 48, Color(1.0, 0.65, 0.12, alpha * 1.2), 2.5)
+			elif branch_id == "b":
+				draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS, Color(0.3, 0.88, 0.22, alpha * 1.15))
+				draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS * 0.6, Color(0.5, 1.0, 0.32, alpha * 0.5))
+				draw_arc(Vector2.ZERO, AGENT_ORANGE_RADIUS, 0.0, TAU, 48, Color(0.42, 0.95, 0.28, alpha * 1.2), 2.5)
+			else:
+				draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS, Color(0.92, 0.55, 0.12, alpha))
 		"flare":
 			var pulse: float = 0.85 + 0.15 * sin(elapsed * 8.0)
-			draw_circle(Vector2.ZERO, 14.0 * pulse, Color(1.0, 0.95, 0.6, 0.9))
-			draw_arc(Vector2.ZERO, FLARE_RADIUS * game_light_radius_mult * 0.25, 0.0, TAU, 32, Color(1.0, 0.9, 0.45, 0.25), 2.0)
+			var core_col := Color(1.0, 0.99, 0.82, 0.95) if branch_id == "a" else (Color(0.88, 0.96, 1.0, 0.95) if branch_id == "b" else Color(1.0, 0.95, 0.6, 0.9))
+			draw_circle(Vector2.ZERO, (18.0 if branch_id == "a" else 14.0) * pulse, core_col)
+			draw_arc(Vector2.ZERO, _flare_light_radius() * 0.25, 0.0, TAU, 32, Color(core_col.r, core_col.g, core_col.b, 0.32 if branch_id == "a" else 0.25), 2.5 if branch_id == "a" else 2.0)
 		"ac47_spooky":
-			draw_arc(Vector2.ZERO, SPOOKY_RADIUS, 0.0, TAU, 48, Color(1.0, 0.85, 0.3, 0.25), 2.0)
+			if branch_id == "a":
+				draw_circle(Vector2.ZERO, SPOOKY_RADIUS, Color(1.0, 0.85, 0.38, 0.09))
+				draw_arc(Vector2.ZERO, SPOOKY_RADIUS, 0.0, TAU, 48, Color(1.0, 0.9, 0.45, 0.45), 3.0)
+			elif branch_id == "b":
+				draw_arc(Vector2.ZERO, SPOOKY_RADIUS, 0.0, TAU, 48, Color(1.0, 0.78, 0.22, 0.38), 2.5)
+			else:
+				draw_arc(Vector2.ZERO, SPOOKY_RADIUS, 0.0, TAU, 48, Color(1.0, 0.85, 0.3, 0.25), 2.0)
 
 	if strike_id=="artillery_105":return # the visual-only impact owns its art
 	for f in _flashes:
