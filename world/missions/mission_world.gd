@@ -79,6 +79,7 @@ var _markers: Node2D = null
 var _overlay: ColorRect = null
 var _active_modifiers: Array[String] = []
 var _active_modifier_ids: Array[String] = []
+var _seen_modifier_reveals: Dictionary = {}
 var station_modifier_states: Array[Dictionary] = []
 var earned_modifier_xp_bonus: float = 0.0
 var earned_modifier_samples: int = 0
@@ -702,6 +703,13 @@ func _announce_stratagem_beacon(id:String,pos:Vector2,ctrl:StratagemController,s
 	get_node("/root/NetworkManager").send_world_event("stratagem_beacon",{"slot":slot,"id":id,"pos":pos,"origin":beacon.caller_pos,"delay":beacon.max_timer})
 
 func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
+	if event_name == "modifier_revealed":
+		var revealed_mods: Array = []
+		for id in payload.get("mod_ids", []):
+			var mod := MissionModifiers.get_by_id(str(id))
+			if not mod.is_empty():revealed_mods.append(mod)
+		_show_confirmed_modifier_reveal(int(payload.get("station", -1)), revealed_mods)
+		return
 	super._on_lobby_event_received(event_name,payload)
 	if not _is_lan_client() or not is_instance_valid(stratagem_controller):return
 	var actor:=_get_player_by_index(int(payload.get("slot",0)))
@@ -2117,13 +2125,11 @@ func set_objective_fog(_enabled: bool) -> void:
 	_sync_station_fog()
 
 
-func _sync_station_fog() -> void:
-	if not is_instance_valid(current_room) or not current_room.has_method("get_atmosphere"):
-		return
-	var atmosphere: AtmosphereLayer = current_room.get_atmosphere()
-	if not is_instance_valid(atmosphere):
-		return
-	var centers: Array[Vector2] = []
+# Stations already share their seeded positions. Transmit which ones have
+# actual fog, including task-created fog, rather than trying to infer it
+# from localized modifier names or simulating the task on the client.
+func _station_fog_mask() -> int:
+	var mask := 0
 	for i in station_modifier_states.size():
 		var ms: Dictionary = station_modifier_states[i]
 		var hacking := i < objectives.size() and bool(objectives[i].state.get("fog_active", false))
@@ -2134,7 +2140,24 @@ func _sync_station_fog() -> void:
 					foggy = true
 					break
 		if hacking or foggy:
-			centers.append(ms.zone)
+			mask |= 1 << i
+	return mask
+
+
+func _sync_station_fog() -> void:
+	_apply_station_fog_mask(_station_fog_mask())
+
+
+func _apply_station_fog_mask(mask: int) -> void:
+	if not is_instance_valid(current_room) or not current_room.has_method("get_atmosphere"):
+		return
+	var atmosphere: AtmosphereLayer = current_room.get_atmosphere()
+	if not is_instance_valid(atmosphere):
+		return
+	var centers: Array[Vector2] = []
+	for i in station_modifier_states.size():
+		if mask & (1 << i):
+			centers.append(station_modifier_states[i].zone)
 	atmosphere.set_fog_zones(centers)
 
 
@@ -2900,7 +2923,17 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 	mission_state["station"] = station_index
 	mission_state["status"] = obj.status_text() if obj != null else ""
 	mission_state["progress"] = obj.progress_ratio() if obj != null else 0.0
-	mission_state["modifiers"] = _active_modifiers.duplicate()
+	# Catalogue IDs, not translated names, are authoritative. Both optional
+	# masks disappear as soon as the last relevant station becomes dormant.
+	var modifier_mask := 0
+	for i in MissionModifiers.MODIFIERS.size():
+		if _active_modifier_ids.has(str(MissionModifiers.MODIFIERS[i].id)):
+			modifier_mask |= 1 << i
+	if modifier_mask != 0:mission_state["modifier_mask"] = modifier_mask
+	else:mission_state.erase("modifier_mask")
+	var fog_mask := _station_fog_mask()
+	if fog_mask != 0:mission_state["fog_mask"] = fog_mask
+	else:mission_state.erase("fog_mask")
 	mission_state["done"] = obj.is_done() if obj != null else false
 	mission_state["op_time"] = operation_time_remaining
 	mission_state["day_elapsed"] = _day_elapsed
@@ -2962,11 +2995,18 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		reinforcements_max = int(state.get("reinforcements_max", reinforcements_max))
 	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
 		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
-	var mods: Array = state.get("modifiers", [])
+	var modifier_mask := int(state.get("modifier_mask", 0))
+	_active_modifier_ids.clear()
 	_active_modifiers.clear()
-	for m in mods:
-		_active_modifiers.append(str(m))
+	for i in MissionModifiers.MODIFIERS.size():
+		if modifier_mask & (1 << i):
+			var mod: Dictionary = MissionModifiers.MODIFIERS[i]
+			_active_modifier_ids.append(str(mod.id))
+			_active_modifiers.append(str(mod.title))
 	_sync_atmosphere_rain()
+	_apply_station_fog_mask(int(state.get("fog_mask", 0)))
+	if is_instance_valid(_hud):
+		_hud.set_comms_jammed(is_modifier_active("comms_intercept"))
 	# The client owns presentation only. Completion flags are copied from the
 	# host's snapshot; the local task scripts never execute their game logic.
 	var tasks: Array = state.get("tasks", [])
@@ -2979,11 +3019,27 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		task.done = bool(flags & 1)
 		task.state["started"] = bool(flags & 2)
 		task.failed = bool(flags & 4)
+		# The persistent map badges are also a fallback if the one-shot
+		# presentation event arrived before the mission HUD was ready.
+		var revealed_mods: Array = []
+		for mod in MissionModifiers.MODIFIERS:
+			if record[4].has(str(mod.badge)):
+				revealed_mods.append(mod)
+		_show_confirmed_modifier_reveal(i, revealed_mods)
 		_apply_objective_row(i, task, str(record[2]), float(record[1]))
 	if not _hud or not is_instance_valid(_hud):
 		return
 	_hud.set_active_desc(str(state.get("active_desc", "")))
 	_hud.set_timer(float(state.get("display_timer", operation_time_remaining)))
+
+
+func _show_confirmed_modifier_reveal(index: int, mods: Array) -> void:
+	if not _is_lan_client() or index < 0 or index >= objectives.size() or mods.is_empty():
+		return
+	if _seen_modifier_reveals.has(index) or not is_instance_valid(_hud):
+		return
+	_seen_modifier_reveals[index] = true
+	_hud.show_modifier_banner(mods)
 
 
 func _sync_atmosphere_rain() -> void:

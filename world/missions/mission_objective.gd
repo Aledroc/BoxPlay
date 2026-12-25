@@ -420,8 +420,8 @@ func cleanup() -> void:
 			mission.set_carrying(item.carrier, false)
 	cargo.clear()
 	if bool(state.get("fog_active", false)) and mission != null and mission.has_method("set_objective_fog"):
-		mission.set_objective_fog(false)
 		state["fog_active"] = false
+		mission.set_objective_fog(false)
 	for n in _spawned:
 		if is_instance_valid(n):
 			n.queue_free()
