@@ -56,7 +56,7 @@ const ROUTES := {
 	"defuse": [["Доставьте сканер в центр поля", "courier", 7, 8], ["Просканируйте северный фланг", "hold", 6, 18], ["Просканируйте южный фланг", "hold", 2, 18]],
 	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 26]],
 	"clear": [["Займите северный рубеж", "secure", 6, 17], ["Отбейте западный фланг", "secure", 4, 18], ["Удержите центр до конца контратаки", "secure", -1, 22]],
-	"upload": [["Доставьте аккумулятор к станции", "courier", 2, 7], ["Настройте выносную антенну", "hold", 5, 18]],
+	"upload": [["Доставьте аккумулятор к станции", "courier", 2, 7], ["Подтвердите контрольную запись", "hold", 5, 18]],
 	"breach": [["Подавите левый фланг", "secure", 4, 18], ["Подавите правый фланг", "secure", 0, 18], ["Принесите взрыватель к заграждению", "courier", 6, 9]],
 	"search": [["Настройте поисковый маяк", "hold", -1, 18], ["Расшифруйте координаты схронов", "hold", 7, 18]],
 	"demolition": [["Захватите склад взрывчатки", "secure", 3, 19], ["Отключите блокировку объекта", "hold", 7, 18]],
@@ -311,6 +311,21 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode == "upload" and not route.is_empty():
+		if stage == 0:
+			for item in cargo:
+				if is_instance_valid(item.carrier):
+					return "1/3 · Принесите аккумулятор к станции · G — положить"
+			return "1/3 · Подберите аккумулятор"
+		if stage == 1:
+			return "2/3 · Подтвердите контрольную запись"
+		if state.get("jammed",false):
+			return "3/3 · Пауза передачи · восстановите игровую зону"
+		if not state.get("online",false):
+			return "3/3 · Передача ждёт · вернитесь к станции"
+		if float(state.get("ack_delay",0.0))>0.0:
+			return "3/3 · Пакет принят · ожидание подтверждения"
+		return "3/3 · Передаётся пакет %d/3 · оставайтесь в круге" % mini(3,int(state.get("packets",0))+1)
 	if mode == "search" and not route.is_empty():
 		if stage == 0:
 			return "1/3 · Настройте поисковый маяк"
@@ -657,6 +672,14 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode == "upload" and not done and not failed and not route.is_empty():
+		if stage == 0:
+			return "1/3 · Батарея"
+		if stage == 1:
+			return "2/3 · %dс" % maxi(0,ceili(float(route[1][3])-stage_time))
+		if state.get("jammed",false) or not state.get("online",false):
+			return "3/3 · Пауза"
+		return "3/3 · %d%%" % roundi(float(state.get("progress",0.0))*100.0)
 	if mode == "search" and not done and not failed and not route.is_empty():
 		if stage == 0:
 			return "1/3 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
@@ -1367,28 +1390,38 @@ func _delivered_ratio() -> float:
 
 func _start_upload() -> void:
 	state["progress"] = 0.0
+	state["online"] = false
+	state["jammed"] = false
+	state["packets"] = 0
+	state["ack_delay"] = 0.0
 	_spawn_wave(3)
 
 
 func _tick_upload(delta: float) -> void:
 	var radius := float(params.get("zone_radius", 60.0))
-	if not mission.enemies_in_radius(zone, radius).is_empty():
-		state["online"] = false
-		state["jammed"] = true
+	state["jammed"] = not mission.enemies_in_radius(zone,radius).is_empty()
+	state["online"] = not state.jammed and mission.any_player_in_radius(zone,radius)
+	# A squad leaving the game zone must not receive progress remotely.
+	if not state.online:
 		return
-	if not state.get("online", false):
-		if not mission.any_player_in_radius(zone, radius):
-			return
-		state["online"] = true
-		state["jammed"] = false
-	var previous := float(state.progress)
-	state.progress = minf(1.0, previous + delta / 26.0)
-	for threshold in [0.25, 0.65]:
-		if previous < threshold and state.progress >= threshold:
+	if float(state.get("ack_delay",0.0))>0.0:
+		state["ack_delay"]=maxf(0.0,float(state.ack_delay)-delta)
+		return
+	var current_packet:=clampi(int(state.get("packets",0)),0,2)
+	var boundary:=float(current_packet+1)/3.0
+	var previous:=float(state.progress)
+	state.progress=minf(boundary,previous+delta/26.0)
+	for threshold in [0.25,0.65]:
+		if previous<threshold and state.progress>=threshold:
 			_spawn_wave(4)
-	if state.progress >= 1.0:
-		_finish("ПОМЕХИ ЗАДАВЛЕНЫ")
-
+	if state.progress>=boundary-0.00001:
+		state.progress=boundary
+		state["packets"]=current_packet+1
+		if current_packet==2:
+			_finish("ПОМЕХИ ЗАДАВЛЕНЫ")
+		else:
+			state["ack_delay"]=1.2
+			mission.notify_objective_message(self,"ПАКЕТ ПРИНЯТ · %d/3" % int(state.packets))
 
 func _start_breach() -> void:
 	if not (_main_prespawned and state.has("wall")):

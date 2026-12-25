@@ -319,6 +319,7 @@ const ESCORT_UNLOAD_VISUAL := preload("res://world/missions/escort_unload_visual
 const RESCUE_WALKER_VISUAL:=preload("res://world/missions/rescue_walker_visual.gd")
 const RESCUE_GATE_VISUAL:=preload("res://world/missions/rescue_gate_visual.gd")
 const SEARCH_BEACON_VISUAL:=preload("res://world/missions/search_beacon_visual.gd")
+const UPLOAD_TERMINAL_VISUAL:=preload("res://world/missions/upload_terminal_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -620,6 +621,7 @@ func _process(delta: float) -> void:
 	_update_escort_visuals()
 	_update_rescue_visuals()
 	_update_search_visuals()
+	_update_upload_visuals()
 	_tick_escort_client_hold()
 	_update_minimap(delta)
 	if stratagem_controller != null and is_instance_valid(stratagem_controller):
@@ -2629,7 +2631,7 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 		objectives[warehouse_station].station_prop = node
 	if node is Sprite2D and data.size()>=11:
 		var station := data[1]
-		if station >= 0 and station < objectives.size() and ((prop_kind == "flag" and objectives[station].mode == "flag") or (prop_kind == "radio" and objectives[station].mode in ["boss","search"])):
+		if station >= 0 and station < objectives.size() and ((prop_kind == "flag" and objectives[station].mode == "flag") or (prop_kind == "radio" and objectives[station].mode in ["boss","search","upload"])):
 			objectives[station].station_prop = node
 		var spr:=node as Sprite2D;var art_index:=data[5]
 		if art_index>=0 and art_index<NETWORK_PROP_ART.size():
@@ -3768,7 +3770,41 @@ func _update_search_visuals()->void:
 		art.configure(clampf(ratio*3.0-2.0,0.0,1.0),bool(obj.state.get("started",false)) and not obj.done and not obj.failed)
 
 
+# Presentation flags are separate from translated strings, so peers see
+# the exact same powered, paused and packet-confirmation UI states.
+func _update_upload_visuals()->void:
+	var client:=_is_lan_client()
+	var records:Array=mission_state.get("tasks",[])
+	var flags:PackedByteArray=mission_state.get("upload_visual",PackedByteArray())
+	for i in objectives.size():
+		var obj:=objectives[i]
+		if obj.mode!="upload" or not is_instance_valid(obj.station_prop):continue
+		var art:=obj.station_prop.get_node_or_null("UploadTerminalVisual")
+		if not is_instance_valid(art):
+			art=UPLOAD_TERMINAL_VISUAL.new()
+			art.name="UploadTerminalVisual"
+			obj.station_prop.add_child(art)
+		var ratio:=obj.progress_ratio()
+		var value:=int(bool(obj.state.get("online",false)))|(int(bool(obj.state.get("jammed",false)))<<1)|(int(float(obj.state.get("ack_delay",0.0))>0.0)<<2)
+		if client:
+			if i>=records.size() or records[i].size()!=5:continue
+			ratio=float(records[i][1])
+			value=0
+			for k in range(0,flags.size()-1,2):
+				if int(flags[k])==i:
+					value=int(flags[k+1]);break
+		art.configure(ratio>=1.0/3.0-0.0001,clampf(ratio*3.0-2.0,0.0,1.0),bool(value&1) and not obj.done,bool(value&2) and not obj.done,bool(value&4) and not obj.done)
+
+
 func _publish_mission_state(obj: MissionObjective) -> void:
+	var upload_visual:=PackedByteArray()
+	for i in objectives.size():
+		var task:=objectives[i]
+		if task.mode!="upload":continue
+		var flags:=int(bool(task.state.get("online",false)))|(int(bool(task.state.get("jammed",false)))<<1)|(int(float(task.state.get("ack_delay",0.0))>0.0)<<2)
+		upload_visual.append(i);upload_visual.append(flags)
+	if upload_visual.is_empty():mission_state.erase("upload_visual")
+	else:mission_state["upload_visual"]=upload_visual
 	mission_state["phase"] = phase
 	mission_state["station"] = station_index
 	mission_state["status"] = obj.status_text() if obj != null else ""
