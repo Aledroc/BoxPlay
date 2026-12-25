@@ -1406,7 +1406,7 @@ func _send_local_client_input() -> void:
 	# The practice range already replicates its own bullet/beam sprites.
 	# Only the local recoil, light, and audio are predicted here.
 	local_p.predict_shot_feedback(self,fire_b,_client_input_sequence,false)
-	nm.send_client_input({"move":move_v,"aim":aim_v,"fire":fire_b,"seq":_client_input_sequence,"run":run})
+	nm.send_client_input({"lobby":true,"move":move_v,"aim":aim_v,"fire":fire_b,"seq":_client_input_sequence,"run":run})
 	if blocked:return
 	if im.is_p1_reload_just_pressed():nm.send_client_weapon_action("reload",0)
 	if im.is_p1_crouch_just_pressed():nm.send_client_weapon_action("crouch",0)

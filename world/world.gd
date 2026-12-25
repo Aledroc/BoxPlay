@@ -1304,7 +1304,13 @@ func get_mission_state() -> Dictionary:
 ## Host: the input of a client drives the player of that client.
 ## Only the host gets this signal: the RPC behind it is host only.
 func _on_client_input_received(peer_id: int, input_data: Dictionary) -> void:
-	if _is_lan_client():
+	# Lobby and mission number their inputs independently. A late lobby
+	# sequence must never become the mission's first acknowledged input.
+	if _is_lan_client() or input_data.get("lobby", false):
+		return
+	# Older clients don't tag lobby input. During insertion, readiness
+	# arrives via the separate reliable intro_ready action.
+	if self is MissionWorld and (self as MissionWorld).phase == "landing":
 		return
 	var slot := 0
 	if has_node("/root/NetworkManager"):

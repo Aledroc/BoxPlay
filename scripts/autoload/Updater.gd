@@ -109,6 +109,11 @@ func _process(_delta: float) -> void:
 
 
 func check_for_updates(manual: bool = false) -> void:
+	if OS.has_feature("linux"):
+		# The built-in installer replaces a Windows executable using cmd.exe.
+		if manual:
+			OS.shell_open("https://github.com/%s/%s/releases/latest" % [github_owner, github_repo])
+		return
 	var owner := github_owner.strip_edges()
 	var repo := github_repo.strip_edges()
 
