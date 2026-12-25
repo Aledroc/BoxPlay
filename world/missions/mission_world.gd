@@ -24,8 +24,8 @@ const PICKUP_SCENE: PackedScene = preload("res://objects/supply_pickup.tscn")
 const EXPLOSION_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
 
 const TEX_HELICOPTER: Texture2D = preload("res://assets/missions/op_helicopter.png")
-const TEX_JEEP: Texture2D = preload("res://assets/missions/op_jeep.png")
-const TEX_FLAG: Texture2D = preload("res://assets/missions/op_flag.png")
+const ESCORT_JEEP := preload("res://world/missions/escort_jeep.gd")
+const TEX_FLAG: Texture2D = preload("res://assets/missions/banner.svg")
 # Separate authored views keep the game's isometric projection intact.
 const TEX_ARTILLERY_VIEWS:Array[Texture2D]=[
 	preload("res://assets/missions/props/prop_artillery.png"),
@@ -117,8 +117,94 @@ var _ping_layer: Node2D = null
 var _day_elapsed: float = 0.0
 var _alarm_notice_cooldown: float = 0.0
 var _wave_notice_cooldown: float = 0.0
+var _high_ground_zoom: float = 1.0
+var _high_ground_notice_cd: float = 0.0
+var _was_on_high_ground: bool = false
+var _poi_states: Array[Dictionary] = []
+
+var _replica_jeeps := {}
+
+
+func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
+	if action != "jeep" or not _is_lan_host():
+		return
+	var nm := get_node("/root/NetworkManager")
+	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
+	if is_instance_valid(actor) and not actor.is_dead:
+		var vehicle := JeepM151.nearest_for(actor)
+		if vehicle:
+			vehicle.toggle_seat(actor)
+
+
+func _classify_net_node(node: Node) -> String:
+	if node is JeepM151:
+		return ""
+	return super._classify_net_node(node)
+
+
+func _build_world_snapshot() -> Dictionary:
+	var packet := super._build_world_snapshot()
+	var cars := []
+	if is_instance_valid(entities):
+		for child in entities.get_children():
+			if child is JeepM151 and not child.is_dead and not child.is_queued_for_deletion():
+				cars.append(child.network_state())
+	packet["m151"] = cars
+	return packet
+
+
+func _apply_world_snapshot(snap: Dictionary) -> void:
+	super._apply_world_snapshot(snap)
+	_apply_jeep_snapshot(snap)
+
+
+func _apply_jeep_snapshot(snap: Dictionary) -> void:
+	if not is_instance_valid(entities):
+		return
+	var seen := {}
+	for data in snap.get("m151", []):
+		seen[data[0]] = true
+	for id in _replica_jeeps.keys():
+		var old: JeepM151 = _replica_jeeps[id]
+		if not is_instance_valid(old) or not seen.has(id):
+			if is_instance_valid(old):
+				old._empty()
+				old.queue_free()
+			_replica_jeeps.erase(id)
+	# Release old seats first, including direct transfers between two cars.
+	for data in snap.get("m151", []):
+		var car: JeepM151 = _replica_jeeps.get(data[0])
+		if car:
+			for i in car.riders.size():
+				if is_instance_valid(car.riders[i]) and car.riders[i].player_index != data[5][i]:
+					car.leave(car.riders[i], true)
+	for data in snap.get("m151", []):
+		var car: JeepM151 = _replica_jeeps.get(data[0])
+		if not car:
+			car = JeepM151.new()
+			car.replica = true
+			entities.add_child(car)
+			_replica_jeeps[data[0]] = car
+		car.apply_replica(data, self)
+
+
+func _send_local_client_input() -> void:
+	var local := _get_local_player()
+	if is_instance_valid(local) and local.input_locked:
+		for vehicle in _replica_jeeps.values():
+			if is_instance_valid(vehicle) and local in vehicle.riders:
+				var controls := Vector2.ZERO
+				if vehicle.driver == local and not local.map_open and not local.is_dead and not (is_instance_valid(hud) and hud.is_paused):
+					controls = get_node("/root/InputManager").get_p1_move_vector()
+				get_node("/root/NetworkManager").send_client_input({"move":controls, "aim":local.facing_direction, "fire":false})
+				return
+	super._send_local_client_input()
+
 
 func _ready() -> void:
+	var jeep_network := get_node_or_null("/root/NetworkManager")
+	if jeep_network and not jeep_network.client_weapon_action_received.is_connected(_on_jeep_action):
+		jeep_network.client_weapon_action_received.connect(_on_jeep_action)
 	plan = MissionGenerator.generate(mission_seed, difficulty_index)
 	mission_name = str(plan.get("name", "ОПЕРАЦИЯ"))
 	var lp = plan.get("landing_pos", null)
@@ -151,6 +237,10 @@ func _build_mission_scene() -> void:
 	_build_hud()
 	_build_markers()
 	_build_overlay()
+	_poi_states.clear()
+	for poi in plan.get("pois", []):
+		if poi is Dictionary:
+			_poi_states.append(poi.duplicate(true))
 	_preload_all_stations()
 	hazards = MissionHazards.new()
 	hazards.name = "MissionHazards"
@@ -296,7 +386,7 @@ func _build_markers() -> void:
 	_markers = Node2D.new()
 	_markers.name = "StationMarkers"
 	add_child(_markers)
-	_markers.z_index = 4
+	_markers.z_index = 19
 	_markers.draw.connect(_draw_objectives)
 
 
@@ -381,8 +471,70 @@ func _process(delta: float) -> void:
 			_hud.update_stratagem_ui(stratagem_controller, self)
 	_tick_ambient_spawner(delta)
 	_tick_patrol_alarms(delta)
+	_tick_high_ground_and_pois(delta)
 	_markers.queue_redraw()
 	_fade_overlay(delta)
+	if is_instance_valid(current_room) and current_room.has_method("get_atmosphere"):
+		var atmosphere: AtmosphereLayer = current_room.get_atmosphere()
+		if is_instance_valid(atmosphere) and not atmosphere._fog_banks.is_empty():
+			var viewer := _get_local_player()
+			if is_instance_valid(viewer):
+				atmosphere.fog_observer = viewer.global_position
+
+
+func _tick_high_ground_and_pois(delta: float) -> void:
+	_high_ground_notice_cd = maxf(0.0, _high_ground_notice_cd - delta)
+	var local := _get_local_player()
+	var on_hg := is_instance_valid(local) and not local.is_dead and bool(local.get_meta("on_high_ground", false))
+	var target_zoom := 0.82 if on_hg else 1.0
+	_high_ground_zoom = lerpf(_high_ground_zoom, target_zoom, clampf(delta * 3.5, 0.0, 1.0))
+	var cam := get_node_or_null("Camera2D") as Camera2D
+	if cam != null and is_instance_valid(cam):
+		cam.zoom = Vector2(_high_ground_zoom, _high_ground_zoom)
+	if on_hg and not _was_on_high_ground and _high_ground_notice_cd <= 0.0:
+		_high_ground_notice_cd = 12.0
+		if _hud and is_instance_valid(_hud) and _hud.has_method("show_banner"):
+			_hud.show_banner("ВЫСОТА: ОБЗОР +22%", 2.0)
+	_was_on_high_ground = on_hg
+
+	if _is_lan_client() or _poi_states.is_empty():
+		return
+	var alive := get_alive_players()
+	if alive.is_empty():
+		return
+	for i in range(_poi_states.size()):
+		var poi: Dictionary = _poi_states[i]
+		if bool(poi.get("looted", false)):
+			continue
+		var p_pos: Vector2 = poi.get("pos", Vector2.ZERO)
+		var triggered := false
+		for pl in alive:
+			if is_instance_valid(pl) and pl.global_position.distance_to(p_pos) <= 95.0:
+				triggered = true
+				break
+		if not triggered:
+			continue
+		poi["looted"] = true
+		_poi_states[i] = poi
+		if is_instance_valid(current_room) and current_room.has_method("mark_poi_looted"):
+			current_room.mark_poi_looted(i)
+		for k in range(3):
+			var pk := PICKUP_SCENE.instantiate() as SupplyPickup
+			var ang := TAU * float(k) / 3.0
+			pk.global_position = p_pos + Vector2(cos(ang) * 44.0, sin(ang) * 44.0)
+			if is_instance_valid(collectables):
+				collectables.add_child(pk)
+			else:
+				add_child(pk)
+		earned_modifier_xp_bonus += 0.10
+		if str(poi.get("kind", "")) == "crashed_heli":
+			for _w in range(5):
+				_wave_queue.append("zombie")
+			if _hud and is_instance_valid(_hud) and _hud.has_method("show_banner"):
+				_hud.show_banner("ПОДБИТЫЙ ВЕРТОЛЁТ: ПРИПАСЫ ЗАБРАНЫ! ТРЕВОГА!", 3.0)
+		else:
+			if _hud and is_instance_valid(_hud) and _hud.has_method("show_banner"):
+				_hud.show_banner("ЗАБРОШЕННЫЙ БУНКЕР: СХРОН ОТКРЫТ!", 3.0)
 
 
 ## The callsign of a station. The name of the task stays hidden from the
@@ -1569,6 +1721,11 @@ func spawn_barrel(pos: Vector2, owner_node: Node = null) -> Barrel:
 		return null
 	entities.add_child(b)
 	b.global_position = pos
+	if owner_node == null:
+		var drum := b.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		if drum:
+			drum.texture = preload("res://assets/missions/drum.svg")
+			drum.scale = Vector2.ONE * 0.18
 	if owner_node is Node2D:
 		b.source_owner = owner_node as Node2D
 	return b
@@ -1580,6 +1737,10 @@ func spawn_mine(pos: Vector2) -> ProximityMine:
 		return null
 	entities.add_child(m)
 	m.global_position = pos
+	if m.mine_sprite:
+		m.catalog_art = "mission"
+		m.mine_sprite.texture = preload("res://assets/missions/mine.svg")
+		m.mine_sprite.scale = Vector2.ONE * 0.16
 	return m
 
 
@@ -1634,9 +1795,12 @@ func _make_cargo_outline_material(sprite_scale: float) -> ShaderMaterial:
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	match kind:
 		"flag":
-			return _make_prop_sprite(TEX_FLAG, pos, PROP_SCALE)
+			return _make_prop_sprite(TEX_FLAG, pos, 0.34)
 		"jeep":
-			return _make_prop_sprite(TEX_JEEP, pos, PROP_SCALE)
+			var vehicle := ESCORT_JEEP.new()
+			vehicle.position = pos
+			add_child(vehicle)
+			return vehicle
 		"barricade":
 			return _make_barricade(pos)
 		"samples":
@@ -1648,9 +1812,9 @@ func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 		"demolition_target":
 			return _make_demolition_target(pos)
 		"cage":
-			return _make_cage(pos)
+			return _make_cage(pos, maxi(1, data.get("count", 2)))
 		"prisoner":
-			return _make_prisoner(pos)
+			return _make_prisoner(pos, data.get("index", 0))
 		"nest":
 			return _make_nest(pos)
 		"plane_wreck":
@@ -1658,11 +1822,29 @@ func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	return Node2D.new()
 
 
-func set_objective_fog(enabled: bool) -> void:
-	if enabled:
-		_target_tint = Color(0.14, 0.18, 0.16, 0.34)
-	else:
-		_target_tint = Color(0.0, 0.0, 0.0, 0.0)
+func set_objective_fog(_enabled: bool) -> void:
+	_sync_station_fog()
+
+
+func _sync_station_fog() -> void:
+	if not is_instance_valid(current_room) or not current_room.has_method("get_atmosphere"):
+		return
+	var atmosphere: AtmosphereLayer = current_room.get_atmosphere()
+	if not is_instance_valid(atmosphere):
+		return
+	var centers: Array[Vector2] = []
+	for i in station_modifier_states.size():
+		var ms: Dictionary = station_modifier_states[i]
+		var hacking := i < objectives.size() and bool(objectives[i].state.get("fog_active", false))
+		var foggy := false
+		if ms.get("state") == "active":
+			for modifier in ms.get("mods", []):
+				if modifier.get("id") in ["rice_fog", "fog"]:
+					foggy = true
+					break
+		if hacking or foggy:
+			centers.append(ms.zone)
+	atmosphere.set_fog_zones(centers)
 
 
 func _make_demolition_target(pos: Vector2) -> Node2D:
@@ -1670,57 +1852,38 @@ func _make_demolition_target(pos: Vector2) -> Node2D:
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var base := Polygon2D.new()
-	base.polygon = PackedVector2Array([
-		Vector2(-52.0, -32.0), Vector2(52.0, -32.0),
-		Vector2(56.0, 32.0), Vector2(-56.0, 32.0),
-	])
-	base.color = Color(0.28, 0.24, 0.17, 1.0)
-	root.add_child(base)
-	var roof := Polygon2D.new()
-	roof.polygon = PackedVector2Array([
-		Vector2(-46.0, -24.0), Vector2(46.0, -24.0),
-		Vector2(46.0, 20.0), Vector2(-46.0, 20.0),
-	])
-	roof.color = Color(0.38, 0.34, 0.24, 1.0)
-	root.add_child(roof)
-	for x_off in [-24.0, 0.0, 24.0]:
-		var beam := Polygon2D.new()
-		beam.polygon = PackedVector2Array([
-			Vector2(x_off - 4.0, -28.0), Vector2(x_off + 4.0, -28.0),
-			Vector2(x_off + 4.0, 28.0), Vector2(x_off - 4.0, 28.0),
-		])
-		beam.color = Color(0.20, 0.15, 0.10, 1.0)
-		root.add_child(beam)
+	_art(root, preload("res://assets/missions/depot.svg"), 96, -22)
 	GameGroundShadow.contact_only(root,Vector2(0,23.),104.,35.)
 	return root
 
 
-func _make_cage(pos: Vector2) -> Node2D:
+const CAPTIVES := [preload("res://assets/missions/captive0.svg"), preload("res://assets/missions/captive1.svg")]
+
+
+func _art(root: Node2D, tex: Texture2D, width: float, y: float) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.texture = tex
+	sprite.scale = Vector2.ONE * (width / tex.get_width())
+	sprite.position.y = y
+	root.add_child(sprite)
+	return sprite
+
+
+func _make_cage(pos: Vector2, count: int) -> Node2D:
 	var root := Node2D.new()
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var floor_poly := Polygon2D.new()
-	floor_poly.polygon = PackedVector2Array([
-		Vector2(-32.0, -24.0), Vector2(32.0, -24.0),
-		Vector2(32.0, 24.0), Vector2(-32.0, 24.0),
-	])
-	floor_poly.color = Color(0.22, 0.18, 0.12, 0.9)
-	root.add_child(floor_poly)
-	for i in 5:
-		var bx := -24.0 + float(i) * 12.0
-		var bar := Polygon2D.new()
-		bar.polygon = PackedVector2Array([
-			Vector2(bx - 2.0, -24.0), Vector2(bx + 2.0, -24.0),
-			Vector2(bx + 2.0, 24.0), Vector2(bx - 2.0, 24.0),
-		])
-		bar.color = Color(0.54, 0.45, 0.28, 1.0)
-		root.add_child(bar)
+	_art(root, preload("res://assets/missions/cell.svg"), 119, -25)
+	for i in count:
+		var captive := _art(root, CAPTIVES[i % 2], minf(32, 90.0 / count), -21)
+		captive.name = "Inside%d" % i
+		captive.position.x = (i - (count - 1) * 0.5) * 37.0 / maxi(1, count - 1) - 6.0
+	_art(root, preload("res://assets/missions/bars.svg"), 119, -25).name = "Gate"
 	var bg := ColorRect.new()
 	bg.name = "CageProgressBg"
 	bg.size = Vector2(56.0, 6.0)
-	bg.position = Vector2(-28.0, -34.0)
+	bg.position = Vector2(-28.0, -69.0)
 	bg.color = Color(0.08, 0.08, 0.08, 0.85)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.visible = false
@@ -1728,7 +1891,7 @@ func _make_cage(pos: Vector2) -> Node2D:
 	var prog := ColorRect.new()
 	prog.name = "CageProgress"
 	prog.size = Vector2(0.0, 4.0)
-	prog.position = Vector2(-27.0, -33.0)
+	prog.position = Vector2(-27.0, -68.0)
 	prog.color = Color(0.45, 0.88, 0.65, 1.0)
 	prog.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prog.visible = false
@@ -1737,35 +1900,22 @@ func _make_cage(pos: Vector2) -> Node2D:
 	return root
 
 
-func _make_prisoner(pos: Vector2) -> Node2D:
+func _make_prisoner(pos: Vector2, index: int) -> Node2D:
 	var root := Node2D.new()
 	root.position = pos
 	root.z_index = 3
 	add_child(root)
-	var body := Polygon2D.new()
-	body.polygon = PackedVector2Array([
-		Vector2(-8.0, -14.0), Vector2(8.0, -14.0),
-		Vector2(8.0, 10.0), Vector2(-8.0, 10.0),
-	])
-	body.color = Color(0.42, 0.62, 0.36, 1.0)
-	root.add_child(body)
-	var head := Polygon2D.new()
-	head.polygon = PackedVector2Array([
-		Vector2(-6.0, -24.0), Vector2(6.0, -24.0),
-		Vector2(6.0, -14.0), Vector2(-6.0, -14.0),
-	])
-	head.color = Color(0.86, 0.72, 0.56, 1.0)
-	root.add_child(head)
+	_art(root, CAPTIVES[index % 2], 32, -18).name = "Portrait"
 	var hp_bg := ColorRect.new()
 	hp_bg.size = Vector2(24.0, 4.0)
-	hp_bg.position = Vector2(-12.0, -32.0)
+	hp_bg.position = Vector2(-12.0, -48.0)
 	hp_bg.color = Color(0.10, 0.10, 0.10, 0.85)
 	hp_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hp_bg)
 	var hp_bar := ColorRect.new()
 	hp_bar.name = "HpBar"
 	hp_bar.size = Vector2(22.0, 2.0)
-	hp_bar.position = Vector2(-11.0, -31.0)
+	hp_bar.position = Vector2(-11.0, -47.0)
 	hp_bar.color = Color(0.45, 0.90, 0.55, 1.0)
 	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hp_bar)
@@ -1778,23 +1928,7 @@ func _make_nest(pos: Vector2) -> Node2D:
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var outer := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for i in range(10):
-		var a := TAU * float(i) / 10.0
-		var r := 34.0 if (i % 2 == 0) else 26.0
-		pts.append(Vector2(cos(a) * r, sin(a) * r * 0.85))
-	outer.polygon = pts
-	outer.color = Color(0.32, 0.14, 0.16, 1.0)
-	root.add_child(outer)
-	var inner := Polygon2D.new()
-	var ipts := PackedVector2Array()
-	for i in range(8):
-		var a := TAU * float(i) / 8.0
-		ipts.append(Vector2(cos(a) * 16.0, sin(a) * 13.0))
-	inner.polygon = ipts
-	inner.color = Color(0.58, 0.18, 0.22, 1.0)
-	root.add_child(inner)
+	_art(root, preload("res://assets/missions/nest.svg"), 72, -2)
 	var hp_bg := ColorRect.new()
 	hp_bg.size = Vector2(44.0, 5.0)
 	hp_bg.position = Vector2(-22.0, -38.0)
@@ -1817,20 +1951,7 @@ func _make_plane_wreck(pos: Vector2) -> Node2D:
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var wing := Polygon2D.new()
-	wing.polygon = PackedVector2Array([
-		Vector2(-68.0, -10.0), Vector2(68.0, -18.0),
-		Vector2(64.0, 8.0), Vector2(-64.0, 14.0),
-	])
-	wing.color = Color(0.32, 0.36, 0.30, 1.0)
-	root.add_child(wing)
-	var fuselage := Polygon2D.new()
-	fuselage.polygon = PackedVector2Array([
-		Vector2(-16.0, -48.0), Vector2(16.0, -48.0),
-		Vector2(14.0, 44.0), Vector2(-14.0, 44.0),
-	])
-	fuselage.color = Color(0.26, 0.30, 0.24, 1.0)
-	root.add_child(fuselage)
+	_art(root, preload("res://assets/missions/wreck.svg"), 124, -12)
 	var beacon := ColorRect.new()
 	beacon.size = Vector2(10.0, 10.0)
 	beacon.position = Vector2(-5.0, -5.0)
@@ -1848,7 +1969,7 @@ func _make_prop_sprite(tex: Texture2D, pos: Vector2, sc: float) -> Sprite2D:
 	spr.position = pos
 	spr.z_index = 2
 	add_child(spr)
-	var kind:="jeep" if tex==TEX_JEEP else "flag" if tex==TEX_FLAG else "samples"
+	var kind:="flag" if tex==TEX_FLAG else "samples"
 	GameGroundShadow.attach(spr,spr,kind,-2)
 	return spr
 
@@ -1858,23 +1979,7 @@ func _make_barricade(pos: Vector2) -> Node2D:
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	var log_specs := [
-		{"rot": -0.22, "offset": Vector2(0.0, -8.0), "w": 68.0, "h": 13.0, "col": Color(0.28, 0.19, 0.11, 1.0)},
-		{"rot": 0.18, "offset": Vector2(2.0, 5.0), "w": 62.0, "h": 12.0, "col": Color(0.22, 0.14, 0.08, 1.0)},
-		{"rot": -0.05, "offset": Vector2(-3.0, 15.0), "w": 54.0, "h": 10.0, "col": Color(0.32, 0.22, 0.13, 1.0)},
-	]
-	for spec in log_specs:
-		var poly := Polygon2D.new()
-		var hw: float = float(spec["w"]) * 0.5
-		var hh: float = float(spec["h"]) * 0.5
-		poly.polygon = PackedVector2Array([
-			Vector2(-hw, -hh), Vector2(hw, -hh),
-			Vector2(hw, hh), Vector2(-hw, hh),
-		])
-		poly.color = spec["col"]
-		poly.position = spec["offset"]
-		poly.rotation = float(spec["rot"])
-		root.add_child(poly)
+	_art(root, preload("res://assets/missions/block.svg"), 66, -6)
 	var bg := ColorRect.new()
 	bg.name = "BarricadeProgressBg"
 	bg.size = Vector2(56.0, 6.0)
@@ -2021,11 +2126,9 @@ func build_jeep_route(start_pos: Vector2) -> Dictionary:
 
 func _make_radio(pos: Vector2) -> Sprite2D:
 	var spr := Sprite2D.new()
-	spr.texture = TEX_LOBBY_ATLAS
-	spr.region_enabled = true
-	spr.region_rect = RADIO_REGION
-	spr.scale = Vector2(RADIO_WIDTH / RADIO_REGION.size.x, RADIO_WIDTH / RADIO_REGION.size.x)
-	spr.offset = Vector2(0.0, -RADIO_REGION.size.y * 0.5)
+	spr.texture = preload("res://assets/missions/radio.svg")
+	spr.scale = Vector2.ONE * (52.0 / spr.texture.get_width())
+	spr.offset.y = -70
 	spr.position = pos
 	spr.z_index = 2
 	add_child(spr)
@@ -2109,6 +2212,9 @@ func projectile_positions() -> Array[Vector2]:
 func set_carrying(player: PlayerEntity, carrying: bool) -> void:
 	if is_instance_valid(player):
 		player.carrying_cargo = carrying
+		if not carrying:
+			player.carrying_shell = false
+			player.cargo_texture = null
 
 
 func _ring(point: Vector2, radius: float, progress := 0.0) -> void:
@@ -2131,21 +2237,17 @@ func _draw_objectives() -> void:
 			_ring(obj.zone, STATION_TRIGGER)
 			continue
 		if not obj.cargo.is_empty():
-			_ring(obj.dropoff, obj.drop_radius)
+			_ring(obj.dropoff, obj.drop_radius, obj.load_progress)
 			for item in obj.cargo:
 				if not is_instance_valid(item.carrier):
 					_ring(item.box.global_position, 32)
 			continue
 		if obj.stage < obj.route.size():
-			_ring(obj.checkpoint, 78, obj.stage_time / float(obj.route[obj.stage][3]))
+			_ring(obj.checkpoint, 32 if obj.route[obj.stage][1] == "keys" else 78, obj.stage_time / float(obj.route[obj.stage][3]))
 			continue
 		var st := obj.state
 		var radius := float(obj.params.get("zone_radius", 0))
 		match obj.mode:
-			"artillery_battery":
-				var idx := int(st.active_gun)
-				if idx < st.guns.size():
-					_ring(st.guns[idx].pos, radius, st.guns[idx].progress)
 			"destroy", "breach", "defuse", "nests":
 				for n in obj._spawned:
 					if is_instance_valid(n) and n is Node2D and n.visible:
@@ -2158,7 +2260,7 @@ func _draw_objectives() -> void:
 				if st.cage_opened:
 					_ring(extract_pos, 140)
 				else:
-					_ring(obj.zone, radius, st.open_progress)
+					_ring(obj.zone, 43, st.open_progress)
 			_:
 				if obj.mode in ["demolition", "clear"] or st.get("phase", 1) == 2:
 					radius = float(obj.params.radius)
@@ -2343,9 +2445,7 @@ func _refresh_active_modifiers() -> void:
 	if not is_modifier_active("dry_season"):
 		_dry_fires.clear()
 	_sync_atmosphere_rain()
-	if is_instance_valid(current_room):
-		if current_room.has_method("set_fog_enabled"):
-			current_room.set_fog_enabled(is_modifier_active("rice_fog"))
+	_sync_station_fog()
 	if _hud and is_instance_valid(_hud):
 		_hud.set_modifiers(_active_modifiers)
 		if _hud.has_method("set_comms_jammed"):
@@ -2378,6 +2478,20 @@ func notify_objective_message(obj: MissionObjective, text: String) -> void:
 
 
 ## The gun fires on the spot: everything in the radius dies.
+func fire_loaded_shell(gun: Vector2, fallback: Vector2) -> void:
+	var target := fallback
+	var nearest := 900.0
+	for enemy in enemies_in_radius(gun, nearest):
+		var distance := gun.distance_to(enemy.global_position)
+		if distance < nearest:
+			target = enemy.global_position
+			nearest = distance
+	GameArtilleryImpact.spawn(self, target, 112.0)
+	for enemy in enemies_in_radius(target, 112.0):
+		if enemy is CreatureBase:
+			enemy.take_damage(500.0, null, Vector2.ZERO)
+
+
 func artillery_strike(target: Vector2, radius: float) -> void:
 	for i in 7:
 		var pos := target + Vector2(randf_range(-radius, radius), randf_range(-radius * 0.4, radius * 0.4))
@@ -2404,7 +2518,7 @@ func _ground_y() -> float:
 func _notify(text: String) -> void:
 	if _hud and is_instance_valid(_hud):
 		_hud.add_message(text)
-	if has_node("/root/NetworkManager"):
+	if is_inside_tree() and has_node("/root/NetworkManager"):
 		var nm := get_node("/root/NetworkManager")
 		if nm.is_network_active():
 			nm.send_world_event("mission_message", {"text": text})
@@ -2563,8 +2677,6 @@ func _update_minimap(delta: float) -> void:
 					pos = item.box.global_position
 			elif obj.stage < obj.route.size():
 				pos = obj.checkpoint
-			elif obj.mode == "artillery_battery" and obj.state.active_gun < obj.state.guns.size():
-				pos = obj.state.guns[obj.state.active_gun].pos
 		if obj.mode == "escort":
 			var jp: Node2D = obj.state.get("jeep")
 			if is_instance_valid(jp):
