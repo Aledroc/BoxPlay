@@ -281,27 +281,53 @@ func _on_infected_charge_impact(_source:Node2D,_target:Node2D,_damage:float)->vo
 	_attack_anim_timer=.48
 
 
+static var _vis_players_frame: int = -1
+static var _vis_players: Array = []
+
 func _on_animation_finished() -> void:
 	if _death_started and char_sprite and char_sprite.animation.begins_with("dying_"):
 		var dir_suffix := char_sprite.animation.substr(6)
 		var dead_anim := "dead_" + dir_suffix
 		_play_anim(dead_anim, "dead", false)
+		set_process(false)
 
 
 func _process(delta: float) -> void:
 	if _attack_anim_timer > 0.0:
 		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
 	var actor:=get_parent()
-	# Only client replicas, never authoritative anatomies/hit zones.
-	# Very far offscreen decorative poses are refreshed at ~5 Hz.
-	if actor and actor.has_meta("network_visual_puppet") and get_viewport().get_camera_2d():
-		var canvas_pos:=get_global_transform_with_canvas().origin
-		if not get_viewport_rect().grow(180.).has_point(canvas_pos):
-			_offscreen_pose_delta+=delta
-			if _offscreen_pose_delta<.18:return
-			delta=minf(_offscreen_pose_delta,.24)
-		else:delta=minf(delta+_offscreen_pose_delta,.12)
-	_offscreen_pose_delta=0.
+	# Distance/offscreen LOD for non-player actors and network puppets.
+	if actor and (actor.has_meta("network_visual_puppet") or not (actor is PlayerEntity)):
+		var step := 0.0
+		var cam := get_viewport().get_camera_2d()
+		if cam:
+			var canvas_pos := get_global_transform_with_canvas().origin
+			if not get_viewport_rect().grow(180.0).has_point(canvas_pos):
+				step = 0.15
+		if step == 0.0 and actor is Node2D and is_inside_tree():
+			var proc_frame := Engine.get_process_frames()
+			if proc_frame != _vis_players_frame:
+				_vis_players_frame = proc_frame
+				_vis_players = get_tree().get_nodes_in_group("players")
+			var min_dist_sq := INF
+			var actor_pos := (actor as Node2D).global_position
+			for pl in _vis_players:
+				if is_instance_valid(pl) and pl is Node2D:
+					if pl is CreatureBase and (pl as CreatureBase).is_dead:
+						continue
+					min_dist_sq = minf(min_dist_sq, actor_pos.distance_squared_to((pl as Node2D).global_position))
+			if min_dist_sq > 722500.0:
+				step = 0.15
+			elif min_dist_sq > 202500.0:
+				step = 0.033
+		if step > 0.0:
+			_offscreen_pose_delta += delta
+			if _offscreen_pose_delta < step:
+				return
+			delta = minf(_offscreen_pose_delta, 0.24)
+		elif _offscreen_pose_delta > 0.0:
+			delta = minf(delta + _offscreen_pose_delta, 0.12)
+	_offscreen_pose_delta = 0.0
 	_sync_visuals(delta)
 	_update_queen_motion(delta)
 

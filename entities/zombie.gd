@@ -179,8 +179,11 @@ func _physics_process(delta: float) -> void:
 
 	path_refresh_timer -= delta
 	if path_refresh_timer <= 0.0 or not is_instance_valid(current_target):
-		path_refresh_timer = target_refresh_interval
 		_find_nearest_target()
+		var refresh_interval := target_refresh_interval
+		if is_instance_valid(current_target) and global_position.distance_squared_to(current_target.global_position) > 810000.0:
+			refresh_interval = maxf(target_refresh_interval, 0.85)
+		path_refresh_timer = refresh_interval + randf_range(0.0, 0.12)
 		_update_navigation_path()
 
 	if hit_stun_timer > 0.0 or is_stunned() or knockback_velocity.length_squared() > 25.0:
@@ -193,9 +196,17 @@ func _physics_process(delta: float) -> void:
 	if _tick_patrol_and_alarm(delta):
 		return
 
+	if is_instance_valid(current_target) and global_position.distance_squared_to(current_target.global_position) > 722500.0:
+		if ((Engine.get_physics_frames() + get_instance_id()) & 1) == 1:
+			return
+		delta *= 2.0
+
 	_follow_path_and_move(delta)
 	_check_melee_attack()
 
+
+static var _cached_players_frame: int = -1
+static var _cached_players: Array = []
 
 func _find_nearest_target() -> void:
 	if not is_inside_tree():
@@ -203,11 +214,16 @@ func _find_nearest_target() -> void:
 	var tree = get_tree()
 	if not tree:
 		return
-	var players = tree.get_nodes_in_group("players")
+	var phys_frame := Engine.get_physics_frames()
+	if phys_frame != _cached_players_frame:
+		_cached_players_frame = phys_frame
+		_cached_players = tree.get_nodes_in_group("players")
 	var closest: Node2D = null
 	var min_dist_sq: float = INF
 
-	for p in players:
+	for p in _cached_players:
+		if not is_instance_valid(p):
+			continue
 		if p is CreatureBase and (p as CreatureBase).is_dead:
 			continue
 		var dist_sq = global_position.distance_squared_to(p.global_position)
@@ -333,9 +349,10 @@ func _follow_path_and_move(delta: float) -> void:
 
 	if current_target and is_instance_valid(current_target):
 		var target_pos = current_target.global_position
-		var dist = global_position.distance_to(target_pos)
+		var dist_sq := global_position.distance_squared_to(target_pos)
+		var stop_dist := attack_range * 0.85
 
-		if dist <= attack_range * 0.85:
+		if dist_sq <= stop_dist * stop_dist:
 			# Stop right inside melee range to swing
 			move_dir = Vector2.ZERO
 		elif _nudge_timer > 0.0 and _nudge_dir != Vector2.ZERO:
@@ -377,8 +394,9 @@ func _follow_path_and_move(delta: float) -> void:
 				break
 
 	if not attacked_obstacle and move_dir != Vector2.ZERO:
-		var moved_dist := global_position.distance_to(pre_pos)
-		if moved_dist < speed * delta * 0.2:
+		var min_move := speed * delta * 0.2
+		var moved_sq := global_position.distance_squared_to(pre_pos)
+		if moved_sq < min_move * min_move:
 			stuck_timer += delta
 			if stuck_timer >= 0.4:
 				stuck_timer = 0.0

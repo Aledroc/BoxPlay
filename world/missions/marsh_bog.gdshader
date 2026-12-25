@@ -12,6 +12,7 @@ void fragment(){
  float a=atan(p.y,p.x);float d=length(p);
  float edge=1.02+.11*sin(a*3.+seed_offset)+.07*sin(a*7.-seed_offset);
  float alpha=(1.-smoothstep(edge-.25,edge,d))*.84;
+ if(alpha<=0.) discard;
  vec3 mud=texture(mud_tex,world/106.).rgb;
  float mottled=ns(world*.083);
  vec3 c=mix(vec3(.135,.175,.112),mud*vec3(.60,.71,.49),.22+.22*mottled);

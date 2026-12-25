@@ -846,8 +846,11 @@ func update_teammate_indicators(teammates: Array[Dictionary], camera_rect: Rect2
 			"name": str(tm.get("name", "")),
 		})
 	if _teammate_layer != null and is_instance_valid(_teammate_layer):
-		_teammate_layer.indicators = active_teammate_indicators.duplicate(true)
-		_teammate_layer.queue_redraw()
+		var had_any: bool = not _teammate_layer.indicators.is_empty()
+		var has_any: bool = not active_teammate_indicators.is_empty()
+		if had_any or has_any:
+			_teammate_layer.indicators = active_teammate_indicators.duplicate()
+			_teammate_layer.queue_redraw()
 
 
 func _input(event: InputEvent) -> void:

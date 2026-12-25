@@ -243,6 +243,8 @@ func _make_district(d:Dictionary)->void:
 	var field_soil:=_poly(holder,perimeter,Color(.40,.39,.24,.22))
 	field_soil.name="SharedTerraceEarth";field_soil.material=_soil_material
 	var bank_vertices:=PackedVector2Array();var bank_colors:=PackedColorArray()
+	var rim_vertices:=PackedVector2Array();var rim_colors:=PackedColorArray()
+	var rim_color:=Color(.31,.33,.20,.46)
 	var plant_positions:Array[Vector2]=[]
 	var plant_scales:Array[float]=[]
 	var plant_colors:Array[Color]=[]
@@ -259,7 +261,10 @@ func _make_district(d:Dictionary)->void:
 		# Uneven water follows the contour ledge. Shared earth banks and
 		# approved ground texture between terraces remain walkable.
 		var rim:=Geometry2D.offset_polygon(inner,2.1,Geometry2D.JOIN_MITER)
-		if not rim.is_empty():_poly(holder,rim[0],Color(.31,.33,.20,.46))
+		if not rim.is_empty():
+			var rim_poly:PackedVector2Array=rim[0]
+			for idx in Geometry2D.triangulate_polygon(rim_poly):
+				rim_vertices.append(rim_poly[idx]);rim_colors.append(rim_color)
 		var water_color:=Color(1.14,1.08,.96,1.).lerp(Color(1.02,1.09,.90,1.),rng.randf_range(.05,.65))
 		var fill:=_poly(holder,inner,water_color)
 		fill.name="FloodedPlot_%d"%plots;fill.material=_water_material
@@ -314,6 +319,12 @@ func _make_district(d:Dictionary)->void:
 					var g:=rng.randf_range(.84,1.08);plant_colors.append(Color(g,g,g*.95,1.0))
 				x+=22.0
 			y+=19.5;row+=1
+	if not rim_vertices.is_empty():
+		var rim_mesh:=ArrayMesh.new();var rim_arrays:=[];rim_arrays.resize(Mesh.ARRAY_MAX)
+		rim_arrays[Mesh.ARRAY_VERTEX]=rim_vertices;rim_arrays[Mesh.ARRAY_COLOR]=rim_colors
+		rim_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,rim_arrays)
+		var rim_mi:=MeshInstance2D.new();rim_mi.name="TerraceRims";rim_mi.mesh=rim_mesh
+		holder.add_child(rim_mi)
 	_bank_mesh(holder,bank_vertices,bank_colors)
 	for i in range(5):
 		var q:Vector2=perimeter[rng.randi_range(0,perimeter.size()-1)]

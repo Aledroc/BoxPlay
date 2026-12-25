@@ -25,6 +25,9 @@ void fragment() {
 		0.035 * sin(angle * 8.0 + seed_offset * 2.3);
 	float edge_r = 0.86 + lobe;
 	float alpha = 1.0 - smoothstep(edge_r - edge_softness, edge_r + 0.02, dist);
+	if (alpha <= 0.0) {
+		discard;
+	}
 
 	// Subtle slow swirl/ripple inside the puddle
 	float inner_mask = 1.0 - smoothstep(0.0, edge_r, dist);

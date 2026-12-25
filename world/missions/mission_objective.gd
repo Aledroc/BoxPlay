@@ -98,6 +98,10 @@ const SHELL_LOAD_TIME := 3.0
 const SHELL_TEXTURE := preload("res://assets/missions/heavy_shell.svg")
 var station_prop: Node2D
 var checkpoint_prop: Node2D
+var _stage_points: Array[Vector2] = []
+var _stage_props: Array[Node2D] = []
+var _main_cargo_boxes: Array[Sprite2D] = []
+var _main_prespawned: bool = false
 
 const STATION_PROPS := {
 	"flag": "flag", "boss": "radio", "destroy": "demolition_target",
@@ -110,14 +114,130 @@ const STATION_PROPS := {
 
 func start() -> void:
 	route = ROUTES.get(mode, [])
+	_stage_points.clear()
+	_stage_props.clear()
+	_main_cargo_boxes.clear()
+	_main_prespawned = false
 	if not route.is_empty():
-		station_prop = mission.spawn_prop(STATION_PROPS[mode], zone, params)
-		if is_instance_valid(station_prop):station_prop.set_meta("mission_prop_objective",index)
-		_spawned.append(station_prop)
-		if mode == "flag":
-			(station_prop as Sprite2D).texture = preload("res://assets/missions/lowered.svg")
+		if mode != "breach":
+			station_prop = mission.spawn_prop(STATION_PROPS[mode], zone, params)
+			if is_instance_valid(station_prop):
+				station_prop.set_meta("mission_prop_objective", index)
+			_spawned.append(station_prop)
+			if mode == "flag":
+				(station_prop as Sprite2D).texture = preload("res://assets/missions/lowered.svg")
+		for i in route.size():
+			var task: Array = route[i]
+			var pt := zone if task[2] == -1 else _spot(float(task[2]) * PI / 4, 310)
+			_stage_points.append(pt)
+			if task[1] == "courier" or task[1] == "keys":
+				_stage_props.append(_make_cargo_box(pt))
+			elif pt == zone and is_instance_valid(station_prop):
+				_stage_props.append(station_prop)
+			else:
+				var prop: Node2D = mission.spawn_prop("radio" if task[1] == "hold" else "flag", pt)
+				_spawned.append(prop)
+				_stage_props.append(prop)
+	_prespawn_main_objects()
 	time_limit = maxf(time_limit + 135.0, 240.0 if mode in ["escort", "rescue", "artillery_battery"] else 180.0)
 	_begin_stage()
+
+
+func _prespawn_main_objects() -> void:
+	match mode:
+		"destroy":
+			var count := int(params.get("count", 3))
+			var groups: Array = []
+			for i in count:
+				var spot := _spot(TAU * i / count, 235)
+				var group: Array = []
+				for j in 3:
+					var b: Barrel = mission.spawn_barrel(spot + Vector2(float(j) * 26.0 - 26.0, 0.0))
+					b.exploded.connect(_on_barrel_exploded.bind(group))
+					group.append(b)
+					_spawned.append(b)
+				groups.append(group)
+			state["groups"] = groups
+		"defuse":
+			var count := int(params.get("count", 4))
+			var mines: Array = []
+			for i in count:
+				var m: ProximityMine = mission.spawn_mine(_spot(TAU * i / count, 180))
+				mines.append(m)
+				_spawned.append(m)
+			state["mines"] = mines
+		"breach":
+			var wall: Array = []
+			for i in 8:
+				var b: Barrel = mission.spawn_barrel(zone + Vector2(float(i) * 28.0 - 98.0, 0.0))
+				b.exploded.connect(_on_breach_barrel_exploded.bind(b))
+				wall.append(b)
+				_spawned.append(b)
+			state["wall"] = wall
+		"nests":
+			var count := clampi(int(params.get("count", 4)), 3, 5)
+			var nests: Array = []
+			for i in count:
+				var ang := TAU * float(i) / float(count)
+				var pos := _spot(ang, 225)
+				var n_node: Node2D = mission.spawn_prop("nest", pos, {})
+				_spawned.append(n_node)
+				nests.append({
+					"node": n_node,
+					"pos": pos,
+					"hp": 180.0,
+					"max_hp": 180.0,
+					"destroyed": false,
+					"spawn_timer": randf_range(4.0, 7.0),
+				})
+			state["nests"] = nests
+		"escort":
+			var jeep_route: Dictionary = {}
+			if mission.has_method("build_jeep_route"):
+				jeep_route = mission.build_jeep_route(zone)
+			var waypoints: PackedVector2Array = jeep_route.get("waypoints", PackedVector2Array([zone, zone + Vector2(2600.0, 0.0)]))
+			if waypoints.size() < 2:
+				waypoints = PackedVector2Array([zone, zone + Vector2(2600.0, 0.0)])
+			var total_length := float(jeep_route.get("total_length", 0.0))
+			if total_length <= 0.0:
+				for i in range(waypoints.size() - 1):
+					total_length += waypoints[i].distance_to(waypoints[i + 1])
+				total_length = maxf(total_length, 1.0)
+			var start_pos: Vector2 = waypoints[0]
+			var target_pos: Vector2 = jeep_route.get("target", waypoints[waypoints.size() - 1])
+			var jeep := station_prop as Sprite2D
+			if is_instance_valid(jeep):
+				jeep.global_position = start_pos
+				var first_dir := waypoints[1] - waypoints[0]
+				if first_dir.length_squared() > 0.001:
+					jeep.call("drive", first_dir, 0.0)
+			var barricades: Array = []
+			for frac in [0.35, 0.70]:
+				var b_pos := _point_along_route(waypoints, total_length * float(frac))
+				var b_node: Node2D = mission.spawn_prop("barricade", b_pos, {})
+				if is_instance_valid(b_node):
+					_spawned.append(b_node)
+				barricades.append({
+					"node": b_node,
+					"pos": b_pos,
+					"progress": 0.0,
+					"cleared": false,
+				})
+			state["jeep"] = jeep
+			state["waypoints"] = waypoints
+			state["target_pos"] = target_pos
+			state["total_length"] = total_length
+			state["barricades"] = barricades
+		"search":
+			var count := int(params.get("count", 3))
+			for i in count:
+				_main_cargo_boxes.append(_make_cargo_box(_spot(TAU * i / maxf(1.0, float(count)), 320 + 45 * i)))
+		"demolition":
+			var count := maxi(1, int(params.get("count", 2)))
+			for i in count:
+				var ang := TAU * float(i) / float(count)
+				_main_cargo_boxes.append(_make_cargo_box(_spot(ang, 285)))
+	_main_prespawned = true
 
 
 func _spot(angle: float, distance: float) -> Vector2:
@@ -132,9 +252,6 @@ func _spot(angle: float, distance: float) -> Vector2:
 
 func _begin_stage() -> void:
 	stage_time = 0.0
-	if is_instance_valid(checkpoint_prop) and checkpoint_prop != station_prop:
-		_spawned.erase(checkpoint_prop)
-		checkpoint_prop.queue_free()
 	checkpoint_prop = null
 	if stage >= route.size():
 		if is_instance_valid(station_prop) and mode in ["boss", "destroy", "defuse", "breach", "nests"]:
@@ -143,16 +260,17 @@ func _begin_stage() -> void:
 		_start_main()
 		return
 	var task: Array = route[stage]
-	checkpoint = zone if task[2] == -1 else _spot(float(task[2]) * PI / 4, 310)
+	checkpoint = _stage_points[stage] if stage < _stage_points.size() else (zone if task[2] == -1 else _spot(float(task[2]) * PI / 4, 310))
+	var prop: Node2D = _stage_props[stage] if stage < _stage_props.size() else null
 	if task[1] == "courier":
-		_add_cargo(checkpoint, zone)
-	elif task[1] == "keys":
-		checkpoint_prop = _make_cargo_box(checkpoint)
-	elif checkpoint == zone:
-		checkpoint_prop = station_prop
+		if is_instance_valid(prop):
+			dropoff = zone
+			drop_radius = 42.0
+			cargo.append({"box": prop, "carrier": null})
+		else:
+			_add_cargo(checkpoint, zone)
 	else:
-		checkpoint_prop = mission.spawn_prop("radio" if task[1] == "hold" else "flag", checkpoint)
-		_spawned.append(checkpoint_prop)
+		checkpoint_prop = prop
 	_spawn_wave(5 if task[1] == "secure" else 3)
 
 
@@ -160,8 +278,9 @@ func instruction() -> String:
 	if mode in ["deliver", "artillery_battery"] and not cargo.is_empty():
 		if load_progress > 0.0:
 			return "Заряжание · оставайтесь у пушки %.1f с" % ((1.0 - load_progress) * SHELL_LOAD_TIME)
-		if is_instance_valid(cargo[0].carrier):
-			return "Несите снаряд к пушке · G — положить"
+		for item in cargo:
+			if is_instance_valid(item.carrier):
+				return "Несите снаряд к пушке · G — положить"
 		return "Подойдите к снаряду, чтобы поднять его"
 	if not cargo.is_empty():
 		if stage < route.size():
@@ -491,18 +610,19 @@ func _on_boss_died(_creature: CreatureBase) -> void:
 
 
 func _start_destroy() -> void:
-	var count := int(params.get("count", 3))
-	var groups: Array = []
-	for i in count:
-		var spot := _spot(TAU * i / count, 235)
-		var group: Array = []
-		for j in 3:
-			var b: Barrel = mission.spawn_barrel(spot + Vector2(float(j) * 26.0 - 26.0, 0.0))
-			b.exploded.connect(_on_barrel_exploded.bind(group))
-			group.append(b)
-			_spawned.append(b)
-		groups.append(group)
-	state["groups"] = groups
+	if not (_main_prespawned and state.has("groups")):
+		var count := int(params.get("count", 3))
+		var groups: Array = []
+		for i in count:
+			var spot := _spot(TAU * i / count, 235)
+			var group: Array = []
+			for j in 3:
+				var b: Barrel = mission.spawn_barrel(spot + Vector2(float(j) * 26.0 - 26.0, 0.0))
+				b.exploded.connect(_on_barrel_exploded.bind(group))
+				group.append(b)
+				_spawned.append(b)
+			groups.append(group)
+		state["groups"] = groups
 	_spawn_wave(3)
 
 
@@ -546,13 +666,14 @@ func _destroyed_ratio() -> float:
 
 
 func _start_defuse() -> void:
-	var count := int(params.get("count", 4))
-	var mines: Array = []
-	for i in count:
-		var m: ProximityMine = mission.spawn_mine(_spot(TAU * i / count, 180))
-		mines.append(m)
-		_spawned.append(m)
-	state["mines"] = mines
+	if not (_main_prespawned and state.has("mines")):
+		var count := int(params.get("count", 4))
+		var mines: Array = []
+		for i in count:
+			var m: ProximityMine = mission.spawn_mine(_spot(TAU * i / count, 180))
+			mines.append(m)
+			_spawned.append(m)
+		state["mines"] = mines
 	_spawn_wave(2)
 
 
@@ -590,48 +711,49 @@ func _defused_ratio() -> float:
 
 func _start_escort() -> void:
 	time_limit = maxf(time_limit, 180.0)
-	var route: Dictionary = {}
-	if mission.has_method("build_jeep_route"):
-		route = mission.build_jeep_route(zone)
-	var waypoints: PackedVector2Array = route.get("waypoints", PackedVector2Array([zone, zone + Vector2(2600.0, 0.0)]))
-	if waypoints.size() < 2:
-		waypoints = PackedVector2Array([zone, zone + Vector2(2600.0, 0.0)])
-	var total_length := float(route.get("total_length", 0.0))
-	if total_length <= 0.0:
-		for i in range(waypoints.size() - 1):
-			total_length += waypoints[i].distance_to(waypoints[i + 1])
-		total_length = maxf(total_length, 1.0)
-	var start_pos: Vector2 = waypoints[0]
-	var target_pos: Vector2 = route.get("target", waypoints[waypoints.size() - 1])
-	var jeep := station_prop as Sprite2D
-	jeep.global_position = start_pos
-	if is_instance_valid(jeep):
-		var first_dir := (waypoints[1] - waypoints[0])
-		if first_dir.length_squared() > 0.001:
-			jeep.call("drive", first_dir, 0.0)
-	state["jeep"] = jeep
-	jeep.set_meta("escort_active",true)
-	state["waypoints"] = waypoints
+	if not (_main_prespawned and state.has("waypoints")):
+		var jeep_route: Dictionary = {}
+		if mission.has_method("build_jeep_route"):
+			jeep_route = mission.build_jeep_route(zone)
+		var waypoints: PackedVector2Array = jeep_route.get("waypoints", PackedVector2Array([zone, zone + Vector2(2600.0, 0.0)]))
+		if waypoints.size() < 2:
+			waypoints = PackedVector2Array([zone, zone + Vector2(2600.0, 0.0)])
+		var total_length := float(jeep_route.get("total_length", 0.0))
+		if total_length <= 0.0:
+			for i in range(waypoints.size() - 1):
+				total_length += waypoints[i].distance_to(waypoints[i + 1])
+			total_length = maxf(total_length, 1.0)
+		var start_pos: Vector2 = waypoints[0]
+		var target_pos: Vector2 = jeep_route.get("target", waypoints[waypoints.size() - 1])
+		var jeep := station_prop as Sprite2D
+		jeep.global_position = start_pos
+		if is_instance_valid(jeep):
+			var first_dir := (waypoints[1] - waypoints[0])
+			if first_dir.length_squared() > 0.001:
+				jeep.call("drive", first_dir, 0.0)
+		state["jeep"] = jeep
+		state["waypoints"] = waypoints
+		state["target_pos"] = target_pos
+		state["total_length"] = total_length
+		var barricades: Array = []
+		for frac in [0.35, 0.70]:
+			var b_pos := _point_along_route(waypoints, total_length * float(frac))
+			var b_node: Node2D = mission.spawn_prop("barricade", b_pos, {})
+			if is_instance_valid(b_node):
+				_spawned.append(b_node)
+			barricades.append({
+				"node": b_node,
+				"pos": b_pos,
+				"progress": 0.0,
+				"cleared": false,
+			})
+		state["barricades"] = barricades
+	var active_jeep: Node2D = state.get("jeep")
+	if is_instance_valid(active_jeep):
+		active_jeep.set_meta("escort_active", true)
 	state["wp_index"] = 1
-	state["target_pos"] = target_pos
-	state["total_length"] = total_length
 	state["traveled"] = 0.0
 	state["blocked_by_barricade"] = false
-
-	# Place 2 barricades along the route (at ~35% and ~70% of the path length)
-	var barricades: Array = []
-	for frac in [0.35, 0.70]:
-		var b_pos := _point_along_route(waypoints, total_length * float(frac))
-		var b_node: Node2D = mission.spawn_prop("barricade", b_pos, {})
-		if is_instance_valid(b_node):
-			_spawned.append(b_node)
-		barricades.append({
-			"node": b_node,
-			"pos": b_pos,
-			"progress": 0.0,
-			"cleared": false,
-		})
-	state["barricades"] = barricades
 	_spawn_wave(3)
 
 
@@ -919,14 +1041,20 @@ func _start_deliver() -> void:
 	_spawned.append(station_prop)
 	dropoff = zone
 	drop_radius = 68.0
-	_spawn_shell()
+	var count := int(params.get("count", 3))
+	for i in count:
+		_spawn_shell(i)
 	_spawn_wave(3)
 
 
-func _spawn_shell() -> void:
+func _spawn_shell(shell_idx: int = -1) -> void:
+	var idx := shell_idx if shell_idx >= 0 else _delivered_count()
+	var count := maxf(1.0, float(params.get("count", 3)))
 	var angle := PI
 	if mode == "artillery_battery":
-		angle += TAU * _delivered_count() / int(params.count)
+		angle += TAU * float(idx) / count
+	else:
+		angle += (float(idx) - (count - 1.0) * 0.5) * 0.28
 	var point := _spot(angle, 510.0)
 	if point == zone:
 		point = _spot(angle, 230.0)
@@ -949,16 +1077,24 @@ func _spawn_shell() -> void:
 
 
 func _tick_deliver(delta: float) -> void:
-	var source: Vector2 = cargo[0].box.global_position
+	var prev_count := cargo.size()
+	var source: Vector2 = zone
+	for item in cargo:
+		if is_instance_valid(item.carrier):
+			source = (item.carrier as Node2D).global_position
+			break
+	if source == zone and not cargo.is_empty() and is_instance_valid(cargo[0].box):
+		source = (cargo[0].box as Node2D).global_position
 	_tick_cargo(delta)
-	if not cargo.is_empty():
+	if cargo.size() >= prev_count:
 		return
-	mission.fire_loaded_shell(zone, zone + source.direction_to(zone) * 380.0)
+	var fire_dir := source.direction_to(zone)
+	if fire_dir.length_squared() < 0.001:
+		fire_dir = Vector2.RIGHT.rotated(randf() * TAU)
+	mission.fire_loaded_shell(zone, zone + fire_dir * 380.0)
 	mission.notify_objective_message(self, "Выстрел · %d/%d" % [_delivered_count(), params.count])
-	if _delivered_count() >= int(params.count):
+	if _delivered_count() >= int(params.count) or cargo.is_empty():
 		_finish("ОГНЕВАЯ ЗАДАЧА ВЫПОЛНЕНА")
-	else:
-		_spawn_shell()
 
 func _delivered_count() -> int:
 	return int(state.get("delivered", 0))
@@ -994,13 +1130,14 @@ func _tick_upload(delta: float) -> void:
 
 
 func _start_breach() -> void:
-	var wall: Array = []
-	for i in 8:
-		var b: Barrel = mission.spawn_barrel(zone + Vector2(float(i) * 28.0 - 98.0, 0.0))
-		b.exploded.connect(_on_breach_barrel_exploded.bind(b))
-		wall.append(b)
-		_spawned.append(b)
-	state["wall"] = wall
+	if not (_main_prespawned and state.has("wall")):
+		var wall: Array = []
+		for i in 8:
+			var b: Barrel = mission.spawn_barrel(zone + Vector2(float(i) * 28.0 - 98.0, 0.0))
+			b.exploded.connect(_on_breach_barrel_exploded.bind(b))
+			wall.append(b)
+			_spawned.append(b)
+		state["wall"] = wall
 	_spawn_wave(3)
 
 
@@ -1031,36 +1168,43 @@ func _breach_ratio() -> float:
 
 func _start_search() -> void:
 	state["delivered"] = 0
-	_reveal_cache()
+	dropoff = zone
+	drop_radius = 42.0
+	if not _main_cargo_boxes.is_empty():
+		for box in _main_cargo_boxes:
+			if is_instance_valid(box):
+				cargo.append({"box": box, "carrier": null})
+		_main_cargo_boxes.clear()
+	else:
+		var count := int(params.get("count", 3))
+		for i in count:
+			_add_cargo(_spot(TAU * i / maxf(1.0, float(count)), 320 + 45 * i), zone)
 	_spawn_wave(2)
-
-
-func _reveal_cache() -> void:
-	var index := _delivered_count()
-	_add_cargo(_spot(TAU * index / params.count, 320 + 45 * index), zone)
-	mission.notify_objective_message(self, "Маяк обнаружил тайник %d/%d" % [index + 1, params.count])
 
 
 func _tick_search(_delta: float) -> void:
 	_tick_cargo()
-	if not cargo.is_empty():
-		return
-	if _delivered_count() >= int(params.count):
+	if cargo.is_empty():
 		_finish("ТАЙНИКИ СОБРАНЫ")
-	else:
-		_reveal_cache()
 
 
 func _start_demolition() -> void:
-	var count := maxi(1, int(params.get("count", 2)))
 	state["planted"] = 0
 	state["armed"] = false
 	state["detonate_timer"] = 4.0
 	state["target_node"] = station_prop
-	for i in count:
-		var ang := TAU * float(i) / float(count)
-		_add_cargo(_spot(ang, 285), zone)
+	dropoff = zone
 	drop_radius = 42.0
+	if not _main_cargo_boxes.is_empty():
+		for box in _main_cargo_boxes:
+			if is_instance_valid(box):
+				cargo.append({"box": box, "carrier": null})
+		_main_cargo_boxes.clear()
+	else:
+		var count := maxi(1, int(params.get("count", 2)))
+		for i in count:
+			var ang := TAU * float(i) / float(count)
+			_add_cargo(_spot(ang, 285), zone)
 	_spawn_wave(3)
 
 
@@ -1213,22 +1357,23 @@ func _rescue_ratio() -> float:
 
 
 func _start_nests() -> void:
-	var count := clampi(int(params.get("count", 4)), 3, 5)
-	var nests: Array = []
-	for i in count:
-		var ang := TAU * float(i) / float(count)
-		var pos := _spot(ang, 225)
-		var n_node: Node2D = mission.spawn_prop("nest", pos, {})
-		_spawned.append(n_node)
-		nests.append({
-			"node": n_node,
-			"pos": pos,
-			"hp": 180.0,
-			"max_hp": 180.0,
-			"destroyed": false,
-			"spawn_timer": randf_range(4.0, 7.0),
-		})
-	state["nests"] = nests
+	if not (_main_prespawned and state.has("nests")):
+		var count := clampi(int(params.get("count", 4)), 3, 5)
+		var nests: Array = []
+		for i in count:
+			var ang := TAU * float(i) / float(count)
+			var pos := _spot(ang, 225)
+			var n_node: Node2D = mission.spawn_prop("nest", pos, {})
+			_spawned.append(n_node)
+			nests.append({
+				"node": n_node,
+				"pos": pos,
+				"hp": 180.0,
+				"max_hp": 180.0,
+				"destroyed": false,
+				"spawn_timer": randf_range(4.0, 7.0),
+			})
+		state["nests"] = nests
 	_spawn_wave(3)
 
 

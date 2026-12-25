@@ -14,6 +14,7 @@ void fragment(){
 	float clearing=ns(world*.009+5.)*.7+ns(world*.024-11.)*.3;
 	float worn=smoothstep(.29,.57,clearing);
 	alpha*=mix(.04,.88,worn)*mix(.73,1.,smoothstep(.19,.62,n));
+	if(alpha<=0.) discard;
 	vec3 mud=vec3(.43,.34,.21);vec3 dry=vec3(.55,.45,.28);
 	float patch=smoothstep(.31,.36,coarse)*.4+smoothstep(.59,.64,coarse)*.6;
 	vec3 col=mix(mud,dry,patch);

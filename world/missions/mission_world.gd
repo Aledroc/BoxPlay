@@ -540,6 +540,29 @@ func _update_heli_shadow()->void:
 # FLOW
 # ==============================================================================
 
+var _ridge_view := 0.0
+var _low_zoom := Vector2.ONE
+
+
+func _update_elevation(delta: float) -> void:
+	if not is_instance_valid(camera) or _intro_camera_active or phase == "landing":
+		return
+	if _ridge_view == 0.0:
+		_low_zoom = camera.zoom
+	var level := 0.0
+	var local := _get_local_player()
+	if is_instance_valid(local) and not local.is_dead and current_room is MissionStripRoom:
+		level = maxf(0.0, current_room.elevation_at(local.global_position))
+	if level == 0.0 and _ridge_view == 0.0:
+		return
+	_ridge_view = lerpf(_ridge_view, level, 1.0 - exp(-delta * 7.0))
+	if absf(level - _ridge_view) < 0.001:
+		_ridge_view = level
+	camera.zoom = _low_zoom / (1.0 + 0.20 * _ridge_view)
+
+
+var _markers_redraw_timer: float = 0.0
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	if _finished:
@@ -563,6 +586,7 @@ func _process(delta: float) -> void:
 			if _is_lan_client():_tick_client_extraction_visual(delta)
 			else:_tick_extraction(delta)
 	_tick_reinforcement_flight(delta)
+	_update_elevation(delta)
 	if not _is_lan_client():
 		if phase!="landing":_tick_operation_timer(delta)
 		_tick_reinforcements(delta)
@@ -586,7 +610,10 @@ func _process(delta: float) -> void:
 			_hud.update_stratagem_ui(stratagem_controller, self)
 	_tick_ambient_spawner(delta)
 	_tick_patrol_alarms(delta)
-	_markers.queue_redraw()
+	_markers_redraw_timer -= delta
+	if _markers_redraw_timer <= 0.0:
+		_markers_redraw_timer = 0.06
+		_markers.queue_redraw()
 	_fade_overlay(delta)
 	if is_instance_valid(current_room) and current_room.has_method("get_atmosphere"):
 		var atmosphere: AtmosphereLayer = current_room.get_atmosphere()
@@ -2120,6 +2147,10 @@ func is_spawn_pos_walkable(pos: Vector2, pad: float = 24.0) -> bool:
 	for ob in obstacles:
 		if ob is Dictionary and ob.has("pos") and ob.has("radius"):
 			var ob_pos: Vector2 = ob["pos"]
+			if ob.get("kind") == "cliff":
+				if Geometry2D.get_closest_point_to_segment(pos,ob.a,ob.b).distance_to(pos) <= pad + 15:
+					return false
+				continue
 			var ob_rad: float = float(ob["radius"])
 			if pos.distance_to(ob_pos) <= ob_rad + pad:
 				return false
@@ -2893,6 +2924,11 @@ func build_jeep_route(start_pos: Vector2) -> Dictionary:
 				var cell:=Vector2i(gx,gy)
 				var p:=Vector2((gx+.5)*CELL_SZ,(gy+.5)*CELL_SZ)
 				var solid:=false
+				for hill in plan.get("plateaus", []):
+					var offset := (p - Vector2(hill.pos)).rotated(-float(hill.angle)).abs()
+					if offset.x < hill.half.x + 65 and offset.y < hill.half.y + 65:
+						solid = true
+						break
 				for grove in forest:
 					if Rect2(grove.bounds).grow(margin).has_point(p) and JungleMassifs.point_distance(p,grove.poly)<=margin:solid=true;break
 				if not solid:
@@ -3686,8 +3722,9 @@ func _update_minimap(delta: float) -> void:
 
 
 func _any_player_near_pos(pos: Vector2, radius: float) -> bool:
+	var r_sq := radius * radius
 	for p in get_alive_players():
-		if p.global_position.distance_to(pos) <= radius:
+		if p.global_position.distance_squared_to(pos) <= r_sq:
 			return true
 	return false
 

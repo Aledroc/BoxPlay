@@ -45,7 +45,16 @@ func sync_actor_visual()->void:
 
 
 
+const MAX_ACTIVE_FLASHES := 12
+
 func _ready() -> void:
+	add_to_group("active_muzzle_flashes")
+	var active := get_tree().get_nodes_in_group("active_muzzle_flashes")
+	if active.size() > MAX_ACTIVE_FLASHES:
+		for old in active:
+			if old != self and not old.is_queued_for_deletion():
+				old.queue_free()
+				break
 	top_level = not mount_aligned or _actor_aligned
 	z_as_relative = mount_aligned and not _actor_aligned
 	z_index = 0 if mount_aligned and not _actor_aligned else 8

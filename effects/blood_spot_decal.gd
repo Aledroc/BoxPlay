@@ -36,6 +36,14 @@ func _ready() -> void:
 		add_child(spr)
 	else:
 		queue_redraw()
+	if fade_time > 0.0:
+		set_process(false)
+		get_tree().create_timer(fade_time).timeout.connect(_begin_fade)
+
+
+func _begin_fade() -> void:
+	age = fade_time
+	set_process(true)
 
 
 func _process(delta: float) -> void:

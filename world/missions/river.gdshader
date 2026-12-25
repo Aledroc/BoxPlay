@@ -12,6 +12,7 @@ void fragment(){
 	float edge=min(UV.y,1.-UV.y);
 	float n=ns(world*.037);float coast=.035+(n-.5)*.045;
 	float alpha=smoothstep(coast,coast+.045,edge);
+	if(alpha<=0.) discard;
 	float deep=smoothstep(.045,.31,edge+(n-.5)*.07);
 	vec3 shallow=vec3(.36,.43,.31);vec3 water=vec3(.17,.33,.31);
 	float broad=ns(world*vec2(.012,.021)+vec2(-TIME*flow_speed*.49,0.));

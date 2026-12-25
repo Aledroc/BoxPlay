@@ -269,11 +269,16 @@ func _update_local_biome(delta:float)->void:
 		if pl is PlayerEntity and pl.player_index==slot and not pl.is_dead:
 			_soundscape.set_local_biome(room.get_biome_at(pl.global_position));break
 
+var _firefly_refresh_timer := 0.0
+
 func _process(delta:float)->void:
 	_update_local_biome(delta)
 	_firefly_time+=delta
 	_tick_fog(delta)
-	_refresh_fireflies()
+	_firefly_refresh_timer -= delta
+	if _firefly_refresh_timer <= 0.0:
+		_firefly_refresh_timer = 0.065
+		_refresh_fireflies()
 
 func set_rain_enabled(enabled: bool) -> void:
 	_rain_enabled = enabled

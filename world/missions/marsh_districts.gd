@@ -262,7 +262,7 @@ func _poly(parent:Node2D,points:PackedVector2Array,color:Color,z:int,material:Sh
 	var node:=Polygon2D.new();node.polygon=points;node.color=color;node.z_index=z;node.antialiased=true;node.material=material;parent.add_child(node);return node
 
 func _area(parent:Node2D,points:PackedVector2Array,kind:String,mult:float)->void:
-	var area:=Area2D.new();area.name="Marsh_"+kind;area.add_to_group("marsh_surface")
+	var area:=Area2D.new();area.name="Marsh_"+kind;area.monitorable=false;area.add_to_group("marsh_surface")
 	if kind=="swamp":area.add_to_group("swamp_water")
 	var c:=CollisionPolygon2D.new();c.polygon=points;area.add_child(c);TerrainSurface.configure(area,kind,mult);parent.add_child(area)
 
@@ -272,26 +272,50 @@ func _tex(kind:String)->Texture2D:
 		_texture_cache[kind]=load(path)
 	return _texture_cache[kind] as Texture2D
 
+func _add_quad(verts:PackedVector2Array,colors:PackedColorArray,quad:PackedVector2Array,color:Color)->void:
+	verts.append(quad[0]);verts.append(quad[1]);verts.append(quad[2])
+	verts.append(quad[0]);verts.append(quad[2]);verts.append(quad[3])
+	for _i in 6:colors.append(color)
+
+func _add_mesh_layer(parent:Node2D,verts:PackedVector2Array,colors:PackedColorArray,z:int)->void:
+	if verts.is_empty():return
+	var mesh:=ArrayMesh.new();var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=verts;arrays[Mesh.ARRAY_COLOR]=colors
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var mi:=MeshInstance2D.new();mi.mesh=mesh;mi.z_index=z;parent.add_child(mi)
+
 func _boardwalk_art(parent:Node2D,walk:Dictionary)->void:
 	var a:Vector2=walk.a;var b:Vector2=walk.b;var axis:Vector2=(b-a).normalized();var side:=axis.orthogonal();var len:=a.distance_to(b);var width:float=walk.width
 	var deck:=Node2D.new();deck.name="RaisedDryBoardwalk";deck.z_index=-5;parent.add_child(deck)
 	var ink:=Color("#29271b");var wood:=Color("#86704b");var top:=Color("#aa9263")
-	_poly(deck,_rectangle(a+Vector2(1,4),b+Vector2(1,4),width+4.),Color(.12,.12,.08,.52),0)
-	_poly(deck,walk.poly,ink,1)
+	var v0:=PackedVector2Array();var c0:=PackedColorArray()
+	var v1:=PackedVector2Array();var c1:=PackedColorArray()
+	var v2:=PackedVector2Array();var c2:=PackedColorArray()
+	var v3:=PackedVector2Array();var c3:=PackedColorArray()
+	var v4:=PackedVector2Array();var c4:=PackedColorArray()
+	var v5:=PackedVector2Array();var c5:=PackedColorArray()
+	_add_quad(v0,c0,_rectangle(a+Vector2(1,4),b+Vector2(1,4),width+4.),Color(.12,.12,.08,.52))
+	_add_quad(v1,c1,walk.poly,ink)
 	var steps:=maxi(2,roundi(len/10.5))
 	for i in steps:
 		var start:=a+axis*(len*float(i)/steps+1.);var end:=a+axis*(len*float(i+1)/steps-1.)
 		var variation:=.91+.09*sin(float(i)*2.12)
-		_poly(deck,_rectangle(start,end,width-3.),wood*Color(variation,variation,variation),2)
+		_add_quad(v2,c2,_rectangle(start,end,width-3.),wood*Color(variation,variation,variation))
 		var highlight:=start-side*(width*.5-3.)
-		_poly(deck,PackedVector2Array([highlight, end-side*(width*.5-3.),end-side*(width*.5-5.),highlight+side*2.]),top*Color(variation,variation,variation),3)
+		_add_quad(v3,c3,PackedVector2Array([highlight, end-side*(width*.5-3.),end-side*(width*.5-5.),highlight+side*2.]),top*Color(variation,variation,variation))
 		var notch:=highlight+side*(4.+float(i%3)*3.)
-		_poly(deck,PackedVector2Array([notch,notch+axis*5.5,notch+axis*3.0+side*1.3,notch+side*1.1]),Color(.33,.26,.17,.80),3)
+		_add_quad(v3,c3,PackedVector2Array([notch,notch+axis*5.5,notch+axis*3.0+side*1.3,notch+side*1.1]),Color(.33,.26,.17,.80))
 	for point in [a+axis*6.,b-axis*6.]:
 		for direction in [-1.,1.]:
 			var base:Vector2=point+side*width*.49*float(direction);var tip:=base+Vector2(0,-7.)
-			_poly(deck,PackedVector2Array([base+Vector2(-3,1),base+Vector2(3,1),tip+Vector2(3,-1),tip+Vector2(-3,-1)]),ink,4)
-			_poly(deck,PackedVector2Array([base+Vector2(-1,0),base+Vector2(1,0),tip+Vector2(1,0),tip+Vector2(-1,0)]),top,5)
+			_add_quad(v4,c4,PackedVector2Array([base+Vector2(-3,1),base+Vector2(3,1),tip+Vector2(3,-1),tip+Vector2(-3,-1)]),ink)
+			_add_quad(v5,c5,PackedVector2Array([base+Vector2(-1,0),base+Vector2(1,0),tip+Vector2(1,0),tip+Vector2(-1,0)]),top)
+	_add_mesh_layer(deck,v0,c0,0)
+	_add_mesh_layer(deck,v1,c1,1)
+	_add_mesh_layer(deck,v2,c2,2)
+	_add_mesh_layer(deck,v3,c3,3)
+	_add_mesh_layer(deck,v4,c4,4)
+	_add_mesh_layer(deck,v5,c5,5)
 
 func _build(d:Dictionary)->void:
 	var holder:=Node2D.new();holder.name="Wetland_%d"%int(d.id);add_child(holder)

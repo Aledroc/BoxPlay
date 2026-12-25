@@ -31,6 +31,9 @@ var _marsh_districts:Array=[]
 var _marsh_root:MarshDistricts
 var _rocky_districts:Array=[]
 var _rocky_root:RockyDistricts
+const HighGround := preload("res://world/missions/high_ground.gd")
+var _plateaus: Array = []
+var _heights: Node2D
 var _shore_margins:Array=[]
 var _shore_margin_root:RiverMargins
 var _paddies_root:RicePaddyFields
@@ -220,7 +223,10 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_fog_enabled=mods.has("rice_fog")
 	_sky_cloudiness=_weather_cloud_target()
 	_last_shadow_phase=-1.
+	_plateaus = plan.get("plateaus", [])
 	_clearings = [landing_pos, extract_pos]
+	for hill in _plateaus:
+		_clearings.append(hill.pos)
 	for st in plan.get("stations", []):
 		if st is Dictionary:
 			var spos = st.get("pos", null)
@@ -241,6 +247,13 @@ func _rebuild_all_from_plan() -> void:
 	_build_paddies()
 	_build_marshes()
 	_build_rocky_districts()
+	if is_instance_valid(_heights):
+		remove_child(_heights)
+		_heights.queue_free()
+	_heights = HighGround.new()
+	_heights.name = "HighGround"
+	add_child(_heights)
+	_heights.build(_plateaus)
 	_build_jungle_thickets()
 	_build_foliage()
 	_build_atmosphere()
@@ -249,8 +262,15 @@ func _rebuild_all_from_plan() -> void:
 	_build_navigation()
 
 
+func elevation_at(world_pos: Vector2) -> float:
+	return HighGround.height_at(_plateaus, to_local(world_pos))
+
+
 # Query the actual procedural path/bridge footprint, not the biome tint.
 func footstep_surface_at(world_pos:Vector2)->String:
+	var elevation := elevation_at(world_pos)
+	if elevation > 0.0:
+		return "gravel" if elevation > 0.95 else "grass"
 	if is_instance_valid(_marsh_root):
 		var wet:=_marsh_root.surface_at(world_pos)
 		if not wet.is_empty():return "grass" if wet=="mud" else wet
@@ -1208,6 +1228,9 @@ func _build_rivers() -> void:
 		# polygon. An oblique bridge is not a giant axis-aligned hole.
 		var cutouts:Array[PackedVector2Array]=[]
 		for f in river.get("fords",[]):cutouts.append(RiverGenerator.crossing_polygon(f))
+		var river_body := StaticBody2D.new()
+		river_body.name = "RiverCollider_%d" % ri
+		river_body.add_to_group("river_water")
 		for i in range(pts.size()-1):
 			var a:=pts[i];var b:=pts[i+1];var seg_len:=a.distance_to(b)
 			var local_width:=RiverGenerator.width_at(river,i,.5)
@@ -1225,12 +1248,13 @@ func _build_rivers() -> void:
 				pieces=remaining
 				if pieces.is_empty():break
 			if pieces.is_empty():continue
-			var body:=StaticBody2D.new();body.name="RiverCollider_%d_%d"%[ri,i];body.add_to_group("river_water")
 			for poly in pieces:
 				if poly.size()<3 or absf(Geometry2D.triangulate_polygon(poly).size())<3:continue
-				var cp:=CollisionPolygon2D.new();cp.polygon=poly;body.add_child(cp)
-			if body.get_child_count()==0:body.free();continue
-			_rivers_root.add_child(body)
+				var cp:=CollisionPolygon2D.new();cp.polygon=poly;river_body.add_child(cp)
+		if river_body.get_child_count()>0:
+			_rivers_root.add_child(river_body)
+		else:
+			river_body.free()
 
 		# Visuals & trigger zones for fords and bridges
 		var fords: Array = river.get("fords", [])
@@ -1277,6 +1301,7 @@ func _build_rivers() -> void:
 
 				var area := Area2D.new()
 				area.name = "FordArea"
+				area.monitorable = false
 				area.add_to_group("river_ford")
 				var acs := CollisionShape2D.new()
 				var arect := RectangleShape2D.new()

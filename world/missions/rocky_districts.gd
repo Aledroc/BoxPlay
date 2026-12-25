@@ -174,9 +174,23 @@ func _texture(kind:String)->Texture2D:
 func _build(d:Dictionary)->void:
 	var holder:=Node2D.new();holder.name="LimestoneRidge_%d"%int(d.id);holder.y_sort_enabled=true;add_child(holder)
 	feather_ground(holder,d.poly,Color(.57,.52,.39,.91),_soil)
-	for debris in d.scree:
-		_poly(holder,debris,Color(.49,.46,.36,.62),-8)
-		var area:=Area2D.new();area.name="LooseScree";area.add_to_group("rocky_scree");var collision:=CollisionPolygon2D.new();collision.polygon=debris;area.add_child(collision);TerrainSurface.configure(area,"scree",.84);holder.add_child(area)
+	if not d.scree.is_empty():
+		var scree_verts:=PackedVector2Array();var scree_colors:=PackedColorArray()
+		var scree_color:=Color(.49,.46,.36,.62)
+		var area:=Area2D.new();area.name="LooseScree";area.monitorable=false;area.add_to_group("rocky_scree")
+		TerrainSurface.configure(area,"scree",.84)
+		for debris in d.scree:
+			var tris:=Geometry2D.triangulate_polygon(debris)
+			for idx in tris:
+				scree_verts.append(debris[idx]);scree_colors.append(scree_color)
+			var collision:=CollisionPolygon2D.new();collision.polygon=debris;area.add_child(collision)
+		if not scree_verts.is_empty():
+			var mesh:=ArrayMesh.new();var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX]=scree_verts;arrays[Mesh.ARRAY_COLOR]=scree_colors
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+			var mi:=MeshInstance2D.new();mi.name="ScreeMesh";mi.mesh=mesh;mi.z_index=-8;mi.material=_soil
+			holder.add_child(mi)
+		holder.add_child(area)
 	for p in d.props:
 		var tex:=_texture(p.kind)
 		if not tex:continue
