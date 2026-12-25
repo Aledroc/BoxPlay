@@ -342,25 +342,34 @@ func _spawn_players(count: int) -> void:
 			if slot in range(1,MAX_PLAYERS+1) and not slots.has(slot):slots.append(slot)
 	if slots.is_empty():
 		for i in p_count:slots.append(i+1)
-	var container: Node = entities if entities != null else self
-	for slot in slots:
-		var pl := player_scene.instantiate() as PlayerEntity
-		if pl == null:
-			continue
-		pl.player_index = slot
-		if self is MissionWorld and _is_lan_active():
-			pl.use_operation_upgrade_levels=true
-			pl.operation_upgrade_levels=get_node("/root/NetworkManager").get_operation_upgrade_levels(pl.player_index)
-		container.add_child(pl)
-		pl.global_position = _player_spawn_position(slot)
-		_apply_roster_profile(pl)
-		pl.died.connect(_on_player_died)
-		pl.health_changed.connect(_on_player_health_changed)
-		pl.active_weapon_changed.connect(_on_player_weapon_changed)
-		pl.confirmed_shot.connect(_on_confirmed_player_shot)
-		if pl.active_weapon:
-			pl.active_weapon.ammo_changed.connect(_on_weapon_ammo_changed)
-		players.append(pl)
+	for slot in slots:_spawn_player_for_slot(slot)
+
+# Runtime roster changes create just the newly admitted presentation actor.
+func _spawn_player_for_slot(slot:int)->PlayerEntity:
+	if slot<1 or slot>MAX_PLAYERS:return null
+	var existing:=_get_player_by_index(slot)
+	if is_instance_valid(existing):return existing
+	var container:Node=entities if entities!=null else self
+	var pl:=player_scene.instantiate() as PlayerEntity
+	if not pl:return null
+	pl.player_index=slot
+	if self is MissionWorld and _is_lan_active():
+		pl.use_operation_upgrade_levels=true
+		pl.operation_upgrade_levels=get_node("/root/NetworkManager").get_operation_upgrade_levels(slot)
+	if _is_lan_client():
+		pl.is_network_puppet=true
+		pl.is_local_network_player=slot==int(get_node("/root/NetworkManager").get_local_player_index())
+	elif _is_lan_host() and slot>=2:pl.is_remote_controlled=true
+	container.add_child(pl)
+	pl.global_position=_player_spawn_position(slot)
+	_apply_roster_profile(pl)
+	pl.died.connect(_on_player_died)
+	pl.health_changed.connect(_on_player_health_changed)
+	pl.active_weapon_changed.connect(_on_player_weapon_changed)
+	pl.confirmed_shot.connect(_on_confirmed_player_shot)
+	if pl.active_weapon:pl.active_weapon.ammo_changed.connect(_on_weapon_ammo_changed)
+	players.append(pl)
+	return pl
 
 
 func _player_spawn_position(slot_idx: int) -> Vector2:
@@ -1207,8 +1216,12 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		var pos := Vector2(float(entry[1]), float(entry[2]))
 		var aim := Vector2(float(entry[3]), float(entry[4]))
 		var pl := _get_player_by_index(slot)
-		if pl == null or not is_instance_valid(pl):
-			continue
+		if not is_instance_valid(pl) and self is MissionWorld and _is_lan_client():
+			for member in get_node("/root/NetworkManager").get_sorted_roster():
+				if int(member.slot)==slot:
+					pl=_spawn_player_for_slot(slot)
+					break
+		if not is_instance_valid(pl):continue
 		var wid := ""
 		var ammo := 0
 		var max_ammo := 0

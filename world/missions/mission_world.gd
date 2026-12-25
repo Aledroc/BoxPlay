@@ -64,6 +64,7 @@ const RECALL_EXTRACTION_DURATION := 120.0
 
 ## Set by whoever starts the run, before the scene enters the tree.
 var mission_seed: int = 0
+var late_join_loading:=false
 var _limb_spawn_serial:int=0
 var difficulty_index: int = 0
 var local_loadout: Array = ["pistol", "shotgun", "barrel", "grenade"]
@@ -369,12 +370,18 @@ func _build_mission_scene() -> void:
 		spawn_initial_patrols()
 		_spawn_trophies()
 	else:_spawn_trophy_sites(false)
-	_place_heli(landing_pos)
+	if late_join_loading and _is_lan_client():
+		phase="station"
+		_prepare_late_join_actor(_get_local_player(),landing_pos)
+		_set_intro_hud_alpha(1.)
+		_notify("ПОДКЛЮЧЕНИЕ К ОПЕРАЦИИ — ОЖИДАНИЕ ВЫСАДКИ")
+	else:_place_heli(landing_pos)
 	_landing_timer = LANDING_TIME
 	operation_time_remaining = OPERATION_TIME_LIMIT
 	command_recall_triggered = false
 	if not _reinforcement_initialized:
-		reinforcements_max=reinforcement_budget_for_players(players.size())
+		# A loading newcomer has no local authority to create a budget.
+		reinforcements_max=0 if late_join_loading else reinforcement_budget_for_players(players.size())
 		reinforcements_left=reinforcements_max
 		_reinforcement_initialized=true
 	_auto_reinforce_timer=0.
@@ -472,36 +479,38 @@ func _draw_side_rings()->void:
 
 func _equip_local_loadout() -> void:
 	var local:=_get_local_player()
+	for p in players:_equip_operation_actor(p,local)
+
+func _equip_operation_actor(p:PlayerEntity,local:PlayerEntity)->void:
 	var nm:=get_node_or_null("/root/NetworkManager")
-	for p in players:
-		if not is_instance_valid(p):continue
-		if strict_operation_slots:
-			# The launch packet already contains every accepted player's cards.
-			var picked:Array=nm.operation_loadouts.get(p.player_index,["shotgun","pistol","grenade"]) if nm else local_loadout
-			p.configure_operation_slots(picked,_is_lan_client())
-			continue
-		# Every host-owned operative gets their own accepted preparation list.
-		# The client equips only its local replica; the host snapshots the rest.
-		if _is_lan_client() and p!=local:continue
-		var selected:Array=local_loadout if p==local else ["pistol","shotgun","barrel","grenade"]
-		if _is_lan_host() and nm and nm.operation_loadouts.has(p.player_index):
-			var entry:Variant=nm.operation_loadouts[p.player_index]
-			if entry is Array and not entry.is_empty():selected=entry
-		var first_id:=""
-		var seen:Dictionary={}
-		for id in selected:
-			var w:=_make_weapon(str(id))
-			if not w:continue
-			var uid:=w.weapon_id
-			if seen.has(uid):w.queue_free();continue
-			seen[uid]=true
-			if first_id.is_empty():first_id=uid
-			p.equip_weapon(w)
-		# Show the actually selected primary on entry, rather than always
-		# drawing the fallback pistol when a catalogue primary was chosen.
-		for i in p.weapons.size():
-			if _is_lan_client():p.weapons[i].set_physics_process(false)
-			if p.weapons[i].weapon_id==first_id:p.select_weapon_index(i)
+	if not is_instance_valid(p):return
+	if strict_operation_slots:
+		# The launch packet already contains every accepted player's cards.
+		var picked:Array=nm.operation_loadouts.get(p.player_index,["shotgun","pistol","grenade"]) if nm else local_loadout
+		p.configure_operation_slots(picked,_is_lan_client())
+		return
+	# Every host-owned operative gets their own accepted preparation list.
+	# The client equips only its local replica; the host snapshots the rest.
+	if _is_lan_client() and p!=local:return
+	var selected:Array=local_loadout if p==local else ["pistol","shotgun","barrel","grenade"]
+	if _is_lan_host() and nm and nm.operation_loadouts.has(p.player_index):
+		var entry:Variant=nm.operation_loadouts[p.player_index]
+		if entry is Array and not entry.is_empty():selected=entry
+	var first_id:=""
+	var seen:Dictionary={}
+	for id in selected:
+		var w:=_make_weapon(str(id))
+		if not w:continue
+		var uid:=w.weapon_id
+		if seen.has(uid):w.queue_free();continue
+		seen[uid]=true
+		if first_id.is_empty():first_id=uid
+		p.equip_weapon(w)
+	# Show the actually selected primary on entry, rather than always
+	# drawing the fallback pistol when a catalogue primary was chosen.
+	for i in p.weapons.size():
+		if _is_lan_client():p.weapons[i].set_physics_process(false)
+		if p.weapons[i].weapon_id==first_id:p.select_weapon_index(i)
 
 
 static func _make_weapon(id: String) -> WeaponBase:
@@ -957,6 +966,62 @@ func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
 func reinforcement_in_flight()->bool:
 	return not _reinforcement_flight.is_empty()
 
+# Admission is a multiplayer lifecycle operation, independent of mission
+# tasks. The roster/token are committed only after the new scene is ready.
+func late_join_closed_reason()->String:
+	if _finished:return "Операция завершена."
+	if phase=="extraction" and extraction_state!="idle":return "Эвакуация уже началась."
+	if phase not in ["landing","station","extraction"]:return "Операция недоступна."
+	if reinforcements_left<=0:return "Подкрепления исчерпаны."
+	return ""
+
+func late_join_spawn_position()->Vector2:
+	if phase=="landing" or reinforcement_in_flight():return Vector2.INF
+	var alive:=get_alive_players()
+	var origin:=alive[0].global_position if not alive.is_empty() else landing_pos
+	for i in range(32):
+		var spot:=origin+Vector2.from_angle(float(i%8)*PI/4.)*(44.+float(i/8)*24.)
+		var clear:=is_spawn_pos_walkable(spot,16.)
+		for p in alive:
+			if p.global_position.distance_to(spot)<35.:clear=false
+		if clear:return spot.snapped(Vector2(.25,.25))
+	return Vector2.INF
+
+func _prepare_late_join_actor(p:PlayerEntity,spot:Vector2)->void:
+	if not is_instance_valid(p):return
+	# Waiting for arrival is not a death event. No corpse, casualty or reward.
+	p.is_dead=true;p.health=0.
+	if _is_lan_client():p.set_meta("late_join_arrival_pending",true)
+	p.set_airlift_visual(spot,Vector2.ZERO,Vector2.DOWN,false)
+
+func admit_late_join(slot:int,spot:Vector2)->bool:
+	if not _is_lan_host() or not late_join_closed_reason().is_empty() or phase=="landing" or reinforcement_in_flight() or not spot.is_finite():return false
+	if is_instance_valid(_get_player_by_index(slot)):return false
+	var p:=_spawn_player_for_slot(slot)
+	if not is_instance_valid(p):return false
+	_equip_operation_actor(p,_get_local_player())
+	_prepare_late_join_actor(p,spot)
+	var slots:Array[int]=[slot]
+	_begin_reinforcement_flight(slots,{slot:spot},spot,0)
+	# Send the committed pool and currently authoritative objective rows in
+	# the very first snapshot after admission, not a stale HUD update.
+	var current:MissionObjective=objectives[station_index] if station_index>=0 and station_index<objectives.size() else null
+	_publish_mission_state(current)
+	return true
+
+func accept_late_join_replica(slot:int,newcomer:bool)->void:
+	if not _is_lan_client():return
+	if newcomer:
+		late_join_loading=false
+		return
+	var old:=_get_player_by_index(slot)
+	if is_instance_valid(old):_remove_departed_player(old,false)
+	var p:=_spawn_player_for_slot(slot)
+	if is_instance_valid(p):
+		_equip_operation_actor(p,_get_local_player())
+		_prepare_late_join_actor(p,landing_pos)
+
+
 # A call reserves exactly one existing team token per fallen slot. Recovery
 # is confirmed only at touchdown; repeated requests cannot reserve it twice.
 func revive_dead_players_at(pos:Vector2,medkit_bonus:int=0)->int:
@@ -979,13 +1044,16 @@ func revive_dead_players_at(pos:Vector2,medkit_bonus:int=0)->int:
 		slots.append(p.player_index);spots[p.player_index]=selected
 	if slots.is_empty():return 0
 	slots.sort()
+	_begin_reinforcement_flight(slots,spots,pos,medkit_bonus)
+	return slots.size()
+
+func _begin_reinforcement_flight(slots:Array[int],spots:Dictionary,pos:Vector2,medkit_bonus:int)->void:
 	reinforcements_left-=slots.size()
 	_reinforcement_flight_serial+=1
 	_reinforcement_flight={"id":_reinforcement_flight_serial,"center":pos.clamp(Vector2.ZERO,Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)).snapped(Vector2(.25,.25)),"age":0.,"slots":slots,"spots":spots,"landed":0,"bonus":medkit_bonus}
 	_ensure_reinforcement_visual()
 	if is_instance_valid(_hud):_hud.set_reinforcements(reinforcements_left,reinforcements_max)
 	_notify("ПОДКРЕПЛЕНИЕ В ПУТИ: %d (РЕЗЕРВ: %d)"%[slots.size(),reinforcements_left])
-	return slots.size()
 
 func _ensure_reinforcement_visual()->void:
 	if is_instance_valid(_reinforcement_visual):return
@@ -4119,6 +4187,13 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		_apply_side_rows()
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
 	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))
+	# A reliable admission can be followed by a snapshot after the flight
+	# has already ended. Do not leave an already alive new replica hidden
+	# merely because presentation packets were dropped.
+	for p in players:
+		if is_instance_valid(p) and p.has_meta("late_join_arrival_pending") and not p.is_dead:
+			p.finish_airlift()
+			p.remove_meta("late_join_arrival_pending")
 	var st := int(state.get("station", -1))
 	var stations_list: Array = plan.get("stations", [])
 	var total := stations_list.size()

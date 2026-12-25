@@ -45,7 +45,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=50 # Lobby dynamic artwork visual-only snapshots
+const LAN_PROTOCOL_VERSION:=51 # Mid-operation squad admission handshake
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -88,6 +88,11 @@ var _protocol_hosting:=false
 var _closing_network:=false
 var _auth_pending:Dictionary={}
 var _auth_rejections:Dictionary={}
+const LATE_JOIN_TIMEOUT_MS:=45000
+var _late_join_pending:Dictionary={}
+var _join_rejecting:Dictionary={}
+var _late_join_serial:=0
+var _late_join_client_nonce:=0
 
 # Lobby player roster keyed by peer_id (1 = Host): {"slot": int 1..4, "name": String, "skin": String}
 var players_info: Dictionary = {}
@@ -137,6 +142,7 @@ func _ready() -> void:
 # paused in-game menu does not stop this autoload; silent process/network
 # loss returns the player instead of leaving them in an empty replica.
 func _process(_delta:float)->void:
+	if _protocol_hosting and is_host() and not _late_join_pending.is_empty():_tick_late_join_requests()
 	if _protocol_hosting or _closing_network or not is_lan_session or _last_client_mission_snapshot<=0:return
 	if not get_tree().current_scene is WorldScene:return
 	if Time.get_ticks_msec()-_last_client_mission_snapshot>=HOST_SNAPSHOT_TIMEOUT_MS:
@@ -348,6 +354,7 @@ func disconnect_network() -> void:
 	players_info.clear()
 	operation_loadouts.clear();operation_stratagems.clear();operation_ready.clear();operation_profiles.clear();operation_random_choices.clear();operation_preparing=false;operation_slot_layout=false;operation_result.clear()
 	_auth_pending.clear();_auth_rejections.clear()
+	_late_join_pending.clear();_join_rejecting.clear();_late_join_client_nonce=0
 	_closing_network=false
 	lobby_roster_updated.emit({})
 
@@ -422,6 +429,7 @@ func _assign_free_slot() -> int:
 	var used := {}
 	for pid in players_info.keys():
 		used[int(players_info[pid].get("slot", 0))] = true
+	for waiting in _late_join_pending.values():used[int(waiting.slot)]=true
 	for slot in [2, 3, 4]:
 		if not used.has(slot):
 			return slot
@@ -432,16 +440,20 @@ func is_squad_full() -> bool:
 	return _assign_free_slot() == 0
 
 
-func _reject_peer_squad_full(peer_id: int) -> void:
-	if not is_host() or peer == null:
-		return
-	rpc_join_rejected.rpc_id(peer_id, MSG_SQUAD_FULL)
-	if is_inside_tree():
-		var timer := get_tree().create_timer(0.15)
-		timer.timeout.connect(func() -> void:
-			if peer != null and is_host():
-				peer.disconnect_peer(peer_id)
-		)
+func _reject_peer_squad_full(peer_id:int)->void:
+	_reject_join(peer_id,MSG_SQUAD_FULL)
+
+func _reject_join(peer_id:int,reason:String)->void:
+	if not is_host() or peer==null or _join_rejecting.has(peer_id):return
+	_join_rejecting[peer_id]=true
+	_late_join_pending.erase(peer_id)
+	rpc_join_rejected.rpc_id(peer_id,reason)
+	var session:=peer
+	var timer:=get_tree().create_timer(.2)
+	timer.timeout.connect(func()->void:
+		if peer!=session or not is_host() or not multiplayer.get_peers().has(peer_id):return
+		var connection:=peer.get_peer(peer_id)
+		if connection and connection.get_state()==ENetPacketPeer.STATE_CONNECTED:peer.disconnect_peer(peer_id))
 
 
 func is_network_active() -> bool:
@@ -564,10 +576,12 @@ func register_player_profile(p_name: String, p_skin: String) -> void:
 func _broadcast_roster() -> void:
 	if not is_host():
 		return
-	if get_connected_peer_count() > 0:
+	if get_connected_peer_count()>0 and _late_join_pending.is_empty():
 		rpc_sync_roster.rpc(players_info)
 	else:
 		lobby_roster_updated.emit(players_info.duplicate(true))
+		for pid in players_info:
+			if int(pid)>1:rpc_sync_roster.rpc_id(int(pid),players_info)
 
 
 func start_lan_match(mode: int, world_index: int, difficulty: int) -> void:
@@ -584,15 +598,18 @@ func start_lan_match(mode: int, world_index: int, difficulty: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func rpc_register_player_profile(p_name: String, p_skin: String) -> void:
+func rpc_register_player_profile(p_name:String,p_skin:String,entry:Dictionary={}) -> void:
 	if not is_host():
 		return
 	var sender := multiplayer.get_remote_sender_id()
-	if sender <= 1:
+	if sender<=1 or _join_rejecting.has(sender):return
+	if _late_join_pending.has(sender):
+		_register_late_join_profile(sender,p_name,p_skin,entry)
 		return
-	var slot := get_peer_slot(sender)
-	if slot == 0:
-		slot = _assign_free_slot()
+	var slot:=get_peer_slot(sender)
+	if slot==0 and get_tree().current_scene is MissionWorld:
+		_reject_join(sender,"Подключение ещё не подтверждено.");return
+	if slot==0:slot=_assign_free_slot()
 	if slot == 0:
 		_reject_peer_squad_full(sender)
 		return
@@ -1001,7 +1018,7 @@ func get_local_stratagems() -> Array[String]:
 
 
 ## Loads the mission scene and puts the whole squad into it.
-func _launch_mission_scene(mission_seed: int, difficulty: int, loadouts: Dictionary) -> void:
+func _launch_mission_scene(mission_seed:int,difficulty:int,loadouts:Dictionary,late_join:bool=false)->void:
 	if not is_inside_tree():
 		return
 	var tree := get_tree()
@@ -1021,6 +1038,7 @@ func _launch_mission_scene(mission_seed: int, difficulty: int, loadouts: Diction
 	if not world_inst:
 		push_error("NetworkManager: mission_world.tscn is not a MissionWorld")
 		return
+	world_inst.late_join_loading=late_join
 	world_inst.mission_seed = mission_seed
 	world_inst.difficulty_index = _clamp_difficulty(difficulty)
 	world_inst.local_loadout = get_local_loadout(loadouts)
@@ -1240,19 +1258,28 @@ func send_world_snapshot(snapshot:Variant)->void:
 	snapshot_encode_usec=Time.get_ticks_usec()-started
 	snapshot_wire_bytes=var_to_bytes(wire).size()
 	snapshot_max_wire_bytes=maxi(snapshot_max_wire_bytes,snapshot_wire_bytes)
-	rpc_world_snapshot.rpc(wire)
+	if get_tree().current_scene is MissionWorld:
+		for pid in players_info:
+			if int(pid)>1:rpc_world_snapshot.rpc_id(int(pid),wire)
+	else:rpc_world_snapshot.rpc(wire)
 
 
 func send_world_event(event_name: String, payload: Dictionary = {}) -> void:
 	if not is_host() or get_connected_peer_count() == 0:
 		return
-	rpc_world_event.rpc(event_name, payload)
+	if get_tree().current_scene is MissionWorld:
+		for pid in players_info:
+			if int(pid)>1:rpc_world_event.rpc_id(int(pid),event_name,payload)
+	else:rpc_world_event.rpc(event_name,payload)
 
 
 func send_match_ended(reason:String,p1_score:int,p2_score:int,winner_idx:int,total_kills:int,wave:int,result:Dictionary={}) -> void:
 	if not is_host() or get_connected_peer_count() == 0:
 		return
-	rpc_match_ended.rpc(reason,p1_score,p2_score,winner_idx,total_kills,wave,result)
+	if _late_join_pending.is_empty():rpc_match_ended.rpc(reason,p1_score,p2_score,winner_idx,total_kills,wave,result)
+	else:
+		for pid in players_info:
+			if int(pid)>1:rpc_match_ended.rpc_id(int(pid),reason,p1_score,p2_score,winner_idx,total_kills,wave,result)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
@@ -1277,7 +1304,7 @@ func rpc_client_weapon_action(action_type: String, value: int) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func rpc_world_snapshot(snapshot: Variant) -> void:
-	if not is_client():
+	if not is_client() or _late_join_client_nonce!=0:
 		return
 	var decoded:Variant=decode_snapshot_wire(snapshot)
 	if decoded!=null:
@@ -1304,9 +1331,128 @@ func rpc_match_ended(reason:String,p1_score:int,p2_score:int,winner_idx:int,tota
 # MULTIPLAYER SIGNAL HANDLERS
 # ==============================================================================
 
+# Reserve only the roster slot during authentication/loading. No operative,
+# no mission mutation and no token are created until the acknowledged scene.
+func _reserve_late_join(pid:int)->void:
+	var world:=get_tree().current_scene as MissionWorld
+	var slot:=_assign_free_slot()
+	if slot==0:_reject_peer_squad_full(pid);return
+	var reason:=world.late_join_closed_reason()
+	if not reason.is_empty():_reject_join(pid,reason);return
+	if world.reinforcements_left<=_late_join_pending.size():
+		_reject_join(pid,"Свободных подкреплений нет.");return
+	_late_join_serial+=1
+	_late_join_pending[pid]={"slot":slot,"nonce":_late_join_serial,"world":world.get_instance_id(),"deadline":Time.get_ticks_msec()+LATE_JOIN_TIMEOUT_MS,"profile":{},"offered":false,"ready":false}
+
+func _local_late_join_entry()->Dictionary:
+	var out:Dictionary={"profile":local_operation_profile()}
+	var sd:=get_node_or_null("/root/SaveData")
+	if sd and sd.selected_loadout_preset<sd.loadout_presets.size():
+		var preset:Variant=sd.loadout_presets[sd.selected_loadout_preset]
+		if preset is Dictionary:
+			out["weapons"]=preset.get("weapons",[])
+			out["stratagems"]=preset.get("stratagems",[])
+	return out
+
+func _register_late_join_profile(pid:int,p_name:String,p_skin:String,entry:Dictionary)->void:
+	var request:Dictionary=_late_join_pending[pid]
+	if request.offered:return
+	var raw:Variant=entry.get("profile",{})
+	var profile:=_sanitize_operation_profile(raw if raw is Dictionary else {})
+	var chosen:Variant=entry.get("weapons",[])
+	var extras:Variant=entry.get("stratagems",[])
+	var loadout:=_sanitize_operation_weapons(chosen if chosen is Array else [])
+	var strats:=_sanitize_operation_stratagems(extras if extras is Array else [])
+	if not _valid_preparation(loadout,strats,profile):
+		loadout.assign(["shotgun","pistol","grenade"]);strats.assign(DEFAULT_STRATAGEMS)
+	request["member"]={"slot":request.slot,"name":sanitize_player_name(p_name),"skin":sanitize_skin_id(p_skin,int(request.slot))}
+	request["profile"]=profile;request["loadout"]=loadout;request["stratagems"]=strats
+
+func _tick_late_join_requests()->void:
+	var world:=get_tree().current_scene as MissionWorld
+	for pid in _late_join_pending.keys():
+		var request:Dictionary=_late_join_pending[pid]
+		if not is_instance_valid(world) or world.get_instance_id()!=int(request.world):
+			_reject_join(int(pid),"Операция закончилась до подключения.");continue
+		if Time.get_ticks_msec()>=int(request.deadline):
+			_reject_join(int(pid),"Истекло время подключения к операции.");continue
+		var reason:=world.late_join_closed_reason()
+		if not reason.is_empty():_reject_join(int(pid),reason);continue
+		if world.phase=="landing" or not request.has("member"):continue
+		var slot:=int(request.slot)
+		if not bool(request.offered):
+			request.offered=true
+			var roster:=players_info.duplicate(true);roster[pid]=request.member
+			var items:=operation_loadouts.duplicate(true);items[slot]=request.loadout
+			var extras:=operation_stratagems.duplicate(true);extras[slot]=request.stratagems
+			var profiles:=operation_profiles.duplicate(true);profiles[slot]=request.profile
+			rpc_late_join_offer.rpc_id(int(pid),int(request.nonce),world.mission_seed,world.difficulty_index,roster,items,extras,profiles,operation_slot_layout)
+			continue
+		if not bool(request.ready) or world.reinforcement_in_flight():continue
+		var spot:=world.late_join_spawn_position()
+		if not spot.is_finite():continue
+		# Commit once, before the next snapshot; the existing flight returns
+		# a token if an admitted player leaves before actual touchdown.
+		players_info[pid]=request.member
+		operation_loadouts[slot]=request.loadout
+		operation_stratagems[slot]=request.stratagems
+		operation_profiles[slot]=request.profile
+		if not world.admit_late_join(slot,spot):
+			players_info.erase(pid);operation_loadouts.erase(slot);operation_stratagems.erase(slot);operation_profiles.erase(slot)
+			_reject_join(int(pid),"Не удалось подтвердить место в отряде.");continue
+		_late_join_pending.erase(pid)
+		if remote_peer_id==0:remote_peer_id=int(pid)
+		for recipient in players_info:
+			if int(recipient)>1:
+				rpc_late_join_admitted.rpc_id(int(recipient),int(request.nonce),slot,int(pid),players_info,request.loadout,request.stratagems,request.profile)
+		lobby_roster_updated.emit(players_info.duplicate(true))
+		peer_connected.emit(int(pid))
+
+@rpc("authority","call_remote","reliable")
+func rpc_late_join_offer(nonce:int,seed_value:int,difficulty:int,roster:Dictionary,items:Dictionary,extras:Dictionary,profiles:Dictionary,slot_layout:bool)->void:
+	if not is_client() or _late_join_client_nonce!=0 or get_tree().current_scene is MissionWorld:return
+	_late_join_client_nonce=nonce
+	rpc_sync_roster(roster)
+	operation_preparing=false;operation_slot_layout=slot_layout;operation_result.clear()
+	operation_loadouts=items.duplicate(true);operation_stratagems=extras.duplicate(true);operation_profiles=profiles.duplicate(true)
+	_last_client_mission_snapshot=0
+	var gm:=get_node_or_null("/root/GameManager")
+	if gm:
+		gm.set_game_mode(GameManager.GameMode.COOP);gm.selected_world_index=0
+		gm.set_scores(0,0);gm.total_kills=0;gm.current_wave=1
+		gm.change_state(GameManager.State.INIT_WORLD)
+	operation_started.emit(seed_value,difficulty,operation_loadouts)
+	_launch_mission_scene(seed_value,difficulty,operation_loadouts,true)
+	var world:=get_tree().current_scene as MissionWorld
+	if is_instance_valid(world) and world.is_node_ready():
+		rpc_late_join_ready.rpc_id(1,nonce)
+
+@rpc("any_peer","call_remote","reliable")
+func rpc_late_join_ready(nonce:int)->void:
+	if not is_host():return
+	var pid:=multiplayer.get_remote_sender_id()
+	if not _late_join_pending.has(pid):return
+	var request:Dictionary=_late_join_pending[pid]
+	if request.offered and int(request.nonce)==nonce:request.ready=true
+
+@rpc("authority","call_remote","reliable")
+func rpc_late_join_admitted(nonce:int,slot:int,pid:int,roster:Dictionary,items:Array,extras:Array,profile:Dictionary)->void:
+	if not is_client():return
+	var own:=pid==multiplayer.get_unique_id()
+	if own and _late_join_client_nonce!=nonce:return
+	var world:=get_tree().current_scene as MissionWorld
+	if not is_instance_valid(world):return
+	operation_loadouts[slot]=items;operation_stratagems[slot]=extras;operation_profiles[slot]=profile
+	rpc_sync_roster(roster)
+	world.accept_late_join_replica(slot,own)
+	if own:_late_join_client_nonce=0
+
+
 func _on_multiplayer_peer_connected(id: int) -> void:
 	_auth_pending.erase(id);_auth_rejections.erase(id)
 	if is_host():
+		if get_tree().current_scene is MissionWorld and not players_info.has(id):
+			_reserve_late_join(id);return
 		if not players_info.has(id):
 			var slot := _assign_free_slot()
 			if slot == 0:
@@ -1326,8 +1472,9 @@ func _on_multiplayer_peer_connected(id: int) -> void:
 	peer_connected.emit(id)
 
 
-func _on_multiplayer_peer_disconnected(id: int) -> void:
+func _on_multiplayer_peer_disconnected(id:int)->void:
 	if is_host():
+		_join_rejecting.erase(id);_late_join_pending.erase(id)
 		if not players_info.has(id):
 			return
 		var slot:=get_peer_slot(id)
@@ -1344,9 +1491,14 @@ func _on_multiplayer_peer_disconnected(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func rpc_join_rejected(reason: String) -> void:
-	disconnect_reason = reason
-	disconnect_network()
+func rpc_join_rejected(reason:String)->void:
+	disconnect_reason=reason
+	var world:=get_tree().current_scene
+	if world is MissionWorld:
+		lobby_return_notice=reason
+		disconnect_network()
+		call_deferred("_return_client_to_lobby",weakref(world))
+	else:disconnect_network()
 	join_rejected.emit(reason)
 	server_disconnected.emit()
 
@@ -1355,7 +1507,7 @@ func _on_multiplayer_connected_to_server() -> void:
 	remote_peer_id = 1
 	if not _profile_loaded:
 		load_local_profile()
-	rpc_register_player_profile.rpc_id(1, local_player_name, local_player_skin)
+	rpc_register_player_profile.rpc_id(1,local_player_name,local_player_skin,_local_late_join_entry())
 	connected_to_server.emit()
 
 
