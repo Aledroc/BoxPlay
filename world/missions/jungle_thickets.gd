@@ -92,14 +92,8 @@ func _add_collision(center:Vector2,world_poly:PackedVector2Array,node_name:Strin
 	for q in world_poly:local.append(q-center)
 	var shape:=CollisionPolygon2D.new();shape.polygon=local;body.add_child(shape)
 	body.add_to_group("jungle_massif_collision")
-	# True flashlight occlusion at the same navigational footprint. It is
-	# not a separate fake silhouette or raised sprite bounding rectangle.
-	var occ:=LightOccluder2D.new();var polygon:=OccluderPolygon2D.new()
-	polygon.polygon=local;occ.occluder=polygon;occ.occluder_light_mask=GameGroundShadow.FLASHLIGHT_MASK
-	body.add_child(occ);_occluders.append(occ)
-	var cell:=Vector2i(floori(center.x/OCC_CELL),floori(center.y/OCC_CELL))
-	var nearby:Array=_occluder_grid.get(cell,[]);nearby.append(occ);_occluder_grid[cell]=nearby
-	_visible_occluders[occ.get_instance_id()]=occ
+	# Collision remains independent of lighting. The actual painted forest
+	# silhouettes are projected by the foliage render batches, not this floor.
 	return body
 
 func has_live_brush_near(pos:Vector2,reach:float)->bool:
@@ -190,6 +184,7 @@ func get_gate_progress(id:int)->int:
 # Exact prior visibility radius, but query spatial buckets rather than
 # scanning/writing the whole forest every player prompt tick.
 func update_occlusion_visibility(origin:Vector2)->void:
+	if _occluder_grid.is_empty():return
 	var p:=to_local(origin)
 	var lo:=Vector2i(floori((p.x-OCC_RADIUS)/OCC_CELL),floori((p.y-OCC_RADIUS)/OCC_CELL))
 	var hi:=Vector2i(floori((p.x+OCC_RADIUS)/OCC_CELL),floori((p.y+OCC_RADIUS)/OCC_CELL))

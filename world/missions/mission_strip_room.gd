@@ -97,6 +97,8 @@ func _register_reactive(p:Vector2,e:Dictionary)->void:
 				_shore_airlift_mat.set_shader_parameter("sway_strength",0.)
 				_airlift_materials.append(_shore_airlift_mat)
 			spr.material=_shore_airlift_mat
+		elif spr.material is ShaderMaterial and spr.material.shader==GameGroundShadow.ILLUSTRATION_LIGHT and not _airlift_materials.has(spr.material):
+			_airlift_materials.append(spr.material)
 	var cell:=Vector2i(floori(p.x/REACTIVE_CELL),floori(p.y/REACTIVE_CELL))
 	e["pos"]=p
 	e["rid"]=_reaction_entries.size()
@@ -675,33 +677,32 @@ func _build_foliage() -> void:
 		if ftype in JungleMassifs.TREES:
 			for i in transforms.size():_register_tree_draw(mm,i,transforms[i],colors[i],tex,hh,hw,mmi.material)
 		if ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+["fern","bamboo_clump","vine_ground"]:
-			# One batched footprint per plant class, never individual shadow nodes.
+			# The same actual plant alpha and instance locations provide a
+			# finite directional silhouette, not an elliptical floor texture.
 			var smm:=MultiMesh.new()
 			smm.transform_format=MultiMesh.TRANSFORM_2D
-			var shadow_quad:=ArrayMesh.new()
-			var sa:=[]
-			sa.resize(Mesh.ARRAY_MAX)
-			var sw:=hw*.86
-			var sd:=maxf(2.0,hh*.075)
-			var center:=Vector2(hh*.14,hh*.10)
-			sa[Mesh.ARRAY_VERTEX]=PackedVector2Array([center+Vector2(-sw,-sd),center+Vector2(sw,-sd),center+Vector2(sw,sd),center+Vector2(-sw,sd)])
-			sa[Mesh.ARRAY_TEX_UV]=PackedVector2Array([Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,1)])
-			sa[Mesh.ARRAY_INDEX]=PackedInt32Array([0,1,2,0,2,3])
-			shadow_quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,sa)
-			smm.mesh=shadow_quad
+			smm.mesh=quad
 			smm.instance_count=transforms.size()
 			for i in range(transforms.size()):
 				var t:Transform2D=transforms[i]
 				var sc:=t.get_scale().abs()
 				smm.set_instance_transform_2d(i,Transform2D(Vector2(sc.x,0),Vector2(0,sc.y),t.origin))
 			var shadow_mmi:=MultiMeshInstance2D.new()
-			shadow_mmi.name="FoliageContact_"+ftype
+			shadow_mmi.name="FoliageSilhouette_"+ftype
 			shadow_mmi.multimesh=smm
-			shadow_mmi.texture=GameGroundShadow.CONTACT
+			shadow_mmi.texture=tex
+			shadow_mmi.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 			shadow_mmi.material=GameGroundShadow.foliage_material()
-			shadow_mmi.modulate=Color(1,1,1,.72)
 			shadow_mmi.z_index=-1
 			_foliage_root.add_child(shadow_mmi)
+			# Reuse the exact same instance resource for the second finite
+			# silhouette from already rendered local light artwork.
+			var local_mmi:=MultiMeshInstance2D.new()
+			local_mmi.name="FoliageLocalSilhouette_"+ftype
+			local_mmi.multimesh=smm;local_mmi.texture=tex
+			local_mmi.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+			local_mmi.material=GameGroundShadow.foliage_local_material()
+			local_mmi.z_index=-1;_foliage_root.add_child(local_mmi)
 			_foliage_meshes[ftype]["shadow"]=smm
 
 

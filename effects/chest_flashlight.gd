@@ -15,7 +15,9 @@ func _ready() -> void:
 	lamp.range_z_min = -100
 	lamp.range_z_max = 100
 	lamp.blend_mode = Light2D.BLEND_MODE_ADD
-	lamp.shadow_enabled = true
+	# The rendered beam still lights sprites normally; projected artwork
+	# supplies finite shadows instead of infinite floor-blocker wedges.
+	lamp.shadow_enabled = false
 	lamp.shadow_item_cull_mask=1|GameGroundShadow.player_light_bit(_source.player_index)
 	lamp.shadow_filter=Light2D.SHADOW_FILTER_PCF5
 	lamp.shadow_filter_smooth=1.5

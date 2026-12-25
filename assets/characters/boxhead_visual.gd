@@ -84,6 +84,8 @@ var _body_rig: Node2D
 var _ground_shadow: Sprite2D
 var _actor_sky_shadow:Polygon2D
 var _actor_light_occluder:LightOccluder2D
+var _illustration_light:ShaderMaterial
+var _silhouette_timer:=0.0
 var _queen_motion: ShaderMaterial
 var _queen_spring_pos:float=0.0
 var _queen_spring_vel:float=0.0
@@ -151,7 +153,12 @@ func _ready() -> void:
 	_ground_shadow=Sprite2D.new()
 	_ground_shadow.texture=load("res://assets/characters/contact_shadow.svg") as Texture2D
 	_ground_shadow.z_index=-3
+	_ground_shadow.name="GroundContactAnchor"
+	_ground_shadow.hide()
 	add_child(_ground_shadow)
+	_illustration_light=GameGroundShadow.illustration_material()
+	for sprite in _body_rig.illustration_sprites():sprite.material=_illustration_light
+	_weapon_sprite.material=_illustration_light
 	_actor_sky_shadow=GameGroundShadow.actor_cast(self)
 	_actor_light_occluder=GameGroundShadow.body_occluder(self)
 	_sync_visuals(0.0)
@@ -477,7 +484,7 @@ func _sync_visuals(delta: float) -> void:
 	var dead: bool = bool(parent.get("is_dead")) and not suspended
 	if dead:
 		if _actor_light_occluder:_actor_light_occluder.set_meta("occluder_alive",false);_actor_light_occluder.visible=false
-		if _actor_sky_shadow:_actor_sky_shadow.hide()
+		if _actor_sky_shadow:_actor_sky_shadow.hide();GameGroundShadow.hide_actor_local_cast(_actor_sky_shadow)
 		var damaged:bool=_body_rig!=null and _body_rig.is_configured() and "limb_mask" in parent and int(parent.get("limb_mask"))!=0
 		var reference_death:bool=_body_rig!=null and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
 		if not reference_death and _body_rig and _body_rig.has_method("uses_enemy_reference_pose"):
@@ -532,7 +539,7 @@ func _sync_visuals(delta: float) -> void:
 	var rig_ok:bool=_body_rig!=null and _body_rig.is_configured()
 	char_sprite.visible=not rig_ok
 	if shadow_sprite:
-		shadow_sprite.visible=false if _ground_shadow else true
+		shadow_sprite.visible=false
 	if _ground_shadow and not rig_ok:
 		var width:float=42.0
 		_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
@@ -617,6 +624,15 @@ func _sync_visuals(delta: float) -> void:
 			var head:=_body_rig.get_part("head") as Sprite2D
 			if head:height=maxf(8.,ground.y-to_local(head.to_global(head.get_rect().position)).y)
 		GameGroundShadow.update_actor_cast(_actor_sky_shadow,ground,shadow_width,height,crawl)
+		_silhouette_timer-=delta
+		var shape_due:=_silhouette_timer<=0. or not _actor_sky_shadow.has_meta("pose_silhouette")
+		if shape_due:_silhouette_timer=.12 if parent is PlayerEntity else .20
+		if rig_ok:
+			GameGroundShadow.update_actor_art_light(_actor_sky_shadow,_body_rig,_body_rig.illustration_sprites(),_illustration_light,height,shadow_width,ground,shape_due)
+		elif char_sprite.visible:
+			if not char_sprite.material:char_sprite.material=_illustration_light
+			GameGroundShadow.update_frame_art_light(_actor_sky_shadow,char_sprite,char_sprite.material as ShaderMaterial,ground,shape_due)
+		else:GameGroundShadow.hide_actor_local_cast(_actor_sky_shadow)
 		if _actor_light_occluder:
 			var mask:=GameGroundShadow.FLASHLIGHT_MASK
 			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)

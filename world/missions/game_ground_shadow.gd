@@ -19,6 +19,29 @@ static var _last_phase_update:=-10000.0
 static var _last_cloudiness:=-1.0
 static var _sky:Dictionary=DayNightCycle.sky_shadow_at(150.0)
 static var _foliage_material:ShaderMaterial
+static var _foliage_local_material:ShaderMaterial
+const FOLIAGE_LOCAL_SHADER:Shader=preload("res://world/missions/foliage_local_shadow.gdshader")
+const BEAM_ART:Texture2D=preload("res://assets/effects/chest_flashlight.svg")
+const ILLUSTRATION_LIGHT:Shader=preload("res://assets/characters/illustration_light.gdshader")
+const ART_LIGHTS:="world_ambient_art_lights"
+static var _light_images:Dictionary={}
+static var _light_frame:=-1
+static var _lights:Array=[]
+const ALPHA_SKY_SHADER:Shader=preload("res://world/missions/alpha_ground_shadow.gdshader")
+const HEIGHT_MASK_SHADER:Shader=preload("res://world/missions/height_alpha_local_shadow.gdshader")
+const HEIGHT_MASK_BUILDER=preload("res://world/missions/height_aware_shadow.gd")
+static var _alpha_sky_material:ShaderMaterial
+# Bound expensive alpha construction to two CPU workers per process.
+# Only raw Images/vectors leave the main thread; scene nodes and
+# ImageTexture creation stay on the main thread.
+const MAX_HEIGHT_WORKERS:=2
+const MAX_HEIGHT_PENDING:=12
+static var force_sync_masks:=false # deterministic geometry test only
+static var _height_jobs:Dictionary={}
+static var _height_pending:Dictionary={}
+static var _height_poll_frame:=-1
+static var _height_source_images:Dictionary={}
+static var _last_art_update:=-10000.0
 
 static func _source(art:Sprite2D)->Texture2D:
 	if not art.region_enabled:return art.texture
@@ -118,7 +141,9 @@ static func attach(root:Node2D,art:Sprite2D,kind:String,z:int=-3,shadow_name:Str
 		var point:=q
 		if art.flip_h:point.x=float(tex.get_width())-point.x
 		if art.flip_v:point.y=float(tex.get_height())-point.y
-		projected.append(point-anchor)
+		var delta:=point-anchor
+		if root!=art:delta=art.transform.basis_xform(delta)/sc.max(Vector2(.001,.001))
+		projected.append(delta)
 	cast.polygon=projected
 	cast.color=Color(.075,.095,.052,1.)
 	cast.antialiased=true
@@ -132,62 +157,21 @@ static func attach(root:Node2D,art:Sprite2D,kind:String,z:int=-3,shadow_name:Str
 	root.add_child(cast)
 	cast.add_to_group(GROUP)
 	_update_cast(cast,_sky)
-	# A real native 2D light occluder is a separate ground footprint, shared
-	# by every player's directed chest light. It never uses the projected
-	# sun silhouette or the full sprite bounding rectangle.
-	var footprint_points:=PackedVector2Array()
-	var support_points:=_supports(kind,tex)
-	if support_points.size()>0:
-		for support in support_points:
-			var uv:=Vector2(support.x,support.y)
-			if art.flip_h:uv.x=1.-uv.x
-			if art.flip_v:uv.y=1.-uv.y
-			var art_local:=art.get_rect().position+uv*Vector2(tex.get_size())
-			var pt:Vector2=art_local if root==art else art.transform*art_local
-			var w:=maxf(4.,r.size.x*sc.x*support.z)
-			for i in range(6):footprint_points.append(pt+Vector2.from_angle(float(i)*TAU/6.)*Vector2(w*.48,w*.22))
-	else:
-		var w:=maxf(5.,r.size.x*sc.x*p.x)
-		# Lower opaque contour compressed into the ground plane. This gives
-		# the irregular footprint of rocks and fallen logs; palms use trunk
-		# width rather than their aerial canopy.
-		for q in contour:
-			if q.y<r.end.y-r.size.y*.31:continue
-			var delta:=q-Vector2(f.anchor)
-			if art.flip_h:delta.x=-delta.x
-			var point:=ground+Vector2(clampf(delta.x*sc.x,-w*.5,w*.5),clampf(delta.y*sc.y*.30,-w*.26,w*.12))
-			footprint_points.append(point)
-		for i in range(8):footprint_points.append(ground+Vector2.from_angle(float(i)*TAU/8.)*Vector2(w*.40,w*.16))
-	var hull:=Geometry2D.convex_hull(footprint_points)
-	if hull.size()>3 and hull[0].is_equal_approx(hull[hull.size()-1]):hull.remove_at(hull.size()-1)
-	if hull.size()>=3:
-		var occluder:=LightOccluder2D.new()
-		occluder.name="GroundLightOccluder"
-		var occlusion:=OccluderPolygon2D.new();occlusion.polygon=hull
-		occluder.occluder=occlusion
-		occluder.occluder_light_mask=FLASHLIGHT_MASK
-		occluder.sdf_collision=false
-		occluder.set_meta("ground_shadow",true)
-		occluder.set_meta("ground_occluder_anchor",ground)
-		occluder.set_meta("ground_kind",kind)
-		root.add_child(occluder)
-	var contacts:Array[Sprite2D]=[]
-	var contact_z:=mini(z+1,-1 if root==art else art.z_index-1)
-	if support_points.is_empty():
-		var w:=maxf(5.,r.size.x*sc.x*p.x)
-		contacts.append(contact_only(root,ground,w,w*.28,contact_z))
-	else:
-		for support in support_points:
-			var uv:=Vector2(support.x,support.y)
-			if art.flip_h:uv.x=1.-uv.x
-			if art.flip_v:uv.y=1.-uv.y
-			var art_local:=art.get_rect().position+uv*Vector2(tex.get_size())
-			var ground_pt:Vector2=art_local if root==art else art.transform*art_local
-			var w:=r.size.x*sc.x*support.z
-			var contact:=contact_only(root,ground_pt,w,w*.34,contact_z)
-			contact.name="GroundSupport_"+str(contacts.size())
-			contacts.append(contact)
-	return {"cast":cast,"contacts":contacts,"anchor":ground}
+	# The art contour is the only shadow source. Legacy footprint blockers
+	# and constant contact blobs are intentionally not visible.
+	cast.set_meta("source_art",art)
+	cast.set_meta("art_rect",r)
+	cast.set_meta("alpha_origin",anchor)
+	var projection_basis:=Transform2D.IDENTITY
+	if root!=art:projection_basis=Transform2D(art.transform.x/sc.max(Vector2(.001,.001)),art.transform.y/sc.max(Vector2(.001,.001)),Vector2.ZERO)
+	cast.set_meta("alpha_basis",projection_basis)
+	_attach_alpha_projection(cast,cast)
+	if not art.material or (art.material is ShaderMaterial and art.material.shader and art.material.shader.resource_path=="res://assets/lobby/decor/camp_prop_matte.gdshader"):
+		var matte:=.135 if art.material else 0.
+		art.material=illustration_material(matte)
+		cast.set_meta("art_material",art.material)
+	_update_static_art(cast)
+	return {"cast":cast,"contacts":[],"anchor":ground}
 
 static func contact_only(root:Node2D,ground:Vector2,w:float,d:float,z:int=-1)->Sprite2D:
 	var contact:=Sprite2D.new()
@@ -195,7 +179,9 @@ static func contact_only(root:Node2D,ground:Vector2,w:float,d:float,z:int=-1)->S
 	contact.texture=CONTACT
 	contact.position=ground
 	contact.scale=Vector2(maxf(w,4.)/144.,maxf(d,3.)/56.)
-	contact.modulate=Color(1,1,1,.80)
+	# Kept as a non-rendering anchor for older presentation callers.
+	contact.modulate=Color(1,1,1,0.)
+	contact.visible=false
 	contact.set_meta("ground_shadow",true)
 	contact.z_index=z
 	root.add_child(contact)
@@ -206,6 +192,464 @@ static func clear(root:Node)->void:
 		if child.has_meta("ground_shadow"):
 			root.remove_child(child)
 			child.queue_free()
+
+static func illustration_material(matte:float=0.)->ShaderMaterial:
+	var mat:=ShaderMaterial.new();mat.shader=ILLUSTRATION_LIGHT
+	mat.set_shader_parameter("matte_strength",matte)
+	return mat
+
+# Sample the alpha of existing, already rendered light art. This is purely
+# the decorative light field; it does not inspect game aiming or collision.
+static func sample_art_light(tree:SceneTree,world:Vector2)->Dictionary:
+	var frame:=Engine.get_process_frames()
+	if frame!=_light_frame:
+		_light_frame=frame
+		_lights=tree.get_nodes_in_group(CHEST_LIGHTS)+tree.get_nodes_in_group(ART_LIGHTS)
+	var best:=0.;var source:=Vector2.ZERO;var origin:=world
+	var chosen:PointLight2D
+	var nearby:PointLight2D
+	var nearest:=INF
+	for candidate in _lights:
+		if not is_instance_valid(candidate) or not candidate is PointLight2D:continue
+		var light:=candidate as PointLight2D
+		if not light.enabled or not light.is_visible_in_tree() or light.energy<=.01 or not light.texture:continue
+		var toward:=light.global_position-world
+		if toward.length_squared()<64. or toward.length_squared()>420.*420.:continue
+		if toward.length_squared()<nearest:nearest=toward.length_squared();nearby=light
+		var size:=Vector2(light.texture.get_size())
+		var local:=light.to_local(world)
+		var uv:=(local-light.offset)/maxf(.01,light.texture_scale)/size+Vector2(.5,.5)
+		if uv.x<0. or uv.y<0. or uv.x>=1. or uv.y>=1.:continue
+		var k:=_key(light.texture)
+		if not _light_images.has(k):_light_images[k]=light.texture.get_image()
+		var img:=_light_images[k] as Image
+		if not img or img.is_empty():continue
+		var alpha:=img.get_pixel(clampi(int(uv.x*img.get_width()),0,img.get_width()-1),clampi(int(uv.y*img.get_height()),0,img.get_height()-1)).a
+		var amount:=clampf(alpha*light.energy*2.0,0.,1.)
+		if amount>best:best=amount;chosen=light
+	if not is_instance_valid(chosen):chosen=nearby
+	if is_instance_valid(chosen):origin=chosen.global_position;source=(origin-world).normalized()
+	return {"source":source,"origin":origin,"strength":best,"light":chosen}
+
+static func set_beam_mask(mat:ShaderMaterial,sample:Dictionary)->void:
+	if not mat:return
+	var light:=sample.get("light",null) as PointLight2D
+	if not is_instance_valid(light) or not light.texture:
+		mat.set_shader_parameter("beam_energy",0.)
+		mat.set_shader_parameter("beam_texture",BEAM_ART)
+		return
+	var inverse:=light.global_transform.affine_inverse()
+	var size:=Vector2(light.texture.get_size())*maxf(.01,light.texture_scale)
+	mat.set_shader_parameter("beam_texture",light.texture)
+	mat.set_shader_parameter("beam_uv_x",Vector3(inverse.x.x/size.x,inverse.y.x/size.x,(inverse.origin.x-light.offset.x)/size.x+.5))
+	mat.set_shader_parameter("beam_uv_y",Vector3(inverse.x.y/size.y,inverse.y.y/size.y,(inverse.origin.y-light.offset.y)/size.y+.5))
+	mat.set_shader_parameter("beam_energy",clampf(light.energy*2.,0.,2.))
+
+
+static func set_illustration_light(mat:ShaderMaterial,center:Vector2,extent:Vector2,sample:Dictionary)->void:
+	if not mat:return
+	var celestial:Vector2=-Vector2(_sky.direction)
+	var strength:=lerpf(.29,.11,float(_sky.darkness))*lerpf(1.,.52,float(_sky.get("cloudiness",0.)))
+	mat.set_shader_parameter("art_center",center)
+	mat.set_shader_parameter("art_half_extent",extent.max(Vector2.ONE))
+	mat.set_shader_parameter("sky_source",celestial)
+	mat.set_shader_parameter("sky_strength",strength)
+	mat.set_shader_parameter("local_source",Vector2(sample.source))
+	mat.set_shader_parameter("local_strength",.38)
+	set_beam_mask(mat,sample)
+
+# Bound the projected alpha silhouette's aspect in the ground plane.
+# Broad bushes must not become a one-pixel ribbon when the light moves
+# sideways, and tall props must not stretch into a needle.
+static func _finite_projection(cast:Polygon2D,direction:Vector2,scale_xy:Vector2,stretch:float,anchor:Vector2)->Transform2D:
+	var minimum:=Vector2(INF,INF);var maximum:=Vector2(-INF,-INF)
+	for q in cast.polygon:minimum=minimum.min(q);maximum=maximum.max(q)
+	var span:=(maximum-minimum).max(Vector2(.01,.01))
+	var side_scale:=scale_xy.x*.72
+	var width:=maxf(.1,span.x*absf(side_scale))
+	var length:=clampf(span.y*absf(scale_xy.y)*stretch,width*.42,width*1.95)
+	var lateral:=Vector2(-direction.y,direction.x)
+	return Transform2D(lateral*side_scale,-direction*(length/span.y),anchor)
+
+# Draw the original texture's real alpha under the silhouette node. The
+# contour remains for bounds/diagnostics; its solid fill is not rendered
+# for single sprites, so gaps between tower legs or leaves stay empty.
+# Make a deformable textured projection. The bottom of every visible
+# support stays in the original sprite's ground plane; only elevated art
+# turns toward the light's cast direction. Transparent gaps stay transparent.
+static func _attach_alpha_projection(target:Polygon2D,source:Polygon2D)->void:
+	if not source.has_meta("source_art"):return
+	var art:=source.get_meta("source_art") as Sprite2D
+	if not is_instance_valid(art):return
+	var projected:=MeshInstance2D.new();projected.name="AlphaProjection"
+	var tex:=_source(art);var key:=_key(tex)
+	var footprint_data:=footprint(tex)
+	# A standalone cropped texture makes atlas UVs unambiguous in the mesh.
+	if not footprint_data.has("projection_texture"):
+		var image:=tex.get_image()
+		footprint_data["projection_texture"]=ImageTexture.create_from_image(image)
+		_texture_footprints[key]=footprint_data
+	projected.texture=footprint_data.projection_texture
+	projected.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	if not _alpha_sky_material:_alpha_sky_material=ShaderMaterial.new();_alpha_sky_material.shader=ALPHA_SKY_SHADER
+	projected.material=_alpha_sky_material
+	target.color.a=0.
+	target.add_child(projected)
+	# Cache a lower opaque envelope by displayed column, not collision/AI.
+	if not source.has_meta("foundation_profile"):
+		var img:=tex.get_image()
+		var r:Rect2=footprint_data.rect
+		var columns:=clampi(ceili(float(img.get_width())/9.),12,40)
+		var supports:=PackedFloat32Array();supports.resize(columns+1);supports.fill(-1.)
+		for i in columns+1:
+			var px:=clampi(roundi(float(i)*float(img.get_width()-1)/columns),0,img.get_width()-1)
+			if art.flip_h:px=img.get_width()-1-px
+			var displayed_bottom:=float(img.get_height())-r.position.y if art.flip_v else r.end.y
+			for y in range(mini(img.get_height()-1,ceili(displayed_bottom)-1),maxi(-1,floori(displayed_bottom-r.size.y*.32)-1),-1):
+				var sy:=img.get_height()-1-y if art.flip_v else y
+				if img.get_pixel(px,sy).a>.35:
+					supports[i]=float(y)
+					break
+		var actual:=supports.duplicate()
+		for i in supports.size():
+			if supports[i]>=0.:continue
+			var left:=i-1;var right:=i+1
+			while left>=0 and actual[left]<0.:left-=1
+			while right<actual.size() and actual[right]<0.:right+=1
+			if left>=0 and right<actual.size():supports[i]=lerpf(actual[left],actual[right],float(i-left)/float(right-left))
+			elif left>=0:supports[i]=actual[left]
+			elif right<actual.size():supports[i]=actual[right]
+			else:supports[i]=r.end.y-1.
+		source.set_meta("foundation_profile",supports)
+		source.set_meta("foundation_actual",actual)
+		var start:=INF
+		for y in actual:
+			if y>=0.:start=minf(start,y)
+		source.set_meta("foundation_start",start if start<INF else r.end.y-1.)
+		source.set_meta("foundation_band",maxf(2.,r.size.y*.34))
+	_update_alpha_foundation(target,source)
+
+# Linear shear along one ground vector, not a twisting interpolation
+# from a rotated upright cutout. All elevated points in a column travel
+# parallel to the same direction from their actual visible support.
+static func _ground_ray(axis:Vector2)->Vector2:
+	var length:=axis.length()
+	if length<.001:return Vector2(.001,.001)
+	if absf(axis.y)<length*.24:
+		axis.y=length*.24*(1. if axis.y>=0. else -1.)
+		axis=axis.normalized()*length
+	return axis
+
+static func _update_alpha_foundation(target:Polygon2D,source:Polygon2D)->void:
+	var mesh_node:=target.get_node_or_null("AlphaProjection") as MeshInstance2D
+	if not is_instance_valid(mesh_node) or not source.has_meta("foundation_profile"):return
+	var art:=source.get_meta("source_art") as Sprite2D
+	if not is_instance_valid(art):return
+	if mesh_node.has_meta("last_projection_transform") and mesh_node.get_meta("last_projection_transform").is_equal_approx(target.transform) and mesh_node.get_meta("last_art_transform").is_equal_approx(art.transform):return
+	mesh_node.set_meta("last_projection_transform",target.transform)
+	mesh_node.set_meta("last_art_transform",art.transform)
+	var profile:PackedFloat32Array=source.get_meta("foundation_profile")
+	var actual:PackedFloat32Array=source.get_meta("foundation_actual")
+	var rect:=art.get_rect()
+	var size:=Vector2(mesh_node.texture.get_size())
+	var inv:=target.transform.affine_inverse()
+	var root:=source.get_parent() as Node2D
+	var ray:=_ground_ray(-target.transform.y)
+	var vertices:=PackedVector2Array();var coords:=PackedVector2Array();var indices:=PackedInt32Array()
+	var support_pairs:Array=[]
+	const ROWS:=3
+	for col in profile.size():
+		var u:=float(col)/float(profile.size()-1)
+		var x:=u*size.x
+		var base_y:=clampf(profile[col],0.,size.y)
+		var base_q:=rect.position+Vector2(x,base_y)
+		var ground:=base_q if root==art else art.transform*base_q
+		var ys:=[0.,base_y,size.y]
+		for row_i in ys.size():
+			var y:float=ys[row_i]
+			var q:=Vector2(x,y)
+			var original:=rect.position+q if root==art else art.transform*(rect.position+q)
+			var joined:=ground+ray*(base_y-y) if y<=base_y else original
+			vertices.append(inv*joined)
+			coords.append(Vector2(1.-u if art.flip_h else u,1.-y/size.y if art.flip_v else y/size.y))
+			if row_i==1 and actual[col]>=0.:support_pairs.append([original,joined,vertices.size()-1])
+		if col>0:
+			for row in ROWS-1:
+				var a:=(col-1)*ROWS+row;var b:=col*ROWS+row
+				indices.append_array(PackedInt32Array([a,b,b+1,a,b+1,a+1]))
+	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=vertices;arrays[Mesh.ARRAY_TEX_UV]=coords;arrays[Mesh.ARRAY_INDEX]=indices
+	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	mesh_node.mesh=mesh
+	mesh_node.set_meta("foundation_support_pairs",support_pairs)
+	mesh_node.set_meta("linear_ray",ray)
+
+# Joint the lower part of the posed silhouette to its actual feet/ground
+# points. Use a single antialiased fill, without borders or contact blobs.
+static func _actor_foundation(target:Polygon2D,source:Polygon2D)->void:
+	if not source.has_meta("pose_silhouette"):return
+	var projected:=target.get_node_or_null("ActorFoundation") as Polygon2D
+	if not is_instance_valid(projected):
+		projected=Polygon2D.new();projected.name="ActorFoundation";projected.antialiased=true
+		projected.color=Color(.075,.095,.052,1.)
+		target.add_child(projected)
+		target.color.a=0.
+		target.set_meta("actor_foundation",true)
+	var sc:Vector2=source.get_meta("cast_scale")
+	var anchor:Vector2=source.get_meta("shadow_ground_anchor")
+	var shape:=source.polygon
+	if Geometry2D.triangulate_polygon(shape).is_empty():
+		shape=Geometry2D.convex_hull(shape)
+		if shape.size()>3 and shape[0]==shape[-1]:shape.remove_at(shape.size()-1)
+	var bottom:=-INF;var top:=INF
+	for q in shape:bottom=maxf(bottom,q.y);top=minf(top,q.y)
+	var band:=maxf(.08,(bottom-top)*.34)
+	var feet:=PackedVector2Array()
+	for q in shape:
+		if q.y>=bottom-band*.7:feet.append(q)
+	if feet.is_empty():return
+	var left:=feet[0];var right:=feet[0]
+	for foot in feet:
+		if foot.x<left.x:left=foot
+		if foot.x>right.x:right=foot
+	# One straight line through the visible left and right support points.
+	# The resulting transform is affine, so the contour cannot self-twist.
+	var slope:=(right.y-left.y)/maxf(.001,right.x-left.x)
+	var intercept:=left.y-slope*left.x
+	var rail:=Vector2(sc.x,slope*sc.y)
+	var ray:=_ground_ray(-target.transform.y)
+	var normal:=rail.orthogonal().normalized()
+	if absf(ray.dot(normal))<ray.length()*.22:
+		ray=(ray+normal*ray.length()*.25*(1. if ray.dot(normal)>=0. else -1.)).normalized()*ray.length()
+	var inv:=target.transform.affine_inverse();var out:=PackedVector2Array();var pairs:Array=[]
+
+	for q in shape:
+		var support:=q.x*slope+intercept
+		var original:=anchor+q*sc
+		var height:=support-q.y
+		var joined:=anchor+Vector2(q.x,support)*sc+ray*height
+		out.append(inv*joined)
+		if q.is_equal_approx(left) or q.is_equal_approx(right):pairs.append([original,joined,out.size()-1])
+	projected.polygon=out
+	projected.set_meta("foundation_support_pairs",pairs)
+# Original displayed art plus its actual world transform. For the posed
+# character use a single original visible outline rendered to a small alpha
+# source image; no collision or hitbox is part of the picture.
+static func _height_source(cast:Polygon2D)->Dictionary:
+	if cast.has_meta("source_art"):
+		var art:=cast.get_meta("source_art") as Sprite2D
+		if not is_instance_valid(art):return {}
+		var tex:=_source(art);var key:=_key(tex)+":"+str(art.flip_h)+":"+str(art.flip_v)
+		if not _height_source_images.has(key):
+			var image:=tex.get_image()
+			if not image:return {}
+			if art.flip_h:image.flip_x()
+			if art.flip_v:image.flip_y()
+			_height_source_images[key]=image
+		var img:=_height_source_images[key] as Image
+		var rect:=art.get_rect();var o:=art.to_global(rect.position)
+		return {"image":img,"corner":o,"u":art.to_global(rect.position+Vector2(rect.size.x,0.))-o,"v":art.to_global(rect.position+Vector2(0.,rect.size.y))-o,"depth":-1.}
+	if not cast.has_meta("pose_silhouette"):return {}
+	var root:=cast.get_parent() as Node2D;var sc:Vector2=cast.get_meta("cast_scale");var anchor:Vector2=cast.get_meta("shadow_ground_anchor")
+	var silhouette:=PackedVector2Array();var lo:=Vector2(INF,INF);var hi:=Vector2(-INF,-INF)
+	for q in cast.polygon:
+		var world:=root.to_global(anchor+q*sc);silhouette.append(world);lo=lo.min(world);hi=hi.max(world)
+	var span:=(hi-lo).max(Vector2(2.,2.));var width:=clampi(ceili(span.x),4,96);var height:=clampi(ceili(span.y),4,96)
+	var img:=Image.create(width,height,false,Image.FORMAT_RGBA8)
+	for y in height:
+		for x in width:
+			var q:=lo+Vector2((float(x)+.5)/width,(float(y)+.5)/height)*span
+			if Geometry2D.is_point_in_polygon(q,silhouette):img.set_pixel(x,y,Color.WHITE)
+	return {"image":img,"corner":lo,"u":Vector2(span.x,0.),"v":Vector2(0.,span.y),"depth":.18}
+
+static func _apply_height_result(mask:Sprite2D,data:Dictionary,origin:Vector2,ground:Vector2,pose_key:int)->void:
+	if not is_instance_valid(mask) or data.is_empty():return
+	mask.texture=ImageTexture.create_from_image(data.image)
+	mask.set_meta("height_data",data);mask.set_meta("light_origin",origin);mask.set_meta("ground_world",ground);mask.set_meta("pose_key",pose_key)
+
+static func _poll_height_jobs()->void:
+	var frame:=Engine.get_process_frames()
+	if frame==_height_poll_frame:return
+	_height_poll_frame=frame
+	for id in _height_jobs.keys():
+		var job:Dictionary=_height_jobs[id]
+		if not WorkerThreadPool.is_task_completed(int(job.task)):continue
+		WorkerThreadPool.wait_for_task_completion(int(job.task))
+		var mask:=job.mask as Sprite2D
+		if is_instance_valid(mask):_apply_height_result(mask,job.holder.get("data",{}),job.origin,job.ground,job.pose)
+		_height_jobs.erase(id)
+	for id in _height_pending.keys():
+		if _height_jobs.size()>=MAX_HEIGHT_WORKERS:break
+		var job:Dictionary=_height_pending[id];_height_pending.erase(id)
+		var mask:=job.mask as Sprite2D
+		if not is_instance_valid(mask) or not mask.get_parent().visible:continue
+		var art:Dictionary=job.art;var holder:Dictionary={}
+		# Dedicated immutable image and pure CPU projection. No scene-tree
+		# or RenderingServer access in the task.
+		var input:Image=(art.image as Image).duplicate()
+		var corner:Vector2=art.corner;var u:Vector2=art.u;var v:Vector2=art.v;var origin:Vector2=job.origin;var depth:float=art.depth
+		job["task"]=WorkerThreadPool.add_task(func():holder["data"]=HEIGHT_MASK_BUILDER.build(input,corner,u,v,origin,depth),false,"Height-aware illustrated shadow")
+		job["holder"]=holder;job.erase("art");_height_jobs[id]=job
+
+static func _update_height_mask(local:Polygon2D,source:Polygon2D,sample:Dictionary)->void:
+	var mask:=local.get_node_or_null("HeightAlphaProjection") as Sprite2D
+	if not is_instance_valid(mask):
+		mask=Sprite2D.new();mask.name="HeightAlphaProjection";mask.centered=false
+		mask.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		var mat:=ShaderMaterial.new();mat.shader=HEIGHT_MASK_SHADER;mask.material=mat
+		local.add_child(mask);local.color.a=0.
+	var light_origin:=Vector2(sample.origin)
+	var pose_key:=hash(source.polygon) if source.has_meta("pose_silhouette") else 0
+	var root:=source.get_parent() as Node2D
+	var ground_world:=root.to_global(Vector2(source.get_meta("shadow_ground_anchor")))
+	# Rotating a stationary light has no raster work. Physical movement of
+	# the visual source updates only after a small world-space increment.
+	var refresh:=not mask.has_meta("height_data") or Vector2(mask.get_meta("light_origin",Vector2.INF)).distance_to(light_origin)>10. or Vector2(mask.get_meta("ground_world",Vector2.INF)).distance_to(ground_world)>6. or int(mask.get_meta("pose_key",-1))!=pose_key
+	if refresh:
+		var id:=mask.get_instance_id()
+		if not _height_jobs.has(id) and not _height_pending.has(id) and _height_pending.size()<MAX_HEIGHT_PENDING:
+			var art:=_height_source(source)
+			if not art.is_empty():
+				if force_sync_masks:
+					var data:=HEIGHT_MASK_BUILDER.build(art.image,art.corner,art.u,art.v,light_origin,float(art.depth))
+					_apply_height_result(mask,data,light_origin,ground_world,pose_key)
+				else:_height_pending[id]={"mask":mask,"art":art,"origin":light_origin,"ground":ground_world,"pose":pose_key}
+		_poll_height_jobs()
+	if not mask.has_meta("height_data"):mask.hide();return
+	var data:Dictionary=mask.get_meta("height_data")
+	var unit:=float(data.unit)
+	# A walking illustrated actor keeps its cached shadow anchored to its
+	# current feet while a fresh pose-projection is prepared in background.
+	var correction:=ground_world-Vector2(mask.get_meta("ground_world")) if source.has_meta("pose_silhouette") else Vector2.ZERO
+	mask.global_transform=Transform2D(Vector2(unit,0.),Vector2(0.,unit),Vector2(data.origin)+correction)
+	var mat:=mask.material as ShaderMaterial
+	mat.set_shader_parameter("source_min",Vector2(data.source_min)+correction);mat.set_shader_parameter("source_extent",Vector2(data.source_extent))
+	set_beam_mask(mat,sample)
+	mask.show()
+
+static func _local_cast(cast:Polygon2D,sample:Dictionary)->void:
+	var local:=cast.get_meta("local_art_cast") as Polygon2D if cast.has_meta("local_art_cast") else null
+	# Celestial cast remains exclusively controlled by day/night. The
+	# local light's mask is an independent, temporary render layer.
+	if not is_instance_valid(sample.get("light",null)) or float(sample.strength)<.012 or not cast.visible or not cast.has_meta("cast_scale"):
+		if is_instance_valid(local):local.hide()
+		return
+	if not is_instance_valid(local):
+		local=Polygon2D.new();local.name=str(cast.name)+"LocalArtProjection"
+		local.antialiased=true;local.color=Color(.025,.032,.019,1.)
+		local.z_index=cast.z_index;local.set_meta("ground_shadow",true)
+
+		cast.get_parent().add_child(local)
+		cast.set_meta("local_art_cast",local)
+	local.polygon=cast.polygon
+	var root:=cast.get_parent() as Node2D
+	var anchor:Vector2=cast.get_meta("shadow_ground_anchor")
+	var away:=root.to_global(anchor)-Vector2(sample.get("origin",root.to_global(anchor)+Vector2(sample.source)*16.))
+	if away.length_squared()<.01:away=-Vector2(sample.source)
+	var direction:=root.global_transform.basis_xform_inv(away).normalized()
+	var sc:Vector2=cast.get_meta("cast_scale")
+	# A low local source yields a substantial but finite projected image;
+	# the bound is artistic and is not a real-world light simulation.
+	var stretch:=lerpf(.88,.65,smoothstep(35.,205.,away.length()))
+	local.transform=_finite_projection(cast,direction,sc,stretch,anchor)
+	_update_height_mask(local,cast,sample)
+	local.modulate.a=1.
+	local.set_meta("beam_source_origin",Vector2(sample.origin))
+	local.set_meta("beam_source_id",sample.light.get_instance_id())
+	local.show()
+
+static func _update_static_art(cast:Polygon2D)->void:
+	var art:=cast.get_meta("source_art") as Sprite2D if cast.has_meta("source_art") else null
+	if not is_instance_valid(art) or not art.is_visible_in_tree():
+		if cast.has_meta("source_art"):cast.hide();_local_cast(cast,{"source":Vector2.ZERO,"strength":0.})
+		return
+	cast.show()
+	var r:Rect2=cast.get_meta("art_rect")
+	var center:=art.to_global(art.get_rect().position+r.get_center())
+	var art_sample:=sample_art_light(cast.get_tree(),center)
+	var ground:Vector2=cast.get_parent().to_global(Vector2(cast.get_meta("shadow_ground_anchor")))
+	var sample:=sample_art_light(cast.get_tree(),ground)
+	var visual_extent:=r.size*art.global_scale.abs()
+	for delta in [Vector2(-visual_extent.x*.30,0.),Vector2(visual_extent.x*.30,0.),Vector2(0.,-visual_extent.y*.25)]:
+		var candidate:=sample_art_light(cast.get_tree(),ground+delta)
+		if float(candidate.strength)>float(sample.strength):sample=candidate
+	var mat:=cast.get_meta("art_material") as ShaderMaterial if cast.has_meta("art_material") else null
+	if mat:
+		set_illustration_light(mat,center,r.size*art.global_scale.abs()*.5,art_sample)
+	_local_cast(cast,sample)
+
+static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool)->void:
+	if not is_instance_valid(cast):return
+	var root:=cast.get_parent() as Node2D
+	var center:=root.to_global(ground-Vector2(0,height*.50))
+	var sample:=sample_art_light(cast.get_tree(),center)
+	set_illustration_light(mat,center,Vector2(width*.65,height*.50),sample)
+	var ground_sample:=sample_art_light(cast.get_tree(),root.to_global(ground))
+	if float(ground_sample.strength)>float(sample.strength):sample=ground_sample
+	if update_shape and is_instance_valid(rig):
+		# Compose the actual alpha outlines of visible art parts into one
+		# projected silhouette. No hitboxes or navigation geometry are used.
+		var merged:Array[PackedVector2Array]=[]
+		var all_points:=PackedVector2Array()
+		var inv:=root.global_transform.affine_inverse()
+		var size:Vector2=cast.get_meta("cast_scale",Vector2(width,height))
+		for item in parts:
+			var part:=item as Sprite2D
+			if not is_instance_valid(part) or not part.is_visible_in_tree() or not part.texture:continue
+			var outline:PackedVector2Array=footprint(part.texture).contour
+			var rect:=part.get_rect()
+			var xf:=inv*part.global_transform
+			var poly:=PackedVector2Array()
+			for q in outline:
+				if part.flip_h:q.x=rect.size.x-q.x
+				if part.flip_v:q.y=rect.size.y-q.y
+				poly.append((xf*(rect.position+q)-ground)/size)
+			if poly.size()<3:continue
+			all_points.append_array(poly)
+			var at:=0
+			while at<merged.size():
+				var union:=Geometry2D.merge_polygons(merged[at],poly)
+				if union.size()==1:poly=union[0];merged.remove_at(at);at=0
+				else:at+=1
+			merged.append(poly)
+		if all_points.size()>=3:
+			var contour:=merged[0] if merged.size()==1 else Geometry2D.convex_hull(all_points)
+			if contour.size()>3 and contour[0]==contour[-1]:contour.remove_at(contour.size()-1)
+			if contour.size()>=3:cast.polygon=contour;cast.set_meta("pose_silhouette",true);_update_cast(cast,_sky)
+	_local_cast(cast,sample)
+
+# Legacy frame animation (including the existing custom animated boss art)
+# uses its actual current alpha frame, not an actor-sized substitute.
+static func update_frame_art_light(cast:Polygon2D,art:AnimatedSprite2D,mat:ShaderMaterial,ground:Vector2,update_shape:bool)->void:
+	if not is_instance_valid(art) or not art.sprite_frames or not art.sprite_frames.has_animation(art.animation):return
+	var tex:=art.sprite_frames.get_frame_texture(art.animation,art.frame)
+	if not tex:return
+	var f:=footprint(tex)
+	var rect:Rect2=f.rect
+	var offset:=art.offset-Vector2(tex.get_size())*.5 if art.centered else art.offset
+	var center:=art.to_global(offset+rect.get_center())
+	var extent:=rect.size*art.global_scale.abs()*.5
+	var sample:=sample_art_light(cast.get_tree(),center)
+	set_illustration_light(mat,center,extent,sample)
+	var ground_sample:=sample_art_light(cast.get_tree(),(cast.get_parent() as Node2D).to_global(ground))
+	if float(ground_sample.strength)>float(sample.strength):sample=ground_sample
+	var size:=Vector2(maxf(6.,extent.x*2.),maxf(8.,extent.y*2.))
+	cast.set_meta("cast_scale",size)
+	if update_shape:
+		var root:=cast.get_parent() as Node2D
+		var xf:=root.global_transform.affine_inverse()*art.global_transform
+		var poly:=PackedVector2Array()
+		for q in f.contour:
+			if art.flip_h:q.x=tex.get_width()-q.x
+			if art.flip_v:q.y=tex.get_height()-q.y
+			poly.append((xf*(offset+q)-ground)/size)
+		if poly.size()>=3:
+			cast.polygon=poly;cast.set_meta("pose_silhouette",true)
+	_update_cast(cast,_sky)
+	_local_cast(cast,sample)
+
+static func hide_actor_local_cast(cast:Polygon2D)->void:
+	if is_instance_valid(cast):_local_cast(cast,{"source":Vector2.ZERO,"strength":0.})
 
 static func _update_cast(node:CanvasItem,sky:Dictionary)->void:
 	var direction:Vector2=sky.direction
@@ -221,11 +665,13 @@ static func _update_cast(node:CanvasItem,sky:Dictionary)->void:
 	elif node.has_meta("cast_scale"):
 		var parent:=node.get_parent() as Node2D
 		var local_dir:=parent.global_transform.basis_xform_inv(direction).normalized()
-		var lateral:=Vector2(local_dir.y,-local_dir.x)
 		var sc:Vector2=node.get_meta("cast_scale")
 		var profile:float=node.get_meta("cast_profile")
 		var anchor:Vector2=node.get_meta("shadow_ground_anchor")
-		(node as Polygon2D).transform=Transform2D(lateral*sc.x*.86,-local_dir*sc.y*length*profile,anchor)
+		(node as Polygon2D).transform=_finite_projection(node as Polygon2D,local_dir,sc,length*profile,anchor)
+	if node is Polygon2D:
+		if node.has_meta("source_art"):_update_alpha_foundation(node,node)
+		elif node.has_meta("pose_silhouette"):_actor_foundation(node,node)
 	var c:Color=node.modulate
 	c.a=float(node.get_meta("shadow_day_alpha",.2))*strength
 	node.modulate=c
@@ -236,10 +682,36 @@ static func foliage_material()->ShaderMaterial:
 		_update_foliage()
 	return _foliage_material
 
+static func foliage_local_material()->ShaderMaterial:
+	if not _foliage_local_material:
+		_foliage_local_material=ShaderMaterial.new();_foliage_local_material.shader=FOLIAGE_LOCAL_SHADER
+		_foliage_local_material.set_shader_parameter("beam_texture",BEAM_ART)
+	return _foliage_local_material
+
+static func _update_foliage_local(tree:SceneTree)->void:
+	if not _foliage_local_material:return
+	var rows_x:=PackedVector4Array();var rows_y:=PackedVector4Array();var origins:=PackedVector2Array()
+	rows_x.resize(4);rows_y.resize(4);origins.resize(4)
+	var count:=0
+	for candidate in tree.get_nodes_in_group(CHEST_LIGHTS):
+		if count>=4:break
+		if not candidate is PointLight2D or not candidate.enabled or not candidate.is_visible_in_tree() or candidate.energy<=.01:continue
+		var light:=candidate as PointLight2D
+		if light.texture!=BEAM_ART:continue
+		var inverse:=light.global_transform.affine_inverse()
+		var size:=Vector2(light.texture.get_size())*maxf(.01,light.texture_scale)
+		rows_x[count]=Vector4(inverse.x.x/size.x,inverse.y.x/size.x,(inverse.origin.x-light.offset.x)/size.x+.5,light.energy*2.)
+		rows_y[count]=Vector4(inverse.x.y/size.y,inverse.y.y/size.y,(inverse.origin.y-light.offset.y)/size.y+.5,1.)
+		origins[count]=light.global_position;count+=1
+	_foliage_local_material.set_shader_parameter("beam_count",count)
+	_foliage_local_material.set_shader_parameter("beam_rows_x",rows_x)
+	_foliage_local_material.set_shader_parameter("beam_rows_y",rows_y)
+	_foliage_local_material.set_shader_parameter("beam_origins",origins)
+
 static func _update_foliage()->void:
 	if not _foliage_material:return
 	_foliage_material.set_shader_parameter("cast_dir",_sky.direction)
-	_foliage_material.set_shader_parameter("cast_length",float(_sky.length)*.72)
+	_foliage_material.set_shader_parameter("cast_length",clampf(float(_sky.length)*.52,.20,.63))
 	_foliage_material.set_shader_parameter("shadow_strength",lerpf(.92,.56,float(_sky.darkness))*lerpf(1.,.51,float(_sky.get("cloudiness",0.))))
 
 static func player_light_bit(index:int)->int:
@@ -286,7 +758,7 @@ static func update_actor_cast(cast:Polygon2D,ground:Vector2,width:float,height:f
 static func body_occluder(root:Node2D,mask:int=FLASHLIGHT_MASK)->LightOccluder2D:
 	var occ:=LightOccluder2D.new();occ.name="BodyLightOccluder"
 	occ.occluder=OccluderPolygon2D.new()
-	occ.occluder_light_mask=mask;occ.sdf_collision=false;occ.visible=false
+	occ.occluder_light_mask=0;occ.sdf_collision=false;occ.visible=false
 	occ.set_meta("occluder_alive",true)
 	root.add_child(occ);occ.add_to_group(CREATURE_OCCLUDERS)
 	return occ
@@ -294,9 +766,9 @@ static func body_occluder(root:Node2D,mask:int=FLASHLIGHT_MASK)->LightOccluder2D
 static func update_body_occluder(occ:LightOccluder2D,ground:Vector2,width:float,depth:float,mask:int,alive:bool)->void:
 	var step_ground:=Vector2(roundf(ground.x*4.)*.25,roundf(ground.y*4.)*.25)
 	if occ.position!=step_ground:occ.position=step_ground
-	if occ.occluder_light_mask!=mask:occ.occluder_light_mask=mask
+	if occ.occluder_light_mask!=0:occ.occluder_light_mask=0
 	if occ.get_meta("occluder_alive",not alive)!=alive:occ.set_meta("occluder_alive",alive)
-	if not alive:occ.visible=false
+	occ.visible=false
 	var dims:=Vector2(roundf(width),roundf(depth))
 	if occ.get_meta("occluder_dims",Vector2.ZERO)==dims:return
 	occ.set_meta("occluder_dims",dims)
@@ -305,41 +777,36 @@ static func update_body_occluder(occ:LightOccluder2D,ground:Vector2,width:float,
 	occ.occluder.polygon=polygon
 
 static func _update_body_visibility(tree:SceneTree)->void:
-	var origins:Array[Vector2]=[]
-	if float(_sky.darkness)>.15:
-		for light in tree.get_nodes_in_group(CHEST_LIGHTS):
-			if light is PointLight2D and light.enabled:origins.append(light.global_position)
-	var ranked:Array[Dictionary]=[]
-	for occ in tree.get_nodes_in_group(CREATURE_OCCLUDERS):
-		if not occ.get_meta("occluder_alive",false) or origins.is_empty():
-			occ.visible=false;continue
-		var distance:=INF
-		for origin in origins:distance=minf(distance,occ.global_position.distance_squared_to(origin))
-		if distance>350.*350.:occ.visible=false
-		else:ranked.append({"node":occ,"d":distance})
-	ranked.sort_custom(func(a:Dictionary,b:Dictionary)->bool:return float(a.d)<float(b.d))
-	for i in ranked.size():ranked[i].node.visible=i<MAX_CREATURE_OCCLUDERS
+	# Legacy non-rendering placeholders: only projected art casts shadow.
+	for occ in tree.get_nodes_in_group(CREATURE_OCCLUDERS):occ.visible=false
 
 static func current_sky()->Dictionary:
 	return _sky
 
 static func apply_phase(tree:SceneTree,elapsed:float,force:bool=false,cloudiness:float=0.0)->void:
 	_phase_elapsed=elapsed
+	_poll_height_jobs()
+	if force:_light_frame=-1
 	var cloud:=clampf(cloudiness,0.,1.)
-	# Re-evaluate only on a phase increment or actual cloud transition.
-	# Rain/fog diffuse the direct sky component; the genuine native local
-	# light occluders and contact footprints are deliberately not changed.
-	if not force and absf(elapsed-_last_phase_update)<.35 and absf(cloud-_last_cloudiness)<.045:return
-	_last_phase_update=elapsed
-	_last_cloudiness=cloud
-	_sky=DayNightCycle.sky_shadow_at(elapsed)
-	_sky["cloudiness"]=cloud
-	_sky["strength"]=float(_sky.strength)*lerpf(1.,.30,cloud)
-	_sky["length"]=float(_sky.length)*lerpf(1.,.72,cloud)
-	for node in tree.get_nodes_in_group(GROUP):
-		if node is CanvasItem:_update_cast(node,_sky)
-	_update_foliage()
-	_update_body_visibility(tree)
+	var sky_due:=force or absf(elapsed-_last_phase_update)>=.35 or absf(cloud-_last_cloudiness)>=.045
+	if sky_due:
+		_last_phase_update=elapsed;_last_cloudiness=cloud
+		_sky=DayNightCycle.sky_shadow_at(elapsed)
+		_sky["cloudiness"]=cloud
+		_sky["strength"]=float(_sky.strength)*lerpf(1.,.30,cloud)
+		_sky["length"]=float(_sky.length)*lerpf(1.,.72,cloud)
+		_update_foliage()
+		_update_body_visibility(tree)
+	# Only the authored projections follow a moving visible local light.
+	# At clear daytime the static props update only with the celestial clock.
+	var local_due:=absf(DayNightCycle.difference(elapsed,_last_art_update))>=.10 and (float(_sky.darkness)>.12 or not tree.get_nodes_in_group(ART_LIGHTS).is_empty())
+	if sky_due or local_due:
+		_last_art_update=elapsed
+		for node in tree.get_nodes_in_group(GROUP):
+			if not node is Polygon2D:continue
+			if sky_due:_update_cast(node,_sky)
+			if node.has_meta("source_art"):_update_static_art(node)
+		_update_foliage_local(tree)
 
 static func apply_darkness(tree:SceneTree,darkness:float)->void:
 	apply_phase(tree,450. if darkness>=.5 else 150.,true)

@@ -114,6 +114,13 @@ func _build_bones()->void:
 		_bones[name]=bone
 		_parts[name]=art
 
+# Current painted layers only, explicitly excluding colliders and joints
+# which do not have a visible illustration.
+func illustration_sprites()->Array:
+	var result:Array=_parts.values()+_hidden_parts.values()+_joint_sockets.values()
+	if is_instance_valid(_cape):result.append(_cape)
+	return result
+
 func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 	_skin=skin
 	_sprite_scale=sprite_scale

@@ -41,6 +41,7 @@ func _ready()->void:
 	flame.offset=Vector2(-55,-96)
 	add_child(flame)
 	firelight=LocalLight.attach(self,Color(1.0,.57,.24),fire_size*7.5,.75)
+	if campfire and is_instance_valid(firelight):firelight.add_to_group(GameGroundShadow.ART_LIGHTS)
 	var smoke:=CPUParticles2D.new()
 	smoke.texture=load("res://assets/effects/smoke_cloud.png") as Texture2D
 	smoke.amount=5

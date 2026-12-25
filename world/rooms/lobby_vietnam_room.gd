@@ -314,17 +314,12 @@ func _boundary_footprint(d:Dictionary)->Vector2:
 	return Vector2(w*.22,w*.14) if d.kind=="palm" else Vector2(w*.67,w*.29)
 
 
-# Preserve the actual light occluder and contact from approved global
-# shadow logic. In the compact midday camp shorten and soften the
-# directional cast only, merging needle-like silhouette protrusions from
-# thin tent struts, benches and furniture legs into one coherent projection.
+# Keep the real alpha silhouette and shorten its directional projection
+# in the compact camp. No permanent footprint blockers or black ovals.
 func _attach_lobby_ground_shadow(root:Node2D,spr:Sprite2D,kind:String)->void:
 	var shadow:=GameGroundShadow.attach(root,spr,kind,-3)
 	var cast:=shadow.get("cast") as Polygon2D
 	if not cast:return
-	var silhouette:=Geometry2D.convex_hull(cast.polygon)
-	if silhouette.size()>3 and silhouette[0].is_equal_approx(silhouette[-1]):silhouette.remove_at(silhouette.size()-1)
-	if silhouette.size()>=3:cast.polygon=silhouette
 	cast.set_meta("cast_profile",float(cast.get_meta("cast_profile",.25))*.47)
 	cast.set_meta("shadow_day_alpha",float(cast.get_meta("shadow_day_alpha",.2))*.63)
 	cast.set_meta("compact_lobby_projection",true)
