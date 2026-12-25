@@ -938,6 +938,12 @@ func _spawn_shell() -> void:
 	shell.z_index = 3
 	mission.add_child(shell)
 	shell.global_position = point
+	# The heavy task item is the same existing visual-only cargo class.
+	# Its authoritative texture, scale, rotation and visibility already
+	# travel through the mission-prop codec.
+	shell.set_meta("mission_prop_kind","samples")
+	shell.set_meta("mission_prop_objective",index)
+	shell.add_to_group("mission_network_props")
 	_spawned.append(shell)
 	cargo.append({"box": shell, "carrier": null})
 

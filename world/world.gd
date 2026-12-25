@@ -880,7 +880,7 @@ func _broadcast_world_snapshot() -> void:
 
 
 func _encode_player_extension(p:PlayerEntity)->Array:
-	var flags:=int(p.is_crouching)|int(p.is_sprinting)*2|int(p.stratagem_input_active)*8|int(p.stratagem_holding)*16|int(p.is_stunned())*32
+	var flags:=int(p.is_crouching)|int(p.is_sprinting)*2|int(p.stratagem_input_active)*8|int(p.stratagem_holding)*16|int(p.is_stunned())*32|int(p.carrying_cargo)*64|int(p.carrying_shell)*128
 	var wid:=""
 	var values:=PackedInt32Array([0,0,0,0,-1,flags])
 	var motion:=PackedFloat32Array([p.velocity.x,p.velocity.y,0.])
@@ -890,6 +890,9 @@ func _encode_player_extension(p:PlayerEntity)->Array:
 		values=PackedInt32Array([w.ammo,w.max_ammo,w.mag_ammo,w.mag_size,w.magazines_left,flags|int(w.is_reloading)*4])
 		motion[2]=w.reload_timer
 	values.append_array(PackedInt32Array([roundi(p.health*10.),roundi(p.max_health*10.),int(p.is_dead),p.remote_consumed_seq,roundi(p.stamina*10.),p.medkits,int(p.carried_trophies.get("dogtag",0)),int(p.carried_trophies.get("intel",0)),int(p.carried_trophies.get("blackbox",0))]))
+	# Reuse the mission-prop's stable allowlist; never send arbitrary
+	# resource paths. One extra integer only while carrying an item.
+	if p.carrying_cargo:values.append(MissionWorld.NETWORK_PROP_ART.find(p.cargo_texture.resource_path) if p.cargo_texture else -1)
 	var poison:float=float(p.active_statuses.get(DamageSystem.STATUS_POISON,{}).get("time_left",0.))
 	var slow:float=float(p.active_statuses.get(DamageSystem.STATUS_SLOW,{}).get("time_left",0.))
 	if p.brush_clear_timer>0. or poison>0. or slow>0.:
@@ -909,8 +912,9 @@ func _decode_player_extension(raw:Variant)->Dictionary:
 		state["hp"]=float(v[6])*.1;state["max_hp"]=float(v[7])*.1;state["dead"]=bool(v[8]);state["poison"]=0.;state["slow"]=0.
 	if v.size()>=12:
 		state["ack"]=v[9];state["stamina"]=float(v[10])*.1;state["medkits"]=v[11]
-		state["radio"]=bool(v[5]&8);state["holding"]=bool(v[5]&16);state["stunned"]=bool(v[5]&32)
+		state["radio"]=bool(v[5]&8);state["holding"]=bool(v[5]&16);state["stunned"]=bool(v[5]&32);state["carrying"]=bool(v[5]&64);state["heavy_cargo"]=bool(v[5]&128)
 	if v.size()>=15:state["trophies"]=PackedInt32Array([v[12],v[13],v[14]])
+	if v.size()>=16:state["cargo_art"]=v[15]
 	if m.size()>=6:
 		state["brush"]=m[3];state["brush_x"]=m[4];state["brush_y"]=m[5]
 	if m.size()>=8:
@@ -1228,6 +1232,14 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			pos, vel, aim.angle(), float(state.get("hp",pl.health)), float(state.get("max_hp",pl.max_health)), bool(state.get("dead",pl.is_dead)),
 			wid, ammo, max_ammo,false,state
 		)
+		if state.has("carrying"):
+			pl.carrying_cargo=bool(state.carrying) and not pl.is_dead
+			pl.carrying_shell=pl.carrying_cargo and bool(state.get("heavy_cargo",false))
+			var cargo_index:=int(state.get("cargo_art",-1))
+			if pl.carrying_cargo and cargo_index>=0 and cargo_index<MissionWorld.NETWORK_PROP_ART.size():
+				var path:String=MissionWorld.NETWORK_PROP_ART[cargo_index]
+				if not pl.cargo_texture or pl.cargo_texture.resource_path!=path:pl.cargo_texture=load(path) as Texture2D
+			else:pl.cargo_texture=null
 		for status_key in ["poison","slow"]:
 			if not state.has(status_key):continue
 			var status_id:StringName=DamageSystem.STATUS_POISON if status_key=="poison" else DamageSystem.STATUS_SLOW

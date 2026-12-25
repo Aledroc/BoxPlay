@@ -138,6 +138,11 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 		return
 	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
 	if is_instance_valid(actor) and not actor.is_dead:
+		if action=="cargo_drop":
+			if actor.carrying_cargo and not actor.map_open and not actor.input_locked:
+				for obj in objectives:
+					obj.put_down(actor)
+			return
 		if action=="extract":
 			if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
 				mission_state["force_call_extraction"]=true
@@ -600,8 +605,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if ke.keycode == KEY_G and ke.pressed and not ke.echo:
 			var carrier := _get_local_player()
 			if is_instance_valid(carrier) and carrier.carrying_cargo and not carrier.map_open:
-				for obj in objectives:
-					obj.put_down(carrier)
+				if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("cargo_drop")
+				else:
+					for obj in objectives:
+						obj.put_down(carrier)
 				get_viewport().set_input_as_handled()
 				return
 		if ke.keycode == KEY_CTRL:
@@ -1392,6 +1399,7 @@ func _on_player_died(dead_player:CreatureBase)->void:
 		var gm:=get_node_or_null("/root/GameManager")
 		if gm:gm.friendly_fire_kills+=1
 		_notify("ОГОНЬ ПО СВОИМ! БОЕЦ ПОГИБ")
+	for obj in objectives:obj.put_down(dp)
 	drop_player_trophies(dp)
 	if is_instance_valid(hud):hud.set_player_health(dp.player_index,0.,dp.max_health)
 	_update_spectator_state()
