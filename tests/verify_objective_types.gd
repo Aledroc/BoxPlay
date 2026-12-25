@@ -4,7 +4,7 @@ extends Node2D
 ##   1. demolition (deliver 2 charges -> armed -> step back -> detonate)
 ##   2. rescue (open cage -> 2 prisoners spawn -> escort to extract -> done)
 ##   3. nests (spawn 3..5 nests -> destroy all -> done)
-##   4. blackbox_hack (hold zone -> fog on -> finish 45s -> fog off & done)
+##   4. blackbox_hack (hold zone -> fog on -> archive recovered -> relay delivery)
 ##   5. artillery_battery (load one gun repeatedly -> done)
 ##   6. extraction (call heli -> hold -> land -> board & depart-fail)
 
@@ -116,8 +116,13 @@ func _run_tests() -> void:
 	_check(bool(hack.state.get("fog_active", false)), "blackbox_hack must enable fog during hack")
 	_check(mission._target_tint.a > 0.1, "blackbox_hack must tint mission overlay fog")
 	hack.tick(45.0)
-	_check(hack.is_done(), "blackbox_hack must complete after 45s")
-	_check(mission._target_tint.a == 0.0, "blackbox_hack must clear fog on finish")
+	_check(not hack.is_done() and hack.cargo.size()==1, "blackbox_hack creates recovered archive after 45s")
+	_check(mission._target_tint.a == 0.0, "blackbox_hack must clear fog after reading")
+	pl.global_position=hack.cargo[0].box.global_position
+	hack.tick(.1)
+	pl.global_position=hack.dropoff
+	hack.tick(.1)
+	_check(hack.is_done(), "blackbox_hack must complete after archive delivery")
 	hack.cleanup()
 	print("[PASS] blackbox_hack")
 

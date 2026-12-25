@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240" viewBox="0 0 180 120">
+<g stroke="#202119" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+<!-- A fictional weathered scene, stylized silhouettes only. -->
+<path d="M22 84 54 68 139 71 163 89 153 104 54 112 13 99Z" fill="#39372b" opacity=".55" stroke="none"/>
+<path d="M48 54 18 42 13 47 21 59 51 77 69 70Z" fill="#797b61"/><path d="M18 42 48 54 69 70 39 61Z" fill="#a09e79"/><path d="M21 59 39 61 51 77Z" fill="#515849"/>
+<path d="M84 45 132 18 153 20 154 29 108 62 91 61Z" fill="#777e62"/><path d="M84 45 132 18 153 20 104 52Z" fill="#b2ab83"/><path d="M104 52 153 20 154 29 108 62Z" fill="#626859"/>
+<path d="M131 18 153 20 142 30 127 23Z" fill="#b99d70" stroke="none"/>
+<path d="M135 37 155 43 170 62 163 72 146 65 130 57 122 42Z" fill="#686c56"/><path d="M135 37 155 43 170 62 155 58 122 42Z" fill="#a49b73"/><path d="M146 65 163 72 170 62 155 58Z" fill="#4c5145"/>
+<path d="M19 72 37 59 53 54 116 38 132 43 134 54 123 67 60 91 35 91 22 85Z" fill="#777b61"/><path d="M19 72 37 59 53 54 116 38 132 43 119 51 53 73 35 77Z" fill="#b4ad87"/><path d="M35 77 53 73 119 51 132 43 134 54 123 67 60 91 35 91Z" fill="#74765b"/><path d="M19 72 35 77 35 91 22 85Z" fill="#5e654f"/>
+<path d="M48 63 59 52 75 54 81 60 64 68 53 70Z" fill="#3e514d"/><path d="M48 63 59 52 66 58 53 70Z" fill="#657e74"/><path d="M59 52 75 54 81 60 66 58Z" fill="#859389"/>
+<path d="M94 46 106 45 118 48 113 59 103 62 96 55Z" fill="#323a31"/><path d="M106 45 118 48 116 51 105 50Z" fill="#857b5e"/><path d="M94 46 96 55 103 62 97 63 88 56Z" fill="#464a38"/>
+<path d="M70 77 90 69 116 72 127 84 124 90 89 101 66 95 56 85Z" fill="#6b7058"/><path d="M70 77 90 69 116 72 127 84 91 91 56 85Z" fill="#a19d75"/><path d="M56 85 91 91 127 84 124 90 89 101 66 95Z" fill="#5d6452"/>
+<path d="M78 75 88 73 101 79 92 83Z" fill="#ab8156" stroke="none"/><path d="M50 79 63 75 66 79 53 84M118 57 125 54" fill="none" stroke="#9b6f4a" stroke-width="3"/>
+<path d="M26 94 35 88 42 94 35 99Z M132 84 141 80 152 85 142 91Z M13 103 21 97 27 102 20 106Z" fill="#878067" stroke-width="1.7"/>
+<path d="M34 59 50 54 M78 49 90 46 M65 86 83 92 M138 22 145 22" fill="none" stroke="#d3c7a2" stroke-width="1.4"/>
+</g></svg>

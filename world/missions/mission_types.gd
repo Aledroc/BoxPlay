@@ -174,7 +174,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{
 		"id": "blackbox_hack",
 		"title": "САМОЛЁТ",
-		"desc": "Взломать терминал упавшего самолёта (45 с)",
+		"desc": "Восстановить запись самолёта (45 с) и доставить архив к маяку",
 		"icon": "radio",
 		"mode": "blackbox_hack",
 		"color": Color(0.50, 0.80, 0.95),

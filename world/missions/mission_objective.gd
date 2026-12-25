@@ -311,6 +311,14 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode == "blackbox_hack" and not route.is_empty():
+		if stage == 0:
+			return "1/4 · Принесите модуль памяти к самолёту · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1/4 · Найдите модуль памяти"
+		if stage == 1:
+			return "2/4 · Подготовьте запись рядом с обломками"
+		if state.get("data_retrieved",false):
+			return "4/4 · Отнесите архив к маяку · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "4/4 · Заберите архив из самолёта"
+		return "3/4 · Читается запись · оставайтесь в круге" if state.get("reading",false) else "3/4 · Чтение ждёт · вернитесь к самолёту"
 	if mode == "upload" and not route.is_empty():
 		if stage == 0:
 			for item in cargo:
@@ -666,12 +674,17 @@ func _main_ratio() -> float:
 		"nests":
 			return _nests_ratio()
 		"blackbox_hack":
-			return clampf(float(state.get("progress", 0.0)), 0.0, 1.0)
+			return 0.8*clampf(float(state.get("progress",0.0)),0.0,1.0)+0.2*clampf(float(state.get("delivered",0)),0.0,1.0)
 	return 0.0
 
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode == "blackbox_hack" and not done and not failed and not route.is_empty():
+		if stage==0:return "1/4 · Модуль"
+		if stage==1:return "2/4 · %dс" % maxi(0,ceili(float(route[1][3])-stage_time))
+		if state.get("data_retrieved",false):return "4/4 · Архив"
+		return "3/4 · %d%%" % roundi(float(state.get("progress",0.0))*100.0) if state.get("reading",false) else "3/4 · Пауза"
 	if mode == "upload" and not done and not failed and not route.is_empty():
 		if stage == 0:
 			return "1/3 · Батарея"
@@ -1301,8 +1314,9 @@ func _tick_cargo(delta := 0.0) -> void:
 		mission.set_carrying(carrier, false)
 		if mode in ["demolition", "upload", "blackbox_hack", "search"]:
 			var slot := int(state.get("planted", state.get("delivered", 0)))
-			box.reparent(station_prop, true)
-			box.global_position = zone + Vector2(-20 + slot * 18, 8)
+			var receiver:Node2D=state.get("relay_prop",station_prop) if mode=="blackbox_hack" and state.get("data_retrieved",false) else station_prop
+			box.reparent(receiver,true)
+			box.global_position = receiver.global_position + Vector2(-20 + slot * 18, 8)
 			box.global_scale = Vector2.ONE * (20.0 / box.texture.get_width())
 			box.z_index = 1
 			box.show()
@@ -1316,7 +1330,7 @@ func _tick_cargo(delta := 0.0) -> void:
 			if shell:
 				return
 			mission.notify_objective_message(self, "Груз принят · %d/%d" % [state[key], params.count])
-			_spawn_wave(2)
+			if mode!="blackbox_hack":_spawn_wave(2)
 
 
 func _start_deliver() -> void:
@@ -1748,6 +1762,9 @@ func _nests_ratio() -> float:
 
 
 func _start_blackbox_hack() -> void:
+	state["data_retrieved"]=false
+	state["reading"]=false
+	state["delivered"]=0
 	state["progress"] = 0.0
 	state["hack_duration"] = float(params.get("hack_duration", 45.0))
 	state["elite_timer"] = 10.0
@@ -1756,14 +1773,19 @@ func _start_blackbox_hack() -> void:
 
 
 func _tick_blackbox_hack(delta: float) -> void:
+	if bool(state.get("data_retrieved",false)):
+		_tick_cargo(delta)
+		if cargo.is_empty():_finish("ЗАПИСЬ ДОСТАВЛЕНА")
+		return
 	var zr := float(params.get("zone_radius", 90.0))
 	var in_zone: bool = mission.any_player_in_radius(zone, zr)
+	state["reading"]=in_zone
 	if in_zone:
 		if not bool(state.get("fog_active", false)):
 			state["fog_active"] = true
 			if mission.has_method("set_objective_fog"):
 				mission.set_objective_fog(true)
-			mission.notify_objective_message(self, "ВЗЛОМ НАЧАТ — ОПУСКАЕТСЯ ТУМАН")
+			mission.notify_objective_message(self, "ЧТЕНИЕ ЗАПИСИ — ОПУСКАЕТСЯ ТУМАН")
 		var dur := maxf(1.0, float(state.get("hack_duration", 45.0)))
 		state["progress"] = float(state.get("progress", 0.0)) + delta / dur
 	if bool(state.get("fog_active", false)):
@@ -1782,7 +1804,28 @@ func _tick_blackbox_hack(delta: float) -> void:
 			state["fog_active"] = false
 			if mission.has_method("set_objective_fog"):
 				mission.set_objective_fog(false)
-		_finish("ДАННЫЕ С САМОЛЁТА ПОЛУЧЕНЫ")
+		state["data_retrieved"]=true
+		state["reading"]=false
+		var relay_pos:=_record_relay_point()
+		var relay:Node2D=mission.spawn_prop("radio",relay_pos)
+		state["relay_prop"]=relay
+		_spawned.append(relay)
+		_add_cargo(zone,relay_pos)
+		var box:Sprite2D=cargo[0].box
+		box.texture=preload("res://assets/missions/blackbox_record.svg")
+		box.scale=Vector2.ONE*(31.0/box.texture.get_width())
+		box.offset.y=-box.texture.get_height()*.4
+		mission.notify_objective_message(self,"ЗАПИСЬ ВОССТАНОВЛЕНА · ДОСТАВЬТЕ АРХИВ")
+
+
+# Choose a dry accessible quest marker near the artwork, without altering the map.
+func _record_relay_point()->Vector2:
+	for radius in [270.0,220.0,165.0,110.0]:
+		for k in 16:
+			var p:=zone+Vector2.from_angle(float(k)*TAU/16.0)*float(radius)
+			if mission.is_spawn_pos_walkable(p) and (not mission.has_method("archive_relay_reachable") or mission.archive_relay_reachable(zone,p)):
+				return p
+	return zone
 
 
 # Helpers

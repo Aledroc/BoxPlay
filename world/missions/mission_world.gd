@@ -320,6 +320,7 @@ const RESCUE_WALKER_VISUAL:=preload("res://world/missions/rescue_walker_visual.g
 const RESCUE_GATE_VISUAL:=preload("res://world/missions/rescue_gate_visual.gd")
 const SEARCH_BEACON_VISUAL:=preload("res://world/missions/search_beacon_visual.gd")
 const UPLOAD_TERMINAL_VISUAL:=preload("res://world/missions/upload_terminal_visual.gd")
+const PLANE_WRECK_VISUAL:=preload("res://world/missions/plane_wreck_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -622,6 +623,7 @@ func _process(delta: float) -> void:
 	_update_rescue_visuals()
 	_update_search_visuals()
 	_update_upload_visuals()
+	_update_plane_wreck_visuals()
 	_tick_escort_client_hold()
 	_update_minimap(delta)
 	if stratagem_controller != null and is_instance_valid(stratagem_controller):
@@ -2494,7 +2496,7 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/memory.svg","res://assets/missions/charge.svg","res://assets/missions/keys.svg",
 	"res://assets/missions/heavy_shell.svg","res://assets/missions/capture_folded.svg",
 	"res://assets/missions/warehouse_manifest.svg","res://assets/missions/warehouse_tag_open.svg","res://assets/missions/warehouse_tag_checked.svg",
-	"res://assets/missions/search_cache.svg"
+	"res://assets/missions/search_cache.svg","res://assets/missions/blackbox_record.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -2629,6 +2631,8 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 	var warehouse_station := data[1]
 	if prop_kind == "demolition_target" and warehouse_station >= 0 and warehouse_station < objectives.size() and objectives[warehouse_station].mode == "destroy":
 		objectives[warehouse_station].station_prop = node
+	if prop_kind == "plane_wreck" and warehouse_station>=0 and warehouse_station<objectives.size() and objectives[warehouse_station].mode=="blackbox_hack":
+		objectives[warehouse_station].station_prop=node
 	if node is Sprite2D and data.size()>=11:
 		var station := data[1]
 		if station >= 0 and station < objectives.size() and ((prop_kind == "flag" and objectives[station].mode == "flag") or (prop_kind == "radio" and objectives[station].mode in ["boss","search","upload"])):
@@ -2814,14 +2818,10 @@ func _make_plane_wreck(pos: Vector2) -> Node2D:
 	root.position = pos
 	root.z_index = 2
 	add_child(root)
-	_art(root, preload("res://assets/missions/wreck.svg"), 124, -12)
-	var beacon := ColorRect.new()
-	beacon.size = Vector2(10.0, 10.0)
-	beacon.position = Vector2(-5.0, -5.0)
-	beacon.color = Color(0.98, 0.72, 0.18, 0.95)
-	beacon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(beacon)
-	GameGroundShadow.contact_only(root,Vector2(0,19.),136.,42.)
+	var art:=PLANE_WRECK_VISUAL.new()
+	art.name="PlaneWreckVisual"
+	root.add_child(art)
+	GameGroundShadow.contact_only(root,Vector2(0,16.),144.,50.)
 	return root
 
 
@@ -3796,7 +3796,43 @@ func _update_upload_visuals()->void:
 		art.configure(ratio>=1.0/3.0-0.0001,clampf(ratio*3.0-2.0,0.0,1.0),bool(value&1) and not obj.done,bool(value&2) and not obj.done,bool(value&4) and not obj.done)
 
 
+func archive_relay_reachable(origin:Vector2,destination:Vector2)->bool:
+	if not rescue_point_walkable(destination):return false
+	var nav:=current_room.nav_region.get_navigation_map()
+	var path:=NavigationServer2D.map_get_path(nav,origin,destination,false)
+	return path.size()>=2 and path[-1].distance_to(destination)<2.0
+
+
+func _update_plane_wreck_visuals()->void:
+	var client:=_is_lan_client()
+	var records:Array=mission_state.get("tasks",[])
+	var flags:PackedByteArray=mission_state.get("blackbox_visual",PackedByteArray())
+	for i in objectives.size():
+		var obj:=objectives[i]
+		if obj.mode!="blackbox_hack" or not is_instance_valid(obj.station_prop):continue
+		var art:=obj.station_prop.get_node_or_null("PlaneWreckVisual")
+		if not is_instance_valid(art):continue
+		var fraction:=float(obj.state.get("progress",0.0))
+		var value:=int(obj.stage>0)|(int(bool(obj.state.get("reading",false)))<<1)|(int(bool(obj.state.get("data_retrieved",false)))<<2)
+		if client:
+			if i>=records.size() or records[i].size()!=5:continue
+			fraction=clampf((float(records[i][1])*3.0-2.0)/.8,0.0,1.0)
+			value=0
+			for k in range(0,flags.size()-1,2):
+				if int(flags[k])==i:
+					value=int(flags[k+1]);break
+		art.configure(bool(value&1),fraction,bool(value&2) and not obj.done and not obj.failed,bool(value&4))
+
+
 func _publish_mission_state(obj: MissionObjective) -> void:
+	var blackbox_visual:=PackedByteArray()
+	for i in objectives.size():
+		var task:=objectives[i]
+		if task.mode!="blackbox_hack":continue
+		var flags:=int(task.stage>0)|(int(bool(task.state.get("reading",false)))<<1)|(int(bool(task.state.get("data_retrieved",false)))<<2)
+		blackbox_visual.append(i);blackbox_visual.append(flags)
+	if blackbox_visual.is_empty():mission_state.erase("blackbox_visual")
+	else:mission_state["blackbox_visual"]=blackbox_visual
 	var upload_visual:=PackedByteArray()
 	for i in objectives.size():
 		var task:=objectives[i]
