@@ -20,7 +20,7 @@ const STRATAGEMS: Dictionary = {
 		"id": "reinforce",
 		"name": "Призвать подкрепление",
 		"combo": ["U", "D", "R", "L", "U"],
-		"cooldown": 90.0,
+		"cooldown": 0.0,
 		"delay": 4.0,
 		"max_uses": -1,
 		"category": "general",

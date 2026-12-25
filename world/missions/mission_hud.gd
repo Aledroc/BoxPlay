@@ -762,6 +762,7 @@ func _queue_operation_layout()->void:
 	_layout_operation_chrome.call_deferred()
 
 func _layout_operation_chrome()->void:
+	if not is_inside_tree() or not is_instance_valid(get_viewport()):return
 	_map_layout_queued=false
 	if not is_instance_valid(_root) or not is_instance_valid(_operation_header):return
 	var view:=get_viewport().get_visible_rect().size
@@ -838,10 +839,13 @@ func set_pings(list: Array) -> void:
 		tactical_map.queue_redraw()
 
 
-func set_reinforcements(left: int, max_val: int) -> void:
+func set_reinforcements(left:int,max_val:int,regen_seconds:float=0.)->void:
 	if reinforcements_label == null:
 		return
-	var text:="РЕЗЕРВ  %d/%d" % [maxi(0,left),maxi(0,max_val)]
+	var text:="РЕЗЕРВ  %d/%d"%[maxi(0,left),maxi(0,max_val)] if max_val>0 else "РЕЗЕРВ  —"
+	if left<=0 and max_val>0 and regen_seconds>0.:
+		var wait:=ceili(regen_seconds)
+		text+="  +1 %d:%02d"%[wait/60,wait%60]
 	if reinforcements_label.visible and reinforcements_label.text==text:return
 	reinforcements_label.visible=true
 	reinforcements_label.text=text

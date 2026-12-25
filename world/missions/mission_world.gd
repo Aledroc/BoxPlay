@@ -154,6 +154,8 @@ var _mission_elapsed: float = 0.0
 var _mission_deaths: int = 0
 var reinforcements_max: int = 20
 var reinforcements_left: int = 20
+const REINFORCEMENT_REGEN_SECONDS:=120.0
+var reinforcements_regen_remaining:=0.0
 var _auto_reinforce_timer: float = 0.0
 var _remote_stratagem_controllers:Dictionary={}
 var _escort_hold_until:Dictionary={}
@@ -386,7 +388,7 @@ func _build_mission_scene() -> void:
 		_reinforcement_initialized=true
 	_auto_reinforce_timer=0.
 	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
-		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
+		_hud.set_reinforcements(reinforcements_left,reinforcements_max,reinforcements_regen_remaining)
 	if _ping_layer == null:
 		_ping_layer = Node2D.new()
 		_ping_layer.name = "PingLayer"
@@ -966,17 +968,55 @@ func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
 func reinforcement_in_flight()->bool:
 	return not _reinforcement_flight.is_empty()
 
+# A delivered request and the existing arrival are a single squad resource.
+# This is an ordinary game roster request; no additional time-based lockout.
+func reinforcement_request_pending()->bool:
+	var controllers:Array=[stratagem_controller]
+	controllers.append_array(_remote_stratagem_controllers.values())
+	for ctrl in controllers:
+		if not is_instance_valid(ctrl):continue
+		for request in ctrl.active_beacons:
+			if str(request.get("id",""))=="reinforce":return true
+	return false
+
+func _sync_reinforcement_reserve()->void:
+	if not _is_lan_client():
+		mission_state["reinforcements_left"]=reinforcements_left
+		mission_state["reinforcements_max"]=reinforcements_max
+		mission_state["reserve_eta"]=reinforcements_regen_remaining
+	if is_instance_valid(_hud):_hud.set_reinforcements(reinforcements_left,reinforcements_max,reinforcements_regen_remaining)
+
+
+func _tick_reinforcement_regeneration(delta:float)->void:
+	if _is_lan_client() or _finished or phase=="landing":return
+	if reinforcements_left>0:
+		if reinforcements_regen_remaining>0.:
+			reinforcements_regen_remaining=0.;_sync_reinforcement_reserve()
+		return
+	# Full defeat retains its existing rule; at least one living teammate or
+	# an already-reserved arrival keeps the operation and its timer active.
+	if get_alive_players().is_empty() and not reinforcement_in_flight():return
+	if reinforcements_regen_remaining<=0.:reinforcements_regen_remaining=REINFORCEMENT_REGEN_SECONDS
+	reinforcements_regen_remaining=maxf(0.,reinforcements_regen_remaining-delta)
+	if reinforcements_regen_remaining<=0. and reinforcements_max>0:
+		reinforcements_left=1
+		_notify("ПОДКРЕПЛЕНИЕ ВОССТАНОВЛЕНО: +1")
+	_sync_reinforcement_reserve()
+
+
 # Admission is a multiplayer lifecycle operation, independent of mission
 # tasks. The roster/token are committed only after the new scene is ready.
 func late_join_closed_reason()->String:
 	if _finished:return "Операция завершена."
 	if phase=="extraction" and extraction_state!="idle":return "Эвакуация уже началась."
 	if phase not in ["landing","station","extraction"]:return "Операция недоступна."
-	if reinforcements_left<=0:return "Подкрепления исчерпаны."
+	if reinforcements_left<=0:
+		var wait:=ceili(reinforcements_regen_remaining)
+		return "Подкрепления исчерпаны. Следующее через %d:%02d."%[wait/60,wait%60] if wait>0 else "Подкрепления исчерпаны."
 	return ""
 
 func late_join_spawn_position()->Vector2:
-	if phase=="landing" or reinforcement_in_flight():return Vector2.INF
+	if phase=="landing" or reinforcement_in_flight() or reinforcement_request_pending():return Vector2.INF
 	var alive:=get_alive_players()
 	var origin:=alive[0].global_position if not alive.is_empty() else landing_pos
 	for i in range(32):
@@ -1049,10 +1089,11 @@ func revive_dead_players_at(pos:Vector2,medkit_bonus:int=0)->int:
 
 func _begin_reinforcement_flight(slots:Array[int],spots:Dictionary,pos:Vector2,medkit_bonus:int)->void:
 	reinforcements_left-=slots.size()
+	if reinforcements_left==0:reinforcements_regen_remaining=REINFORCEMENT_REGEN_SECONDS
 	_reinforcement_flight_serial+=1
 	_reinforcement_flight={"id":_reinforcement_flight_serial,"center":pos.clamp(Vector2.ZERO,Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)).snapped(Vector2(.25,.25)),"age":0.,"slots":slots,"spots":spots,"landed":0,"bonus":medkit_bonus}
 	_ensure_reinforcement_visual()
-	if is_instance_valid(_hud):_hud.set_reinforcements(reinforcements_left,reinforcements_max)
+	_sync_reinforcement_reserve()
 	_notify("ПОДКРЕПЛЕНИЕ В ПУТИ: %d (РЕЗЕРВ: %d)"%[slots.size(),reinforcements_left])
 
 func _ensure_reinforcement_visual()->void:
@@ -1083,7 +1124,10 @@ func _tick_reinforcement_flight(delta:float)->void:
 			var p:=_get_player_by_index(slot)
 			if not is_instance_valid(p):
 				# A disconnected, never-delivered slot cannot consume a life.
-				flight.landed=int(flight.landed)|bit;reinforcements_left=mini(reinforcements_max,reinforcements_left+1);continue
+				flight.landed=int(flight.landed)|bit;reinforcements_left=mini(reinforcements_max,reinforcements_left+1)
+				if reinforcements_left>0:reinforcements_regen_remaining=0.
+				_sync_reinforcement_reserve()
+				continue
 			if age<REINFORCEMENT_FLIGHT_VISUAL.touchdown_time(i):continue
 			flight.landed=int(flight.landed)|bit
 			if p.is_dead:
@@ -1141,8 +1185,9 @@ func _apply_reinforcement_flight(raw:Variant)->void:
 
 func _tick_reinforcements(delta:float)->void:
 	if _finished or players.is_empty() or phase=="landing":return
+	_tick_reinforcement_regeneration(delta)
 	if not get_alive_players().is_empty():_auto_reinforce_timer=0.;return
-	if reinforcement_in_flight():_auto_reinforce_timer=0.;return
+	if reinforcement_in_flight() or reinforcement_request_pending():_auto_reinforce_timer=0.;return
 	if reinforcements_left<=0:
 		_notify("ОТРЯД УНИЧТОЖЕН — ПОДКРЕПЛЕНИЙ НЕТ");_finish_mission(false);return
 	_auto_reinforce_timer+=delta
@@ -4148,6 +4193,7 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 	else:mission_state.erase("heli_pos")
 	mission_state["reinforcements_left"] = reinforcements_left
 	mission_state["reinforcements_max"] = reinforcements_max
+	mission_state["reserve_eta"]=reinforcements_regen_remaining
 	# A station index is a focus, not a sequential completion counter.
 	# Each task owns its lifecycle, exact progress, localized status and map pin.
 	var tasks: Array = []
@@ -4225,8 +4271,9 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		reinforcements_left = int(state.get("reinforcements_left", reinforcements_left))
 	if state.has("reinforcements_max"):
 		reinforcements_max = int(state.get("reinforcements_max", reinforcements_max))
+	reinforcements_regen_remaining=float(state.get("reserve_eta",0.))
 	if _hud and is_instance_valid(_hud) and _hud.has_method("set_reinforcements"):
-		_hud.set_reinforcements(reinforcements_left, reinforcements_max)
+		_hud.set_reinforcements(reinforcements_left,reinforcements_max,reinforcements_regen_remaining)
 	var modifier_mask := int(state.get("modifier_mask", 0))
 	_active_modifier_ids.clear()
 	_active_modifiers.clear()
