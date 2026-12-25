@@ -313,6 +313,12 @@ func add_tripwire(a: Vector2, b: Vector2) -> Dictionary:
 	wire.points = PackedVector2Array([a, b])
 	wire.width = 2.0
 	wire.default_color = Color("#b9654b")
+	var trace := load("res://assets/missions/hazards/warning_trace.png") as Texture2D
+	if trace != null:
+		wire.texture = trace
+		wire.texture_mode = Line2D.LINE_TEXTURE_TILE
+		wire.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		wire.default_color = Color.WHITE
 	root.add_child(wire)
 
 	var mid := (a + b) * 0.5
