@@ -10,6 +10,7 @@ const LOBBY_VIETNAM_ROOM_SCENE: PackedScene = preload("res://world/rooms/lobby_v
 const LoreDataScript = preload("res://scripts/lore_data.gd")
 const PLAYER_SCENE: PackedScene = preload("res://entities/player.tscn")
 const BARREL_SCENE: PackedScene = preload("res://objects/barrel.tscn")
+const LOBBY_BARREL_ART:=preload("res://assets/sprites/objects/barrel.svg")
 const ZOMBIE_SCENE: PackedScene = preload("res://entities/zombie.tscn")
 const BULLET_SCENE: PackedScene = preload("res://weapons/bullet.tscn")
 const EXPLOSION_FX_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
@@ -112,6 +113,8 @@ var _range_barrel_respawn_pending: Array[bool] = [false, false]
 var _range_dummy: ZombieEntity = null
 var _range_dummy_respawn_pending: bool = false
 var _puppet_barrels: Array[Barrel] = [null, null]
+# Dynamic replicas are pictures only, never gameplay objects or bodies.
+var _dynamic_barrel_visuals:Dictionary={}
 var _puppet_dummy: ZombieEntity = null
 
 var _net_hooks_connected: bool = false
@@ -812,6 +815,7 @@ func _setup_shooting_range() -> void:
 
 
 func _clear_shooting_range() -> void:
+	_clear_dynamic_barrel_visuals()
 	for i in range(_range_barrels.size()):
 		if is_instance_valid(_range_barrels[i]):
 			_range_barrels[i].queue_free()
@@ -1415,6 +1419,54 @@ func _send_local_client_input() -> void:
 	var shortcut:=int(im.get_selected_weapon_shortcut())
 	if shortcut!=-1:nm.send_client_weapon_action("slot",shortcut)
 
+# The two fixed range slots keep their original wire representation.
+# Other already-existing sprites in the same authored art group are sent
+# by stable host instance ID, even when the local client owns the action.
+func _collect_dynamic_barrel_visuals()->Array:
+	var records:Array=[]
+	for node in get_tree().get_nodes_in_group("barrels"):
+		if not is_instance_valid(node) or not node is Node2D or not is_ancestor_of(node) or node.is_queued_for_deletion():continue
+		if node is Barrel and (_range_barrels.has(node) or _puppet_barrels.has(node)):continue
+		var art:=node.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+		if not is_instance_valid(art) or not art.is_visible_in_tree() or art.texture!=LOBBY_BARREL_ART:continue
+		records.append([node.get_instance_id(),node.global_position,art.global_transform,art.modulate,art.self_modulate,int(art.flip_h)|int(art.flip_v)*2,node.z_index,art.z_index])
+	return records
+
+func _clear_dynamic_barrel_visuals()->void:
+	for replica in _dynamic_barrel_visuals.values():
+		if is_instance_valid(replica):replica.hide();replica.queue_free()
+	_dynamic_barrel_visuals.clear()
+
+func _apply_dynamic_barrel_visuals(records:Variant)->void:
+	if not _is_lan_client() or not is_instance_valid(entities) or not records is Array:return
+	var seen:Dictionary={}
+	for record in records:
+		if not record is Array or record.size()!=8:continue
+		var ident:=int(record[0])
+		var pos:Variant=record[1]
+		var xf:Variant=record[2]
+		if ident<=0 or seen.has(ident) or not pos is Vector2 or not pos.is_finite() or not xf is Transform2D or not xf.is_finite():continue
+		seen[ident]=true
+		var replica:=_dynamic_barrel_visuals.get(ident) as Node2D
+		var created:=not is_instance_valid(replica)
+		if created:
+			replica=Node2D.new();replica.name="DynamicBarrelVisual_%d"%ident
+			replica.set_meta("lobby_barrel_visual_id",ident)
+			var art:=Sprite2D.new();art.name="Sprite2D";art.texture=LOBBY_BARREL_ART;art.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+			replica.add_child(art);entities.add_child(replica)
+			_dynamic_barrel_visuals[ident]=replica
+		replica.global_position=pos;replica.z_index=int(record[6])
+		var art:=replica.get_node("Sprite2D") as Sprite2D
+		art.global_transform=xf;art.z_index=int(record[7])
+		art.modulate=record[3];art.self_modulate=record[4]
+		var flips:=int(record[5]);art.flip_h=bool(flips&1);art.flip_v=bool(flips&2)
+		if created:GameGroundShadow.attach(replica,art,"barrel",-2)
+	for ident in _dynamic_barrel_visuals.keys():
+		if seen.has(ident):continue
+		var replica:Node2D=_dynamic_barrel_visuals[ident]
+		if is_instance_valid(replica):replica.hide();replica.queue_free()
+		_dynamic_barrel_visuals.erase(ident)
+
 
 func _broadcast_lobby_snapshot() -> void:
 	if not has_node("/root/NetworkManager"):
@@ -1462,6 +1514,7 @@ func _broadcast_lobby_snapshot() -> void:
 		"lobby_day_elapsed":current_room.get_lobby_day_elapsed() if current_room is LobbyVietnamRoom else 150.,
 		"players": p_arr,
 		"barrels": barrels_state,
+		"dynamic_barrel_art":_collect_dynamic_barrel_visuals(),
 		"dummy": dummy_state
 	})
 
@@ -1507,6 +1560,7 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 			_update_weapon_hint(str(pd["wid"]).capitalize())
 
 	_apply_puppet_range(snap)
+	_apply_dynamic_barrel_visuals(snap.get("dynamic_barrel_art",[]))
 
 
 func _apply_puppet_range(snap: Dictionary) -> void:
