@@ -280,6 +280,26 @@ func _begin_stage() -> void:
 	var task: Array = route[stage]
 	checkpoint = _stage_points[stage] if stage < _stage_points.size() else (zone if task[2] == -1 else _spot(float(task[2]) * PI / 4, 310))
 	var prop: Node2D = _stage_props[stage] if stage < _stage_props.size() else null
+	if mode=="flag" and stage==0:
+		# Two independent ordinary game tasks. Either may finish first;
+		# the original raising phase starts only when both are confirmed.
+		checkpoint_prop=prop
+		state["capture_site"]=checkpoint
+		state["capture_site_time"]=0.0
+		state["capture_site_ready"]=false
+		state["capture_delivered"]=false
+		if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:
+			checkpoint_prop.texture=preload("res://assets/missions/route_marker_idle.svg")
+			checkpoint_prop.scale=Vector2.ONE*(59.0/checkpoint_prop.texture.get_width())
+			checkpoint_prop.offset.y=-checkpoint_prop.texture.get_height()*.28
+			mission.attach_route_marker(checkpoint_prop)
+			state["capture_site_marker"]=checkpoint_prop
+		var folded:Sprite2D=_stage_props[1] as Sprite2D if _stage_props.size()>1 else null
+		if is_instance_valid(folded):
+			dropoff=zone;drop_radius=42.0
+			cargo.append({"box":folded,"carrier":null})
+		else:_add_cargo(_stage_points[1],zone)
+		return
 	if task[1] == "courier":
 		if is_instance_valid(prop):
 			if mode in ["breach","demolition"]:prop.show()
@@ -576,13 +596,15 @@ func instruction() -> String:
 			return "3/4 · Запись %d/3 · посетите отмеченную точку архива" % (int(state.get("archive_step", 0)) + 1)
 		return "4/4 · Заражённый командир появился"
 	if mode == "flag":
-		if stage == 0:
-			return "1/4 · Подготовьте площадку у малого флажка" if stage_time < float(route[0][3]) else "1/4 · Завершите проверку площадки"
-		if stage == 1:
+		if stage<2:
+			var site_ready:=bool(state.get("capture_site_ready",false))
+			var delivered:=bool(state.get("capture_delivered",false))
+			var site_pct:=roundi(clampf(float(state.get("capture_site_time",0.0))/float(route[0][3]),0.,1.)*100.0)
+			if not site_ready and not delivered:return "1/4 · Две роли: площадка %d%%, принести полотно к мачте" % site_pct
+			if not site_ready:return "1/4 · Полотно доставлено; завершите площадку %d%%" % site_pct
 			for item in cargo:
-				if is_instance_valid(item.carrier):
-					return "2/4 · Несите свёрнутый флаг к мачте · G — положить"
-			return "2/4 · Подберите свёрнутый флаг у отмеченного поста"
+				if is_instance_valid(item.carrier):return "2/4 · Площадка готова · несите полотно к мачте (G — положить)"
+			return "2/4 · Площадка готова · подберите свёрнутый флаг"
 		if int(state.get("phase", 1)) == 1:
 			if state.get("contested", false):
 				return "3/4 · Подъём флага приостановлен"
@@ -641,6 +663,9 @@ func instruction() -> String:
 
 
 func _tick_stage(delta: float) -> void:
+	if mode=="flag" and stage<2:
+		_tick_capture_preparation(delta)
+		return
 	var task: Array = route[stage]
 	if task[1]=="support_relay":
 		_tick_support_relay(delta,float(task[3]))
@@ -700,6 +725,32 @@ func _tick_stage(delta: float) -> void:
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
+
+
+func _tick_capture_preparation(delta:float)->void:
+	var base:Vector2=state.get("capture_site",checkpoint)
+	var duration:=float(route[0][3])
+	if not bool(state.get("capture_site_ready",false)) and mission.any_player_in_radius(base,78.):
+		var before:=float(state.get("capture_site_time",0.0))
+		var after:=minf(duration,before+delta)
+		if before<duration*.5 and after>=duration*.5:_spawn_wave(4)
+		state["capture_site_time"]=after
+		if after>=duration and mission.enemies_in_radius(base,78.0).is_empty():
+			state["capture_site_ready"]=true
+			var mark:Sprite2D=state.get("capture_site_marker")
+			if is_instance_valid(mark):mark.texture=preload("res://assets/missions/route_marker_checked.svg")
+			mission.notify_objective_message(self,"ПЛОЩАДКА ГОТОВА")
+	if not bool(state.get("capture_delivered",false)):
+		if not cargo.is_empty():_tick_cargo()
+		if cargo.is_empty():
+			state["capture_delivered"]=true
+			mission.notify_objective_message(self,"ПОЛОТНО ДОСТАВЛЕНО")
+	if bool(state.get("capture_site_ready",false)) and bool(state.get("capture_delivered",false)):
+		stage=2;_begin_stage();mission.notify_objective_message(self,instruction())
+	elif bool(state.get("capture_site_ready",false)):
+		stage=1;stage_time=0.
+	else:
+		stage=0;stage_time=float(state.get("capture_site_time",0.0))
 
 
 const SUPPORT_BOARD_ART:=[preload("res://assets/missions/support_board_0.svg"),preload("res://assets/missions/support_board_1.svg"),preload("res://assets/missions/support_board_2.svg")]
@@ -1019,6 +1070,9 @@ func tick(delta: float) -> void:
 func progress_ratio() -> float:
 	if done:
 		return 1.0
+	if mode=="flag" and stage<2 and route.size()>=2:
+		var site_ratio:=1.0 if bool(state.get("capture_site_ready",false)) else minf(.99,float(state.get("capture_site_time",0.0))/float(route[0][3]))
+		return (site_ratio+float(bool(state.get("capture_delivered",false))))/3.0
 	if stage < route.size():
 		return (stage + stage_time / float(route[stage][3])) / (route.size() + 1)
 	return (stage + _main_ratio()) / (route.size() + 1)
@@ -1138,10 +1192,9 @@ func status_text() -> String:
 			return "3/4 · %d/3" % int(state.get("archive_step", 0))
 		return "4/4 · %d%%" % roundi((1.0 - _main_ratio()) * 100.0)
 	if mode == "flag" and not done and not failed:
-		if stage == 0:
-			return "1/4 · %dс" % maxi(0, ceili(float(route[0][3]) - stage_time))
-		if stage == 1:
-			return "2/4 · Флаг"
+		if stage<2:
+			var site_pct:=roundi(clampf(float(state.get("capture_site_time",0.0))/float(route[0][3]),0.,1.)*100.)
+			return "П%d%% · Ф%d/1"%[site_pct,int(bool(state.get("capture_delivered",false)))]
 		if int(state.get("phase", 1)) == 1:
 			return "3/4 · %d%%" % int(float(state.get("progress", 0.0)) * 100.0)
 		return "4/4 · %dс" % maxi(0, ceili(14.0 - float(state.get("defense", 0.0))))

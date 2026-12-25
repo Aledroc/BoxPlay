@@ -3235,6 +3235,14 @@ func _collect_objective_rings() -> Array[Vector4]:
 				continue
 			_add_objective_ring(rings, obj.zone, STATION_TRIGGER)
 			continue
+		if obj.mode=="flag" and obj.stage<2:
+			if not bool(obj.state.get("capture_site_ready",false)):
+				_add_objective_ring(rings,obj.state.get("capture_site",obj.checkpoint),78.,float(obj.state.get("capture_site_time",0.0))/float(obj.route[0][3]))
+			if not bool(obj.state.get("capture_delivered",false)):
+				_add_objective_ring(rings,obj.dropoff,obj.drop_radius)
+				for item in obj.cargo:
+					if not is_instance_valid(item.carrier):_add_objective_ring(rings,item.box.global_position,32.)
+			continue
 		if not obj.cargo.is_empty():
 			_add_objective_ring(rings, obj.dropoff, obj.drop_radius, obj.load_progress)
 			for item in obj.cargo:
@@ -3998,7 +4006,35 @@ func _update_plane_wreck_visuals()->void:
 		art.configure(bool(value&1),fraction,bool(value&2) and not obj.done and not obj.failed,bool(value&4))
 
 
+func _capture_role_pins()->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	if phase!="station":return result
+	if _is_lan_client():
+		var packet:PackedByteArray=mission_state.get("cpr",PackedByteArray())
+		for i in range(0,packet.size()-4,5):
+			var role:=int(packet[i])
+			var pos:=Vector2(packet.decode_u16(i+1),packet.decode_u16(i+3))*.25
+			result.append({"role":role,"pos":pos})
+		return result
+	for task in objectives:
+		if task.mode!="flag" or task.stage>=2 or task.done or task.failed or not bool(task.state.get("started",false)):continue
+		if not bool(task.state.get("capture_site_ready",false)):
+			result.append({"role":0,"pos":task.state.get("capture_site",task.checkpoint)})
+		if not bool(task.state.get("capture_delivered",false)):
+			var point:=task.dropoff
+			for item in task.cargo:
+				if not is_instance_valid(item.carrier):point=item.box.global_position;break
+			result.append({"role":1,"pos":point})
+	return result
+
 func _publish_mission_state(obj: MissionObjective) -> void:
+	var roles:=PackedByteArray()
+	for record in _capture_role_pins():
+		var pos:Vector2=record.pos
+		var off:=roles.size();roles.resize(off+5);roles[off]=int(record.role)
+		roles.encode_u16(off+1,roundi(pos.x*4.));roles.encode_u16(off+3,roundi(pos.y*4.))
+	if roles.is_empty():mission_state.erase("cpr")
+	else:mission_state["cpr"]=roles
 	var optional_packet:=PackedByteArray()
 	for job in side_jobs:optional_packet.append_array(job.pack())
 	if optional_packet.is_empty():mission_state.erase("opt")
@@ -4239,6 +4275,7 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 					pos = item.box.global_position
 		elif obj.stage < obj.route.size():
 			pos = obj.checkpoint
+		if obj.mode=="flag" and obj.stage<2:pos=obj.zone
 		if obj.mode == "escort":
 			var jp: Node2D = obj.state.get("jeep")
 			if is_instance_valid(jp):
@@ -4285,6 +4322,8 @@ func _update_minimap(delta: float) -> void:
 			"mod_revealed": not pin.mod_badges.is_empty(),
 			"mod_badges": pin.mod_badges,
 		})
+	for pin in _capture_role_pins():
+		obj_data.append({"pos":pin.pos,"codename":"ПЛОЩАДКА" if int(pin.role)==0 else "ПОЛОТНО","done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	for job in side_jobs:
 		obj_data.append({"pos":job.pin(),"codename":job.map_label(),"done":job.done,"active":not job.done,"optional":true,"mod_revealed":false,"mod_badges":[]})
 	var e_pos: Array[Vector2] = []

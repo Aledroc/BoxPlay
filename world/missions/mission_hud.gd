@@ -276,7 +276,10 @@ class MissionMinimap extends Control:
 			var draw_p := Vector2(clampf(op.x, 8.0, w - 8.0), clampf(op.y, 8.0, h - 8.0)) if is_local_radar else op
 			var col := Color(1, 1, 1, 0.42 if done else (1.0 if active else 0.82))
 			var r := 5.5 if show_labels else 4.2
-			if bool(obj.get("optional",false)):
+			if bool(obj.get("coop",false)):
+				col=Color("#b2d8ca")
+				draw_rect(Rect2(draw_p-Vector2.ONE*r,Vector2.ONE*r*2.),col,false,1.8,true)
+			elif bool(obj.get("optional",false)):
 				col=Color(Color("#d0bd7c"),.45 if done else .97)
 				draw_arc(draw_p,r,0.,TAU,16,col,1.8,true)
 				if done:draw_line(draw_p+Vector2(-2,0),draw_p+Vector2(2,0),col,1.6,true)
