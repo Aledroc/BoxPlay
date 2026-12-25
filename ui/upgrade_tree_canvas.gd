@@ -7,8 +7,8 @@ extends Control
 
 signal node_clicked(branch_id: String, tier_level: int)
 
-const FONT_REG: FontFile = preload("res://assets/hud/calibri.ttf")
-const FONT_BOLD: FontFile = preload("res://assets/hud/calibri_bold.ttf")
+const FONT_REG: FontFile = preload("res://assets/fonts/field/IBMPlexSans-Regular.ttf")
+const FONT_BOLD: FontFile = preload("res://assets/fonts/field/IBMPlexSans-Bold.ttf")
 
 const COL_BOARD_BG := Color("#192115")
 const COL_INK := Color("#12170e")

@@ -38,10 +38,16 @@ window/size/viewport_width=800
 window/size/viewport_height=600
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+mouse_cursor/custom_image="res://assets/ui/cursors/field_reticle.png"
+mouse_cursor/custom_image_hotspot=Vector2(16, 16)
 
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/github_code_copier/plugin.cfg")
+
+[gui]
+
+theme/custom_font="res://assets/fonts/field/IBMPlexSans-Regular.ttf"
 
 [input]
 

@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://kkw4rjvl6ise"
-path="res://.godot/imported/arial_rounded_mt_bold.ttf-065c5c28d2504d7abdcabfa2110be583.fontdata"
+uid="uid://d2f6l70yo3xha"
+path="res://.godot/imported/IBMPlexSans-Bold.ttf-78e64095c0888b6665d84958ee5934cb.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/arial_rounded_mt_bold.ttf"
-dest_files=["res://.godot/imported/arial_rounded_mt_bold.ttf-065c5c28d2504d7abdcabfa2110be583.fontdata"]
+source_file="res://assets/fonts/field/IBMPlexSans-Bold.ttf"
+dest_files=["res://.godot/imported/IBMPlexSans-Bold.ttf-78e64095c0888b6665d84958ee5934cb.fontdata"]
 
 [params]
 

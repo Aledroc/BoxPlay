@@ -1,7 +1,7 @@
 [gd_scene load_steps=5 format=3 uid="uid://c6u8h2m4n0k9y"]
 
 [ext_resource type="Script" path="res://screens/screen_debrief.gd" id="1_debrief"]
-[ext_resource type="FontFile" uid="uid://kkw4rjvl6ise" path="res://assets/fonts/arial_rounded_mt_bold.ttf" id="2_font"]
+[ext_resource type="FontFile" path="res://assets/fonts/field/Oswald-Bold.ttf" id="2_font"]
 [ext_resource type="Texture2D" path="res://assets/screens/skull_bg.png" id="3_skull"]
 [ext_resource type="Texture2D" path="res://assets/screens/back_tab_bg.png" id="4_back_bg"]
 

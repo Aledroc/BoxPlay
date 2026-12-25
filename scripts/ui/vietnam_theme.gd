@@ -6,7 +6,9 @@ extends RefCounted
 const TEX_BG_MENU: Texture2D = preload("res://assets/ui/vietnam/vn_bg_menu.jpg")
 const TEX_BG_END: Texture2D = preload("res://assets/ui/vietnam/vn_bg_end.jpg")
 const TEX_LOGO: Texture2D = preload("res://assets/ui/vietnam/vn_logo.jpg")
-const FONT_BOLD: FontFile = preload("res://assets/hud/calibri_bold.ttf")
+const FONT_BOLD: FontFile = preload("res://assets/fonts/field/IBMPlexSans-Bold.ttf")
+const FONT_REGULAR: FontFile = preload("res://assets/fonts/field/IBMPlexSans-Regular.ttf")
+const FONT_DISPLAY: FontFile = preload("res://assets/fonts/field/Oswald-Bold.ttf")
 
 const COL_GOLD := Color("#ead19a")
 const COL_CREAM := Color("#f1e4c4")
@@ -97,7 +99,7 @@ static func apply_panel(panel: PanelContainer, pad_h: float = 22.0, pad_v: float
 static func apply_label(lbl: Label, is_header: bool = false) -> void:
 	if lbl == null:
 		return
-	lbl.add_theme_font_override("font", FONT_BOLD)
+	lbl.add_theme_font_override("font", FONT_DISPLAY if is_header else FONT_REGULAR)
 	lbl.add_theme_color_override("font_color", COL_GOLD if is_header else COL_CREAM)
 	lbl.add_theme_color_override("font_outline_color", COL_DARK)
 	lbl.add_theme_constant_override("outline_size", 2 if is_header else 1)
@@ -111,7 +113,7 @@ static func apply_line_edit(le: LineEdit) -> void:
 		return
 	le.add_theme_stylebox_override("normal", flat_style(COL_FIELD_BG, COL_KHAKI, 2, 4, 10, 6))
 	le.add_theme_stylebox_override("focus", flat_style(COL_FIELD_BG, COL_GOLD, 2, 4, 10, 6))
-	le.add_theme_font_override("font", FONT_BOLD)
+	le.add_theme_font_override("font", FONT_REGULAR)
 	le.add_theme_color_override("font_color", COL_CREAM)
 	le.add_theme_color_override("caret_color", COL_GOLD)
 

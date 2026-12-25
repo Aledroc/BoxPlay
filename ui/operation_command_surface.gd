@@ -2,8 +2,8 @@ extends Control
 ## Black Lotus's own coherent field instrument. Reads authoritative presentation
 ## data and never changes gameplay or sends requests. The existing map/radio
 ## controllers remain responsible for actual interactions.
-const F:FontFile=preload("res://assets/hud/calibri.ttf")
-const B:FontFile=preload("res://assets/hud/calibri_bold.ttf")
+const F:FontFile=preload("res://assets/fonts/field/IBMPlexSans-Regular.ttf")
+const B:FontFile=preload("res://assets/fonts/field/IBMPlexSans-Bold.ttf")
 const CREAM:=Color("#f0e7cb")
 const GOLD:=Color("#ddc58c")
 const MUTED:=Color("#c1c3ad")

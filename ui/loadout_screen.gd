@@ -52,6 +52,7 @@ var _roster:Dictionary={}
 var _cards:Array[Dictionary]=[]
 var _available_stratagem_ids:Array[String]=[]
 var _presets:Array=[]
+var _text_floor:=9
 var _content:Control
 var _margin:MarginContainer
 var _ready_button:Button
@@ -289,7 +290,7 @@ func _mask_random_card(gear:Dictionary,rolled:bool)->void:
 	var button:Button=gear.button
 	gear.stack.visible=not rolled
 	button.text="?" if rolled else ""
-	button.add_theme_font_size_override("font_size",32 if rolled else 12)
+	button.add_theme_font_size_override("font_size",32 if rolled else maxi(12,_text_floor))
 	button.add_theme_color_override("font_disabled_color",GOLD if rolled else MUTED)
 	if rolled:button.tooltip_text="СНАРЯЖЕНИЕ СКРЫТО ДО ВЫСАДКИ"
 
@@ -328,13 +329,32 @@ func _build_ui()->void:
 	for i in MAX_PLAYERS:_build_card(cards,i+1)
 	var footer:=HBoxContainer.new();footer.custom_minimum_size.y=42;root.add_child(footer)
 	var back:=_button("НАЗАД [ESC]",14,Vector2(145,38));back.pressed.connect(close);footer.add_child(back)
-	_notice=_label("",13,CREAM);_notice.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_notice.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;footer.add_child(_notice)
+	_notice=_label("",13,CREAM);_notice.set_meta("field_priority_text",true);_notice.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_notice.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;footer.add_child(_notice)
 	_all_ready_label=_label("ВСЕ ГОТОВЫ",13,READY_COLOR);_all_ready_label.visible=false;footer.add_child(_all_ready_label)
 	_start_button=_button("ВЫСАДКА",16,Vector2(152,38));_start_button.disabled=true;_start_button.pressed.connect(func():start_requested.emit());footer.add_child(_start_button)
 	_build_drawer()
 
 func _apply_fit()->void:
 	if not is_instance_valid(_content) or size.x<=0 or size.y<=0:return
+	# The four cards stay side by side, but at 800 px, a 9 pt label on
+	# the virtual canvas would be only 5.9 px. Reserve space for its text
+	# before sizing the artwork instead of simply magnifying the entire UI.
+	var nominal:=minf(size.x/BASE_SIZE.x,size.y/BASE_SIZE.y)
+	var floor_now:=clampi(ceili(9.0/maxf(nominal,0.01)),9,16)
+	if floor_now!=_text_floor:
+		_text_floor=floor_now
+		for ctl:Control in _content.find_children("*","Control",true,false):
+			if ctl.has_meta("field_base_size"):
+				if ctl is Button and ctl.text=="?":continue
+				var minimum:=_text_floor
+				if ctl.has_meta("field_priority_text"):
+					minimum=maxi(minimum,clampi(ceili(10.0/maxf(nominal,0.01)),10,18))
+				ctl.add_theme_font_size_override("font_size",maxi(minimum,int(ctl.get_meta("field_base_size"))))
+			if ctl.has_meta("field_icon_height"):
+				ctl.custom_minimum_size.y=maxi(10,int(ctl.get_meta("field_icon_height"))-maxi(_text_floor-10,0)*3)
+			elif ctl.has_meta("field_strat_slot"):
+				ctl.custom_minimum_size.y=103 if _text_floor>11 else 78
+		_apply_fit.call_deferred() # Refit after the container minima settle.
 	var need:=BASE_SIZE
 	if is_instance_valid(_margin):
 		var minimum:=_margin.get_combined_minimum_size()
@@ -352,8 +372,8 @@ func _build_card(parent:HBoxContainer,slot:int)->void:
 	var ident:=_label("0%d"%slot,22,GOLD);top.add_child(ident)
 	var top_words:=VBoxContainer.new();top_words.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top_words.add_theme_constant_override("separation",1);top.add_child(top_words)
 	var name:=_label("СЛОТ %d"%slot,16,CREAM);name.clip_text=true;top_words.add_child(name)
-	var rank:=_label("—",11,MUTED);rank.clip_text=true;top_words.add_child(rank)
-	var status:=_label("ПУСТО",12,MUTED);status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;top.add_child(status)
+	var rank:=_label("—",11,MUTED);rank.clip_text=false;rank.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;top_words.add_child(rank)
+	var status:=_label("ПУСТО",12,MUTED);status.set_meta("field_priority_text",true);status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;top.add_child(status)
 	v.add_child(_label("ПРЕСЕТЫ",12,GOLD))
 	var presets:=HBoxContainer.new();presets.add_theme_constant_override("separation",4);v.add_child(presets)
 	var preset_buttons:Array[Button]=[]
@@ -378,6 +398,9 @@ func _build_card(parent:HBoxContainer,slot:int)->void:
 	var strats:Array[Dictionary]=[]
 	for i in STRATAGEM_SLOT_COUNT:
 		var st:=_gear_button(Vector2(55,78),false)
+		st.button.set_meta("field_strat_slot",true)
+		st.sub.clip_text=false
+		st.sub.autowrap_mode=TextServer.AUTOWRAP_ARBITRARY
 		st.button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;stratrow.add_child(st.button)
 		st.button.pressed.connect(_open_stratagem.bind(i))
 		var dup:=_label("",9,GOLD);dup.visible=false;dup.clip_text=true;st.stack.add_child(dup);st["dup"]=dup
@@ -395,7 +418,7 @@ func _gear_button(min_size:Vector2,large:bool)->Dictionary:
 	stack.mouse_filter=Control.MOUSE_FILTER_IGNORE;stack.add_theme_constant_override("separation",1)
 	button.add_child(stack)
 	var icon:=TextureRect.new();icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size=Vector2(12,65 if large else 27);icon.size_flags_vertical=Control.SIZE_EXPAND_FILL;icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;stack.add_child(icon)
+	icon.set_meta("field_icon_height",65 if large else 27);icon.custom_minimum_size=Vector2(12,65 if large else 27);icon.size_flags_vertical=Control.SIZE_EXPAND_FILL;icon.mouse_filter=Control.MOUSE_FILTER_IGNORE;stack.add_child(icon)
 	var title:=_label("—",14 if large else 11,CREAM);title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;title.clip_text=true;stack.add_child(title)
 	var sub:=_label("",10 if large else 9,MUTED);sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;sub.clip_text=true;stack.add_child(sub)
 	return {"button":button,"stack":stack,"icon":icon,"title":title,"sub":sub}
@@ -575,10 +598,11 @@ func _buy_preview_upgrade()->void:
 
 func _button(text_value:String,font_size:int,min_size:Vector2)->Button:
 	var b:=Button.new();b.text=text_value;b.focus_mode=Control.FOCUS_NONE;b.custom_minimum_size=min_size
-	VietnamTheme.apply_button(b,font_size)
+	b.set_meta("field_base_size",font_size)
+	VietnamTheme.apply_button(b,maxi(font_size,_text_floor))
 	return b
 
 func _label(text_value:String,font_size:int,color:Color)->Label:
-	var l:=Label.new();l.text=text_value;l.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
-	l.add_theme_font_size_override("font_size",font_size);l.add_theme_color_override("font_color",color);l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var l:=Label.new();l.text=text_value;l.add_theme_font_override("font",VietnamTheme.FONT_DISPLAY if font_size >= 18 else VietnamTheme.FONT_BOLD)
+	l.set_meta("field_base_size",font_size);l.add_theme_font_size_override("font_size",maxi(font_size,_text_floor));l.add_theme_color_override("font_color",color);l.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return l

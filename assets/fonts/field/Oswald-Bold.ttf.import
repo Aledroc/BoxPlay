@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://gelhajnmv0ix"
-path="res://.godot/imported/calibri.ttf-457da9caec29938d4a4536f8e1461cdd.fontdata"
+uid="uid://cik3vmj3qqaho"
+path="res://.godot/imported/Oswald-Bold.ttf-766875f9a112773fed5cf8fe61557b1e.fontdata"
 
 [deps]
 
-source_file="res://assets/hud/calibri.ttf"
-dest_files=["res://.godot/imported/calibri.ttf-457da9caec29938d4a4536f8e1461cdd.fontdata"]
+source_file="res://assets/fonts/field/Oswald-Bold.ttf"
+dest_files=["res://.godot/imported/Oswald-Bold.ttf-766875f9a112773fed5cf8fe61557b1e.fontdata"]
 
 [params]
 

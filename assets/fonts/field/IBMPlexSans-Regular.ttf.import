@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dyy8itgx6eq6"
-path="res://.godot/imported/calibri_bold.ttf-056afb7d1eb9c474f703728c2e7e057c.fontdata"
+uid="uid://dh7kfdalpwplr"
+path="res://.godot/imported/IBMPlexSans-Regular.ttf-1e1b211c5b2b43087640ed3cda9fdd4f.fontdata"
 
 [deps]
 
-source_file="res://assets/hud/calibri_bold.ttf"
-dest_files=["res://.godot/imported/calibri_bold.ttf-056afb7d1eb9c474f703728c2e7e057c.fontdata"]
+source_file="res://assets/fonts/field/IBMPlexSans-Regular.ttf"
+dest_files=["res://.godot/imported/IBMPlexSans-Regular.ttf-1e1b211c5b2b43087640ed3cda9fdd4f.fontdata"]
 
 [params]
 

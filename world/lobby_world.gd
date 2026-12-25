@@ -16,8 +16,8 @@ const BULLET_SCENE: PackedScene = preload("res://weapons/bullet.tscn")
 const EXPLOSION_FX_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn")
 const BLOOD_SPLAT_SCENE: PackedScene = preload("res://effects/blood_splat.tscn")
 const SETTINGS_SCENE: PackedScene = preload("res://screens/screen_settings.tscn")
-const FONT_BOLD: FontFile = preload("res://assets/hud/calibri_bold.ttf")
-const FONT_REGULAR: FontFile = preload("res://assets/hud/calibri.ttf")
+const FONT_BOLD: FontFile = preload("res://assets/fonts/field/IBMPlexSans-Bold.ttf")
+const FONT_REGULAR: FontFile = preload("res://assets/fonts/field/IBMPlexSans-Regular.ttf")
 
 const TEX_MENU_FRAME: Texture2D = preload("res://assets/lobby/vietnam_menu_frame.png")
 

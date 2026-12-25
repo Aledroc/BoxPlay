@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://assets/characters/boxhead_visual.gd" id="2_visual"]
 [ext_resource type="SpriteFrames" path="res://assets/characters/gijoe_frames.tres" id="3_frames"]
 [ext_resource type="SpriteFrames" path="res://assets/characters/player_alt_shadow_frames.tres" id="4_shadow_frames"]
-[ext_resource type="FontFile" path="res://assets/hud/calibri_bold.ttf" id="5_font"]
+[ext_resource type="FontFile" path="res://assets/fonts/field/IBMPlexSans-Bold.ttf" id="5_font"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_player"]
 radius = 12.5

@@ -6,8 +6,8 @@ signal pause_toggled(is_paused: bool)
 signal quit_requested
 signal game_over_menu_pressed
 
-const FONT_CALIBRI: FontFile = preload("res://assets/hud/calibri.ttf")
-const FONT_CALIBRI_BOLD: FontFile = preload("res://assets/hud/calibri_bold.ttf")
+const FONT_FIELD_BODY: FontFile = preload("res://assets/fonts/field/IBMPlexSans-Regular.ttf")
+const FONT_FIELD_BOLD: FontFile = preload("res://assets/fonts/field/IBMPlexSans-Bold.ttf")
 const SETTINGS_SCENE: PackedScene = preload("res://screens/screen_settings.tscn")
 
 # Overhead player HUD (DefineSprite_45_HUD.Player)
@@ -317,7 +317,7 @@ func _build_pause_controls_panel() -> void:
 		var action_lbl := Label.new()
 		action_lbl.text = str(entry[0])
 		action_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		action_lbl.add_theme_font_override("font", FONT_CALIBRI)
+		action_lbl.add_theme_font_override("font", FONT_FIELD_BODY)
 		action_lbl.add_theme_font_size_override("font_size", 15)
 		action_lbl.add_theme_color_override("font_color", VietnamTheme.COL_CREAM)
 		row.add_child(action_lbl)
@@ -325,7 +325,7 @@ func _build_pause_controls_panel() -> void:
 		var key_lbl := Label.new()
 		key_lbl.text = str(entry[1])
 		key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		key_lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
+		key_lbl.add_theme_font_override("font", FONT_FIELD_BOLD)
 		key_lbl.add_theme_font_size_override("font_size", 14)
 		key_lbl.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
 		row.add_child(key_lbl)
@@ -419,7 +419,7 @@ func _field_label(value:String,font_size:int=12,muted:bool=false)->Label:
 	var label:=Label.new()
 	label.text=value
 	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_override("font",FONT_CALIBRI_BOLD)
+	label.add_theme_font_override("font",FONT_FIELD_BOLD)
 	label.add_theme_font_size_override("font_size",font_size)
 	label.add_theme_color_override("font_color",Color("#cfcebd") if muted else Color("#f1ecd9"))
 	label.add_theme_color_override("font_outline_color",Color("#181d14"))
@@ -532,7 +532,7 @@ func _init_operation_slot_panel()->void:
 		stack.add_theme_constant_override("separation",0)
 		chip.add_child(stack)
 		var key:=Label.new();key.text=str(i+1) if i<4 else "G"
-		key.add_theme_font_override("font",FONT_CALIBRI_BOLD)
+		key.add_theme_font_override("font",FONT_FIELD_BOLD)
 		key.add_theme_font_size_override("font_size",9)
 		key.add_theme_color_override("font_color",Color("#e1c98e"))
 		key.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -545,11 +545,11 @@ func _init_operation_slot_panel()->void:
 		icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		stack.add_child(icon)
 		var name:=Label.new();name.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;name.clip_text=true
-		name.add_theme_font_override("font",FONT_CALIBRI_BOLD);name.add_theme_font_size_override("font_size",10)
+		name.add_theme_font_override("font",FONT_FIELD_BOLD);name.add_theme_font_size_override("font_size",10)
 		name.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		stack.add_child(name);name.hide()
 		var count:=Label.new();count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		count.add_theme_font_override("font",FONT_CALIBRI);count.add_theme_font_size_override("font_size",9)
+		count.add_theme_font_override("font",FONT_FIELD_BODY);count.add_theme_font_size_override("font_size",9)
 		count.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		stack.add_child(count)
 		_operation_slot_cards.append({"chip":chip,"icon":icon,"name":name,"count":count})
@@ -697,7 +697,7 @@ func _get_or_create_overhead_widgets(p_idx: int) -> Dictionary:
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.text = "Pistol"
-	lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
+	lbl.add_theme_font_override("font", FONT_FIELD_BOLD)
 	lbl.add_theme_font_size_override("font_size", 15)
 	lbl.add_theme_color_override("font_color", Color.WHITE)
 	lbl.add_theme_color_override("font_shadow_color", Color.BLACK)
@@ -1117,7 +1117,7 @@ func add_message(text: String, color: Color = Color.WHITE) -> void:
 	lbl.text = text
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.custom_minimum_size = Vector2(600.0, 28.0)
-	lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
+	lbl.add_theme_font_override("font", FONT_FIELD_BOLD)
 	lbl.add_theme_font_size_override("font_size", 21)
 	lbl.add_theme_color_override("font_color", color)
 	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -1177,7 +1177,7 @@ func add_score_popup(screen_pos: Vector2, points: int) -> void:
 	lbl.text = "+%d" % points
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.custom_minimum_size = Vector2(90.0, 24.0)
-	lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
+	lbl.add_theme_font_override("font", FONT_FIELD_BOLD)
 	lbl.add_theme_font_size_override("font_size", 18)
 	lbl.add_theme_color_override("font_color", Color.WHITE)
 	lbl.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -1304,7 +1304,7 @@ func _build_upgrade_row(mult_text: String, desc_text: String, is_unlocked: bool)
 	mult_lbl.text = mult_text
 	mult_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	mult_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	mult_lbl.add_theme_font_override("font", FONT_CALIBRI_BOLD)
+	mult_lbl.add_theme_font_override("font", FONT_FIELD_BOLD)
 	mult_lbl.add_theme_font_size_override("font_size", 11)
 	mult_lbl.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
 	hbox.add_child(mult_lbl)
@@ -1318,7 +1318,7 @@ func _build_upgrade_row(mult_text: String, desc_text: String, is_unlocked: bool)
 	desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	desc_lbl.text = " " + desc_text
 	desc_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	desc_lbl.add_theme_font_override("font", FONT_CALIBRI)
+	desc_lbl.add_theme_font_override("font", FONT_FIELD_BODY)
 	desc_lbl.add_theme_font_size_override("font_size", 11)
 	desc_lbl.add_theme_color_override("font_color", Color(0.62, 0.88, 0.45, 1.0) if desc_text.begins_with("New") else VietnamTheme.COL_CREAM)
 	hbox.add_child(desc_lbl)

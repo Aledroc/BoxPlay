@@ -177,6 +177,6 @@ func _draw()->void:
 		_actor(INFECTED_FRAMES,"walk_3",p,76.,Color(1,1,1,fade))
 	draw_rect(Rect2(0,size.y-28,size.x,28),Color(.035,.048,.024,.91))
 	var title:="1  РАДИО / ВЫЗОВ" if t<.9 else ("2  СИГНАЛ / ПРИБЫТИЕ" if t<1.6 else "3  "+("ПОДДЕРЖКА" if category=="equipment" else ("ЗАГРАЖДЕНИЕ / ОГОНЬ" if category=="turret" else "ЭФФЕКТ")))
-	var font:=ThemeDB.fallback_font
+	var font:=VietnamTheme.FONT_REGULAR
 	draw_string(font,Vector2(8,size.y-9),title,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#f0e2c3"))
 	draw_rect(Rect2(0,size.y-2,size.x*t/LOOP_SECONDS,2),cue)

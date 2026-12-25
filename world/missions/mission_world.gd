@@ -476,8 +476,8 @@ func _draw_side_rings()->void:
 			if ring.w>0.:_markers.draw_arc(at,ring.z,-PI/2.,TAU*ring.w-PI/2.,64,gold,3.,true)
 			var label:String=job.ring_label(at)
 			var start:=at+Vector2(-80.,-ring.z-6.)
-			_markers.draw_string_outline(ThemeDB.fallback_font,start,label,HORIZONTAL_ALIGNMENT_CENTER,160,11,3,Color("#1a1d13"))
-			_markers.draw_string(ThemeDB.fallback_font,start,label,HORIZONTAL_ALIGNMENT_CENTER,160,11,gold)
+			_markers.draw_string_outline(VietnamTheme.FONT_REGULAR,start,label,HORIZONTAL_ALIGNMENT_CENTER,160,11,3,Color("#1a1d13"))
+			_markers.draw_string(VietnamTheme.FONT_REGULAR,start,label,HORIZONTAL_ALIGNMENT_CENTER,160,11,gold)
 
 
 func _equip_local_loadout() -> void:
