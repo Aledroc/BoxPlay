@@ -316,6 +316,8 @@ const COMMANDER_ARCHIVE_VISUAL := preload("res://world/missions/commander_archiv
 const WAREHOUSE_VISUAL := preload("res://world/missions/warehouse_visual.gd")
 const ESCORT_OBSTACLE_VISUAL := preload("res://world/missions/escort_obstacle_visual.gd")
 const ESCORT_UNLOAD_VISUAL := preload("res://world/missions/escort_unload_visual.gd")
+const RESCUE_WALKER_VISUAL:=preload("res://world/missions/rescue_walker_visual.gd")
+const RESCUE_GATE_VISUAL:=preload("res://world/missions/rescue_gate_visual.gd")
 
 func _build_mission_scene() -> void:
 	for p in players:
@@ -615,6 +617,7 @@ func _process(delta: float) -> void:
 	_update_commander_visuals()
 	_update_warehouse_visuals()
 	_update_escort_visuals()
+	_update_rescue_visuals()
 	_tick_escort_client_hold()
 	_update_minimap(delta)
 	if stratagem_controller != null and is_instance_valid(stratagem_controller):
@@ -2612,7 +2615,10 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 			objectives[station].station_prop=node
 			if bool(data[2]&2):objectives[station].state["jeep"]=node
 		return
-	node.global_position=pos
+	if prop_kind=="prisoner" and is_instance_valid(node.get_node_or_null("RescueWalkerVisual")):
+		node.get_node("RescueWalkerVisual").apply_network_position(pos)
+	else:
+		node.global_position=pos
 	var rot:=float(data[4])/1000.
 	if not is_equal_approx(node.global_rotation,rot):node.global_rotation=rot
 	var warehouse_station := data[1]
@@ -2632,6 +2638,9 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 		if not spr.offset.is_equal_approx(offset_v):spr.offset=offset_v
 		spr.flip_h=bool(data[10]&1);spr.flip_v=bool(data[10]&2)
 	elif prop_kind in ["barricade","cage"] and data.size()>=7:
+		var station:=data[1]
+		if prop_kind=="cage" and station>=0 and station<objectives.size() and objectives[station].mode=="rescue":
+			objectives[station].station_prop=node
 		var bar_name:="BarricadeProgress" if prop_kind=="barricade" else "CageProgress"
 		var bar:=node.get_node_or_null(bar_name) as ColorRect
 		var bg:=node.get_node_or_null(bar_name+"Bg") as ColorRect
@@ -2738,6 +2747,10 @@ func _make_cage(pos: Vector2, count: int) -> Node2D:
 	prog.visible = false
 	root.add_child(prog)
 	GameGroundShadow.contact_only(root,Vector2(0,17.),64.,25.)
+	var gate_visual:=RESCUE_GATE_VISUAL.new()
+	gate_visual.name="RescueGateVisual"
+	gate_visual.z_index=1
+	root.add_child(gate_visual)
 	return root
 
 
@@ -2747,6 +2760,10 @@ func _make_prisoner(pos: Vector2, index: int) -> Node2D:
 	root.z_index = 3
 	add_child(root)
 	_art(root, CAPTIVES[index % 2], 32, -18).name = "Portrait"
+	var walker:=RESCUE_WALKER_VISUAL.new()
+	walker.variant=index%2
+	walker.name="RescueWalkerVisual"
+	root.add_child(walker)
 	var hp_bg := ColorRect.new()
 	hp_bg.size = Vector2(24.0, 4.0)
 	hp_bg.position = Vector2(-12.0, -48.0)
@@ -3659,6 +3676,75 @@ func _update_escort_visuals()->void:
 		art.configure(clampf(bar.size.x/54.0,0.0,1.0) if is_instance_valid(bar) and bar.visible else 0.0)
 
 
+# NPC feet are judged against the actual navigable terrain, not the
+# much wider circle used to choose spawn locations. A nav path may touch
+# the legal edge of a prop without the actor center entering its footprint.
+func rescue_point_walkable(point:Vector2)->bool:
+	if not is_instance_valid(current_room) or not is_instance_valid(current_room.nav_region):
+		return false
+	var nav:=current_room.nav_region.get_navigation_map()
+	if NavigationServer2D.map_get_iteration_id(nav)<=0:
+		return false
+	if NavigationServer2D.map_get_closest_point(nav,point).distance_to(point)>1.5 or is_pos_in_water(point,0.0):
+		return false
+	for grove in plan.get("jungle_massifs",[]):
+		if Rect2(grove.bounds).has_point(point) and JungleMassifs.point_distance(point,grove.poly)<0.1:
+			return false
+	return true
+
+# Civilian movement follows the same navigable game terrain as other NPCs.
+# Cache per survivor so no path rebuild occurs every frame. When terrain
+# blocks a step, wait/replan instead of visibly walking through a solid wall.
+func rescue_follow_step(record:Dictionary,from:Vector2,target:Vector2,delta:float)->Vector2:
+	var timer:=float(record.get("nav_refresh",0.0))-delta
+	var path:PackedVector2Array=record.get("nav_path",PackedVector2Array())
+	var last_target:Vector2=record.get("nav_goal",Vector2.INF)
+	if timer<=0.0 or path.is_empty() or last_target.distance_to(target)>70.0:
+		path=PackedVector2Array()
+		if is_instance_valid(current_room) and is_instance_valid(current_room.nav_region):
+			var nav:=current_room.nav_region.get_navigation_map()
+			if NavigationServer2D.map_get_iteration_id(nav)>0:
+				path=NavigationServer2D.map_get_path(nav,from,target,false)
+		record["nav_path"]=path
+		record["nav_index"]=1 if path.size()>1 else 0
+		record["nav_goal"]=target
+		timer=.55
+	record["nav_refresh"]=timer
+	if path.size()<2:
+		return from
+	var idx:=int(record.get("nav_index",1))
+	var remaining:=minf(110.0*delta,from.distance_to(target))
+	var pos:=from
+	while remaining>0.0 and idx<path.size():
+		var offset:=path[idx]-pos
+		var distance:=offset.length()
+		if distance<2.0:
+			idx+=1
+			continue
+		var step:=minf(minf(remaining,distance),12.0)
+		var next:=pos+offset/distance*step
+		if not rescue_point_walkable(next):
+			record["nav_refresh"]=0.0
+			break
+		pos=next
+		remaining-=step
+		if step>=distance-.01:
+			idx+=1
+	record["nav_index"]=idx
+	return pos
+
+func _update_rescue_visuals()->void:
+	for node in get_tree().get_nodes_in_group("mission_network_props"):
+		if not is_instance_valid(node) or node.get_meta("mission_prop_kind","")!="cage":
+			continue
+		var art:=node.get_node_or_null("RescueGateVisual")
+		var gate:=node.get_node_or_null("Gate") as Sprite2D
+		var bar:=node.get_node_or_null("CageProgress") as ColorRect
+		if is_instance_valid(art) and is_instance_valid(gate):
+			var progress:=1.0 if gate.texture.resource_path.ends_with("open_gate.svg") else (clampf(bar.size.x/54.0,0.0,1.0) if is_instance_valid(bar) and bar.visible else 0.0)
+			art.configure(progress)
+
+
 func _publish_mission_state(obj: MissionObjective) -> void:
 	mission_state["phase"] = phase
 	mission_state["station"] = station_index
@@ -3867,6 +3953,8 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 			var commander: Node2D = obj.state.get("boss")
 			if is_instance_valid(commander):
 				pos = commander.global_position
+		elif obj.mode == "rescue" and bool(obj.state.get("cage_opened",false)):
+			pos = extract_pos
 	var mod_badges: Array[String] = []
 	if i < station_modifier_states.size():
 		var ms: Dictionary = station_modifier_states[i]

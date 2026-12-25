@@ -309,6 +309,14 @@ func _begin_stage() -> void:
 
 
 func instruction() -> String:
+	if mode == "rescue" and not route.is_empty():
+		if stage == 0:
+			return "1/4 · Подготовьте путь к месту спасения"
+		if stage == 1:
+			return "2/4 · Заберите ключи у отмеченного поста"
+		if not state.get("cage_opened",false):
+			return "3/4 · Освобождайте выживших рядом с клеткой"
+		return "4/4 · Сопроводите выживших к безопасной площадке"
 	if mode == "escort" and not route.is_empty():
 		if stage == 0:
 			for item in cargo:
@@ -635,6 +643,14 @@ func _main_ratio() -> float:
 
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
+	if mode == "rescue" and not done and not failed and not route.is_empty():
+		if stage == 0:
+			return "1/4 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
+		if stage == 1:
+			return "2/4 · Ключи"
+		if not state.get("cage_opened",false):
+			return "3/4 · %d%%" % roundi(clampf(float(state.get("open_progress",0.0)),0.0,1.0)*100.0)
+		return "4/4 · %d/%d" % [int(state.get("rescued",0)),int(params.get("count",2))]
 	if mode == "escort" and not done and not failed and not route.is_empty():
 		if stage == 0:
 			return "1/4 · Груз"
@@ -1488,6 +1504,7 @@ func _tick_rescue(delta: float) -> void:
 				for i in count:
 					var offset := Vector2((float(i) - (count - 1) * 0.5) * 30.0, 12.0)
 					var pnode: Node2D = mission.spawn_prop("prisoner", zone + offset, {"index": i})
+					pnode.set_meta("mission_prop_objective",index)
 					_spawned.append(pnode)
 					prisoners.append({
 						"node": pnode,
@@ -1527,10 +1544,10 @@ func _tick_rescue(delta: float) -> void:
 				if d < best_d:
 					best_d = d
 					target_pl = pl
-			pnode.get_node("Portrait").position.y = -18.0 + (sin(elapsed * 15.0) * 1.8 if best_d > 65.0 else 0.0)
 			if best_d > 65.0:
-				var dir := (target_pl.global_position - pnode.global_position).normalized()
-				pnode.global_position += dir * 110.0 * delta
+				pnode.global_position = mission.rescue_follow_step(p, pnode.global_position, target_pl.global_position, delta)
+			else:
+				p["nav_refresh"] = 0.0
 		# Enemy damage check
 		var hp := float(p.get("hp", 80.0))
 		for e in mission.enemies():
