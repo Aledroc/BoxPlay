@@ -79,6 +79,10 @@ func _run()->void:
 		var portrait:=actor.get_node("Portrait") as Sprite2D
 		complete_frames=complete_frames and portrait.texture.resource_path.ends_with("rescue_walk_atlas.svg") and portrait.region_rect.size==Vector2(144,192) and portrait.visible and walker.variant in [0,1]
 	check(complete_frames,"each survivor uses full-body animated atlas")
+	for item in prisoners:
+		player.global_position=item.node.global_position
+		check(world._claim_nearest_rescue(player),"ordinary E claim of each survivor")
+	player.global_position=obj.zone
 	check(Vector2(world._objective_map_data(obj.index,obj).pos).distance_to(world.extract_pos)<.001,"active task marker now points to safe area")
 	var nav:=world.current_room.nav_region.get_navigation_map()
 	var path:=NavigationServer2D.map_get_path(nav,player.global_position,world.extract_pos,true)

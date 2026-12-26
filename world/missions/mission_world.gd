@@ -195,6 +195,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 			nm.send_world_event("hazard_layout",{"layout":hazards.base_layout()})
 		return
 	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
+	if action=="rescue_claim":
+		_claim_nearest_rescue(actor)
+		return
 	if action == "escort_hold":
 		var slot := int(nm.get_peer_slot(peer_id))
 		if _value != 1:
@@ -822,6 +825,13 @@ func _input(event:InputEvent)->void:
 	if is_instance_valid(hud) and hud.is_paused:return
 	var actor:=_get_local_player()
 	if not is_instance_valid(actor) or actor.is_dead or actor.map_open or actor.airlift_active:return
+	# Neutral survivor interaction has priority only for an unclaimed
+	# nearby NPC. It does not swallow another ordinary E action.
+	if not _nearest_rescue_target(actor).is_empty():
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_context_action("rescue_claim")
+		else:_claim_nearest_rescue(actor)
+		get_viewport().set_input_as_handled()
+		return
 	if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("extract")
 		else:mission_state["force_call_extraction"]=true
@@ -2839,6 +2849,9 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	elif prop_kind in ["prisoner","nest"]:
 		var bar:=node.get_node_or_null("HpBar") as ColorRect
 		data.append(roundi(bar.size.x*10.) if bar else 0)
+		if prop_kind=="prisoner":
+			data.append(clampi(int(node.get_meta("rescue_owner_slot",0)),0,4))
+			data.append(int(bool(node.get_meta("rescue_running",false))))
 	return data
 
 func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
@@ -2961,6 +2974,9 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 	elif prop_kind in ["prisoner","nest"] and data.size()>=6:
 		var bar:=node.get_node_or_null("HpBar") as ColorRect
 		if bar:bar.size.x=clampf(float(data[5])/10.,0.,42.)
+		if prop_kind=="prisoner" and data.size()>=8:
+			node.set_meta("rescue_owner_slot",clampi(data[6],0,4))
+			node.set_meta("rescue_running",bool(data[7]))
 
 
 func set_objective_fog(_enabled: bool) -> void:
@@ -3532,6 +3548,10 @@ func _collect_objective_rings() -> Array[Vector4]:
 			"rescue":
 				if st.cage_opened:
 					_add_objective_ring(rings, extract_pos, 140)
+					for record in st.get("prisoners",[]):
+						var survivor:=record.get("node") as Node2D
+						if is_instance_valid(survivor) and not bool(record.get("rescued",false)) and not bool(record.get("dead",false)) and int(record.get("owner",0))<=0:
+							_add_objective_ring(rings,survivor.global_position,45.)
 				else:
 					_add_objective_ring(rings, obj.zone, 43, st.open_progress)
 			_:
@@ -4085,7 +4105,92 @@ func rescue_point_walkable(point:Vector2)->bool:
 # Civilian movement follows the same navigable game terrain as other NPCs.
 # Cache per survivor so no path rebuild occurs every frame. When terrain
 # blocks a step, wait/replan instead of visibly walking through a solid wall.
-func rescue_follow_step(record:Dictionary,from:Vector2,target:Vector2,delta:float)->Vector2:
+# Release the ordinary fictional NPC onto a genuine nearby walkable
+# game point. Keep individual survivors separated where possible.
+func rescue_spawn_point(desired:Vector2,zone:Vector2,occupied:Array[Vector2])->Vector2:
+	if not is_instance_valid(current_room) or not is_instance_valid(current_room.nav_region):return desired
+	var nav:=current_room.nav_region.get_navigation_map()
+	if NavigationServer2D.map_get_iteration_id(nav)==0:return desired
+	for radius in [0.,12.,24.,40.,60.,90.]:
+		for i in 8:
+			var candidate:=desired+Vector2.RIGHT.rotated(TAU*float(i)/8.)*float(radius)
+			var pos:=NavigationServer2D.map_get_closest_point(nav,candidate)
+			if pos.distance_to(zone)>105. or not rescue_point_walkable(pos):continue
+			var separated:=true
+			for old in occupied:
+				if pos.distance_to(old)<18.:separated=false;break
+			if separated:return pos
+	var fallback:=NavigationServer2D.map_get_closest_point(nav,zone)
+	return fallback if rescue_point_walkable(fallback) else desired
+
+func rescue_owner(slot:int,identity:int=0)->PlayerEntity:
+	if slot<1 or slot>4:return null
+	var actor:=_get_player_by_index(slot)
+	if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_dead:return null
+	# A reused player slot is not the former responsible character.
+	if identity>0 and actor.get_instance_id()!=identity:return null
+	return actor
+
+func _rescue_claim_eligible(actor:PlayerEntity)->bool:
+	return is_instance_valid(actor) and not actor.is_dead and not actor.input_locked and not actor.map_open and not actor.airlift_active and phase in ["station","extraction"]
+
+func _nearest_rescue_target(actor:PlayerEntity)->Dictionary:
+	if not _rescue_claim_eligible(actor):return {}
+	var nearest:Dictionary={};var best:=45.0
+	if _is_lan_client():
+		for node in get_tree().get_nodes_in_group("mission_network_props"):
+			if not is_instance_valid(node) or not node is Node2D or not node.visible or node.is_queued_for_deletion() or node.get_meta("mission_prop_kind","")!="prisoner":continue
+			if int(node.get_meta("rescue_owner_slot",0))>0:continue
+			var distance:=actor.global_position.distance_to(node.global_position)
+			if distance<best:nearest={"node":node};best=distance
+	else:
+		for task in objectives:
+			if task.mode!="rescue" or task.done or task.failed or not bool(task.state.get("cage_opened",false)):continue
+			for record in task.state.get("prisoners",[]):
+				if bool(record.get("dead",false)) or bool(record.get("rescued",false)) or is_instance_valid(rescue_owner(int(record.get("owner",0)),int(record.get("owner_instance",0)))):continue
+				var candidate:Variant=record.get("node")
+				if not is_instance_valid(candidate) or not candidate is Node2D:continue
+				var n:=candidate as Node2D
+				if n.is_queued_for_deletion():continue
+				var distance:=actor.global_position.distance_to(n.global_position)
+				if distance<best:nearest={"record":record,"node":n,"task":task};best=distance
+	for job in side_jobs:
+		if job.get_script()!=SIDE_MIA or not job.claimable(actor):continue
+		var distance:=actor.global_position.distance_to(job.scout.global_position)
+		if distance<best:nearest={"job":job};best=distance
+	return nearest
+
+func _claim_nearest_rescue(actor:PlayerEntity)->bool:
+	if _is_lan_client():return false
+	var chosen:=_nearest_rescue_target(actor)
+	if chosen.is_empty():return false
+	if chosen.has("job"):return chosen.job.claim(actor)
+	var record:Dictionary=chosen.record
+	record["owner"]=actor.player_index;record["owner_instance"]=actor.get_instance_id();record["nav_refresh"]=0.
+	record["follow_speed"]=0.;record["running"]=false
+	var node:Node2D=chosen.node;node.set_meta("rescue_owner_slot",actor.player_index);node.set_meta("rescue_running",false)
+	notify_objective_message(chosen.task,"ВЫЖИВШИЙ ПОД СОПРОВОЖДЕНИЕМ")
+	return true
+
+# Ordinary visual travel uses the confirmed escort locomotion. The
+# existing terrain navigation is unchanged; the follower cannot snap
+# through a wall or run when the responsible operative is unavailable.
+func rescue_follow_owner(record:Dictionary,from:Vector2,owner:PlayerEntity,delta:float,target:Vector2,stop_range:float)->Vector2:
+	if not is_instance_valid(owner) or owner.input_locked or owner.airlift_active or owner.is_dead:
+		record["running"]=false;record["follow_speed"]=0.;record["nav_refresh"]=0.;return from
+	var distance:=from.distance_to(target)
+	var run:bool=owner.is_sprinting and owner.velocity.length()>125.
+	var desired:=clampf(owner.velocity.length(),145.,195.) if run else 110.
+	if distance<=stop_range+1.:
+		record["follow_speed"]=move_toward(float(record.get("follow_speed",0.)),0.,360.*delta)
+		record["running"]=false;record["nav_refresh"]=0.;return from
+	var speed:=move_toward(float(record.get("follow_speed",0.)),desired,360.*delta)
+	record["follow_speed"]=speed
+	var result:=rescue_follow_step(record,from,target,delta,speed,stop_range)
+	record["running"]=run and result.distance_to(from)>delta*115.
+	return result
+
+func rescue_follow_step(record:Dictionary,from:Vector2,target:Vector2,delta:float,speed:float=110.,stop_range:float=0.)->Vector2:
 	var timer:=float(record.get("nav_refresh",0.0))-delta
 	var path:PackedVector2Array=record.get("nav_path",PackedVector2Array())
 	var last_target:Vector2=record.get("nav_goal",Vector2.INF)
@@ -4103,7 +4208,7 @@ func rescue_follow_step(record:Dictionary,from:Vector2,target:Vector2,delta:floa
 	if path.size()<2:
 		return from
 	var idx:=int(record.get("nav_index",1))
-	var remaining:=minf(110.0*delta,from.distance_to(target))
+	var remaining:=minf(maxf(0.,speed)*delta,maxf(0.,from.distance_to(target)-stop_range))
 	var pos:=from
 	while remaining>0.0 and idx<path.size():
 		var offset:=path[idx]-pos
@@ -4499,7 +4604,10 @@ func _sync_atmosphere_rain() -> void:
 
 
 func _objective_row_status(i: int, obj: MissionObjective) -> String:
-	if obj.done:return ""
+	if obj.done:
+		if obj.mode=="rescue" and bool(obj.state.get("rescue_partial",false)):
+			return "Спасено %d/%d"%[int(obj.state.get("rescued",0)),int(obj.params.get("count",2))]
+		return ""
 	if obj.failed:return "Время вышло" if bool(obj.state.get("timed_out",false)) else "Не выполнено"
 	if bool(obj.state.get("started", false)):
 		return obj.status_text()

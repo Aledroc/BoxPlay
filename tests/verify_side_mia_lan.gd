@@ -98,19 +98,21 @@ func advance(n:int)->void:
 			assert(target.stage==1 and target.scout.visible)
 		3:
 			client.global_position=target.scout.global_position;world._tick_side_objectives(3.)
+			assert(target.stage==1)
+			assert(world._claim_nearest_rescue(client))
 			assert(target.stage==2)
 		4:
 			var before:Vector2=target.scout.global_position
-			world._tick_side_objectives(4.)
+			client.input_locked=true;world._tick_side_objectives(4.);client.input_locked=false
 			assert(target.scout.global_position==before)
 		5:
 			var before:Vector2=target.scout.global_position
-			client.global_position=before
+			client.global_position=target.meeting
 			world._tick_side_objectives(.8)
 			assert(target.scout.global_position.distance_to(before)>10. and not target.done)
 		6:
 			for i in 150:
-				host.global_position=target.scout.global_position
+				client.global_position=target.meeting
 				world._tick_side_objectives(.15)
 				if target.done:break
 			assert(target.done and target.stage==3)

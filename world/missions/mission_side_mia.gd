@@ -26,6 +26,9 @@ var clue:Sprite2D
 var sign:Sprite2D
 var scout:Node2D
 var follow_state:Dictionary={}
+var follow_owner:=0
+var follow_owner_instance:=0
+var follow_running:=false
 var confirmed_pos:=Vector2.ZERO
 var layout_retry:=0.0
 
@@ -90,6 +93,20 @@ func _ensure_layout()->bool:
 	_update_art()
 	return true
 
+func claimable(actor:PlayerEntity)->bool:
+	if not ready or done or stage not in [1,2] or not is_instance_valid(scout) or not world._rescue_claim_eligible(actor):return false
+	if actor.global_position.distance_to(scout.global_position)>CONTACT_RADIUS:return false
+	if world._is_lan_client():return follow_owner<=0
+	return not is_instance_valid(world.rescue_owner(follow_owner,follow_owner_instance))
+
+func claim(actor:PlayerEntity)->bool:
+	if world._is_lan_client() or not claimable(actor):return false
+	follow_owner=actor.player_index;follow_owner_instance=actor.get_instance_id();follow_running=false;follow_state.clear()
+	stage=2;elapsed=0.
+	scout.set_meta("rescue_owner_slot",follow_owner);scout.set_meta("rescue_running",false)
+	world._notify("ПОИСК ПРОПАВШИХ: выживший под сопровождением")
+	return true
+
 func tick(delta:float)->void:
 	if done or world._is_lan_client():return
 	if not ready:
@@ -104,18 +121,22 @@ func tick(delta:float)->void:
 					stage=1;elapsed=0.
 					world._notify("ПОИСК ПРОПАВШИХ: дневник указывает на выжившего")
 		1:
-			if world._any_player_near_pos(scout.global_position,CONTACT_RADIUS):
-				elapsed=minf(HOLD,elapsed+delta)
-				if elapsed>=HOLD:
-					stage=2;elapsed=0.
-					world._notify("ПОИСК ПРОПАВШИХ: сопроводите выжившего к знаку")
+			# Wait for the ordinary explicit E interaction.
+			pass
 		2:
-			if world._any_player_near_pos(scout.global_position,ESCORT_RADIUS):
-				scout.global_position=world.rescue_follow_step(follow_state,scout.global_position,meeting,delta*.55)
+			var owner:PlayerEntity=world.rescue_owner(follow_owner,follow_owner_instance)
+			if not is_instance_valid(owner):
+				follow_owner=0;follow_owner_instance=0;follow_running=false;follow_state.clear()
+			else:
+				var at_meeting:=owner.global_position.distance_to(meeting)<=36.
+				var target:=meeting if at_meeting else owner.global_position
+				scout.global_position=world.rescue_follow_owner(follow_state,scout.global_position,owner,delta,target,0. if at_meeting else 52.)
+				follow_running=bool(follow_state.get("running",false))
 				walk_ratio=maxf(walk_ratio,1.-scout.global_position.distance_to(meeting)/maxf(1.,found_at.distance_to(meeting)))
-				if scout.global_position.distance_to(meeting)<6.:
-					scout.global_position=meeting;walk_ratio=1.;stage=3;done=true
+				if at_meeting and scout.global_position.distance_to(meeting)<6.:
+					scout.global_position=meeting;walk_ratio=1.;stage=3;done=true;follow_owner=0;follow_owner_instance=0;follow_running=false
 					world._notify("ПОБОЧНАЯ ЦЕЛЬ: выживший найден · +%d XP при эвакуации"%bonus_xp)
+			scout.set_meta("rescue_owner_slot",follow_owner);scout.set_meta("rescue_running",follow_running)
 	_update_art()
 
 func _update_art()->void:
@@ -135,8 +156,8 @@ func progress()->float:
 func status()->String:
 	match stage:
 		0:return "СЛЕД %d%%"%roundi(elapsed/HOLD*100.)
-		1:return "ОТКЛИК %d%%"%roundi(elapsed/HOLD*100.)
-		2:return "СОПРОВ. %d%%"%roundi(walk_ratio*100.)
+		1:return "E · ВЫЖИВШИЙ"
+		2:return "E · СОПРОВОЖДЕНИЕ" if follow_owner<=0 else "СОПРОВ. %d%%"%roundi(walk_ratio*100.)
 	return "ГОТОВО"
 
 func pin()->Vector2:
@@ -148,7 +169,7 @@ func map_label()->String:return "ПРОПАВШИЙ"
 func ring_label(point:Vector2)->String:
 	match stage:
 		0:return "СЛЕД ПАТРУЛЯ"
-		1:return "ВЫЖИВШИЙ"
+		1:return "E · ВЫЖИВШИЙ"
 		2:return "ПУНКТ ВСТРЕЧИ" if point.distance_to(meeting)<1. else "СОПРОВОЖДЕНИЕ"
 	return ""
 
@@ -160,7 +181,7 @@ func rings()->Array[Vector4]:
 		0:result.append(Vector4(p.x,p.y,TRACE_RADIUS,elapsed/HOLD))
 		1:result.append(Vector4(p.x,p.y,CONTACT_RADIUS,elapsed/HOLD))
 		2:
-			result.append(Vector4(p.x,p.y,ESCORT_RADIUS,walk_ratio))
+			result.append(Vector4(p.x,p.y,CONTACT_RADIUS if follow_owner<=0 else 52.,walk_ratio if follow_owner>0 else 0.))
 			result.append(Vector4(meeting.x,meeting.y,24.,0.))
 	return result
 
@@ -168,7 +189,7 @@ func wire_size()->int:return PACK_SIZE
 
 func pack()->PackedByteArray:
 	var b:=PackedByteArray();b.resize(PACK_SIZE)
-	b[0]=stage|(128 if ready else 0)
+	b[0]=stage|(clampi(follow_owner,0,4)<<2)|(32 if follow_running else 0)|(128 if ready else 0)
 	b[1]=roundi(clampf(walk_ratio if stage>=2 else elapsed/HOLD,0.,1.)*255.)
 	for i in 4:
 		var p:Vector2=[trace,found_at,meeting,scout.global_position][i]
@@ -177,7 +198,9 @@ func pack()->PackedByteArray:
 
 func unpack(b:PackedByteArray)->void:
 	if b.size()!=PACK_SIZE:return
-	stage=b[0]&127;ready=bool(b[0]&128);done=stage==3
+	stage=b[0]&3;ready=bool(b[0]&128);done=stage==3
+	follow_owner=clampi((b[0]>>2)&7,0,4);follow_running=bool(b[0]&32)
+	scout.set_meta("rescue_owner_slot",follow_owner);scout.set_meta("rescue_running",follow_running)
 	if stage<2:elapsed=float(b[1])*HOLD/255.
 	else:walk_ratio=float(b[1])/255.
 	var points:Array[Vector2]=[]

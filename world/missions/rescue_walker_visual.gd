@@ -13,6 +13,8 @@ var replica:=false
 var replica_target:=Vector2.ZERO
 var portrait:Sprite2D
 var moving:=false
+var running:=false
+var run_blend:=0.0
 
 func _ready()->void:
 	portrait=get_parent().get_node("Portrait") as Sprite2D
@@ -40,10 +42,12 @@ func _process(delta:float)->void:
 	last=actor.global_position
 	if shift.length()>0.05 and shift.length()<100.0:
 		facing=shift.normalized()
-		stride=fposmod(stride+shift.length(),32.0)
+		running=bool(actor.get_meta("rescue_running",false))
+		stride=fposmod(stride+shift.length()*(1.16 if running else 1.),32.0)
 		moving=true
 	else:
-		moving=false
+		moving=false;running=false
+	run_blend=move_toward(run_blend,1. if running else 0.,delta*5.)
 	frame=floori(stride/8.0)%4 if moving else 0
 	_apply()
 
@@ -54,3 +58,7 @@ func _apply()->void:
 	var row:=variant*2+back
 	portrait.region_rect=Rect2(Vector2(frame,row)*CELL,CELL)
 	portrait.flip_h=facing.x<-.2
+	# Interim cadence on the existing approved artwork; the separately
+	# authored full-body civilian rig is its own visual acceptance block.
+	portrait.rotation=facing.x*.045*run_blend
+	portrait.position.y=-18.-sin(stride*TAU/32.)*1.35*run_blend

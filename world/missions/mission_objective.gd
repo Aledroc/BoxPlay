@@ -558,6 +558,9 @@ func instruction() -> String:
 			return "2/4 · Заберите ключи у отмеченного поста"
 		if not state.get("cage_opened",false):
 			return "3/4 · Освобождайте выживших рядом с клеткой"
+		for survivor in state.get("prisoners",[]):
+			if not bool(survivor.get("rescued",false)) and not bool(survivor.get("dead",false)) and int(survivor.get("owner",0))<=0:
+				return "4/4 · E — назначьте сопровождающего выжившему"
 		return "4/4 · Сопроводите выживших к безопасной площадке"
 	if mode == "escort" and not route.is_empty():
 		if stage == 0:
@@ -659,7 +662,7 @@ func instruction() -> String:
 	if mode == "rescue" and not state.get("cage_opened", false):
 		return "Ключи у вас · подойдите к замку клетки"
 	if mode == "rescue" and state.get("cage_opened", false):
-		return "Ведите пленных к эвакуации"
+		return "E — возьмите выжившего под сопровождение · ведите к эвакуации"
 	return str(definition.get("desc", ""))
 
 
@@ -2061,9 +2064,12 @@ func _tick_rescue(delta: float) -> void:
 					for index in count:
 						cage.get_node("Inside%d" % index).hide()
 				var prisoners: Array = []
+				var occupied:Array[Vector2]=[]
 				for i in count:
 					var offset := Vector2((float(i) - (count - 1) * 0.5) * 30.0, 12.0)
-					var pnode: Node2D = mission.spawn_prop("prisoner", zone + offset, {"index": i})
+					var release_pos:Vector2=mission.rescue_spawn_point(zone+offset,zone,occupied)
+					occupied.append(release_pos)
+					var pnode: Node2D = mission.spawn_prop("prisoner", release_pos, {"index": i})
 					pnode.set_meta("mission_prop_objective",index)
 					_spawned.append(pnode)
 					prisoners.append({
@@ -2072,14 +2078,16 @@ func _tick_rescue(delta: float) -> void:
 						"max_hp": 80.0,
 						"rescued": false,
 						"dead": false,
+						"owner":0,
+						"owner_instance":0,
+						"running":false,
 					})
 				state["prisoners"] = prisoners
-				mission.notify_objective_message(self, "ПЛЕННЫЕ ОСВОБОЖДЕНЫ — ВЕДИТЕ К ЭВАКУАЦИИ")
+				mission.notify_objective_message(self, "ПЛЕННЫЕ ОСВОБОЖДЕНЫ — E, НАЗНАЧЬТЕ СОПРОВОЖДАЮЩЕГО")
 		return
 
 	var prisoners: Array = state.get("prisoners", [])
 	var extract_pos: Vector2 = mission.extract_pos if mission.get("extract_pos") is Vector2 else zone
-	var alive_players: Array = mission.alive_players()
 	var active_count := 0
 	var rescued_count := 0
 	var dead_count := 0
@@ -2095,19 +2103,18 @@ func _tick_rescue(delta: float) -> void:
 			p["dead"] = true
 			dead_count += 1
 			continue
-		# Follow nearest alive player
-		if not alive_players.is_empty():
-			var target_pl: Node2D = alive_players[0]
-			var best_d := pnode.global_position.distance_to(target_pl.global_position)
-			for pl in alive_players:
-				var d := pnode.global_position.distance_to((pl as Node2D).global_position)
-				if d < best_d:
-					best_d = d
-					target_pl = pl
-			if best_d > 65.0:
-				pnode.global_position = mission.rescue_follow_step(p, pnode.global_position, target_pl.global_position, delta)
-			else:
-				p["nav_refresh"] = 0.0
+		# Explicit owner, not whoever happens to be nearest. A lost
+		# connection releases the ordinary escort so another can claim it.
+		var owner:=int(p.get("owner",0))
+		var target_pl:PlayerEntity=mission.rescue_owner(owner,int(p.get("owner_instance",0)))
+		if not is_instance_valid(target_pl):
+			p["owner"]=0;p["owner_instance"]=0;p["running"]=false;p["follow_speed"]=0.;p["nav_refresh"]=0.
+			pnode.set_meta("rescue_owner_slot",0)
+			pnode.set_meta("rescue_running",false)
+		else:
+			pnode.global_position=mission.rescue_follow_owner(p,pnode.global_position,target_pl,delta,target_pl.global_position,52.)
+			pnode.set_meta("rescue_owner_slot",owner)
+			pnode.set_meta("rescue_running",bool(p.get("running",false)))
 		# Enemy damage check
 		var hp := float(p.get("hp", 80.0))
 		for e in mission.enemies():
@@ -2124,7 +2131,7 @@ func _tick_rescue(delta: float) -> void:
 			mission.notify_objective_message(self, "ПЛЕННЫЙ ПОГИБ!")
 			continue
 		# Extraction check
-		if pnode.global_position.distance_to(extract_pos) <= 140.0:
+		if int(p.get("owner",0))>0 and pnode.global_position.distance_to(extract_pos) <= 140.0:
 			p["rescued"] = true
 			pnode.queue_free()
 			rescued_count += 1
@@ -2136,6 +2143,8 @@ func _tick_rescue(delta: float) -> void:
 	state["lost"] = dead_count
 	if active_count == 0:
 		if rescued_count > 0:
+			state["rescue_partial"]=rescued_count<count
+			if bool(state.rescue_partial):mission.notify_objective_message(self,"ЧАСТИЧНО СПАСЕНЫ · %d/%d"%[rescued_count,count])
 			_finish("ПЛЕННЫЕ СПАСЕНЫ")
 		else:
 			fail("ПЛЕННЫЕ ПОГИБЛИ")

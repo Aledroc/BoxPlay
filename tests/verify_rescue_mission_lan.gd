@@ -27,8 +27,8 @@ func _ready()->void:
 		if arg=="--client":role="client"
 	network=get_node("/root/NetworkManager")
 	get_tree().current_scene=null
-	network.client_weapon_action_received.connect(func(_peer,id,value):
-		if id=="qa_rescue_sample":ack=maxi(ack,int(value)))
+	network.client_ping_requested.connect(func(_peer,pos):
+		if pos.x==-10000.:ack=maxi(ack,roundi(pos.y)))
 	network.world_event_received.connect(func(id,payload):
 		if id=="qa_rescue_expected":
 			expected=payload.duplicate(true)
@@ -82,7 +82,7 @@ func _process(_delta:float)->void:
 					client_frames[str(walk.frame)+":"+str(portrait.region_rect.position.y)]=true
 		if samples==0 and expected.is_empty() and now-last_ready>700:
 			last_ready=now
-			network.send_client_weapon_action("qa_rescue_sample",-1)
+			network.send_client_ping(Vector2(-10000.,-1.))
 		if expected.is_empty() or now-received_at<1400:return
 		var art:=target.station_prop.get_node_or_null("RescueGateVisual") if is_instance_valid(target.station_prop) else null
 		var exact:=false
@@ -101,7 +101,7 @@ func _process(_delta:float)->void:
 		print("CLIENT_RESCUE sample=",received_sample," gate=",art.target if is_instance_valid(art) else -1," walkers=",walkers," full=",full," frames=",client_frames.size()," done=",target.done," exact=",exact," ok=",ok)
 		samples+=1
 		expected={}
-		network.send_client_weapon_action("qa_rescue_sample",received_sample)
+		network.send_client_ping(Vector2(-10000.,float(received_sample)))
 		if received_sample==5:
 			print("CLIENT_RESCUE_RESULT samples=",samples," failures=",failures," full_frames=",client_frames.size())
 			await get_tree().create_timer(.7).timeout
@@ -160,6 +160,9 @@ func advance(n:int)->void:
 			client.global_position=target.zone
 			target.tick(1.0)
 			assert(target.state.cage_opened and target.state.prisoners.size()==int(target.params.count))
+			for item in target.state.prisoners:
+				host.global_position=item.node.global_position
+				assert(world._claim_nearest_rescue(host))
 			host.global_position=target.zone
 			var nav:=world.current_room.nav_region.get_navigation_map()
 			path=NavigationServer2D.map_get_path(nav,host.global_position,world.extract_pos,true)

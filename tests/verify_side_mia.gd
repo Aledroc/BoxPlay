@@ -51,16 +51,24 @@ func _run()->void:
 	check(portrait.texture.resource_path.ends_with("rescue_walk_atlas.svg") and portrait.region_rect.size==Vector2(144,192),"actual full-body animated atlas")
 	p.global_position=job.scout.global_position;world._tick_side_objectives(1.2)
 	p.global_position+=Vector2(170,170);world._tick_side_objectives(3.)
-	check(job.stage==1 and is_equal_approx(job.elapsed,1.2),"contact pauses rather than disappearing")
-	p.global_position=job.scout.global_position;world._tick_side_objectives(1.8)
-	check(job.stage==2 and not job.done and job.rings().size()==2,"distinct accompaniment step")
-	p.global_position=job.scout.global_position+Vector2(260,260);var before:Vector2=job.scout.global_position
-	world._tick_side_objectives(2.)
-	check(job.scout.global_position==before,"no walk while all players absent")
+	check(job.stage==1 and not job.done,"contact does not auto-claim")
+	p.global_position=job.scout.global_position;check(world._claim_nearest_rescue(p),"explicit E accepts survivor")
+	check(job.stage==2 and not job.done and job.follow_owner==p.player_index and job.rings().size()==2,"distinct owned accompaniment step")
+	var before:Vector2=job.scout.global_position
+	p.input_locked=true;world._tick_side_objectives(2.);p.input_locked=false
+	check(job.scout.global_position==before,"no travel while responsible player unavailable")
 	var frames:Dictionary={}
 	var walkable:=true
+	var nav:RID=world.current_room.nav_region.get_navigation_map()
+	var path:=NavigationServer2D.map_get_path(nav,p.global_position,job.meeting,true)
+	for point in path:
+		for k in 100:
+			if p.global_position.distance_to(point)<3. or job.done:break
+			p.global_position=p.global_position.move_toward(point,12.)
+			world._tick_side_objectives(.12);walker._process(.12);frames[int(walker.frame)]=true
+			walkable=walkable and world.rescue_point_walkable(job.scout.global_position)
 	for i in 150:
-		p.global_position=job.scout.global_position
+		p.global_position=job.meeting
 		world._tick_side_objectives(.12);walker._process(.12);frames[int(walker.frame)]=true
 		walkable=walkable and world.rescue_point_walkable(job.scout.global_position)
 		if job.done:break
