@@ -590,7 +590,8 @@ func is_cleared_brush_plant(kind:String,index:int)->bool:
 # This avoids the illusion that a character walks on treetops.
 func _register_tree_draw(mm:MultiMesh,index:int,xf:Transform2D,base:Color,tex:Texture2D,hh:float,hw:float,material:Material)->void:
 	var id:="%d:%d"%[mm.get_instance_id(),index]
-	var record:Dictionary={"mm":mm,"index":index,"xf":xf,"base":base,"tex":tex,"hh":hh,"hw":hw,"material":material}
+	var sc:=xf.get_scale().abs()
+	var record:Dictionary={"mm":mm,"index":index,"xf":xf,"base":base,"tex":tex,"hh":hh,"hw":hw,"material":material,"cover_height":hh*sc.y*.91,"cover_width":hw*sc.x+17.}
 	_tree_draw_records[id]=record
 	var p:=xf.origin
 	var cell:=Vector2i(floori(p.x/128.),floori(p.y/128.));var entries:Array=_near_tree_grid.get(cell,[]);entries.append(id);_near_tree_grid[cell]=entries
@@ -674,18 +675,21 @@ func _process(delta:float)->void:
 	if _tree_update_timer>0.:return
 	_tree_update_timer=.075
 	var local_player:PlayerEntity=null
+	var room_bounds:=get_room_bounds()
 	var nm:=get_node_or_null("/root/NetworkManager")
 	var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
 	for actor in get_tree().get_nodes_in_group("players"):
-		if actor is PlayerEntity and actor.player_index==slot and not actor.is_dead and get_room_bounds().has_point(to_local(actor.global_position)):
+		if actor is PlayerEntity and actor.player_index==slot and not actor.is_dead and room_bounds.has_point(to_local(actor.global_position)):
 			local_player=actor;break
-	if local_player==null:return
+	if local_player==null:
+		_restore_unselected_canopies({})
+		return
 	var p:=to_local(local_player.global_position);var grid:=Vector2i(floori(p.x/128.),floori(p.y/128.));var selected:Dictionary={}
 	for x in range(grid.x-2,grid.x+3):
 		for y in range(grid.y-2,grid.y+3):
 			for id in _near_tree_grid.get(Vector2i(x,y),[]):
-				var rec:Dictionary=_tree_draw_records[id];var xf:Transform2D=rec.xf;var base_pos:=xf.origin;var sc:=xf.get_scale().abs()
-				if base_pos.y>p.y+4. and base_pos.y-p.y<float(rec.hh)*sc.y*.91 and absf(base_pos.x-p.x)<float(rec.hw)*sc.x+17.:
+				var rec:Dictionary=_tree_draw_records[id];var xf:Transform2D=rec.xf;var base_pos:=xf.origin
+				if base_pos.y>p.y+4. and base_pos.y-p.y<float(rec.cover_height) and absf(base_pos.x-p.x)<float(rec.cover_width):
 					selected[id]=true
 					if not _front_trees.has(id):
 						var mm:MultiMesh=rec.mm;var base_color:=mm.get_instance_color(int(rec.index));rec.base=base_color
@@ -694,6 +698,9 @@ func _process(delta:float)->void:
 						spr.transform=xf.scaled_local(Vector2.ONE*(float(rec.hh)/maxf(1.,spr.texture.get_height())))
 						spr.modulate=Color(base_color.r,base_color.g,base_color.b,.48*base_color.a);spr.material=rec.material;spr.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 						_tree_front.add_child(spr);_front_trees[id]=spr
+	_restore_unselected_canopies(selected)
+
+func _restore_unselected_canopies(selected:Dictionary)->void:
 	for id in _front_trees.keys():
 		if selected.has(id):continue
 		var rec:Dictionary=_tree_draw_records[id];var mm:MultiMesh=rec.mm;mm.set_instance_color(int(rec.index),rec.base)
