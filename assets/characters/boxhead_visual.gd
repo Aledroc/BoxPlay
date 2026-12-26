@@ -1081,12 +1081,16 @@ func _draw_weapon_branch_overlay() -> void:
 		c.draw_rect(Rect2(clamp_x, muzzle.y - 1.2, 2.0, tb_y - muzzle.y + tb_h + 1.4), Color(accent.r, accent.g, accent.b, 0.85), true)
 
 
-# Cosmetic attachment point sampled from the alpha silhouette of the actual
-# rendered game sprite. This never changes the game's projectile/hit origin.
+# Shared attachment position sampled from the actual rendered game sprite.
+# The attached flash and the player game projectile use the same point.
 func drawn_weapon_flash_pose(wid:String)->Dictionary:
 	if not is_instance_valid(_weapon_sprite) or not _weapon_sprite.visible:return {}
-	var texture:=_get_weapon_sprite_tex(wid)
-	if not texture or _weapon_sprite.texture!=texture:return {}
+	var source:=_get_weapon_sprite_tex(wid)
+	var texture:=_weapon_sprite.texture
+	if not source or not texture:return {}
+	# Held illustrations are atlas-cropped to their opaque rectangle. Verify
+	# identity against the original art, but sample the actual drawn region.
+	if texture!=source and not (texture is AtlasTexture and texture.atlas==source):return {}
 	var tip:Vector2=_get_held_art_tip_uv(texture)
 	if _weapon_sprite.flip_h:tip.x=1.-tip.x
 	if _weapon_sprite.flip_v:tip.y=1.-tip.y

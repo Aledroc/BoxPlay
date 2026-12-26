@@ -959,9 +959,16 @@ func fire_active_weapon() -> bool:
 	if current_aim_direction != Vector2.ZERO:
 		fire_dir = current_aim_direction
 
-	# Muzzle offset ~15px forward
-	var muzzle_pos = global_position + fire_dir.normalized() * 15.0
 	if is_network_puppet:return false
+	# Use the same current drawn position as the game's attached flash.
+	# Placement/throwable origins retain their existing separate behavior.
+	var muzzle_pos:Vector2=global_position+fire_dir.normalized()*15.0
+	if active_weapon.weapon_category!=WeaponData.CAT_GRENADE and is_instance_valid(visual_root) and visual_root.has_method("drawn_weapon_flash_pose"):
+		var pose:Dictionary=visual_root.drawn_weapon_flash_pose(active_weapon.weapon_id)
+		if pose.is_empty() and visual_root.has_method("_sync_visuals"):
+			visual_root._sync_visuals(0.)
+			pose=visual_root.drawn_weapon_flash_pose(active_weapon.weapon_id)
+		if pose.has("position"):muzzle_pos=Vector2(pose.position)
 	var ok:=active_weapon.fire(muzzle_pos,fire_dir)
 	if ok:
 		confirmed_shot_pose=.12

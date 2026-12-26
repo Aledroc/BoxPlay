@@ -412,7 +412,11 @@ static func replay_network_feedback(root:Node,listener:PlayerEntity,actor:Player
 		if container:
 			var b:=load("res://weapons/bullet.tscn").instantiate() as BulletProjectile
 			b.set_meta("is_visual_only",true);b.set_meta("net_shot_slot",int(payload.get("slot",0)))
-			b.global_position=pos;b.direction=dir;b.source_owner=actor;b.collision_layer=0;b.collision_mask=1
+			var visual_pos:=pos
+			if is_instance_valid(actor) and is_instance_valid(actor.visual_root) and actor.visual_root.has_method("drawn_weapon_flash_pose"):
+				var pose:Dictionary=actor.visual_root.drawn_weapon_flash_pose(str(payload.get("id","")))
+				if pose.has("position"):visual_pos=Vector2(pose.position)
+			b.global_position=visual_pos;b.direction=dir;b.source_owner=actor;b.collision_layer=0;b.collision_mask=1
 			b.max_range=float(payload.get("range",256.));b.projectile_visual_id=str(payload.get("id","pistol"))
 			container.add_child(b)
 
