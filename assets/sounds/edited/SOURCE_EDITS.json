@@ -1,351 +1,659 @@
 {
-  "Weapon.Pistol.Fire.wav": {
-    "source": "Weapon.Pistol.Fire.wav",
-    "filter": "highpass=f=75,equalizer=f=230:t=q:w=1.1:g=2.2,acompressor=threshold=0.25:ratio=2:attack=4:release=90,alimiter=limit=0.89"
-  },
-  "Weapon.ShotGun.Fire.wav": {
-    "source": "Weapon.ShotGun.Fire.wav",
-    "filter": "highpass=f=42,equalizer=f=130:t=q:w=1:g=3,alimiter=limit=0.89"
-  },
-  "Weapon.UZI.Fire.wav": {
-    "source": "Weapon.UZI.Fire.wav",
-    "filter": "highpass=f=90,equalizer=f=450:t=q:w=1.4:g=1.5,alimiter=limit=0.82"
-  },
-  "Weapon.Railgun.Fire.wav": {
-    "source": "Weapon.Railgun.Fire.wav",
-    "filter": "highpass=f=50,equalizer=f=180:t=q:w=1:g=2,alimiter=limit=0.85"
-  },
-  "Weapon.Rocket.Fire.wav": {
-    "source": "Weapon.Rocket.Fire.wav",
-    "filter": "highpass=f=35,equalizer=f=110:t=q:w=1:g=3,alimiter=limit=0.85"
-  },
-  "Shot.Rocket.Fire.wav": {
-    "source": "Shot.Rocket.Fire.wav",
-    "filter": "highpass=f=45,equalizer=f=160:t=q:w=1:g=2,alimiter=limit=0.82"
-  },
-  "Effect.Explosion.wav": {
-    "source": "Effect.Explosion.wav",
-    "filter": "highpass=f=35,equalizer=f=90:t=q:w=1:g=3,alimiter=limit=0.88"
-  },
-  "Weapon.Reload.Start.wav": {
-    "source": "Shot.HitWall.2.wav",
-    "filter": "atrim=duration=0.115,highpass=f=520,lowpass=f=6500,afade=t=out:st=0.085:d=0.03,volume=0.72"
-  },
-  "Weapon.Reload.Finish.wav": {
-    "source": "Object.Barrel.Place.wav",
-    "filter": "atrim=duration=0.24,highpass=f=260,equalizer=f=2100:t=q:w=1:g=3,afade=t=out:st=0.18:d=0.06,volume=0.85"
-  },
-  "Weapon.Empty.Click.wav": {
-    "source": "CLICK.wav",
-    "filter": "atrim=duration=0.07,highpass=f=850,afade=t=out:st=0.035:d=0.035,volume=0.6"
-  },
-  "Creature.Limb.Lost.wav": {
-    "source": "Creature.HitFloor.wav",
-    "filter": "asetrate=18000,aresample=22050,lowpass=f=2400,atrim=duration=0.35,afade=t=out:st=0.28:d=0.07"
-  },
-  "Creature.Footstep.Dry.wav": {
-    "source": "Object.Barrel.Place.wav",
-    "filter": "atrim=duration=0.16,highpass=f=120,lowpass=f=1450,afade=t=out:st=0.10:d=0.06,volume=0.43"
-  },
-  "Creature.Footstep.Wet.wav": {
-    "source": "Creature.HitFloor.wav",
-    "filter": "atrim=duration=0.13,highpass=f=130,lowpass=f=1100,afade=t=out:st=0.07:d=0.06,volume=0.32"
-  },
-  "Stratagem.Radio.wav": {
-    "source": "CLICK.wav",
-    "filter": "highpass=f=500,lowpass=f=3500,atrim=duration=0.12,volume=0.6"
-  },
-  "Stratagem.Beacon.wav": {
-    "source": "Shot.Grenade.Bounce.wav",
-    "filter": "highpass=f=190,lowpass=f=5800,volume=0.8"
-  },
-  "Stratagem.Arrival.wav": {
-    "source": "Effect.Explosion.wav",
-    "filter": "highpass=f=50,lowpass=f=2500,volume=0.65"
-  },
   "Weapon.m16a1.Fire.wav": {
-    "source": "Weapon.UZI.Fire.wav",
-    "filter": "aresample=22050,highpass=f=75,equalizer=f=740:t=q:w=1:g=2.5,lowpass=f=10000,volume=.83,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.m1_carbine.Fire.wav": {
-    "source": "Weapon.Pistol.Fire.wav",
-    "filter": "aresample=22050,asetrate=25000,aresample=22050,highpass=f=95,lowpass=f=7600,volume=.84,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.ithaca_37.Fire.wav": {
-    "source": "Weapon.ShotGun.Fire.wav",
-    "filter": "aresample=22050,highpass=f=42,equalizer=f=140:t=q:w=1:g=2.5,lowpass=f=7900,volume=.90,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.m14.Fire.wav": {
-    "source": "Weapon.Pistol.Fire.wav",
-    "filter": "aresample=22050,asetrate=18300,aresample=22050,equalizer=f=220:t=q:w=1:g=3,lowpass=f=8200,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Firearm gunshot",
+    "source_file": "Unkown.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "65e22601c25186ca30aac6bf5d6f4220b84d0c7b45e0113cad3e15d36a75f0c1",
+    "rate_scale": 1.05,
+    "duration_sec": 0.324
   },
   "Weapon.ak47.Fire.wav": {
-    "source": "Weapon.UZI.Fire.wav",
-    "filter": "aresample=22050,asetrate=19500,aresample=22050,highpass=f=68,equalizer=f=240:t=q:w=1:g=3.0,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.m3_grease_gun.Fire.wav": {
-    "source": "Weapon.UZI.Fire.wav",
-    "filter": "aresample=22050,asetrate=17000,aresample=22050,lowpass=f=4600,equalizer=f=440:t=q:w=1:g=3,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.tunnel_rat.Fire.wav": {
-    "source": "Weapon.ShotGun.Fire.wav",
-    "filter": "aresample=22050,atrim=duration=0.35,highpass=f=72,equalizer=f=1500:t=q:w=1.5:g=1.8,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Black Powder blast",
+    "source_file": "Black_Powder.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "495eadf1c1e41a1264ff75f08a58de9004b3f9792391a174d70fc5c796c41744",
+    "rate_scale": 0.92,
+    "duration_sec": 0.413
   },
   "Weapon.xm177.Fire.wav": {
-    "source": "Weapon.UZI.Fire.wav",
-    "filter": "aresample=22050,asetrate=24500,aresample=22050,highpass=f=155,equalizer=f=1800:t=q:w=1:g=2,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Firearm gunshot",
+    "source_file": "Unkown.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "65e22601c25186ca30aac6bf5d6f4220b84d0c7b45e0113cad3e15d36a75f0c1",
+    "rate_scale": 1.18,
+    "duration_sec": 0.254
+  },
+  "Weapon.m14.Fire.wav": {
+    "source_title": "22 Magnum gunshot",
+    "source_file": "22_Magnum.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "132a491a1e52c30042cac867ff461fc895c1a31b5420dfff24f5af0f2185d5cc",
+    "rate_scale": 0.88,
+    "duration_sec": 0.477
+  },
+  "Weapon.m1_carbine.Fire.wav": {
+    "source_title": "22 Pistol gunshot",
+    "source_file": "22_Pistol.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "32f12645134c1d8716f84ea984677ba0ae2cceab5fbc7db736c7754c3a9f4ebb",
+    "rate_scale": 1.08,
+    "duration_sec": 0.259
   },
   "Weapon.m21.Fire.wav": {
-    "source": "Weapon.Pistol.Fire.wav",
-    "filter": "aresample=22050,asetrate=17500,aresample=22050,highpass=f=50,equalizer=f=155:t=q:w=1:g=2.7,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "22 Magnum gunshot",
+    "source_file": "22_Magnum.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "132a491a1e52c30042cac867ff461fc895c1a31b5420dfff24f5af0f2185d5cc",
+    "rate_scale": 0.82,
+    "duration_sec": 0.61
   },
-  "Weapon.crossbow.Fire.wav": {
-    "source": "Shot.Grenade.Bounce.wav",
-    "filter": "aresample=22050,atrim=duration=0.17,asetrate=18400,aresample=22050,highpass=f=180,lowpass=f=2900,volume=.34,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.m1911.Fire.wav": {
-    "source": "Weapon.Pistol.Fire.wav",
-    "filter": "aresample=22050,highpass=f=95,equalizer=f=290:t=q:w=1:g=2,volume=.92,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.sw_model_10.Fire.wav": {
-    "source": "Weapon.Pistol.Fire.wav",
-    "filter": "aresample=22050,asetrate=19000,aresample=22050,equalizer=f=350:t=q:w=1:g=3.2,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.blooper_m79.Fire.wav": {
-    "source": "Weapon.ShotGun.Fire.wav",
-    "filter": "aresample=22050,atrim=duration=0.29,asetrate=17500,aresample=22050,lowpass=f=2600,volume=.75,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.flare_gun.Fire.wav": {
-    "source": "Shot.Rocket.Fire.wav",
-    "filter": "aresample=22050,atrim=duration=0.46,highpass=f=400,lowpass=f=4700,volume=.51,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.m26.Fire.wav": {
-    "source": "Shot.Grenade.Bounce.wav",
-    "filter": "aresample=22050,atrim=duration=0.15,highpass=f=210,lowpass=f=4500,volume=.72,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.m18_smoke.Fire.wav": {
-    "source": "Shot.Grenade.Bounce.wav",
-    "filter": "aresample=22050,atrim=duration=0.17,asetrate=20500,aresample=22050,lowpass=f=2900,volume=.70,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.m34_wp.Fire.wav": {
-    "source": "Shot.Grenade.Bounce.wav",
-    "filter": "aresample=22050,atrim=duration=0.14,asetrate=25200,aresample=22050,highpass=f=400,volume=.72,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.claymore.Fire.wav": {
-    "source": "Weapon.Mine.Place.wav",
-    "filter": "aresample=22050,highpass=f=180,lowpass=f=4300,atrim=duration=0.24,volume=.77,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.dynamite.Fire.wav": {
-    "source": "Object.Barrel.Place.wav",
-    "filter": "aresample=22050,atrim=duration=0.21,asetrate=18500,aresample=22050,lowpass=f=2900,volume=.8,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.m3_grease_gun.Fire.wav": {
+    "source_title": "22 Pistol gunshot",
+    "source_file": "22_Pistol.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "32f12645134c1d8716f84ea984677ba0ae2cceab5fbc7db736c7754c3a9f4ebb",
+    "rate_scale": 0.82,
+    "duration_sec": 0.293
   },
   "Weapon.m60.Fire.wav": {
-    "source": "Weapon.UZI.Fire.wav",
-    "filter": "aresample=22050,asetrate=16700,aresample=22050,lowpass=f=7000,equalizer=f=150:t=q:w=1:g=3.4,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Black Powder blast",
+    "source_file": "Black_Powder.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "495eadf1c1e41a1264ff75f08a58de9004b3f9792391a174d70fc5c796c41744",
+    "rate_scale": 0.8,
+    "duration_sec": 0.5
   },
-  "Weapon.flamethrower_m2a1.Fire.wav": {
-    "source": "ambient/campfire.ogg",
-    "filter": "aresample=22050,atrim=start=1.0:duration=0.22,highpass=f=120,lowpass=f=3500,volume=.63,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis. Campfire source CC0 in ambient/SOURCES.json."
+  "Weapon.UZI.Fire.wav": {
+    "source_title": "22 Pistol gunshot",
+    "source_file": "22_Pistol.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "32f12645134c1d8716f84ea984677ba0ae2cceab5fbc7db736c7754c3a9f4ebb",
+    "rate_scale": 1.22,
+    "duration_sec": 0.164
+  },
+  "Weapon.ithaca_37.Fire.wav": {
+    "source_title": "Black Powder blast",
+    "source_file": "Black_Powder.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "495eadf1c1e41a1264ff75f08a58de9004b3f9792391a174d70fc5c796c41744",
+    "rate_scale": 0.78,
+    "duration_sec": 0.705
+  },
+  "Weapon.tunnel_rat.Fire.wav": {
+    "source_title": "Black Powder blast",
+    "source_file": "Black_Powder.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "495eadf1c1e41a1264ff75f08a58de9004b3f9792391a174d70fc5c796c41744",
+    "rate_scale": 0.95,
+    "duration_sec": 0.442
+  },
+  "Weapon.ShotGun.Fire.wav": {
+    "source_title": "Black Powder blast",
+    "source_file": "Black_Powder.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "495eadf1c1e41a1264ff75f08a58de9004b3f9792391a174d70fc5c796c41744",
+    "rate_scale": 0.75,
+    "duration_sec": 0.773
+  },
+  "Weapon.m1911.Fire.wav": {
+    "source_title": "22 Pistol gunshot",
+    "source_file": "22_Pistol.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "32f12645134c1d8716f84ea984677ba0ae2cceab5fbc7db736c7754c3a9f4ebb",
+    "rate_scale": 0.96,
+    "duration_sec": 0.292
+  },
+  "Weapon.sw_model_10.Fire.wav": {
+    "source_title": "22 Magnum gunshot",
+    "source_file": "22_Magnum.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "132a491a1e52c30042cac867ff461fc895c1a31b5420dfff24f5af0f2185d5cc",
+    "rate_scale": 0.9,
+    "duration_sec": 0.378
+  },
+  "Weapon.Pistol.Fire.wav": {
+    "source_title": "22 Pistol gunshot",
+    "source_file": "22_Pistol.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "32f12645134c1d8716f84ea984677ba0ae2cceab5fbc7db736c7754c3a9f4ebb",
+    "rate_scale": 1,
+    "duration_sec": 0.3
+  },
+  "Weapon.blooper_m79.Fire.wav": {
+    "source_title": "Muffled Distant Explosion (NenadSimic)",
+    "source_file": "NenadSimic_Muffled_Distant_Explosion.wav",
+    "source_url": "https://opengameart.org/content/muffled-distant-explosion",
+    "license": "CC0-1.0",
+    "source_sha256": "13a0bf75af94ec6d332bc71cba489b573466e05c4b17288158b3d683b41de39f",
+    "rate_scale": 0.85,
+    "duration_sec": 0.565
   },
   "Weapon.m79_thumper.Fire.wav": {
-    "source": "Weapon.ShotGun.Fire.wav",
-    "filter": "aresample=22050,asetrate=19000,aresample=22050,atrim=duration=0.35,lowpass=f=5100,volume=.8,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Muffled Distant Explosion (NenadSimic)",
+    "source_file": "NenadSimic_Muffled_Distant_Explosion.wav",
+    "source_url": "https://opengameart.org/content/muffled-distant-explosion",
+    "license": "CC0-1.0",
+    "source_sha256": "13a0bf75af94ec6d332bc71cba489b573466e05c4b17288158b3d683b41de39f",
+    "rate_scale": 0.92,
+    "duration_sec": 0.565
   },
   "Weapon.m67_recoilless.Fire.wav": {
-    "source": "Weapon.Rocket.Fire.wav",
-    "filter": "aresample=22050,asetrate=17300,aresample=22050,highpass=f=40,equalizer=f=115:t=q:w=1:g=3.5,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Explosion",
+    "source_file": "explosion.wav",
+    "source_url": "https://opengameart.org/content/explosion-0",
+    "license": "CC0-1.0",
+    "source_sha256": "df2594dcef5cf8f8f9b131828224fc47c9e3fdaf677bd9211d1b372dfde47177",
+    "rate_scale": 0.82,
+    "duration_sec": 1.037
   },
   "Weapon.m72_law.Fire.wav": {
-    "source": "Weapon.Rocket.Fire.wav",
-    "filter": "aresample=22050,asetrate=23400,aresample=22050,highpass=f=70,equalizer=f=450:t=q:w=1:g=2.1,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Explosion",
+    "source_file": "explosion.wav",
+    "source_url": "https://opengameart.org/content/explosion-0",
+    "license": "CC0-1.0",
+    "source_sha256": "df2594dcef5cf8f8f9b131828224fc47c9e3fdaf677bd9211d1b372dfde47177",
+    "rate_scale": 1.05,
+    "duration_sec": 0.714
   },
-  "Creature.HitFloor.wav": {
-    "source": "Creature.HitFloor.wav",
-    "filter": "aresample=22050,lowpass=f=2900,highpass=f=75,alimiter=limit=.8,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.Rocket.Fire.wav": {
+    "source_title": "Explosion",
+    "source_file": "explosion.wav",
+    "source_url": "https://opengameart.org/content/explosion-0",
+    "license": "CC0-1.0",
+    "source_sha256": "df2594dcef5cf8f8f9b131828224fc47c9e3fdaf677bd9211d1b372dfde47177",
+    "rate_scale": 0.9,
+    "duration_sec": 0.889
   },
-  "Creature.Zombie.Attack.wav": {
-    "source": "Creature.Zombie.Attack.wav",
-    "filter": "aresample=22050,highpass=f=75,lowpass=f=5700,alimiter=limit=.77,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Shot.Rocket.Fire.wav": {
+    "source_title": "Muffled Distant Explosion (NenadSimic)",
+    "source_file": "NenadSimic_Muffled_Distant_Explosion.wav",
+    "source_url": "https://opengameart.org/content/muffled-distant-explosion",
+    "license": "CC0-1.0",
+    "source_sha256": "13a0bf75af94ec6d332bc71cba489b573466e05c4b17288158b3d683b41de39f",
+    "rate_scale": 1.02,
+    "duration_sec": 0.637
   },
-  "Creature.Zombie.Hit.wav": {
-    "source": "Creature.Zombie.Hit.wav",
-    "filter": "aresample=22050,highpass=f=110,lowpass=f=4200,volume=.72,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.Railgun.Fire.wav": {
+    "source_title": "Frequency static 1",
+    "source_file": "static1.wav",
+    "source_url": "https://opengameart.org/content/frequency-static-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "f1accd97679102c7dbf5f399f2f06a0740ee4172881d71e969aaa761d5cac58f",
+    "rate_scale": 1.35,
+    "duration_sec": 0.311
   },
-  "Creature.Crawl.wav": {
-    "source": "Creature.HitFloor.wav",
-    "filter": "aresample=22050,atrim=duration=0.28,asetrate=18500,aresample=22050,lowpass=f=900,volume=.35,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.flamethrower_m2a1.Fire.wav": {
+    "source_title": "Radio noise loop",
+    "source_file": "radio_noise_loop.wav",
+    "source_url": "https://opengameart.org/content/radio-noise-1",
+    "license": "CC0-1.0",
+    "source_sha256": "ba55b08a25969933d8878653df7809c503335ea32d38cd92a8f5c13ee686cb01",
+    "rate_scale": 0.55,
+    "duration_sec": 0.582
   },
-  "Creature.Acid.Cast.wav": {
-    "source": "Creature.Zombie.Attack.wav",
-    "filter": "aresample=22050,atrim=duration=0.30,asetrate=17000,aresample=22050,highpass=f=140,lowpass=f=2500,volume=.65,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.flare_gun.Fire.wav": {
+    "source_title": "22 Magnum gunshot",
+    "source_file": "22_Magnum.wav",
+    "source_url": "https://opengameart.org/content/gunshots",
+    "license": "CC0-1.0",
+    "source_sha256": "132a491a1e52c30042cac867ff461fc895c1a31b5420dfff24f5af0f2185d5cc",
+    "rate_scale": 1.15,
+    "duration_sec": 0.4
   },
-  "Creature.Spitter.Cast.wav": {
-    "source": "Creature.Zombie.Hit.wav",
-    "filter": "aresample=22050,atrim=duration=0.24,asetrate=25000,aresample=22050,highpass=f=220,lowpass=f=3200,volume=.65,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.crossbow.Fire.wav": {
+    "source_title": "Gun Reload clipload1 (BMacZero)",
+    "source_file": "clipload1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "1cdc10c50a26834ce7562a5f2925b9aa1118e3bb58a86fea80f34558bf2c5101",
+    "rate_scale": 0.88,
+    "duration_sec": 0.205
   },
-  "Creature.Devil.Cast.wav": {
-    "source": "Shot.Rocket.Fire.wav",
-    "filter": "aresample=22050,atrim=duration=0.29,asetrate=19000,aresample=22050,lowpass=f=3500,volume=.65,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.m26.Fire.wav": {
+    "source_title": "Gun Reload clipload2 (BMacZero)",
+    "source_file": "clipload2.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
+    "rate_scale": 1.05,
+    "duration_sec": 0.136
   },
-  "Creature.Screamer.Cast.wav": {
-    "source": "Creature.Zombie.Ambience.2.wav",
-    "filter": "aresample=22050,atrim=duration=1.2,asetrate=25000,aresample=22050,highpass=f=190,lowpass=f=6500,volume=.70,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.m18_smoke.Fire.wav": {
+    "source_title": "Gun Reload clipload2 (BMacZero)",
+    "source_file": "clipload2.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
+    "rate_scale": 0.94,
+    "duration_sec": 0.152
   },
-  "Object.Barrel.Place.wav": {
-    "source": "Object.Barrel.Place.wav",
-    "filter": "aresample=22050,highpass=f=110,lowpass=f=5200,volume=.92,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.m34_wp.Fire.wav": {
+    "source_title": "Gun Reload clipload1 (BMacZero)",
+    "source_file": "clipload1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "1cdc10c50a26834ce7562a5f2925b9aa1118e3bb58a86fea80f34558bf2c5101",
+    "rate_scale": 1.12,
+    "duration_sec": 0.143
   },
-  "Object.Mine.Detonate.wav": {
-    "source": "Object.Mine.Detonate.wav",
-    "filter": "aresample=22050,highpass=f=42,equalizer=f=110:t=q:w=1:g=2.5,alimiter=limit=.84,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.claymore.Fire.wav": {
+    "source_title": "Shotgun cock/pump",
+    "source_file": "shotguncock_0.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "33e007321ba83301c861aef573f2c40b70bc62f8f24c0164877e6dd123e24371",
+    "rate_scale": 0.92,
+    "duration_sec": 0.261
   },
-  "Object.Pickup.wav": {
-    "source": "Object.Pickup.wav",
-    "filter": "aresample=22050,highpass=f=160,lowpass=f=6700,volume=.73,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.dynamite.Fire.wav": {
+    "source_title": "Single bullet reload (BMacZero)",
+    "source_file": "singlebullet1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "422bb2b92072cf8ecb77fda83e70d27bdcb7fa8cee33415ef66985a8cc14dde2",
+    "rate_scale": 0.82,
+    "duration_sec": 0.214
   },
-  "Shot.Grenade.Bounce.wav": {
-    "source": "Shot.Grenade.Bounce.wav",
-    "filter": "aresample=22050,highpass=f=220,lowpass=f=4600,volume=.7,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.Empty.Click.wav": {
+    "source_title": "Equipment clicks III",
+    "source_file": "equipment_clicks3.wav",
+    "source_url": "https://opengameart.org/content/equipment-clicks-iii",
+    "license": "CC0-1.0",
+    "source_sha256": "1cd2612f226886a7c0badbe26e9732e097a448e97cbea72a3e3cd2c8aa91ace8",
+    "rate_scale": 1.25,
+    "duration_sec": 0.064
   },
-  "Shot.HitWall.1.wav": {
-    "source": "Shot.HitWall.1.wav",
-    "filter": "aresample=22050,highpass=f=150,lowpass=f=4400,volume=.78,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.Reload.Start.wav": {
+    "source_title": "Gun Reload clipload1 (BMacZero)",
+    "source_file": "clipload1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "1cdc10c50a26834ce7562a5f2925b9aa1118e3bb58a86fea80f34558bf2c5101",
+    "rate_scale": 1,
+    "duration_sec": 0.18
   },
-  "Shot.HitWall.2.wav": {
-    "source": "Shot.HitWall.2.wav",
-    "filter": "aresample=22050,highpass=f=190,lowpass=f=5100,volume=.77,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Shot.HitWall.3.wav": {
-    "source": "Shot.HitWall.3.wav",
-    "filter": "aresample=22050,highpass=f=115,lowpass=f=4800,volume=.72,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Weapon.Mine.Place.wav": {
-    "source": "Weapon.Mine.Place.wav",
-    "filter": "aresample=22050,highpass=f=130,lowpass=f=5200,volume=.81,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "CLICK.wav": {
-    "source": "CLICK.wav",
-    "filter": "aresample=22050,atrim=duration=0.11,highpass=f=400,lowpass=f=5200,volume=.70,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Stratagem.Drop.Heavy.wav": {
-    "source": "Object.Barrel.Place.wav",
-    "filter": "aresample=22050,asetrate=17000,aresample=22050,lowpass=f=2400,equalizer=f=140:t=q:w=1:g=3,volume=.85,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Stratagem.Drop.Air.wav": {
-    "source": "Effect.Explosion.wav",
-    "filter": "aresample=22050,asetrate=18000,aresample=22050,highpass=f=45,lowpass=f=3500,volume=.70,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Creature.Zombie.Ambience.1.wav": {
-    "source": "Creature.Zombie.Ambience.1.wav",
-    "filter": "aresample=22050,highpass=f=100,lowpass=f=4400,volume=.72,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Creature.Zombie.Ambience.2.wav": {
-    "source": "Creature.Zombie.Ambience.2.wav",
-    "filter": "aresample=22050,highpass=f=100,lowpass=f=4400,volume=.72,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Creature.Zombie.Ambience.3.wav": {
-    "source": "Creature.Zombie.Ambience.3.wav",
-    "filter": "aresample=22050,highpass=f=100,lowpass=f=4400,volume=.72,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Creature.Zombie.Ambience.4.wav": {
-    "source": "Creature.Zombie.Ambience.4.wav",
-    "filter": "aresample=22050,highpass=f=100,lowpass=f=4400,volume=.72,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Creature.Player.Scream.1.wav": {
-    "source": "Creature.Player.Scream.1.wav",
-    "filter": "aresample=22050,highpass=f=100,lowpass=f=7500,volume=.82,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
-  },
-  "Creature.Player.Scream.2.wav": {
-    "source": "Creature.Player.Scream.2.wav",
-    "filter": "aresample=22050,highpass=f=100,lowpass=f=7500,volume=.82,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+  "Weapon.Reload.Finish.wav": {
+    "source_title": "Gun Reload clipload2 (BMacZero)",
+    "source_file": "clipload2.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
+    "rate_scale": 1,
+    "duration_sec": 0.143
   },
   "Weapon.Reload.rifle.Start.wav": {
-    "source": "Shot.HitWall.2.wav",
-    "filter": "aresample=22050,atrim=duration=0.12,highpass=f=250,lowpass=f=5800,volume=.74,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Assault rifle reload",
+    "source_file": "assaultriflereload1_0.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sounds",
+    "license": "CC0-1.0",
+    "source_sha256": "efb2d724d634eabe6ba8d3065686abca848bb7497d4d43a5e4aed5e5ea23016f",
+    "rate_scale": 1,
+    "duration_sec": 0.24
   },
   "Weapon.Reload.rifle.Finish.wav": {
-    "source": "Object.Barrel.Place.wav",
-    "filter": "aresample=22050,atrim=duration=0.19,highpass=f=370,lowpass=f=6300,volume=.81,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Shotgun cock/pump",
+    "source_file": "shotguncock_0.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "33e007321ba83301c861aef573f2c40b70bc62f8f24c0164877e6dd123e24371",
+    "rate_scale": 1.12,
+    "duration_sec": 0.232
   },
   "Weapon.Reload.heavy.Start.wav": {
-    "source": "Object.Barrel.Place.wav",
-    "filter": "aresample=22050,atrim=duration=0.12,highpass=f=250,lowpass=f=5800,volume=.74,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Gun reload 1",
+    "source_file": "gunreload1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sounds",
+    "license": "CC0-1.0",
+    "source_sha256": "685cac6a184e3cc3ec09a25b6ddb1d6feffd86d469778f339aa423d384035c50",
+    "rate_scale": 0.82,
+    "duration_sec": 0.341
   },
   "Weapon.Reload.heavy.Finish.wav": {
-    "source": "Object.Barrel.Place.wav",
-    "filter": "aresample=22050,atrim=duration=0.19,highpass=f=170,lowpass=f=6300,volume=.81,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Shotgun cock/pump",
+    "source_file": "shotguncock_0.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "33e007321ba83301c861aef573f2c40b70bc62f8f24c0164877e6dd123e24371",
+    "rate_scale": 0.78,
+    "duration_sec": 0.385
   },
   "Weapon.Reload.sidearm.Start.wav": {
-    "source": "CLICK.wav",
-    "filter": "aresample=22050,atrim=duration=0.12,highpass=f=250,lowpass=f=5800,volume=.74,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Gun Reload clipload1 (BMacZero)",
+    "source_file": "clipload1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "1cdc10c50a26834ce7562a5f2925b9aa1118e3bb58a86fea80f34558bf2c5101",
+    "rate_scale": 1.15,
+    "duration_sec": 0.139
   },
   "Weapon.Reload.sidearm.Finish.wav": {
-    "source": "Object.Barrel.Place.wav",
-    "filter": "aresample=22050,atrim=duration=0.19,highpass=f=370,lowpass=f=6300,volume=.81,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Gun Reload clipload2 (BMacZero)",
+    "source_file": "clipload2.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
+    "rate_scale": 1.18,
+    "duration_sec": 0.121
   },
   "Weapon.Reload.throwable.Start.wav": {
-    "source": "Shot.Grenade.Bounce.wav",
-    "filter": "aresample=22050,atrim=duration=0.12,highpass=f=250,lowpass=f=5800,volume=.74,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Single bullet reload (BMacZero)",
+    "source_file": "singlebullet1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "422bb2b92072cf8ecb77fda83e70d27bdcb7fa8cee33415ef66985a8cc14dde2",
+    "rate_scale": 1.05,
+    "duration_sec": 0.167
   },
   "Weapon.Reload.throwable.Finish.wav": {
-    "source": "Object.Barrel.Place.wav",
-    "filter": "aresample=22050,atrim=duration=0.19,highpass=f=370,lowpass=f=6300,volume=.81,alimiter=limit=.9",
-    "description": "Edited existing authorized project recording; no synthesis."
+    "source_title": "Gun Reload clipload2 (BMacZero)",
+    "source_file": "clipload2.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
+    "rate_scale": 0.96,
+    "duration_sec": 0.148
+  },
+  "Effect.Explosion.wav": {
+    "source_title": "Explosion",
+    "source_file": "explosion.wav",
+    "source_url": "https://opengameart.org/content/explosion-0",
+    "license": "CC0-1.0",
+    "source_sha256": "df2594dcef5cf8f8f9b131828224fc47c9e3fdaf677bd9211d1b372dfde47177",
+    "rate_scale": 1,
+    "duration_sec": 0.97
+  },
+  "Object.Mine.Detonate.wav": {
+    "source_title": "Explosion",
+    "source_file": "explosion.wav",
+    "source_url": "https://opengameart.org/content/explosion-0",
+    "license": "CC0-1.0",
+    "source_sha256": "df2594dcef5cf8f8f9b131828224fc47c9e3fdaf677bd9211d1b372dfde47177",
+    "rate_scale": 0.92,
+    "duration_sec": 1.055
+  },
+  "Weapon.Mine.Place.wav": {
+    "source_title": "Shotgun cock/pump",
+    "source_file": "shotguncock_0.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "33e007321ba83301c861aef573f2c40b70bc62f8f24c0164877e6dd123e24371",
+    "rate_scale": 0.85,
+    "duration_sec": 0.294
+  },
+  "Object.Barrel.Place.wav": {
+    "source_title": "Monster SFX pack 2 #10",
+    "source_file": "monster-10.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "409dd097b89a96770112de1ca0fafcba21386fff4f8818848be1cbcc51d4c165",
+    "rate_scale": 0.72,
+    "duration_sec": 0.389
+  },
+  "Object.Pickup.wav": {
+    "source_title": "Single bullet reload (BMacZero)",
+    "source_file": "singlebullet1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "422bb2b92072cf8ecb77fda83e70d27bdcb7fa8cee33415ef66985a8cc14dde2",
+    "rate_scale": 1.18,
+    "duration_sec": 0.149
+  },
+  "Shot.Grenade.Bounce.wav": {
+    "source_title": "Single bullet reload (BMacZero)",
+    "source_file": "singlebullet1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "422bb2b92072cf8ecb77fda83e70d27bdcb7fa8cee33415ef66985a8cc14dde2",
+    "rate_scale": 1.25,
+    "duration_sec": 0.112
+  },
+  "Shot.HitWall.1.wav": {
+    "source_title": "Gun Reload clipload2 (BMacZero)",
+    "source_file": "clipload2.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
+    "rate_scale": 0.95,
+    "duration_sec": 0.126
+  },
+  "Shot.HitWall.2.wav": {
+    "source_title": "Gun Reload clipload1 (BMacZero)",
+    "source_file": "clipload1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "1cdc10c50a26834ce7562a5f2925b9aa1118e3bb58a86fea80f34558bf2c5101",
+    "rate_scale": 1.18,
+    "duration_sec": 0.093
+  },
+  "Shot.HitWall.3.wav": {
+    "source_title": "Single bullet reload (BMacZero)",
+    "source_file": "singlebullet1.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "422bb2b92072cf8ecb77fda83e70d27bdcb7fa8cee33415ef66985a8cc14dde2",
+    "rate_scale": 0.82,
+    "duration_sec": 0.159
+  },
+  "Creature.Zombie.Ambience.1.wav": {
+    "source_title": "Ghost/Monster moan 1 (qubodup)",
+    "source_file": "qubodup-GhostMoan01.wav",
+    "source_url": "https://opengameart.org/content/ghost-monster-voice-moaning-growling",
+    "license": "CC0-1.0",
+    "source_sha256": "6ecb024d4cdc5cc85743faa79d41cd68f3d3e75d8faf3f23191311eac708efd4",
+    "rate_scale": 0.92,
+    "duration_sec": 1.522
+  },
+  "Creature.Zombie.Ambience.2.wav": {
+    "source_title": "Ghost/Monster moan 2 (qubodup)",
+    "source_file": "qubodup-GhostMoan02.wav",
+    "source_url": "https://opengameart.org/content/ghost-monster-voice-moaning-growling",
+    "license": "CC0-1.0",
+    "source_sha256": "9fa1a4a133bd1d0c45e7a5998c9ea97df455b5ca6f790c0b80e3f43568475bff",
+    "rate_scale": 0.88,
+    "duration_sec": 1.818
+  },
+  "Creature.Zombie.Ambience.3.wav": {
+    "source_title": "Ghost/Monster moan 3 (qubodup)",
+    "source_file": "qubodup-GhostMoan03.wav",
+    "source_url": "https://opengameart.org/content/ghost-monster-voice-moaning-growling",
+    "license": "CC0-1.0",
+    "source_sha256": "380b486d55a5e18109d570b5c8fa5c31c74d9d83764c6a093f61d8355e36ff5e",
+    "rate_scale": 0.95,
+    "duration_sec": 1.579
+  },
+  "Creature.Zombie.Ambience.4.wav": {
+    "source_title": "Ghost/Monster moan 4 (qubodup)",
+    "source_file": "qubodup-GhostMoan04.wav",
+    "source_url": "https://opengameart.org/content/ghost-monster-voice-moaning-growling",
+    "license": "CC0-1.0",
+    "source_sha256": "5c2e1122bbd90f1b9fcf482debab61010e3aa3fd23c3cd29760e36a2d5c0f790",
+    "rate_scale": 0.85,
+    "duration_sec": 1.647
+  },
+  "Creature.Zombie.Attack.wav": {
+    "source_title": "Monster SFX pack 2 #5",
+    "source_file": "monster-5.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "43b73bff8f483c0bbc15d9724b7723985b5805d42b767061a519fe8ccd6df752",
+    "rate_scale": 1,
+    "duration_sec": 0.352
+  },
+  "Creature.Zombie.Hit.wav": {
+    "source_title": "Zombie pain",
+    "source_file": "zombie_pain.wav",
+    "source_url": "https://opengameart.org/content/zombie-pain",
+    "license": "CC0-1.0",
+    "source_sha256": "884a5e0f4b06ed1806360acd62e1eb067cdc3b87ff18a6a408fb59b4c3be05e5",
+    "rate_scale": 1.05,
+    "duration_sec": 0.362
+  },
+  "Creature.Acid.Cast.wav": {
+    "source_title": "Monster SFX pack 2 #8",
+    "source_file": "monster-8.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "8d8d8408616bfdee87f1ebbd6d3f00dd0c12cd108598e11cb6ef8913e0c4eaae",
+    "rate_scale": 0.9,
+    "duration_sec": 0.327
+  },
+  "Creature.Spitter.Cast.wav": {
+    "source_title": "Monster SFX pack 2 #9",
+    "source_file": "monster-9.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "ffbb1bd3e16bcd89ee9ca4467e5d047bbc53effa13d3fe3889a5ae636c19fc23",
+    "rate_scale": 1.15,
+    "duration_sec": 0.278
+  },
+  "Creature.Devil.Cast.wav": {
+    "source_title": "Monster SFX pack 2 #12",
+    "source_file": "monster-12.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "16ec7099f5047b48d9d86a83dcde58cc3e67d9a05fd205dc8f8c93bafd8d3806",
+    "rate_scale": 0.82,
+    "duration_sec": 0.575
+  },
+  "Creature.Screamer.Cast.wav": {
+    "source_title": "Ghost/Monster moan 5 (qubodup)",
+    "source_file": "qubodup-GhostMoan05.wav",
+    "source_url": "https://opengameart.org/content/ghost-monster-voice-moaning-growling",
+    "license": "CC0-1.0",
+    "source_sha256": "fb987e07dffd1b546a37b587afa0995d55274caace3fcc7c692e532dafac4a18",
+    "rate_scale": 1.25,
+    "duration_sec": 0.88
+  },
+  "Creature.Crawl.wav": {
+    "source_title": "Monster SFX pack 2 #15",
+    "source_file": "monster-15.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "d9a15ef348544aa0c8b2c2dc01abcc5dda13301e935b1fe831becd66246a7795",
+    "rate_scale": 0.78,
+    "duration_sec": 0.359
+  },
+  "Creature.Limb.Lost.wav": {
+    "source_title": "Monster SFX pack 2 #16",
+    "source_file": "monster-16.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "e651ab7ab4bfc224c37a6681199a2857f65c434e9fc69a3468134ca0b9edc102",
+    "rate_scale": 0.85,
+    "duration_sec": 0.424
+  },
+  "Creature.HitFloor.wav": {
+    "source_title": "Monster SFX pack 2 #17",
+    "source_file": "monster-17.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "8949eaa585bc489dfa73dce76b6722089719f939fccbd233f3b0345dfc2b6c78",
+    "rate_scale": 0.75,
+    "duration_sec": 0.407
+  },
+  "Creature.Footstep.Dry.wav": {
+    "source_title": "Monster SFX pack 2 #10",
+    "source_file": "monster-10.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "409dd097b89a96770112de1ca0fafcba21386fff4f8818848be1cbcc51d4c165",
+    "rate_scale": 0.9,
+    "duration_sec": 0.156
+  },
+  "Creature.Footstep.Wet.wav": {
+    "source_title": "Monster SFX pack 2 #15",
+    "source_file": "monster-15.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "d9a15ef348544aa0c8b2c2dc01abcc5dda13301e935b1fe831becd66246a7795",
+    "rate_scale": 0.75,
+    "duration_sec": 0.187
+  },
+  "Creature.Player.Scream.1.wav": {
+    "source_title": "Monster SFX pack 2 #1",
+    "source_file": "monster-1.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "e75b804529fd936c299dfd0121e284d38455bc111ae93b1d3c6988bcc74a441d",
+    "rate_scale": 1.22,
+    "duration_sec": 0.533
+  },
+  "Creature.Player.Scream.2.wav": {
+    "source_title": "Monster SFX pack 2 #2",
+    "source_file": "monster-2.wav",
+    "source_url": "https://opengameart.org/content/monster-sound-effects-2",
+    "license": "CC0-1.0",
+    "source_sha256": "93f8f15311863734d8813a2b7d61e21361cf547289108b6e04406b82771e1b5e",
+    "rate_scale": 1.32,
+    "duration_sec": 0.286
+  },
+  "Stratagem.Radio.wav": {
+    "source_title": "Frequency static 1",
+    "source_file": "static1.wav",
+    "source_url": "https://opengameart.org/content/frequency-static-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "f1accd97679102c7dbf5f399f2f06a0740ee4172881d71e969aaa761d5cac58f",
+    "rate_scale": 1,
+    "duration_sec": 0.22
+  },
+  "Stratagem.Beacon.wav": {
+    "source_title": "Gun Reload clipload2 (BMacZero)",
+    "source_file": "clipload2.wav",
+    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "license": "CC0-1.0",
+    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
+    "rate_scale": 1.28,
+    "duration_sec": 0.111
+  },
+  "Stratagem.Arrival.wav": {
+    "source_title": "Muffled Distant Explosion (NenadSimic)",
+    "source_file": "NenadSimic_Muffled_Distant_Explosion.wav",
+    "source_url": "https://opengameart.org/content/muffled-distant-explosion",
+    "license": "CC0-1.0",
+    "source_sha256": "13a0bf75af94ec6d332bc71cba489b573466e05c4b17288158b3d683b41de39f",
+    "rate_scale": 0.85,
+    "duration_sec": 1.294
+  },
+  "Stratagem.Drop.Air.wav": {
+    "source_title": "Muffled Distant Explosion (NenadSimic)",
+    "source_file": "NenadSimic_Muffled_Distant_Explosion.wav",
+    "source_url": "https://opengameart.org/content/muffled-distant-explosion",
+    "license": "CC0-1.0",
+    "source_sha256": "13a0bf75af94ec6d332bc71cba489b573466e05c4b17288158b3d683b41de39f",
+    "rate_scale": 0.95,
+    "duration_sec": 0.947
+  },
+  "Stratagem.Drop.Heavy.wav": {
+    "source_title": "Muffled Distant Explosion (NenadSimic)",
+    "source_file": "NenadSimic_Muffled_Distant_Explosion.wav",
+    "source_url": "https://opengameart.org/content/muffled-distant-explosion",
+    "license": "CC0-1.0",
+    "source_sha256": "13a0bf75af94ec6d332bc71cba489b573466e05c4b17288158b3d683b41de39f",
+    "rate_scale": 0.7,
+    "duration_sec": 0.857
+  },
+  "CLICK.wav": {
+    "source_title": "Equipment clicks III",
+    "source_file": "equipment_clicks3.wav",
+    "source_url": "https://opengameart.org/content/equipment-clicks-iii",
+    "license": "CC0-1.0",
+    "source_sha256": "1cd2612f226886a7c0badbe26e9732e097a448e97cbea72a3e3cd2c8aa91ace8",
+    "rate_scale": 1.05,
+    "duration_sec": 0.076
   }
 }

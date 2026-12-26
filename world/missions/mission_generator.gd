@@ -474,14 +474,14 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			if RiverGenerator.is_in_river_corridor(rivers, h_pos, 70.0):
 				continue
 			var sc := rng.randf_range(0.62, 0.80)
-			var hrot := rng.randf_range(-0.25, 0.25)
+			var _discarded_hrot := rng.randf_range(-0.25, 0.25)
 			props.append({
 				"kind": "hut",
 				"tex": "res://assets/missions/foliage/approved_hut.png",
 				"target_w":240.0*sc,
 				"pos": h_pos,
 				"scale": sc,
-				"rot": hrot,
+				"rot": 0.0,
 				"solid": true,
 				"shadow": true,
 				"z_index": -1
@@ -492,9 +492,9 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 				"kind": "hut",
 				"pos": h_pos,
 				"size": hsz,
-				"rot": hrot,
+				"rot": 0.0,
 				"radius": hsz.x * 0.42,
-				"pts": _gen_box_pts(hsz, hrot)
+				"pts": _gen_box_pts(hsz, 0.0)
 			}
 			obstacles.append(hcol)
 			chunk_colliders.append(hcol)

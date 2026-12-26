@@ -94,7 +94,7 @@ func _register_reactive(p:Vector2,e:Dictionary)->void:
 		if spr.material==null:
 			if not is_instance_valid(_shore_airlift_mat):
 				_shore_airlift_mat=ShaderMaterial.new();_shore_airlift_mat.shader=preload("res://world/missions/foliage_sway.gdshader")
-				_shore_airlift_mat.set_shader_parameter("sway_strength",0.)
+				_shore_airlift_mat.set_shader_parameter("sway_strength",1.2)
 				_airlift_materials.append(_shore_airlift_mat)
 			spr.material=_shore_airlift_mat
 		elif spr.material is ShaderMaterial and spr.material.shader==GameGroundShadow.ILLUSTRATION_LIGHT and not _airlift_materials.has(spr.material):
@@ -397,6 +397,7 @@ func _build_atmosphere() -> void:
 		_mission_seed,
 		_rain_enabled
 	)
+	_sync_biome_wind()
 
 
 func get_canopy_count() -> int:
@@ -554,7 +555,25 @@ func _register_tree_draw(mm:MultiMesh,index:int,xf:Transform2D,base:Color,tex:Te
 	var p:=xf.origin
 	var cell:=Vector2i(floori(p.x/128.),floori(p.y/128.));var entries:Array=_near_tree_grid.get(cell,[]);entries.append(id);_near_tree_grid[cell]=entries
 
+func _sync_biome_wind() -> void:
+	if not is_instance_valid(_atmosphere):
+		return
+	var wind := _atmosphere.get_wind_fx()
+	if not is_instance_valid(wind):
+		return
+	var dir: Vector2 = wind.get_wind_direction()
+	var strength: float = float(wind.get_wind_strength())
+	var phase: float = float(wind.get_wind_phase())
+	for mat in _airlift_materials:
+		if is_instance_valid(mat) and mat.shader and mat.shader.resource_path.ends_with("foliage_sway.gdshader"):
+			mat.set_shader_parameter("wind_dir", dir)
+			mat.set_shader_parameter("wind_strength", strength)
+			mat.set_shader_parameter("wind_phase", phase)
+	if is_instance_valid(_paddies_root) and _paddies_root.has_method("set_wind"):
+		_paddies_root.set_wind(dir, strength, phase)
+
 func _process(delta:float)->void:
+	_sync_biome_wind()
 	if DisplayServer.get_name()=="headless" or _tree_draw_records.is_empty():return
 	_tree_update_timer-=delta
 	if _tree_update_timer>0.:return

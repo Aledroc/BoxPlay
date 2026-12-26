@@ -15,6 +15,13 @@ const WATER_TEX:=preload("res://assets/missions/terrain/river_water.png")
 const PADDY_SOIL_SHADER:=preload("res://world/missions/paddy_soil.gdshader")
 const PADDY_WATER_SHADER:=preload("res://world/missions/paddy_water.gdshader")
 const EDGE_FERN:=preload("res://assets/missions/foliage/approved_fern.png")
+
+func set_wind(dir: Vector2, strength: float, phase: float) -> void:
+	if is_instance_valid(_plant_material):
+		_plant_material.set_shader_parameter("wind_dir", dir)
+		_plant_material.set_shader_parameter("wind_strength", strength)
+		_plant_material.set_shader_parameter("wind_phase", phase)
+
 static func _world_pos(local:Vector2,center:Vector2,angle:float)->Vector2:
 	return center+local.rotated(angle)
 static func _safe_world_point(plan:Dictionary,p:Vector2)->bool:

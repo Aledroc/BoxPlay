@@ -13,6 +13,8 @@ var _rain_particles: CPUParticles2D = null
 var _rain_tint: ColorRect = null
 var _rain_enabled: bool = false
 const FOG_SHADER := preload("res://world/missions/station_fog.gdshader")
+const BiomeWindFxScript = preload("res://world/missions/biome_wind_fx.gd")
+var _wind_fx: Node2D = null
 var _fog_banks: Dictionary = {}
 var _fog_centers: Array[Vector2] = []
 var fog_observer := Vector2.ZERO
@@ -69,6 +71,7 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_night_layer = null
 	darkness = 0.0
 	_night_enabled = false
+	_wind_fx = null
 
 	var mist_tex := _make_soft_circle_tex(32)
 	for i in range(ponds.size()):
@@ -167,6 +170,10 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_firefly_draw_layer=Node2D.new();_firefly_draw_layer.name="HabitatFireflies";_firefly_draw_layer.z_index=16
 	add_child(_firefly_draw_layer);_firefly_draw_layer.draw.connect(_draw_firefly_dots)
 	_configure_firefly_habitats(ponds,map_w,map_h,_seed_val)
+	_wind_fx = BiomeWindFxScript.new()
+	_wind_fx.name = "BiomeWindFx"
+	add_child(_wind_fx)
+	_wind_fx.configure(biome, map_w, map_h, _seed_val, rain_enabled, is_fog_enabled())
 
 func _configure_firefly_habitats(ponds:Array,map_w:float,map_h:float,seed_value:int)->void:
 	var rng:=RandomNumberGenerator.new();rng.seed=seed_value^0x7F12
@@ -286,6 +293,8 @@ func set_rain_enabled(enabled: bool) -> void:
 		_rain_layer.visible = enabled
 	if is_instance_valid(_rain_particles):
 		_rain_particles.emitting = enabled
+	if is_instance_valid(_wind_fx):
+		_wind_fx.set_weather_state(_rain_enabled, is_fog_enabled(), darkness)
 
 
 func is_rain_enabled() -> bool:
@@ -305,6 +314,8 @@ func is_fog_enabled() -> bool:
 
 func set_fog_zones(centers: Array[Vector2]) -> void:
 	_fog_centers = centers
+	if is_instance_valid(_wind_fx):
+		_wind_fx.set_weather_state(_rain_enabled, is_fog_enabled(), darkness)
 	for center in centers:
 		if _fog_banks.has(center):
 			continue
@@ -347,6 +358,8 @@ func _apply_darkness(value: float) -> void:
 	darkness = clampf(value,0.0,1.0)
 	if is_instance_valid(_soundscape):
 		_soundscape.set_darkness(darkness)
+	if is_instance_valid(_wind_fx):
+		_wind_fx.set_weather_state(_rain_enabled, is_fog_enabled(), darkness)
 	_night_enabled = darkness >= 0.5
 	if is_instance_valid(_night_layer):
 		_night_layer.color = Color.WHITE.lerp(Color(0.50,0.59,0.80),darkness)
@@ -373,3 +386,24 @@ func get_mist_emitter_count() -> int:
 
 func has_wildlife_emitter() -> bool:
 	return is_instance_valid(_wildlife_emitter)
+
+
+func get_wind_fx() -> Node2D:
+	return _wind_fx
+
+
+func get_wind_direction() -> Vector2:
+	return (_wind_fx.call("get_wind_direction") as Vector2) if is_instance_valid(_wind_fx) else Vector2(0.92, 0.39)
+
+
+func get_wind_strength() -> float:
+	return float(_wind_fx.call("get_wind_strength")) if is_instance_valid(_wind_fx) else 0.0
+
+
+func get_wind_velocity() -> Vector2:
+	return (_wind_fx.call("get_wind_velocity") as Vector2) if is_instance_valid(_wind_fx) else Vector2.ZERO
+
+
+func set_wind_gust_override(value: float) -> void:
+	if is_instance_valid(_wind_fx):
+		_wind_fx.call("set_gust_override", value)
