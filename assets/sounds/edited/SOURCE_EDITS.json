@@ -108,31 +108,43 @@
     "duration_sec": 0.773
   },
   "Weapon.m1911.Fire.wav": {
-    "source_title": "22 Pistol gunshot",
-    "source_file": "22_Pistol.wav",
-    "source_url": "https://opengameart.org/content/gunshots",
+    "source_title": "Pistol Fire",
+    "source_author": "Bratish",
+    "source_file": "pistol2.mp3",
+    "source_url": "https://freesound.org/people/Bratish/sounds/500201/",
     "license": "CC0-1.0",
-    "source_sha256": "32f12645134c1d8716f84ea984677ba0ae2cceab5fbc7db736c7754c3a9f4ebb",
-    "rate_scale": 0.96,
-    "duration_sec": 0.292
+    "source_sha256": "0c20e3005fa1b8a22291104c7c015ab27becc0001203bd56a38f8ccf37b5b7e8",
+    "source_format": "public HQ preview MP3",
+    "edit": "mono 22050 Hz; extract one game cue; peak 0.82; 45ms final fade",
+    "start_sec": 0,
+    "rate_scale": 1,
+    "duration_sec": 0.8899773242630385
   },
   "Weapon.sw_model_10.Fire.wav": {
-    "source_title": "22 Magnum gunshot",
-    "source_file": "22_Magnum.wav",
-    "source_url": "https://opengameart.org/content/gunshots",
+    "source_title": "Retro-Styled Guns - Pistol Shots",
+    "source_author": "MalikArsYasakani",
+    "source_file": "pistol3.mp3",
+    "source_url": "https://freesound.org/people/MalikArsYasakani/sounds/849993/",
     "license": "CC0-1.0",
-    "source_sha256": "132a491a1e52c30042cac867ff461fc895c1a31b5420dfff24f5af0f2185d5cc",
-    "rate_scale": 0.9,
-    "duration_sec": 0.378
+    "source_sha256": "47e4c5b56b4c0c721183be719016d809c448261ce32510f5677c95a3b398a205",
+    "source_format": "public HQ preview MP3",
+    "edit": "mono 22050 Hz; extract one game cue; peak 0.82; 45ms final fade",
+    "start_sec": 0.94,
+    "rate_scale": 1,
+    "duration_sec": 0.76
   },
   "Weapon.Pistol.Fire.wav": {
-    "source_title": "22 Pistol gunshot",
-    "source_file": "22_Pistol.wav",
-    "source_url": "https://opengameart.org/content/gunshots",
+    "source_title": "Weapons_Handun_Shot",
+    "source_author": "unfa",
+    "source_file": "handgun.mp3",
+    "source_url": "https://freesound.org/people/unfa/sounds/565130/",
     "license": "CC0-1.0",
-    "source_sha256": "32f12645134c1d8716f84ea984677ba0ae2cceab5fbc7db736c7754c3a9f4ebb",
+    "source_sha256": "6f0f18655c009eb7e361447ebc031231e0565e909da7e3ccb91f7fb4773910a3",
+    "source_format": "public HQ preview MP3",
+    "edit": "mono 22050 Hz; extract one game cue; peak 0.82; 45ms final fade",
+    "start_sec": 0,
     "rate_scale": 1,
-    "duration_sec": 0.3
+    "duration_sec": 0.72
   },
   "Weapon.blooper_m79.Fire.wav": {
     "source_title": "Muffled Distant Explosion (NenadSimic)",
