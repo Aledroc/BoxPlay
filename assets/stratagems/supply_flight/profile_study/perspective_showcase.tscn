@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+[ext_resource type="Script" path="res://assets/stratagems/supply_flight/profile_study/pose_board.gd" id="1"]
+[node type="Node2D" name="CanvasProfileBoard"]
+script = ExtResource("1")
+expanded_hand_views = true
+[node type="Camera2D" name="Camera2D" parent="."]
+position = Vector2(4,-11)
+zoom = Vector2(12,12)

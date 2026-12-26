@@ -9,3 +9,6 @@ This source-art commit does not connect item ownership, a hidden inventory slot,
 Pose references for ordinary backpack wearing (not copied artwork or video frames): [Scouting Backpacking pamphlet, p. 57](https://filestore.scouting.org/filestore/Merit_Badge_ReqandRes/Pamphlets/Backpacking.pdf#page=59), [Atom Packs](https://atompacks.co.uk/blogs/how-to/how-to-put-on-a-backpack), [REI](https://www.rei.com/learn/expert-advice/loading-backpack.html#how-to-hoist-your-loaded-pack). The public video was inaccessible; still-photo sequence and illustrated/text instructions informed the original game poses.
 
 Focused art checks: `tests/profile_fitting/verify.tscn`, `tests/profile_fitting/verify_all.tscn`.
+
+## Additional hand-held views / R11 (isolated candidate)
+`pack_perspectives.py` projects the same original bag across 24 yaw angles and five modest tilts. The body-only atlas is for the moving pose, where the line art follows the hands. The loose atlas adds both shoulder-webbing loops on the same body-facing surface; occlusion follows that projected face. The original eight-view SVGs are unchanged. `profile_study/perspective_showcase.tscn` opts into the additional hand-held views, keeping the R10 original `showcase.tscn` and pose keys unchanged. One-profile visual proof only, not a match or a new gameplay system.

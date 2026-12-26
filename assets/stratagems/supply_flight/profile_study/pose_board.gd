@@ -3,6 +3,7 @@ extends Node2D
 ## input, resources or receipt logic. The approved hero and pack art stay.
 const Hero=preload("res://assets/stratagems/supply_flight/fitted_hero.gd")
 const Wear=preload("res://assets/stratagems/supply_flight/back_carry.gd")
+const HandViews=preload("res://assets/stratagems/supply_flight/hand_views.gd")
 const Cloth=preload("res://assets/stratagems/supply_flight/cloth_views.gd")
 const Gait=preload("res://assets/characters/gait_motion.gd")
 # [second, painted octant, waist x/y, chest tilt, two ankle positions,
@@ -38,6 +39,8 @@ const FINISH:=2.40
 class DummyActor extends Node2D:
  var is_dead:bool=false
 @export_range(0,7) var target_direction:int=4
+@export var expanded_hand_views:bool=false
+var hand_view:=Vector2i(12,2)
 var actor:DummyActor
 var rig:Hero
 var bag:Sprite2D
@@ -209,6 +212,17 @@ func pose(sec:float)->void:
  var seat:=smoothstep(seat_start,SEATED,t)
  if t>seat_start:pack=pack.lerp(wear.wear_center_world(),seat)
  bag.global_position=pack;bag.rotation=float(k[7])*(1.-seat)+wear.global_rotation*seat
+ if expanded_hand_views:
+  var direction:=12-target_direction if target_direction in [5,7] else target_direction
+  # The same facing plane opens toward the observer at the thigh, rolls
+  # away outside the shoulder, then returns to the accepted fitted pose.
+  var arc:=smoothstep(.38,.82,t)*(1.-smoothstep(1.40,SEATED,t))
+  var sail:=smoothstep(.65,1.12,t)*(1.-smoothstep(1.42,SEATED,t))
+  var tilt:=-12.*smoothstep(.36,.77,t)*(1.-smoothstep(.92,1.23,t))+12.*smoothstep(1.06,1.40,t)*(1.-smoothstep(1.50,SEATED,t))
+  var side:=-1. if target_direction in [0,1,7] else 1.
+  hand_view=HandViews.choose(float(direction)*45.+side*(15.*arc+30.*sail),tilt)
+  bag.texture=HandViews.frame(hand_view)
+
  bag.scale=Vector2.ONE*lerpf(.179,wear.global_scale.x,seat)
  var reveal:=smoothstep(SEATED-.025,SEATED+.11,t)
  bag.modulate.a=1.-reveal;bag.visible=reveal<.999
@@ -226,10 +240,10 @@ func pose(sec:float)->void:
  var reach_l:=second_reach if first_is_right else first_reach
  var reach_r:=first_reach if first_is_right else second_reach
  # Atlas-center coordinates use the very same projection as the artwork.
- var eye_l:=bag.to_global(strap_anchor(target_direction,0,true))
- var eye_r:=bag.to_global(strap_anchor(target_direction,1,true))
- var belly_l:=bag.to_global(strap_anchor(target_direction,0,false))
- var belly_r:=bag.to_global(strap_anchor(target_direction,1,false))
+ var eye_l:=bag.to_global(HandViews.anchor(hand_view,0,true) if expanded_hand_views else strap_anchor(target_direction,0,true))
+ var eye_r:=bag.to_global(HandViews.anchor(hand_view,1,true) if expanded_hand_views else strap_anchor(target_direction,1,true))
+ var belly_l:=bag.to_global(HandViews.anchor(hand_view,0,false) if expanded_hand_views else strap_anchor(target_direction,0,false))
+ var belly_r:=bag.to_global(HandViews.anchor(hand_view,1,false) if expanded_hand_views else strap_anchor(target_direction,1,false))
  # Both hands grasp the two loops on the *inner* side, not at either edge.
  var toward_body:=(joint("torso").global_position-pack).normalized()
  var pull_l:=Vector2(toward_body.x*1.35,-1.7)
@@ -282,6 +296,7 @@ func pose(sec:float)->void:
  # rear views both real loops are on the far face; only edge tips that
  # protrude beyond the bag are visible. Inner light stays under the sack.
  if target_direction in [5,6,7]:line_layer=bag.z_index-2
+ if expanded_hand_views:line_layer=bag.z_index-2 if sin(deg_to_rad(hand_view.x*15.))<-.04 else bag.z_index+1
  # Visible grasping palms can cover a strap but cannot cover the helmet.
  if line_layer>bag.z_index and t>.43 and t<1.46:
   for limb in ["left","right"]:

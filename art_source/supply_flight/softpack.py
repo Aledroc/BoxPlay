@@ -6,10 +6,17 @@ The second SVG row contains only the little visible shoulder ribbons.
 from pathlib import Path
 import math
 R=Path(__file__).resolve().parents[2];INK='#141811';B=1.32;O=(64,35)
-def uv(i):
+def uv(i, pitch=0.):
  a=i*math.pi/4;c=round(math.cos(a),8);s=round(math.sin(a),8)
- def d(v):return v[0]*c-v[2]*s
- def proj(v):return (O[0]+(-v[0]*s-v[2]*c)*B,O[1]+(v[1]*.96+d(v)*.36)*B)
+ pc,ps=math.cos(pitch),math.sin(pitch)
+ def tilted(v):
+  if pitch==0.:return v
+  x,y,z=v;dy=y-23.;dz=z-23.5
+  return (x,23.+dy*pc-dz*ps,23.5+dy*ps+dz*pc)
+ def d(v):
+  x,y,z=tilted(v);return x*c-z*s
+ def proj(v):
+  x,y,z=tilted(v);return (O[0]+(-x*s-z*c)*B,O[1]+(y*.96+(x*c-z*s)*.36)*B)
  def mark(verts,fill,stroke=0,color=INK,closed=True):
   pts=[proj(v) for v in verts];ss='M'+' '.join((('' if k==0 else 'L')+f'{x:.2f} {y:.2f}') for k,(x,y) in enumerate(pts))+('Z' if closed else '')
   return '<path d="'+ss+'" fill="'+fill+'"'+(f' stroke="{color}" stroke-width="{stroke*B:.2f}" stroke-linecap="round" stroke-linejoin="round"' if stroke else '')+'/>'
@@ -27,7 +34,7 @@ def uv(i):
  shapes=[]
  # Painter order comes from the same world-local points for every octant.
  def add(priority,val):shapes.append((priority,val))
- def mean_depth(vv):return sum(d(v)-.31*v[1] for v in vv)/len(vv)
+ def mean_depth(vv):return sum(d(v)-.31*tilted(v)[1] for v in vv)/len(vv)
  def body(name,xc,zc,hw,hz,y0,y1,b,base,brighter,darker,top,mode):
   group_start=len(shapes);loop=[(-hw+b,-hz), (hw-b,-hz), (hw,-hz+b),(hw,hz-b),(hw-b,hz),(-hw+b,hz),(-hw,hz-b),(-hw,-hz+b)]
   # Sides tuck in at the bottom, upper flaps have more stand-off than hips.
@@ -46,7 +53,7 @@ def uv(i):
    ix2=(ix+1)%8
    a1,b1=topface[ix],topface[ix2];a2,b2=rings[1][ix],rings[1][ix2]
    dx=b1[0]-a1[0];dz=b1[2]-a1[2];vx=dz;vz=-dx
-   if vx*c-vz*s<-.015:continue
+   if vx*c-vz*pc*s+.31*vz*ps<-.015:continue
    am,bm=med[ix],med[ix2];vv=[a1,b1,bm,b2,a2,am];light=(vx*(-.6*s-.35*c)+vz*(-.60*c+.35*s))/max(.001,math.hypot(vx,vz))
    tone=brighter if light>.55 else darker if light<-.30 else base
    z=mark(vv,tone,.38,'#515a40')
@@ -97,7 +104,7 @@ def uv(i):
   dy,dz=cross[k%8];return (x,yc+dy*s,zc+dz*s)
  for k in range(8):
   a,b=cross[k],cross[(k+1)%8];my=(a[0]+b[0])/11.8;mz=(a[1]+b[1])/13.8
-  if mz*(-s)-my*.76<-.05:continue
+  if (mz*pc+my*ps)*(-s)-(my*pc-mz*ps)*.76<-.05:continue
   vv=[sl(-xx,k),sl(xx,k),sl(xx,k+1),sl(-xx,k+1)]
   shade=['#baad7e','#a59770','#857c5e','#777c59','#89916b','#b0af80','#ccc296','#d1c398'][k]
   strip=mark(vv,shade,0)
@@ -145,19 +152,20 @@ def fitted_uv(i):
   x=2*(-23.5*math.cos(i*math.pi/4)*B)
   body=f'<g transform="translate({x:.4f} 0)">'+body+'</g>'
  return body,webbing
-cell=128;rows=[]
-for i in range(8):
- a,b=fitted_uv(i);rows.append(f'<g transform="translate({cell*i} 0)">{a}</g><g transform="translate({cell*i} {cell})">{b}</g>')
-out=R/'assets/stratagems/supply_flight/wear_radio_turnaround.svg';out.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{8*cell}" height="{2*cell}" viewBox="0 0 {8*cell} {2*cell}">'+''.join(rows)+'</svg>\n')
+if __name__=="__main__":
+ cell=128;rows=[]
+ for i in range(8):
+  a,b=fitted_uv(i);rows.append(f'<g transform="translate({cell*i} 0)">{a}</g><g transform="translate({cell*i} {cell})">{b}</g>')
+ out=R/'assets/stratagems/supply_flight/wear_radio_turnaround.svg';out.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{8*cell}" height="{2*cell}" viewBox="0 0 {8*cell} {2*cell}">'+''.join(rows)+'</svg>\n')
 
-# In the hand, every octant uses precisely the same geometry and center as on the shoulder.
-# This lets one image go behind the shoulder plane without a moving cross-dissolve.
-cell_w,cell_h=240,220
-all_loose=[]
-for i in range(8):
- theta=i*math.pi/4;c=math.cos(theta);sn=math.sin(theta)
- pivot=(O[0]-23.5*c*B,O[1]+(23.*.96-23.5*sn*.36)*B)
- geom,_=fitted_uv(i)
- all_loose.append(f'<g transform="translate({cell_w*i+cell_w/2-pivot[0]:.4f} {cell_h/2-pivot[1]:.4f})">{geom}</g>')
-loose=R/'assets/stratagems/supply_flight/field_canvas_pack_turnaround.svg'
-loose.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{8*cell_w}" height="{cell_h}" viewBox="0 0 {8*cell_w} {cell_h}">'+''.join(all_loose)+'</svg>\n')
+ # In the hand, every octant uses precisely the same geometry and center as on the shoulder.
+ # This lets one image go behind the shoulder plane without a moving cross-dissolve.
+ cell_w,cell_h=240,220
+ all_loose=[]
+ for i in range(8):
+  theta=i*math.pi/4;c=math.cos(theta);sn=math.sin(theta)
+  pivot=(O[0]-23.5*c*B,O[1]+(23.*.96-23.5*sn*.36)*B)
+  geom,_=fitted_uv(i)
+  all_loose.append(f'<g transform="translate({cell_w*i+cell_w/2-pivot[0]:.4f} {cell_h/2-pivot[1]:.4f})">{geom}</g>')
+ loose=R/'assets/stratagems/supply_flight/field_canvas_pack_turnaround.svg'
+ loose.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{8*cell_w}" height="{cell_h}" viewBox="0 0 {8*cell_w} {cell_h}">'+''.join(all_loose)+'</svg>\n')
