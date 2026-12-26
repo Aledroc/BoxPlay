@@ -16,3 +16,6 @@ tools/gemini_call.py
 
 # Local backup archive of the project
 Boxhead 2Play.rar
+
+# Unpacked voice work files; packed banks are the tracked runtime assets.
+/assets/voices/lore/

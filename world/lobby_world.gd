@@ -1,6 +1,8 @@
 class_name LobbyWorld
 extends Node2D
 
+const LoreVoice := preload("res://ui/lore_voice.gd")
+
 ## Playable Black Lotus Lobby / Hub scene.
 ## Launches immediately on game start, auto-hosts LAN on DEFAULT_PORT,
 ## lets 1-4 players walk around & shoot on the range, and provides interactive
@@ -321,6 +323,7 @@ func _bar_talk()->void:
 	if not _near_bar_counter(p):return
 	_bar_dialogue.visible=not _bar_dialogue.visible
 	_bar_dialogue.text="СЧЁТЧИК: «Четыре кружки. И одна полка для тех, кто не вернулся.»"
+	if _bar_dialogue.visible:LoreVoice.say(_bar_dialogue,"bar_5")
 
 func _update_bar_interaction_panel()->void:
 	if not is_instance_valid(_bar_interact_panel):return
@@ -2784,6 +2787,7 @@ func _open_skin_modal() -> void:
 		_skin_panel.visible = true
 	if _skin_frame:
 		_skin_frame.visible = true
+	LoreVoice.say(_skin_dossier_quote,"op_"+_pending_skin_id)
 	if is_instance_valid(_skin_scroll) and _skin_buttons.has(_pending_skin_id):
 		_skin_scroll.call_deferred("ensure_control_visible",_skin_buttons[_pending_skin_id])
 	_sync_lobby_players()
@@ -2964,6 +2968,7 @@ func _on_select_skin_pressed(sid: String) -> void:
 	_pending_skin_id = sid
 	_skin_details_open=false
 	_refresh_skin_buttons()
+	LoreVoice.say(_skin_dossier_quote,"op_"+sid)
 
 
 func _on_apply_skin_pressed() -> void:

@@ -1,6 +1,8 @@
 class_name ArmoryScreen
 extends Control
 
+const LoreVoice := preload("res://ui/lore_voice.gd")
+
 const UpgradeTreeCanvasScript = preload("res://ui/upgrade_tree_canvas.gd")
 const LoreDataScript = preload("res://scripts/lore_data.gd")
 const ARCHIVE_OPERATIVE_IDS: Array[String] = [
@@ -208,6 +210,14 @@ func _build_ui() -> void:
 	_armorer_lore_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_armorer_lore_label.visible = false
 	right.add_child(_armorer_lore_label)
+	_armorer_lore_label.mouse_filter=Control.MOUSE_FILTER_STOP
+	_armorer_lore_label.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	_armorer_lore_label.gui_input.connect(func(event:InputEvent):
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			var table:Dictionary=LoreDataScript.WEAPON_LORE if _active_tab=="weapon" else LoreDataScript.STRATAGEM_LORE
+			var id=table.find_key(_armorer_lore_label.text)
+			LoreVoice.say(_armorer_lore_label,"gear_"+_active_tab+"_"+(str(id) if id!=null else "default"))
+	)
 
 	_archive_panel = PanelContainer.new()
 	_archive_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -385,6 +395,12 @@ func select_tab(tab: String) -> void:
 	_refresh_all()
 
 
+	if tab=="archive":_speak_quote()
+
+func _speak_quote()->void:
+	if _selected_archive_key.begins_with("op:"):
+		LoreVoice.say(_archive_quote_label,"op_"+_selected_archive_key.substr(3))
+
 func select_item(item_id: String) -> void:
 	if _active_tab == "archive":
 		var resolved_key := _resolve_archive_key(item_id)
@@ -396,6 +412,7 @@ func select_item(item_id: String) -> void:
 		_status_label.text = ""
 		_refresh_details()
 		_refresh_list()
+		_speak_quote()
 		return
 	var def := UpgradeManager.get_item_def(item_id,_active_tab)
 	if def.is_empty():
@@ -730,7 +747,7 @@ func _refresh_armorer_lore() -> void:
 	elif _active_tab == "stratagem":
 		lore_text = String(LoreDataScript.get_stratagem_lore(_selected_id))
 	_armorer_lore_label.text = lore_text
-	_armorer_lore_label.tooltip_text = lore_text
+	_armorer_lore_label.tooltip_text = "▶ Нажми, чтобы услышать оружейника\n"+lore_text
 	_armorer_lore_label.visible = not lore_text.is_empty()
 
 

@@ -1,4 +1,5 @@
 extends Control
+const LoreVoice=preload("res://ui/lore_voice.gd")
 signal action(mask:int,color:String,version:int)
 const FONT = preload("res://assets/fonts/field/Oswald-Bold.ttf")
 const Reaction = preload("res://ui/oyster_drink_reaction.gd")
@@ -104,6 +105,10 @@ func _ready() -> void:
 	hint.visible_ratio = 0.
 	typing = create_tween()
 	typing.tween_property(hint,"visible_ratio",1.,1.45)
+	var initial_key:="bar_0" if mode=="toast" else ("bar_1" if mode=="foam" else "bar_2")
+	if LoreVoice.length_for(initial_key)>0.:
+		typing.kill()
+		if LoreVoice.say(hint,initial_key,true,"СЧЁТЧИК   /   ".length(),"warm")<=0.:hint.visible_ratio=1.
 	resized.connect(_fit)
 	_fit()
 
@@ -361,7 +366,9 @@ func _sync_toast(t:float)->void:
 	var drink:=OysterLoreData.get_drink(toast_drink_id)
 	hint.visible_ratio=1.
 	if t<0.:
-		hint.text="СЧЁТЧИК   /   За тех, кто вернулся!"
+		if hint.text!="СЧЁТЧИК   /   За тех, кто вернулся!":
+			hint.text="СЧЁТЧИК   /   За тех, кто вернулся!"
+			LoreVoice.say(hint,"bar_3",true,"СЧЁТЧИК   /   ".length(),"warm")
 		result.text="Общий тост  ·  %d"%ceili(-t)
 		return
 	var lift:=ToastRules.lift(t)
@@ -400,6 +407,7 @@ func finish_toast(text:String)->void:
 	_toast_final=true
 	result.text=text
 	hint.text="СЧЁТЧИК   /   До следующего вечера."
+	LoreVoice.say(hint,"bar_4",true,"СЧЁТЧИК   /   ".length(),"warm")
 	stage.sound("crowd")
 
 class Mug extends Node2D:

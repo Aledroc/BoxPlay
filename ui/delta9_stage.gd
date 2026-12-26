@@ -1,5 +1,6 @@
 extends SubViewportContainer
 ## Private cinematic set. No lobby actors, physics or camera are moved.
+const LoreVoice=preload("res://ui/lore_voice.gd")
 const ROOM = preload("res://world/rooms/delta9_room.gd")
 const HERO = preload("res://assets/characters/hero_reference_rig.gd")
 const CENTER := Vector2(-107,68.5)
@@ -45,7 +46,7 @@ func _seat(i:int, duel:bool) -> void:
 
 var shots:Tween
 var reveal:Sprite2D
-var caption:Label
+var caption:RichTextLabel
 var typing:Tween
 var intro := true
 var deal := []
@@ -130,7 +131,9 @@ void fragment(){
 	shots.tween_callback(begin)
 
 func _create_caption()->void:
-	caption=Label.new()
+	caption=RichTextLabel.new()
+	caption.bbcode_enabled=true
+	caption.scroll_active=false
 	add_child(caption)
 	caption.position=Vector2(24,404)
 	caption.size=Vector2(1072,66)
@@ -138,9 +141,9 @@ func _create_caption()->void:
 	caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	caption.add_theme_font_override("font",VietnamTheme.FONT_DISPLAY)
-	caption.add_theme_font_size_override("font_size",29)
-	caption.add_theme_color_override("font_color",Color("#ffe6b4"))
+	caption.add_theme_font_override("normal_font",VietnamTheme.FONT_DISPLAY)
+	caption.add_theme_font_size_override("normal_font_size",29)
+	caption.add_theme_color_override("default_color",Color("#ffe6b4"))
 	caption.add_theme_color_override("font_outline_color",Color.BLACK)
 	caption.add_theme_constant_override("outline_size",7)
 
@@ -156,23 +159,29 @@ func play_banter(game:String,event:String,who:int=0,pair:bool=false)->void:
 	_banter_tween=create_tween()
 	var first:=OysterLoreData.get_banter(str(skins[who]),game,event)
 	_show_banter_line(first)
-	var hold:=clampf(str(first.text).length()*.042+1.6,2.4,4.2)
+	var hold:=maxf(clampf(str(first.text).length()*.042+1.6,2.4,4.2),LoreVoice.length_for(str(first.voice_key))+.25)
 	_banter_tween.tween_interval(hold)
 	if pair and skins.size()>1:
 		var other:=(who+1)%skins.size()
 		var second:=OysterLoreData.get_banter(str(skins[other]),game,event)
 		_banter_tween.tween_callback(_show_banter_line.bind(second))
-		_banter_tween.tween_interval(clampf(str(second.text).length()*.042+1.5,2.4,4.))
+		_banter_tween.tween_interval(maxf(clampf(str(second.text).length()*.042+1.5,2.4,4.),LoreVoice.length_for(str(second.voice_key))+.25))
 	_banter_tween.tween_callback(func():
 		if serial==_banter_serial:
+			LoreVoice.silence(caption)
 			caption.text=""
 			caption.rotation=0.)
 
 func _show_banter_line(line:Dictionary)->void:
 	_line(str(line.speaker)+"  /  "+str(line.text))
 	var mood:=str(line.mood)
+	var key:=str(line.get("voice_key",""))
+	if LoreVoice.length_for(key)>0.:
+		if typing:typing.kill()
+		var seconds:=LoreVoice.say(caption,key,true,str(line.speaker).length()+5,mood)
+		if seconds<=0.:caption.visible_ratio=1.
 	caption.modulate=Color("#efc487") if mood=="tense" else Color.WHITE
-	if mood=="tense":
+	if mood=="tense" and not LoreVoice.is_speaking(caption):
 		caption.pivot_offset=caption.size*.5
 		var wobble:=create_tween()
 		wobble.tween_method(func(t:float):caption.rotation=sin(t*22.)*.004*(1.-t),0.,1.,.75)
@@ -229,11 +238,16 @@ func _move(point:Vector2, magnification:float, duration:float) -> void:
 	shots.parallel().tween_property(camera,"zoom",Vector2.ONE*magnification,duration).set_trans(Tween.TRANS_SINE)
 
 func _line(value:String) -> void:
+	LoreVoice.silence(caption)
 	caption.text = value
 	caption.visible_ratio = 0
 	if typing:typing.kill()
 	typing = caption.create_tween()
 	typing.tween_property(caption,"visible_ratio",1.,.88)
+	if value.begins_with("СЧЁТЧИК   /   По семь каждому."):
+		if LoreVoice.length_for("bar_6")>0.:
+			typing.kill()
+			if LoreVoice.say(caption,"bar_6",true,"СЧЁТЧИК   /   ".length(),"amused")<=0.:caption.visible_ratio=1.
 
 func begin() -> void:
 	if not intro:return
@@ -241,6 +255,7 @@ func begin() -> void:
 	shots.kill()
 	camera.rotation = 0.
 	if typing:typing.kill()
+	LoreVoice.silence(caption)
 	caption.text = ""
 	for c in deal:c.hide()
 	camera.position = CENTER+Vector2(0,3)

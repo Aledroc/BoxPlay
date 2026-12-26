@@ -70,11 +70,11 @@ func _ready()->void:
 	add_child(stage)
 	stage.setup("bambo",null,true)
 	stage.play_banter("duel","start",0,true)
-	assert(stage.caption.text.begins_with("БАМБО"))
+	assert(stage.caption.get_parsed_text().begins_with("БАМБО"))
 	var serial:int=stage._banter_serial
 	assert(serial==1)
 	stage.play_banter("duel","pressure",1)
-	assert(stage.caption.text.begins_with("ДЖО-68") and stage._banter_serial==serial+1)
+	assert(stage.caption.get_parsed_text().begins_with("ДЖО-68") and stage._banter_serial==serial+1)
 	stage.queue_free()
 	print("OYSTER_DIALOGUE_OK: 24 chapters, 4 personal gates, alternating speakers, explicit skip, incomplete chapter not consumed; 14 masks across all mini-games")
 	scene.queue_free()

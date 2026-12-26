@@ -10,6 +10,7 @@ var npc_id := "counter"
 var player_name := "Боец"
 var player_accent := Color("c9a24b")
 var player_skin:="boxhead"
+const LoreVoice=preload("res://ui/lore_voice.gd")
 const HERO_PORTRAIT=preload("res://assets/characters/hero_reference_rig.gd")
 const NPC_PORTRAIT=preload("res://world/rooms/blue_oyster_npc_rig.gd")
 var _portrait_layer:=Node2D.new()
@@ -27,6 +28,7 @@ var _line_idx := 0
 var _chapter_idx := -1
 var _chapter_title := ""
 var _char_timer := 0.0
+var _voice_started:=false
 var _visible_chars := 0
 var _toast_sip_played:=false
 var _toast_timer := 0.0
@@ -141,7 +143,7 @@ func _select_drink(drink: Dictionary) -> void:
 		mode = "toast"
 		_chapter_title = "Тост (%d/%d) · %s" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY, String(drink.get("name", ""))]
 		_lines = [
-			"«За тех, кто вернулся с пирса!» — %s поднимает кружку." % String(OysterLoreData.get_npc(npc_id).get("name", "")),
+			"За тех, кто вернулся с пирса!",
 			"Эффект отдыха: %s — %s" % [String(_active_buff.get("name", "")), String(_active_buff.get("desc", ""))]
 		]
 	_line_meta=[{"speaker":"npc","mood":"warm"},{"speaker":"player","mood":"quiet"}]
@@ -246,6 +248,9 @@ func _build_ui() -> void:
 	vb.add_child(_hint_lbl)
 
 func _refresh_ui() -> void:
+	LoreVoice.silence(_text_lbl)
+	LoreVoice.silence(_speaker_lbl)
+	_voice_started=false
 	_refresh_portraits()
 	var npc := OysterLoreData.get_npc(npc_id)
 	var used := SaveData.get_oyster_mugs_used() if is_instance_valid(SaveData) else 0
@@ -258,6 +263,7 @@ func _refresh_ui() -> void:
 		_title_lbl.text = "БАР «ГОЛУБАЯ УСТРИЦА» · ВЫБОР НАПИТКА (%d/%d)" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
 		_speaker_lbl.text = "%s: «Выбирай, что согреет перед вылетом»" % String(npc.get("name", ""))
 		_hint_lbl.text = "Клик по напитку — налить кружку · ESC — закрыть"
+		LoreVoice.say(_speaker_lbl,npc_id+"_choose")
 	else:
 		_title_lbl.text = _chapter_title
 		var meta:=_current_meta()
@@ -268,13 +274,17 @@ func _refresh_ui() -> void:
 		var full:=_current_line().replace("[","［").replace("]","］")
 		var mood:=str(meta.get("mood","quiet"))
 		match mood:
-			"angry":_text_lbl.text="[color=#e6b18b][shake rate=19 level=4 connected=1][b]"+full+"[/b][/shake][/color]"
-			"tense":_text_lbl.text="[shake rate=12 level=2 connected=0]"+full+"[/shake]"
-			"amused":_text_lbl.text="[wave amp=1.5 freq=3.0 connected=1]"+full+"[/wave]"
+			"angry":_text_lbl.text="[color=#e6b18b][b]"+full+"[/b][/color]"
+			"tense":_text_lbl.text="[color=#efc487]"+full+"[/color]"
+			"amused":_text_lbl.text="[color=#f0d7a4]"+full+"[/color]"
 			"warm":_text_lbl.text="[color=#ead19a]"+full+"[/color]"
 			_:_text_lbl.text=full
 		_text_lbl.visible_characters=mini(_visible_chars,_current_line().length())
 		_hint_lbl.text="SPACE / Клик — далее · ESC — выйти"
+		var key:=LoreVoice.key_for(player_skin if speaker=="player" else npc_id,_current_line())
+		if mode=="sleep":key="sleep" if _line_idx==0 else "sleep_"+player_skin
+		if mode=="toast" and _line_idx==0:key=npc_id+"_toast"
+		_voice_started=LoreVoice.say(_text_lbl,key,true,0,mood)>0.
 
 func _append_line(raw:Variant)->void:
 	var line:Dictionary=raw if raw is Dictionary else {"speaker":"npc","mood":"quiet","text":str(raw)}
@@ -294,7 +304,12 @@ func _process(delta: float) -> void:
 		return
 	if mode != "drinks":
 		var full := _current_line()
-		if _visible_chars < full.length():
+		if _voice_started:
+			if LoreVoice.is_speaking(_text_lbl):_visible_chars=mini(full.length(),LoreVoice.caption_count(_text_lbl))
+			else:
+				_visible_chars=full.length()
+				_text_lbl.visible_characters=full.length()
+		elif _visible_chars < full.length():
 			_char_timer+=delta
 			var speed:float={"quiet":36.,"dry":55.,"tense":44.,"angry":68.,"warm":43.,"amused":59.}.get(_current_meta().get("mood","quiet"),43.)
 			var step:=int(_char_timer*speed)
@@ -326,6 +341,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _advance() -> void:
 	var full := _current_line()
 	if _visible_chars < full.length():
+		LoreVoice.silence(_text_lbl,true)
 		_visible_chars = full.length()
 		_text_lbl.visible_characters=full.length()
 		return
@@ -341,6 +357,8 @@ func _advance() -> void:
 	_refresh_ui()
 
 func _close() -> void:
+	LoreVoice.silence(_text_lbl)
+	LoreVoice.silence(_speaker_lbl)
 	if is_instance_valid(_reaction):
 		_reaction.queue_free()
 	visible = false

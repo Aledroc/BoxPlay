@@ -817,4 +817,4 @@ static func get_banter(skin:String,game:String,event:String)->Dictionary:
 	var text:="Ничья. Никого не списываем." if event=="tie" else str(voice.get(key,voice.get("pressure","Сыграем спокойно.")))
 	var mood:="amused" if skin in ["deadpool","boykisser","oyster_counter"] else ("tense" if event=="pressure" else "warm" if event=="win" else "quiet")
 	var callsign:="СЧЁТЧИК" if skin=="oyster_counter" else str(LoreData.get_character(skin).get("callsign","БОЕЦ"))
-	return {"speaker":callsign,"text":text,"mood":mood}
+	return {"speaker":callsign,"text":text,"mood":mood,"voice_key":"banter_"+(skin if GAME_BANTER.has(skin) else "boxhead")+"_"+key}
