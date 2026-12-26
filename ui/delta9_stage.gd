@@ -226,6 +226,35 @@ func reach(who:int, elbow:Vector2, palm:Vector2, spare:=false) -> void:
 	if spare:side = "left" if side=="right" else "right"
 	position_arm(rig,side,elbow,palm,890 if spare else 900,spare and who==0)
 
+# Cinematic-only seated limb constraints. Choose the physically reachable
+# elbow nearest the table contact instead of stretching the painted limb.
+func reach_duel(who:int,elbow_hint:Vector2,palm:Vector2,spare:=false)->Vector2:
+	var rig=actors[who]
+	var side:String=HANDS[lanes[who]]
+	if spare:side="left" if side=="right" else "right"
+	var shoulder:Vector2=rig._bones["upper_arm_"+side].global_position
+	var unit:float=rig._skeleton.global_scale.x
+	var upper_len:float=Vector2(rig._bases["forearm_"+side]).length()*unit
+	var fore_len:float=Vector2(rig._bases["hand_"+side]).length()*unit
+	var palm_offset:Vector2=Vector2(rig._hands["hand_"+side])*.60*unit
+	var wrist:=palm-palm_offset
+	var axis:=wrist-shoulder
+	var reach_max:=upper_len+fore_len-.05
+	if axis.length()>reach_max:
+		axis=axis.normalized()*reach_max
+		wrist=shoulder+axis
+		palm=wrist+palm_offset
+	var distance:=maxf(.05,axis.length())
+	var direction:=axis/distance
+	var projection:float=clampf((upper_len*upper_len-fore_len*fore_len+distance*distance)/(2.*distance),-upper_len,upper_len)
+	var height:=sqrt(maxf(0.,upper_len*upper_len-projection*projection))
+	var mid:=shoulder+direction*projection
+	var a:=mid+direction.orthogonal()*height
+	var b:=mid-direction.orthogonal()*height
+	var elbow:=a if a.distance_squared_to(elbow_hint)<b.distance_squared_to(elbow_hint) else b
+	position_arm(rig,side,elbow,palm,890 if spare else 900,spare and who==0)
+	return palm
+
 func position_arm(rig:Node2D,side:String,elbow:Vector2,palm:Vector2,layer:int,behind:=false) -> void:
 	var upper:Bone2D = rig._bones["upper_arm_"+side]
 	var fore:Bone2D = rig._bones["forearm_"+side]

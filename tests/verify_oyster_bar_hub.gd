@@ -62,6 +62,23 @@ func _ready() -> void:
 		print("FAIL: local player is not in the foreground")
 		failures += 1
 	duel.start_round()
+	duel.shared=true
+	duel.elapsed=3.
+	for value in [-1.,-.5,0.,.5,1.]:
+		duel.balance=value
+		duel.goal=value
+		duel._process(0.)
+		var palms:Array[Vector2]=[]
+		for i in 2:
+			var rig=duel.stage.actors[i]
+			var side:String=duel.stage.HANDS[duel.stage.lanes[i]]
+			palms.append(rig._palm_world(side))
+			var unit:float=rig._skeleton.global_scale.x
+			for segments in [["upper_arm_","forearm_"],["forearm_","hand_"]]:
+				var length:float=rig._bones[segments[0]+side].global_position.distance_to(rig._bones[segments[1]+side].global_position)
+				var base:float=Vector2(rig._bases[segments[1]+side]).length()*unit
+				if absf(length/base-1.)>.04:failures+=1
+		if palms[0].distance_to(palms[1])>3.:failures+=1
 	duel.sync({"time": 1.2, "balance": 0.35})
 	duel.finish("ПОБЕДА!")
 

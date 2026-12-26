@@ -7,6 +7,7 @@ var goal := 0.
 var breath := 0.
 var countdown := 4
 var marks := []
+var _torso_rest:Array[Vector2]=[]
 
 func start_round() -> void:
 	started = true
@@ -45,6 +46,7 @@ func _ready() -> void:
 	add_child(stage)
 	stage.setup(skin,null,true)
 	for i in 2:
+		_torso_rest.append(stage.actors[i]._bones["torso"].position)
 		var mark := Line2D.new()
 		stage.room.add_child(mark)
 		mark.z_index = 902
@@ -102,18 +104,31 @@ func _process(dt:float) -> void:
 	var angle := balance*1.49
 	# Tilt remains the original effort animation, now projected along
 	# the shared diagonal of the two chair and elbow anchors.
-	var sway := sin(angle)*5.1+strain
-	var grip := stage.CENTER+Vector2(sway,-.45-6.55*cos(angle)-sway*.5)
+	var sway := sin(angle)*3.3+strain
+	var grip := stage.CENTER+Vector2(sway,-.45-5.3*cos(angle)-sway*.35)
 	for i in 2:
 		var sign_x := -1. if i==0 else 1.
 		var elbow:Vector2 = stage.CENTER+stage.DUEL_ELBOWS[i]
 		var palm := grip+Vector2(.92*sign_x,0).rotated(angle*.65)
-		stage.actors[i]._bones["torso"].rotation = balance*.12+strain*.04
-		stage.reach(i,elbow,palm)
-		stage.reach(i,stage.CENTER+stage.DUEL_SPARE_ELBOWS[i],stage.CENTER+stage.DUEL_SPARE_PALMS[i],true)
+		var rig=stage.actors[i]
+		var torso:Bone2D=rig._bones["torso"]
+		torso.position=_torso_rest[i]
+		torso.rotation=balance*.12+strain*.04
+		var limb:String=stage.HANDS[stage.lanes[i]]
+		var shoulder:Vector2=rig._bones["upper_arm_"+limb].global_position
+		var unit:float=rig._skeleton.global_scale.x
+		var reach_length:float=(Vector2(rig._bases["forearm_"+limb]).length()+Vector2(rig._bases["hand_"+limb]).length())*unit
+		var wrist:Vector2=palm-Vector2(rig._hands["hand_"+limb])*.60*unit
+		# Bend upper body towards the table only as needed; pelvis stays seated.
+		var lean:Vector2=(wrist-shoulder).normalized()*clampf(shoulder.distance_to(wrist)-reach_length*.91,0.,5.)
+		torso.global_position+=lean
+		var contact:=stage.reach_duel(i,elbow,palm)
+		stage.reach_duel(i,stage.CENTER+stage.DUEL_SPARE_ELBOWS[i],stage.CENTER+stage.DUEL_SPARE_PALMS[i],true)
+		var actual_elbow:Vector2=rig._bones["forearm_"+limb].global_position
 		var strain_line:Line2D = marks[i]
-		strain_line.points = PackedVector2Array([elbow.lerp(grip,.22),elbow.lerp(grip,.34)+Vector2(.44,0),elbow.lerp(grip,.52),elbow.lerp(grip,.66)+Vector2(.32,0)])
+		strain_line.points = PackedVector2Array([actual_elbow.lerp(contact,.22),actual_elbow.lerp(contact,.34)+Vector2(.44,0),actual_elbow.lerp(contact,.52),actual_elbow.lerp(contact,.66)+Vector2(.32,0)])
 		strain_line.modulate.a = clampf(absf(balance)*.8+absf(strain),0.,.9)
+
 		stage.actors[i].get_part("head").rotation = balance*.14+strain*.06
 	label.text = "" if shared and not started else str(ceili(-elapsed)) if elapsed<0 else result
 	queue_redraw()
