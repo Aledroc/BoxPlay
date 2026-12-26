@@ -17,6 +17,30 @@ func _ready() -> void:
 
 	var hub := OysterBarHub.new()
 	add_child(hub)
+	var actions := [0,0,0]
+	hub.invite_declined.connect(func():actions[0]+=1)
+	hub.waiting_cancelled.connect(func():actions[1]+=1)
+	hub.spectate_requested.connect(func():actions[2]+=1)
+	hub.set_waiting(4.5)
+	if hub._invite_accept.visible or hub._invite_cancel.text!="ОТМЕНИТЬ" or hub._offer_time_left!=4.5:
+		print("FAIL: waiting controls")
+		failures += 1
+	hub._invite_cancel.pressed.emit()
+	hub.set_offer("АРМРЕСТЛИНГ","Боец #2",3.0)
+	if not hub._invite_accept.visible or hub._invite_cancel.text!="ОТКАЗАТЬСЯ":
+		print("FAIL: invite controls not restored")
+		failures += 1
+	hub._invite_cancel.pressed.emit()
+	hub.set_watch_available(true)
+	if not hub._watch_btn.visible:
+		print("FAIL: spectate control")
+		failures += 1
+	hub._watch_btn.pressed.emit()
+	hub.set_watch_available(false)
+	if actions!=[1,1,1] or hub._watch_btn.visible:
+		print("FAIL: distinct invite, cancellation and spectate signals")
+		failures += 1
+
 	hub.set_offer("АРМРЕСТЛИНГ", "Боец #2", 12.0)
 	hub.open_npc_talk("counter")
 	hub.open_npc_drinks("mai_lan")

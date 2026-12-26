@@ -7,6 +7,8 @@ extends Control
 
 signal invite_accepted
 signal invite_declined
+signal waiting_cancelled
+signal spectate_requested
 signal action_requested(action_id: String)
 
 var _lobby: Node
@@ -18,6 +20,7 @@ var _was_legacy_visible := false
 var _tab := "table" # table | npc | drinks
 var _selected_npc := "counter"
 var _offer_active := false
+var _offer_waiting := false
 var _offer_title := ""
 var _offer_host := ""
 var _offer_time_left := 0.0
@@ -38,6 +41,9 @@ var _invite_banner: PanelContainer
 var _invite_title_lbl: Label
 var _invite_sub_lbl: Label
 var _invite_bar: ProgressBar
+var _invite_accept: Button
+var _invite_cancel: Button
+var _watch_btn: Button
 var _tavern: OysterTavernScene
 
 var _drink_fx_rect: ColorRect
@@ -74,20 +80,35 @@ func _build_drink_fx() -> void:
 	add_child(_drink_fx_rect)
 
 func set_offer(title: String, host_name: String, timeout_sec: float = 12.0) -> void:
+	_offer_waiting = false
 	_offer_active = title.strip_edges() != ""
 	_offer_title = title
 	_offer_host = host_name if host_name.strip_edges() != "" else "Союзник"
-	_offer_total = maxf(1.0, timeout_sec)
+	_offer_total = maxf(.1, timeout_sec)
 	_offer_time_left = _offer_total
 	_invite_banner.visible = _offer_active
+	_invite_accept.show()
+	_invite_cancel.text = "ОТКАЗАТЬСЯ"
 	if _offer_active:
 		_invite_title_lbl.text = "ПРИГЛАШЕНИЕ В ИГРУ · %s" % _offer_title.to_upper()
 		_invite_sub_lbl.text = "%s зовёт тебя за стол «Голубой устрицы»" % _offer_host
 		_invite_bar.max_value = _offer_total
 		_invite_bar.value = _offer_time_left
 
+func set_waiting(timeout_sec:float) -> void:
+	set_offer("ОЖИДАНИЕ ИГРОКОВ","",timeout_sec)
+	_offer_waiting=true
+	_invite_title_lbl.text="ОЖИДАНИЕ ИГРОКОВ"
+	_invite_sub_lbl.text="Партия начнётся когда все приглашённые ответят"
+	_invite_accept.hide()
+	_invite_cancel.text="ОТМЕНИТЬ"
+
+func set_watch_available(value:bool) -> void:
+	if is_instance_valid(_watch_btn):_watch_btn.visible=value
+
 func clear_offer() -> void:
 	_offer_active = false
+	_offer_waiting = false
 	if is_instance_valid(_invite_banner):
 		_invite_banner.visible = false
 
@@ -255,6 +276,7 @@ func _build_ui() -> void:
 	ivb.add_child(ihb)
 
 	var acc := Button.new()
+	_invite_accept=acc
 	acc.text = "ПРИНЯТЬ"
 	acc.custom_minimum_size = Vector2(128, 30)
 	VietnamTheme.apply_button(acc, 13)
@@ -265,12 +287,15 @@ func _build_ui() -> void:
 	ihb.add_child(acc)
 
 	var dec := Button.new()
+	_invite_cancel=dec
 	dec.text = "ОТКАЗАТЬСЯ"
 	dec.custom_minimum_size = Vector2(128, 30)
 	VietnamTheme.apply_button(dec, 13)
 	dec.pressed.connect(func():
+		var cancelling:=_offer_waiting
 		clear_offer()
-		invite_declined.emit()
+		if cancelling:waiting_cancelled.emit()
+		else:invite_declined.emit()
 	)
 	ihb.add_child(dec)
 
@@ -297,6 +322,13 @@ func _build_ui() -> void:
 	VietnamTheme.apply_label(_seat_status_lbl, false)
 	_seat_status_lbl.add_theme_font_size_override("font_size", 12)
 	vb.add_child(_seat_status_lbl)
+	_watch_btn=Button.new()
+	_watch_btn.text="НАБЛЮДАТЬ [E]"
+	VietnamTheme.apply_button(_watch_btn,13)
+	_watch_btn.custom_minimum_size=Vector2(0,30)
+	_watch_btn.hide()
+	_watch_btn.pressed.connect(func():spectate_requested.emit())
+	vb.add_child(_watch_btn)
 
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)

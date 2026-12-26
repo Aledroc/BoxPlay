@@ -29,3 +29,11 @@
 - The private camera pushes in from the establishing shot. The near actor is deliberately in the foreground; cards/other table games retain original camera and seat layout.
 - Both solo and network authority use a ten-second minimum before an end stop may be reached. Spectator controls remain read-only.
 - No changes to the accepted bar assets or project version. Source-only correction, in-game appearance and host/client runtime still need a later playtest.
+
+
+### Bar session lifecycle
+- The real visible hub now separates an incoming invitation from a confirmed waiting state. Waiting uses the authority's remaining time, hides Accept, and Cancel sends the existing leave operation.
+- Cancelling as the inviter releases the shared table for everyone; an accepted guest may leave without ending the invitation for the others.
+- The visible hub shows its own spectate button beside the table status, only while the host permits watching and the local player is within reach. E remains supported. All spectator requests are still host checked.
+- The winner label tolerates a departed actor. Original scene animations and game logic remain intact; no RPC signatures changed.
+- Source-only validation, no live ENet run.

@@ -47,6 +47,8 @@ func _install_hub() -> void:
 	hub.bind_lobby(lobby, old_panel as Control)
 	hub.invite_accepted.connect(func(): send("accept"))
 	hub.invite_declined.connect(func(): send("decline"))
+	hub.waiting_cancelled.connect(func():send("leave"))
+	hub.spectate_requested.connect(func():send("watch"))
 	hub.action_requested.connect(func(action_id: String):
 		if action_id == "sit":
 			if lobby.has_method("request_blue_oyster_seat"):
@@ -111,7 +113,7 @@ func _handle(slot:int,id:int,op:String,index:int,color:String,revision:int) -> v
 			if i!=slot and seated(i):invited.append(i)
 		for i in invited:_tell(i,"offer",{"game":mode,"host_name":"Боец #%d" % slot,"timeout":12.0})
 		if invited.is_empty():_start()
-		else:_tell(slot,"waiting",{})
+		else:_tell(slot,"waiting",{"timeout":maxf(.1,remaining)})
 		return
 	if id!=epoch:return
 	if op=="leave":
@@ -122,7 +124,7 @@ func _handle(slot:int,id:int,op:String,index:int,color:String,revision:int) -> v
 			invited.erase(slot)
 			if op=="accept" and seated(slot):
 				members.append(slot)
-				_tell(slot,"waiting",{})
+				_tell(slot,"waiting",{"timeout":maxf(.1,remaining)})
 			else:_tell(slot,"clear",{})
 			if invited.is_empty():_start()
 		return
@@ -208,7 +210,9 @@ func _finish(winner:int) -> void:
 	for slot in members+watchers:
 		var result := "НИЧЬЯ" if winner<0 else ("ПОБЕДА" if slot==winner else "ПОРАЖЕНИЕ")
 		if members.find(slot) not in [0,1] and winner>=0:
-			result = "ПОБЕДИТЕЛЬ · "+(str(lobby.players_by_slot[winner].skin_id).to_upper() if winner else "СЧЁТЧИК")
+			var actor=lobby.players_by_slot.get(winner)
+			var winner_name: String = "СЧЁТЧИК" if winner==0 else (str(actor.skin_id).to_upper() if is_instance_valid(actor) else "БОЕЦ #%d"%winner)
+			result = "ПОБЕДИТЕЛЬ · "+winner_name
 		_tell(slot,"finish",{"text":result})
 
 func _leave(slot:int) -> void:
@@ -224,6 +228,11 @@ func _leave(slot:int) -> void:
 		return
 	if not slot in members:return
 	var pos := members.find(slot)
+	# Cancelling the invitation as its initiator frees the whole table.
+	# An accepted guest can still leave without cancelling everyone else.
+	if phase=="invite" and pos==0:
+		_reset()
+		return
 	_tell(slot,"clear",{})
 	if phase=="invite":
 		members.erase(slot)
@@ -324,7 +333,9 @@ func receive(id:int,op:String,data:Dictionary) -> void:
 			offer_host = ""
 			nearby = false
 			watching = false
-			if is_instance_valid(hub):hub.clear_offer()
+			if is_instance_valid(hub):
+				hub.clear_offer()
+				hub.set_watch_available(false)
 			if is_instance_valid(panel):
 				panel.queue_free()
 				lobby._delta_table = null
@@ -335,7 +346,7 @@ func receive(id:int,op:String,data:Dictionary) -> void:
 			if is_instance_valid(hub):hub.set_offer(offer, offer_host, offer_timeout)
 		"waiting":
 			offer = "ОЖИДАНИЕ"
-			if is_instance_valid(hub):hub.set_offer("ОЖИДАНИЕ ИГРОКОВ", "Ты", 12.0)
+			if is_instance_valid(hub):hub.set_waiting(float(data.get("timeout",12.)))
 		"available":nearby = true
 		"open":
 			offer = ""

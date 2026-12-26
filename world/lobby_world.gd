@@ -326,6 +326,7 @@ func _update_bar_interaction_panel()->void:
 	if not is_instance_valid(_bar_interact_panel):return
 	var p:=_get_local_player();var inside:=is_in_blue_oyster(p)
 	var watching := _oyster.nearby and _oyster.close_enough(_get_local_player_index())
+	if is_instance_valid(_oyster.hub):_oyster.hub.set_watch_available(watching)
 	var at_seat := inside and int(p.get_meta("lobby_bar_seat",-1))>=0
 	_delta_button.visible=at_seat and _oyster.offer=="" and not _oyster.nearby
 	_duel_button.visible=_delta_button.visible
