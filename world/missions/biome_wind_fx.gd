@@ -5,8 +5,8 @@ extends Node2D
 ## Visual-only: no collisions, navigation changes, or gameplay physics.
 ## Draws tapered isometric spiral gusts and two-facet stylized leaves.
 
-const MAX_RIBBONS: int = 12
-const MAX_LEAVES: int = 28
+const MAX_RIBBONS: int = 5
+const MAX_LEAVES: int = 12
 const BASE_WIND_SPEED: float = 135.0
 const ISO_Y_SQUASH: float = 0.68
 
@@ -66,7 +66,7 @@ func configure(biome: String, map_w: float, map_h: float, seed_val: int, rain_en
 func _setup_palette() -> void:
 	match _biome:
 		"swamp", "marsh":
-			_ribbon_color = Color(0.86, 0.94, 0.82, 0.38)
+			_ribbon_color = Color(0.86, 0.94, 0.82, 0.22)
 			_leaf_palette = [
 				Color(0.58, 0.72, 0.30, 1.0),
 				Color(0.74, 0.68, 0.30, 1.0),
@@ -74,7 +74,7 @@ func _setup_palette() -> void:
 				Color(0.78, 0.57, 0.26, 1.0),
 			]
 		"rocky", "highland":
-			_ribbon_color = Color(0.97, 0.90, 0.72, 0.38)
+			_ribbon_color = Color(0.97, 0.90, 0.72, 0.22)
 			_leaf_palette = [
 				Color(0.84, 0.69, 0.34, 1.0),
 				Color(0.86, 0.56, 0.28, 1.0),
@@ -82,7 +82,7 @@ func _setup_palette() -> void:
 				Color(0.80, 0.72, 0.40, 1.0),
 			]
 		_:
-			_ribbon_color = Color(0.97, 0.94, 0.80, 0.38)
+			_ribbon_color = Color(0.97, 0.94, 0.80, 0.22)
 			_leaf_palette = [
 				Color(0.66, 0.77, 0.31, 1.0),
 				Color(0.85, 0.70, 0.32, 1.0),
@@ -125,7 +125,7 @@ func _init_pools() -> void:
 		_ribbons.append({
 			"pos": Vector2.ZERO,
 			"life": lerpf(0.08, 0.92, float(i) / float(MAX_RIBBONS)),
-			"duration": _rng.randf_range(3.0, 4.8),
+			"duration": _rng.randf_range(4.5, 7.0),
 			"length": _rng.randf_range(135.0, 220.0),
 			"spiral_r": _rng.randf_range(26.0, 44.0),
 			"turns": _rng.randf_range(1.20, 1.55),
@@ -141,8 +141,8 @@ func _init_pools() -> void:
 		_leaves.append({
 			"pos": Vector2.ZERO,
 			"life": lerpf(0.06, 0.94, float(i) / float(MAX_LEAVES)),
-			"duration": _rng.randf_range(3.4, 6.0),
-			"size": _rng.randf_range(7.0, 11.5),
+			"duration": _rng.randf_range(4.5, 7.5),
+			"size": _rng.randf_range(3.2, 5.4),
 			"rot": _rng.randf_range(0.0, TAU),
 			"spin": _rng.randf_range(-2.8, 2.8),
 			"wobble_freq": _rng.randf_range(2.2, 4.6),
@@ -222,9 +222,9 @@ func _update_wind_metrics(dt: float) -> void:
 	if _gust_override >= 0.0:
 		target_gust = clampf(_gust_override, 0.0, 1.0)
 	else:
-		var slow := 0.5 + 0.5 * sin(_time * 0.27)
-		var pulse := pow(maxf(0.0, sin(_time * 0.61 + 1.3)), 3.0)
-		target_gust = clampf(slow * 0.42 + pulse * 0.72, 0.0, 1.0)
+		var slow := 0.5 + 0.5 * sin(_time * 0.14)
+		var pulse := pow(maxf(0.0, sin(_time * 0.31 + 1.3)), 4.0)
+		target_gust = clampf(slow * 0.32 + pulse * 0.68, 0.0, 1.0)
 	if dt <= 0.0:
 		_gust_factor = target_gust
 	else:
@@ -243,8 +243,8 @@ func _update_wind_metrics(dt: float) -> void:
 
 	var weather_boost := 0.28 if _rain_enabled else 0.0
 	var intensity := clampf(_gust_factor * 0.75 + weather_boost, 0.0, 1.0)
-	_active_ribbons = clampi(roundi(lerpf(4.0, float(MAX_RIBBONS), intensity)), 1, MAX_RIBBONS)
-	_active_leaves = clampi(roundi(lerpf(10.0, float(MAX_LEAVES), intensity)), 1, MAX_LEAVES)
+	_active_ribbons = clampi(roundi(lerpf(1.0, float(MAX_RIBBONS), intensity)), 1, MAX_RIBBONS)
+	_active_leaves = clampi(roundi(lerpf(3.0, float(MAX_LEAVES), intensity)), 2, MAX_LEAVES)
 
 
 func _update_focus_rect() -> void:
@@ -432,7 +432,7 @@ func _draw_ground_swirls() -> void:
 func _draw_leaves() -> void:
 	if not is_instance_valid(_leaf_layer) or _leaf_palette.is_empty():
 		return
-	var outline := Color(0.07, 0.09, 0.05, 0.95)
+	var outline := Color(0.07, 0.09, 0.05, 0.58)
 	var night_tint := Color(0.32, 0.40, 0.54, 1.0)
 	for i in range(_active_leaves):
 		var lf := _leaves[i]
@@ -455,17 +455,17 @@ func _draw_leaves() -> void:
 		var waist_b := p - dir_x * sz * 0.48 - dir_y * (sz * 0.48 - curve * sz * 0.10)
 		# Airborne drop shadow
 		var sh_off := Vector2(3.0, hover_h)
-		var shadow_col := Color(0.05, 0.08, 0.04, 0.28 * fade)
+		var shadow_col := Color(0.05, 0.08, 0.04, 0.18 * fade)
 		_leaf_layer.draw_colored_polygon(PackedVector2Array([
 			tip + sh_off, sh_a + sh_off, waist_a + sh_off, base + sh_off, waist_b + sh_off, sh_b + sh_off
 		]), shadow_col)
 		var base_col := _leaf_palette[int(lf["color_idx"]) % _leaf_palette.size()].lerp(night_tint, _darkness * 0.52)
 		var light_col := base_col.lightened(0.20)
 		var dark_col := base_col.darkened(0.16)
-		light_col.a = fade
-		dark_col.a = fade
+		light_col.a = fade * 0.82
+		dark_col.a = fade * 0.82
 		var edge := Color(outline.r, outline.g, outline.b, outline.a * fade)
 		_leaf_layer.draw_colored_polygon(PackedVector2Array([tip, sh_a, waist_a, base]), light_col)
 		_leaf_layer.draw_colored_polygon(PackedVector2Array([tip, base, waist_b, sh_b]), dark_col)
-		_leaf_layer.draw_polyline(PackedVector2Array([tip, sh_a, waist_a, base, waist_b, sh_b, tip]), edge, 1.5, true)
-		_leaf_layer.draw_line(base, tip.lerp(base, 0.14), Color(edge.r, edge.g, edge.b, edge.a * 0.62), 1.0, true)
+		_leaf_layer.draw_polyline(PackedVector2Array([tip, sh_a, waist_a, base, waist_b, sh_b, tip]), edge, 0.9, true)
+		_leaf_layer.draw_line(base, tip.lerp(base, 0.14), Color(edge.r, edge.g, edge.b, edge.a * 0.55), 0.7, true)

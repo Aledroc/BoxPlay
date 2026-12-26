@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Soft ash base without heavy outline -->
+  <ellipse cx="128" cy="232" rx="76" ry="18" fill="#2a231f" opacity="0.55"/>
+  <ellipse cx="128" cy="232" rx="48" ry="11" fill="#473c35" opacity="0.65"/>
+  <!-- Charred broken grass tufts at base -->
+  <polygon points="88,232 62,196 82,208 92,188 102,230" fill="#3a302b" stroke="#181311" stroke-width="4" stroke-linejoin="round"/>
+  <polygon points="154,232 162,192 174,210 194,198 176,232" fill="#3a302b" stroke="#181311" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Segmented charred palm trunk -->
+  <polygon points="104,236 108,188 148,188 154,236" fill="#473c35" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="128,188 148,188 154,236 128,236" fill="#2e2622"/>
+  <path d="M134,198 L145,193 M135,212 L147,206 M136,226 L149,219" stroke="#181311" stroke-width="3" stroke-linecap="round"/>
+
+  <polygon points="108,188 112,144 144,144 148,188" fill="#52453d" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="128,144 144,144 148,188 128,188" fill="#362c27"/>
+  <path d="M133,154 L142,149 M134,167 L144,161 M134,180 L145,174" stroke="#181311" stroke-width="3" stroke-linecap="round"/>
+
+  <polygon points="112,144 117,104 141,104 144,144" fill="#453a33" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="129,104 141,104 144,144 129,144" fill="#2e2622"/>
+  <path d="M133,115 L140,111 M133,128 L141,123" stroke="#181311" stroke-width="2.5" stroke-linecap="round"/>
+
+  <polygon points="117,104 128,74 141,104" fill="#594c44" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- Broken charred frond stubs at crown -->
+  <polygon points="126,90 88,62 66,86 78,94 98,78 122,102" fill="#3d332d" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="124,96 74,98 52,126 68,128 88,110 124,108" fill="#2e2622" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="132,90 166,56 196,74 184,86 164,74 138,100" fill="#4e423b" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="134,98 184,96 208,122 192,128 174,110 134,108" fill="#372d28" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="124,84 114,44 128,38 136,52 132,84" fill="#473c35" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+</svg>

@@ -496,7 +496,7 @@ func try_reload() -> bool:
 
 
 func try_use_medkit() -> bool:
-	if is_dead or is_healing or medkits <= 0 or health >= max_health:
+	if is_dead or is_healing or medkits <= 0 or (health >= max_health and not is_burning()):
 		return false
 	is_healing = true
 	heal_timer = MEDKIT_USE_DURATION
@@ -525,6 +525,7 @@ func _update_medkit(delta: float) -> void:
 		heal_timer = 0.0
 		medkits = maxi(0, medkits - 1)
 		health = max_health
+		clear_status(DamageSystem.STATUS_BURN)
 		health_changed.emit(health, max_health)
 		medkits_changed.emit(medkits, MAX_MEDKITS)
 

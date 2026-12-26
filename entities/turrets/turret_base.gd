@@ -602,8 +602,14 @@ func _fire_flamer_cone() -> void:
 			continue
 		if absf(angle_difference(aim_angle, to_c.angle())) <= cone_angle:
 			c.take_damage(damage, self, to_c.normalized() * 20.0)
+			c.apply_status(DamageSystem.STATUS_BURN, BURN_DURATION, self)
 			_burn_targets[c.get_instance_id()] = {"node": c, "time": BURN_DURATION}
 			_record_hit(c)
+	var nm := get_node_or_null("/root/NetworkManager")
+	if not (nm and nm.is_client()) and is_inside_tree():
+		var room := get_tree().get_first_node_in_group("environment_reactive_room")
+		if is_instance_valid(room) and room.has_method("react_vegetation"):
+			room.react_vegetation(global_position + Vector2.from_angle(aim_angle) * (fire_range * 0.55), 54.0, "fire", true)
 
 
 func _detonate_aoe(pos: Vector2, rad: float, dmg: float) -> void:

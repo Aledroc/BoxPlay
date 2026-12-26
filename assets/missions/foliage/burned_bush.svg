@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="224" viewBox="0 0 256 224">
+  <!-- Soft ash base without heavy outline -->
+  <ellipse cx="128" cy="198" rx="92" ry="20" fill="#2a231f" opacity="0.55"/>
+  <ellipse cx="128" cy="198" rx="58" ry="12" fill="#473c35" opacity="0.65"/>
+
+  <!-- Back dark charred branches -->
+  <polygon points="118,192 92,118 58,92 66,80 106,108 132,188" fill="#2e2622" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="134,192 156,112 194,76 206,86 168,126 148,192" fill="#332a25" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- Left faceted charred bough -->
+  <polygon points="104,198 76,144 38,132 48,118 86,128 118,192" fill="#453a33" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="74,144 54,104 68,98 88,136" fill="#594c44" stroke="#181311" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- Central charred trunk/fork -->
+  <polygon points="112,200 116,134 102,68 118,62 132,120 148,54 162,60 144,132 146,200" fill="#473c35" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="128,128 144,132 146,200 128,200" fill="#2e2622"/>
+
+  <!-- Right faceted charred bough -->
+  <polygon points="146,196 178,148 214,136 208,122 170,134 134,192" fill="#3d332d" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="174,148 188,112 200,118 186,154" fill="#54473f" stroke="#181311" stroke-width="4" stroke-linejoin="round"/>
+</svg>

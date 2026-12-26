@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="224" viewBox="0 0 256 224">
+  <ellipse cx="128" cy="198" rx="96" ry="20" fill="#2a231f" opacity="0.52"/>
+  <ellipse cx="128" cy="198" rx="60" ry="12" fill="#473c35" opacity="0.60"/>
+  <!-- Low spreading charred branching shrub -->
+  <polygon points="88,198 52,150 22,140 30,126 64,136 104,194" fill="#3d332d" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="108,200 94,126 68,104 80,94 110,118 126,198" fill="#4e423b" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="128,198 134,118 158,86 170,96 146,128 144,198" fill="#453a33" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="154,198 188,144 226,134 220,120 180,130 142,194" fill="#362c27" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="96,170 68,118 78,112 108,162" fill="#594c44" stroke="#181311" stroke-width="4" stroke-linejoin="round"/>
+</svg>

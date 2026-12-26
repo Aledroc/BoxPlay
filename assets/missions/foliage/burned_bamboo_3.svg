@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <ellipse cx="128" cy="230" rx="80" ry="17" fill="#2a231f" opacity="0.52"/>
+  <ellipse cx="128" cy="230" rx="50" ry="10" fill="#473c35" opacity="0.60"/>
+  <!-- Low burned bamboo stubs -->
+  <polygon points="76,232 72,182 86,178 90,232" fill="#3d332d" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="102,232 100,152 118,148 118,232" fill="#52453d" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="128,232 132,168 148,164 144,232" fill="#453a33" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="154,232 162,188 176,184 168,232" fill="#342b26" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M100,192 L118,190 M130,198 L146,196" stroke="#181311" stroke-width="3" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="224" viewBox="0 0 256 224">
+  <ellipse cx="128" cy="198" rx="98" ry="20" fill="#2a231f" opacity="0.54"/>
+  <ellipse cx="128" cy="198" rx="62" ry="12" fill="#473c35" opacity="0.62"/>
+  <!-- Low twisted charred driftwood/roots -->
+  <polygon points="36,196 92,168 136,178 188,154 222,182 208,196 164,178 118,200 68,188" fill="#473c35" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="92,168 78,128 96,126 112,170" fill="#54473f" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="148,168 168,126 184,132 162,170" fill="#3a302b" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+</svg>

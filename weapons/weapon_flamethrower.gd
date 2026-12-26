@@ -58,7 +58,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 		if "tracer_color" in proj and flame_tint.a > 0.01:
 			proj.tracer_color = flame_tint
 		if "burn_on_hit" in proj:
-			proj.burn_on_hit = burn_on_hit or is_napalm or is_blue_flame
+			proj.burn_on_hit = true
 		if "poison_on_hit" in proj:
 			proj.poison_on_hit = poison_on_hit
 		if "knockback_mult" in proj:

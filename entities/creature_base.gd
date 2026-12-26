@@ -435,6 +435,7 @@ func clear_status(status_id: StringName) -> void:
 # Fictional infected react differently to the game mist. No damage or
 # permanent state, and overlapping clouds do not multiply the modifier.
 var mist_expiry_frame:int=0
+var _burn_trail_timer:float=0.0
 const MIST_MOBILITY={"zombie":.60,"runner":.75,"devil":.80,"screamer":.65,"spitter":.70,"swamper":.85,"bomber":.70,"tank":.90,"queen":.95}
 func get_status_speed_mult() -> float:
 	var slow:=DamageSystem.SLOW_SPEED_MULT if active_statuses.has(DamageSystem.STATUS_SLOW) else 1.0
@@ -462,6 +463,25 @@ func _update_statuses(delta: float) -> void:
 		var dot_damage: float = 0.0
 		if status_id == DamageSystem.STATUS_BURN:
 			dot_damage = DamageSystem.BURN_DPS * delta
+			if not is_dead and not get_meta("network_visual_puppet", false):
+				var nm := get_node_or_null("/root/NetworkManager")
+				if not (nm and nm.is_client()):
+					_burn_trail_timer -= delta
+					if _burn_trail_timer <= 0.0:
+						_burn_trail_timer = 0.65
+						if is_inside_tree():
+							var room := get_tree().get_first_node_in_group("environment_reactive_room")
+							if is_instance_valid(room) and room.has_method("react_vegetation"):
+								room.react_vegetation(global_position, 36.0, "fire", false)
+							if is_in_group("enemies"):
+								for e in get_tree().get_nodes_in_group("enemies"):
+									if e is CreatureBase and e != self and not e.is_dead and not e.is_burning():
+										if global_position.distance_squared_to(e.global_position) <= 34.0 * 34.0:
+											e.apply_status(DamageSystem.STATUS_BURN, 3.0, self)
+								for p in get_tree().get_nodes_in_group("players"):
+									if p is CreatureBase and not p.is_dead:
+										if global_position.distance_squared_to(p.global_position) <= 32.0 * 32.0:
+											p.apply_status(DamageSystem.STATUS_BURN, 3.5, self)
 		elif status_id == DamageSystem.STATUS_POISON:
 			dot_damage = DamageSystem.POISON_DPS * delta
 		if dot_damage > 0.0 and not is_dead:

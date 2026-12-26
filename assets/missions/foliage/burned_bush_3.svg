@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="224" viewBox="0 0 256 224">
+  <ellipse cx="128" cy="198" rx="88" ry="19" fill="#2a231f" opacity="0.54"/>
+  <ellipse cx="128" cy="198" rx="56" ry="12" fill="#473c35" opacity="0.62"/>
+  <!-- Thick stubby charred stalks (taro / pandanus / ginger style) -->
+  <polygon points="74,200 54,118 72,110 92,196" fill="#473c35" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="98,200 92,82 114,76 118,198" fill="#54473f" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="122,200 132,66 154,74 142,200" fill="#3d332d" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="148,200 172,96 192,106 168,200" fill="#4a3e37" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="174,198 206,134 218,144 188,200" fill="#342b26" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+</svg>

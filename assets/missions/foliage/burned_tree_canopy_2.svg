@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <ellipse cx="128" cy="230" rx="80" ry="18" fill="#2a231f" opacity="0.54"/>
+  <ellipse cx="128" cy="230" rx="50" ry="11" fill="#473c35" opacity="0.62"/>
+  <!-- Tall split charred tree trunk with two sharp forks -->
+  <polygon points="98,234 106,128 84,54 104,46 128,118 154,38 172,48 148,130 156,234" fill="#473c35" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="128,118 154,38 172,48 148,130 156,234 128,234" fill="#2e2622"/>
+  <polygon points="104,154 62,126 56,142 98,170" fill="#3d332d" stroke="#181311" stroke-width="4" stroke-linejoin="round"/>
+</svg>

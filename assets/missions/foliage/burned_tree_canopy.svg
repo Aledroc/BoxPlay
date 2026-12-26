@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <ellipse cx="128" cy="230" rx="88" ry="20" fill="#2a231f" opacity="0.54"/>
+  <ellipse cx="128" cy="230" rx="56" ry="12" fill="#473c35" opacity="0.62"/>
+  <!-- Buttress charred roots -->
+  <polygon points="94,234 72,216 102,196 112,232" fill="#3a302b" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="152,232 158,194 188,216 164,234" fill="#2e2622" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <!-- Heavy gnarled trunk -->
+  <polygon points="98,236 104,158 112,110 148,110 156,158 162,236" fill="#473c35" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="128,110 148,110 156,158 162,236 128,236" fill="#2e2622"/>
+  <!-- Broken wide limbs -->
+  <polygon points="110,124 68,84 44,96 42,76 74,66 120,112" fill="#3d332d" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="142,120 184,74 214,88 210,70 176,56 134,110" fill="#4e423b" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="118,112 96,52 114,44 130,104" fill="#52453d" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="134,110 146,38 162,48 148,112" fill="#3a302b" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="104,148 58,128 50,144 98,162" fill="#342b26" stroke="#181311" stroke-width="4" stroke-linejoin="round"/>
+</svg>

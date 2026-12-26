@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <ellipse cx="128" cy="230" rx="82" ry="18" fill="#2a231f" opacity="0.52"/>
+  <ellipse cx="128" cy="230" rx="52" ry="11" fill="#473c35" opacity="0.60"/>
+  <!-- 5 jointed charred bamboo culms at varied heights -->
+  <polygon points="68,232 62,150 76,144 82,232" fill="#3d332d" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="94,232 88,92 104,84 108,232" fill="#4d4139" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="122,234 120,58 138,52 138,234" fill="#54473f" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="148,232 154,108 170,102 162,232" fill="#3b312c" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="174,232 184,158 198,154 188,232" fill="#322925" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Bamboo node rings -->
+  <path d="M64,192 L80,190 M90,178 L106,176 M90,132 L106,130 M120,170 L138,168 M120,122 L138,120 M120,82 L138,80 M152,174 L166,172 M152,138 L168,136 M178,196 L194,194" stroke="#181311" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

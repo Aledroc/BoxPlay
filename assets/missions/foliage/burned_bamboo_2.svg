@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <ellipse cx="128" cy="230" rx="86" ry="18" fill="#2a231f" opacity="0.52"/>
+  <ellipse cx="128" cy="230" rx="54" ry="11" fill="#473c35" opacity="0.60"/>
+  <!-- Crossed snapped charred bamboo culms -->
+  <polygon points="74,232 96,120 112,124 88,232" fill="#473c35" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="108,234 114,96 130,90 122,234" fill="#54473f" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="140,232 162,128 178,132 154,232" fill="#3b312c" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <!-- Fallen broken stalk resting across -->
+  <polygon points="84,176 196,118 202,130 90,188" fill="#4e423b" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+</svg>

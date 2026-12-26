@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <ellipse cx="128" cy="232" rx="84" ry="18" fill="#2a231f" opacity="0.54"/>
+  <ellipse cx="128" cy="232" rx="52" ry="11" fill="#473c35" opacity="0.62"/>
+  <!-- Short broken charred palm stump -->
+  <polygon points="88,236 92,164 114,174 128,150 144,172 152,236" fill="#473c35" stroke="#181311" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="124,154 144,172 152,236 122,236" fill="#2e2622"/>
+  <path d="M126,186 L142,180 M128,208 L146,202" stroke="#181311" stroke-width="3" stroke-linecap="round"/>
+  <!-- Fallen charred trunk log beside stump -->
+  <polygon points="154,228 214,202 224,218 164,242" fill="#3d332d" stroke="#181311" stroke-width="4.5" stroke-linejoin="round"/>
+  <polygon points="164,242 224,218 220,228 162,248" fill="#2a231f"/>
+</svg>

@@ -81,6 +81,8 @@ var _reaction_has_changes:=false
 var _airlift_materials:Array[ShaderMaterial]=[]
 var _shore_airlift_mat:ShaderMaterial
 const REACTION_HEADER:=8
+const MAX_FIRE_SPREAD_CLUSTERS:=6
+var _fire_spread_clusters:Array[Dictionary]=[]
 
 func set_airlift_wind(center:Vector2,amount:float)->void:
 	for mat in _airlift_materials:
@@ -111,32 +113,51 @@ func _register_reactive(p:Vector2,e:Dictionary)->void:
 	bucket.append(e)
 	_reaction_grid[cell]=bucket
 
-func react_vegetation(world_pos:Vector2,radius:float,reaction:String)->void:
+func react_vegetation(world_pos:Vector2,radius:float,reaction:String,allow_spread:bool=true)->void:
 	var nm:=get_node_or_null("/root/NetworkManager")
 	if nm and nm.is_client():return
 	if reaction not in ["fire","poison"] or not world_pos.is_finite() or not is_finite(radius) or radius<=0.:return
 	var p:=to_local(world_pos)
 	var lo:=Vector2i(floori((p.x-radius)/REACTIVE_CELL),floori((p.y-radius)/REACTIVE_CELL))
 	var hi:=Vector2i(floori((p.x+radius)/REACTIVE_CELL),floori((p.y+radius)/REACTIVE_CELL))
+	var ignited_any:=false
 	for x in range(lo.x,hi.x+1):
 		for y in range(lo.y,hi.y+1):
 			for e in _reaction_grid.get(Vector2i(x,y),[]):
 				if bool(e.get("damaged",false)) or p.distance_squared_to(e["pos"])>radius*radius:continue
 				var state:=1 if reaction=="fire" else 2
-				if state==1 and is_instance_valid(e.get("sprite")) and get_tree().get_nodes_in_group("burning_vegetation").size()>=14:state=3
+				if state==1 and is_instance_valid(e.get("sprite")) and get_tree().get_nodes_in_group("burning_vegetation").size()>=16:state=3
 				_apply_reactive_presentation(e,state)
 				var id:=int(e.rid);var byte:=REACTION_HEADER+(id>>2);var shift:=(id&3)*2
 				_reaction_packet[byte]=int(_reaction_packet[byte])|(state<<shift)
 				_reaction_has_changes=true
+				ignited_any=true
+	if reaction=="fire" and allow_spread and ignited_any and _fire_spread_clusters.size()<MAX_FIRE_SPREAD_CLUSTERS:
+		var merged:=false
+		for c in _fire_spread_clusters:
+			if (c["origin"] as Vector2).distance_to(p)<64.0:
+				merged=true
+				break
+		if not merged:
+			_fire_spread_clusters.append({
+				"origin":p,
+				"max_radius":clampf(radius+140.0,165.0,230.0),
+				"steps_left":2,
+				"timer":randf_range(0.35,0.65),
+				"props_budget":5,
+				"grass_budget":12,
+			})
 
 func _apply_reactive_presentation(e:Dictionary,state:int)->void:
 	e["damaged"]=true
 	var prop:=e.get("sprite") as Sprite2D
 	if is_instance_valid(prop):
-		if state==1 and get_tree().get_nodes_in_group("burning_vegetation").size()<14:
+		if state==1 and get_tree().get_nodes_in_group("burning_vegetation").size()<16:
 			var fire:=EnvironmentFire.new()
 			fire.target_sprite=prop
-			fire.fire_size=24.0 if bool(e.get("palm",false)) else 13.0
+			fire.fire_size=24.0 if bool(e.get("palm",false)) else 14.0
+			fire.burn_duration=9.5
+			fire.smolder_duration=12.0
 			fire.position=e["pos"]
 			fire.add_to_group("burning_vegetation")
 			add_child(fire)
@@ -150,6 +171,24 @@ func _apply_reactive_presentation(e:Dictionary,state:int)->void:
 				_tree_draw_records[id].base=tint
 				_front_trees[id].modulate=Color(tint.r,tint.g,tint.b,tint.a*.48)
 			else:mm.set_instance_color(int(e["index"]),tint)
+			if state==1 and is_inside_tree():
+				var patches:=get_tree().get_nodes_in_group("burning_grass_patch")
+				if patches.size()<10:
+					var pos:Vector2=e["pos"]
+					var too_close:=false
+					for gp in patches:
+						if is_instance_valid(gp) and gp is Node2D and (gp as Node2D).position.distance_squared_to(pos)<42.0*42.0:
+							too_close=true
+							break
+					if not too_close:
+						var gfire:=EnvironmentFire.new()
+						gfire.ground_patch=true
+						gfire.fire_size=10.5
+						gfire.burn_duration=5.5
+						gfire.smolder_duration=9.0
+						gfire.position=pos
+						gfire.add_to_group("burning_grass_patch")
+						add_child(gfire)
 
 func get_reaction_packet()->PackedByteArray:
 	if not _reaction_has_changes or _reaction_packet.size()<REACTION_HEADER:return PackedByteArray()
@@ -566,15 +605,70 @@ func _sync_biome_wind() -> void:
 	var strength: float = float(wind.get_wind_strength())
 	var phase: float = float(wind.get_wind_phase())
 	for mat in _airlift_materials:
-		if is_instance_valid(mat) and mat.shader and mat.shader.resource_path.ends_with("foliage_sway.gdshader"):
+		if is_instance_valid(mat) and mat.shader and (mat.shader.resource_path.ends_with("foliage_sway.gdshader") or mat.shader.resource_path.ends_with("vegetation_burn.gdshader")):
 			mat.set_shader_parameter("wind_dir", dir)
 			mat.set_shader_parameter("wind_strength", strength)
 			mat.set_shader_parameter("wind_phase", phase)
 	if is_instance_valid(_paddies_root) and _paddies_root.has_method("set_wind"):
 		_paddies_root.set_wind(dir, strength, phase)
 
+func _step_fire_spread(delta:float)->void:
+	if _fire_spread_clusters.is_empty():
+		return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_client():
+		_fire_spread_clusters.clear()
+		return
+	var wind_dir:=Vector2(0.92,0.39)
+	if is_instance_valid(_atmosphere):
+		var wind:=_atmosphere.get_wind_fx()
+		if is_instance_valid(wind):
+			wind_dir=wind.get_wind_direction()
+	var i:=_fire_spread_clusters.size()-1
+	while i>=0:
+		var c:Dictionary=_fire_spread_clusters[i]
+		c["timer"]=float(c["timer"])-delta
+		if float(c["timer"])<=0.0:
+			var origin:Vector2=c["origin"]
+			var max_r:float=float(c["max_radius"])
+			var rand_angle:=randf_range(0.0,TAU)
+			var center:=origin+wind_dir*18.0+Vector2.from_angle(rand_angle)*randf_range(24.0,62.0)
+			var lo:=Vector2i(floori((center.x-max_r)/REACTIVE_CELL),floori((center.y-max_r)/REACTIVE_CELL))
+			var hi:=Vector2i(floori((center.x+max_r)/REACTIVE_CELL),floori((center.y+max_r)/REACTIVE_CELL))
+			var props_left:=mini(3,int(c["props_budget"]))
+			var grass_left:=mini(6,int(c["grass_budget"]))
+			var props_used:=0
+			var grass_used:=0
+			for x in range(lo.x,hi.x+1):
+				for y in range(lo.y,hi.y+1):
+					for e in _reaction_grid.get(Vector2i(x,y),[]):
+						if bool(e.get("damaged",false)):continue
+						var ep:Vector2=e["pos"]
+						if ep.distance_squared_to(origin)>max_r*max_r:continue
+						var is_prop:=is_instance_valid(e.get("sprite"))
+						if is_prop:
+							if props_used>=props_left:continue
+							props_used+=1
+						else:
+							if grass_used>=grass_left:continue
+							grass_used+=1
+						var state:=1
+						if is_prop and get_tree().get_nodes_in_group("burning_vegetation").size()>=16:state=3
+						_apply_reactive_presentation(e,state)
+						var id:=int(e.rid);var byte:=REACTION_HEADER+(id>>2);var shift:=(id&3)*2
+						_reaction_packet[byte]=int(_reaction_packet[byte])|(state<<shift)
+						_reaction_has_changes=true
+			c["props_budget"]=int(c["props_budget"])-props_used
+			c["grass_budget"]=int(c["grass_budget"])-grass_used
+			c["steps_left"]=int(c["steps_left"])-1
+			c["timer"]=randf_range(0.40,0.70)
+			if int(c["steps_left"])<=0 or (int(c["props_budget"])<=0 and int(c["grass_budget"])<=0):
+				_fire_spread_clusters.remove_at(i)
+		i-=1
+
 func _process(delta:float)->void:
 	_sync_biome_wind()
+	_step_fire_spread(delta)
 	if DisplayServer.get_name()=="headless" or _tree_draw_records.is_empty():return
 	_tree_update_timer-=delta
 	if _tree_update_timer>0.:return
