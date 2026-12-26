@@ -16,8 +16,8 @@ var props := []
 var controls := HBoxContainer.new()
 var hint := Label.new()
 var result := Label.new()
-var last_step := -1
-var last_out := -1
+var seen_move := 0
+var presenting := false
 var last_sip := -1
 var skipped := false
 var typing:Tween
@@ -71,13 +71,8 @@ func _ready() -> void:
 		controls.add_child(alt)
 	else:
 		hint.text = "СЧЁТЧИК   /   Девять знаков. Чёрная печать оставляет тебя зрителем."
-		var wheel := Wheel.new()
-		stage.room.add_child(wheel)
-		wheel.position = stage.CENTER
-		wheel.z_index = 870
-		props.append(wheel)
 		var pick := Button.new()
-		pick.text = "  ПРОБЕЛ   /   Открыть знак  "
+		pick.text = "  ПРОБЕЛ   /   Сделать ход  "
 		pick.focus_mode = FOCUS_NONE
 		pick.pressed.connect(_pick)
 		controls.add_child(pick)
@@ -190,23 +185,14 @@ func sync(data:Dictionary) -> void:
 			mug.queue_redraw()
 		result.text = "Пена возвращается…" if sip==4 else "Равновесие  ·  %d / 4"%(sip+1)
 	else:
-		hint.text = "Печать выводит из раунда  ·  Остальные продолжают"
+		hint.text = "РУЛЕТКА СУДЬБЫ   /   Печать выводит из раунда"
+		if data.move_id>seen_move:
+			seen_move = data.move_id
+			_present_turn(data)
+		if presenting:return
 		var who := posmod(data.turn-seat,names.size())
-		result.text = "Ваш ход" if who==0 else "Ход  ·  "+str(names[who])
+		result.text = ("Ваш ход" if who==0 else "Ход  ·  "+str(names[who]))+"     /     %d из 9"%(data.step+1)
 		controls.get_child(0).disabled = who!=0 or t<data.delay
-		if data.step!=last_step or data.out!=last_out:
-			last_out = data.out
-			var actor = stage.actors[posmod((data.out if data.out>=0 else data.turn)-seat,names.size())]
-			var head = actor.get_part("head")
-			var react := create_tween()
-			react.tween_property(head,"rotation",-.16,.19)
-			react.tween_property(head,"rotation",.0,.37)
-			stage.sound("impact" if data.out>=0 else "card")
-			last_step = data.step
-		props[0].step = data.step
-		props[0].rotation = sin(t*1.6)*.03
-		props[0].flash = data.out>=0 and t<data.delay
-		props[0].queue_redraw()
 	for i in names.size():
 		if not data.alive[(seat+i)%names.size()]:
 			stage.actors[i].get_part("head").rotation = .23
@@ -235,26 +221,57 @@ class Mug extends Node2D:
 			draw_circle(Vector2(sin(i*12.)*1.6,-level*fmod(Time.get_ticks_msec()*.003+i,5.)),.17,Color("#ffed9f"))
 		draw_line(Vector2(-1.6,-4),Vector2(-1.6,-.6),Color.WHITE,.23)
 
-class Wheel extends Node2D:
-	var step := 0
-	var flash := false
-	func _draw() -> void:
-		draw_set_transform(Vector2.ZERO,0.,Vector2(1,.54))
-		draw_circle(Vector2.ZERO,13.,Color("#161d15"))
-		draw_circle(Vector2.ZERO,12.,Color("#d7b366"),false,.6)
-		for i in 9:
-			var p := Vector2.from_angle(i*TAU/9.-PI*.5)*8.8
-			draw_circle(p,2.4,Color("#485546") if i<step else Color("#e8cb86"))
-			var ink := Color("#302617")
-			var sides := 3+(i%3)
-			var points := PackedVector2Array()
-			for k in sides+1:points.append(p+Vector2.from_angle(k*TAU/sides-PI*.5)*1.44)
-			if i<3:draw_polyline(points,ink,.5)
-			elif i<6:draw_colored_polygon(points,ink)
-			else:
-				for k in sides:draw_line(p,points[k],ink,.52)
-			if i==step:draw_circle(p,2.95,Color("#fff6c1"),false,.35)
-		for i in 6:
-			var petal := Vector2.from_angle(i*PI/3.)*3.
-			draw_circle(petal,1.8,Color("#be553b") if flash else Color("#8ab6a2"))
-		draw_circle(Vector2.ZERO,2.,Color("#f5d992"))
+# Only confirmed turns get a cutaway. The prop never uses combat logic.
+func _present_turn(data:Dictionary) -> void:
+	presenting = true
+	controls.hide()
+	var who := posmod(data.actor-seat,names.size())
+	result.text = names[who]
+	var rig = stage.actors[who]
+	var head:Sprite2D = rig.get_part("head")
+	var center := head.to_global(head.get_rect().get_center())
+	var side := 1. if stage.lanes[who]<2 else -1.
+	var limb:String = stage.HANDS[stage.lanes[who]]
+	var rest:Vector2 = rig._palm_world(limb)
+	var elbow:Vector2 = rig._bones["forearm_"+limb].global_position
+	var saved := []
+	for key in ["upper_arm_","forearm_","hand_"]:
+		var joint:Bone2D = rig._bones[key+limb]
+		var art:Sprite2D = rig.get_part(key+limb)
+		saved.append([joint,joint.transform,art,art.z_index,art.z_as_relative])
+	var prop := Sprite2D.new()
+	prop.texture = preload("res://assets/weapons/held_hd/sw_model_10.png")
+	prop.centered = false
+	prop.offset = Vector2(-60,-74)
+	prop.scale = Vector2(-side,.999)*.065
+	prop.z_index = 900
+	stage.room.add_child(prop)
+	var target := center+Vector2(side*14,4)
+	var pose := func(t:float):
+		var palm := rest.lerp(target,t)+Vector2(side*4*sin(PI*t),0)
+		stage.reach(who,elbow.lerp(center+Vector2(side*9,13),t),palm)
+		prop.position = palm
+		prop.rotation = side*lerpf(1.3,.16,t)
+		prop.modulate.a = minf(1.,t*5)
+	pose.call(0.)
+	var shot := create_tween().set_trans(Tween.TRANS_SINE)
+	shot.tween_property(stage.camera,"position",center+Vector2(side*4,4),.35)
+	shot.parallel().tween_property(stage.camera,"zoom",Vector2.ONE*15,.35)
+	shot.parallel().tween_method(pose,0.,1.,.51)
+	shot.tween_interval(.25)
+	shot.tween_callback(func():
+		stage.sound("card")
+		result.text = "Чёрная печать  ·  Выбывает "+str(names[who]) if data.out>=0 else "Ход переходит дальше")
+	shot.tween_interval(.18)
+	shot.tween_method(pose,1.,0.,.42)
+	shot.parallel().tween_property(stage.camera,"position",stage.CENTER+Vector2(0,3),.42)
+	shot.parallel().tween_property(stage.camera,"zoom",Vector2.ONE*6.2,.42)
+	await shot.finished
+	prop.queue_free()
+	for entry in saved:
+		entry[0].transform = entry[1]
+		entry[2].z_index = entry[3]
+		entry[2].z_as_relative = entry[4]
+	presenting = false
+	controls.show()
+	sync(state)

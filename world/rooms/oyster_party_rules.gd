@@ -13,6 +13,8 @@ var winner := -1
 var finished := false
 var solo:bool
 var last_out := -1
+var last_actor := -1
+var move_id := 0
 var bot_limit := 0.
 
 func _init(kind:String,count:int) -> void:
@@ -29,6 +31,8 @@ func act(i:int,mask:int,version:int) -> void:
 	if mode=="foam":
 		held[i] = mask & 15
 	elif turn==i and time>=delay and step==version:
+		last_actor = i
+		move_id += 1
 		step += 1
 		last_out = -1
 		if step==seal:
@@ -68,5 +72,5 @@ func advance(dt:float) -> void:
 		if alive.count(true)==1:winner = alive.find(true)
 
 func snapshot() -> Dictionary:
-	return {"time":time,"turn":turn,"step":step,"delay":delay,"out":last_out,
+	return {"actor":last_actor,"move_id":move_id,"time":time,"turn":turn,"step":step,"delay":delay,"out":last_out,
 		"alive":alive.duplicate(),"winner":winner,"finished":finished}
