@@ -25,6 +25,7 @@ var _watch_available:=false
 var _context_header:Label
 var _tab := "table" # table | npc | drinks
 var _selected_npc := "counter"
+var _near_story_npc:=""
 var _offer_active := false
 var _offer_waiting := false
 var _offer_title := ""
@@ -181,6 +182,9 @@ func _sync_with_lobby() -> void:
 		_was_seated=is_seated
 		_was_near_bar=near_bar
 		var zone:=str(_lobby.get("_active_zone_id"))
+		var nearest_story:String=_lobby._bar_room.near_story_npc(p) if is_instance_valid(_lobby._bar_room) else ""
+		var story_changed:=nearest_story!=_near_story_npc
+		_near_story_npc=nearest_story
 		var context:=""
 		if _watch_available:context="watch"
 		elif is_seated:context="table"
@@ -188,9 +192,10 @@ func _sync_with_lobby() -> void:
 			match zone:
 				"bar_sit":context="seat"
 				"bar_talk":context="counter"
+				"bar_npc":context="social"
 				"bar_radio":context="music"
 				"bar_exit":context="exit"
-		if context!=_context_mode:
+		if context!=_context_mode or (story_changed and context in ["social","music","seat"]):
 			_context_mode=context
 			if not context.is_empty():_switch_tab(context)
 		_panel.visible=_panel.visible and not context.is_empty()
@@ -432,7 +437,7 @@ func _rebuild_content() -> void:
 	_status_lbl.visible=_tab=="table"
 	_buff_lbl.hide()
 	_seat_status_lbl.visible=_tab=="table"
-	_context_header.text={"table":"СТОЛ","seat":"СВОБОДНОЕ МЕСТО","counter":"СТОЙКА","npc":"СОБЕСЕДНИКИ","music":"МУЗЫКАЛЬНЫЙ АВТОМАТ","exit":"ВЫХОД","watch":"СТОЛ ЗАНЯТ","drinks":"НАПИТКИ"}.get(_tab,"ГОЛУБАЯ УСТРИЦА")
+	_context_header.text={"table":"СТОЛ","seat":"СВОБОДНОЕ МЕСТО","counter":"СТОЙКА","npc":"СОБЕСЕДНИКИ","social":"СОБЕСЕДНИК","music":"МУЗЫКАЛЬНЫЙ АВТОМАТ","exit":"ВЫХОД","watch":"СТОЛ ЗАНЯТ","drinks":"НАПИТКИ"}.get(_tab,"ГОЛУБАЯ УСТРИЦА")
 	_panel.set_deferred("size",Vector2(216,0))
 
 	_style_tab(_tab_table_btn, _tab == "table")
@@ -442,6 +447,8 @@ func _rebuild_content() -> void:
 
 	if _tab=="seat":
 		_sit_btn=_add_action_btn("СЕСТЬ [E]","sit")
+		if not _near_story_npc.is_empty():
+			_add_action_btn("ПОГОВОРИТЬ · "+str(OysterLoreData.get_npc(_near_story_npc).name).to_upper(),"talk_near")
 	elif _tab=="exit":
 		_exit_btn=_add_action_btn("ВЫЙТИ [E]","exit")
 	elif _tab=="watch":
@@ -450,6 +457,10 @@ func _rebuild_content() -> void:
 		_add_action_btn("ПОГОВОРИТЬ [E]","talk_counter")
 		_add_action_btn("НАПИТКИ","open_drinks")
 		_add_action_btn("СОБЕСЕДНИКИ","npc")
+	elif _tab=="social" and not _near_story_npc.is_empty():
+		var npc:=OysterLoreData.get_npc(_near_story_npc)
+		var title:=("• " if SaveData.get_oyster_available_chapter(_near_story_npc)>=0 else "")+str(npc.name).to_upper()
+		_add_action_btn(title+" [E]","talk_near")
 	elif _tab == "table":
 		_sit_btn = _add_action_btn("ВСТАТЬ [E]", "sit")
 		_add_action_btn("АРМРЕСТЛИНГ", "arm")
@@ -481,6 +492,8 @@ func _rebuild_content() -> void:
 			row.add_child(mug)
 	elif _tab=="music":
 		_build_music_menu()
+		if not _near_story_npc.is_empty():
+			_add_action_btn("ПОГОВОРИТЬ · "+str(OysterLoreData.get_npc(_near_story_npc).name).to_upper(),"talk_near")
 	else:
 		var lbl := Label.new()
 		lbl.text = "Меню бара · %d из %d кружек" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
@@ -499,6 +512,10 @@ func _add_action_btn(title: String, id: String) -> Button:
 	b.custom_minimum_size = Vector2(0, 26)
 	b.pressed.connect(func():
 		if id=="talk_counter":open_npc_talk("counter")
+		elif id=="talk_near":
+			if is_instance_valid(_lobby):
+				var near:String=_lobby._bar_room.near_story_npc(_lobby._get_local_player())
+				if not near.is_empty():open_npc_talk(near)
 		elif id=="npc":_switch_tab("npc")
 		elif id=="back_counter":_switch_tab("counter")
 		elif id == "open_drinks":

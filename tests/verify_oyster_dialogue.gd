@@ -18,6 +18,8 @@ func _ready()->void:
 				speakers[line.speaker]=true
 			assert(speakers.has("npc") and speakers.has("player"))
 		scene.open_talk(npc.id,"БАМБО")
+		assert(is_instance_valid(scene._npc_portrait) and scene._npc_portrait.part_count()==15)
+		assert(scene._npc_portrait._skin==({"counter":"oyster_counter","mai_lan":"oyster_ripple","filing":"oyster_filing","seam":"oyster_seam"}[npc.id]))
 		assert(scene._chapter_idx==0 and scene._current_meta().speaker=="npc")
 		scene._advance()
 		assert(scene._text_lbl.visible_characters==scene._current_line().length())
@@ -36,6 +38,27 @@ func _ready()->void:
 	assert(not sd.record_oyster_operation_result(true,[2],1,false))
 	assert(sd.record_oyster_operation_result(true,[1],1,false))
 	for npc in OysterLoreData.NPCS:assert(sd.get_oyster_available_chapter(npc.id)==1)
+	# Physical new NPCs have door-connected approaches and do not consume chairs.
+	var room:=BlueOysterRoom.new()
+	add_child(room)
+	assert(room.npc_rigs.size()==4 and room.player_seats.size()==4)
+	assert(room._door_reachable.size()>=105)
+	var actor:=Node2D.new()
+	add_child(actor)
+	for id in room.STORY_NPCS:
+		var found:=false
+		for cell in room._door_reachable:
+			actor.global_position=room.global_position+Vector2(cell)*room.WALK_CELL
+			if room.near_story_npc(actor)==id:found=true;break
+		assert(found)
+	for i in room.player_seats.size():
+		var found:=false
+		for cell in room._door_reachable:
+			var d:=Vector2(cell).distance_to(Vector2(room.player_seats[i].position)/room.WALK_CELL)*room.WALK_CELL
+			if d>=17. and d<=49.:found=true;break
+		assert(found)
+	actor.queue_free()
+	room.queue_free()
 	# Every selectable mask has game-specific banter, plus loss/pressure/win.
 	for skin in LoreData.CHARACTERS:
 		for game in ["duel","cards","foam","fate"]:

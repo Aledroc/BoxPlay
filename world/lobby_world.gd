@@ -610,9 +610,17 @@ func _update_active_zone() -> void:
 	if is_instance_valid(local_p) and not is_any_menu_open() and is_in_blue_oyster(local_p):
 		if int(local_p.get_meta("lobby_bar_seat",-1))>=0:_active_zone_id="bar_stand"
 		elif local_p.global_position.distance_to(_bar_room.global_position+BlueOysterRoom.DOOR)<=BlueOysterRoom.DOOR_RADIUS:_active_zone_id="bar_exit"
-		elif _bar_room.near_jukebox(local_p):_active_zone_id="bar_radio"
-		elif _bar_room.nearest_open_seat(local_p,players)>=0:_active_zone_id="bar_sit"
-		elif _near_bar_counter(local_p):_active_zone_id="bar_talk"
+		else:
+			var seat_idx:=_bar_room.nearest_open_seat(local_p,players)
+			var story_id:=_bar_room.near_story_npc(local_p)
+			if seat_idx>=0 and local_p.global_position.distance_to(_bar_room.seat_world(seat_idx))<=26.:
+				_active_zone_id="bar_sit"
+			elif _bar_room.near_jukebox(local_p):
+				_active_zone_id="bar_radio"
+			elif not story_id.is_empty() and (seat_idx<0 or local_p.global_position.distance_to(_bar_room.story_npc_world(story_id))<local_p.global_position.distance_to(_bar_room.seat_world(seat_idx))):
+				_active_zone_id="bar_npc"
+			elif seat_idx>=0:_active_zone_id="bar_sit"
+			elif _near_bar_counter(local_p):_active_zone_id="bar_talk"
 	elif is_instance_valid(local_p) and not is_any_menu_open() and local_p.global_position.distance_to(BlueOysterRoom.CAMP_ENTRY)<=BlueOysterRoom.DOOR_RADIUS:
 		_active_zone_id="bar_entry"
 	elif is_instance_valid(local_p) and not is_any_menu_open():
@@ -650,6 +658,9 @@ func _update_prompt_banner() -> void:
 			_prompt_label.text="[E] МУЗЫКАЛЬНЫЙ АВТОМАТ"
 		"bar_talk":
 			_prompt_label.text="[E] ПОГОВОРИТЬ СО СЧЁТЧИКОМ"
+		"bar_npc":
+			var npc_id:=_bar_room.near_story_npc(_get_local_player())
+			_prompt_label.text="[E] ПОГОВОРИТЬ · "+str(OysterLoreData.get_npc(npc_id).name).to_upper()
 		"start":
 			_prompt_label.text = "ЖДЁМ ХОСТА..." if is_client else "[E] СТАРТ ОПЕРАЦИИ"
 		"difficulty":
@@ -684,6 +695,9 @@ func _activate_zone(zone_id: String) -> void:
 			if is_instance_valid(_oyster.hub):_oyster.hub.open_music()
 		"bar_talk":
 			_bar_talk()
+		"bar_npc":
+			var npc_id:=_bar_room.near_story_npc(_get_local_player())
+			if not npc_id.is_empty() and is_instance_valid(_oyster.hub):_oyster.hub.open_npc_talk(npc_id)
 		"start":
 			_open_loadout_phase()
 		"difficulty":

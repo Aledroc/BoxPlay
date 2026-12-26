@@ -12,13 +12,21 @@ const DOOR_RADIUS := 29.0
 const FLOOR_SIZE := Vector2(232,177)
 const INDOOR_BOUNDS := Rect2(-185,-79,425,291)
 const DOOR := Vector2(-25.0,150.5) # 138,163 = approved mat
-const JUKEBOX_AXES:=Vector2(105.,162.)
-const JUKEBOX_APPROACH:=Vector2(-60.,114.)
+const JUKEBOX_AXES:=Vector2(100.,171.)
+const JUKEBOX_APPROACH:=Vector2(-60.,120.)
 const JUKEBOX_RADIUS:=24.
+# Native social guests have separate positions; they never occupy the four
+# multiplayer seats or participate in the host's seat mask.
+const STORY_NPCS:Dictionary={
+	"mai_lan":{"skin":"oyster_ripple","name":"Ripple","axes":Vector2(66.,169.),"dir":1,"sitting":false},
+	"filing":{"skin":"oyster_filing","name":"Filing","axes":Vector2(205.,166.),"dir":1,"sitting":true},
+	"seam":{"skin":"oyster_seam","name":"Seam","axes":Vector2(33.,107.),"dir":3,"sitting":false}
+}
+const STORY_TALK_RADIUS:=38.
 const INDOOR_COLOR := Color(.060,.079,.075,1)
 # First four are proven pairwise-separated reserved arrival points,
 # independent of network arrival order. The remainder are fallback.
-const SPAWN_AXES := [Vector2(94,159),Vector2(123,115),Vector2(168,155),Vector2(89,122),Vector2(101,143),Vector2(144,144),Vector2(130,152),Vector2(153,119)]
+const SPAWN_AXES := [Vector2(90,150),Vector2(123,115),Vector2(168,155),Vector2(89,122),Vector2(101,143),Vector2(144,144),Vector2(130,152),Vector2(153,119)]
 var anchors:Dictionary={}
 var draw_anchors:Array[Dictionary]=[]
 var collider:StaticBody2D
@@ -195,6 +203,14 @@ func _build_furniture()->void:
 	radio_art.modulate=Color(.86,.85,.77)
 	jukebox.add_child(radio_art)
 	_box_collision(JUKEBOX_AXES.x,JUKEBOX_AXES.y,7.5,6.)
+	for id in STORY_NPCS:
+		var rec:Dictionary=STORY_NPCS[id]
+		var axes:Vector2=rec.axes
+		if rec.sitting:
+			var foot:=iso(axes.x,axes.y)
+			var chair:=_group(str(rec.name)+"StoryChair",foot+Vector2(0,-1.))
+			_chair_sprite(chair,int(rec.dir),false,foot)
+		_add_npc(str(rec.name),str(rec.skin),int(rec.dir),axes.x,axes.y,bool(rec.sitting))
 
 func _chair_sprite(parent_node:Node2D,direction:int,back:bool,at:Vector2)->void:
 	var path:="res://assets/lobby/blue_oyster_runtime/field_chair_%d_%s.svg"%[direction,"backrest" if back else "base"]
@@ -311,6 +327,20 @@ func seat_direction(index:int)->int:
 func near_jukebox(player:Node2D)->bool:
 	return is_instance_valid(player) and contains_world(player.global_position) and player.global_position.distance_to(global_position+JUKEBOX_APPROACH)<=JUKEBOX_RADIUS
 
+func story_npc_world(id:String)->Vector2:
+	if not STORY_NPCS.has(id):return Vector2(INF,INF)
+	var axes:Vector2=STORY_NPCS[id].axes
+	return global_position+iso(axes.x,axes.y)
+
+func near_story_npc(player:Node2D)->String:
+	if not is_instance_valid(player) or not contains_world(player.global_position):return ""
+	var chosen:=""
+	var best:=STORY_TALK_RADIUS
+	for id in STORY_NPCS:
+		var dist:=player.global_position.distance_to(story_npc_world(id))
+		if dist<=best:best=dist;chosen=id
+	return chosen
+
 func nearest_open_seat(player:Node2D,players:Array,radius:float=32.)->int:
 	var chosen:=-1;var best:=radius*radius
 	for i in range(player_seats.size()):
@@ -347,7 +377,8 @@ func seat_release_point(player:Node2D,players:Array,index:int)->Vector2:
 		if distance<17. or distance>49. or not _arrival_clear(candidate,player,players):continue
 		# Prefer the closest connected side/rear approach, but never a
 		# narrow isolated pocket. Search a little farther if guests block it.
-		possible.append({"pos":candidate,"rank":distance+maxf(0.,face.dot(delta.normalized()))*6.})
+		var overlap_penalty:=30. if candidate.distance_to(DOOR)<=DOOR_RADIUS or (candidate.distance_to(JUKEBOX_APPROACH)<=JUKEBOX_RADIUS and distance>26.) else 0.
+		possible.append({"pos":candidate,"rank":distance+maxf(0.,face.dot(delta.normalized()))*6.+overlap_penalty})
 	if possible.is_empty():return Vector2(INF,INF)
 	possible.sort_custom(func(a:Dictionary,b:Dictionary)->bool:return float(a.rank)<float(b.rank))
 	return global_position+Vector2(possible[0].pos)

@@ -352,8 +352,8 @@ func set_player_skin(id:String)->void:
 	player_skin=id if not id.is_empty() else "boxhead"
 
 func _refresh_portraits()->void:
-	var real_bartender:=npc_id=="counter" or mode in ["drinks","toast","sleep"]
-	var signature:=player_skin+"|"+("bar" if real_bartender else npc_id)
+	var social_skin:String={"counter":"oyster_counter","mai_lan":"oyster_ripple","filing":"oyster_filing","seam":"oyster_seam"}.get(npc_id,"oyster_counter")
+	var signature:=player_skin+"|"+social_skin
 	if signature==_portrait_key and is_instance_valid(_player_portrait):return
 	_portrait_key=signature
 	for child in _portrait_layer.get_children():
@@ -363,13 +363,11 @@ func _refresh_portraits()->void:
 	if not _player_portrait.configure(player_skin,Vector2.ONE,Vector2.ZERO):
 		_player_portrait.configure("boxhead",Vector2.ONE,Vector2.ZERO)
 	_player_portrait.update_pose(1,Vector2(1,.5),Vector2.ZERO,false,false,.035,Color(.99,.96,.89))
-	_npc_portrait=null
-	if real_bartender:
-		_npc_portrait=NPC_PORTRAIT.new()
-		_portrait_layer.add_child(_npc_portrait)
-		if _npc_portrait.configure_social("oyster_counter"):
-			_npc_portrait.update_pose(3,Vector2(-1,.5),Vector2.ZERO,false,false,.035,Color(.99,.96,.89))
-			_npc_portrait.fix_elbow_layers()
+	_npc_portrait=NPC_PORTRAIT.new()
+	_portrait_layer.add_child(_npc_portrait)
+	if _npc_portrait.configure_social(social_skin):
+		_npc_portrait.update_pose(3,Vector2(-1,.5),Vector2.ZERO,false,false,.035,Color(.99,.96,.89))
+		_npc_portrait.fix_elbow_layers()
 	_fit_portraits()
 
 func _fit_portraits()->void:
@@ -408,7 +406,7 @@ func _draw() -> void:
 	if is_instance_valid(_player_portrait):
 		_draw_native_caption(Vector2(w*.25,h*.625),player_name,player_accent)
 	if is_instance_valid(_npc_portrait):
-		_draw_native_caption(Vector2(w*.75,h*.625),"СЧЁТЧИК",Color("#c9a24b"))
+		_draw_native_caption(Vector2(w*.75,h*.625),str(npc.get("name","")).to_upper(),npc_col)
 	else:
 		_draw_portrait(Vector2(w*.75,h*.43),npc_col,String(npc.get("name","")),false,false)
 

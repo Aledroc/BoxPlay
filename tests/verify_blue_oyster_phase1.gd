@@ -226,7 +226,7 @@ func seat_valid(p:PlayerEntity,index:int)->bool:
 
 func solo()->void:
 	check(lobby._bar_room.room_ready,"approved actual room and loaded assets")
-	check(lobby._bar_room.npc_rigs.size()==1 and lobby._bar_room.npc_rigs[0].part_count()==15,"one full approved original bartender, no unaccepted NPC skins")
+	check(lobby._bar_room.npc_rigs.size()==4 and lobby._bar_room.npc_rigs.all(func(r):return r.part_count()==15),"four independent native social NPC rigs")
 	check(lobby._bar_room.npc_rigs[0]._skin=="oyster_counter","approved bartender's isolated modular art")
 	check(lobby._bar_room.player_seats.size()==4,"four real native low-chair seats with role-specific axes")
 	var tent:=lobby.current_room.pieces.get_node("Prop_tent_supply") as Sprite2D
