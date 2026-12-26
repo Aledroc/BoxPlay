@@ -14,6 +14,10 @@ var _ground_anchors:=[Vector2.ZERO,Vector2.ZERO]
 var _ray_targets:=[Vector2.ZERO,Vector2.ZERO]
 var _scatter:=Node2D.new()
 var _scatter_width:=0.
+var _wear_lens:=[0,0]
+
+func set_lens_states(states:Array)->void:
+	if states.size()==2:_wear_lens=[int(states[0]),int(states[1])]
 
 func lens_visible(_index:int)->bool:
 	return sin(_hull_angle)>.09
@@ -69,9 +73,12 @@ func update_pose(forward:Vector2,angle:float,on:bool,dt:float,body_shift:Vector2
 		_ray_targets[i]=projected_corner+along*142.+Vector2(body_shift.x,0.)
 		_scatter_width=55.*across.length()
 		light.transform=Transform2D(along,across,ground)
-		light.energy=lerpf(light.energy,_light_target,1.-exp(-dt*12.))
-		if absf(light.energy-_light_target)<.025:light.energy=_light_target
-		light.enabled=on or light.energy>.025
+		var condition:int=_wear_lens[i]
+		var target:=0. if condition==2 else (_light_target*.67 if condition==1 else _light_target)
+		light.color=Color("#e8745b") if condition==1 else Color("#fff0be")
+		light.energy=lerpf(light.energy,target,1.-exp(-dt*12.))
+		if absf(light.energy-target)<.025:light.energy=target
+		light.enabled=(on and condition!=2) or light.energy>.025
 	queue_redraw();_scatter.queue_redraw()
 
 func _draw_scattering()->void:
@@ -85,13 +92,13 @@ func _draw_scattering()->void:
 		# End a few logical pixels into the faint road halo, providing
 		# a continuous tapered path rather than two disconnected shapes.
 		var len:=offset.length()+4.
-		var col:=Color(1.,.94,.76,clampf(light.energy*.28,0.,.24))
+		var col:=Color(light.color.r,light.color.g,light.color.b,clampf(light.energy*.28,0.,.24))
 		_scatter.draw_set_transform(start,offset.angle())
 		_scatter.draw_texture_rect(AIR_SOFT,Rect2(Vector2(0.,-_scatter_width*.5),Vector2(len,_scatter_width)),false,col)
 	_scatter.draw_set_transform(Vector2.ZERO)
 
 func _draw()->void:
-	if not lights_on or lamps.size()!=2:return
+	if lamps.size()!=2:return
 	var face:=sin(_hull_angle)
 	for i in 2:
 		# In strict horizontal side view the front plane is edge-on:
@@ -99,16 +106,27 @@ func _draw()->void:
 		if not lens_visible(i):continue
 		var weight:=clampf(face*1.6,.24,1.)
 		var p:Vector2=_corners[i]
-		# Only the exposed beginning of the ray belongs above the nose
-		# panel. The long feathered path is still behind the body. The
-		# little overlap joins the painted lens to the visible portion,
-		# without putting a broad beam on top of the vehicle.
-		var direction:Vector2=_ray_targets[i]-p
-		var strength:=clampf(lamps[i].energy*.89,0.,.61)
-		if direction.length()>1. and strength>.01:
-			draw_set_transform(p,direction.angle())
-			draw_texture_rect(AIR_SOFT,Rect2(Vector2(0.,-4.8),Vector2(25.,9.6)),false,Color(lamps[i].color.r,lamps[i].color.g,lamps[i].color.b,strength))
-			draw_set_transform(Vector2.ZERO)
-		draw_circle(p,5.1,Color(1.,.91,.54,.11*weight),true,-1.,true)
-		draw_circle(p,3.8,Color(1.,.96,.79,.42*weight),true,-1.,true)
-		draw_circle(p,2.4,Color(1.,.96,.78,weight),true,-1.,true)
+		var condition:int=_wear_lens[i]
+		# The same approved short near-lens continuity, with the worn
+		# lens colour/condition applied to this decorative overlay only.
+		if lights_on and condition!=2:
+			var direction:Vector2=_ray_targets[i]-p
+			var strength:=clampf(lamps[i].energy*.89,0.,.61)
+			if direction.length()>1. and strength>.01:
+				draw_set_transform(p,direction.angle())
+				draw_texture_rect(AIR_SOFT,Rect2(Vector2(0.,-4.8),Vector2(25.,9.6)),false,Color(lamps[i].color.r,lamps[i].color.g,lamps[i].color.b,strength))
+				draw_set_transform(Vector2.ZERO)
+		if condition==2:
+			draw_circle(p,3.5,Color("#383630"),true,-1.,true)
+			draw_arc(p,3.5,0.,TAU,14,Color("#1c201a"),.85,true)
+			draw_polyline(PackedVector2Array([p+Vector2(-2,2),p+Vector2(-.5,0),p+Vector2(1.7,-2.5)]),Color("#a2957b"),.55,true)
+			draw_line(p+Vector2(-.5,0),p+Vector2(2.4,1.3),Color("#716b5d"),.48,true)
+		elif condition==1:
+			draw_circle(p,3.5,Color("#813f31"),true,-1.,true)
+			if lights_on:
+				draw_circle(p,4.7,Color(1.,.41,.29,.12*weight),true,-1.,true)
+				draw_circle(p,2.4,Color(.95,.39,.29,weight),true,-1.,true)
+		elif lights_on:
+			draw_circle(p,5.1,Color(1.,.91,.54,.11*weight),true,-1.,true)
+			draw_circle(p,3.8,Color(1.,.96,.79,.42*weight),true,-1.,true)
+			draw_circle(p,2.4,Color(1.,.96,.78,weight),true,-1.,true)

@@ -1,0 +1,57 @@
+extends RefCounted
+# Generated from wear_shapes.json; use tools/bake_jeep_wear_data.py
+const GRIME:=[
+	{"face":"side","onset":0.04,"tone":0.92,"poly":[Vector2(-51,20),Vector2(-43,22),Vector2(-37,20),Vector2(-32,23),Vector2(-22,20),Vector2(-22,24),Vector2(-30,27),Vector2(-44,25),Vector2(-51,24)]},
+	{"face":"side","onset":0.12,"tone":1.12,"poly":[Vector2(-49,29),Vector2(-45,32),Vector2(-42,30),Vector2(-37,31),Vector2(-40,27),Vector2(-46,26),Vector2(-49,27)]},
+	{"face":"side","onset":0.22,"tone":0.83,"poly":[Vector2(-19,20),Vector2(-12,23),Vector2(-7,21),Vector2(2,22),Vector2(10,20),Vector2(13,24),Vector2(6,26),Vector2(-3,25),Vector2(-13,26),Vector2(-19,23)]},
+	{"face":"side","onset":0.4,"tone":0.96,"poly":[Vector2(-49,35),Vector2(-44,37),Vector2(-40,33),Vector2(-37,35),Vector2(-42,40),Vector2(-50,37)]},
+	{"face":"side","onset":0.68,"tone":0.72,"poly":[Vector2(-35,24),Vector2(-31,27),Vector2(-30,31),Vector2(-25,27),Vector2(-24,22)]},
+	{"face":"fender_rear","onset":0.05,"tone":1.0,"poly":[Vector2(-14,29),Vector2(-10,27),Vector2(-6,29),Vector2(0,28),Vector2(6,30),Vector2(11,28),Vector2(13,30),Vector2(8,30.5),Vector2(-5,30.3),Vector2(-13,30.5)]},
+	{"face":"fender_front","onset":0.1,"tone":1.1,"poly":[Vector2(-14,28),Vector2(-9,24),Vector2(-6,27),Vector2(-1,25),Vector2(4,27),Vector2(11,26),Vector2(14,29),Vector2(8,30.2),Vector2(-7,30.4)]},
+	{"face":"fender_front","onset":0.38,"tone":0.81,"poly":[Vector2(-13,20),Vector2(-8,20.3),Vector2(-4,23),Vector2(-7,25),Vector2(-12,24)]},
+	{"face":"fender_rear","onset":0.48,"tone":0.82,"poly":[Vector2(3,20),Vector2(9,20),Vector2(13,23),Vector2(9,26),Vector2(6,24)]},
+	{"face":"hood","onset":0.46,"tone":1.07,"poly":[Vector2(15,-18),Vector2(21,-16),Vector2(19,-13),Vector2(28,-15),Vector2(25,-18)]},
+	{"face":"hood","onset":0.57,"tone":0.92,"poly":[Vector2(46,18),Vector2(51,17),Vector2(48,13),Vector2(44,14),Vector2(40,16),Vector2(42,18)]},
+	{"face":"hood","onset":0.75,"tone":0.74,"poly":[Vector2(22,16),Vector2(31,15),Vector2(33,17),Vector2(36,16),Vector2(38,18),Vector2(31,19),Vector2(25,18)]},
+	{"face":"nose","onset":0.22,"tone":0.91,"poly":[Vector2(-20,19),Vector2(-14,20),Vector2(-7,19),Vector2(0,21),Vector2(5,18),Vector2(16,20),Vector2(20,19),Vector2(20,22),Vector2(7,23),Vector2(-9,23),Vector2(-20,22)]},
+	{"face":"nose","onset":0.63,"tone":1.05,"poly":[Vector2(-19,24),Vector2(-15,26),Vector2(-12,24),Vector2(-9,28),Vector2(-11,29),Vector2(-18,28)]},
+	{"face":"nose","onset":0.7,"tone":0.84,"poly":[Vector2(12,24),Vector2(20,26),Vector2(20,29),Vector2(16,29),Vector2(13,27),Vector2(10,29),Vector2(9,26)]},
+	{"face":"side","onset":0.36,"tone":0.82,"poly":[Vector2(-50,24),Vector2(-41,25),Vector2(-37,27),Vector2(-33,24),Vector2(-29,26),Vector2(-23,23),Vector2(-22,29),Vector2(-28,31),Vector2(-34,28),Vector2(-39,33),Vector2(-48,31),Vector2(-50,28)]},
+	{"face":"fender_front","onset":0.54,"tone":0.94,"poly":[Vector2(-13,21),Vector2(-9,23),Vector2(-4,22),Vector2(2,25),Vector2(8,23),Vector2(14,27),Vector2(11,29),Vector2(3,28),Vector2(-4,29),Vector2(-8,26),Vector2(-14,27)]},
+	{"face":"hood","onset":0.82,"tone":0.68,"poly":[Vector2(16,-18),Vector2(22,-17),Vector2(29,-18),Vector2(26,-15),Vector2(21,-13),Vector2(17,-14)]},
+	{"face":"rear","onset":0.29,"tone":0.95,"shade":0.19,"poly":[Vector2(-21,20),Vector2(-16,22),Vector2(-15,25),Vector2(-19,27),Vector2(-21,25)]},
+	{"face":"rear","onset":0.29,"tone":0.95,"shade":0.19,"poly":[Vector2(15,20),Vector2(21,20),Vector2(21,26),Vector2(18,29),Vector2(15,26)]},
+	{"face":"side","onset":0.42,"tone":1.1,"shade":0.29,"poly":[Vector2(-50,22),Vector2(-43,22),Vector2(-41,28),Vector2(-37,25),Vector2(-29,30),Vector2(-24,26),Vector2(-23,20),Vector2(-32,21),Vector2(-43,20)]},
+	{"face":"side","onset":0.59,"tone":1.0,"shade":0.19,"poly":[Vector2(-15,20),Vector2(-11,25),Vector2(-8,22),Vector2(-3,28),Vector2(3,24),Vector2(7,26),Vector2(13,21),Vector2(12,20)]},
+	{"face":"fender_front","onset":0.42,"tone":1.02,"shade":0.24,"poly":[Vector2(-14,21),Vector2(-7,21),Vector2(-4,25),Vector2(-1,23),Vector2(5,26),Vector2(10,23),Vector2(14,26),Vector2(12,29),Vector2(4,28),Vector2(-5,29),Vector2(-11,27)]},
+	{"face":"fender_rear","onset":0.46,"tone":1.08,"shade":0.25,"poly":[Vector2(-13,21),Vector2(-8,23),Vector2(-4,20),Vector2(2,25),Vector2(8,23),Vector2(13,26),Vector2(11,29),Vector2(4,27),Vector2(-3,29),Vector2(-11,27)]},
+	{"face":"hood","onset":0.66,"tone":0.82,"shade":0.17,"poly":[Vector2(52,-18),Vector2(51,-11),Vector2(46,-12),Vector2(44,-16),Vector2(40,-14),Vector2(36,-19),Vector2(46,-19)]},
+	{"face":"hood","onset":0.68,"tone":0.9,"shade":0.21,"poly":[Vector2(52,19),Vector2(52,13),Vector2(47,14),Vector2(44,11),Vector2(41,14),Vector2(37,16),Vector2(42,19)]},
+	{"face":"nose","onset":0.48,"tone":0.78,"shade":0.24,"poly":[Vector2(-20,19),Vector2(-14,20),Vector2(-7,19),Vector2(0,21),Vector2(7,19),Vector2(13,21),Vector2(20,19),Vector2(20,23),Vector2(13,25),Vector2(6,24),Vector2(-3,23),Vector2(-10,25),Vector2(-20,24)]},
+	{"face":"side","onset":0.49,"tone":1.26,"shade":0.4,"poly":[Vector2(-51,20),Vector2(-43,21),Vector2(-39,29),Vector2(-34,28),Vector2(-29,33),Vector2(-23,28),Vector2(-22,21),Vector2(-34,22),Vector2(-45,20)]},
+	{"face":"side","onset":0.51,"tone":1.32,"shade":0.39,"poly":[Vector2(-20,20),Vector2(-15,25),Vector2(-9,24),Vector2(-4,27),Vector2(2,26),Vector2(7,32),Vector2(12,27),Vector2(14,20),Vector2(6,20),Vector2(-4,21),Vector2(-10,20)]},
+	{"face":"fender_front","onset":0.52,"tone":1.24,"shade":0.39,"poly":[Vector2(-14,20),Vector2(-7,20),Vector2(-4,24),Vector2(3,22),Vector2(10,24),Vector2(14,21),Vector2(14,29),Vector2(7,30),Vector2(2,27),Vector2(-3,30),Vector2(-9,27),Vector2(-14,29)]},
+	{"face":"fender_rear","onset":0.52,"tone":1.24,"shade":0.39,"poly":[Vector2(-14,20),Vector2(-8,21),Vector2(-3,25),Vector2(2,23),Vector2(7,25),Vector2(14,22),Vector2(14,28),Vector2(7,30),Vector2(2,28),Vector2(-2,30),Vector2(-7,27),Vector2(-14,29)]},
+	{"face":"hood","onset":0.72,"tone":0.91,"shade":0.29,"poly":[Vector2(15,-19),Vector2(26,-18),Vector2(30,-15),Vector2(35,-17),Vector2(45,-15),Vector2(49,-18),Vector2(52,-19),Vector2(39,-19),Vector2(28,-20),Vector2(19,-20)]},
+	{"face":"hood","onset":0.74,"tone":0.91,"shade":0.3,"poly":[Vector2(52,19),Vector2(47,12),Vector2(43,15),Vector2(39,12),Vector2(35,14),Vector2(30,18),Vector2(36,19),Vector2(43,18),Vector2(49,20)]},
+	{"face":"nose","onset":0.56,"tone":1.17,"shade":0.31,"poly":[Vector2(-21,18),Vector2(-13,19),Vector2(-5,20),Vector2(1,19),Vector2(8,21),Vector2(16,18),Vector2(21,19),Vector2(21,24),Vector2(11,25),Vector2(3,24),Vector2(-3,26),Vector2(-11,24),Vector2(-21,25)]},
+]
+const STAIN:=[
+	{"face":"hood","tone":1.0,"poly":[Vector2(52,6),Vector2(48,9),Vector2(45,7),Vector2(42,11),Vector2(47,14),Vector2(44,17),Vector2(50,19),Vector2(52,16)]},
+	{"face":"hood","tone":0.68,"poly":[Vector2(40,14),Vector2(43,15),Vector2(42,18),Vector2(39,17)]},
+	{"face":"hood","tone":0.74,"poly":[Vector2(39,6),Vector2(41,7),Vector2(39,8),Vector2(37,7)]},
+	{"face":"hood","tone":0.62,"poly":[Vector2(46,4),Vector2(48,5),Vector2(47,7),Vector2(45,6)]},
+	{"face":"nose","tone":0.9,"poly":[Vector2(6,34),Vector2(12,37),Vector2(16,35),Vector2(20,37),Vector2(20,31),Vector2(17,28),Vector2(13,31),Vector2(9,27),Vector2(8,31),Vector2(6,32)]},
+	{"face":"nose","tone":0.8,"poly":[Vector2(13,27),Vector2(15,26),Vector2(16,23),Vector2(14,22),Vector2(13,25)]},
+	{"face":"nose","tone":0.6,"poly":[Vector2(7,22),Vector2(9,24),Vector2(8,26),Vector2(6,24)]},
+]
+const SCRATCHES:=[
+	{"face":"side","poly":[Vector2(-48,35),Vector2(-45,32),Vector2(-41,31),Vector2(-38,27)]},
+	{"face":"nose","poly":[Vector2(18,39),Vector2(15,36),Vector2(16,32),Vector2(12,29)]},
+	{"face":"hood","poly":[Vector2(49,15),Vector2(46,12),Vector2(44,13),Vector2(42,9)]},
+]
+const REAR_STAIN:=[
+	{"face":"side_rear","tone":0.86,"poly":[Vector2(-50,35),Vector2(-44,38),Vector2(-39,35),Vector2(-42,30),Vector2(-37,28),Vector2(-43,27),Vector2(-48,29)]},
+	{"face":"side_rear","tone":0.62,"poly":[Vector2(-34,33),Vector2(-32,34),Vector2(-31,31),Vector2(-35,30)]},
+	{"face":"rear","tone":0.83,"poly":[Vector2(14,26),Vector2(16,32),Vector2(17,31),Vector2(20,35),Vector2(21,31),Vector2(20,26),Vector2(15,24),Vector2(14,22)]},
+]

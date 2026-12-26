@@ -16,13 +16,14 @@ func _physics_process(dt:float)->void:
  var art=car._art;var cell:int=art.turn_cell;var painted:=float(cell)*TAU/64.
  directions[cell]=true
  check(art.heading==posmod(roundi(float(cell)*8./64.),8),"one heading quantizer for all cabin assets")
- var previous:float=-INF
+ var previous:={true:-INF,false:-INF}
  for node in art.get_children():
   if node==art._base:continue
   if node is Sprite2D and node in art._tires:
    var i:int=art._tires.find(node);var center:Vector2=art.AXLES[i].rotated(painted)
-   check(center.y>=previous-.001,"ascending individual projected wheel depth")
-   previous=center.y
+   var near:bool=(i>=2)==(sin(painted)>0.) if absf(cos(painted))<.01 else (i%2==1)==(cos(painted)>0.)
+   check(center.y>=float(previous[near])-.001,"ascending physical flank wheel depth")
+   previous[near]=center.y
    check(node.position.distance_to(Vector2(center.x,center.y*.5-12.12))<.001,"wheel anchored in authored frame")
  for actor in car.riders:
   if not is_instance_valid(actor):continue

@@ -36,6 +36,7 @@ const JeepSprite := preload("res://entities/vehicles/arcade_jeep_art.gd")
 const ArcadeDrive := preload("res://entities/vehicles/arcade_jeep_feel.gd")
 const GroundTrace := preload("res://entities/vehicles/jeep_ground_trace.gd")
 const RoadLamp := preload("res://entities/vehicles/jeep_headlamp.gd")
+const Wear := preload("res://entities/vehicles/jeep_wear_state.gd")
 const RIDER_SCALE := 1.32
 const DISPLAY_SCALE := 0.98
 # Seat centers in the same model coordinates as tools/escort_jeep.mjs.
@@ -67,6 +68,7 @@ var headlights_on:=false
 var _trace:=GroundTrace.new()
 var _headlamp:=RoadLamp.new()
 var _effect_surface:="grass"
+var _wear:=Wear.new()
 
 func toggle_headlights(player:PlayerEntity)->bool:
 	if replica or is_dead or player!=driver or not is_instance_valid(player) or player.is_dead or player.map_open:return false
@@ -74,6 +76,7 @@ func toggle_headlights(player:PlayerEntity)->bool:
 	return true
 
 func _update_headlamp(dt:float)->void:
+	_headlamp.set_lens_states(_wear.lens)
 	_headlamp.update_pose(Vector2.from_angle(rotation),float(_art.turn_cell)*TAU/float(_art.TURN_VIEWS),headlights_on,dt,_art._front.position,_art._front.rotation,_art._front.scale*2.)
 
 
@@ -104,6 +107,7 @@ func _ready() -> void:
 	_view.rotation = -rotation
 	add_child(_view)
 	_view.add_child(_art)
+	_art.set_wear(_wear)
 	add_child(_trace)
 	_view.add_child(_headlamp)
 	_art.drive(Vector2.UP, 0.0)
@@ -364,6 +368,7 @@ func _physics_process(delta: float) -> void:
 		if _ram_cooldowns[id] <= 0.0:
 			_ram_cooldowns.erase(id)
 	if not is_instance_valid(driver):
+		_wear.age(delta);_art.refresh_wear()
 		_update_headlamp(delta)
 		_drive_feel.settle(delta)
 		_art.set_body_pose(Vector4(0.,_drive_feel.pitch,_drive_feel.roll,_drive_feel.lift))
@@ -422,6 +427,7 @@ func _drive(controls: Vector2, delta: float) -> void:
 	_art.drive(forward,signed_distance)
 	_art.set_body_pose(Vector4(_steering,_drive_feel.pitch,_drive_feel.roll,_drive_feel.lift))
 	_trace.sample(before,global_position,rotation,_effect_surface)
+	_wear.travel(travel.length(),_effect_surface);_wear.age(delta);_art.refresh_wear()
 	_update_headlamp(delta)
 	if not branch_id.is_empty():_branch_fx.queue_redraw()
 
@@ -479,6 +485,10 @@ func take_damage(amount: float, _attacker: Node = null, _knockback: Vector2 = Ve
 	if is_dead:
 		return
 	health = maxf(0.0, health - amount)
+	if is_instance_valid(_attacker) and _attacker is Node2D:
+		var cosmetic_point:=to_local((_attacker as Node2D).global_position)
+		_wear.cosmetic_contact(cosmetic_point,_attacker is CreatureBase and not (_attacker is PlayerEntity))
+		_art.refresh_wear()
 	_impact_flash = 0.14
 	_bar.queue_redraw()
 	if health <= 0.0:
@@ -502,7 +512,7 @@ func network_state() -> Array:
 	for p in riders:
 		slots.append(p.player_index if is_instance_valid(p) else 0)
 	return [get_instance_id(), global_position, rotation, _art.rolling_distance, health, slots, velocity,
-		_art.signed_odometer, _art.body_pose,headlights_on,_trace.surface_code(_effect_surface)]
+		_art.signed_odometer, _art.body_pose,headlights_on,_trace.surface_code(_effect_surface),_wear.snapshot()]
 
 
 func apply_replica(data: Array, world: Node) -> void:
@@ -515,6 +525,8 @@ func apply_replica(data: Array, world: Node) -> void:
 	_has_motion_sample=data.size()>=9 and data[8] is Vector4
 	if data.size()>=11:
 		headlights_on=bool(data[9]);_effect_surface=_trace.surface_name(int(data[10]))
+	if data.size()>=12 and data[11] is PackedFloat32Array:
+		_wear.apply_snapshot(data[11]);_art.refresh_wear()
 	if _has_motion_sample:
 		_network_odo=float(data[7]);_visual_target=data[8]
 		if snap:
@@ -579,28 +591,27 @@ func _draw_rider(i: int, center: Vector2) -> void:
 	var forward := Vector2.from_angle(float(_art.turn_cell)*TAU/float(_art.TURN_VIEWS))
 	var across := forward.orthogonal() * Vector2(1,0.5)
 	var reach := forward * Vector2(1,0.5)
-	# Keep the pelvis on the cushion and the steering wheel fixed to the dashboard.
-	var hips := center + Vector2(0, 17)
-	var wheel := center + reach * 10 + Vector2(0, 12)
-	center = hips - Vector2(0, 17 * RIDER_SCALE)
-	# The seated pose is a function of the exact 64-angle body pose.
-	# Do not jump the whole rider when the 8 portrait views change.
-	var altitude:=absf(forward.x)
-	var depth:=Vector2(SEATS[i]).rotated(float(_art.turn_cell)*TAU/float(_art.TURN_VIEWS)).y
-	center.x+=lerpf(3.,-2.,smoothstep(-2.,2.,depth))*smoothstep(.72,1.,altitude)
-	if i>=2:center.y+=3.*smoothstep(.72,1.,forward.y)
-	if i<2:center.y-=2.*smoothstep(.72,1.,-forward.y)
+	# The cabin emits the actual cushion projection at z=30. Every other
+	# seated joint is drawn relative to this same pelvis point. The
+	# dashboard steering wheel is the projection of its cabin location.
+	var hips:=center
+	var seat:Vector2=SEATS[i]
+	var wheel:=_art.project_art_point(Vector2(6.,seat.y),43.)
+	var axial:=smoothstep(.60,1.,absf(forward.y))
+	var seated_height:=lerpf(21.3,18.3,axial)
+	center=hips-Vector2(0.,seated_height)+reach*.75
 	var shoulder := center + Vector2(0, 9 * RIDER_SCALE)
 	for side: int in [-1, 1]:
 		var suffix := "_left" if side < 0 else "_right"
 		var hip := hips + across * side * 3.0
-		var knee := hip + reach * 8 + Vector2.UP
-		_draw_limb(rig, "shin" + suffix, knee, knee + Vector2(0, 6), 4.3)
+		var knee := hip + reach * 8.5 + Vector2(0.,1.4)
+		_draw_limb(rig, "shin" + suffix, knee, knee + reach*1.5 + Vector2(0, 4.4), 4.3)
 		_draw_limb(rig, "thigh" + suffix, hip, knee, 5)
 	if torso:
 		var size := torso.get_size()
 		size *= 13.0 * RIDER_SCALE / maxf(size.x, size.y)
-		_occupant.draw_texture_rect(torso, Rect2(center + Vector2(0, 11 * RIDER_SCALE) - size * 0.5, size), false)
+		size.y*=lerpf(1.,.86,axial)
+		_occupant.draw_texture_rect(torso, Rect2(center + Vector2(0, lerpf(11.*RIDER_SCALE,10.8,axial)) - size * 0.5, size), false)
 	if i == 0 and forward.y >= -0.1:
 		_occupant.draw_arc(wheel, 4.4, 0, TAU, 12, Color("211e16"), 1.8)
 	for side: int in [-1, 1]:
