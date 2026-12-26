@@ -249,7 +249,7 @@ const STRATAGEMS: Dictionary = {
 	},
 	"m67": {
 		"id": "m67",
-		"name": "Осколочные гранаты M67",
+		"name": "Безоткатка M67",
 		"combo": ["D", "L", "R", "R", "L"],
 		"cooldown": 120.0,
 		"delay": 3.0,

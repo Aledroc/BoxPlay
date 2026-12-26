@@ -1,11 +1,12 @@
 class_name StratagemPreview
 extends Control
+
+const FieldArt = preload("res://assets/stratagems/visuals/field_art.gd")
 ## A small, silent, local presentation loop. No mission nodes, input, network,
 ## gameplay, weapon instances, damage or timers are created by this catalogue.
 const LOOP_SECONDS:=4.8
-const GROUND:=preload("res://assets/missions/props/ground_jungle_tile.jpg")
-const PLANT:=preload("res://assets/missions/props/prop_palm_tree.png")
-const BEACON:=preload("res://assets/stratagems/visuals/beacon.svg")
+const GROUND:=preload("res://assets/missions/vn_lobby_style/lobby_jungle_ground.jpg")
+const PLANT:=preload("res://assets/missions/foliage/approved_palm.png")
 const CRATE:=preload("res://assets/stratagems/visuals/supply_crate.svg")
 const BASE:=preload("res://assets/stratagems/visuals/turret_base.svg")
 const WALL:=preload("res://assets/stratagems/visuals/sandbag_wall.svg")
@@ -16,18 +17,29 @@ var item_id:=""
 var elapsed:=0.0
 var cue:=Color("#dfc37f")
 var category:=""
-var _art:Texture2D
 var _head:Texture2D
 var _asset_id:=""
-static var _explosion_frames_cache: Array[Texture2D] = []
 var _redraw_timer: float = 0.0
 var _field_light: TextureRect
+var _ground: TextureRect
+const BurnVisual := preload("res://effects/actor_burn.gd")
+var _burns: Array[BurnVisual]=[]
+var _napalm: ColorRect
+var _mist: ColorRect
 const FIELD_LIGHT_PATH := "res://ui/field_light_preview.gd"
-var _flare:Texture2D=preload("res://assets/effects/flare_glob.svg")
 var _frames:Array[Texture2D]=[]
 
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_ground=TextureRect.new()
+	_ground.texture=GROUND
+	_ground.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	_ground.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_ground.show_behind_parent=true
+	_ground.modulate=Color(.87,.9,.76)
+	add_child(_ground)
+	_ground.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ground.offset_bottom=-28.
 	clip_contents=true
 	custom_minimum_size=Vector2(300,170)
 	size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -47,6 +59,39 @@ func select_item(id:String)->void:
 func _refresh_activity()->void:
 	var active:=is_visible_in_tree() and not item_id.is_empty()
 	set_process(active)
+	if active and item_id=="agent_orange":
+		if not _mist:_mist=FieldArt.mist_layer(self,3.2)
+		_mist.hide()
+	elif _mist:
+		_mist.hide()
+		_mist.queue_free()
+		_mist=null
+	if active and item_id=="napalm_f4":
+		if not _napalm:
+			_napalm=ColorRect.new()
+			_napalm.show_behind_parent=true
+			_napalm.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			var mat:=ShaderMaterial.new()
+			mat.shader=preload("res://entities/strikes/napalm_fire.gdshader")
+			_napalm.material=mat
+			add_child(_napalm)
+		_napalm.hide()
+	elif _napalm:
+		_napalm.hide()
+		_napalm.queue_free()
+		_napalm=null
+	for burn in _burns:
+		burn.hide()
+		burn.queue_free()
+	_burns.clear()
+	if active and item_id in ["napalm_f4","turret_flamer"]:
+		for i in (4 if item_id=="napalm_f4" else 3):
+			var burn:=BurnVisual.new()
+			burn.seed_offset=2.37*i
+			burn.process_mode=Node.PROCESS_MODE_DISABLED
+			add_child(burn)
+			burn.hide()
+			_burns.append(burn)
 	if active and item_id=="flare":
 		if _field_light==null:
 			# Load the plates only when the catalogue actually needs this card.
@@ -61,35 +106,27 @@ func _refresh_activity()->void:
 		_field_light.queue_free()
 		_field_light=null
 	if not active:
-		_art=null;_head=null;_frames.clear();_asset_id=""
+		_head=null;_frames.clear();_asset_id=""
 		return
 	if _asset_id==item_id:return
 	_asset_id=item_id
 	if item_id=="flare":
-		_art=null;_head=null;_frames.clear()
+		_head=null;_frames.clear()
 		return
-	_art=StratagemData.load_icon(item_id)
 	_head=null;_frames.clear()
-	if category=="turret" and item_id!="barricade_sandbags":
-		var art_id:String={"turret_m60":"m60","turret_m2":"m14","turret_mortar":"m79","turret_flamer":"flamethrower_m2a1","turret_rocket":"m72_law"}.get(item_id,"m60")
-		var path:="res://assets/weapons/held_hd/"+art_id+".png"
-		if ResourceLoader.exists(path):_head=load(path) as Texture2D
-	elif item_id=="furry_mech":
-		_head=load("res://assets/vehicles/mech_hull.svg") as Texture2D
-	elif item_id=="jeep_m151":
-		var atlas:=AtlasTexture.new()
-		atlas.atlas=load("res://assets/missions/jeep.svg") as Texture2D
-		var cell:=atlas.atlas.get_size()/Vector2(8,8)
-		atlas.region=Rect2(Vector2(0,1)*cell,cell)
-		_head=atlas
+	if FieldArt.HEADS.has(item_id):
+		_head=FieldArt.HEADS[item_id]
+	elif item_id in ["furry_mech","jeep_m151"]:
+		_head=FieldArt.cargo_texture(item_id)
+	elif item_id=="flak_m69":
+		_head=load("res://assets/stratagems/vest_study/vest_views.gd").get_view(2,0,false)
+	elif item_id=="prc25":
+		_head=load("res://assets/stratagems/visuals/radio.svg")
 	elif category=="equipment":
-		var path:="res://assets/weapons/held_hd/"+item_id+".png"
-		if ResourceLoader.exists(path):_head=load(path) as Texture2D
+		var key:String={"m79":"m79_thumper","m67":"m67_recoilless"}.get(item_id,item_id)
+		_head=load("res://assets/weapons/held_hd/"+key+".png")
 	if category=="strike" or item_id in ["turret_mortar","turret_rocket"]:
-		if _explosion_frames_cache.is_empty():
-			for i in range(1,19):
-				_explosion_frames_cache.append(load("res://assets/effects/explosion/%02d.png"%i) as Texture2D)
-		_frames = _explosion_frames_cache
+		_frames.assign(FieldArt.explosion_frames())
 
 func _process(delta:float)->void:
 	elapsed=fposmod(elapsed+delta,LOOP_SECONDS)
@@ -106,15 +143,14 @@ func _icon(tex:Texture2D,center:Vector2,extent:Vector2,tint:=Color.WHITE)->void:
 	var fitted:=dims*minf(extent.x/dims.x,extent.y/dims.y)
 	draw_texture_rect(tex,Rect2(center-fitted*.5,fitted),false,tint)
 
-func _actor(frames:SpriteFrames,animation:String,point:Vector2,height:float,tint:=Color.WHITE)->void:
+func _actor(frames:SpriteFrames,animation:String,point:Vector2,height:float,grounded:=true)->void:
 	if not frames.has_animation(animation):return
 	var n:=frames.get_frame_count(animation)
 	if n<=0:return
 	var frame:=frames.get_frame_texture(animation,int(elapsed*8)%n)
-	draw_set_transform(point+Vector2(0,8),0.,Vector2(1.,.32))
-	draw_circle(Vector2.ZERO,height*.23,Color(0,0,0,.30))
-	draw_set_transform(Vector2.ZERO)
-	_icon(frame,point-Vector2(0,height*.31),Vector2(height,height),tint)
+	if grounded:
+		_icon(GameGroundShadow.CONTACT,point,Vector2(height*.44,height*.17))
+	_icon(frame,point-Vector2(0,height*.31),Vector2(height,height))
 
 func _ring(point:Vector2,radius:float,color:Color)->void:
 	draw_set_transform(point,0,Vector2(1.,.60))
@@ -138,72 +174,197 @@ func _draw()->void:
 		draw_string(VietnamTheme.FONT_REGULAR,Vector2(9,size.y-10),legend,HORIZONTAL_ALIGNMENT_LEFT,size.x-18,12,Color("#eee1be"))
 		draw_rect(Rect2(0,size.y-2.,size.x*elapsed/LOOP_SECONDS,2),cue)
 		return
-	var bounds:=Rect2(Vector2.ZERO,size)
-	draw_texture_rect(GROUND,bounds,false,Color(.88,.91,.76))
-	draw_rect(bounds,Color(.07,.10,.045,.15))
-	var caller:=Vector2(size.x*.18,size.y*.69)
-	var target:=Vector2(size.x*.55,size.y*.62)
-	var crowd:=Vector2(size.x*.83,size.y*.49)
-	_icon(PLANT,Vector2(size.x*.12,size.y*.22),Vector2(76,92),Color(.66,.80,.62))
-	_icon(PLANT,Vector2(size.x*.94,size.y*.26),Vector2(70,87),Color(.67,.80,.64))
-	var t:=elapsed
-	var phase:=clampf((t-1.6)/2.6,0.,1.)
-	var marker:=Color(cue.r,cue.g,cue.b,.92)
-	if t<1.6:
-		_ring(target,25.+sin(t*9.)*3.,marker)
-		var thrown:=clampf((t-.35)/.8,0.,1.)
-		_icon(BEACON,caller.lerp(target,thrown)-Vector2(0,sin(thrown*PI)*37.),Vector2(17,17))
-		if t>.75:_smoke(target,(t-.75)/1.3,marker)
+	var h := size.y-28.
+	var focus := Vector2(size.x*.53,h*.69)
+	var t := elapsed
+	var bamboo := preload("res://assets/missions/foliage/approved_bamboo.png")
+	var fern := preload("res://assets/missions/foliage/approved_fern.png")
+	var grass := preload("res://assets/missions/foliage/grass_tuft.png")
+	for i in 12:
+		var x := fposmod(.21+i*.618,1.)
+		var y := .09+.78*float(i%2)+.07*sin(i*5.)
+		_icon(grass,Vector2(x*size.x,y*h),Vector2(20,18))
+	_icon(PLANT,Vector2(23,38),Vector2(77,102))
+	_icon(bamboo,Vector2(size.x-18,29),Vector2(68,96))
+	_icon(fern,Vector2(12,h-14),Vector2(54,48))
+	_icon(fern,Vector2(size.x-20,h-11),Vector2(73,52))
+	var hero := Vector2(size.x*.16,h*.8)
+	_actor(HERO_FRAMES,"handgun_stand_2",hero,110.)
+	var label := ""
+	if category=="strike":
+		label = _strike(focus)
+	elif category=="turret" and item_id!="barricade_sandbags":
+		label = _defense(Vector2(size.x*.36,h*.57))
+	elif item_id=="extraction":
+		_ring(focus,48.,Color("ddd5aa"))
+		_smoke(focus,fposmod(t,1.),Color("ffb74e"),65.)
+		_icon(preload("res://assets/missions/op_helicopter.png"),focus-Vector2(0,40+maxf(0,1.9-t)*115),Vector2(204,147))
+		label="ЭВАКУАЦИЯ  /  ВЕРТОЛЁТ НА ПОДХОДЕ" if t<1.9 else "ЭВАКУАЦИЯ  /  К БОРТУ"
 	else:
-		match category:
-			"strike":
-				if item_id in ["flare","bird_dog"]:
-					var radius:=54.+sin(phase*TAU)*6.
-					_ring(target,radius,Color(cue.r,cue.g,cue.b,.7))
-					_icon(_flare,target-Vector2(0,51.-phase*14.),Vector2(30,40),Color(1,1,.65) if item_id=="flare" else cue)
-					for i in 3:
-						var p:=crowd+Vector2(-i*19.,i*22.)
-						draw_arc(p,9,0,TAU,20,cue,1.4,true)
-				elif item_id in ["napalm_f4","agent_orange"]:
-					var tint:=Color("#d9a64e") if item_id=="napalm_f4" else Color("#9fc449")
-					for i in 4:
-						var p:=target+Vector2((i-1.5)*22.,sin(i*1.3)*13.)
-						_smoke(p,fposmod(phase+i*.17,.8),tint,54.)
-						if item_id=="napalm_f4":
-							_icon(_flare,p,Vector2(27,40),Color("#f5a653"))
-				else:
-					# Distinct game-effect timelines, not a ballistic model.
-					var count:=4 if item_id=="b52" else (3 if item_id=="artillery_105" else 2)
-					for i in count:
-						var p:=target+Vector2((i-1.5)*25.,sin(i*1.5)*15.)
-						_effect(p,fposmod(phase*1.8-float(i)*.19,1.),62.)
-			"turret":
-				if item_id=="barricade_sandbags":_icon(WALL,target,Vector2(98,58))
-				else:
-					_icon(BASE,target+Vector2(0,6),Vector2(58,38))
-					_icon(_head if _head else _art,target-Vector2(0,10),Vector2(54,41))
-					if item_id in ["turret_mortar","turret_rocket"]:_effect(crowd,fposmod(phase*2.,1.),48.)
-					elif item_id=="turret_flamer":_smoke(target.lerp(crowd,.5),fposmod(phase*3.,1.),Color("#efad58"),38.)
-					else:
-						if fposmod(t*7.,1.)<.44:draw_line(target+Vector2(16,-12),crowd,Color("#f0ca80"),2.,true)
-				_ring(target,38.,Color(cue.r,cue.g,cue.b,.55))
-			"equipment":
-				var arrival:=clampf((t-1.6)/.55,0.,1.)
-				var art_center:=target-Vector2(0,(1.-arrival)*70.)
-				if item_id in ["jeep_m151","furry_mech"]:
-					_icon(_head if _head else _art,art_center+Vector2(phase*30,-8),Vector2(98,86))
-				else:
-					_icon(CRATE,art_center,Vector2(62,58),Color.WHITE)
-					if arrival>.8:_icon(_head if _head else _art,art_center-Vector2(0,31),Vector2(48,40))
-				_ring(target,27.,Color(cue.r,cue.g,cue.b,.60))
-	var caller_anim:="handgun_stand_2"
-	_actor(HERO_FRAMES,caller_anim,caller,96.)
+		label = _drop(Vector2(focus.x,h*.77))
+	draw_rect(Rect2(0,h,size.x,28),Color("202b28"))
+	draw_string(VietnamTheme.FONT_REGULAR,Vector2(9,size.y-10),label,HORIZONTAL_ALIGNMENT_LEFT,size.x-18,12,Color("#eee1be"))
+	draw_rect(Rect2(0,size.y-2.,size.x*t/LOOP_SECONDS,2),cue)
+
+func _drop(at:Vector2)->String:
+	var u := clampf(1.-elapsed/2.1,0.,1.)
+	var p := at+Vector2(16*sin(5*u),-u*at.y*.54)
+	var vehicle := item_id in ["jeep_m151","furry_mech"]
+	var w := 104. if vehicle else 72.
+	var rig_width := minf(w*1.35,at.y*(.43 if item_id=="reinforce" else .52))
+	_icon(GameGroundShadow.CONTACT,at+Vector2(0,0 if item_id=="reinforce" else 13),Vector2(w,19),Color(1,1,1,1.-u*.7))
+	if u>0:
+		FieldArt.rig(self,p-Vector2(0,33 if item_id=="reinforce" else w*.22),rig_width,u)
+	else:
+		_smoke(at+Vector2(21,8),(elapsed-2.1)*1.8,Color("d4ba8a"))
+		_smoke(at-Vector2(26,-8),(elapsed-2.1)*1.8,Color("d4ba8a"))
+	if item_id=="reinforce":
+		_actor(HERO_FRAMES,"handgun_stand_2",p,96.,false)
+	elif vehicle:
+		_icon(_head,p+Vector2(maxf(elapsed-2.1,0.)*14,-10),Vector2(132,106))
+	elif item_id=="barricade_sandbags":
+		for i in 2:
+			_actor(INFECTED_FRAMES,"attack_3" if u==0 else "walk_3",at+Vector2(i*39-19,-20-u*40),76.)
+		_icon(WALL,p,Vector2(137,59))
+	else:
+		_icon(CRATE,p,Vector2(w,60))
+		if _head and u==0:
+			var rise := smoothstep(2.1,2.52,elapsed)
+			_icon(_head,p-Vector2(0,62*rise+sin(elapsed*4)*3),(Vector2(168,139) if item_id=="flak_m69" else Vector2(133,75))*rise)
+		elif item_id=="resupply" and u==0:
+			for i in 3:
+				_icon(CRATE,p+Vector2((i-1)*42,19),Vector2(40,34))
+	if u>0 and item_id=="barricade_sandbags":return "СБРОС  /  ЗАГРАЖДЕНИЕ"
+	if u>0: return "СБРОС  /  "+str(StratagemData.get_stratagem(item_id).name).to_upper()
+	return {"reinforce":"ПОДКРЕПЛЕНИЕ В СТРОЮ","resupply":"БОЕПРИПАСЫ ДОСТАВЛЕНЫ","barricade_sandbags":"ЗАГРАЖДЕНИЕ ДЕРЖИТ ПРОХОД","jeep_m151":"M151  /  К МАШИНЕ","furry_mech":"РЫСЬ  /  ГОТОВА К БОЮ","prc25":"PRC-25  /  БЫСТРЫЙ ВЫЗОВ","flak_m69":"M69  /  БРОНЕЗАЩИТА"}.get(item_id,"ОРУЖИЕ ДОСТАВЛЕНО")
+
+func _victim(p:Vector2,h:float,death_age:float,i:int,walk:="walk_4")->void:
+	if death_age<0.:
+		_actor(INFECTED_FRAMES,walk,p,h)
+		return
+	var side:=str(i%4)
+	var key:="dying_"+side
+	var count:=INFECTED_FRAMES.get_frame_count(key)
+	var index:=int(death_age*count/.56)
+	if index>=count:
+		key="dead_"+side
+		index=0
+	var frame:=INFECTED_FRAMES.get_frame_texture(key,index)
+	_icon(GameGroundShadow.CONTACT,p,Vector2(h*.52,h*.17))
+	var fall:=smoothstep(.0,.56,death_age)
+	_icon(frame,p-Vector2(0,h*lerpf(.31,.17,fall)),Vector2.ONE*h)
+
+func _burn_frame(i:int,p:Vector2,h:float,walk:String,age:float)->void:
+	if i>=_burns.size():return
+	var burn:=_burns[i]
+	burn.position=p+Vector2(6,-4)
+	var frame:=int(elapsed*8)%INFECTED_FRAMES.get_frame_count(walk)
+	burn.preview_frame(INFECTED_FRAMES.get_frame_texture(walk,frame),h)
+	burn.show_moment(age)
+
+func _defense(at:Vector2)->String:
+	var t := elapsed
+	var enemy := Vector2(size.x*.74,at.y+10)
+	var interval:=1.4
+	var index:=mini(2,int(t/interval))
+	var impact:=.82 if item_id in ["turret_mortar","turret_rocket"] else 1.06
+	var target:=Vector2.ZERO
 	for i in 3:
-		var p:=crowd+Vector2(-i*18.,(i-1)*28.)
-		var fade:=1.0 if t<2.1 or item_id in ["flare","bird_dog","barricade_sandbags"] or category=="equipment" else lerpf(1.,.25,phase)
-		_actor(INFECTED_FRAMES,"walk_3",p,76.,Color(1,1,1,fade))
-	draw_rect(Rect2(0,size.y-28,size.x,28),Color(.035,.048,.024,.91))
-	var title:="1  РАДИО / ВЫЗОВ" if t<.9 else ("2  СИГНАЛ / ПРИБЫТИЕ" if t<1.6 else "3  "+("ПОДДЕРЖКА" if category=="equipment" else ("ЗАГРАЖДЕНИЕ / ОГОНЬ" if category=="turret" else "ЭФФЕКТ")))
-	var font:=VietnamTheme.FONT_REGULAR
-	draw_string(font,Vector2(8,size.y-9),title,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#f0e2c3"))
-	draw_rect(Rect2(0,size.y-2,size.x*t/LOOP_SECONDS,2),cue)
+		var age:=t-i*interval-impact
+		var point:=enemy+Vector2(i*17,-34+i*36)
+		point.x+=maxf(0.,-age)*7.
+		_victim(point,87.,age,i)
+		if item_id=="turret_flamer":_burn_frame(i,point,87.,"walk_4",age+impact-.08 if age<0. else -1.)
+		if i==index:target=point-Vector2(0,17)
+	_icon(GameGroundShadow.CONTACT,at+Vector2(0,30),Vector2(100,30))
+	_icon(BASE,at,Vector2(94,84))
+	var pivot := at-Vector2(0,15)
+	var angle := (target-pivot).angle()
+	var phase := (t-index*interval)/interval
+	var tip := pivot+FieldArt.tip(item_id).rotated(angle)*1.8
+	draw_set_transform(pivot,angle,Vector2.ONE*1.8)
+	draw_texture_rect(_head,Rect2(-18,-12,49,25),false)
+	draw_set_transform(Vector2.ZERO)
+	match item_id:
+		"turret_mortar","turret_rocket":
+			var f := minf(phase*1.7,1.)
+			var shell := tip.lerp(target,f)
+			if item_id=="turret_mortar":shell.y-=sin(f*PI)*minf(72.,at.y*.64)
+			if f<1.:
+				_smoke(shell,.3,Color("ede0bd"),21.)
+				if item_id=="turret_mortar":
+					draw_circle(shell,4.,Color("252519"))
+					draw_circle(shell-Vector2(1,1),2.,Color("ecb365"))
+				else:_icon(preload("res://assets/sprites/weapons/rocket_projectile.svg"),shell,Vector2(29,17))
+			_effect(target,(phase-.58)*2.5,81.)
+		"turret_flamer":
+			if phase>.8:return "ОГНЕМЁТ  /  БЛИЖНИЙ БОЙ"
+			draw_set_transform(tip,angle)
+			preload("res://effects/flame_jet.gd").draw_jet(self,Vector2.ZERO,tip.distance_to(target)+19.,t)
+			draw_set_transform(Vector2.ZERO)
+		_:
+			if phase>.8:return "СЕКТОР ПОД КОНТРОЛЕМ"
+			var f := fposmod(t*(5 if item_id=="turret_m2" else 9),1.)
+			var end := target+Vector2(0,sin(t*47)*7)
+			draw_line(tip.lerp(end,f*.8),tip.lerp(end,minf(1.,f+.28)),Color("ffe5a0"),3. if item_id=="turret_m2" else 1.6,true)
+			if f<.48:_icon(preload("res://assets/effects/muzzle_flash_uzi.png"),tip,Vector2.ONE*30.)
+	return {"turret_m60":"M60  /  ПУЛЕМЁТНАЯ ОЧЕРЕДЬ","turret_m2":"M2  /  ТЯЖЁЛЫЙ ОГОНЬ","turret_mortar":"M29  /  НАВЕСНОЙ ОГОНЬ","turret_rocket":"M72  /  ПРЯМАЯ НАВОДКА","turret_flamer":"ОГНЕМЁТ  /  БЛИЖНИЙ БОЙ"}[item_id]
+
+func _strike(at:Vector2)->String:
+	var t := elapsed-1.6
+	var s := minf(1.25,at.y/155.)
+	var scan := item_id=="bird_dog"
+	for i in 4:
+		var p := at+Vector2((i-1.5)*39,sin(i*4)*24)
+		if item_id=="napalm_f4":
+			var contact:=.1+i*.16
+			var age:=t-contact
+			var delay:=1.03+.16*(i%3)
+			var travel:=minf(age,delay)
+			p.y=at.y+clampf(travel*24.,-49.,30.)
+			p.x+=maxf(0.,travel)*((i-1.5)*7.-10.)
+			p.y-=float(i%2)*smoothstep(0.,.9,travel)*18.
+			_victim(p,79.,age-delay,i,"walk_3")
+			_burn_frame(i,p,79.,"walk_3",age if age<delay else -1.)
+		else:
+			var hit:=99.
+			match item_id:
+				"artillery_105":hit=[.02,.85,.92,1.69][i]
+				"b52":hit=.26*(i*2)+.04
+				"ac47_spooky":hit=.18+i*.61
+			_victim(p,79.,t-hit,i)
+		if scan and t>-.4+i*.16:_ring(p+Vector2(0,6),17.,Color("ffdc89"))
+	match item_id:
+		"agent_orange":
+			if _mist:
+				_mist.visible=t>=0.
+				_mist.size=Vector2(minf(size.x,352.),minf(at.y*1.52,248.))
+				_mist.position=at-_mist.size*.5-Vector2(0,at.y*.18)
+				(_mist.material as ShaderMaterial).set_shader_parameter("age",t)
+		"napalm_f4":
+			if _napalm:
+				_napalm.visible=t>=0.
+				_napalm.size=Vector2(size.x*.71,minf(57.,at.y*.48))
+				_napalm.position=at-_napalm.size*.5-Vector2(0,8)
+				var mat:=_napalm.material as ShaderMaterial
+				mat.set_shader_parameter("sweep",clampf(t*1.6,0.,1.))
+				mat.set_shader_parameter("intensity",1.-smoothstep(2.6,3.2,t))
+		"ac47_spooky":
+			if t>-.25 and t<2.08:
+				var victim:=clampi(int((t+.43)/.61),0,3)
+				var hit:=at+Vector2((victim-1.5)*39,sin(victim*4)*24-13)
+				var source:=at+Vector2(184*(t+.16),-89)*s
+				draw_line(source,hit,Color("ffe8a6"),1.7,true)
+				_effect(hit,fposmod(t*4,1.),32.)
+		"artillery_105","b52":
+			var count := 7 if item_id=="b52" else 3
+			for i in count:
+				var p := at+Vector2((float(i)/(count-1)-.5)*151,sin(i*4)*26)
+				var age := t-i*(.26 if count==7 else .83)
+				if age<0:continue
+				_icon(preload("res://assets/missions/props/prop_crater.png"),p,Vector2(61,41))
+				_effect(p,age*1.45,96.)
+				_smoke(p,age*.7,Color("493b31"),80.)
+	FieldArt.fly(self,item_id,at,t,s)
+	if t<0:return "ЗАХОД  /  "+str(StratagemData.get_stratagem(item_id).name).to_upper()
+	return {"agent_orange":"АГЕНТ ОРАНЖЕВЫЙ  /  ОБЛАКО","napalm_f4":"F-4  /  НАПАЛМ","b52":"B-52  /  КОВРОВЫЙ УДАР","ac47_spooky":"AC-47  /  ПРИКРЫТИЕ","bird_dog":"BIRD DOG  /  ЦЕЛИ ОБНАРУЖЕНЫ","artillery_105":"105 ММ  /  СЕРИЯ РАЗРЫВОВ"}[item_id]

@@ -1,6 +1,8 @@
 class_name StrikeEffect
 extends Node2D
 
+const FieldArt = preload("res://assets/stratagems/visuals/field_art.gd")
+
 ## Active airstrike / artillery / support effect spawned by StratagemController.
 ## From DESIGN_HD1_VIETNAM.md §10.2. Always applies friendly fire where appropriate.
 
@@ -65,6 +67,15 @@ var _flashes: Array[Dictionary] = []
 var _tracked_enemies: Dictionary = {}
 var _pending_rises: Array[Dictionary] = []
 var _napalm_tick_acc: float = 0.0
+var _mist: ColorRect
+
+func _create_mist() -> void:
+	_mist=FieldArt.mist_layer(self,AGENT_ORANGE_DURATION*game_duration_mult)
+	_mist.size=Vector2.ONE*AGENT_ORANGE_RADIUS*2.6
+	_mist.position=-_mist.size*.5
+	_mist.z_index=4
+	(_mist.material as ShaderMaterial).set_shader_parameter("age",elapsed)
+
 var _agent_orange_tick_acc: float = 0.0
 var _napalm_mat: ShaderMaterial = null
 var _napalm_embers: CPUParticles2D = null
@@ -139,6 +150,7 @@ func setup(id: String, origin: Vector2, target: Vector2,mods:Dictionary={}) -> v
 			completed.emit(strike_id)
 			queue_free()
 		"agent_orange":
+			_create_mist()
 			_remove_vegetation_in_radius(target_pos, AGENT_ORANGE_RADIUS)
 			if is_inside_tree():
 				var room:=get_tree().get_first_node_in_group("environment_reactive_room")
@@ -156,7 +168,7 @@ func _physics_process(delta: float) -> void:
 func tick_strike(delta: float) -> void:
 	if visual_replica:
 		elapsed+=delta;_tick_flashes(delta)
-		if strike_id=="napalm_f4":_sync_napalm_presentation()
+		if strike_id=="napalm_f4":_tick_napalm(delta)
 		queue_redraw()
 		return
 	if is_finished:
@@ -267,7 +279,7 @@ func _tick_napalm(delta: float) -> void:
 	_napalm_tick_acc += delta
 	if _napalm_tick_acc >= NAPALM_DAMAGE_INTERVAL:
 		var seg_start: Vector2 = target_pos - strike_dir * (NAPALM_LENGTH * 0.5)
-		var seg_end: Vector2 = target_pos + strike_dir * (NAPALM_LENGTH * 0.5)
+		var seg_end := seg_start + strike_dir * NAPALM_LENGTH * clampf(elapsed/.45,0.,1.)
 		var dmg: float = NAPALM_DPS * _napalm_tick_acc
 		var half_w: float = _napalm_half_width()
 		var half_w_sq: float = half_w * half_w
@@ -276,10 +288,16 @@ func _tick_napalm(delta: float) -> void:
 		for c in _get_all_living_creatures():
 			var closest: Vector2 = Geometry2D.get_closest_point_to_segment(c.global_position, seg_start, seg_end)
 			if c.global_position.distance_squared_to(closest) <= half_w_sq:
+				if visual_replica:
+					if c.is_in_group("enemies"):
+						preload("res://effects/actor_burn.gd").attach(c,DamageSystem.BURN_DURATION)
+					continue
 				c.take_damage(dmg, self, Vector2.ZERO)
+				if c.is_in_group("enemies") and not c.is_dead:
+					c.apply_status(DamageSystem.STATUS_BURN,DamageSystem.BURN_DURATION,self)
 				_record_hit(c)
 
-	if elapsed >= _napalm_duration():
+	if not visual_replica and elapsed >= _napalm_duration():
 		_finish()
 
 
@@ -583,6 +601,7 @@ func setup_network_visual(id:String,target:Vector2,packet:Array)->void:
 	game_duration_mult=clampf(head[3],1.,2.);game_light_radius_mult=clampf(head[4],1.,2.)
 	elapsed=maxf(0.,head[2])
 	match id:
+		"agent_orange":_create_mist()
 		"napalm_f4":_create_napalm_visual()
 		"flare":_create_flare_light()
 	apply_network_visual(target,packet)
@@ -612,17 +631,7 @@ func apply_network_visual(pos:Vector2,packet:Array)->void:
 func _draw() -> void:
 	match strike_id:
 		"agent_orange":
-			var alpha: float = clampf(1.0 - (elapsed / (AGENT_ORANGE_DURATION*game_duration_mult)) * 0.5, 0.15, 0.45)
-			if branch_id == "a":
-				draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS, Color(1.0, 0.58, 0.08, alpha * 1.15))
-				draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS * 0.6, Color(1.0, 0.78, 0.18, alpha * 0.55))
-				draw_arc(Vector2.ZERO, AGENT_ORANGE_RADIUS, 0.0, TAU, 48, Color(1.0, 0.65, 0.12, alpha * 1.2), 2.5)
-			elif branch_id == "b":
-				draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS, Color(0.3, 0.88, 0.22, alpha * 1.15))
-				draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS * 0.6, Color(0.5, 1.0, 0.32, alpha * 0.5))
-				draw_arc(Vector2.ZERO, AGENT_ORANGE_RADIUS, 0.0, TAU, 48, Color(0.42, 0.95, 0.28, alpha * 1.2), 2.5)
-			else:
-				draw_circle(Vector2.ZERO, AGENT_ORANGE_RADIUS, Color(0.92, 0.55, 0.12, alpha))
+			if _mist:(_mist.material as ShaderMaterial).set_shader_parameter("age",elapsed)
 		"flare":
 			var pulse: float = 0.85 + 0.15 * sin(elapsed * 8.0)
 			var core_col := Color(1.0, 0.99, 0.82, 0.95) if branch_id == "a" else (Color(0.88, 0.96, 1.0, 0.95) if branch_id == "b" else Color(1.0, 0.95, 0.6, 0.9))
@@ -641,4 +650,12 @@ func _draw() -> void:
 	for f in _flashes:
 		var ratio: float = clampf(float(f["life"]) / maxf(0.01, float(f["max_life"])), 0.0, 1.0)
 		var col: Color = f["color"]
+		if strike_id=="b52":
+			var frames := FieldArt.explosion_frames()
+			var extent := Vector2.ONE*float(f["radius"])*2.
+			draw_texture_rect(frames[mini(17,int((1.-ratio)*18))],Rect2(Vector2(f["local_pos"])-extent*.5,extent),false)
+			continue
+		if strike_id=="ac47_spooky":
+			var source := Vector2(184*(elapsed+.16),-89)*2.1
+			draw_line(source.limit_length(750.),f["local_pos"],Color(1.,.84,.5,ratio),1.6,true)
 		draw_circle(f["local_pos"], float(f["radius"]) * ratio, Color(col.r, col.g, col.b, col.a * ratio))

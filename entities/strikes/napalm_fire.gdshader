@@ -44,15 +44,15 @@ void fragment() {
 	// Ragged animated noise to break up straight edges.
 	vec2 warp_uv = vec2(uv.x * 11.0 + seed_offset, uv.y * 4.5 - t * 1.4);
 	float edge_noise = fbm(warp_uv);
-	float end_round = smoothstep(1.0, 0.72, dx + (edge_noise - 0.5) * 0.14);
+	float end_round = 1.0 - smoothstep(0.66, 1.0, dx + dy*dy*.32 + (edge_noise - 0.5)*.11);
 
 	// Sweep ignition mask along UV.x with a bright leading flash.
 	float sweep_edge = sweep * 1.12;
-	float sweep_mask = smoothstep(sweep_edge, sweep_edge - 0.14, uv.x);
-	float ignition_flash = smoothstep(0.14, 0.0, abs(uv.x - sweep_edge + 0.04)) * step(sweep, 0.995);
+	float sweep_mask = 1.0 - smoothstep(sweep_edge - 0.14, sweep_edge, uv.x);
+	float ignition_flash = (1.0 - smoothstep(0.0, 0.14, abs(uv.x - sweep_edge + 0.04))) * step(sweep, 0.995);
 
 	float strip_y = dy + (edge_noise - 0.5) * 0.52;
-	float scorch_mask = smoothstep(0.95, 0.35, strip_y) * end_round * sweep_mask;
+	float scorch_mask = (1.0-smoothstep(0.35, 0.95, strip_y)) * end_round * sweep_mask;
 
 	// Layer 1: dark charred scorch mark with glowing ember veins.
 	float ember_noise = fbm(vec2(uv.x * 16.0 + seed_offset * 1.7, uv.y * 7.0));
@@ -61,15 +61,18 @@ void fragment() {
 	float scorch_alpha = scorch_mask * mix(0.32, 0.72, intensity);
 
 	// Layer 2: turbulent animated flames rising/flickering across the strip.
-	vec2 flame_uv1 = vec2(uv.x * 14.0 + seed_offset, uv.y * 5.0 - t * 3.8);
-	vec2 flame_uv2 = vec2(uv.x * 22.0 - seed_offset * 0.5, uv.y * 8.0 + t * 2.2);
-	float n1 = fbm(flame_uv1);
-	float n2 = fbm(flame_uv2);
-	float flame_field = (n1 * 0.65 + n2 * 0.35);
-
-	// Flames are hottest near the center line and ragged outward.
-	float core_shape = (1.0 - smoothstep(0.0, 0.88, strip_y * mix(1.28, 0.92, intensity))) * end_round * sweep_mask;
-	float heat = clamp((core_shape * 1.15 + flame_field * 0.62 - 0.36) * (0.55 + 0.65 * intensity) + ignition_flash * 0.6, 0.0, 1.0);
+	// Rising sheets of hot gas with smaller tongues peeling upwind.
+	float lift = .63 - uv.y;
+	float curl = (edge_noise - .5) * (.8 + max(lift,0.) * 4.);
+	vec2 flow = vec2(uv.x * 13. + seed_offset + curl - lift*2., uv.y*3. + t*2.7);
+	float broad = fbm(flow);
+	float detail = value_noise(flow*vec2(2.6,1.7)+vec2(0.,t*1.6));
+	float flame_field = broad*.72 + detail*.28;
+	float height = max(lift,0.)*1.52 + max(-lift,0.)*3.85;
+	float heat = .81 - height + (flame_field-.5)*1.23 + ignition_flash*.26;
+	heat *= end_round * sweep_mask * (.65 + intensity*.35);
+	heat *= smoothstep(0.,.12,uv.y)*(1.-smoothstep(.85,1.,uv.y));
+	heat = clamp(heat,0.,1.);
 
 	vec3 c_dark = vec3(0.55, 0.08, 0.01);
 	vec3 c_mid = vec3(1.0, 0.38, 0.04);
@@ -78,7 +81,7 @@ void fragment() {
 
 	vec3 fire_col = mix(c_dark, c_mid, smoothstep(0.05, 0.38, heat));
 	fire_col = mix(fire_col, c_hot, smoothstep(0.38, 0.70, heat));
-	fire_col = mix(fire_col, c_white, smoothstep(0.75, 0.98, heat));
+	fire_col = mix(fire_col, c_white, smoothstep(0.81, 1.0, heat));
 
 	float fire_alpha = smoothstep(0.08, 0.34, heat) * intensity;
 

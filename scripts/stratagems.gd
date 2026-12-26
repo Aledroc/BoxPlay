@@ -1,6 +1,8 @@
 class_name StratagemController
 extends Node
 
+const FieldArt = preload("res://assets/stratagems/visuals/field_art.gd")
+
 ## Manages stratagem combo input (Ctrl + arrows/WASD), beacon throwing,
 ## cooldowns, modifier blocks and execution of general stratagems.
 
@@ -36,8 +38,20 @@ class BeaconVisual extends Node2D:
 	var remaining:float=3.0
 	var icon:Texture2D
 	var beacon_art:Texture2D
+	var delivery_id: String
+	var payload: Texture2D
+	var departing := false
+
+	func arrive() -> void:
+		if delivery_id in FieldArt.AIR:
+			departing = true
+			remaining = 0.
+		else:
+			queue_free()
+
 
 	func _ready()->void:
+		payload=FieldArt.cargo_texture(delivery_id)
 		beacon_art=load("res://assets/stratagems/visuals/beacon.svg") as Texture2D
 		var mat:=CanvasItemMaterial.new()
 		mat.light_mode=CanvasItemMaterial.LIGHT_MODE_UNSHADED
@@ -45,11 +59,18 @@ class BeaconVisual extends Node2D:
 
 	func _process(delta:float)->void:
 		time_elapsed+=delta
+		if departing:
+			remaining -= delta
+			if remaining < -2.5:
+				queue_free()
 		var t:=clampf(time_elapsed/flight_duration,0,1)
 		global_position=origin.lerp(destination,t)
 		queue_redraw()
 
 	func _draw()->void:
+		if departing:
+			FieldArt.fly(self,delivery_id,Vector2.ZERO,-remaining,2.1)
+			return
 		var t:=clampf(time_elapsed/flight_duration,0,1)
 		if t<1:
 			draw_set_transform(Vector2.ZERO,0,Vector2(1,.55))
@@ -83,6 +104,21 @@ class BeaconVisual extends Node2D:
 		# Large flat UI badge remains legible over vegetation and after dark.
 		if icon:
 			draw_texture_rect(icon,Rect2(-13,-43,26,26),false)
+		if delivery_id in FieldArt.AIR:
+			if remaining<2.6:
+				FieldArt.fly(self,delivery_id,Vector2.ZERO,-remaining,2.1)
+		elif delivery_id not in ["flare","extraction"] and remaining<1.85:
+			var u := clampf(remaining/1.85,0.,1.)
+			var heavy := delivery_id in ["jeep_m151","furry_mech"]
+			var w := 120. if heavy else (82. if delivery_id in ["reinforce","barricade_sandbags"] else 48.)
+			var cargo := Vector2(sin(u*6.)*16.,-u*330.-w*.26)
+			FieldArt.rig(self,cargo-Vector2(0,w*(.04 if heavy else .15)),w*1.35,u)
+			if FieldArt.HEADS.has(delivery_id):
+				draw_texture_rect(FieldArt.BASE,Rect2(cargo-Vector2(26,23),Vector2(52,46)),false)
+				draw_texture_rect(FieldArt.HEADS[delivery_id],Rect2(cargo-Vector2(18,20),Vector2(49,25)),false)
+			else:
+				var dims := payload.get_size()*w/payload.get_width()
+				draw_texture_rect(payload,Rect2(cargo-dims*.5,dims),false)
 		var seconds:=str(ceili(maxf(remaining,0.0)))+"с"
 		draw_rect(Rect2(-13,-17,26,13),Color(ink,.94))
 		draw_line(Vector2(-12,-17),Vector2(12,-17),col,1,true)
@@ -259,7 +295,7 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 			vis.launch_offset=owner_node.visual_root.stratagem_hand_world()-vis.origin
 		vis.countdown=delay
 		vis.remaining=delay
-		vis.icon=StratagemData.load_icon(id)
+		vis.delivery_id=id;vis.icon=StratagemData.load_icon(id)
 		vis.flight_duration=minf(.35,maxf(.05,delay*.8))
 		world.add_child(vis)
 		vis.global_position=vis.origin
@@ -310,7 +346,7 @@ func receive_confirmed_beacon(id:String,origin:Vector2,pos:Vector2,delay:float,o
 	var vis:=BeaconVisual.new()
 	vis.smoke_color=smoke_col;vis.category_color=StratagemData.category_color(id)
 	vis.origin=origin;vis.destination=pos;vis.countdown=delay;vis.remaining=delay
-	vis.icon=StratagemData.load_icon(id);vis.flight_duration=minf(.35,maxf(.05,delay*.8))
+	vis.delivery_id=id;vis.icon=StratagemData.load_icon(id);vis.flight_duration=minf(.35,maxf(.05,delay*.8))
 	if is_instance_valid(owner) and is_instance_valid(owner.visual_root) and owner.visual_root.has_method("stratagem_hand_world"):
 		vis.launch_offset=owner.visual_root.stratagem_hand_world()-origin
 	world.add_child(vis);vis.global_position=origin
@@ -341,7 +377,7 @@ func tick(delta: float, world: Node = null) -> void:
 		if t <= 0.0:
 			var vis = beacon.get("visual", null)
 			if is_instance_valid(vis):
-				vis.queue_free()
+				vis.arrive()
 			active_beacons.remove_at(i)
 			if not bool(beacon.get("visual_only",false)):_execute_stratagem(beacon, world)
 		i -= 1

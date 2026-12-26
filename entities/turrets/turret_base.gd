@@ -1,6 +1,8 @@
 class_name TurretBase
 extends StaticBody2D
 
+const FieldArt = preload("res://assets/stratagems/visuals/field_art.gd")
+
 ## Unified defensive stratagem entity (5 combat turrets + sandbag barricade)
 ## from DESIGN_HD1_VIETNAM.md §10.2. Always applies friendly fire.
 
@@ -152,6 +154,7 @@ var aim_angle: float = 0.0
 var _fire_cd: float = 0.0
 var _pending_shells: Array[Dictionary] = []
 var _burn_targets: Dictionary = {}
+var _flame_time := 0.
 var _muzzle_flash: float = 0.0
 var _tracer_timer: float = 0.0
 var _tracer_end_local: Vector2 = Vector2.ZERO
@@ -185,23 +188,8 @@ func setup(id: String, mods: Dictionary = {}) -> void:
 	_last_attacker_pos = Vector2.INF
 	_base_art=load("res://assets/stratagems/visuals/turret_base.svg") as Texture2D
 	_barricade_art=load("res://assets/stratagems/visuals/sandbag_wall.svg") as Texture2D
-	var art_id:String={"turret_m60":"m60","turret_m2":"m14","turret_mortar":"m79","turret_flamer":"flamethrower_m2a1","turret_rocket":"m72_law"}.get(id,"m60")
-	_head_art=load("res://assets/weapons/held_hd/"+art_id+".png") as Texture2D
-	if _head_art:
-		var img:=_head_art.get_image()
-		if img and not img.is_empty():
-			if img.is_compressed():img.decompress()
-			var used:=img.get_used_rect()
-			if used.size.x>0:
-				var edge:=used.end.x
-				var begin:=maxi(used.position.x,edge-maxi(2,roundi(used.size.x*.02)))
-				var total_y:=0.
-				var n:=0
-				for x in range(begin,edge):
-					for y in range(used.position.y,used.end.y):
-						if img.get_pixel(x,y).a>=.45:total_y+=float(y)+.5;n+=1
-				var uv:=Vector2(float(edge)/float(img.get_width()),(total_y/float(n) if n>0 else float(used.get_center().y))/float(img.get_height()))
-				_head_visual_tip=Vector2(-18,-12)+Vector2(49,25)*uv
+	_head_art=FieldArt.HEADS.get(id)
+	_head_visual_tip=FieldArt.tip(id)
 	turret_name = str(cfg.get("name", id))
 	max_hp = float(cfg.get("hp", 100.0))
 	hp = max_hp
@@ -364,6 +352,7 @@ func _physics_process(delta: float) -> void:
 
 
 func tick_turret(delta: float) -> void:
+	_flame_time += delta
 	if visual_replica:
 		_muzzle_flash=maxf(0.,_muzzle_flash-delta)
 		queue_redraw()
@@ -534,7 +523,7 @@ func _get_all_living_creatures() -> Array[CreatureBase]:
 
 func _fire_at(target: CreatureBase) -> void:
 	_fire_cd = fire_interval
-	_muzzle_flash = 0.08
+	_muzzle_flash = fire_interval+.16 if turret_id=="turret_flamer" else .08
 	shots_fired += 1
 
 	if ammo > 0:
@@ -636,7 +625,7 @@ func apply_network_visual(state:PackedFloat32Array)->void:
 	hp=maxf(0.,state[0]);max_hp=maxf(1.,state[1])
 	ammo=int(state[2]);max_ammo=int(state[3]);aim_angle=state[4]
 	var count:=int(state[5])
-	if count>shots_fired:_muzzle_flash=maxf(.08,state[6])
+	if count>shots_fired:_muzzle_flash=maxf(fire_interval+.16 if turret_id=="turret_flamer" else .08,state[6])
 	shots_fired=count
 	queue_redraw()
 
@@ -688,12 +677,8 @@ func _draw() -> void:
 		if _muzzle_flash>0.:
 			var a:=clampf(_muzzle_flash/.08,0.,1.)
 			var tip:=_head_visual_tip
-			if turret_id == "turret_flamer" and branch_id == "b":
-				# Blue flame cone for flamer branch "b".
-				var cone_len: float = minf(fire_range * 0.65, 165.0)
-				var spread_y: float = cone_len * tan(cone_angle * 0.65)
-				draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(cone_len, -spread_y), tip + Vector2(cone_len * 1.08, 0.0), tip + Vector2(cone_len, spread_y)]), Color(0.18, 0.62, 1.0, 0.52 * a))
-				draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(cone_len * 0.6, -spread_y * 0.45), tip + Vector2(cone_len * 0.72, 0.0), tip + Vector2(cone_len * 0.6, spread_y * 0.45)]), Color(0.78, 0.96, 1.0, 0.85 * a))
+			if turret_id == "turret_flamer":
+				preload("res://effects/flame_jet.gd").draw_jet(self,tip,fire_range-tip.x,_flame_time,branch_id=="b",a)
 			else:
 				# Purely cosmetic, faceted flicker at the actual game image edge.
 				draw_colored_polygon(PackedVector2Array([tip,tip+Vector2(6,-4),tip+Vector2(17,0),tip+Vector2(8,3)]),Color(1.,.57,.20,a))

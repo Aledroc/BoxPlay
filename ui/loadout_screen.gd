@@ -531,7 +531,7 @@ func _open_stratagem(slot:int)->void:
 
 func _rebuild_drawer_list()->void:
 	for child in _drawer_list.get_children():_drawer_list.remove_child(child);child.queue_free()
-	var choices:Array[String]=_choices(CATEGORY_IDS[_drawer_slot]) if _drawer_kind=="weapon" else _available_stratagem_ids
+	var choices:Array[String]=_choices(CATEGORY_IDS[_drawer_slot]) if _drawer_kind=="weapon" else _available_stratagem_ids+StratagemData.get_general_ids()
 	for id in choices:
 		var name:=_weapon_name(id) if _drawer_kind=="weapon" else str(StratagemData.get_stratagem(id).get("name",id))
 		var unlocked:=_drawer_kind!="weapon" or _weapon_unlocked(id)
@@ -566,6 +566,9 @@ func _refresh_preview()->void:
 		var uses:=int(def.get("max_uses",-1))
 		_drawer_stats.text=StratagemData.format_combo(def.get("combo",[]))
 		_drawer_detail.text="КД: %.1f с\nПрибытие: %.1f с\nЗаряды: %s"%[float(def.get("cooldown",0.))*float(mods.cooldown_mult),float(def.get("delay",0.))*float(mods.delay_mult),"∞" if uses<0 else str(uses+int(mods.extra_uses))]
+		if id in StratagemData.get_general_ids():
+			available=false
+			_drawer_detail.text+="\nОбщий вызов · не занимает слот"
 		var dup:=_find_duplicate_owner(id)
 		if not dup.is_empty():_drawer_detail.text+="\nТакже у %s · доступно каждому"%dup
 	var level:=UpgradeManager.get_level(id,_drawer_kind)

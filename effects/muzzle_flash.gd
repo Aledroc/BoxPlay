@@ -28,6 +28,7 @@ func follow_actor_visual(actor:PlayerEntity,wid:String)->void:
 	_actor_aligned=true
 	_actor_ref=weakref(actor)
 	_actor_weapon_id=wid
+	if wid=="flamethrower_m2a1":duration=.13
 	# The held sprite deliberately has interpolation disabled. Match its
 	# presentation mode and update after its pose controller.
 	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -100,6 +101,11 @@ func _draw() -> void:
 	if _actor_aligned and not _actor_core_drawn:
 		# Even on a slow rendering frame show one short real attached core.
 		t=minf(t,.62);_actor_core_drawn=true
+	if _actor_weapon_id=="flamethrower_m2a1":
+		var actor:=_actor_ref.get_ref() as PlayerEntity
+		var blue:=is_instance_valid(actor) and is_instance_valid(actor.active_weapon) and actor.active_weapon.branch_id=="b"
+		preload("res://effects/flame_jet.gd").draw_jet(self,Vector2.ZERO,49.,Time.get_ticks_msec()*.001,blue,1.-smoothstep(.66,1.,t))
+		return
 	var heavy:=weapon_type.to_lower()=="shotgun"
 	var length:=lerpf(29.0 if heavy else 20.0,8.0,t)
 	var width:=lerpf(10.0 if heavy else 4.8,1.8,t)

@@ -12,6 +12,25 @@ var _flight_light:LocalLight
 
 
 var flare_visual:=false
+var blue_jet:=false
+
+func _draw() -> void:
+	if projectile_visual_id!="flamethrower_m2a1":return
+	# Moving tongues overlap neighbouring shots. Never extend behind the
+	# launch point or ahead of the simulated projectile.
+	var length:=minf(distance_traveled,67.)
+	if length<2.:return
+	var tail:=Vector2(-length,0)
+	var r:=minf(13.,2.+distance_traveled*.08)
+	var fade:=1.-smoothstep(lifetime*.72,lifetime,current_lifetime)
+	var palette:=preload("res://effects/flame_jet.gd").BLUE if blue_jet else preload("res://effects/flame_jet.gd").HOT
+	for i in 4:
+		var w:=r*(1.-i*.22)
+		var sway:=sin(current_lifetime*28.+rotation*41.)*w*.4
+		var point:=Vector2(-i*.04*length,sway)
+		var ink:Color=palette[i+2]
+		draw_colored_polygon(PackedVector2Array([tail,Vector2(-length*.45,-w*.58),Vector2(-length*.24,-w+sway),point,Vector2(-length*.32,w+sway),Vector2(-length*.53,w*.38)]),Color(ink,fade*.87))
+
 
 func _init() -> void:
 	# AS2 CThing_Shot_FireBall.as: tSpeed = 0.15 cells/tick (120 px/s), accelerates * 1.02 per tick
@@ -24,6 +43,8 @@ func _init() -> void:
 
 func _ready() -> void:
 	super._ready()
+	if projectile_visual_id=="flamethrower_m2a1":
+		$VisualRoot/Sprite2D.hide()
 	_flight_light=LocalLight.attach(self,Color(1.0,.92,.54) if flare_visual else Color(1.0,.43,.13),95.0 if flare_visual else 65.0,.62)
 	if flare_visual:
 		var spr:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
@@ -60,6 +81,7 @@ func _physics_process(delta: float) -> void:
 	if not has_hit:
 		speed *= pow(1.02, delta * 25.0)
 	super._physics_process(delta)
+	if projectile_visual_id=="flamethrower_m2a1":queue_redraw()
 	if scorches_vegetation and not get_meta("is_visual_only",false):
 		_reaction_timer-=delta
 		if _reaction_timer<=0:

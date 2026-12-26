@@ -41,14 +41,23 @@ func _ready() -> void:
 			1: {"name": "Alpha", "rank": 1, "ready": false, "stratagems": ["turret_m60", "napalm_f4", "m60", "artillery_105"]}
 		}, 1)
 		await get_tree().process_frame
-		if screen._stratagem_icons.size() != 4:
-			push_error("Expected 4 _stratagem_icons, got %d" % screen._stratagem_icons.size())
+		if screen._cards[0].stratagems.size() != 4:
+			push_error("Expected 4 stratagem slots, got %d" % screen._cards[0].stratagems.size())
 			failed += 1
 		else:
 			for i in range(4):
-				if screen._stratagem_icons[i].texture == null:
+				if screen._cards[0].stratagems[i].icon.texture == null:
 					push_error("LoadoutScreen icon slot %d has null texture" % i)
 					failed += 1
+		screen._open_stratagem(0)
+		if screen._drawer_list.get_child_count()!=StratagemData.STRATAGEMS.size():
+			push_error("Missing field catalogue entries")
+			failed+=1
+		for id in StratagemData.STRATAGEMS:
+			screen._inspect(id)
+			if screen._strategy_preview.get("item_id")!=id or screen._drawer_pick.disabled!=(id in StratagemData.get_general_ids()):
+				push_error("Invalid preview or slot eligibility: "+str(id))
+				failed+=1
 		screen.queue_free()
 
 	# The same icons must be readable in the actual mission radio panel.

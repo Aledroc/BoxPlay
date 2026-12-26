@@ -154,6 +154,14 @@ func _test_napalm_damages_both_and_duration() -> void:
 	_assert(player.health < 200.0, "Napalm damages player inside strip (friendly fire)")
 	_assert(is_equal_approx(outsider.health, 200.0), "Napalm does not damage outside strip")
 
+	_assert(enemy.is_burning() and enemy.has_node("ActorBurn"), "Napalm ignites enemy and attaches flames")
+	_assert(not outsider.is_burning(), "Outside enemy stays unlit")
+	enemy.position.y=130.
+	var hp:=enemy.health
+	enemy._update_statuses(.5)
+	_assert(enemy.health<hp and enemy.is_burning(), "Burn follows enemy outside strip")
+	enemy._update_statuses(DamageSystem.BURN_DURATION)
+	_assert(not enemy.is_burning(), "Fire expires outside strip")
 	for _i in 10:
 		fx.tick_strike(1.0)
 	_assert(not fx.is_finished, "Napalm still burning at 11s")

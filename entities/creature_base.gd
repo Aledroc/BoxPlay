@@ -416,6 +416,8 @@ func apply_status(status_id: StringName, duration: float = -1.0, attacker: Node 
 	}
 	if status_id == DamageSystem.STATUS_STUN:
 		stun_timer = maxf(stun_timer, dur)
+	if status_id==DamageSystem.STATUS_BURN and is_in_group("enemies") and prev.is_empty():
+		preload("res://effects/actor_burn.gd").attach(self)
 	status_applied.emit(status_id, dur)
 
 
