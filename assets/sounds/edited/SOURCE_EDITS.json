@@ -195,139 +195,529 @@
     "duration_sec": 0.72
   },
   "Weapon.blooper_m79.Fire.wav": {
-    "source_title": "Muffled Distant Explosion (NenadSimic)",
-    "source_file": "NenadSimic_Muffled_Distant_Explosion.wav",
-    "source_url": "https://opengameart.org/content/muffled-distant-explosion",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "13a0bf75af94ec6d332bc71cba489b573466e05c4b17288158b3d683b41de39f",
-    "rate_scale": 0.85,
-    "duration_sec": 0.565
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "lowFrequency_explosion_001.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/lowFrequency_explosion_001.ogg",
+        "sha256": "cdda50600a4928f2f1b8371224d53c171ac799c1cf2c30b11999508985250b3b",
+        "start_sec": 0,
+        "duration_sec": 0.39,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.61
+      },
+      {
+        "file": "swish_2.wav",
+        "author": "Ogrebane",
+        "license": "CC0-1.0",
+        "source_url": "https://opengameart.org/content/battle-sound-effects",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/oga-battle/battle_sound_effects/swish_2.wav",
+        "sha256": "690725fd44a99a4abd32d59c0efe8e28486afb564d3f5710cca75a2c786cf0f1",
+        "start_sec": 0,
+        "duration_sec": 0.2,
+        "offset_sec": 0.11,
+        "peak_before_mix": 0.27
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.42
   },
   "Weapon.m79_thumper.Fire.wav": {
-    "source_title": "Muffled Distant Explosion (NenadSimic)",
-    "source_file": "NenadSimic_Muffled_Distant_Explosion.wav",
-    "source_url": "https://opengameart.org/content/muffled-distant-explosion",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "13a0bf75af94ec6d332bc71cba489b573466e05c4b17288158b3d683b41de39f",
-    "rate_scale": 0.92,
-    "duration_sec": 0.565
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "explosionCrunch_000.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/explosionCrunch_000.ogg",
+        "sha256": "4b597d658d0ae101f0a030fbeea5fc3a4292ab85f017470a8254a8e7959cbd69",
+        "start_sec": 0,
+        "duration_sec": 0.33,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.62
+      },
+      {
+        "file": "swish_4.wav",
+        "author": "Ogrebane",
+        "license": "CC0-1.0",
+        "source_url": "https://opengameart.org/content/battle-sound-effects",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/oga-battle/battle_sound_effects/swish_4.wav",
+        "sha256": "a53382f21d9c7e4d7a1d6e8cddc9ce9779740f9ad2ba4d9012ee20318c04f24c",
+        "start_sec": 0,
+        "duration_sec": 0.22,
+        "offset_sec": 0.08,
+        "peak_before_mix": 0.21
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.36
   },
   "Weapon.m67_recoilless.Fire.wav": {
-    "source_title": "Explosion",
-    "source_file": "explosion.wav",
-    "source_url": "https://opengameart.org/content/explosion-0",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "df2594dcef5cf8f8f9b131828224fc47c9e3fdaf677bd9211d1b372dfde47177",
-    "rate_scale": 0.82,
-    "duration_sec": 1.037
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "explosionCrunch_002.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/explosionCrunch_002.ogg",
+        "sha256": "be2b8ddc62e4a24c91e2e77793de98549ce216faf2f323a917e7d6f34321ff97",
+        "start_sec": 0,
+        "duration_sec": 0.51,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.58
+      },
+      {
+        "file": "lowFrequency_explosion_000.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/lowFrequency_explosion_000.ogg",
+        "sha256": "3cb48d86dab63140cfb9aaeea4d4a6846abaca5831d157d8adbec0490da26343",
+        "start_sec": 0.08,
+        "duration_sec": 0.49,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.35
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.54
   },
   "Weapon.m72_law.Fire.wav": {
-    "source_title": "Explosion",
-    "source_file": "explosion.wav",
-    "source_url": "https://opengameart.org/content/explosion-0",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "df2594dcef5cf8f8f9b131828224fc47c9e3fdaf677bd9211d1b372dfde47177",
-    "rate_scale": 1.05,
-    "duration_sec": 0.714
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "explosionCrunch_000.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/explosionCrunch_000.ogg",
+        "sha256": "4b597d658d0ae101f0a030fbeea5fc3a4292ab85f017470a8254a8e7959cbd69",
+        "start_sec": 0,
+        "duration_sec": 0.4,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.6
+      },
+      {
+        "file": "thrusterFire_000.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/thrusterFire_000.ogg",
+        "sha256": "0fdc474d93f209debf1fc4ea77765a669dcb7676db31b4d8a0a509685bccf374",
+        "start_sec": 0.3,
+        "duration_sec": 0.53,
+        "offset_sec": 0.08,
+        "peak_before_mix": 0.33
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.64
   },
   "Weapon.Rocket.Fire.wav": {
-    "source_title": "Explosion",
-    "source_file": "explosion.wav",
-    "source_url": "https://opengameart.org/content/explosion-0",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "df2594dcef5cf8f8f9b131828224fc47c9e3fdaf677bd9211d1b372dfde47177",
-    "rate_scale": 0.9,
-    "duration_sec": 0.889
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "explosionCrunch_002.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/explosionCrunch_002.ogg",
+        "sha256": "be2b8ddc62e4a24c91e2e77793de98549ce216faf2f323a917e7d6f34321ff97",
+        "start_sec": 0,
+        "duration_sec": 0.36,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.53
+      },
+      {
+        "file": "thrusterFire_002.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/thrusterFire_002.ogg",
+        "sha256": "5f7731c30196d73777d62eec7cb36a28bf63852e70244057b7625b888e71a3a8",
+        "start_sec": 0.3,
+        "duration_sec": 0.55,
+        "offset_sec": 0.06,
+        "peak_before_mix": 0.31
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.64
   },
   "Shot.Rocket.Fire.wav": {
-    "source_title": "Muffled Distant Explosion (NenadSimic)",
-    "source_file": "NenadSimic_Muffled_Distant_Explosion.wav",
-    "source_url": "https://opengameart.org/content/muffled-distant-explosion",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "13a0bf75af94ec6d332bc71cba489b573466e05c4b17288158b3d683b41de39f",
-    "rate_scale": 1.02,
-    "duration_sec": 0.637
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "explosionCrunch_000.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/explosionCrunch_000.ogg",
+        "sha256": "4b597d658d0ae101f0a030fbeea5fc3a4292ab85f017470a8254a8e7959cbd69",
+        "start_sec": 0,
+        "duration_sec": 0.25,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.49
+      },
+      {
+        "file": "thrusterFire_000.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/thrusterFire_000.ogg",
+        "sha256": "0fdc474d93f209debf1fc4ea77765a669dcb7676db31b4d8a0a509685bccf374",
+        "start_sec": 0.5,
+        "duration_sec": 0.51,
+        "offset_sec": 0.03,
+        "peak_before_mix": 0.3
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.57
   },
   "Weapon.Railgun.Fire.wav": {
-    "source_title": "Frequency static 1",
-    "source_file": "static1.wav",
-    "source_url": "https://opengameart.org/content/frequency-static-sound-effects",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "f1accd97679102c7dbf5f399f2f06a0740ee4172881d71e969aaa761d5cac58f",
-    "rate_scale": 1.35,
-    "duration_sec": 0.311
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "impactMetal_medium_002.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/impact-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/impact-sounds/impactMetal_medium_002.ogg",
+        "sha256": "7e89ce2ca0dbda95ea2b78d4b50791cab35c10d20e9f5ccd45dd0b00e99ff548",
+        "start_sec": 0,
+        "duration_sec": 0.11,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.45
+      },
+      {
+        "file": "lowFrequency_explosion_001.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/lowFrequency_explosion_001.ogg",
+        "sha256": "cdda50600a4928f2f1b8371224d53c171ac799c1cf2c30b11999508985250b3b",
+        "start_sec": 0,
+        "duration_sec": 0.52,
+        "offset_sec": 0.02,
+        "peak_before_mix": 0.52
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.57
   },
   "Weapon.flamethrower_m2a1.Fire.wav": {
-    "source_title": "Radio noise loop",
-    "source_file": "radio_noise_loop.wav",
-    "source_url": "https://opengameart.org/content/radio-noise-1",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "ba55b08a25969933d8878653df7809c503335ea32d38cd92a8f5c13ee686cb01",
-    "rate_scale": 0.55,
-    "duration_sec": 0.582
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "thrusterFire_002.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/thrusterFire_002.ogg",
+        "sha256": "5f7731c30196d73777d62eec7cb36a28bf63852e70244057b7625b888e71a3a8",
+        "start_sec": 0.4,
+        "duration_sec": 0.28,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.62
+      },
+      {
+        "file": "swish_2.wav",
+        "author": "Ogrebane",
+        "license": "CC0-1.0",
+        "source_url": "https://opengameart.org/content/battle-sound-effects",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/oga-battle/battle_sound_effects/swish_2.wav",
+        "sha256": "690725fd44a99a4abd32d59c0efe8e28486afb564d3f5710cca75a2c786cf0f1",
+        "start_sec": 0,
+        "duration_sec": 0.15,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.15
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.31
   },
   "Weapon.flare_gun.Fire.wav": {
-    "source_title": "22 Magnum gunshot",
-    "source_file": "22_Magnum.wav",
-    "source_url": "https://opengameart.org/content/gunshots",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "132a491a1e52c30042cac867ff461fc895c1a31b5420dfff24f5af0f2185d5cc",
-    "rate_scale": 1.15,
-    "duration_sec": 0.4
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "swish_3.wav",
+        "author": "Ogrebane",
+        "license": "CC0-1.0",
+        "source_url": "https://opengameart.org/content/battle-sound-effects",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/oga-battle/battle_sound_effects/swish_3.wav",
+        "sha256": "7767c7b6ba063d8d5de6e05ba29c037af5c4a19d02b00b6b5ff398f72732e1c9",
+        "start_sec": 0,
+        "duration_sec": 0.32,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.48
+      },
+      {
+        "file": "thrusterFire_000.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/thrusterFire_000.ogg",
+        "sha256": "0fdc474d93f209debf1fc4ea77765a669dcb7676db31b4d8a0a509685bccf374",
+        "start_sec": 0.2,
+        "duration_sec": 0.35,
+        "offset_sec": 0.06,
+        "peak_before_mix": 0.29
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.44
   },
   "Weapon.crossbow.Fire.wav": {
-    "source_title": "Gun Reload clipload1 (BMacZero)",
-    "source_file": "clipload1.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "1cdc10c50a26834ce7562a5f2925b9aa1118e3bb58a86fea80f34558bf2c5101",
-    "rate_scale": 0.88,
-    "duration_sec": 0.205
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "Bow.wav",
+        "author": "Ogrebane",
+        "license": "CC0-1.0",
+        "source_url": "https://opengameart.org/content/battle-sound-effects",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/oga-battle/battle_sound_effects/Bow.wav",
+        "sha256": "0dc8cf132cf583563936ac3a4d776e196210d5f6703b4ebdd7c68e8f35b9f3e3",
+        "start_sec": 0.08,
+        "duration_sec": 0.34,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.68
+      },
+      {
+        "file": "swish_2.wav",
+        "author": "Ogrebane",
+        "license": "CC0-1.0",
+        "source_url": "https://opengameart.org/content/battle-sound-effects",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/oga-battle/battle_sound_effects/swish_2.wav",
+        "sha256": "690725fd44a99a4abd32d59c0efe8e28486afb564d3f5710cca75a2c786cf0f1",
+        "start_sec": 0,
+        "duration_sec": 0.19,
+        "offset_sec": 0.06,
+        "peak_before_mix": 0.18
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.37
   },
   "Weapon.m26.Fire.wav": {
-    "source_title": "Gun Reload clipload2 (BMacZero)",
-    "source_file": "clipload2.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
-    "rate_scale": 1.05,
-    "duration_sec": 0.136
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "swish_2.wav",
+        "author": "Ogrebane",
+        "license": "CC0-1.0",
+        "source_url": "https://opengameart.org/content/battle-sound-effects",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/oga-battle/battle_sound_effects/swish_2.wav",
+        "sha256": "690725fd44a99a4abd32d59c0efe8e28486afb564d3f5710cca75a2c786cf0f1",
+        "start_sec": 0,
+        "duration_sec": 0.26,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.56
+      },
+      {
+        "file": "dropLeather.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/dropLeather.ogg",
+        "sha256": "097e1d3b74949b0145fda0519d40b7e0773ab82ec4858727f95be830927e1a45",
+        "start_sec": 0,
+        "duration_sec": 0.13,
+        "offset_sec": 0.01,
+        "peak_before_mix": 0.2
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.29
   },
   "Weapon.m18_smoke.Fire.wav": {
-    "source_title": "Gun Reload clipload2 (BMacZero)",
-    "source_file": "clipload2.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
-    "rate_scale": 0.94,
-    "duration_sec": 0.152
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "swish_3.wav",
+        "author": "Ogrebane",
+        "license": "CC0-1.0",
+        "source_url": "https://opengameart.org/content/battle-sound-effects",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/oga-battle/battle_sound_effects/swish_3.wav",
+        "sha256": "7767c7b6ba063d8d5de6e05ba29c037af5c4a19d02b00b6b5ff398f72732e1c9",
+        "start_sec": 0,
+        "duration_sec": 0.32,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.54
+      },
+      {
+        "file": "dropLeather.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/dropLeather.ogg",
+        "sha256": "097e1d3b74949b0145fda0519d40b7e0773ab82ec4858727f95be830927e1a45",
+        "start_sec": 0.08,
+        "duration_sec": 0.19,
+        "offset_sec": 0.03,
+        "peak_before_mix": 0.18
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.35
   },
   "Weapon.m34_wp.Fire.wav": {
-    "source_title": "Gun Reload clipload1 (BMacZero)",
-    "source_file": "clipload1.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "1cdc10c50a26834ce7562a5f2925b9aa1118e3bb58a86fea80f34558bf2c5101",
-    "rate_scale": 1.12,
-    "duration_sec": 0.143
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "swish_4.wav",
+        "author": "Ogrebane",
+        "license": "CC0-1.0",
+        "source_url": "https://opengameart.org/content/battle-sound-effects",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/oga-battle/battle_sound_effects/swish_4.wav",
+        "sha256": "a53382f21d9c7e4d7a1d6e8cddc9ce9779740f9ad2ba4d9012ee20318c04f24c",
+        "start_sec": 0,
+        "duration_sec": 0.28,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.54
+      },
+      {
+        "file": "impactMetal_medium_002.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/impact-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/impact-sounds/impactMetal_medium_002.ogg",
+        "sha256": "7e89ce2ca0dbda95ea2b78d4b50791cab35c10d20e9f5ccd45dd0b00e99ff548",
+        "start_sec": 0,
+        "duration_sec": 0.11,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.14
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.31
   },
   "Weapon.claymore.Fire.wav": {
-    "source_title": "Shotgun cock/pump",
-    "source_file": "shotguncock_0.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "33e007321ba83301c861aef573f2c40b70bc62f8f24c0164877e6dd123e24371",
-    "rate_scale": 0.92,
-    "duration_sec": 0.261
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "bookPlace2.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/bookPlace2.ogg",
+        "sha256": "831874e8fd142d4d0a03ff009f1f83966338a7878c0f6f38c613ae5b80dd731e",
+        "start_sec": 0,
+        "duration_sec": 0.24,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.55
+      },
+      {
+        "file": "impactMetal_medium_002.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/impact-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/impact-sounds/impactMetal_medium_002.ogg",
+        "sha256": "7e89ce2ca0dbda95ea2b78d4b50791cab35c10d20e9f5ccd45dd0b00e99ff548",
+        "start_sec": 0,
+        "duration_sec": 0.1,
+        "offset_sec": 0.08,
+        "peak_before_mix": 0.2
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.27
   },
   "Weapon.dynamite.Fire.wav": {
-    "source_title": "Single bullet reload (BMacZero)",
-    "source_file": "singlebullet1.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "422bb2b92072cf8ecb77fda83e70d27bdcb7fa8cee33415ef66985a8cc14dde2",
-    "rate_scale": 0.82,
-    "duration_sec": 0.214
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "dropLeather.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/dropLeather.ogg",
+        "sha256": "097e1d3b74949b0145fda0519d40b7e0773ab82ec4858727f95be830927e1a45",
+        "start_sec": 0,
+        "duration_sec": 0.29,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.58
+      },
+      {
+        "file": "bookPlace2.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/bookPlace2.ogg",
+        "sha256": "831874e8fd142d4d0a03ff009f1f83966338a7878c0f6f38c613ae5b80dd731e",
+        "start_sec": 0.02,
+        "duration_sec": 0.15,
+        "offset_sec": 0.1,
+        "peak_before_mix": 0.19
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.32
   },
   "Weapon.Empty.Click.wav": {
     "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
@@ -713,22 +1103,74 @@
     "duration_sec": 0.285
   },
   "Effect.Explosion.wav": {
-    "source_title": "Explosion",
-    "source_file": "explosion.wav",
-    "source_url": "https://opengameart.org/content/explosion-0",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "df2594dcef5cf8f8f9b131828224fc47c9e3fdaf677bd9211d1b372dfde47177",
-    "rate_scale": 1,
-    "duration_sec": 0.97
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "explosionCrunch_002.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/explosionCrunch_002.ogg",
+        "sha256": "be2b8ddc62e4a24c91e2e77793de98549ce216faf2f323a917e7d6f34321ff97",
+        "start_sec": 0,
+        "duration_sec": 0.95,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.56
+      },
+      {
+        "file": "lowFrequency_explosion_000.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/lowFrequency_explosion_000.ogg",
+        "sha256": "3cb48d86dab63140cfb9aaeea4d4a6846abaca5831d157d8adbec0490da26343",
+        "start_sec": 0,
+        "duration_sec": 1.05,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.46
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 1.08
   },
   "Object.Mine.Detonate.wav": {
-    "source_title": "Explosion",
-    "source_file": "explosion.wav",
-    "source_url": "https://opengameart.org/content/explosion-0",
+    "source_title": "CC0 video-game sound design (Kenney / Ogrebane)",
     "license": "CC0-1.0",
-    "source_sha256": "df2594dcef5cf8f8f9b131828224fc47c9e3fdaf677bd9211d1b372dfde47177",
-    "rate_scale": 0.92,
-    "duration_sec": 1.055
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "explosionCrunch_000.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/explosionCrunch_000.ogg",
+        "sha256": "4b597d658d0ae101f0a030fbeea5fc3a4292ab85f017470a8254a8e7959cbd69",
+        "start_sec": 0,
+        "duration_sec": 0.64,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.59
+      },
+      {
+        "file": "lowFrequency_explosion_001.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/sci-fi-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/sci-fi-sounds/lowFrequency_explosion_001.ogg",
+        "sha256": "cdda50600a4928f2f1b8371224d53c171ac799c1cf2c30b11999508985250b3b",
+        "start_sec": 0,
+        "duration_sec": 0.55,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.34
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.67
   },
   "Weapon.Mine.Place.wav": {
     "source_title": "Shotgun cock/pump",
