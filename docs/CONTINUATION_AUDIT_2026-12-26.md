@@ -65,3 +65,9 @@
 - One host-selected random brew for the company. Existing close-up bartender and native mug/rig artwork reused; the host clock fills cups sequentially, then all accepted guests raise and drink together, with existing visual reactions and no new artificial music.
 - Only a host-confirmed end triggers a single local atomic brew grant per session epoch. No private save values or media transmitted. Leaving before the grant cancels the group without spending cups; after the grant ordinary profile storage persists the effect.
 - Existing cards, foam and armwrestling rules unchanged. Protocol 58 for group toast messages. Source-only timing, authority and animation checks; Godot and four-peer runtime verification pending.
+
+
+### Owner-authorized music import
+- Owner confirmed that all eight provided recordings have redistribution permission, personally checked with their lawyer on 2026-12-26. Record the owner's confirmation in the radio library SOURCES.md rather than inventing a license or claiming an independent review.
+- Convert only the exact owner-supplied M4A bytes already present in the authorized project to Ogg Vorbis, preserving duration and validating a complete decode. Eight OGGs match the previously supplied local pack names. M4A originals remain untouched but are excluded from both Godot export presets.
+- Both players scan the shared catalog; no audio data sent over the network. The next Godot export will bundle the OGG resources. No release EXE or live playback test in this block.

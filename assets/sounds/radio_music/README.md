@@ -10,3 +10,6 @@ For private music, put your own user-supplied files in Documents/Black Lotus/Mus
 
 Личные записи: Документы / Black Lotus / Music. Они НЕ попадают в публичный GitHub или сборку. Для совместного прослушивания один и тот же файл должен быть у каждого игрока.
 Управление: в баре вкладка РАДИО, в джипе J — включение/выключение, N — следующая запись; обе клавиши можно изменить в разделе «Транспорт» настроек. Свой плейлист у каждого проигрывателя, общий набор файлов.
+
+
+The eight author-supplied OGG files are playable copies of the original M4A uploads. Original M4A files remain in source history and are explicitly excluded from the game export. Public OGG names match the personal radio pack so the catalog does not list duplicate titles.
