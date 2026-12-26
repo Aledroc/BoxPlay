@@ -20,6 +20,9 @@ var _was_seated := false
 var _was_near_bar := false
 var _was_legacy_visible := false
 
+var _context_mode:=""
+var _watch_available:=false
+var _context_header:Label
 var _tab := "table" # table | npc | drinks
 var _selected_npc := "counter"
 var _offer_active := false
@@ -111,6 +114,7 @@ func set_waiting(timeout_sec:float) -> void:
 	_invite_cancel.text="ОТМЕНИТЬ"
 
 func set_watch_available(value:bool) -> void:
+	_watch_available=value
 	if is_instance_valid(_watch_btn):_watch_btn.visible=value
 
 func clear_offer() -> void:
@@ -122,12 +126,21 @@ func clear_offer() -> void:
 func open_npc_talk(npc_id: String) -> void:
 	_selected_npc = npc_id
 	if is_instance_valid(_tavern):
+		_tavern.set_player_skin(_local_skin())
 		_tavern.open_talk(npc_id, _player_callsign())
 
 func open_npc_drinks(npc_id: String) -> void:
 	_selected_npc = npc_id
 	if is_instance_valid(_tavern):
+		_tavern.set_player_skin(_local_skin())
 		_tavern.open_drinks(npc_id, _player_callsign())
+
+func _local_skin()->String:
+	if is_instance_valid(_lobby):
+		var player=_lobby._get_local_player()
+		if is_instance_valid(player):return str(player.skin_id)
+	var settings:=get_node_or_null("/root/Settings")
+	return str(settings.player_skin) if is_instance_valid(settings) else "boxhead"
 
 func _player_callsign() -> String:
 	if is_instance_valid(SaveData) and SaveData.username.strip_edges() != "":
@@ -150,8 +163,6 @@ func _sync_with_lobby() -> void:
 	if is_instance_valid(_legacy_panel):
 		var show := _legacy_panel.visible and not tavern_open
 		_panel.visible = show
-		if _legacy_panel.visible and not _was_legacy_visible:
-			_rebuild_content()
 		_was_legacy_visible = _legacy_panel.visible
 	else:
 		_panel.visible = not tavern_open
@@ -168,15 +179,26 @@ func _sync_with_lobby() -> void:
 	var p = _lobby.call("_get_local_player") if _lobby.has_method("_get_local_player") else null
 	if is_instance_valid(p):
 		var is_seated := int(p.get_meta("lobby_bar_seat", -1)) >= 0
-		var near_bar: bool = _lobby.call("_near_bar_counter", p) if _lobby.has_method("_near_bar_counter") else false
-		if is_seated and not _was_seated:
-			_switch_tab("table")
-		elif near_bar and not _was_near_bar and not is_seated:
-			_switch_tab("npc")
+		var near_bar:bool = _lobby.call("_near_bar_counter",p) if _lobby.has_method("_near_bar_counter") else false
+		_was_seated=is_seated
+		_was_near_bar=near_bar
+		var zone:=str(_lobby.get("_active_zone_id"))
+		var context:=""
+		if _watch_available:context="watch"
+		elif is_seated:context="table"
+		else:
+			match zone:
+				"bar_sit":context="seat"
+				"bar_talk":context="counter"
+				"bar_radio":context="music"
+				"bar_exit":context="exit"
+		if context!=_context_mode:
+			_context_mode=context
+			if not context.is_empty():_switch_tab(context)
+		_panel.visible=_panel.visible and not context.is_empty()
 		if is_instance_valid(_toast_btn):
 			_toast_btn.disabled=not is_seated or _offer_active or SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY
-		_was_seated = is_seated
-		_was_near_bar = near_bar
+	else:_panel.hide()
 
 	# Синхронизация текстов и доступности кнопок со старыми кнопками лобби
 	var legacy_status = _lobby.get("_bar_interact_status")
@@ -310,20 +332,21 @@ func _build_ui() -> void:
 
 	# Левая полевая карточка «Голубой устрицы» в стиле VietnamTheme
 	_panel = PanelContainer.new()
-	_panel.position = Vector2(14, 126)
-	_panel.custom_minimum_size = Vector2(286, 0)
+	_panel.position = Vector2(12, 118)
+	_panel.custom_minimum_size = Vector2(216, 0)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(Color("#18231cf0"), Color("#8c9168"), 2, 2, 12, 10))
+	_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(Color("#18231cd9"), Color("#8c9168"), 1, 2, 8, 6))
 	add_child(_panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 7)
+	vb.add_theme_constant_override("separation", 4)
 	_panel.add_child(vb)
 
 	var hdr := Label.new()
+	_context_header=hdr
 	hdr.text = "ГОЛУБАЯ УСТРИЦА"
 	VietnamTheme.apply_label(hdr, true)
-	hdr.add_theme_font_size_override("font_size", 20)
+	hdr.add_theme_font_size_override("font_size", 15)
 	vb.add_child(hdr)
 
 	_seat_status_lbl = Label.new()
@@ -342,6 +365,7 @@ func _build_ui() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
 	vb.add_child(tabs)
+	tabs.hide()
 
 	_tab_table_btn = _make_tab_btn("СТОЛ", "table")
 	_tab_npc_btn = _make_tab_btn("NPC", "npc")
@@ -397,6 +421,7 @@ func _rebuild_content() -> void:
 	if not is_instance_valid(_content):
 		return
 	for c in _content.get_children():
+		_content.remove_child(c)
 		c.queue_free()
 	_sit_btn = null
 	_toast_btn = null
@@ -405,21 +430,38 @@ func _rebuild_content() -> void:
 	var active_buff_id := SaveData.get_oyster_active_buff() if is_instance_valid(SaveData) else ""
 	var buff := OysterLoreData.get_buff(active_buff_id)
 	_buff_lbl.text = ("Бонус: %s" % String(buff.get("name", ""))) if not buff.is_empty() else "Бонус отдыха: не активен"
-	_status_lbl.text = "Кружки за лобби: %d / %d" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
+	_status_lbl.text = "Кружки: %d / %d" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
+	_status_lbl.visible=_tab=="table"
+	_buff_lbl.hide()
+	_seat_status_lbl.visible=_tab=="table"
+	_context_header.text={"table":"СТОЛ","seat":"СВОБОДНОЕ МЕСТО","counter":"СТОЙКА","npc":"СОБЕСЕДНИКИ","music":"МУЗЫКАЛЬНЫЙ АВТОМАТ","exit":"ВЫХОД","watch":"СТОЛ ЗАНЯТ","drinks":"НАПИТКИ"}.get(_tab,"ГОЛУБАЯ УСТРИЦА")
+	_panel.set_deferred("size",Vector2(216,0))
 
 	_style_tab(_tab_table_btn, _tab == "table")
 	_style_tab(_tab_npc_btn, _tab == "npc")
 	_style_tab(_tab_drinks_btn, _tab == "drinks")
 	_style_tab(_tab_music_btn, _tab == "music")
 
-	if _tab == "table":
-		_sit_btn = _add_action_btn("СЕСТЬ [E]", "sit")
-		_add_action_btn("АРМРЕСТЛИНГ · СТОЛ СИЛЫ", "arm")
-		_add_action_btn("ДЕЛЬТА-9 · КАРТОЧНЫЙ СТОЛ", "delta")
-		_add_action_btn("ПЕННАЯ ДУЭЛЬ · ПИВНОЙ СТОЛ", "foam")
+	if _tab=="seat":
+		_sit_btn=_add_action_btn("СЕСТЬ [E]","sit")
+	elif _tab=="exit":
+		_exit_btn=_add_action_btn("ВЫЙТИ [E]","exit")
+	elif _tab=="watch":
+		pass
+	elif _tab=="counter":
+		_add_action_btn("ПОГОВОРИТЬ [E]","talk_counter")
+		_add_action_btn("НАПИТКИ","open_drinks")
+		_add_action_btn("СОБЕСЕДНИКИ","npc")
+	elif _tab == "table":
+		_sit_btn = _add_action_btn("ВСТАТЬ [E]", "sit")
+		_add_action_btn("АРМРЕСТЛИНГ", "arm")
+		_add_action_btn("ДЕЛЬТА-9 · КАРТЫ", "delta")
+		_add_action_btn("ПЕННАЯ ДУЭЛЬ", "foam")
 		_add_action_btn("РУЛЕТКА СУДЬБЫ", "fate")
-		_exit_btn = _add_action_btn("ВЫЙТИ В ЛАГЕРЬ [E]", "exit")
+		_toast_btn=_add_action_btn("ОБЩИЙ ТОСТ","toast")
+		_toast_btn.disabled=used>=OysterLoreData.MAX_MUGS_PER_LOBBY
 	elif _tab == "npc":
+		_add_action_btn("← НАЗАД","back_counter")
 		for npc in OysterLoreData.NPCS:
 			var nid := String(npc.get("id", ""))
 			var row := HBoxContainer.new()
@@ -454,11 +496,14 @@ func _add_action_btn(title: String, id: String) -> Button:
 	var b := Button.new()
 	b.text = title
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	VietnamTheme.apply_button(b, 13)
-	b.custom_minimum_size = Vector2(0, 32)
+	VietnamTheme.apply_button(b, 12)
+	b.custom_minimum_size = Vector2(0, 26)
 	b.pressed.connect(func():
-		if id == "open_drinks":
-			open_npc_drinks(_selected_npc)
+		if id=="talk_counter":open_npc_talk("counter")
+		elif id=="npc":_switch_tab("npc")
+		elif id=="back_counter":_switch_tab("counter")
+		elif id == "open_drinks":
+			open_npc_drinks("counter")
 		else:
 			action_requested.emit(id)
 	)
@@ -480,7 +525,8 @@ func _build_music_menu()->void:
 	var choices:=OptionButton.new()
 	choices.fit_to_longest_item=false
 	choices.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	choices.custom_minimum_size=Vector2(235,34)
+	choices.custom_minimum_size=Vector2(200,30)
+	VietnamTheme.apply_button(choices,12)
 	_content.add_child(choices)
 	for id in tracks:choices.add_item(RadioCatalog.title(str(id)))
 	if tracks.has(_playing_id):choices.select(tracks.find(_playing_id))
@@ -511,4 +557,15 @@ func _build_music_menu()->void:
 
 
 func show_toast_notice(text:String)->void:
-	if is_instance_valid(_status_lbl):_status_lbl.text=text
+	if is_instance_valid(_status_lbl):
+		_status_lbl.text=text
+		_status_lbl.show()
+
+
+func open_music()->void:
+	if not is_instance_valid(_lobby):return
+	var p=_lobby._get_local_player()
+	if is_instance_valid(p) and _lobby._bar_room.near_jukebox(p):_switch_tab("music")
+
+func is_tavern_open()->bool:
+	return is_instance_valid(_tavern) and _tavern.visible

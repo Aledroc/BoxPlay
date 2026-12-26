@@ -612,7 +612,7 @@ func set_part_visible(part:String,show:bool)->void:
 	_refresh_hit_zones()
 func _refresh_hit_zones()->void:
 	var actor:=get_parent().get_parent() if get_parent() else null
-	var live:=actor!=null and not bool(actor.get("is_dead")) and _skin in DAMAGEABLE
+	var live:bool=actor!=null and actor.get("is_dead")==false and _skin in DAMAGEABLE
 	for p in _zones:
 		_zones[p].set_active(live and (_bones[p] as Bone2D).is_visible_in_tree())
 func disable_hit_zones()->void:

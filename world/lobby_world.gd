@@ -610,6 +610,7 @@ func _update_active_zone() -> void:
 	if is_instance_valid(local_p) and not is_any_menu_open() and is_in_blue_oyster(local_p):
 		if int(local_p.get_meta("lobby_bar_seat",-1))>=0:_active_zone_id="bar_stand"
 		elif local_p.global_position.distance_to(_bar_room.global_position+BlueOysterRoom.DOOR)<=BlueOysterRoom.DOOR_RADIUS:_active_zone_id="bar_exit"
+		elif _bar_room.near_jukebox(local_p):_active_zone_id="bar_radio"
 		elif _bar_room.nearest_open_seat(local_p,players)>=0:_active_zone_id="bar_sit"
 		elif _near_bar_counter(local_p):_active_zone_id="bar_talk"
 	elif is_instance_valid(local_p) and not is_any_menu_open() and local_p.global_position.distance_to(BlueOysterRoom.CAMP_ENTRY)<=BlueOysterRoom.DOOR_RADIUS:
@@ -645,6 +646,8 @@ func _update_prompt_banner() -> void:
 			_prompt_label.text="[E] СЕСТЬ"
 		"bar_stand":
 			_prompt_label.text="[E] ВСТАТЬ"
+		"bar_radio":
+			_prompt_label.text="[E] МУЗЫКАЛЬНЫЙ АВТОМАТ"
 		"bar_talk":
 			_prompt_label.text="[E] ПОГОВОРИТЬ СО СЧЁТЧИКОМ"
 		"start":
@@ -677,6 +680,8 @@ func _activate_zone(zone_id: String) -> void:
 			request_blue_oyster_exit()
 		"bar_sit","bar_stand":
 			request_blue_oyster_seat()
+		"bar_radio":
+			if is_instance_valid(_oyster.hub):_oyster.hub.open_music()
 		"bar_talk":
 			_bar_talk()
 		"start":
@@ -1769,6 +1774,7 @@ func _navigate_lobby_section(target:String)->void:
 
 func is_any_menu_open() -> bool:
 	if is_instance_valid(_delta_table):return true
+	if is_instance_valid(_oyster.hub) and _oyster.hub.is_tavern_open():return true
 	if not _active_modal.is_empty():
 		return true
 	if is_instance_valid(_operation_screen) and _operation_screen.visible:

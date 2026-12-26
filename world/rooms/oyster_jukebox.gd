@@ -28,7 +28,7 @@ func request_record(id:String)->void:
 
 func _request(slot:int,id:String)->void:
 	var player=lobby.players_by_slot.get(slot)
-	if not is_instance_valid(player) or not lobby.is_in_blue_oyster(player):return
+	if not is_instance_valid(player) or not lobby.is_in_blue_oyster(player) or not lobby._bar_room.near_jukebox(player):return
 	var now:=Time.get_ticks_msec()
 	if now-_last_change_ms<300:return
 	if not id.is_empty() and not Catalog.ids().has(id):return
@@ -53,7 +53,7 @@ func _process(delta:float)->void:
 	var cutoff:=900.
 	if is_instance_valid(player):
 		if lobby.is_in_blue_oyster(player):
-			var source:Vector2=lobby._bar_room.global_position+BlueOysterRoom.iso(211.,43.)
+			var source:Vector2=lobby._bar_room.global_position+BlueOysterRoom.iso(BlueOysterRoom.JUKEBOX_AXES.x,BlueOysterRoom.JUKEBOX_AXES.y)
 			gain=lerpf(.5,.32,clampf(player.global_position.distance_to(source)/230.,0.,1.))
 			cutoff=17000.
 		else:

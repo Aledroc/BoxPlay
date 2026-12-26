@@ -71,3 +71,11 @@
 - Owner confirmed that all eight provided recordings have redistribution permission, personally checked with their lawyer on 2026-12-26. Record the owner's confirmation in the radio library SOURCES.md rather than inventing a license or claiming an independent review.
 - Convert only the exact owner-supplied M4A bytes already present in the authorized project to Ogg Vorbis, preserving duration and validating a complete decode. Eight OGGs match the previously supplied local pack names. M4A originals remain untouched but are excluded from both Godot export presets.
 - Both players scan the shared catalog; no audio data sent over the network. The next Godot export will bundle the OGG resources. No release EXE or live playback test in this block.
+
+### Post-release bar feedback (owner, 22:29–22:35 local)
+- Remove permanent oversized left menu; only show mini-game entries when the local operative sits. Use contextual seat, bartender, jukebox, exit and spectator actions; no menu while walking away from interactions.
+- Replace generic bar dialogue portraits with actual player and bartender skin artwork. Preserve existing animated pouring.
+- Redraw jukebox with native angular wood/metal facets and place by a reachable floor cell, not behind the counter. E opens jukebox interaction.
+- Improve armwrestling close-up character detail and layering while preserving grip animation. Delta-9 draw action must be near stock, style all buttons and improve environment.
+- Foam duel revised: exactly three letters/digits (A–Z, 0–9) per sip, new combination every sip, four sips per mug and five-second final hold; no Win/system/modifier keys. Camera sway and blur increase per entire mug, not each sip. Preserve bar style.
+- Audio overhaul requested: open-licensed weapon game effects first, then all categories and local/network playback quality; do not replace confirmed good effects blindly.

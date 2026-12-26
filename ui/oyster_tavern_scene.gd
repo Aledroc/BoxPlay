@@ -9,6 +9,14 @@ signal state_changed
 var npc_id := "counter"
 var player_name := "Боец"
 var player_accent := Color("c9a24b")
+var player_skin:="boxhead"
+const HERO_PORTRAIT=preload("res://assets/characters/hero_reference_rig.gd")
+const NPC_PORTRAIT=preload("res://world/rooms/blue_oyster_npc_rig.gd")
+var _portrait_layer:=Node2D.new()
+var _player_portrait:Node2D
+var _npc_portrait:Node2D
+var _portrait_key:=""
+
 var mode := "talk" # talk | drinks | toast | sleep | refuse
 
 var _lines: Array[String] = []
@@ -35,6 +43,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 40
+	add_child(_portrait_layer)
+	resized.connect(_fit_portraits)
 	_build_ui()
 	visible = false
 
@@ -217,6 +227,7 @@ func _build_ui() -> void:
 	vb.add_child(_hint_lbl)
 
 func _refresh_ui() -> void:
+	_refresh_portraits()
 	var npc := OysterLoreData.get_npc(npc_id)
 	var used := SaveData.get_oyster_mugs_used() if is_instance_valid(SaveData) else 0
 	var is_drinks := mode == "drinks"
@@ -289,6 +300,49 @@ func _close() -> void:
 	visible = false
 	closed.emit()
 
+# Use the actual, current operative skin and the same bartender rig as
+# the physical room and pouring close-ups; no generic substitute face.
+func set_player_skin(id:String)->void:
+	player_skin=id if not id.is_empty() else "boxhead"
+
+func _refresh_portraits()->void:
+	var real_bartender:=npc_id=="counter" or mode in ["drinks","toast","sleep"]
+	var signature:=player_skin+"|"+("bar" if real_bartender else npc_id)
+	if signature==_portrait_key and is_instance_valid(_player_portrait):return
+	_portrait_key=signature
+	for child in _portrait_layer.get_children():
+		_portrait_layer.remove_child(child);child.queue_free()
+	_player_portrait=HERO_PORTRAIT.new()
+	_portrait_layer.add_child(_player_portrait)
+	if not _player_portrait.configure(player_skin,Vector2.ONE,Vector2.ZERO):
+		_player_portrait.configure("boxhead",Vector2.ONE,Vector2.ZERO)
+	_player_portrait.update_pose(1,Vector2(1,.5),Vector2.ZERO,false,false,.035,Color(.99,.96,.89))
+	_npc_portrait=null
+	if real_bartender:
+		_npc_portrait=NPC_PORTRAIT.new()
+		_portrait_layer.add_child(_npc_portrait)
+		if _npc_portrait.configure_social("oyster_counter"):
+			_npc_portrait.update_pose(3,Vector2(-1,.5),Vector2.ZERO,false,false,.035,Color(.99,.96,.89))
+			_npc_portrait.fix_elbow_layers()
+	_fit_portraits()
+
+func _fit_portraits()->void:
+	var magnify:=clampf(size.y/130.,3.2,6.0)
+	if is_instance_valid(_player_portrait):
+		_player_portrait.position=Vector2(size.x*.25,size.y*.625)
+		_player_portrait.scale=Vector2.ONE*magnify
+	if is_instance_valid(_npc_portrait):
+		_npc_portrait.position=Vector2(size.x*.75,size.y*.625)
+		_npc_portrait.scale=Vector2.ONE*magnify
+	queue_redraw()
+
+func _draw_native_caption(center:Vector2,text:String,accent:Color)->void:
+	draw_circle(center-Vector2(0,size.y*.20),size.y*.14,Color(accent.r,accent.g,accent.b,.12))
+	var box:=Rect2(center.x-84.,center.y+4.,168.,26.)
+	draw_rect(box,Color("#18231ce6"),true)
+	draw_rect(box,Color("#8c9168"),false,1.)
+	draw_string(VietnamTheme.FONT_DISPLAY,box.position+Vector2(5,18),text,HORIZONTAL_ALIGNMENT_CENTER,158,14,VietnamTheme.COL_CREAM)
+
 func _draw() -> void:
 	if not visible:
 		return
@@ -303,8 +357,12 @@ func _draw() -> void:
 	# Два крупных фасетных портрета: игрок слева, NPC справа
 	var npc := OysterLoreData.get_npc(npc_id)
 	var npc_col: Color = npc.get("color", Color("c9a24b"))
-	_draw_portrait(Vector2(w * 0.22, h * 0.46), player_accent, player_name, true, mode == "sleep")
-	_draw_portrait(Vector2(w * 0.78, h * 0.46), npc_col, String(npc.get("name", "")), false, false)
+	if is_instance_valid(_player_portrait):
+		_draw_native_caption(Vector2(w*.25,h*.625),player_name,player_accent)
+	if is_instance_valid(_npc_portrait):
+		_draw_native_caption(Vector2(w*.75,h*.625),"СЧЁТЧИК",Color("#c9a24b"))
+	else:
+		_draw_portrait(Vector2(w*.75,h*.43),npc_col,String(npc.get("name","")),false,false)
 
 	if mode == "sleep":
 		draw_string(ThemeDB.fallback_font, Vector2(w * 0.5 - 38, h * 0.34), "Zzz...", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("e4c983"))

@@ -12,6 +12,9 @@ const DOOR_RADIUS := 29.0
 const FLOOR_SIZE := Vector2(232,177)
 const INDOOR_BOUNDS := Rect2(-185,-79,425,291)
 const DOOR := Vector2(-25.0,150.5) # 138,163 = approved mat
+const JUKEBOX_AXES:=Vector2(105.,162.)
+const JUKEBOX_APPROACH:=Vector2(-60.,114.)
+const JUKEBOX_RADIUS:=24.
 const INDOOR_COLOR := Color(.060,.079,.075,1)
 # First four are proven pairwise-separated reserved arrival points,
 # independent of network arrival order. The remainder are fallback.
@@ -183,15 +186,15 @@ func _build_furniture()->void:
 	_box_collision(193.,113.,15.4,12.5)
 	_add_player_chair("ArchiveSouthChair",7,193.,141.)
 	_add_player_chair("ArchiveWestChair",1,166.,113.)
-	var jukebox:=_group("Jukebox",iso(211.,43.))
+	var jukebox:=_group("Jukebox",iso(JUKEBOX_AXES.x,JUKEBOX_AXES.y))
 	var radio_art:=Sprite2D.new()
 	radio_art.texture=preload("res://assets/lobby/blue_oyster_runtime/jukebox.svg")
 	radio_art.centered=false
-	radio_art.offset=Vector2(-24.,-63.)
-	radio_art.scale=Vector2.ONE*.64
+	radio_art.offset=Vector2(-45.,-112.)
+	radio_art.scale=Vector2.ONE*.42
 	radio_art.modulate=Color(.86,.85,.77)
 	jukebox.add_child(radio_art)
-	_box_collision(211.,43.,7.5,6.)
+	_box_collision(JUKEBOX_AXES.x,JUKEBOX_AXES.y,7.5,6.)
 
 func _chair_sprite(parent_node:Node2D,direction:int,back:bool,at:Vector2)->void:
 	var path:="res://assets/lobby/blue_oyster_runtime/field_chair_%d_%s.svg"%[direction,"backrest" if back else "base"]
@@ -303,6 +306,10 @@ func seat_world(index:int)->Vector2:
 
 func seat_direction(index:int)->int:
 	return int(player_seats[index].direction) if index>=0 and index<player_seats.size() else -1
+
+# Interaction is outside the solid cabinet, on a door-connected floor cell.
+func near_jukebox(player:Node2D)->bool:
+	return is_instance_valid(player) and contains_world(player.global_position) and player.global_position.distance_to(global_position+JUKEBOX_APPROACH)<=JUKEBOX_RADIUS
 
 func nearest_open_seat(player:Node2D,players:Array,radius:float=32.)->int:
 	var chosen:=-1;var best:=radius*radius
