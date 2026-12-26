@@ -279,6 +279,28 @@ func solo()->void:
 		await frames(5);check(seat_valid(p,i) and same_avatar(),"seat %d uses real rig, exact place and preserved selected gear"%i)
 		var at:=p.global_position;Input.action_press("p1_move_right");await frames(6);Input.action_release("p1_move_right")
 		check(p.global_position.distance_to(at)<.1,"seated movement is blocked for %d"%i)
+		if i==0:
+			lobby._delta_button.pressed.emit()
+			await frames(2)
+			var table = lobby._delta_table
+			check(is_instance_valid(table),"seated player opens Delta-9")
+			if is_instance_valid(table):
+				check(table.deck.size()==93 and table.hands[0].size()==7 and table.hands[1].size()==7,"Delta-9 opening deal")
+				table.queue_free()
+				await frames(3)
+				check(lobby._bar_interact_panel.visible and seat_valid(p,i),"return to same seat")
+				for kind in ["foam","fate"]:
+					lobby._oyster.send(kind)
+					await frames(3)
+					var game = lobby._delta_table
+					check(is_instance_valid(game) and game.started and game.mode==kind,"solo "+kind)
+					if is_instance_valid(game):
+						lobby._oyster.party.time = .2
+						lobby._oyster.send("input",1)
+						await frames(10)
+						check(not game.state.is_empty(),"authoritative "+kind)
+						game.queue_free()
+						await frames(3)
 		if i==3:proof_dump()
 		check(lobby.request_blue_oyster_seat(),"stand %d"%i);await frames(3)
 		check(int(p.get_meta("lobby_bar_seat",-1))==-1 and p.collision_layer==original_layer and p.collision_mask==original_mask,"stand restores collision/seat %d"%i)
@@ -329,6 +351,7 @@ func host_four()->void:
 	proof_dump()
 	check(not lobby._handle_blue_oyster_seat(actor(),1),"cannot steal occupied chair")
 	if not await wait_for(func()->bool:return peer_ack.values().all(func(v):return int(v)>=3),10.):check(false,"all clients confirm occupied chairs");exit_test();return
+	if "--games" in OS.get_cmdline_user_args():await shared_games()
 	check(lobby.request_blue_oyster_seat(),"host stands")
 	if not await wait_for(func()->bool:return seat_count()==0,16.):check(false,"all independently stand");exit_test();return
 	# Place only slot 2 at the doorway as a test-only setup; the subsequent
@@ -365,6 +388,7 @@ func client_four()->void:
 	if not await wait_for(func()->bool:return seat_count()==4 and seat_valid(actor(),self_slot-1),18.):check(false,"own authoritative seat & four peers");exit_test();return
 	check(same_avatar() and camera_inside(),"local seated gear/camera unchanged")
 	nm.send_client_ping(Vector2(-10000.,3.))
+	if "--games" in OS.get_cmdline_user_args():await shared_games()
 	if not await wait_for(func()->bool:return int(lobby.players_by_slot[1].get_meta("lobby_bar_seat",-1))<0,15.):check(false,"host stands first");exit_test();return
 	check(lobby.request_blue_oyster_seat(),"own reliable stand request")
 	if not await wait_for(func()->bool:return int(actor().get_meta("lobby_bar_seat",-1))<0,10.):check(false,"stand confirmed");exit_test();return
@@ -385,6 +409,45 @@ func client_four()->void:
 	await frames(25)
 	check(camera_outside() and not lobby.is_in_blue_oyster(actor()),"host leave clears local interior presentation")
 	exit_test()
+
+func shared_games()->void:
+	for duel in [false,true]:
+		if self_slot==1:lobby._open_delta_table(duel)
+		else:
+			if not await wait_for(func():return lobby._oyster.offer!=""):
+				check(false,"invite");return
+			lobby._oyster.send("decline" if duel and self_slot==4 else "accept")
+			if duel and self_slot==4:
+				if not await wait_for(func():return lobby._oyster.nearby):
+					check(false,"watch available");return
+				press_e()
+		if not await wait_for(func():return is_instance_valid(lobby._delta_table) and lobby._delta_table.started):
+			check(false,"ready");return
+		var panel = lobby._delta_table
+		if duel:
+			if not await wait_for(func():return panel.elapsed>=0):
+				check(false,"countdown");return
+			check(panel.stage.actors.size()==2 and (self_slot!=4 or panel.seat<0),"duel pair and spectators")
+			if self_slot==4:panel.queue_free()
+			await get_tree().create_timer(.6).timeout
+			if self_slot==1:
+				check(lobby._oyster.phase=="fight","spectator exit leaves match running")
+				panel.queue_free()
+		else:
+			panel.stage.begin()
+			check(panel.hands.size()==4 and panel.deck.size()==79 and panel.hands[1][0]==null,"four private hands")
+			if self_slot==1:
+				var index:=-1
+				for i in 7:
+					if panel._legal(panel.hands[0][i]):index=i;break
+				panel._play(index,"leaf")
+			check(await wait_for(func():return panel.version==1),"authoritative first move")
+			if self_slot==1:
+				await get_tree().create_timer(.6).timeout
+				panel.queue_free()
+		if not await wait_for(func():return not is_instance_valid(lobby._delta_table)):
+			check(false,"exit");return
+		await frames(5)
 
 func host_pair()->void:
 	track();lobby._open_skin_modal();check(lobby.request_blue_oyster_entry(true),"host personal station entry")

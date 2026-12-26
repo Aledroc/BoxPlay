@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="840" viewBox="81 176 540 420">
+<g stroke="#19180f" stroke-linejoin="round" stroke-linecap="round" stroke-width="12">
+<path fill="#292c1e" d="M104 333L336 410 598 306 594 456 340 575 101 489Z"/>
+<path fill="#4d5633" d="M342 427L584 313 580 467 342 574Z"/>
+<path fill="#40482b" d="M342 427L387 411V550L342 574ZM477 372V509L556 474 563 334Z" stroke-width="9"/>
+<path fill="none" stroke="#394026" stroke-width="6" d="M386 472L523 409 563 393M387 534L518 468 559 456"/>
+<path fill="none" stroke="#687147" stroke-width="5" d="M406 441L415 472 402 534M499 405L505 439 495 486M547 382L553 409 539 461"/>
+<path fill="#765e37" d="M586 315L600 312V466L589 475 576 462ZM103 333L119 341 117 493 108 503 97 494ZM331 425L348 429V576L337 587 327 576Z"/>
+<path fill="#d2b579" stroke-width="6" d="M99 470L116 477V492L108 500 99 492ZM326 556L347 563V576L337 585 326 576ZM576 446L600 453V465L588 475 578 464Z"/>
+<path fill="#788047" stroke-width="8" d="M120 349L183 366 164 441 128 492 120 488ZM263 387L329 423 325 565 302 556 276 483Z"/>
+<path fill="none" stroke="#444b2e" stroke-width="6" d="M320 425L299 469 313 536 324 545"/>
+<path fill="#675235" stroke-width="7" d="M165 392L266 401 268 522 165 485Z"/>
+<path fill="#b39150" stroke="none" d="M175 443L256 473V506L175 478Z"/>
+<path fill="#9e7f4e" stroke-width="6" d="M172 486L268 521 246 542 146 506Z"/>
+<path fill="#f3ce75" stroke-width="6" d="M131 413L155 419V443L131 437Z"/>
+<path fill="#fff0ab" stroke="none" d="M136 418L147 422V436L136 432Z"/>
+<path fill="#525c34" d="M89 336L347 189 357 185 613 308 339 434Z"/>
+<path fill="#6c7746" d="M105 335L347 198 343 427Z"/>
+<path fill="#d5c28e" stroke-width="7" d="M99 336L347 191V206L139 327 115 343Z"/>
+<path fill="#a59e69" stroke-width="7" d="M347 191L606 306 592 314 347 207Z"/>
+<path fill="none" stroke="#aba575" stroke-width="6" d="M342 424L592 312"/>
+<path fill="none" stroke="#384126" stroke-width="6" d="M347 204L210 331M347 204L286 340M347 204L432 391M347 204L515 344M522 322L493 348M532 328L505 354M544 333L515 360"/>
+<path fill="none" stroke="#19180f" stroke-width="11" d="M347 222L343 413"/>
+<path fill="none" stroke="#83886c" stroke-width="6" d="M298 410L336 425"/>
+<path fill="#bda96a" stroke-width="3" d="M123 286H129V321H123Z"/>
+</g></svg>

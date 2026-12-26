@@ -281,6 +281,8 @@ func _install_blue_oyster()->void:
 	_build_bar_interaction_panel()
 
 func _build_bar_interaction_panel()->void:
+	_oyster.name="OysterSession"
+	add_child(_oyster)
 	var layer:=CanvasLayer.new();layer.name="BlueOysterInteractions";layer.layer=18;add_child(layer)
 	_bar_interact_panel=PanelContainer.new();_bar_interact_panel.name="InteractionPanel";_bar_interact_panel.visible=false
 	_bar_interact_panel.position=Vector2(12.,130.);_bar_interact_panel.custom_minimum_size=Vector2(220.,0.)
@@ -290,6 +292,22 @@ func _build_bar_interaction_panel()->void:
 	_bar_interact_status=Label.new();_bar_interact_status.text="СВОБОДНЫЕ МЕСТА";_bar_interact_status.add_theme_font_size_override("font_size",13);column.add_child(_bar_interact_status)
 	_bar_seat_button=_make_hud_button("СЕСТЬ [E]",Color("#344331"),VietnamTheme.COL_GOLD,VietnamTheme.COL_CREAM,14);column.add_child(_bar_seat_button);_bar_seat_button.pressed.connect(func():request_blue_oyster_seat())
 	_bar_talk_button=_make_hud_button("СЧЁТЧИК · ПОГОВОРИТЬ",Color("#344331"),VietnamTheme.COL_GOLD,VietnamTheme.COL_CREAM,14);column.add_child(_bar_talk_button);_bar_talk_button.pressed.connect(_bar_talk)
+	_delta_button=_make_hud_button("ДЕЛЬТА-9")
+	column.add_child(_delta_button)
+	_delta_button.pressed.connect(_open_delta_table)
+	_duel_button=_make_hud_button("АРМРЕСТЛИНГ · ПРОБЕЛ")
+	column.add_child(_duel_button)
+	_duel_button.pressed.connect(_open_delta_table.bind(true))
+	for kind in ["foam","fate"]:
+		var game_button:=_make_hud_button(_oyster.TITLES[kind])
+		column.add_child(game_button)
+		_party_buttons.append(game_button)
+		game_button.pressed.connect(_oyster.send.bind(kind))
+	for btn in [_join_game,_decline_game]:
+		column.add_child(btn)
+		btn.hide()
+	_join_game.pressed.connect(func():_oyster.send("watch" if _oyster.nearby else "accept"))
+	_decline_game.pressed.connect(func():_oyster.send("leave"))
 	_bar_dialogue=Label.new();_bar_dialogue.visible=false;_bar_dialogue.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;_bar_dialogue.custom_minimum_size.x=200.;_bar_dialogue.add_theme_color_override("font_color",VietnamTheme.COL_CREAM);column.add_child(_bar_dialogue)
 	_bar_exit_button=_make_hud_button("ВЫЙТИ В ЛАГЕРЬ [E]",Color("#343d2c"),VietnamTheme.COL_GOLD,VietnamTheme.COL_CREAM,14);column.add_child(_bar_exit_button);_bar_exit_button.pressed.connect(func():request_blue_oyster_exit())
 
@@ -307,6 +325,16 @@ func _bar_talk()->void:
 func _update_bar_interaction_panel()->void:
 	if not is_instance_valid(_bar_interact_panel):return
 	var p:=_get_local_player();var inside:=is_in_blue_oyster(p)
+	var watching := _oyster.nearby and _oyster.close_enough(_get_local_player_index())
+	var at_seat := inside and int(p.get_meta("lobby_bar_seat",-1))>=0
+	_delta_button.visible=at_seat and _oyster.offer=="" and not _oyster.nearby
+	_duel_button.visible=_delta_button.visible
+	for b in _party_buttons:b.visible=_delta_button.visible
+	_join_game.visible=watching or (_oyster.offer!="" and _oyster.offer!="ОЖИДАНИЕ")
+	_join_game.text="НАБЛЮДАТЬ [E]" if watching else "ПРИНЯТЬ · "+_oyster.offer
+	_decline_game.visible=_oyster.offer!=""
+	_decline_game.text="ОЖИДАНИЕ · ОТМЕНИТЬ" if _oyster.offer=="ОЖИДАНИЕ" else "ОТКАЗАТЬСЯ"
+	if is_instance_valid(_delta_table) and not at_seat and not _oyster.watching:_delta_table.queue_free()
 	_bar_interact_panel.visible=inside and not is_any_menu_open()
 	if not inside:
 		_bar_dialogue.visible=false;return
@@ -1547,6 +1575,7 @@ func _on_join_rejected(reason: String) -> void:
 
 
 func _on_server_disconnected() -> void:
+	_oyster.host_lost()
 	var reason := "Host disconnected."
 	if has_node("/root/NetworkManager"):
 		var nm = get_node("/root/NetworkManager")
@@ -1734,6 +1763,7 @@ func _navigate_lobby_section(target:String)->void:
 
 
 func is_any_menu_open() -> bool:
+	if is_instance_valid(_delta_table):return true
 	if not _active_modal.is_empty():
 		return true
 	if is_instance_valid(_operation_screen) and _operation_screen.visible:
@@ -2056,6 +2086,7 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(_delta_table):return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_ev := event as InputEventKey
 		if key_ev.is_action_pressed("game_pause"):
@@ -2078,6 +2109,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if not is_any_menu_open() and (key_ev.keycode == KEY_E or key_ev.physical_keycode == KEY_E):
+			if _oyster.nearby and _oyster.close_enough(_get_local_player_index()):
+				_oyster.send("watch")
+				get_viewport().set_input_as_handled()
+				return
 			if not _active_zone_id.is_empty():
 				_activate_zone(_active_zone_id)
 				if get_viewport():
@@ -3001,3 +3036,46 @@ func _update_hud_info() -> void:
 
 	if _status_label and is_instance_valid(_status_label) and _status_label.text.is_empty():
 		_status_label.visible = false
+const DELTA_TABLE = preload("res://ui/delta9_table.gd")
+var _delta_table:Control
+var _delta_button:Button
+
+var _duel_button:Button
+var _party_buttons:Array[Button]=[]
+var _oyster := preload("res://world/rooms/oyster_session.gd").new()
+@onready var _join_game := _make_hud_button("ПРИНЯТЬ")
+@onready var _decline_game := _make_hud_button("ОТКАЗАТЬСЯ")
+func _open_delta_table(duel:=false)->void:
+	var p:=_get_local_player()
+	if not is_in_blue_oyster(p) or int(p.get_meta("lobby_bar_seat",-1))<0 or is_any_menu_open():return
+	_oyster.send("duel" if duel else "cards")
+
+func _show_oyster_game(data:Dictionary)->void:
+	if is_instance_valid(_delta_table):_delta_table.queue_free()
+	var scene:Script = preload("res://ui/oyster_duel.gd") if data.duel else DELTA_TABLE
+	if data.game in ["foam","fate"]:scene=preload("res://ui/oyster_party.gd")
+	var panel = scene.new()
+	_delta_table=panel
+	panel.stage.skins=data.skins
+	panel.seat=data.seat
+	panel.skin=data.skins[0]
+	if data.game in ["foam","fate"]:
+		panel.names=data.names
+		panel.mode=data.game
+		panel.action.connect(func(index,color,version):_oyster.send("input",index,color,version))
+	elif data.duel:
+		panel.shared=true
+		panel.tap.connect(func():_oyster.send("tap"))
+	else:
+		panel.names=data.names
+		panel.state=data.state
+		panel.action.connect(func(index,color,version):_oyster.send("play",index,color,version))
+	panel.tree_exiting.connect(func():
+		if _delta_table==panel and is_inside_tree() and not is_queued_for_deletion():
+			_delta_table=null
+			_oyster.send("leave")
+	)
+	_bar_interact_panel.get_parent().add_child(_delta_table)
+	_bar_interact_panel.hide()
+	if data.running:panel.start_round()
+	else:_oyster.send("ready")

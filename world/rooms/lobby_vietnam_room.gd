@@ -140,19 +140,17 @@ func set_local_interior_lighting(value:bool)->void:
 		if child is AudioStreamPlayer and value:child.stream_paused=true
 
 func add_blue_oyster_exterior()->void:
-	# The inactive supply tent is repurposed exactly as requested: no new
-	# silhouette, texture, footprint, ground shadow or extra camp object.
-	# Its native approved atlas region and world placement remain intact.
 	var tent:=pieces.get_node_or_null("Prop_tent_supply") as Sprite2D if pieces else null
 	if not tent or tent.has_node("BlueOysterEntranceBadge"):return
-	var sign_art:=load("res://assets/lobby/blue_oyster_proposal/oyster_sign.svg") as Texture2D
+	var sign_art:=load("res://assets/lobby/blue_oyster_runtime/entrance_sign.svg") as Texture2D
 	if not sign_art:return
 	var badge:=Sprite2D.new();badge.name="BlueOysterEntranceBadge"
 	badge.texture=sign_art;badge.centered=true
-	badge.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	badge.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var original_scale:=maxf(.001,tent.scale.x)
-	badge.scale=Vector2.ONE*(37./float(sign_art.get_width())/original_scale)
-	badge.position=Vector2(-13.,-46.)/original_scale
+	badge.scale=Vector2.ONE*(44./float(sign_art.get_width())/original_scale)
+	badge.position=Vector2(-30.,-46.5)/original_scale
+	badge.rotation=.105
 	badge.z_index=1
 	tent.add_child(badge)
 	tent.set_meta("blue_oyster_entrance",true)
@@ -252,6 +250,14 @@ func _build_props(props_root: Node2D) -> void:
 		spr.offset = Vector2(0.0, -content.size.y * 0.5)
 		spr.position = base_pos
 		spr.material=_matte
+		# Build the projected shadow from the pavilion, before adding its badge.
+		if spec["id"]=="tent_supply":
+			var canvas:Texture2D=preload("res://assets/lobby/blue_oyster_runtime/pavilion.svg")
+			spr.region_enabled=false
+			spr.texture=canvas
+			spr.material=null
+			spr.offset=Vector2(0,-canvas.get_height()*.5)
+			spr.scale=Vector2.ONE*width/canvas.get_width()
 		props_root.add_child(spr)
 		_attach_lobby_ground_shadow(props_root,spr,str(spec["id"]))
 

@@ -76,6 +76,10 @@ func _sprite(key:String,local:Vector2,scale_value:float=1.,parent_node:Node2D=nu
 	sprite.offset=-Vector2(float(info.pixel_anchor[0]),float(info.pixel_anchor[1]))
 	sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	sprite.scale=Vector2.ONE*scale_value
+	# Close-up props share the same world anchors as the lobby.
+	if key in ["game_table","hurricane_lamp"]:
+		sprite.scale /= 14.
+		sprite.offset *= 14.
 	sprite.position=local
 	sprite.z_index=layer
 	sprite.modulate=Color(.74,.77,.76)
@@ -184,6 +188,9 @@ func _chair_sprite(parent_node:Node2D,direction:int,back:bool,at:Vector2)->void:
 	if not tex:return
 	var spr:=Sprite2D.new();spr.name="ChairBack" if back else "ChairBase"
 	spr.texture=tex;spr.centered=false;spr.offset=Vector2(-20.,-47.);spr.scale=Vector2.ONE*CHAIR_SCALE
+	var density := tex.get_width()/40.
+	spr.scale /= density
+	spr.offset *= density
 	spr.position=at-parent_node.position+chair_anchor_correction(direction);spr.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	spr.modulate=Color(.74,.77,.76);spr.z_index=1 if back else 0;parent_node.add_child(spr)
 
