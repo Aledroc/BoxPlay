@@ -196,8 +196,20 @@ func _refresh() -> void:
 	_label("КОЛОДА   ·   %d      /      СБРОС   ·   %d"%[deck.size(),108-deck.size()-hands.reduce(func(sum,hand):return sum+hand.size(),0)],13)
 	_button("ВЫЙТИ  ×",Vector2(660,12),120,queue_free)
 	_label("ДЕЛЬТА-9    •    "+SUITS[suit],405)
-	_card("back",Vector2(80,281),60)
-	_card(pile.back(),Vector2(660,281),60)
+	# Центральный увеличенный стол с колодой и крупной активной картой сброса
+	var felt := Panel.new()
+	felt.position = Vector2(214,132)
+	felt.size = Vector2(372,218)
+	felt.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#1e2b20e6"),Color("#c9a24b"),2,8,0,0))
+	board.add_child(felt)
+	var suit_col := Color(COLORS.get(suit,"c9a24b"))
+	var active_frame := ColorRect.new()
+	active_frame.color = suit_col
+	active_frame.position = Vector2(403,157)
+	active_frame.size = Vector2(114,162)
+	board.add_child(active_frame)
+	_card("back",Vector2(266,172),88)
+	_card(pile.back(),Vector2(408,162),104)
 
 	_label(message,332)
 	var active := turn==0 and not ended and pending<0

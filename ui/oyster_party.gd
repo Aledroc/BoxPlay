@@ -1,8 +1,27 @@
 extends Control
 signal action(mask:int,color:String,version:int)
 const FONT = preload("res://assets/fonts/field/Oswald-Bold.ttf")
-const KEYS := [KEY_SPACE,KEY_A,KEY_S,KEY_D]
-const LEGENDS := ["ПРОБЕЛ","A","S","D"]
+const SAFE_KEY_POOL: Array[int] = [
+	KEY_A, KEY_B, KEY_C, KEY_D, KEY_E, KEY_F, KEY_G, KEY_H, KEY_I, KEY_J, KEY_K, KEY_L, KEY_M,
+	KEY_N, KEY_O, KEY_P, KEY_Q, KEY_R, KEY_S, KEY_T, KEY_U, KEY_V, KEY_W, KEY_X, KEY_Y, KEY_Z,
+	KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9
+]
+var active_keys: Array[int] = [KEY_A, KEY_S, KEY_D, KEY_F]
+var _pressed_slots := 0
+var _key_grace_timer := 0.0
+var _last_cycle_idx := -1
+var _last_pour_cycle := -1
+var _key_flash_timer := 0.0
+var _drunk_level := 0.0
+var _fx_time := 0.0
+var _drunk_rect: ColorRect
+var _drunk_mat: ShaderMaterial
+var _swap_banner: Label
+var _bartender_node: Node2D
+var _bartender_home := Vector2.ZERO
+var _bartender_rig
+var _pitcher: Pitcher
+var _pour_tween: Tween
 var skin := ""
 var mode := ""
 var names := []
@@ -58,10 +77,12 @@ func _ready() -> void:
 			slide.tween_property(mug,"position",pos,.55)
 		for i in 4:
 			var b := Button.new()
-			b.text = "  "+LEGENDS[i]+"  "
+			b.text = "  "+_key_label(active_keys[i])+"  "
 			b.focus_mode = FOCUS_NONE
 			b.pressed.connect(_switch.bind(i))
 			controls.add_child(b)
+		_randomize_keys(false)
+		_build_drunk_fx()
 		var alt := Button.new()
 		alt.text = "Режим удержания"
 		alt.focus_mode = FOCUS_NONE
@@ -85,20 +106,134 @@ func _ready() -> void:
 func _serve() -> void:
 	var room = stage.room
 	room._add_npc("Server","oyster_counter",2,22,129,false)
-	var server = room.get_node("Server")
+	var server: Node2D = room.get_node("Server")
 	server.z_index = 20
-	var bartender = room.npc_rigs.back()
-	var head = bartender.get_part("head")
+	_bartender_node = server
+	_bartender_home = server.position
+	_bartender_rig = room.npc_rigs.back()
+	_pitcher = Pitcher.new()
+	_pitcher.position = Vector2(5, -7)
+	_pitcher.z_index = 25
+	server.add_child(_pitcher)
+	var head = _bartender_rig.get_part("head")
 	var serve := create_tween().set_trans(Tween.TRANS_SINE)
 	stage.camera.position = stage.CENTER+Vector2(0,-18)
 	stage.camera.zoom = Vector2.ONE*11
-	serve.tween_property(head,"rotation",.13,.34)
-	serve.tween_property(head,"rotation",0.,.32)
+	serve.tween_property(head,"rotation",.13,.28)
+	serve.tween_property(head,"rotation",0.,.24)
 	serve.tween_callback(stage.sound.bind("impact"))
-	serve.tween_property(stage.camera,"position",stage.CENTER+Vector2(0,3),1.25)
-	serve.parallel().tween_property(stage.camera,"zoom",Vector2.ONE*6.2,1.25)
-	serve.parallel().tween_property(server,"position",server.position+Vector2(0,-26),1.2)
-	serve.tween_callback(server.hide)
+	serve.tween_property(stage.camera,"position",stage.CENTER+Vector2(0,3),.9)
+	serve.parallel().tween_property(stage.camera,"zoom",Vector2.ONE*6.2,.9)
+	serve.tween_callback(_animate_bartender_pour.bind(0.22))
+
+func _build_drunk_fx() -> void:
+	_drunk_rect = ColorRect.new()
+	_drunk_rect.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_drunk_rect.mouse_filter = MOUSE_FILTER_IGNORE
+	_drunk_rect.z_index = 30
+	_drunk_mat = ShaderMaterial.new()
+	_drunk_mat.shader = preload("res://effects/oyster_drink_fx.gdshader")
+	_drunk_rect.material = _drunk_mat
+	add_child(_drunk_rect)
+	_swap_banner = Label.new()
+	_swap_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_swap_banner.add_theme_font_override("font", FONT)
+	_swap_banner.add_theme_font_size_override("font_size", 26)
+	_swap_banner.modulate = Color("#ffd966")
+	_swap_banner.z_index = 35
+	_swap_banner.anchor_left = 0.0
+	_swap_banner.anchor_right = 1.0
+	_swap_banner.anchor_top = 0.14
+	_swap_banner.offset_bottom = 44
+	_swap_banner.text = "СМЕНА КЛАВИШ!"
+	_swap_banner.visible = false
+	add_child(_swap_banner)
+
+func _key_label(k: int) -> String:
+	var s := OS.get_keycode_string(k)
+	return s if s != "" else "?"
+
+func _randomize_keys(with_grace: bool) -> void:
+	var pool := SAFE_KEY_POOL.duplicate()
+	var prev := active_keys.duplicate()
+	var next_keys: Array[int] = []
+	for i in 4:
+		var tries := 0
+		var pick: int = pool[randi() % pool.size()]
+		while (next_keys.has(pick) or (i < prev.size() and pick == prev[i])) and tries < 24:
+			pick = pool[randi() % pool.size()]
+			tries += 1
+		next_keys.append(pick)
+	active_keys = next_keys
+	_pressed_slots = 0
+	for i in mini(4, controls.get_child_count()):
+		var b := controls.get_child(i) as Button
+		if b:
+			b.text = "  " + _key_label(active_keys[i]) + "  "
+	if with_grace:
+		_key_grace_timer = 1.85
+		_key_flash_timer = 1.35
+		if is_instance_valid(_swap_banner):
+			_swap_banner.visible = true
+			_swap_banner.modulate.a = 1.0
+
+func _animate_bartender_pour(per_mug := 0.20) -> void:
+	if not is_instance_valid(_bartender_node) or not is_instance_valid(_pitcher):
+		return
+	if _pour_tween and _pour_tween.is_valid():
+		_pour_tween.kill()
+	_pour_tween = create_tween().set_trans(Tween.TRANS_SINE)
+	var head = _bartender_rig.get_part("head") if _bartender_rig else null
+	for i in props.size():
+		var mug = props[i]
+		if not is_instance_valid(mug):
+			continue
+		var target_pos: Vector2 = stage.CENTER + stage.SEATS[stage.lanes[i]] * 0.48 + Vector2(0, -10)
+		_pour_tween.tween_property(_bartender_node, "position", target_pos, per_mug)
+		_pour_tween.tween_callback(func():
+			_pitcher.pouring = true
+			_pitcher.rotation = -0.65
+			stage.sound("deal")
+		)
+		if head:
+			_pour_tween.parallel().tween_property(head, "rotation", 0.14, per_mug * 0.45)
+		_pour_tween.tween_property(mug, "level", 1.0, per_mug * 0.9)
+		_pour_tween.tween_callback(func():
+			_pitcher.pouring = false
+			_pitcher.rotation = 0.0
+		)
+		if head:
+			_pour_tween.parallel().tween_property(head, "rotation", 0.0, per_mug * 0.35)
+	_pour_tween.tween_property(_bartender_node, "position", _bartender_home, 0.26)
+
+func _process(delta: float) -> void:
+	if mode != "foam":
+		return
+	_fx_time += delta
+	if _key_grace_timer > 0.0:
+		_key_grace_timer = maxf(0.0, _key_grace_timer - delta)
+		if _key_grace_timer <= 0.0:
+			mask = _pressed_slots
+			action.emit(mask, "", 0)
+	if _key_flash_timer > 0.0 and is_instance_valid(_swap_banner):
+		_key_flash_timer = maxf(0.0, _key_flash_timer - delta)
+		_swap_banner.modulate.a = clampf(_key_flash_timer, 0.0, 1.0)
+		if _key_flash_timer <= 0.0:
+			_swap_banner.visible = false
+	if is_instance_valid(_drunk_mat):
+		_drunk_mat.set_shader_parameter("time_sec", _fx_time)
+		_drunk_mat.set_shader_parameter("intensity", _drunk_level)
+		_drunk_mat.set_shader_parameter("sway_amp", 0.45 + _drunk_level * 0.55)
+		_drunk_mat.set_shader_parameter("double_vision", 0.25 + _drunk_level * 0.72)
+		_drunk_mat.set_shader_parameter("chroma", 0.20 + _drunk_level * 0.65)
+		_drunk_mat.set_shader_parameter("tint_color", Vector3(0.95, 0.72, 0.28))
+		_drunk_mat.set_shader_parameter("tint_strength", 0.22)
+		_drunk_mat.set_shader_parameter("vignette", 0.35 + _drunk_level * 0.55)
+	if is_instance_valid(stage) and is_instance_valid(stage.camera) and _drunk_level > 0.05 and started:
+		stage.camera.rotation = sin(_fx_time * 1.45) * 0.025 * _drunk_level
+		stage.camera.offset = Vector2(cos(_fx_time * 1.2) * 3.0, sin(_fx_time * 1.7) * 2.0) * _drunk_level
+	if is_instance_valid(_pitcher) and _pitcher.pouring:
+		_pitcher.queue_redraw()
 
 func _fit() -> void:
 	stage.scale = Vector2.ONE*minf(size.x/1120.,size.y/720.)
@@ -129,21 +264,36 @@ func _input(e:InputEvent) -> void:
 		queue_free()
 		return
 	if not e is InputEventKey or e.echo:return
-	var i := KEYS.find(e.physical_keycode if e.physical_keycode else e.keycode)
-	if i<0:return
+	var code: int = e.physical_keycode if e.physical_keycode else e.keycode
+	if mode == "fate":
+		if e.pressed and code == KEY_SPACE:
+			get_viewport().set_input_as_handled()
+			if not skipped and (state.is_empty() or state.time < -1.):
+				skipped = true
+				typing.kill()
+				hint.visible_ratio = 1.
+			else:
+				_pick()
+		return
+	var i := active_keys.find(code)
+	if i < 0:return
 	get_viewport().set_input_as_handled()
-	if i==0 and e.pressed and not skipped and (state.is_empty() or state.time< -1.):
+	if i == 0 and e.pressed and not skipped and (state.is_empty() or state.time < -1.):
 		skipped = true
 		typing.kill()
 		hint.visible_ratio = 1.
 		return
-	if mode=="fate":
-		if e.pressed and i==0:_pick()
-	elif toggle:
-		if e.pressed:_switch(i)
+	if toggle:
+		if e.pressed:
+			_pressed_slots ^= 1 << i
+			_switch(i)
 	else:
-		mask = (mask | (1<<i)) if e.pressed else (mask & ~(1<<i))
-		action.emit(mask,"",0)
+		_pressed_slots = (_pressed_slots | (1 << i)) if e.pressed else (_pressed_slots & ~(1 << i))
+		if _key_grace_timer > 0.0:
+			mask |= _pressed_slots
+		else:
+			mask = _pressed_slots
+		action.emit(mask, "", 0)
 
 func sync(data:Dictionary) -> void:
 	state = data
@@ -155,13 +305,22 @@ func sync(data:Dictionary) -> void:
 		return
 	hint.visible_ratio = 1.
 	if mode=="foam":
-		hint.text = "Удерживай подсвеченные клавиши или закрепи их мышью"
+		var cycle_idx := floori(t / 5.0)
+		_drunk_level = clampf(0.14 + float(cycle_idx) * 0.16 + maxf(0.0, t) * 0.012, 0.0, 1.0)
+		if cycle_idx != _last_cycle_idx:
+			_last_cycle_idx = cycle_idx
+			if cycle_idx > 0:
+				_randomize_keys(true)
+		hint.text = "Держи подсвеченные клавиши! · Опьянение %d%%" % int(round(_drunk_level * 100.0))
 		var n := mini(4,1+floori(t/10.))
 		for i in 4:
 			var b := controls.get_child(i) as Button
-			b.modulate = Color("#95e89b") if mask & (1<<i) else (Color("#ffb856") if i<n else Color("#646859"))
+			b.modulate = Color("#95e89b") if (_pressed_slots & (1<<i)) else (Color("#ffb856") if i<n else Color("#646859"))
 		var cycle := fmod(t,5.)
 		var sip := mini(4,int(cycle))
+		if sip == 4 and _last_pour_cycle != cycle_idx:
+			_last_pour_cycle = cycle_idx
+			_animate_bartender_pour(0.18)
 		if sip!=last_sip:
 			stage.sound("card" if sip else "deal")
 			last_sip = sip
@@ -183,7 +342,7 @@ func sync(data:Dictionary) -> void:
 			stage.reach(i,elbow,handle)
 			stage.actors[i].get_part("head").rotation = -.12*side*lift
 			mug.queue_redraw()
-		result.text = "Пена возвращается…" if sip==4 else "Равновесие  ·  %d / 4"%(sip+1)
+		result.text = ("Бармен доливает пиво! · %d%%" if sip==4 else "Равновесие  ·  %d / 4  ·  Опьянение %d%%") % ([int(round(_drunk_level * 100.0))] if sip==4 else [sip+1, int(round(_drunk_level * 100.0))])
 	else:
 		hint.text = "РУЛЕТКА СУДЬБЫ   /   Печать выводит из раунда"
 		if data.move_id>seen_move:
@@ -220,6 +379,22 @@ class Mug extends Node2D:
 			draw_circle(Vector2(-1.7+i*.65,-5*level-.4),.76 if i%2 else .59,Color("#fff0bb"))
 			draw_circle(Vector2(sin(i*12.)*1.6,-level*fmod(Time.get_ticks_msec()*.003+i,5.)),.17,Color("#ffed9f"))
 		draw_line(Vector2(-1.6,-4),Vector2(-1.6,-.6),Color.WHITE,.23)
+
+class Pitcher extends Node2D:
+	var pouring := false
+	func _draw() -> void:
+		var ink := Color("#201b12")
+		draw_rect(Rect2(-2.2, -4.5, 4.4, 5.2), ink)
+		draw_rect(Rect2(-1.8, -4.1, 3.6, 4.4), Color("#7a4f28"))
+		draw_line(Vector2(-2.0, -2.6), Vector2(2.0, -2.6), Color("#daba73"), 0.7)
+		draw_arc(Vector2(2.1, -2.0), 1.4, -PI * 0.5, PI * 0.5, 8, Color("#daba73"), 0.7)
+		if pouring:
+			var sway := sin(Time.get_ticks_msec() * 0.03) * 0.4
+			draw_line(Vector2(-2.0, -3.6), Vector2(-3.2 + sway, 8.5), Color("#f2b63d"), 1.6)
+			draw_line(Vector2(-2.0, -3.6), Vector2(-3.2 + sway, 8.5), Color("#fff1b8"), 0.6)
+			for i in 4:
+				var y := 6.0 + fmod(Time.get_ticks_msec() * 0.02 + i * 1.4, 4.5)
+				draw_circle(Vector2(-3.0 + sin(i * 5.0) * 1.5, y), 0.55, Color("#fff3c4"))
 
 # Only confirmed turns get a cutaway. The prop never uses combat logic.
 func _present_turn(data:Dictionary) -> void:

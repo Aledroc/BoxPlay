@@ -548,3 +548,89 @@ func spend_trophies(cost: Dictionary, persist: bool = true) -> bool:
 	if persist:
 		save_data()
 	return true
+
+
+func get_oyster_bar_state() -> Dictionary:
+	if not progress.has("oyster_bar") or not (progress["oyster_bar"] is Dictionary):
+		progress["oyster_bar"] = {
+			"wins": 0,
+			"mugs_used": 0,
+			"mugs_reset_at_win": 0,
+			"active_buff": "",
+			"read_chapters": {}
+		}
+	var st: Dictionary = progress["oyster_bar"]
+	if not st.has("wins"):
+		st["wins"] = 0
+	if not st.has("mugs_used"):
+		st["mugs_used"] = 0
+	if not st.has("mugs_reset_at_win"):
+		st["mugs_reset_at_win"] = int(st["wins"])
+	if not st.has("active_buff"):
+		st["active_buff"] = ""
+	if not st.has("read_chapters") or not (st["read_chapters"] is Dictionary):
+		st["read_chapters"] = {}
+	return st
+
+
+func get_oyster_available_chapter(npc_id: String) -> int:
+	var st := get_oyster_bar_state()
+	var wins := maxi(0, int(st.get("wins", 0)))
+	var read_map: Dictionary = st.get("read_chapters", {})
+	var read_list: Array = read_map.get(npc_id, []) if read_map.get(npc_id) is Array else []
+	var npc := OysterLoreData.get_npc(npc_id)
+	var chapters: Array = npc.get("chapters", [])
+	var max_unlocked := mini(chapters.size() - 1, wins)
+	for i in range(max_unlocked + 1):
+		if not read_list.has(i):
+			return i
+	return -1
+
+
+func mark_oyster_chapter_read(npc_id: String, chapter_idx: int, persist: bool = true) -> void:
+	var st := get_oyster_bar_state()
+	var read_map: Dictionary = st["read_chapters"]
+	var read_list: Array = read_map.get(npc_id, []) if read_map.get(npc_id) is Array else []
+	if not read_list.has(chapter_idx):
+		read_list.append(chapter_idx)
+	read_map[npc_id] = read_list
+	st["read_chapters"] = read_map
+	if persist:
+		save_data()
+
+
+func get_oyster_mugs_used() -> int:
+	var st := get_oyster_bar_state()
+	return maxi(0, int(st.get("mugs_used", 0)))
+
+
+func consume_oyster_mug(persist: bool = true) -> int:
+	var st := get_oyster_bar_state()
+	var used := get_oyster_mugs_used()
+	if used < OysterLoreData.MAX_MUGS_PER_LOBBY:
+		used += 1
+		st["mugs_used"] = used
+		if persist:
+			save_data()
+	return used
+
+
+func get_oyster_active_buff() -> String:
+	return String(get_oyster_bar_state().get("active_buff", ""))
+
+
+func set_oyster_active_buff(buff_id: String, persist: bool = true) -> void:
+	var st := get_oyster_bar_state()
+	st["active_buff"] = buff_id
+	if persist:
+		save_data()
+
+
+func record_oyster_operation_win(persist: bool = true) -> void:
+	var st := get_oyster_bar_state()
+	var wins := maxi(0, int(st.get("wins", 0))) + 1
+	st["wins"] = wins
+	st["mugs_used"] = 0
+	st["mugs_reset_at_win"] = wins
+	if persist:
+		save_data()

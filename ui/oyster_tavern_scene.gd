@@ -1,0 +1,374 @@
+class_name OysterTavernScene
+extends Control
+
+## Кинематографическая 21:9 сцена разговора и распития с NPC в шатре «Голубая устрица».
+
+signal closed
+signal state_changed
+
+var npc_id := "counter"
+var player_name := "Боец"
+var player_accent := Color("c9a24b")
+var mode := "talk" # talk | drinks | toast | sleep | refuse
+
+var _lines: Array[String] = []
+var _line_idx := 0
+var _chapter_idx := -1
+var _chapter_title := ""
+var _char_timer := 0.0
+var _visible_chars := 0
+var _toast_timer := 0.0
+var _active_drink: Dictionary = {}
+var _active_buff: Dictionary = {}
+var _particles: Array[Dictionary] = []
+
+var _panel: PanelContainer
+var _title_lbl: Label
+var _speaker_lbl: Label
+var _text_lbl: Label
+var _hint_lbl: Label
+var _drink_box: GridContainer
+var _close_btn: Button
+var _drink_btn: Button
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	z_index = 40
+	_build_ui()
+	visible = false
+
+func open_talk(target_npc_id: String, op_name: String = "", op_color: Color = Color("c9a24b")) -> void:
+	npc_id = target_npc_id
+	player_name = _resolve_player_name(op_name)
+	player_accent = op_color
+	var npc := OysterLoreData.get_npc(npc_id)
+	_chapter_idx = SaveData.get_oyster_available_chapter(npc_id) if is_instance_valid(SaveData) else 0
+	_lines.clear()
+	if _chapter_idx >= 0:
+		var ch: Dictionary = (npc.get("chapters", []) as Array)[_chapter_idx]
+		_chapter_title = String(ch.get("title", npc.get("name", "")))
+		for raw in ch.get("lines", []):
+			_lines.append(OysterLoreData.resolve_line(String(raw), player_name))
+	else:
+		_chapter_title = "%s · Разговор у стойки" % String(npc.get("name", ""))
+		for raw in npc.get("repeat_lines", []):
+			_lines.append(OysterLoreData.resolve_line(String(raw), player_name))
+	_line_idx = 0
+	_visible_chars = 0
+	_char_timer = 0.0
+	mode = "talk"
+	visible = true
+	_refresh_ui()
+	queue_redraw()
+
+func open_drinks(target_npc_id: String, op_name: String = "", op_color: Color = Color("c9a24b")) -> void:
+	npc_id = target_npc_id
+	player_name = _resolve_player_name(op_name)
+	player_accent = op_color
+	var used := SaveData.get_oyster_mugs_used() if is_instance_valid(SaveData) else 0
+	if used >= OysterLoreData.MAX_MUGS_PER_LOBBY:
+		_open_refuse()
+		return
+	mode = "drinks"
+	visible = true
+	_refresh_ui()
+	queue_redraw()
+
+func _open_refuse() -> void:
+	var npc := OysterLoreData.get_npc(npc_id)
+	_chapter_title = "%s · Лимит кружек" % String(npc.get("name", ""))
+	_lines = [OysterLoreData.resolve_line(String(npc.get("refuse_mug_line", "Норма на этот вылет закрыта.")), player_name)]
+	_line_idx = 0
+	_visible_chars = 0
+	_char_timer = 0.0
+	mode = "refuse"
+	visible = true
+	_refresh_ui()
+	queue_redraw()
+
+func _select_drink(drink: Dictionary) -> void:
+	var used := SaveData.consume_oyster_mug() if is_instance_valid(SaveData) else 1
+	var buff_id := String(drink.get("buff_id", ""))
+	if not buff_id.is_empty() and is_instance_valid(SaveData):
+		SaveData.set_oyster_active_buff(buff_id)
+	_active_drink = drink
+	_active_buff = OysterLoreData.get_buff(buff_id)
+	_toast_timer = 0.0
+	_spawn_drink_particles(drink.get("color", Color("c9a24b")), String(drink.get("fx", "steam")))
+	if used >= OysterLoreData.MAX_MUGS_PER_LOBBY:
+		mode = "sleep"
+		_chapter_title = "Третья кружка · %s" % String(drink.get("name", ""))
+		_lines = [
+			"Последний тост вышел особенно тёплым...",
+			"%s, тебя тихо клонит в сон прямо на лавке «Голубой устрицы». Зато усталость как рукой сняло." % player_name
+		]
+	else:
+		mode = "toast"
+		_chapter_title = "Тост (%d/%d) · %s" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY, String(drink.get("name", ""))]
+		_lines = [
+			"«За тех, кто вернулся с пирса!» — %s поднимает кружку." % String(OysterLoreData.get_npc(npc_id).get("name", "")),
+			"Эффект отдыха: %s — %s" % [String(_active_buff.get("name", "")), String(_active_buff.get("desc", ""))]
+		]
+	_line_idx = 0
+	_visible_chars = 0
+	_char_timer = 0.0
+	state_changed.emit()
+	_refresh_ui()
+	queue_redraw()
+
+func _resolve_player_name(explicit: String) -> String:
+	if explicit.strip_edges() != "":
+		return explicit.strip_edges()
+	if is_instance_valid(SaveData) and SaveData.username.strip_edges() != "":
+		return SaveData.username.strip_edges()
+	return "Боец"
+
+func _build_ui() -> void:
+	_panel = PanelContainer.new()
+	_panel.anchor_left = 0.08
+	_panel.anchor_right = 0.92
+	_panel.anchor_top = 0.66
+	_panel.anchor_bottom = 0.93
+	_panel.add_theme_stylebox_override("panel", _make_box(Color(0.08, 0.07, 0.055, 0.94), Color("c9a24b"), 2))
+	add_child(_panel)
+
+	var margin := MarginContainer.new()
+	for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 14)
+	_panel.add_child(margin)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	margin.add_child(vb)
+
+	var top := HBoxContainer.new()
+	vb.add_child(top)
+
+	_title_lbl = Label.new()
+	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_lbl.add_theme_color_override("font_color", Color("e4c983"))
+	_title_lbl.add_theme_font_size_override("font_size", 15)
+	top.add_child(_title_lbl)
+
+	_drink_btn = Button.new()
+	_drink_btn.text = "ВЫПИТЬ"
+	_drink_btn.custom_minimum_size = Vector2(110, 30)
+	_drink_btn.pressed.connect(func(): open_drinks(npc_id, player_name, player_accent))
+	top.add_child(_drink_btn)
+
+	_close_btn = Button.new()
+	_close_btn.text = "ЗАКРЫТЬ [ESC]"
+	_close_btn.custom_minimum_size = Vector2(130, 30)
+	_close_btn.pressed.connect(_close)
+	top.add_child(_close_btn)
+
+	_speaker_lbl = Label.new()
+	_speaker_lbl.add_theme_color_override("font_color", Color("d88b5a"))
+	_speaker_lbl.add_theme_font_size_override("font_size", 13)
+	vb.add_child(_speaker_lbl)
+
+	_text_lbl = Label.new()
+	_text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_text_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_text_lbl.add_theme_color_override("font_color", Color("f2ebd9"))
+	_text_lbl.add_theme_font_size_override("font_size", 16)
+	vb.add_child(_text_lbl)
+
+	_drink_box = GridContainer.new()
+	_drink_box.columns = 5
+	_drink_box.add_theme_constant_override("h_separation", 8)
+	_drink_box.add_theme_constant_override("v_separation", 6)
+	vb.add_child(_drink_box)
+
+	for d in OysterLoreData.DRINKS:
+		var btn := Button.new()
+		btn.text = String(d.get("name", ""))
+		btn.tooltip_text = String(d.get("note", ""))
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 36)
+		var drink_copy: Dictionary = d
+		btn.pressed.connect(func(): _select_drink(drink_copy))
+		_drink_box.add_child(btn)
+
+	_hint_lbl = Label.new()
+	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint_lbl.add_theme_color_override("font_color", Color(0.82, 0.77, 0.65, 0.8))
+	_hint_lbl.add_theme_font_size_override("font_size", 11)
+	vb.add_child(_hint_lbl)
+
+func _refresh_ui() -> void:
+	var npc := OysterLoreData.get_npc(npc_id)
+	var used := SaveData.get_oyster_mugs_used() if is_instance_valid(SaveData) else 0
+	var is_drinks := mode == "drinks"
+	_drink_box.visible = is_drinks
+	_text_lbl.visible = not is_drinks
+	_drink_btn.visible = (mode == "talk")
+	_drink_btn.text = "ВЫПИТЬ (%d/%d)" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
+	if is_drinks:
+		_title_lbl.text = "БАР «ГОЛУБАЯ УСТРИЦА» · ВЫБОР НАПИТКА (%d/%d)" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
+		_speaker_lbl.text = "%s: «Выбирай, что согреет перед вылетом»" % String(npc.get("name", ""))
+		_hint_lbl.text = "Клик по напитку — налить кружку · ESC — закрыть"
+	else:
+		_title_lbl.text = _chapter_title
+		_speaker_lbl.text = "%s  ·  %s" % [String(npc.get("name", "")), String(npc.get("role", ""))]
+		var full := _current_line()
+		_text_lbl.text = full.substr(0, mini(_visible_chars, full.length()))
+		_hint_lbl.text = "SPACE / Клик — далее · ESC — выйти"
+
+func _current_line() -> String:
+	if _line_idx >= 0 and _line_idx < _lines.size():
+		return _lines[_line_idx]
+	return ""
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	if mode != "drinks":
+		var full := _current_line()
+		if _visible_chars < full.length():
+			_char_timer += delta
+			var step := int(_char_timer * 58.0)
+			if step > 0:
+				_char_timer -= float(step) / 58.0
+				_visible_chars = mini(full.length(), _visible_chars + step)
+				_text_lbl.text = full.substr(0, _visible_chars)
+	if mode == "toast" or mode == "sleep":
+		_toast_timer += delta
+		for i in range(_particles.size() - 1, -1, -1):
+			var p: Dictionary = _particles[i]
+			p["pos"] = (p["pos"] as Vector2) + (p["vel"] as Vector2) * delta
+			p["life"] = float(p["life"]) - delta
+			if float(p["life"]) <= 0.0:
+				_particles.remove_at(i)
+		queue_redraw()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		_close()
+		get_viewport().set_input_as_handled()
+	elif mode != "drinks" and (event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)):
+		_advance()
+		get_viewport().set_input_as_handled()
+
+func _advance() -> void:
+	var full := _current_line()
+	if _visible_chars < full.length():
+		_visible_chars = full.length()
+		_text_lbl.text = full
+		return
+	_line_idx += 1
+	if _line_idx >= _lines.size():
+		if mode == "talk" and _chapter_idx >= 0 and is_instance_valid(SaveData):
+			SaveData.mark_oyster_chapter_read(npc_id, _chapter_idx)
+			state_changed.emit()
+		_close()
+		return
+	_visible_chars = 0
+	_char_timer = 0.0
+	_refresh_ui()
+
+func _close() -> void:
+	visible = false
+	closed.emit()
+
+func _spawn_drink_particles(col: Color, _fx: String) -> void:
+	_particles.clear()
+	var center := size * Vector2(0.5, 0.42)
+	for i in range(28):
+		var ang := randf() * TAU
+		var spd := randf_range(35.0, 140.0)
+		_particles.append({
+			"pos": center + Vector2(randf_range(-40, 40), randf_range(-16, 16)),
+			"vel": Vector2(cos(ang) * spd, sin(ang) * spd - 55.0),
+			"r": randf_range(3.0, 7.5),
+			"life": randf_range(0.65, 1.35),
+			"color": col
+		})
+
+func _draw() -> void:
+	if not visible:
+		return
+	var w := size.x
+	var h := size.y
+	# Кинематографическое затемнение и полосы 21:9
+	draw_rect(Rect2(0, 0, w, h), Color(0.03, 0.025, 0.02, 0.72), true)
+	var bar_h := h * 0.11
+	draw_rect(Rect2(0, 0, w, bar_h), Color(0.02, 0.018, 0.015, 0.96), true)
+	draw_rect(Rect2(0, h - bar_h * 0.65, w, bar_h * 0.65), Color(0.02, 0.018, 0.015, 0.96), true)
+
+	# Два крупных фасетных портрета: игрок слева, NPC справа
+	var npc := OysterLoreData.get_npc(npc_id)
+	var npc_col: Color = npc.get("color", Color("c9a24b"))
+	_draw_portrait(Vector2(w * 0.22, h * 0.46), player_accent, player_name, true, mode == "sleep")
+	_draw_portrait(Vector2(w * 0.78, h * 0.46), npc_col, String(npc.get("name", "")), false, false)
+
+	# Частицы тоста
+	for p in _particles:
+		var c: Color = p["color"]
+		c.a = clampf(float(p["life"]), 0.0, 1.0)
+		draw_circle(p["pos"], float(p["r"]), c)
+
+	if mode == "sleep":
+		draw_string(ThemeDB.fallback_font, Vector2(w * 0.5 - 38, h * 0.34), "Zzz...", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("e4c983"))
+
+func _draw_portrait(center: Vector2, accent: Color, label: String, flip: bool, sleeping: bool) -> void:
+	var dir := 1.0 if flip else -1.0
+	var skin := Color("cfa07e")
+	var dark := Color("181410")
+	# Ореол лампы
+	draw_circle(center + Vector2(0, -18), 96.0, Color(accent.r, accent.g, accent.b, 0.14))
+	# Плечи / куртка
+	var torso := PackedVector2Array([
+		center + Vector2(-78, 128),
+		center + Vector2(-62, 34),
+		center + Vector2(0, 18),
+		center + Vector2(62, 34),
+		center + Vector2(78, 128)
+	])
+	draw_colored_polygon(torso, Color(0.18, 0.20, 0.16))
+	draw_polyline(torso, dark, 3.0)
+	# Шея и голова
+	draw_rect(Rect2(center.x - 16, center.y - 12, 32, 34), skin.darkened(0.15), true)
+	var head := PackedVector2Array([
+		center + Vector2(-34, -84),
+		center + Vector2(34, -84),
+		center + Vector2(40, -28),
+		center + Vector2(20, 2),
+		center + Vector2(-20, 2),
+		center + Vector2(-40, -28)
+	])
+	draw_colored_polygon(head, skin)
+	draw_polyline(head, dark, 3.0)
+	# Берет / кепка (непересекающийся полигон для обоих направлений)
+	var hat_top_l := -34.0 if dir > 0.0 else -40.0
+	var hat_top_r := 40.0 if dir > 0.0 else 34.0
+	var hat := PackedVector2Array([
+		center + Vector2(-46, -74),
+		center + Vector2(46, -74),
+		center + Vector2(hat_top_r, -102),
+		center + Vector2(hat_top_l, -98)
+	])
+	draw_colored_polygon(hat, accent.darkened(0.28))
+	draw_polyline(hat, dark, 3.0)
+	# Глаза
+	if sleeping:
+		draw_line(center + Vector2(-18, -48), center + Vector2(-6, -48), dark, 3.0)
+		draw_line(center + Vector2(6, -48), center + Vector2(18, -48), dark, 3.0)
+	else:
+		draw_circle(center + Vector2(-12 + 4 * dir, -48), 4.2, dark)
+		draw_circle(center + Vector2(12 + 4 * dir, -48), 4.2, dark)
+	# Табличка имени
+	draw_rect(Rect2(center.x - 70, center.y + 88, 140, 24), Color(0.08, 0.07, 0.055, 0.88), true)
+	draw_rect(Rect2(center.x - 70, center.y + 88, 140, 24), accent, false, 1.5)
+	draw_string(ThemeDB.fallback_font, Vector2(center.x - 62, center.y + 105), label, HORIZONTAL_ALIGNMENT_CENTER, 124, 13, Color("f2ebd9"))
+
+static func _make_box(bg: Color, border: Color, bw: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(6)
+	return sb

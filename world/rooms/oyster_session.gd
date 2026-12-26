@@ -22,11 +22,42 @@ var elapsed := -3.
 var tick := 0.
 var local_epoch := 0
 var offer := ""
+var offer_host := ""
+var offer_timeout := 12.0
 var watching := false
 var nearby := false
+var hub: OysterBarHub
 
 func _ready() -> void:
 	lobby = get_parent()
+	call_deferred("_install_hub")
+
+func _install_hub() -> void:
+	if is_instance_valid(hub) or not is_instance_valid(lobby):
+		return
+	var host: Node = lobby.find_child("BlueOysterInteractions", true, false)
+	if host == null:
+		return
+	# Сохраняем старые кнопки рабочими для тестов, скрывая их только визуально
+	var old_panel = lobby.get("_bar_interact_panel")
+	if is_instance_valid(old_panel) and old_panel is CanvasItem:
+		old_panel.modulate.a = 0.0
+	hub = OysterBarHub.new()
+	hub.invite_accepted.connect(func(): send("accept"))
+	hub.invite_declined.connect(func(): send("decline"))
+	hub.action_requested.connect(func(action_id: String):
+		if action_id == "arm":
+			send("duel")
+		elif action_id == "delta":
+			send("cards")
+		elif action_id == "foam":
+			send("foam")
+		elif action_id == "fate":
+			send("fate")
+		elif action_id == "bar" and lobby.has_method("_toggle_bar_seat"):
+			lobby._toggle_bar_seat()
+	)
+	host.add_child(hub)
 
 func seated(slot:int) -> bool:
 	var p = lobby.players_by_slot.get(slot)
@@ -60,7 +91,7 @@ func _handle(slot:int,id:int,op:String,index:int,color:String,revision:int) -> v
 		remaining = 12.
 		for i in range(1,5):
 			if i!=slot and seated(i):invited.append(i)
-		for i in invited:_tell(i,"offer",{"game":mode})
+		for i in invited:_tell(i,"offer",{"game":mode,"host_name":"Боец #%d" % slot,"timeout":12.0})
 		if invited.is_empty():_start()
 		else:_tell(slot,"waiting",{})
 		return
@@ -265,18 +296,28 @@ func receive(id:int,op:String,data:Dictionary) -> void:
 	match op:
 		"clear":
 			offer = ""
+			offer_host = ""
 			nearby = false
 			watching = false
+			if is_instance_valid(hub):hub.clear_offer()
 			if is_instance_valid(panel):
 				panel.queue_free()
 				lobby._delta_table = null
-		"offer":offer = TITLES[data.game]
-		"waiting":offer = "ОЖИДАНИЕ"
+		"offer":
+			offer = TITLES[data.game]
+			offer_host = String(data.get("host_name", "Союзник"))
+			offer_timeout = float(data.get("timeout", 12.0))
+			if is_instance_valid(hub):hub.set_offer(offer, offer_host, offer_timeout)
+		"waiting":
+			offer = "ОЖИДАНИЕ"
+			if is_instance_valid(hub):hub.set_offer("ОЖИДАНИЕ ИГРОКОВ", "Ты", 12.0)
 		"available":nearby = true
 		"open":
 			offer = ""
+			offer_host = ""
 			nearby = false
 			watching = data.seat<0
+			if is_instance_valid(hub):hub.clear_offer()
 			lobby._show_oyster_game(data)
 		"start":
 			if is_instance_valid(panel):panel.start_round()
