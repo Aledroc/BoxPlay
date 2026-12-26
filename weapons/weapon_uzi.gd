@@ -1,7 +1,7 @@
 class_name WeaponUZI
 extends WeaponBase
 
-@export var max_inaccuracy_deg: float = 0.0 # AS2 CThing_Weapon_UZI fires straight along tAngle
+@export var max_inaccuracy_deg: float = 4.0 # Arcade dispersion
 
 
 func _init() -> void:
@@ -16,6 +16,7 @@ func _init() -> void:
 	reload_time = 1.4
 	max_ammo = 270
 	ammo = 270
+	spread_angle = deg_to_rad(max_inaccuracy_deg)
 	range_px = 8.0 * CELL_SIZE_PX # AS2 mRange = 8 cells (256 px)
 	projectile_scene = preload("res://weapons/bullet.tscn")
 
@@ -24,7 +25,8 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	if not projectile_scene:
 		return false
 
-	var spread_deg = randf_range(-max_inaccuracy_deg, max_inaccuracy_deg)
+	var mult:float=weapon_owner.get_spread_multiplier() if is_instance_valid(weapon_owner) and weapon_owner.has_method("get_spread_multiplier") else 1.0
+	var spread_deg = rad_to_deg(randf_range(-spread_angle,spread_angle)*mult)
 	var final_angle = direction.angle() + deg_to_rad(spread_deg)
 	var final_dir = Vector2.from_angle(final_angle)
 

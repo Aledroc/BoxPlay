@@ -530,12 +530,22 @@ func _update_medkit(delta: float) -> void:
 		medkits_changed.emit(medkits, MAX_MEDKITS)
 
 
+# Arcade accuracy is separate from the cosmetic focus vignette.
 func get_spread_multiplier() -> float:
-	if is_crouching:
-		return CROUCH_SPREAD_MULT
-	if is_sprinting:
-		return SPRINT_SPREAD_MULT
-	return 1.0
+	var mult:=CROUCH_SPREAD_MULT if is_crouching else (SPRINT_SPREAD_MULT if is_sprinting else (1.15 if move_velocity.length_squared()>16. else 1.0))
+	if is_game_focus_held():mult*=.55
+	return mult
+
+func is_game_focus_held()->bool:
+	if is_dead or input_locked or map_open or is_diving or stratagem_input_active or stratagem_holding or operation_grenade_selected or airlift_active:return false
+	if is_remote_controlled:return remote_fire_alt
+	return player_index==1 and use_mouse_aim and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_action_pressed("p1_fire_alt"))
+
+# A point in the 2D game world, never a physical trajectory. Remote peers
+# retain their previous direction-only behavior until the LAN pass.
+func local_game_cursor_point()->Variant:
+	if not is_inside_tree() or not use_mouse_aim or player_index!=1 or is_remote_controlled or is_network_puppet:return null
+	return get_global_mouse_position()
 
 
 func _update_stamina_and_dive(delta: float) -> void:

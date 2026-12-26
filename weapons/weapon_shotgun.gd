@@ -27,7 +27,8 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	if not projectile_scene:
 		return false
 
-	var base_angle := direction.angle()
+	var mult:float=weapon_owner.get_spread_multiplier() if is_instance_valid(weapon_owner) and weapon_owner.has_method("get_spread_multiplier") else 1.0
+	var base_angle := direction.angle()+deg_to_rad(randf_range(-spread_step_deg,spread_step_deg)*mult)
 	var is_catapult := branch_id == "a" and weapon_id == "tunnel_rat"
 	var is_dragons_breath := branch_id == "a" and (weapon_id == "ithaca_37" or weapon_id == "shotgun")
 	var is_tungsten_slug := branch_id == "c" and (weapon_id == "ithaca_37" or weapon_id == "shotgun")
@@ -44,7 +45,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 		var tight_offset := deg_to_rad(randf_range(-0.35, 0.35))
 		angles.append(base_angle + tight_offset)
 	else:
-		var step := spread_step_deg * float(wide_shot + 1)
+		var step := spread_step_deg * float(wide_shot + 1)*mult
 		var pairs := 1 if wide_shot == 0 else 2
 		angles.append(base_angle)
 		for i in range(1, pairs + 1):

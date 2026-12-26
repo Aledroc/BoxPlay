@@ -14,6 +14,7 @@ func _init() -> void:
 	reload_time = 1.1
 	max_ammo = 144
 	ammo = 144
+	spread_angle = deg_to_rad(2.0)
 	range_px = 8.0 * CELL_SIZE_PX # AS2 mRange = 8 cells (256 px)
 	projectile_scene = preload("res://weapons/bullet.tscn")
 

@@ -515,6 +515,11 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 
 
 func _add_projectile_to_world(proj: Node2D) -> void:
+	# Only the throwable visual/game-item scene receives a cursor destination.
+	# Other digital projectiles and placed items keep their original behavior.
+	if proj is GrenadeProjectile and weapon_owner is PlayerEntity:
+		var point:Variant=weapon_owner.local_game_cursor_point()
+		if point is Vector2:proj.set_game_cursor_destination(point,proj.global_position,range_px)
 	if proj is ProjectileBase:
 		proj.penetration=penetration
 		proj.game_impact_tier=LimbImpactBalance.weapon_tier(weapon_id,weapon_category)

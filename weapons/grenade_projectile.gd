@@ -26,6 +26,15 @@ var catalog_id: String=""
 var branch_id: String = ""
 var configured_radius:=0.0
 var game_effect_time_mult:=1.0
+# Optional point selected on the 2D game map. Travel is an arcade animation,
+# not a ballistic model. A solid obstacle cancels the destination.
+var game_cursor_destination:=Vector2(INF,INF)
+var _cursor_travel_speed:=0.0
+
+func set_game_cursor_destination(point:Vector2,origin:Vector2,max_distance:float)->void:
+	if not point.is_finite():return
+	game_cursor_destination=origin+(point-origin).limit_length(maxf(0.,max_distance))
+
 
 @onready var visual_root: Node2D = get_node_or_null("VisualRoot")
 @onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
@@ -34,6 +43,10 @@ var game_effect_time_mult:=1.0
 func _ready() -> void:
 	top_level = true
 	velocity = direction.normalized() * speed
+	if game_cursor_destination.is_finite():
+		var remaining:=global_position.distance_to(game_cursor_destination)
+		# Complete the short in-game travel animation before the cosmetic fuse.
+		_cursor_travel_speed=maxf(speed,remaining/maxf(.1,fuse_time*.7))
 	# The four throwable game items use the same authored facet art seen in
 	# the inventory. Preserve the silhouette at a consistent display height;
 	# the scale is purely cosmetic and does not change the collision shape.
@@ -68,6 +81,10 @@ func _physics_process(delta: float) -> void:
 		velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
 
 	var step_vec := velocity * delta
+	if game_cursor_destination.is_finite():
+		var destination_delta:=game_cursor_destination-global_position
+		step_vec=destination_delta.limit_length(_cursor_travel_speed*delta)
+		velocity=step_vec/delta if delta>0. else Vector2.ZERO
 	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state and step_vec.length_squared() > 0.001:
 		var query := PhysicsRayQueryParameters2D.create(global_position, global_position + step_vec)
 		query.collision_mask = 1 # Bounce off walls/objects
@@ -116,6 +133,7 @@ func _on_area_entered(_area: Area2D) -> void:
 
 
 func _bounce_with_normal(normal: Vector2) -> void:
+	game_cursor_destination=Vector2(INF,INF)
 	if normal != Vector2.ZERO:
 		velocity = velocity.bounce(normal) * 0.5
 	else:
