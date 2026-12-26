@@ -1,12 +1,19 @@
 class_name OysterBarHub
 extends Control
 
-## Удобный хаб шатра «Голубая устрица»: вкладки СТОЛ / NPC И БАР / НАПИТКИ,
-## кинематографический баннер-приглашение (InviteBanner) и 21:9 сцена диалогов.
+## Хаб шатра «Голубая устрица» в стиле VietnamTheme:
+## синхронизируется со спрайтами бара/стульев/выхода, показывает InviteBanner
+## и открывает 21:9 сцену диалогов и напитков с полноэкранным шейдером.
 
 signal invite_accepted
 signal invite_declined
 signal action_requested(action_id: String)
+
+var _lobby: Node
+var _legacy_panel: Control
+var _was_seated := false
+var _was_near_bar := false
+var _was_legacy_visible := false
 
 var _tab := "table" # table | npc | drinks
 var _selected_npc := "counter"
@@ -21,8 +28,11 @@ var _tab_table_btn: Button
 var _tab_npc_btn: Button
 var _tab_drinks_btn: Button
 var _content: VBoxContainer
+var _seat_status_lbl: Label
 var _status_lbl: Label
 var _buff_lbl: Label
+var _sit_btn: Button
+var _exit_btn: Button
 
 var _invite_banner: PanelContainer
 var _invite_title_lbl: Label
@@ -45,6 +55,12 @@ func _ready() -> void:
 	_tavern.state_changed.connect(_rebuild_content)
 	add_child(_tavern)
 	_switch_tab("table")
+
+func bind_lobby(lobby_ref: Node, legacy_panel: Control) -> void:
+	_lobby = lobby_ref
+	_legacy_panel = legacy_panel
+	if is_instance_valid(_panel):
+		_panel.visible = _legacy_panel.visible if is_instance_valid(_legacy_panel) else true
 
 func _build_drink_fx() -> void:
 	_drink_fx_rect = ColorRect.new()
@@ -77,11 +93,13 @@ func clear_offer() -> void:
 
 func open_npc_talk(npc_id: String) -> void:
 	_selected_npc = npc_id
-	_tavern.open_talk(npc_id, _player_callsign())
+	if is_instance_valid(_tavern):
+		_tavern.open_talk(npc_id, _player_callsign())
 
 func open_npc_drinks(npc_id: String) -> void:
 	_selected_npc = npc_id
-	_tavern.open_drinks(npc_id, _player_callsign())
+	if is_instance_valid(_tavern):
+		_tavern.open_drinks(npc_id, _player_callsign())
 
 func _player_callsign() -> String:
 	if is_instance_valid(SaveData) and SaveData.username.strip_edges() != "":
@@ -94,7 +112,53 @@ func _process(delta: float) -> void:
 		_invite_bar.value = _offer_time_left
 		if _offer_time_left <= 0.0:
 			clear_offer()
+	_sync_with_lobby()
 	_update_drink_fx(delta)
+
+func _sync_with_lobby() -> void:
+	if not is_instance_valid(_panel):
+		return
+	var tavern_open := is_instance_valid(_tavern) and _tavern.visible
+	if is_instance_valid(_legacy_panel):
+		var show := _legacy_panel.visible and not tavern_open
+		_panel.visible = show
+		if _legacy_panel.visible and not _was_legacy_visible:
+			_rebuild_content()
+		_was_legacy_visible = _legacy_panel.visible
+	else:
+		_panel.visible = not tavern_open
+
+	if not is_instance_valid(_lobby):
+		return
+
+	# Если игрок нажал на бармена/стойку через спрайт — открываем нашу 21:9 сцену
+	var legacy_dlg = _lobby.get("_bar_dialogue")
+	if is_instance_valid(legacy_dlg) and legacy_dlg is CanvasItem and legacy_dlg.visible:
+		legacy_dlg.visible = false
+		open_npc_talk("counter")
+
+	var p = _lobby.call("_get_local_player") if _lobby.has_method("_get_local_player") else null
+	if is_instance_valid(p):
+		var is_seated := int(p.get_meta("lobby_bar_seat", -1)) >= 0
+		var near_bar: bool = _lobby.call("_near_bar_counter", p) if _lobby.has_method("_near_bar_counter") else false
+		if is_seated and not _was_seated:
+			_switch_tab("table")
+		elif near_bar and not _was_near_bar and not is_seated:
+			_switch_tab("npc")
+		_was_seated = is_seated
+		_was_near_bar = near_bar
+
+	# Синхронизация текстов и доступности кнопок со старыми кнопками лобби
+	var legacy_status = _lobby.get("_bar_interact_status")
+	if is_instance_valid(legacy_status) and legacy_status is Label and is_instance_valid(_seat_status_lbl):
+		_seat_status_lbl.text = (legacy_status as Label).text
+	var legacy_seat = _lobby.get("_bar_seat_button")
+	if is_instance_valid(legacy_seat) and legacy_seat is Button and is_instance_valid(_sit_btn):
+		_sit_btn.text = (legacy_seat as Button).text
+		_sit_btn.disabled = (legacy_seat as Button).disabled
+	var legacy_exit = _lobby.get("_bar_exit_button")
+	if is_instance_valid(legacy_exit) and legacy_exit is Button and is_instance_valid(_exit_btn):
+		_exit_btn.disabled = (legacy_exit as Button).disabled
 
 func _update_drink_fx(delta: float) -> void:
 	if not is_instance_valid(_drink_fx_rect) or _drink_fx_mat == null:
@@ -117,7 +181,7 @@ func _update_drink_fx(delta: float) -> void:
 		return
 	_fx_time += delta
 	var vis := OysterLoreData.get_drink_visual(buff_id)
-	var tint: Color = vis.get("tint", Color("e0b854"))
+	var tint: Color = vis.get("tint", VietnamTheme.COL_GOLD)
 	_drink_fx_mat.set_shader_parameter("time_sec", _fx_time)
 	_drink_fx_mat.set_shader_parameter("intensity", _cur_intensity)
 	_drink_fx_mat.set_shader_parameter("sway_amp", float(vis.get("sway", 0.4)))
@@ -150,42 +214,39 @@ func _draw() -> void:
 		draw_circle(p["pos"], float(p["r"]), c)
 
 func _build_ui() -> void:
-	# Верхний кинематографический баннер-приглашение
+	# Верхний баннер-приглашение в стиле VietnamTheme
 	_invite_banner = PanelContainer.new()
 	_invite_banner.anchor_left = 0.28
 	_invite_banner.anchor_right = 0.72
 	_invite_banner.anchor_top = 0.03
 	_invite_banner.anchor_bottom = 0.03
-	_invite_banner.offset_bottom = 94
+	_invite_banner.offset_bottom = 104
 	_invite_banner.visible = false
 	_invite_banner.mouse_filter = Control.MOUSE_FILTER_STOP
-	_invite_banner.add_theme_stylebox_override("panel", _box(Color(0.09, 0.07, 0.05, 0.95), Color("e0b854"), 2))
+	_invite_banner.add_theme_stylebox_override("panel", VietnamTheme.flat_style(Color("#18231cf5"), VietnamTheme.COL_GOLD, 2, 2, 14, 10))
 	add_child(_invite_banner)
-
-	var im := MarginContainer.new()
-	for s in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-		im.add_theme_constant_override(s, 10)
-	_invite_banner.add_child(im)
 
 	var ivb := VBoxContainer.new()
 	ivb.add_theme_constant_override("separation", 6)
-	im.add_child(ivb)
+	_invite_banner.add_child(ivb)
 
 	_invite_title_lbl = Label.new()
 	_invite_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_invite_title_lbl.add_theme_color_override("font_color", Color("f0cf7b"))
-	_invite_title_lbl.add_theme_font_size_override("font_size", 14)
+	VietnamTheme.apply_label(_invite_title_lbl, true)
+	_invite_title_lbl.add_theme_font_size_override("font_size", 16)
 	ivb.add_child(_invite_title_lbl)
 
 	_invite_sub_lbl = Label.new()
 	_invite_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_invite_sub_lbl.add_theme_color_override("font_color", Color("efe6d3"))
+	VietnamTheme.apply_label(_invite_sub_lbl, false)
 	_invite_sub_lbl.add_theme_font_size_override("font_size", 12)
 	ivb.add_child(_invite_sub_lbl)
 
 	_invite_bar = ProgressBar.new()
 	_invite_bar.show_percentage = false
 	_invite_bar.custom_minimum_size = Vector2(0, 6)
+	_invite_bar.add_theme_stylebox_override("background", VietnamTheme.flat_style(Color("#12170e"), Color("#8c9168"), 1, 1, 0, 0))
+	_invite_bar.add_theme_stylebox_override("fill", VietnamTheme.flat_style(VietnamTheme.COL_GOLD, VietnamTheme.COL_GOLD, 0, 1, 0, 0))
 	ivb.add_child(_invite_bar)
 
 	var ihb := HBoxContainer.new()
@@ -195,7 +256,8 @@ func _build_ui() -> void:
 
 	var acc := Button.new()
 	acc.text = "ПРИНЯТЬ"
-	acc.custom_minimum_size = Vector2(124, 28)
+	acc.custom_minimum_size = Vector2(128, 30)
+	VietnamTheme.apply_button(acc, 13)
 	acc.pressed.connect(func():
 		clear_offer()
 		invite_accepted.emit()
@@ -204,35 +266,37 @@ func _build_ui() -> void:
 
 	var dec := Button.new()
 	dec.text = "ОТКАЗАТЬСЯ"
-	dec.custom_minimum_size = Vector2(124, 28)
+	dec.custom_minimum_size = Vector2(128, 30)
+	VietnamTheme.apply_button(dec, 13)
 	dec.pressed.connect(func():
 		clear_offer()
 		invite_declined.emit()
 	)
 	ihb.add_child(dec)
 
-	# Левый планшет Black Lotus
+	# Левая полевая карточка «Голубой устрицы» в стиле VietnamTheme
 	_panel = PanelContainer.new()
-	_panel.position = Vector2(18, 92)
-	_panel.size = Vector2(292, 340)
+	_panel.position = Vector2(14, 126)
+	_panel.custom_minimum_size = Vector2(286, 0)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel.add_theme_stylebox_override("panel", _box(Color(0.08, 0.075, 0.055, 0.92), Color("c9a24b"), 2))
+	_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(Color("#18231cf0"), Color("#8c9168"), 2, 2, 12, 10))
 	add_child(_panel)
 
-	var m := MarginContainer.new()
-	for s in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-		m.add_theme_constant_override(s, 10)
-	_panel.add_child(m)
-
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
-	m.add_child(vb)
+	vb.add_theme_constant_override("separation", 7)
+	_panel.add_child(vb)
 
 	var hdr := Label.new()
 	hdr.text = "ГОЛУБАЯ УСТРИЦА"
-	hdr.add_theme_color_override("font_color", Color("e4c983"))
-	hdr.add_theme_font_size_override("font_size", 15)
+	VietnamTheme.apply_label(hdr, true)
+	hdr.add_theme_font_size_override("font_size", 20)
 	vb.add_child(hdr)
+
+	_seat_status_lbl = Label.new()
+	_seat_status_lbl.text = "СВОБОДНЫЕ МЕСТА: 4 / 4"
+	VietnamTheme.apply_label(_seat_status_lbl, false)
+	_seat_status_lbl.add_theme_font_size_override("font_size", 12)
+	vb.add_child(_seat_status_lbl)
 
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
@@ -246,18 +310,18 @@ func _build_ui() -> void:
 	tabs.add_child(_tab_drinks_btn)
 
 	_content = VBoxContainer.new()
-	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_content.add_theme_constant_override("separation", 6)
+	_content.add_theme_constant_override("separation", 5)
 	vb.add_child(_content)
 
 	_buff_lbl = Label.new()
 	_buff_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_buff_lbl.add_theme_color_override("font_color", Color("9fd19c"))
+	VietnamTheme.apply_label(_buff_lbl, false)
+	_buff_lbl.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
 	_buff_lbl.add_theme_font_size_override("font_size", 11)
 	vb.add_child(_buff_lbl)
 
 	_status_lbl = Label.new()
-	_status_lbl.add_theme_color_override("font_color", Color(0.84, 0.78, 0.66, 0.85))
+	VietnamTheme.apply_label(_status_lbl, false)
 	_status_lbl.add_theme_font_size_override("font_size", 11)
 	vb.add_child(_status_lbl)
 
@@ -265,7 +329,8 @@ func _make_tab_btn(title: String, id: String) -> Button:
 	var b := Button.new()
 	b.text = title
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(0, 28)
+	VietnamTheme.apply_button(b, 12)
+	b.custom_minimum_size = Vector2(0, 30)
 	b.pressed.connect(func(): _switch_tab(id))
 	return b
 
@@ -273,68 +338,80 @@ func _switch_tab(id: String) -> void:
 	_tab = id
 	_rebuild_content()
 
+func _style_tab(btn: Button, active: bool) -> void:
+	if not is_instance_valid(btn):
+		return
+	var sb := VietnamTheme.flat_style(
+		Color("#54633c") if active else Color("#2f3a24"),
+		VietnamTheme.COL_GOLD if active else Color("#151a10"),
+		2 if active else 1,
+		2, 8, 4
+	)
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_color_override("font_color", VietnamTheme.COL_GOLD if active else VietnamTheme.COL_CREAM)
+
 func _rebuild_content() -> void:
 	if not is_instance_valid(_content):
 		return
 	for c in _content.get_children():
 		c.queue_free()
+	_sit_btn = null
+	_exit_btn = null
 	var used := SaveData.get_oyster_mugs_used() if is_instance_valid(SaveData) else 0
 	var active_buff_id := SaveData.get_oyster_active_buff() if is_instance_valid(SaveData) else ""
 	var buff := OysterLoreData.get_buff(active_buff_id)
 	_buff_lbl.text = ("Бонус: %s" % String(buff.get("name", ""))) if not buff.is_empty() else "Бонус отдыха: не активен"
 	_status_lbl.text = "Кружки за лобби: %d / %d" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
 
-	_tab_table_btn.modulate = Color("ffe6a3") if _tab == "table" else Color(0.8, 0.8, 0.8)
-	_tab_npc_btn.modulate = Color("ffe6a3") if _tab == "npc" else Color(0.8, 0.8, 0.8)
-	_tab_drinks_btn.modulate = Color("ffe6a3") if _tab == "drinks" else Color(0.8, 0.8, 0.8)
+	_style_tab(_tab_table_btn, _tab == "table")
+	_style_tab(_tab_npc_btn, _tab == "npc")
+	_style_tab(_tab_drinks_btn, _tab == "drinks")
 
 	if _tab == "table":
-		_add_action_btn("Армрестлинг · стол силы", "arm")
-		_add_action_btn("Дельта-9 (UNO) · карточный стол", "delta")
-		_add_action_btn("Пенная дуэль · пивной стол", "foam")
-		_add_action_btn("Рулетка судьбы", "fate")
-		_add_action_btn("Стойка бара · присесть", "bar")
+		_sit_btn = _add_action_btn("СЕСТЬ [E]", "sit")
+		_add_action_btn("АРМРЕСТЛИНГ · СТОЛ СИЛЫ", "arm")
+		_add_action_btn("ДЕЛЬТА-9 · КАРТОЧНЫЙ СТОЛ", "delta")
+		_add_action_btn("ПЕННАЯ ДУЭЛЬ · ПИВНОЙ СТОЛ", "foam")
+		_add_action_btn("РУЛЕТКА СУДЬБЫ", "fate")
+		_exit_btn = _add_action_btn("ВЫЙТИ В ЛАГЕРЬ [E]", "exit")
 	elif _tab == "npc":
 		for npc in OysterLoreData.NPCS:
 			var nid := String(npc.get("id", ""))
 			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
+			row.add_theme_constant_override("separation", 5)
 			_content.add_child(row)
 			var talk := Button.new()
 			talk.text = String(npc.get("name", ""))
 			talk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			VietnamTheme.apply_button(talk, 13)
 			talk.custom_minimum_size = Vector2(0, 32)
 			talk.pressed.connect(func(): open_npc_talk(nid))
 			row.add_child(talk)
 			var mug := Button.new()
-			mug.text = "Выпить"
+			mug.text = "ВЫПИТЬ"
+			VietnamTheme.apply_button(mug, 12)
 			mug.custom_minimum_size = Vector2(76, 32)
 			mug.pressed.connect(func(): open_npc_drinks(nid))
 			row.add_child(mug)
 	else:
 		var lbl := Label.new()
-		lbl.text = "Бар «Голубая устрица» · %d из %d кружек" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
-		lbl.add_theme_color_override("font_color", Color("e4c983"))
-		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.text = "Меню бара · %d из %d кружек" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
+		VietnamTheme.apply_label(lbl, false)
+		lbl.add_theme_font_size_override("font_size", 13)
 		_content.add_child(lbl)
-		var open_menu := Button.new()
-		open_menu.text = "Открыть меню из 10 напитков"
-		open_menu.custom_minimum_size = Vector2(0, 36)
-		open_menu.pressed.connect(func(): open_npc_drinks(_selected_npc))
-		_content.add_child(open_menu)
+		_add_action_btn("ОТКРЫТЬ 10 НАПИТКОВ", "open_drinks")
 
-func _add_action_btn(title: String, id: String) -> void:
+func _add_action_btn(title: String, id: String) -> Button:
 	var b := Button.new()
 	b.text = title
-	b.custom_minimum_size = Vector2(0, 36)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.pressed.connect(func(): action_requested.emit(id))
+	VietnamTheme.apply_button(b, 13)
+	b.custom_minimum_size = Vector2(0, 32)
+	b.pressed.connect(func():
+		if id == "open_drinks":
+			open_npc_drinks(_selected_npc)
+		else:
+			action_requested.emit(id)
+	)
 	_content.add_child(b)
-
-static func _box(bg: Color, border: Color, bw: int) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(bw)
-	sb.set_corner_radius_all(6)
-	return sb
+	return b

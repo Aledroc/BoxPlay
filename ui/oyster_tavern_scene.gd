@@ -130,48 +130,47 @@ func _build_ui() -> void:
 	_panel.anchor_right = 0.92
 	_panel.anchor_top = 0.66
 	_panel.anchor_bottom = 0.93
-	_panel.add_theme_stylebox_override("panel", _make_box(Color(0.08, 0.07, 0.055, 0.94), Color("c9a24b"), 2))
+	_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(Color("#18231cf2"), Color("#8c9168"), 2, 2, 16, 12))
 	add_child(_panel)
-
-	var margin := MarginContainer.new()
-	for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-		margin.add_theme_constant_override(side, 14)
-	_panel.add_child(margin)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
-	margin.add_child(vb)
+	_panel.add_child(vb)
 
 	var top := HBoxContainer.new()
 	vb.add_child(top)
 
 	_title_lbl = Label.new()
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title_lbl.add_theme_color_override("font_color", Color("e4c983"))
-	_title_lbl.add_theme_font_size_override("font_size", 15)
+	VietnamTheme.apply_label(_title_lbl, true)
+	_title_lbl.add_theme_font_size_override("font_size", 18)
 	top.add_child(_title_lbl)
 
 	_drink_btn = Button.new()
 	_drink_btn.text = "ВЫПИТЬ"
-	_drink_btn.custom_minimum_size = Vector2(110, 30)
+	_drink_btn.custom_minimum_size = Vector2(120, 32)
+	VietnamTheme.apply_button(_drink_btn, 13)
 	_drink_btn.pressed.connect(func(): open_drinks(npc_id, player_name, player_accent))
 	top.add_child(_drink_btn)
 
 	_close_btn = Button.new()
 	_close_btn.text = "ЗАКРЫТЬ [ESC]"
-	_close_btn.custom_minimum_size = Vector2(130, 30)
+	_close_btn.custom_minimum_size = Vector2(140, 32)
+	VietnamTheme.apply_button(_close_btn, 13)
 	_close_btn.pressed.connect(_close)
 	top.add_child(_close_btn)
 
 	_speaker_lbl = Label.new()
-	_speaker_lbl.add_theme_color_override("font_color", Color("d88b5a"))
+	VietnamTheme.apply_label(_speaker_lbl, false)
+	_speaker_lbl.add_theme_font_override("font", VietnamTheme.FONT_BOLD)
+	_speaker_lbl.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
 	_speaker_lbl.add_theme_font_size_override("font_size", 13)
 	vb.add_child(_speaker_lbl)
 
 	_text_lbl = Label.new()
 	_text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_text_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_text_lbl.add_theme_color_override("font_color", Color("f2ebd9"))
+	VietnamTheme.apply_label(_text_lbl, false)
 	_text_lbl.add_theme_font_size_override("font_size", 16)
 	vb.add_child(_text_lbl)
 
@@ -187,13 +186,15 @@ func _build_ui() -> void:
 		btn.tooltip_text = String(d.get("note", ""))
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.custom_minimum_size = Vector2(0, 36)
+		VietnamTheme.apply_button(btn, 13)
 		var drink_copy: Dictionary = d
 		btn.pressed.connect(func(): _select_drink(drink_copy))
 		_drink_box.add_child(btn)
 
 	_hint_lbl = Label.new()
 	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hint_lbl.add_theme_color_override("font_color", Color(0.82, 0.77, 0.65, 0.8))
+	VietnamTheme.apply_label(_hint_lbl, false)
+	_hint_lbl.add_theme_color_override("font_color", Color(0.85, 0.80, 0.68, 0.82))
 	_hint_lbl.add_theme_font_size_override("font_size", 11)
 	vb.add_child(_hint_lbl)
 
@@ -361,9 +362,9 @@ func _draw_portrait(center: Vector2, accent: Color, label: String, flip: bool, s
 		draw_circle(center + Vector2(-12 + 4 * dir, -48), 4.2, dark)
 		draw_circle(center + Vector2(12 + 4 * dir, -48), 4.2, dark)
 	# Табличка имени
-	draw_rect(Rect2(center.x - 70, center.y + 88, 140, 24), Color(0.08, 0.07, 0.055, 0.88), true)
-	draw_rect(Rect2(center.x - 70, center.y + 88, 140, 24), accent, false, 1.5)
-	draw_string(ThemeDB.fallback_font, Vector2(center.x - 62, center.y + 105), label, HORIZONTAL_ALIGNMENT_CENTER, 124, 13, Color("f2ebd9"))
+	draw_rect(Rect2(center.x - 70, center.y + 88, 140, 26), Color("#18231ce6"), true)
+	draw_rect(Rect2(center.x - 70, center.y + 88, 140, 26), Color("#8c9168"), false, 1.5)
+	draw_string(VietnamTheme.FONT_DISPLAY, Vector2(center.x - 62, center.y + 106), label, HORIZONTAL_ALIGNMENT_CENTER, 124, 14, VietnamTheme.COL_CREAM)
 
 static func _make_box(bg: Color, border: Color, bw: int) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()

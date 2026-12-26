@@ -37,8 +37,8 @@ func _build_hud() -> void:
 	_title_lbl.offset_bottom = 42
 	_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_lbl.text = "АРМРЕСТЛИНГ · СТОЛ СИЛЫ"
-	_title_lbl.add_theme_color_override("font_color", Color("f0cf7b"))
-	_title_lbl.add_theme_font_size_override("font_size", 22)
+	VietnamTheme.apply_label(_title_lbl, true)
+	_title_lbl.add_theme_font_size_override("font_size", 24)
 	add_child(_title_lbl)
 
 	_hint_lbl = Label.new()
@@ -48,7 +48,7 @@ func _build_hud() -> void:
 	_hint_lbl.offset_bottom = 36
 	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_lbl.text = "ЖМИ ПРОБЕЛ / КЛИКАЙ — ДАВИ СОПЕРНИКА"
-	_hint_lbl.add_theme_color_override("font_color", Color("efe6d3"))
+	VietnamTheme.apply_label(_hint_lbl, false)
 	_hint_lbl.add_theme_font_size_override("font_size", 15)
 	add_child(_hint_lbl)
 
@@ -57,9 +57,10 @@ func _build_hud() -> void:
 	_ready_btn.anchor_left = 0.5
 	_ready_btn.anchor_right = 0.5
 	_ready_btn.anchor_top = 0.78
-	_ready_btn.offset_left = -110
-	_ready_btn.offset_right = 110
-	_ready_btn.offset_bottom = 40
+	_ready_btn.offset_left = -120
+	_ready_btn.offset_right = 120
+	_ready_btn.offset_bottom = 42
+	VietnamTheme.apply_button(_ready_btn, 16)
 	_ready_btn.pressed.connect(func():
 		_ready_btn.visible = false
 		started.emit()
@@ -72,10 +73,11 @@ func _build_hud() -> void:
 	_close_btn.text = "ВЫЙТИ [ESC]"
 	_close_btn.anchor_left = 1.0
 	_close_btn.anchor_right = 1.0
-	_close_btn.offset_left = -150
+	_close_btn.offset_left = -156
 	_close_btn.offset_top = 18
 	_close_btn.offset_right = -24
-	_close_btn.offset_bottom = 50
+	_close_btn.offset_bottom = 52
+	VietnamTheme.apply_button(_close_btn, 14)
 	_close_btn.pressed.connect(func():
 		closed.emit()
 		queue_free()
@@ -186,20 +188,20 @@ func _draw() -> void:
 	for p in _sweat:
 		draw_circle(p["pos"], 3.0, Color(0.85, 0.94, 1.0, clampf(float(p["life"]) * 1.6, 0.0, 1.0)))
 
-	# Шкала усилия
+	# Шкала усилия (VietnamTheme)
 	var bar_w := 440.0
 	var bar_x := cx - bar_w * 0.5
 	var bar_y := h * 0.14
-	draw_rect(Rect2(bar_x, bar_y, bar_w, 16), Color(0.12, 0.10, 0.08), true)
+	draw_rect(Rect2(bar_x, bar_y, bar_w, 16), Color("#18231c"), true)
 	var fill_t := clampf((balance + 1.0) * 0.5, 0.0, 1.0)
-	draw_rect(Rect2(bar_x, bar_y, bar_w * fill_t, 16), Color("c9a24b"), true)
-	draw_rect(Rect2(bar_x + bar_w * fill_t - 3, bar_y - 4, 6, 24), Color("fff2cc"), true)
-	draw_rect(Rect2(bar_x, bar_y, bar_w, 16), Color("e4c983"), false, 2.0)
+	draw_rect(Rect2(bar_x, bar_y, bar_w * fill_t, 16), VietnamTheme.COL_GOLD, true)
+	draw_rect(Rect2(bar_x + bar_w * fill_t - 3, bar_y - 4, 6, 24), VietnamTheme.COL_CREAM, true)
+	draw_rect(Rect2(bar_x, bar_y, bar_w, 16), Color("#8c9168"), false, 2.0)
 
 	# Отсчёт 3·2·1
 	if active and elapsed < 0.0:
 		var num := str(int(ceil(-elapsed)))
-		draw_string(ThemeDB.fallback_font, Vector2(cx - 24, cy - 110), num, HORIZONTAL_ALIGNMENT_CENTER, 48, 56, Color("f0cf7b"))
+		draw_string(VietnamTheme.FONT_DISPLAY, Vector2(cx - 24, cy - 110), num, HORIZONTAL_ALIGNMENT_CENTER, 48, 56, VietnamTheme.COL_GOLD)
 
 	# Вспышка победы
 	if _flash > 0.01:

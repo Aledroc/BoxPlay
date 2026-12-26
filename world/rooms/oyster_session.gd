@@ -38,26 +38,44 @@ func _install_hub() -> void:
 	var host: Node = lobby.find_child("BlueOysterInteractions", true, false)
 	if host == null:
 		return
-	# Сохраняем старые кнопки рабочими для тестов, скрывая их только визуально
+	# Сохраняем старые кнопки рабочими для тестов, скрывая их только визуально и убирая перехват кликов
 	var old_panel = lobby.get("_bar_interact_panel")
 	if is_instance_valid(old_panel) and old_panel is CanvasItem:
 		old_panel.modulate.a = 0.0
+		_ignore_mouse_recursive(old_panel)
 	hub = OysterBarHub.new()
+	hub.bind_lobby(lobby, old_panel as Control)
 	hub.invite_accepted.connect(func(): send("accept"))
 	hub.invite_declined.connect(func(): send("decline"))
 	hub.action_requested.connect(func(action_id: String):
-		if action_id == "arm":
-			send("duel")
+		if action_id == "sit":
+			if lobby.has_method("request_blue_oyster_seat"):
+				lobby.request_blue_oyster_seat()
+		elif action_id == "exit":
+			if lobby.has_method("request_blue_oyster_exit"):
+				lobby.request_blue_oyster_exit()
+		elif action_id == "arm":
+			if lobby.has_method("_open_delta_table"):
+				lobby._open_delta_table(true)
+			else:
+				send("duel")
 		elif action_id == "delta":
-			send("cards")
-		elif action_id == "foam":
-			send("foam")
-		elif action_id == "fate":
-			send("fate")
-		elif action_id == "bar" and lobby.has_method("_toggle_bar_seat"):
-			lobby._toggle_bar_seat()
+			if lobby.has_method("_open_delta_table"):
+				lobby._open_delta_table(false)
+			else:
+				send("cards")
+		elif action_id == "foam" or action_id == "fate":
+			send(action_id)
+		elif action_id == "bar" and lobby.has_method("request_blue_oyster_seat"):
+			lobby.request_blue_oyster_seat()
 	)
 	host.add_child(hub)
+
+func _ignore_mouse_recursive(node: Node) -> void:
+	if node is Control:
+		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children():
+		_ignore_mouse_recursive(child)
 
 func seated(slot:int) -> bool:
 	var p = lobby.players_by_slot.get(slot)
