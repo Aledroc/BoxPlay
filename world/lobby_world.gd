@@ -863,8 +863,12 @@ func _roll_operation_options() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var diff := MissionTypes.difficulty_by_index(selected_difficulty)
+	var choices := MapNoise.ROTATION.duplicate()
+	choices.erase(GameManager.last_operation_biome)
 	for i in range(OPERATION_OPTION_COUNT):
+		var selected: int = choices.pop_at(rng.randi_range(0, choices.size()-1))
 		var seed_value := rng.randi()
+		seed_value += MapNoise.ROTATION.find(selected) - posmod(seed_value, MapNoise.ROTATION.size())
 		var plan := MissionGenerator.generate_summary(seed_value, selected_difficulty)
 		out.append({
 			"name": str(plan.get("name", "ОПЕРАЦИЯ")),

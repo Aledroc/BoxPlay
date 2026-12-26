@@ -22,9 +22,9 @@ func _ready()->void:
 		if seed_value==777:plan=data
 		var grid:PackedByteArray=data.noise_data.biome_grid
 		var size:int=data.noise_data.mask_size
-		check(absf(float(data.noise_data.jungle_fraction)-.40)<.001,"40 percent actual semantic forest")
+		check(absf(float(data.noise_data.dominant_fraction)-.70)<.001,"70 percent dominant terrain")
 		for i in size:
-			for idx in [i,(size-1)*size+i,i*size,i*size+size-1]:check(grid[idx]==MapNoise.Biome.JUNGLE,"all external biome edges forest")
+			for idx in [i,(size-1)*size+i,i*size,i*size+size-1]:check(grid[idx]==data.noise_data.dominant,"all external edges follow dominant biome")
 		var items:Array=data.jungle_massifs
 		var border:=0;var edge_covered:=0;var samples:=0;var ids:Dictionary={}
 		var segs:=JungleMassifs.corridors(data)
@@ -144,5 +144,5 @@ func _ready()->void:
 	var loadout:=load("res://ui/loadout_screen.tscn").instantiate() as LoadoutScreen;add_child(loadout);loadout.open_loadout({},1)
 	check(loadout.get_utility_loadout()==["machete"] and loadout.get_weapon_loadout().size()==4 and loadout.find_child("DefaultUtilityMachete",true,false)!=null,"visible default utility card")
 	for fail in failures:push_error(fail)
-	if failures.is_empty():print("PASS: diverse 40% jungle, progressive individual physical clearing, stable trees and boundary, actual movement, fourteen skins, replicated clearing bitset.")
+	if failures.is_empty():print("PASS: rotating dominant biome, progressive individual physical clearing, stable trees and boundary, actual movement, fourteen skins, replicated clearing bitset.")
 	get_tree().quit(0 if failures.is_empty() else 1)

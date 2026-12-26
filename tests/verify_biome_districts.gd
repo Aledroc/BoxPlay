@@ -5,7 +5,7 @@ var errors:Array[String]=[]
 func check(ok:bool,what:String)->void:
  if not ok:errors.append(what)
 func validate(plan:Dictionary,seed_value:int)->void:
- check(absf(float(plan.noise_data.jungle_fraction)-.40)<.002,"jungle 40%%, seed %s"%seed_value)
+ check(absf(float(plan.noise_data.dominant_fraction)-.70)<.002,"dominant 70%%, seed %s"%seed_value)
  check(not plan.marsh_districts.is_empty() and not plan.rocky_districts.is_empty() and not plan.shore_margins.is_empty(),"all three distinct procedural districts, seed %s"%seed_value)
  for margin in plan.shore_margins:
   var river:Dictionary=plan.rivers[int(margin.river)]
@@ -39,5 +39,5 @@ func _ready()->void:
  room.queue_free();await get_tree().process_frame
  for seed_value in [103,431]:validate(MissionGenerator.generate(seed_value,1),seed_value)
  for e in errors:push_error(e)
- if errors.is_empty():print("PASS: distinct biomes, 40% jungle, all sampled crossings protected, actual navigation remains open.")
+ if errors.is_empty():print("PASS: distinct biomes, 70% dominant biome, all sampled crossings protected, actual navigation remains open.")
  get_tree().quit(0 if errors.is_empty() else 1)

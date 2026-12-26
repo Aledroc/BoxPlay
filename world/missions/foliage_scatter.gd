@@ -5,7 +5,28 @@ extends RefCounted
 ## Uses a jittered grid for fast O(N) placement (~2000–2500 shared instances with the current 96 px grid) while avoiding
 ## clearings, trails, rivers, and ponds.
 
-const FOLIAGE_TYPES: Array[String] = ["grass_tuft","fern","small_bush","bush_ginger","bush_branching","bush_taro","bush_pandanus","bamboo_clump","vine_ground","palm_grove","tree_banyan","tree_dipterocarp","tree_banana","tree_mangrove","tree_leaning","vine_loop","vine_drape"]
+const LANDSCAPE := {"rocky_crag":86., "rocky_boulder":52., "rocky_scrub":35., "marsh_cattail":54., "marsh_rush":39., "marsh_stump":51., "rice_sheaf":47., "rice_stalks":54.}
+const DETAILS := {
+	MapNoise.Biome.JUNGLE: ["jungle_ginger","jungle_shelf"],
+	MapNoise.Biome.SWAMP: ["marsh_iris","marsh_snag"],
+	MapNoise.Biome.ROCKS: ["rocky_agave","rocky_cairn"],
+	MapNoise.Biome.RICE_PADDY: ["rice_basket","rice_scarecrow"],
+}
+const DETAIL_HEIGHTS := {"jungle_ginger":38., "jungle_shelf":40., "marsh_iris":37., "marsh_snag":49.,
+	"rocky_agave":33., "rocky_cairn":42., "rice_basket":32., "rice_scarecrow":74.}
+const STATIC_DETAILS := ["jungle_shelf","marsh_snag","rice_basket","rice_scarecrow"]
+
+# Keep accents on already clear plant sites, never add new collision footprints.
+static func _accent(biome:int, fallback:String, pos:Vector2, rng:RandomNumberGenerator, used:Dictionary, chance:float)->String:
+	if not DETAILS.has(biome) or rng.randf() >= chance:return fallback
+	var rare := rng.randf() < .28
+	var cell_size := 190. if rare else 76.
+	var key := Vector3i(floori(pos.x/cell_size),floori(pos.y/cell_size),int(rare))
+	if used.has(key):return fallback
+	used[key]=true
+	return DETAILS[biome][int(rare)]
+
+const FOLIAGE_TYPES: Array[String] = ["jungle_ginger","jungle_shelf","marsh_iris","marsh_snag","rocky_agave","rocky_cairn","rice_basket","rice_scarecrow","rocky_crag","rocky_boulder","rocky_scrub","marsh_cattail","marsh_rush","marsh_stump","rice_sheaf","rice_stalks","grass_tuft","fern","small_bush","bush_ginger","bush_branching","bush_taro","bush_pandanus","bamboo_clump","vine_ground","palm_grove","tree_banyan","tree_dipterocarp","tree_banana","tree_mangrove","tree_leaning","vine_loop","vine_drape"]
 const GRID_STEP: float = 150.0
 const PROP_CELL: float = 128.0
 const MAP_EDGE_MARGIN: float = 64.0
@@ -34,6 +55,9 @@ static func generate(
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value ^ 0x5F3759DF
 	var prop_grid := _build_prop_grid(props)
+	var accent_rng := RandomNumberGenerator.new()
+	accent_rng.seed=seed_value ^ 0x79314
+	var accent_cells := {}
 
 	var types: Dictionary = {}
 	for t in FOLIAGE_TYPES:
@@ -68,6 +92,10 @@ static func generate(
 				var anchor:="bamboo_clump" if biome==MapNoise.Biome.SWAMP or biome==MapNoise.Biome.RICE_PADDY else "small_bush"
 				if anchor=="small_bush":anchor=JungleMassifs.BUSHES[rng.randi_range(0,4)]
 				if rng.randf()<.23:anchor="fern"
+				match biome:
+					MapNoise.Biome.SWAMP:anchor="marsh_rush"
+					MapNoise.Biome.ROCKS:anchor="rocky_scrub"
+					MapNoise.Biome.RICE_PADDY:anchor="rice_stalks"
 				_append_plant(types,anchor,center,rng.randf_range(.92,1.27),rng)
 				total_count+=1
 				var count:=rng.randi_range(2,4) if biome==MapNoise.Biome.JUNGLE else rng.randi_range(1,3)
@@ -76,7 +104,11 @@ static func generate(
 					var p:=center+Vector2.from_angle(angle+TAU*float(i)/count+rng.randf_range(-.32,.32))*rng.randf_range(19,41)
 					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):continue
 					var kind:="fern" if rng.randf()<.67 else "grass_tuft"
-					if biome==MapNoise.Biome.SWAMP and rng.randf()<.30:kind="bamboo_clump"
+					if biome==MapNoise.Biome.SWAMP and rng.randf()<.30:kind="marsh_cattail"
+					if biome==MapNoise.Biome.RICE_PADDY:kind="rice_stalks"
+					if biome==MapNoise.Biome.ROCKS:kind="grass_tuft"
+					if i==0:
+						kind=_accent(biome,kind,p,accent_rng,accent_cells,.52)
 					_append_plant(types,kind,p,rng.randf_range(.72,1.10),rng)
 					total_count+=1
 			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):
@@ -137,12 +169,32 @@ static func generate(
 			loose_sections.append({"id":next_id,"polygon":poly,"center":pos,"solid":false,"grove":-1})
 			gate_indices[next_id]={kind:PackedInt32Array([idx])}
 			next_id+=1
+	var dominant := int(noise_data.get("dominant", MapNoise.Biome.JUNGLE))
 	var dense_count:=0
 	for plant in JungleMassifs.plants(massifs):
 		var kind:String=plant.kind
+		if plant.border and dominant != MapNoise.Biome.JUNGLE:
+			if kind in JungleMassifs.VINES:continue
+			var tall := bool(plant.get("tree",false))
+			var pick := dense_rng.randf()
+			match dominant:
+				MapNoise.Biome.ROCKS:
+					kind = "rocky_crag" if tall else ("rocky_boulder" if pick < .52 else "rocky_scrub")
+				MapNoise.Biome.SWAMP:
+					kind = "tree_mangrove" if tall else ("marsh_stump" if pick < .12 else ("marsh_cattail" if pick < .53 else "marsh_rush"))
+				MapNoise.Biome.RICE_PADDY:
+					kind = "bamboo_clump" if tall else ("rice_sheaf" if pick < .065 else "rice_stalks")
 		# Dense massif plants bypass _is_blocked because they belong inside massifs.
 		# Still keep them outside the footprint of mission props.
 		if _overlaps_prop(plant.pos,prop_grid):continue
+		if plant.border and not plant.get("tree",false) and kind not in JungleMassifs.VINES:
+			kind=_accent(dominant,kind,plant.pos,accent_rng,accent_cells,.13)
+		if kind=="rice_stalks" and plant.border:
+			for dx in [-11.,11.]:
+				var stalk:Vector2=plant.pos+Vector2(dx,dx*.32)
+				if not _overlaps_prop(stalk,prop_grid):
+					_append_plant(types,kind,stalk,float(plant.scale)*.86,dense_rng)
+					dense_count+=1
 		_append_plant(types,kind,plant.pos,float(plant.scale),dense_rng)
 		dense_count+=1
 		if bool(plant.get("tree",false)) and not bool(plant.get("border",false)):

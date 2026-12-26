@@ -17,6 +17,14 @@ func _ready() -> void:
 
 
 func _run_tests() -> void:
+	for seed_id in 4:
+		var data := MapNoiseScript.generate(seed_id,128)
+		var grid: PackedByteArray = data.biome_grid
+		var lead: int = MapNoiseScript.ROTATION[seed_id]
+		_check(grid.count(lead)==roundi(.70*grid.size()),"dominant biome area")
+		for i in 128:
+			for p in [i,127*128+i,i*128,i*128+127]:
+				_check(grid[p]==lead,"perimeter follows biome")
 	var d1: Dictionary = MapNoiseScript.generate(12345)
 	var required_keys := ["seed", "mask_size", "height", "moisture", "detail", "biome", "biome_grid", "splat"]
 	for k in required_keys:

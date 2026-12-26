@@ -12,7 +12,7 @@ func _ready()->void:
  var room:=world.current_room as MissionStripRoom;var actor:=world.players[0];actor.set_physics_process(false)
  var districts:Array=world.plan.marsh_districts
  check(districts.size()>=4,"generated genuine wetlands")
- check(absf(float(world.plan.noise_data.jungle_fraction)-.40)<.002,"forty percent jungle retained")
+ check(absf(float(world.plan.noise_data.dominant_fraction)-.70)<.002,"seventy percent dominant biome")
  var found_water:=false;var found_deck:=false;var found_mud:=false
  for d in districts:
   if not d.walk.is_empty() and not found_deck:

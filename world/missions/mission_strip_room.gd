@@ -511,7 +511,9 @@ func apply_forest_hazard_packet(packet:PackedByteArray)->void:
 func get_biome_at(world_pos:Vector2)->String:
 	var pos:=to_local(world_pos)
 	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "rice_paddy"
-	if JungleMassifs.contains(_jungle_massifs,pos):return "jungle"
+	for grove in _jungle_massifs:
+		if Rect2(grove.bounds).has_point(pos) and Geometry2D.is_point_in_polygon(pos,grove.poly):
+			return _biome if grove.border else "jungle"
 	if MarshDistricts.contains(_marsh_districts,pos):return "swamp"
 	if RockyDistricts.contains(_rocky_districts,pos):return "rocks"
 	if RiverMargins.contains(_shore_margins,pos):return "shore"
@@ -770,7 +772,15 @@ func _build_foliage() -> void:
 		var approved:={"small_bush":"approved_bush","fern":"approved_fern","bamboo_clump":"approved_bamboo","palm_grove":"approved_palm"}
 		if ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+JungleMassifs.VINES and not approved.has(ftype):approved[ftype]="jungle_"+ftype
 		var tex:Texture2D=null
-		if approved.has(ftype):
+		if ftype=="rice_stalks":
+			tex=_load_chunk_tex(RicePaddyFields.RICE_ATLAS_PATH)
+		elif FoliageScatter.DETAIL_HEIGHTS.has(ftype):
+			tex=_load_chunk_tex("res://assets/missions/foliage/%s.svg"%ftype)
+		elif ftype=="rice_sheaf":
+			tex=_load_chunk_tex("res://assets/missions/foliage/rice_sheaf.svg")
+		elif FoliageScatter.LANDSCAPE.has(ftype):
+			tex=_load_chunk_tex("res://assets/missions/foliage/%s.png"%ftype)
+		elif approved.has(ftype):
 			tex=_load_chunk_tex("res://assets/missions/foliage/%s.png"%approved[ftype])
 		else:
 			tex=_load_chunk_tex("res://assets/missions/foliage/%s.svg" % ftype)
@@ -787,17 +797,19 @@ func _build_foliage() -> void:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		var sizes:={"grass_tuft":18.0,"fern":26.0,"small_bush":38.0,"bamboo_clump":56.0,"palm_grove":94.,"bush_ginger":40.,"bush_branching":42.,"bush_taro":39.,"bush_pandanus":44.,"tree_banyan":116.,"tree_dipterocarp":126.,"tree_banana":96.,"tree_mangrove":108.,"tree_leaning":118.,"vine_ground":22.,"vine_loop":42.,"vine_drape":44.}
-		var hh:float=sizes.get(ftype,68.0)
+		var hh:float=sizes.get(ftype,FoliageScatter.LANDSCAPE.get(ftype,FoliageScatter.DETAIL_HEIGHTS.get(ftype,68.0)))
 		var hw:float=hh*float(tex.get_width())/maxf(1.0,float(tex.get_height()))*.5
 		arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-hw,-hh*.91),Vector2(hw,-hh*.91),Vector2(hw,hh*.09),Vector2(-hw,hh*.09)])
 		arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0,0),Vector2(1,0),Vector2(1,1),Vector2(0,1)])
+		if ftype=="rice_stalks":
+			arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO,Vector2(.5,0),Vector2(.5,.5),Vector2(0,.5)])
 		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0,1,2,0,2,3])
 		quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		mm.mesh = quad
 		mm.instance_count = transforms.size()
 		for i in range(transforms.size()):
 			mm.set_instance_transform_2d(i, transforms[i])
-			_register_reactive((transforms[i] as Transform2D).origin,{"multimesh":mm,"index":i})
+			if not ftype.begins_with("rocky_") and ftype not in FoliageScatter.STATIC_DETAILS:_register_reactive((transforms[i] as Transform2D).origin,{"multimesh":mm,"index":i})
 			if i < colors.size():
 				mm.set_instance_color(i, colors[i])
 
@@ -806,7 +818,7 @@ func _build_foliage() -> void:
 		mmi.multimesh = mm
 		mmi.texture = tex
 		mmi.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		if sway_shader != null:
+		if sway_shader != null and not ftype.begins_with("rocky_") and ftype not in FoliageScatter.STATIC_DETAILS and ftype not in ["rice_sheaf","marsh_stump"]:
 			var smat := ShaderMaterial.new()
 			smat.shader = sway_shader
 			smat.set_shader_parameter("sway_strength", float(sway_strengths.get(ftype, 4.1 if ftype in JungleMassifs.TREES else 2.7)))
@@ -817,7 +829,7 @@ func _build_foliage() -> void:
 		_foliage_meshes[ftype]={"art":mm}
 		if ftype in JungleMassifs.TREES:
 			for i in transforms.size():_register_tree_draw(mm,i,transforms[i],colors[i],tex,hh,hw,mmi.material)
-		if ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+["fern","bamboo_clump","vine_ground"]:
+		if FoliageScatter.DETAIL_HEIGHTS.has(ftype) or FoliageScatter.LANDSCAPE.has(ftype) or ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+["fern","bamboo_clump","vine_ground"]:
 			# The same actual plant alpha and instance locations provide a
 			# finite directional silhouette, not an elliptical floor texture.
 			var smm:=MultiMesh.new()
@@ -850,6 +862,8 @@ func _build_foliage() -> void:
 func _biome_tint() -> Color:
 	# The sector is a painted picture, so the biome only shifts it slightly.
 	match _biome:
+		"rice_paddy":return Color(1.09,1.04,.79)
+		"rocks":return Color(1.06,.96,.93)
 		"swamp":
 			return Color(0.80, 1.03, 0.93, 1.0)
 		"jungle":

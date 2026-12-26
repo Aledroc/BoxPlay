@@ -69,11 +69,11 @@ static func generate(seed_val: int, mask_size: int = MASK_SIZE) -> Dictionary:
 			var splat := _biome_to_splat(b)
 			splat_img.set_pixel(x, y, splat)
 
-	# A jungle is a coherent landscape, not only scattered sprite color.
-	# Reserve a continuous natural perimeter and select interior forest
-	# regions to occupy about 40% of the actual semantic biome mask.
-	biome_grid=_apply_jungle_cover(seed_val,mask_size,biome_grid,moisture_img,biome_img,splat_img)
+	var dominant := dominant_for(seed_val)
+	biome_grid = _apply_cover(seed_val,mask_size,biome_grid,dominant,biome_img,splat_img)
 	return {
+		"dominant": dominant,
+		"dominant_fraction": float(biome_grid.count(dominant)) / biome_grid.size(),
 		"jungle_fraction":float(biome_grid.count(Biome.JUNGLE))/float(biome_grid.size()),
 		"seed": seed_val,
 		"mask_size": mask_size,
@@ -86,16 +86,23 @@ static func generate(seed_val: int, mask_size: int = MASK_SIZE) -> Dictionary:
 	}
 
 
-const JUNGLE_TARGET:=.40
+const ROTATION := [Biome.RICE_PADDY, Biome.JUNGLE, Biome.SWAMP, Biome.ROCKS]
+const NAMES := ["clearing","rice_paddy","jungle","swamp","rocks"]
+const TITLES := ["Поляны","Рисовые поля","Джунгли","Болота","Скалы"]
+const DOMINANT_TARGET := .70
+
+static func dominant_for(seed_val:int) -> int:
+	return ROTATION[posmod(seed_val,ROTATION.size())]
+
 const SCORE_BINS:=512
 
-static func _apply_jungle_cover(seed_val:int,size:int,grid:PackedByteArray,moisture:Image,biome_img:Image,splat_img:Image)->PackedByteArray:
+static func _apply_cover(seed_val:int,size:int,grid:PackedByteArray,dominant:int,biome_img:Image,splat_img:Image)->PackedByteArray:
 	var noise:=FastNoiseLite.new();noise.seed=seed_val^0x4C71;noise.frequency=.014;noise.fractal_octaves=2
 	var border:=FastNoiseLite.new();border.seed=seed_val^0x732A;border.frequency=.035;border.fractal_octaves=2
 	var buckets:Array[PackedInt32Array]=[]
 	for i in SCORE_BINS:buckets.append(PackedInt32Array())
 	var forced:=0
-	var target:=roundi(float(size*size)*JUNGLE_TARGET)
+	var target:=roundi(float(size*size)*DOMINANT_TARGET)
 	for y in size:
 		for x in size:
 			var idx:=y*size+x
@@ -103,25 +110,21 @@ static func _apply_jungle_cover(seed_val:int,size:int,grid:PackedByteArray,moist
 			var edge:=mini(mini(x,y),mini(size-1-x,size-1-y))
 			var border_depth:=float(size)*.050+border.get_noise_2d(float(x),float(y))*float(size)*.012
 			if float(edge)<=border_depth:
-				grid[idx]=Biome.JUNGLE
+				grid[idx]=dominant
 				forced+=1
 				continue
-			# Preserve the rice, low swamp and rock biomes in the interior.
-			# Existing moist clearings are candidate transition forest; the
-			# original jungle score helps preserve large natural regions.
-			if original==Biome.JUNGLE or original==Biome.CLEARING:
-				var was_jungle:=original==Biome.JUNGLE
-				grid[idx]=Biome.CLEARING
-				var m:=moisture.get_pixel(x,y).r
-				var grove:=noise.get_noise_2d(float(x),float(y))*.5+.5
-				var score:=clampf(m*.47+grove*.43+(.10 if was_jungle else 0.),0.,1.)
-				var bin:=clampi(floori(score*float(SCORE_BINS-1)),0,SCORE_BINS-1)
-				buckets[bin].append(idx)
+			# Rank connected regions, preserving native secondary habitats first.
+			if original == dominant:
+				grid[idx] = Biome.CLEARING
+			var affinity := .14 if original == dominant else (.05 if original == Biome.CLEARING else 0.)
+			var score := noise.get_noise_2d(x,y)*.43 + .42 + affinity
+			var bin := clampi(floori(score*SCORE_BINS),0,SCORE_BINS-1)
+			buckets[bin].append(idx)
 	var need:=maxi(0,target-forced)
 	for bin in range(SCORE_BINS-1,-1,-1):
 		for idx in buckets[bin]:
 			if need<=0:break
-			grid[idx]=Biome.JUNGLE
+			grid[idx]=dominant
 			need-=1
 		if need<=0:break
 	for y in size:

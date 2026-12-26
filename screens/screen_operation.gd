@@ -867,7 +867,8 @@ func _refresh_operation_info() -> void:
 			int(opt.get("stations", 0)), diff_title]
 	# Station rules are discovered during the operation, not in the HQ.
 	# Always say the same thing, including a roll with zero modifiers.
-	_op_modifiers_label.text = "ОСОБЕННОСТИ ТОЧЕК: раскрываются на месте"
+	var biome_id := MapNoise.dominant_for(int(opt.get("seed", 0)))
+	_op_modifiers_label.text = "БИОМ: %s  ·  70%%" % MapNoise.TITLES[biome_id].to_upper()
 	if _op_briefing_label:
 		var seed_value := int(opt.get("seed", 0))
 		var dispatch := str(LoreDataScript.get_operation_briefing(seed_value)).strip_edges()

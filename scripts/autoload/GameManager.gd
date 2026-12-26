@@ -45,6 +45,7 @@ var winner_index: int = -1
 var total_kills: int = 0
 var friendly_fire_kills: int = 0
 var current_wave: int = 1
+var last_operation_biome := -1
 var last_mission_summary: Dictionary = {}
 
 # Compatibility aliases for tests

@@ -310,6 +310,7 @@ func _ready() -> void:
 	if jeep_network and not jeep_network.client_weapon_action_received.is_connected(_on_jeep_action):
 		jeep_network.client_weapon_action_received.connect(_on_jeep_action)
 	plan = MissionGenerator.generate(mission_seed, difficulty_index)
+	GameManager.last_operation_biome = MapNoise.dominant_for(mission_seed)
 	spawn_director = SpawnDirectorScript.new()
 	spawn_director.setup(plan, difficulty_index)
 	mission_name = str(plan.get("name", "ОПЕРАЦИЯ"))

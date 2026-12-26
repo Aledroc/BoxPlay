@@ -128,7 +128,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	var map_def: Dictionary = map_defs[rng.randi_range(0, map_defs.size() - 1)]
 	var sector_id := str(map_def.get("id", "vietnam_sector_01_mekong"))
 	var sector_tex := str(map_def.get("tex", ""))
-	var biome := str(map_def.get("biome", "jungle"))
+	var biome: String = MapNoise.NAMES[MapNoise.dominant_for(seed_value)]
 
 	# 1. Shuffle the map's open grassy clearings for landing, extraction and stations.
 	var clearing_pool: Array[Vector2] = []
@@ -228,7 +228,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 		for st in stations:
 			metadata_stations.append({"modifiers": st.get("modifiers", [])})
 		return {"seed": seed_value, "difficulty": difficulty_index, "name": operation_title,
-			"station_count": count, "is_night": is_night, "stations": metadata_stations}
+			"biome": biome, "station_count": count, "is_night": is_night, "stations": metadata_stations}
 
 	# 3b. Optional side objectives (2..4) placed on remaining Poisson points.
 	var side_pool: Array[Dictionary] = []
