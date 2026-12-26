@@ -40,7 +40,10 @@ func _ready()->void:
 		assert(last_chars==str(entry.text).length(),key)
 		if entry.timing_source=="fish_word_alignment":timed+=1
 		checked+=1
-	assert(timed==710 and checked==782)
+	assert(timed==748 and checked==820)
+	for who in OysterLoreData.IDLE_LINES:
+		for line in OysterLoreData.IDLE_LINES[who]:assert(not Voice.key_for(str(who),str(line)).is_empty(),line)
+	for line in OysterLoreData.BARTENDER_TOASTS:assert(not Voice.key_for("counter",line).is_empty(),line)
 	var caption:=RichTextLabel.new()
 	caption.bbcode_enabled=true
 	caption.text="Садись, КОРОБОЧНЫЙ. На этой доске нет фамилий. Только количество ушедших и вернувшихся."

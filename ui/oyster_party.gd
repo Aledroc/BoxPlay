@@ -366,9 +366,12 @@ func _sync_toast(t:float)->void:
 	var drink:=OysterLoreData.get_drink(toast_drink_id)
 	hint.visible_ratio=1.
 	if t<0.:
-		if hint.text!="СЧЁТЧИК   /   За тех, кто вернулся!":
-			hint.text="СЧЁТЧИК   /   За тех, кто вернулся!"
-			LoreVoice.say(hint,"bar_3",true,"СЧЁТЧИК   /   ".length(),"warm")
+		var toast_line:=OysterLoreData.get_bar_toast(toast_drink_id)
+		var caption:="СЧЁТЧИК   /   "+toast_line
+		if hint.text!=caption:
+			hint.text=caption
+			var voice_key:=LoreVoice.key_for("counter",toast_line)
+			if not voice_key.is_empty():LoreVoice.say(hint,voice_key,true,"СЧЁТЧИК   /   ".length(),"warm")
 		result.text="Общий тост  ·  %d"%ceili(-t)
 		return
 	var lift:=ToastRules.lift(t)

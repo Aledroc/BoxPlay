@@ -4,16 +4,31 @@ const INK := Color("#201b16")
 const LIGHT := Color("#fff1c1")
 var kind: String
 var age := 0.0
+var _world_actor:WeakRef
+var _lifetime:=4.4
+
+func follow_actor(actor:PlayerEntity)->void:
+	_world_actor=weakref(actor)
+	_lifetime=5.8
+	z_index=18
+	scale=Vector2.ONE*.30
 
 func _init(id:String) -> void:
 	kind = id
 
 func _process(delta:float) -> void:
 	age += delta
-	if age >= 3.1:
+	if _world_actor:
+		var actor:=_world_actor.get_ref() as PlayerEntity
+		if not is_instance_valid(actor) or not is_instance_valid(actor.visual_root):queue_free();return
+		var rig:Node2D=actor.visual_root.get("_body_rig")
+		if is_instance_valid(rig):
+			var head:Sprite2D=rig.get_part("head")
+			if is_instance_valid(head):global_position=head.global_position
+	if age >= _lifetime:
 		queue_free()
 		return
-	modulate.a = smoothstep(0.,.18,age) * (1.-smoothstep(2.4,3.1,age))
+	modulate.a = smoothstep(0.,.18,age) * (1.-smoothstep(_lifetime-.8,_lifetime,age))
 	queue_redraw()
 
 func _disc(p:Vector2,r:float,c:Color) -> void:
@@ -29,7 +44,23 @@ func _draw() -> void:
 	var t := age
 	var p := Vector2(0,-62+sin(t*5.)*5)
 	match kind:
+		"sober_lager":
+			# A final ridiculous bubble pops; three crisp glints settle into place.
+			var puff:=1.-smoothstep(.15,.85,t)
+			_disc(p,26.*puff+5.,Color("#a9d8bd"))
+			for i in 8:
+				var v:=Vector2.from_angle(i*TAU/8.)
+				var q:=p+v*(12.+48.*smoothstep(.15,1.2,t))
+				draw_line(q-v*5.,q+v*5.,Color(.8,1.,.86,1.-smoothstep(1.5,2.7,t)),3.)
+			for i in [-1,0,1]:
+				var q:=p+Vector2(i*21,-10+abs(i)*8)
+				draw_line(q-Vector2(7,0),q+Vector2(7,0),LIGHT,2.3)
+				draw_line(q-Vector2(0,7),q+Vector2(0,7),LIGHT,2.3)
 		"salt_lager":
+			# A beer-foam crown lands, wobbles, then erupts into bubbles.
+			var crown_y:=-10.-55.*(1.-smoothstep(.0,.65,t))+5.*sin(t*8.)
+			for x in range(-2,3):
+				_disc(p+Vector2(x*10,crown_y-abs(x)*1.3),9.+2.*sin(t*5.+x),Color("#f4dea0"))
 			# A question mark assembles from rising beer bubbles.
 			for i in 12:
 				var a := PI+i*.52
@@ -39,6 +70,10 @@ func _draw() -> void:
 				_disc(q,5.,Color("#e9ad43"))
 				draw_circle(q-Vector2(1,2),2.,LIGHT)
 		"rain_bitter":
+			# A tiny personal monsoon, complete with a wobbling leaf umbrella.
+			var umbrella:=p+Vector2(21*sin(t*4.),-24.)
+			_shape([umbrella+Vector2(-24,4),umbrella+Vector2(-9,-12),umbrella+Vector2(14,-10),umbrella+Vector2(25,4),umbrella+Vector2(0,0)],Color("#7d9a58"))
+			draw_line(umbrella,umbrella+Vector2(0,29),Color("#c8af72"),3.)
 			for i in 11:
 				var q := p+Vector2(i*7-35,fmod(t*115+i*31,48.))
 				draw_line(q,q+Vector2(-3,9),Color("#8ad8ff"),3.)

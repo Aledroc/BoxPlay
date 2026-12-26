@@ -419,6 +419,7 @@ func receive(id:int,op:String,data:Dictionary) -> void:
 			if str(drink.id)!=str(data.get("drink_id","")):return
 			_last_toast_grant=id
 			var used:=SaveData.consume_oyster_beer(str(drink.id))
+			if used>=0 and is_instance_valid(hub):hub.queue_world_drink_effect(str(drink.id))
 			var buff:=OysterLoreData.get_buff(str(drink.buff_id))
 			panel.finish_toast("ГОЛОВА ЯСНАЯ" if OysterLoreData.is_sober_drink(str(drink.id)) and used>=0 else ("ЭФФЕКТ: "+str(buff.get("name","")) if used>=0 else "СЧЁТЧИК НЕ НАЛИВАЕТ"))
 		"finish":

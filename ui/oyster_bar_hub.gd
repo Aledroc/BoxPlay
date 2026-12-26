@@ -58,6 +58,7 @@ var _watch_btn: Button
 var _tavern: OysterTavernScene
 var _seat_picker:OysterGamePicker
 var _after_intro_order:=""
+var _pending_drink_reaction:=""
 
 var _drink_fx_rect: ColorRect
 var _drink_fx_mat: ShaderMaterial
@@ -75,6 +76,7 @@ func _ready() -> void:
 	add_child(_tavern)
 	_tavern.group_drink_selected.connect(func(id:String):action_requested.emit("toast:"+id))
 	_tavern.closed.connect(_on_tavern_closed)
+	_tavern.drink_finished.connect(queue_world_drink_effect)
 	_seat_picker=OysterGamePicker.new();add_child(_seat_picker)
 	_seat_picker.selected.connect(_on_picker_selected)
 	_seat_picker.dismissed.connect(func():_seat_picker.hide())
@@ -185,6 +187,20 @@ func _process(delta: float) -> void:
 			clear_offer()
 	_sync_with_lobby()
 	_update_drink_fx(delta)
+	_play_pending_world_effect()
+
+func queue_world_drink_effect(drink_id:String)->void:
+	_pending_drink_reaction=drink_id
+
+func _play_pending_world_effect()->void:
+	if _pending_drink_reaction.is_empty() or not is_instance_valid(_lobby) or is_tavern_open() or is_seat_picker_open() or is_instance_valid(_lobby._delta_table):return
+	var actor:PlayerEntity=_lobby._get_local_player()
+	if not is_instance_valid(actor) or not _lobby.is_in_blue_oyster(actor):
+		_pending_drink_reaction="";return
+	var effect:=preload("res://ui/oyster_drink_reaction.gd").new(_pending_drink_reaction)
+	_pending_drink_reaction=""
+	actor.visual_root.add_child(effect)
+	effect.follow_actor(actor)
 
 func _sync_with_lobby() -> void:
 	if not is_instance_valid(_panel):
@@ -257,11 +273,11 @@ func _update_drink_fx(delta: float) -> void:
 	var buff_id := SaveData.get_oyster_active_buff() if is_instance_valid(SaveData) else ""
 	var target_intensity := 0.0
 	if mugs == 1:
-		target_intensity = 0.28
+		target_intensity = 0.16
 	elif mugs == 2:
-		target_intensity = 0.58
+		target_intensity = 0.31
 	elif mugs >= 3:
-		target_intensity = 0.88
+		target_intensity = 0.49
 	_cur_intensity = move_toward(_cur_intensity, target_intensity, delta * 0.9)
 	_drink_fx_rect.visible = _cur_intensity > 0.01
 	if not _drink_fx_rect.visible:

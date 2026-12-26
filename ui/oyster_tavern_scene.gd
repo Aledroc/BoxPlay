@@ -6,7 +6,9 @@ extends Control
 signal closed
 signal state_changed
 signal group_drink_selected(drink_id:String)
+signal drink_finished(drink_id:String)
 var _group_order:=false
+var _last_idle:Dictionary={}
 
 var npc_id := "counter"
 var player_name := "Боец"
@@ -73,8 +75,11 @@ func open_talk(target_npc_id: String, op_name: String = "", op_color: Color = Co
 		_chapter_title = "%s · Разговор у стойки" % String(npc.get("name", ""))
 		var full:bool=is_instance_valid(SaveData) and SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY
 		var repeat:Array=npc.get("repeat_lines",[])
+		var casual:=OysterLoreData.get_bar_idle(npc_id,str(_last_idle.get(npc_id,"")))
+		if not casual.is_empty():_last_idle[npc_id]=casual
 		for i in repeat.size():
-			if full and i==repeat.size()-1:
+			if i==0 and not casual.is_empty():_append_line({"speaker":"npc","mood":"amused","text":casual})
+			elif full and i==repeat.size()-1:
 				_append_line({"speaker":"npc","mood":"amused","text":npc.get("refuse_mug_line","На сегодня достаточно.")})
 			else:_append_line(repeat[i])
 	_line_idx = 0
@@ -141,7 +146,7 @@ func _select_drink(drink: Dictionary) -> void:
 	if sober:
 		mode="toast"
 		_chapter_title="Утро без помех"
-		_lines=["На душе снова светло. Мир стоит на месте.","Голова ясная, эффект опьянения снят."]
+		_lines=[OysterLoreData.get_bar_toast(str(drink.id)) if npc_id=="counter" else "На душе снова светло. Мир стоит на месте.","Голова ясная, эффект опьянения снят."]
 	elif SaveData.get_oyster_intoxication() >= OysterLoreData.MAX_MUGS_PER_LOBBY:
 		mode = "sleep"
 		_chapter_title = "Усталый вечер · %s" % String(drink.get("name", ""))
@@ -153,7 +158,7 @@ func _select_drink(drink: Dictionary) -> void:
 		mode = "toast"
 		_chapter_title = "Тост · %s" % String(drink.get("name", ""))
 		_lines = [
-			"За тех, кто вернулся с пирса!",
+			OysterLoreData.get_bar_toast(str(drink.id)) if npc_id=="counter" else "За тех, кто вернулся с пирса!",
 			"Эффект отдыха: %s — %s" % [String(_active_buff.get("name", "")), String(_active_buff.get("desc", ""))]
 		]
 	_line_meta=[{"speaker":"npc","mood":"warm"},{"speaker":"player","mood":"quiet"}]
@@ -296,7 +301,7 @@ func _refresh_ui() -> void:
 		_hint_lbl.text="SPACE / Клик — далее · ESC — выйти"
 		var key:=LoreVoice.key_for(player_skin if speaker=="player" else npc_id,_current_line())
 		if mode=="sleep":key="sleep" if _line_idx==0 else "sleep_"+player_skin
-		if mode=="toast" and _line_idx==0 and not OysterLoreData.is_sober_drink(str(_active_drink.get("id",""))):key=npc_id+"_toast"
+		if mode=="toast" and _line_idx==0 and key.is_empty() and not OysterLoreData.is_sober_drink(str(_active_drink.get("id",""))):key=npc_id+"_toast"
 		_voice_started=LoreVoice.say(_text_lbl,key,true,0,mood)>0.
 
 func _append_line(raw:Variant)->void:
@@ -371,6 +376,9 @@ func _advance() -> void:
 	_refresh_ui()
 
 func _close() -> void:
+	if mode in ["toast","sleep"] and not _active_drink.is_empty():
+		drink_finished.emit(str(_active_drink.id))
+		_active_drink={}
 	LoreVoice.silence(_text_lbl)
 	LoreVoice.silence(_speaker_lbl)
 	if is_instance_valid(_reaction):
@@ -412,6 +420,9 @@ func _fit_portraits()->void:
 		_npc_portrait.position=Vector2(size.x*(.75-.025*_speaker_focus),size.y*.625)
 		_npc_portrait.scale=Vector2.ONE*magnify*lerpf(.94,1.11,_speaker_focus)
 		_npc_portrait.modulate=Color.WHITE.lerp(Color(.76,.78,.72),(1.-_speaker_focus)*.65)
+	if is_instance_valid(_reaction) and is_instance_valid(_player_portrait):
+		var head:Sprite2D=_player_portrait.get_part("head")
+		if is_instance_valid(head):_reaction.position=get_global_transform().affine_inverse()*head.global_position
 	queue_redraw()
 
 func _draw_native_caption(center:Vector2,text:String,accent:Color)->void:
