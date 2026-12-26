@@ -142,10 +142,8 @@ func _local_skin()->String:
 	var settings:=get_node_or_null("/root/Settings")
 	return str(settings.player_skin) if is_instance_valid(settings) else "boxhead"
 
-func _player_callsign() -> String:
-	if is_instance_valid(SaveData) and SaveData.username.strip_edges() != "":
-		return SaveData.username.strip_edges()
-	return "Боец"
+func _player_callsign()->String:
+	return str(LoreData.get_character(_local_skin()).get("callsign","БОЕЦ"))
 
 func _process(delta: float) -> void:
 	if _offer_active and is_instance_valid(_invite_banner):
@@ -468,7 +466,8 @@ func _rebuild_content() -> void:
 			row.add_theme_constant_override("separation", 5)
 			_content.add_child(row)
 			var talk := Button.new()
-			talk.text = String(npc.get("name", ""))
+			talk.text = ("• " if is_instance_valid(SaveData) and SaveData.get_oyster_available_chapter(nid)>=0 else "")+String(npc.get("name", ""))
+			talk.tooltip_text="Новая глава" if is_instance_valid(SaveData) and SaveData.get_oyster_available_chapter(nid)>=0 else "Повторный разговор"
 			talk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			VietnamTheme.apply_button(talk, 13)
 			talk.custom_minimum_size = Vector2(0, 32)

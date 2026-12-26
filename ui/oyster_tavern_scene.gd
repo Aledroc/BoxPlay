@@ -20,6 +20,9 @@ var _portrait_key:=""
 var mode := "talk" # talk | drinks | toast | sleep | refuse
 
 var _lines: Array[String] = []
+var _line_meta:Array[Dictionary]=[]
+var _speaker_focus:=0.5
+var _focus_target:=0.5
 var _line_idx := 0
 var _chapter_idx := -1
 var _chapter_title := ""
@@ -34,7 +37,7 @@ var _reaction: Node2D
 var _panel: PanelContainer
 var _title_lbl: Label
 var _speaker_lbl: Label
-var _text_lbl: Label
+var _text_lbl: RichTextLabel
 var _hint_lbl: Label
 var _drink_box: GridContainer
 var _close_btn: Button
@@ -56,18 +59,19 @@ func open_talk(target_npc_id: String, op_name: String = "", op_color: Color = Co
 	var npc := OysterLoreData.get_npc(npc_id)
 	_chapter_idx = SaveData.get_oyster_available_chapter(npc_id) if is_instance_valid(SaveData) else 0
 	_lines.clear()
+	_line_meta.clear()
 	if _chapter_idx >= 0:
 		var ch: Dictionary = (npc.get("chapters", []) as Array)[_chapter_idx]
 		_chapter_title = String(ch.get("title", npc.get("name", "")))
-		for raw in ch.get("lines", []):
-			_lines.append(OysterLoreData.resolve_line(String(raw), player_name))
+		for raw in ch.get("lines", []):_append_line(raw)
 	else:
 		_chapter_title = "%s · Разговор у стойки" % String(npc.get("name", ""))
-		for raw in npc.get("repeat_lines", []):
-			_lines.append(OysterLoreData.resolve_line(String(raw), player_name))
-		if is_instance_valid(SaveData) and SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY:
-			_lines.append(OysterLoreData.resolve_line(str(npc.get("refuse_mug_line","На сегодня достаточно.")),player_name))
-		else:_lines.append("Ещё по кружке? Выберу что-нибудь из запасов.")
+		var full:bool=is_instance_valid(SaveData) and SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY
+		var repeat:Array=npc.get("repeat_lines",[])
+		for i in repeat.size():
+			if full and i==repeat.size()-1:
+				_append_line({"speaker":"npc","mood":"amused","text":npc.get("refuse_mug_line","На сегодня достаточно.")})
+			else:_append_line(repeat[i])
 	_line_idx = 0
 	_visible_chars = 0
 	_char_timer = 0.0
@@ -92,7 +96,9 @@ func open_drinks(target_npc_id: String, op_name: String = "", op_color: Color = 
 func _open_refuse(reason:String="") -> void:
 	var npc := OysterLoreData.get_npc(npc_id)
 	_chapter_title = "%s · Лимит кружек" % String(npc.get("name", ""))
-	_lines = [reason if not reason.is_empty() else OysterLoreData.resolve_line(String(npc.get("refuse_mug_line", "Норма на этот вылет закрыта.")), player_name)]
+	_lines.clear()
+	_line_meta.clear()
+	_append_line({"speaker":"npc","mood":"amused","text":reason if not reason.is_empty() else npc.get("refuse_mug_line","Норма на этот вылет закрыта.")})
 	_line_idx = 0
 	_visible_chars = 0
 	_char_timer = 0.0
@@ -113,6 +119,7 @@ func _select_drink(drink: Dictionary) -> void:
 		if used<0:
 			_open_refuse("Не получилось сохранить тост. Попробуй ещё раз.")
 			return
+	_line_meta.clear()
 	_active_drink = drink
 	_active_buff = OysterLoreData.get_buff(buff_id)
 	_toast_timer = 0.0
@@ -137,6 +144,7 @@ func _select_drink(drink: Dictionary) -> void:
 			"«За тех, кто вернулся с пирса!» — %s поднимает кружку." % String(OysterLoreData.get_npc(npc_id).get("name", "")),
 			"Эффект отдыха: %s — %s" % [String(_active_buff.get("name", "")), String(_active_buff.get("desc", ""))]
 		]
+	_line_meta=[{"speaker":"npc","mood":"warm"},{"speaker":"player","mood":"quiet"}]
 	_line_idx = 0
 	_visible_chars = 0
 	_char_timer = 0.0
@@ -198,11 +206,19 @@ func _build_ui() -> void:
 	_speaker_lbl.add_theme_font_size_override("font_size", 13)
 	vb.add_child(_speaker_lbl)
 
-	_text_lbl = Label.new()
-	_text_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	VietnamTheme.apply_label(_text_lbl, false)
-	_text_lbl.add_theme_font_size_override("font_size", 16)
+	_text_lbl = RichTextLabel.new()
+	_text_lbl.bbcode_enabled=true
+	_text_lbl.scroll_active=false
+	_text_lbl.fit_content=true
+	_text_lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_text_lbl.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	_text_lbl.custom_minimum_size.y=50
+	_text_lbl.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_text_lbl.add_theme_font_override("normal_font",VietnamTheme.FONT_REGULAR)
+	_text_lbl.add_theme_font_override("bold_font",VietnamTheme.FONT_DISPLAY)
+	_text_lbl.add_theme_color_override("default_color",VietnamTheme.COL_CREAM)
+	_text_lbl.add_theme_font_size_override("normal_font_size",20)
+	_text_lbl.add_theme_font_size_override("bold_font_size",22)
 	vb.add_child(_text_lbl)
 
 	_drink_box = GridContainer.new()
@@ -236,7 +252,7 @@ func _refresh_ui() -> void:
 	var is_drinks := mode == "drinks"
 	_drink_box.visible = is_drinks
 	_text_lbl.visible = not is_drinks
-	_drink_btn.visible = (mode == "talk")
+	_drink_btn.visible=(mode=="talk" and _chapter_idx<0 and _line_idx==_lines.size()-1 and used<OysterLoreData.MAX_MUGS_PER_LOBBY)
 	_drink_btn.text = ("СЛУЧАЙНАЯ КРУЖКА (%d/%d)" if _chapter_idx<0 else "ВЫПИТЬ (%d/%d)") % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
 	if is_drinks:
 		_title_lbl.text = "БАР «ГОЛУБАЯ УСТРИЦА» · ВЫБОР НАПИТКА (%d/%d)" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
@@ -244,10 +260,29 @@ func _refresh_ui() -> void:
 		_hint_lbl.text = "Клик по напитку — налить кружку · ESC — закрыть"
 	else:
 		_title_lbl.text = _chapter_title
-		_speaker_lbl.text = "%s  ·  %s" % [String(npc.get("name", "")), String(npc.get("role", ""))]
-		var full := _current_line()
-		_text_lbl.text = full.substr(0, mini(_visible_chars, full.length()))
-		_hint_lbl.text = "SPACE / Клик — далее · ESC — выйти"
+		var meta:=_current_meta()
+		var speaker:=str(meta.get("speaker","npc"))
+		_speaker_lbl.text=player_name if speaker=="player" else str(npc.get("name","")).to_upper()
+		_speaker_lbl.modulate=player_accent if speaker=="player" else npc.get("color",Color("c9a24b"))
+		_focus_target=0. if speaker=="player" else 1.
+		var full:=_current_line().replace("[","［").replace("]","］")
+		var mood:=str(meta.get("mood","quiet"))
+		match mood:
+			"angry":_text_lbl.text="[color=#e6b18b][shake rate=19 level=4 connected=1][b]"+full+"[/b][/shake][/color]"
+			"tense":_text_lbl.text="[shake rate=12 level=2 connected=0]"+full+"[/shake]"
+			"amused":_text_lbl.text="[wave amp=1.5 freq=3.0 connected=1]"+full+"[/wave]"
+			"warm":_text_lbl.text="[color=#ead19a]"+full+"[/color]"
+			_:_text_lbl.text=full
+		_text_lbl.visible_characters=mini(_visible_chars,_current_line().length())
+		_hint_lbl.text="SPACE / Клик — далее · ESC — выйти"
+
+func _append_line(raw:Variant)->void:
+	var line:Dictionary=raw if raw is Dictionary else {"speaker":"npc","mood":"quiet","text":str(raw)}
+	_lines.append(OysterLoreData.resolve_line(str(line.get("text","")),player_name))
+	_line_meta.append({"speaker":str(line.get("speaker","npc")),"mood":str(line.get("mood","quiet"))})
+
+func _current_meta()->Dictionary:
+	return _line_meta[_line_idx] if _line_idx>=0 and _line_idx<_line_meta.size() else {"speaker":"npc","mood":"quiet"}
 
 func _current_line() -> String:
 	if _line_idx >= 0 and _line_idx < _lines.size():
@@ -260,12 +295,17 @@ func _process(delta: float) -> void:
 	if mode != "drinks":
 		var full := _current_line()
 		if _visible_chars < full.length():
-			_char_timer += delta
-			var step := int(_char_timer * 58.0)
-			if step > 0:
-				_char_timer -= float(step) / 58.0
-				_visible_chars = mini(full.length(), _visible_chars + step)
-				_text_lbl.text = full.substr(0, _visible_chars)
+			_char_timer+=delta
+			var speed:float={"quiet":36.,"dry":55.,"tense":44.,"angry":68.,"warm":43.,"amused":59.}.get(_current_meta().get("mood","quiet"),43.)
+			var step:=int(_char_timer*speed)
+			if step>0:
+				_char_timer-=float(step)/speed
+				_visible_chars=mini(full.length(),_visible_chars+step)
+				_text_lbl.visible_characters=_visible_chars
+		# Camera emphasis is local to this cinematic: the current speaker grows
+		# gently while the listener remains visible and the lobby stays locked.
+		_speaker_focus=lerpf(_speaker_focus,_focus_target,1.-exp(-delta*7.))
+		_fit_portraits()
 	if mode == "toast" or mode == "sleep":
 		_toast_timer += delta
 		if not _toast_sip_played and _toast_timer>=.65:
@@ -287,7 +327,7 @@ func _advance() -> void:
 	var full := _current_line()
 	if _visible_chars < full.length():
 		_visible_chars = full.length()
-		_text_lbl.text = full
+		_text_lbl.visible_characters=full.length()
 		return
 	_line_idx += 1
 	if _line_idx >= _lines.size():
@@ -335,11 +375,13 @@ func _refresh_portraits()->void:
 func _fit_portraits()->void:
 	var magnify:=clampf(size.y/130.,3.2,6.0)
 	if is_instance_valid(_player_portrait):
-		_player_portrait.position=Vector2(size.x*.25,size.y*.625)
-		_player_portrait.scale=Vector2.ONE*magnify
+		_player_portrait.position=Vector2(size.x*(.25+.025*(1.-_speaker_focus)),size.y*.625)
+		_player_portrait.scale=Vector2.ONE*magnify*lerpf(1.11,.94,_speaker_focus)
+		_player_portrait.modulate=Color.WHITE.lerp(Color(.76,.78,.72),_speaker_focus*.65)
 	if is_instance_valid(_npc_portrait):
-		_npc_portrait.position=Vector2(size.x*.75,size.y*.625)
-		_npc_portrait.scale=Vector2.ONE*magnify
+		_npc_portrait.position=Vector2(size.x*(.75-.025*_speaker_focus),size.y*.625)
+		_npc_portrait.scale=Vector2.ONE*magnify*lerpf(.94,1.11,_speaker_focus)
+		_npc_portrait.modulate=Color.WHITE.lerp(Color(.76,.78,.72),(1.-_speaker_focus)*.65)
 	queue_redraw()
 
 func _draw_native_caption(center:Vector2,text:String,accent:Color)->void:
@@ -356,9 +398,9 @@ func _draw() -> void:
 	var h := size.y
 	# Кинематографическое затемнение и полосы 21:9
 	draw_rect(Rect2(0, 0, w, h), Color(0.03, 0.025, 0.02, 0.72), true)
-	var bar_h := h * 0.11
-	draw_rect(Rect2(0, 0, w, bar_h), Color(0.02, 0.018, 0.015, 0.96), true)
-	draw_rect(Rect2(0, h - bar_h * 0.65, w, bar_h * 0.65), Color(0.02, 0.018, 0.015, 0.96), true)
+	var bar_h:=maxf(0.,(h-w*9./21.)*.5)
+	draw_rect(Rect2(0,0,w,bar_h),Color("#080a08"))
+	draw_rect(Rect2(0,h-bar_h,w,bar_h),Color("#080a08"))
 
 	# Два крупных фасетных портрета: игрок слева, NPC справа
 	var npc := OysterLoreData.get_npc(npc_id)
