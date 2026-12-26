@@ -145,8 +145,13 @@ func _handle(slot:int,id:int,op:String,index:int,color:String,revision:int) -> v
 				for i in members:_tell(i,"start",{})
 	elif phase=="party" and op=="input":
 		party.act(pos,index,revision)
-	elif phase=="play" and op=="play" and cards.act(pos,index,color,revision):
-		_publish_cards()
+	elif phase=="play" and op=="play":
+		if cards.act(pos,index,color,revision):_publish_cards()
+		else:
+			# A stale or invalid request must release the caller's UI lock.
+			var correction:Dictionary=cards.snapshot(pos)
+			correction["rejected"]=true
+			_tell(slot,"state",correction)
 	elif phase=="fight" and pos<2 and op=="tap" and elapsed>=0 and elapsed-last[pos]>=.09:
 		last[pos] = elapsed
 		strength[pos] = minf(1.,strength[pos]+.30)
@@ -190,6 +195,8 @@ func _open(slot:int) -> void:
 
 func _publish_cards() -> void:
 	remaining = 1.65 if cards.played>=0 else 1.1
+	# Let a solo participant finish the placement animation and declare.
+	if cards.uno_pending>=0:remaining=maxf(remaining,3.8)
 	for slot in members:_tell(slot,"state",cards.snapshot(members.find(slot)))
 	if cards.ended:
 		phase = "end"

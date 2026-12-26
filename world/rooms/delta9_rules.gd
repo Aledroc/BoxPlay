@@ -1,6 +1,8 @@
 extends RefCounted
 ## Only the authority holds the draw pile or other players' cards.
 const SUITS := ["leaf","lantern","wave","seal"]
+const CALL_UNO := -2
+const CATCH_UNO := -3
 var deck := []
 var hands := []
 var pile := []
@@ -12,6 +14,9 @@ var revision := 0
 var ended := false
 var message := ""
 var played := -1
+# The last-card declaration window belongs to a single player. It is
+# closed only by a valid subsequent action, a declaration or a catch.
+var uno_pending := -1
 
 func _init(count:int) -> void:
 	var faces:Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/lobby/delta9/delta9_deck_manifest.json")).faces
@@ -43,11 +48,29 @@ func next(steps:=1) -> int:
 	return posmod(turn+steps*direction,hands.size())
 
 func act(who:int,index:int,color:String,version:int) -> bool:
-	if ended or who!=turn or revision!=version:return false
+	if ended or revision!=version or who<0 or who>=hands.size():return false
+	if index==CALL_UNO:
+		if uno_pending!=who or hands[who].size()!=1:return false
+		uno_pending=-1
+		played=-1
+		message="УНО!"
+		revision+=1
+		return true
+	if index==CATCH_UNO:
+		if uno_pending<0 or uno_pending==who or hands[uno_pending].size()!=1:return false
+		var caught:=uno_pending
+		uno_pending=-1
+		var penalty:=draw(caught,2)
+		played=-1
+		message="Не объявил УНО · +%d"%penalty
+		revision+=1
+		return true
+	if who!=turn:return false
 	var hand:Array = hands[turn]
 	if index == -1:
 		for id in hand:
 			if legal(id,suit,pile.back()):return false
+		uno_pending=-1
 		var n := draw(turn,1)
 		played = -1
 		message = "Добор" if n else "Пас"
@@ -60,11 +83,13 @@ func act(who:int,index:int,color:String,version:int) -> bool:
 		if index<0 or index>=hand.size():return false
 		var id:String = hand[index]
 		if not legal(id,suit,pile.back()) or (id.begins_with("wild_") and not color in SUITS):return false
+		uno_pending=-1
 		played = turn
 		passes = 0
 		pile.append(hand.pop_at(index))
 		suit = color if id.begins_with("wild_") else id.get_slice("_",0)
 		message = ""
+		if hand.size()==1:uno_pending=who
 		var action := id.get_slice("_",1)
 		if hand.is_empty():ended = true
 		elif action in ["draw2","draw4"]:
@@ -82,6 +107,8 @@ func act(who:int,index:int,color:String,version:int) -> bool:
 	return true
 
 func bot() -> void:
+	if ended:return
+	if uno_pending>=0 and uno_pending!=turn and act(turn,CATCH_UNO,"",revision):return
 	var best := "leaf"
 	var most := -1
 	for key in SUITS:
@@ -92,11 +119,18 @@ func bot() -> void:
 			best = key
 			most = count
 	for i in hands[turn].size():
-		if act(turn,i,best,revision):return
+		var player:=turn
+		if act(player,i,best,revision):
+			# The NPC declares its own last card in the same server revision;
+			# preserve the played-card animation and the single bot action.
+			if uno_pending==player:
+				uno_pending=-1
+				message=(message+" · " if not message.is_empty() else "")+"УНО!"
+			return
 	act(turn,-1,"",revision)
 
 func snapshot(seat:int) -> Dictionary:
 	var counts := []
 	for hand in hands:counts.append(hand.size())
 	return {"counts":counts,"own":hands[seat].duplicate(),"stock":deck.size(),"top":pile.back(),
-		"turn":turn,"played":played,"suit":suit,"ended":ended,"message":message,"version":revision}
+		"turn":turn,"played":played,"suit":suit,"ended":ended,"message":message,"version":revision,"uno_pending":uno_pending}

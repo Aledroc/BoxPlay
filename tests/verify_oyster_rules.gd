@@ -4,6 +4,8 @@ const Cards = preload("res://world/rooms/delta9_rules.gd")
 const Party = preload("res://world/rooms/oyster_party_rules.gd")
 func _initialize() -> void:
 	seed(139)
+	_check_uno()
+	seed(139)
 	for players in range(2,5):
 		var rules := Cards.new(players)
 		assert(rules.deck.size()==107-7*players)
@@ -33,3 +35,40 @@ func _initialize() -> void:
 		assert(foam.finished and foam.winner==0)
 	print("OYSTER_RULES_PASS")
 	quit()
+
+# Explicit last-card declaration and challenge fixtures. They use only the
+# abstract card state, no scene, audio, socket, save data or game weapons.
+func _uno_fixture():
+	var rules := Cards.new(2)
+	rules.hands=[["leaf_1","leaf_3"],["wave_5","wave_6"]]
+	rules.pile=["leaf_7"]
+	rules.deck=["seal_2","wave_4","lantern_5"]
+	rules.suit="leaf"
+	return rules
+
+func _check_uno() -> void:
+	var rules = _uno_fixture()
+	assert(rules.act(0,0,"",0))
+	assert(rules.uno_pending==0 and rules.turn==1 and rules.played==0)
+	assert(not rules.act(1,Cards.CALL_UNO,"",1))
+	assert(not rules.act(0,Cards.CATCH_UNO,"",1))
+	assert(not rules.act(0,Cards.CALL_UNO,"",0))
+	assert(rules.uno_pending==0 and rules.revision==1)
+	assert(rules.act(0,Cards.CALL_UNO,"",1))
+	assert(rules.uno_pending==-1 and rules.turn==1 and rules.revision==2 and rules.played==-1)
+	assert(not rules.act(1,Cards.CATCH_UNO,"",2))
+	assert(rules.snapshot(1).own==rules.hands[1])
+	rules=_uno_fixture()
+	assert(rules.act(0,0,"",0))
+	assert(rules.act(1,Cards.CATCH_UNO,"",1))
+	assert(rules.hands[0].size()==3 and rules.turn==1 and rules.revision==2)
+	assert(not rules.act(1,Cards.CATCH_UNO,"",2))
+	rules=_uno_fixture()
+	assert(rules.act(0,0,"",0))
+	assert(not rules.act(1,99,"",1))
+	assert(rules.uno_pending==0)
+	assert(rules.act(1,-1,"",1))
+	assert(rules.uno_pending==-1)
+	rules=_uno_fixture()
+	rules.bot()
+	assert(rules.uno_pending==-1 and rules.revision==1 and rules.played==0)

@@ -18,6 +18,7 @@ const COLORS = {"leaf":"798952", "lantern":"da9e43", "wave":"598797", "seal":"b9
 const INK = Color("#171a16")
 const PAPER = Color("#f5dfac")
 var faces: Dictionary
+var _texture_cache:Dictionary = {}
 var deck := []
 var pile := []
 var hands := [[], []]
@@ -33,6 +34,7 @@ var board := Control.new()
 var clock := Timer.new()
 var placing := false
 var message := ""
+var uno_pending := -1
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -79,12 +81,20 @@ func _load_state(data:Dictionary) -> void:
 	ended = data.ended
 	message = data.message
 	suit = data.suit
+	var pending_seat:=int(data.get("uno_pending",-1))
+	uno_pending=posmod(pending_seat-seat,hands.size()) if pending_seat>=0 else -1
 	pending = -1
 	locked = false
 
 func receive(data:Dictionary) -> void:
-	if data.version<=version:return
+	if data.version<version:return
 	while placing:await get_tree().process_frame
+	# Another reliable snapshot may have finished while this one waited.
+	if data.version<=version:
+		if data.version==version and bool(data.get("rejected",false)) and locked:
+			_load_state(data)
+			_refresh()
+		return
 	if stage.intro:stage.begin()
 	locked = true
 	board.hide()
@@ -112,6 +122,15 @@ func _play(index:int,color:String="") -> void:
 		if practice.act(0,index,color,version):receive(practice.snapshot(0))
 		else:locked = false
 	else:action.emit(index,color,version)
+
+func _uno(index:int) -> void:
+	if locked or ended or uno_pending<0:return
+	if (index==Rules.CALL_UNO and uno_pending!=0) or (index==Rules.CATCH_UNO and uno_pending==0):return
+	locked=true
+	if practice:
+		if practice.act(0,index,"",version):receive(practice.snapshot(0))
+		else:locked=false
+	else:action.emit(index,"",version)
 
 func _npc() -> void:
 	if ended or turn!=1:return
@@ -141,11 +160,14 @@ func _button(value:String,pos:Vector2,w:int,cb:Callable,tint:=Color("#384636")) 
 	board.add_child(b)
 
 func _texture(id:String) -> AtlasTexture:
+	# All card faces share an immutable atlas; reuse its regions on every turn.
+	if _texture_cache.has(id):return _texture_cache[id]
 	var r:Array = faces[id].rect
 	var tex := AtlasTexture.new()
 	tex.atlas = ATLAS
 	tex.region = Rect2(r[0],r[1],r[2],r[3])
 	tex.filter_clip = true
+	_texture_cache[id]=tex
 	return tex
 
 func _card(id:String,pos:Vector2,w:float,index:=-1) -> Control:
@@ -195,6 +217,10 @@ func _refresh() -> void:
 	for i in hands.size():_seat_tag(i)
 	_label("КОЛОДА   ·   %d      /      СБРОС   ·   %d"%[deck.size(),108-deck.size()-hands.reduce(func(sum,hand):return sum+hand.size(),0)],13)
 	_button("ВЫЙТИ  ×",Vector2(660,12),120,queue_free)
+	if uno_pending==0:
+		_button("УНО!",Vector2(15,12),125,_uno.bind(Rules.CALL_UNO),Color("#775535"))
+	elif uno_pending>0:
+		_button("ПОЙМАТЬ УНО",Vector2(15,12),150,_uno.bind(Rules.CATCH_UNO))
 	_label("ДЕЛЬТА-9    •    "+SUITS[suit],405)
 	# Центральный увеличенный стол с колодой и крупной активной картой сброса
 	var felt := Panel.new()
@@ -235,7 +261,7 @@ func _refresh() -> void:
 			x+=145
 	elif turn!=0:
 		_label("Ход  ·  "+names[turn],425)
-		if practice:clock.start(1.15)
+		if practice:clock.start(3.8 if uno_pending==0 else 1.15)
 	elif playable:
 		_label("Ваш ход   ·   Выберите подсвеченную карту",425)
 	else:
