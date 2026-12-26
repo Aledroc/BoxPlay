@@ -3,6 +3,9 @@ extends RefCounted
 var mode:String
 var alive := []
 var held := []
+var locked := []
+const FOAM_KEY_PERIOD := 10.0
+const FOAM_KEY_COUNT := 4
 var time := -3.
 var turn := 0
 var step := 0
@@ -25,6 +28,7 @@ func _init(kind:String,count:int) -> void:
 	for i in maxi(count,2):
 		alive.append(true)
 		held.append(0)
+		locked.append(0)
 	seal = randi_range(1,9)
 	bot_limit = randf_range(18.,34.)
 
@@ -32,6 +36,7 @@ func act(i:int,mask:int,version:int) -> void:
 	if finished or not alive[i]:return
 	if mode=="foam":
 		held[i] = mask & 15
+		if time>=0.:_check_foam(i)
 	elif turn==i and time>=delay and step==version:
 		last_actor = i
 		move_id += 1
@@ -58,21 +63,29 @@ func advance(dt:float) -> void:
 	if mode=="fate":
 		if (solo and turn==1 and time>delay+.9) or time>deadline+25.:act(turn,0,step)
 		return
-	var count := mini(4,1+floori(time/10.))
-	var needed := (1<<count)-1
-	var grace := time-(count-1)*10.<1.6
-	var required := needed>>1 if grace else needed
-	if required>0:
-		for i in alive.size():
-			if not alive[i]:continue
-			if solo and i==1:
-				if time>bot_limit:alive[i]=false
-			elif (held[i]&required)!=required:
-				alive[i]=false
+	# Each new key receives a full ten seconds. Already-held keys must
+	# remain down, including throughout the next key's grace period.
+	for i in alive.size():
+		if not alive[i]:continue
+		if solo and i==1:
+			if time>bot_limit:alive[i]=false
+		else:_check_foam(i)
 	if alive.count(true)<=1 or time>=45.:
 		finished = true
 		if alive.count(true)==1:winner = alive.find(true)
 
+func foam_key_count() -> int:
+	return clampi(1+floori(maxf(0.,time)/FOAM_KEY_PERIOD),1,FOAM_KEY_COUNT)
+
+func _check_foam(i:int) -> void:
+	var visible := (1<<foam_key_count())-1
+	var overdue := (1<<mini(FOAM_KEY_COUNT,floori(time/FOAM_KEY_PERIOD)))-1
+	if (held[i]&locked[i])!=locked[i] or (held[i]&overdue)!=overdue:
+		alive[i]=false
+		return
+	locked[i]=int(locked[i])|(int(held[i])&visible)
+
 func snapshot() -> Dictionary:
 	return {"actor":last_actor,"move_id":move_id,"time":time,"turn":turn,"step":step,"delay":delay,"out":last_out,
-		"alive":alive.duplicate(),"winner":winner,"finished":finished}
+		"alive":alive.duplicate(),"winner":winner,"finished":finished,
+		"keys":foam_key_count() if mode=="foam" else 0}

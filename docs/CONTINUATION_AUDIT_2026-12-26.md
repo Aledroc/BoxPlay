@@ -13,3 +13,11 @@
 | Горение | В main уже имеется внешний большой блок `58c977e` | Владельцем продиктовано пока не делать горение; не менять этот блок без новой просьбы. |
 
 Следующий приоритет: мини-игры по одному блоку. Сначала карточные правила и интерфейс, затем постановка армрестлинга и остальных сцен; после каждого блока — отдельный обычный push. Новый EXE/Release только по свежему явному запросу.
+
+
+### Bar mini-games: next correction — foam duel
+- Maintain the existing cinematic stage, bartender, mug movement, foam, sound and actor-reach code.
+- Four inputs: Space plus three distinct random ordinary letter keys, revealed one by one every ten seconds.
+- A newly revealed input has ten seconds to be held; releasing any already accepted input eliminates the player immediately. Earlier input must stay held. No mouse toggle or persistent click bypass.
+- Authority evaluates the masks and deadlines, eliminated participants remain viewers. Existing 45-second match cap and result presentation retained.
+- Source-only validation; Godot/runtime and live four-peer validation were not performed.

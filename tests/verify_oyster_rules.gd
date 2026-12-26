@@ -27,12 +27,30 @@ func _initialize() -> void:
 			if fate.finished:break
 		assert(fate.finished and fate.alive.count(true)==1)
 		var foam := Party.new("foam",players)
+		# Initial SPACE, then ten full seconds for the next key.
 		for i in players:foam.act(i,1,0)
-		foam.advance(12.+players*Party.POUR_SECONDS)
+		foam.advance(3.+players*Party.POUR_SECONDS)
+		assert(foam.foam_key_count()==1 and not foam.finished)
+		foam.advance(10.1)
+		assert(foam.foam_key_count()==2 and not foam.finished)
+		foam.advance(8.)
 		assert(not foam.finished)
 		foam.act(0,3,0)
-		foam.advance(3.)
+		foam.advance(2.)
 		assert(foam.finished and foam.winner==0)
+		# A release of a latched key loses immediately, even during grace.
+		foam=Party.new("foam",players)
+		for i in players:foam.act(i,1,0)
+		foam.advance(3.+players*Party.POUR_SECONDS+.1)
+		foam.act(1,0,0)
+		assert(not foam.alive[1])
+		# A fourth key is due only at second forty, not the moment it appears.
+		foam=Party.new("foam",players)
+		for i in players:foam.act(i,15,0)
+		foam.advance(3.+players*Party.POUR_SECONDS+30.1)
+		assert(foam.foam_key_count()==4 and not foam.finished)
+		foam.act(0,7,0)
+		assert(not foam.alive[0])
 	print("OYSTER_RULES_PASS")
 	quit()
 

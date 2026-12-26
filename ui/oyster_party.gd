@@ -14,7 +14,6 @@ var seat := 0
 var state := {}
 var started := false
 var mask := 0
-var toggle := false
 var props := []
 var controls := HBoxContainer.new()
 var hint := Label.new()
@@ -68,16 +67,11 @@ func _ready() -> void:
 			var b := Button.new()
 			b.text = "  "+_key_label(active_keys[i])+"  "
 			b.focus_mode = FOCUS_NONE
-			b.pressed.connect(_switch.bind(i))
+			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.visible = i==0
 			controls.add_child(b)
 		bartender.mug.liquid = OysterLoreData.DRINKS[FLIGHTS[0]].color
-		var alt := Button.new()
-		alt.text = "Режим удержания"
-		alt.focus_mode = FOCUS_NONE
-		alt.pressed.connect(func():
-			toggle = not toggle
-			alt.text = "Режим фиксации" if toggle else "Режим удержания")
-		controls.add_child(alt)
+
 	else:
 		hint.text = "СЧЁТЧИК   /   Девять знаков. Чёрная печать оставляет тебя зрителем."
 		var pick := Button.new()
@@ -133,11 +127,7 @@ func _draw() -> void:
 
 func start_round() -> void:
 	started = true
-
-func _switch(i:int) -> void:
-	_pressed_slots ^= 1<<i
-	mask = _pressed_slots
-	action.emit(mask,"",0)
+	if mode=="foam":action.emit(mask,"",0)
 
 func _pick() -> void:
 	if not state.is_empty() and state.turn==seat and state.time>=state.delay:
@@ -167,14 +157,13 @@ func _input(e:InputEvent) -> void:
 		skipped = true
 		typing.kill()
 		hint.visible_ratio = 1.
-		return
-	if toggle:
-		if e.pressed:
-			_switch(i)
-	else:
-		_pressed_slots = (_pressed_slots | (1 << i)) if e.pressed else (_pressed_slots & ~(1 << i))
-		mask = _pressed_slots
-		action.emit(mask, "", 0)
+	# Hidden keys cannot be banked before the next prompt. A previously
+	# accepted key always sends its release to the authority.
+	var visible_count:int = int(state.get("keys",1))
+	if e.pressed and i>=visible_count:return
+	_pressed_slots = (_pressed_slots | (1 << i)) if e.pressed else (_pressed_slots & ~(1 << i))
+	mask = _pressed_slots
+	action.emit(mask,"",0)
 
 func sync(data:Dictionary) -> void:
 	state = data
@@ -184,17 +173,19 @@ func sync(data:Dictionary) -> void:
 		if not service_done:return
 	if t<0:
 		if mode=="foam":
-			hint.text = "Нажми ПРОБЕЛ к началу раунда" if toggle else "Зажми ПРОБЕЛ к началу раунда"
+			hint.text = "Зажми ПРОБЕЛ к началу раунда"
 		result.text = "Старт  ·  %d"%ceili(-t)
 		return
 	hint.visible_ratio = 1.
 	if mode=="foam":
 		var cycle_idx := floori(t / 5.0)
 		var drink:Dictionary = OysterLoreData.DRINKS[FLIGHTS[cycle_idx % FLIGHTS.size()]]
-		hint.text = "Держи подсвеченные клавиши" if not toggle else "Нажми подсвеченные клавиши один раз"
-		var n := mini(4,1+floori(t/10.))
+		var n:int = int(data.get("keys",1))
+		var seconds := maxi(0,ceili(n*10.-t))
+		hint.text = "Не отпускай клавиши · %d с на новую"%seconds if seconds>0 else "Не отпускай клавиши"
 		for i in 4:
 			var b := controls.get_child(i) as Button
+			b.visible=i<n
 			b.modulate = Color("#95e89b") if (_pressed_slots & (1<<i)) else (Color("#ffb856") if i<n else Color("#646859"))
 		var cycle := fmod(t,5.)
 		var sip := mini(4,int(cycle))
