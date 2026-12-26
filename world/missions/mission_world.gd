@@ -3791,10 +3791,9 @@ func complete_objective(obj: MissionObjective) -> void:
 
 
 func fail_objective(obj:MissionObjective,reason:String,timed_out:bool=false)->void:
-	if not timed_out:
-		_notify(reason)
-		_finish_mission(false)
-		return
+	# A station is one task, not the whole operation. Non-timeout local
+	# failures use the same ordinary resolution path as expired tasks.
+	# Overall squad/operation outcomes keep their own existing lifecycle.
 	if _is_lan_client() or _finished:return
 	var idx:=objectives.find(obj)
 	if idx<0:return
@@ -3804,7 +3803,8 @@ func fail_objective(obj:MissionObjective,reason:String,timed_out:bool=false)->vo
 	if idx<station_modifier_states.size():
 		station_modifier_states[idx]["state"]="failed"
 		_refresh_active_modifiers()
-	_notify("ЗАДАНИЕ НЕ ВЫПОЛНЕНО: "+str(obj.definition.get("title",""))+" · ВРЕМЯ ВЫШЛО")
+	var detail:="ВРЕМЯ ВЫШЛО" if timed_out else reason
+	_notify("ЗАДАНИЕ НЕ ВЫПОЛНЕНО: "+str(obj.definition.get("title",""))+(" · "+detail if not detail.is_empty() else ""))
 	if station_index==idx:
 		for offset in range(1,objectives.size()+1):
 			var next:=posmod(idx+offset,objectives.size())
