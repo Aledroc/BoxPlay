@@ -30,6 +30,9 @@ var game_effect_time_mult:=1.0
 # not a ballistic model. A solid obstacle cancels the destination.
 var game_cursor_destination:=Vector2(INF,INF)
 var _cursor_travel_speed:=0.0
+var game_hand_arc:=false
+var _cursor_initial_distance:=0.
+var _cursor_arc_height:=0.
 
 func set_game_cursor_destination(point:Vector2,origin:Vector2,max_distance:float)->void:
 	if not point.is_finite():return
@@ -45,6 +48,8 @@ func _ready() -> void:
 	velocity = direction.normalized() * speed
 	if game_cursor_destination.is_finite():
 		var remaining:=global_position.distance_to(game_cursor_destination)
+		_cursor_initial_distance=remaining
+		_cursor_arc_height=clampf(remaining*.24,8.,48.)
 		# Complete the short in-game travel animation before the cosmetic fuse.
 		_cursor_travel_speed=maxf(speed,remaining/maxf(.1,fuse_time*.7))
 	# The four throwable game items use the same authored facet art seen in
@@ -105,6 +110,9 @@ func _physics_process(delta: float) -> void:
 
 	if visual_root:
 		visual_root.rotation += velocity.length() * 0.03 * delta
+		# Decorative sprite-only lift, leaving gameplay collisions on the map.
+		var progress:=1.-global_position.distance_to(game_cursor_destination)/maxf(1.,_cursor_initial_distance) if game_cursor_destination.is_finite() else 1.
+		visual_root.position.y=-sin(PI*clampf(progress,0.,1.))*_cursor_arc_height if game_hand_arc else 0.
 
 	current_timer += delta
 	if current_timer >= fuse_time:

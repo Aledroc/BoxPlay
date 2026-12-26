@@ -40,5 +40,23 @@ func run()->void:
  check(p.operation_grenade_selected and p.operation_selection_pending,"old confirmation does not undo new selection")
  p.acknowledge_operation_selection(8,true)
  check(p.operation_grenade_selected and not p.operation_selection_pending and p.operation_grenade.ammo==count,"current confirmation only acknowledges UI state")
+ # The actual mission input route: press holds, release consumes, RMB cancels.
+ var left:=InputEventMouseButton.new();left.button_index=MOUSE_BUTTON_LEFT;left.pressed=true
+ world._unhandled_input(left)
+ check(p.game_throw_charging and p.operation_grenade.ammo==count,"left press begins charge without consumption")
+ var far:=p.global_position+Vector2(1000.,0.)
+ var near_distance:=p.global_position.distance_to(p.game_throw_destination(far))
+ world._update_game_throw_preview(p,.5)
+ check(is_instance_valid(world._game_throw_preview) and world._game_throw_preview.visible,"charge creates visible arcade preview")
+ var mid_distance:=p.global_position.distance_to(p.game_throw_destination(far))
+ p.advance_game_throw_charge(2.)
+ var full_distance:=p.global_position.distance_to(p.game_throw_destination(far))
+ check(near_distance<mid_distance and mid_distance<full_distance and full_distance<=p.operation_grenade.range_px+.01,"hold meter increases distance within game range")
+ world._unhandled_input(right)
+ check(not p.game_throw_charging and p.operation_grenade.ammo==count and not world._game_throw_preview.visible,"cancel charge hides preview without consuming item")
+ press_g(world);world._unhandled_input(left);p.advance_game_throw_charge(.5)
+ left=InputEventMouseButton.new();left.button_index=MOUSE_BUTTON_LEFT;left.pressed=false
+ world._unhandled_input(left)
+ check(not p.game_throw_charging and not p.operation_grenade_selected and p.operation_grenade.ammo==count-1,"release consumes exactly one item")
  print("G_SELECTION_RESULT failures=",failures)
  get_tree().quit(1 if failures else 0)

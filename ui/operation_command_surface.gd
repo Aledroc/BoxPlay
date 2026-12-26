@@ -336,7 +336,7 @@ func _slot_strip(p:PlayerEntity,squad:Rect2)->void:
  if p.operation_grenade_selected:
   var note:=Rect2(x,y-22.,227.,20.)
   _plate(note,GOLD,.86)
-  _text(note.position+Vector2(7,14),"G: ЛКМ подтвердить · ПКМ отменить",10,CREAM,true,216.)
+  _text(note.position+Vector2(7,14),"ЛКМ: накопить/бросить · ПКМ отменить" if not mission._is_lan_client() else "G: ЛКМ подтвердить · ПКМ отменить",10,CREAM,true,216.)
   _last_layout["inventory_confirmation"]=note
  _a=prev
  _last_layout["slots"]=Rect2(x,y,227.,48.)

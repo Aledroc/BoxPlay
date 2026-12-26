@@ -123,6 +123,10 @@ var operation_grenade_selected:=false
 var operation_selection_seq:=0
 var operation_selection_pending:=false
 var operation_confirm_click_latch:=false
+const GAME_THROW_CHARGE_SECONDS:=1.15
+var game_throw_charging:=false
+var game_throw_charge:=0.0
+var _game_throw_point:Variant=null
 
 # 2.5D visual components
 var tex_front: Texture2D = BOB_FRONT
@@ -545,7 +549,7 @@ func is_game_focus_held()->bool:
 # retain their previous direction-only behavior until the LAN pass.
 func local_game_cursor_point()->Variant:
 	if not is_inside_tree() or not use_mouse_aim or player_index!=1 or is_remote_controlled or is_network_puppet:return null
-	return get_global_mouse_position()
+	return _game_throw_point if _game_throw_point is Vector2 else get_global_mouse_position()
 
 
 func _update_stamina_and_dive(delta: float) -> void:
@@ -757,7 +761,7 @@ func configure_operation_slots(selection:Array,replica:bool=false)->void:
 		if is_instance_valid(old):old.queue_free()
 	weapons.clear();active_weapon=null;active_weapon_index=-1
 	operation_slots.clear();operation_grenade=null;operation_selected_slot=1
-	operation_grenade_selected=false;operation_selection_pending=false
+	operation_grenade_selected=false;operation_selection_pending=false;cancel_game_throw_charge()
 	for i in 3:
 		var id:String=str(selection[i]) if i<selection.size() else ["shotgun","pistol","grenade"][i]
 		var item:=MissionWorld._make_weapon(id)
@@ -843,6 +847,7 @@ func can_select_operation_grenade()->bool:
 
 func set_operation_grenade_selection(enabled:bool)->bool:
 	operation_grenade_selected=enabled and can_select_operation_grenade()
+	if not operation_grenade_selected:cancel_game_throw_charge()
 	if operation_grenade_selected:remote_fire=false
 	return operation_grenade_selected
 
@@ -853,12 +858,37 @@ func acknowledge_operation_selection(sequence:int,selected:bool)->void:
 	operation_grenade_selected=selected
 
 
-func throw_operation_grenade()->bool:
+func begin_game_throw_charge()->bool:
+	if not operation_grenade_selected or not can_select_operation_grenade() or game_throw_charging:return false
+	game_throw_charging=true;game_throw_charge=0.
+	return true
+
+func advance_game_throw_charge(dt:float)->void:
+	if not game_throw_charging:return
+	if not operation_grenade_selected or not can_select_operation_grenade():cancel_game_throw_charge();return
+	game_throw_charge=clampf(game_throw_charge+maxf(0.,dt)/GAME_THROW_CHARGE_SECONDS,0.,1.)
+
+func cancel_game_throw_charge()->void:
+	game_throw_charging=false;game_throw_charge=0.
+
+# An arcade interaction: map the hold meter to a distance in game pixels.
+func game_throw_destination(pointer:Vector2)->Vector2:
+	if not is_instance_valid(operation_grenade):return global_position
+	var offset:=pointer-global_position
+	var reach:=operation_grenade.range_px*lerpf(.18,1.,game_throw_charge)
+	return global_position+offset.limit_length(reach)
+
+func throw_operation_grenade(game_point:Variant=null)->bool:
 	if not operation_slots_enabled or not is_instance_valid(operation_grenade) or is_network_puppet or is_dead or input_locked or map_open or carrying_cargo or is_diving or is_healing or stratagem_input_active or stratagem_holding or brush_clear_timer>0.:
 		return false
 	var direction:=current_aim_direction.normalized() if current_aim_direction.length_squared()>.01 else facing_direction
+	if game_point is Vector2 and game_point.is_finite():
+		var offset:Vector2=game_point-global_position
+		if offset.length_squared()>.01:direction=offset.normalized()
 	var origin:=global_position+direction*15.
+	_game_throw_point=game_point
 	var ok:=operation_grenade.fire(origin,direction)
+	_game_throw_point=null
 	if ok:
 		_shot_sequence+=1
 		confirmed_shot.emit(self,operation_grenade.network_shot_feedback(origin,direction,_shot_sequence,remote_input_seq))
@@ -1165,7 +1195,7 @@ func _reset_respawn_pose()->void:
 	dive_timer=0.;dive_direction=Vector2.ZERO;walk_anim_timer=0.
 	brush_clear_timer=0.;_brush_swing_played=false;_brush_pending_gate=-1
 	limb_mask=0;limb_health.clear()
-	operation_grenade_selected=false;operation_selection_pending=false;operation_confirm_click_latch=false
+	operation_grenade_selected=false;operation_selection_pending=false;operation_confirm_click_latch=false;cancel_game_throw_charge()
 	if is_instance_valid(visual_root) and visual_root.has_method("reset_life_pose"):
 		visual_root.reset_life_pose()
 	posture_changed.emit(false,false)
