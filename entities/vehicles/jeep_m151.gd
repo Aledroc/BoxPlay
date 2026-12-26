@@ -95,7 +95,10 @@ func _update_radio()->void:
 	var occupied:=is_instance_valid(listener) and listener in riders
 	_radio_hint.visible=occupied and listener==driver and not listener.map_open
 	if _radio_hint.visible:
-		var hint_text:="J  РАДИО  /  K  СЛЕДУЮЩАЯ    ·    "+RadioCatalog.title(radio.track_id)
+		var im:=get_node_or_null("/root/InputManager")
+		var toggle_key:String=im.get_control_key_label("jeep_radio_toggle") if im else "J"
+		var next_key:String=im.get_control_key_label("jeep_radio_next") if im else "N"
+		var hint_text:="%s  РАДИО  /  %s  СЛЕДУЮЩАЯ    ·    "%[toggle_key,next_key]+RadioCatalog.title(radio.track_id)
 		if _radio_hint.text!=hint_text:_radio_hint.text=hint_text
 	if not is_instance_valid(listener) or radio.track_id.is_empty():
 		radio.set_audibility(0.,900.)
@@ -217,13 +220,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	var nm := get_node_or_null("/root/NetworkManager")
 	var online: bool = nm != null and nm.is_network_active()
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
-	if key in [KEY_J,KEY_K] and is_instance_valid(driver) and not driver.is_dead and not driver.map_open:
+	var radio_next:=event.is_action_pressed("jeep_radio_next")
+	if (event.is_action_pressed("jeep_radio_toggle") or radio_next) and is_instance_valid(driver) and not driver.is_dead and not driver.map_open:
 		if driver.player_index!=(nm.get_local_player_index() if online else 1):return
-		if replica:nm.send_client_weapon_action("jeep_radio_next" if key==KEY_K else "jeep_radio_toggle")
-		else:radio_action(driver,key==KEY_K)
+		if replica:nm.send_client_weapon_action("jeep_radio_next" if radio_next else "jeep_radio_toggle")
+		else:radio_action(driver,radio_next)
 		get_viewport().set_input_as_handled()
 		return
-	if key==KEY_H and is_instance_valid(driver) and not driver.is_dead and not driver.map_open:
+	if event.is_action_pressed("jeep_headlights") and is_instance_valid(driver) and not driver.is_dead and not driver.map_open:
 		if online:
 			if driver.player_index!=nm.get_local_player_index():return
 			if replica:nm.send_client_weapon_action("jeep_lights")

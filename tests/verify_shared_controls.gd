@@ -41,6 +41,11 @@ func run()->void:
 	var im:=get_node("/root/InputManager");var s:=get_node("/root/Settings");var sd:=get_node("/root/SaveData")
 	s.player_name="CONTROL-TEST";s.player_skin="leon";s.master_volume=.37;sd.progress.xp=987
 	ck(s.save_settings() and sd.save_data(),"Disposable saved profile prepared")
+	sd.control_overrides={"game_pause":KEY_J}
+	im.register_input_actions()
+	ck(im.get_control_key("game_pause")==KEY_J and im.get_control_key("jeep_radio_toggle")==KEY_NONE,"existing pause alias retains priority over new radio default")
+	ck(im.reset_personal_controls(),"transport defaults restored after legacy fixture")
+	ck(physical_binding("jeep_radio_toggle",KEY_J) and physical_binding("jeep_radio_next",KEY_N) and physical_binding("jeep_headlights",KEY_H),"independent vehicle controls")
 	for dims in [Vector2i(800,600),Vector2i(1280,720)]:
 		ck(im.reset_personal_controls(),"%s starting tested default configuration"%dims)
 		var vp:=SubViewport.new();vp.size=dims;add_child(vp)
@@ -51,7 +56,7 @@ func run()->void:
 		var screen:=lobby._settings_overlay as ScreenSettings
 		ck(is_instance_valid(screen) and screen.is_overlay and pl.input_locked,"%s actual camp settings modal locks own player"%dims)
 		screen._controls_tab.pressed.emit();await frames();lobby._section_navigation.refresh();await frames()
-		ck(screen._control_rows.size()==22 and screen._controls_page.visible and screen._control_scroll.get_v_scroll_bar().max_value>screen._control_scroll.size.y,"%s shared scrollable 22-key catalogue"%dims)
+		ck(screen._control_rows.size()==25 and screen._controls_page.visible and screen._control_scroll.get_v_scroll_bar().max_value>screen._control_scroll.size.y,"%s shared scrollable 25-key catalogue"%dims)
 		ck(valid_layout(screen,dims,72.),"%s controls card and buttons fit below camp nav"%dims)
 		ck(screen.find_child("ProfileLocation",true,false).text.begins_with("Сохранения: Документы"),"%s location shown"%dims)
 		Input.action_press("p1_move_up");Input.action_press("p1_move_left")
@@ -68,15 +73,15 @@ func run()->void:
 		ck(im.get_control_key("p1_sprint")==KEY_SHIFT and screen._control_status.text.contains("закреплена"),"%s reserved world/context E not reassigned"%dims)
 		key(vp,KEY_ESCAPE);await frames();key(vp,KEY_ESCAPE,false)
 		ck(screen._capture_action.is_empty() and screen.is_visible_in_tree() and lobby._active_modal=="settings","%s Esc cancels key capture, not entire screen"%dims)
-		screen._control_rows["game_pause"].pressed.emit();key(vp,KEY_J);await frames();key(vp,KEY_J,false)
-		ck(im.get_control_key("game_pause")==KEY_J and physical_binding("game_pause",KEY_ESCAPE) and physical_binding("game_pause",KEY_J),"%s personal pause key plus fixed Escape"%dims)
+		screen._control_rows["game_pause"].pressed.emit();key(vp,KEY_U);await frames();key(vp,KEY_U,false)
+		ck(im.get_control_key("game_pause")==KEY_U and physical_binding("game_pause",KEY_ESCAPE) and physical_binding("game_pause",KEY_U),"%s personal pause key plus fixed Escape"%dims)
 		screen.back_button.pressed.emit();await frames()
 		ck(not is_instance_valid(lobby._settings_overlay) and not pl.input_locked,"%s closing restores lobby input"%dims)
 		lobby.queue_free();await frames()
 		var hud:=HUD_SCENE.instantiate();vp.add_child(hud);await frames();hud.set_process(false)
 		hud.set_paused(true);hud._on_settings_pressed();await frames()
 		var mission_screen:=hud._settings_overlay as ScreenSettings
-		ck(is_instance_valid(mission_screen) and mission_screen.scene_file_path=="res://screens/screen_settings.tscn" and mission_screen._control_rows.size()==22,"%s real operation HUD opens exact same settings scene"%dims)
+		ck(is_instance_valid(mission_screen) and mission_screen.scene_file_path=="res://screens/screen_settings.tscn" and mission_screen._control_rows.size()==25,"%s real operation HUD opens exact same settings scene"%dims)
 		mission_screen._controls_tab.pressed.emit();await frames()
 		ck(valid_layout(mission_screen,dims,0.) and mission_screen._control_rows["p1_move_up"].text=="S" and mission_screen._control_rows["p1_move_down"].text=="T","%s mission sees same mappings and fits"%dims)
 		ck(hud._pause_control_labels["move"].text.begins_with("S A T D"),"%s live HUD tips reflect actual personal keys"%dims)

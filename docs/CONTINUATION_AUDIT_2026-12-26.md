@@ -41,7 +41,13 @@
 
 ### Shared music library — Blue Oyster and M151
 - Native jukebox prop, dedicated Radio tab, choose record, next and stop. Host authorizes commands only from players inside the bar. Shared track filename + playback time; music is locally loaded, never transferred through LAN.
-- Inside the tent, full-band music; outdoors near its entrance, low-pass filtering and distance falloff to silence. Vehicle driver J toggles radio, K advances; passengers hear it and nearby pedestrians hear a reduced, filtered sound.
+- Inside the tent, full-band music; outdoors near its entrance, low-pass filtering and distance falloff to silence. Vehicle driver J toggles radio, N advances (K already serves player 2); passengers hear it and nearby pedestrians hear a reduced, filtered sound.
 - Public redistributable tracks in assets/sounds/radio_music/ are imported by Godot and included in all-resources exports automatically. Identical player-owned copies can instead be installed in Documents/Black Lotus/Music, never committed to public GitHub. Supported formats OGG, MP3 and WAV.
 - Shared jeep snapshots carry selected file ID and clock. Network protocol 57. Incompatible older builds cannot join. Music setting applies independently of SFX.
 - Source-only validation; Godot playback and live multiplayer not yet run.
+
+
+### Transport control profile
+- J = radio toggle, N = next record, H = headlights. All three are remappable in shared lobby/operation settings. K remains player 2's brush action.
+- Prior saved or legacy aliases keep priority over a newly introduced default; a conflicting transport key initially remains unassigned instead of overwriting personal controls.
+- HUD displays the actual configured radio keys; reset restores transport defaults. Updated shared controls fixture to 25 editable rows; runtime validation remains pending.

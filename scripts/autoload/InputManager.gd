@@ -31,6 +31,9 @@ const ACTION_P2_PREV_WEAPON := "p2_prev_weapon"
 const ACTION_P2_CLEAR_BRUSH := "p2_clear_brush"
 
 const ACTION_PAUSE := "game_pause"
+const ACTION_JEEP_RADIO := "jeep_radio_toggle"
+const ACTION_JEEP_NEXT := "jeep_radio_next"
+const ACTION_JEEP_LIGHTS := "jeep_headlights"
 const ACTION_SELECT_PREFIX := "weapon_select_"
 
 # Mouse state tracking
@@ -163,7 +166,9 @@ func register_input_actions() -> void:
 		ACTION_P1_FIRE_ALT: [MOUSE_BUTTON_RIGHT],
 	}
 	var profile:=get_node_or_null("/root/SaveData")
-	if is_instance_valid(profile):_apply_personal_overrides(wanted_keys,profile.control_overrides)
+	var existing:Dictionary=CONTROL_PROFILE.sanitize(profile.control_overrides) if is_instance_valid(profile) else {}
+	_add_vehicle_defaults(wanted_keys,existing)
+	_apply_personal_overrides(wanted_keys,existing)
 
 	if _bound_keys == wanted_keys and _bound_mouse == wanted_mouse:
 		return
@@ -199,6 +204,26 @@ func register_input_actions() -> void:
 
 	input_remapped.emit()
 
+
+# New transport aliases must not steal a pre-existing personal binding.
+# A reserved default starts unassigned if a legacy/custom action uses it.
+func _add_vehicle_defaults(wanted:Dictionary,existing:Dictionary)->void:
+	var effective:=wanted.duplicate(true)
+	for id in existing:
+		if effective.has(id):effective[id]=_override_key_array(str(id),int(existing[id]))
+	for item in [[ACTION_JEEP_RADIO,KEY_J],[ACTION_JEEP_NEXT,KEY_N],[ACTION_JEEP_LIGHTS,KEY_H]]:
+		var id:String=item[0]
+		var key:int=item[1]
+		var already:=false
+		for other in effective:
+			if key in effective[other]:
+				already=true
+				break
+		# Also protect a previously saved explicit transport binding.
+		for other in existing:
+			if other!=id and int(existing[other])==key:already=true
+		wanted[id]=[KEY_NONE] if already else [key]
+		effective[id]=_override_key_array(id,int(existing[id])) if existing.has(id) else wanted[id]
 
 func _override_key_array(id:String,key:int)->Array:
 	return [key,KEY_ESCAPE] if id==ACTION_PAUSE else [key]
