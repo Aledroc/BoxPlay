@@ -25,6 +25,7 @@ var _chapter_idx := -1
 var _chapter_title := ""
 var _char_timer := 0.0
 var _visible_chars := 0
+var _toast_sip_played:=false
 var _toast_timer := 0.0
 var _active_drink: Dictionary = {}
 var _active_buff: Dictionary = {}
@@ -115,6 +116,8 @@ func _select_drink(drink: Dictionary) -> void:
 	_active_drink = drink
 	_active_buff = OysterLoreData.get_buff(buff_id)
 	_toast_timer = 0.0
+	_toast_sip_played=false
+	SoundManager.play_sound("bar/clink.ogg",.8)
 	if is_instance_valid(_reaction):
 		_reaction.queue_free()
 	_reaction = preload("res://ui/oyster_drink_reaction.gd").new(drink.id)
@@ -265,6 +268,9 @@ func _process(delta: float) -> void:
 				_text_lbl.text = full.substr(0, _visible_chars)
 	if mode == "toast" or mode == "sleep":
 		_toast_timer += delta
+		if not _toast_sip_played and _toast_timer>=.65:
+			_toast_sip_played=true
+			SoundManager.play_sound("bar/sip1.ogg",.7)
 		queue_redraw()
 
 func _unhandled_input(event: InputEvent) -> void:

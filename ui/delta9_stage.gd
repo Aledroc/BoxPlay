@@ -320,40 +320,17 @@ func place(who:int, face:Texture2D) -> void:
 		old[1].z_index = old[2]
 		old[1].z_as_relative = old[3]
 
-# Original short foley buffers. No external samples or music.
-static var effects := {}
-func sound(kind:String) -> void:
-	if not effects.has(kind):
-		var rng := RandomNumberGenerator.new()
-		rng.seed = kind.hash()
-		var wav := AudioStreamWAV.new()
-		wav.format = AudioStreamWAV.FORMAT_16_BITS
-		wav.mix_rate = 22050
-		var bytes := PackedByteArray()
-		var duration:float = {"impact":.36,"card":.18,"deal":.06,"crowd":.77,"strain":.24,"pour":1.05}[kind]
-		var count := int(duration*wav.mix_rate)
-		bytes.resize(count*2)
-		var noise := 0.
-		for i in count:
-			var t := float(i)/wav.mix_rate
-			var x := t/duration
-			var raw := rng.randf_range(-1.,1.)
-			noise = lerpf(noise,raw,.14)
-			var sample := raw*.1*exp(-5*x)
-			match kind:
-				"impact":sample = (.47*sin(TAU*t*(112.-65.*x))+.52*noise)*exp(-6*x)
-				"card":sample = raw*.09*sin(PI*x)+.19*noise*exp(-8*x)
-				"crowd":sample = noise*sin(PI*x)*(.38+.12*sin(40*t))+.09*raw*pow(maxf(0.,sin(67*t)),14)*sin(PI*x)
-				"pour":
-					var ripple := sin(t*58.)+sin(t*79.)
-					sample = (.37*noise+.04*raw+.038*sin(1300*t+5*ripple+420*t*t))*minf(1.,12.*minf(x,1.-x))
-				"strain":sample = sin(TAU*t*(92.+13.*sin(18*t)))*(.06+noise*.1)*sin(PI*x)
-			bytes.encode_s16(i*2,int(clampf(sample,-1,1)*32767))
-		wav.data = bytes
-		effects[kind] = wav
-	var player := AudioStreamPlayer.new()
-	add_child(player)
-	if AudioServer.get_bus_index("SFX")>=0:player.bus="SFX"
-	player.stream = effects[kind]
-	player.finished.connect(player.queue_free)
-	player.play()
+# Real licensed non-musical foley, routed through the common SFX pool.
+# Every client already displays the same authoritative event; no audio RPC.
+const BAR_FOLEY:Dictionary={
+	"card":["card1","card2"],"deal":["deal1","deal2"],"impact":["impact"],
+	"crowd":["crowd"],"strain":["strain"],"pour":["pour"],"sip":["sip1","sip2"],
+	"clink":["clink"]
+}
+var _last_foley:Dictionary={}
+func sound(kind:String)->void:
+	var variants:Array=BAR_FOLEY.get(kind,[])
+	if variants.is_empty():return
+	var n:int=0 if variants.size()==1 else (int(_last_foley.get(kind,-1))+1)%variants.size()
+	_last_foley[kind]=n
+	SoundManager.play_sound("bar/"+str(variants[n])+".ogg",1.,.025)

@@ -119,7 +119,7 @@ func _service_time(t:float) -> void:
 	for mug in props:
 		mug.show()
 		mug.create_tween().set_trans(Tween.TRANS_SINE).tween_property(mug,"position",mug.position,.52).from(stage.CENTER+Vector2(0,-10))
-	stage.sound("impact")
+	stage.sound("clink")
 
 func _key_label(k:int) -> String:
 	return "ПРОБЕЛ" if k == KEY_SPACE else OS.get_keycode_string(k)
@@ -264,8 +264,8 @@ func sync(data:Dictionary) -> void:
 		elif bartender.visible:bartender.leave()
 		var react:=mugs>0 and _reaction_cycle!=mugs
 		if react:_reaction_cycle=mugs
-		if revision!=last_sip:
-			stage.sound("card" if not refill else "deal")
+		if not refill and not data.finished and revision!=last_sip and clock>=FoamRules.SIP_SECONDS*.38:
+			stage.sound("sip")
 			last_sip=revision
 		for i in props.size():
 			var active:bool = data.alive[(seat+i)%names.size()]
@@ -357,11 +357,11 @@ func _sync_toast(t:float)->void:
 	var lift:=ToastRules.lift(t)
 	if not _toast_raised:
 		_toast_raised=true
-		stage.sound("impact")
+		stage.sound("clink")
 	var react:=t>=1.58 and not _toast_reacted
 	if react:
 		_toast_reacted=true
-		stage.sound("card")
+		stage.sound("sip")
 	for i in props.size():
 		var mug=props[i]
 		var anchor:Vector2=stage.SEATS[stage.lanes[i]]
