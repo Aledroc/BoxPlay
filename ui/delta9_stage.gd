@@ -85,6 +85,7 @@ void fragment(){
 		if anchor.node.name == "CardTable":anchor.depth = CENTER.y+(18.5 if duel else 20.)
 	room.update_depth([])
 	var table := room.get_node("CardTable")
+	_create_caption()
 	if duel:room._item(table,"hurricane_lamp",55,142,18,.64,2)
 	if duel or back==null:
 		view.add_child(camera)
@@ -111,16 +112,7 @@ void fragment(){
 	view.add_child(camera)
 	camera.position = CENTER+Vector2(-20,8)
 	camera.zoom = Vector2.ONE*6.2
-	caption = Label.new()
-	add_child(caption)
-	caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	caption.position.y = 410
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caption.add_theme_font_override("font",preload("res://assets/fonts/field/Oswald-Bold.ttf"))
-	caption.add_theme_font_size_override("font_size",32)
-	caption.add_theme_color_override("font_color",Color("#ffe6b4"))
-	caption.add_theme_color_override("font_outline_color",Color.BLACK)
-	caption.add_theme_constant_override("outline_size",8)
+
 	shots = create_tween()
 	_line("СЧЁТЧИК   /   По семь каждому. Тузов в Дельте нет.")
 	shots.tween_method(func(t:float):
@@ -136,6 +128,55 @@ void fragment(){
 	shots.tween_interval(.24)
 	_move(CENTER+Vector2(0,3),6.2,.7)
 	shots.tween_callback(begin)
+
+func _create_caption()->void:
+	caption=Label.new()
+	add_child(caption)
+	caption.position=Vector2(24,404)
+	caption.size=Vector2(1072,66)
+	caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	caption.add_theme_font_override("font",VietnamTheme.FONT_DISPLAY)
+	caption.add_theme_font_size_override("font_size",29)
+	caption.add_theme_color_override("font_color",Color("#ffe6b4"))
+	caption.add_theme_color_override("font_outline_color",Color.BLACK)
+	caption.add_theme_constant_override("outline_size",7)
+
+var _banter_serial:=0
+var _banter_tween:Tween
+var _card_moves:=0
+
+func play_banter(game:String,event:String,who:int=0,pair:bool=false)->void:
+	if not is_instance_valid(caption) or skins.is_empty() or intro or who<0 or who>=skins.size():return
+	_banter_serial+=1
+	var serial:=_banter_serial
+	if _banter_tween:_banter_tween.kill()
+	_banter_tween=create_tween()
+	var first:=OysterLoreData.get_banter(str(skins[who]),game,event)
+	_show_banter_line(first)
+	var hold:=clampf(str(first.text).length()*.042+1.6,2.4,4.2)
+	_banter_tween.tween_interval(hold)
+	if pair and skins.size()>1:
+		var other:=(who+1)%skins.size()
+		var second:=OysterLoreData.get_banter(str(skins[other]),game,event)
+		_banter_tween.tween_callback(_show_banter_line.bind(second))
+		_banter_tween.tween_interval(clampf(str(second.text).length()*.042+1.5,2.4,4.))
+	_banter_tween.tween_callback(func():
+		if serial==_banter_serial:
+			caption.text=""
+			caption.rotation=0.)
+
+func _show_banter_line(line:Dictionary)->void:
+	_line(str(line.speaker)+"  /  "+str(line.text))
+	var mood:=str(line.mood)
+	caption.modulate=Color("#efc487") if mood=="tense" else Color.WHITE
+	if mood=="tense":
+		caption.pivot_offset=caption.size*.5
+		var wobble:=create_tween()
+		wobble.tween_method(func(t:float):caption.rotation=sin(t*22.)*.004*(1.-t),0.,1.,.75)
+	else:caption.rotation=0.
 
 func _prop(tex:Texture2D, offset:Vector2) -> Sprite2D:
 	var s := Sprite2D.new()
@@ -205,6 +246,7 @@ func begin() -> void:
 	camera.position = CENTER+Vector2(0,3)
 	camera.zoom = Vector2.ONE*6.2
 	ready_to_play.emit()
+	play_banter("cards","start",0,true)
 
 func focus_actor(who:int, final:bool) -> void:
 	shots.kill()
@@ -215,7 +257,7 @@ func focus_actor(who:int, final:bool) -> void:
 	shots.parallel().tween_property(head,"rotation",.10 if who else -.10,.32)
 	shots.tween_property(head,"rotation",0.,.26)
 	if final:
-		_line("Победа за вами" if who==0 else "Победитель  ·  "+str(skins[who]).to_upper())
+		play_banter("cards","win",who)
 	else:
 		_move(CENTER+Vector2(0,3),6.2,.4)
 
@@ -319,6 +361,8 @@ func place(who:int, face:Texture2D) -> void:
 		joint.transform = old[0]
 		old[1].z_index = old[2]
 		old[1].z_as_relative = old[3]
+	_card_moves+=1
+	if _card_moves%4==0:play_banter("cards","pressure",who)
 
 # Real licensed non-musical foley, routed through the common SFX pool.
 # Every client already displays the same authoritative event; no audio RPC.

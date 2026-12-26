@@ -8,6 +8,8 @@ var breath := 0.
 var countdown := 4
 var marks := []
 var _torso_rest:Array[Vector2]=[]
+var _opening_banter:=false
+var _pressure_banter:=false
 
 func start_round() -> void:
 	started = true
@@ -25,6 +27,7 @@ func finish(text:String) -> void:
 	elapsed = maxf(elapsed,0.)
 	stage.sound("impact")
 	stage.sound("crowd")
+	stage.play_banter("duel","tie" if text=="НИЧЬЯ" else "win",1 if text=="ПОРАЖЕНИЕ" else 0)
 var skin := "boxhead"
 var stage := preload("res://ui/delta9_stage.gd").new()
 var elapsed := -3.
@@ -96,6 +99,12 @@ func _process(dt:float) -> void:
 		countdown = ceili(-elapsed)
 		stage.sound("card")
 	if elapsed>=0 and result.is_empty():
+		if not _opening_banter:
+			_opening_banter=true
+			stage.play_banter("duel","start",0,true)
+		if absf(balance)>.52 and not _pressure_banter:
+			_pressure_banter=true
+			stage.play_banter("duel","pressure",0 if balance<0. else 1)
 		breath -= dt
 		if breath<=0:
 			stage.sound("strain")

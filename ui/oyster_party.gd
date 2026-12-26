@@ -27,6 +27,8 @@ var result := Label.new()
 var seen_move := 0
 var presenting := false
 var last_sip := -1
+var _opening_banter:=false
+var _game_over_banter:=false
 var skipped := false
 var typing:Tween
 const Service = preload("res://ui/oyster_service.gd")
@@ -236,6 +238,9 @@ func sync(data:Dictionary) -> void:
 		result.text = "Старт  ·  %d"%ceili(-t)
 		return
 	hint.visible_ratio = 1.
+	if not _opening_banter and mode in ["foam","fate"]:
+		_opening_banter=true
+		stage.play_banter(mode,"start",0,true)
 	if mode=="foam":
 		var mugs:int=data.get("foam_mugs",0)
 		var sip:int=data.get("foam_sip",0)
@@ -263,7 +268,9 @@ func sync(data:Dictionary) -> void:
 			bartender.present(names.size()+mugs,clampf(clock/FoamRules.POUR_SECONDS,0.,1.))
 		elif bartender.visible:bartender.leave()
 		var react:=mugs>0 and _reaction_cycle!=mugs
-		if react:_reaction_cycle=mugs
+		if react:
+			_reaction_cycle=mugs
+			if not data.finished:stage.play_banter("foam","pressure",0)
 		if not refill and not data.finished and revision!=last_sip and clock>=FoamRules.SIP_SECONDS*.38:
 			stage.sound("sip")
 			last_sip=revision
@@ -303,7 +310,10 @@ func sync(data:Dictionary) -> void:
 			stage.actors[i].get_part("head").rotation = .23
 	if not data.alive[seat]:result.text = "Вы наблюдаете"
 	if data.finished:
-		if mode=="foam" and _foam_finished:return
+		if not _game_over_banter:
+			_game_over_banter=true
+			stage.play_banter(mode,"win" if int(data.winner)>=0 else "tie",posmod(int(data.winner)-seat,names.size()) if int(data.winner)>=0 else 0)
+		if _foam_finished:return
 		_foam_finished=true
 		if data.winner>=0:
 			var head = stage.actors[posmod(data.winner-seat,names.size())].get_part("head")
@@ -358,6 +368,7 @@ func _sync_toast(t:float)->void:
 	if not _toast_raised:
 		_toast_raised=true
 		stage.sound("clink")
+		stage.play_banter("foam","start",0)
 	var react:=t>=1.58 and not _toast_reacted
 	if react:
 		_toast_reacted=true
