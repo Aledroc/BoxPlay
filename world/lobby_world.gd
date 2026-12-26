@@ -144,9 +144,19 @@ var _skin_panel: PanelContainer = null
 var _skin_frame: NinePatchRect = null
 var _skin_name_input: LineEdit = null
 var _skin_buttons: Dictionary = {}
+var _skin_scroll: ScrollContainer
+var _skin_bio_scroll: ScrollContainer
+var _skin_details_button: Button
+var _skin_details_open:=false
 var _skin_preview_sprite: AnimatedSprite2D = null
+var _skin_preview_stage: Control
+var _skin_preview_rig: Node2D
+var _skin_preview_holder: Node2D
+var _section_navigation: CanvasLayer
 var _skin_preview_name: Label = null
+var _skin_archive_index:Label
 var _skin_dossier_callsign: Label = null
+var _skin_dossier_profile: Label = null
 var _skin_dossier_text: Label = null
 var _skin_dossier_quote: Label = null
 var _pending_skin_id: String = "gijoe"
@@ -196,6 +206,10 @@ func _ready() -> void:
 	_create_lobby_zones()
 	_build_lobby_ui()
 	_build_operation_screen()
+	_section_navigation = preload("res://ui/lobby_section_navigation.gd").new()
+	_section_navigation.name = "LobbySectionNavigation"
+	_section_navigation.configure(self)
+	add_child(_section_navigation)
 	_init_network_lobby()
 	_sync_lobby_players()
 	_setup_shooting_range()
@@ -1401,6 +1415,71 @@ func _on_host_projectile_added(node: Node) -> void:
 		})
 
 
+## The shared deployment/READY flow remains its existing separate screen.
+## Ordinary camp navigation is local and never rolls choices on a client.
+func _lobby_navigation_page() -> Dictionary:
+	if is_instance_valid(_loadout_screen) and _loadout_screen.visible:
+		if not _loadout_screen.camp_mode:return {}
+		return {"id":"camp_loadout","control":_loadout_screen,"minimum":Vector2(800,510),"shield":true}
+	var pages: Array = [
+		["settings",_settings_overlay,Vector2(760,515)],
+		["armory",_armory_screen,Vector2(945,605)],
+		["bestiary",_bestiary_screen,Vector2(800,525)],
+		["difficulty",_difficulty_screen,Vector2(790,500)],
+		["operations",_operation_screen,Vector2(800,540)]]
+	for row in pages:
+		if is_instance_valid(row[1]) and row[1].visible:
+			var minimum:Vector2=row[2]
+			if row[0]=="armory" and is_instance_valid(_armory_screen._panel):
+				# The catalogue's long localized description may make its
+				# real card taller than the legacy fixed 565-unit minimum.
+				minimum=minimum.max(_armory_screen._panel.get_combined_minimum_size()+Vector2(16.0,12.0))
+			return {"id":row[0],"control":row[1],"minimum":minimum,"shield":true}
+	for modal in [["skin",_skin_panel],["join",_join_panel]]:
+		var card:PanelContainer=modal[1]
+		if is_instance_valid(card) and card.visible:
+			var min_size:=card.get_combined_minimum_size().max(card.size)+Vector2(20,14)
+			return {"id":modal[0],"control":card.get_parent(),"minimum":min_size,"shield":false}
+	if is_instance_valid(_pause_panel) and _pause_panel.visible:
+		return {"id":"pause","control":_pause_panel.get_parent(),"minimum":Vector2(520,440),"shield":false}
+	return {}
+
+func _can_navigate_lobby_section(target:String)->bool:
+	if _lobby_navigation_page().is_empty():return false
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if (nm and nm.operation_preparing) or _loadout_phase_started:return false
+	if target=="bar":
+		return has_method("request_blue_oyster_entry")
+	if target=="operations" and _is_lan_client():
+		return not _operation_options.is_empty()
+	return target in ["operations","camp_loadout","difficulty","skin","armory","bestiary","join","settings"]
+
+func _navigate_lobby_section(target:String)->void:
+	if not _can_navigate_lobby_section(target):return
+	if str(_lobby_navigation_page().get("id",""))==target:return
+	if target=="bar":
+		# The room owns admission and closes this menu only after its
+		# server-confirmed local entry. Never fabricate a peer or location.
+		call("request_blue_oyster_entry",true)
+		return
+	_close_modals()
+	match target:
+		"operations":
+			var suitable:=not _operation_options.is_empty() and int(_operation_options[0].get("difficulty",-1))==selected_difficulty
+			if suitable or _is_lan_client():
+				_show_operation_options(_operation_options)
+			else:_open_operation_list()
+		"camp_loadout":_open_camp_loadout_screen()
+		"difficulty":_open_difficulty_screen()
+		"skin":_open_skin_modal()
+		"armory":_open_armory_screen()
+		"bestiary":_open_bestiary_screen()
+		"join":_open_join_modal()
+		"settings":_open_settings_overlay()
+	_sync_local_player_input_lock()
+	if is_instance_valid(_section_navigation):_section_navigation.refresh()
+
+
 func is_any_menu_open() -> bool:
 	if not _active_modal.is_empty():
 		return true
@@ -1714,6 +1793,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_open_pause_modal()
 			if get_viewport():
 				get_viewport().set_input_as_handled()
+			return
+
+		if is_instance_valid(_section_navigation) and _section_navigation.handle_section_key(key_ev):
+			get_viewport().set_input_as_handled()
 			return
 
 		if not is_any_menu_open() and (key_ev.keycode==KEY_L or key_ev.physical_keycode==KEY_L):
@@ -2080,159 +2163,213 @@ func _build_join_modal(root: Control) -> void:
 
 
 func _build_skin_modal(root: Control) -> void:
-	_skin_panel = _make_centered_card(root, 720.0, 520.0, 30.0)
+	_skin_panel = _make_centered_card(root, 740.0, 500.0, 15.0)
 	_skin_frame = _skin_panel.get_meta("vietnam_frame") as NinePatchRect if _skin_panel.has_meta("vietnam_frame") else null
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	var vb:=VBoxContainer.new()
+	vb.add_theme_constant_override("separation",10)
 	_skin_panel.add_child(vb)
 
-	var title := Label.new()
-	title.text = "OPERATIVE & NICKNAME"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	VietnamTheme.apply_label(title, true)
-	title.add_theme_font_size_override("font_size", 22)
+	var title:=Label.new()
+	title.text="ОПЕРАТИВНИКИ"
+	VietnamTheme.apply_label(title,true)
+	title.add_theme_font_size_override("font_size",24)
 	vb.add_child(title)
 
-	var divider := ColorRect.new()
-	divider.custom_minimum_size = Vector2(0.0, 2.0)
-	divider.color = Color(0.45, 0.39, 0.24, 0.85)
-	vb.add_child(divider)
-
-	var name_row := HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 8)
-	vb.add_child(name_row)
-
-	var name_lbl := Label.new()
-	name_lbl.text = "CALLSIGN:"
-	VietnamTheme.apply_label(name_lbl)
-	name_lbl.add_theme_font_size_override("font_size", 14)
-	name_row.add_child(name_lbl)
-
-	_skin_name_input = LineEdit.new()
-	_skin_name_input.max_length = PlayerEntity.MAX_NAME_LENGTH
-	_skin_name_input.placeholder_text = "Your Nickname"
-	_skin_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	VietnamTheme.apply_line_edit(_skin_name_input)
-	_skin_name_input.add_theme_font_size_override("font_size", 14)
-	name_row.add_child(_skin_name_input)
-
-	var split := HBoxContainer.new()
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 12)
+	var split:=HBoxContainer.new()
+	split.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation",20)
 	vb.add_child(split)
 
-	# Left column: scrollable skin list
-	var list_panel := PanelContainer.new()
-	list_panel.custom_minimum_size = Vector2(225.0, 200.0)
-	list_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	VietnamTheme.apply_panel(list_panel, 10.0, 8.0)
-	split.add_child(list_panel)
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	list_panel.add_child(scroll)
-
-	var list_vb := VBoxContainer.new()
-	list_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list_vb.add_theme_constant_override("separation", 5)
-	scroll.add_child(list_vb)
-
+	# An unboxed roster, not a stack of full-size cards.
+	var roster:=VBoxContainer.new()
+	roster.custom_minimum_size.x=202.
+	roster.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	roster.add_theme_constant_override("separation",2)
+	split.add_child(roster)
+	_skin_scroll=ScrollContainer.new()
+	_skin_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	_skin_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	roster.add_child(_skin_scroll)
+	_style_skin_scroll(_skin_scroll)
+	var scroll_hint:=Label.new()
+	scroll_hint.text="%d В АРХИВЕ  ·  ↕"%SKIN_OPTIONS.size()
+	scroll_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	VietnamTheme.apply_label(scroll_hint)
+	scroll_hint.add_theme_font_size_override("font_size",11)
+	scroll_hint.add_theme_color_override("font_color",Color("#aca98b"))
+	roster.add_child(scroll_hint)
+	var list_vb:=VBoxContainer.new()
+	list_vb.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	list_vb.add_theme_constant_override("separation",2)
+	_skin_scroll.add_child(list_vb)
 	for s_opt in SKIN_OPTIONS:
-		var sid: String = str(s_opt["id"])
-		var btn := _make_hud_button(str(s_opt["label"]), Color.BLACK, Color.BLACK, Color.WHITE, 14)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.custom_minimum_size = Vector2(0.0, 34.0)
+		var sid:=str(s_opt["id"])
+		var btn:=_make_hud_button(str(LoreDataScript.get_character(sid).get("callsign",s_opt["label"])),Color.BLACK,Color.BLACK,Color.WHITE,14)
+		btn.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		btn.icon=preload("res://ui/lobby_operative_thumbnail.gd").get_portrait(sid)
+		btn.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
+		btn.add_theme_constant_override("icon_max_width",28)
+		btn.add_theme_constant_override("h_separation",7)
+		btn.custom_minimum_size.y=34.0
+		btn.focus_mode=Control.FOCUS_ALL
 		btn.pressed.connect(_on_select_skin_pressed.bind(sid))
 		list_vb.add_child(btn)
-		_skin_buttons[sid] = btn
+		_skin_buttons[sid]=btn
 
-	# Right column: live Boxhead skin preview
-	var preview_panel := PanelContainer.new()
-	preview_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	preview_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	VietnamTheme.apply_panel(preview_panel, 10.0, 8.0)
-	split.add_child(preview_panel)
+	var line:=ColorRect.new()
+	line.custom_minimum_size.x=1.0
+	line.color=Color("#595c42")
+	line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	split.add_child(line)
 
-	var preview_vb := VBoxContainer.new()
-	preview_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	preview_vb.add_theme_constant_override("separation", 6)
-	preview_panel.add_child(preview_vb)
-
-	var stage := Control.new()
-	stage.custom_minimum_size = Vector2(160.0, 120.0)
-	stage.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	preview_vb.add_child(stage)
-
-	_skin_preview_sprite = AnimatedSprite2D.new()
-	_skin_preview_sprite.position = Vector2(80.0, 68.0)
-	_skin_preview_sprite.scale = Vector2(0.80, 0.80)
-	_skin_preview_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	stage.add_child(_skin_preview_sprite)
-
-	_skin_preview_name = Label.new()
-	_skin_preview_name.text = "HELLDIVER"
-	_skin_preview_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	VietnamTheme.apply_label(_skin_preview_name, true)
-	_skin_preview_name.add_theme_font_size_override("font_size", 18)
+	# Open field-archive composition: the authored, chamfered illustration
+	# mount and full-body operative are the focal point. Text flows beside
+	# the figure, not into another framed dialog or a grid of cards.
+	var preview_vb:=VBoxContainer.new()
+	preview_vb.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	preview_vb.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	preview_vb.add_theme_constant_override("separation",5)
+	split.add_child(preview_vb)
+	var archive_head:=HBoxContainer.new()
+	preview_vb.add_child(archive_head)
+	var archive:=Label.new()
+	archive.text="ПОЛЕВОЙ АРХИВ  /  ЧЁРНЫЙ ЛОТОС"
+	archive.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+	archive.add_theme_font_size_override("font_size",11)
+	archive.add_theme_color_override("font_color",Color("#ada982"))
+	archive.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	archive_head.add_child(archive)
+	_skin_archive_index=Label.new()
+	_skin_archive_index.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	_skin_archive_index.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+	_skin_archive_index.add_theme_font_size_override("font_size",11)
+	_skin_archive_index.add_theme_color_override("font_color",Color("#ada982"))
+	archive_head.add_child(_skin_archive_index)
+	_skin_preview_name=Label.new()
+	_skin_preview_name.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	VietnamTheme.apply_label(_skin_preview_name,true)
+	_skin_preview_name.add_theme_font_size_override("font_size",28)
 	preview_vb.add_child(_skin_preview_name)
-
-	var dossier_panel := PanelContainer.new()
-	dossier_panel.name = "DossierPanel"
-	dossier_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dossier_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	dossier_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
-			Color(0.07, 0.09, 0.06, 0.92), VietnamTheme.COL_KHAKI, 1, 3, 10, 7))
-	preview_vb.add_child(dossier_panel)
-
-	var dossier_vb := VBoxContainer.new()
-	dossier_vb.add_theme_constant_override("separation", 4)
-	dossier_panel.add_child(dossier_vb)
-
-	_skin_dossier_callsign = Label.new()
-	_skin_dossier_callsign.text = "ДОСЬЕ «ЧЁРНЫЙ ЛОТОС»"
-	_skin_dossier_callsign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_skin_dossier_callsign.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	VietnamTheme.apply_label(_skin_dossier_callsign, true)
-	_skin_dossier_callsign.add_theme_font_size_override("font_size", 12)
-	dossier_vb.add_child(_skin_dossier_callsign)
-
-	var dossier_div := ColorRect.new()
-	dossier_div.custom_minimum_size = Vector2(0.0, 1.0)
-	dossier_div.color = Color(0.45, 0.39, 0.24, 0.65)
-	dossier_vb.add_child(dossier_div)
-
-	_skin_dossier_text = Label.new()
-	_skin_dossier_text.text = ""
-	_skin_dossier_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_skin_dossier_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var field:=HBoxContainer.new()
+	field.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	field.add_theme_constant_override("separation",14)
+	preview_vb.add_child(field)
+	_skin_preview_stage=Control.new()
+	_skin_preview_stage.custom_minimum_size=Vector2(208,272)
+	_skin_preview_stage.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	_skin_preview_stage.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	_skin_preview_stage.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	field.add_child(_skin_preview_stage)
+	var mat:=TextureRect.new()
+	mat.name="ArchiveIllustrationMat"
+	mat.texture=load("res://assets/ui/vietnam/operative_file_mat.svg") as Texture2D
+	mat.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	mat.stretch_mode=TextureRect.STRETCH_SCALE
+	mat.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mat.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_skin_preview_stage.add_child(mat)
+	_skin_preview_holder=Node2D.new()
+	_skin_preview_stage.add_child(_skin_preview_holder)
+	_skin_preview_sprite=AnimatedSprite2D.new()
+	_skin_preview_sprite.position=_skin_preview_stage.custom_minimum_size*0.5
+	_skin_preview_sprite.scale=Vector2.ONE*1.1
+	_skin_preview_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	_skin_preview_stage.add_child(_skin_preview_sprite)
+	var open_record:=VBoxContainer.new()
+	open_record.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	open_record.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	open_record.add_theme_constant_override("separation",6)
+	field.add_child(open_record)
+	_skin_dossier_callsign=Label.new()
+	_skin_dossier_callsign.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_skin_dossier_callsign.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+	_skin_dossier_callsign.add_theme_font_size_override("font_size",16)
+	_skin_dossier_callsign.add_theme_color_override("font_color",VietnamTheme.COL_CREAM)
+	open_record.add_child(_skin_dossier_callsign)
+	_skin_dossier_profile=Label.new()
+	_skin_dossier_profile.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	VietnamTheme.apply_label(_skin_dossier_profile)
+	_skin_dossier_profile.add_theme_font_size_override("font_size",13)
+	_skin_dossier_profile.add_theme_color_override("font_color",Color("#bbb68e"))
+	open_record.add_child(_skin_dossier_profile)
+	var rule:=ColorRect.new()
+	rule.color=Color("#8e8050")
+	rule.custom_minimum_size=Vector2(58,2)
+	rule.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	rule.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	open_record.add_child(rule)
+	_skin_dossier_quote=Label.new()
+	_skin_dossier_quote.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_skin_dossier_quote.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+	_skin_dossier_quote.add_theme_color_override("font_color",Color("#e4c990"))
+	_skin_dossier_quote.add_theme_font_size_override("font_size",14)
+	open_record.add_child(_skin_dossier_quote)
+	# The exact lore excerpt is open on the same field, with only the full
+	# record scrollable on request. The quote remains visible in both states.
+	_skin_bio_scroll=ScrollContainer.new()
+	_skin_bio_scroll.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	_skin_bio_scroll.custom_minimum_size.y=50.
+	_skin_bio_scroll.resized.connect(func():call_deferred("_fit_skin_dossier_excerpt"))
+	_skin_bio_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	open_record.add_child(_skin_bio_scroll)
+	_style_skin_scroll(_skin_bio_scroll)
+	var bio:=VBoxContainer.new()
+	bio.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_skin_bio_scroll.add_child(bio)
+	_skin_dossier_text=Label.new()
+	_skin_dossier_text.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	VietnamTheme.apply_label(_skin_dossier_text)
-	_skin_dossier_text.add_theme_font_size_override("font_size", 12)
-	dossier_vb.add_child(_skin_dossier_text)
+	_skin_dossier_text.add_theme_font_size_override("font_size",13)
+	_skin_dossier_text.add_theme_color_override("font_color",Color("#e4d9bd"))
+	bio.add_child(_skin_dossier_text)
+	_skin_details_button=Button.new()
+	_skin_details_button.text="Полное личное дело  ›"
+	_skin_details_button.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	_skin_details_button.custom_minimum_size.y=23.0
+	_skin_details_button.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+	_skin_details_button.add_theme_font_size_override("font_size",13)
+	_skin_details_button.add_theme_color_override("font_color",VietnamTheme.COL_GOLD)
+	_skin_details_button.add_theme_color_override("font_hover_color",VietnamTheme.COL_CREAM)
+	for state in ["normal","hover","pressed","focus","disabled","hover_pressed"]:
+		_skin_details_button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	_skin_details_button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	_skin_details_button.pressed.connect(func():
+		_skin_details_open=not _skin_details_open
+		_refresh_skin_dossier())
+	open_record.add_child(_skin_details_button)
 
-	_skin_dossier_quote = Label.new()
-	_skin_dossier_quote.text = ""
-	_skin_dossier_quote.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_skin_dossier_quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	VietnamTheme.apply_label(_skin_dossier_quote)
-	_skin_dossier_quote.add_theme_font_size_override("font_size", 11)
-	_skin_dossier_quote.add_theme_color_override("font_color", Color(0.84, 0.77, 0.56, 0.96))
-	dossier_vb.add_child(_skin_dossier_quote)
-
-	var btns := HBoxContainer.new()
-	btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	btns.add_theme_constant_override("separation", 12)
+	var btns:=HBoxContainer.new()
+	btns.add_theme_constant_override("separation",8)
 	vb.add_child(btns)
-
-	var apply_btn := _make_hud_button("APPLY", Color(0.28, 0.46, 0.20, 1.0), Color.BLACK, Color.WHITE)
+	var name_lbl:=Label.new()
+	name_lbl.text="ИМЯ ИГРОКА"
+	VietnamTheme.apply_label(name_lbl)
+	name_lbl.add_theme_font_size_override("font_size",13)
+	btns.add_child(name_lbl)
+	_skin_name_input=LineEdit.new()
+	_skin_name_input.max_length=PlayerEntity.MAX_NAME_LENGTH
+	_skin_name_input.placeholder_text="Имя игрока"
+	_skin_name_input.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	VietnamTheme.apply_line_edit(_skin_name_input)
+	_skin_name_input.add_theme_font_size_override("font_size",14)
+	btns.add_child(_skin_name_input)
+	var apply_btn:=_make_hud_button("ПРИМЕНИТЬ",Color.BLACK,Color.BLACK,Color.WHITE,14)
 	apply_btn.pressed.connect(_on_apply_skin_pressed)
 	btns.add_child(apply_btn)
-
-	var close_btn := _make_hud_button("CLOSE", Color(0.68, 0.16, 0.14, 1.0), Color.BLACK, Color.WHITE)
+	var close_btn:=_make_hud_button("ЗАКРЫТЬ",Color.BLACK,Color.BLACK,Color.WHITE,14)
 	close_btn.pressed.connect(_close_modals)
 	btns.add_child(close_btn)
+
+
+func _style_skin_scroll(scroll:ScrollContainer)->void:
+	var bar:=scroll.get_v_scroll_bar()
+	var track:=VietnamTheme.flat_style(Color("#20291d"),Color.TRANSPARENT,0,0,2,0)
+	var grab:=VietnamTheme.flat_style(Color("#92996b"),Color.TRANSPARENT,0,1,3,0)
+	var hover:=VietnamTheme.flat_style(Color("#bba66e"),Color.TRANSPARENT,0,1,3,0)
+	bar.add_theme_stylebox_override("scroll",track)
+	bar.add_theme_stylebox_override("grabber",grab)
+	bar.add_theme_stylebox_override("grabber_highlight",hover)
+	bar.add_theme_stylebox_override("grabber_pressed",hover)
 
 
 func _build_pause_modal(root: Control) -> void:
@@ -2297,6 +2434,7 @@ func _open_skin_modal() -> void:
 		_pending_skin_id = nm.local_player_skin
 		if _skin_name_input:
 			_skin_name_input.text = nm.local_player_name
+	_skin_details_open=false
 	_refresh_skin_buttons()
 	if _modal_backdrop:
 		_modal_backdrop.visible = true
@@ -2304,8 +2442,8 @@ func _open_skin_modal() -> void:
 		_skin_panel.visible = true
 	if _skin_frame:
 		_skin_frame.visible = true
-	if _skin_name_input:
-		_skin_name_input.grab_focus()
+	if is_instance_valid(_skin_scroll) and _skin_buttons.has(_pending_skin_id):
+		_skin_scroll.call_deferred("ensure_control_visible",_skin_buttons[_pending_skin_id])
 	_sync_lobby_players()
 
 
@@ -2379,61 +2517,110 @@ func _close_modals() -> void:
 
 func _refresh_skin_buttons() -> void:
 	for sid in _skin_buttons.keys():
-		var btn: Button = _skin_buttons[sid]
-		if not is_instance_valid(btn):
-			continue
-		var selected := (str(sid) == _pending_skin_id)
-		btn.add_theme_stylebox_override("normal", VietnamTheme.button_stylebox("hover" if selected else "normal"))
-		btn.add_theme_stylebox_override("hover", VietnamTheme.button_stylebox("hover"))
-		btn.add_theme_stylebox_override("pressed", VietnamTheme.button_stylebox("pressed"))
-		btn.add_theme_color_override("font_color", VietnamTheme.COL_GOLD if selected else VietnamTheme.COL_CREAM)
+		var btn:Button=_skin_buttons[sid]
+		if not is_instance_valid(btn):continue
+		var selected:=str(sid)==_pending_skin_id
+		var style:=VietnamTheme.flat_style(Color("#465337") if selected else Color("#2c3926"),Color("#d5bb78"),0,0,6,2)
+		style.border_width_left=2 if selected else 0
+		var hover:=VietnamTheme.flat_style(Color("#3d4832"),Color("#857b57"),0,0,6,2)
+		hover.border_width_left=2
+		btn.add_theme_stylebox_override("normal",style)
+		btn.add_theme_stylebox_override("hover",hover)
+		btn.add_theme_stylebox_override("focus",hover)
+		btn.add_theme_stylebox_override("pressed",hover)
+		btn.add_theme_color_override("font_color",VietnamTheme.COL_GOLD if selected else VietnamTheme.COL_CREAM)
+		if selected and is_instance_valid(_skin_scroll):
+			_skin_scroll.call_deferred("ensure_control_visible",btn)
+	_refresh_static_skin_pose()
+	_refresh_skin_dossier()
 
-	if _skin_preview_sprite:
-		var frames_path := "res://assets/characters/%s_frames.tres" % _pending_skin_id
-		if ResourceLoader.exists(frames_path):
-			_skin_preview_sprite.sprite_frames = load(frames_path)
-			var anim := "handgun_walk_1"
-			if not _skin_preview_sprite.sprite_frames.has_animation(anim):
-				anim = "handgun_stand_1"
-			if _skin_preview_sprite.sprite_frames.has_animation(anim):
-				_skin_preview_sprite.play(anim)
-
-	if _skin_preview_name:
-		for s_opt in SKIN_OPTIONS:
-			if str(s_opt["id"]) == _pending_skin_id:
-				_skin_preview_name.text = str(s_opt["label"])
-				break
-
-	var char_lore: Dictionary = LoreDataScript.get_character(_pending_skin_id)
-	if _skin_dossier_callsign:
-		var callsign := str(char_lore.get("callsign", "")).strip_edges()
-		var role := str(char_lore.get("role", "")).strip_edges()
-		if not callsign.is_empty() and not role.is_empty():
-			_skin_dossier_callsign.text = "%s · %s" % [callsign.to_upper(), role]
-		elif not callsign.is_empty():
-			_skin_dossier_callsign.text = callsign.to_upper()
-		elif not role.is_empty():
-			_skin_dossier_callsign.text = role
-		else:
-			_skin_dossier_callsign.text = "ДОСЬЕ «ЧЁРНЫЙ ЛОТОС»"
+func _refresh_skin_dossier()->void:
+	var char_lore:Dictionary=LoreDataScript.get_character(_pending_skin_id)
+	if _skin_preview_name:_skin_preview_name.text=str(char_lore.get("callsign","НЕОПОЗНАННЫЙ"))
+	if _skin_archive_index:
+		var ordinal:=0
+		for i in SKIN_OPTIONS.size():
+			if str(SKIN_OPTIONS[i].id)==_pending_skin_id:ordinal=i+1;break
+		_skin_archive_index.text="%02d / %02d"%[ordinal,SKIN_OPTIONS.size()]
+	var role_parts:=str(char_lore.get("role","")).split("//",false,1)
+	if _skin_dossier_callsign:_skin_dossier_callsign.text=role_parts[0].strip_edges() if not role_parts.is_empty() else ""
+	if _skin_dossier_profile:_skin_dossier_profile.text=role_parts[1].strip_edges() if role_parts.size()>1 else ""
 	if _skin_dossier_text:
-		_skin_dossier_text.text = str(char_lore.get("dossier", "")).strip_edges()
+		var body:=str(char_lore.get("dossier","")).strip_edges()
+		# A literal initial sentence of canon, not a new character biography.
+		var first_stop:=body.find(". ")
+		var intro:=body.substr(0,first_stop+1) if first_stop>=0 else body
+		_skin_dossier_text.text=body if _skin_details_open else intro
 	if _skin_dossier_quote:
-		var quote := str(char_lore.get("quote", "")).strip_edges()
-		if quote.is_empty():
-			_skin_dossier_quote.text = ""
-			_skin_dossier_quote.visible = false
-		else:
-			_skin_dossier_quote.visible = true
-			if quote.begins_with("«") or quote.begins_with("\""):
-				_skin_dossier_quote.text = quote
-			else:
-				_skin_dossier_quote.text = "«%s»" % quote
+		_skin_dossier_quote.text=str(char_lore.get("quote","")).strip_edges()
+		_skin_dossier_quote.visible=not _skin_dossier_quote.text.is_empty()
+	if _skin_details_button:_skin_details_button.text="Свернуть личное дело  ‹" if _skin_details_open else "Полное личное дело  ›"
+	if is_instance_valid(_skin_bio_scroll):
+		_skin_bio_scroll.scroll_vertical=0
+		call_deferred("_fit_skin_dossier_excerpt")
+
+
+func _fit_skin_dossier_excerpt()->void:
+	if not is_instance_valid(_skin_bio_scroll) or not is_instance_valid(_skin_dossier_text):return
+	# Brief notes keep the action immediately under the last line, rather
+	# than anchored far below in an empty scroll window. Expand only when
+	# the viewer explicitly requests the full file.
+	var wanted:=50. if _skin_details_open else clampf(ceilf(_skin_dossier_text.get_combined_minimum_size().y)+4.,50.,124.)
+	_skin_bio_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL if _skin_details_open else Control.SIZE_SHRINK_BEGIN
+	if not is_equal_approx(_skin_bio_scroll.custom_minimum_size.y,wanted):_skin_bio_scroll.custom_minimum_size.y=wanted
+
+
+func _refresh_static_skin_pose()->void:
+	if not is_instance_valid(_skin_preview_holder):return
+	if is_instance_valid(_skin_preview_rig):
+		_skin_preview_rig.hide()
+		_skin_preview_rig.queue_free()
+		_skin_preview_rig=null
+	_skin_preview_sprite.stop()
+	_skin_preview_sprite.hide()
+	var rig:=preload("res://ui/lobby_skin_preview_rig.gd").new()
+	_skin_preview_holder.add_child(rig)
+	if rig.configure(_pending_skin_id,Vector2.ONE,Vector2.ZERO):
+		_skin_preview_rig=rig
+		rig.set_reference_item_mode(false)
+		rig.set_weapon_mode("")
+		rig.update_pose(1,Vector2(1,1).normalized(),Vector2.ZERO,false,false,0.016,Color.WHITE)
+		var bounds:=Rect2()
+		var found:=false
+		for key in rig.ORDER:
+			var part:Sprite2D=rig.get_part(key)
+			if not is_instance_valid(part) or not part.visible or not is_instance_valid(part.texture):continue
+			var xform:=rig.get_global_transform().affine_inverse()*part.get_global_transform()
+			var r:=xform*part.get_rect()
+			bounds=r if not found else bounds.merge(r)
+			found=true
+		if found and bounds.size.x>0.0 and bounds.size.y>0.0:
+			var stage:=_skin_preview_stage.custom_minimum_size
+			# The archive mount grew, not the operative. Preserve the prior
+			# 158x206 pose envelope and leave real paper clearance on all
+			# sides, including ear/helmet tips and the bottom of both boots.
+			var factor:=minf((stage.x-50.0)/bounds.size.x,(stage.y-66.0)/bounds.size.y)
+			rig.scale=Vector2.ONE*factor
+			rig.position=stage*0.5-bounds.get_center()*factor
+			return
+	rig.hide();rig.queue_free();_skin_preview_rig=null
+	# Compatibility fallback is also a single frame, never a walking loop.
+	var frames_path := "res://assets/characters/%s_frames.tres" % _pending_skin_id
+	if ResourceLoader.exists(frames_path):
+		_skin_preview_sprite.sprite_frames=load(frames_path)
+		for anim in ["handgun_stand_1","stand_1","idle_1"]:
+			if _skin_preview_sprite.sprite_frames.has_animation(anim):
+				_skin_preview_sprite.animation=anim
+				_skin_preview_sprite.frame=0
+				_skin_preview_sprite.stop()
+				_skin_preview_sprite.show()
+				break
 
 
 func _on_select_skin_pressed(sid: String) -> void:
 	_play_click_sfx()
 	_pending_skin_id = sid
+	_skin_details_open=false
 	_refresh_skin_buttons()
 
 
