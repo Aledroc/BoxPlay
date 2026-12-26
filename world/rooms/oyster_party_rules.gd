@@ -16,10 +16,12 @@ var last_out := -1
 var last_actor := -1
 var move_id := 0
 var bot_limit := 0.
+const POUR_SECONDS := 1.85
 
 func _init(kind:String,count:int) -> void:
 	mode = kind
 	solo = count==1
+	if mode=="foam":time -= POUR_SECONDS*maxi(2,count)
 	for i in maxi(count,2):
 		alive.append(true)
 		held.append(0)

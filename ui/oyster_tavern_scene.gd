@@ -20,7 +20,7 @@ var _visible_chars := 0
 var _toast_timer := 0.0
 var _active_drink: Dictionary = {}
 var _active_buff: Dictionary = {}
-var _particles: Array[Dictionary] = []
+var _reaction: Node2D
 
 var _panel: PanelContainer
 var _title_lbl: Label
@@ -95,7 +95,11 @@ func _select_drink(drink: Dictionary) -> void:
 	_active_drink = drink
 	_active_buff = OysterLoreData.get_buff(buff_id)
 	_toast_timer = 0.0
-	_spawn_drink_particles(drink.get("color", Color("c9a24b")), String(drink.get("fx", "steam")))
+	if is_instance_valid(_reaction):
+		_reaction.queue_free()
+	_reaction = preload("res://ui/oyster_drink_reaction.gd").new(drink.id)
+	_reaction.position = size * Vector2(.22,.32)
+	add_child(_reaction)
 	if used >= OysterLoreData.MAX_MUGS_PER_LOBBY:
 		mode = "sleep"
 		_chapter_title = "Третья кружка · %s" % String(drink.get("name", ""))
@@ -236,12 +240,6 @@ func _process(delta: float) -> void:
 				_text_lbl.text = full.substr(0, _visible_chars)
 	if mode == "toast" or mode == "sleep":
 		_toast_timer += delta
-		for i in range(_particles.size() - 1, -1, -1):
-			var p: Dictionary = _particles[i]
-			p["pos"] = (p["pos"] as Vector2) + (p["vel"] as Vector2) * delta
-			p["life"] = float(p["life"]) - delta
-			if float(p["life"]) <= 0.0:
-				_particles.remove_at(i)
 		queue_redraw()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -272,22 +270,10 @@ func _advance() -> void:
 	_refresh_ui()
 
 func _close() -> void:
+	if is_instance_valid(_reaction):
+		_reaction.queue_free()
 	visible = false
 	closed.emit()
-
-func _spawn_drink_particles(col: Color, _fx: String) -> void:
-	_particles.clear()
-	var center := size * Vector2(0.5, 0.42)
-	for i in range(28):
-		var ang := randf() * TAU
-		var spd := randf_range(35.0, 140.0)
-		_particles.append({
-			"pos": center + Vector2(randf_range(-40, 40), randf_range(-16, 16)),
-			"vel": Vector2(cos(ang) * spd, sin(ang) * spd - 55.0),
-			"r": randf_range(3.0, 7.5),
-			"life": randf_range(0.65, 1.35),
-			"color": col
-		})
 
 func _draw() -> void:
 	if not visible:
@@ -305,12 +291,6 @@ func _draw() -> void:
 	var npc_col: Color = npc.get("color", Color("c9a24b"))
 	_draw_portrait(Vector2(w * 0.22, h * 0.46), player_accent, player_name, true, mode == "sleep")
 	_draw_portrait(Vector2(w * 0.78, h * 0.46), npc_col, String(npc.get("name", "")), false, false)
-
-	# Частицы тоста
-	for p in _particles:
-		var c: Color = p["color"]
-		c.a = clampf(float(p["life"]), 0.0, 1.0)
-		draw_circle(p["pos"], float(p["r"]), c)
 
 	if mode == "sleep":
 		draw_string(ThemeDB.fallback_font, Vector2(w * 0.5 - 38, h * 0.34), "Zzz...", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color("e4c983"))

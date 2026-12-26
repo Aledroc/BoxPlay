@@ -194,6 +194,9 @@ func reach(who:int, elbow:Vector2, palm:Vector2, spare:=false) -> void:
 	var rig = actors[who]
 	var side:String = HANDS[lanes[who]]
 	if spare:side = "left" if side=="right" else "right"
+	position_arm(rig,side,elbow,palm,890 if spare else 900,spare and who==0)
+
+func position_arm(rig:Node2D,side:String,elbow:Vector2,palm:Vector2,layer:int,behind:=false) -> void:
 	var upper:Bone2D = rig._bones["upper_arm_"+side]
 	var fore:Bone2D = rig._bones["forearm_"+side]
 	var hand:Bone2D = rig._bones["hand_"+side]
@@ -201,8 +204,8 @@ func reach(who:int, elbow:Vector2, palm:Vector2, spare:=false) -> void:
 	for key in ["upper_arm_","forearm_","hand_"]:
 		var art:Sprite2D = rig.get_part(key+side)
 		art.z_as_relative = false
-		art.z_index = (890 if spare else 900)+int(key=="hand_")
-		if spare and key=="upper_arm_" and who==0:art.z_index = 22
+		art.z_index = layer+int(key=="hand_")
+		if behind and key=="upper_arm_":art.z_index = 22
 	var wrist := palm-Vector2(rig._hands["hand_"+side])*.60*unit
 	for pair in [[upper,fore,elbow],[fore,hand,wrist]]:
 		var bone:Bone2D = pair[0]
@@ -268,7 +271,7 @@ func sound(kind:String) -> void:
 		wav.format = AudioStreamWAV.FORMAT_16_BITS
 		wav.mix_rate = 22050
 		var bytes := PackedByteArray()
-		var duration:float = {"impact":.36,"card":.18,"deal":.06,"crowd":.77,"strain":.24}[kind]
+		var duration:float = {"impact":.36,"card":.18,"deal":.06,"crowd":.77,"strain":.24,"pour":1.05}[kind]
 		var count := int(duration*wav.mix_rate)
 		bytes.resize(count*2)
 		var noise := 0.
@@ -282,6 +285,9 @@ func sound(kind:String) -> void:
 				"impact":sample = (.47*sin(TAU*t*(112.-65.*x))+.52*noise)*exp(-6*x)
 				"card":sample = raw*.09*sin(PI*x)+.19*noise*exp(-8*x)
 				"crowd":sample = noise*sin(PI*x)*(.38+.12*sin(40*t))+.09*raw*pow(maxf(0.,sin(67*t)),14)*sin(PI*x)
+				"pour":
+					var ripple := sin(t*58.)+sin(t*79.)
+					sample = (.37*noise+.04*raw+.038*sin(1300*t+5*ripple+420*t*t))*minf(1.,12.*minf(x,1.-x))
 				"strain":sample = sin(TAU*t*(92.+13.*sin(18*t)))*(.06+noise*.1)*sin(PI*x)
 			bytes.encode_s16(i*2,int(clampf(sample,-1,1)*32767))
 		wav.data = bytes

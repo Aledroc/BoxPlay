@@ -26,7 +26,7 @@ func _initialize() -> void:
 		assert(fate.finished and fate.alive.count(true)==1)
 		var foam := Party.new("foam",players)
 		for i in players:foam.act(i,1,0)
-		foam.advance(12.)
+		foam.advance(12.+players*Party.POUR_SECONDS)
 		assert(not foam.finished)
 		foam.act(0,3,0)
 		foam.advance(3.)
