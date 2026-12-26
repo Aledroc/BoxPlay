@@ -12,3 +12,7 @@ Art-only approximation (not a physical-world simulator): recover each visible lo
 The projected alpha is the union of shadow coverage, not the sum of overlapping mesh triangles. This removes double-dark stripes from a planar projection. Artist-controlled virtual depth provides a finite ground silhouette for a volumetric bush rather than a mathematically edge-on billboard.
 
 The runtime keeps a fixed sky projection separate from the local mask, removes duplicate constant ground-shadow blobs, uses bounded art-mask workers (two concurrent builds, twelve queued requests), caches quantized movement, and updates the texture on the main thread. The actual focused fixture observed 0.462 ms enqueue and 0.126–0.263 ms cached update; these are not frame-rate or hardware graphics benchmarks. Shader execution and physical-screen assessment remain separate. This does not alter game collisions, authority, navigation, or equipment behavior.
+
+### Scene-transition lifecycle fix
+
+An actual ENet client snapshot exposed a freed Sprite2D cast in the background-mask poller. Reproduced independently with two running and one pending native artwork request whose parent nodes were removed: two identical script errors, 4 failed lifecycle checks. Requests now retain weak node references; both pending and completed jobs validate the current scene node before applying any result. Completed worker bookkeeping is drained even when its render node is gone. Focused post-fix: 7/7 lifecycle checks and no script error; prior R07 geometry 43/43, no visual change.

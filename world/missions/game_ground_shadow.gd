@@ -467,6 +467,17 @@ static func _apply_height_result(mask:Sprite2D,data:Dictionary,origin:Vector2,gr
 	mask.texture=ImageTexture.create_from_image(data.image)
 	mask.set_meta("height_data",data);mask.set_meta("light_origin",origin);mask.set_meta("ground_world",ground);mask.set_meta("pose_key",pose_key)
 
+# Render nodes can disappear while background raster work is queued or
+# completing (for example during a confirmed client scene transition).
+# Never cast a freed object; keep only a weak reference to the node.
+static func _height_job_mask(job:Dictionary)->Sprite2D:
+	var handle:Variant=job.get("mask",null)
+	if not is_instance_valid(handle):return null
+	var candidate:Variant=handle.get_ref() if handle is WeakRef else handle
+	if not is_instance_valid(candidate) or not candidate is Sprite2D:return null
+	if candidate.is_queued_for_deletion() or not candidate.is_inside_tree():return null
+	return candidate as Sprite2D
+
 static func _poll_height_jobs()->void:
 	var frame:=Engine.get_process_frames()
 	if frame==_height_poll_frame:return
@@ -475,14 +486,16 @@ static func _poll_height_jobs()->void:
 		var job:Dictionary=_height_jobs[id]
 		if not WorkerThreadPool.is_task_completed(int(job.task)):continue
 		WorkerThreadPool.wait_for_task_completion(int(job.task))
-		var mask:=job.mask as Sprite2D
+		var mask:=_height_job_mask(job)
 		if is_instance_valid(mask):_apply_height_result(mask,job.holder.get("data",{}),job.origin,job.ground,job.pose)
 		_height_jobs.erase(id)
 	for id in _height_pending.keys():
 		if _height_jobs.size()>=MAX_HEIGHT_WORKERS:break
 		var job:Dictionary=_height_pending[id];_height_pending.erase(id)
-		var mask:=job.mask as Sprite2D
-		if not is_instance_valid(mask) or not mask.get_parent().visible:continue
+		var mask:=_height_job_mask(job)
+		if not is_instance_valid(mask):continue
+		var parent:=mask.get_parent() as CanvasItem
+		if not is_instance_valid(parent) or not parent.is_visible_in_tree() or parent.is_queued_for_deletion():continue
 		var art:Dictionary=job.art;var holder:Dictionary={}
 		# Dedicated immutable image and pure CPU projection. No scene-tree
 		# or RenderingServer access in the task.
@@ -513,7 +526,7 @@ static func _update_height_mask(local:Polygon2D,source:Polygon2D,sample:Dictiona
 				if force_sync_masks:
 					var data:=HEIGHT_MASK_BUILDER.build(art.image,art.corner,art.u,art.v,light_origin,float(art.depth))
 					_apply_height_result(mask,data,light_origin,ground_world,pose_key)
-				else:_height_pending[id]={"mask":mask,"art":art,"origin":light_origin,"ground":ground_world,"pose":pose_key}
+				else:_height_pending[id]={"mask":weakref(mask),"art":art,"origin":light_origin,"ground":ground_world,"pose":pose_key}
 		_poll_height_jobs()
 	if not mask.has_meta("height_data"):mask.hide();return
 	var data:Dictionary=mask.get_meta("height_data")
