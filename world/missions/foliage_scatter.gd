@@ -138,6 +138,9 @@ static func generate(
 	var dense_count:=0
 	for plant in JungleMassifs.plants(massifs):
 		var kind:String=plant.kind
+		# Dense massif plants bypass _is_blocked because they belong inside massifs.
+		# Still keep them outside the footprint of mission props.
+		if _overlaps_prop(plant.pos,props):continue
 		_append_plant(types,kind,plant.pos,float(plant.scale),dense_rng)
 		dense_count+=1
 		if bool(plant.get("tree",false)) and not bool(plant.get("border",false)):
@@ -167,7 +170,11 @@ static func generate(
 		var order:Array[int]=[]
 		order.resize(n)
 		for i in n:order[i]=i
-		order.sort_custom(func(a:int,b:int)->bool:return t_list[a].origin.y<t_list[b].origin.y)
+		order.sort_custom(func(a:int,b:int)->bool:
+			var ay:=t_list[a].origin.y
+			var by:=t_list[b].origin.y
+			return a<b if ay==by else ay<by
+		)
 		var sorted_t:Array[Transform2D]=[]
 		sorted_t.resize(n)
 		var sorted_c:=PackedColorArray()
@@ -212,12 +219,7 @@ static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: A
 	if MarshDistricts.contains(marshes,pos,8.):return true
 	if RockyDistricts.contains(rockies,pos,8.):return true
 	if RiverMargins.contains(shorelines,pos,5.):return true
-	for pr in props:
-		if pr is Dictionary:
-			var ppos:Vector2=pr.get("pos",Vector2.ZERO)
-			var kind:=str(pr.get("kind",""))
-			var pr_r:=float(pr.get("target_w",140.0 if kind=="hut" else 90.0))*(0.58 if kind=="hut" else 0.52)+14.0
-			if pos.distance_squared_to(ppos)<pr_r*pr_r:return true
+	if _overlaps_prop(pos,props):return true
 	for district in paddies:
 		if RicePaddyFields.contains_district(district,pos,20.):return true
 	for c in clearings:
@@ -243,6 +245,17 @@ static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: A
 
 	if RiverGenerator.is_in_river_corridor(rivers,pos,RIVER_EXTRA_MARGIN+27.):return true
 
+	return false
+
+
+static func _overlaps_prop(pos:Vector2,props:Array)->bool:
+	for pr in props:
+		if pr is Dictionary:
+			var ppos:Vector2=pr.get("pos",Vector2.ZERO)
+			var kind:=str(pr.get("kind",""))
+			var pr_r:=float(pr.get("target_w",140.0 if kind=="hut" else 90.0))*(0.58 if kind=="hut" else 0.52)+14.0
+			if kind=="sandbags":pr_r=maxf(pr_r,70.0)
+			if pos.distance_squared_to(ppos)<pr_r*pr_r:return true
 	return false
 
 
