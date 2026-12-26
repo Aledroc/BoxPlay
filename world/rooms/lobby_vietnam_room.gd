@@ -20,6 +20,25 @@ var _host_phase_seen:=false
 var _ambient_light:CanvasModulate
 var _ambient_level:=-1.0
 var _camp_ambience:AmbientSoundscape
+const CAMP_NPC_DATA:=preload("res://scripts/camp_npc_data.gd")
+const CAMP_NPC_ACTOR:=preload("res://world/rooms/camp_npc_actor.gd")
+var camp_npcs:Dictionary={}
+
+func _build_camp_npcs(root:Node2D)->void:
+	for id in CAMP_NPC_DATA.ACTORS:
+		var npc:=CAMP_NPC_ACTOR.new();root.add_child(npc)
+		if npc.setup(id,CAMP_NPC_DATA.ACTORS[id]):camp_npcs[id]=npc
+		else:npc.queue_free()
+
+func near_camp_npc(world_pos:Vector2,max_distance:float=32.)->String:
+	var best:="";var distance:=max_distance
+	for id in camp_npcs:
+		var a:Node2D=camp_npcs[id]
+		if not is_instance_valid(a):continue
+		var d:=a.global_position.distance_to(world_pos)
+		if d<distance:best=id;distance=d
+	return best
+
 # Small, shared, audio-only surface image derived from the exact authored
 # camp painting. No new terrain, blockers or movement/navigation changes.
 static var _step_surface_image:Image
@@ -210,6 +229,7 @@ func _build_camp_scene() -> void:
 	_matte=ShaderMaterial.new();_matte.shader=MATTE_SHADER
 	_build_props(props_root)
 	_build_small_decor(props_root)
+	_build_camp_npcs(props_root)
 	_build_boundary_vegetation(props_root)
 	# The camp starts a full daytime half, then follows the gradual 5/5
 	# cycle. Its native occluders work at night when
@@ -306,6 +326,9 @@ func _build_collision_perimeter() -> void:
 		_add_blocker(str(blocker["name"]), blocker["pos"] as Vector2, blocker["size"] as Vector2)
 	for d in SMALL_DECOR:
 		_add_blocker("Decor_"+str(d.id),Vector2(d.p)+Vector2(d.offset),Vector2(d.block))
+	for id in CAMP_NPC_DATA.ACTORS:
+		var data:Dictionary=CAMP_NPC_DATA.ACTORS[id]
+		if not data.seated:_add_blocker("CampNPC_"+str(id),Vector2(data.position),Vector2(12.,9.))
 	for i in BORDER_PLANTS.size():
 		var plant:Dictionary=BORDER_PLANTS[i];var size:=_boundary_footprint(plant)
 		_add_blocker("BorderPlant_%02d"%i,Vector2(plant.p)+Vector2(0,-size.y*.25),size)

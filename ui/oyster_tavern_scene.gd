@@ -17,6 +17,7 @@ var player_skin:="boxhead"
 const LoreVoice=preload("res://ui/lore_voice.gd")
 const HERO_PORTRAIT=preload("res://assets/characters/hero_reference_rig.gd")
 const NPC_PORTRAIT=preload("res://world/rooms/blue_oyster_npc_rig.gd")
+const CAMP_NPCS=preload("res://scripts/camp_npc_data.gd")
 var _portrait_layer:=Node2D.new()
 var _player_portrait:Node2D
 var _npc_portrait:Node2D
@@ -89,6 +90,21 @@ func open_talk(target_npc_id: String, op_name: String = "", op_color: Color = Co
 	visible = true
 	_refresh_ui()
 	queue_redraw()
+
+# Same 21:9 conversation presentation, but outdoor staff never use the
+# tavern's beer allowance, seating or chapter progress.
+func open_camp_talk(target_npc_id:String,op_name:String="",op_color:Color=Color("c9a24b"))->void:
+	var npc:=CAMP_NPCS.get_actor(target_npc_id)
+	if npc.is_empty():return
+	_group_order=false;npc_id=target_npc_id;player_name=_resolve_player_name(op_name);player_accent=op_color
+	_chapter_idx=-1;_chapter_title=String(npc.name)+" · "+String(npc.role)
+	_lines.clear();_line_meta.clear()
+	for raw in npc.lines:_append_line(raw)
+	_line_idx=0;_visible_chars=0;_char_timer=0.;mode="camp";visible=true
+	_refresh_ui();queue_redraw()
+
+func _current_npc_data()->Dictionary:
+	return CAMP_NPCS.get_actor(npc_id) if mode=="camp" else OysterLoreData.get_npc(npc_id)
 
 func open_drinks(target_npc_id: String, op_name: String = "", op_color: Color = Color("c9a24b"), group_order:bool=false) -> void:
 	_group_order=group_order
@@ -268,7 +284,7 @@ func _refresh_ui() -> void:
 	LoreVoice.silence(_speaker_lbl)
 	_voice_started=false
 	_refresh_portraits()
-	var npc := OysterLoreData.get_npc(npc_id)
+	var npc := _current_npc_data()
 	var used := SaveData.get_oyster_mugs_used() if is_instance_valid(SaveData) else 0
 	var is_drinks := mode == "drinks"
 	_drink_box.visible = is_drinks
@@ -393,6 +409,7 @@ func set_player_skin(id:String)->void:
 
 func _refresh_portraits()->void:
 	var social_skin:String={"counter":"oyster_counter","mai_lan":"oyster_ripple","filing":"oyster_filing","seam":"oyster_seam"}.get(npc_id,"oyster_counter")
+	if mode=="camp":social_skin=npc_id
 	var signature:=player_skin+"|"+social_skin
 	if signature==_portrait_key and is_instance_valid(_player_portrait):return
 	_portrait_key=signature
@@ -444,7 +461,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0,h-bar_h,w,bar_h),Color("#080a08"))
 
 	# Два крупных фасетных портрета: игрок слева, NPC справа
-	var npc := OysterLoreData.get_npc(npc_id)
+	var npc := _current_npc_data()
 	var npc_col: Color = npc.get("color", Color("c9a24b"))
 	if is_instance_valid(_player_portrait):
 		_draw_native_caption(Vector2(w*.25,h*.625),player_name,player_accent)

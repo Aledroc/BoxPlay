@@ -642,6 +642,9 @@ func _update_active_zone() -> void:
 			if d_sq <= best_dist_sq:
 				best_dist_sq = d_sq
 				_active_zone_id = str(z["id"])
+		if current_room is LobbyVietnamRoom:
+			var talk_id:String=(current_room as LobbyVietnamRoom).near_camp_npc(local_p.global_position,minf(32.,sqrt(best_dist_sq)))
+			if not talk_id.is_empty():_active_zone_id="camp_npc:"+talk_id
 
 	if _active_zone_id != prev_id:
 		_update_zone_visuals()
@@ -656,6 +659,10 @@ func _update_prompt_banner() -> void:
 		_prompt_label.visible = false
 		return
 	_prompt_label.visible = true
+	if _active_zone_id.begins_with("camp_npc:"):
+		var info:Dictionary=preload("res://scripts/camp_npc_data.gd").get_actor(_active_zone_id.trim_prefix("camp_npc:"))
+		_prompt_label.text="[E] ПОГОВОРИТЬ · "+str(info.get("name","")).to_upper()
+		return
 	var is_client := _is_lan_client()
 	match _active_zone_id:
 		"bar_entry":
@@ -695,6 +702,12 @@ func _activate_zone(zone_id: String) -> void:
 	if _armory_screen and _armory_screen.visible:
 		return
 	if _loadout_screen and _loadout_screen.visible:
+		return
+	if zone_id.begins_with("camp_npc:"):
+		var p:=_get_local_player()
+		if is_instance_valid(p) and current_room is LobbyVietnamRoom and not is_in_blue_oyster(p) and is_instance_valid(_oyster.hub):
+			var id:String=(current_room as LobbyVietnamRoom).near_camp_npc(p.global_position)
+			if id==zone_id.trim_prefix("camp_npc:"):_oyster.hub.open_camp_talk(id);_sync_local_player_input_lock()
 		return
 	match zone_id:
 		"bar_entry":
@@ -2130,6 +2143,7 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(_delta_table):return
+	if is_instance_valid(_oyster.hub) and _oyster.hub.is_tavern_open():return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_ev := event as InputEventKey
 		if key_ev.is_action_pressed("game_pause"):

@@ -9,6 +9,8 @@ func configure_social(skin:String)->bool:
 	if _social_index.is_empty():
 		var parsed:Variant=JSON.parse_string(FileAccess.get_file_as_string(SOCIAL_RIGS))
 		if parsed is Dictionary:_social_index=parsed.get("skins",{})
+		var camp:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://assets/lobby/camp_npcs/rigs.json"))
+		if camp is Dictionary:_social_index.merge(camp.get("skins",{}),false)
 	if not _social_index.has(skin):return false
 	if _hero_layout.is_empty():
 		var shared:Variant=JSON.parse_string(FileAccess.get_file_as_string(HERO_LAYOUT_PATH))

@@ -48,7 +48,13 @@ func _ready()->void:
 		assert(last_chars==str(entry.text).length(),key)
 		if entry.timing_source=="fish_word_alignment":timed+=1
 		checked+=1
-	assert(timed==872 and checked==944)
+	assert(timed==878 and checked==950)
+	var camp:=preload("res://scripts/camp_npc_data.gd")
+	for id in camp.ACTORS:
+		for line in camp.ACTORS[id].lines:
+			if line.speaker=="npc":assert(not Voice.key_for(id,line.text).is_empty(),line.text)
+			else:
+				for skin in LoreData.CHARACTERS:assert(not Voice.key_for(skin,line.text).is_empty(),line.text)
 	for who in OysterLoreData.IDLE_LINES:
 		for line in OysterLoreData.IDLE_LINES[who]:assert(not Voice.key_for(str(who),str(line)).is_empty(),line)
 	for line in OysterLoreData.BARTENDER_TOASTS:assert(not Voice.key_for("counter",line).is_empty(),line)

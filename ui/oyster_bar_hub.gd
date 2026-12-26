@@ -139,6 +139,11 @@ func open_npc_talk(npc_id: String) -> void:
 		_tavern.set_player_skin(_local_skin())
 		_tavern.open_talk(npc_id, _player_callsign())
 
+func open_camp_talk(npc_id:String)->void:
+	if is_instance_valid(_tavern):
+		_tavern.set_player_skin(_local_skin())
+		_tavern.open_camp_talk(npc_id,_player_callsign())
+
 func open_npc_drinks(npc_id: String) -> void:
 	_selected_npc = npc_id
 	if is_instance_valid(_tavern):
