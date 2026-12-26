@@ -228,6 +228,15 @@ func solo()->void:
 	check(lobby._bar_room.room_ready,"approved actual room and loaded assets")
 	check(lobby._bar_room.npc_rigs.size()==4 and lobby._bar_room.npc_rigs.all(func(r):return r.part_count()==15),"four independent native social NPC rigs")
 	check(lobby._bar_room.npc_rigs[0]._skin=="oyster_counter","approved bartender's isolated modular art")
+	var counter:=lobby._bar_room.get_node("BoatCounter") as Node2D
+	var stools_in_front:=0
+	for entry in lobby._bar_room.draw_anchors:
+		var node:Node2D=entry.node
+		if node.get_child_count()!=1:continue
+		var art:=node.get_child(0) as Sprite2D
+		if is_instance_valid(art) and is_instance_valid(art.texture) and art.texture.resource_path.ends_with("/stool.svg"):
+			if node.z_index>counter.z_index:stools_in_front+=1
+	check(stools_in_front==4 and lobby._bar_room.get_node("BartenderPreview").z_index<counter.z_index,"all four stools in front; bartender stays behind counter")
 	check(lobby._bar_room.player_seats.size()==4,"four real native low-chair seats with role-specific axes")
 	var tent:=lobby.current_room.pieces.get_node("Prop_tent_supply") as Sprite2D
 	check(tent.has_node("BlueOysterEntranceBadge") and tent.region_rect==Rect2(1107,128,298,231) and tent.position==Vector2(493,125) and not lobby.current_room.walls.has_node("BlueOysterTent"),"same preexisting inactive tent and collider, no extra building")

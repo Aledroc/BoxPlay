@@ -158,10 +158,12 @@ func _build_furniture()->void:
 	for spec in [[11.,30.,.91],[15.,49.,.8]]:
 		var unit:=_group("Cask",iso(spec[0]+5.,spec[1]+5.))
 		_item(unit,"cask",spec[0],spec[1],0.,spec[2]);_box_collision(spec[0],spec[1],5.,5.)
-	# Back wall shelf is above walk space. Counter and all items count as
-	# one depth group: approaching a front edge cannot reveal a bottle
-	# through the front face or obscure the bartender behind the wood.
-	var bar:=_group("BoatCounter",iso(96.,79.))
+	# Counter is a long isometric prop. Sort it at the nearest projected
+	# left/front edge rather than its midpoint: the two left stools have
+	# smaller world Y than the midpoint even though they are in front.
+	# All artwork and collision coordinates remain in their original places;
+	# the bartender behind the counter still sorts below this edge.
+	var bar:=_group("BoatCounter",iso(21.,74.))
 	_item(bar,"counter",96.,60.)
 	_item(bar,"draft_taps",38.,55.,32.2,1.08,1)
 	_item(bar,"beer_mug_amber",40.8,60.,32.3,1.,2)
