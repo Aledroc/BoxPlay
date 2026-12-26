@@ -1,0 +1,507 @@
+{
+  "format": 1,
+  "name": "Delta-9",
+  "texture": "delta9_deck.png",
+  "source": "delta9_deck.svg",
+  "raster_scale": 2,
+  "faces": {
+    "leaf_0": {
+      "rect": [
+        8,
+        8,
+        360,
+        528
+      ],
+      "deck_copies": 1
+    },
+    "leaf_1": {
+      "rect": [
+        384,
+        8,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_2": {
+      "rect": [
+        760,
+        8,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_3": {
+      "rect": [
+        1136,
+        8,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_4": {
+      "rect": [
+        1512,
+        8,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_5": {
+      "rect": [
+        1888,
+        8,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_6": {
+      "rect": [
+        2264,
+        8,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_7": {
+      "rect": [
+        2640,
+        8,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_8": {
+      "rect": [
+        8,
+        552,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_9": {
+      "rect": [
+        384,
+        552,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_skip": {
+      "rect": [
+        760,
+        552,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_reverse": {
+      "rect": [
+        1136,
+        552,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "leaf_draw2": {
+      "rect": [
+        1512,
+        552,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_0": {
+      "rect": [
+        1888,
+        552,
+        360,
+        528
+      ],
+      "deck_copies": 1
+    },
+    "lantern_1": {
+      "rect": [
+        2264,
+        552,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_2": {
+      "rect": [
+        2640,
+        552,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_3": {
+      "rect": [
+        8,
+        1096,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_4": {
+      "rect": [
+        384,
+        1096,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_5": {
+      "rect": [
+        760,
+        1096,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_6": {
+      "rect": [
+        1136,
+        1096,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_7": {
+      "rect": [
+        1512,
+        1096,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_8": {
+      "rect": [
+        1888,
+        1096,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_9": {
+      "rect": [
+        2264,
+        1096,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_skip": {
+      "rect": [
+        2640,
+        1096,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_reverse": {
+      "rect": [
+        8,
+        1640,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "lantern_draw2": {
+      "rect": [
+        384,
+        1640,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_0": {
+      "rect": [
+        760,
+        1640,
+        360,
+        528
+      ],
+      "deck_copies": 1
+    },
+    "wave_1": {
+      "rect": [
+        1136,
+        1640,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_2": {
+      "rect": [
+        1512,
+        1640,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_3": {
+      "rect": [
+        1888,
+        1640,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_4": {
+      "rect": [
+        2264,
+        1640,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_5": {
+      "rect": [
+        2640,
+        1640,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_6": {
+      "rect": [
+        8,
+        2184,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_7": {
+      "rect": [
+        384,
+        2184,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_8": {
+      "rect": [
+        760,
+        2184,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_9": {
+      "rect": [
+        1136,
+        2184,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_skip": {
+      "rect": [
+        1512,
+        2184,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_reverse": {
+      "rect": [
+        1888,
+        2184,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wave_draw2": {
+      "rect": [
+        2264,
+        2184,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_0": {
+      "rect": [
+        2640,
+        2184,
+        360,
+        528
+      ],
+      "deck_copies": 1
+    },
+    "seal_1": {
+      "rect": [
+        8,
+        2728,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_2": {
+      "rect": [
+        384,
+        2728,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_3": {
+      "rect": [
+        760,
+        2728,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_4": {
+      "rect": [
+        1136,
+        2728,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_5": {
+      "rect": [
+        1512,
+        2728,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_6": {
+      "rect": [
+        1888,
+        2728,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_7": {
+      "rect": [
+        2264,
+        2728,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_8": {
+      "rect": [
+        2640,
+        2728,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_9": {
+      "rect": [
+        8,
+        3272,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_skip": {
+      "rect": [
+        384,
+        3272,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_reverse": {
+      "rect": [
+        760,
+        3272,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "seal_draw2": {
+      "rect": [
+        1136,
+        3272,
+        360,
+        528
+      ],
+      "deck_copies": 2
+    },
+    "wild_color": {
+      "rect": [
+        1512,
+        3272,
+        360,
+        528
+      ],
+      "deck_copies": 4
+    },
+    "wild_draw4": {
+      "rect": [
+        1888,
+        3272,
+        360,
+        528
+      ],
+      "deck_copies": 4
+    },
+    "back": {
+      "rect": [
+        2264,
+        3272,
+        360,
+        528
+      ],
+      "deck_copies": 0
+    }
+  },
+  "deck_count": 108,
+  "status": "asset-only, no gameplay or networking",
+  "note": "Wild illustrations use approved native avatar art; runtime PNG atlas includes all art."
+}
