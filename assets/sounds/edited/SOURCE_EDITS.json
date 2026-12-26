@@ -330,103 +330,387 @@
     "duration_sec": 0.214
   },
   "Weapon.Empty.Click.wav": {
-    "source_title": "Equipment clicks III",
-    "source_file": "equipment_clicks3.wav",
-    "source_url": "https://opengameart.org/content/equipment-clicks-iii",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "1cd2612f226886a7c0badbe26e9732e097a448e97cbea72a3e3cd2c8aa91ace8",
-    "rate_scale": 1.25,
-    "duration_sec": 0.064
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "metalClick.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/metalClick.ogg",
+        "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3",
+        "start_sec": 0.25,
+        "duration_sec": 0.12,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.52
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.145
   },
   "Weapon.Reload.Start.wav": {
-    "source_title": "Gun Reload clipload1 (BMacZero)",
-    "source_file": "clipload1.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "1cdc10c50a26834ce7562a5f2925b9aa1118e3bb58a86fea80f34558bf2c5101",
-    "rate_scale": 1,
-    "duration_sec": 0.18
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "clothBelt2.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/clothBelt2.ogg",
+        "sha256": "d545b1d9f20e6188140aaf551a96f1e82fe0d15f7ca066fac8b065e1231e0038",
+        "start_sec": 0.03,
+        "duration_sec": 0.39,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.45
+      },
+      {
+        "file": "metalClick.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/metalClick.ogg",
+        "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3",
+        "start_sec": 0.06,
+        "duration_sec": 0.12,
+        "offset_sec": 0.14,
+        "peak_before_mix": 0.56
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.415
   },
   "Weapon.Reload.Finish.wav": {
-    "source_title": "Gun Reload clipload2 (BMacZero)",
-    "source_file": "clipload2.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
-    "rate_scale": 1,
-    "duration_sec": 0.143
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "metalLatch.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/metalLatch.ogg",
+        "sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708",
+        "start_sec": 0,
+        "duration_sec": 0.23,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.7
+      },
+      {
+        "file": "impactMetal_light_001.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/impact-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/impact-sounds/impactMetal_light_001.ogg",
+        "sha256": "fba69c467ddd85da7b1d82e259f936b876d9ba6a3d6f1b24bdd10468e46bfe08",
+        "start_sec": 0,
+        "duration_sec": 0.15,
+        "offset_sec": 0.1,
+        "peak_before_mix": 0.28
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.275
   },
   "Weapon.Reload.rifle.Start.wav": {
-    "source_title": "Assault rifle reload",
-    "source_file": "assaultriflereload1_0.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sounds",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "efb2d724d634eabe6ba8d3065686abca848bb7497d4d43a5e4aed5e5ea23016f",
-    "rate_scale": 1,
-    "duration_sec": 0.24
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "beltHandle2.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/beltHandle2.ogg",
+        "sha256": "f3b692d5c83263c25bce779805b212dbab515d18a603c695fc6a1e8650cf5366",
+        "start_sec": 0.03,
+        "duration_sec": 0.34,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.5
+      },
+      {
+        "file": "impactMetal_light_001.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/impact-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/impact-sounds/impactMetal_light_001.ogg",
+        "sha256": "fba69c467ddd85da7b1d82e259f936b876d9ba6a3d6f1b24bdd10468e46bfe08",
+        "start_sec": 0,
+        "duration_sec": 0.16,
+        "offset_sec": 0.12,
+        "peak_before_mix": 0.29
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.365
   },
   "Weapon.Reload.rifle.Finish.wav": {
-    "source_title": "Shotgun cock/pump",
-    "source_file": "shotguncock_0.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "33e007321ba83301c861aef573f2c40b70bc62f8f24c0164877e6dd123e24371",
-    "rate_scale": 1.12,
-    "duration_sec": 0.232
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "metalLatch.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/metalLatch.ogg",
+        "sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708",
+        "start_sec": 0,
+        "duration_sec": 0.22,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.62
+      },
+      {
+        "file": "metalClick.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/metalClick.ogg",
+        "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3",
+        "start_sec": 0.24,
+        "duration_sec": 0.12,
+        "offset_sec": 0.11,
+        "peak_before_mix": 0.3
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.255
   },
   "Weapon.Reload.heavy.Start.wav": {
-    "source_title": "Gun reload 1",
-    "source_file": "gunreload1.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sounds",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "685cac6a184e3cc3ec09a25b6ddb1d6feffd86d469778f339aa423d384035c50",
-    "rate_scale": 0.82,
-    "duration_sec": 0.341
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "clothBelt.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/clothBelt.ogg",
+        "sha256": "f29560a2aea95bbfeb643e1e8f56ec2b6f7e32f32ce4e140645a36db81de3253",
+        "start_sec": 0.04,
+        "duration_sec": 0.58,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.48
+      },
+      {
+        "file": "metalPot2.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/metalPot2.ogg",
+        "sha256": "8e1f820d217d380fde10e969d109db34303e3f4d11c3951926eddef813d04ae2",
+        "start_sec": 0.22,
+        "duration_sec": 0.31,
+        "offset_sec": 0.13,
+        "peak_before_mix": 0.32
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.605
   },
   "Weapon.Reload.heavy.Finish.wav": {
-    "source_title": "Shotgun cock/pump",
-    "source_file": "shotguncock_0.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "33e007321ba83301c861aef573f2c40b70bc62f8f24c0164877e6dd123e24371",
-    "rate_scale": 0.78,
-    "duration_sec": 0.385
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "impactMetal_medium_002.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/impact-sounds",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/impact-sounds/impactMetal_medium_002.ogg",
+        "sha256": "7e89ce2ca0dbda95ea2b78d4b50791cab35c10d20e9f5ccd45dd0b00e99ff548",
+        "start_sec": 0,
+        "duration_sec": 0.11,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.73
+      },
+      {
+        "file": "metalPot2.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/metalPot2.ogg",
+        "sha256": "8e1f820d217d380fde10e969d109db34303e3f4d11c3951926eddef813d04ae2",
+        "start_sec": 0.54,
+        "duration_sec": 0.2,
+        "offset_sec": 0.11,
+        "peak_before_mix": 0.27
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.335
   },
   "Weapon.Reload.sidearm.Start.wav": {
-    "source_title": "Gun Reload clipload1 (BMacZero)",
-    "source_file": "clipload1.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "1cdc10c50a26834ce7562a5f2925b9aa1118e3bb58a86fea80f34558bf2c5101",
-    "rate_scale": 1.15,
-    "duration_sec": 0.139
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "handleSmallLeather.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/handleSmallLeather.ogg",
+        "sha256": "ae3cbf695aa0a8b98b5a80a835be5a3ccbd5446a24db2235cd4c3cd6fc92ed96",
+        "start_sec": 0.04,
+        "duration_sec": 0.23,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.5
+      },
+      {
+        "file": "metalClick.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/metalClick.ogg",
+        "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3",
+        "start_sec": 0.24,
+        "duration_sec": 0.12,
+        "offset_sec": 0.14,
+        "peak_before_mix": 0.4
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.285
   },
   "Weapon.Reload.sidearm.Finish.wav": {
-    "source_title": "Gun Reload clipload2 (BMacZero)",
-    "source_file": "clipload2.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
-    "rate_scale": 1.18,
-    "duration_sec": 0.121
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "metalClick.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/metalClick.ogg",
+        "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3",
+        "start_sec": 0.06,
+        "duration_sec": 0.3,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.68
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.325
   },
   "Weapon.Reload.throwable.Start.wav": {
-    "source_title": "Single bullet reload (BMacZero)",
-    "source_file": "singlebullet1.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "422bb2b92072cf8ecb77fda83e70d27bdcb7fa8cee33415ef66985a8cc14dde2",
-    "rate_scale": 1.05,
-    "duration_sec": 0.167
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "handleSmallLeather2.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/handleSmallLeather2.ogg",
+        "sha256": "a66f6db5918ad016c28a9f2768f127a7f39b5fa04481e5a3b4e78ebe2a1c282d",
+        "start_sec": 0.05,
+        "duration_sec": 0.23,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.52
+      },
+      {
+        "file": "beltHandle1.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/beltHandle1.ogg",
+        "sha256": "2ef665bd8b65dbe669f4560be38a6d8f04a162e618b15a49e3e71b58e558aab0",
+        "start_sec": 0.02,
+        "duration_sec": 0.16,
+        "offset_sec": 0.09,
+        "peak_before_mix": 0.27
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.275
   },
   "Weapon.Reload.throwable.Finish.wav": {
-    "source_title": "Gun Reload clipload2 (BMacZero)",
-    "source_file": "clipload2.wav",
-    "source_url": "https://opengameart.org/content/gun-reload-sound-effects",
+    "source_title": "Kenney CC0 game foley (RPG Audio / Impact Sounds)",
+    "source_author": "Kenney",
     "license": "CC0-1.0",
-    "source_sha256": "a5441641e7e9ede24f3ac311642e06265c6f480e3b1ba4b92c19c81c3a5e4d86",
-    "rate_scale": 0.96,
-    "duration_sec": 0.148
+    "source_url": "https://kenney.nl/assets/rpg-audio",
+    "source_format": "public CC0 game foley",
+    "preserve_source": true,
+    "mirror_license_record": "https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md",
+    "components": [
+      {
+        "file": "beltHandle1.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/beltHandle1.ogg",
+        "sha256": "2ef665bd8b65dbe669f4560be38a6d8f04a162e618b15a49e3e71b58e558aab0",
+        "start_sec": 0.02,
+        "duration_sec": 0.21,
+        "offset_sec": 0.0,
+        "peak_before_mix": 0.56
+      },
+      {
+        "file": "metalClick.ogg",
+        "author": "Kenney",
+        "license": "CC0-1.0",
+        "source_url": "https://kenney.nl/assets/rpg-audio",
+        "mirror": "https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/main/audio/rpg-audio/metalClick.ogg",
+        "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3",
+        "start_sec": 0.24,
+        "duration_sec": 0.13,
+        "offset_sec": 0.13,
+        "peak_before_mix": 0.25
+      }
+    ],
+    "edit": "artistic event mix, 22050 Hz mono; soft edge; peak limited to 0.8",
+    "duration_sec": 0.285
   },
   "Effect.Explosion.wav": {
     "source_title": "Explosion",

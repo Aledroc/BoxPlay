@@ -59,7 +59,7 @@ for model,src in [('rifle','Shot.HitWall.2.wav'),('heavy','Object.Barrel.Place.w
  extra[f'Weapon.Reload.{model}.Finish.wav']=('Object.Barrel.Place.wav',f'atrim=duration=0.19,highpass=f={170 if model=="heavy" else 370},lowpass=f=6300,volume=.81')
 for name,(src,filter) in {**{f'Weapon.{k}.Fire.wav':v for k,v in records.items()},**extra}.items():
  # A separately licensed source replacement takes precedence over this legacy recipe.
- if manifest.get(name,{}).get('source_url','').startswith('https://freesound.org/') and manifest[name].get('source_format')=='public HQ preview MP3':
+ if manifest.get(name,{}).get('preserve_source') or (manifest.get(name,{}).get('source_url','').startswith('https://freesound.org/') and manifest[name].get('source_format')=='public HQ preview MP3'):
   continue
  # Resample source before rate-based filters so the intended pitch is
  # relative to the original recording, then standardize output and limit.
