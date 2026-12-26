@@ -23,7 +23,15 @@ func _ready()->void:
 			var key:="banter_%s_%s"%[skin,event]
 			assert(Data.CLIPS.has(key),key)
 			expected+=1
-	assert(expected==675)
+	assert(expected==665)
+	var result_count:=0
+	for skin in OysterLoreData.GAME_BANTER:
+		for game in ["duel","cards","foam","fate"]:
+			for event in ["win","lose"]:
+				var row:=OysterLoreData.get_banter(skin,game,event)
+				assert(Data.CLIPS.has(row.voice_key) and Data.CLIPS[row.voice_key].text==row.text,row.voice_key)
+				result_count+=1
+	assert(result_count==120)
 	var checked:=0
 	var timed:=0
 	for key in Data.CLIPS:
@@ -40,7 +48,7 @@ func _ready()->void:
 		assert(last_chars==str(entry.text).length(),key)
 		if entry.timing_source=="fish_word_alignment":timed+=1
 		checked+=1
-	assert(timed==748 and checked==820)
+	assert(timed==872 and checked==944)
 	for who in OysterLoreData.IDLE_LINES:
 		for line in OysterLoreData.IDLE_LINES[who]:assert(not Voice.key_for(str(who),str(line)).is_empty(),line)
 	for line in OysterLoreData.BARTENDER_TOASTS:assert(not Voice.key_for("counter",line).is_empty(),line)

@@ -136,6 +136,11 @@ const NPCS := [
 						"speaker": "npc",
 						"mood": "warm",
 						"text": "Решай сам, {PLAYER}. Только когда вернёшься, не забудь, зачем здесь оставлен свет. Кружка за мой счёт."
+					},
+					{
+						"speaker": "npc",
+						"mood": "quiet",
+						"text": "Копию настоящего списка я передал связному в Дананге. Каждый, кого штаб заменил новым позывным, теперь записан под своим именем."
 					}
 				]
 			}
@@ -283,7 +288,7 @@ const NPCS := [
 					{
 						"speaker": "npc",
 						"mood": "quiet",
-						"text": "Не знаю. Надежда и ложь иногда говорят одинаково. Я выбираю слушать живых, {PLAYER}."
+						"text": "Картотека нашла акт опознания. Мой брат погиб у переправы в марте. В эфире Корневище повторяло его старый голос. Он не звал меня из болот."
 					}
 				]
 			}
@@ -432,6 +437,11 @@ const NPCS := [
 						"speaker": "npc",
 						"mood": "warm",
 						"text": "Теперь ставлю её только под словами, за которые отвечаю. Если ты не вернёшься, {PLAYER}, я не вычеркну тебя."
+					},
+					{
+						"speaker": "npc",
+						"mood": "quiet",
+						"text": "Приказ Омега и журнал потерь переданы в Дананг вместе. Они доказывают, что штаб предпочитал образцы эвакуации, а замены бойцов скрывал от семей."
 					}
 				]
 			}
@@ -580,6 +590,11 @@ const NPCS := [
 						"speaker": "npc",
 						"mood": "amused",
 						"text": "Ага. И потому что ты в следующий раз опять принесёшь мне порванный ремень. За живых!"
+					},
+					{
+						"speaker": "npc",
+						"mood": "quiet",
+						"text": "Картотека нашла накладную: Вэнс забрал магнитофон, чтобы сравнить записи с голосами из болот. Сын мой погиб, его опознали в медпункте. Теперь у обеих историй есть ответ."
 					}
 				]
 			}
@@ -875,6 +890,11 @@ const GAME_BANTER := {
 static func get_banter(skin:String,game:String,event:String)->Dictionary:
 	var voice:Dictionary=GAME_BANTER.get(skin,GAME_BANTER["boxhead"])
 	var key:=game if event=="start" else event
+	var outcome:=preload("res://scripts/oyster_result_banter.gd").line(skin,game,event)
+	if not outcome.is_empty():
+		var speaker_id:=skin if GAME_BANTER.has(skin) else "boxhead"
+		var call:="СЧЁТЧИК" if speaker_id=="oyster_counter" else str(LoreData.get_character(speaker_id).get("callsign","БОЕЦ"))
+		return {"speaker":call,"text":outcome,"mood":"warm" if event=="win" else "quiet","voice_key":"result_%s_%s_%s"%[speaker_id,game,event]}
 	var text:="Ничья. Никого не списываем." if event=="tie" else str(voice.get(key,voice.get("pressure","Сыграем спокойно.")))
 	var mood:="amused" if skin in ["deadpool","boykisser","oyster_counter"] else ("tense" if event=="pressure" else "warm" if event=="win" else "quiet")
 	var callsign:="СЧЁТЧИК" if skin=="oyster_counter" else str(LoreData.get_character(skin).get("callsign","БОЕЦ"))

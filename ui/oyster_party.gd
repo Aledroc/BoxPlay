@@ -317,7 +317,7 @@ func sync(data:Dictionary) -> void:
 	if data.finished:
 		if not _game_over_banter:
 			_game_over_banter=true
-			stage.play_banter(mode,"win" if int(data.winner)>=0 else "tie",posmod(int(data.winner)-seat,names.size()) if int(data.winner)>=0 else 0)
+			stage.play_result_banter(mode,posmod(int(data.winner)-seat,names.size()) if int(data.winner)>=0 else -1)
 		if _foam_finished:return
 		_foam_finished=true
 		if data.winner>=0:

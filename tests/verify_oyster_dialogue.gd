@@ -64,7 +64,7 @@ func _ready()->void:
 		for game in ["duel","cards","foam","fate"]:
 			var bark:Dictionary=OysterLoreData.get_banter(skin,game,"start")
 			assert(not str(bark.text).is_empty() and bark.speaker==LoreData.get_character(skin).callsign)
-			for event in ["pressure","win"]:assert(not str(OysterLoreData.get_banter(skin,game,event).text).is_empty())
+			for event in ["pressure","win","lose"]:assert(not str(OysterLoreData.get_banter(skin,game,event).text).is_empty())
 	var stage=preload("res://ui/delta9_stage.gd").new()
 	stage.skins=["bambo","gijoe"]
 	add_child(stage)
@@ -75,7 +75,32 @@ func _ready()->void:
 	assert(serial==1)
 	stage.play_banter("duel","pressure",1)
 	assert(stage.caption.get_parsed_text().begins_with("ДЖО-68") and stage._banter_serial==serial+1)
+	for game in ["duel","cards","foam","fate"]:
+		for who in stage.skins.size():
+			var exchange:Array[Dictionary]=stage.result_banter_lines(game,who)
+			assert(exchange.size()==2 and exchange[0].seat==who and exchange[0].event=="win")
+			assert(exchange[1].seat!=who and exchange[1].event=="lose")
+			assert(exchange[0].line.text!=exchange[1].line.text)
+	# Run the real cinematic queue once: winner's caption, then loser's.
+	stage.play_result_banter("duel",1)
+	await get_tree().create_timer(.75).timeout
+	assert(stage.caption.get_parsed_text().begins_with("ДЖО-68"),"winner speaks first")
+	var winner_line:Dictionary=OysterLoreData.get_banter("gijoe","duel","win")
+	var hold:=maxf(clampf(str(winner_line.text).length()*.042+1.6,2.4,5.2),preload("res://ui/lore_voice.gd").length_for(str(winner_line.voice_key))+.25)
+	await get_tree().create_timer(hold+.35).timeout
+	assert(stage.caption.get_parsed_text().begins_with("БАМБО"),"loser answers second")
+	stage.skins=["bambo","gijoe","bond","chief"]
+	var exchange4:Array[Dictionary]=stage.result_banter_lines("cards",2)
+	assert(exchange4.size()==4 and exchange4[0].seat==2)
+	for i in range(1,4):assert(exchange4[i].event=="lose")
 	stage.queue_free()
+	var seen:Dictionary={}
+	for skin in OysterLoreData.GAME_BANTER:
+		for game in ["duel","cards","foam","fate"]:
+			for event in ["win","lose"]:
+				var line:Dictionary=OysterLoreData.get_banter(skin,game,event)
+				assert(not seen.has(line.text),line.text);seen[line.text]=true
+	assert(seen.size()==120)
 	print("OYSTER_DIALOGUE_OK: 24 chapters, 4 personal gates, alternating speakers, explicit skip, incomplete chapter not consumed; 14 masks across all mini-games")
 	scene.queue_free()
 	await get_tree().process_frame

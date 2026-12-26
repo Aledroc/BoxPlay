@@ -172,6 +172,50 @@ func play_banter(game:String,event:String,who:int=0,pair:bool=false)->void:
 			caption.text=""
 			caption.rotation=0.)
 
+# Finish with an actual exchange: the victor first, then each other seat.
+# Each caption owns its complete voice duration, never overlays the next one.
+var _result_banter_played:=false
+func play_result_banter(game:String,winner:int)->void:
+	if not is_instance_valid(caption) or skins.is_empty() or intro or _result_banter_played:return
+	_result_banter_played=true
+	if winner<0:
+		play_banter(game,"tie",0,true);return
+	if winner>=skins.size():return
+	_banter_serial+=1
+	var serial:=_banter_serial
+	if _banter_tween:_banter_tween.kill()
+	_banter_tween=create_tween()
+	_banter_tween.tween_interval(.48)
+	for item in result_banter_lines(game,winner):
+		var line:Dictionary=item.line
+		_banter_tween.tween_callback(_show_result_line.bind(int(item.seat),line))
+		_banter_tween.tween_interval(maxf(clampf(str(line.text).length()*.042+1.6,2.4,5.2),LoreVoice.length_for(str(line.voice_key))+.25))
+	_banter_tween.tween_callback(func():
+		if serial==_banter_serial:
+			LoreVoice.silence(caption);caption.text="";caption.rotation=0.)
+
+func result_banter_lines(game:String,winner:int)->Array[Dictionary]:
+	var result:Array[Dictionary]=[]
+	if winner<0 or winner>=skins.size():return result
+	var order:Array[int]=[winner]
+	for i in skins.size():
+		if i!=winner:order.append(i)
+	for i in order:
+		var event:="win" if i==winner else "lose"
+		result.append({"seat":i,"event":event,"line":OysterLoreData.get_banter(str(skins[i]),game,event)})
+	return result
+
+var _result_camera:Tween
+func _show_result_line(seat:int,line:Dictionary)->void:
+	_show_banter_line(line)
+	if seat<0 or seat>=actors.size() or not is_instance_valid(camera):return
+	if _result_camera:_result_camera.kill()
+	var part:Sprite2D=actors[seat].get_part("head")
+	if not is_instance_valid(part):return
+	_result_camera=create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_result_camera.tween_property(camera,"position",part.global_position+Vector2(0.,2.),.48)
+	_result_camera.parallel().tween_property(camera,"zoom",Vector2.ONE*10.2,.48)
+
 func _show_banter_line(line:Dictionary)->void:
 	_line(str(line.speaker)+"  /  "+str(line.text))
 	var mood:=str(line.mood)
@@ -272,7 +316,7 @@ func focus_actor(who:int, final:bool) -> void:
 	shots.parallel().tween_property(head,"rotation",.10 if who else -.10,.32)
 	shots.tween_property(head,"rotation",0.,.26)
 	if final:
-		play_banter("cards","win",who)
+		play_result_banter("cards",who)
 	else:
 		_move(CENTER+Vector2(0,3),6.2,.4)
 

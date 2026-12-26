@@ -27,7 +27,7 @@ func finish(text:String) -> void:
 	elapsed = maxf(elapsed,0.)
 	stage.sound("impact")
 	stage.sound("crowd")
-	stage.play_banter("duel","tie" if text=="НИЧЬЯ" else "win",1 if text=="ПОРАЖЕНИЕ" else 0)
+	stage.play_result_banter("duel",-1 if text=="НИЧЬЯ" else (1 if text=="ПОРАЖЕНИЕ" else 0))
 var skin := "boxhead"
 var stage := preload("res://ui/delta9_stage.gd").new()
 var elapsed := -3.
