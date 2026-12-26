@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+[ext_resource type="Script" path="res://assets/stratagems/vest_study/pose_board.gd" id="1"]
+[node type="Node2D" name="TextileVestStudy"]
+script = ExtResource("1")
+target_direction = 0
+[node type="Camera2D" name="Camera2D" parent="."]
+position = Vector2(3,-11)
+zoom = Vector2(12,12)
