@@ -27,9 +27,13 @@ var offer_timeout := 12.0
 var watching := false
 var nearby := false
 var hub: OysterBarHub
+var jukebox:=preload("res://world/rooms/oyster_jukebox.gd").new()
 
 func _ready() -> void:
 	lobby = get_parent()
+	jukebox.name="Jukebox"
+	jukebox.lobby=lobby
+	add_child(jukebox)
 	call_deferred("_install_hub")
 
 func _install_hub() -> void:
@@ -49,6 +53,10 @@ func _install_hub() -> void:
 	hub.invite_declined.connect(func(): send("decline"))
 	hub.waiting_cancelled.connect(func():send("leave"))
 	hub.spectate_requested.connect(func():send("watch"))
+	hub.music_selected.connect(jukebox.choose)
+	hub.music_stopped.connect(func():jukebox.choose(""))
+	hub.music_next.connect(jukebox.next_record)
+	jukebox.changed.connect(hub.set_music_status)
 	hub.action_requested.connect(func(action_id: String):
 		if action_id == "sit":
 			if lobby.has_method("request_blue_oyster_seat"):
@@ -72,6 +80,7 @@ func _install_hub() -> void:
 			lobby.request_blue_oyster_seat()
 	)
 	host.add_child(hub)
+	hub.set_music_status(jukebox.audio.track_id)
 
 func _ignore_mouse_recursive(node: Node) -> void:
 	if node is Control:
@@ -245,6 +254,8 @@ func _leave(slot:int) -> void:
 	elif phase!="end":_reset()
 
 func host_lost() -> void:
+	jukebox.audio.select("")
+	jukebox.changed.emit("")
 	receive(local_epoch,"clear",{})
 	local_epoch = 0
 

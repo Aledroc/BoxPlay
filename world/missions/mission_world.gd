@@ -220,6 +220,10 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 		if action=="trophy":
 			_collect_nearest_trophy(actor)
 			return
+		if action in ["jeep_radio_toggle","jeep_radio_next"]:
+			var radio_jeep:=JeepM151.nearest_for(actor)
+			if is_instance_valid(radio_jeep) and radio_jeep.driver==actor:radio_jeep.radio_action(actor,action=="jeep_radio_next")
+			return
 		if action=="jeep_lights":
 			var occupied:=JeepM151.nearest_for(actor)
 			if is_instance_valid(occupied) and occupied.driver==actor:occupied.toggle_headlights(actor)

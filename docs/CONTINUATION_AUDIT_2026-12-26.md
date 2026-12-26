@@ -37,3 +37,11 @@
 - The visible hub shows its own spectate button beside the table status, only while the host permits watching and the local player is within reach. E remains supported. All spectator requests are still host checked.
 - The winner label tolerates a departed actor. Original scene animations and game logic remain intact; no RPC signatures changed.
 - Source-only validation, no live ENet run.
+
+
+### Shared music library — Blue Oyster and M151
+- Native jukebox prop, dedicated Radio tab, choose record, next and stop. Host authorizes commands only from players inside the bar. Shared track filename + playback time; music is locally loaded, never transferred through LAN.
+- Inside the tent, full-band music; outdoors near its entrance, low-pass filtering and distance falloff to silence. Vehicle driver J toggles radio, K advances; passengers hear it and nearby pedestrians hear a reduced, filtered sound.
+- Public redistributable tracks in assets/sounds/radio_music/ are imported by Godot and included in all-resources exports automatically. Identical player-owned copies can instead be installed in Documents/Black Lotus/Music, never committed to public GitHub. Supported formats OGG, MP3 and WAV.
+- Shared jeep snapshots carry selected file ID and clock. Network protocol 57. Incompatible older builds cannot join. Music setting applies independently of SFX.
+- Source-only validation; Godot playback and live multiplayer not yet run.

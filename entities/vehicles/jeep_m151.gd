@@ -70,6 +70,41 @@ var _trace:=GroundTrace.new()
 var _headlamp:=RoadLamp.new()
 var _effect_surface:="grass"
 var _wear:=Wear.new()
+const RadioCatalog=preload("res://effects/field_music_catalog.gd")
+var radio:=preload("res://effects/field_radio_audio.gd").new()
+var _radio_change_ms:=-1000
+var _radio_hint:=Label.new()
+
+func radio_action(player:PlayerEntity,next_track:bool)->bool:
+	if replica or is_dead or player!=driver or not is_instance_valid(player) or player.is_dead or player.map_open:return false
+	var now:=Time.get_ticks_msec()
+	if now-_radio_change_ms<300:return false
+	_radio_change_ms=now
+	var id:=RadioCatalog.next(radio.track_id) if next_track or radio.track_id.is_empty() else ""
+	radio.select(id)
+	return true
+
+func _update_radio()->void:
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var local_slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+	var listener:PlayerEntity
+	for actor in get_tree().get_nodes_in_group("players"):
+		if actor is PlayerEntity and actor.player_index==local_slot and not actor.is_dead:
+			listener=actor
+			break
+	var occupied:=is_instance_valid(listener) and listener in riders
+	_radio_hint.visible=occupied and listener==driver and not listener.map_open
+	if _radio_hint.visible:
+		var hint_text:="J  РАДИО  /  K  СЛЕДУЮЩАЯ    ·    "+RadioCatalog.title(radio.track_id)
+		if _radio_hint.text!=hint_text:_radio_hint.text=hint_text
+	if not is_instance_valid(listener) or radio.track_id.is_empty():
+		radio.set_audibility(0.,900.)
+	elif occupied:
+		radio.set_audibility(.42,6200.)
+	else:
+		var distance:=listener.global_position.distance_to(global_position)
+		radio.set_audibility(.12*(1.-smoothstep(20.,195.,distance)),1150.)
+
 
 func toggle_headlights(player:PlayerEntity)->bool:
 	if replica or is_dead or player!=driver or not is_instance_valid(player) or player.is_dead or player.map_open:return false
@@ -122,6 +157,26 @@ func _ready() -> void:
 	var engine := VehicleAudio.new()
 	engine.name = "EngineLoop"
 	add_child(engine)
+	add_child(radio)
+	radio.track_ended.connect(func():
+		if not replica:radio.select(RadioCatalog.next(radio.track_id)))
+	var radio_overlay:=CanvasLayer.new()
+	radio_overlay.layer=4
+	add_child(radio_overlay)
+	radio_overlay.add_child(_radio_hint)
+	_radio_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_radio_hint.offset_left=-525.
+	_radio_hint.offset_top=-95.
+	_radio_hint.offset_right=-14.
+	_radio_hint.offset_bottom=-65.
+	_radio_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	_radio_hint.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	_radio_hint.add_theme_font_override("font",preload("res://assets/fonts/field/Oswald-Bold.ttf"))
+	_radio_hint.add_theme_font_size_override("font_size",15)
+	_radio_hint.add_theme_color_override("font_color",Color("#dec99b"))
+	_radio_hint.add_theme_color_override("font_outline_color",Color("#101410"))
+	_radio_hint.add_theme_constant_override("outline_size",4)
+	_radio_hint.hide()
 	if branch_id.is_empty() and not replica and UpgradeManager.get_level("jeep_m151", "stratagem") > 0:
 		apply_branch_mods(UpgradeManager.get_stratagem_modifiers("jeep_m151"))
 
@@ -162,6 +217,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	var nm := get_node_or_null("/root/NetworkManager")
 	var online: bool = nm != null and nm.is_network_active()
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+	if key in [KEY_J,KEY_K] and is_instance_valid(driver) and not driver.is_dead and not driver.map_open:
+		if driver.player_index!=(nm.get_local_player_index() if online else 1):return
+		if replica:nm.send_client_weapon_action("jeep_radio_next" if key==KEY_K else "jeep_radio_toggle")
+		else:radio_action(driver,key==KEY_K)
+		get_viewport().set_input_as_handled()
+		return
 	if key==KEY_H and is_instance_valid(driver) and not driver.is_dead and not driver.map_open:
 		if online:
 			if driver.player_index!=nm.get_local_player_index():return
@@ -327,6 +388,7 @@ func _sync_riders() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_update_radio()
 	if is_dead:
 		return
 	if replica:
@@ -513,11 +575,12 @@ func network_state() -> Array:
 	for p in riders:
 		slots.append(p.player_index if is_instance_valid(p) else 0)
 	return [get_instance_id(), global_position, rotation, _art.rolling_distance, health, slots, velocity,
-		_art.signed_odometer, _art.body_pose,headlights_on,_trace.surface_code(_effect_surface),_wear.snapshot(),_art.wheel_offsets]
+		_art.signed_odometer, _art.body_pose,headlights_on,_trace.surface_code(_effect_surface),_wear.snapshot(),_art.wheel_offsets,radio.track_id,radio.age]
 
 
 func apply_replica(data: Array, world: Node) -> void:
 	_network_target = data[1]
+	if data.size()>14:radio.sync(str(data[13]),float(data[14]))
 	var snap:=not _received or global_position.distance_to(_network_target)>160.
 	_network_heading=float(data[2]);_snapshot_age=0.
 	if snap:

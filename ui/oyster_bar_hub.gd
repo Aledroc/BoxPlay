@@ -8,6 +8,9 @@ extends Control
 signal invite_accepted
 signal invite_declined
 signal waiting_cancelled
+signal music_selected(track_id:String)
+signal music_stopped
+signal music_next
 signal spectate_requested
 signal action_requested(action_id: String)
 
@@ -30,6 +33,9 @@ var _panel: PanelContainer
 var _tab_table_btn: Button
 var _tab_npc_btn: Button
 var _tab_drinks_btn: Button
+var _tab_music_btn: Button
+var _playing_id:=""
+var _music_label:Label
 var _content: VBoxContainer
 var _seat_status_lbl: Label
 var _status_lbl: Label
@@ -335,11 +341,13 @@ func _build_ui() -> void:
 	vb.add_child(tabs)
 
 	_tab_table_btn = _make_tab_btn("СТОЛ", "table")
-	_tab_npc_btn = _make_tab_btn("NPC И БАР", "npc")
+	_tab_npc_btn = _make_tab_btn("NPC", "npc")
 	_tab_drinks_btn = _make_tab_btn("НАПИТКИ", "drinks")
 	tabs.add_child(_tab_table_btn)
 	tabs.add_child(_tab_npc_btn)
 	tabs.add_child(_tab_drinks_btn)
+	_tab_music_btn=_make_tab_btn("РАДИО","music")
+	tabs.add_child(_tab_music_btn)
 
 	_content = VBoxContainer.new()
 	_content.add_theme_constant_override("separation", 5)
@@ -398,6 +406,7 @@ func _rebuild_content() -> void:
 	_style_tab(_tab_table_btn, _tab == "table")
 	_style_tab(_tab_npc_btn, _tab == "npc")
 	_style_tab(_tab_drinks_btn, _tab == "drinks")
+	_style_tab(_tab_music_btn, _tab == "music")
 
 	if _tab == "table":
 		_sit_btn = _add_action_btn("СЕСТЬ [E]", "sit")
@@ -425,6 +434,8 @@ func _rebuild_content() -> void:
 			mug.custom_minimum_size = Vector2(76, 32)
 			mug.pressed.connect(func(): open_npc_drinks(nid))
 			row.add_child(mug)
+	elif _tab=="music":
+		_build_music_menu()
 	else:
 		var lbl := Label.new()
 		lbl.text = "Меню бара · %d из %d кружек" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
@@ -447,3 +458,47 @@ func _add_action_btn(title: String, id: String) -> Button:
 	)
 	_content.add_child(b)
 	return b
+
+const RadioCatalog=preload("res://effects/field_music_catalog.gd")
+func set_music_status(id:String)->void:
+	_playing_id=id
+	if is_instance_valid(_music_label):_music_label.text="ИГРАЕТ: "+RadioCatalog.title(id)
+
+func _build_music_menu()->void:
+	_music_label=Label.new()
+	_music_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	VietnamTheme.apply_label(_music_label,false)
+	_content.add_child(_music_label)
+	set_music_status(_playing_id)
+	var tracks:=RadioCatalog.ids()
+	var choices:=OptionButton.new()
+	choices.fit_to_longest_item=false
+	choices.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	choices.custom_minimum_size=Vector2(235,34)
+	_content.add_child(choices)
+	for id in tracks:choices.add_item(RadioCatalog.title(str(id)))
+	if tracks.has(_playing_id):choices.select(tracks.find(_playing_id))
+	var play_button:=Button.new()
+	play_button.text="ПОСТАВИТЬ ПЛАСТИНКУ"
+	VietnamTheme.apply_button(play_button,13)
+	_content.add_child(play_button)
+	play_button.disabled=tracks.is_empty()
+	play_button.pressed.connect(func():
+		if choices.selected>=0 and choices.selected<tracks.size():music_selected.emit(str(tracks[choices.selected])))
+	var next_button:=Button.new()
+	next_button.text="СЛЕДУЮЩАЯ"
+	VietnamTheme.apply_button(next_button,13)
+	next_button.disabled=tracks.is_empty()
+	next_button.pressed.connect(func():music_next.emit())
+	_content.add_child(next_button)
+	var stop_button:=Button.new()
+	stop_button.text="ВЫКЛЮЧИТЬ"
+	VietnamTheme.apply_button(stop_button,13)
+	stop_button.pressed.connect(func():music_stopped.emit())
+	_content.add_child(stop_button)
+	if tracks.is_empty():
+		var hint:=Label.new()
+		hint.text="Нет записей. Добавь OGG, MP3 или WAV в Документы / Black Lotus / Music."
+		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		VietnamTheme.apply_label(hint,false)
+		_content.add_child(hint)

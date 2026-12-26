@@ -183,6 +183,15 @@ func _build_furniture()->void:
 	_box_collision(193.,113.,15.4,12.5)
 	_add_player_chair("ArchiveSouthChair",7,193.,141.)
 	_add_player_chair("ArchiveWestChair",1,166.,113.)
+	var jukebox:=_group("Jukebox",iso(211.,43.))
+	var radio_art:=Sprite2D.new()
+	radio_art.texture=preload("res://assets/lobby/blue_oyster_runtime/jukebox.svg")
+	radio_art.centered=false
+	radio_art.offset=Vector2(-24.,-63.)
+	radio_art.scale=Vector2.ONE*.64
+	radio_art.modulate=Color(.86,.85,.77)
+	jukebox.add_child(radio_art)
+	_box_collision(211.,43.,7.5,6.)
 
 func _chair_sprite(parent_node:Node2D,direction:int,back:bool,at:Vector2)->void:
 	var path:="res://assets/lobby/blue_oyster_runtime/field_chair_%d_%s.svg"%[direction,"backrest" if back else "base"]
