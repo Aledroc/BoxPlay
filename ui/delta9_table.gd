@@ -222,20 +222,18 @@ func _refresh() -> void:
 	elif uno_pending>0:
 		_button("ПОЙМАТЬ УНО",Vector2(15,12),150,_uno.bind(Rules.CATCH_UNO))
 	_label("ДЕЛЬТА-9    •    "+SUITS[suit],405)
-	# Центральный увеличенный стол с колодой и крупной активной картой сброса
-	var felt := Panel.new()
-	felt.position = Vector2(214,132)
-	felt.size = Vector2(372,218)
-	felt.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#1e2b20e6"),Color("#c9a24b"),2,8,0,0))
-	board.add_child(felt)
+	# The actual isometric table, discard and card movement belong to the
+	# cinematic stage. Do not cover it with a second opaque UI table.
+	# Readable upright previews stay in the margins, away from the actors.
 	var suit_col := Color(COLORS.get(suit,"c9a24b"))
 	var active_frame := ColorRect.new()
 	active_frame.color = suit_col
-	active_frame.position = Vector2(403,157)
-	active_frame.size = Vector2(114,162)
+	active_frame.position = Vector2(718,112)
+	active_frame.size = Vector2(76,112)
+	active_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board.add_child(active_frame)
-	_card("back",Vector2(266,172),88)
-	_card(pile.back(),Vector2(408,162),104)
+	_card("back",Vector2(12,115),66)
+	_card(pile.back(),Vector2(721,115),70)
 
 	_label(message,332)
 	var active := turn==0 and not ended and pending<0

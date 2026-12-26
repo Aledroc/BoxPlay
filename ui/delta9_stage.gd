@@ -43,6 +43,7 @@ var typing:Tween
 var intro := true
 var deal := []
 var rows := []
+var _row_pool:Array[Sprite2D]=[]
 signal ready_to_play
 
 func setup(skin:String, back:Texture2D, duel:=false) -> void:
@@ -87,6 +88,9 @@ void fragment(){
 	for i in 4:
 		_prop(back,Vector2(6,2.5-i*.22))
 	reveal = _prop(back,Vector2(0,0))
+	# Slightly enlarge the real discard in the isometric table plane.
+	var discard_pose:=reveal.transform
+	reveal.transform=Transform2D(discard_pose.x*1.16,discard_pose.y*1.16,discard_pose.origin)
 	for i in actors.size()*7:
 		var card := _prop(back,Vector2(6,2.5))
 		card.scale *= .66
@@ -131,16 +135,30 @@ func _prop(tex:Texture2D, offset:Vector2) -> Sprite2D:
 	return s
 
 func display_hands(hands:Array, back:Texture2D) -> void:
-	for sprite in rows:sprite.queue_free()
+	# Reuse at most nine cosmetic card backs per seat. A turn, colour
+	# choice or UNO declaration must not destroy/rebuild all table sprites.
+	# The visible rows array still contains only current cards for place().
 	rows.clear()
+	var cursor:=0
 	for i in hands.size():
 		var count := mini(9,hands[i].size())
 		for j in count:
 			var u := (j-(count-1)*.5)*minf(4.,13./maxi(1,count-1))
-			var sprite := _prop(back,_row_point(i,u))
-			sprite.scale *= .66
+			var point:=_row_point(i,u)
+			var sprite:Sprite2D
+			if cursor<_row_pool.size():
+				sprite=_row_pool[cursor]
+				sprite.position=CENTER+point
+				sprite.texture=back
+			else:
+				sprite=_prop(back,point)
+				sprite.scale *= .66
+				_row_pool.append(sprite)
+			sprite.show()
 			sprite.set_meta("owner_index",i)
 			rows.append(sprite)
+			cursor+=1
+	for j in range(cursor,_row_pool.size()):_row_pool[j].hide()
 
 func _row_point(i:int,u:float) -> Vector2:
 	var lane:int = lanes[i]
