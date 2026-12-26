@@ -8,7 +8,17 @@ func _ready() -> void:
 	add_child(collider)
 	var floor_art := FloorArt.new()
 	floor_art.position = iso(35,142,20)
+	floor_art.z_index=-30
 	add_child(floor_art)
+	# Reuse native tent and bar props in the private cinematic set.
+	# Scenery has lower depth than actors/table, so bodies remain readable.
+	_decor("rush_mat",35,142,0,.68,-12)
+	_decor("bottle_shelf",5,108,0,.56,-9)
+	_decor("canvas_patched_north",17,92,0,.6,-15)
+	_decor("canvas_patched_west",-18,142,0,.6,-15)
+	_decor("bamboo_post",4,102,0,.72,-8)
+	_decor("cask",76,110,0,.58,-7)
+	_decor("hurricane_lamp",62,115,8,.55,-6)
 	var table := _group("CardTable",iso(35,155))
 	if duel:
 		var bench := Bench.new()

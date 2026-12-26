@@ -155,7 +155,14 @@ func _button(value:String,pos:Vector2,w:int,cb:Callable,tint:=Color("#384636")) 
 	b.text = value
 	b.position = pos
 	b.size = Vector2(w,36)
-	b.add_theme_stylebox_override("normal",VietnamTheme.flat_style(tint,PAPER,1,0,3,2))
+	VietnamTheme.apply_button(b,13)
+	b.focus_mode=Control.FOCUS_NONE
+	for state_name in ["normal","hover","pressed","disabled","focus"]:
+		var shade:=tint if state_name=="normal" else (tint.lightened(.16) if state_name in ["hover","focus"] else tint.darkened(.22))
+		var style:=VietnamTheme.flat_style(shade,Color("#171a16") if state_name=="normal" else Color("#bc9a60"),2,3,5,4)
+		style.border_width_bottom=3
+		b.add_theme_stylebox_override(state_name,style)
+	b.size=Vector2(w,36)
 	b.pressed.connect(cb)
 	board.add_child(b)
 
@@ -187,7 +194,7 @@ func _card(id:String,pos:Vector2,w:float,index:=-1) -> Control:
 
 func _seat_tag(i:int) -> void:
 	var lane:int = stage.lanes[i]
-	var pos:Vector2 = [Vector2(76,218),Vector2(88,93),Vector2(569,93),Vector2(581,218)][lane]
+	var pos:Vector2 = [Vector2(128,218),Vector2(112,93),Vector2(569,93),Vector2(581,218)][lane]
 	var tag := Label.new()
 	tag.position = pos
 	tag.size = Vector2(143,43)
@@ -232,8 +239,13 @@ func _refresh() -> void:
 	active_frame.size = Vector2(76,112)
 	active_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board.add_child(active_frame)
-	_card("back",Vector2(12,115),66)
+	var stock_card:=_card("back",Vector2(22,115),66)
+	stock_card.name="StockPreview"
 	_card(pile.back(),Vector2(721,115),70)
+	if turn==0 and pending<0 and not locked and not hands[0].any(func(id):return _legal(id)):
+		var draw_button_pos:=Vector2(8,219)
+		_button("ВЗЯТЬ КАРТУ",draw_button_pos,96,_take,Color("#5b653e"))
+		board.get_child(board.get_child_count()-1).name="DrawFromStock"
 
 	_label(message,332)
 	var active := turn==0 and not ended and pending<0
@@ -263,7 +275,7 @@ func _refresh() -> void:
 	elif playable:
 		_label("Ваш ход   ·   Выберите подсвеченную карту",425)
 	else:
-		_button("ВЗЯТЬ КАРТУ",Vector2(310,425),180,_take)
+		_label("Ваш ход   ·   Возьмите карту из колоды",425)
 
 func _input(event:InputEvent) -> void:
 	if stage.intro and event is InputEventKey and event.pressed and event.keycode==KEY_SPACE:
