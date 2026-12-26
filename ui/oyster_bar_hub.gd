@@ -41,6 +41,7 @@ var _seat_status_lbl: Label
 var _status_lbl: Label
 var _buff_lbl: Label
 var _sit_btn: Button
+var _toast_btn: Button
 var _exit_btn: Button
 
 var _invite_banner: PanelContainer
@@ -172,6 +173,8 @@ func _sync_with_lobby() -> void:
 			_switch_tab("table")
 		elif near_bar and not _was_near_bar and not is_seated:
 			_switch_tab("npc")
+		if is_instance_valid(_toast_btn):
+			_toast_btn.disabled=not is_seated or _offer_active or SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY
 		_was_seated = is_seated
 		_was_near_bar = near_bar
 
@@ -396,6 +399,7 @@ func _rebuild_content() -> void:
 	for c in _content.get_children():
 		c.queue_free()
 	_sit_btn = null
+	_toast_btn = null
 	_exit_btn = null
 	var used := SaveData.get_oyster_mugs_used() if is_instance_valid(SaveData) else 0
 	var active_buff_id := SaveData.get_oyster_active_buff() if is_instance_valid(SaveData) else ""
@@ -443,6 +447,8 @@ func _rebuild_content() -> void:
 		lbl.add_theme_font_size_override("font_size", 13)
 		_content.add_child(lbl)
 		_add_action_btn("ОТКРЫТЬ 10 НАПИТКОВ", "open_drinks")
+		_toast_btn=_add_action_btn("ЗАКАЗАТЬ НА ВСЕХ · ТОСТ","toast")
+		_toast_btn.disabled=not _was_seated or used>=OysterLoreData.MAX_MUGS_PER_LOBBY
 
 func _add_action_btn(title: String, id: String) -> Button:
 	var b := Button.new()
@@ -502,3 +508,7 @@ func _build_music_menu()->void:
 		hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		VietnamTheme.apply_label(hint,false)
 		_content.add_child(hint)
+
+
+func show_toast_notice(text:String)->void:
+	if is_instance_valid(_status_lbl):_status_lbl.text=text

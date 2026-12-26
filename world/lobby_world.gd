@@ -3058,15 +3058,16 @@ func _open_delta_table(duel:=false)->void:
 func _show_oyster_game(data:Dictionary)->void:
 	if is_instance_valid(_delta_table):_delta_table.queue_free()
 	var scene:Script = preload("res://ui/oyster_duel.gd") if data.duel else DELTA_TABLE
-	if data.game in ["foam","fate"]:scene=preload("res://ui/oyster_party.gd")
+	if data.game in ["foam","fate","toast"]:scene=preload("res://ui/oyster_party.gd")
 	var panel = scene.new()
 	_delta_table=panel
 	panel.stage.skins=data.skins
 	panel.seat=data.seat
 	panel.skin=data.skins[0]
-	if data.game in ["foam","fate"]:
+	if data.game in ["foam","fate","toast"]:
 		panel.names=data.names
 		panel.mode=data.game
+		if data.game=="toast":panel.toast_drink_id=str(data.get("drink_id",""))
 		panel.action.connect(func(index,color,version):_oyster.send("input",index,color,version))
 	elif data.duel:
 		panel.shared=true

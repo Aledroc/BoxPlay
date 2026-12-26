@@ -2,9 +2,11 @@ extends SceneTree
 # Standalone authority checks, no scenes, sockets, save data or generated maps.
 const Cards = preload("res://world/rooms/delta9_rules.gd")
 const Party = preload("res://world/rooms/oyster_party_rules.gd")
+const Toast = preload("res://world/rooms/oyster_toast_rules.gd")
 func _initialize() -> void:
 	seed(139)
 	_check_uno()
+	_check_toast()
 	seed(139)
 	for players in range(2,5):
 		var rules := Cards.new(players)
@@ -90,3 +92,12 @@ func _check_uno() -> void:
 	rules=_uno_fixture()
 	rules.bot()
 	assert(rules.uno_pending==-1 and rules.revision==1 and rules.played==0)
+
+func _check_toast()->void:
+	for count in range(1,5):
+		assert(is_equal_approx(Toast.start_time(count),-3.-count*Party.POUR_SECONDS))
+	assert(is_equal_approx(Toast.lift(0.),0.))
+	assert(is_equal_approx(Toast.lift(1.),1.))
+	assert(is_equal_approx(Toast.lift(Toast.FINISH_TIME),0.))
+	assert(is_equal_approx(Toast.level(0.),1.))
+	assert(is_equal_approx(Toast.level(Toast.FINISH_TIME),0.))

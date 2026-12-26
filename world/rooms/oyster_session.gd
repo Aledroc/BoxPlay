@@ -9,7 +9,7 @@ var phase := ""
 var duel := false
 var mode := ""
 var party
-const TITLES := {"duel":"АРМРЕСТЛИНГ","cards":"ДЕЛЬТА-9","foam":"ПЕННАЯ ДУЭЛЬ","fate":"РУЛЕТКА СУДЬБЫ"}
+const TITLES := {"duel":"АРМРЕСТЛИНГ","cards":"ДЕЛЬТА-9","foam":"ПЕННАЯ ДУЭЛЬ","fate":"РУЛЕТКА СУДЬБЫ","toast":"ОБЩИЙ ТОСТ"}
 var epoch := 0
 var remaining := 0.
 var cards
@@ -24,6 +24,9 @@ var local_epoch := 0
 var offer := ""
 var offer_host := ""
 var offer_timeout := 12.0
+const ToastRules=preload("res://world/rooms/oyster_toast_rules.gd")
+var toast_drink_id:=""
+var _last_toast_grant:=-1
 var watching := false
 var nearby := false
 var hub: OysterBarHub
@@ -74,7 +77,7 @@ func _install_hub() -> void:
 				lobby._open_delta_table(false)
 			else:
 				send("cards")
-		elif action_id == "foam" or action_id == "fate":
+		elif action_id in ["foam","fate","toast"]:
 			send(action_id)
 		elif action_id == "bar" and lobby.has_method("request_blue_oyster_seat"):
 			lobby.request_blue_oyster_seat()
@@ -100,6 +103,11 @@ func close_enough(slot:int) -> bool:
 	return false
 
 func send(op:String,index:=-1,color:="",revision:=0) -> void:
+	if op=="toast" or (op=="accept" and offer==TITLES["toast"]):
+		if SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY:
+			if op=="accept":send("decline")
+			if is_instance_valid(hub):hub.show_toast_notice("Лимит кружек исчерпан до следующей успешной эвакуации.")
+			return
 	if lobby._is_lan_client():request.rpc_id(1,local_epoch,op,index,color,revision)
 	else:_handle(1,local_epoch,op,index,color,revision)
 
@@ -146,7 +154,8 @@ func _handle(slot:int,id:int,op:String,index:int,color:String,revision:int) -> v
 	if phase=="setup" and op=="ready" and not slot in ready_slots:
 		ready_slots.append(slot)
 		if ready_slots.size()==members.size():
-			phase = "party" if party else ("fight" if duel else "play")
+			phase = "toast" if mode=="toast" else ("party" if party else ("fight" if duel else "play"))
+			if phase=="toast":elapsed=ToastRules.start_time(members.size());tick=0.
 			remaining = 0.
 			if duel:
 				for i in members+watchers:_tell(i,"start",{})
@@ -184,6 +193,7 @@ func _start() -> void:
 	balance = 0.
 	if mode=="cards":cards = Rules.new(maxi(2,members.size()))
 	if mode in ["foam","fate"]:party = preload("res://world/rooms/oyster_party_rules.gd").new(mode,members.size())
+	if mode=="toast":toast_drink_id=str(OysterLoreData.DRINKS.pick_random().id)
 	for i in members+watchers:_open(i)
 
 func _open(slot:int) -> void:
@@ -195,14 +205,14 @@ func _open(slot:int) -> void:
 		var actor = lobby.players_by_slot[i]
 		skins.append(actor.skin_id)
 		names.append(str(actor.skin_id).to_upper().left(10)+" "+str(i))
-	if seats.size()==1:
+	if seats.size()==1 and mode!="toast":
 		skins.append("oyster_counter")
 		names.append("СЧЁТЧИК")
 	if seat>0:
 		skins = skins.slice(seat)+skins.slice(0,seat)
 		names = names.slice(seat)+names.slice(0,seat)
 	_tell(slot,"open",{"game":mode,"duel":duel,"skins":skins,"names":names,"seat":seat,"running":phase=="fight",
-		"state":cards.snapshot(seat) if cards else {}})
+		"state":cards.snapshot(seat) if cards else {},"drink_id":toast_drink_id if mode=="toast" else ""})
 
 func _publish_cards() -> void:
 	remaining = 1.65 if cards.played>=0 else 1.1
@@ -254,6 +264,7 @@ func _leave(slot:int) -> void:
 	elif phase!="end":_reset()
 
 func host_lost() -> void:
+	_last_toast_grant=-1
 	jukebox.audio.select("")
 	jukebox.changed.emit("")
 	receive(local_epoch,"clear",{})
@@ -267,6 +278,7 @@ func _reset() -> void:
 	watchers.clear()
 	cards = null
 	party = null
+	toast_drink_id=""
 
 func _process(dt:float) -> void:
 	if lobby._is_lan_client() or phase=="":return
@@ -297,6 +309,18 @@ func _process(dt:float) -> void:
 			if remaining<=0 and members.size()==1 and cards.turn==1:
 				cards.bot()
 				_publish_cards()
+		"toast":
+			elapsed+=dt
+			tick-=dt
+			if tick<=0. or elapsed>=ToastRules.FINISH_TIME:
+				tick=.08
+				for slot in members:_tell(slot,"pulse",{"time":minf(elapsed,ToastRules.FINISH_TIME)})
+			if elapsed>=ToastRules.FINISH_TIME:
+				# Switch state before dispatching; the once-per-round grant
+				# cannot be repeated by a client or another process frame.
+				phase="end"
+				remaining=4.
+				for slot in members:_tell(slot,"toast_grant",{"drink_id":toast_drink_id})
 		"party":
 			party.advance(dt)
 			tick -= dt
@@ -372,5 +396,13 @@ func receive(id:int,op:String,data:Dictionary) -> void:
 			if is_instance_valid(panel):panel.receive(data)
 		"pulse":
 			if is_instance_valid(panel):panel.sync(data)
+		"toast_grant":
+			if id==_last_toast_grant or not is_instance_valid(panel) or panel.get("mode")!="toast":return
+			var drink:=OysterLoreData.get_drink(str(data.get("drink_id","")))
+			if str(drink.id)!=str(data.get("drink_id","")):return
+			_last_toast_grant=id
+			var used:=SaveData.consume_oyster_drink(str(drink.buff_id))
+			var buff:=OysterLoreData.get_buff(str(drink.buff_id))
+			panel.finish_toast("ЭФФЕКТ: "+str(buff.get("name","")) if used>=0 else "ЛИМИТ ИЛИ СОХРАНЕНИЕ НЕДОСТУПНЫ")
 		"finish":
 			if is_instance_valid(panel):panel.finish(data.text)

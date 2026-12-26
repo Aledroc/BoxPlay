@@ -26,6 +26,15 @@ var typing:Tween
 const Service = preload("res://ui/oyster_service.gd")
 var bartender
 var service_done := false
+const ToastRules=preload("res://world/rooms/oyster_toast_rules.gd")
+var toast_drink_id:=""
+var _toast_clock:=0.
+var _toast_final:=false
+var _toast_reacted:=false
+var _toast_raised:=false
+var _toast_restored:=false
+var _toast_rest_poses:Array=[]
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -45,11 +54,11 @@ func _ready() -> void:
 	exit.position = Vector2(8,6)
 	exit.focus_mode = FOCUS_NONE
 	exit.pressed.connect(queue_free)
-	if mode=="foam":
+	if mode in ["foam","toast"]:
 		bartender = Service.new()
 		bartender.setup(stage,Mug.new())
 		controls.hide()
-		hint.text = "СЧЁТЧИК   /   По кружке солёного лагера каждому!"
+		hint.text = "СЧЁТЧИК   /   По кружке каждому. За тех, кто вернулся!" if mode=="toast" else "СЧЁТЧИК   /   По кружке солёного лагера каждому!"
 		for i in names.size():
 			var mug := Mug.new()
 			stage.room.add_child(mug)
@@ -59,18 +68,25 @@ func _ready() -> void:
 			mug.z_index = 901
 			props.append(mug)
 			mug.position = stage.CENTER+stage.SEATS[stage.lanes[i]]*.52
-		var pool := range(KEY_A,KEY_Z+1)
-		pool.shuffle()
-		for i in 3:
-			active_keys.append(pool[i])
-		for i in 4:
-			var b := Button.new()
-			b.text = "  "+_key_label(active_keys[i])+"  "
-			b.focus_mode = FOCUS_NONE
-			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			b.visible = i==0
-			controls.add_child(b)
-		bartender.mug.liquid = OysterLoreData.DRINKS[FLIGHTS[0]].color
+		if mode=="toast":
+			var drink:=OysterLoreData.get_drink(toast_drink_id)
+			bartender.mug.liquid=drink.color
+			_toast_clock=ToastRules.start_time(names.size())
+			for mug in props:mug.liquid=drink.color
+			_capture_toast_rest()
+		else:
+			var pool := range(KEY_A,KEY_Z+1)
+			pool.shuffle()
+			for i in 3:
+				active_keys.append(pool[i])
+			for i in 4:
+				var b := Button.new()
+				b.text = "  "+_key_label(active_keys[i])+"  "
+				b.focus_mode = FOCUS_NONE
+				b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				b.visible = i==0
+				controls.add_child(b)
+			bartender.mug.liquid = OysterLoreData.DRINKS[FLIGHTS[0]].color
 
 	else:
 		hint.text = "СЧЁТЧИК   /   Девять знаков. Чёрная печать оставляет тебя зрителем."
@@ -140,6 +156,12 @@ func _input(e:InputEvent) -> void:
 		return
 	if not e is InputEventKey or e.echo:return
 	var code: int = e.physical_keycode if e.physical_keycode else e.keycode
+	if mode=="toast":
+		if e.pressed and code==KEY_SPACE:
+			if typing:typing.kill()
+			hint.visible_ratio=1.
+			get_viewport().set_input_as_handled()
+		return
 	if mode == "fate":
 		if e.pressed and code == KEY_SPACE:
 			get_viewport().set_input_as_handled()
@@ -168,6 +190,10 @@ func _input(e:InputEvent) -> void:
 func sync(data:Dictionary) -> void:
 	state = data
 	var t:float = data.time
+	if mode=="toast":
+		if absf(_toast_clock-t)>.16:_toast_clock=t
+		_sync_toast(_toast_clock)
+		return
 	if mode=="foam":
 		_service_time(t)
 		if not service_done:return
@@ -244,6 +270,79 @@ func sync(data:Dictionary) -> void:
 		controls.hide()
 		result.text = "Ничья" if data.winner<0 else "Победа  ·  "+str(names[posmod(data.winner-seat,names.size())])
 		stage.sound("crowd")
+
+# Shared toast: reuse the existing bartender, mug and native seated rig.
+# Only the host grants the effect; this clock is presentation-only.
+func _process(delta:float)->void:
+	if mode=="toast" and started and not _toast_final:
+		_toast_clock=minf(ToastRules.FINISH_TIME,_toast_clock+delta)
+		_sync_toast(_toast_clock)
+
+func _capture_toast_rest()->void:
+	for i in names.size():
+		var rig=stage.actors[i]
+		var side:String=stage.HANDS[stage.lanes[i]]
+		for part in ["upper_arm_","forearm_","hand_"]:
+			var joint:Bone2D=rig._bones[part+side]
+			var art:Sprite2D=rig.get_part(part+side)
+			_toast_rest_poses.append([joint,joint.transform,art,art.z_index,art.z_as_relative])
+		var head:Sprite2D=rig.get_part("head")
+		_toast_rest_poses.append([head,head.transform,head,head.z_index,head.z_as_relative])
+
+func _restore_toast_rest()->void:
+	if _toast_restored:return
+	_toast_restored=true
+	for entry in _toast_rest_poses:
+		entry[0].transform=entry[1]
+		entry[2].z_index=entry[3]
+		entry[2].z_as_relative=entry[4]
+
+func _sync_toast(t:float)->void:
+	if _toast_final:return
+	_service_time(t)
+	if not service_done:return
+	var drink:=OysterLoreData.get_drink(toast_drink_id)
+	hint.visible_ratio=1.
+	if t<0.:
+		hint.text="СЧЁТЧИК   /   За тех, кто вернулся!"
+		result.text="Общий тост  ·  %d"%ceili(-t)
+		return
+	var lift:=ToastRules.lift(t)
+	if not _toast_raised:
+		_toast_raised=true
+		stage.sound("impact")
+	var react:=t>=1.58 and not _toast_reacted
+	if react:
+		_toast_reacted=true
+		stage.sound("card")
+	for i in props.size():
+		var mug=props[i]
+		var anchor:Vector2=stage.SEATS[stage.lanes[i]]
+		var side:=signf(anchor.x)
+		var near:=anchor.y>0.
+		var rest:Vector2=stage.CENTER+anchor*.52
+		var head:Sprite2D=stage.actors[i].get_part("head")
+		var lip:Vector2=head.to_global(head.get_rect().get_center())+Vector2(-side*6,8)
+		mug.position=rest.lerp(lip,lift)
+		mug.rotation=lift*.30*side
+		mug.level=ToastRules.level(t)
+		mug.queue_redraw()
+		if t<2.4:
+			var elbow:=stage.CENTER+Vector2(side*(13 if near else 17),anchor.y*.66+2-lift*1.6)
+			var handle:Vector2=mug.position+Vector2(side*3,-3).rotated(mug.rotation)
+			stage.reach(i,elbow,handle)
+			head.rotation=-.12*side*lift
+		if react:_react(i,drink.id)
+	if t>=2.4:_restore_toast_rest()
+	result.text="За возвращение!  ·  "+str(drink.name) if t<1.6 else "Тост завершён · ожидаем подтверждение"
+
+func finish_toast(text:String)->void:
+	if _toast_final:return
+	_sync_toast(ToastRules.FINISH_TIME)
+	_toast_final=true
+	result.text=text
+	hint.text="СЧЁТЧИК   /   До следующего вечера."
+	stage.sound("crowd")
 
 class Mug extends Node2D:
 	var liquid := Color("#e79a31")

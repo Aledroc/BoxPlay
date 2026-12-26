@@ -58,3 +58,10 @@
 - Persist wins, individual read chapters, shared three-mug cap and visual effect in the same Documents profile; older saves receive safe defaults. A chapter cannot be marked read before it is unlocked. Successful extraction resets the mug allowance and old effect.
 - Repeated NPC talk offers a random drink; explicitly opening the drinks menu still allows selection. Cup count and effect are committed together, with no fourth drink or duplicate visual claim.
 - Source-only validation; Godot profile and live LAN tests still require a later run.
+
+
+### Common toast for seated operatives
+- Drinks tab offers a group order to 1–4 seated players. Existing reliable invitation/ready flow is reused; no guest drinks without accepting, and a player at the personal three-mug cap cannot accept.
+- One host-selected random brew for the company. Existing close-up bartender and native mug/rig artwork reused; the host clock fills cups sequentially, then all accepted guests raise and drink together, with existing visual reactions and no new artificial music.
+- Only a host-confirmed end triggers a single local atomic brew grant per session epoch. No private save values or media transmitted. Leaving before the grant cancels the group without spending cups; after the grant ordinary profile storage persists the effect.
+- Existing cards, foam and armwrestling rules unchanged. Protocol 58 for group toast messages. Source-only timing, authority and animation checks; Godot and four-peer runtime verification pending.
