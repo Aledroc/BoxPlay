@@ -15,7 +15,12 @@ var lift:=0.
 var _pitch_v:=0.
 var _roll_v:=0.
 var _lift_v:=0.
-var _distance:=0.
+var contacts := Vector4.ZERO
+const Relief := preload("res://world/missions/surface_relief.gd")
+var _texture_gain := -1.
+var _grade := 0.
+var _bank := 0.
+
 var rough:=.57
 var terrain_drive:=.93
 
@@ -69,19 +74,33 @@ func drive(control:Vector2,dt:float,top:float,power:float,yaw_limit:float,headin
 	_suspension(accel_g,side_g,dt)
 	return forward*speed+forward.orthogonal()*lateral
 
-func traveled(distance:float,dt:float)->void:
-	_distance+=distance
-	var amount:=smoothstep(3.,160.,absf(speed))
-	var ruts:=.48*sin(_distance*.094)+.29*sin(_distance*.163+.6)+.19*sin(_distance*.267+1.6)
-	var target:=rough*amount*ruts*1.9
+func sample_ground(center:Vector2, heading:float, axles:Array, scale:float, room:Node, dt:float)->void:
+	var hills := is_instance_valid(room) and room.has_method("elevation_at")
+	var heights := Vector4.ZERO
+	_texture_gain = rough if _texture_gain < 0. else lerpf(_texture_gain,rough,1.-exp(-dt*12.))
+	for i in 4:
+		var point := center + (axles[i] as Vector2).rotated(heading)*scale
+		if hills:
+			heights[i] = float(room.call("elevation_at",point))
+		contacts[i] = -Relief.height(point)*_texture_gain*3.6
+	# Remove common altitude so a plateau doesn't lift the whole sprite off its shadow.
+	var mean := heights.dot(Vector4.ONE)*.25
+	for i in 4:
+		contacts[i] = clampf(contacts[i]+(mean-heights[i])*6.,-3.,3.)
+	_grade = (contacts.z+contacts.w-contacts.x-contacts.y)*.17
+	_bank = (contacts.y+contacts.w-contacts.x-contacts.z)*.20
+	_suspend_ground(dt)
+
+func _suspend_ground(dt:float)->void:
+	var target:=contacts.dot(Vector4.ONE)*.25
 	_lift_v+=(target-lift)*140.*dt
 	_lift_v*=exp(-dt*12.);lift+=_lift_v*dt
 
 func _suspension(a:float,side:float,dt:float)->void:
-	_pitch_v+=(a-pitch)*130.*dt;_pitch_v*=exp(-dt*11.);pitch+=_pitch_v*dt
-	_roll_v+=(side-roll)*112.*dt;_roll_v*=exp(-dt*10.0);roll+=_roll_v*dt
+	_pitch_v+=(clampf(a+_grade,-1.6,1.6)-pitch)*130.*dt;_pitch_v*=exp(-dt*11.);pitch+=_pitch_v*dt
+	_roll_v+=(clampf(side+_bank,-1.4,1.4)-roll)*112.*dt;_roll_v*=exp(-dt*10.0);roll+=_roll_v*dt
 
 func settle(dt:float)->void:
-	_suspension(0.,0.,dt);traveled(0.,dt)
-	if absf(pitch)+absf(roll)+absf(lift)<.003:
+	_suspension(0.,0.,dt);_suspend_ground(dt)
+	if contacts==Vector4.ZERO and absf(pitch)+absf(roll)+absf(lift)<.003:
 		pitch=0.;roll=0.;lift=0.;_pitch_v=0.;_roll_v=0.;_lift_v=0.

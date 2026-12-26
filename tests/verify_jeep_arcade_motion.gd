@@ -24,6 +24,7 @@ var dmax:=0.
 var go:=false
 func check(c:bool,s:String)->void:
 	if not c and not errors.has(s):errors.append(s)
+func elevation_at(pos:Vector2)->float:return clampf((pos.x-5000.)/130.,-1.,1.)
 func footstep_surface_at(pos:Vector2)->String:return "gravel" if pos.x<390. else "grass"
 func get_biome_at(_pos:Vector2)->String:return "village"
 func _ready()->void:
@@ -67,9 +68,19 @@ func _ready()->void:
 	var a:=0.;var b:=0.
 	for i in 150:
 		for dyn in [calm,rough]:
-			dyn.speed=180.;dyn.traveled(3.,1./60.)
+			dyn.speed=180.;dyn.sample_ground(Vector2(i*3.,170.),0.,car._art.AXLES,1.,null,1./60.)
 		a=maxf(a,absf(calm.lift));b=maxf(b,absf(rough.lift))
 	check(b>a*1.6,"rough ground must jostle more than the road")
+	var front := rough.contacts.z
+	rough.sample_ground(Vector2(149*3.+65.,170.),0.,car._art.AXLES,1.,null,1./60.)
+	check(is_equal_approx(front,rough.contacts.x),"rear tire follows front track")
+	check(not is_equal_approx(rough.contacts.x,rough.contacts.y),"independent wheel heights")
+	var slope:=FEEL.new()
+	slope.rough=0.
+	slope.sample_ground(Vector2(5000,0),0.,car._art.AXLES,1.,self,1./60.)
+	for i in 120:slope.settle(1./60.)
+	check(slope.contacts.z<slope.contacts.x and slope.pitch<-.4,"parked uphill nose stays raised")
+	check(absf(slope.roll)<.001,"straight ramp has no sideways tilt")
 	var parked_feel:=FEEL.new()
 	for i in 60:
 		var v:=parked_feel.drive(Vector2.RIGHT,1./60.,320.,235.,2.6,0.,Vector2.ZERO)

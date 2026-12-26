@@ -42,7 +42,31 @@ var _bound_keys: Dictionary = {}
 var _bound_mouse: Dictionary = {}
 
 
+const MENU_POINTER := preload("res://assets/ui/cursors/field_pointer.svg")
+const AIM_POINTER := preload("res://assets/ui/cursors/field_reticle.png")
+var _aim_cursor := false
+
+func _wants_aim_cursor(scene: Node) -> bool:
+	if get_tree().paused or not scene is WorldScene:
+		return false
+	var world := scene as WorldScene
+	if is_instance_valid(world.hud):
+		if world.hud.is_paused or world.hud.game_over_overlay.visible:
+			return false
+	var player := world._get_local_player()
+	return is_instance_valid(player) and not (player.is_dead or player.map_open or player.input_locked or player.airlift_active)
+
+func _refresh_cursor() -> void:
+	var aim := _wants_aim_cursor(get_tree().current_scene)
+	if aim == _aim_cursor:
+		return
+	_aim_cursor = aim
+	Input.set_custom_mouse_cursor(AIM_POINTER if aim else MENU_POINTER, Input.CURSOR_ARROW,
+		Vector2(16, 16) if aim else Vector2(2, 2))
+
 func _ready() -> void:
+	Input.set_custom_mouse_cursor(MENU_POINTER, Input.CURSOR_POINTING_HAND, Vector2(2, 2))
+	get_tree().process_frame.connect(_refresh_cursor)
 	register_input_actions()
 	if has_node("/root/SaveData"):
 		var save_data = get_node("/root/SaveData")

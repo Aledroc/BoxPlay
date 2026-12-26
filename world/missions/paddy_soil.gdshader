@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://world/missions/surface_relief.gdshaderinc"
 uniform sampler2D mud_tex : filter_linear_mipmap,repeat_enable;
 uniform sampler2D silt_tex : filter_linear_mipmap,repeat_enable;
 varying vec2 world;
@@ -10,5 +11,5 @@ void fragment(){
 	vec3 silt=texture(silt_tex,world/220.).rgb;
 	vec3 earth=mix(mud,silt,.26)*vec3(.92,.97,.78);
 	float variation=.86+.14*sin(world.x*.025+sin(world.y*.031)*1.3);
-	COLOR=vec4(mix(COLOR.rgb,earth*.92,.48),COLOR.a*variation);
+	COLOR=vec4(ground_relief(mix(COLOR.rgb,earth*.92,.48),world,0.90),COLOR.a*variation);
 }

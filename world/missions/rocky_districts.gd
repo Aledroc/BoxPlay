@@ -111,7 +111,7 @@ static func contains(districts:Array,p:Vector2,margin:float=0.)->bool:
 
 func configure(districts:Array)->void:
 	_districts.assign(districts)
-	_soil=ShaderMaterial.new();_soil.shader=SOIL_SHADER;_soil.set_shader_parameter("silt_tex",SILT_TEX);_soil.set_shader_parameter("mud_tex",MUD_TEX)
+	_soil=ShaderMaterial.new();_soil.shader=SOIL_SHADER;preload("res://world/missions/surface_relief.gd").bind_ground(_soil);_soil.set_shader_parameter("silt_tex",SILT_TEX);_soil.set_shader_parameter("mud_tex",MUD_TEX)
 	for d in districts:_build(d)
 
 func surface_at(world_pos:Vector2)->String:

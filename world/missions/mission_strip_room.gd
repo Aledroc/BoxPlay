@@ -927,7 +927,7 @@ func _build_sector_sprite() -> void:
 		terrain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		terrain.color = Color.WHITE
 		var mat := ShaderMaterial.new()
-		mat.shader = terrain_shader
+		mat.shader = terrain_shader;preload("res://world/missions/surface_relief.gd").bind_ground(mat)
 		mat.set_shader_parameter("splat_tex", ImageTexture.create_from_image(_noise_data["splat"]))
 		mat.set_shader_parameter("detail_tex", ImageTexture.create_from_image(_noise_data["detail"]))
 		if tex_grass != null:
@@ -962,7 +962,7 @@ func _build_sector_sprite() -> void:
 		trail.end_cap_mode = Line2D.LINE_CAP_ROUND
 		trail.z_index = 2
 		if trail_shader:
-			var road_mat:=ShaderMaterial.new();road_mat.shader=trail_shader
+			var road_mat:=ShaderMaterial.new();road_mat.shader=trail_shader;preload("res://world/missions/surface_relief.gd").bind_ground(road_mat)
 			var road_tint:=_biome_tint();road_mat.set_shader_parameter("road_tint",Vector3(road_tint.r,road_tint.g,road_tint.b));trail.material=road_mat
 		_chunks_root.add_child(trail)
 

@@ -1,8 +1,9 @@
 shader_type canvas_item;
+#include "res://world/missions/surface_relief.gdshaderinc"
 uniform vec3 road_tint=vec3(1.,1.,1.);
 varying vec2 world;
 float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);}
+float ns(vec2 p){return soil_tone(p);}
 void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,0.,1.)).xy;}
 void fragment(){
 	float n=ns(world*.047);float coarse=ns(world*.015);
@@ -13,7 +14,7 @@ void fragment(){
 	// but visually dissolves at overgrown stretches, rather than a ribbon.
 	float clearing=ns(world*.009+5.)*.7+ns(world*.024-11.)*.3;
 	float worn=smoothstep(.29,.57,clearing);
-	alpha*=mix(.04,.88,worn)*mix(.73,1.,smoothstep(.19,.62,n));
+	alpha*=mix(.32,.94,worn)*mix(.73,1.,smoothstep(.19,.62,n));
 	if(alpha<=0.) discard;
 	vec3 mud=vec3(.43,.34,.21);vec3 dry=vec3(.55,.45,.28);
 	float patch=smoothstep(.31,.36,coarse)*.4+smoothstep(.59,.64,coarse)*.6;
@@ -41,5 +42,5 @@ void fragment(){
 	vec2 q=world-cell*17.-(vec2(3.)+rnd*11.);
 	float stone=1.-smoothstep(1.0,2.4,length(q*vec2(.65,1.3)));float bits=step(.73,hash21(cell+21.));
 	col=mix(col,vec3(.67,.58,.35),stone*bits*.38);
-	COLOR=vec4(col*road_tint,alpha);
+	COLOR=vec4(ground_relief(col*road_tint,world,1.08),alpha);
 }

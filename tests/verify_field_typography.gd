@@ -48,8 +48,9 @@ func run() -> void:
 			tabular = tabular and is_equal_approx(reference,font.get_string_size(digit+digit+":"+digit+digit,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x)
 		check(tabular, "%s timer and reserve use tabular figures" % font.get_font_name())
 	var tex := CURSOR.get_image()
-	check(ProjectSettings.get_setting("display/mouse_cursor/custom_image") == CURSOR.resource_path, "hardware cursor configured")
-	check(ProjectSettings.get_setting("display/mouse_cursor/custom_image_hotspot") == Vector2(16, 16) and tex.get_size() == Vector2i(33, 33), "native cursor center and hotspot coincide")
+	check(ProjectSettings.get_setting("display/mouse_cursor/custom_image") == InputManager.MENU_POINTER.resource_path, "menu pointer configured")
+	check(ProjectSettings.get_setting("display/mouse_cursor/custom_image_hotspot") == Vector2(2, 2) and not InputManager._wants_aim_cursor(self), "menu pointer tip")
+	check(InputManager.AIM_POINTER == CURSOR and tex.get_size() == Vector2i(33, 33), "combat reticle")
 	var clear := true
 	for x in range(12,21):
 		for y in range(12,21):
@@ -99,6 +100,21 @@ func run() -> void:
 		vp.add_child(mission)
 		await frames()
 		var labels := mission.hud.find_children("*","Label",true,false)
+		var player := mission._get_local_player()
+		if is_instance_valid(player):
+			var locked := player.input_locked
+			var airborne := player.airlift_active
+			player.airlift_active = false
+			player.input_locked = false
+			check(InputManager._wants_aim_cursor(mission), "combat aiming")
+			player.map_open = true
+			check(not InputManager._wants_aim_cursor(mission), "map pointer")
+			player.map_open = false
+			mission.hud.is_paused = true
+			check(not InputManager._wants_aim_cursor(mission), "pause pointer")
+			mission.hud.is_paused = false
+			player.input_locked = locked
+			player.airlift_active = airborne
 		var matched := 0
 		for label: Label in labels:
 			if label.get_theme_font("font") == VietnamTheme.FONT_BOLD or label.get_theme_font("font") == VietnamTheme.FONT_REGULAR:

@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://world/missions/surface_relief.gdshaderinc"
 
 uniform sampler2D splat_tex : filter_linear, repeat_disable;
 uniform sampler2D detail_tex : filter_linear, repeat_disable;
@@ -11,7 +12,7 @@ uniform vec3 biome_tint = vec3(1.0,1.0,1.0);
 varying vec2 world;
 
 float hash21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float noise21(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);}
+float noise21(vec2 p){return soil_tone(p);}
 float ink_stroke(vec2 q,float x){float d=abs(q.x-x+q.y*.63);return (1.-smoothstep(.85,1.8,d))*(1.-smoothstep(4.0,8.0,abs(q.y)));}
 void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,0.,1.)).xy;}
 void fragment(){
@@ -34,5 +35,5 @@ void fragment(){
 	col=mix(col,col*vec3(.71,.74,.66),min(.18,mark*.12));
 	float gravel=1.-smoothstep(1.2,2.4,length(q*vec2(.78,1.18)));col+=gravel*.035*step(.55,hash21(cell+16.));
 	col*=biome_tint;
-	COLOR=vec4(col,1.);
+	COLOR=vec4(ground_relief(col,world,1.00),1.);
 }

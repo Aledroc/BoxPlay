@@ -145,7 +145,7 @@ func surface_at(world_pos:Vector2)->String:
 
 func configure(margins:Array)->void:
 	_margins.assign(margins)
-	_soil=ShaderMaterial.new();_soil.shader=MATERIAL_SHADER;_soil.set_shader_parameter("silt_tex",SILT_TEX);_soil.set_shader_parameter("mud_tex",MUD_TEX)
+	_soil=ShaderMaterial.new();_soil.shader=MATERIAL_SHADER;preload("res://world/missions/surface_relief.gd").bind_ground(_soil);_soil.set_shader_parameter("silt_tex",SILT_TEX);_soil.set_shader_parameter("mud_tex",MUD_TEX)
 	_wet=_soil.duplicate() as ShaderMaterial;_wet.set_shader_parameter("wetness",1.)
 	for d in margins:_build(d)
 

@@ -57,6 +57,7 @@ var _surface_room:Node
 var _surface_last:=Vector2(INF,INF)
 var _surface_name:="grass"
 var _visual_target:=Vector4.ZERO
+var _wheel_target:=Vector4.ZERO
 var _network_heading:=0.
 var _network_odo:=0.
 var _remote_odo:=0.
@@ -347,7 +348,7 @@ func _physics_process(delta: float) -> void:
 				if absf(next-odometer)<.035 and ahead==0.:next=odometer
 				_art.drive(forward,next-_remote_odo);_remote_odo=next
 			else:_art.drive(forward,0.)
-			_art.set_body_pose(_art.body_pose.lerp(_visual_target,1.-exp(-delta*23.)))
+			_art.set_body_pose(_art.body_pose.lerp(_visual_target,1.-exp(-delta*23.)), _art.wheel_offsets.lerp(_wheel_target,1.-exp(-delta*23.)))
 			_steering=_art.body_pose.x
 			_trace.sample(prior,global_position,rotation,_effect_surface)
 		_update_headlamp(delta);_sync_riders()
@@ -371,7 +372,7 @@ func _physics_process(delta: float) -> void:
 		_wear.age(delta);_art.refresh_wear()
 		_update_headlamp(delta)
 		_drive_feel.settle(delta)
-		_art.set_body_pose(Vector4(0.,_drive_feel.pitch,_drive_feel.roll,_drive_feel.lift))
+		_art.set_body_pose(Vector4(0.,_drive_feel.pitch,_drive_feel.roll,_drive_feel.lift),_drive_feel.contacts)
 		_contacts.clear()
 		return
 	var controls := Vector2.ZERO
@@ -407,7 +408,7 @@ func _sample_surface()->void:
 	if _surface_name=="grass" and biome=="swamp":_effect_surface="mud"
 	elif _surface_name=="gravel" and biome=="shore":_effect_surface="sand"
 	elif _surface_name=="gravel" and rocky:_effect_surface="rock"
-	_drive_feel.set_surface(_surface_name,rocky)
+	_drive_feel.set_surface(_surface_name if rocky else _effect_surface,rocky)
 
 func _drive(controls: Vector2, delta: float) -> void:
 	_sample_surface()
@@ -422,10 +423,10 @@ func _drive(controls: Vector2, delta: float) -> void:
 	if get_slide_collision_count()>0:_current_speed=velocity.dot(forward)
 	_drive_feel.speed=_current_speed
 	var signed_distance:=travel.dot(forward)/DISPLAY_SCALE
-	_drive_feel.traveled(signed_distance,delta)
+	_drive_feel.sample_ground(global_position,rotation,JeepSprite.AXLES,DISPLAY_SCALE,_surface_room,delta)
 	_view.rotation=-rotation
 	_art.drive(forward,signed_distance)
-	_art.set_body_pose(Vector4(_steering,_drive_feel.pitch,_drive_feel.roll,_drive_feel.lift))
+	_art.set_body_pose(Vector4(_steering,_drive_feel.pitch,_drive_feel.roll,_drive_feel.lift),_drive_feel.contacts)
 	_trace.sample(before,global_position,rotation,_effect_surface)
 	_wear.travel(travel.length(),_effect_surface);_wear.age(delta);_art.refresh_wear()
 	_update_headlamp(delta)
@@ -512,7 +513,7 @@ func network_state() -> Array:
 	for p in riders:
 		slots.append(p.player_index if is_instance_valid(p) else 0)
 	return [get_instance_id(), global_position, rotation, _art.rolling_distance, health, slots, velocity,
-		_art.signed_odometer, _art.body_pose,headlights_on,_trace.surface_code(_effect_surface),_wear.snapshot()]
+		_art.signed_odometer, _art.body_pose,headlights_on,_trace.surface_code(_effect_surface),_wear.snapshot(),_art.wheel_offsets]
 
 
 func apply_replica(data: Array, world: Node) -> void:
@@ -522,6 +523,7 @@ func apply_replica(data: Array, world: Node) -> void:
 	if snap:
 		global_position=_network_target;rotation=_network_heading;_view.rotation=-rotation
 	_received=true
+	_wheel_target=data[12] if data.size()>12 and data[12] is Vector4 else Vector4.ZERO
 	_has_motion_sample=data.size()>=9 and data[8] is Vector4
 	if data.size()>=11:
 		headlights_on=bool(data[9]);_effect_surface=_trace.surface_name(int(data[10]))
@@ -531,7 +533,7 @@ func apply_replica(data: Array, world: Node) -> void:
 		_network_odo=float(data[7]);_visual_target=data[8]
 		if snap:
 			_art.rolling_distance=float(data[3]);_remote_odo=_network_odo
-			_art.set_body_pose(_visual_target)
+			_art.set_body_pose(_visual_target,_wheel_target)
 	else:
 		rotation=_network_heading;_view.rotation=-rotation
 		_art.rolling_distance=float(data[3]);_visual_target=Vector4.ZERO

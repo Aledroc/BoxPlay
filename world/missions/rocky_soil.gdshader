@@ -1,9 +1,10 @@
 shader_type canvas_item;
+#include "res://world/missions/surface_relief.gdshaderinc"
 uniform sampler2D silt_tex : filter_linear_mipmap,repeat_enable;
 uniform sampler2D mud_tex : filter_linear_mipmap,repeat_enable;
 varying vec2 world;
 float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
+float ns(vec2 p){return soil_tone(p);}
 void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,0.,1.)).xy;}
 void fragment(){
  vec2 p=world;
@@ -21,5 +22,5 @@ void fragment(){
   c-=fissure*vec3(.046,.041,.028);
  }
  c+=smoothstep(.84,.94,fine)*vec3(.04,.035,.020);
- COLOR=vec4(c,COLOR.a*(.78+.22*smoothstep(.15,.55,broad)));
+ COLOR=vec4(ground_relief(c,world,1.25),COLOR.a*(.88+.10*smoothstep(.15,.55,broad)));
 }

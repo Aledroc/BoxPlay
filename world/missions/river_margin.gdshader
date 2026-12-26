@@ -1,11 +1,12 @@
 shader_type canvas_item;
+#include "res://world/missions/surface_relief.gdshaderinc"
 uniform sampler2D silt_tex : filter_linear_mipmap,repeat_enable;
 uniform sampler2D mud_tex : filter_linear_mipmap,repeat_enable;
 uniform float wetness=0.;
 uniform float moonlight=0.;
 varying vec2 world;
 float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
+float ns(vec2 p){return soil_tone(p);}
 void vertex(){world=(MODEL_MATRIX*vec4(VERTEX,0.,1.)).xy;}
 void fragment(){
  float broad=ns(world*vec2(.024,.037));float grains=ns(world*.11);
@@ -19,5 +20,5 @@ void fragment(){
  c+=facets*vec3(.042,.041,.027)*(1.-wetness*.3);
  float shimmer=smoothstep(.965,.997,sin(world.y*.24+sin(world.x*.035)*1.2+TIME*.40))*smoothstep(.77,.94,grains);
  c+=shimmer*vec3(.10,.12,.08)*wetness*(.35+moonlight*.65);
- COLOR=vec4(c,COLOR.a*(.78+.22*smoothstep(.2,.65,broad)));
+ COLOR=vec4(ground_relief(c,world,0.85),COLOR.a*(.88+.10*smoothstep(.2,.65,broad)));
 }

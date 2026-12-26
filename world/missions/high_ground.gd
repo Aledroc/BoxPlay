@@ -129,7 +129,7 @@ static func height_at(hills: Array, point: Vector2) -> float:
 
 func build(hills: Array) -> void:
 	_soil = ShaderMaterial.new()
-	_soil.shader = RockyDistricts.SOIL_SHADER
+	_soil.shader = RockyDistricts.SOIL_SHADER;preload("res://world/missions/surface_relief.gd").bind_ground(_soil)
 	_soil.set_shader_parameter("silt_tex", RockyDistricts.SILT_TEX)
 	_soil.set_shader_parameter("mud_tex", RockyDistricts.MUD_TEX)
 	for h in hills:

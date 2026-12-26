@@ -138,7 +138,7 @@ func configure(districts:Array)->void:
 	_water_material=ShaderMaterial.new();_water_material.shader=PADDY_WATER_SHADER
 	_water_material.set_shader_parameter("water_tex",WATER_TEX)
 	_water_material.set_shader_parameter("mud_tex",MUD_TEX)
-	_soil_material=ShaderMaterial.new();_soil_material.shader=PADDY_SOIL_SHADER
+	_soil_material=ShaderMaterial.new();_soil_material.shader=PADDY_SOIL_SHADER;preload("res://world/missions/surface_relief.gd").bind_ground(_soil_material)
 	_soil_material.set_shader_parameter("mud_tex",MUD_TEX)
 	_soil_material.set_shader_parameter("silt_tex",SILT_TEX)
 	_plant_material=ShaderMaterial.new();_plant_material.shader=RICE_SHADER

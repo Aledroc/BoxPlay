@@ -105,8 +105,11 @@ func refresh_wear()->void:
 	var rubber_tint:=Color.WHITE.lerp(_wear_source.grime_color.lightened(.20),_wear_source.dirt*.39)
 	for tire in _tires:tire.modulate=rubber_tint
 
-func set_body_pose(v:Vector4)->void:
-	if v==body_pose:return
+var wheel_offsets := Vector4.ZERO
+
+func set_body_pose(v:Vector4, offsets:Vector4=Vector4.ZERO)->void:
+	if v==body_pose and offsets==wheel_offsets:return
+	wheel_offsets=offsets
 	body_pose=v
 	if is_inside_tree() and _tires.size()==4:_paint()
 
@@ -115,7 +118,7 @@ func _paint()->void:
 	# Each resting hub is projected independently from the roadway.
 	for i in 4:
 		var p:Vector2=AXLES[i].rotated(art_angle)
-		var contact:=Vector2(p.x,p.y*.5-12.12)
+		var contact:=Vector2(p.x,p.y*.5-12.12+wheel_offsets[i])
 		var steer:=body_pose.x*.14 if i>=2 else 0.
 		# Keep the visual turn inside the painted arch. Only the artwork is
 		# constrained: the actual steering and drive state are untouched.
