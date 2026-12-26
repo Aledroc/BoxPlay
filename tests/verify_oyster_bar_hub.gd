@@ -74,22 +74,21 @@ func _ready() -> void:
 			print("FAIL: invalid visual for drink %s" % String(d.get("id", "")))
 			failures += 1
 
-	# Проверка пивной игры: пробел, три разные буквы и бармен с кувшином
+	# Host supplies three unique alphanumeric keys, not a hidden fourth Space key.
 	var foam: Control = preload("res://ui/oyster_party.gd").new()
 	foam.mode = "foam"
 	foam.skin = "boxhead"
 	foam.names = ["Игрок 1", "Игрок 2"]
 	foam.seat = 0
 	add_child(foam)
-	if foam.active_keys.size() != 4:
-		print("FAIL: foam active_keys size=%d" % foam.active_keys.size())
-		failures += 1
-	if foam.active_keys[0] != KEY_SPACE:
-		failures += 1
-	for i in range(1, foam.active_keys.size()):
-		var key = foam.active_keys[i]
-		if key < KEY_A or key > KEY_Z or foam.active_keys.find(key) != i:
-			failures += 1
+	var authority=preload("res://world/rooms/oyster_party_rules.gd").new("foam",2)
+	authority.advance(3.+2*authority.POUR_SECONDS+.1)
+	foam.sync(authority.snapshot())
+	if foam.active_keys.size()!=3 or foam.controls.get_child_count()!=3:
+		failures+=1
+	for key in foam.active_keys:
+		if not ((key>=KEY_A and key<=KEY_Z) or (key>=KEY_0 and key<=KEY_9)):
+			failures+=1
 	if not is_instance_valid(foam.bartender.rig) or not is_instance_valid(foam.bartender.pitcher):
 		print("FAIL: foam bartender or pitcher missing")
 		failures += 1

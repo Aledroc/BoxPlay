@@ -29,30 +29,32 @@ func _initialize() -> void:
 			if fate.finished:break
 		assert(fate.finished and fate.alive.count(true)==1)
 		var foam := Party.new("foam",players)
-		# Initial SPACE, then ten full seconds for the next key.
-		for i in players:foam.act(i,1,0)
 		foam.advance(3.+players*Party.POUR_SECONDS)
-		assert(foam.foam_key_count()==1 and not foam.finished)
-		foam.advance(10.1)
-		assert(foam.foam_key_count()==2 and not foam.finished)
-		foam.advance(8.)
-		assert(not foam.finished)
-		foam.act(0,3,0)
-		foam.advance(2.)
-		assert(foam.finished and foam.winner==0)
-		# A release of a latched key loses immediately, even during grace.
-		foam=Party.new("foam",players)
-		for i in players:foam.act(i,1,0)
-		foam.advance(3.+players*Party.POUR_SECONDS+.1)
-		foam.act(1,0,0)
-		assert(not foam.alive[1])
-		# A fourth key is due only at second forty, not the moment it appears.
-		foam=Party.new("foam",players)
-		for i in players:foam.act(i,15,0)
-		foam.advance(3.+players*Party.POUR_SECONDS+30.1)
-		assert(foam.foam_key_count()==4 and not foam.finished)
-		foam.act(0,7,0)
-		assert(not foam.alive[0])
+		assert(foam.foam_key_count()==3 and not foam.finished)
+		var all_keys:Dictionary={}
+		for sip in 4:
+			var old_keys:=foam.foam_keys.duplicate()
+			for key in old_keys:
+				assert((key>=KEY_A and key<=KEY_Z) or (key>=KEY_0 and key<=KEY_9))
+				all_keys[key]=true
+			assert(old_keys.size()==3 and old_keys[0]!=old_keys[1] and old_keys[1]!=old_keys[2] and old_keys[0]!=old_keys[2])
+			foam.act(0,7,foam.foam_revision)
+			if sip<3:
+				foam.advance(Party.SIP_SECONDS)
+				assert(not foam.finished)
+				for key in foam.foam_keys:assert(not key in old_keys)
+				foam.act(0,7,foam.foam_revision-1)
+				assert(foam.held[0]==0)
+			else:
+				foam.advance(Party.SIP_SECONDS+Party.FINAL_GRACE-.1)
+				assert(not foam.finished and foam.foam_mugs==0)
+				foam.advance(.2)
+				assert(foam.finished and foam.winner==0 and foam.foam_mugs==1)
+		for i in 200:
+			foam._new_foam_keys()
+			for key in foam.foam_keys:all_keys[key]=true
+		assert(all_keys.size()==36)
+
 	print("OYSTER_RULES_PASS")
 	quit()
 

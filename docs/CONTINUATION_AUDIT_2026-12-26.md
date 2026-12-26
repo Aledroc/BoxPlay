@@ -79,3 +79,5 @@
 - Improve armwrestling close-up character detail and layering while preserving grip animation. Delta-9 draw action must be near stock, style all buttons and improve environment.
 - Foam duel revised: exactly three letters/digits (A–Z, 0–9) per sip, new combination every sip, four sips per mug and five-second final hold; no Win/system/modifier keys. Camera sway and blur increase per entire mug, not each sip. Preserve bar style.
 - Audio overhaul requested: open-licensed weapon game effects first, then all categories and local/network playback quality; do not replace confirmed good effects blindly.
+
+- Пенная дуэль: хост генерирует ровно три уникальные физические клавиши из A–Z / 0–9 на каждый глоток; никаких системных клавиш/пробела. Четыре глотка по три секунды, последний дополнительно +5 секунд; ошибки фиксируются в ходе кружки, выбывание только после финального срока. Версии ввода защищают от задержавшихся сетевых действий. После полной кружки постепенно усиливаются качание изображения и размытие, не после отдельных глотков.
