@@ -2,7 +2,7 @@ extends RefCounted
 ## Civilian and support staff in Black Lotus' outdoor camp. Each is a visible
 ## local person with a concrete history, not a reskinned selectable soldier.
 const ACTORS:Dictionary={
- "camp_ember":{"name":"Уголёк","role":"Проводник · дежурный у костра","position":Vector2(207.,282.),"direction":7,"seated":true,"color":Color("b89a5f"),"lines":[
+ "camp_ember":{"name":"Уголёк","role":"Проводник · дежурный у костра","position":Vector2(213.,248.),"direction":1,"seated":true,"color":Color("b89a5f"),"lines":[
   {"speaker":"npc","mood":"warm","text":"До карантина я проводил рыбацкие лодки по Сонг-Бе. После крушения мы с местными семьями ушли на этот берег."},
   {"speaker":"player","mood":"quiet","text":"Давно здесь?"},
   {"speaker":"npc","mood":"quiet","text":"С марта. Счётчик помог вывезти детей, а я остался поддерживать огонь и показывать возвращающимся дорогу в лагерь."}]},

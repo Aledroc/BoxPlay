@@ -287,7 +287,7 @@ func _build_props(props_root: Node2D) -> void:
 const SMALL_DECOR:Array[Dictionary]=[
 	{"id":"signal_mast", "asset":"radio_mast_v2", "p":Vector2(310,162),"w":46.,"block":Vector2(36,24),"offset":Vector2(0,-12)},
 	{"id":"jeep", "asset":"jeep", "p":Vector2(630,146),"w":83.,"block":Vector2(66,31),"offset":Vector2(0,-18)},
-	{"id":"fire_bench_near", "asset":"bench", "p":Vector2(207,281),"w":45.,"block":Vector2(40,15),"offset":Vector2(0,-6)},
+	{"id":"fire_bench_near", "asset":"bench", "p":Vector2(213,247),"w":45.,"block":Vector2(40,15),"offset":Vector2(0,-6)},
 	{"id":"fire_bench_far", "asset":"bench", "p":Vector2(275,273),"w":45.,"block":Vector2(40,15),"offset":Vector2(0,-6)}
 ]
 func _build_small_decor(root:Node2D)->void:
