@@ -95,3 +95,7 @@ class Bench extends Node2D:
 			draw_circle(Vector2(x,8.6),.32,Color("#cdab69"))
 		for y in [-2,1]:
 			draw_line(Vector2(-9,y),Vector2(11,y),Color("#805631"),.23)
+		for x in [-6,6]:
+			draw_rect(Rect2(x-2.8,-1.7,5.6,4.6),ink)
+			draw_rect(Rect2(x-2.4,-1.3,4.8,3.5),Color("#52442c"))
+			draw_line(Vector2(x-2.3,2),Vector2(x+2.3,2),Color("#c79753"),.27)

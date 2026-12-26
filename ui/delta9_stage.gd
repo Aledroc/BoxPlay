@@ -14,11 +14,11 @@ const HANDS := ["right","right","left","left"]
 
 func _seat(i:int, duel:bool) -> void:
 	var lane:int = lanes[i]
-	var d:int = DIRECTIONS[lane]
-	var foot:Vector2 = CENTER+Vector2(0,20)+(Vector2(-16,1) if i==0 else Vector2(16,-1)) if duel else CENTER+Vector2(0,20)+SEATS[lane]
+	var d:int = i*4 if duel else DIRECTIONS[lane]
+	var foot:Vector2 = CENTER+Vector2(0,20)+(Vector2(-15,-1) if i==0 else Vector2(15,2)) if duel else CENTER+Vector2(0,20)+SEATS[lane]
 	var x := foot.y+foot.x*.5
 	var y := foot.y-foot.x*.5
-	room._add_player_chair("Place%d"%i,d,x,y)
+	room._add_player_chair("Place%d"%i,1 if duel and i==0 else DIRECTIONS[lane],x,y)
 	var guest := BlueOysterRoom.DecorativeNPC.new()
 	room.add_child(guest)
 	guest.position = foot
@@ -74,7 +74,7 @@ void fragment(){
 	for i in skins.size():_seat(i,duel)
 	for anchor in room.draw_anchors:
 		anchor.depth = anchor.node.position.y
-		if anchor.node.name == "CardTable":anchor.depth = CENTER.y+20
+		if anchor.node.name == "CardTable":anchor.depth = CENTER.y+(18.5 if duel else 20.)
 	room.update_depth([])
 	var table := room.get_node("CardTable")
 	if duel:room._item(table,"hurricane_lamp",55,142,18,.64,2)

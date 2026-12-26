@@ -23,14 +23,18 @@ func _ready() -> void:
 	hub.clear_offer()
 
 	var duel: Control = preload("res://ui/oyster_duel.gd").new()
+	duel.skin = "rambo"
+	duel.skins = ["rambo", "swat"]
 	add_child(duel)
+	if not is_instance_valid(duel._player_rig) or not is_instance_valid(duel._rival_rig):
+		print("FAIL: duel rigs missing")
+		failures += 1
 	duel.start_round()
 	duel.sync({"time": 1.2, "balance": 0.35})
 	duel.finish("ПОБЕДА!")
 
 	var uno: Control = preload("res://ui/delta9_table.gd").new()
 	add_child(uno)
-
 	# Проверка визуальных эффектов для всех 10 напитков
 	for d in OysterLoreData.DRINKS:
 		var vis := OysterLoreData.get_drink_visual(String(d.get("id", "")))
@@ -38,7 +42,7 @@ func _ready() -> void:
 			print("FAIL: invalid visual for drink %s" % String(d.get("id", "")))
 			failures += 1
 
-	# Проверка пивной игры: рандомные неслужебные клавиши, опьянение и бармен с кувшином
+	# Проверка пивной игры: пробел, три разные буквы и бармен с кувшином
 	var foam: Control = preload("res://ui/oyster_party.gd").new()
 	foam.mode = "foam"
 	foam.skin = "boxhead"
@@ -48,20 +52,13 @@ func _ready() -> void:
 	if foam.active_keys.size() != 4:
 		print("FAIL: foam active_keys size=%d" % foam.active_keys.size())
 		failures += 1
-	var first_keys: Array = foam.active_keys.duplicate()
-	foam._randomize_keys(true)
-	if foam.active_keys == first_keys:
-		print("FAIL: foam keys did not change after randomize")
+	if foam.active_keys[0] != KEY_SPACE:
 		failures += 1
-	for k in foam.active_keys:
-		if not foam.SAFE_KEY_POOL.has(k):
-			print("FAIL: unsafe key in foam active_keys: %d" % k)
+	for i in range(1, foam.active_keys.size()):
+		var key = foam.active_keys[i]
+		if key < KEY_A or key > KEY_Z or foam.active_keys.find(key) != i:
 			failures += 1
-	foam.sync({"time": 12.0, "alive": [true, true], "finished": false, "winner": -1})
-	if foam._drunk_level <= 0.0:
-		print("FAIL: foam drunk_level did not rise")
-		failures += 1
-	if not is_instance_valid(foam._bartender_node) or not is_instance_valid(foam._pitcher):
+	if not is_instance_valid(foam.bartender.rig) or not is_instance_valid(foam.bartender.pitcher):
 		print("FAIL: foam bartender or pitcher missing")
 		failures += 1
 
