@@ -219,6 +219,10 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 		if action=="trophy":
 			_collect_nearest_trophy(actor)
 			return
+		if action=="jeep_lights":
+			var occupied:=JeepM151.nearest_for(actor)
+			if is_instance_valid(occupied) and occupied.driver==actor:occupied.toggle_headlights(actor)
+			return
 		if action!="jeep":return
 		var vehicle := JeepM151.nearest_for(actor)
 		if vehicle:

@@ -3,13 +3,17 @@ import {writeFileSync} from "node:fs"
 const tau=2*Math.PI, {sin,cos}=Math
 const black="#15130f", green="#716e40", shade="#4b4b2d", light="#a39a5d", edge="#f6d8a3", rubber="#302c26"
 const size=144
+// Optional bake for the drivable jeep. The original escort sheets below
+// retain their previous layout. Only the painted wheels become separate.
+const motionDir=process.argv.includes('--drive-motion')?process.argv[process.argv.indexOf('--drive-motion')+1]:null
+const motion=Boolean(motionDir)
 let layer, svg='<svg xmlns="http://www.w3.org/2000/svg" width="2304" height="2304" viewBox="0 0 1152 1152"><g stroke-linejoin="round" stroke-linecap="round">\n'
 // Axial elevations: widen the track and expose the tread below the bumpers.
 function axial(front,phase){
   const p=(d,f,w=2)=>svg+='<path d="M'+d+'" fill="'+f+'" stroke="'+black+'" stroke-width="'+w+'"/>\n'
   const l=(d,k=black,w=1.5)=>svg+='<path d="M'+d+'" fill="none" stroke="'+k+'" stroke-width="'+w+'"/>\n'
   const circle=(x,y,r,f,w=1.8)=>svg+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+f+'" stroke="'+black+'" stroke-width="'+w+'"/>\n'
-  if(layer==='seat')return
+  if(layer==='seat'||layer==='trim')return
   if(layer==='back'){
     p('45 40h54v44H45z','#3d3828')
     if(!front){
@@ -20,7 +24,7 @@ function axial(front,phase){
     }
     return
   }
-  for(const x of [37,93]){
+  if(!motion)for(const x of [37,93]){
     p(x+' 83h14v22l-2 3h-10l-2-3z',rubber)
     for(let i=0;i<4;i++){
       const y=86+i*5+(front?phase:7-phase)*.625
@@ -74,10 +78,10 @@ function axial(front,phase){
   l('48 94h5m38 0h5')
 }
 function draw(heading,phase){
-  if(layer!=="seat" && (heading===2||heading===6))return axial(heading===2,phase)
+  if(!motion && layer!=="seat" && layer!=="tire" && (heading===2||heading===6))return axial(heading===2,phase)
   const a=heading*tau/8, c=cos(a), s=sin(a)
   function project([x,y,z]){
-    return [72+c*x-s*y,91+.50*(s*x+c*y)-.866*z].map(v=>Math.round(v*10)/10).join(',')
+    return (layer==='tire'?[18+c*x-s*y,18+.50*(s*x+c*y)-.866*(z-14)]:[72+c*x-s*y,91+.50*(s*x+c*y)-.866*z]).map(v=>Math.round(v*10)/10).join(',')
   }
   function path(points,fill='none',w=1.8,color=black){
     svg+='<path d="M'+points.map(project).join(' ')+(fill==='none'?'':'Z')+'" fill="'+fill+'" stroke="'+(w?color:'none')+'" stroke-width="'+w+'"/>\n'
@@ -92,9 +96,9 @@ function draw(heading,phase){
   }
   const ring=(n,point)=>Array.from({length:n},(_,i)=>point(i*tau/n))
   function wheel(x,y){
-    const sign=Math.sign(c)||1, near=y+sign*6, far=y-sign*6
+    const sign=Math.sign(c)||1, treadHalf=layer==="tire"?4.8:6, near=y+sign*treadHalf, far=y-sign*treadHalf
     const point=(t,r,v)=>[x+r*sin(t),v,14+r*cos(t)]
-    const spin=phase*tau/48
+    const spin=phase*tau/(layer==="tire"?72:48)
     const disc=(r,v,color,w)=>path(ring(24,t=>point(t,r,v)),color,w)
     disc(14,far,rubber,2)
     for(let i=0;i<12;i++){
@@ -116,6 +120,7 @@ function draw(heading,phase){
     }
     disc(3,near,'#837748',1)
   }
+  if(layer==='tire')return wheel(0,0)
   function seat(index){
     const y=index%2===0?-21:2, x=index<2?-18:-48
     box(x,y,27,x+4,y+19,43,'#e1ba7e','#ac7949','#754b2f')
@@ -172,8 +177,20 @@ function draw(heading,phase){
       for(const y of [-19,19]){
         box(-55,y-3,24,-53,y+3,31,'#e19758','#a44029')
       }
-      for(const x of [-53,-61]){
-        path(ring(20,t=>[x,13*cos(t),33+13*sin(t)]),rubber)
+      if(motion){
+        // Cosmetic spare-wheel silhouette: the two painted rubber faces
+        // are joined by contiguous inked side facets. A small dark panel
+        // attaches the rear artwork to the existing body in edge views.
+        box(-57,-5,25,-52,5,39,shade,rubber,shade)
+        const pt=(x,t)=>[x,13*cos(t),33+13*sin(t)]
+        path(ring(20,t=>pt(-53,t)),rubber)
+        for(let i=0;i<20;i++){
+          const t=i*tau/20,u=(i+1)*tau/20
+          path([pt(-53,t),pt(-53,u),pt(-61,u),pt(-61,t)],i%2?'#3f382b':'#302c26',.8)
+        }
+        path(ring(20,t=>pt(-61,t)),rubber)
+      }else{
+        for(const x of [-53,-61])path(ring(20,t=>[x,13*cos(t),33+13*sin(t)]),rubber)
       }
       path(ring(20,t=>[-61,8*cos(t),33+8*sin(t)]),green)
       path(ring(12,t=>[-61,3*cos(t),33+3*sin(t)]),shade)
@@ -191,8 +208,9 @@ function draw(heading,phase){
   const near=c>=0?1:-1
   const axles=s>0?[-32,33]:[33,-32]
   if(layer==='seat')return seat(phase)
+  if(layer==='trim'){for(const x of axles)fender(x,near*31);return}
   if(layer==='back'){
-  for(const x of axles)wheel(x,-near*24)
+  if(!motion)for(const x of axles)wheel(x,-near*24)
   box(-50,-22,13,51,22,22,'#544b34','#353126','#373224')
   if(s>=0)rear()
   panel(-near*23)
@@ -211,14 +229,14 @@ function draw(heading,phase){
   }
   if(Math.abs(c)>.01)panel(near*23)
   if(s<-.01)rear()
-  for(const x of axles){
+  if(!motion)for(const x of axles){
     wheel(x,near*24)
     fender(x,near*31)
   }
 }
 // Rows are headings. Moving layers use wheel phases, seat columns use slot indices.
 const header=svg
-for(const [name,part,columns] of [['jeep','front',8],['jeep_base','back',8],['jeep_seats','seat',4]]){
+if(!motion)for(const [name,part,columns] of [['jeep','front',8],['jeep_base','back',8],['jeep_seats','seat',4]]){
   layer=part
   svg=header.replace('width="2304"','width="'+columns*288+'"').replace('0 0 1152','0 0 '+columns*size)
   for(let h=0;h<8;h++)for(let f=0;f<columns;f++){
@@ -227,4 +245,19 @@ for(const [name,part,columns] of [['jeep','front',8],['jeep_base','back',8],['je
     svg+='</g>\n'
   }
   writeFileSync('assets/missions/'+name+'.svg',svg+'</g></svg>\n')
+}
+
+if(motion){
+  for(const [name,part,dirs,phases,cols,tile] of [
+    ['body_base','back',64,1,8,144],['body_front','front',64,1,8,144],
+    ['arches','trim',64,1,8,144],['seats','seat',64,4,16,144],['tires','tire',48,12,24,36]]){
+    const sw=cols*tile,sh=Math.ceil(dirs*phases/cols)*tile
+    layer=part
+    svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+(sw*2)+'" height="'+(sh*2)+'" viewBox="0 0 '+sw+' '+sh+'"><g stroke-linejoin="round" stroke-linecap="round">\n'
+    for(let i=0;i<dirs*phases;i++){
+      const d=Math.floor(i/phases)*8/dirs,k=i%phases
+      svg+='<g transform="translate('+((i%cols)*tile)+' '+(Math.floor(i/cols)*tile)+')">\n';draw(d,k);svg+='</g>\n'
+    }
+    writeFileSync(motionDir+'/'+name+'.svg',svg+'</g></svg>\n')
+  }
 }

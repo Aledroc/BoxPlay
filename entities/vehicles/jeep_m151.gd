@@ -32,13 +32,12 @@ var _current_speed: float = 0.0
 var _collision_shape: CollisionShape2D = null
 
 
-const JeepSprite := preload("res://world/missions/escort_jeep.gd")
+const JeepSprite := preload("res://entities/vehicles/arcade_jeep_art.gd")
+const ArcadeDrive := preload("res://entities/vehicles/arcade_jeep_feel.gd")
+const GroundTrace := preload("res://entities/vehicles/jeep_ground_trace.gd")
+const RoadLamp := preload("res://entities/vehicles/jeep_headlamp.gd")
 const RIDER_SCALE := 1.32
 const DISPLAY_SCALE := 0.98
-const WHEELBASE := 64.0
-const REVERSE_LIMIT := 125.0
-const BRAKING := 620.0
-const ROLL_RESISTANCE := 88.0
 # Seat centers in the same model coordinates as tools/escort_jeep.mjs.
 const SEATS := JeepSprite.SEATS
 var riders: Array[PlayerEntity] = [null, null, null, null]
@@ -52,8 +51,31 @@ var _occupant := _art.cabin
 var _bar := Node2D.new()
 var _branch_fx := Node2D.new()
 var _steering := 0.0
+var _drive_feel:=ArcadeDrive.new()
+var _surface_room:Node
+var _surface_last:=Vector2(INF,INF)
+var _surface_name:="grass"
+var _visual_target:=Vector4.ZERO
+var _network_heading:=0.
+var _network_odo:=0.
+var _remote_odo:=0.
+var _snapshot_age:=0.
+var _has_motion_sample:=false
 var _contacts := {}
 var _impact_flash := 0.0
+var headlights_on:=false
+var _trace:=GroundTrace.new()
+var _headlamp:=RoadLamp.new()
+var _effect_surface:="grass"
+
+func toggle_headlights(player:PlayerEntity)->bool:
+	if replica or is_dead or player!=driver or not is_instance_valid(player) or player.is_dead or player.map_open:return false
+	headlights_on=not headlights_on
+	return true
+
+func _update_headlamp(dt:float)->void:
+	_headlamp.update_pose(Vector2.from_angle(rotation),float(_art.turn_cell)*TAU/float(_art.TURN_VIEWS),headlights_on,dt,_art._front.position,_art._front.rotation,_art._front.scale*2.)
+
 
 
 func _init() -> void:
@@ -82,6 +104,8 @@ func _ready() -> void:
 	_view.rotation = -rotation
 	add_child(_view)
 	_view.add_child(_art)
+	add_child(_trace)
+	_view.add_child(_headlamp)
 	_art.drive(Vector2.UP, 0.0)
 	_art.draw_rider.connect(_draw_rider)
 	_branch_fx.z_index = 2
@@ -133,6 +157,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	var nm := get_node_or_null("/root/NetworkManager")
 	var online: bool = nm != null and nm.is_network_active()
 	var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+	if key==KEY_H and is_instance_valid(driver) and not driver.is_dead and not driver.map_open:
+		if online:
+			if driver.player_index!=nm.get_local_player_index():return
+			if replica:nm.send_client_weapon_action("jeep_lights")
+			else:toggle_headlights(driver)
+		else:
+			if driver.player_index!=1:return
+			toggle_headlights(driver)
+		get_viewport().set_input_as_handled();return
 	var slot := [KEY_E, KEY_PERIOD, KEY_KP_3, KEY_KP_4].find(key) + 1
 	if online:
 		if slot != 1:
@@ -260,6 +293,7 @@ func leave(player: PlayerEntity, force := false) -> PlayerEntity:
 		driver = null
 		_current_speed = 0.0
 		_steering = 0.0
+		_drive_feel.reset()
 		velocity = Vector2.ZERO
 		driver_exited.emit(self, player)
 		if not replica and not is_dead:
@@ -291,8 +325,28 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 	if replica:
-		global_position = global_position.lerp(_network_target, minf(1.0, delta * 24.0))
-		_sync_riders()
+		if _received:
+			var prior:=global_position
+			_snapshot_age=minf(.25,_snapshot_age+delta)
+			# Predict the rendered pose by at most one snapshot; the host
+			# still owns the transform, the wheels, the seats and all input.
+			var ahead:=minf(_snapshot_age,.085) if velocity.length()>3. else 0.
+			var target:=_network_target+velocity*ahead
+			global_position=global_position.lerp(target,1.-exp(-delta*25.))
+			if velocity.length()<.05 and global_position.distance_to(target)<.09:global_position=target
+			rotation=lerp_angle(rotation,_network_heading,1.-exp(-delta*22.))
+			_view.rotation=-rotation
+			var forward:=Vector2.from_angle(rotation)
+			if _has_motion_sample:
+				var odometer:=_network_odo+velocity.dot(Vector2.from_angle(_network_heading))*ahead/DISPLAY_SCALE
+				var next:=lerpf(_remote_odo,odometer,1.-exp(-delta*26.))
+				if absf(next-odometer)<.035 and ahead==0.:next=odometer
+				_art.drive(forward,next-_remote_odo);_remote_odo=next
+			else:_art.drive(forward,0.)
+			_art.set_body_pose(_art.body_pose.lerp(_visual_target,1.-exp(-delta*23.)))
+			_steering=_art.body_pose.x
+			_trace.sample(prior,global_position,rotation,_effect_surface)
+		_update_headlamp(delta);_sync_riders()
 		return
 	for i in riders.size():
 		if not is_instance_valid(riders[i]):
@@ -310,6 +364,9 @@ func _physics_process(delta: float) -> void:
 		if _ram_cooldowns[id] <= 0.0:
 			_ram_cooldowns.erase(id)
 	if not is_instance_valid(driver):
+		_update_headlamp(delta)
+		_drive_feel.settle(delta)
+		_art.set_body_pose(Vector4(0.,_drive_feel.pitch,_drive_feel.roll,_drive_feel.lift))
 		_contacts.clear()
 		return
 	var controls := Vector2.ZERO
@@ -326,32 +383,47 @@ func _physics_process(delta: float) -> void:
 	_check_ram_targets()
 
 
+func _sample_surface()->void:
+	if _surface_last.is_finite() and global_position.distance_squared_to(_surface_last)<32.*32.:return
+	_surface_last=global_position
+	if not is_instance_valid(_surface_room):
+		var n:Node=get_parent()
+		while n:
+			if n.has_method("footstep_surface_at"):_surface_room=n;break
+			if "current_room" in n:
+				var room=n.get("current_room")
+				if is_instance_valid(room) and room.has_method("footstep_surface_at"):_surface_room=room;break
+			n=n.get_parent()
+	if not is_instance_valid(_surface_room):return
+	_surface_name=str(_surface_room.call("footstep_surface_at",global_position))
+	var biome:=str(_surface_room.call("get_biome_at",global_position)) if _surface_room.has_method("get_biome_at") else ""
+	var rocky:=biome in ["rocks","rocky","rock","dry_highlands"]
+	_effect_surface=_surface_name
+	if _surface_name=="grass" and biome=="swamp":_effect_surface="mud"
+	elif _surface_name=="gravel" and biome=="shore":_effect_surface="sand"
+	elif _surface_name=="gravel" and rocky:_effect_surface="rock"
+	_drive_feel.set_surface(_surface_name,rocky)
+
 func _drive(controls: Vector2, delta: float) -> void:
-	# Restore full pedal travel when the input manager normalizes two keys.
-	var pedal := clampf(-controls.y * 1.42, -1.0, 1.0)
-	var steer := clampf(controls.x * 1.42, -1.0, 1.0)
-	var braking := pedal * _current_speed < 0.0
-	if is_zero_approx(pedal) or braking:
-		_current_speed = move_toward(_current_speed, 0.0, (BRAKING if braking else ROLL_RESISTANCE) * delta)
-	else:
-		var limit := max_speed if pedal > 0.0 else REVERSE_LIMIT
-		_current_speed = move_toward(_current_speed, pedal * limit, accel * delta)
-	_steering = move_toward(_steering, steer, delta * (5.0 if is_zero_approx(steer) else 3.5))
-	var speed_ratio := absf(_current_speed) / max_speed
-	var wheel_angle := _steering * lerpf(0.68, 0.31, speed_ratio)
-	var yaw := clampf(_current_speed * tan(wheel_angle) / WHEELBASE, -turn_speed, turn_speed)
-	rotation += yaw * delta
-	var forward := Vector2.from_angle(rotation)
-	velocity = forward * _current_speed
-	var before := global_position
+	_sample_surface()
+	_drive_feel.speed=_current_speed
+	velocity=_drive_feel.drive(controls,delta,max_speed,accel,turn_speed,rotation,velocity)
+	_current_speed=_drive_feel.speed;_steering=_drive_feel.steering
+	rotation+=_drive_feel.yaw_rate*delta
+	var forward:=Vector2.from_angle(rotation)
+	var before:=global_position
 	move_and_slide()
-	var travel := global_position - before
-	if get_slide_collision_count() > 0:
-		_current_speed = velocity.dot(forward)
-	_view.rotation = -rotation
-	_art.drive(forward, travel.dot(forward) / DISPLAY_SCALE)
-	if not branch_id.is_empty():
-		_branch_fx.queue_redraw()
+	var travel:=global_position-before
+	if get_slide_collision_count()>0:_current_speed=velocity.dot(forward)
+	_drive_feel.speed=_current_speed
+	var signed_distance:=travel.dot(forward)/DISPLAY_SCALE
+	_drive_feel.traveled(signed_distance,delta)
+	_view.rotation=-rotation
+	_art.drive(forward,signed_distance)
+	_art.set_body_pose(Vector4(_steering,_drive_feel.pitch,_drive_feel.roll,_drive_feel.lift))
+	_trace.sample(before,global_position,rotation,_effect_surface)
+	_update_headlamp(delta)
+	if not branch_id.is_empty():_branch_fx.queue_redraw()
 
 
 func _check_ram_targets() -> void:
@@ -429,18 +501,29 @@ func network_state() -> Array:
 	var slots := PackedInt32Array()
 	for p in riders:
 		slots.append(p.player_index if is_instance_valid(p) else 0)
-	return [get_instance_id(), global_position, rotation, _art.rolling_distance, health, slots, velocity]
+	return [get_instance_id(), global_position, rotation, _art.rolling_distance, health, slots, velocity,
+		_art.signed_odometer, _art.body_pose,headlights_on,_trace.surface_code(_effect_surface)]
 
 
 func apply_replica(data: Array, world: Node) -> void:
 	_network_target = data[1]
-	if not _received or global_position.distance_to(_network_target) > 160.0:
-		global_position = _network_target
-	_received = true
-	rotation = data[2]
-	_view.rotation = -rotation
-	_art.rolling_distance = data[3]
-	_art.drive(Vector2.from_angle(rotation), 0.0)
+	var snap:=not _received or global_position.distance_to(_network_target)>160.
+	_network_heading=float(data[2]);_snapshot_age=0.
+	if snap:
+		global_position=_network_target;rotation=_network_heading;_view.rotation=-rotation
+	_received=true
+	_has_motion_sample=data.size()>=9 and data[8] is Vector4
+	if data.size()>=11:
+		headlights_on=bool(data[9]);_effect_surface=_trace.surface_name(int(data[10]))
+	if _has_motion_sample:
+		_network_odo=float(data[7]);_visual_target=data[8]
+		if snap:
+			_art.rolling_distance=float(data[3]);_remote_odo=_network_odo
+			_art.set_body_pose(_visual_target)
+	else:
+		rotation=_network_heading;_view.rotation=-rotation
+		_art.rolling_distance=float(data[3]);_visual_target=Vector4.ZERO
+	_art.drive(Vector2.from_angle(rotation),0.)
 	health = data[4]
 	_bar.queue_redraw()
 	velocity = data[6]
@@ -452,14 +535,35 @@ func apply_replica(data: Array, world: Node) -> void:
 	_sync_riders()
 
 
+# Read-only seated illustration cache. The operative's live hidden rig may
+# be a frame behind its vehicle orientation; do not use that mutable texture.
+# Fetch the complete head/torso/limb set for this exact painted cabin frame.
+var _cab_art_cache:Dictionary={}
+func _rider_texture(rig:Node,part:String)->Texture2D:
+	var direction:=_art.heading
+	var pose:Dictionary=rig._skin_data["directions"].get(str(direction),{})
+	var info:Dictionary=pose.get(part,{})
+	if info.is_empty():return null
+	var independent:=info.has("independent_rect")
+	var rc:Array=info["independent_rect"] if independent else info["rect"]
+	var atlas:Texture2D=rig._limb_atlas if independent and rig._limb_atlas!=null else rig._atlas
+	if not atlas:return null
+	var key:="%s:%d:%s:%s"%[atlas.resource_path,direction,part,str(rc)]
+	if not _cab_art_cache.has(key):
+		if _cab_art_cache.size()>384:_cab_art_cache.clear()
+		var texture:=AtlasTexture.new();texture.atlas=atlas
+		texture.region=Rect2(float(rc[0]),float(rc[1]),float(rc[2]),float(rc[3]));texture.filter_clip=true
+		_cab_art_cache[key]=texture
+	return _cab_art_cache[key] as Texture2D
+
 func _draw_limb(rig: Node, part: String, start: Vector2, end: Vector2, width: float) -> void:
-	var sprite := rig.get_part(part) as Sprite2D
-	if not sprite or not sprite.texture:
+	var tex:=_rider_texture(rig,part)
+	if not tex:
 		return
 	width *= RIDER_SCALE
 	var axis := end - start
 	_occupant.draw_set_transform(start, axis.angle() - PI * 0.5)
-	_occupant.draw_texture_rect(sprite.texture, Rect2(-width * 0.5, -0.5, width, axis.length() + 1), false)
+	_occupant.draw_texture_rect(tex, Rect2(-width * 0.5, -0.5, width, axis.length() + 1), false)
 	_occupant.draw_set_transform(Vector2.ZERO)
 
 
@@ -470,21 +574,22 @@ func _draw_rider(i: int, center: Vector2) -> void:
 	var rig = actor.visual_root.get("_body_rig")
 	if not rig or not rig.is_configured():
 		return
-	var head := rig.get_part("head") as Sprite2D
-	var torso := rig.get_part("torso") as Sprite2D
-	var forward := Vector2.from_angle(_art.heading * PI / 4.0)
+	var head := _rider_texture(rig,"head")
+	var torso := _rider_texture(rig,"torso")
+	var forward := Vector2.from_angle(float(_art.turn_cell)*TAU/float(_art.TURN_VIEWS))
 	var across := forward.orthogonal() * Vector2(1,0.5)
 	var reach := forward * Vector2(1,0.5)
 	# Keep the pelvis on the cushion and the steering wheel fixed to the dashboard.
 	var hips := center + Vector2(0, 17)
 	var wheel := center + reach * 10 + Vector2(0, 12)
 	center = hips - Vector2(0, 17 * RIDER_SCALE)
-	if _art.heading in [0, 4]:
-		center.x += 3.0 if SEATS[i].rotated(_art.heading * PI / 4.0).y < 0 else -2.0
-	elif _art.heading == 2 and i >= 2:
-		center.y += 3.0
-	elif _art.heading == 6 and i < 2:
-		center.y -= 2.0
+	# The seated pose is a function of the exact 64-angle body pose.
+	# Do not jump the whole rider when the 8 portrait views change.
+	var altitude:=absf(forward.x)
+	var depth:=Vector2(SEATS[i]).rotated(float(_art.turn_cell)*TAU/float(_art.TURN_VIEWS)).y
+	center.x+=lerpf(3.,-2.,smoothstep(-2.,2.,depth))*smoothstep(.72,1.,altitude)
+	if i>=2:center.y+=3.*smoothstep(.72,1.,forward.y)
+	if i<2:center.y-=2.*smoothstep(.72,1.,-forward.y)
 	var shoulder := center + Vector2(0, 9 * RIDER_SCALE)
 	for side: int in [-1, 1]:
 		var suffix := "_left" if side < 0 else "_right"
@@ -492,10 +597,10 @@ func _draw_rider(i: int, center: Vector2) -> void:
 		var knee := hip + reach * 8 + Vector2.UP
 		_draw_limb(rig, "shin" + suffix, knee, knee + Vector2(0, 6), 4.3)
 		_draw_limb(rig, "thigh" + suffix, hip, knee, 5)
-	if torso and torso.texture:
-		var size := torso.texture.get_size()
+	if torso:
+		var size := torso.get_size()
 		size *= 13.0 * RIDER_SCALE / maxf(size.x, size.y)
-		_occupant.draw_texture_rect(torso.texture, Rect2(center + Vector2(0, 11 * RIDER_SCALE) - size * 0.5, size), false)
+		_occupant.draw_texture_rect(torso, Rect2(center + Vector2(0, 11 * RIDER_SCALE) - size * 0.5, size), false)
 	if i == 0 and forward.y >= -0.1:
 		_occupant.draw_arc(wheel, 4.4, 0, TAU, 12, Color("211e16"), 1.8)
 	for side: int in [-1, 1]:
@@ -510,16 +615,16 @@ func _draw_rider(i: int, center: Vector2) -> void:
 		_draw_limb(rig, "upper_arm" + suffix, arm, elbow, 4.5)
 		_draw_limb(rig, "forearm" + suffix, elbow, hand, 3.8)
 		_draw_limb(rig, "hand" + suffix, hand - Vector2.UP * RIDER_SCALE, hand + Vector2.UP * RIDER_SCALE, 3.4)
-	if head and head.texture:
-		var size := head.texture.get_size()
+	if head:
+		var size := head.get_size()
 		size *= 15.0 * RIDER_SCALE / maxf(size.x, size.y)
-		_occupant.draw_texture_rect(head.texture, Rect2(center - size * 0.5, size), false)
+		_occupant.draw_texture_rect(head, Rect2(center - size * 0.5, size), false)
 
 
 func _draw_branch_fx() -> void:
 	if branch_id.is_empty():
 		return
-	var forward := Vector2.from_angle(_art.heading * PI / 4.0)
+	var forward := Vector2.from_angle(float(_art.turn_cell)*TAU/float(_art.TURN_VIEWS))
 	var reach := forward * Vector2(1.0, 0.52)
 	var across := forward.orthogonal() * Vector2(1.0, 0.52)
 	if branch_id == "a":
