@@ -76,13 +76,15 @@ func _sprite(key:String,local:Vector2,scale_value:float=1.,parent_node:Node2D=nu
 	sprite.offset=-Vector2(float(info.pixel_anchor[0]),float(info.pixel_anchor[1]))
 	sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	sprite.scale=Vector2.ONE*scale_value
-	# Close-up props share the same world anchors as the lobby.
-	if key in ["game_table","hurricane_lamp"]:
-		sprite.scale /= 14.
-		sprite.offset *= 14.
+	# Universal HiDPI SVG density support (keeps exact world anchor and bounds).
+	var bounds_w := maxf(1.0, float(info.draw_bounds[2]) - float(info.draw_bounds[0]))
+	var density := float(tex.get_width()) / bounds_w
+	if density > 1.05:
+		sprite.scale /= density
+		sprite.offset *= density
 	sprite.position=local
 	sprite.z_index=layer
-	sprite.modulate=Color(.74,.77,.76)
+	sprite.modulate=Color(0.88, 0.87, 0.82)
 	var parent := parent_node if parent_node else self
 	parent.add_child(sprite)
 	return sprite
