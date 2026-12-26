@@ -73,7 +73,7 @@ func _input(event:InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if not event.echo and elapsed>=0 and result.is_empty():
 			if shared:
-				if seat>=0:tap.emit()
+				if started and seat>=0:tap.emit()
 				return
 			if elapsed-last<.105:return
 			last = elapsed
@@ -86,7 +86,7 @@ func _process(dt:float) -> void:
 	if not shared and result.is_empty() and elapsed>=0:
 		effort = move_toward(effort,0.,dt*1.14)
 		var opposition := .53+.12*sin(elapsed*2.7)
-		var limit := minf(1.,.15+elapsed*.105)
+		var limit := minf(1.,.15+elapsed*.085)
 		balance = clampf(balance+(effort-opposition)*dt*.42,-limit,limit)
 		if absf(balance)>=1. or elapsed>=24.:
 			finish("ПОБЕДА" if balance>0 else "ПОРАЖЕНИЕ")
@@ -100,14 +100,17 @@ func _process(dt:float) -> void:
 			breath = 1.8-absf(balance)*.7
 	var strain := sin(elapsed*24)*.17 if elapsed>0 and result.is_empty() else 0.
 	var angle := balance*1.49
-	var grip := stage.CENTER+Vector2(sin(angle)*5.1+strain,-.45-6.55*cos(angle))
+	# Tilt remains the original effort animation, now projected along
+	# the shared diagonal of the two chair and elbow anchors.
+	var sway := sin(angle)*5.1+strain
+	var grip := stage.CENTER+Vector2(sway,-.45-6.55*cos(angle)-sway*.5)
 	for i in 2:
 		var sign_x := -1. if i==0 else 1.
-		var elbow := stage.CENTER+Vector2(6*sign_x,.54+sign_x*.72)
+		var elbow:Vector2 = stage.CENTER+stage.DUEL_ELBOWS[i]
 		var palm := grip+Vector2(.92*sign_x,0).rotated(angle*.65)
 		stage.actors[i]._bones["torso"].rotation = balance*.12+strain*.04
 		stage.reach(i,elbow,palm)
-		stage.reach(i,stage.CENTER+Vector2(sign_x*12,2),stage.CENTER+Vector2(sign_x*10,4.7),true)
+		stage.reach(i,stage.CENTER+stage.DUEL_SPARE_ELBOWS[i],stage.CENTER+stage.DUEL_SPARE_PALMS[i],true)
 		var strain_line:Line2D = marks[i]
 		strain_line.points = PackedVector2Array([elbow.lerp(grip,.22),elbow.lerp(grip,.34)+Vector2(.44,0),elbow.lerp(grip,.52),elbow.lerp(grip,.66)+Vector2(.32,0)])
 		strain_line.modulate.a = clampf(absf(balance)*.8+absf(strain),0.,.9)

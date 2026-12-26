@@ -11,14 +11,21 @@ var lanes := []
 const SEATS := [Vector2(-22,11),Vector2(-22,-11),Vector2(22,-11),Vector2(22,11)]
 const DIRECTIONS := [7,1,3,5]
 const HANDS := ["right","right","left","left"]
+# Local player is in the near-left foreground, seen from behind.
+# The opposing seat faces the same table from the far-right diagonal.
+const DUEL_SEATS := [Vector2(-15,7.5),Vector2(15,-7.5)]
+const DUEL_DIRECTIONS := [7,3]
+const DUEL_ELBOWS := [Vector2(-6,3),Vector2(6,-3)]
+const DUEL_SPARE_ELBOWS := [Vector2(-11.5,2.4),Vector2(11.5,-2.4)]
+const DUEL_SPARE_PALMS := [Vector2(-9,3.8),Vector2(9,-3.8)]
 
 func _seat(i:int, duel:bool) -> void:
 	var lane:int = lanes[i]
-	var d:int = i*4 if duel else DIRECTIONS[lane]
-	var foot:Vector2 = CENTER+Vector2(0,20)+(Vector2(-15,-1) if i==0 else Vector2(15,2)) if duel else CENTER+Vector2(0,20)+SEATS[lane]
+	var d:int = DUEL_DIRECTIONS[i] if duel else DIRECTIONS[lane]
+	var foot:Vector2 = CENTER+Vector2(0,20)+(DUEL_SEATS[i] if duel else SEATS[lane])
 	var x := foot.y+foot.x*.5
 	var y := foot.y-foot.x*.5
-	room._add_player_chair("Place%d"%i,1 if duel and i==0 else DIRECTIONS[lane],x,y)
+	room._add_player_chair("Place%d"%i,d,x,y)
 	var guest := BlueOysterRoom.DecorativeNPC.new()
 	room.add_child(guest)
 	guest.position = foot
@@ -83,6 +90,11 @@ void fragment(){
 		view.add_child(camera)
 		camera.position = CENTER+Vector2(0,3)
 		camera.zoom = Vector2.ONE*(8.5 if duel else 6.2)
+		if duel:
+			# Short establishing shot into a tighter over-the-shoulder view.
+			shots = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			shots.tween_property(camera,"position",CENTER+Vector2(-3,1),1.2)
+			shots.tween_property(camera,"zoom",Vector2.ONE*10.4,1.2)
 		intro = false
 		return
 	for i in 4:

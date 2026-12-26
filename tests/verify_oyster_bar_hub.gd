@@ -29,6 +29,14 @@ func _ready() -> void:
 	if not is_instance_valid(duel._player_rig) or not is_instance_valid(duel._rival_rig):
 		print("FAIL: duel rigs missing")
 		failures += 1
+	# Both chair and character must face the same isometric table axis.
+	var duel_seats: Array = duel.stage.room.player_seats
+	if duel_seats.size()!=2 or duel_seats[0].direction!=7 or duel_seats[1].direction!=3:
+		print("FAIL: duel chair perspective")
+		failures += 1
+	elif duel_seats[0].position.y<=duel_seats[1].position.y:
+		print("FAIL: local player is not in the foreground")
+		failures += 1
 	duel.start_round()
 	duel.sync({"time": 1.2, "balance": 0.35})
 	duel.finish("ПОБЕДА!")

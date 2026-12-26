@@ -291,7 +291,7 @@ func _process(dt:float) -> void:
 			if elapsed>=0:
 				for j in 2:strength[j] = move_toward(strength[j],0.,dt*1.14)
 				var rival:float = strength[1] if members.size()>1 else .53+.12*sin(elapsed*2.7)
-				var limit := minf(1.,.15+elapsed*.105)
+				var limit := minf(1.,.15+elapsed*.085)
 				balance = clampf(balance+(strength[0]-rival)*dt*.42,-limit,limit)
 			tick -= dt
 			if tick<=0:

@@ -21,3 +21,11 @@
 - A newly revealed input has ten seconds to be held; releasing any already accepted input eliminates the player immediately. Earlier input must stay held. No mouse toggle or persistent click bypass.
 - Authority evaluates the masks and deadlines, eliminated participants remain viewers. Existing 45-second match cap and result presentation retained.
 - Source-only validation; Godot/runtime and live four-peer validation were not performed.
+
+
+### Armwrestling: camera and seat alignment
+- Near local player's back is shown in native octant 7, rival's front in octant 3; both chairs use the exact same facing as their occupant.
+- The seat positions, active elbows, and moving grip share one isometric diagonal. Preserve original sleeve/hand fitting, strain, head rotation and sound; move both arms with that same coordinate system.
+- The private camera pushes in from the establishing shot. The near actor is deliberately in the foreground; cards/other table games retain original camera and seat layout.
+- Both solo and network authority use a ten-second minimum before an end stop may be reached. Spectator controls remain read-only.
+- No changes to the accepted bar assets or project version. Source-only correction, in-game appearance and host/client runtime still need a later playtest.
