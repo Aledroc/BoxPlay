@@ -884,6 +884,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var intro_actor:=_get_local_player()
 	if is_instance_valid(intro_actor) and intro_actor.airlift_active:return
+	# This scene overrides the base handler. The dead local viewer must
+	# actually reach the existing spectator camera route, exactly once.
+	if is_spectating() and _spectator_cycle_direction(event)!=0:
+		super._unhandled_input(event);return
 	if event is InputEventKey:
 		var ke := event as InputEventKey
 		if (ke.keycode==KEY_G or ke.physical_keycode==KEY_G) and ke.pressed and not ke.echo:

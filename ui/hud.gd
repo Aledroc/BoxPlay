@@ -1383,10 +1383,10 @@ func set_spectating(active: bool, target_name: String = "", target_color: Color 
 	if clean.is_empty():
 		clean = "Player"
 	if spectator_label:
-		spectator_label.text = "SPECTATING %s" % clean
+		spectator_label.text = "НАБЛЮДЕНИЕ: %s" % clean
 		spectator_label.add_theme_color_override("font_color", target_color)
 	if spectator_hint_label:
-		spectator_hint_label.text = "Q / E / LMB - switch player"
+		spectator_hint_label.text = "Q / ←  ·  E / →  ·  ЛКМ — смена бойца"
 	spectator_banner.visible = true
 
 

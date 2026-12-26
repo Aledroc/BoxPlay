@@ -174,22 +174,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not is_spectating():
 		return
+	var direction:=_spectator_cycle_direction(event)
+	if direction==0:return
+	cycle_spectated_player(direction)
+	get_viewport().set_input_as_handled()
+
+
+# Shared viewer-only bindings. The operation must forward these before
+# any of its own ordinary input handlers, while a living local actor keeps
+# its existing controls. The return value also distinguishes repeat/release.
+func _spectator_cycle_direction(event:InputEvent)->int:
 	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			cycle_spectated_player(1)
-			get_viewport().set_input_as_handled()
-		return
-	if event is InputEventKey:
-		var key_ev := event as InputEventKey
-		if not key_ev.pressed or key_ev.echo:
-			return
-		if key_ev.keycode == KEY_Q or key_ev.physical_keycode == KEY_Q:
-			cycle_spectated_player(-1)
-			get_viewport().set_input_as_handled()
-		elif key_ev.keycode == KEY_E or key_ev.physical_keycode == KEY_E:
-			cycle_spectated_player(1)
-			get_viewport().set_input_as_handled()
+		return 1 if event.pressed and event.button_index==MOUSE_BUTTON_LEFT else 0
+	if not event is InputEventKey or not event.pressed or event.echo:return 0
+	if event.keycode in [KEY_Q,KEY_LEFT] or event.physical_keycode in [KEY_Q,KEY_LEFT]:return -1
+	if event.keycode in [KEY_E,KEY_RIGHT] or event.physical_keycode in [KEY_E,KEY_RIGHT]:return 1
+	return 0
 
 
 func _ensure_dark_backdrop() -> void:
