@@ -5,6 +5,8 @@ extends Control
 
 signal closed
 signal state_changed
+signal group_drink_selected(drink_id:String)
+var _group_order:=false
 
 var npc_id := "counter"
 var player_name := "Боец"
@@ -55,6 +57,7 @@ func _ready() -> void:
 	visible = false
 
 func open_talk(target_npc_id: String, op_name: String = "", op_color: Color = Color("c9a24b")) -> void:
+	_group_order=false
 	npc_id = target_npc_id
 	player_name = _resolve_player_name(op_name)
 	player_accent = op_color
@@ -82,14 +85,11 @@ func open_talk(target_npc_id: String, op_name: String = "", op_color: Color = Co
 	_refresh_ui()
 	queue_redraw()
 
-func open_drinks(target_npc_id: String, op_name: String = "", op_color: Color = Color("c9a24b")) -> void:
+func open_drinks(target_npc_id: String, op_name: String = "", op_color: Color = Color("c9a24b"), group_order:bool=false) -> void:
+	_group_order=group_order
 	npc_id = target_npc_id
 	player_name = _resolve_player_name(op_name)
 	player_accent = op_color
-	var used := SaveData.get_oyster_mugs_used() if is_instance_valid(SaveData) else 0
-	if used >= OysterLoreData.MAX_MUGS_PER_LOBBY:
-		_open_refuse()
-		return
 	mode = "drinks"
 	visible = true
 	_refresh_ui()
@@ -97,7 +97,7 @@ func open_drinks(target_npc_id: String, op_name: String = "", op_color: Color = 
 
 func _open_refuse(reason:String="") -> void:
 	var npc := OysterLoreData.get_npc(npc_id)
-	_chapter_title = "%s · Лимит кружек" % String(npc.get("name", ""))
+	_chapter_title = "%s · Сегодня достаточно" % String(npc.get("name", ""))
 	_lines.clear()
 	_line_meta.clear()
 	_append_line({"speaker":"npc","mood":"amused","text":reason if not reason.is_empty() else npc.get("refuse_mug_line","Норма на этот вылет закрыта.")})
@@ -111,13 +111,19 @@ func _open_refuse(reason:String="") -> void:
 
 func _select_drink(drink: Dictionary) -> void:
 	if mode not in ["drinks","talk"]:return
+	var sober:=OysterLoreData.is_sober_drink(str(drink.id))
+	if is_instance_valid(SaveData) and not sober and SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY:
+		_open_refuse()
+		return
+	if _group_order:
+		_group_order=false
+		_close()
+		group_drink_selected.emit(str(drink.id))
+		return
 	var buff_id := String(drink.get("buff_id", ""))
 	var used:=1
 	if is_instance_valid(SaveData):
-		if SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY:
-			_open_refuse()
-			return
-		used=SaveData.consume_oyster_drink(buff_id)
+		used=SaveData.consume_oyster_beer(str(drink.id))
 		if used<0:
 			_open_refuse("Не получилось сохранить тост. Попробуй ещё раз.")
 			return
@@ -132,16 +138,20 @@ func _select_drink(drink: Dictionary) -> void:
 	_reaction = preload("res://ui/oyster_drink_reaction.gd").new(drink.id)
 	_reaction.position = size * Vector2(.22,.32)
 	add_child(_reaction)
-	if used >= OysterLoreData.MAX_MUGS_PER_LOBBY:
+	if sober:
+		mode="toast"
+		_chapter_title="Утро без помех"
+		_lines=["На душе снова светло. Мир стоит на месте.","Голова ясная, эффект опьянения снят."]
+	elif SaveData.get_oyster_intoxication() >= OysterLoreData.MAX_MUGS_PER_LOBBY:
 		mode = "sleep"
-		_chapter_title = "Третья кружка · %s" % String(drink.get("name", ""))
+		_chapter_title = "Усталый вечер · %s" % String(drink.get("name", ""))
 		_lines = [
 			"Последний тост вышел особенно тёплым...",
 			"%s, тебя тихо клонит в сон прямо на лавке «Голубой устрицы». Зато усталость как рукой сняло." % player_name
 		]
 	else:
 		mode = "toast"
-		_chapter_title = "Тост (%d/%d) · %s" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY, String(drink.get("name", ""))]
+		_chapter_title = "Тост · %s" % String(drink.get("name", ""))
 		_lines = [
 			"За тех, кто вернулся с пирса!",
 			"Эффект отдыха: %s — %s" % [String(_active_buff.get("name", "")), String(_active_buff.get("desc", ""))]
@@ -188,10 +198,10 @@ func _build_ui() -> void:
 	_drink_btn.custom_minimum_size = Vector2(120, 32)
 	VietnamTheme.apply_button(_drink_btn, 13)
 	_drink_btn.pressed.connect(func():
-		if mode=="talk" and _chapter_idx<0:
-			if is_instance_valid(SaveData) and SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY:_open_refuse()
-			else:_select_drink(OysterLoreData.DRINKS.pick_random())
-		else:open_drinks(npc_id,player_name,player_accent))
+		if mode=="talk" and _chapter_idx>=0 and _visible_chars>=_current_line().length():
+			SaveData.mark_oyster_chapter_read(npc_id,_chapter_idx)
+			state_changed.emit()
+		open_drinks(npc_id,player_name,player_accent))
 	top.add_child(_drink_btn)
 
 	_close_btn = Button.new()
@@ -233,6 +243,7 @@ func _build_ui() -> void:
 		var btn := Button.new()
 		btn.text = String(d.get("name", ""))
 		btn.tooltip_text = String(d.get("note", ""))
+		btn.set_meta("drink_id",str(d.id))
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.custom_minimum_size = Vector2(0, 36)
 		VietnamTheme.apply_button(btn, 13)
@@ -257,12 +268,14 @@ func _refresh_ui() -> void:
 	var is_drinks := mode == "drinks"
 	_drink_box.visible = is_drinks
 	_text_lbl.visible = not is_drinks
-	_drink_btn.visible=(mode=="talk" and _chapter_idx<0 and _line_idx==_lines.size()-1 and used<OysterLoreData.MAX_MUGS_PER_LOBBY)
-	_drink_btn.text = ("СЛУЧАЙНАЯ КРУЖКА (%d/%d)" if _chapter_idx<0 else "ВЫПИТЬ (%d/%d)") % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
+	_drink_btn.visible=(mode=="talk" and _line_idx==_lines.size()-1 and _visible_chars>=_current_line().length())
+	_drink_btn.text = "ВЫПИТЬ ВДВОЁМ"
 	if is_drinks:
-		_title_lbl.text = "БАР «ГОЛУБАЯ УСТРИЦА» · ВЫБОР НАПИТКА (%d/%d)" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
+		_title_lbl.text = "ЗАКАЗ НА КОМПАНИЮ" if _group_order else "БАР «ГОЛУБАЯ УСТРИЦА» · ВЫБОР НАПИТКА"
 		_speaker_lbl.text = "%s: «Выбирай, что согреет перед вылетом»" % String(npc.get("name", ""))
-		_hint_lbl.text = "Клик по напитку — налить кружку · ESC — закрыть"
+		_hint_lbl.text = "Выбери сорт для всех сидящих · ESC — закрыть" if _group_order else "Клик по напитку — налить кружку · ESC — закрыть"
+		for button in _drink_box.get_children():
+			button.disabled=used>=OysterLoreData.MAX_MUGS_PER_LOBBY and not OysterLoreData.is_sober_drink(str(button.get_meta("drink_id","")))
 		LoreVoice.say(_speaker_lbl,npc_id+"_choose")
 	else:
 		_title_lbl.text = _chapter_title
@@ -283,7 +296,7 @@ func _refresh_ui() -> void:
 		_hint_lbl.text="SPACE / Клик — далее · ESC — выйти"
 		var key:=LoreVoice.key_for(player_skin if speaker=="player" else npc_id,_current_line())
 		if mode=="sleep":key="sleep" if _line_idx==0 else "sleep_"+player_skin
-		if mode=="toast" and _line_idx==0:key=npc_id+"_toast"
+		if mode=="toast" and _line_idx==0 and not OysterLoreData.is_sober_drink(str(_active_drink.get("id",""))):key=npc_id+"_toast"
 		_voice_started=LoreVoice.say(_text_lbl,key,true,0,mood)>0.
 
 func _append_line(raw:Variant)->void:
@@ -317,6 +330,7 @@ func _process(delta: float) -> void:
 				_char_timer-=float(step)/speed
 				_visible_chars=mini(full.length(),_visible_chars+step)
 				_text_lbl.visible_characters=_visible_chars
+		if mode=="talk" and _line_idx==_lines.size()-1:_drink_btn.visible=_visible_chars>=full.length()
 		# Camera emphasis is local to this cinematic: the current speaker grows
 		# gently while the listener remains visible and the lobby stays locked.
 		_speaker_focus=lerpf(_speaker_focus,_focus_target,1.-exp(-delta*7.))

@@ -221,7 +221,7 @@ func seat_valid(p:PlayerEntity,index:int)->bool:
 	var rig:Node2D=p.visual_root.get("_body_rig")
 	if not is_instance_valid(rig) or not rig.is_configured():return false
 	var pelvis:Bone2D=rig._bones["pelvis"]
-	var base:Vector2=p.global_position-Vector2(0.,BlueOysterRoom.CHAIR_SEAT_HEIGHT)
+	var base:Vector2=p.global_position-Vector2(0.,lobby._bar_room.seat_height(index))
 	return pelvis.global_position.distance_to(base)<4. and rig.get_part("thigh_left").z_index<rig.get_part("torso").z_index and rig.get_part("thigh_right").z_index<rig.get_part("torso").z_index
 
 func solo()->void:
@@ -237,7 +237,7 @@ func solo()->void:
 		if is_instance_valid(art) and is_instance_valid(art.texture) and art.texture.resource_path.ends_with("/stool.svg"):
 			if node.z_index>counter.z_index:stools_in_front+=1
 	check(stools_in_front==4 and lobby._bar_room.get_node("BartenderPreview").z_index<counter.z_index,"all four stools in front; bartender stays behind counter")
-	check(lobby._bar_room.player_seats.size()==4,"four real native low-chair seats with role-specific axes")
+	check(lobby._bar_room.player_seats.size()==8,"four table chairs and four bar stools")
 	var tent:=lobby.current_room.pieces.get_node("Prop_tent_supply") as Sprite2D
 	check(tent.has_node("BlueOysterEntranceBadge") and tent.region_rect==Rect2(1107,128,298,231) and tent.position==Vector2(493,125) and not lobby.current_room.walls.has_node("BlueOysterTent"),"same preexisting inactive tent and collider, no extra building")
 	check(lobby._bar_room.collider.get_child_count()>=13,"actual static interior border and furniture shape nodes")
@@ -275,7 +275,7 @@ func solo()->void:
 	check(lobby._bar_room.is_clear_local(local,10.) or lobby.is_in_blue_oyster(p),"local movement remains room")
 	# Each authored seat is reachable from its validated exit approach.
 	var original_layer:=p.collision_layer;var original_mask:=p.collision_mask
-	for i in range(4):
+	for i in range(8):
 		var approach:=lobby._bar_room.seat_release_point(p,lobby.players,i)
 		check(approach.is_finite(),"seat %d has a clear stand location"%i)
 		if approach.is_finite():check(graph_reaches(approach-lobby._bar_room.global_position,BlueOysterRoom.DOOR),"seat %d has a walking route to exit"%i)
@@ -285,7 +285,9 @@ func solo()->void:
 			check(lobby._bar_interact_panel.visible and not lobby._bar_seat_button.disabled,"actual left interaction panel is visible and enabled")
 			press_e();check(int(p.get_meta("lobby_bar_seat",-1))==i,"real E accepts seat 0")
 		else:check(lobby._handle_blue_oyster_seat(p,i),"seat %d accepted by host"%i)
-		await frames(5);check(seat_valid(p,i) and same_avatar(),"seat %d uses real rig, exact place and preserved selected gear"%i)
+		await frames(5)
+		if lobby._oyster.hub.is_seat_picker_open():lobby._oyster.hub._seat_picker.hide()
+		check(seat_valid(p,i) and same_avatar(),"seat %d uses real rig, exact place and preserved selected gear"%i)
 		var at:=p.global_position;Input.action_press("p1_move_right");await frames(6);Input.action_release("p1_move_right")
 		check(p.global_position.distance_to(at)<.1,"seated movement is blocked for %d"%i)
 		if i==0:
@@ -313,6 +315,38 @@ func solo()->void:
 		if i==3:proof_dump()
 		check(lobby.request_blue_oyster_seat(),"stand %d"%i);await frames(3)
 		check(int(p.get_meta("lobby_bar_seat",-1))==-1 and p.collision_layer==original_layer and p.collision_mask==original_mask,"stand restores collision/seat %d"%i)
+	# The cabinet is in the actual far right corner, not merely a relocated trigger.
+	var jukebox:=lobby._bar_room.get_node("Jukebox") as Node2D
+	check(jukebox.position.x>180. and jukebox.position.distance_to(BlueOysterRoom.iso(216.,24.))<.1,"jukebox at far right corner")
+	var radio:=lobby._bar_room.global_position+BlueOysterRoom.JUKEBOX_APPROACH
+	check(lobby._bar_room.is_clear_local(BlueOysterRoom.JUKEBOX_APPROACH) and graph_reaches(BlueOysterRoom.JUKEBOX_APPROACH,BlueOysterRoom.DOOR),"unblocked door-to-jukebox walk path")
+	p.accept_lobby_portal_position(radio);await frames(3)
+	lobby._update_active_zone();check(lobby._bar_room.near_jukebox(p) and lobby._active_zone_id=="bar_radio","near the relocated cabinet, E selects radio")
+	# One first introduction, then selecting a beer for the group from a counter stool.
+	SaveData.progress.erase("oyster_bar")
+	var stool_approach:=lobby._bar_room.seat_release_point(p,lobby.players,4)
+	p.accept_lobby_portal_position(stool_approach);await frames(3)
+	var hub:OysterBarHub=lobby._oyster.hub
+	hub.open_npc_talk("counter")
+	while hub._tavern.visible:hub._tavern._advance()
+	check(SaveData.get_oyster_available_chapter("counter")!=0,"counter introduction is read once")
+	check(lobby._handle_blue_oyster_seat(p,4),"bar stool after intro")
+	await frames(4)
+	check(hub.is_seat_picker_open(),"newly seated player receives centered game picker")
+	hub._on_picker_selected("group_beer")
+	check(hub._tavern.visible and hub._tavern.mode=="drinks" and hub._tavern._group_order,"group drink choice directly from seat")
+	hub._tavern._select_drink(OysterLoreData.get_drink("salt_lager"))
+	await frames(4)
+	check(lobby._oyster.toast_drink_id=="salt_lager" and is_instance_valid(lobby._delta_table) and lobby._delta_table.mode=="toast","selected beer reaches session, not a random replacement")
+	check(SaveData.get_oyster_mugs_used()==0,"no individual consumption before collective grant")
+	if is_instance_valid(lobby._delta_table):
+		lobby._oyster.elapsed=lobby._oyster.ToastRules.FINISH_TIME-.03
+		await frames(5)
+		check(SaveData.get_oyster_mugs_used()==1 and SaveData.get_oyster_intoxication()==1,"one collective drink grant")
+		lobby._delta_table.queue_free();await frames(3)
+	lobby._oyster._reset();await frames(2)
+	check(lobby.request_blue_oyster_seat(),"stand after group drink");await frames(3)
+	check(SaveData.consume_oyster_beer("sober_lager",false)==0 and SaveData.get_oyster_intoxication()==0 and SaveData.get_oyster_mugs_used()==1,"sober lager clears effects without resetting the hidden allowance")
 	# Place at clear point facing a long boundary and use actual CharacterBody
 	# collision to verify the static border cannot be crossed.
 	p.accept_lobby_portal_position(lobby._bar_room.global_position+BlueOysterRoom.iso(135.,156.))

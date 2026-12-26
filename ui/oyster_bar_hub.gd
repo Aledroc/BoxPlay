@@ -56,6 +56,8 @@ var _invite_accept: Button
 var _invite_cancel: Button
 var _watch_btn: Button
 var _tavern: OysterTavernScene
+var _seat_picker:OysterGamePicker
+var _after_intro_order:=""
 
 var _drink_fx_rect: ColorRect
 var _drink_fx_mat: ShaderMaterial
@@ -71,6 +73,11 @@ func _ready() -> void:
 	_tavern = OysterTavernScene.new()
 	_tavern.state_changed.connect(_rebuild_content)
 	add_child(_tavern)
+	_tavern.group_drink_selected.connect(func(id:String):action_requested.emit("toast:"+id))
+	_tavern.closed.connect(_on_tavern_closed)
+	_seat_picker=OysterGamePicker.new();add_child(_seat_picker)
+	_seat_picker.selected.connect(_on_picker_selected)
+	_seat_picker.dismissed.connect(func():_seat_picker.hide())
 	_switch_tab("table")
 
 func bind_lobby(lobby_ref: Node, legacy_panel: Control) -> void:
@@ -136,6 +143,30 @@ func open_npc_drinks(npc_id: String) -> void:
 		_tavern.set_player_skin(_local_skin())
 		_tavern.open_drinks(npc_id, _player_callsign())
 
+func open_seat_picker()->void:
+	if is_instance_valid(_seat_picker) and not is_tavern_open() and not _offer_active:_seat_picker.show()
+
+func is_seat_picker_open()->bool:
+	return is_instance_valid(_seat_picker) and _seat_picker.visible
+
+func _on_picker_selected(id:String)->void:
+	_seat_picker.hide()
+	if id in ["group_beer","solo_beer"]:_open_seated_drinks(id)
+	else:action_requested.emit(id)
+
+func _open_seated_drinks(order:String)->void:
+	if SaveData.get_oyster_available_chapter("counter")==0:
+		_after_intro_order=order
+		open_npc_talk("counter")
+		return
+	_tavern.set_player_skin(_local_skin())
+	_tavern.open_drinks("counter",_player_callsign(),Color("c9a24b"),order=="group_beer")
+
+func _on_tavern_closed()->void:
+	if _after_intro_order.is_empty():return
+	var order:=_after_intro_order;_after_intro_order=""
+	if SaveData.get_oyster_available_chapter("counter")!=0 and _was_seated:_open_seated_drinks.call_deferred(order)
+
 func _local_skin()->String:
 	if is_instance_valid(_lobby):
 		var player=_lobby._get_local_player()
@@ -160,7 +191,7 @@ func _sync_with_lobby() -> void:
 		return
 	var tavern_open := is_instance_valid(_tavern) and _tavern.visible
 	if is_instance_valid(_legacy_panel):
-		var show := _legacy_panel.visible and not tavern_open
+		var show := _legacy_panel.visible and not tavern_open and not is_seat_picker_open()
 		_panel.visible = show
 		_was_legacy_visible = _legacy_panel.visible
 	else:
@@ -177,7 +208,10 @@ func _sync_with_lobby() -> void:
 
 	var p = _lobby.call("_get_local_player") if _lobby.has_method("_get_local_player") else null
 	if is_instance_valid(p):
-		var is_seated := int(p.get_meta("lobby_bar_seat", -1)) >= 0
+		var seat_idx:=int(p.get_meta("lobby_bar_seat",-1))
+		var is_seated:=seat_idx>=0
+		var just_sat:=is_seated and not _was_seated
+		if not is_seated and is_seat_picker_open():_seat_picker.hide()
 		var near_bar:bool = _lobby.call("_near_bar_counter",p) if _lobby.has_method("_near_bar_counter") else false
 		_was_seated=is_seated
 		_was_near_bar=near_bar
@@ -198,9 +232,10 @@ func _sync_with_lobby() -> void:
 		if context!=_context_mode or (story_changed and context in ["social","music","seat"]):
 			_context_mode=context
 			if not context.is_empty():_switch_tab(context)
-		_panel.visible=_panel.visible and not context.is_empty()
+		if just_sat and not tavern_open and not _offer_active:open_seat_picker()
+		_panel.visible=_panel.visible and not context.is_empty() and not is_seat_picker_open()
 		if is_instance_valid(_toast_btn):
-			_toast_btn.disabled=not is_seated or _offer_active or SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY
+			_toast_btn.disabled=not is_seated or _offer_active
 	else:_panel.hide()
 
 	# Синхронизация текстов и доступности кнопок со старыми кнопками лобби
@@ -218,7 +253,7 @@ func _sync_with_lobby() -> void:
 func _update_drink_fx(delta: float) -> void:
 	if not is_instance_valid(_drink_fx_rect) or _drink_fx_mat == null:
 		return
-	var mugs := SaveData.get_oyster_mugs_used() if is_instance_valid(SaveData) else 0
+	var mugs := SaveData.get_oyster_intoxication() if is_instance_valid(SaveData) else 0
 	var buff_id := SaveData.get_oyster_active_buff() if is_instance_valid(SaveData) else ""
 	var target_intensity := 0.0
 	if mugs == 1:
@@ -433,10 +468,10 @@ func _rebuild_content() -> void:
 	var active_buff_id := SaveData.get_oyster_active_buff() if is_instance_valid(SaveData) else ""
 	var buff := OysterLoreData.get_buff(active_buff_id)
 	_buff_lbl.text = ("Бонус: %s" % String(buff.get("name", ""))) if not buff.is_empty() else "Бонус отдыха: не активен"
-	_status_lbl.text = "Кружки: %d / %d" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
-	_status_lbl.visible=_tab=="table"
+	_status_lbl.text = ""
+	_status_lbl.hide()
 	_buff_lbl.hide()
-	_seat_status_lbl.visible=_tab=="table"
+	_seat_status_lbl.hide()
 	_context_header.text={"table":"СТОЛ","seat":"СВОБОДНОЕ МЕСТО","counter":"СТОЙКА","npc":"СОБЕСЕДНИКИ","social":"СОБЕСЕДНИК","music":"МУЗЫКАЛЬНЫЙ АВТОМАТ","exit":"ВЫХОД","watch":"СТОЛ ЗАНЯТ","drinks":"НАПИТКИ"}.get(_tab,"ГОЛУБАЯ УСТРИЦА")
 	_panel.set_deferred("size",Vector2(216,0))
 
@@ -461,14 +496,13 @@ func _rebuild_content() -> void:
 		var npc:=OysterLoreData.get_npc(_near_story_npc)
 		var title:=("• " if SaveData.get_oyster_available_chapter(_near_story_npc)>=0 else "")+str(npc.name).to_upper()
 		_add_action_btn(title+" [E]","talk_near")
+		_add_action_btn("ПРЕДЛОЖИТЬ ВЫПИТЬ","drink_near")
 	elif _tab == "table":
 		_sit_btn = _add_action_btn("ВСТАТЬ [E]", "sit")
-		_add_action_btn("АРМРЕСТЛИНГ", "arm")
-		_add_action_btn("ДЕЛЬТА-9 · КАРТЫ", "delta")
-		_add_action_btn("ПЕННАЯ ДУЭЛЬ", "foam")
-		_add_action_btn("РУЛЕТКА СУДЬБЫ", "fate")
-		_toast_btn=_add_action_btn("ОБЩИЙ ТОСТ","toast")
-		_toast_btn.disabled=used>=OysterLoreData.MAX_MUGS_PER_LOBBY
+		_add_action_btn("ИГРЫ И НАПИТКИ", "seat_picker")
+		_toast_btn=_add_action_btn("ПИВО ДЛЯ ВСЕХ","group_beer")
+		_add_action_btn("ВЫПИТЬ ОДНОМУ","solo_beer")
+		_add_action_btn("ПОГОВОРИТЬ СО СЧЁТЧИКОМ","talk_counter")
 	elif _tab == "npc":
 		_add_action_btn("← НАЗАД","back_counter")
 		for npc in OysterLoreData.NPCS:
@@ -496,13 +530,13 @@ func _rebuild_content() -> void:
 			_add_action_btn("ПОГОВОРИТЬ · "+str(OysterLoreData.get_npc(_near_story_npc).name).to_upper(),"talk_near")
 	else:
 		var lbl := Label.new()
-		lbl.text = "Меню бара · %d из %d кружек" % [used, OysterLoreData.MAX_MUGS_PER_LOBBY]
+		lbl.text = "Меню бара"
 		VietnamTheme.apply_label(lbl, false)
 		lbl.add_theme_font_size_override("font_size", 13)
 		_content.add_child(lbl)
-		_add_action_btn("ОТКРЫТЬ 10 НАПИТКОВ", "open_drinks")
-		_toast_btn=_add_action_btn("ЗАКАЗАТЬ НА ВСЕХ · ТОСТ","toast")
-		_toast_btn.disabled=not _was_seated or used>=OysterLoreData.MAX_MUGS_PER_LOBBY
+		_add_action_btn("ВЫБРАТЬ НАПИТОК", "open_drinks")
+		_toast_btn=_add_action_btn("ЗАКАЗАТЬ НА ВСЕХ · ТОСТ","group_beer")
+		_toast_btn.disabled=not _was_seated
 
 func _add_action_btn(title: String, id: String) -> Button:
 	var b := Button.new()
@@ -512,10 +546,14 @@ func _add_action_btn(title: String, id: String) -> Button:
 	b.custom_minimum_size = Vector2(0, 26)
 	b.pressed.connect(func():
 		if id=="talk_counter":open_npc_talk("counter")
+		elif id=="drink_near":
+			if not _near_story_npc.is_empty():open_npc_drinks(_near_story_npc)
 		elif id=="talk_near":
 			if is_instance_valid(_lobby):
 				var near:String=_lobby._bar_room.near_story_npc(_lobby._get_local_player())
 				if not near.is_empty():open_npc_talk(near)
+		elif id=="seat_picker":open_seat_picker()
+		elif id in ["group_beer","solo_beer"]:_open_seated_drinks(id)
 		elif id=="npc":_switch_tab("npc")
 		elif id=="back_counter":_switch_tab("counter")
 		elif id == "open_drinks":

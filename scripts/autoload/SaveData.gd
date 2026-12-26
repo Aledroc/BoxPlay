@@ -575,11 +575,11 @@ static func _sanitize_oyster_state(raw:Variant)->Dictionary:
 				for index in old:
 					if index is int and index>=0 and index<chapters.size() and index<=wins and not valid.has(index):valid.append(index)
 			if not valid.is_empty():read_map[id]=valid
-	return {"wins":wins,"mugs_used":used,"mugs_reset_at_win":mini(wins,_oyster_counter(source.get("mugs_reset_at_win",wins))),"active_buff":buff_id,"read_chapters":read_map}
+	return {"wins":wins,"mugs_used":used,"intoxication_mugs":mini(used,_oyster_counter(source.get("intoxication_mugs",used))),"mugs_reset_at_win":mini(wins,_oyster_counter(source.get("mugs_reset_at_win",wins))),"active_buff":buff_id,"read_chapters":read_map}
 
 func get_oyster_bar_state() -> Dictionary:
 	var current:Variant=progress.get("oyster_bar",{})
-	if not current is Dictionary or not current.has_all(["wins","mugs_used","mugs_reset_at_win","active_buff","read_chapters"]):
+	if not current is Dictionary or not current.has_all(["wins","mugs_used","intoxication_mugs","mugs_reset_at_win","active_buff","read_chapters"]):
 		progress["oyster_bar"]=_sanitize_oyster_state(current)
 	return progress["oyster_bar"]
 
@@ -617,12 +617,29 @@ func get_oyster_mugs_used() -> int:
 	return maxi(0, int(st.get("mugs_used", 0)))
 
 
+func get_oyster_intoxication()->int:
+	return clampi(int(get_oyster_bar_state().get("intoxication_mugs",0)),0,OysterLoreData.MAX_MUGS_PER_LOBBY)
+
+func consume_oyster_beer(drink_id:String,persist:bool=true)->int:
+	var drink:=OysterLoreData.get_drink(drink_id)
+	if str(drink.id)!=drink_id:return -1
+	if not OysterLoreData.is_sober_drink(drink_id):return consume_oyster_drink(str(drink.buff_id),persist)
+	var st:=get_oyster_bar_state()
+	var previous:=st.duplicate(true)
+	st["intoxication_mugs"]=0
+	st["active_buff"]=""
+	if persist and not save_data():
+		progress["oyster_bar"]=previous
+		return -1
+	return 0
+
 func consume_oyster_mug(persist: bool = true) -> int:
 	var st := get_oyster_bar_state()
 	var used := get_oyster_mugs_used()
 	if used < OysterLoreData.MAX_MUGS_PER_LOBBY:
 		used += 1
 		st["mugs_used"] = used
+		st["intoxication_mugs"]=mini(used,get_oyster_intoxication()+1)
 		if persist:
 			save_data()
 	return used
@@ -636,6 +653,7 @@ func consume_oyster_drink(buff_id:String,persist:bool=true)->int:
 	if used>=OysterLoreData.MAX_MUGS_PER_LOBBY:return -1
 	var previous:=st.duplicate(true)
 	st["mugs_used"]=used+1
+	st["intoxication_mugs"]=mini(used+1,get_oyster_intoxication()+1)
 	st["active_buff"]=buff_id
 	if persist and not save_data():
 		progress["oyster_bar"]=previous
@@ -658,6 +676,7 @@ func record_oyster_operation_win(persist: bool = true) -> void:
 	var wins := maxi(0, int(st.get("wins", 0))) + 1
 	st["wins"] = wins
 	st["mugs_used"] = 0
+	st["intoxication_mugs"]=0
 	st["mugs_reset_at_win"] = wins
 	st["active_buff"]=""
 	if persist:

@@ -41,7 +41,7 @@ func _ready()->void:
 	# Physical new NPCs have door-connected approaches and do not consume chairs.
 	var room:=BlueOysterRoom.new()
 	add_child(room)
-	assert(room.npc_rigs.size()==4 and room.player_seats.size()==4)
+	assert(room.npc_rigs.size()==4 and room.player_seats.size()==8)
 	assert(room._door_reachable.size()>=105)
 	var actor:=Node2D.new()
 	add_child(actor)

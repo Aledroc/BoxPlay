@@ -26,6 +26,7 @@ var offer_host := ""
 var offer_timeout := 12.0
 const ToastRules=preload("res://world/rooms/oyster_toast_rules.gd")
 var toast_drink_id:=""
+var _offered_drink_id:=""
 var _last_toast_grant:=-1
 var watching := false
 var nearby := false
@@ -77,6 +78,8 @@ func _install_hub() -> void:
 				lobby._open_delta_table(false)
 			else:
 				send("cards")
+		elif action_id.begins_with("toast:"):
+			send("toast",-1,action_id.trim_prefix("toast:"))
 		elif action_id in ["foam","fate","toast"]:
 			send(action_id)
 		elif action_id == "bar" and lobby.has_method("request_blue_oyster_seat"):
@@ -103,10 +106,13 @@ func close_enough(slot:int) -> bool:
 	return false
 
 func send(op:String,index:=-1,color:="",revision:=0) -> void:
+	if op=="accept" and offer==TITLES["toast"] and not seated(lobby._get_local_player_index()):
+		if is_instance_valid(hub):hub.show_toast_notice("Сначала займи любое свободное место.")
+		return
 	if op=="toast" or (op=="accept" and offer==TITLES["toast"]):
-		if SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY:
+		if SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY and not OysterLoreData.is_sober_drink(color if op=="toast" else _offered_drink_id):
 			if op=="accept":send("decline")
-			if is_instance_valid(hub):hub.show_toast_notice("Лимит кружек исчерпан до следующей успешной эвакуации.")
+			if is_instance_valid(hub):hub.show_toast_notice("Счётчик предлагает только отрезвляющий лагер.")
 			return
 	if lobby._is_lan_client():request.rpc_id(1,local_epoch,op,index,color,revision)
 	else:_handle(1,local_epoch,op,index,color,revision)
@@ -122,13 +128,17 @@ func _handle(slot:int,id:int,op:String,index:int,color:String,revision:int) -> v
 		if op not in TITLES or not seated(slot):return
 		epoch += 1
 		mode = op
+		if mode=="toast":
+			var selected:=OysterLoreData.get_drink(color)
+			toast_drink_id=color if str(selected.id)==color else ""
 		duel = op=="duel"
 		members = [slot]
 		phase = "invite"
-		remaining = 12.
+		remaining = 25. if mode=="toast" else 12.
 		for i in range(1,5):
-			if i!=slot and seated(i):invited.append(i)
-		for i in invited:_tell(i,"offer",{"game":mode,"host_name":"Боец #%d" % slot,"timeout":12.0})
+			var p=lobby.players_by_slot.get(i)
+			if i!=slot and (seated(i) or (mode=="toast" and is_instance_valid(p) and lobby.is_in_blue_oyster(p))):invited.append(i)
+		for i in invited:_tell(i,"offer",{"game":mode,"host_name":"Боец #%d" % slot,"timeout":remaining,"drink_id":toast_drink_id})
 		if invited.is_empty():_start()
 		else:_tell(slot,"waiting",{"timeout":maxf(.1,remaining)})
 		return
@@ -138,6 +148,7 @@ func _handle(slot:int,id:int,op:String,index:int,color:String,revision:int) -> v
 		return
 	if phase=="invite":
 		if slot in invited and op in ["accept","decline"]:
+			if op=="accept" and not seated(slot):return
 			invited.erase(slot)
 			if op=="accept" and seated(slot):
 				members.append(slot)
@@ -193,7 +204,7 @@ func _start() -> void:
 	balance = 0.
 	if mode=="cards":cards = Rules.new(maxi(2,members.size()))
 	if mode in ["foam","fate"]:party = preload("res://world/rooms/oyster_party_rules.gd").new(mode,members.size())
-	if mode=="toast":toast_drink_id=str(OysterLoreData.DRINKS.pick_random().id)
+	if mode=="toast" and toast_drink_id.is_empty():toast_drink_id=str(OysterLoreData.DRINKS.filter(func(d):return not OysterLoreData.is_sober_drink(str(d.id))).pick_random().id)
 	for i in members+watchers:_open(i)
 
 func _open(slot:int) -> void:
@@ -294,8 +305,13 @@ func _process(dt:float) -> void:
 				_start()
 			else:_reset()
 		return
-	for slot in members+invited:
+	for slot in members:
 		if not seated(slot):
+			_leave(slot)
+			return
+	for slot in invited:
+		var guest=lobby.players_by_slot.get(slot)
+		if not seated(slot) and not (mode=="toast" and is_instance_valid(guest) and lobby.is_in_blue_oyster(guest)):
 			_leave(slot)
 			return
 	for slot in watchers:
@@ -375,6 +391,7 @@ func receive(id:int,op:String,data:Dictionary) -> void:
 				panel.queue_free()
 				lobby._delta_table = null
 		"offer":
+			_offered_drink_id=str(data.get("drink_id",""))
 			offer = TITLES[data.game]
 			offer_host = String(data.get("host_name", "Союзник"))
 			offer_timeout = float(data.get("timeout", 12.0))
@@ -401,8 +418,8 @@ func receive(id:int,op:String,data:Dictionary) -> void:
 			var drink:=OysterLoreData.get_drink(str(data.get("drink_id","")))
 			if str(drink.id)!=str(data.get("drink_id","")):return
 			_last_toast_grant=id
-			var used:=SaveData.consume_oyster_drink(str(drink.buff_id))
+			var used:=SaveData.consume_oyster_beer(str(drink.id))
 			var buff:=OysterLoreData.get_buff(str(drink.buff_id))
-			panel.finish_toast("ЭФФЕКТ: "+str(buff.get("name","")) if used>=0 else "ЛИМИТ ИЛИ СОХРАНЕНИЕ НЕДОСТУПНЫ")
+			panel.finish_toast("ГОЛОВА ЯСНАЯ" if OysterLoreData.is_sober_drink(str(drink.id)) and used>=0 else ("ЭФФЕКТ: "+str(buff.get("name","")) if used>=0 else "СЧЁТЧИК НЕ НАЛИВАЕТ"))
 		"finish":
 			if is_instance_valid(panel):panel.finish(data.text)

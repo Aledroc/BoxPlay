@@ -615,7 +615,8 @@ const DRINKS := [
 	{"id": "salt_lager", "name": "Солёный лагер", "note": "Пенный, портовый", "buff_id": "iron_nerves", "color": Color("e0b854"), "fx": "bubbles"},
 	{"id": "smoked_plum", "name": "Копчёная слива", "note": "Сладкая с дымком", "buff_id": "quiet_boot", "color": Color("9b5c7a"), "fx": "mist"},
 	{"id": "citrus_grogg", "name": "Цитрусовый грог", "note": "Тёплый, с корицей", "buff_id": "firm_grip", "color": Color("d87d4a"), "fx": "amber"},
-	{"id": "night_vermouth", "name": "Ночной вермут", "note": "Травы и тень", "buff_id": "clear_head", "color": Color("7ea89a"), "fx": "sparks"}
+	{"id": "night_vermouth", "name": "Ночной вермут", "note": "Травы и тень", "buff_id": "clear_head", "color": Color("7ea89a"), "fx": "sparks"},
+	{"id":"sober_lager","name":"Утро без помех","note":"Безалкогольный лагер · снимает опьянение","buff_id":"clear_head","color":Color("a9d8bd"),"fx":"sobering"}
 ]
 
 const BUFFS := [
@@ -638,6 +639,9 @@ static func get_npc(npc_id: String) -> Dictionary:
 		if String(npc.get("id", "")) == npc_id:
 			return npc
 	return NPCS[0]
+
+static func is_sober_drink(drink_id:String)->bool:
+	return drink_id=="sober_lager"
 
 static func get_drink(drink_id: String) -> Dictionary:
 	for d in DRINKS:

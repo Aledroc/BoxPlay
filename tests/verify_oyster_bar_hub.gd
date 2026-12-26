@@ -5,8 +5,8 @@ func _ready() -> void:
 	if OysterLoreData.NPCS.size() != 4:
 		print("FAIL: expected 4 NPCs, got %d" % OysterLoreData.NPCS.size())
 		failures += 1
-	if OysterLoreData.DRINKS.size() != 10:
-		print("FAIL: expected 10 drinks, got %d" % OysterLoreData.DRINKS.size())
+	if OysterLoreData.DRINKS.size() != 11:
+		print("FAIL: expected 11 drinks, got %d" % OysterLoreData.DRINKS.size())
 		failures += 1
 	if OysterLoreData.BUFFS.size() != 12:
 		print("FAIL: expected 12 buffs, got %d" % OysterLoreData.BUFFS.size())

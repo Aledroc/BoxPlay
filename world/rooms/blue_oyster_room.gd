@@ -12,8 +12,8 @@ const DOOR_RADIUS := 29.0
 const FLOOR_SIZE := Vector2(232,177)
 const INDOOR_BOUNDS := Rect2(-185,-79,425,291)
 const DOOR := Vector2(-25.0,150.5) # 138,163 = approved mat
-const JUKEBOX_AXES:=Vector2(100.,171.)
-const JUKEBOX_APPROACH:=Vector2(-60.,120.)
+const JUKEBOX_AXES:=Vector2(216.,24.)
+const JUKEBOX_APPROACH:=Vector2(168.,108.)
 const JUKEBOX_RADIUS:=24.
 # Native social guests have separate positions; they never occupy the four
 # multiplayer seats or participate in the host's seat mask.
@@ -38,6 +38,8 @@ const WALK_CELL:=6.
 var _door_reachable:Dictionary={}
 const CHAIR_SCALE:=.72
 const CHAIR_SEAT_HEIGHT:=16.6*CHAIR_SCALE
+const STOOL_SEAT_HEIGHT:=20.7
+const STOOL_FOOTREST_HEIGHT:=5.0
 # Measured projected centroid of the actual authored seat top polygon,
 # in world units after the existing .72 chair-art scale. Correct the chair
 # artwork anchor, not the seated character or its limbs.
@@ -179,7 +181,7 @@ func _build_furniture()->void:
 	_solid(PackedVector2Array([iso(24,47),iso(162,47),iso(174,56),iso(173,70),iso(161,74),iso(21,74),iso(17,63)]))
 	_add_npc("BartenderPreview","oyster_counter",2,64.,23.,false)
 	for x in [34.,70.,106.,144.]:
-		var stool:=_group("PlayerStool",iso(x,94.))
+		var stool:=_group("PlayerStool",iso(x,91.)+Vector2(0,-1.))
 		_item(stool,"stool",x,91.)
 		_box_collision(x,91.,4.7,4.7)
 	var game:=_group("DraughtsTable",iso(35.,155.))
@@ -188,14 +190,20 @@ func _build_furniture()->void:
 	_box_collision(35.,142.,12.8,11.8)
 	_add_player_chair("LoungeChair",5,61.,142.)
 	_add_player_chair("LoungeNorthChair",3,35.,116.)
-	var archive:=_group("ArchiveTable",iso(193.,127.))
-	_item(archive,"archive_table",193.,113.)
-	_item(archive,"names_ledger",190.,113.,20.2,1.05,1)
-	_item(archive,"hurricane_lamp",202.,106.,20.2,.83,2)
-	_item(archive,"beer_mug_amber",204.,118.,20.2,.86,2)
-	_box_collision(193.,113.,15.4,12.5)
-	_add_player_chair("ArchiveSouthChair",7,193.,141.)
-	_add_player_chair("ArchiveWestChair",1,166.,113.)
+	# Shift the archive table downward in the isometric image. A wide
+	# connected aisle now reaches the far right corner (jukebox).
+	var archive:=_group("ArchiveTable",iso(210.,144.))
+	_item(archive,"archive_table",210.,130.)
+	_item(archive,"names_ledger",207.,130.,20.2,1.05,1)
+	_item(archive,"hurricane_lamp",219.,123.,20.2,.83,2)
+	_item(archive,"beer_mug_amber",221.,135.,20.2,.86,2)
+	_box_collision(210.,130.,15.4,12.5)
+	_add_player_chair("ArchiveSouthChair",3,210.,104.)
+	_add_player_chair("ArchiveWestChair",1,183.,130.)
+	# Four table seats retain indices 0..3. The four existing stools are
+	# additional independent playable places, not duplicate furniture.
+	for x in [34.,70.,106.,144.]:
+		player_seats.append({"position":iso(x,91.),"direction":7,"kind":"counter","height":STOOL_SEAT_HEIGHT,"footrest":STOOL_FOOTREST_HEIGHT})
 	var jukebox:=_group("Jukebox",iso(JUKEBOX_AXES.x,JUKEBOX_AXES.y))
 	var radio_art:=Sprite2D.new()
 	radio_art.texture=preload("res://assets/lobby/blue_oyster_runtime/jukebox.svg")
@@ -230,7 +238,7 @@ func _add_player_chair(n:String,d:int,x:float,y:float)->void:
 	var foot:=iso(x,y)
 	var chair:=_group(n+"Chair",foot+Vector2(0,-1.))
 	_chair_sprite(chair,d,false,foot)
-	player_seats.append({"position":foot,"direction":d})
+	player_seats.append({"position":foot,"direction":d,"kind":"table","height":CHAIR_SEAT_HEIGHT,"footrest":0.})
 	_box_collision(x,y,5.3,5.3)
 	if d in [5,7]:
 		# Rear camera: backrest plus physically nearer rear legs and
@@ -271,7 +279,7 @@ func _build_lamps()->void:
 	colors.offsets=PackedFloat32Array([0.,.26,.62,1.])
 	colors.colors=PackedColorArray([Color(1.,.96,.79,.64),Color(1.,.91,.73,.43),Color(1.,.77,.48,.16),Color(1.,.70,.40,0.)])
 	var tex:=GradientTexture2D.new();tex.width=128;tex.height=128;tex.fill=GradientTexture2D.FILL_RADIAL;tex.fill_from=Vector2(.5,.5);tex.fill_to=Vector2(.5,0.);tex.gradient=colors
-	for spec in [[iso(24,35.5,42.6),65.,.53],[iso(137,56,39.3),60.,.60],[iso(154,11.3,28.3),46.,.48],[iso(202,106,25.9),48.,.50]]:
+	for spec in [[iso(24,35.5,42.6),65.,.53],[iso(137,56,39.3),60.,.60],[iso(154,11.3,28.3),46.,.48],[iso(219,123,25.9),48.,.50]]:
 		var l:=PointLight2D.new();l.texture=tex;l.texture_scale=float(spec[1])/64.;l.position=spec[0]
 		l.color=Color(1.,.78,.47);l.energy=float(spec[2]);l.shadow_enabled=false
 		l.range_z_min=-200;l.range_z_max=2048;add_child(l)
@@ -324,6 +332,16 @@ func seat_world(index:int)->Vector2:
 
 func seat_direction(index:int)->int:
 	return int(player_seats[index].direction) if index>=0 and index<player_seats.size() else -1
+
+func is_counter_seat(index:int)->bool:
+	return index>=0 and index<player_seats.size() and player_seats[index].get("kind","")=="counter"
+
+func seat_height(index:int)->float:
+	return float(player_seats[index].get("height",CHAIR_SEAT_HEIGHT)) if index>=0 and index<player_seats.size() else CHAIR_SEAT_HEIGHT
+
+func seat_footrest(index:int)->float:
+	return float(player_seats[index].get("footrest",0.)) if index>=0 and index<player_seats.size() else 0.
+
 
 # Interaction is outside the solid cabinet, on a door-connected floor cell.
 func near_jukebox(player:Node2D)->bool:

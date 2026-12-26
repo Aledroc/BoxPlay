@@ -321,6 +321,9 @@ func _near_bar_counter(p:PlayerEntity)->bool:
 func _bar_talk()->void:
 	var p:=_get_local_player()
 	if not _near_bar_counter(p):return
+	if is_instance_valid(_oyster.hub):
+		_oyster.hub.open_npc_talk("counter")
+		return
 	_bar_dialogue.visible=not _bar_dialogue.visible
 	_bar_dialogue.text="СЧЁТЧИК: «Четыре кружки. И одна полка для тех, кто не вернулся.»"
 	if _bar_dialogue.visible:LoreVoice.say(_bar_dialogue,"bar_5")
@@ -359,6 +362,9 @@ func request_blue_oyster_seat()->bool:
 	var old:=int(p.get_meta("lobby_bar_seat",-1))
 	var target:=-1 if old>=0 else _bar_room.nearest_open_seat(p,players)
 	if old<0 and (target<0 or _opening_activity_blocks_portal()):return false
+	if old<0 and _bar_room.is_counter_seat(target) and SaveData.get_oyster_available_chapter("counter")==0:
+		if is_instance_valid(_oyster.hub):_oyster.hub.open_npc_talk("counter")
+		return false
 	if _is_lan_client():
 		if Time.get_ticks_msec()<_bar_pending_until:return false
 		_bar_pending_until=Time.get_ticks_msec()+1200
@@ -374,12 +380,13 @@ func _set_bar_seat_state(p:PlayerEntity,index:int)->void:
 			p.set_meta("bar_saved_collision_layer",p.collision_layer);p.set_meta("bar_saved_collision_mask",p.collision_mask)
 		p.collision_layer=0;p.collision_mask=0
 		p.set_meta("lobby_bar_seat",index);p.set_meta("lobby_bar_seat_direction",_bar_room.seat_direction(index))
+		p.set_meta("lobby_bar_seat_height",_bar_room.seat_height(index));p.set_meta("lobby_bar_footrest",_bar_room.seat_footrest(index))
 		p.facing_direction=BAR_SEATED_VISUAL.facing_for(_bar_room.seat_direction(index));p.input_locked=true
 		p.is_crouching=false;p.is_sprinting=false
 	else:
 		p.collision_layer=int(p.get_meta("bar_saved_collision_layer",p.collision_layer));p.collision_mask=int(p.get_meta("bar_saved_collision_mask",p.collision_mask))
 		p.remove_meta("bar_saved_collision_layer");p.remove_meta("bar_saved_collision_mask")
-		p.remove_meta("lobby_bar_seat");p.remove_meta("lobby_bar_seat_direction");p.input_locked=false
+		p.remove_meta("lobby_bar_seat");p.remove_meta("lobby_bar_seat_direction");p.remove_meta("lobby_bar_seat_height");p.remove_meta("lobby_bar_footrest");p.input_locked=false
 	p.velocity=Vector2.ZERO;p.move_velocity=Vector2.ZERO
 	if p==_get_local_player():_bar_pending_until=0
 
@@ -616,7 +623,9 @@ func _update_active_zone() -> void:
 		else:
 			var seat_idx:=_bar_room.nearest_open_seat(local_p,players)
 			var story_id:=_bar_room.near_story_npc(local_p)
-			if seat_idx>=0 and local_p.global_position.distance_to(_bar_room.seat_world(seat_idx))<=26.:
+			if seat_idx>=0 and _bar_room.is_counter_seat(seat_idx) and _near_bar_counter(local_p) and SaveData.get_oyster_available_chapter("counter")==0:
+				_active_zone_id="bar_talk"
+			elif seat_idx>=0 and local_p.global_position.distance_to(_bar_room.seat_world(seat_idx))<=26.:
 				_active_zone_id="bar_sit"
 			elif _bar_room.near_jukebox(local_p):
 				_active_zone_id="bar_radio"
@@ -1791,7 +1800,7 @@ func _navigate_lobby_section(target:String)->void:
 
 func is_any_menu_open() -> bool:
 	if is_instance_valid(_delta_table):return true
-	if is_instance_valid(_oyster.hub) and _oyster.hub.is_tavern_open():return true
+	if is_instance_valid(_oyster.hub) and (_oyster.hub.is_tavern_open() or _oyster.hub.is_seat_picker_open()):return true
 	if not _active_modal.is_empty():
 		return true
 	if is_instance_valid(_operation_screen) and _operation_screen.visible:
@@ -1922,12 +1931,15 @@ func _broadcast_lobby_snapshot() -> void:
 
 	var p_arr: Array = []
 	var bar_seat_mask:=0
+	var bar_counter_mask:=0
 	for slot in range(1, 5):
 		var pl: PlayerEntity = players_by_slot.get(slot, null)
 		if not is_instance_valid(pl):
 			continue
 		var wid := pl.active_weapon.weapon_id if pl.active_weapon else "pistol"
-		bar_seat_mask|=(clampi(int(pl.get_meta("lobby_bar_seat",-1))+1,0,7)<<(3*(slot-1)))
+		var sit_index:=int(pl.get_meta("lobby_bar_seat",-1))
+		if sit_index>=4:bar_counter_mask|=(clampi(sit_index-3,0,4)<<(3*(slot-1)))
+		else:bar_seat_mask|=(clampi(sit_index+1,0,4)<<(3*(slot-1)))
 		p_arr.append({
 			"slot": slot,
 			"x": pl.global_position.x,
@@ -1965,6 +1977,7 @@ func _broadcast_lobby_snapshot() -> void:
 		"dummy": dummy_state
 	}
 	if bar_seat_mask!=0:snap["bs"]=bar_seat_mask
+	if bar_counter_mask!=0:snap["bc"]=bar_counter_mask
 	nm.send_world_snapshot(snap)
 
 
@@ -1995,6 +2008,8 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 		var indoors:=is_instance_valid(_bar_room) and _bar_room.contains_world(auth_pos)
 		var changed_space:=indoors!=is_in_blue_oyster(pl)
 		var seat_idx:=((int(snap.get("bs",0))>>(3*(maxi(1,slot)-1)))&7)-1 if indoors else -1
+		var counter_idx:=((int(snap.get("bc",0))>>(3*(maxi(1,slot)-1)))&7) if indoors else 0
+		if counter_idx>=1 and counter_idx<=4:seat_idx=counter_idx+3
 		if seat_idx>=_bar_room.player_seats.size():seat_idx=-1
 		var changed_seat:=seat_idx!=int(pl.get_meta("lobby_bar_seat",-1))
 		if changed_seat:_set_bar_seat_state(pl,seat_idx)

@@ -613,8 +613,8 @@ func _sync_visuals(delta: float) -> void:
 					if bool(parent.get("is_charging")):pose_tint=Color(1.10,.82,.65)
 		_body_rig.update_pose(dir8,facing,vel,(_attack_anim_timer>0.0 or brushing) and not social,armed,delta,pose_tint)
 		if seat_dir>=0 and reference_hero:
-			var seated_measurement:=LOBBY_SEATED_VISUAL.apply(_body_rig,parent,seat_dir)
-			_update_seated_contacts(seated_measurement.sole_contacts)
+			var seated_measurement:=LOBBY_SEATED_VISUAL.apply(_body_rig,parent,seat_dir,float(parent.get_meta("lobby_bar_seat_height",11.952)),float(parent.get_meta("lobby_bar_footrest",0.)))
+			_update_seated_contacts([] if float(parent.get_meta("lobby_bar_footrest",0.))>0. else seated_measurement.sole_contacts)
 		else:_update_seated_contacts([])
 		if suspended and _body_rig.has_method("apply_airlift_pose"):_body_rig.apply_airlift_pose(facing)
 		if not suspended and seat_dir<0:_update_contact_audio(parent,vel,delta)

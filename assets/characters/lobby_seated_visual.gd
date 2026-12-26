@@ -42,7 +42,7 @@ static func facing_for(direction:int)->Vector2:
 		7:return iso(0.,-1.).normalized()
 		_:return Vector2.from_angle(direction*PI/4.)
 
-static func apply(rig:Node2D,npc:Node2D,direction:int)->Dictionary:
+static func apply(rig:Node2D,npc:Node2D,direction:int,seat_height:float=CHAIR_SEAT_HEIGHT,foot_height:float=0.)->Dictionary:
 	var facing:=facing_for(direction)
 	var side:=signf(facing.x)
 	var depth_side:=-signf(facing.x*facing.y)
@@ -52,7 +52,7 @@ static func apply(rig:Node2D,npc:Node2D,direction:int)->Dictionary:
 	var unit:=torso.global_transform.x.length()
 	var pelvis:Bone2D=rig._bones["pelvis"]
 	var pelvis_drop:=_art_drop(rig,"pelvis")
-	var seat:=npc.global_position-Vector2(0.,CHAIR_SEAT_HEIGHT)
+	var seat:=npc.global_position-Vector2(0.,seat_height)
 	var desired_pelvis:=seat-Vector2(0.,pelvis_drop*.82)
 	rig._skeleton.position+=desired_pelvis-pelvis.global_position
 	var foot_residuals:Array[float]=[]
@@ -75,7 +75,7 @@ static func apply(rig:Node2D,npc:Node2D,direction:int)->Dictionary:
 		var hip_shift:=Vector2(0.,lane/unit)
 		var hip:=torso.to_global(Vector2(rig._bases["thigh_"+leg])+hip_shift)
 		var boot_drop:=_art_drop(rig,"foot_"+leg)
-		var floor_lane:=npc.global_position.y+lane
+		var floor_lane:=npc.global_position.y+lane-foot_height
 		# Vertical thigh drop follows from seat height and upright shin;
 		# its *ground* travel follows the chair's forward axis. The rear
 		# knees now travel away from the camera rather than toward it.
