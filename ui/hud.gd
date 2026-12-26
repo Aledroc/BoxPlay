@@ -763,6 +763,8 @@ func _update_overhead_players() -> void:
 		return
 	var viewport_size := vp.get_visible_rect().size
 	var found_slots := {}
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var local_slot:int=nm.get_local_player_index() if is_instance_valid(nm) and nm.is_network_active() else 1
 
 	for node in players:
 		if not is_instance_valid(node) or not (node is Node2D):
@@ -782,12 +784,15 @@ func _update_overhead_players() -> void:
 			target_box.visible = false
 			continue
 
-		target_box.visible = is_vis
-		if not is_vis:
-			continue
-
+		# Keep numeric status/HUD data updated even when the viewer's
+		# own above-avatar label and health bar are hidden.
+		var local_view:bool=node.is_local_view_avatar() if node is PlayerEntity else p_idx==local_slot
+		target_box.visible = is_vis and not local_view
 		if "health" in node and "max_health" in node:
 			set_player_health(p_idx, float(node.health), float(node.max_health))
+		if not target_box.visible:
+			continue
+
 		var prepared:bool=node is PlayerEntity and node.operation_slots_enabled
 		if target_lbl:
 			# Ammo already lives in the operation belt. Repeating the long
@@ -803,9 +808,9 @@ func _update_overhead_players() -> void:
 		target_box.position = Vector2(pos_x, pos_y)
 
 	if not found_slots.has(1) and p1_health_container:
-		p1_health_container.visible = true
+		p1_health_container.visible = local_slot!=1
 	if not found_slots.has(2) and p2_health_container:
-		p2_health_container.visible = is_2player_mode
+		p2_health_container.visible = is_2player_mode and local_slot!=2
 	for extra_idx in _extra_overheads.keys():
 		if not found_slots.has(extra_idx):
 			var ex_box: VBoxContainer = _extra_overheads[extra_idx].get("box", null)

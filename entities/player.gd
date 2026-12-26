@@ -211,8 +211,7 @@ func finish_airlift()->void:
 	input_locked=_airlift_old_lock
 	collision_layer=_airlift_collision_layer;collision_mask=_airlift_collision_mask;z_index=_airlift_old_z
 	visible=true
-	if is_instance_valid(name_label):name_label.show()
-	if is_instance_valid(color_indicator):color_indicator.show()
+	_refresh_overhead_presentation()
 	if is_instance_valid(visual_root):
 		visual_root.position=Vector2.ZERO;visual_root.physics_interpolation_mode=_airlift_visual_interpolation
 	physics_interpolation_mode=_airlift_old_interpolation
@@ -1170,6 +1169,7 @@ func reset_state(spawn_pos: Vector2) -> void:
 		visual_root.visible = true
 		visual_root.modulate = Color.WHITE
 		visual_root.position = Vector2.ZERO
+	_refresh_overhead_presentation()
 	health_changed.emit(health, max_health)
 
 
@@ -1225,6 +1225,7 @@ func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> v
 		visual_root.visible = true
 		visual_root.modulate = Color.WHITE
 		visual_root.position = Vector2.ZERO
+	_refresh_overhead_presentation()
 	health_changed.emit(health, max_health)
 
 
@@ -1489,6 +1490,23 @@ func _update_name_label() -> void:
 	var ind := color_indicator if color_indicator else get_node_or_null("ColorIndicator") as ColorRect
 	if ind:
 		ind.color = get_slot_color()
+	_refresh_overhead_presentation()
+
+
+# Viewer-side identity follows the existing roster slot, not input,
+# collision, authority, life state or transmitted player profile.
+func is_local_view_avatar()->bool:
+	var network:=get_node_or_null("/root/NetworkManager") if is_inside_tree() else null
+	var local_slot:int=network.get_local_player_index() if is_instance_valid(network) and network.is_network_active() else 1
+	return player_index==local_slot
+
+
+func _refresh_overhead_presentation()->void:
+	var show_remote:=not is_local_view_avatar() and not airlift_active
+	var lbl:=name_label if is_instance_valid(name_label) else get_node_or_null("NameLabel") as Label
+	var stripe:=color_indicator if is_instance_valid(color_indicator) else get_node_or_null("ColorIndicator") as ColorRect
+	if is_instance_valid(lbl):lbl.visible=show_remote
+	if is_instance_valid(stripe):stripe.visible=show_remote
 
 
 func _setup_player_appearance() -> void:
