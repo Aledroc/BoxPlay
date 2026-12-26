@@ -97,6 +97,7 @@ var _intro_ready_slots:Dictionary={}
 var _intro_ready_retry:=.3
 var _intro_wait_time:=0.
 var _airlift_audio:Node
+var _mission_cue_audio:Node
 var _airlift_wind:Node2D
 var _airlift_wind_amount:=0.
 var _intro_heading:=3
@@ -450,7 +451,12 @@ func _setup_side_objectives()->void:
 
 func _tick_side_objectives(delta:float)->void:
 	if _is_lan_client() or _finished or phase=="landing":return
-	for job in side_jobs:job.tick(delta)
+	for job in side_jobs:
+		var was_done:bool=job.done
+		var before:float=job.progress()
+		job.tick(delta)
+		if not was_done and job.done:_emit_mission_cue("complete",job.pin())
+		elif not was_done and before<=.001 and job.progress()>.001:_emit_mission_cue("progress",job.pin())
 
 func _put_down_side_cargo(player:PlayerEntity)->void:
 	for job in side_jobs:
@@ -736,6 +742,8 @@ func _process(delta: float) -> void:
 		"extraction":
 			if _is_lan_client():_tick_client_extraction_visual(delta)
 			else:_tick_extraction(delta)
+	if phase=="extraction" or is_instance_valid(_mission_cue_audio):
+		_ensure_mission_cue_audio();_mission_cue_audio.present_extraction(self,phase,extraction_state,extraction_timer,extract_pos)
 	_tick_reinforcement_flight(delta)
 	_update_elevation(delta)
 	if not _is_lan_client():
@@ -1031,6 +1039,10 @@ func _announce_stratagem_beacon(id:String,pos:Vector2,ctrl:StratagemController,s
 	get_node("/root/NetworkManager").send_world_event("stratagem_beacon",{"slot":slot,"id":id,"pos":pos,"origin":beacon.caller_pos,"delay":beacon.max_timer})
 
 func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
+	if event_name=="mission_cue_audio":
+		if _is_lan_client():
+			_ensure_mission_cue_audio();_mission_cue_audio.accept_confirmed(self,payload)
+		return
 	# Keep current hazard/modifier delivery and the one compact operations notice area.
 	if _is_lan_client() and event_name in ["mission_message","pickup_msg"] and is_instance_valid(_hud):
 		var notice:=str(payload.get("text",""))
@@ -1643,6 +1655,15 @@ func _update_camera(delta:float,snap:bool=false)->void:
 	camera.zoom=_intro_camera_zoom.lerp(_intro_camera_zoom*1.22,_intro_weight)
 	camera.global_position=_clamp_camera_to_room(camera.global_position.lerp(center,_intro_weight*.92))
 
+func _ensure_mission_cue_audio()->void:
+	if is_instance_valid(_mission_cue_audio):return
+	_mission_cue_audio=preload("res://world/missions/mission_cue_audio.gd").new()
+	_mission_cue_audio.name="MissionCueAudio";add_child(_mission_cue_audio)
+
+func _emit_mission_cue(kind:String,source:Vector2)->void:
+	if _is_lan_client():return
+	_ensure_mission_cue_audio();_mission_cue_audio.emit_confirmed(self,kind,source)
+
 func _ensure_airlift_audio()->void:
 	if is_instance_valid(_airlift_audio):return
 	_airlift_audio=preload("res://world/missions/airlift_audio.gd").new()
@@ -1826,6 +1847,7 @@ func _tick_station(delta: float) -> void:
 				if _hud and is_instance_valid(_hud):
 					_hud.set_active_desc(str(obj.definition.get("desc", "")))
 				_notify(_station_codename(i) + ": " + obj.instruction())
+				_emit_mission_cue("open",obj.zone)
 		else:
 			obj.tick(delta)
 
@@ -1868,6 +1890,7 @@ func _tick_extraction(delta: float) -> void:
 				extraction_timer = extraction_hold_duration
 				_extraction_wave_timer = 10.0
 				_notify("ВЕРТОЛЁТ ВЫЗВАН — УДЕРЖИВАЙТЕ ЗОНУ %d СЕК" % int(extraction_hold_duration))
+				_emit_mission_cue("extract_call",extract_pos)
 		"holding":
 			extraction_timer -= delta
 			if _hud and is_instance_valid(_hud):
@@ -1885,6 +1908,7 @@ func _tick_extraction(delta: float) -> void:
 				extraction_state = "landed"
 				extraction_timer = extraction_depart_duration
 				_notify("ВЕРТОЛЁТ СЕЛ — ПОСАДКА %d СЕК!" % int(extraction_depart_duration))
+				_emit_mission_cue("land",extract_pos)
 		"landed":
 			if is_instance_valid(_heli):
 				_heli.position = _heli.position.lerp(_heli_target, clampf(delta * 1.8, 0.0, 1.0))
@@ -1903,12 +1927,15 @@ func _tick_extraction(delta: float) -> void:
 			if not present.is_empty() and (present.size()==alive.size() or extraction_timer<=0.0):
 				_evacuated_slots.clear()
 				for p in present:_evacuated_slots.append(p.player_index)
+				_emit_mission_cue("board",extract_pos)
+				_emit_mission_cue("depart",extract_pos)
 				_finish_mission(true)
 				return
 			if extraction_timer <= 0.0:
 				extraction_state = "departed"
 				_evacuated_slots.clear()
 				_notify("ВЕРТОЛЁТ УЛЕТЕЛ — ЭВАКУАЦИЯ СОРВАНА")
+				_emit_mission_cue("depart",extract_pos)
 				_finish_mission(false)
 		"departed":
 			pass
@@ -1958,6 +1985,7 @@ func _finish_mission(success: bool) -> void:
 	if _finished:
 		return
 	_finished = true
+	if is_instance_valid(_mission_cue_audio):_mission_cue_audio.stop_rotor()
 	for obj in objectives:
 		obj.cleanup()
 	for job in side_jobs:
@@ -2058,6 +2086,7 @@ func _on_match_ended_received(reason:String,p1_score:int,p2_score:int,winner_idx
 		return
 	# Only the authority may cause a LAN operation to award XP and end.
 	_finished=true;is_game_over=true
+	if is_instance_valid(_mission_cue_audio):_mission_cue_audio.stop_rotor()
 	var summary:=result.duplicate(true)
 	var xp:Dictionary=summary.get("xp_by_slot",{}).get(nm.get_local_player_index(),{})
 	summary.erase("xp_by_slot")
@@ -3814,6 +3843,7 @@ func complete_objective(obj: MissionObjective) -> void:
 			earned_modifier_samples += int(bonus["bonus_samples"])
 			_refresh_active_modifiers()
 	_notify("ЗАДАНИЕ ВЫПОЛНЕНО: " + str(obj.definition.get("title", "")))
+	_emit_mission_cue("complete",obj.zone)
 	_update_station_markers()
 	_complete_station()
 
@@ -3833,6 +3863,7 @@ func fail_objective(obj:MissionObjective,reason:String,timed_out:bool=false)->vo
 		_refresh_active_modifiers()
 	var detail:="ВРЕМЯ ВЫШЛО" if timed_out else reason
 	_notify("ЗАДАНИЕ НЕ ВЫПОЛНЕНО: "+str(obj.definition.get("title",""))+(" · "+detail if not detail.is_empty() else ""))
+	_emit_mission_cue("failure",obj.zone)
 	if station_index==idx:
 		for offset in range(1,objectives.size()+1):
 			var next:=posmod(idx+offset,objectives.size())
@@ -3848,6 +3879,7 @@ func fail_objective(obj:MissionObjective,reason:String,timed_out:bool=false)->vo
 
 func notify_objective_message(obj: MissionObjective, text: String) -> void:
 	_notify(text)
+	if is_instance_valid(obj) and not obj.done and not obj.failed:_emit_mission_cue("progress",obj.zone)
 
 
 ## The gun fires on the spot: everything in the radius dies.
@@ -4172,7 +4204,10 @@ func _claim_nearest_rescue(actor:PlayerEntity)->bool:
 	if _is_lan_client():return false
 	var chosen:=_nearest_rescue_target(actor)
 	if chosen.is_empty():return false
-	if chosen.has("job"):return chosen.job.claim(actor)
+	if chosen.has("job"):
+		var claimed:bool=chosen.job.claim(actor)
+		if claimed:_emit_mission_cue("progress",actor.global_position)
+		return claimed
 	var record:Dictionary=chosen.record
 	record["owner"]=actor.player_index;record["owner_instance"]=actor.get_instance_id();record["nav_refresh"]=0.
 	record["follow_speed"]=0.;record["running"]=false

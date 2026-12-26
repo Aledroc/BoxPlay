@@ -1,0 +1,29 @@
+{
+  "task_open.wav": {
+    "source": "Original procedural non-musical relay/paper foley for Black Lotus",
+    "script": "art_source/audio/compose_mission_cues.py"
+  },
+  "task_progress.wav": {
+    "source": "Original procedural non-musical tactile acknowledgment",
+    "script": "art_source/audio/compose_mission_cues.py"
+  },
+  "task_complete.wav": {
+    "source": "Original procedural non-musical positive task acknowledgment",
+    "script": "art_source/audio/compose_mission_cues.py"
+  },
+  "task_failure.wav": {
+    "source": "Original procedural non-musical muted failure acknowledgment",
+    "script": "art_source/audio/compose_mission_cues.py"
+  },
+  "departure.wav": {
+    "source": "Existing authorized CC0 clip assets/sounds/airlift/rotor.ogg; Jo Brodie (JoBrodie)",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "recording": "https://commons.wikimedia.org/wiki/File:Chinook_helicopter_flying_over_Greenwich_in_London.ogg",
+    "edits": "2.3 s excerpt, fade in/out, mono 22050 Hz WAV"
+  },
+  "approach/landing/boarding": {
+    "source": "Existing licensed assets/sounds/airlift/rotor.ogg, assets/sounds/brush/leaves_1.ogg and assets/sounds/footsteps/wood_2.ogg",
+    "credits": "See their SOURCES.json; no new external media fetched."
+  }
+}
