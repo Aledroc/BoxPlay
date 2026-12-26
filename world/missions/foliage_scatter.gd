@@ -27,7 +27,8 @@ static func generate(
 	massifs:Array=[],
 	marshes:Array=[],
 	rockies:Array=[],
-	shorelines:Array=[]
+	shorelines:Array=[],
+	props:Array=[]
 ) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value ^ 0x5F3759DF
@@ -61,7 +62,7 @@ static func generate(
 			var cover:=groves.get_noise_2dv(center)
 			var biome:=MapNoise.sample_biome(noise_data,center) if noise_data.has("biome_grid") else MapNoise.Biome.JUNGLE
 			var threshold:=-.43 if biome==MapNoise.Biome.JUNGLE else -.20 if biome==MapNoise.Biome.SWAMP else .19
-			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines):
+			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,props):
 				var anchor:="bamboo_clump" if biome==MapNoise.Biome.SWAMP or biome==MapNoise.Biome.RICE_PADDY else "small_bush"
 				if anchor=="small_bush":anchor=JungleMassifs.BUSHES[rng.randi_range(0,4)]
 				if rng.randf()<.23:anchor="fern"
@@ -71,12 +72,12 @@ static func generate(
 				var angle:=rng.randf_range(0,TAU)
 				for i in range(count):
 					var p:=center+Vector2.from_angle(angle+TAU*float(i)/count+rng.randf_range(-.32,.32))*rng.randf_range(19,41)
-					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines):continue
+					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,props):continue
 					var kind:="fern" if rng.randf()<.67 else "grass_tuft"
 					if biome==MapNoise.Biome.SWAMP and rng.randf()<.30:kind="bamboo_clump"
 					_append_plant(types,kind,p,rng.randf_range(.72,1.10),rng)
 					total_count+=1
-			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines):
+			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,props):
 				_append_plant(types,"grass_tuft",center,rng.randf_range(.75,1.0),rng)
 				total_count+=1
 			x+=cell
@@ -98,7 +99,7 @@ static func generate(
 			if understory>=1900:break
 			var p:=Vector2(x0,y0)+Vector2(under.randf_range(-32.,32.),under.randf_range(-32.,32.))
 			if MapNoise.sample_biome(noise_data,p)!=MapNoise.Biome.JUNGLE:continue
-			if groves.get_noise_2dv(p)<-.58 or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines):continue
+			if groves.get_noise_2dv(p)<-.58 or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,props):continue
 			var cell0:=Vector2i(floori(p.x/42.),floori(p.y/42.))
 			if occupied.has(cell0):continue
 			var roll:=under.randf()
@@ -112,7 +113,7 @@ static func generate(
 			if under.randf()>.35:
 				var q:=p+Vector2.from_angle(under.randf_range(0.,TAU))*under.randf_range(24.,39.)
 				var cell1:=Vector2i(floori(q.x/42.),floori(q.y/42.))
-				if not occupied.has(cell1) and not _is_blocked(q,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines):
+				if not occupied.has(cell1) and not _is_blocked(q,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,props):
 					_append_plant(types,"fern",q,under.randf_range(.76,1.04),under)
 					occupied[cell1]=true;understory+=1
 	total_count+=understory
@@ -155,6 +156,42 @@ static func generate(
 			by_type[kind]=indices
 			gate_indices[gate_id]=by_type
 	total_count+=dense_count
+	# Painter's-order Y-sort per foliage type so closer plants naturally occlude farther ones.
+	var old_to_new_by_kind:Dictionary={}
+	for kind in FOLIAGE_TYPES:
+		var bucket:Dictionary=types[kind]
+		var t_list:Array[Transform2D]=bucket["transforms"]
+		var c_arr:PackedColorArray=bucket["colors"]
+		var n:=t_list.size()
+		if n<=1:continue
+		var order:Array[int]=[]
+		order.resize(n)
+		for i in n:order[i]=i
+		order.sort_custom(func(a:int,b:int)->bool:return t_list[a].origin.y<t_list[b].origin.y)
+		var sorted_t:Array[Transform2D]=[]
+		sorted_t.resize(n)
+		var sorted_c:=PackedColorArray()
+		sorted_c.resize(n)
+		var old_to_new:=PackedInt32Array()
+		old_to_new.resize(n)
+		for new_i in n:
+			var old_i:int=order[new_i]
+			sorted_t[new_i]=t_list[old_i]
+			sorted_c[new_i]=c_arr[old_i]
+			old_to_new[old_i]=new_i
+		bucket["transforms"]=sorted_t
+		bucket["colors"]=sorted_c
+		old_to_new_by_kind[kind]=old_to_new
+	for gate_id in gate_indices.keys():
+		var by_type:Dictionary=gate_indices[gate_id]
+		for kind in by_type.keys():
+			if not old_to_new_by_kind.has(kind):continue
+			var remap:PackedInt32Array=old_to_new_by_kind[kind]
+			var arr:PackedInt32Array=by_type[kind]
+			for j in arr.size():
+				var oi:int=arr[j]
+				if oi>=0 and oi<remap.size():arr[j]=remap[oi]
+			by_type[kind]=arr
 	return {"types":types,"total_count":total_count,"dense_count":dense_count,"gate_indices":gate_indices,"loose_sections":loose_sections,"tree_footprints":trees,"clearable_count":next_id}
 
 
@@ -170,11 +207,17 @@ static func _append_plant(types:Dictionary,kind:String,pos:Vector2,sc:float,rng:
 	bucket["colors"]=cols
 
 
-static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array, paddies:Array=[],massifs:Array=[],marshes:Array=[],rockies:Array=[],shorelines:Array=[]) -> bool:
+static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array, paddies:Array=[],massifs:Array=[],marshes:Array=[],rockies:Array=[],shorelines:Array=[],props:Array=[]) -> bool:
 	if JungleMassifs.contains(massifs,pos):return true
 	if MarshDistricts.contains(marshes,pos,8.):return true
 	if RockyDistricts.contains(rockies,pos,8.):return true
 	if RiverMargins.contains(shorelines,pos,5.):return true
+	for pr in props:
+		if pr is Dictionary:
+			var ppos:Vector2=pr.get("pos",Vector2.ZERO)
+			var kind:=str(pr.get("kind",""))
+			var pr_r:=float(pr.get("target_w",140.0 if kind=="hut" else 90.0))*(0.58 if kind=="hut" else 0.52)+14.0
+			if pos.distance_squared_to(ppos)<pr_r*pr_r:return true
 	for district in paddies:
 		if RicePaddyFields.contains_district(district,pos,20.):return true
 	for c in clearings:

@@ -319,7 +319,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	var obstacles: Array[Dictionary] = []
 	var jungle_clusters: Array[Dictionary] = []
 	var log_obstacles: Array[Dictionary] = []
-	var placed_prop_centers: Array[Vector2] = []
+	var placed_props: Array[Dictionary] = []
 
 	var base_dir := "res://assets/missions/vn_lobby_style/"
 
@@ -357,15 +357,19 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			if RiverGenerator.is_in_river_corridor(rivers, p_pos, 70.0):
 				continue
 			var is_palm := rng.randf() < 0.72
-			var sc := rng.randf_range(0.55, 0.80) if is_palm else rng.randf_range(0.46, 0.68)
+			var sc := rng.randf_range(0.58, 0.78) if is_palm else rng.randf_range(0.48, 0.66)
 			var palm_idx := rng.randi_range(1, 3)
 			var palm_tex := "res://assets/missions/foliage/approved_palm.png"
 			var bush_variant:=rng.randf()<.5
 			var bush_tex := "res://assets/missions/foliage/approved_bush.png"
+			var target_w := (float([126, 142, 138][palm_idx - 1]) if is_palm else 96.0) * sc
+			var footprint_r := target_w * 0.52
+			if _overlaps_placed_props(p_pos, footprint_r, placed_props, 14.0):
+				continue
 			props.append({
 				"kind": "palm" if is_palm else "bush",
 				"tex": palm_tex if is_palm else bush_tex,
-				"target_w":(float([144,169,164][palm_idx-1]) if is_palm else 135.0)*sc,
+				"target_w": target_w,
 				"flip_h": palm_idx==2 if is_palm else bush_variant,
 				"pos": p_pos,
 				"scale": sc,
@@ -374,9 +378,9 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 				"rot": 0.0 if is_palm else rng.randf_range(-0.15, 0.15),
 				"solid": true,
 				"shadow": true,
-				"z_index": -1 if is_palm else -2
+				"z_index": -1 if is_palm else 0
 			})
-			var col_r := rng.randf_range(38.0, 52.0) if is_palm else rng.randf_range(30.0, 42.0)
+			var col_r := rng.randf_range(26.0, 36.0) if is_palm else rng.randf_range(20.0, 28.0)
 			var jcol := {
 				"type": "circle",
 				"kind": "jungle",
@@ -387,7 +391,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			jungle_clusters.append(jcol)
 			obstacles.append(jcol)
 			chunk_colliders.append(jcol)
-			placed_prop_centers.append(p_pos)
+			placed_props.append({"pos": p_pos, "radius": footprint_r})
 
 	# Fallen logs (8-12)
 	var log_count := rng.randi_range(8, 12)
@@ -399,19 +403,22 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			if not _is_far_from_cols(l_pos, water_bodies, 130.0) or RiverGenerator.is_in_river_corridor(rivers,l_pos,105.0):
 				continue
 			var lrot := rng.randf_range(-.20,.20)
-			var sc := rng.randf_range(0.64, 0.86)
+			var sc := rng.randf_range(0.64, 0.84)
+			var lsz := Vector2(148.0 * sc, 38.0 * sc)
+			var footprint_r := lsz.x * 0.52
+			if _overlaps_placed_props(l_pos, footprint_r, placed_props, 14.0):
+				continue
 			props.append({
 				"kind": "log",
 				"tex": "res://assets/missions/foliage/approved_log.png",
-				"target_w":235.0*sc,
+				"target_w": 165.0 * sc,
 				"pos": l_pos,
 				"scale": sc,
 				"rot": lrot,
 				"solid": true,
 				"shadow": true,
-				"z_index": -2
+				"z_index": 0
 			})
-			var lsz := Vector2(210.0 * sc, 54.0 * sc)
 			var lcol := {
 				"type": "box",
 				"kind": "log",
@@ -424,7 +431,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			log_obstacles.append(lcol)
 			obstacles.append(lcol)
 			chunk_colliders.append(lcol)
-			placed_prop_centers.append(l_pos)
+			placed_props.append({"pos": l_pos, "radius": footprint_r})
 			break
 
 	# Mossy boulders & ruins (8-12)
@@ -436,28 +443,32 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 				continue
 			if not _is_far_from_cols(r_pos, water_bodies, 110.0) or RiverGenerator.is_in_river_corridor(rivers,r_pos,95.0):
 				continue
-			var sc := rng.randf_range(0.50, 0.72)
+			var sc := rng.randf_range(0.48, 0.68)
+			var target_w := 112.0 * sc
+			var footprint_r := target_w * 0.52
+			if _overlaps_placed_props(r_pos, footprint_r, placed_props, 14.0):
+				continue
 			props.append({
 				"kind": "rock",
 				"tex": "res://assets/missions/foliage/approved_ruin.png" if _ri%4==0 else "res://assets/missions/foliage/approved_stone.png",
-				"target_w":162.0*sc,
+				"target_w": target_w,
 				"pos": r_pos,
 				"scale": sc,
 				"rot": rng.randf_range(0.0, TAU),
 				"solid": true,
 				"shadow": true,
-				"z_index": -2
+				"z_index": 0
 			})
 			var rcol := {
 				"type": "circle",
 				"kind": "rock",
 				"pos": r_pos,
-				"radius": 52.0 * sc,
-				"pts": _gen_blob_pts(rng, 52.0 * sc, 48.0 * sc, 16)
+				"radius": 36.0 * sc,
+				"pts": _gen_blob_pts(rng, 36.0 * sc, 34.0 * sc, 16)
 			}
 			obstacles.append(rcol)
 			chunk_colliders.append(rcol)
-			placed_prop_centers.append(r_pos)
+			placed_props.append({"pos": r_pos, "radius": footprint_r})
 			break
 
 	# Vietnamese thatched bamboo huts (5-8)
@@ -469,24 +480,25 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 				continue
 			if not _is_far_from_cols(h_pos, water_bodies, 140.0):
 				continue
-			if not _is_far_from(h_pos, placed_prop_centers, 150.0):
-				continue
 			if RiverGenerator.is_in_river_corridor(rivers, h_pos, 70.0):
 				continue
-			var sc := rng.randf_range(0.62, 0.80)
+			var sc := rng.randf_range(0.62, 0.76)
+			var hsz := Vector2(170.0 * sc, 114.0 * sc)
+			var footprint_r := maxf(hsz.x, hsz.y) * 0.55
+			if _overlaps_placed_props(h_pos, footprint_r, placed_props, 14.0):
+				continue
 			var _discarded_hrot := rng.randf_range(-0.25, 0.25)
 			props.append({
 				"kind": "hut",
 				"tex": "res://assets/missions/foliage/approved_hut.png",
-				"target_w":240.0*sc,
+				"target_w": 195.0 * sc,
 				"pos": h_pos,
 				"scale": sc,
 				"rot": 0.0,
 				"solid": true,
 				"shadow": true,
-				"z_index": -1
+				"z_index": 0
 			})
-			var hsz := Vector2(210.0 * sc, 140.0 * sc)
 			var hcol := {
 				"type": "box",
 				"kind": "hut",
@@ -498,7 +510,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			}
 			obstacles.append(hcol)
 			chunk_colliders.append(hcol)
-			placed_prop_centers.append(h_pos)
+			placed_props.append({"pos": h_pos, "radius": footprint_r})
 			break
 
 	# Lobby-style sandbag barricades (8-12)
@@ -512,29 +524,33 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 				continue
 			if RiverGenerator.is_in_river_corridor(rivers, s_pos, 70.0):
 				continue
+			var sb_footprint_r := 62.0
+			if _overlaps_placed_props(s_pos, sb_footprint_r, placed_props, 14.0):
+				continue
 			props.append({
 				"kind": "sandbags",
 				"tex": "res://assets/lobby/vn12_atlas.png",
 				"region": Rect2(1208.0, 1402.0, 530.0, 92.0),
-				"target_w": 150.0,
+				"target_w": 112.0,
 				"pos": s_pos,
 				"scale": 1.0,
 				"rot": 0.0,
 				"solid": true,
 				"shadow": true,
-				"z_index": -2
+				"z_index": 0
 			})
 			var scol := {
 				"type": "box",
 				"kind": "sandbags",
 				"pos": s_pos,
-				"size": Vector2(140.0, 30.0),
+				"size": Vector2(104.0, 24.0),
 				"rot": 0.0,
-				"radius": 62.0,
-				"pts": _gen_box_pts(Vector2(140.0, 30.0), 0.0)
+				"radius": 48.0,
+				"pts": _gen_box_pts(Vector2(104.0, 24.0), 0.0)
 			}
 			obstacles.append(scol)
 			chunk_colliders.append(scol)
+			placed_props.append({"pos": s_pos, "radius": sb_footprint_r})
 			break
 
 	var trophies := _generate_trophies(seed_value, difficulty_index, landing_pos, stations, water_bodies, rivers)
@@ -607,10 +623,10 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 		if kind=="rock" and str(prop.tex).ends_with("approved_stone.png"):
 			prop.tex="res://assets/missions/foliage/rocky_boulder.png"
 		elif kind in ["palm","bush"]:
-			var width:=clampf(float(prop.get("target_w",80.))*.70,65.,106.) if kind=="palm" else 48.
+			var width:=clampf(float(prop.get("target_w",80.))*.72,52.,78.) if kind=="palm" else 44.
 			prop.kind="rock" if kind=="palm" else "bush"
 			prop.tex="res://assets/missions/foliage/rocky_crag.png" if kind=="palm" else "res://assets/missions/foliage/rocky_scrub.png"
-			prop.target_w=width;prop.rot=0.;prop.z_index=-2
+			prop.target_w=width;prop.rot=0.;prop.z_index=0
 			for col in jungle_clusters:
 				if Vector2(col.pos).distance_squared_to(prop.pos)>.1:continue
 				col.kind="rocky_outcrop" if kind=="palm" else "dry_scrub";col.radius=width*.31;col.pts=_gen_blob_pts(rng,float(col.radius),float(col.radius)*.86,12)
@@ -1032,3 +1048,13 @@ static func _is_far_from_cols(p: Vector2, cols: Array[Dictionary], min_dist: flo
 		if p.distance_to(cp) < min_dist + float(col.get("radius", 0.0)):
 			return false
 	return true
+
+
+static func _overlaps_placed_props(pos: Vector2, radius: float, placed: Array, pad: float = 12.0) -> bool:
+	for item in placed:
+		var pp: Vector2 = item.get("pos", Vector2.ZERO)
+		var pr: float = float(item.get("radius", 0.0))
+		var min_d := radius + pr + pad
+		if pos.distance_squared_to(pp) < min_d * min_d:
+			return true
+	return false

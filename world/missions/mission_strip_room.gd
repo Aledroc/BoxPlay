@@ -176,6 +176,7 @@ func apply_reaction_packet(packet:PackedByteArray)->void:
 
 
 func _ready() -> void:
+	y_sort_enabled = true
 	room_size = Vector2(MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
 	room_visual_bounds = Rect2(0.0, 0.0, MissionGenerator.MAP_WIDTH, MissionGenerator.MAP_HEIGHT)
 	super._ready()
@@ -633,7 +634,8 @@ func _build_foliage() -> void:
 		_jungle_massifs,
 		_marsh_districts,
 		_rocky_districts,
-		_shore_margins
+		_shore_margins,
+		_props
 	)
 	_foliage_count = int(data.get("total_count", 0))
 	_dense_foliage_count=int(data.get("dense_count",0))
@@ -683,7 +685,7 @@ func _build_foliage() -> void:
 		var quad := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		var sizes:={"grass_tuft":20.0,"fern":34.0,"small_bush":47.0,"bamboo_clump":67.0,"palm_grove":112.,"bush_ginger":48.,"bush_branching":50.,"bush_taro":48.,"bush_pandanus":54.,"tree_banyan":143.,"tree_dipterocarp":165.,"tree_banana":115.,"tree_mangrove":132.,"tree_leaning":148.,"vine_ground":26.,"vine_loop":53.,"vine_drape":54.}
+		var sizes:={"grass_tuft":18.0,"fern":26.0,"small_bush":38.0,"bamboo_clump":56.0,"palm_grove":94.,"bush_ginger":40.,"bush_branching":42.,"bush_taro":39.,"bush_pandanus":44.,"tree_banyan":116.,"tree_dipterocarp":126.,"tree_banana":96.,"tree_mangrove":108.,"tree_leaning":118.,"vine_ground":22.,"vine_loop":42.,"vine_drape":44.}
 		var hh:float=sizes.get(ftype,68.0)
 		var hw:float=hh*float(tex.get_width())/maxf(1.0,float(tex.get_height()))*.5
 		arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-hw,-hh*.91),Vector2(hw,-hh*.91),Vector2(hw,hh*.09),Vector2(-hw,hh*.09)])
@@ -869,6 +871,7 @@ func _build_sector_sprite() -> void:
 	_props_root = Node2D.new()
 	_props_root.name = "Props"
 	_props_root.z_index = 0
+	_props_root.y_sort_enabled = true
 	add_child(_props_root)
 	_canopy_entries.clear()
 
@@ -925,7 +928,7 @@ func _build_sector_sprite() -> void:
 		spr.rotation = rot
 		spr.flip_h=bool(pr.get("flip_h",false))
 		spr.modulate = Color.WHITE
-		spr.z_index = 15 if is_palm else zi
+		spr.z_index = 15 if is_palm else 0
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		if palm_mat != null:
 			spr.material = palm_mat
