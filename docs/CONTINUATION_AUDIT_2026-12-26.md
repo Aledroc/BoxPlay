@@ -51,3 +51,10 @@
 - J = radio toggle, N = next record, H = headlights. All three are remappable in shared lobby/operation settings. K remains player 2's brush action.
 - Prior saved or legacy aliases keep priority over a newly introduced default; a conflicting transport key initially remains unassigned instead of overwriting personal controls.
 - HUD displays the actual configured radio keys; reset restores transport defaults. Updated shared controls fixture to 25 editable rows; runtime validation remains pending.
+
+
+### NPC chapters and personal tavern profile
+- Previously the win counter existed but was never called, and the entire oyster_bar dictionary was omitted from profile save/load. Confirmed local evacuation now advances the counter exactly once under existing host and client completion guards, not on preview summaries or defeat.
+- Persist wins, individual read chapters, shared three-mug cap and visual effect in the same Documents profile; older saves receive safe defaults. A chapter cannot be marked read before it is unlocked. Successful extraction resets the mug allowance and old effect.
+- Repeated NPC talk offers a random drink; explicitly opening the drinks menu still allows selection. Cup count and effect are committed together, with no fourth drink or duplicate visual claim.
+- Source-only validation; Godot profile and live LAN tests still require a later run.

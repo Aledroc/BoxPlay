@@ -144,6 +144,7 @@ func save_data() -> bool:
 	config.set_value("progress", "unlocked", progress.get("unlocked", []))
 	config.set_value("progress", "upgrades", progress.get("upgrades", {}))
 	config.set_value("progress", "upgrade_branches", progress.get("upgrade_branches", {}))
+	config.set_value("progress","oyster_bar",get_oyster_bar_state().duplicate(true))
 	config.set_value("loadout","presets",loadout_presets)
 	config.set_value("loadout","selected",selected_loadout_preset)
 	
@@ -246,6 +247,7 @@ func load_data() -> bool:
 		if raw_branches is Dictionary:
 			progress["upgrade_branches"] = (raw_branches as Dictionary).duplicate()
 	
+	progress["oyster_bar"]=_sanitize_oyster_state(config.get_value("progress","oyster_bar",{}))
 	var raw_presets:Variant=config.get_value("loadout","presets",[])
 	loadout_presets=(raw_presets as Array).duplicate(true) if raw_presets is Array else []
 	selected_loadout_preset=clampi(int(config.get_value("loadout","selected",0)),0,2)
@@ -550,30 +552,40 @@ func spend_trophies(cost: Dictionary, persist: bool = true) -> bool:
 	return true
 
 
+static func _oyster_counter(raw:Variant)->int:
+	if raw is int or raw is float:
+		if is_finite(float(raw)):return maxi(0,int(raw))
+	return 0
+
+static func _sanitize_oyster_state(raw:Variant)->Dictionary:
+	var source:Dictionary=raw if raw is Dictionary else {}
+	var wins:=_oyster_counter(source.get("wins",0))
+	var used:=mini(OysterLoreData.MAX_MUGS_PER_LOBBY,_oyster_counter(source.get("mugs_used",0)))
+	var buff_id:=str(source.get("active_buff",""))
+	if used==0 or OysterLoreData.get_buff(buff_id).is_empty():buff_id=""
+	var read_map:Dictionary={}
+	var raw_map:Variant=source.get("read_chapters",{})
+	if raw_map is Dictionary:
+		for npc in OysterLoreData.NPCS:
+			var id:String=npc.id
+			var chapters:Array=npc.chapters
+			var old:Variant=raw_map.get(id,[])
+			var valid:Array=[]
+			if old is Array:
+				for index in old:
+					if index is int and index>=0 and index<chapters.size() and index<=wins and not valid.has(index):valid.append(index)
+			if not valid.is_empty():read_map[id]=valid
+	return {"wins":wins,"mugs_used":used,"mugs_reset_at_win":mini(wins,_oyster_counter(source.get("mugs_reset_at_win",wins))),"active_buff":buff_id,"read_chapters":read_map}
+
 func get_oyster_bar_state() -> Dictionary:
-	if not progress.has("oyster_bar") or not (progress["oyster_bar"] is Dictionary):
-		progress["oyster_bar"] = {
-			"wins": 0,
-			"mugs_used": 0,
-			"mugs_reset_at_win": 0,
-			"active_buff": "",
-			"read_chapters": {}
-		}
-	var st: Dictionary = progress["oyster_bar"]
-	if not st.has("wins"):
-		st["wins"] = 0
-	if not st.has("mugs_used"):
-		st["mugs_used"] = 0
-	if not st.has("mugs_reset_at_win"):
-		st["mugs_reset_at_win"] = int(st["wins"])
-	if not st.has("active_buff"):
-		st["active_buff"] = ""
-	if not st.has("read_chapters") or not (st["read_chapters"] is Dictionary):
-		st["read_chapters"] = {}
-	return st
+	var current:Variant=progress.get("oyster_bar",{})
+	if not current is Dictionary or not current.has_all(["wins","mugs_used","mugs_reset_at_win","active_buff","read_chapters"]):
+		progress["oyster_bar"]=_sanitize_oyster_state(current)
+	return progress["oyster_bar"]
 
 
 func get_oyster_available_chapter(npc_id: String) -> int:
+	if str(OysterLoreData.get_npc(npc_id).get("id",""))!=npc_id:return -1
 	var st := get_oyster_bar_state()
 	var wins := maxi(0, int(st.get("wins", 0)))
 	var read_map: Dictionary = st.get("read_chapters", {})
@@ -588,6 +600,7 @@ func get_oyster_available_chapter(npc_id: String) -> int:
 
 
 func mark_oyster_chapter_read(npc_id: String, chapter_idx: int, persist: bool = true) -> void:
+	if chapter_idx<0 or chapter_idx!=get_oyster_available_chapter(npc_id):return
 	var st := get_oyster_bar_state()
 	var read_map: Dictionary = st["read_chapters"]
 	var read_list: Array = read_map.get(npc_id, []) if read_map.get(npc_id) is Array else []
@@ -615,6 +628,20 @@ func consume_oyster_mug(persist: bool = true) -> int:
 	return used
 
 
+# Claim a mug and its visual effect as one profile transaction.
+func consume_oyster_drink(buff_id:String,persist:bool=true)->int:
+	if OysterLoreData.get_buff(buff_id).is_empty():return -1
+	var st:=get_oyster_bar_state()
+	var used:=get_oyster_mugs_used()
+	if used>=OysterLoreData.MAX_MUGS_PER_LOBBY:return -1
+	var previous:=st.duplicate(true)
+	st["mugs_used"]=used+1
+	st["active_buff"]=buff_id
+	if persist and not save_data():
+		progress["oyster_bar"]=previous
+		return -1
+	return used+1
+
 func get_oyster_active_buff() -> String:
 	return String(get_oyster_bar_state().get("active_buff", ""))
 
@@ -632,5 +659,15 @@ func record_oyster_operation_win(persist: bool = true) -> void:
 	st["wins"] = wins
 	st["mugs_used"] = 0
 	st["mugs_reset_at_win"] = wins
+	st["active_buff"]=""
 	if persist:
 		save_data()
+
+
+# Only a confirmed extraction of this local operative opens a new chapter.
+# Live callers invoke this once under the mission's existing completion guard.
+func record_oyster_operation_result(success:bool,evacuated_slots:Variant,local_slot:int,persist:bool=true)->bool:
+	if not success or local_slot<1 or local_slot>4 or not evacuated_slots is Array:return false
+	if not evacuated_slots.has(local_slot):return false
+	record_oyster_operation_win(persist)
+	return true

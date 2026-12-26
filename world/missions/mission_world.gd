@@ -1998,6 +1998,9 @@ func _finish_mission(success: bool) -> void:
 	extracted_trophies = {"dogtag": 0, "intel": 0, "blackbox": 0}
 	if success:
 		_credit_extracted_trophies()
+		var nm:=get_node_or_null("/root/NetworkManager")
+		var local_slot:int=nm.get_local_player_index() if nm else 1
+		get_node("/root/SaveData").record_oyster_operation_result(true,_evacuated_slots,local_slot,false)
 		build_mission_summary(true)
 		_trigger_game_over("ЭВАКУАЦИЯ ВЕРТОЛЁТОМ")
 	else:
@@ -2096,7 +2099,9 @@ func _on_match_ended_received(reason:String,p1_score:int,p2_score:int,winner_idx
 	var xp:Dictionary=summary.get("xp_by_slot",{}).get(nm.get_local_player_index(),{})
 	summary.erase("xp_by_slot")
 	summary["xp_breakdown"]=xp
-	summary["rank_result"]=get_node("/root/SaveData").add_xp(int(xp.get("total_xp",0)))
+	var sd:=get_node("/root/SaveData")
+	sd.record_oyster_operation_result(bool(summary.get("success",false)),summary.get("evacuated_slots",[]),nm.get_local_player_index(),false)
+	summary["rank_result"]=sd.add_xp(int(xp.get("total_xp",0)))
 	if bool(summary.get("success",false)):
 		var trophies:Dictionary=summary.get("extracted_trophies",{})
 		get_node("/root/SaveData").add_trophies(trophies)
