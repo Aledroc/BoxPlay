@@ -7,6 +7,7 @@ extends RefCounted
 
 const FOLIAGE_TYPES: Array[String] = ["grass_tuft","fern","small_bush","bush_ginger","bush_branching","bush_taro","bush_pandanus","bamboo_clump","vine_ground","palm_grove","tree_banyan","tree_dipterocarp","tree_banana","tree_mangrove","tree_leaning","vine_loop","vine_drape"]
 const GRID_STEP: float = 150.0
+const PROP_CELL: float = 128.0
 const MAP_EDGE_MARGIN: float = 64.0
 const CLEARING_AVOID_RADIUS: float = 240.0
 const TRAIL_AVOID_DIST: float = 112.0
@@ -32,6 +33,7 @@ static func generate(
 ) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value ^ 0x5F3759DF
+	var prop_grid := _build_prop_grid(props)
 
 	var types: Dictionary = {}
 	for t in FOLIAGE_TYPES:
@@ -62,7 +64,7 @@ static func generate(
 			var cover:=groves.get_noise_2dv(center)
 			var biome:=MapNoise.sample_biome(noise_data,center) if noise_data.has("biome_grid") else MapNoise.Biome.JUNGLE
 			var threshold:=-.43 if biome==MapNoise.Biome.JUNGLE else -.20 if biome==MapNoise.Biome.SWAMP else .19
-			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,props):
+			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):
 				var anchor:="bamboo_clump" if biome==MapNoise.Biome.SWAMP or biome==MapNoise.Biome.RICE_PADDY else "small_bush"
 				if anchor=="small_bush":anchor=JungleMassifs.BUSHES[rng.randi_range(0,4)]
 				if rng.randf()<.23:anchor="fern"
@@ -72,12 +74,12 @@ static func generate(
 				var angle:=rng.randf_range(0,TAU)
 				for i in range(count):
 					var p:=center+Vector2.from_angle(angle+TAU*float(i)/count+rng.randf_range(-.32,.32))*rng.randf_range(19,41)
-					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,props):continue
+					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):continue
 					var kind:="fern" if rng.randf()<.67 else "grass_tuft"
 					if biome==MapNoise.Biome.SWAMP and rng.randf()<.30:kind="bamboo_clump"
 					_append_plant(types,kind,p,rng.randf_range(.72,1.10),rng)
 					total_count+=1
-			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,props):
+			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):
 				_append_plant(types,"grass_tuft",center,rng.randf_range(.75,1.0),rng)
 				total_count+=1
 			x+=cell
@@ -99,7 +101,7 @@ static func generate(
 			if understory>=1900:break
 			var p:=Vector2(x0,y0)+Vector2(under.randf_range(-32.,32.),under.randf_range(-32.,32.))
 			if MapNoise.sample_biome(noise_data,p)!=MapNoise.Biome.JUNGLE:continue
-			if groves.get_noise_2dv(p)<-.58 or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,props):continue
+			if groves.get_noise_2dv(p)<-.58 or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):continue
 			var cell0:=Vector2i(floori(p.x/42.),floori(p.y/42.))
 			if occupied.has(cell0):continue
 			var roll:=under.randf()
@@ -113,7 +115,7 @@ static func generate(
 			if under.randf()>.35:
 				var q:=p+Vector2.from_angle(under.randf_range(0.,TAU))*under.randf_range(24.,39.)
 				var cell1:=Vector2i(floori(q.x/42.),floori(q.y/42.))
-				if not occupied.has(cell1) and not _is_blocked(q,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,props):
+				if not occupied.has(cell1) and not _is_blocked(q,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):
 					_append_plant(types,"fern",q,under.randf_range(.76,1.04),under)
 					occupied[cell1]=true;understory+=1
 	total_count+=understory
@@ -140,7 +142,7 @@ static func generate(
 		var kind:String=plant.kind
 		# Dense massif plants bypass _is_blocked because they belong inside massifs.
 		# Still keep them outside the footprint of mission props.
-		if _overlaps_prop(plant.pos,props):continue
+		if _overlaps_prop(plant.pos,prop_grid):continue
 		_append_plant(types,kind,plant.pos,float(plant.scale),dense_rng)
 		dense_count+=1
 		if bool(plant.get("tree",false)) and not bool(plant.get("border",false)):
@@ -214,12 +216,12 @@ static func _append_plant(types:Dictionary,kind:String,pos:Vector2,sc:float,rng:
 	bucket["colors"]=cols
 
 
-static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array, paddies:Array=[],massifs:Array=[],marshes:Array=[],rockies:Array=[],shorelines:Array=[],props:Array=[]) -> bool:
+static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array, paddies:Array=[],massifs:Array=[],marshes:Array=[],rockies:Array=[],shorelines:Array=[],prop_grid:Dictionary={}) -> bool:
 	if JungleMassifs.contains(massifs,pos):return true
 	if MarshDistricts.contains(marshes,pos,8.):return true
 	if RockyDistricts.contains(rockies,pos,8.):return true
 	if RiverMargins.contains(shorelines,pos,5.):return true
-	if _overlaps_prop(pos,props):return true
+	if _overlaps_prop(pos,prop_grid):return true
 	for district in paddies:
 		if RicePaddyFields.contains_district(district,pos,20.):return true
 	for c in clearings:
@@ -248,14 +250,33 @@ static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: A
 	return false
 
 
-static func _overlaps_prop(pos:Vector2,props:Array)->bool:
+# Index each exclusion circle into every cell touched by its bounding box.
+# The final squared-distance test preserves the original placement rule.
+static func _build_prop_grid(props:Array)->Dictionary:
+	var grid:Dictionary={}
 	for pr in props:
-		if pr is Dictionary:
-			var ppos:Vector2=pr.get("pos",Vector2.ZERO)
-			var kind:=str(pr.get("kind",""))
-			var pr_r:=float(pr.get("target_w",140.0 if kind=="hut" else 90.0))*(0.58 if kind=="hut" else 0.52)+14.0
-			if kind=="sandbags":pr_r=maxf(pr_r,70.0)
-			if pos.distance_squared_to(ppos)<pr_r*pr_r:return true
+		if not pr is Dictionary:continue
+		var ppos:Vector2=pr.get("pos",Vector2.ZERO)
+		var kind:=str(pr.get("kind",""))
+		var pr_r:=float(pr.get("target_w",140.0 if kind=="hut" else 90.0))*(0.58 if kind=="hut" else 0.52)+14.0
+		if kind=="sandbags":pr_r=maxf(pr_r,70.0)
+		pr_r=absf(pr_r)
+		var lo:=Vector2i(floori((ppos.x-pr_r)/PROP_CELL),floori((ppos.y-pr_r)/PROP_CELL))
+		var hi:=Vector2i(floori((ppos.x+pr_r)/PROP_CELL),floori((ppos.y+pr_r)/PROP_CELL))
+		var entry: Array = [ppos, pr_r*pr_r]
+		for y in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var cell:=Vector2i(x,y)
+				if not grid.has(cell):grid[cell]=[]
+				grid[cell].append(entry)
+	return grid
+
+
+static func _overlaps_prop(pos:Vector2,prop_grid:Dictionary)->bool:
+	var cell:=Vector2i(floori(pos.x/PROP_CELL),floori(pos.y/PROP_CELL))
+	if not prop_grid.has(cell):return false
+	for entry in prop_grid[cell]:
+		if pos.distance_squared_to(entry[0])<float(entry[1]):return true
 	return false
 
 
