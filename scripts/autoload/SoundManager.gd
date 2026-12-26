@@ -52,7 +52,12 @@ var music_active: bool = true:
 		if not music_active:
 			stop_music()
 
-var sfx_volume: float = 0.4
+var sfx_volume: float = 0.4:
+	set(val):
+		sfx_volume=clampf(val,0.,1.)
+		# A zero slider is an immediate mute, not a tiny new voice. Do not
+		# stop the independent music player or replay old queued cues.
+		if sfx_volume<=0.:stop_all_sfx()
 var music_volume: float = 0.7:
 	set(val):
 		music_volume = clampf(val, 0.0, 1.0)
@@ -108,6 +113,7 @@ const SOUND_ALIASES: Dictionary = {
 	"World_End_wav": SOUND_WORLD_END,
 	"Effect_Explosion_wav": SOUND_EXPLOSION,
 	"Object_Pickup_wav": SOUND_PICKUP,
+	"pickup": SOUND_PICKUP, # Existing generic armory UI acknowledgment.
 	"Object_Barrel_Place_wav": SOUND_BARREL_PLACE,
 	"Object_Mine_Detonate_wav": SOUND_MINE_DETONATE,
 	"Creature_HitFloor_wav": SOUND_CREATURE_HIT_FLOOR,
@@ -257,7 +263,7 @@ func _get_available_player() -> AudioStreamPlayer:
 
 
 func _play_sound_internal(sound_id: String, volume_scale: float = 1.0, pitch_variance: float = 0.0, pitch_override: float = -1.0) -> AudioStreamPlayer:
-	if not sound_active:
+	if not sound_active or sfx_volume<=0.:
 		return null
 	
 	var resolved_id: String = SOUND_ALIASES.get(sound_id, sound_id)
@@ -296,16 +302,33 @@ func play_footstep(actor:Node2D,contact:Vector2,mode:String,variation:int)->Audi
 	var nm:=get_node_or_null("/root/NetworkManager")
 	var networked:bool=nm!=null and nm.is_network_active()
 	var local_slot:int=nm.get_local_player_index() if networked else 1
-	var local_actor:bool=actor is PlayerEntity and (not networked or actor.player_index==local_slot)
+	# The camera already follows this viewer's living spectator target.
+	# Follow the same presentation listener, not the dead avatar or every
+	# connected player. This is purely local foot-contact playback.
+	var scene:=get_tree().current_scene
+	var watched:PlayerEntity=null
+	if scene is WorldScene and scene.is_spectating():
+		if is_instance_valid(scene.spectator_target) and not scene.spectator_target.is_dead:
+			watched=scene.spectator_target
+		else:
+			var alive:Array[PlayerEntity]=scene.get_alive_players()
+			if not alive.is_empty():watched=alive[0]
+	var observing:=is_instance_valid(watched)
+	var local_actor:bool=actor is PlayerEntity and (actor==watched if observing else (not networked or actor.player_index==local_slot))
 	var listener:Node2D=null
 	var radius:=300.0 if actor is PlayerEntity else 155.0
 	var distance:=radius
 	if not local_actor:
-		for candidate in get_tree().get_nodes_in_group("players"):
-			if not candidate is PlayerEntity or candidate.is_dead:continue
-			if networked and candidate.player_index!=local_slot:continue
-			var d:float=candidate.global_position.distance_to(actor.global_position)
-			if d<distance:distance=d;listener=candidate
+		if observing:
+			distance=watched.global_position.distance_to(actor.global_position)
+			if distance>=radius:return null
+			listener=watched
+		else:
+			for candidate in get_tree().get_nodes_in_group("players"):
+				if not is_instance_valid(candidate) or not candidate is PlayerEntity or candidate.is_dead:continue
+				if networked and candidate.player_index!=local_slot:continue
+				var d:float=candidate.global_position.distance_to(actor.global_position)
+				if d<distance:distance=d;listener=candidate
 		if listener==null:return null
 	var pool:=_local_step_pool if local_actor else _other_step_pool
 	var player:AudioStreamPlayer=null
@@ -316,8 +339,11 @@ func play_footstep(actor:Node2D,contact:Vector2,mode:String,variation:int)->Audi
 	if bool(actor.get_meta("in_river_ford",false)) or bool(actor.get_meta("in_swamp",false)) or bool(actor.get_meta("in_rice_paddy",false)):
 		surface="water"
 	else:
-		var room:=get_tree().get_first_node_in_group("footstep_surface_provider")
-		if room!=null:
+		var room:Node=null
+		if scene is WorldScene or scene is LobbyWorld:
+			room=scene.current_room
+		else:room=get_tree().get_first_node_in_group("footstep_surface_provider")
+		if is_instance_valid(room) and room.has_method("footstep_surface_at"):
 			surface=room.footstep_surface_at(contact)
 	var id:="footsteps/%s_%d.ogg"%[surface,posmod(variation,STEP_VARIANTS)]
 	if mode=="crawl":

@@ -20,6 +20,9 @@ var _host_phase_seen:=false
 var _ambient_light:CanvasModulate
 var _ambient_level:=-1.0
 var _camp_ambience:AmbientSoundscape
+# Small, shared, audio-only surface image derived from the exact authored
+# camp painting. No new terrain, blockers or movement/navigation changes.
+static var _step_surface_image:Image
 
 ## The station crops are cut exactly along the silhouette, so without that
 ## margin the outline shader has no room to trace the object on the sides
@@ -83,8 +86,34 @@ func _ready() -> void:
 	room_visual_bounds = ROOM_RECT
 	super._ready()
 	add_to_group("mission_atmosphere")
+	add_to_group("footstep_surface_provider")
 	_build_camp_scene()
 	_build_collision_perimeter()
+
+
+func footstep_surface_at(world_pos:Vector2)->String:
+	var local:=to_local(world_pos)
+	if not ROOM_RECT.has_point(local):return "gravel"
+	# The grass is olive, the compacted laterite ochre. A tiny low-pass
+	# sample follows the curved painted lane and irregular yard edges
+	# instead of audible rectangle approximations or random rock flecks.
+	if _step_surface_image==null:
+		var image:=TEX_GROUND.get_image()
+		if image==null or image.is_empty():return "gravel"
+		if image.is_compressed() and image.decompress()!=OK:return "gravel"
+		image.resize(256,144,Image.INTERPOLATE_LANCZOS)
+		_step_surface_image=image
+	var uv:Vector2=(local-GROUND_OFFSET)/(GROUND_SCALE*Vector2(TEX_GROUND.get_size()))
+	var center:=Vector2i(uv*Vector2(_step_surface_image.get_size()))
+	var tint:=Color(0,0,0,0)
+	for y in range(-1,2):
+		for x in range(-1,2):
+			var p:=center+Vector2i(x,y)
+			p.x=clampi(p.x,0,_step_surface_image.get_width()-1)
+			p.y=clampi(p.y,0,_step_surface_image.get_height()-1)
+			tint+=_step_surface_image.get_pixelv(p)
+	tint/=9.
+	return "gravel" if tint.r-tint.g>.065 and tint.r>tint.g*1.13 else "grass"
 
 
 func _process(delta:float)->void:
