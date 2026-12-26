@@ -1784,7 +1784,7 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_ev := event as InputEventKey
-		if key_ev.keycode == KEY_ESCAPE or key_ev.physical_keycode == KEY_ESCAPE:
+		if key_ev.is_action_pressed("game_pause"):
 			if _operation_screen and _operation_screen.visible:
 				_operation_screen.close()
 			elif not _active_modal.is_empty():

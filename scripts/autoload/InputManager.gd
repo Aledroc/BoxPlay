@@ -2,6 +2,7 @@ extends Node
 
 # Signal when actions are updated
 signal input_remapped
+const CONTROL_PROFILE=preload("res://scripts/util/ControlProfile.gd")
 
 # Action name constants
 const ACTION_P1_UP := "p1_move_up"
@@ -137,6 +138,8 @@ func register_input_actions() -> void:
 		ACTION_P1_FIRE: [MOUSE_BUTTON_LEFT],
 		ACTION_P1_FIRE_ALT: [MOUSE_BUTTON_RIGHT],
 	}
+	var profile:=get_node_or_null("/root/SaveData")
+	if is_instance_valid(profile):_apply_personal_overrides(wanted_keys,profile.control_overrides)
 
 	if _bound_keys == wanted_keys and _bound_mouse == wanted_mouse:
 		return
@@ -154,35 +157,14 @@ func register_input_actions() -> void:
 	_bound_keys = wanted_keys
 	_bound_mouse = wanted_mouse
 
-	_bind_key(ACTION_P1_UP, p1_up)
-	_bind_key(ACTION_P1_DOWN, p1_down)
-	_bind_key(ACTION_P1_LEFT, p1_left)
-	_bind_key(ACTION_P1_RIGHT, p1_right)
-	_bind_key(ACTION_P1_FIRE, p1_fire, [MOUSE_BUTTON_LEFT])
-	_bind_keys(ACTION_P1_FIRE_ALT, [], [MOUSE_BUTTON_RIGHT])
-	_bind_key(ACTION_P1_NEXT_WEAPON, p1_next)
-	_bind_key(ACTION_P1_PREV_WEAPON, p1_prev)
-	_bind_key(ACTION_P1_RELOAD, KEY_R)
-	_bind_key(ACTION_P1_CROUCH, KEY_C)
-	_bind_key(ACTION_P1_DIVE, KEY_SPACE)
-	_bind_key(ACTION_P1_SPRINT, KEY_SHIFT)
-	_bind_key(ACTION_P1_MEDKIT, KEY_F)
-	_bind_key(ACTION_P1_CLEAR_BRUSH, KEY_V)
-
-	_bind_key(ACTION_P2_UP, p2_up)
-	_bind_key(ACTION_P2_DOWN, p2_down)
-	_bind_key(ACTION_P2_LEFT, p2_left)
-	_bind_key(ACTION_P2_RIGHT, p2_right)
-	_bind_key(ACTION_P2_FIRE, p2_fire)
-	_bind_key(ACTION_P2_NEXT_WEAPON, p2_next)
-	_bind_key(ACTION_P2_PREV_WEAPON, p2_prev)
-	_bind_key(ACTION_P2_CLEAR_BRUSH, KEY_K)
-
-	# Global Actions
-	_bind_keys(ACTION_PAUSE, [KEY_P, KEY_ESCAPE])
-
-	for i in range(10):
-		_bind_key(ACTION_SELECT_PREFIX + str(i), weapon_keys[i])
+	# Register the exact final map (including personal aliases), once. The
+	# prior gameplay consumers continue to query the same named actions.
+	for action_name:String in held.keys():
+		if old_keys.get(action_name)!=wanted_keys.get(action_name):Input.action_release(action_name)
+	for action_name:String in wanted_keys:
+		_bind_keys(action_name,wanted_keys[action_name],wanted_mouse.get(action_name,[]))
+	for action_name:String in wanted_mouse:
+		if not wanted_keys.has(action_name):_bind_keys(action_name,[],wanted_mouse[action_name])
 
 	# The keys that were held are held again, but only the ones whose binding
 	# did not change: a key that was rebound must not stay pressed forever.
@@ -192,6 +174,82 @@ func register_input_actions() -> void:
 		Input.action_press(action_name, held[action_name])
 
 	input_remapped.emit()
+
+
+func _override_key_array(id:String,key:int)->Array:
+	return [key,KEY_ESCAPE] if id==ACTION_PAUSE else [key]
+
+func _conflicting_actions(map:Dictionary,id:String,key:int,skip:Array=[])->Array[String]:
+	var out:Array[String]=[]
+	if key==KEY_NONE:return out
+	for other in map:
+		if str(other)==id or str(other) in skip:continue
+		if key in map[other] and not CONTROL_PROFILE.contextual_duplicate(id,str(other),key):out.append(str(other))
+	return out
+
+func _apply_personal_overrides(wanted:Dictionary,raw:Variant)->void:
+	var base:=wanted.duplicate(true)
+	var overrides:=CONTROL_PROFILE.sanitize(raw)
+	for id in overrides:
+		if wanted.has(id):wanted[id]=_override_key_array(id,int(overrides[id]))
+	# Apply valid swaps simultaneously. For a manually corrupted config,
+	# discard clashing override(s), never rewrite the existing legacy data.
+	var pending:=overrides.keys()
+	var changed:=true
+	while changed:
+		changed=false
+		for id in pending.duplicate():
+			if not wanted.has(id):pending.erase(id);continue
+			if not _conflicting_actions(wanted,id,int(overrides[id])).is_empty():
+				wanted[id]=base[id];pending.erase(id);changed=true
+
+func get_control_catalog()->Array[Dictionary]:return CONTROL_PROFILE.SPECS.duplicate(true)
+func get_fixed_controls()->Array:return CONTROL_PROFILE.FIXED.duplicate(true)
+func get_control_key(id:String)->int:
+	var row:=CONTROL_PROFILE.spec(id)
+	var keys:Array=_bound_keys.get(id,[])
+	return int(keys[0]) if not keys.is_empty() else int(row.get("default",KEY_NONE))
+func get_control_key_label(id:String)->String:return CONTROL_PROFILE.key_label(get_control_key(id))
+func get_control_label(id:String)->String:return str(CONTROL_PROFILE.spec(id).get("label",id))
+
+func apply_control_binding(id:String,key:int,allow_swap:bool=false)->Dictionary:
+	var row:=CONTROL_PROFILE.spec(id)
+	if row.is_empty():return {"ok":false,"message":"Эта клавиша не переназначается."}
+	if key==get_control_key(id):return {"ok":true,"message":"Назначение не изменилось."}
+	var reserved:=CONTROL_PROFILE.reserved_reason(id,key)
+	if not CONTROL_PROFILE.key_allowed(id,key):
+		return {"ok":false,"message":"Клавиша закреплена: "+reserved if not reserved.is_empty() else "Эта клавиша недоступна для данного действия."}
+	var other_actions:=_conflicting_actions(_bound_keys,id,key)
+	var old_key:=get_control_key(id)
+	var swap_id:=""
+	if not other_actions.is_empty():
+		var other:=str(other_actions[0]);var can_swap:=other_actions.size()==1 and not CONTROL_PROFILE.spec(other).is_empty() and CONTROL_PROFILE.key_allowed(other,old_key) and _conflicting_actions(_bound_keys,other,old_key,[id]).is_empty()
+		if not allow_swap or not can_swap:
+			return {"ok":false,"conflict":true,"other":other,"can_swap":can_swap,"message":"Клавиша уже назначена: "+get_control_label(other)}
+		swap_id=other
+	var profile:=get_node_or_null("/root/SaveData")
+	if not is_instance_valid(profile):return {"ok":false,"message":"Личный профиль недоступен."}
+	var previous:Dictionary=profile.control_overrides.duplicate(true)
+	profile.control_overrides[id]=key
+	if not swap_id.is_empty():profile.control_overrides[swap_id]=old_key
+	if not profile.save_data():
+		profile.control_overrides=previous
+		return {"ok":false,"message":"Сохранить настройки не удалось. Назначение не изменено."}
+	register_input_actions()
+	return {"ok":true,"message":"Клавиши обменены и сохранены." if not swap_id.is_empty() else "Назначение сохранено."}
+
+func reset_personal_controls()->bool:
+	var profile:=get_node_or_null("/root/SaveData")
+	if not is_instance_valid(profile):return false
+	var previous:Dictionary=profile.control_overrides.duplicate(true)
+	var old_fields:Dictionary={}
+	for field in CONTROL_PROFILE.LEGACY_FIELDS:old_fields[field]=profile.get(field)
+	profile.reset_controls_to_defaults()
+	if not profile.save_data():
+		profile.control_overrides=previous
+		for field in old_fields:profile.set(field,old_fields[field])
+		return false
+	register_input_actions();return true
 
 
 func _bind_keys(action_name: String, key_codes: Array, extra_mouse_buttons: Array = []) -> void:

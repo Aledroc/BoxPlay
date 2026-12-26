@@ -225,6 +225,7 @@ func _init_styles() -> void:
 
 
 var _controls_panel: PanelContainer = null
+var _pause_control_labels:Dictionary={}
 
 func _apply_vietnam_pause_style() -> void:
 	if pause_overlay == null:
@@ -296,19 +297,18 @@ func _build_pause_controls_panel() -> void:
 	vbox.add_child(grid)
 
 	var entries: Array[Array] = [
-		["Движение", "W A S D / Стрелки"],
-		["Прицел и стрельба", "Мышь / ЛКМ"],
-		["Перезарядка", "R"],
-		["Смена оружия", "Q / E / Колесо / 1–9"],
-		["Спринт", "Shift"],
-		["Присесть", "C"],
-		["Нырок", "Space"],
-		["Аптечка", "F"],
-		["Стратагемы", "Ctrl + W A S D / Стрелки"],
-		["Бросить / отменить маяк", "ЛКМ / ПКМ"],
-		["Пинг на карте", "СКМ"],
-		["Тактическая карта", "Tab"],
-		["Пауза", "Esc / P"]
+		["Движение", "move"],
+		["Мышь", "ЛКМ / ПКМ"],
+		["Перезарядка", "p1_reload"],
+		["Слоты", "1–4 / колесо"],
+		["Спринт", "p1_sprint"],
+		["Присесть", "p1_crouch"],
+		["Нырок", "p1_dive"],
+		["Аптечка", "p1_medkit"],
+		["Радио", "Ctrl + WASD / стрелки"],
+		["Пинг", "СКМ"],
+		["Карта", "Tab / M"],
+		["Пауза", "game_pause"]
 	]
 	for entry in entries:
 		var row := HBoxContainer.new()
@@ -323,7 +323,8 @@ func _build_pause_controls_panel() -> void:
 		row.add_child(action_lbl)
 
 		var key_lbl := Label.new()
-		key_lbl.text = str(entry[1])
+		key_lbl.text = _pause_key_text(str(entry[1]))
+		_pause_control_labels[str(entry[1])]=key_lbl
 		key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		key_lbl.add_theme_font_override("font", FONT_FIELD_BOLD)
 		key_lbl.add_theme_font_size_override("font_size", 14)
@@ -331,8 +332,29 @@ func _build_pause_controls_panel() -> void:
 		row.add_child(key_lbl)
 		grid.add_child(row)
 
+	var footer:=Label.new();footer.text="Назначения меняются в Настройки → Управление"
+	footer.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	footer.add_theme_font_override("font",FONT_FIELD_BODY);footer.add_theme_font_size_override("font_size",12)
+	footer.add_theme_color_override("font_color",VietnamTheme.COL_CREAM);vbox.add_child(footer)
 	pause_overlay.add_child(panel)
 	_controls_panel = panel
+	var im:=get_node_or_null("/root/InputManager")
+	if is_instance_valid(im):im.input_remapped.connect(_refresh_pause_control_labels)
+
+func _pause_key_text(id:String)->String:
+	var im:=get_node_or_null("/root/InputManager")
+	if not is_instance_valid(im):return id
+	if id=="move":
+		var keys:PackedStringArray=[]
+		for action in ["p1_move_up","p1_move_left","p1_move_down","p1_move_right"]:keys.append(im.get_control_key_label(action))
+		return " ".join(keys)+" / стрелки"
+	if id=="game_pause":return im.get_control_key_label(id)+" / Esc"
+	return im.get_control_key_label(id) if not preload("res://scripts/util/ControlProfile.gd").spec(id).is_empty() else id
+
+func _refresh_pause_control_labels()->void:
+	for id in _pause_control_labels:
+		var label:Label=_pause_control_labels[id]
+		if is_instance_valid(label):label.text=_pause_key_text(str(id))
 
 
 func _init_overhead_bars() -> void:
@@ -390,7 +412,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if game_over_overlay and game_over_overlay.visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_P or event.physical_keycode == KEY_P or event.keycode == KEY_ESCAPE or event.physical_keycode == KEY_ESCAPE or event.is_action_pressed("game_pause"):
+		if event.is_action_pressed("game_pause"):
 			toggle_pause()
 			get_viewport().set_input_as_handled()
 

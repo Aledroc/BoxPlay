@@ -392,7 +392,7 @@ func _handle_download_response(result: int, response_code: int) -> void:
 		get_node("/root/SaveData").save_data()
 	if has_node("/root/Settings"):
 		get_node("/root/Settings").save_settings()
-	SafeConfigStorage.create_versioned_backup("user://settings.cfg", get_current_version())
+	SafeConfigStorage.create_versioned_backup(preload("res://scripts/util/PlayerProfileStorage.gd").get_profile_path(), get_current_version())
 
 	var current_exe := OS.get_executable_path()
 	var bat_content := build_update_bat_script(current_exe, _pending_new_exe_path, OS.get_process_id())

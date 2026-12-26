@@ -33,7 +33,7 @@ func _ready() -> void:
 	assert(is_equal_approx(settings.music_volume, 0.7), "Default music_volume should be 0.7")
 	assert(is_equal_approx(settings.sfx_volume, 0.4), "Default sfx_volume should be 0.4")
 	assert(settings.fps_limit == 60, "Default fps_limit should be 60")
-	assert(Engine.max_fps == 60, "Engine.max_fps should be 60")
+	assert(Engine.max_fps == (0 if settings.get_monitor_refresh_rate() <= 60 else 60), "VSync supplies the cap when monitor rate is at or below 60")
 	assert(settings.vsync_enabled == true, "Default vsync_enabled should be true")
 	assert(settings.get_player_name() == "Player", "Default player_name should be Player")
 	assert(settings.get_player_skin() == "gijoe", "Default player_skin should be gijoe")
@@ -47,11 +47,11 @@ func _ready() -> void:
 
 	# 3. Verify runtime changes & profile sanitization
 	settings.fps_limit = 120
-	assert(Engine.max_fps == 120, "Engine.max_fps should update to 120")
+	assert(Engine.max_fps == (0 if settings.get_monitor_refresh_rate() <= 120 else 120), "VSync supplies the cap when monitor rate is at or below 120")
 	settings.fps_limit = 0
 	assert(Engine.max_fps == 0, "Engine.max_fps should update to 0 (unlimited)")
 	settings.fps_limit = -1
-	assert(Engine.max_fps >= 30, "Monitor refresh fallback should be >= 30")
+	assert(settings.get_effective_fps_limit() >= 30 and Engine.max_fps == 0, "Monitor refresh is used by VSync")
 
 	settings.master_volume = 0.25
 	assert(is_equal_approx(AudioServer.get_bus_volume_db(master_idx), linear_to_db(0.25)), "Master bus did not update")
@@ -93,7 +93,7 @@ func _ready() -> void:
 	assert(settings.get_player_skin() == "swat", "Loaded player_skin mismatch")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_cfg_path))
 
-	# Also verify SaveData.save_data() preserves [profile] in user://settings.cfg
+	# Also verify SaveData.save_data() preserves [profile] in the resolved personal profile
 	var had_user_cfg := FileAccess.file_exists(save_data.SAVE_PATH)
 	var backup_bytes := PackedByteArray()
 	if had_user_cfg:
@@ -122,7 +122,7 @@ func _ready() -> void:
 	var s_standalone := settings_scene.instantiate() as Control
 	add_child(s_standalone)
 	assert(s_standalone.process_mode == Node.PROCESS_MODE_ALWAYS, "ScreenSettings must have PROCESS_MODE_ALWAYS")
-	assert(s_standalone.back_button.text == "BACK", "Standalone ScreenSettings back button should say BACK")
+	assert(s_standalone.back_button.text == "НАЗАД", "Standalone ScreenSettings uses localized back label")
 	s_standalone.queue_free()
 
 	var hud_scene := load("res://ui/hud.tscn") as PackedScene
@@ -135,7 +135,7 @@ func _ready() -> void:
 	assert(hud.pause_overlay.visible == true, "PauseOverlay should be visible")
 	hud._on_settings_pressed()
 	assert(hud._settings_overlay != null and hud._settings_overlay.is_overlay == true, "HUD should open ScreenSettings in overlay mode")
-	assert(hud._settings_overlay.back_button.text == "CLOSE", "Overlay ScreenSettings button should say CLOSE")
+	assert(hud._settings_overlay.back_button.text == "ЗАКРЫТЬ", "Overlay ScreenSettings uses localized close label")
 	hud._settings_overlay._on_back_pressed()
 	hud.set_paused(false)
 	assert(get_tree().paused == false, "Unpause should unpause SceneTree")

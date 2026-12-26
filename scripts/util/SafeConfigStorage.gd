@@ -20,7 +20,7 @@ static func load_config(path: String) -> ConfigFile:
 		save_config(cfg, path)
 		return cfg
 
-	if path == DEFAULT_SAVE_PATH:
+	if _is_profile_path(path):
 		cfg = _try_load_latest_versioned_backup(path)
 		if cfg != null:
 			save_config(cfg, path)
@@ -40,7 +40,7 @@ static func save_config(config: ConfigFile, path: String) -> int:
 		if mk_err != OK:
 			return mk_err
 
-	var tmp_path := path + ".tmp"
+	var tmp_path := path + ".%d.%d.tmp" % [OS.get_process_id(), Time.get_ticks_usec()]
 	var abs_tmp := ProjectSettings.globalize_path(tmp_path)
 	var err := config.save(tmp_path)
 	if err != OK:
@@ -56,7 +56,7 @@ static func save_config(config: ConfigFile, path: String) -> int:
 		DirAccess.remove_absolute(abs_tmp)
 		return ERR_FILE_CORRUPT
 
-	if FileAccess.file_exists(path):
+	if _try_load(path) != null:
 		var abs_bak := ProjectSettings.globalize_path(path + ".bak")
 		var bak_err := DirAccess.copy_absolute(abs_path, abs_bak)
 		if bak_err != OK:
@@ -77,14 +77,15 @@ static func create_versioned_backup(source_path: String, version_tag: String) ->
 	if not FileAccess.file_exists(source_path):
 		return ""
 
-	var abs_backup_dir := ProjectSettings.globalize_path(BACKUP_DIR)
+	var backup_dir:=_backup_dir_for(source_path)
+	var abs_backup_dir := ProjectSettings.globalize_path(backup_dir)
 	if not DirAccess.dir_exists_absolute(abs_backup_dir):
 		var mk_err := DirAccess.make_dir_recursive_absolute(abs_backup_dir)
 		if mk_err != OK:
 			return ""
 
 	var safe_tag := _sanitize_tag(version_tag)
-	var dest_path := BACKUP_DIR.path_join("pre_update_%s.cfg" % safe_tag)
+	var dest_path := backup_dir.path_join("pre_update_%s.cfg" % safe_tag)
 	var abs_src := ProjectSettings.globalize_path(source_path)
 	var abs_dest := ProjectSettings.globalize_path(dest_path)
 
@@ -92,8 +93,16 @@ static func create_versioned_backup(source_path: String, version_tag: String) ->
 	if copy_err != OK:
 		return ""
 
-	_prune_versioned_backups()
+	_prune_versioned_backups(backup_dir)
 	return dest_path
+
+
+static func _is_profile_path(path:String)->bool:
+	return path==DEFAULT_SAVE_PATH or (path.is_absolute_path() and path.get_file()=="settings.cfg" and path.get_base_dir().get_file()=="Black Lotus")
+
+
+static func _backup_dir_for(path:String)->String:
+	return BACKUP_DIR if path.begins_with("user://") else path.get_base_dir().path_join("backups")
 
 
 static func _try_load(path: String) -> ConfigFile:
@@ -106,7 +115,8 @@ static func _try_load(path: String) -> ConfigFile:
 
 
 static func _try_load_latest_versioned_backup(target_path: String) -> ConfigFile:
-	var dir := DirAccess.open(BACKUP_DIR)
+	var backup_dir:=_backup_dir_for(target_path)
+	var dir := DirAccess.open(backup_dir)
 	if dir == null:
 		return null
 
@@ -115,7 +125,7 @@ static func _try_load_latest_versioned_backup(target_path: String) -> ConfigFile
 	var fname := dir.get_next()
 	while not fname.is_empty():
 		if not dir.current_is_dir() and fname.begins_with("pre_update_") and fname.ends_with(".cfg"):
-			var full_path := BACKUP_DIR.path_join(fname)
+			var full_path := backup_dir.path_join(fname)
 			var mtime := FileAccess.get_modified_time(full_path)
 			candidates.append({"path": full_path, "mtime": mtime})
 		fname = dir.get_next()
@@ -134,8 +144,8 @@ static func _try_load_latest_versioned_backup(target_path: String) -> ConfigFile
 	return null
 
 
-static func _prune_versioned_backups() -> void:
-	var dir := DirAccess.open(BACKUP_DIR)
+static func _prune_versioned_backups(backup_dir:String) -> void:
+	var dir := DirAccess.open(backup_dir)
 	if dir == null:
 		return
 
@@ -144,7 +154,7 @@ static func _prune_versioned_backups() -> void:
 	var fname := dir.get_next()
 	while not fname.is_empty():
 		if not dir.current_is_dir() and fname.begins_with("pre_update_") and fname.ends_with(".cfg"):
-			var full_path := BACKUP_DIR.path_join(fname)
+			var full_path := backup_dir.path_join(fname)
 			files.append({"path": full_path, "mtime": FileAccess.get_modified_time(full_path)})
 		fname = dir.get_next()
 	dir.list_dir_end()

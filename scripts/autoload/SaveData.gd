@@ -8,7 +8,9 @@ signal trophies_updated(samples: Dictionary)
 signal rank_updated(new_rank: int, total_xp: int, newly_unlocked: Array)
 signal upgrades_updated(item_id: String, new_level: int)
 
-const SAVE_PATH: String = "user://settings.cfg"
+const PROFILE_STORAGE=preload("res://scripts/util/PlayerProfileStorage.gd")
+const CONTROL_PROFILE=preload("res://scripts/util/ControlProfile.gd")
+var SAVE_PATH: String = PROFILE_STORAGE.get_profile_path()
 const SAVE_SCHEMA_VERSION: int = 2
 const CONTROLS_VERSION: int = 2
 const PROGRESS_VERSION: int = 1
@@ -72,6 +74,9 @@ var view_side_deathmatch: int = 1
 # Controls - Player 1 (WASD default)
 # Up='W', Down='S', Left='A', Right='D', Shoot=Space, Next='E', Prev='Q'
 var controls_version: int = CONTROLS_VERSION
+# New personal aliases coexist with the original v2 legacy fields so
+# existing profiles migrate without a destructive controls version bump.
+var control_overrides:Dictionary={}
 var p1_key_move_up: int = KEY_W
 var p1_key_move_down: int = KEY_S
 var p1_key_move_left: int = KEY_A
@@ -152,6 +157,7 @@ func save_data() -> bool:
 	
 	# Controls Version & Bindings
 	config.set_value("controls", "controls_version", controls_version)
+	config.set_value("controls","overrides",control_overrides)
 
 	# Controls P1
 	config.set_value("controls_p1", "move_up", p1_key_move_up)
@@ -259,6 +265,7 @@ func load_data() -> bool:
 		return true
 
 	controls_version = saved_controls_version
+	control_overrides=CONTROL_PROFILE.sanitize(config.get_value("controls","overrides",{}))
 
 	# Controls P1
 	p1_key_move_up = config.get_value("controls_p1", "move_up", p1_key_move_up)
@@ -286,6 +293,7 @@ func load_data() -> bool:
 
 
 func reset_controls_to_defaults() -> void:
+	control_overrides.clear()
 	controls_version = CONTROLS_VERSION
 	p1_key_move_up = KEY_W
 	p1_key_move_down = KEY_S

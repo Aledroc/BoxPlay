@@ -2,7 +2,8 @@ extends Node
 
 signal settings_updated
 
-const SAVE_PATH: String = "user://settings.cfg"
+const PROFILE_STORAGE=preload("res://scripts/util/PlayerProfileStorage.gd")
+var SAVE_PATH: String = PROFILE_STORAGE.get_profile_path()
 const FPS_MONITOR: int = -1
 # Must stay in sync with NetworkManager.VALID_SKINS and the lobby SKIN_OPTIONS lists
 # (tests/verify_lan_loopback.gd checks that every lobby skin survives set_player_skin).
@@ -148,7 +149,8 @@ func apply_video() -> void:
 		DisplayServer.window_set_vsync_mode(mode)
 
 
-func load_settings(path: String = SAVE_PATH) -> bool:
+func load_settings(path: String = "") -> bool:
+	if path.is_empty():path=SAVE_PATH
 	var config := SafeConfigStorage.load_config(path)
 	if config == null:
 		apply_all()
@@ -169,7 +171,8 @@ func load_settings(path: String = SAVE_PATH) -> bool:
 	return true
 
 
-func save_settings(path: String = SAVE_PATH) -> bool:
+func save_settings(path: String = "") -> bool:
+	if path.is_empty():path=SAVE_PATH
 	var config := SafeConfigStorage.load_config(path)
 	if config == null:
 		config = ConfigFile.new()
@@ -187,6 +190,15 @@ func save_settings(path: String = SAVE_PATH) -> bool:
 		settings_updated.emit()
 		return true
 	return false
+
+
+# The shared audio/video tab must not erase the operative's identity or
+# any progression just because the user restores volume/display defaults.
+func reset_audio_video_to_defaults()->void:
+	_is_applying=true
+	master_volume=.5;music_volume=.7;sfx_volume=.4;fps_limit=60;vsync_enabled=true
+	_is_applying=false
+	apply_all();settings_updated.emit()
 
 
 func reset_to_defaults() -> void:
