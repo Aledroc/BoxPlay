@@ -128,6 +128,35 @@ func accept_host_day_phase(elapsed:float)->void:
 	if first or absf(DayNightCycle.difference(elapsed,_lobby_day_elapsed))>DayNightCycle.HOST_PHASE_TOLERANCE:
 		set_lobby_day_elapsed(elapsed,first)
 
+var _local_interior_lighting:=false
+func set_local_interior_lighting(value:bool)->void:
+	_local_interior_lighting=value
+	# Local presentation only: retain actual synced outdoor phase and
+	# darkness so one guest never changes another player's environment.
+	if is_instance_valid(_ambient_light):
+		_ambient_light.color=Color.WHITE if value else Color.WHITE.lerp(Color(.50,.59,.80),darkness)
+	if is_instance_valid(_camp_ambience):_camp_ambience.set_process(not value)
+	for child in _camp_ambience.get_children() if is_instance_valid(_camp_ambience) else []:
+		if child is AudioStreamPlayer and value:child.stream_paused=true
+
+func add_blue_oyster_exterior()->void:
+	# The inactive supply tent is repurposed exactly as requested: no new
+	# silhouette, texture, footprint, ground shadow or extra camp object.
+	# Its native approved atlas region and world placement remain intact.
+	var tent:=pieces.get_node_or_null("Prop_tent_supply") as Sprite2D if pieces else null
+	if not tent or tent.has_node("BlueOysterEntranceBadge"):return
+	var sign_art:=load("res://assets/lobby/blue_oyster_proposal/oyster_sign.svg") as Texture2D
+	if not sign_art:return
+	var badge:=Sprite2D.new();badge.name="BlueOysterEntranceBadge"
+	badge.texture=sign_art;badge.centered=true
+	badge.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	var original_scale:=maxf(.001,tent.scale.x)
+	badge.scale=Vector2.ONE*(37./float(sign_art.get_width())/original_scale)
+	badge.position=Vector2(-13.,-46.)/original_scale
+	badge.z_index=1
+	tent.add_child(badge)
+	tent.set_meta("blue_oyster_entrance",true)
+
 func set_lobby_day_elapsed(elapsed:float,force:bool=false)->void:
 	_lobby_day_elapsed=DayNightCycle.phase(elapsed)
 	var next_darkness:=DayNightCycle.darkness_at(_lobby_day_elapsed)
@@ -135,7 +164,7 @@ func set_lobby_day_elapsed(elapsed:float,force:bool=false)->void:
 	darkness=next_darkness
 	if is_instance_valid(_ambient_light) and (changed or force):
 		_ambient_level=darkness
-		_ambient_light.color=Color.WHITE.lerp(Color(.50,.59,.80),darkness)
+		_ambient_light.color=Color.WHITE if _local_interior_lighting else Color.WHITE.lerp(Color(.50,.59,.80),darkness)
 		if is_instance_valid(_camp_ambience):_camp_ambience.set_darkness(darkness)
 	GameGroundShadow.apply_phase(get_tree(),_lobby_day_elapsed,force,0.)
 

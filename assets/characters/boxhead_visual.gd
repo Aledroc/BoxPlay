@@ -1,5 +1,8 @@
 extends Node2D
 
+const LOBBY_SEATED_VISUAL:=preload("res://assets/characters/lobby_seated_visual.gd")
+var _seat_contacts:Array[Sprite2D]=[]
+
 ## Visual controller for composite Boxhead characters (body+head+weapon + original XSI shadow).
 ## Reads facing_direction, velocity, active_weapon, is_dead, and attack signals from its parent entity.
 
@@ -465,6 +468,9 @@ func _sync_visuals(delta: float) -> void:
 		shadow_sprite.position.y = -position.y
 
 	var facing: Vector2 = parent.facing_direction if "facing_direction" in parent else Vector2.DOWN
+	var social:=parent is PlayerEntity and bool(parent.get_meta("lobby_social_zone",false))
+	var seat_dir:=int(parent.get_meta("lobby_bar_seat_direction",-1)) if social else -1
+	if seat_dir>=0:facing=LOBBY_SEATED_VISUAL.facing_for(seat_dir)
 	var suspended:bool=parent is PlayerEntity and parent.airlift_active
 	var brushing:bool=parent is PlayerEntity and parent.brush_clear_timer>0.0
 	var brush_phase:=1.-clampf(parent.brush_clear_timer/PlayerEntity.BRUSH_ACTION_DURATION,0.,1.) if brushing else -1.
@@ -478,7 +484,7 @@ func _sync_visuals(delta: float) -> void:
 		elif _attack_anim_timer>0. and _acid_visual_direction.length_squared()>.01:
 			facing=_acid_visual_direction
 	var angle := facing.angle()
-	var dir8 := posmod(int(round(angle / (PI * 0.25))), 8)
+	var dir8 := seat_dir if seat_dir>=0 else posmod(int(round(angle / (PI * 0.25))), 8)
 	var dir4 := posmod(int(round(angle / (PI * 0.5))), 4)
 
 	var dead: bool = bool(parent.get("is_dead")) and not suspended
@@ -510,6 +516,7 @@ func _sync_visuals(delta: float) -> void:
 		_death_started = false
 
 	var vel: Vector2 = parent.velocity if "velocity" in parent else Vector2.ZERO
+	if seat_dir>=0:vel=Vector2.ZERO
 	var moving := vel.length() > 5.0
 
 	if _active_skin == "zombie":
@@ -552,8 +559,8 @@ func _sync_visuals(delta: float) -> void:
 		var crouch:bool=radio or ("is_crouching" in parent and bool(parent.get("is_crouching"))) or (parent is PlayerEntity and parent.airlift_land_timer>0.)
 		var throwing:float=float(parent.get("stratagem_throw_timer")) if "stratagem_throw_timer" in parent else 0.0
 		var sprinting:bool="is_sprinting" in parent and bool(parent.get("is_sprinting"))
-		_body_rig.set_locomotion_mode(sprinting)
-		_body_rig.set_call_pose(radio,crouch,throwing,delta)
+		_body_rig.set_locomotion_mode(sprinting and seat_dir<0)
+		_body_rig.set_call_pose(radio and not social,crouch and seat_dir<0,throwing if not social else 0.,delta)
 		if parent.has_method("is_crawling"):
 			_body_rig.set_crawling(parent.is_crawling())
 		var stage:=""
@@ -577,14 +584,14 @@ func _sync_visuals(delta: float) -> void:
 		var reference_hero:bool=_body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
 		var beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
 		if reference_hero:
-			_body_rig.set_reference_item_mode(not radio and not beacon and throwing<=0. and not brushing)
-			if is_instance_valid(weapon) and not radio and not beacon and throwing<=0. and not brushing:
+			_body_rig.set_reference_item_mode(not social and not radio and not beacon and throwing<=0. and not brushing)
+			if is_instance_valid(weapon) and not social and not radio and not beacon and throwing<=0. and not brushing:
 				var art:=_get_weapon_sprite_tex(str(weapon.weapon_id))
 				var layout:=_held_art_layout(art,_body_rig.held_visual_is_compact())
 				_body_rig.set_held_art_layout(float(layout.aspect),Vector2(layout.near),Vector2(layout.far))
 		var armed:bool=_active_skin not in ENEMY_SKINS
 		if reference_hero:armed=weapon!=null or radio or beacon
-		if brushing or suspended:armed=false
+		if brushing or suspended or social:armed=false
 		var pose_tint:Color=char_sprite.modulate
 		if _body_rig.has_method("uses_enemy_reference_pose") and _body_rig.uses_enemy_reference_pose():
 			# The newly authored materials already carry each infected's
@@ -604,9 +611,13 @@ func _sync_visuals(delta: float) -> void:
 					if bool(parent.get("fuse_active")) and int(floor(float(parent.get("fuse_timer"))*14.))%2==0:pose_tint=Color(1.12,.92,.57)
 				"tank":
 					if bool(parent.get("is_charging")):pose_tint=Color(1.10,.82,.65)
-		_body_rig.update_pose(dir8,facing,vel,_attack_anim_timer>0.0 or brushing,armed,delta,pose_tint)
+		_body_rig.update_pose(dir8,facing,vel,(_attack_anim_timer>0.0 or brushing) and not social,armed,delta,pose_tint)
+		if seat_dir>=0 and reference_hero:
+			var seated_measurement:=LOBBY_SEATED_VISUAL.apply(_body_rig,parent,seat_dir)
+			_update_seated_contacts(seated_measurement.sole_contacts)
+		else:_update_seated_contacts([])
 		if suspended and _body_rig.has_method("apply_airlift_pose"):_body_rig.apply_airlift_pose(facing)
-		if not suspended:_update_contact_audio(parent,vel,delta)
+		if not suspended and seat_dir<0:_update_contact_audio(parent,vel,delta)
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
 			var width:float=_body_rig.shadow_width()
@@ -637,8 +648,11 @@ func _sync_visuals(delta: float) -> void:
 			var mask:=GameGroundShadow.FLASHLIGHT_MASK
 			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)
 			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged and not suspended)
+	if social:
+		if _actor_sky_shadow:_actor_sky_shadow.hide()
+		if _ground_shadow:_ground_shadow.hide()
 	if _active_skin not in ENEMY_SKINS:
-		if suspended:
+		if suspended or social:
 			_weapon_sprite.visible=false
 			_hide_weapon_branch_overlay()
 		else:
@@ -646,6 +660,18 @@ func _sync_visuals(delta: float) -> void:
 				_branch_fx_time += delta
 			_update_weapon_overlay(parent,facing)
 
+
+func _update_seated_contacts(points:Array)->void:
+	if points.is_empty():
+		for sp in _seat_contacts:sp.hide()
+		return
+	while _seat_contacts.size()<2:
+		var sp:=Sprite2D.new();sp.name="LobbySeatSoleContact"
+		sp.texture=load("res://assets/lobby/blue_oyster_runtime/seated_sole_contact.svg");sp.z_index=-6;sp.scale=Vector2.ONE*.72
+		add_child(sp);_seat_contacts.append(sp)
+	for i in range(2):
+		var sp:=_seat_contacts[i];sp.visible=i<points.size()
+		if sp.visible:sp.global_position=Vector2(points[i])+Vector2(0.,-.08)
 
 # Use the exact transfer -> support transition of the animated foot.
 # Do not replay continuously when stopped, turning, diving, or missing a leg.

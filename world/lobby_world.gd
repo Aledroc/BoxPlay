@@ -107,6 +107,21 @@ var _zones_root: Node2D = null
 var _zones: Array[Dictionary] = []
 var _active_zone_id: String = ""
 var _last_camera_target: Vector2 = Vector2(352.0, 272.0)
+var _bar_room:BlueOysterRoom
+var _local_bar_inside:=false
+var _bar_pending_until:=0
+var _bar_last_handoff:Dictionary={}
+var _bar_fade_rect:ColorRect
+var _bar_fade_tween:Tween
+var _bar_backdrop_color:=Color(.149,.267,.125,1.)
+var _bar_interact_panel:PanelContainer
+var _bar_seat_button:Button
+var _bar_exit_button:Button
+var _bar_talk_button:Button
+var _bar_interact_status:Label
+var _bar_dialogue:Label
+const BAR_SEATED_VISUAL:=preload("res://assets/characters/lobby_seated_visual.gd")
+
 
 var _range_barrels: Array[Barrel] = [null, null]
 var _range_barrel_respawn_pending: Array[bool] = [false, false]
@@ -203,6 +218,7 @@ func _ready() -> void:
 		sm.stop_music()
 
 	_load_lobby_room()
+	_install_blue_oyster()
 	_create_lobby_zones()
 	_build_lobby_ui()
 	_build_operation_screen()
@@ -225,6 +241,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _local_bar_inside:RenderingServer.set_default_clear_color(_bar_backdrop_color)
 	_disconnect_network_hooks()
 
 
@@ -249,6 +266,205 @@ func _load_lobby_room() -> void:
 			add_child(current_room)
 			move_child(current_room, 0)
 
+
+# ==============================================================================
+# PRIVATE SOCIAL SPACE: validated personal portals, no team teleport.
+# ==============================================================================
+func _install_blue_oyster()->void:
+	if is_instance_valid(_bar_room):return
+	_bar_room=BlueOysterRoom.new();add_child(_bar_room)
+	if current_room is LobbyVietnamRoom:current_room.add_blue_oyster_exterior()
+	var layer:=CanvasLayer.new();layer.name="BlueOysterPortalFade";layer.layer=90;add_child(layer)
+	_bar_fade_rect=ColorRect.new();_bar_fade_rect.color=Color(0,0,0,0)
+	_bar_fade_rect.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_bar_fade_rect);_bar_fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_bar_interaction_panel()
+
+func _build_bar_interaction_panel()->void:
+	var layer:=CanvasLayer.new();layer.name="BlueOysterInteractions";layer.layer=18;add_child(layer)
+	_bar_interact_panel=PanelContainer.new();_bar_interact_panel.name="InteractionPanel";_bar_interact_panel.visible=false
+	_bar_interact_panel.position=Vector2(12.,130.);_bar_interact_panel.custom_minimum_size=Vector2(220.,0.)
+	_bar_interact_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#18231c"),Color("#8c9168"),1,0,10,7));layer.add_child(_bar_interact_panel)
+	var column:=VBoxContainer.new();column.add_theme_constant_override("separation",7);_bar_interact_panel.add_child(column)
+	var title:=Label.new();title.text="ГОЛУБАЯ УСТРИЦА";title.add_theme_font_size_override("font_size",20);title.add_theme_color_override("font_color",VietnamTheme.COL_CREAM);column.add_child(title)
+	_bar_interact_status=Label.new();_bar_interact_status.text="СВОБОДНЫЕ МЕСТА";_bar_interact_status.add_theme_font_size_override("font_size",13);column.add_child(_bar_interact_status)
+	_bar_seat_button=_make_hud_button("СЕСТЬ [E]",Color("#344331"),VietnamTheme.COL_GOLD,VietnamTheme.COL_CREAM,14);column.add_child(_bar_seat_button);_bar_seat_button.pressed.connect(func():request_blue_oyster_seat())
+	_bar_talk_button=_make_hud_button("СЧЁТЧИК · ПОГОВОРИТЬ",Color("#344331"),VietnamTheme.COL_GOLD,VietnamTheme.COL_CREAM,14);column.add_child(_bar_talk_button);_bar_talk_button.pressed.connect(_bar_talk)
+	_bar_dialogue=Label.new();_bar_dialogue.visible=false;_bar_dialogue.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;_bar_dialogue.custom_minimum_size.x=200.;_bar_dialogue.add_theme_color_override("font_color",VietnamTheme.COL_CREAM);column.add_child(_bar_dialogue)
+	_bar_exit_button=_make_hud_button("ВЫЙТИ В ЛАГЕРЬ [E]",Color("#343d2c"),VietnamTheme.COL_GOLD,VietnamTheme.COL_CREAM,14);column.add_child(_bar_exit_button);_bar_exit_button.pressed.connect(func():request_blue_oyster_exit())
+
+func _near_bar_counter(p:PlayerEntity)->bool:
+	if not is_in_blue_oyster(p):return false
+	var logical:=BlueOysterRoom.logical_at(p.global_position-_bar_room.global_position)
+	return logical.x>=25. and logical.x<=165. and logical.y>=77. and logical.y<=112.
+
+func _bar_talk()->void:
+	var p:=_get_local_player()
+	if not _near_bar_counter(p):return
+	_bar_dialogue.visible=not _bar_dialogue.visible
+	_bar_dialogue.text="СЧЁТЧИК: «Четыре кружки. И одна полка для тех, кто не вернулся.»"
+
+func _update_bar_interaction_panel()->void:
+	if not is_instance_valid(_bar_interact_panel):return
+	var p:=_get_local_player();var inside:=is_in_blue_oyster(p)
+	_bar_interact_panel.visible=inside and not is_any_menu_open()
+	if not inside:
+		_bar_dialogue.visible=false;return
+	var seated:=int(p.get_meta("lobby_bar_seat",-1))>=0
+	var free:=_bar_room.player_seats.size()
+	for other in players:
+		if is_instance_valid(other) and int(other.get_meta("lobby_bar_seat",-1))>=0:free-=1
+	_bar_interact_status.text="СВОБОДНЫЕ МЕСТА: %d / %d"%[maxi(0,free),_bar_room.player_seats.size()]
+	_bar_seat_button.text="ВСТАТЬ [E]" if seated else "СЕСТЬ [E]"
+	_bar_seat_button.disabled=not seated and (_bar_room.nearest_open_seat(p,players)<0 or _opening_activity_blocks_portal())
+	_bar_talk_button.disabled=not _near_bar_counter(p)
+	if _bar_talk_button.disabled:_bar_dialogue.visible=false
+	_bar_exit_button.disabled=seated or p.global_position.distance_to(_bar_room.global_position+BlueOysterRoom.DOOR)>BlueOysterRoom.DOOR_RADIUS
+
+func request_blue_oyster_seat()->bool:
+	var p:=_get_local_player()
+	if not is_in_blue_oyster(p) or p.is_dead:return false
+	var old:=int(p.get_meta("lobby_bar_seat",-1))
+	var target:=-1 if old>=0 else _bar_room.nearest_open_seat(p,players)
+	if old<0 and (target<0 or _opening_activity_blocks_portal()):return false
+	if _is_lan_client():
+		if Time.get_ticks_msec()<_bar_pending_until:return false
+		_bar_pending_until=Time.get_ticks_msec()+1200
+		get_node("/root/NetworkManager").send_client_weapon_action("lobby_bar_seat",target)
+		return true
+	return _handle_blue_oyster_seat(p,target)
+
+func _set_bar_seat_state(p:PlayerEntity,index:int)->void:
+	var old:=int(p.get_meta("lobby_bar_seat",-1))
+	if old==index:return
+	if index>=0:
+		if old<0:
+			p.set_meta("bar_saved_collision_layer",p.collision_layer);p.set_meta("bar_saved_collision_mask",p.collision_mask)
+		p.collision_layer=0;p.collision_mask=0
+		p.set_meta("lobby_bar_seat",index);p.set_meta("lobby_bar_seat_direction",_bar_room.seat_direction(index))
+		p.facing_direction=BAR_SEATED_VISUAL.facing_for(_bar_room.seat_direction(index));p.input_locked=true
+		p.is_crouching=false;p.is_sprinting=false
+	else:
+		p.collision_layer=int(p.get_meta("bar_saved_collision_layer",p.collision_layer));p.collision_mask=int(p.get_meta("bar_saved_collision_mask",p.collision_mask))
+		p.remove_meta("bar_saved_collision_layer");p.remove_meta("bar_saved_collision_mask")
+		p.remove_meta("lobby_bar_seat");p.remove_meta("lobby_bar_seat_direction");p.input_locked=false
+	p.velocity=Vector2.ZERO;p.move_velocity=Vector2.ZERO
+	if p==_get_local_player():_bar_pending_until=0
+
+func _handle_blue_oyster_seat(p:PlayerEntity,index:int)->bool:
+	if _is_lan_client() or not is_in_blue_oyster(p) or p.is_dead or players_by_slot.get(p.player_index)!=p:return false
+	var old:=int(p.get_meta("lobby_bar_seat",-1))
+	if old==index:return false
+	var dest:=Vector2(INF,INF)
+	if index==-1 and old>=0:
+		dest=_bar_room.seat_release_point(p,players,old)
+	elif old<0 and index>=0 and index<_bar_room.player_seats.size() and not _opening_activity_blocks_portal():
+		if p.global_position.distance_to(_bar_room.seat_world(index))>32.:return false
+		for other in players:
+			if is_instance_valid(other) and other!=p and int(other.get_meta("lobby_bar_seat",-1))==index:return false
+		var rig:Node2D=p.visual_root.get("_body_rig") if is_instance_valid(p.visual_root) else null
+		if not is_instance_valid(rig) or not rig.is_configured() or not rig.uses_reference_pose():return false
+		dest=_bar_room.seat_world(index)
+	if not dest.is_finite():return false
+	_set_bar_seat_state(p,index);p.accept_lobby_portal_position(dest)
+	_bar_room.update_depth(players);_update_bar_interaction_panel();_update_active_zone();_update_prompt_banner()
+	if _is_lan_host():_broadcast_lobby_snapshot()
+	return true
+
+func is_in_blue_oyster(p:PlayerEntity)->bool:
+	return is_instance_valid(p) and is_instance_valid(_bar_room) and _bar_room.contains_world(p.global_position)
+
+# Common entry point for the exterior E trigger and optional local station
+# UI button. The button creates a self-request, never chooses a target slot.
+func request_blue_oyster_entry(from_station:bool=false)->bool:
+	var p:=_get_local_player()
+	if not is_instance_valid(p) or p.is_dead or is_in_blue_oyster(p):return false
+	if from_station and not is_any_menu_open():return false
+	if not from_station and p.global_position.distance_to(BlueOysterRoom.CAMP_ENTRY)>BlueOysterRoom.DOOR_RADIUS:return false
+	if _opening_activity_blocks_portal():return false
+	if _is_lan_client():
+		if Time.get_ticks_msec()<_bar_pending_until:return false
+		_bar_pending_until=Time.get_ticks_msec()+1200
+		get_node("/root/NetworkManager").send_client_weapon_action("lobby_bar_station_enter" if from_station else "lobby_bar_enter",0)
+		return true
+	return _handle_blue_oyster_request(p,true,from_station)
+
+func request_blue_oyster_exit()->bool:
+	var p:=_get_local_player()
+	if is_instance_valid(p) and int(p.get_meta("lobby_bar_seat",-1))>=0:return false
+	if not is_in_blue_oyster(p) or p.global_position.distance_to(_bar_room.global_position+BlueOysterRoom.DOOR)>BlueOysterRoom.DOOR_RADIUS or p.is_dead:return false
+	if _is_lan_client():
+		if Time.get_ticks_msec()<_bar_pending_until:return false
+		_bar_pending_until=Time.get_ticks_msec()+1200
+		get_node("/root/NetworkManager").send_client_weapon_action("lobby_bar_exit",0)
+		return true
+	return _handle_blue_oyster_request(p,false,false)
+
+func _opening_activity_blocks_portal()->bool:
+	var nm:=get_node_or_null("/root/NetworkManager")
+	return _loadout_phase_started or (is_instance_valid(nm) and nm.operation_preparing)
+
+func _handle_blue_oyster_request(p:PlayerEntity,enter:bool,from_station:bool=false)->bool:
+	# Called on host or offline local hub only; remote caller's existing
+	# authenticated peer-slot mapping is handled before this method.
+	if _is_lan_client() or not is_instance_valid(p) or p.is_dead or not is_instance_valid(_bar_room) or not _bar_room.room_ready:return false
+	if players_by_slot.get(p.player_index)!=p or is_in_blue_oyster(p)==enter or int(p.get_meta("lobby_bar_seat",-1))>=0:return false
+	if Time.get_ticks_msec()-int(_bar_last_handoff.get(p.player_index,-10000))<230:return false
+	var dest:=Vector2(INF,INF)
+	if enter:
+		if _opening_activity_blocks_portal():return false
+		# Station shortcut is an intentional lobby-only navigation affordance.
+		# Requests are limited to the caller's own actor, no target fields.
+		if not current_room or not current_room.get_playable_bounds().has_point(p.global_position):return false
+		if not from_station and p.global_position.distance_to(BlueOysterRoom.CAMP_ENTRY)>BlueOysterRoom.DOOR_RADIUS:return false
+		dest=_bar_room.find_entry_slot(p,players)
+	else:
+		if p.global_position.distance_to(_bar_room.global_position+BlueOysterRoom.DOOR)>BlueOysterRoom.DOOR_RADIUS:return false
+		for point in BlueOysterRoom.CAMP_EXIT_SPOTS:
+			if _is_lobby_spot_clear(point,p,[]):dest=point;break
+	if not dest.is_finite():return false
+	p.set_meta("lobby_social_zone",enter)
+	p.accept_lobby_portal_position(dest)
+	if not enter:p.z_index=0
+	# Depth must already be valid in the portal confirmation frame.
+	# Waiting for the next physics tick briefly places a new guest under furniture.
+	_bar_room.update_depth(players)
+	_bar_last_handoff[p.player_index]=Time.get_ticks_msec()
+	if p==_get_local_player():_refresh_blue_oyster_view()
+	if _is_lan_host():_broadcast_lobby_snapshot()
+	return true
+
+func _refresh_blue_oyster_view()->void:
+	var p:=_get_local_player()
+	var inside:=is_in_blue_oyster(p)
+	if inside==_local_bar_inside:return
+	_local_bar_inside=inside;_bar_pending_until=0
+	if inside and is_any_menu_open():_close_modals()
+	if current_room is LobbyVietnamRoom:current_room.set_local_interior_lighting(inside)
+	if _bg_backdrop and _bg_backdrop.get_child_count()>0:
+		(_bg_backdrop.get_child(0) as ColorRect).color=BlueOysterRoom.INDOOR_COLOR if inside else _bar_backdrop_color
+	RenderingServer.set_default_clear_color(BlueOysterRoom.INDOOR_COLOR if inside else _bar_backdrop_color)
+	if is_instance_valid(_bar_fade_rect):
+		if _bar_fade_tween and _bar_fade_tween.is_valid():_bar_fade_tween.kill()
+		_bar_fade_rect.color=Color(0,0,0,1)
+		_bar_fade_tween=create_tween()
+		_bar_fade_tween.tween_property(_bar_fade_rect,"color:a",0.,.26).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if is_instance_valid(p):_last_camera_target=p.global_position
+	_update_camera(1.,true)
+	_update_active_zone()
+	_update_prompt_banner()
+
+func _reset_blue_oyster_visitors()->void:
+	# Joining another host / losing the host must not retain an orphaned
+	# far-away actor. Existing avatar and chosen gear stay in place.
+	_bar_last_handoff.clear();_bar_pending_until=0
+	for p in players:
+		if is_instance_valid(p) and int(p.get_meta("lobby_bar_seat",-1))>=0:_set_bar_seat_state(p,-1)
+		if is_instance_valid(p) and is_in_blue_oyster(p):
+			p.accept_lobby_portal_position(_find_safe_lobby_spawn(BlueOysterRoom.CAMP_ENTRY,p,[]))
+		if is_instance_valid(p):
+			p.set_meta("lobby_social_zone",false);p.z_index=0
+	_refresh_blue_oyster_view()
 
 # ==============================================================================
 # INTERACTIVE FLOOR ZONES
@@ -362,7 +578,14 @@ func _update_active_zone() -> void:
 	var local_p := _get_local_player()
 	var prev_id := _active_zone_id
 	_active_zone_id = ""
-	if is_instance_valid(local_p) and not is_any_menu_open():
+	if is_instance_valid(local_p) and not is_any_menu_open() and is_in_blue_oyster(local_p):
+		if int(local_p.get_meta("lobby_bar_seat",-1))>=0:_active_zone_id="bar_stand"
+		elif local_p.global_position.distance_to(_bar_room.global_position+BlueOysterRoom.DOOR)<=BlueOysterRoom.DOOR_RADIUS:_active_zone_id="bar_exit"
+		elif _bar_room.nearest_open_seat(local_p,players)>=0:_active_zone_id="bar_sit"
+		elif _near_bar_counter(local_p):_active_zone_id="bar_talk"
+	elif is_instance_valid(local_p) and not is_any_menu_open() and local_p.global_position.distance_to(BlueOysterRoom.CAMP_ENTRY)<=BlueOysterRoom.DOOR_RADIUS:
+		_active_zone_id="bar_entry"
+	elif is_instance_valid(local_p) and not is_any_menu_open():
 		var best_dist_sq := ZONE_RADIUS * ZONE_RADIUS
 		for z in _zones:
 			var d_sq := local_p.global_position.distance_squared_to(z["trigger"] as Vector2)
@@ -385,6 +608,16 @@ func _update_prompt_banner() -> void:
 	_prompt_label.visible = true
 	var is_client := _is_lan_client()
 	match _active_zone_id:
+		"bar_entry":
+			_prompt_label.text="[E] ВОЙТИ В «ГОЛУБУЮ УСТРИЦУ»"
+		"bar_exit":
+			_prompt_label.text="[E] ВЫЙТИ В ЛАГЕРЬ"
+		"bar_sit":
+			_prompt_label.text="[E] СЕСТЬ"
+		"bar_stand":
+			_prompt_label.text="[E] ВСТАТЬ"
+		"bar_talk":
+			_prompt_label.text="[E] ПОГОВОРИТЬ СО СЧЁТЧИКОМ"
 		"start":
 			_prompt_label.text = "ЖДЁМ ХОСТА..." if is_client else "[E] СТАРТ ОПЕРАЦИИ"
 		"difficulty":
@@ -409,6 +642,14 @@ func _activate_zone(zone_id: String) -> void:
 	if _loadout_screen and _loadout_screen.visible:
 		return
 	match zone_id:
+		"bar_entry":
+			request_blue_oyster_entry()
+		"bar_exit":
+			request_blue_oyster_exit()
+		"bar_sit","bar_stand":
+			request_blue_oyster_seat()
+		"bar_talk":
+			_bar_talk()
 		"start":
 			_open_loadout_phase()
 		"difficulty":
@@ -1123,6 +1364,7 @@ func _sync_lobby_players() -> void:
 		if not desired.has(existing_slot):
 			var old_p: PlayerEntity = players_by_slot[existing_slot]
 			players_by_slot.erase(existing_slot)
+			_bar_last_handoff.erase(existing_slot)
 			_last_remote_shot.erase(existing_slot)
 			players.erase(old_p)
 			if is_instance_valid(old_p):
@@ -1264,6 +1506,7 @@ func _on_network_all_ready(ready: bool) -> void:
 
 
 func _on_connected_to_server() -> void:
+	_reset_blue_oyster_visitors()
 	_last_remote_shot.clear()
 	_offline_host_reason = ""
 	_clear_shooting_range()
@@ -1318,6 +1561,7 @@ func _on_server_disconnected() -> void:
 
 
 func _rehost_after_disconnect() -> void:
+	_reset_blue_oyster_visitors()
 	_last_remote_shot.clear()
 	if not is_inside_tree():
 		return
@@ -1348,7 +1592,9 @@ func _on_client_input_received(peer_id: int, input_data: Dictionary) -> void:
 	var move_v:Variant=input_data.get("move",Vector2.ZERO)
 	var aim_v:Variant=input_data.get("aim",Vector2.ZERO)
 	if not move_v is Vector2 or not aim_v is Vector2:return
-	p.set_remote_input(move_v,aim_v,bool(input_data.get("fire",false)),int(input_data.get("seq",0)),bool(input_data.get("run",false)))
+	if int(p.get_meta("lobby_bar_seat",-1))>=0:
+		p.set_remote_input(Vector2.ZERO,BAR_SEATED_VISUAL.facing_for(int(p.get_meta("lobby_bar_seat_direction",1))),false,int(input_data.get("seq",0)),false)
+	else:p.set_remote_input(move_v,aim_v,bool(input_data.get("fire",false)) and not is_in_blue_oyster(p),int(input_data.get("seq",0)),bool(input_data.get("run",false)))
 	if bool(input_data.get("interact", false)):
 		_try_remote_skin_hint(p)
 
@@ -1364,6 +1610,13 @@ func _on_client_weapon_action_received(peer_id: int, action_type: String, value:
 	var p: PlayerEntity = players_by_slot.get(slot, null)
 	if not is_instance_valid(p) or slot < 2 or not p.is_remote_controlled:
 		return
+	if action_type=="lobby_bar_seat":
+		_handle_blue_oyster_seat(p,value)
+		return
+	if action_type in ["lobby_bar_enter","lobby_bar_station_enter","lobby_bar_exit"]:
+		_handle_blue_oyster_request(p,action_type!="lobby_bar_exit",action_type=="lobby_bar_station_enter")
+		return
+	if is_in_blue_oyster(p):return
 	match action_type:
 		"next":
 			p.next_weapon()
@@ -1507,10 +1760,13 @@ func is_any_menu_open() -> bool:
 func _sync_local_player_input_lock() -> void:
 	var local_p := _get_local_player()
 	if is_instance_valid(local_p):
-		local_p.input_locked = is_any_menu_open()
+		local_p.input_locked = is_any_menu_open() or int(local_p.get_meta("lobby_bar_seat",-1))>=0
 
 
 func _physics_process(delta: float) -> void:
+	_refresh_blue_oyster_view()
+	if is_instance_valid(_bar_room):_bar_room.update_depth(players)
+	_update_bar_interaction_panel()
 	_sync_local_player_input_lock()
 	_update_active_zone()
 	_update_camera(delta, false)
@@ -1535,14 +1791,14 @@ func _send_local_client_input() -> void:
 	if local_p.use_mouse_aim:
 		var mouse_delta:=get_global_mouse_position()-local_p.global_position
 		if mouse_delta.length_squared()>1.:aim_v=mouse_delta.normalized()
-	var fire_b:bool=not blocked and (im.is_p1_firing(true) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var fire_b:bool=not blocked and not is_in_blue_oyster(local_p) and (im.is_p1_firing(true) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	var run:bool=not blocked and im.is_p1_sprinting()
 	local_p.set_prediction_input(move_v,aim_v,_client_input_sequence,run)
 	# The practice range already replicates its own bullet/beam sprites.
 	# Only the local recoil, light, and audio are predicted here.
 	local_p.predict_shot_feedback(self,fire_b,_client_input_sequence,false)
 	nm.send_client_input({"lobby":true,"move":move_v,"aim":aim_v,"fire":fire_b,"seq":_client_input_sequence,"run":run})
-	if blocked:return
+	if blocked or is_in_blue_oyster(local_p):return
 	if im.is_p1_reload_just_pressed():nm.send_client_weapon_action("reload",0)
 	if im.is_p1_crouch_just_pressed():nm.send_client_weapon_action("crouch",0)
 	if im.is_p1_next_weapon():nm.send_client_weapon_action("next",0)
@@ -1607,11 +1863,13 @@ func _broadcast_lobby_snapshot() -> void:
 		return
 
 	var p_arr: Array = []
+	var bar_seat_mask:=0
 	for slot in range(1, 5):
 		var pl: PlayerEntity = players_by_slot.get(slot, null)
 		if not is_instance_valid(pl):
 			continue
 		var wid := pl.active_weapon.weapon_id if pl.active_weapon else "pistol"
+		bar_seat_mask|=(clampi(int(pl.get_meta("lobby_bar_seat",-1))+1,0,7)<<(3*(slot-1)))
 		p_arr.append({
 			"slot": slot,
 			"x": pl.global_position.x,
@@ -1637,7 +1895,7 @@ func _broadcast_lobby_snapshot() -> void:
 		"hp": _range_dummy.health if is_instance_valid(_range_dummy) else 0.0
 	}
 
-	nm.send_world_snapshot({
+	var snap:Dictionary={
 		"type": "lobby_snap",
 		"mode": selected_mode,
 		"world_index": selected_world_index,
@@ -1647,7 +1905,9 @@ func _broadcast_lobby_snapshot() -> void:
 		"barrels": barrels_state,
 		"dynamic_barrel_art":_collect_dynamic_barrel_visuals(),
 		"dummy": dummy_state
-	})
+	}
+	if bar_seat_mask!=0:snap["bs"]=bar_seat_mask
+	nm.send_world_snapshot(snap)
 
 
 func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
@@ -1673,8 +1933,19 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 		var pl: PlayerEntity = players_by_slot.get(slot, null)
 		if not is_instance_valid(pl):
 			continue
+		var auth_pos:=Vector2(float(pd["x"]),float(pd["y"]))
+		var indoors:=is_instance_valid(_bar_room) and _bar_room.contains_world(auth_pos)
+		var changed_space:=indoors!=is_in_blue_oyster(pl)
+		var seat_idx:=((int(snap.get("bs",0))>>(3*(maxi(1,slot)-1)))&7)-1 if indoors else -1
+		if seat_idx>=_bar_room.player_seats.size():seat_idx=-1
+		var changed_seat:=seat_idx!=int(pl.get_meta("lobby_bar_seat",-1))
+		if changed_seat:_set_bar_seat_state(pl,seat_idx)
+		if changed_space or changed_seat:
+			pl.accept_lobby_portal_position(auth_pos)
+			if not indoors:pl.z_index=0
+		pl.set_meta("lobby_social_zone",indoors)
 		pl.apply_network_state(
-			Vector2(float(pd["x"]), float(pd["y"])),
+			auth_pos,
 			Vector2(float(pd["vx"]), float(pd["vy"])),
 			float(pd["ang"]),
 			100.0,
@@ -1682,7 +1953,7 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 			false,
 			str(pd["wid"]),
 			WeaponBase.INFINITE_AMMO,
-			WeaponBase.INFINITE_AMMO,false,{"ack":int(pd.get("ack",0)),"stamina":float(pd.get("stamina",pl.stamina))}
+			WeaponBase.INFINITE_AMMO,changed_space or changed_seat,{"ack":int(pd.get("ack",0)),"stamina":float(pd.get("stamina",pl.stamina))}
 		)
 		if is_instance_valid(pl.active_weapon):_set_training_inventory_count(pl.active_weapon)
 		pl.is_crouching=bool(pd.get("crouch",false))
@@ -1690,6 +1961,9 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 		if slot == local_slot:
 			_update_weapon_hint(str(pd["wid"]).capitalize())
 
+	if is_instance_valid(_bar_room):_bar_room.update_depth(players)
+	_refresh_blue_oyster_view()
+	_update_bar_interaction_panel()
 	_apply_puppet_range(snap)
 	_apply_dynamic_barrel_visuals(snap.get("dynamic_barrel_art",[]))
 
@@ -1795,11 +2069,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			return
 
-		if is_instance_valid(_section_navigation) and _section_navigation.handle_section_key(key_ev):
+		if not is_in_blue_oyster(_get_local_player()) and is_instance_valid(_section_navigation) and _section_navigation.handle_section_key(key_ev):
 			get_viewport().set_input_as_handled()
 			return
 
-		if not is_any_menu_open() and (key_ev.keycode==KEY_L or key_ev.physical_keycode==KEY_L):
+		if not is_in_blue_oyster(_get_local_player()) and not is_any_menu_open() and (key_ev.keycode==KEY_L or key_ev.physical_keycode==KEY_L):
 			_open_camp_loadout_screen()
 			get_viewport().set_input_as_handled()
 			return
@@ -1810,7 +2084,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 				return
 
-	if _is_lan_client() and not is_any_menu_open() and event is InputEventMouseButton and event.pressed:
+	if _is_lan_client() and not is_in_blue_oyster(_get_local_player()) and not is_any_menu_open() and event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			if has_node("/root/NetworkManager"):
 				var act := "prev" if event.button_index == MOUSE_BUTTON_WHEEL_UP else "next"
@@ -1825,6 +2099,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _update_camera(delta: float, snap: bool = false) -> void:
 	if not camera:
+		return
+	if _local_bar_inside and is_instance_valid(_bar_room):
+		var bounds:=_bar_room.world_bounds()
+		var vp:=get_viewport_rect().size
+		var fit:=clampf(minf(vp.x/bounds.size.x,vp.y/bounds.size.y)*.95,.75,3.8)
+		camera.zoom=Vector2.ONE*fit
+		camera.global_position=bounds.get_center()
+		camera.reset_physics_interpolation()
 		return
 	_fit_camera_to_room()
 	var target_pos := _last_camera_target

@@ -674,7 +674,7 @@ func _handle_input(delta: float) -> void:
 
 	# A selected inventory card owns the confirmation click, not the
 	# ordinary hand-item input. Keep the existing common facing/movement.
-	if operation_grenade_selected or operation_confirm_click_latch:return
+	if operation_grenade_selected or operation_confirm_click_latch or bool(get_meta("lobby_social_zone",false)):return
 	# Firing & Weapon Switch
 	if is_firing and brush_clear_timer<=0. and not stratagem_holding and not stratagem_input_active and not is_healing:
 		weapon_fired.emit(self)
@@ -696,6 +696,8 @@ func _is_lan_host() -> bool:
 
 
 func _handle_movement(delta: float) -> void:
+	if int(get_meta("lobby_bar_seat",-1))>=0:
+		move_velocity=Vector2.ZERO;velocity=Vector2.ZERO;return
 	if map_open:
 		move_velocity = Vector2.ZERO
 		velocity = Vector2.ZERO
@@ -1341,6 +1343,17 @@ func _reconcile_prediction(pos:Vector2,ack:int,vel:Vector2)->void:
 	for k in _prediction_history.keys():
 		if int(k)<=ack:_prediction_history.erase(k)
 
+
+# The lobby's personal portal changes the presentation space in one
+# authoritative step, without respawning an actor, inventory or loadout.
+func accept_lobby_portal_position(pos:Vector2)->void:
+	global_position=pos
+	velocity=Vector2.ZERO;move_velocity=Vector2.ZERO
+	_prediction_move=Vector2.ZERO;_prediction_seq=0
+	_prediction_history.clear();_prediction_error=Vector2.ZERO
+	_puppet_target_pos=pos;_has_puppet_target=true
+	remote_move_vec=Vector2.ZERO;remote_fire=false;remote_fire_alt=false
+	reset_physics_interpolation()
 
 func apply_network_state(
 	pos: Vector2,
