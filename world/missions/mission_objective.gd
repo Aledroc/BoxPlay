@@ -619,6 +619,9 @@ func instruction() -> String:
 				return "4/4 · E — назначьте сопровождающего выжившему"
 		return "4/4 · Сопроводите выживших к безопасной площадке"
 	if mode == "escort" and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2 and not bool(state.get("escort_terminal_started",false)):return "1–2/4 · E — путевой лист; доставьте груз независимо"
+			if stage>=2 and bool(state.get("unloading",false)) and float(state.get("unload_progress",0.0))>=1.0:return "4/4 · E — подтвердите приёмку груза"
 		if stage == 0:
 			for item in cargo:
 				if is_instance_valid(item.carrier):
@@ -907,11 +910,15 @@ func _begin_escort_check()->void:
 	state["escort_check_time"]=0.0
 	state["escort_check_ready"]=false
 	state["escort_cargo_ready"]=false
+	state["escort_terminal_started"]=false
+	state["escort_terminal_received"]=false
 
 func _tick_escort_preparation(delta:float)->void:
 	var duration:=float(route[1][3])
 	var pos:Vector2=state.get("escort_check_pos",zone)
-	if not bool(state.get("escort_check_ready",false)) and mission.any_player_in_radius(pos,44.0):
+	var terminal:bool=mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled()
+	var prep_active:bool=bool(state.get("escort_terminal_started",false)) if terminal else mission.any_player_in_radius(pos,44.0)
+	if not bool(state.get("escort_check_ready",false)) and prep_active:
 		var before:=float(state.get("escort_check_time",0.0))
 		var after:=minf(duration,before+delta)
 		if before<duration*.5 and after>=duration*.5:_spawn_wave(4)
@@ -1262,6 +1269,12 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="escort":
+		if stage<2 and not bool(state.get("escort_terminal_started",false)):
+			return {"key":"escort_waybill","kind":"map","pos":state.get("escort_check_pos",zone),"title":"ЛОТОС-СЕВЕР  /  ПУТЕВОЙ ЛИСТ"}
+		if stage>=route.size() and bool(state.get("unloading",false)) and float(state.get("unload_progress",0.0))>=1.0 and not bool(state.get("escort_terminal_received",false)):
+			var jeep:Node2D=state.get("jeep")
+			if is_instance_valid(jeep):return {"key":"escort_receipt","kind":"ledger","pos":jeep.global_position,"title":"ЛОТОС-СЕВЕР  /  ПРИЁМКА ГРУЗА"}
 	if mode=="flag":
 		if stage<2 and not bool(state.get("capture_terminal_started",false)):
 			return {"key":"capture_roster","kind":"roster","pos":state.get("capture_site",checkpoint),"title":"ЛОТОС-СЕВЕР  /  ТАБЕЛЬ ПОСТА"}
@@ -1287,6 +1300,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="escort":
+		if key=="escort_waybill":
+			state["escort_terminal_started"]=true
+			mission.notify_objective_message(self,"ПУТЕВОЙ ЛИСТ · ОБРАБОТКА")
+		else:
+			state["escort_terminal_received"]=true
+			mission.notify_objective_message(self,"ГРУЗ ВНЕСЁН В ВЕДОМОСТЬ")
 	elif mode=="flag":
 		if key=="capture_roster":
 			state["capture_terminal_started"]=true
@@ -2096,6 +2116,7 @@ func _tick_escort(delta: float) -> void:
 		if mission.any_player_in_radius(jeep.global_position, 70.0):
 			state["unload_progress"] = minf(1.0,float(state.get("unload_progress",0.0))+delta/8.0)
 		if float(state.get("unload_progress",0.0)) >= 1.0:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("escort_terminal_received",false)):return
 			_finish("ГРУЗ ПРИНЯТ")
 		return
 	var eng: AudioStreamPlayer2D = state.get("engine_player")
