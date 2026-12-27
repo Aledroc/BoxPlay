@@ -2,8 +2,8 @@ extends Node2D
 ## Tree fire scaled to the torso. No ground scorch, vegetation or damage ticks.
 const FLAME := preload("res://effects/stylized_flame.gdshader")
 const SMOKE := preload("res://effects/volumetric_smoke.gdshader")
-const REDRAW_INTERVAL := 1.0 / 19.0
-const MAX_DRAW_DIST_SQ := 950.0 * 950.0
+const REDRAW_INTERVAL := 1.0 / 15.0
+const MAX_DRAW_DIST_SQ := 750.0 * 750.0
 var replica_left := 0.
 var age := 0.
 var seed_offset := 0.
@@ -121,6 +121,14 @@ func show_moment(t:float, delta:float=-1.) -> void:
 	age=t
 	visible=t>=0.
 	if not visible:return
+	if delta >= 0.:
+		var cam := get_viewport().get_camera_2d() if is_inside_tree() else null
+		if is_instance_valid(cam) and global_position.distance_squared_to(cam.global_position) > MAX_DRAW_DIST_SQ:
+			return
+		_redraw_timer -= delta
+		if _redraw_timer > 0.:
+			return
+		_redraw_timer = REDRAW_INTERVAL
 	for layer in _cloth:
 		if layer!=_preview:
 			var art:=layer.get_parent() as Sprite2D
@@ -154,17 +162,8 @@ func show_moment(t:float, delta:float=-1.) -> void:
 	_smoke.set_shader_parameter("smoke_time",t)
 	_smoke.set_shader_parameter("smoke_density",.43*smoothstep(0.,.4,t))
 	_smoke.set_shader_parameter("wind_lean",wind)
-	if _jets.is_empty():
-		if delta >= 0.:
-			_redraw_timer -= delta
-			if _redraw_timer <= 0.:
-				_redraw_timer = REDRAW_INTERVAL
-				if is_visible_in_tree():
-					var cam := get_viewport().get_camera_2d() if is_inside_tree() else null
-					if cam == null or global_position.distance_squared_to(cam.global_position) <= MAX_DRAW_DIST_SQ:
-						queue_redraw()
-		else:
-			queue_redraw()
+	if _jets.is_empty() and is_visible_in_tree():
+		queue_redraw()
 
 func _draw() -> void:
 	if not _jets.is_empty():return

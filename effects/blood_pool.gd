@@ -1,13 +1,13 @@
 class_name BloodPoolEffect
 extends Node2D
 
-const LIMIT:=24
+const LIMIT:=16
+const SIM_STEPS:=32
 const VOLUME_SCALE:=.62
-const RENDER_INTERVAL:=0.08
 
 @export var max_radius: float = 22.0
 @export var grow_duration: float = 2.6
-@export var persist_duration: float = 20.0
+@export var persist_duration: float = 14.0
 @export var fade_duration: float = 4.0
 @export var blood_color: Color = Color(1.0, 1.0, 1.0, 0.9)
 
@@ -37,9 +37,8 @@ var _heights:Dictionary[Vector2i,float]={}
 var _bounds:=Rect2i()
 var _fresh:Array[Vector2i]=[]
 var _ticks:=0
-var _steps_left:=64
+var _steps_left:=SIM_STEPS
 var _clock:=0.
-var _render_clock:=0.
 var _dirty:=false
 var _fade:Tween
 # Two visual samples per cell, keyed in world space so resizing and
@@ -186,7 +185,6 @@ func _step()->void:
 func _render()->void:
 	if _depth.is_empty() or not _dirty:return
 	_dirty=false
-	_render_clock=0.
 	var size:=_bounds.size+Vector2i(4,4)
 	var resize:=not _image or _image.get_size()!=size
 	if resize:
@@ -247,17 +245,16 @@ func _process(delta:float)->void:
 			_sources.remove_at(j)
 			old.queue_free()
 	_clock+=delta
-	_render_clock+=delta
-	var interval:=maxf(.01,grow_duration/64.)
+	var interval:=maxf(.06,grow_duration/float(SIM_STEPS))
 	if _clock<interval:
 		_layer.set_instance_shader_parameter("blend_step",_clock/interval)
 		return
 	_join_neighbors()
-	for n in mini(4,int(_clock/interval)):
+	for n in mini(2,int(_clock/interval)):
 		_clock-=interval
 		if _steps_left>0:_step()
 	_join_neighbors()
-	if _dirty and _render_clock>=RENDER_INTERVAL:
+	if _dirty:
 		_render()
 	_layer.set_instance_shader_parameter("blend_step",minf(1.,_clock/interval))
 	if _steps_left<=0 and not pending:

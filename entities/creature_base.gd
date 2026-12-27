@@ -24,16 +24,19 @@ const MAX_CORPSES: int = 28
 const BLOOD_SPLAT_SCENE: PackedScene = preload("res://effects/blood_splat.tscn")
 const BLOOD_POOL_SCENE: PackedScene = preload("res://effects/blood_pool.tscn")
 
+const ACTIVE_CORPSES_GROUP: String = "active_corpses"
 static var _cached_living_players_frame: int = -1
+static var _cached_living_players_scene_id: int = 0
 static var _cached_living_players: Array = []
-static var _active_corpses: Array[CreatureBase] = []
 
 static func get_cached_living_players(tree: SceneTree) -> Array:
 	if tree == null:
 		return []
 	var phys_frame := Engine.get_physics_frames()
-	if phys_frame != _cached_living_players_frame:
+	var scene_id := tree.current_scene.get_instance_id() if is_instance_valid(tree.current_scene) else 0
+	if phys_frame != _cached_living_players_frame or scene_id != _cached_living_players_scene_id:
 		_cached_living_players_frame = phys_frame
+		_cached_living_players_scene_id = scene_id
 		_cached_living_players.clear()
 		for p in tree.get_nodes_in_group("players"):
 			if is_instance_valid(p) and p is Node2D and not bool(p.get("is_dead")):
@@ -43,16 +46,21 @@ static func get_cached_living_players(tree: SceneTree) -> Array:
 static func _prune_and_register_corpse(corpse: CreatureBase) -> void:
 	if not is_instance_valid(corpse) or bool(corpse.get_meta("network_visual_puppet", false)):
 		return
-	var alive: Array[CreatureBase] = []
-	for c in _active_corpses:
+	corpse.add_to_group(ACTIVE_CORPSES_GROUP)
+	if not corpse.is_inside_tree():
+		return
+	var corpses := corpse.get_tree().get_nodes_in_group(ACTIVE_CORPSES_GROUP)
+	var live_count := 0
+	for c in corpses:
 		if is_instance_valid(c) and not c.is_queued_for_deletion() and not bool(c.get_meta("network_visual_puppet", false)):
-			alive.append(c)
-	alive.append(corpse)
-	while alive.size() > MAX_CORPSES:
-		var oldest: CreatureBase = alive.pop_front()
-		if is_instance_valid(oldest) and not oldest.is_queued_for_deletion():
-			oldest.queue_free()
-	_active_corpses = alive
+			live_count += 1
+	var to_evict := live_count - MAX_CORPSES
+	for c in corpses:
+		if to_evict <= 0:
+			break
+		if c != corpse and is_instance_valid(c) and not c.is_queued_for_deletion() and not bool(c.get_meta("network_visual_puppet", false)):
+			c.queue_free()
+			to_evict -= 1
 
 @export var monster_id: String = ""
 @export var max_health: float = 100.0

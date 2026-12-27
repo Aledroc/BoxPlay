@@ -3,8 +3,7 @@ extends Node2D
 
 const SMOKE_CLOUD_TEX: Texture2D = preload("res://assets/effects/smoke_cloud.png")
 const MAX_SMOKE_CLOUDS := 24
-
-static var _active_clouds: Array[Node2D] = []
+const ACTIVE_CLOUDS_GROUP := "active_smoke_clouds"
 
 @export var duration: float = 0.48
 @export var start_scale: float = 0.5
@@ -32,22 +31,25 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	_active_clouds.erase(self)
+	pass
 
 
 func _register_cloud() -> void:
-	var write_idx := 0
-	for i in range(_active_clouds.size()):
-		var c := _active_clouds[i]
+	add_to_group(ACTIVE_CLOUDS_GROUP)
+	if not is_inside_tree():
+		return
+	var clouds := get_tree().get_nodes_in_group(ACTIVE_CLOUDS_GROUP)
+	var live_count := 0
+	for c in clouds:
 		if is_instance_valid(c) and not c.is_queued_for_deletion():
-			_active_clouds[write_idx] = c
-			write_idx += 1
-	_active_clouds.resize(write_idx)
-	_active_clouds.append(self)
-	while _active_clouds.size() > MAX_SMOKE_CLOUDS:
-		var victim := _active_clouds.pop_front() as Node2D
-		if is_instance_valid(victim) and victim != self:
-			victim.queue_free()
+			live_count += 1
+	var to_evict := live_count - MAX_SMOKE_CLOUDS
+	for c in clouds:
+		if to_evict <= 0:
+			break
+		if c != self and is_instance_valid(c) and not c.is_queued_for_deletion():
+			c.queue_free()
+			to_evict -= 1
 
 
 func _process(delta: float) -> void:

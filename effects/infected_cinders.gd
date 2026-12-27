@@ -1,8 +1,8 @@
 extends Node2D
 # One emitter per rig. Released smoke travels in world space.
 const SOURCES:=["torso","upper_arm_left","shin_right","head","forearm_right","thigh_left"]
-const MAX_CINDERS:=24
-static var _active_cinders:Array[Node2D]=[]
+const MAX_CINDERS:=12
+const ACTIVE_CINDERS_GROUP:="active_infected_cinders"
 var left:=0.
 var tick:=0.
 var cursor:=0
@@ -12,22 +12,24 @@ func _ready()->void:
 	_register_cinder()
 
 func _exit_tree()->void:
-	_active_cinders.erase(self)
+	pass
 
 func _register_cinder()->void:
-	var write_idx:=0
-	for i in range(_active_cinders.size()):
-		var c:=_active_cinders[i]
+	add_to_group(ACTIVE_CINDERS_GROUP)
+	if not is_inside_tree():
+		return
+	var cinders:=get_tree().get_nodes_in_group(ACTIVE_CINDERS_GROUP)
+	var live_count:=0
+	for c in cinders:
 		if is_instance_valid(c) and not c.is_queued_for_deletion():
-			_active_cinders[write_idx]=c
-			write_idx+=1
-	_active_cinders.resize(write_idx)
-	if not _active_cinders.has(self):
-		_active_cinders.append(self)
-	while _active_cinders.size()>MAX_CINDERS:
-		var victim:=_active_cinders.pop_front() as Node2D
-		if is_instance_valid(victim) and victim!=self:
-			victim.queue_free()
+			live_count+=1
+	var to_evict:=live_count-MAX_CINDERS
+	for c in cinders:
+		if to_evict<=0:
+			break
+		if c!=self and is_instance_valid(c) and not c.is_queued_for_deletion():
+			c.queue_free()
+			to_evict-=1
 
 func restart()->void:
 	_register_cinder()
@@ -40,8 +42,10 @@ func _process(delta:float)->void:
 	var rig:=get_parent()
 	left=maxf(0.,left-delta)
 	tick-=delta
+	var should_redraw:=false
 	if tick<=0.:
 		tick=.085
+		should_redraw=true
 		var strength:=minf(left/2.,1.)
 		for key in rig.ORDER:
 			rig.get_part(key).set_instance_shader_parameter("heat",strength)
@@ -57,7 +61,8 @@ func _process(delta:float)->void:
 		m.age+=delta
 		m.p+=m.v*delta
 		if m.age>=1.:motes.remove_at(i)
-	queue_redraw()
+	if should_redraw:
+		queue_redraw()
 	if left<=0. and motes.is_empty():queue_free()
 
 func _draw()->void:

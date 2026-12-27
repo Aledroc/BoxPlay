@@ -58,12 +58,12 @@ static var _smoke_cloud_tex: Texture2D = null
 static var _flame_frame_cache: Array[Texture2D] = []
 
 const MAX_AUDIO_SOURCES := 3
-const MAX_ACTIVE_FIRES := 28
-const MAX_ACTIVE_LIGHTS := 8
-const LOD_SMOKE_DIST_SQ := 950.0 * 950.0
+const MAX_ACTIVE_FIRES := 20
+const MAX_ACTIVE_LIGHTS := 5
+const LOD_SMOKE_DIST_SQ := 750.0 * 750.0
 const CONTACT_TICK_INTERVAL := 0.35
 
-static var _active_fires: Array[EnvironmentFire] = []
+const ACTIVE_FIRES_GROUP := "active_environment_fires"
 static var _light_budget_frame: int = -1
 
 var burn_duration := 10.0
@@ -205,31 +205,27 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	_active_fires.erase(self)
+	pass
 
 
 func _register_fire() -> void:
-	var write_idx := 0
-	for i in range(_active_fires.size()):
-		var f := _active_fires[i]
+	add_to_group(ACTIVE_FIRES_GROUP)
+	if not is_inside_tree():
+		return
+	var fires := get_tree().get_nodes_in_group(ACTIVE_FIRES_GROUP)
+	var live_count := 0
+	for f in fires:
 		if is_instance_valid(f) and not f.is_queued_for_deletion():
-			_active_fires[write_idx] = f
-			write_idx += 1
-	_active_fires.resize(write_idx)
-	_active_fires.append(self)
-	while _active_fires.size() > MAX_ACTIVE_FIRES:
-		var evict_idx := -1
-		for i in range(_active_fires.size()):
-			var f := _active_fires[i]
-			if f != self and is_instance_valid(f) and not f.campfire:
-				evict_idx = i
-				break
-		if evict_idx < 0:
+			live_count += 1
+	if live_count <= MAX_ACTIVE_FIRES:
+		return
+	var to_evict := live_count - MAX_ACTIVE_FIRES
+	for f in fires:
+		if to_evict <= 0:
 			break
-		var victim := _active_fires[evict_idx]
-		_active_fires.remove_at(evict_idx)
-		if is_instance_valid(victim):
-			victim.queue_free()
+		if f != self and is_instance_valid(f) and not f.is_queued_for_deletion() and f is EnvironmentFire and not f.campfire:
+			f.queue_free()
+			to_evict -= 1
 
 
 func _get_camera_pos() -> Vector2:
@@ -237,17 +233,18 @@ func _get_camera_pos() -> Vector2:
 	return cam.global_position if is_instance_valid(cam) else global_position
 
 
-static func _refresh_light_budget(cam_pos: Vector2) -> void:
+func _refresh_light_budget(cam_pos: Vector2) -> void:
+	if not is_inside_tree():
+		return
 	var frame := Engine.get_process_frames()
 	if frame == _light_budget_frame:
 		return
 	_light_budget_frame = frame
 	var candidates: Array[Dictionary] = []
-	for i in range(_active_fires.size() - 1, -1, -1):
-		var f := _active_fires[i]
-		if not is_instance_valid(f) or f.is_queued_for_deletion():
-			_active_fires.remove_at(i)
+	for node in get_tree().get_nodes_in_group(ACTIVE_FIRES_GROUP):
+		if not is_instance_valid(node) or node.is_queued_for_deletion() or not (node is EnvironmentFire):
 			continue
+		var f: EnvironmentFire = node
 		if not is_instance_valid(f.firelight):
 			continue
 		if f.get_phase() == "extinguished" or not f.is_visible_in_tree():
