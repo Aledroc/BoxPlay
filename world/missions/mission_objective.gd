@@ -459,6 +459,10 @@ func _begin_stage() -> void:
 			state["training_step"]=0
 			state["training_hold"]=0.0
 			state["training_times"]=[0.0,0.0,0.0]
+			state["training_terminal_data"]={}
+			state["training_terminal_running"]=false
+			state["training_terminal_pos"]=base
+			state["training_terminal_elapsed"]=0.0
 			checkpoint=points[0]
 		elif task[1]=="survey":
 			var points:Array[Vector2]=[_spot(6.0*PI/4.0,310.0),_spot(4.0*PI/4.0,310.0),zone]
@@ -541,7 +545,10 @@ func instruction() -> String:
 		return "4/4 · Завершите исходную игровую проверку прохода"
 	if mode=="defuse" and not route.is_empty():
 		if stage==0:return "1/4 · Принесите учебную карточку к панели · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1/4 · Подберите учебную карточку"
-		if stage in [1,2]:return "%d/4 · Сопоставьте символы в любом порядке · %d/3" % [stage+1,int(state.get("training_step",0))]
+		if stage in [1,2]:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+				return "%d/4 · Обработка · %dс" % [stage+1,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("training_terminal_running",false)) else "%d/4 · E — учебный терминал" % (stage+1)
+			return "%d/4 · Сопоставьте символы в любом порядке · %d/3" % [stage+1,int(state.get("training_step",0))]
 		return "4/4 · Завершите игровую проверку зоны"
 	if mode=="clear" and not route.is_empty():
 		if stage==0:
@@ -1182,6 +1189,9 @@ const TRAINING_BOARD_ART:=[preload("res://assets/missions/training_board_0.svg")
 # A simple fictional symbol-matching exercise; no information about, or
 # simulation of, real detection/disarming equipment.
 func _tick_calibration(delta:float,duration:float)->void:
+	if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+		_tick_training_terminal(delta,duration)
+		return
 	var points:Array=state.get("training_points",[])
 	var times:Array=state.get("training_times",[])
 	if points.size()!=3 or times.size()!=3:return
@@ -1216,6 +1226,25 @@ func _tick_calibration(delta:float,duration:float)->void:
 	if next>=0:
 		checkpoint=points[next]
 		return
+	stage+=1
+	_begin_stage()
+	mission.notify_objective_message(self,instruction())
+
+
+# Only an original fictional board's processing animation. This is
+# independent of the legacy final objective and all weapon mechanics.
+func _tick_training_terminal(delta:float,duration:float)->void:
+	checkpoint=state.get("training_terminal_pos",checkpoint)
+	if not bool(state.get("training_terminal_running",false)):return
+	var before:=float(state.get("training_terminal_elapsed",0.0))
+	var value:=minf(duration,before+delta)
+	state["training_terminal_elapsed"]=value
+	stage_time=value
+	var count:=mini(3,floori(value/(duration/3.0)))
+	if count>int(state.get("training_step",0)):
+		state["training_step"]=count
+		if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:checkpoint_prop.texture=TRAINING_BOARD_ART[count]
+	if value<duration:return
 	stage+=1
 	_begin_stage()
 	mission.notify_objective_message(self,instruction())

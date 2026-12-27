@@ -19,6 +19,7 @@ func _run()->void:
 	print("TRAINING_SEED ",seed_value)
 	var world:=SCENE.instantiate() as MissionWorld
 	world.mission_seed=seed_value;world.difficulty_index=2
+	world.field_terminals_enabled=false # legacy interaction path retained for deferred multiplayer
 	add_child(world);await get_tree().process_frame;await get_tree().process_frame
 	world.set_process(false);world._end_intro();world.phase="station"
 	var obj:MissionObjective

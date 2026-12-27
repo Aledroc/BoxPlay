@@ -118,6 +118,11 @@ var operation_time_remaining: float = OPERATION_TIME_LIMIT
 var command_recall_triggered: bool = false
 var _extraction_wave_timer: float = 0.0
 var _hud: MissionHud = null
+var field_terminals_enabled:=true
+var _field_terminal:Control
+var _field_terminal_obj:MissionObjective
+var _field_terminal_actor:PlayerEntity
+const FIELD_TERMINAL_PANEL=preload("res://ui/field_terminal_panel.gd")
 var _markers: Node2D = null
 var _overlay: ColorRect = null
 var _active_modifiers: Array[String] = []
@@ -743,6 +748,7 @@ func _process(delta: float) -> void:
 	var inventory_actor:=_get_local_player()
 	if is_instance_valid(inventory_actor) and inventory_actor.operation_grenade_selected and not inventory_actor.can_select_operation_grenade():
 		_request_grenade_selection(inventory_actor,false)
+	_tick_field_terminal()
 	_update_game_throw_preview(inventory_actor,delta)
 	if phase!="landing" and _intro_hud_alpha<1.:
 		if _intro_hud_alpha<=.001 and _intro_started and not is_instance_valid(_intro_bars):_ensure_airlift_audio();_airlift_audio.cue_interface()
@@ -850,6 +856,58 @@ func _fade_overlay(delta: float) -> void:
 	_overlay.color = _overlay.color.lerp(_target_tint, clampf(delta * 1.8, 0.0, 1.0))
 
 
+# First offline-only fictional training terminal. Existing multiplayer
+# paths and protocol remain unchanged until the owner reopens that work.
+func field_terminal_enabled()->bool:
+	return field_terminals_enabled and not _is_lan_client() and not _is_lan_host() and players.size()<=1
+
+func _open_field_terminal(actor:PlayerEntity)->bool:
+	if not field_terminal_enabled() or phase!="station" or actor.input_locked or actor.carrying_cargo or actor.stratagem_input_active or actor.stratagem_holding:return false
+	for obj in objectives:
+		if obj.mode!="defuse" or not bool(obj.state.get("started",false)) or obj.done or obj.failed or obj.stage not in [1,2]:continue
+		if bool(obj.state.get("training_terminal_running",false)):continue
+		if actor.global_position.distance_to(Vector2(obj.state.get("training_terminal_pos",obj.checkpoint)))>50.0:continue
+		if not is_instance_valid(_field_terminal):
+			var layer:=CanvasLayer.new();layer.layer=40;add_child(layer)
+			_field_terminal=FIELD_TERMINAL_PANEL.new();layer.add_child(_field_terminal)
+			_field_terminal.leave_requested.connect(_close_field_terminal)
+			_field_terminal.solved.connect(_confirm_field_terminal)
+		var data:Dictionary=obj.state.get("training_terminal_data",{})
+		if data.is_empty():
+			data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%d"%[mission_seed,obj.index,obj.stage]),"match" if obj.stage==1 else "rotate")
+			obj.state["training_terminal_data"]=data
+		_field_terminal_obj=obj
+		_field_terminal_actor=actor
+		actor.died.connect(_on_field_terminal_actor_died)
+		actor.input_locked=true
+		actor.velocity=Vector2.ZERO;actor.move_velocity=Vector2.ZERO
+		_field_terminal.open_panel(data,obj.stage)
+		return true
+	return false
+
+func _close_field_terminal()->void:
+	if is_instance_valid(_field_terminal):_field_terminal.hide()
+	if is_instance_valid(_field_terminal_actor) and _field_terminal_actor.died.is_connected(_on_field_terminal_actor_died):_field_terminal_actor.died.disconnect(_on_field_terminal_actor_died)
+	if is_instance_valid(_field_terminal_actor) and not _field_terminal_actor.airlift_active:
+		_field_terminal_actor.input_locked=false
+	_field_terminal_actor=null
+	_field_terminal_obj=null
+
+func _on_field_terminal_actor_died(_actor:CreatureBase)->void:
+	_close_field_terminal()
+
+func _confirm_field_terminal()->void:
+	if _field_terminal_obj!=null and not _field_terminal_obj.done and not _field_terminal_obj.failed:
+		_field_terminal_obj.state["training_terminal_running"]=true
+		_notify("УЧЕБНАЯ ПАНЕЛЬ · ОБРАБОТКА")
+	_close_field_terminal()
+
+func _tick_field_terminal()->void:
+	if not is_instance_valid(_field_terminal) or not _field_terminal.visible:return
+	if not is_instance_valid(_field_terminal_actor) or _field_terminal_actor.is_dead or _field_terminal_actor.airlift_active or _field_terminal_actor.map_open or _field_terminal_actor.global_position.distance_to(Vector2(_field_terminal_obj.state.get("training_terminal_pos",Vector2.ZERO)))>60.0 or _field_terminal_obj.failed or _field_terminal_obj.done or phase!="station":
+		_close_field_terminal()
+
+
 # The mission arbitrates E before child unhandled-input callbacks, so the
 # nearest jeep or mech reacts once and only to the actual local operative.
 func _input(event:InputEvent)->void:
@@ -858,6 +916,10 @@ func _input(event:InputEvent)->void:
 	if is_instance_valid(hud) and hud.is_paused:return
 	var actor:=_get_local_player()
 	if not is_instance_valid(actor) or actor.is_dead or actor.map_open or actor.airlift_active:return
+	if is_instance_valid(_field_terminal) and _field_terminal.visible:
+		_close_field_terminal();get_viewport().set_input_as_handled();return
+	if _open_field_terminal(actor):
+		get_viewport().set_input_as_handled();return
 	# Neutral survivor interaction has priority only for an unclaimed
 	# nearby NPC. It does not swallow another ordinary E action.
 	if not _nearest_rescue_target(actor).is_empty():
@@ -3632,6 +3694,10 @@ func _collect_objective_rings() -> Array[Vector4]:
 					if not bool(checked[i]):_add_objective_ring(rings,points[i],78.0,float(times[i])/float(obj.route[i][3]))
 				continue
 			if kind=="calibration":
+				if field_terminal_enabled():
+					var pos:Vector2=obj.state.get("training_terminal_pos",obj.checkpoint)
+					_add_objective_ring(rings,pos,50.0,float(obj.state.get("training_terminal_elapsed",0.0))/maxf(.01,float(obj.route[obj.stage][3])))
+					continue
 				var points:Array=obj.state.get("training_points",[])
 				var times:Array=obj.state.get("training_times",[])
 				var per:=maxf(.01,float(obj.route[obj.stage][3])/3.0)
