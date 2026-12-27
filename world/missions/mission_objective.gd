@@ -543,8 +543,8 @@ func instruction() -> String:
 		var delivered:=int(state.get("delivered",0))
 		for item in cargo:
 			if is_instance_valid(item.carrier):
-				return "3/3 · Сдайте документы маяку · G — положить · %d/%d" % [delivered,count]
-		return "3/3 · Исследуйте вокруг маяка · найдено %d/%d, сдано %d" % [found,count,delivered]
+				return "3/3 · Найдено %d/%d · сдано %d/%d · ищите / сдавайте у маяка · G — положить" % [found,count,delivered,count]
+		return "3/3 · Найдено %d/%d · сдано %d/%d · ищите вокруг маяка" % [found,count,delivered,count]
 	if mode == "rescue" and not route.is_empty():
 		if stage == 0:
 			return "1/4 · Подготовьте путь к месту спасения"
@@ -1273,7 +1273,7 @@ func status_text() -> String:
 			return "1/3 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
 		if stage == 1:
 			return "2/3 · %dс" % maxi(0,ceili(float(route[1][3])-stage_time))
-		return "Н%d · С%d/%d" % [int(state.get("found",0)),int(state.get("delivered",0)),int(params.get("count",3))]
+		return "Найд. %d · Сдано %d/%d" % [int(state.get("found",0)),int(state.get("delivered",0)),int(params.get("count",3))]
 	if mode == "rescue" and not done and not failed and not route.is_empty():
 		if stage == 0:
 			return "1/4 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
@@ -1830,6 +1830,7 @@ func put_down(player: PlayerEntity) -> void:
 		if item.carrier == player:
 			if mission.is_spawn_pos_walkable(player.global_position, 0.0):
 				item.box.global_position = player.global_position
+				if mode=="search" and stage>=route.size():item["last_cache_pos"]=player.global_position
 			item.box.visible = true
 			item.carrier = null
 			load_progress = 0.0
@@ -1854,6 +1855,11 @@ func _tick_cargo(delta := 0.0) -> void:
 			box.show()
 			mission.notify_objective_message(self,"ТАЙНИК НАЙДЕН · %d/%d" % [state["found"],params.count])
 		if not is_instance_valid(item.carrier) or item.carrier not in players:
+			# A revealed document stays at the last accessible carrying point
+			# even when its carrier node has vanished from the party.
+			# Do not reset the other documents or their discovery counters.
+			if mode=="search" and stage>=route.size() and not box.visible and item.has("last_cache_pos"):
+				box.global_position=item.last_cache_pos
 			if is_instance_valid(item.carrier):
 				mission.set_carrying(item.carrier, false)
 			load_progress = 0.0
@@ -1867,6 +1873,7 @@ func _tick_cargo(delta := 0.0) -> void:
 				if not player.carrying_cargo and item.get("ignore_until_exit") != player:
 					item.erase("ignore_until_exit")
 					item.carrier = player
+					if mode=="search" and stage>=route.size():item["last_cache_pos"]=box.global_position
 					mission.set_carrying(player, true)
 					player.carrying_shell = shell
 					player.cargo_texture = box.texture
@@ -1877,6 +1884,10 @@ func _tick_cargo(delta := 0.0) -> void:
 					break
 			continue
 		var carrier: PlayerEntity = item.carrier
+		if mode=="search" and stage>=route.size():
+			var last:Vector2=item.get("last_cache_pos",box.global_position)
+			if carrier.global_position.distance_squared_to(last)>=64.0 and mission.is_spawn_pos_walkable(carrier.global_position,0.0):
+				item["last_cache_pos"]=carrier.global_position
 		if carrier.global_position.distance_to(dropoff) > drop_radius:
 			load_progress = 0.0
 			continue

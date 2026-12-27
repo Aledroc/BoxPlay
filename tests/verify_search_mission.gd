@@ -74,9 +74,46 @@ func _run()->void:
 	player.global_position=pos+Vector2(0,70);obj.tick(.1)
 	player.global_position=item.box.global_position;obj.tick(.1)
 	check(player.carrying_cargo and obj.state.found==1,"recovery never duplicates discovery credit")
+	# A second living game actor discovers and carries a separate document.
+	# This is a local authority fixture, not a real LAN disconnect.
+	check(boxes.size()>=2,"two independent document roles exist")
+	if boxes.size()<2:get_tree().quit(1);return
+	var peer:=world._spawn_player_for_slot(2)
+	peer.set_physics_process(false)
+	var second:Dictionary=boxes[1]
+	var second_origin:Vector2=second.box.global_position
+	peer.global_position=second_origin
+	obj.tick(.1)
+	check(item.carrier==player and second.carrier==peer and obj.state.found==2 and obj.state.delivered==0,"two different actors independently carry documents")
+	var recovery_point:=second_origin
+	for radius in [85.0,65.0,45.0]:
+		for angle in 12:
+			var candidate:=second_origin+Vector2.from_angle(float(angle)*TAU/12.0)*float(radius)
+			if candidate.distance_to(obj.dropoff)>180.0 and world.is_spawn_pos_walkable(candidate,0.0):
+				recovery_point=candidate;break
+		if recovery_point!=second_origin:break
+	check(recovery_point.distance_to(second_origin)>=45.0,"accessible recovery point is not original cache")
+	peer.global_position=recovery_point
+	obj.tick(.1)
 	player.global_position=obj.dropoff;obj.tick(.1)
-	check(obj.state.delivered==1 and obj.state.found==1 and not player.carrying_cargo,"first real delivery")
-	for i in range(1,boxes.size()):
+	check(obj.state.delivered==1 and obj.state.found==2 and not player.carrying_cargo and second.carrier==peer,"first delivery leaves second role intact")
+	world.players.erase(peer)
+	peer.queue_free()
+	await get_tree().process_frame
+	obj.tick(.1)
+	check(second.carrier==null and second.box.visible and second.box.global_position.distance_to(recovery_point)<.001 and obj.state.found==2 and obj.state.delivered==1,"departed actor leaves discovered document at last accessible carrying point")
+	var recovered_ring:=false
+	for ring in world._collect_objective_rings():
+		if Vector2(ring.x,ring.y).distance_to(recovery_point)<.01 and is_equal_approx(ring.z,32.0):recovered_ring=true
+	check(recovered_ring,"recovery ring follows recoverable document")
+	check(obj.instruction().contains("Найдено 2/3") and obj.instruction().contains("сдано 1/3") and obj.status_text().contains("Сдано 1/3"),"both independent counters remain readable")
+	world._update_search_visuals()
+	check(absf(art.progress-(.25*2.0+.75)/float(obj.params.count))<.001,"beacon retains found and delivered progress")
+	player.global_position=recovery_point;obj.tick(.1)
+	check(player.carrying_cargo and obj.state.found==2 and second.carrier==player,"remaining actor recovers without duplicate discovery")
+	player.global_position=obj.dropoff;obj.tick(.1);obj.tick(.1)
+	check(not player.carrying_cargo and obj.state.delivered==2 and obj.state.found==2,"recovered document accepted exactly once")
+	for i in range(2,boxes.size()):
 		var entry:Dictionary=boxes[i]
 		player.global_position=entry.box.global_position;obj.tick(.1)
 		obj.tick(.1)
