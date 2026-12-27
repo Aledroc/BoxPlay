@@ -778,7 +778,7 @@ func instruction() -> String:
 		return "4/4 · Завершите задачу склада"
 	if mode == "boss" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if stage==0:return "1/4 · Обработка донесения · %dс"%maxi(0,ceili(float(route[0][3])-stage_time)) if bool(state.get("commander_terminal_started",false)) else "1/4 · E — восстановите найденное донесение"
+			if stage==0:return "1/4 · Обработка донесения · %dс · можно отойти"%maxi(0,ceili(float(route[0][3])-stage_time)) if bool(state.get("commander_terminal_started",false)) else "1/4 · E — восстановите найденное донесение"
 			if stage==2 and int(state.get("archive_step",0))==3:return "3/4 · E — подтвердите хронологию записей"
 		if stage == 0:
 			return "1/4 · Изучите найденное сообщение у отметки"
@@ -2317,10 +2317,13 @@ func status_text() -> String:
 		return "4/4 · %d/%d" % [_destroyed_groups(), int(params.get("count",3))]
 	if mode == "boss" and not done and not failed and not route.is_empty():
 		if stage == 0:
-			return "1/4 · %dс" % maxi(0, ceili(float(route[0][3]) - stage_time))
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("commander_terminal_started",false)):return "1/4 · Донесение [E]"
+			return "1/4 · Обработка %dс" % maxi(0, ceili(float(route[0][3]) - stage_time))
 		if stage == 1:
-			return "2/4 · Журнал"
+			return "2/4 · Журнал · нести" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Журнал · забрать"
 		if stage == 2:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and int(state.get("archive_step",0))==3:
+				return "3/4 · Сверено" if bool(state.get("commander_terminal_verified",false)) else "3/4 · Хронология [E]"
 			return "3/4 · %d/3" % int(state.get("archive_step", 0))
 		return "4/4 · %d%%" % roundi((1.0 - _main_ratio()) * 100.0)
 	if mode == "flag" and not done and not failed:
