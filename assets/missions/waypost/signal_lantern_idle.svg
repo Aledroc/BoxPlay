@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="234" height="240" viewBox="0 0 78 80"><g stroke="#171810" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+<polygon points="10,55 39,43 68,56 39,70" fill="#8f6c3e" stroke="#171810" stroke-width="2.4"/>
+<polygon points="10,55 39,69 39,75 10,61" fill="#755334" stroke="#171810" stroke-width="2.4"/>
+<polygon points="39,69 68,56 68,62 39,75" fill="#503b28" stroke="#171810" stroke-width="2.4"/>
+<path d="M27 21 L27 11 Q39 -2 51 12 L51 21" fill="#625841" stroke="#171810" stroke-width="2.4"/>
+<polygon points="19,22 39,12 59,23 64,30 39,42 14,30" fill="#a39362" stroke="#171810" stroke-width="2.4"/>
+<polygon points="23,32 39,39 39,61 23,53" fill="#8b8960" stroke="#171810" stroke-width="2.4"/>
+<polygon points="39,39 55,32 55,53 39,61" fill="#626f4f" stroke="#171810" stroke-width="2.4"/>
+<polygon points="16,30 39,42 39,46 16,34" fill="#6e6245" stroke="#171810" stroke-width="2.4"/>
+<polygon points="39,42 62,30 62,34 39,46" fill="#494737" stroke="#171810" stroke-width="2.4"/>
+<polyline points="24,34 24,55" fill="none" stroke="#342f24" stroke-width="2.4"/>
+<polyline points="55,34 55,55" fill="none" stroke="#342f24" stroke-width="2.4"/>
+<polygon points="19,54 39,64 59,54 59,59 39,69 19,59" fill="#a18958" stroke="#171810" stroke-width="2.4"/>
+<polyline points="28,43 28,51" fill="none" stroke="#b3ad76" stroke-width="1.7"/>
+</g></svg>

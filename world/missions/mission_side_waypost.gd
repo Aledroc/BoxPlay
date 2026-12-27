@@ -1,10 +1,15 @@
 extends RefCounted
 ## Civilian evacuation route record: read the fictional map, then stay by the
 ## abandoned post while the archive records it. No mandatory task dependency.
-const ATLAS:=preload("res://assets/lobby/vn12_reference_props.png")
+const SHELTER:=preload("res://assets/missions/waypost/nipa_shelter.svg")
+const BOARD:=preload("res://assets/missions/waypost/notice_board.svg")
+const BUNDLES:=preload("res://assets/missions/waypost/reed_bundles.svg")
+const LECTERN:=preload("res://assets/missions/waypost/chart_lectern.svg")
+const BENCH:=preload("res://assets/missions/waypost/recording_bench.svg")
+const LUGGAGE:=preload("res://assets/missions/waypost/evac_luggage.svg")
 const EARTH:=preload("res://assets/missions/side_camp_earth.svg")
-const LAMP_IDLE:=preload("res://assets/missions/support_lantern_idle.svg")
-const LAMP_DONE:=preload("res://assets/missions/support_lantern_checked.svg")
+const LAMP_IDLE:=preload("res://assets/missions/waypost/signal_lantern_idle.svg")
+const LAMP_DONE:=preload("res://assets/missions/waypost/signal_lantern_done.svg")
 const WAIT:=10.0
 const RADIUS:=42.0
 var world:Node
@@ -23,19 +28,16 @@ var state:Dictionary={}
 func setup(owner:Node,entry:Dictionary)->void:
 	world=owner;id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp);zone=Vector2(entry.pos)
 	var dirt:=Sprite2D.new();dirt.texture=EARTH;dirt.position=zone+Vector2(0,5);dirt.scale=Vector2.ONE*(278./EARTH.get_width());dirt.modulate.a=.43;dirt.z_index=-1;world.add_child(dirt)
-	# Reuse the exact silhouettes, proportions and art from the firebase.
-	_prop(_atlas(Rect2(91,22,200,375)),zone+Vector2(-87,-14),76.,"tower",Vector2(48,26))
-	_prop(_atlas(Rect2(419,436,258,284)),zone+Vector2(14,-31),64.,"board",Vector2(42,16))
-	_prop(_atlas(Rect2(732,867,336,96)),zone+Vector2(77,-41),100.,"sandbags",Vector2(78,14))
-	_prop(_atlas(Rect2(747,457,293,263)),zone+Vector2(-16,46),79.,"map_table",Vector2(60,22))
-	_prop(_atlas(Rect2(82,445,226,267)),zone+Vector2(91,29),58.,"radio",Vector2(42,21))
-	_prop(_atlas(Rect2(55,775,276,256)),zone+Vector2(-108,56),49.,"crates",Vector2(34,20))
+	# Independent civilian evacuation artwork, native earth palette and perspective.
+	_prop(SHELTER,zone+Vector2(-87,-14),76.,"shelter",Vector2(48,26))
+	_prop(BOARD,zone+Vector2(14,-31),64.,"board",Vector2(42,16))
+	_prop(BUNDLES,zone+Vector2(77,-41),100.,"reed_bundles",Vector2(78,14))
+	_prop(LECTERN,zone+Vector2(-16,46),79.,"map_table",Vector2(60,22))
+	_prop(BENCH,zone+Vector2(91,29),58.,"radio",Vector2(42,21))
+	_prop(LUGGAGE,zone+Vector2(-108,56),49.,"luggage",Vector2(34,20))
 	lamp=_prop(LAMP_IDLE,zone+Vector2(135,44),30.,"samples")
 	map_pos=zone+Vector2(-16,83);radio_pos=zone+Vector2(91,66)
 	_update_art()
-
-func _atlas(region:Rect2)->AtlasTexture:
-	var art:=AtlasTexture.new();art.atlas=ATLAS;art.region=region;art.filter_clip=true;return art
 
 func _prop(tex:Texture2D,foot:Vector2,width:float,kind:String,footprint:=Vector2.ZERO)->Sprite2D:
 	# Root is the ground point, so the existing world Y-sort works as the
