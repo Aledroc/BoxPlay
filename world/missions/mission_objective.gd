@@ -1391,7 +1391,7 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"route_receipt","kind":"match","pos":zone,"title":"КАРТОТЕКА  /  ПРИЁМ ЛИСТА"}
 	if mode=="upload":
 		if stage<2 and not bool(state.get("upload_terminal_started",false)):
-			return {"key":"upload_note","kind":"match","pos":state.get("upload_record_pos",zone),"title":"АРХИВ  /  КОНТРОЛЬНАЯ ЗАПИСЬ"}
+			return {"key":"upload_note","kind":"shape","pos":state.get("upload_record_pos",zone),"title":"АРХИВ  /  КОНТРОЛЬНАЯ ЗАПИСЬ"}
 		if stage>=route.size() and int(state.get("packets",0))==3 and not bool(state.get("upload_terminal_verified",false)):
 			return {"key":"upload_stamp","kind":"timing","pos":zone,"title":"АРХИВ  /  КОНТРОЛЬНЫЕ ПЕЧАТИ"}
 	if mode=="deliver" and stage==0:

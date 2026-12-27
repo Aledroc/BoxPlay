@@ -29,6 +29,11 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 		return _make_path(rng)
 	if kind=="lines":
 		return _make_lines(rng)
+	if kind=="shape":
+		for i in 3:
+			var v:=rng.randi_range(0,4)
+			target.append(v);values.append((v+rng.randi_range(1,4))%5)
+		return {"kind":kind,"target":target,"values":values,"solved":false}
 	if kind=="timing":
 		target=[rng.randi_range(0,3),rng.randi_range(0,3)]
 		values=[-1,-1]
@@ -118,6 +123,9 @@ func _refresh(note:String="")->void:
 		return
 	if puzzle.get("kind")=="lines":
 		_refresh_lines(note)
+		return
+	if puzzle.get("kind")=="shape":
+		_refresh_shape(note)
 		return
 	var rotate:bool=puzzle.get("kind")=="rotate"
 	var sorting:bool=puzzle.get("kind")=="sort"
@@ -313,6 +321,68 @@ func _command_lines(action:String)->void:
 			_refresh("УЗОР НЕ СОМКНУТ · ПРОВЕРЬТЕ ПОЛОСКИ");return
 	_refresh()
 
+# Match two decorative ink strokes on a printed archive card. The
+# controls are purely abstract shape handles, without physical units.
+class ArchiveInkGraph extends Control:
+	var sample:Array=[]
+	var drawn:Array=[]
+	func _stroke(params:Array)->PackedVector2Array:
+		var points:=PackedVector2Array()
+		for i in 61:
+			var u:=float(i)/60.0
+			var offset:=float(params[2]-2)*.24
+			var v:=sin((u*(1.25+float(params[1])*.25)+offset)*TAU)
+			var height:=10.0+float(params[0])*6.0
+			points.append(Vector2(15+u*(size.x-30),size.y*.5+v*height))
+		return points
+	func _draw()->void:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("#142118"))
+		for i in 11:
+			var x:=10.0+float(i)*(size.x-20.0)/10.0
+			draw_line(Vector2(x,6),Vector2(x,size.y-6),Color("#3b4e37"),1.0)
+		for i in 7:
+			var y:=8+float(i)*(size.y-16)/6.0
+			draw_line(Vector2(8,y),Vector2(size.x-8,y),Color("#3b4e37"),1.0)
+		if sample.size()==3 and drawn.size()==3:
+			draw_polyline(_stroke(sample),Color("#dfbd70"),4.5,true)
+			draw_polyline(_stroke(drawn),Color("#9ec486"),2.0,true)
+
+func _refresh_shape(note:String="")->void:
+	_instruction.text="Совместите зелёный рисунок с янтарным образцом."
+	_reference.text="ЯНТАРЬ — ОБРАЗЕЦ   /   ЗЕЛЁНЫЙ — ВВОД"
+	_entered.text="СОВМЕЩЕНИЕ КОНТУРА"
+	var body:=VBoxContainer.new()
+	body.add_theme_constant_override("separation",6)
+	_tiles.add_child(body)
+	var graph:=ArchiveInkGraph.new()
+	graph.custom_minimum_size=Vector2(390,120)
+	graph.sample=puzzle.target;graph.drawn=puzzle.values
+	body.add_child(graph)
+	var knobs:=HBoxContainer.new();knobs.alignment=BoxContainer.ALIGNMENT_CENTER
+	knobs.add_theme_constant_override("separation",6)
+	body.add_child(knobs)
+	for i in 3:
+		var b:=Button.new()
+		b.custom_minimum_size=Vector2(118,44)
+		b.text=["ВЫСОТА","ФОРМА","СДВИГ"][i]+"\n◀ %d ▶"%int(puzzle.values[i]+1)
+		VietnamTheme.apply_button(b,13)
+		if i==cursor:b.add_theme_color_override("font_color",Color("#ffe496"))
+		b.pressed.connect(func():cursor=i;_command_shape("up"))
+		knobs.add_child(b)
+	var complete:bool=puzzle.values==puzzle.target
+	_status.text=("КОНТУР СОВПАЛ · ENTER" if complete else "A/D — параметр · W/S — изменить · ENTER") if note.is_empty() else note
+
+func _command_shape(action:String)->void:
+	match action:
+		"left":cursor=posmod(cursor-1,3)
+		"right":cursor=posmod(cursor+1,3)
+		"up","down":puzzle.values[cursor]=posmod(int(puzzle.values[cursor])+(1 if action=="up" else -1),5)
+		"confirm":
+			if puzzle.values==puzzle.target:
+				puzzle.solved=true;solved.emit();return
+			_refresh("КОНТУР НЕ СОВПАЛ · ПОПРОБУЙТЕ СНОВА");return
+	_refresh()
+
 func _refresh_timing(note:String="")->void:
 	_instruction.text="Поставьте две печати в отмеченных окнах."
 	_reference.text="ПОЛЕВАЯ ЗАПИСЬ  /  КОНТРОЛЬНАЯ ПЕЧАТЬ"
@@ -380,6 +450,9 @@ func command(action:String)->void:
 		return
 	if puzzle.kind=="lines":
 		_command_lines(action)
+		return
+	if puzzle.kind=="shape":
+		_command_shape(action)
 		return
 	var rotate:bool=puzzle.kind=="rotate"
 	var sorting:bool=puzzle.kind=="sort"

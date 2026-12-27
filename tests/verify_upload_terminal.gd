@@ -20,12 +20,16 @@ func _run()->void:
 	var opened:=world._open_field_terminal(p)
 	var panel:Control=world._field_terminal
 	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%4;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
+	panel.command("confirm")
+	var wrong:bool=panel.visible and not bool(panel.puzzle.solved)
+	panel.cursor=0
+	while int(panel.puzzle.values[0])!=int(target[0]):panel.command("up")
 	world._close_field_terminal();world._open_field_terminal(p)
 	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
+	for i in [1,2]:
+		panel.cursor=i
+		while int(panel.puzzle.values[i])!=int(target[i]):panel.command("up")
+	panel.command("confirm")
 	var a:bool=gate and opened and wrong and saved and not p.input_locked
 	p.global_position=obj.cargo[0].box.global_position;obj.tick(.1)
 	p.global_position=obj.dropoff;obj.tick(.1)
