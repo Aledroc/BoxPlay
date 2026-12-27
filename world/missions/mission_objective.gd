@@ -1129,8 +1129,20 @@ func _tick_dispatch(delta:float,duration:float)->void:
 	var count:=int(state.get("dispatch_count",0))
 	var old_count:=count
 	if points.size()!=3:return
+	# Assign one receipt per operative; overlapping fallback positions
+	# cannot be counted twice by one actor in the same update.
+	var occupied:Dictionary={}
+	for p in mission.alive_players():
+		var nearest:=-1
+		var distance:=30.0
+		for i in points.size():
+			var d:float=p.global_position.distance_to(points[i])
+			if not bool(found[i]) and d<=distance:
+				distance=d
+				nearest=i
+		if nearest>=0:occupied[nearest]=true
 	for i in 3:
-		if not bool(found[i]) and mission.any_player_in_radius(points[i],30.0):
+		if not bool(found[i]) and occupied.has(i):
 			found[i]=true;count+=1
 			if is_instance_valid(papers[i]):papers[i].hide()
 			mission.notify_objective_message(self,"КВИТАНЦИЯ ПРИНЯТА · %d/3" % count)
