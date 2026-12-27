@@ -1185,7 +1185,13 @@ func _spawn_range_barrel(idx: int) -> void:
 	if idx < 0 or idx >= BARREL_POSITIONS.size():
 		return
 	_range_barrel_respawn_pending[idx] = false
-	var barrel := BARREL_SCENE.instantiate() as Barrel
+	# A cyclic resource preload can leave an empty PackedScene at initial
+	# lobby startup. Resolve the same existing local scene after loading.
+	var packed:PackedScene=BARREL_SCENE
+	if not packed.can_instantiate():
+		packed=ResourceLoader.load("res://objects/barrel.tscn","PackedScene",ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	if packed==null or not packed.can_instantiate():return
+	var barrel := packed.instantiate() as Barrel
 	if not barrel:
 		return
 	barrel.global_position = BARREL_POSITIONS[idx]
