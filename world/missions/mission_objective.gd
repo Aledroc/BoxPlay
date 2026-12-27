@@ -531,6 +531,9 @@ func _begin_stage() -> void:
 			state["trace_props"]=marks
 			state["trace_confirmed"]=[false,false,false]
 			state["traces"]=0
+			state["trace_terminal_started"]=false
+			state["trace_analysis_ready"]=false
+			state["trace_terminal_verified"]=false
 			checkpoint=points[0]
 		elif task[1] == "archive":
 			var points: Array[Vector2] = []
@@ -592,6 +595,9 @@ func instruction() -> String:
 			return "1/2 · Подтверждено %d/3 · ждут подтверждения: %d" % [int(state.get("survey_count",0)),pending] if pending>0 else "1/2 · Подтвердите три отмеченные площадки в любом порядке · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · Вернитесь к центральному сигналу и завершите задачу"
 	if mode=="nests" and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage==0 and not bool(state.get("trace_terminal_started",false)):return "1/4 · E — планшет условных образцов"
+			if stage==2:return "3/4 · E — сверка результата анализа" if bool(state.get("trace_analysis_ready",false)) else "3/4 · Анализ образца · %dс"%maxi(0,ceili(float(route[2][3])-stage_time))
 		if stage==0:return "1/4 · Отметьте независимые следы в любом порядке · %d/3" % int(state.get("traces",0))
 		if stage==1:return "2/4 · Отнесите игровой образец к анализатору · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Подберите образец"
 		if stage==2:return "3/4 · Дождитесь результата анализа рядом с маяком"
@@ -835,6 +841,7 @@ func _tick_stage(delta: float) -> void:
 		_tick_survey(delta)
 		return
 	if task[1]=="trace":
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("trace_terminal_started",false)):return
 		_tick_trace(float(task[3]))
 		return
 	if task[1] == "archive":
@@ -864,6 +871,11 @@ func _tick_stage(delta: float) -> void:
 			return
 		if task[1] in ["secure","route_mark","depot_archive"] and not mission.enemies_in_radius(checkpoint, 78.0).is_empty():
 			return
+		if mode=="nests" and stage==2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if not bool(state.get("trace_analysis_ready",false)):
+				state["trace_analysis_ready"]=true
+				mission.notify_objective_message(self,"АНАЛИЗ ГОТОВ · СВЕРЬТЕ ОБРАЗЕЦ")
+			if not bool(state.get("trace_terminal_verified",false)):return
 		if task[1]=="depot_archive":
 			state["archive_secured"]=true
 			if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:checkpoint_prop.texture=preload("res://assets/missions/depot_archive_open.svg")
@@ -1347,6 +1359,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="nests":
+		if stage==0 and not bool(state.get("trace_terminal_started",false)):
+			return {"key":"trace_mosaic","kind":"rotate","pos":zone,"title":"ЛАБОРАТОРИЯ-4  /  УСЛОВНЫЕ ОБРАЗЦЫ"}
+		if stage==2 and bool(state.get("trace_analysis_ready",false)) and not bool(state.get("trace_terminal_verified",false)):
+			return {"key":"trace_registry","kind":"match","pos":checkpoint,"title":"ЛАБОРАТОРИЯ-4  /  СВЕРКА ОБРАЗЦА"}
 	if mode=="demolition":
 		if stage==0 and not bool(state.get("depot_terminal_started",false)):
 			return {"key":"depot_archive_pages","kind":"sort","pos":checkpoint,"title":"АРХИВ  /  ПОРЯДОК СТРАНИЦ"}
@@ -1418,6 +1435,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="nests":
+		if key=="trace_mosaic":
+			state["trace_terminal_started"]=true
+			mission.notify_objective_message(self,"ПЛАНШЕТ СВЕРЕН · ТРИ УСЛОВНЫЕ ОТМЕТКИ")
+		else:
+			state["trace_terminal_verified"]=true
+			mission.notify_objective_message(self,"РЕЗУЛЬТАТ АНАЛИЗА СВЕРЕН")
 	elif mode=="demolition":
 		if key=="depot_archive_pages":
 			state["depot_terminal_started"]=true
