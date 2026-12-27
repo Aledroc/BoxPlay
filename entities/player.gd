@@ -1124,6 +1124,21 @@ func _update_regen(delta: float) -> void:
 func apply_pickup(prefer_primary_inventory:bool=false)->Dictionary:
 	if is_dead:
 		return {"applied": false, "type": "none", "message": ""}
+	if operation_slots_enabled:
+		# One operation supply serves each carried finite-ammo inventory,
+		# including the optional support slot and separate grenades.
+		# An empty support slot stays empty; selected item is unchanged.
+		var refilled:Array[Dictionary]=[]
+		var items:Array[WeaponBase]=[]
+		for slot in [1,2,3]:
+			var item:=operation_slots.get(slot) as WeaponBase
+			if is_instance_valid(item):items.append(item)
+		if is_instance_valid(operation_grenade):items.append(operation_grenade)
+		for item in items:
+			if item.max_ammo<=0 or item.max_ammo==WeaponBase.INFINITE_AMMO or item.ammo>=item.max_ammo:continue
+			var added:=item.refill_operation_supply()
+			if added>0:refilled.append({"weapon_id":item.weapon_id,"added":added,"ammo":item.ammo,"max_ammo":item.max_ammo})
+		if not refilled.is_empty():return {"applied":true,"type":"ammo","items":refilled,"message":"Боезапас пополнен"}
 	if prefer_primary_inventory:
 		# A delivered squad supply box always serves the missing primary
 		# inventory first, regardless of which card is currently selected.

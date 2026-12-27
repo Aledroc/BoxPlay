@@ -635,6 +635,22 @@ func add_ammo(amount: int) -> void:
 	ammo = mini(max_ammo, ammo + amount)
 	ammo_changed.emit(ammo, max_ammo)
 
+# Operation supply crate replenishes the complete virtual inventory. Keep
+# loaded/reserve counters consistent; even a one-magazine item can refill.
+func refill_operation_supply()->int:
+	if max_ammo<=0 or max_ammo==INFINITE_AMMO:return 0
+	var before:=ammo
+	if uses_magazines() and mag_count>=0:
+		is_reloading=false;reload_timer=0.
+		mag_ammo=mag_size;magazines_left=maxi(0,mag_count-1)
+		ammo=mag_ammo+magazines_left*mag_size
+		mag_changed.emit(mag_ammo,mag_size,magazines_left)
+	else:
+		ammo=max_ammo
+	ammo_changed.emit(ammo,max_ammo)
+	return maxi(0,ammo-before)
+
+
 
 func reset_cooldown() -> void:
 	cooldown_timer = 0.0
