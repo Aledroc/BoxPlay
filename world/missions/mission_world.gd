@@ -3657,6 +3657,9 @@ func _collect_objective_rings() -> Array[Vector4]:
 				else:_add_objective_ring(rings,obj.checkpoint,45.0,float(obj.state.get("support_hold",0.0))/6.0)
 				continue
 			if kind=="dispatch":
+				if field_terminal_enabled() and not bool(obj.state.get("dispatch_terminal_started",false)):
+					_add_objective_ring(rings,Vector2(obj.state.get("dispatch_base",obj.zone)),50.0)
+					continue
 				var points:Array=obj.state.get("dispatch_points",[])
 				var found:Array=obj.state.get("dispatch_found",[])
 				if int(obj.state.get("dispatch_count",0))<3:

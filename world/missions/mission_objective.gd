@@ -414,6 +414,8 @@ func _begin_stage() -> void:
 			state["dispatch_found"]=[false,false,false]
 			state["dispatch_count"]=0
 			state["dispatch_hold"]=0.0
+			state["dispatch_terminal_started"]=false
+			state["dispatch_terminal_verified"]=false
 			checkpoint=points[0]
 			return
 		elif task[1] in ["depot_archive","depot_receipt"]:
@@ -551,6 +553,9 @@ func instruction() -> String:
 	if mode=="artillery_battery" and not route.is_empty() and stage<route.size():
 		return "1/2 · Подтвердите два лагерных сигнала в любом порядке · %d/2" % int(state.get("support_count",0)) if int(state.get("support_count",0))<2 else "1/2 · Подтвердите общий журнал у доски"
 	if mode=="deliver" and not route.is_empty() and stage<route.size():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if not bool(state.get("dispatch_terminal_started",false)):return "1/2 · E — сортируйте лагерные бланки"
+			if int(state.get("dispatch_count",0))==3:return "1/2 · Обработка реестра" if bool(state.get("dispatch_terminal_verified",false)) else "1/2 · E — сверка лагерного реестра"
 		return "1/2 · Соберите лагерные квитанции · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
 	if mode=="demolition" and not route.is_empty() and stage<route.size():
 		if stage==0:return "1/4 · Сохраните ведомость; бланк у стола готовится независимо · %d%%" % roundi(100.0*float(state.get("receipt_prepared_time",0.0))/(float(route[2][3])*2.0/3.0))
@@ -1202,6 +1207,10 @@ const DISPATCH_DESK_ART:=[preload("res://assets/missions/dispatch_desk_0.svg"),p
 # Three harmless fictional camp receipts can be collected in any order.
 # This record-keeping quest does not configure or control any weapon.
 func _tick_dispatch(delta:float,duration:float)->void:
+	var terminal:bool=mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled()
+	if terminal and not bool(state.get("dispatch_terminal_started",false)):
+		checkpoint=state.get("dispatch_base",zone)
+		return
 	var points:Array=state.get("dispatch_points",[])
 	var papers:Array=state.get("dispatch_papers",[])
 	var found:Array=state.get("dispatch_found",[])
@@ -1234,7 +1243,8 @@ func _tick_dispatch(delta:float,duration:float)->void:
 			if not bool(found[i]):checkpoint=points[i];break
 		return
 	checkpoint=state.get("dispatch_base",zone)
-	if not mission.any_player_in_radius(checkpoint,45.0):return
+	if terminal and not bool(state.get("dispatch_terminal_verified",false)):return
+	if not terminal and not mission.any_player_in_radius(checkpoint,45.0):return
 	var hold:=minf(duration*.4,float(state.get("dispatch_hold",0.0))+delta)
 	state["dispatch_hold"]=hold
 	stage_time=duration*.6+hold
@@ -1303,6 +1313,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="deliver" and stage==0:
+		if not bool(state.get("dispatch_terminal_started",false)):
+			return {"key":"dispatch_labels","kind":"ledger","pos":state.get("dispatch_base",zone),"title":"ЛАГЕРНЫЙ АРХИВ  /  КВИТАНЦИИ"}
+		if int(state.get("dispatch_count",0))==3 and not bool(state.get("dispatch_terminal_verified",false)):
+			return {"key":"dispatch_registry","kind":"match","pos":state.get("dispatch_base",zone),"title":"ЛАГЕРНЫЙ АРХИВ  /  СВЕРКА РЕЕСТРА"}
 	if mode=="clear" and stage==0:
 		if not bool(state.get("survey_terminal_started",false)):
 			return {"key":"survey_map","kind":"map","pos":zone,"title":"КАРТОТЕКА  /  ТРИ ПЛОЩАДКИ"}
@@ -1354,6 +1369,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="deliver":
+		if key=="dispatch_labels":
+			state["dispatch_terminal_started"]=true
+			mission.notify_objective_message(self,"БЛАНКИ ЗАРЕГИСТРИРОВАНЫ")
+		else:
+			state["dispatch_terminal_verified"]=true
+			mission.notify_objective_message(self,"РЕЕСТР · ОБРАБОТКА")
 	elif mode=="clear":
 		if key=="survey_map":
 			state["survey_terminal_started"]=true
