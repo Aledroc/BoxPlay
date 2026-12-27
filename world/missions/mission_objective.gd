@@ -1386,7 +1386,7 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"depot_archive_receipt","kind":"roster","pos":checkpoint,"title":"АРХИВ  /  ПРИЁМ ВЕДОМОСТИ"}
 	if mode=="breach":
 		if stage<2 and not bool(state.get("route_terminal_started",false)):
-			return {"key":"route_waybill","kind":"map","pos":checkpoint,"title":"КАРТОТЕКА  /  ПУТЕВЫЕ ОТМЕТКИ"}
+			return {"key":"route_waybill","kind":"path","pos":checkpoint,"title":"КАРТОТЕКА  /  ПУТЕВЫЕ ОТМЕТКИ"}
 		if stage==2 and bool(state.get("route_sheet_delivered",false)) and not bool(state.get("route_terminal_received",false)):
 			return {"key":"route_receipt","kind":"match","pos":zone,"title":"КАРТОТЕКА  /  ПРИЁМ ЛИСТА"}
 	if mode=="upload":

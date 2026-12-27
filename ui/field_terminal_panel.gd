@@ -25,6 +25,8 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 	rng.seed=seed_value
 	var target:Array[int]=[]
 	var values:Array[int]=[]
+	if kind=="path":
+		return _make_path(rng)
 	if kind=="timing":
 		target=[rng.randi_range(0,3),rng.randi_range(0,3)]
 		values=[-1,-1]
@@ -109,6 +111,9 @@ func _refresh(note:String="")->void:
 	if puzzle.get("kind")=="timing":
 		_refresh_timing(note)
 		return
+	if puzzle.get("kind")=="path":
+		_refresh_path(note)
+		return
 	var rotate:bool=puzzle.get("kind")=="rotate"
 	var sorting:bool=puzzle.get("kind")=="sort"
 	var roster:bool=puzzle.get("kind")=="roster"
@@ -151,6 +156,80 @@ func _refresh(note:String="")->void:
 		if int(values[i])==int(target[i]):confirmed+=1
 	var controls:="W/S переставить" if sorting else ("W/S повернуть" if rotate else "ENTER вписать")
 	_status.text="Совпало %d/%d · A/D выбрать · %s" % [confirmed,target.size(),controls] if note.is_empty() else note
+
+# Purely decorative paper maze, guaranteed a route by construction.
+static func _make_path(rng:RandomNumberGenerator)->Dictionary:
+	var route:Array[int]=[0]
+	var x:=0;var y:=0
+	while x<4 or y<4:
+		if y==4 or (x<4 and rng.randi_range(0,1)==0):x+=1
+		else:y+=1
+		route.append(y*5+x)
+	var flip_x:=rng.randi_range(0,1)==1
+	var flip_y:=rng.randi_range(0,1)==1
+	for i in route.size():
+		var at:=route[i]
+		var col:=at%5;var row:=floori(at/5.0)
+		route[i]=(4-row if flip_y else row)*5+(4-col if flip_x else col)
+	var blocked:Array[int]=[]
+	for i in 25:
+		if i not in route and rng.randf()<.65:blocked.append(i)
+	return {"kind":"path","target":[route[-1]],"values":[route[0]],"blocked":blocked,"solved":false}
+
+func _refresh_path(note:String="")->void:
+	_instruction.text="Проведите перо от начальной до конечной печати."
+	_reference.text="ПУТЕВОЙ РИСУНОК  /  5 × 5"
+	_entered.text="ДЛИНА ЛИНИИ: %02d"%maxi(0,puzzle.values.size()-1)
+	var grid:=GridContainer.new()
+	grid.columns=5
+	grid.add_theme_constant_override("h_separation",3)
+	grid.add_theme_constant_override("v_separation",3)
+	_tiles.add_child(grid)
+	var current:int=puzzle.values[-1]
+	for i in 25:
+		var b:=Button.new()
+		b.custom_minimum_size=Vector2(45,34)
+		b.focus_mode=Control.FOCUS_NONE
+		var wall:bool=i in puzzle.blocked
+		var trail:bool=i in puzzle.values
+		var color:=Color("#56623b") if trail else Color("#29362a")
+		if wall:color=Color("#151d17")
+		if i==current:color=Color("#80754c")
+		var line:=Color("#cdb678") if i==current else Color("#78805b")
+		b.add_theme_stylebox_override("normal",VietnamTheme.flat_style(color,line,1,1,3,2))
+		b.add_theme_stylebox_override("hover",VietnamTheme.flat_style(color.lightened(.12),Color("#d2b778"),1,1,3,2))
+		b.add_theme_stylebox_override("pressed",VietnamTheme.flat_style(color.darkened(.12),Color("#e2ca87"),1,1,3,2))
+		b.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+		b.add_theme_font_size_override("font_size",13)
+		b.add_theme_color_override("font_color",Color("#e9d8a4") if trail or i==int(puzzle.target[0]) else Color("#83916d"))
+		b.text="×" if wall else ("СТАРТ" if i==int(puzzle.values[0]) else ("ФИНИШ" if i==int(puzzle.target[0]) else ("●" if i==current else ("•" if trail else ""))))
+		b.pressed.connect(_path_step.bind(i))
+		grid.add_child(b)
+	_status.text=("МЕТКА ДОСТИГНУТА · ENTER ПОДТВЕРДИТЬ" if current==int(puzzle.target[0]) else "W/A/S/D — вести перо · назад — отступить") if note.is_empty() else note
+
+func _path_step(next:int)->void:
+	if not visible or puzzle.kind!="path" or bool(puzzle.solved):return
+	var current:int=puzzle.values[-1]
+	if next<0 or next>=25 or absi(next%5-current%5)+absi(floori(next/5.0)-floori(current/5.0))!=1 or next in puzzle.blocked:
+		_refresh("ЛИНИЯ ЗАКРЫТА · ВЫБЕРИТЕ СОСЕДНЮЮ КЛЕТКУ")
+		return
+	var prior:int=puzzle.values.find(next)
+	if prior>=0:puzzle.values.resize(prior+1)
+	else:puzzle.values.append(next)
+	_refresh()
+
+func _command_path(action:String)->void:
+	var current:int=puzzle.values[-1]
+	match action:
+		"left":_path_step(current-1)
+		"right":_path_step(current+1)
+		"up":_path_step(current-5)
+		"down":_path_step(current+5)
+		"confirm":
+			if current==int(puzzle.target[0]):
+				puzzle.solved=true
+				solved.emit()
+			else:_refresh("ДОВЕДИТЕ ЛИНИЮ ДО КОНЕЧНОЙ ПЕЧАТИ")
 
 func _refresh_timing(note:String="")->void:
 	_instruction.text="Поставьте две печати в отмеченных окнах."
@@ -213,6 +292,9 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty() or bool(puzzle.get("solved",false)):return
 	if puzzle.kind=="timing":
 		_command_timing(action)
+		return
+	if puzzle.kind=="path":
+		_command_path(action)
 		return
 	var rotate:bool=puzzle.kind=="rotate"
 	var sorting:bool=puzzle.kind=="sort"

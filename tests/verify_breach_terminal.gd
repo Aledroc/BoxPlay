@@ -25,13 +25,28 @@ func _run()->void:
 	var opened:=world._open_field_terminal(p)
 	if not opened:get_tree().quit(1);return
 	var panel:Control=world._field_terminal
-	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
+	var start:int=panel.puzzle.values[0]
+	var end:int=panel.puzzle.target[0]
+	panel.command("confirm")
+	var wrong:bool=panel.visible and not bool(panel.puzzle.solved)
+	# Solve the abstract maze through its normal input callbacks.
+	var frontier:Array[int]=[start]
+	var previous:Dictionary={start:-1}
+	while not frontier.is_empty() and not previous.has(end):
+		var at:int=frontier.pop_front()
+		for n in [at-1,at+1,at-5,at+5]:
+			if n<0 or n>=25 or absi(n%5-at%5)+absi(floori(n/5.0)-floori(at/5.0))!=1 or n in panel.puzzle.blocked or previous.has(n):continue
+			previous[n]=at;frontier.append(n)
+	if not previous.has(end):get_tree().quit(1);return
+	var steps:Array[int]=[]
+	var back:=end
+	while back!=start:
+		steps.push_front(back);back=previous[back]
+	panel._path_step(steps[0])
 	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
+	var saved:bool=panel.puzzle.values==[start,steps[0]]
+	for i in range(1,steps.size()):panel._path_step(steps[i])
+	panel.command("confirm")
 	var a:bool=gate and wrong and saved and obj.state.route_terminal_started and not p.input_locked
 	for i in [1,0]:
 		for enemy in world.enemies():enemy.queue_free()
