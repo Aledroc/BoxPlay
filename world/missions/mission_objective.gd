@@ -99,6 +99,8 @@ var dropoff := Vector2.ZERO
 var drop_radius := 60.0
 var load_progress := 0.0
 const SHELL_LOAD_TIME := 3.0
+const SEARCH_SECTOR_RADIUS:=116.0
+const SEARCH_DISCOVERY_RADIUS:=130.0
 const SHELL_TEXTURE := preload("res://assets/missions/heavy_shell.svg")
 var station_prop: Node2D
 var checkpoint_prop: Node2D
@@ -240,9 +242,8 @@ func _prespawn_main_objects() -> void:
 			state["total_length"] = total_length
 			state["barricades"] = barricades
 		"search":
-			var count := int(params.get("count", 3))
-			for i in count:
-				var cache:=_make_cargo_box(_spot(TAU * i / maxf(1.0, float(count)), 320 + 45 * i))
+			for point in _search_cache_positions():
+				var cache:=_make_cargo_box(point)
 				cache.hide()
 				_main_cargo_boxes.append(cache)
 		"demolition":
@@ -261,6 +262,35 @@ func _spot(angle: float, distance: float) -> Vector2:
 			if mission.is_spawn_pos_walkable(point):
 				return point
 	return zone
+
+
+# The same mission seed produces the same distinct document locations.
+# Use an isolated RNG; do not perturb enemy, weather or encounter randomness.
+func _search_cache_positions()->Array[Vector2]:
+	var count:=maxi(1,int(params.get("count",3)))
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=int(mission.mission_seed)*1009+index*7919+373
+	var phase:=rng.randf_range(0.,TAU)
+	var result:Array[Vector2]=[]
+	for i in count:
+		var angle:=phase+TAU*float(i)/float(count)+rng.randf_range(-.20,.20)
+		var distance:=rng.randf_range(320.,430.)
+		var point:=_spot(angle,distance)
+		for j in 24:
+			if point.distance_to(zone)>=170. and not result.any(func(p):return p.distance_to(point)<140.):break
+			point=_spot(angle+TAU*float(j+1)/24.,distance+float(j%3)*36.)
+		result.append(point)
+	return result
+
+# Archive gives a coarse sector, never the exact hidden document position.
+# Entering its vicinity triggers the existing real discovery radius.
+func _search_sector_center(point:Vector2,slot:int)->Vector2:
+	var angle:=fposmod(float(int(mission.mission_seed)%360+slot*137+index*53),360.)
+	for radius in [82.,60.,36.]:
+		for i in 12:
+			var candidate:=point+Vector2.from_angle(deg_to_rad(angle)+TAU*float(i)/12.)*float(radius)
+			if mission.is_spawn_pos_walkable(candidate,8.):return candidate
+	return point+Vector2(12.,0.)
 
 
 func _begin_stage() -> void:
@@ -640,7 +670,8 @@ func instruction() -> String:
 		return "3/3 · Передаётся пакет %d/3 · оставайтесь в круге" % mini(3,int(state.get("packets",0))+1)
 	if mode == "search" and not route.is_empty():
 		if stage<2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			return "%d/3 · Обработка · %dс"%[stage+1,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("search_terminal_running",false)) else "%d/3 · E — архивный терминал"%(stage+1)
+			var label:="Настройка маяка" if stage==0 else "Расшифровка секторов"
+			return "%d/3 · %s · %dс"%[stage+1,label,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("search_terminal_running",false)) else "%d/3 · E — %s"%[stage+1,label.to_lower()]
 		if stage == 0:
 			return "1/3 · Настройте поисковый маяк"
 		if stage == 1:
@@ -649,10 +680,7 @@ func instruction() -> String:
 		var count:=int(params.get("count",3))
 		var found:=int(state.get("found",0))
 		var delivered:=int(state.get("delivered",0))
-		for item in cargo:
-			if is_instance_valid(item.carrier):
-				return "3/3 · Найдено %d/%d · сдано %d/%d · ищите / сдавайте у маяка · G — положить" % [found,count,delivered,count]
-		return "3/3 · Найдено %d/%d · сдано %d/%d · ищите вокруг маяка" % [found,count,delivered,count]
+		return "3/3 · Найдено %d/%d · сдано %d/%d · сектора на карте; донесите к маяку" % [found,count,delivered,count]
 	if mode == "rescue" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage==0 and not bool(state.get("rescue_terminal_started",false)):return "1/4 · E — табель поста спасения"
@@ -2028,6 +2056,11 @@ func progress_ratio() -> float:
 		if not bool(state.get("cage_opened",false)):
 			return .30+.10*clampf(float(state.get("open_progress",0.)),0.,1.)
 		return .40+.50*clampf(float(state.get("rescued",0))/maxf(1.,float(params.get("count",2))),0.,1.)
+	# Search progress is about recovered documents, not two idle timers.
+	if mode=="search" and route.size()>=2:
+		if stage==0:return .15*clampf(stage_time/float(route[0][3]),0.,1.)
+		if stage==1:return .15+.15*clampf(stage_time/float(route[1][3]),0.,1.)
+		return .30+.65*_main_ratio()
 	if mode=="blackbox_hack" and stage<2 and route.size()>=2:
 		var record:=float(state.get("plane_record_total",0.0))/float(route[1][3])
 		var delivered:=bool(state.get("plane_module_ready",false))
@@ -2718,7 +2751,7 @@ func _tick_cargo(delta := 0.0) -> void:
 		# Optional game document collectibles are only revealed when a real
 		# operative reaches their search area. This is not a trap system.
 		if mode=="search" and stage>=route.size() and not item.get("revealed",false):
-			if not mission.any_player_in_radius(box.global_position,130.0):
+			if not mission.any_player_in_radius(box.global_position,SEARCH_DISCOVERY_RADIUS):
 				box.hide()
 				continue
 			item["revealed"]=true
@@ -2952,11 +2985,41 @@ func _start_search() -> void:
 				cargo.append({"box": box, "carrier": null})
 		_main_cargo_boxes.clear()
 	else:
-		var count := int(params.get("count", 3))
-		for i in count:
-			_add_cargo(_spot(TAU * i / maxf(1.0, float(count)), 320 + 45 * i), zone)
-	for item in cargo:
+		for point in _search_cache_positions():_add_cargo(point,zone)
+	# Terrain props have now registered their actual collision bodies.
+	# Validate hidden positions again before the clue becomes visible.
+	var assigned:Array[Vector2]=[]
+	for slot in cargo.size():
+		var item:=cargo[slot]
+		var point:Vector2=item.box.global_position
+		var candidate:=point
+		var found:bool=mission.is_spawn_pos_walkable(candidate) and mission.archive_relay_reachable(zone,candidate) and not assigned.any(func(p):return p.distance_to(candidate)<90.)
+		if not found:
+			for radius in [32.,64.,96.,144.]:
+				for i in 16:
+					candidate=point+Vector2.from_angle(TAU*float(i)/16.)*float(radius)
+					if not mission.is_spawn_pos_walkable(candidate) or not mission.archive_relay_reachable(zone,candidate) or assigned.any(func(p):return p.distance_to(candidate)<90.):continue
+					found=true;break
+				if found:break
+		# If foliage or another prop occupies the whole local area, search
+		# around the accessible beacon instead of leaving an unreachable box.
+		if not found:
+			for min_gap in [90.,35.]:
+				for radius in [200.,300.,430.,135.,78.]:
+					for i in 16:
+						candidate=zone+Vector2.from_angle(TAU*float(i)/16.+float(slot)*.39)*float(radius)
+						if not mission.is_spawn_pos_walkable(candidate) or not mission.archive_relay_reachable(zone,candidate) or assigned.any(func(p):return p.distance_to(candidate)<min_gap):continue
+						found=true;break
+					if found:break
+				if found:break
+		if found:point=candidate
+		elif mission.rescue_point_walkable(zone):point=zone
+		assigned.append(point)
+		item.box.global_position=point
+		item.box.set_meta("mission_prop_objective",index)
 		item["revealed"]=false
+		item["sector_index"]=slot
+		item["sector_center"]=_search_sector_center(point,slot)
 		if is_instance_valid(item.box):item.box.hide()
 	_spawn_wave(2)
 

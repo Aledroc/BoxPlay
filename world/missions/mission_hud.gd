@@ -281,7 +281,19 @@ class MissionMinimap extends Control:
 			var draw_p := Vector2(clampf(op.x, 8.0, w - 8.0), clampf(op.y, 8.0, h - 8.0)) if is_local_radar else op
 			var col := Color(ZoneArt.MAP_DONE,.74) if done else (ZoneArt.MAP_ACTIVE if active else ZoneArt.MAP_IDLE)
 			var r := (7.0 if show_labels else 5.6) if active else (5.8 if show_labels else 4.4)
-			if bool(obj.get("coop",false)):
+			if bool(obj.get("search_area",false)):
+				# A broad map area, not the precise concealed object.
+				col=Color("d4c38b")
+				var rr:=maxf(8.,MissionObjective.SEARCH_SECTOR_RADIUS*minf(w/map_size.x,h/map_size.y))
+				for arc in 4:
+					draw_arc(draw_p,rr,float(arc)*PI*.5,float(arc)*PI*.5+PI*.30,9,col,1.7,true)
+				if show_labels:
+					var num:=str(obj.get("codename","")).get_slice(" ",1)
+					if num.is_empty():num="?"
+					var nw:=VietnamTheme.FONT_BOLD.get_string_size(num,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x
+					draw_string_outline(VietnamTheme.FONT_BOLD,draw_p+Vector2(-nw*.5,3.),num,HORIZONTAL_ALIGNMENT_LEFT,-1,10,2,Color("151b12"))
+					draw_string(VietnamTheme.FONT_BOLD,draw_p+Vector2(-nw*.5,3.),num,HORIZONTAL_ALIGNMENT_LEFT,-1,10,col)
+			elif bool(obj.get("coop",false)):
 				col=ZoneArt.MAP_COOP
 				draw_rect(Rect2(draw_p-Vector2.ONE*r,Vector2.ONE*r*2.),col,false,1.8,true)
 			elif bool(obj.get("optional",false)):
@@ -309,7 +321,7 @@ class MissionMinimap extends Control:
 				draw_polyline(perimeter,Color(ZoneArt.INK,.9),3.0,true)
 				draw_polyline(perimeter,col,1.5,true)
 				if active:draw_circle(draw_p,2.0,col)
-			if show_labels:
+			if show_labels and not bool(obj.get("search_area",false)):
 				var label := str(obj.get("codename", ""))
 				_map_label(draw_p,label,12,col)
 				if bool(obj.get("mod_revealed", false)):

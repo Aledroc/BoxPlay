@@ -172,6 +172,9 @@ func _near_task(p:PlayerEntity)->bool:
  if task.mode=="rescue":
   var guide:Dictionary=mission.rescue_guidance(task,p)
   if not guide.is_empty() and not guide.owned.is_empty():return true
+ if task.mode=="search":
+  var guide:Dictionary=mission.search_guidance(task,p)
+  if not guide.is_empty() and bool(guide.carrying):return true
  # The entrance ring is the existing server trigger; once the objective is
  # active, its confirmed route/cargo/convoy marker is also part of the task.
  # Never reveal its hidden instruction merely because another peer is near.
@@ -202,7 +205,12 @@ func _objective(p:PlayerEntity)->void:
  elif title.is_empty() or title=="-":title="КОНТАКТ С ШТАБОМ"
  elif mission.station_index>=0 and mission.station_index<mission.objectives.size() and not desc.begins_with("Подойдите к месту задания"):
   var task:MissionObjective=mission.objectives[mission.station_index]
-  if not desc.is_empty() and bool(task.state.get("started",false)):title=str(task.definition.get("title",title))
+  if not desc.is_empty() and bool(task.state.get("started",false)):
+   title=str(task.definition.get("title",title))
+   if task.mode=="search":
+    var guide:Dictionary=mission.search_guidance(task,p)
+    if not guide.is_empty() and bool(guide.carrying):
+     desc=desc.split("· сектора")[0].strip_edges()+" · к маяку; G — положить"
  var lines:=_wrap(desc,w-28.,12,4)
  var frac:float=source.progress_bar.value/100. if is_instance_valid(source.progress_bar) else 0.
  var progress:=frac>.001 and frac<.999 and not extraction
@@ -256,6 +264,9 @@ func _navigation_title()->String:
   var task:MissionObjective=mission.objectives[i]
   if task.mode=="rescue":
    var guide:Dictionary=mission.rescue_guidance(task,mission._get_local_player())
+   if not guide.is_empty():return str(guide.title)
+  if task.mode=="search":
+   var guide:Dictionary=mission.search_guidance(task,mission._get_local_player())
    if not guide.is_empty():return str(guide.title)
   return str(task.definition.get("title",mission._station_codename(i))).capitalize()
  return "Маршрут"

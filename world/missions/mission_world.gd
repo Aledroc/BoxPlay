@@ -132,6 +132,7 @@ var _field_terminal_key:=""
 var _field_terminal_position:=Vector2.ZERO
 var _dispatch_prompt:Label
 var _rescue_prompt:Label
+var _search_prompt:Label
 const FIELD_TERMINAL_PANEL=preload("res://ui/field_terminal_panel.gd")
 var _markers: Node2D = null
 var _overlay: ColorRect = null
@@ -824,6 +825,7 @@ func _process(delta: float) -> void:
 	_tick_field_terminal()
 	_update_dispatch_prompt(inventory_actor)
 	_update_rescue_prompt(inventory_actor)
+	_update_search_prompt(inventory_actor)
 	_update_extraction_terminal(inventory_actor)
 	_update_game_throw_preview(inventory_actor,delta)
 	if phase!="landing" and _intro_hud_alpha<1.:
@@ -3950,8 +3952,10 @@ func _collect_objective_rings() -> Array[Vector4]:
 		if not obj.cargo.is_empty():
 			_add_objective_ring(rings, obj.dropoff, obj.drop_radius, obj.load_progress)
 			for item in obj.cargo:
-				if not is_instance_valid(item.carrier) and (obj.mode!="search" or obj.stage<obj.route.size() or item.get("revealed",false)):
-					_add_objective_ring(rings, item.box.global_position, 32)
+				if is_instance_valid(item.carrier):continue
+				if obj.mode=="search" and obj.stage>=obj.route.size() and not item.get("revealed",false):
+					_add_objective_ring(rings,Vector2(item.get("sector_center",obj.zone)),MissionObjective.SEARCH_SECTOR_RADIUS)
+				else:_add_objective_ring(rings,item.box.global_position,32.)
 			continue
 		if obj.stage < obj.route.size():
 			var kind := str(obj.route[obj.stage][1])
@@ -4891,7 +4895,7 @@ func _update_search_visuals()->void:
 			if i>=records.size() or records[i].size()!=5:
 				continue
 			ratio=float(records[i][1])
-		art.configure(clampf(ratio*3.0-2.0,0.0,1.0),bool(obj.state.get("started",false)) and not obj.done and not obj.failed)
+		art.configure(clampf((ratio-.30)/.65,0.,1.),bool(obj.state.get("started",false)) and not obj.done and not obj.failed)
 
 
 # Presentation flags are separate from translated strings, so peers see
@@ -5286,22 +5290,88 @@ func _update_station_markers() -> void:
 	_hud.set_active_desc(_active_objective_description())
 
 
+# Confirmed coarse search rings use the existing objective-ring packet.
+# Host and client never need a hidden document position in the map UI.
+func search_guidance(obj:MissionObjective,actor:PlayerEntity)->Dictionary:
+	if obj==null or obj.mode!="search" or obj.done or obj.failed or not bool(obj.state.get("started",false)):return {}
+	var center:=actor.global_position if is_instance_valid(actor) else obj.zone
+	if _is_lan_client():
+		var records:Array=mission_state.get("tasks",[])
+		if obj.index<0 or obj.index>=records.size() or records[obj.index].size()!=5 or float(records[obj.index][1])<.30-.0001:return {}
+		var confirmed:Vector2=records[obj.index][3]
+		var areas:Array[Dictionary]=[]
+		var packet:PackedFloat32Array=mission_state.get("rings",PackedFloat32Array())
+		for i in range(0,packet.size()-3,4):
+			var pos:=Vector2(packet[i],packet[i+1])
+			if is_equal_approx(packet[i+2],MissionObjective.SEARCH_SECTOR_RADIUS) and pos.distance_to(obj.zone)<760.:areas.append({"pos":pos,"area":true,"label":"СЕКТОР"})
+		# Visible confirmed data only; delivered packets have moved to beacon.
+		for node in _get_network_props():
+			if not is_instance_valid(node) or not node is Sprite2D or not node.visible or int(node.get_meta("mission_prop_objective",-1))!=obj.index:continue
+			if not is_instance_valid(node.texture) or not node.texture.resource_path.ends_with("search_cache.svg") or node.global_position.distance_to(obj.zone)<42.:continue
+			areas.append({"pos":node.global_position,"area":false,"label":"НАЙДЕН"})
+		var carrying:bool=is_instance_valid(actor) and actor.carrying_cargo and is_instance_valid(actor.cargo_texture) and actor.cargo_texture.resource_path.ends_with("search_cache.svg")
+		var coarse:=false
+		var target:=obj.zone if carrying else confirmed
+		if not carrying and not areas.is_empty():
+			areas.sort_custom(func(a,b):return Vector2(a.pos).distance_squared_to(center)<Vector2(b.pos).distance_squared_to(center))
+			target=areas[0].pos;coarse=bool(areas[0].area)
+		return {"target":target,"title":"Тайники · маяк" if carrying or target.distance_to(obj.zone)<1. else "Тайники · сектор" if coarse else "Тайники · находка","area":coarse and not carrying,"pins":areas,"carrying":carrying,"receipt":false}
+	if obj.stage<obj.route.size():return {}
+	var pins:Array[Dictionary]=[]
+	var owned:=false
+	for item in obj.cargo:
+		if not is_instance_valid(item.box):continue
+		if is_instance_valid(item.carrier):
+			if item.carrier==actor:owned=true
+			continue
+		var label:="СЕКТОР "+str(int(item.get("sector_index",0))+1)
+		var revealed:=bool(item.get("revealed",false))
+		pins.append({"pos":item.box.global_position if revealed else Vector2(item.sector_center),"area":not revealed,"label":"НАЙДЕН" if revealed else label})
+	pins.sort_custom(func(a,b):return Vector2(a.pos).distance_squared_to(center)<Vector2(b.pos).distance_squared_to(center))
+	var receipt:=obj.cargo.is_empty()
+	var target:=obj.dropoff
+	var title:="Тайники · приёмка" if receipt else "Тайники · маяк"
+	var area:=false
+	if not owned and not pins.is_empty():
+		target=pins[0].pos;area=bool(pins[0].area)
+		title="Тайники · "+str(pins[0].label).to_lower() if area else "Тайники · находка"
+	return {"target":target,"title":title,"area":area,"pins":pins,"carrying":owned,"receipt":receipt}
+
+
+func _update_search_prompt(actor:PlayerEntity)->void:
+	if is_instance_valid(_search_prompt):_search_prompt.hide()
+	if not _rescue_claim_eligible(actor) or (is_instance_valid(_field_terminal) and _field_terminal.visible) or phase!="station":return
+	if station_index<0 or station_index>=objectives.size():return
+	var obj:=objectives[station_index]
+	var guide:=search_guidance(obj,actor)
+	if guide.is_empty() or bool(guide.receipt):return
+	var point:=Vector2(guide.target)
+	var distance:=actor.global_position.distance_to(point)
+	var caption:=""
+	if bool(guide.carrying) and distance<175.:caption="МАЯК · СДАЙТЕ ПАКЕТ"
+	elif not bool(guide.carrying) and distance<150.:
+		if bool(guide.area):caption="СЕКТОР · ОСМОТРИТЕ МЕСТНОСТЬ"
+		elif point.distance_to(obj.zone)>10.:caption="ПОДОЙДИТЕ · ВЗЯТЬ ПАКЕТ"
+	if caption.is_empty():return
+	if not is_instance_valid(_search_prompt):
+		_search_prompt=Label.new();_search_prompt.name="SearchActionPrompt";_search_prompt.z_index=9
+		_search_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_search_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		_search_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+		_search_prompt.add_theme_font_size_override("font_size",12);_search_prompt.add_theme_color_override("font_color",Color("#e9d8a1"))
+		_search_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_search_prompt.add_theme_constant_override("outline_size",4)
+		add_child(_search_prompt)
+	_search_prompt.text=caption;_search_prompt.size=Vector2(245.,22.)
+	_search_prompt.global_position=point+Vector2(-122.,-47.);_search_prompt.show()
+
+
 func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 	var pos := Vector2(obj.state.get("dispatch_base",obj.zone)) if obj.mode=="deliver" and obj.stage==0 and field_terminal_enabled() else obj.zone
 	if obj.state.get("started", false):
 		if not obj.cargo.is_empty():
 			pos = obj.dropoff
 			if obj.mode=="search" and obj.stage>=obj.route.size():
-				var carrying:=false
-				for item in obj.cargo:
-					if is_instance_valid(item.carrier):
-						carrying=true
-						break
-				if not carrying:
-					for item in obj.cargo:
-						if item.get("revealed",false):
-							pos=item.box.global_position
-							break
+				var guide:=search_guidance(obj,_get_local_player())
+				pos=Vector2(guide.get("target",obj.dropoff))
 			else:
 				for item in obj.cargo:
 					if is_instance_valid(item.carrier):
@@ -5358,6 +5428,12 @@ func _update_minimap(delta: float) -> void:
 		elif i < tasks.size() and tasks[i] is Array and tasks[i].size() == 5:
 			pin = {"pos": tasks[i][3], "mod_badges": tasks[i][4]}
 		var code:=_station_codename(i)
+		var search_area:=false
+		if obj.mode=="search" and bool(obj.state.get("started",false)):
+			var guide:=search_guidance(obj,_get_local_player())
+			if not guide.is_empty():
+				pin.pos=guide.target;search_area=bool(guide.area)
+				code=str(guide.title).replace("Тайники · ","").to_upper()
 		if obj.mode=="rescue" and bool(obj.state.get("started",false)):
 			var guide:=rescue_guidance(obj,_get_local_player())
 			if not guide.is_empty():
@@ -5366,12 +5442,20 @@ func _update_minimap(delta: float) -> void:
 		obj_data.append({
 			"pos": pin.pos,
 			"codename": code,
+			"search_area":search_area,
 			"done":obj.is_done(),
 			"failed":obj.is_failed(),
 			"active":phase=="station" and (i==station_index or bool(obj.state.get("started",false))) and not obj.is_done() and not obj.is_failed(),
 			"mod_revealed": not pin.mod_badges.is_empty(),
 			"mod_badges": pin.mod_badges,
 		})
+	for task in objectives:
+		if task.mode!="search" or task.done or task.failed:continue
+		var guide:=search_guidance(task,_get_local_player())
+		if guide.is_empty():continue
+		for marker in guide.pins:
+			if Vector2(marker.pos).distance_to(Vector2(guide.target))<10.:continue
+			obj_data.append({"pos":marker.pos,"codename":marker.label,"done":false,"active":true,"search_area":bool(marker.area),"coop":not bool(marker.area),"mod_revealed":false,"mod_badges":[]})
 	for task in objectives:
 		if task.mode!="rescue" or task.done or task.failed:continue
 		var guide:=rescue_guidance(task,_get_local_player())

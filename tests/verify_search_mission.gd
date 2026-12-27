@@ -57,7 +57,8 @@ func _run()->void:
 	for ring in world._collect_objective_rings():
 		for item in boxes:
 			if Vector2(ring.x,ring.y).distance_to(item.box.global_position)<.01:hidden_marker=false
-	check(hidden_marker and Vector2(world._objective_map_data(obj.index,obj).pos).distance_to(obj.dropoff)<.01,"no undiscovered item markers or exact map pin")
+	var guide:=world.search_guidance(obj,player)
+	check(hidden_marker and guide.area and Vector2(world._objective_map_data(obj.index,obj).pos).distance_to(Vector2(guide.target))<.01 and guide.pins.size()==boxes.size(),"coarse sectors disclosed, no exact undiscovered item markers")
 	var item:Dictionary=boxes[0]
 	var pos:Vector2=item.box.global_position
 	player.global_position=pos+(obj.zone-pos).normalized()*100.0
@@ -107,7 +108,7 @@ func _run()->void:
 	for ring in world._collect_objective_rings():
 		if Vector2(ring.x,ring.y).distance_to(recovery_point)<.01 and is_equal_approx(ring.z,32.0):recovered_ring=true
 	check(recovered_ring,"recovery ring follows recoverable document")
-	check(obj.instruction().contains("Найдено 2/3") and obj.instruction().contains("сдано 1/3") and obj.status_text().contains("Сдано 1/3"),"both independent counters remain readable")
+	check(obj.instruction().contains("Найдено 2/%d"%boxes.size()) and obj.instruction().contains("сдано 1/%d"%boxes.size()) and obj.status_text().contains("Сдано 1/%d"%boxes.size()),"both independent counters remain readable")
 	world._update_search_visuals()
 	check(absf(art.progress-(.25*2.0+.75)/float(obj.params.count))<.001,"beacon retains found and delivered progress")
 	player.global_position=recovery_point;obj.tick(.1)
