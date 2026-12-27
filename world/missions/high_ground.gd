@@ -17,24 +17,39 @@ static func generate(plan: Dictionary) -> Array[Dictionary]:
 	rng.seed = int(plan.seed) ^ 0x4A837
 	var paths := JungleMassifs.corridors(plan)
 	var keepouts := JungleMassifs._keepouts(plan)
+	var station_positions := PackedVector2Array()
+	for station in plan.stations:
+		station_positions.append(station.pos)
 	var candidates: Array[Dictionary] = []
 	for y in range(330, int(plan.map_height)-300, 112):
 		for x in range(330, int(plan.map_width)-300, 112):
 			var p := Vector2(x,y)
-			var nearest := INF
-			for station in plan.stations:
-				nearest = minf(nearest, p.distance_to(station.pos))
-			if nearest < 465.0:
+			var nearest_sq := INF
+			for spos in station_positions:
+				nearest_sq = minf(nearest_sq, p.distance_squared_to(spos))
+			if nearest_sq < 465.0 * 465.0:
 				continue
+			var nearest := sqrt(nearest_sq)
 			var score := MapNoise.sample_height(plan.noise_data,p) + rng.randf()*0.22 - absf(nearest-610.0)/1300.0
 			candidates.append({"pos":p, "score":score})
 	candidates.sort_custom(func(a,b): return a.score > b.score)
+	var col_pos := PackedVector2Array()
+	var col_rad := PackedFloat32Array()
+	for col in plan.chunk_colliders:
+		var r := float(col.get("radius", 0))
+		if col.has("size"):
+			r = Vector2(col.size).length()*0.5
+		col_pos.append(col.pos)
+		col_rad.append(r)
+	var obstacle_districts: Array = []
+	obstacle_districts.append_array(plan.jungle_massifs)
+	obstacle_districts.append_array(plan.marsh_districts)
 	for scale_factor: float in [1.0, 0.78]:
 		for item in candidates:
 			var p: Vector2 = item.pos
 			var crowded := false
 			for other in hills:
-				if p.distance_to(other.pos) < 680:
+				if p.distance_squared_to(other.pos) < 680.0 * 680.0:
 					crowded = true
 					break
 			if crowded:
@@ -46,7 +61,7 @@ static func generate(plan: Dictionary) -> Array[Dictionary]:
 				var outline := PackedVector2Array()
 				for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2.ONE,Vector2(-1,1)]:
 					outline.append(p + (reserve * corner).rotated(angle))
-				if not _fits(plan, outline, paths, keepouts):
+				if not _fits_fast(plan, outline, paths, keepouts, col_pos, col_rad, obstacle_districts):
 					continue
 				var hill := _ridge(p, angle, half, rng)
 				hills.append(hill)
@@ -60,6 +75,21 @@ static func generate(plan: Dictionary) -> Array[Dictionary]:
 	for i in range(ceili(hills.size()*0.5), hills.size()):
 		hills[i].basin = true
 	return hills
+
+
+static func _fits_fast(plan: Dictionary, outline: PackedVector2Array, paths: Array[Dictionary], keepouts: Array[Dictionary], col_pos: PackedVector2Array, col_rad: PackedFloat32Array, obstacle_districts: Array) -> bool:
+	var bounds := JungleMassifs.bounds(outline)
+	var bpos := bounds.position
+	var bend := bounds.end
+	for i in col_pos.size():
+		var r := col_rad[i]
+		var cp := col_pos[i]
+		if cp.x >= bpos.x - r and cp.x <= bend.x + r and cp.y >= bpos.y - r and cp.y <= bend.y + r:
+			return false
+	for d in obstacle_districts:
+		if bounds.intersects(d.bounds) and not Geometry2D.intersect_polygons(outline, d.poly).is_empty():
+			return false
+	return JungleMassifs._border_fit(plan, outline, paths, keepouts)
 
 
 static func _fits(plan: Dictionary, outline: PackedVector2Array, paths: Array[Dictionary], keepouts: Array[Dictionary]) -> bool:
@@ -127,7 +157,10 @@ static func height_at(hills: Array, point: Vector2) -> float:
 	return 0.0
 
 
+var _face_batches: Dictionary = {}
+
 func build(hills: Array) -> void:
+	_face_batches.clear()
 	_soil = ShaderMaterial.new()
 	_soil.shader = RockyDistricts.SOIL_SHADER;preload("res://world/missions/surface_relief.gd").bind_ground(_soil)
 	_soil.set_shader_parameter("silt_tex", RockyDistricts.SILT_TEX)
@@ -148,17 +181,52 @@ func build(hills: Array) -> void:
 			_ledge(edge,rng)
 		for side: int in [-1,1]:
 			_ramp(h,side,rng)
+	_flush_faces()
 
 
 func _face(points: PackedVector2Array, color: Color, depth: int, textured := false) -> void:
-	var face := Polygon2D.new()
-	face.polygon = points
-	face.color = color
-	face.z_index = depth
-	face.antialiased = true
-	if textured:
-		face.material = _soil
-	add_child(face)
+	var n := points.size()
+	if n < 3:
+		return
+	var key := (depth << 1) | (1 if textured else 0)
+	var batch: Dictionary
+	if _face_batches.has(key):
+		batch = _face_batches[key]
+	else:
+		batch = {"verts": PackedVector2Array(), "colors": PackedColorArray(), "depth": depth, "textured": textured}
+		_face_batches[key] = batch
+	var verts: PackedVector2Array = batch.verts
+	var colors: PackedColorArray = batch.colors
+	if n == 4:
+		verts.append(points[0]); verts.append(points[1]); verts.append(points[2])
+		verts.append(points[0]); verts.append(points[2]); verts.append(points[3])
+		for _k in 6:
+			colors.append(color)
+	else:
+		for i in range(1, n - 1):
+			verts.append(points[0]); verts.append(points[i]); verts.append(points[i + 1])
+			colors.append(color); colors.append(color); colors.append(color)
+
+
+func _flush_faces() -> void:
+	for key in _face_batches:
+		var batch: Dictionary = _face_batches[key]
+		var verts: PackedVector2Array = batch.verts
+		if verts.size() < 3:
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_COLOR] = batch.colors
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var inst := MeshInstance2D.new()
+		inst.mesh = mesh
+		inst.z_index = int(batch.depth)
+		if bool(batch.textured):
+			inst.material = _soil
+		add_child(inst)
+	_face_batches.clear()
 
 
 func _detail(tex: Texture2D, p: Vector2, width: float, flip: bool) -> void:

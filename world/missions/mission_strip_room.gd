@@ -104,8 +104,9 @@ func set_airlift_wind(center:Vector2,amount:float)->void:
 				mat.set_shader_parameter("airlift_strength",amount)
 
 func _register_reactive(p:Vector2,e:Dictionary)->void:
-	if e.get("sprite") is Sprite2D:
-		var spr:Sprite2D=e.sprite
+	var has_sprite:=e.has("sprite")
+	if has_sprite and e["sprite"] is Sprite2D:
+		var spr:Sprite2D=e["sprite"]
 		if spr.material==null:
 			if not is_instance_valid(_shore_airlift_mat):
 				_shore_airlift_mat=ShaderMaterial.new();_shore_airlift_mat.shader=preload("res://world/missions/foliage_sway.gdshader")
@@ -115,16 +116,18 @@ func _register_reactive(p:Vector2,e:Dictionary)->void:
 		elif spr.material is ShaderMaterial and spr.material.shader==GameGroundShadow.ILLUSTRATION_LIGHT and not _airlift_materials.has(spr.material):
 			_airlift_materials.append(spr.material)
 	var cell:=Vector2i(floori(p.x/REACTIVE_CELL),floori(p.y/REACTIVE_CELL))
+	var rid:=_reaction_entries.size()
 	e["pos"]=p
-	e["rid"]=_reaction_entries.size()
+	e["rid"]=rid
 	_reaction_entries.append(e)
 	if _reaction_packet.size()<REACTION_HEADER:_reaction_packet.resize(REACTION_HEADER)
-	if int(e.rid)%4==0:_reaction_packet.append(0)
-	var shape_tag:=1 if e.has("sprite") else 0
+	if (rid & 3)==0:_reaction_packet.append(0)
+	var shape_tag:=1 if has_sprite else 0
 	_reaction_layout_signature=int((_reaction_layout_signature*16777619) ^ (roundi(p.x*4.)+(roundi(p.y*4.)<<16)+(shape_tag<<30)))&0x7fffffff
-	var bucket:Array=_reaction_grid.get(cell,[])
-	bucket.append(e)
-	_reaction_grid[cell]=bucket
+	if _reaction_grid.has(cell):
+		(_reaction_grid[cell] as Array).append(e)
+	else:
+		_reaction_grid[cell]=[e]
 
 func react_vegetation(world_pos:Vector2,radius:float,reaction:String,allow_spread:bool=true)->void:
 	var nm:=get_node_or_null("/root/NetworkManager")

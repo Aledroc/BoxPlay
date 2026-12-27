@@ -15,10 +15,10 @@ dest_files=["res://.godot/imported/tile_22.jpg-e9ca624b7be1d24679e0a2b6df9c58de.
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.88
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
