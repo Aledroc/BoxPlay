@@ -599,7 +599,8 @@ func instruction() -> String:
 	if mode=="deliver" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if not bool(state.get("dispatch_terminal_started",false)):return "1/2 · Подойдите к полевому столу [E] — сверка квитанций"
-			if int(state.get("dispatch_count",0))==3:return "1/2 · Подтверждение записи · %dс"%maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.)))) if bool(state.get("dispatch_terminal_verified",false)) else "1/2 · Вернитесь к полевому столу [E]"
+			if int(state.get("dispatch_count",0))==3:return "1/2 · Реестр %dс · можно отойти"%maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.)))) if bool(state.get("dispatch_terminal_verified",false)) else "1/2 · Вернитесь к полевому столу [E] — реестр"
+			return "1/2 · Подойдите к квитанциям в любом порядке · %d/3"%int(state.get("dispatch_count",0))
 		return "1/2 · Подойдите к трём отмеченным квитанциям · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
 	if mode=="demolition" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
@@ -2148,6 +2149,9 @@ func status_text() -> String:
 	if mode=="artillery_battery" and not done and not failed and not route.is_empty() and stage<route.size():
 		return "1/2 · %d/2" % int(state.get("support_count",0)) if int(state.get("support_count",0))<2 else "1/2 · Журнал %dс" % maxi(0,ceili(6.0-float(state.get("support_hold",0.0))))
 	if mode=="deliver" and not done and not failed and not route.is_empty() and stage<route.size():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if not bool(state.get("dispatch_terminal_started",false)):return "1/2 · Ввод [E]"
+			if int(state.get("dispatch_count",0))==3 and not bool(state.get("dispatch_terminal_verified",false)):return "1/2 · Реестр [E]"
 		return "1/2 · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Реестр %dс" % maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.0))))
 	if mode=="demolition" and not done and not failed and not route.is_empty() and stage<route.size():
 		if stage==0:return "1/4 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
