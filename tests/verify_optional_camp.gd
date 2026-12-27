@@ -10,7 +10,7 @@ func check(ok:bool,label:String)->void:
 	if not ok:failures+=1
 func _ready()->void:_run.call_deferred()
 func _run()->void:
-	world=load("res://world/missions/mission_world.tscn").instantiate();world.mission_seed=22;world.difficulty_index=4;add_child(world)
+	world=load("res://world/missions/mission_world.tscn").instantiate();world.mission_seed=13;world.difficulty_index=4;add_child(world)
 	var start:=Time.get_ticks_msec()
 	while world.phase=="landing" and Time.get_ticks_msec()-start<60000:await get_tree().process_frame
 	await frames(12)
@@ -18,7 +18,7 @@ func _run()->void:
 	for job in world.side_jobs:
 		if job.id=="side_infected_camp":camp=job;break
 	if not is_instance_valid(camp):check(false,"camp generated");get_tree().quit(1);return
-	var summary:=MissionGenerator.generate_summary(22,4)
+	var summary:=MissionGenerator.generate_summary(13,4)
 	var routes:=true
 	for p in camp.points:routes=routes and world.is_spawn_pos_walkable(p,8.)
 	check(summary.side_objective_count==world.side_jobs.size() and camp.points.size()==3 and routes and world._side_bonus()==0,"generated real camp with valid three growth points, no premature reward")

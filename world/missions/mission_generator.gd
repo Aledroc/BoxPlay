@@ -256,6 +256,17 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			"base_count": base_count
 		})
 
+	# All seven existing optional types can appear on any normal difficulty.
+	# Mix field jobs with developed sites, without forcing a fixed trio.
+	var available:=mini(side_count,maxi(0,candidates.size()-count))
+	var side_pool: Array[Dictionary] = []
+	side_pool.append_array(SIDE_OBJECTIVE_TYPES if station_count<=0 else SIDE_OBJECTIVE_TYPES.slice(0,4))
+	_shuffle(side_pool, rng)
+	if station_count<=0:
+		_balance_optional_mix(side_pool,available)
+	var side_types:Array[String]=[]
+	for i in available:side_types.append(str(side_pool[i%side_pool.size()].id))
+
 	# Metadata must use the exact same actual station roll, including any
 	# RNG consumed by its parameters. Return before expensive terrain work.
 	if summary_only:
@@ -266,24 +277,9 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 				"objective":{"id":str(objective.get("id","")),"title":str(objective.get("title","")),"mode":str(objective.get("mode",""))}})
 		return {"seed": seed_value, "difficulty": difficulty_index, "name": operation_title,
 			"biome": biome, "station_count": count, "is_night": is_night, "stations": metadata_stations,
-			"sector_id":sector_id,"side_objective_count":mini(side_count,maxi(0,candidates.size()-count))}
+			"sector_id":sector_id,"side_objective_count":available,"side_types":side_types}
 
 	# 3b. Independent side objectives placed on the remaining Poisson points.
-	var side_pool: Array[Dictionary] = []
-	side_pool.append_array(SIDE_OBJECTIVE_TYPES if station_count<=0 else SIDE_OBJECTIVE_TYPES.slice(0,4))
-	_shuffle(side_pool, rng)
-	# Reserve three distinct optional sites in normal sorties if space allows,
-	# retaining the seeded variety of the remaining jobs.
-	if station_count<=0:
-		var available:=mini(side_count,maxi(0,candidates.size()-count))
-		if available>0 and available<side_pool.size():
-			var reserved:=["side_infected_camp","side_medical_camp","side_waypost"]
-			for r in mini(available,reserved.size()):
-				for i in side_pool.size():
-					if side_pool[i].id==reserved[r]:
-						var displaced:=side_pool[r]
-						side_pool[r]=side_pool[i];side_pool[i]=displaced
-						break
 	var side_objectives: Array[Dictionary] = []
 	for si in side_count:
 		var cand_idx := count + si
@@ -621,6 +617,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 		"station_count": count,
 		"side_objectives": side_objectives,
 		"side_objective_count": side_objectives.size(),
+		"side_types": side_types,
 		"grid_cols": GRID_COLS,
 		"grid_rows": GRID_ROWS,
 		"chunk_size": CHUNK_SIZE,
@@ -960,6 +957,22 @@ static func _roll_params(objective: Dictionary, diff: Dictionary, rng: RandomNum
 
 static func _roll_modifiers(diff: Dictionary, rng: RandomNumberGenerator, _index: int, _count: int) -> Array[Dictionary]:
 	return MissionModifiers.roll_for_station(int(diff.get("level", 1)), rng)
+
+
+# Retain the seeded shuffle unless its prefix would consist entirely of one
+# family. No extra random draws, no duplicates before all seven are used.
+static func _balance_optional_mix(pool:Array[Dictionary],available:int)->void:
+	var limit:=mini(available,pool.size())
+	if limit<2:return
+	var site_ids:=["side_infected_camp","side_medical_camp","side_waypost"]
+	var first_is_site:bool=pool[0].id in site_ids
+	for i in range(1,limit):
+		if (pool[i].id in site_ids)!=first_is_site:return
+	for i in range(limit,pool.size()):
+		if (pool[i].id in site_ids)!=first_is_site:
+			var displaced:=pool[limit-1]
+			pool[limit-1]=pool[i];pool[i]=displaced
+			return
 
 
 static func _shuffle(arr: Array[Dictionary], rng: RandomNumberGenerator) -> void:

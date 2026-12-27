@@ -5,7 +5,9 @@ func _ready()->void:
 
 func _run()->void:
 	var failures:=0
-	for row in [[777,0,1,1,3,4],[22,4,1,2,4,5],[431,9,2,3,6,8]]:
+	var first_low:Array[String]=[]
+	var covered:Dictionary={}
+	for row in [[777,0,1,1,3,4],[22,0,1,1,3,4],[431,9,2,3,6,8]]:
 		var seed_value:int=row[0];var difficulty:int=row[1]
 		var summary:=MissionGenerator.generate_summary(seed_value,difficulty)
 		var plan:=MissionGenerator.generate(seed_value,difficulty)
@@ -16,9 +18,26 @@ func _run()->void:
 		var budget:bool=main_count>=row[2] and main_count<=row[3] and side_count>=row[4] and side_count<=row[5]
 		var all_positions:Array[Vector2]=[plan.landing_pos,plan.extract_pos]
 		var distinct_titles:Dictionary={}
+		var distinct_types:Dictionary={}
+		var side_types:Array[String]=[]
+		var has_site:=false;var has_field:=false
 		for entry in plan.stations+plan.side_objectives:
 			all_positions.append(entry.pos)
-			if entry.get("optional",false):distinct_titles[entry.title]=true
+			if entry.get("optional",false):
+				distinct_titles[entry.title]=true
+				distinct_types[entry.id]=true;covered[entry.id]=true;side_types.append(entry.id)
+				if entry.id in ["side_infected_camp","side_medical_camp","side_waypost"]:has_site=true
+				else:has_field=true
+		var variation:=true
+		if difficulty==0:
+			if first_low.is_empty():first_low=side_types.duplicate()
+			else:
+				var previous:=first_low.duplicate();previous.sort()
+				var current:=side_types.duplicate();current.sort()
+				variation=previous!=current
+		var diverse:bool=has_site and has_field and distinct_types.size()==mini(side_count,MissionGenerator.SIDE_OBJECTIVE_TYPES.size()) and variation
+		if difficulty==9:diverse=diverse and covered.size()==MissionGenerator.SIDE_OBJECTIVE_TYPES.size()
+		same=same and summary.side_types==side_types and plan.side_types==side_types and MissionGenerator.generate_summary(seed_value,difficulty).side_types==side_types
 		var spacing:=true
 		for i in all_positions.size():
 			for j in range(i+1,all_positions.size()):
@@ -36,8 +55,8 @@ func _run()->void:
 		for i in range(1,all_positions.size()):
 			var target:=all_positions[i];var path:=NavigationServer2D.map_get_path(nav,plan.landing_pos,target,true)
 			if not path.is_empty() and path[-1].distance_to(target)<80.:reached+=1
-		var ok:=same and budget and spacing and distinct_titles.size()==side_count and reached==all_positions.size()-1
-		print("OPERATION_BUDGET seed=",seed_value," difficulty=",difficulty+1," main=",main_count," optional=",side_count," same=",same," spacing=",spacing," reachable=",reached,"/",all_positions.size()-1," ok=",ok)
+		var ok:=same and budget and spacing and diverse and distinct_titles.size()==side_count and reached==all_positions.size()-1
+		print("OPERATION_BUDGET seed=",seed_value," difficulty=",difficulty+1," main=",main_count," optional=",side_count," same=",same," spacing=",spacing," types=",side_types," diverse=",diverse," reachable=",reached,"/",all_positions.size()-1," ok=",ok)
 		if not ok:failures+=1
 		room.queue_free();await get_tree().process_frame
 	print("OPERATION_BUDGET_RESULT failures=",failures)
