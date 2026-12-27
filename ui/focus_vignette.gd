@@ -4,6 +4,8 @@ extends CanvasLayer
 const SHADE := preload("res://ui/focus_vignette.gdshader")
 const FADE_IN_SPEED := 5.0
 const FADE_OUT_SPEED := 6.25
+# Close game entities must remain readable regardless of camera zoom.
+const NEAR_SAFETY_WORLD := 150.0
 
 var _world: Node
 var _mission_hud: CanvasLayer
@@ -79,7 +81,7 @@ func _process(delta: float) -> void:
 		var xform := _local_actor.get_global_transform_with_canvas()
 		var origin := xform * Vector2(0.0,-11.0)
 		var rendered_facing := xform.basis_xform(_local_actor.facing_direction)
-		var nearby_display_size := xform.basis_xform(Vector2(0.0,100.0)).length()
+		var nearby_display_size := xform.basis_xform(Vector2(0.0,NEAR_SAFETY_WORLD)).length()
 		_update_pointer_visual(dt, get_viewport().get_mouse_position(), get_viewport().get_visible_rect().size, origin, rendered_facing, nearby_display_size)
 	_step(dt, held, permitted)
 	_update_entity_presentation(dt)
@@ -90,9 +92,9 @@ func _update_pointer_visual(delta: float, pointer: Vector2, frame: Vector2, orig
 	_focus_origin = origin / frame
 	_material.set_shader_parameter("frame_aspect", frame.x / frame.y)
 	_material.set_shader_parameter("focus_origin", _focus_origin)
-	# Roughly one to two rendered body heights, bounded to keep the cone
-	# readable at small and wide viewports. No model or world geometry edit.
-	_near_radius_px = clampf(near_px,frame.y*0.11,frame.y*0.18)
+	# Match the fixed world-space safe area at every camera zoom. The old
+	# viewport upper cap could place nearby enemies outside the lit circle.
+	_near_radius_px = maxf(near_px,frame.y*0.11)
 	_material.set_shader_parameter("near_radius",_near_radius_px/frame.y)
 	_material.set_shader_parameter("near_feather",_near_radius_px*0.35/frame.y)
 	var d := pointer - origin
@@ -141,6 +143,12 @@ func _update_entity_presentation(delta: float) -> void:
 		if not node is CreatureBase or node == _local_actor:
 			continue
 		current_entities[node] = true
+		# Restore immediately on entry into danger range, even if a distant
+		# behind-the-player entity was previously completely hidden.
+		if not node.is_dead and node.global_position.distance_squared_to(_local_actor.global_position)<=NEAR_SAFETY_WORLD*NEAR_SAFETY_WORLD:
+			_replace_presentation_alpha(node,1.0)
+			_presentation_alpha.erase(node)
+			continue
 		var visible_fraction := _cone_entity_visibility(node.get_global_transform_with_canvas().origin,frame)
 		var goal := lerpf(1.0,visible_fraction,strength)
 		if goal >= 0.999 and not _presentation_alpha.has(node):
