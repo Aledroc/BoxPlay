@@ -114,6 +114,9 @@ var _intro_hud_alpha:=0.
 var _heli: Sprite2D = null
 var _heli_target: Vector2 = Vector2.ZERO
 var extraction_state: String = "idle"
+var _extract_terminal:Node2D
+var _extract_terminal_prompt:Label
+const EXTRACT_TERMINAL_RADIUS:=44.
 var extraction_timer: float = 0.0
 var extraction_hold_duration: float = 120.0
 var extraction_depart_duration: float = 30.0
@@ -225,7 +228,7 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 				_put_down_side_cargo(actor)
 			return
 		if action=="extract":
-			if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
+			if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor) and not actor.input_locked:
 				mission_state["force_call_extraction"]=true
 			return
 		if action=="trophy":
@@ -764,6 +767,7 @@ func _process(delta: float) -> void:
 		_request_grenade_selection(inventory_actor,false)
 	_tick_field_terminal()
 	_update_dispatch_prompt(inventory_actor)
+	_update_extraction_terminal(inventory_actor)
 	_update_game_throw_preview(inventory_actor,delta)
 	if phase!="landing" and _intro_hud_alpha<1.:
 		if _intro_hud_alpha<=.001 and _intro_started and not is_instance_valid(_intro_bars):_ensure_airlift_audio();_airlift_audio.cue_interface()
@@ -1024,7 +1028,7 @@ func _input(event:InputEvent)->void:
 		else:_claim_nearest_rescue(actor)
 		get_viewport().set_input_as_handled()
 		return
-	if phase=="extraction" and extraction_state=="idle" and actor.global_position.distance_to(extract_pos)<=140. and not actor.input_locked:
+	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor) and not actor.input_locked:
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("extract")
 		else:mission_state["force_call_extraction"]=true
 		get_viewport().set_input_as_handled()
@@ -2119,13 +2123,10 @@ func _tick_client_extraction_visual(delta:float)->void:
 func _tick_extraction(delta: float) -> void:
 	match extraction_state:
 		"idle":
-			var near_extract := false
-			for p in get_alive_players():
-				if p.global_position.distance_to(extract_pos) <= 140.0:
-					near_extract = true
-					break
+			# Only E at the physical terminal sets this confirmed action.
+			# No anywhere-in-pad raw key polling (which used to collide with vehicles).
 			var force_call := bool(mission_state.get("force_call_extraction", false))
-			if near_extract and (Input.is_key_pressed(KEY_E) or force_call):
+			if force_call:
 				mission_state["force_call_extraction"] = false
 				extraction_state = "holding"
 				extraction_timer = extraction_hold_duration
@@ -2209,6 +2210,35 @@ func _complete_station() -> void:
 	_open_extraction()
 
 
+func _extraction_console_position()->Vector2:
+	# The clearing is generated around extract_pos. A position on its upper
+	# rim leaves the actual helicopter arrival area unobstructed.
+	var offset:=Vector2(0.,-112.)
+	if extract_pos.y<180.:offset=Vector2(0.,112.)
+	return extract_pos+offset
+
+func _ensure_extraction_terminal()->void:
+	if is_instance_valid(_extract_terminal):return
+	_extract_terminal=Node2D.new();_extract_terminal.name="ExtractionConsole";_extract_terminal.position=_extraction_console_position();_extract_terminal.z_index=2
+	add_child(_extract_terminal)
+	var tex:=preload("res://assets/missions/extraction_console.svg")
+	var spr:=Sprite2D.new();spr.texture=tex;spr.scale=Vector2.ONE*(60./tex.get_width());spr.offset.y=-tex.get_height()*.5
+	_extract_terminal.add_child(spr);GameGroundShadow.attach(_extract_terminal,spr,"radio",-2)
+	_extract_terminal_prompt=Label.new();_extract_terminal_prompt.text="[E] ВЫЗВАТЬ ВЕРТОЛЁТ";_extract_terminal_prompt.position=Vector2(-110.,-86.)
+	_extract_terminal_prompt.size=Vector2(220.,24.);_extract_terminal_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_extract_terminal_prompt.add_theme_font_size_override("font_size",12);_extract_terminal_prompt.add_theme_color_override("font_color",Color("#f3d9a3"));_extract_terminal_prompt.add_theme_color_override("font_outline_color",Color("#181910"));_extract_terminal_prompt.add_theme_constant_override("outline_size",4)
+	_extract_terminal_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_extract_terminal.add_child(_extract_terminal_prompt);_extract_terminal_prompt.hide()
+
+func _near_extraction_terminal(actor:PlayerEntity)->bool:
+	return is_instance_valid(actor) and not actor.is_dead and actor.global_position.distance_to(_extraction_console_position())<=EXTRACT_TERMINAL_RADIUS
+
+func _update_extraction_terminal(actor:PlayerEntity)->void:
+	if phase!="extraction":
+		if is_instance_valid(_extract_terminal):_extract_terminal.hide()
+		return
+	_ensure_extraction_terminal();_extract_terminal.show()
+	_extract_terminal_prompt.visible=extraction_state=="idle" and _near_extraction_terminal(actor) and not actor.map_open and not actor.input_locked
+
 func _open_extraction() -> void:
 	if is_instance_valid(_heli):
 		_heli.queue_free()
@@ -2217,8 +2247,9 @@ func _open_extraction() -> void:
 	extraction_state = "idle"
 	extraction_timer = 0.0
 	_extraction_wave_timer = 0.0
+	_ensure_extraction_terminal()
 	var resolved_with_failures:=objectives.any(func(obj):return obj.is_failed())
-	_notify("ОСТАЛЬНЫЕ ЗАДАНИЯ ЗАКРЫТЫ — ЭВАКУАЦИЯ [E]" if resolved_with_failures else "ВСЕ ЗАДАНИЯ ВЫПОЛНЕНЫ — ВЫЗОВИТЕ ВЕРТОЛЁТ НА ТОЧКЕ ЭВАКУАЦИИ [E]")
+	_notify("ОСТАЛЬНЫЕ ЗАДАНИЯ ЗАКРЫТЫ — ТЕРМИНАЛ ЭВАКУАЦИИ [E]" if resolved_with_failures else "ЭВАКУАЦИЯ · ПОДОЙДИТЕ К ТЕРМИНАЛУ [E]")
 
 
 func _finish_mission(success: bool) -> void:

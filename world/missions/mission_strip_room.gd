@@ -1791,7 +1791,7 @@ func _build_pads() -> void:
 	_pads_root.z_index = -5
 	add_child(_pads_root)
 	_make_helipad(landing_pos, "H", Color(0.92, 0.88, 0.72, 0.52))
-	_make_helipad(extract_pos, "E", Color(0.98, 0.82, 0.25, 0.65))
+	_make_helipad(extract_pos, "", Color(0.98, 0.82, 0.25, 0.65))
 
 
 func _make_helipad(center: Vector2, glyph: String, col: Color) -> void:
@@ -1818,6 +1818,7 @@ func _make_helipad(center: Vector2, glyph: String, col: Color) -> void:
 	ring.default_color = col
 	pad.add_child(ring)
 
+	if glyph.is_empty():return
 	var lbl := Label.new()
 	lbl.text = glyph
 	lbl.position = Vector2(-24.0, -34.0)
