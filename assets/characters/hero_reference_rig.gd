@@ -29,6 +29,7 @@ var _held_near_uv:=Vector2(.29,.5)
 var _held_far_uv:=Vector2(.65,.5)
 
 func reset_life_pose()->void:
+	clear_oyster_gag()
 	super.reset_life_pose()
 	_pose_initialized=false;_held_visible=false;_held_grip_error=0.
 
@@ -568,3 +569,54 @@ func apply_oyster_collapse(age:float,facing:Vector2)->void:
 		_pose_joint("hand_"+limb,-elbow*.45,layer+2)
 	_insertion_keyed=false
 	_locomotion_mode="idle"
+
+# A local bar performance, applied AFTER normal/seat pose. All limbs stay
+# connected and the character's gameplay root, hitboxes and stats are untouched.
+var _oyster_gag_transform:=false
+func clear_oyster_gag()->void:
+	if not _oyster_gag_transform:return
+	_oyster_gag_transform=false
+	scale=Vector2.ONE;position=Vector2.ZERO;modulate=Color.WHITE
+
+func apply_oyster_gag(kind:String,t:float,duration:float,seated:bool,facing:Vector2)->void:
+	if not is_configured() or not uses_reference_pose():return
+	_oyster_gag_transform=true
+	var w:=smoothstep(0.,.35,t)*(1.-smoothstep(duration-1.,duration,t))
+	var side:=1. if facing.x>=0. else -1.
+	var pulse:=sin(t*TAU*1.5)
+	var tilt:=0.;var jump:=0.;var a:=0.;var b:=0.;var e:=0.;var head_angle:=0.
+	var step:=0.;var size_factor:=1.;var tint:=Color.WHITE;var alpha:=1.
+	match kind:
+		"lotus_tea": tilt=.15*pulse;a=-.85+.28*pulse;b=.85+.25*cos(t*9.);e=.75;step=.34*pulse;jump=3.*absf(pulse)
+		"pier_rum": tilt=.19*pulse;jump=9.*pow(absf(pulse),3.);a=-.5;b=.65;e=.4
+		"ginger_spark": tilt=.13*pulse;a=-1.38+.25*pulse;b=1.38+.25*pulse;e=.9;jump=5.*absf(pulse);tint=Color(1.2,.83,.65)
+		"rain_bitter": tilt=.08*pulse;a=-1.7;b=1.55;e=.65;head_angle=.12*pulse
+		"tin_coffee": tilt=.12*sin(t*24.);step=.55*sin(t*26.);jump=4.*absf(sin(t*19.));a=-.42+.4*pulse;b=.42+.4*pulse;e=.45;head_angle=.09*sin(t*21.)
+		"lime_tonic":size_factor=.48;step=.43*sin(t*18.);a=.23*pulse;b=-a
+		"salt_lager":tilt=-side*.16*sin(t*3.);a=-.55;b=.35;e=.65;head_angle=-side*.22*sin(t*3.)
+		"smoked_plum":tilt=.12*pulse;a=-.95+.42*pulse;b=.35;e=.6;head_angle=.1*cos(t*8.)
+		"citrus_grogg":size_factor=1.55;step=.20*sin(t*4.);a=.38*pulse;b=-a;e=.2
+		"night_vermouth":alpha=1.-.94*smoothstep(.7,1.35,t)*(1.-smoothstep(1.9,2.6,t));a=-.75;b=.75;e=.55
+		"rice_frost":a=-.5;b=.5;e=.72;head_angle=.06;tint=Color(.73,1.04,1.13)
+		"sober_lager":head_angle=.08*sin(t*7.);a=.2;b=-.2
+		"black_tide":tilt=.2*pulse;head_angle=.14*pulse;a=-.50;b=.5;e=.3
+	# Root scale relative to real feet, not gameplay position; prevent a jump
+	# or a new leg pose from moving a seated operative through the chair.
+	scale=Vector2.ONE*lerpf(1.,size_factor,w)
+	position=Vector2(0.,-jump*w if not seated else 0.)
+	modulate=tint.lerp(Color.WHITE,1.-w);modulate.a=alpha
+	_insertion_keyed=true
+	var torso:Bone2D=_bones["torso"]
+	var head:Bone2D=_bones["head"]
+	torso.rotation+=tilt*w;head.rotation+=head_angle*w-tilt*w*.5
+	# Opposite arms, with independent elbow angles; set rotation offsets after
+	# the shared rig's normal posture, preserving joint lengths and layer order.
+	for limb in ["left","right"]:
+		var left:bool=limb=="left";var upper:Bone2D=_bones["upper_arm_"+limb];var fore:Bone2D=_bones["forearm_"+limb]
+		upper.rotation=lerp_angle(upper.rotation,(a if left else b)*side,w)
+		fore.rotation=lerp_angle(fore.rotation,(e if left else -e)*side,w)
+		if not seated and absf(step)>.0001:
+			var thigh:Bone2D=_bones["thigh_"+limb];var shin:Bone2D=_bones["shin_"+limb];var foot:Bone2D=_bones["foot_"+limb]
+			var s:=step*(1. if left else -1.)*w
+			thigh.rotation+=s;shin.rotation-=s*.66;foot.rotation-=s*.34
+	_insertion_keyed=false

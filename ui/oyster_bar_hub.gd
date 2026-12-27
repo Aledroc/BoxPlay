@@ -59,9 +59,9 @@ var _tavern: OysterTavernScene
 var _seat_picker:OysterGamePicker
 var _pending_drink_reaction:=""
 const COLLAPSE_END:=4.85
-const DRINK_SPECIALS:Dictionary={"lotus_tea":1,"pier_rum":2,"ginger_spark":3,"rain_bitter":4,"tin_coffee":5,"lime_tonic":6,"salt_lager":7,"smoked_plum":8,"citrus_grogg":9,"night_vermouth":10}
-var _special_mode:=0
-var _special_time:=0.
+const WORLD_GAG:=preload("res://effects/oyster_world_gag.gd")
+var _active_gags:Dictionary={}
+var _pending_group_slots:Array=[]
 var _blackout_actor:PlayerEntity
 var _blackout_age:=-1.
 var _seat_wait:=0.
@@ -77,7 +77,6 @@ var _drink_fx_rect: ColorRect
 var _drink_fx_mat: ShaderMaterial
 var _fx_time := 0.0
 var _cur_intensity := 0.0
-var _fx_particles: Array[Dictionary] = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -200,26 +199,88 @@ func _process(delta: float) -> void:
 	_sync_with_lobby()
 	_update_drink_fx(delta)
 	_play_pending_world_effect()
+	_tick_gags(delta)
 	_tick_blackout(delta)
 
-func queue_world_drink_effect(drink_id:String)->void:
+func queue_world_drink_effect(drink_id:String,group_slots:Array=[])->void:
 	_pending_drink_reaction=drink_id
-	if OysterLoreData.is_sober_drink(drink_id):
-		_special_time=0.;_special_mode=0
-	else:
-		_special_mode=int(DRINK_SPECIALS.get(drink_id,0));_special_time=8.0
+	_pending_group_slots=group_slots.duplicate()
+
+func _clear_gag(actor:PlayerEntity)->void:
+	if not is_instance_valid(actor):return
+	var id:=actor.get_instance_id()
+	var gag:Node2D=_active_gags.get(id)
+	if is_instance_valid(gag):gag.clear_pose()
+	_active_gags.erase(id)
+
+func _clear_all_gags()->void:
+	for gag in _active_gags.values():
+		if is_instance_valid(gag):gag.clear_pose()
+	_active_gags.clear()
+
+func _start_gag(actor:PlayerEntity,kind:String,local:bool)->void:
+	if not is_instance_valid(actor) or not _lobby.is_in_blue_oyster(actor):return
+	_clear_gag(actor)
+	if local and OysterLoreData.is_sober_drink(kind):
+		if is_blackout_active():_finish_blackout()
+		_cur_intensity=0.
+	if local and not OysterLoreData.is_sober_drink(kind) and (SaveData.get_oyster_intoxication()>=OysterLoreData.MAX_MUGS_PER_LOBBY or kind=="black_tide"):
+		_begin_blackout(actor)
+		return
+	if local and kind in WORLD_GAG.REQUIRES_STANDING and int(actor.get_meta("lobby_bar_seat",-1))>=0:
+		_lobby.request_blue_oyster_seat()
+		if is_instance_valid(_seat_picker):_seat_picker.hide()
+	var gag:=WORLD_GAG.new()
+	gag.setup(actor,kind)
+	_active_gags[actor.get_instance_id()]=gag
 
 func _play_pending_world_effect()->void:
 	if _pending_drink_reaction.is_empty() or not is_instance_valid(_lobby) or is_tavern_open() or is_seat_picker_open() or is_instance_valid(_lobby._delta_table):return
 	var actor:PlayerEntity=_lobby._get_local_player()
-	if not is_instance_valid(actor) or not _lobby.is_in_blue_oyster(actor):
-		_pending_drink_reaction="";return
 	var chosen:=_pending_drink_reaction
-	var effect:=preload("res://ui/oyster_drink_reaction.gd").new(chosen)
-	_pending_drink_reaction=""
-	actor.visual_root.add_child(effect)
-	effect.follow_actor(actor)
-	if not OysterLoreData.is_sober_drink(chosen) and SaveData.get_oyster_intoxication()>=OysterLoreData.MAX_MUGS_PER_LOBBY:_begin_blackout(actor)
+	var slots:=_pending_group_slots.duplicate()
+	_pending_drink_reaction="";_pending_group_slots.clear()
+	if not is_instance_valid(actor) or not _lobby.is_in_blue_oyster(actor):return
+	_start_gag(actor,chosen,true)
+	# The existing toast names include the participant slot. Each participant
+	# renders the same type of world gag for the other known participants.
+	# This does not add RPCs, change profile data or move remote actors.
+	for slot in slots:
+		var companion:PlayerEntity=_lobby.players_by_slot.get(int(slot))
+		if is_instance_valid(companion) and companion!=actor:_start_gag(companion,chosen,false)
+
+func _tick_gags(delta:float)->void:
+	if not is_instance_valid(_lobby):_clear_all_gags();return
+	var local_actor:PlayerEntity=_lobby._get_local_player()
+	for key in _active_gags.keys():
+		var gag:Node2D=_active_gags[key]
+		if not is_instance_valid(gag):_active_gags.erase(key);continue
+		var actor:PlayerEntity=gag.actor
+		if not is_instance_valid(actor) or not _lobby.is_in_blue_oyster(actor) or not gag.advance(delta,actor==local_actor):
+			gag.clear_pose();_active_gags.erase(key);continue
+		# A brief visual vanishing for the whole party; only the host/offline
+		# local player may actually transfer to a connected free point.
+		if gag.kind=="night_vermouth" and gag.age>=1.55 and not gag.teleported:
+			gag.teleported=true
+			if actor==local_actor and not _lobby._is_lan_client() and int(actor.get_meta("lobby_bar_seat",-1))<0:
+				_teleport_gag(actor)
+
+func is_world_gag_locked()->bool:
+	if not is_instance_valid(_lobby):return false
+	var actor:PlayerEntity=_lobby._get_local_player()
+	if not is_instance_valid(actor):return false
+	var gag:Node2D=_active_gags.get(actor.get_instance_id())
+	return is_instance_valid(gag) and gag.kind=="rice_frost" and gag.age<3.8
+
+func _teleport_gag(actor:PlayerEntity)->void:
+	var room:Node2D=_lobby._bar_room
+	var start:Vector2=actor.global_position-room.global_position
+	var candidates:Array[Vector2]=[]
+	for cell in room._door_reachable:
+		var p:Vector2=Vector2(cell)*room.WALK_CELL
+		var d:=p.distance_to(start)
+		if d>=36. and d<=115. and room._arrival_clear(p,actor,_lobby.players):candidates.append(p)
+	if not candidates.is_empty():actor.accept_lobby_portal_position(room.global_position+candidates.pick_random())
 
 func _build_blackout_cover()->void:
 	_blackout_cover=ColorRect.new();_blackout_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -236,6 +297,7 @@ func is_blackout_active()->bool:return _blackout_age>=0.
 
 func _begin_blackout(actor:PlayerEntity)->void:
 	if is_blackout_active() or not is_instance_valid(actor):return
+	_clear_gag(actor)
 	_blackout_actor=actor;_blackout_age=0.;_seat_wait=0.;_blackout_impact=false;_stumble_prepared=false
 	var seat:=int(actor.get_meta("lobby_bar_seat",-1))
 	var face:Vector2=actor.facing_direction
@@ -314,6 +376,7 @@ func _input(event:InputEvent)->void:
 		_finish_blackout();get_viewport().set_input_as_handled()
 
 func _exit_tree()->void:
+	_clear_all_gags()
 	if is_instance_valid(_blackout_actor):
 		_blackout_actor.remove_meta("oyster_collapse_age");_blackout_actor.remove_meta("oyster_collapse_side")
 		_blackout_actor.input_locked=int(_blackout_actor.get_meta("lobby_bar_seat",-1))>=0
@@ -384,60 +447,20 @@ func _sync_with_lobby() -> void:
 		_exit_btn.disabled = (legacy_exit as Button).disabled
 
 func _update_drink_fx(delta: float) -> void:
-	if not is_instance_valid(_drink_fx_rect) or _drink_fx_mat == null:
-		return
-	var mugs := SaveData.get_oyster_intoxication() if is_instance_valid(SaveData) else 0
-	var buff_id := SaveData.get_oyster_active_buff() if is_instance_valid(SaveData) else ""
-	_special_time=maxf(0.,_special_time-delta)
-	var target_intensity := 0.0
-	if mugs == 1:
-		target_intensity = 0.23
-	elif mugs == 2:
-		target_intensity = 0.43
-	elif mugs >= 3:
-		target_intensity = 0.68
-	_cur_intensity = move_toward(_cur_intensity, target_intensity, delta * 0.9)
-	_drink_fx_rect.visible = _cur_intensity > 0.01
-	if not _drink_fx_rect.visible:
-		if not _fx_particles.is_empty():
-			_fx_particles.clear()
-			queue_redraw()
-		return
-	_fx_time += delta
-	var vis := OysterLoreData.get_drink_visual(buff_id)
-	var tint: Color = vis.get("tint", VietnamTheme.COL_GOLD)
-	_drink_fx_mat.set_shader_parameter("time_sec", _fx_time)
-	_drink_fx_mat.set_shader_parameter("special_mode",_special_mode)
-	_drink_fx_mat.set_shader_parameter("special_strength",smoothstep(0.,1.4,_special_time)*(1.-smoothstep(7.7,8.,_special_time)))
-	_drink_fx_mat.set_shader_parameter("intensity", _cur_intensity)
-	_drink_fx_mat.set_shader_parameter("sway_amp", float(vis.get("sway", 0.4)))
-	_drink_fx_mat.set_shader_parameter("double_vision", float(vis.get("double_vision", 0.3)))
-	_drink_fx_mat.set_shader_parameter("chroma", float(vis.get("chroma", 0.25)))
-	_drink_fx_mat.set_shader_parameter("tint_color", Vector3(tint.r, tint.g, tint.b))
-	_drink_fx_mat.set_shader_parameter("tint_strength", 0.24)
-	_drink_fx_mat.set_shader_parameter("vignette", float(vis.get("vignette", 0.4)))
-
-	if _fx_particles.size() < 18 and randf() < delta * (4.0 + _cur_intensity * 8.0):
-		_fx_particles.append({
-			"pos": Vector2(randf() * maxf(1.0, size.x), maxf(1.0, size.y) * randf_range(0.65, 1.0)),
-			"vel": Vector2(randf_range(-14.0, 14.0), -randf_range(18.0, 46.0)),
-			"r": randf_range(2.0, 5.5),
-			"life": randf_range(1.2, 2.6),
-			"color": tint
-		})
-	for i in range(_fx_particles.size() - 1, -1, -1):
-		var p: Dictionary = _fx_particles[i]
-		p["pos"] = (p["pos"] as Vector2) + (p["vel"] as Vector2) * delta
-		p["life"] = float(p["life"]) - delta
-		if float(p["life"]) <= 0.0:
-			_fx_particles.remove_at(i)
-	queue_redraw()
-
-func _draw() -> void:
-	for p in _fx_particles:
-		var c: Color = p["color"]
-		c.a = clampf(float(p["life"]) * 0.22 * _cur_intensity, 0.0, 0.28)
-		draw_circle(p["pos"], float(p["r"]), c)
+	if not is_instance_valid(_drink_fx_rect) or _drink_fx_mat == null:return
+	# One subtle, neutral intoxication cue only. No individual drink shader,
+	# tint, hallucination or screen-space particles.
+	var mugs:=SaveData.get_oyster_intoxication() if is_instance_valid(SaveData) else 0
+	var target:=float(mugs)*.065 if is_instance_valid(_lobby) and _lobby.is_in_blue_oyster(_lobby._get_local_player()) else 0.
+	_cur_intensity=move_toward(_cur_intensity,target,delta*.9)
+	_drink_fx_rect.visible=_cur_intensity>.01
+	if not _drink_fx_rect.visible:return
+	_fx_time+=delta
+	_drink_fx_mat.set_shader_parameter("time_sec",_fx_time)
+	_drink_fx_mat.set_shader_parameter("intensity",_cur_intensity)
+	_drink_fx_mat.set_shader_parameter("sway_amp",.35)
+	_drink_fx_mat.set_shader_parameter("double_vision",.16)
+	_drink_fx_mat.set_shader_parameter("vignette",.15)
 
 func _build_ui() -> void:
 	# Верхний баннер-приглашение в стиле VietnamTheme

@@ -631,6 +631,8 @@ const DRINKS := [
 	{"id": "smoked_plum", "name": "Копчёная слива", "note": "Сладкая с дымком", "buff_id": "quiet_boot", "color": Color("9b5c7a"), "fx": "mist"},
 	{"id": "citrus_grogg", "name": "Цитрусовый грог", "note": "Тёплый, с корицей", "buff_id": "firm_grip", "color": Color("d87d4a"), "fx": "amber"},
 	{"id": "night_vermouth", "name": "Ночной вермут", "note": "Травы и тень", "buff_id": "clear_head", "color": Color("7ea89a"), "fx": "sparks"},
+	{"id":"rice_frost","name":"Рисовый иней","note":"Холодный рисовый эль","buff_id":"pier_luck","color":Color("bde0dc"),"fx":"mist"},
+	{"id":"black_tide","name":"Чёрный припай","note":"Тёмный лагер · сонный вечер","buff_id":"tent_hearth","color":Color("625040"),"fx":"amber"},
 	{"id":"sober_lager","name":"Утро без помех","note":"Безалкогольный лагер · снимает опьянение и открывает выбор сортов","buff_id":"clear_head","color":Color("a9d8bd"),"fx":"sobering"}
 ]
 

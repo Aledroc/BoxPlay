@@ -400,7 +400,6 @@ func _sync_toast(t:float)->void:
 			var handle:Vector2=mug.position+Vector2(side*3,-3).rotated(mug.rotation)
 			stage.reach(i,elbow,handle)
 			head.rotation=-.12*side*lift
-		if react:_react(i,drink.id)
 	if t>=2.4:_restore_toast_rest()
 	result.text="За возвращение!  ·  "+str(drink.name) if t<1.6 else "Тост завершён · ожидаем подтверждение"
 

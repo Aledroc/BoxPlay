@@ -1,0 +1,2 @@
+# World-space tavern gag cues
+Existing project recordings: bar/strain, clink, impact, card2, sip1, sip2; wooden and water footsteps from the existing licensed footsteps bank (see assets/sounds/footsteps/SOURCES.json). fire_crackle.ogg is a short edited excerpt of assets/sounds/ambient/campfire.ogg, derived from Dma62, Fire_Crackle.wav, CC0-1.0, https://commons.wikimedia.org/wiki/File:Fire_Crackle.wav (see ambient/SOURCES.json). Trimmed from 5.0s for 1.55s, short fades, encoded OGG. No music or external recordings added.

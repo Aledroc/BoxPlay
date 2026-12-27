@@ -1847,7 +1847,7 @@ func is_any_menu_open() -> bool:
 func _sync_local_player_input_lock() -> void:
 	var local_p := _get_local_player()
 	if is_instance_valid(local_p):
-		local_p.input_locked = is_any_menu_open() or int(local_p.get_meta("lobby_bar_seat",-1))>=0
+		local_p.input_locked = is_any_menu_open() or int(local_p.get_meta("lobby_bar_seat",-1))>=0 or (is_instance_valid(_oyster.hub) and _oyster.hub.is_world_gag_locked())
 
 
 func _physics_process(delta: float) -> void:

@@ -158,9 +158,6 @@ func _select_drink(drink: Dictionary) -> void:
 	SoundManager.play_sound("bar/clink.ogg",.8)
 	if is_instance_valid(_reaction):
 		_reaction.queue_free()
-	_reaction = preload("res://ui/oyster_drink_reaction.gd").new(drink.id)
-	_reaction.position = size * Vector2(.22,.32)
-	add_child(_reaction)
 	if sober:
 		mode="toast"
 		_chapter_title="Утро без помех"

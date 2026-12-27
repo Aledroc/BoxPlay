@@ -495,11 +495,14 @@ func _sync_visuals(delta: float) -> void:
 		shadow_sprite.position.y = -position.y
 
 	var facing: Vector2 = parent.facing_direction if "facing_direction" in parent else Vector2.DOWN
-	var social:=parent is PlayerEntity and (bool(parent.get_meta("lobby_social_zone",false)) or parent.has_meta("oyster_collapse_age"))
+	var social:=parent is PlayerEntity and (bool(parent.get_meta("lobby_social_zone",false)) or parent.has_meta("oyster_collapse_age") or parent.has_meta("oyster_gag"))
 	var seat_dir:=int(parent.get_meta("lobby_bar_seat_direction",-1)) if social else -1
 	if seat_dir>=0:facing=LOBBY_SEATED_VISUAL.facing_for(seat_dir)
 	var oyster_age:float=float(parent.get_meta("oyster_collapse_age",-1.)) if social and seat_dir<0 else -1.
 	if oyster_age>=0.:facing=Vector2(float(parent.get_meta("oyster_collapse_side",1.)),0.)
+	if social and seat_dir<0 and oyster_age<0. and str(parent.get_meta("oyster_gag",""))=="lotus_tea":
+		facing=Vector2.from_angle(floorf(float(parent.get_meta("oyster_gag_age",0.))*2.2)*PI*.25)
+
 	var suspended:bool=parent is PlayerEntity and parent.airlift_active
 	var brushing:bool=parent is PlayerEntity and parent.brush_clear_timer>0.0
 	var brush_phase:=1.-clampf(parent.brush_clear_timer/PlayerEntity.BRUSH_ACTION_DURATION,0.,1.) if brushing else -1.
@@ -648,6 +651,10 @@ func _sync_visuals(delta: float) -> void:
 			var seated_measurement:=LOBBY_SEATED_VISUAL.apply(_body_rig,parent,seat_dir,float(parent.get_meta("lobby_bar_seat_height",11.952)),float(parent.get_meta("lobby_bar_footrest",0.)))
 			_update_seated_contacts([] if float(parent.get_meta("lobby_bar_footrest",0.))>0. else seated_measurement.sole_contacts)
 		else:_update_seated_contacts([])
+		if reference_hero and _body_rig.has_method("clear_oyster_gag"):
+			var gag:=str(parent.get_meta("oyster_gag","")) if social and oyster_age<0. else ""
+			if gag.is_empty():_body_rig.clear_oyster_gag()
+			else:_body_rig.apply_oyster_gag(gag,float(parent.get_meta("oyster_gag_age",0.)),float(parent.get_meta("oyster_gag_duration",5.)),seat_dir>=0,facing)
 		if oyster_age>=0. and _body_rig.has_method("apply_oyster_collapse"):_body_rig.apply_oyster_collapse(oyster_age,facing)
 		if suspended and _body_rig.has_method("apply_airlift_pose"):_body_rig.apply_airlift_pose(facing)
 		if not suspended and seat_dir<0:_update_contact_audio(parent,vel,delta)
