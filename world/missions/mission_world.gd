@@ -924,10 +924,10 @@ func _confirm_field_terminal()->void:
 	if _field_terminal_obj==null:
 		_close_field_terminal()
 		return
-	var obj_index:int=_field_terminal_obj.index
+	var obj_index:int=_field_terminal_target_index(_field_terminal_obj)
 	var key:=_field_terminal_key
 	if _is_lan_client():
-		_rpc_request_confirm_field_terminal.rpc_id(1,obj_index,key)
+		if obj_index>=0:_rpc_request_confirm_field_terminal.rpc_id(1,obj_index,key)
 		_close_field_terminal()
 	elif _is_lan_host():
 		_host_confirm_field_terminal(obj_index,key)
@@ -940,20 +940,35 @@ func _rpc_request_confirm_field_terminal(obj_index:int,key:String)->void:
 	if not _is_lan_host():return
 	_host_confirm_field_terminal(obj_index,key)
 
+func _field_terminal_target_index(target:Variant)->int:
+	if target==null:return -1
+	if target is MissionObjective:return target.index
+	var side_idx:=side_jobs.find(target)
+	return objectives.size()+side_idx if side_idx>=0 else -1
+
+func _field_terminal_target_by_index(idx:int)->Variant:
+	if idx>=0 and idx<objectives.size():return objectives[idx]
+	var side_idx:=idx-objectives.size()
+	if side_idx>=0 and side_idx<side_jobs.size():return side_jobs[side_idx]
+	return null
+
 func _host_confirm_field_terminal(obj_index:int,key:String)->void:
-	if phase!="station" or obj_index<0 or obj_index>=objectives.size():return
-	var obj:MissionObjective=objectives[obj_index]
-	if obj==null or obj.done or obj.failed:return
-	if not obj.confirm_field_terminal(key):return
+	if phase not in ["station","extraction"]:return
+	var target:Variant=_field_terminal_target_by_index(obj_index)
+	if target==null or target.done:return
+	if target is MissionObjective and (target.failed or phase!="station"):return
+	if not target.has_method("confirm_field_terminal") or not target.confirm_field_terminal(key):return
 	_rpc_apply_field_terminal_confirm.rpc(obj_index,key)
 
 @rpc("authority","call_local","reliable")
 func _rpc_apply_field_terminal_confirm(obj_index:int,key:String)->void:
-	if obj_index>=0 and obj_index<objectives.size():
-		var obj:MissionObjective=objectives[obj_index]
-		if obj!=null and not obj.done and not obj.failed:
-			obj.apply_remote_field_terminal_confirm(key)
-	if _field_terminal_obj!=null and _field_terminal_obj.index==obj_index and _field_terminal_key==key:
+	var target:Variant=_field_terminal_target_by_index(obj_index)
+	if target!=null and not target.done and not (target is MissionObjective and target.failed):
+		if target.has_method("apply_remote_field_terminal_confirm"):
+			target.apply_remote_field_terminal_confirm(key)
+		elif target.has_method("confirm_field_terminal"):
+			target.confirm_field_terminal(key)
+	if _field_terminal_obj!=null and _field_terminal_target_index(_field_terminal_obj)==obj_index and _field_terminal_key==key:
 		_close_field_terminal()
 
 func _tick_field_terminal()->void:
