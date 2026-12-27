@@ -367,7 +367,7 @@ func _build_operation_phase() -> void:
 	_board_art.anchor_right=.62;_board_art.anchor_bottom=1.0;_board_art.offset_left=10;_board_art.offset_top=68;_board_art.offset_right=-8;_board_art.offset_bottom=-58
 	_board_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(_board_art)
-	_board_header=_mk_label("ДЕЛЬТА-9  /  РАЙОНЫ ОПЕРАЦИЙ",12,Color("#cbbd91"))
+	_board_header=_mk_label("ДЕЛЬТА-9  /  ЧЕТЫРЕ РАЙОНА",12,Color("#cbbd91"))
 	_board_header.offset_left=14;_board_header.offset_top=47;_board_header.offset_right=410;_board_header.offset_bottom=66
 	add_child(_board_header)
 	_board_legend=_mk_label("◆  Выбранный район   ·   ◇  Доступный район",12,VietnamTheme.COL_CREAM)
@@ -947,10 +947,22 @@ func _on_pin_pressed(index: int) -> void:
 func _layout_map() -> void:
 	if _map_layer == null:
 		return
+	# The two upper marks are only 26% of the drawn map apart. Adjust
+	# real hitboxes and caption widths on compact windows, not the map.
+	var map_width:=_map_point(1.,0.).x-_map_point(0.,0.).x
+	var width:=clampf(map_width*.25-5.,98.,PIN_WIDTH)
 	for i in range(operation_rows.size()):
 		var pin: Button = operation_rows[i]
+		var labels:Dictionary=_pin_labels.get(i,{})
+		for key in ["title","stations"]:
+			if labels.has(key):
+				var label:Label=labels[key]
+				label.custom_minimum_size.x=width-10.
+				if key=="title":label.add_theme_font_size_override("font_size",12 if width<124. else 14)
+		pin.custom_minimum_size=Vector2(width,PIN_HEIGHT)
+		pin.size=Vector2(width,PIN_HEIGHT)
 		var spot := _pin_spot(i)
-		pin.position = spot - Vector2(PIN_WIDTH * 0.5, 22.0)
+		pin.position = spot - Vector2(width * 0.5, 22.0)
 
 
 func _pin_spot(index: int) -> Vector2:

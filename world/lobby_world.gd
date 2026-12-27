@@ -29,7 +29,7 @@ const OPERATION_SCENE: PackedScene = preload("res://screens/screen_operation.tsc
 const ARMORY_SCENE: PackedScene = preload("res://ui/armory_screen.tscn")
 const LOADOUT_SCENE: PackedScene = preload("res://ui/loadout_screen.tscn")
 ## How many operations the host offers at the same time.
-const OPERATION_OPTION_COUNT: int = 3
+const OPERATION_OPTION_COUNT: int = 4
 
 const SKIN_OPTIONS: Array[Dictionary] = [
 	{"id": "boxhead", "label": "BOXHEAD"},
@@ -900,19 +900,21 @@ func _open_operation_list() -> void:
 		_show_operation_options(_operation_options)
 
 
-## Three operations of the chosen difficulty, every one of them a different
-## run of the island.
+## Four freshly rolled operations of the chosen difficulty, one per biome.
+## The region identity comes from the actual seed, never a cosmetic label.
 func _roll_operation_options() -> Array:
 	var out: Array = []
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var diff := MissionTypes.difficulty_by_index(selected_difficulty)
 	var choices := MapNoise.ROTATION.duplicate()
-	choices.erase(GameManager.last_operation_biome)
-	for i in range(OPERATION_OPTION_COUNT):
+	# Keep all four regions available even after a mission. Each opening
+	# chooses a new seed independently, with shuffled offer order.
+	for i in range(mini(OPERATION_OPTION_COUNT,choices.size())):
 		var selected: int = choices.pop_at(rng.randi_range(0, choices.size()-1))
-		var seed_value := rng.randi()
+		var seed_value := rng.randi_range(1,0x7ffffffc)
 		seed_value += MapNoise.ROTATION.find(selected) - posmod(seed_value, MapNoise.ROTATION.size())
+		if seed_value==0:seed_value=MapNoise.ROTATION.size()
 		var plan := MissionGenerator.generate_summary(seed_value, selected_difficulty)
 		out.append({
 			"name": str(plan.get("name", "ОПЕРАЦИЯ")),
