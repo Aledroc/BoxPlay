@@ -335,6 +335,9 @@ func _begin_stage() -> void:
 		state["route_checked"]=[false,false]
 		state["route_confirmed"]=0
 		state["route_pending"]=0
+		state["route_terminal_started"]=false
+		state["route_sheet_delivered"]=false
+		state["route_terminal_received"]=false
 		checkpoint=points[0]
 		checkpoint_prop=markers[0]
 		_spawn_wave(5)
@@ -562,6 +565,9 @@ func instruction() -> String:
 		if stage==1:return ("2/4 · Отнесите ведомость на пост учета · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Заберите сохраненную ведомость")+" · бланк %d%%" % roundi(100.0*float(state.get("receipt_prepared_time",0.0))/(float(route[2][3])*2.0/3.0))
 		if stage==2:return "3/4 · Подтвердите получение архива у стола"
 	if mode=="breach" and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2 and not bool(state.get("route_terminal_started",false)):return "E — сверка путевого листа у первой отметки"
+			if stage==2 and bool(state.get("route_sheet_delivered",false)):return "3/4 · E — приём собранного листа"
 		if stage<2:return "Путевые отметки · %d/2 · ожидают подтверждения: %d" % [int(state.get("route_confirmed",0)),int(state.get("route_pending",0))] if int(state.get("route_pending",0))>0 else "Подтвердите две путевые отметки в любом порядке · %d/2" % int(state.get("route_confirmed",0))
 		if stage==2:return "3/4 · Принесите схему прохода · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "3/4 · Заберите собранную игровую схему"
 		return "4/4 · Завершите исходную игровую проверку прохода"
@@ -787,7 +793,21 @@ func _tick_stage(delta: float) -> void:
 		_tick_search_terminal(delta)
 		return
 	if mode=="breach" and stage<2:
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("route_terminal_started",false)):return
 		_tick_paper_route(delta)
+		return
+	if mode=="breach" and stage==2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+		if not bool(state.get("route_sheet_delivered",false)):
+			if cargo.is_empty():return
+			_tick_cargo()
+			if cargo.is_empty():
+				state["route_sheet_delivered"]=true
+				mission.notify_objective_message(self,instruction())
+			return
+		if not bool(state.get("route_terminal_received",false)):return
+		stage+=1
+		_begin_stage()
+		mission.notify_objective_message(self,instruction())
 		return
 	var task: Array = route[stage]
 	if mode=="demolition" and stage<2:
@@ -1320,6 +1340,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="breach":
+		if stage<2 and not bool(state.get("route_terminal_started",false)):
+			return {"key":"route_waybill","kind":"map","pos":checkpoint,"title":"КАРТОТЕКА  /  ПУТЕВЫЕ ОТМЕТКИ"}
+		if stage==2 and bool(state.get("route_sheet_delivered",false)) and not bool(state.get("route_terminal_received",false)):
+			return {"key":"route_receipt","kind":"match","pos":zone,"title":"КАРТОТЕКА  /  ПРИЁМ ЛИСТА"}
 	if mode=="upload":
 		if stage<2 and not bool(state.get("upload_terminal_started",false)):
 			return {"key":"upload_note","kind":"match","pos":state.get("upload_record_pos",zone),"title":"АРХИВ  /  КОНТРОЛЬНАЯ ЗАПИСЬ"}
@@ -1381,6 +1406,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="breach":
+		if key=="route_waybill":
+			state["route_terminal_started"]=true
+			mission.notify_objective_message(self,"ПУТЕВОЙ ЛИСТ СВЕРЕН · ДВЕ ОТМЕТКИ")
+		else:
+			state["route_terminal_received"]=true
+			mission.notify_objective_message(self,"СОБРАННЫЙ ЛИСТ ПРИНЯТ")
 	elif mode=="upload":
 		if key=="upload_note":
 			state["upload_terminal_started"]=true

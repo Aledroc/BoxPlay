@@ -24,7 +24,7 @@ func _run()->void:
 	if seed_value<0:get_tree().quit(1);return
 	print("ROUTE_SEED ",seed_value)
 	var world:=SCENE.instantiate() as MissionWorld
-	world.mission_seed=seed_value;world.difficulty_index=2
+	world.mission_seed=seed_value;world.difficulty_index=2;world.field_terminals_enabled=false
 	add_child(world);await get_tree().process_frame;await get_tree().process_frame
 	world.set_process(false);world._end_intro();world.phase="station"
 	var obj:MissionObjective
