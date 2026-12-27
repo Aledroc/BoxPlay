@@ -754,8 +754,15 @@ func instruction() -> String:
 		return "3/4 · Сопровождайте джип по маршруту"
 	if mode == "destroy" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if stage<2 and not bool(state.get("warehouse_terminal_started",false)):return "1–2/4 · E — сортируйте складские бирки, ведомость можно принести независимо"
-			if stage==2:return "3/4 · Обработка ведомости · %dс"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("warehouse_terminal_reading",false)) else "3/4 · E — сверка ведомости"
+			if stage<2:
+				var recording:=bool(state.get("warehouse_terminal_started",false))
+				var count:=int(state.get("inventory_confirmed",0))
+				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
+				if carrying:return "1/4 · Донесите ведомость · затем бирки [E]" if not recording else "1/4 · Донесите ведомость · партии %d/3 · G — положить"%count
+				if not recording:return "2/4 · E — сортируйте складские бирки" if stage==1 else "1–2/4 · E — сортируйте складские бирки, ведомость можно принести независимо"
+				if stage==0:return "1/4 · Партии 3/3 · подберите ведомость" if count>=3 else "1–2/4 · Подберите ведомость или проверьте партии · %d/3"%count
+				return "2/4 · Проверьте партии в любом порядке · %d/3"%count
+			if stage==2:return "3/4 · Учёт ведомости · %dс · можно отойти"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("warehouse_terminal_reading",false)) else "3/4 · E — сверка ведомости"
 		if stage == 0:
 			for item in cargo:
 				if is_instance_valid(item.carrier):
@@ -2278,6 +2285,12 @@ func status_text() -> String:
 			return "4/4 · %d%%" % roundi(float(state.get("unload_progress",0.0))*100.0)
 		return "3/4 · %d%%" % roundi(_escort_ratio()*100.0)
 	if mode == "destroy" and not done and not failed and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2:
+				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
+				if carrying:return "Ведомость · затем E" if not bool(state.get("warehouse_terminal_started",false)) else "Ведомость · партии %d/3"%int(state.get("inventory_confirmed",0))
+				if not bool(state.get("warehouse_terminal_started",false)):return "Бирки [E]"
+			if stage==2:return "Учёт %dс"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("warehouse_terminal_reading",false)) else "Сверка [E]"
 		if stage == 0:
 			return "Ведомость · партии %d/3" % int(state.get("inventory_confirmed",0))
 		if stage == 1:
