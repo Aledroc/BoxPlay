@@ -9,6 +9,7 @@ signal closed
 signal start_requested
 signal random_requested
 
+const SQUAD_PREPARATION:=preload("res://scripts/squad_preparation.gd")
 const MAX_PLAYERS:=4
 const STRATAGEM_SLOT_COUNT:=4
 const DEFAULT_UTILITY_TOOL:="machete"
@@ -43,6 +44,7 @@ var all_ready:=false
 var current_weapons:Array[String]=["shotgun","pistol","grenade"]
 var current_stratagems:Array[String]=DEFAULT_STRATAGEMS.duplicate()
 var current_preset:=0
+var current_support:=""
 var random_active:=false
 var _start_button:Button
 var player_cards:Array[Control]=[]
@@ -71,6 +73,7 @@ var _strategy_preview:Control
 var _drawer_name:Label
 var _drawer_stats:Label
 var _drawer_detail:Label
+var _drawer_upgrade_head:Label
 var _drawer_upgrade:Label
 var _drawer_pick:Button
 var _drawer_buy:Button
@@ -109,10 +112,11 @@ func set_mission_info(info:Dictionary)->void:
 func open_loadout(roster:Dictionary,slot:int=1)->void:
 	if camp_mode:_load_presets()
 	camp_mode=false
+	current_support=""
 	local_slot=clampi(slot,1,MAX_PLAYERS);is_ready=false;all_ready=false;random_active=false
 	_roster=roster.duplicate(true)
 	_drawer.hide()
-	_notice.text="ВЫБЕРИ СНАРЯЖЕНИЕ, ЧЕТЫРЕ СТРАТАГЕМЫ И ПОДТВЕРДИ ГОТОВНОСТЬ."
+	_notice.text="СНАРЯЖЕНИЕ · СТРАТАГЕМЫ · ПОДГОТОВКА ОТРЯДА · ГОТОВНОСТЬ."
 	_refresh_roster_cards();_refresh_balance();_refresh_ready_button()
 	show()
 	loadout_changed.emit(get_weapon_loadout(),current_stratagems.duplicate())
@@ -120,7 +124,7 @@ func open_loadout(roster:Dictionary,slot:int=1)->void:
 # Independent local cards, using the existing preparation UI without
 # starting the squad's operation or setting anybody READY.
 func open_camp_loadout(roster:Dictionary,slot:int=1)->void:
-	camp_mode=true;local_slot=clampi(slot,1,MAX_PLAYERS)
+	camp_mode=true;current_support="";local_slot=clampi(slot,1,MAX_PLAYERS)
 	is_ready=false;all_ready=false;random_active=false
 	_roster=roster.duplicate(true)
 	_load_presets()
@@ -133,8 +137,14 @@ func open_camp_loadout(roster:Dictionary,slot:int=1)->void:
 
 func set_roster(roster:Dictionary)->void:
 	_roster=roster.duplicate(true)
-	if not camp_mode and _roster.has(local_slot):is_ready=bool(_roster[local_slot].get("ready",false))
+	if not camp_mode and _roster.has(local_slot):
+		var accepted:Dictionary=_roster[local_slot]
+		is_ready=bool(accepted.get("ready",false))
+		if bool(accepted.get("support_denied",false)) and str(accepted.get("support_denied_id",""))==current_support:
+			current_support=""
+			_notice.text="УСИЛИТЕЛЬ УЖЕ У ОТРЯДА · ВЫБЕРИ ДРУГОЙ."
 	_refresh_roster_cards();_refresh_ready_button()
+	if is_instance_valid(_drawer) and _drawer.visible and _drawer_kind=="support":_rebuild_drawer_list();_refresh_preview()
 
 func set_all_ready(flag:bool)->void:
 	if camp_mode:return
@@ -209,6 +219,27 @@ func set_stratagem(slot_index:int,stratagem_id:String)->void:
 		var old_slot:=current_stratagems.find(stratagem_id)
 		if old_slot>=0:current_stratagems[old_slot]=current_stratagems[slot_index]
 		current_stratagems[slot_index]=stratagem_id;_handle_loadout_modified()
+
+func _support_owner(id:String)->String:
+	if id.is_empty():return ""
+	for key in _roster:
+		if int(key)==local_slot:continue
+		if str(_roster[key].get("support",""))==id:return str(_roster[key].get("name","ИГРОК %d"%int(key)))
+	return ""
+
+func set_support(id:String)->bool:
+	if camp_mode or (not id.is_empty() and SQUAD_PREPARATION.sanitize(id).is_empty()):return false
+	var owner:=_support_owner(id)
+	if not owner.is_empty():
+		_notice.text="УСИЛИТЕЛЬ ЗАНЯТ: "+owner
+		return false
+	if current_support==id:return true
+	current_support=id;is_ready=false;all_ready=false
+	_notice.text="ПОДГОТОВКА ОТРЯДА · "+str(SQUAD_PREPARATION.definition(id).name)
+	_refresh_roster_cards();_refresh_ready_button()
+	# Independent from mystery loadout: keep the actual random choice hidden.
+	loadout_changed.emit(get_weapon_loadout(),current_stratagems.duplicate())
+	return true
 
 func _handle_loadout_modified()->void:
 	random_active=false
@@ -422,6 +453,9 @@ func _build_card(parent:HBoxContainer,slot:int)->void:
 	var util:=HBoxContainer.new();util.add_theme_constant_override("separation",5);v.add_child(util)
 	var machete:=_gear_button(Vector2(115,58),false);machete.button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;util.add_child(machete.button)
 	machete.title.text="4  МАЧЕТЕ";machete.sub.text="ШТАТНОЕ";machete.icon.texture=MACHETE_ICON;machete.button.disabled=true
+	var prep:=_gear_button(Vector2(115,58),false)
+	prep.button.name="SquadPreparation";prep.button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;util.add_child(prep.button)
+	prep.button.pressed.connect(_open_support)
 	v.add_child(_label("СТРАТАГЕМЫ  /  4 СЛОТА",12,GOLD))
 	var stratrow:=HBoxContainer.new();stratrow.add_theme_constant_override("separation",4);v.add_child(stratrow)
 	var strats:Array[Dictionary]=[]
@@ -436,7 +470,7 @@ func _build_card(parent:HBoxContainer,slot:int)->void:
 		strats.append(st)
 	var spacer:=Control.new();spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL;v.add_child(spacer)
 	var confirm:=_button("ГОТОВ",16,Vector2(230,40));confirm.pressed.connect(_on_ready_pressed);v.add_child(confirm)
-	_cards.append({"panel":card,"name":name,"rank":rank,"status":status,"presets":preset_buttons,"save":save,"preset_note":preset_note,"random":random_button,"weapons":[main,secondary,gren],"stratagems":strats,"machete":machete,"confirm":confirm})
+	_cards.append({"panel":card,"name":name,"rank":rank,"status":status,"presets":preset_buttons,"save":save,"preset_note":preset_note,"random":random_button,"weapons":[main,secondary,gren],"stratagems":strats,"machete":machete,"support":prep,"confirm":confirm})
 
 func _gear_button(min_size:Vector2,large:bool)->Dictionary:
 	var button:=_button("",12,min_size)
@@ -479,6 +513,16 @@ func _refresh_roster_cards()->void:
 		card.machete.icon.texture=MACHETE_ICON if present else null
 		card.machete.title.text="4  МАЧЕТЕ" if present else "—"
 		card.machete.sub.text="ШТАТНОЕ" if present else ""
+		var prep:Dictionary=card.support
+		var support_id:=current_support if local else str(entry.get("support",""))
+		var support_def:=SQUAD_PREPARATION.definition(support_id)
+		prep.button.visible=not camp_mode
+		prep.button.disabled=not local or camp_mode
+		prep.icon.texture=SQUAD_PREPARATION.icon(support_id) if present else null
+		prep.title.text=str(support_def.short) if present and not support_id.is_empty() else "ПОДГОТОВКА" if present else "—"
+		prep.sub.text="ОТРЯД" if present and not support_id.is_empty() else "ВЫБРАТЬ" if local else ""
+		prep.button.tooltip_text=str(support_def.name)+"\n"+str(support_def.detail)
+		prep.button.add_theme_stylebox_override("normal",VietnamTheme.flat_style(Color("#263128"),READY_COLOR if not support_id.is_empty() else MUTED,2,2,3,3))
 		card.preset_note.text="СЛУЧАЙНАЯ ВЫКЛАДКА · +25% XP" if rolled else (str(_presets[current_preset].get("name","ПРЕСЕТ")) if local else ("ПРЕСЕТ %d"%(int(entry.get("preset",0))+1) if present else "—"))
 		var weapons:Array=current_weapons if local else entry.get("weapons",[])
 		for k in 3:
@@ -540,7 +584,7 @@ func _build_drawer()->void:
 	var info:=VBoxContainer.new();info.custom_minimum_size.x=258;info.add_theme_constant_override("separation",8);body.add_child(info)
 	info.add_child(_label("ИГРОВЫЕ ПАРАМЕТРЫ",15,GOLD))
 	_drawer_detail=_label("",14,CREAM);_drawer_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.add_child(_drawer_detail)
-	info.add_child(_label("ПРОКАЧКА",15,GOLD))
+	_drawer_upgrade_head=_label("ПРОКАЧКА",15,GOLD);info.add_child(_drawer_upgrade_head)
 	_drawer_upgrade=_label("",13,CREAM);_drawer_upgrade.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.add_child(_drawer_upgrade)
 	_drawer_cost=_label("",12,MUTED);_drawer_cost.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.add_child(_drawer_cost)
 	_drawer_buy=_button("УЛУЧШИТЬ",14,Vector2(232,36));_drawer_buy.pressed.connect(_buy_preview_upgrade);info.add_child(_drawer_buy)
@@ -560,8 +604,26 @@ func _open_stratagem(slot:int)->void:
 	_drawer_title.text="СТРАТАГЕМЫ · СЛОТ %d"%(slot+1);_drawer_notice.text=""
 	_rebuild_drawer_list();_refresh_preview();_drawer.show();_fit_drawer.call_deferred()
 
+func _open_support()->void:
+	if camp_mode:return
+	_drawer_kind="support";_drawer_slot=0;_preview_id=current_support
+	_drawer_title.text="ПОДГОТОВКА · ОДНА НА ОПЕРАТИВНИКА";_drawer_notice.text=""
+	_rebuild_drawer_list();_refresh_preview();_drawer.show();_fit_drawer.call_deferred()
+
 func _rebuild_drawer_list()->void:
 	for child in _drawer_list.get_children():_drawer_list.remove_child(child);child.queue_free()
+	if _drawer_kind=="support":
+		var options:Array[String]=[""]
+		options.append_array(SQUAD_PREPARATION.IDS)
+		for id in options:
+			var def:=SQUAD_PREPARATION.definition(id)
+			var owner:=_support_owner(id)
+			var row:=_button(str(def.name)+(" · ЗАНЯТО" if not owner.is_empty() else ""),13,Vector2(276,46))
+			row.clip_text=true;row.icon=SQUAD_PREPARATION.icon(id);row.expand_icon=true
+			row.add_theme_constant_override("icon_max_width",58)
+			row.add_theme_stylebox_override("normal",VietnamTheme.flat_style(PANEL,READY_COLOR if id==current_support else MUTED,1,3,6,4))
+			row.pressed.connect(_inspect.bind(id));_drawer_list.add_child(row)
+		return
 	var choices:Array[String]=_choices(CATEGORY_IDS[_drawer_slot]) if _drawer_kind=="weapon" else _available_stratagem_ids+StratagemData.get_general_ids()
 	for id in choices:
 		var name:=_weapon_name(id) if _drawer_kind=="weapon" else str(StratagemData.get_stratagem(id).get("name",id))
@@ -578,8 +640,20 @@ func _inspect(id:String)->void:
 func _refresh_preview()->void:
 	var id:=_preview_id
 	var available:=true
-	_drawer_icon.visible=_drawer_kind=="weapon"
+	var prep:=_drawer_kind=="support"
+	_drawer_upgrade_head.visible=not prep;_drawer_upgrade.visible=not prep;_drawer_cost.visible=not prep;_drawer_buy.visible=not prep
+	_drawer_icon.visible=_drawer_kind=="weapon" or prep
 	_strategy_preview.visible=_drawer_kind=="stratagem"
+	if prep:
+		var def:=SQUAD_PREPARATION.definition(id)
+		var owner:=_support_owner(id)
+		_drawer_name.text=str(def.name);_drawer_icon.texture=SQUAD_PREPARATION.icon(id)
+		_drawer_stats.text=str(def.detail)
+		_drawer_detail.text="ДЕЙСТВУЕТ НА ВЕСЬ ОТРЯД.\n\nОдин выбор у каждого оперативника. Одинаковые эффекты не суммируются. Подготовка фиксируется при высадке."
+		_drawer_notice.text="УЖЕ ВЫБРАЛ: "+owner if not owner.is_empty() else "ДОСТУПНО БЕСПЛАТНО"
+		_drawer_pick.disabled=not owner.is_empty()
+		if _drawer.visible:_fit_drawer.call_deferred()
+		return
 	if _drawer_kind=="weapon":
 		_drawer_name.text=_weapon_name(id);_drawer_icon.texture=_weapon_icon(id)
 		var data:=WeaponData.get_weapon(id)
@@ -621,6 +695,9 @@ func _refresh_preview()->void:
 	if _drawer.visible:_fit_drawer.call_deferred()
 
 func _pick_preview()->void:
+	if _drawer_kind=="support":
+		if set_support(_preview_id):_drawer.hide()
+		return
 	if _drawer_kind=="weapon":set_weapon(CATEGORY_IDS[_drawer_slot],_preview_id)
 	else:set_stratagem(_drawer_slot,_preview_id)
 	_drawer.hide()

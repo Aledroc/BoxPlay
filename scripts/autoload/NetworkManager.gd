@@ -114,6 +114,8 @@ var synced_operation_index: int = -1
 var operation_loadouts: Dictionary = {}
 var operation_stratagems: Dictionary = {}
 var operation_ready: Dictionary = {}
+const SQUAD_PREPARATION:=preload("res://scripts/squad_preparation.gd")
+var local_operation_support:=""
 var operation_profiles:Dictionary={}
 var operation_preparing:=false
 var operation_slot_layout:=false
@@ -352,7 +354,7 @@ func disconnect_network() -> void:
 	is_lan_session = false
 	remote_peer_id = 0
 	players_info.clear()
-	operation_loadouts.clear();operation_stratagems.clear();operation_ready.clear();operation_profiles.clear();operation_random_choices.clear();operation_preparing=false;operation_slot_layout=false;operation_result.clear()
+	local_operation_support="";operation_loadouts.clear();operation_stratagems.clear();operation_ready.clear();operation_profiles.clear();operation_random_choices.clear();operation_preparing=false;operation_slot_layout=false;operation_result.clear()
 	_auth_pending.clear();_auth_rejections.clear()
 	_late_join_pending.clear();_join_rejecting.clear();_late_join_client_nonce=0
 	_closing_network=false
@@ -703,7 +705,15 @@ func sync_operation_selection(index: int) -> void:
 func open_loadout_phase(roster: Dictionary) -> void:
 	operation_preparing=true
 	operation_ready.clear();operation_random_choices.clear();operation_result.clear()
-	for slot in operation_profiles:operation_profiles[slot]["random"]=false
+	local_operation_support=""
+	for slot in operation_profiles:
+		operation_profiles[slot]["random"]=false
+		operation_profiles[slot]["support"]=""
+		operation_profiles[slot].erase("support_denied");operation_profiles[slot].erase("support_denied_id")
+		operation_profiles[slot].erase("active_supports")
+	for slot in roster:
+		roster[slot]["support"]=""
+		roster[slot]["support_denied"]=false
 	if is_host() and get_connected_peer_count() > 0:
 		rpc_loadout_phase.rpc(roster)
 	else:
@@ -741,12 +751,40 @@ func _sanitize_operation_profile(raw:Dictionary)->Dictionary:
 	if raw_unlocks is Array:
 		for id in raw_unlocks:
 			if id is String and WeaponData.has_weapon(id) and not unlocked.has(id) and unlocked.size()<64:unlocked.append(id)
-	return {"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false}
+	return {"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false,"support":SQUAD_PREPARATION.sanitize(raw.get("support",""))}
 
 func local_operation_profile()->Dictionary:
 	var sd:=get_node_or_null("/root/SaveData")
-	if not sd:return {"rank":1,"upgrades":{},"preset":0}
-	return _sanitize_operation_profile({"rank":sd.get_rank(),"upgrades":sd.progress.get("upgrades",{}),"preset":sd.selected_loadout_preset,"unlocks":sd.get_unlocked_ids()})
+	if not sd:return {"rank":1,"upgrades":{},"preset":0,"support":local_operation_support}
+	return _sanitize_operation_profile({"rank":sd.get_rank(),"upgrades":sd.progress.get("upgrades",{}),"preset":sd.selected_loadout_preset,"unlocks":sd.get_unlocked_ids(),"support":local_operation_support if operation_preparing else ""})
+
+func _operation_support_slots()->Array[int]:
+	var out:Array[int]=[]
+	for entry in get_sorted_roster():
+		var slot:=int(entry.slot)
+		if slot>=1 and slot<=4 and not out.has(slot):out.append(slot)
+	if out.is_empty():out.append(1)
+	out.sort()
+	return out
+
+# Optional key in the existing accepted gameplay profile. The host alone
+# assigns a choice, and rejects a concurrent duplicate without replacing
+# the first operative's preparation.
+func _claim_operation_support(slot:int,profile:Dictionary)->bool:
+	profile.erase("support_denied");profile.erase("support_denied_id")
+	var id:=SQUAD_PREPARATION.sanitize(profile.get("support","")) if operation_preparing else ""
+	profile["support"]=id
+	if id.is_empty():return true
+	for other in _operation_support_slots():
+		if other==slot:continue
+		if str(operation_profiles.get(other,{}).get("support",""))==id:
+			profile["support"]="";profile["support_denied"]=true;profile["support_denied_id"]=id
+			return false
+	return true
+
+func _freeze_operation_support()->void:
+	if not operation_profiles.has(1):operation_profiles[1]=local_operation_profile()
+	operation_profiles[1]["active_supports"]=SQUAD_PREPARATION.freeze(operation_profiles,_operation_support_slots()) if operation_slot_layout else []
 
 func get_operation_upgrade_levels(slot:int)->Dictionary:
 	if operation_profiles.has(slot):return operation_profiles[slot].get("upgrades",{}).duplicate(true)
@@ -824,6 +862,7 @@ func _issue_random_loadout(slot:int,raw_profile:Dictionary,recipient:int)->void:
 	for i in 4:strats.append(pool[i])
 	operation_random_choices[slot]={"weapons":weapons.duplicate(),"stratagems":strats.duplicate()}
 	profile["random"]=true
+	_claim_operation_support(slot,profile)
 	operation_loadouts[slot]=weapons;operation_stratagems[slot]=strats;operation_profiles[slot]=profile;operation_ready[slot]=false
 	# Keep the rolled contents server-only until the launch RPC. Other peers
 	# receive a RANDOM marker, not a list they could inspect in the menu.
@@ -844,8 +883,9 @@ func _accept_random_profile(slot:int,weapons:Array,stratagems:Array,profile:Dict
 
 ## Selection plus readiness is a single transaction. Previously the host
 ## could start the mission after the ready message but before the stratagems.
-func report_loadout_ready(slot:int,ready:bool,loadout:Array,stratagems:Array=[],keep_random:bool=false)->void:
+func report_loadout_ready(slot:int,ready:bool,loadout:Array,stratagems:Array=[],keep_random:bool=false,support:Variant=null)->void:
 	if (is_network_active() and slot!=get_local_player_index()) or get_tree().current_scene is MissionWorld:return
+	if support!=null:local_operation_support=SQUAD_PREPARATION.sanitize(support) if operation_preparing else ""
 	var accepted:=_sanitize_operation_weapons(loadout)
 	var selected:=_sanitize_operation_stratagems(stratagems)
 	if selected.is_empty():selected.assign(operation_stratagems.get(slot,DEFAULT_STRATAGEMS))
@@ -854,6 +894,8 @@ func report_loadout_ready(slot:int,ready:bool,loadout:Array,stratagems:Array=[],
 		if keep_random and operation_random_choices.has(slot):
 			accepted.assign(operation_random_choices[slot].weapons);selected.assign(operation_random_choices[slot].stratagems)
 		_accept_random_profile(slot,accepted,selected,profile,keep_random)
+		if not _claim_operation_support(slot,profile):
+			local_operation_support="";ready=false
 	if operation_preparing and not _valid_preparation(accepted,selected,profile):ready=false
 	operation_loadouts[slot]=accepted;operation_ready[slot]=ready
 	operation_stratagems[slot]=selected;operation_profiles[slot]=profile
@@ -895,7 +937,7 @@ func start_operation(mission_seed: int, difficulty: int, loadouts: Dictionary) -
 		operation_slot_layout=false
 		operation_loadouts = loadouts.duplicate(true)
 	operation_result.clear()
-	if not operation_profiles.has(1):operation_profiles[1]=local_operation_profile()
+	_freeze_operation_support()
 	if get_connected_peer_count() > 0:
 		rpc_start_operation.rpc(mission_seed,_clamp_difficulty(difficulty),operation_loadouts,operation_stratagems,operation_profiles,operation_slot_layout)
 	else:
@@ -917,6 +959,7 @@ func rpc_operation_selection(index: int) -> void:
 @rpc("authority", "call_local", "reliable")
 func rpc_loadout_phase(roster: Dictionary) -> void:
 	operation_preparing=true
+	local_operation_support=""
 	loadout_phase_received.emit(roster)
 
 
@@ -938,6 +981,7 @@ func rpc_loadout_ready(slot:int,ready:bool,loadout:Array,stratagems:Array=[],pro
 		operation_loadouts[slot]=accepted;operation_stratagems[slot]=selected
 	var accepted_profile:=_sanitize_operation_profile(profile if not profile.is_empty() else operation_profiles.get(slot,{}))
 	_accept_random_profile(slot,accepted,selected,accepted_profile,keep_random)
+	if not _claim_operation_support(slot,accepted_profile):ready=false
 	operation_profiles[slot]=accepted_profile
 	if operation_preparing and not _valid_preparation(accepted,selected,accepted_profile):ready=false
 	operation_ready[slot]=ready
@@ -1366,6 +1410,8 @@ func _register_late_join_profile(pid:int,p_name:String,p_skin:String,entry:Dicti
 	if request.offered:return
 	var raw:Variant=entry.get("profile",{})
 	var profile:=_sanitize_operation_profile(raw if raw is Dictionary else {})
+	# A newcomer receives the frozen launch manifest, not a new bonus.
+	profile["support"]=""
 	var chosen:Variant=entry.get("weapons",[])
 	var extras:Variant=entry.get("stratagems",[])
 	var loadout:=_sanitize_operation_weapons(chosen if chosen is Array else [])

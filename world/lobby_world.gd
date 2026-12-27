@@ -881,7 +881,10 @@ func _build_operation_screen() -> void:
 	_loadout_screen.ready_changed.connect(_on_operation_ready_changed)
 	_loadout_screen.closed.connect(_on_operation_closed)
 	_loadout_screen.start_requested.connect(func():_on_operation_start_requested(_selected_operation))
-	_loadout_screen.random_requested.connect(func():get_node("/root/NetworkManager").request_random_loadout(_get_local_player_index()))
+	_loadout_screen.random_requested.connect(func():
+		var nm:=get_node("/root/NetworkManager")
+		nm.local_operation_support=_loadout_screen.current_support
+		nm.request_random_loadout(_get_local_player_index()))
 	get_node("/root/NetworkManager").random_loadout_issued.connect(_loadout_screen.apply_random_loadout)
 
 
@@ -1026,14 +1029,21 @@ func _build_operation_roster() -> Dictionary:
 				"rank": int(profile.get("rank",local_rank if slot==local_slot else 1)),
 				"preset":int(profile.get("preset",0)),
 				"random":bool(profile.get("random",false)),
+				"support":str(profile.get("support","")),
+				"support_denied":bool(profile.get("support_denied",false)),
+				"support_denied_id":str(profile.get("support_denied_id","")),
 				"skin":str(entry.get("skin","")),
 				"weapons":[] if bool(profile.get("random",false)) else nm.operation_loadouts.get(slot,[]),
 				"stratagems":[] if bool(profile.get("random",false)) else strats
 			}
 	if roster.is_empty():
+		var profile:Dictionary=nm.operation_profiles.get(1,{}) if is_instance_valid(nm) else {}
 		roster[1] = {
 			"name": "ИГРОК 1",
-			"ready": bool(_local_ready),
+			"ready": bool(nm.operation_ready.get(1,_local_ready)) if is_instance_valid(nm) else bool(_local_ready),
+			"support":str(profile.get("support","")),
+			"support_denied":bool(profile.get("support_denied",false)),
+			"support_denied_id":str(profile.get("support_denied_id","")),
 			"rank": local_rank,
 			"stratagems": _local_stratagems.duplicate()
 		}
@@ -1063,7 +1073,7 @@ func _on_loadout_screen_changed(loadout: Array, stratagems: Array) -> void:
 	_local_ready=false
 	var slot:=_get_local_player_index()
 	if has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").report_loadout_ready(slot,false,_local_loadout,_local_stratagems,_loadout_screen.random_active)
+		get_node("/root/NetworkManager").report_loadout_ready(slot,false,_local_loadout,_local_stratagems,_loadout_screen.random_active,_loadout_screen.current_support)
 
 
 ## The player marked himself ready (or took it back).
@@ -1071,7 +1081,7 @@ func _on_operation_ready_changed(ready: bool) -> void:
 	_local_ready = ready
 	var slot := _get_local_player_index()
 	if has_node("/root/NetworkManager"):
-		get_node("/root/NetworkManager").report_loadout_ready(slot, ready, _local_loadout, _local_stratagems, _loadout_screen.random_active)
+		get_node("/root/NetworkManager").report_loadout_ready(slot, ready, _local_loadout, _local_stratagems, _loadout_screen.random_active,_loadout_screen.current_support)
 
 
 ## Everybody is ready, the host starts the run.

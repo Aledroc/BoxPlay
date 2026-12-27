@@ -74,6 +74,9 @@ var local_stratagems: Array[String] = []
 var mission_name: String = "ОПЕРАЦИЯ"
 var plan: Dictionary = {}
 var strict_operation_slots:=false
+const SQUAD_PREPARATION:=preload("res://scripts/squad_preparation.gd")
+var squad_support_ids:Array[String]=[]
+var _squad_prep_announced:=false
 var objectives: Array[MissionObjective] = []
 const SIDE_JOB:=preload("res://world/missions/mission_side_objective.gd")
 const SIDE_MIA:=preload("res://world/missions/mission_side_mia.gd")
@@ -366,6 +369,9 @@ func _ready() -> void:
 	var jeep_network := get_node_or_null("/root/NetworkManager")
 	if jeep_network and not jeep_network.client_weapon_action_received.is_connected(_on_jeep_action):
 		jeep_network.client_weapon_action_received.connect(_on_jeep_action)
+	if strict_operation_slots and is_instance_valid(jeep_network):
+		squad_support_ids=SQUAD_PREPARATION.active_from_profiles(jeep_network.operation_profiles)
+	else:squad_support_ids.clear()
 	plan = MissionGenerator.generate(mission_seed, difficulty_index)
 	GameManager.last_operation_biome = MapNoise.dominant_for(mission_seed)
 	spawn_director = SpawnDirectorScript.new()
@@ -562,6 +568,7 @@ func _equip_local_loadout() -> void:
 func _equip_operation_actor(p:PlayerEntity,local:PlayerEntity)->void:
 	var nm:=get_node_or_null("/root/NetworkManager")
 	if not is_instance_valid(p):return
+	p.apply_squad_preparation(squad_support_ids)
 	if strict_operation_slots:
 		# The launch packet already contains every accepted player's cards.
 		var picked:Array=nm.operation_loadouts.get(p.player_index,["shotgun","pistol","grenade"]) if nm else local_loadout
@@ -631,6 +638,7 @@ func _build_hud() -> void:
 		return
 	add_child(_hud)
 	_hud.enable_command_surface(self,combat_hud as InGameHUD)
+	_hud.set_squad_preparation(squad_support_ids)
 	_hud.map_visibility_changed.connect(func(open: bool):
 		var player := _get_local_player()
 		if is_instance_valid(player):
@@ -2237,7 +2245,13 @@ func _end_intro()->void:
 		if is_instance_valid(p):p.finish_airlift()
 	if is_instance_valid(_intro_rope_root):_intro_rope_root.queue_free();_intro_rope_root=null
 	if is_instance_valid(_heli) and _heli_target==landing_pos:_heli.queue_free();_heli=null
-	if not _is_lan_client():_spawn_field_stashes_after_terrain.call_deferred()
+	if not _is_lan_client():
+		_spawn_field_stashes_after_terrain.call_deferred()
+		if not _squad_prep_announced and not squad_support_ids.is_empty():
+			_squad_prep_announced=true
+			var names:Array[String]=[]
+			for id in squad_support_ids:names.append(str(SQUAD_PREPARATION.definition(id).short))
+			_notify("ПОДГОТОВКА ОТРЯДА · "+" / ".join(names))
 
 
 func _tick_station(delta: float) -> void:
@@ -2654,7 +2668,7 @@ func _spawn_trophy_sites(spawn_drops:bool)->void:
 func _spawn_field_stashes_after_terrain()->void:
 	if _field_stashes_spawned or _is_lan_client():return
 	_field_stashes_spawned=true
-	var desired:=2+int(difficulty_index>=4)
+	var desired:=2+int(difficulty_index>=4)+int("logistics" in squad_support_ids)
 	# The squad has landed; let the terrain map finish synchronizing.
 	# Retry a small bounded number of times if an early iteration is incomplete.
 	for attempt in 4:
@@ -4985,7 +4999,8 @@ func _request_ally_aid(actor:PlayerEntity)->bool:
 		return false
 	var patient:=_nearest_ally_patient(actor)
 	if not is_instance_valid(patient):return false
-	_aid_sessions[slot]={"helper":actor,"target":patient,"remaining":ALLY_AID_DURATION,"origin":actor.global_position,"health":actor.health}
+	var duration:=ALLY_AID_DURATION*(.8 if "medic" in squad_support_ids else 1.)
+	_aid_sessions[slot]={"helper":actor,"target":patient,"remaining":duration,"duration":duration,"origin":actor.global_position,"health":actor.health}
 	_update_ally_aid_pose(actor,patient,0.)
 	if _is_lan_host():get_node("/root/NetworkManager").send_world_event("ally_aid_state",{"slot":slot,"patient":patient.player_index,"active":true})
 	return true
@@ -5028,7 +5043,8 @@ func _apply_ally_aid_visual_event(data:Dictionary)->void:
 	if not is_instance_valid(helper) or not is_instance_valid(patient) or helper==patient or _aid_sessions.has(slot):return
 	# Existing reliable event carries presentation only. The client never
 	# spends resources or modifies HP; normal snapshots show the result.
-	_aid_sessions[slot]={"helper":helper,"target":patient,"remaining":ALLY_AID_DURATION}
+	var duration:=ALLY_AID_DURATION*(.8 if "medic" in squad_support_ids else 1.)
+	_aid_sessions[slot]={"helper":helper,"target":patient,"remaining":duration,"duration":duration}
 	_update_ally_aid_pose(helper,patient,0.)
 
 
@@ -5042,7 +5058,7 @@ func _tick_ally_aid(delta:float)->void:
 			var valid:=helper.is_aiding_ally() and _aid_helper_available(helper) and _aid_patient_needs(patient) and helper.global_position.distance_to(patient.global_position)<=ALLY_AID_RADIUS+5. and helper.global_position.distance_to(Vector2(rec.origin))<=13. and helper.health>=float(rec.health)-.01
 			if not valid:_end_ally_aid(int(slot),false);continue
 		rec.remaining=maxf(0.,float(rec.remaining)-delta)
-		_update_ally_aid_pose(helper,patient,1.-float(rec.remaining)/ALLY_AID_DURATION)
+		_update_ally_aid_pose(helper,patient,1.-float(rec.remaining)/float(rec.get("duration",ALLY_AID_DURATION)))
 		if rec.remaining<=0.:_end_ally_aid(int(slot),not _is_lan_client())
 
 
@@ -5054,7 +5070,7 @@ func _update_ally_aid_prompt(actor:PlayerEntity)->void:
 	for rec in _aid_sessions.values():
 		if rec.helper==actor or rec.target==actor:
 			patient=rec.target
-			caption="ПОМОЩЬ · %d%%"%roundi(100.*(1.-float(rec.remaining)/ALLY_AID_DURATION))
+			caption="ПОМОЩЬ · %d%%"%roundi(100.*(1.-float(rec.remaining)/float(rec.get("duration",ALLY_AID_DURATION))))
 			if rec.helper==actor:caption+=" · E ОТМЕНА"
 			break
 	if not is_instance_valid(patient):
@@ -5884,7 +5900,7 @@ func _update_minimap(delta: float) -> void:
 			if is_instance_valid(t):t.set_mission_hint_focus(t==focus)
 		for crate in _field_stashes:
 			if not is_instance_valid(crate) or not crate.is_available or not crate.visible or crate.is_queued_for_deletion():continue
-			if not bool(crate.get_meta("field_discovered",false)) and (_any_player_near_pos(crate.global_position,300.) or is_trophy_surveyed(crate.global_position)):
+			if not bool(crate.get_meta("field_discovered",false)) and (_any_player_near_pos(crate.global_position,420. if "survey" in squad_support_ids else 300.) or is_trophy_surveyed(crate.global_position)):
 				crate.set_meta("field_discovered",true)
 			if bool(crate.get_meta("field_discovered",false)):t_list.append({"pos":crate.global_position,"type":"field_cache","discovered":true})
 		_hud.set_trophies(t_list)

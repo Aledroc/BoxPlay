@@ -1,0 +1,35 @@
+extends RefCounted
+## Mission-only team choices. No equipment replacement or rank purchase.
+const IDS:Array[String]=["march","medic","survey","logistics"]
+const DEFINITIONS:Dictionary={
+ "march":{"name":"МАРШЕВЫЙ РИТМ","short":"МАРШ","detail":"Выносливость каждого участника +15%.","icon":"res://assets/lobby/squad_preparation/march.svg"},
+ "medic":{"name":"ПОЛЕВАЯ ПЕРЕВЯЗКА","short":"САНИТАР","detail":"Лечение себя и помощь союзнику на 20% быстрее.","icon":"res://assets/lobby/squad_preparation/medic.svg"},
+ "survey":{"name":"КАРТА МАРШРУТОВ","short":"РАЗВЕДКА","detail":"Подтверждённое обнаружение находок и полевых припасов: 420 вместо 300 игровых единиц.","icon":"res://assets/lobby/squad_preparation/survey.svg"},
+ "logistics":{"name":"ЗАПАС КЛЁПКИ","short":"ПРИПАСЫ","detail":"Один дополнительный конечный подсумок в доступной точке карты.","icon":"res://assets/missions/field_supply_satchel.svg"}
+}
+static func sanitize(raw:Variant)->String:
+ return str(raw) if raw is String and IDS.has(raw) else ""
+static func definition(id:String)->Dictionary:
+ return DEFINITIONS.get(id,{"name":"БЕЗ УСИЛЕНИЯ","short":"—","detail":"Обычные правила операции. Можно не выбирать.","icon":""})
+static func icon(id:String)->Texture2D:
+ var path:=str(definition(id).icon)
+ return load(path) as Texture2D if not path.is_empty() and ResourceLoader.exists(path) else null
+static func active_from_profiles(profiles:Dictionary)->Array[String]:
+ # Frozen host manifest, not mutable per-peer selections/late-join profile.
+ var result:Array[String]=[]
+ var host:Variant=profiles.get(1,profiles.get("1",{}))
+ if not host is Dictionary:return result
+ var raw:Variant=host.get("active_supports",[])
+ if raw is Array:
+  for id in raw:
+   var accepted:=sanitize(id)
+   if not accepted.is_empty() and not result.has(accepted):result.append(accepted)
+ return result
+static func freeze(profiles:Dictionary,slots:Array)->Array[String]:
+ var result:Array[String]=[]
+ for slot in slots:
+  var profile:Variant=profiles.get(int(slot),{})
+  if not profile is Dictionary:continue
+  var id:=sanitize(profile.get("support",""))
+  if not id.is_empty() and not result.has(id):result.append(id)
+ return result

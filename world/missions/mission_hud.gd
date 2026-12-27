@@ -94,6 +94,7 @@ class MissionMinimap extends Control:
 	var is_local_radar: bool = false
 	var local_view_radius: float = 880.0
 	const TROPHY_RADAR_RADIUS: float = 300.0
+	var trophy_radar_radius:float=TROPHY_RADAR_RADIUS
 	var trophies: Array = []
 	var pings: Array = []
 	static var _chunk_tex_cache: Dictionary = {}
@@ -337,7 +338,7 @@ class MissionMinimap extends Control:
 			var t_pos: Vector2 = tr.get("pos", Vector2.ZERO)
 			var visible_to_any := bool(tr.get("surveyed",false)) or bool(tr.get("discovered",false))
 			for pp in player_positions:
-				if is_trophy_visible_on_radar(t_pos, pp):
+				if is_trophy_visible_on_radar(t_pos, pp,trophy_radar_radius):
 					visible_to_any = true
 					break
 			if not visible_to_any:
@@ -432,6 +433,8 @@ signal map_ping_requested(world_pos:Vector2)
 
 var minimap: MissionMinimap = null
 var tactical_map: MissionMinimap = null
+var _support_map_label:Label
+const SQUAD_PREPARATION:=preload("res://scripts/squad_preparation.gd")
 var _tactical_panel: Control = null
 var _minimap_corner: Control = null
 var _map_overview:SubViewport
@@ -767,6 +770,10 @@ func _build_minimap() -> void:
 	close_btn.add_theme_stylebox_override("normal", VietnamTheme.flat_style(Color(.10,.12,.08,.88),Color("#8d8260"),1,3,8,2))
 	close_btn.pressed.connect(toggle_tactical_map)
 	top_bar.add_child(close_btn)
+	_support_map_label=_mk_label("",10,Color("#a8c397"))
+	_support_map_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_support_map_label.hide()
+	content.add_child(_support_map_label)
 	tactical_map = MissionMinimap.new()
 	minimap = tactical_map # Compatibility for ping and trophy consumers.
 	_map_overview = SubViewport.new()
@@ -899,6 +906,15 @@ func update_minimap(
 		tactical_map.set_data(m_size, p_pos, objs, ex_pos, ex_open, e_pos)
 		if tracked_side_index>=0 and tracked_side().is_empty():set_tracked_side(-1)
 
+
+func set_squad_preparation(active:Array)->void:
+	if is_instance_valid(tactical_map):tactical_map.trophy_radar_radius=420. if "survey" in active else 300.
+	if not is_instance_valid(_support_map_label):return
+	var names:Array[String]=[]
+	for id in active:names.append(str(SQUAD_PREPARATION.definition(str(id)).short))
+	_support_map_label.text="ОТРЯД · "+" / ".join(names)
+	_support_map_label.visible=not names.is_empty()
+	_queue_operation_layout()
 
 func set_trophies(list: Array) -> void:
 	if tactical_map != null and is_instance_valid(tactical_map):

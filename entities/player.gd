@@ -160,6 +160,7 @@ var dive_timer: float = 0.0
 var dive_direction: Vector2 = Vector2.ZERO
 var stamina: float = MAX_STAMINA
 var max_stamina: float = MAX_STAMINA
+var squad_medical_mult:=1.0
 var stamina_regen_delay_timer: float = 0.0
 var medkits: int = MAX_MEDKITS
 var is_healing: bool = false
@@ -514,11 +515,20 @@ func try_reload() -> bool:
 func is_aiding_ally()->bool:
 	return bool(get_meta("ally_aid_active",false))
 
+# The manifest is frozen at launch. Reapplication preserves the
+# existing stamina fraction instead of creating a free refill.
+func apply_squad_preparation(active:Array)->void:
+	var fraction:=clampf(stamina/maxf(1.,max_stamina),0.,1.)
+	max_stamina=MAX_STAMINA*1.15 if "march" in active else MAX_STAMINA
+	stamina=max_stamina*fraction
+	squad_medical_mult=.8 if "medic" in active else 1.
+	stamina_changed.emit(stamina,max_stamina)
+
 func try_use_medkit() -> bool:
 	if is_dead or is_healing or is_aiding_ally() or medkits <= 0 or (health >= max_health and not is_burning() and not is_poisoned()):
 		return false
 	is_healing = true
-	heal_timer = MEDKIT_USE_DURATION
+	heal_timer = MEDKIT_USE_DURATION*squad_medical_mult
 	return true
 
 
