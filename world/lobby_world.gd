@@ -1317,6 +1317,16 @@ func _equip_lobby_arsenal(p: PlayerEntity) -> void:
 # PLAYERS & NETWORKING
 # ==============================================================================
 
+# ENet's create_server can fail for several reasons. A generic create
+# error does not establish that the UDP port is occupied.
+static func _host_error_message(code:int,port:int)->String:
+	if code==ERR_ALREADY_IN_USE:return "ОФЛАЙН: порт %d занят"%port
+	if code==ERR_UNAUTHORIZED or code==ERR_FILE_NO_PERMISSION:return "ОФЛАЙН: нет разрешения (%d)"%code
+	return "ОФЛАЙН: не удалось открыть порт %d (код %d)"%[port,code]
+
+static func _join_error_message(code:int)->String:
+	return "Не удалось подключиться (код %d). Проверьте адрес, порт и VPN."%code
+
 func _init_network_lobby() -> void:
 	if not has_node("/root/NetworkManager"):
 		return
@@ -1326,7 +1336,7 @@ func _init_network_lobby() -> void:
 	if not nm.is_network_active():
 		var err: int = nm.host_game(NetworkManager.DEFAULT_PORT)
 		if err != OK:
-			_offline_host_reason = "Offline (Port %d busy) — use JOIN IP" % NetworkManager.DEFAULT_PORT
+			_offline_host_reason = _host_error_message(err,NetworkManager.DEFAULT_PORT)
 		else:
 			_offline_host_reason = ""
 			nm.sync_lobby_settings(selected_mode, selected_world_index, selected_difficulty)
@@ -1611,12 +1621,19 @@ func _on_connected_to_server() -> void:
 	_update_hud_info()
 
 
+static func _display_disconnect_reason(reason:String)->String:
+	match reason:
+		"Connection failed. Check IP, port, and firewall/VPN.":return "Не удалось подключиться. Проверьте IP, порт и VPN или брандмауэр."
+		"Host disconnected.":return "Хост отключился."
+	return reason
+
+
 func _on_connection_failed() -> void:
-	var reason := "Connection failed."
+	var reason := "Не удалось подключиться."
 	if has_node("/root/NetworkManager"):
 		var nm = get_node("/root/NetworkManager")
 		if not nm.disconnect_reason.is_empty():
-			reason = nm.disconnect_reason
+			reason = _display_disconnect_reason(nm.disconnect_reason)
 	if _join_status_label and is_instance_valid(_join_status_label):
 		_join_status_label.text = reason
 	_rehost_after_disconnect()
@@ -1632,11 +1649,11 @@ func _on_join_rejected(reason: String) -> void:
 
 func _on_server_disconnected() -> void:
 	_oyster.host_lost()
-	var reason := "Host disconnected."
+	var reason := "Хост отключился."
 	if has_node("/root/NetworkManager"):
 		var nm = get_node("/root/NetworkManager")
 		if not nm.disconnect_reason.is_empty():
-			reason = nm.disconnect_reason
+			reason = _display_disconnect_reason(nm.disconnect_reason)
 	_rehost_after_disconnect()
 	if _join_status_label and is_instance_valid(_join_status_label):
 		_join_status_label.text = reason
@@ -1655,7 +1672,7 @@ func _rehost_after_disconnect() -> void:
 		var nm = get_node("/root/NetworkManager")
 		var err: int = nm.host_game(NetworkManager.DEFAULT_PORT)
 		if err != OK:
-			_offline_host_reason = "Offline (Port %d busy)" % NetworkManager.DEFAULT_PORT
+			_offline_host_reason = _host_error_message(err,NetworkManager.DEFAULT_PORT)
 		else:
 			_offline_host_reason = ""
 			nm.sync_lobby_settings(selected_mode, selected_world_index, selected_difficulty)
@@ -2494,7 +2511,7 @@ func _build_join_modal(root: Control) -> void:
 	_join_panel.add_child(vb)
 
 	var title := Label.new()
-	title.text = "JOIN HOST BY IP"
+	title.text = "ПОДКЛЮЧЕНИЕ ПО IP"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	VietnamTheme.apply_label(title, true)
 	title.add_theme_font_size_override("font_size", 20)
@@ -2506,7 +2523,7 @@ func _build_join_modal(root: Control) -> void:
 
 	_join_ip_input = LineEdit.new()
 	_join_ip_input.text = "127.0.0.1"
-	_join_ip_input.placeholder_text = "Host IP (Radmin / Hamachi / LAN)"
+	_join_ip_input.placeholder_text = "IP хоста (Radmin / Hamachi / LAN)"
 	_join_ip_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	VietnamTheme.apply_line_edit(_join_ip_input)
 	row.add_child(_join_ip_input)
@@ -2518,7 +2535,7 @@ func _build_join_modal(root: Control) -> void:
 	row.add_child(_join_port_input)
 
 	_join_status_label = Label.new()
-	_join_status_label.text = "Enter host IP address to walk into their lobby."
+	_join_status_label.text = "Введите IP хоста и порт, чтобы присоединиться к лобби."
 	_join_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_join_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	VietnamTheme.apply_label(_join_status_label)
@@ -2530,15 +2547,15 @@ func _build_join_modal(root: Control) -> void:
 	btns.add_theme_constant_override("separation", 8)
 	vb.add_child(btns)
 
-	var conn_btn := _make_hud_button("CONNECT", Color(0.12, 0.56, 0.20, 1.0), Color(0.08, 0.38, 0.12, 1.0), Color.WHITE)
+	var conn_btn := _make_hud_button("ПОДКЛЮЧИТЬСЯ", Color(0.12, 0.56, 0.20, 1.0), Color(0.08, 0.38, 0.12, 1.0), Color.WHITE)
 	conn_btn.pressed.connect(_on_connect_ip_pressed)
 	btns.add_child(conn_btn)
 
-	var own_btn := _make_hud_button("OWN LOBBY", Color(0.76, 0.42, 0.08, 1.0), Color(0.55, 0.28, 0.04, 1.0), Color.WHITE)
+	var own_btn := _make_hud_button("СВОЁ ЛОББИ", Color(0.76, 0.42, 0.08, 1.0), Color(0.55, 0.28, 0.04, 1.0), Color.WHITE)
 	own_btn.pressed.connect(_on_back_to_own_lobby_pressed)
 	btns.add_child(own_btn)
 
-	var close_btn := _make_hud_button("CLOSE")
+	var close_btn := _make_hud_button("ЗАКРЫТЬ")
 	close_btn.pressed.connect(_close_modals)
 	btns.add_child(close_btn)
 
@@ -3032,16 +3049,20 @@ func _on_connect_ip_pressed() -> void:
 	if not has_node("/root/NetworkManager"):
 		return
 	var ip := _join_ip_input.text.strip_edges() if _join_ip_input else ""
-	var port := int(_join_port_input.text) if (_join_port_input and _join_port_input.text.is_valid_int()) else NetworkManager.DEFAULT_PORT
+	var port_text:=_join_port_input.text.strip_edges() if _join_port_input else str(NetworkManager.DEFAULT_PORT)
+	if not port_text.is_valid_int() or int(port_text)<1024 or int(port_text)>65535:
+		if _join_status_label:_join_status_label.text="Введите порт от 1024 до 65535."
+		return
+	var port:=int(port_text)
 	if ip.is_empty():
 		if _join_status_label:
-			_join_status_label.text = "Please enter host IP."
+			_join_status_label.text = "Укажите IP хоста."
 		return
 	if _join_status_label:
-		_join_status_label.text = "Connecting to %s:%d..." % [ip, port]
+		_join_status_label.text = "Подключение к %s:%d…" % [ip, port]
 	var err: int = get_node("/root/NetworkManager").join_game(ip, port)
 	if err != OK and _join_status_label:
-		_join_status_label.text = "Could not start connection (error %d)." % err
+		_join_status_label.text = _join_error_message(err)
 
 
 func _on_back_to_own_lobby_pressed() -> void:
@@ -3057,7 +3078,7 @@ func _on_copy_ip_pressed() -> void:
 	DisplayServer.clipboard_set(str(_detected_ips[0]["ip"]))
 	_ip_copied_feedback = true
 	if _copy_ip_btn and is_instance_valid(_copy_ip_btn):
-		_copy_ip_btn.text = "COPIED!"
+		_copy_ip_btn.text = "СКОПИРОВАНО"
 	if is_inside_tree():
 		var t := get_tree().create_timer(1.5)
 		t.timeout.connect(func():
@@ -3089,11 +3110,11 @@ func _update_hud_info() -> void:
 
 	if _copy_ip_btn and is_instance_valid(_copy_ip_btn) and not _ip_copied_feedback:
 		if _is_lan_client():
-			_copy_ip_btn.text = "CLIENT — Host Lobby"
+			_copy_ip_btn.text = "ЛОББИ ХОСТА"
 			_copy_ip_btn.disabled = true
 		elif _offline_host_reason.is_empty():
 			var ip_txt := str(_detected_ips[0]["ip"]) if not _detected_ips.is_empty() else "127.0.0.1"
-			_copy_ip_btn.text = "IP: %s (COPY)" % ip_txt
+			_copy_ip_btn.text = "IP: %s (копировать)" % ip_txt
 			_copy_ip_btn.disabled = false
 		else:
 			_copy_ip_btn.text = _offline_host_reason
@@ -3106,7 +3127,7 @@ func _update_hud_info() -> void:
 			if is_instance_valid(p):
 				names.append(p.player_name)
 		if names.size() > 1:
-			_roster_label.text = "SQUAD (%d/4): %s" % [names.size(), ", ".join(names)]
+			_roster_label.text = "ОТРЯД (%d/4): %s" % [names.size(), ", ".join(names)]
 			_roster_label.visible = true
 		else:
 			_roster_label.text = ""
