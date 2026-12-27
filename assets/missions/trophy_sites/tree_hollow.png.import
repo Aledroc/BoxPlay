@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bsdpan4ek3hyq"
-path="res://.godot/imported/c123_wreck.svg-85950b398b9cd77780ff99d548a3b94e.ctex"
+uid="uid://c3ig4yq63u7xl"
+path="res://.godot/imported/tree_hollow.png-93802bcc6f81d246fc25f25e65f0cf52.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/missions/trophy_sites/c123_wreck.svg"
-dest_files=["res://.godot/imported/c123_wreck.svg-85950b398b9cd77780ff99d548a3b94e.ctex"]
+source_file="res://assets/missions/trophy_sites/tree_hollow.png"
+dest_files=["res://.godot/imported/tree_hollow.png-93802bcc6f81d246fc25f25e65f0cf52.ctex"]
 
 [params]
 
@@ -41,6 +41,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

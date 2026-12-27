@@ -177,11 +177,11 @@ static func _pick_site_pos(
 
 
 const SITE_ART:Dictionary={
-	"huey_wreck":preload("res://assets/missions/trophy_sites/huey_wreck.svg"),
-	"c123_wreck":preload("res://assets/missions/trophy_sites/c123_wreck.svg"),
-	"sampan":preload("res://assets/missions/trophy_sites/sampan.svg"),
-	"tree_hollow":preload("res://assets/missions/trophy_sites/tree_hollow.svg"),
-	"mia_body":preload("res://assets/missions/trophy_sites/mia_body.svg")
+	"huey_wreck":preload("res://assets/missions/trophy_sites/huey_wreck.png"),
+	"c123_wreck":preload("res://assets/missions/trophy_sites/c123_wreck.png"),
+	"sampan":preload("res://assets/missions/trophy_sites/sampan.png"),
+	"tree_hollow":preload("res://assets/missions/trophy_sites/tree_hollow.png"),
+	"mia_body":preload("res://assets/missions/trophy_sites/mia_body.png")
 }
 const SITE_WIDTH:Dictionary={"huey_wreck":108.0,"c123_wreck":120.0,"sampan":72.0,"tree_hollow":48.0,"mia_body":48.0}
 
@@ -191,7 +191,7 @@ static func build_site_visual(site: Dictionary) -> Node2D:
 	root.name = "TrophySite_%s" % str(site.get("id", kind))
 	root.position = site.get("pos", Vector2.ZERO)
 	root.z_index = 1
-	# All five are native, transparent authored illustrations. Only the
+	# All five reuse the native game art and its perspective. Only the
 	# presentation changes: the site root and each trophy position stay put.
 	var sprite:=Sprite2D.new()
 	sprite.name="SiteArt"

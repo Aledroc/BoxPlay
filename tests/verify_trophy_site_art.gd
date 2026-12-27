@@ -24,7 +24,7 @@ func run()->void:
 		check(is_instance_valid(root) and root.position.is_equal_approx(site.pos),"site root matches the original generated position "+kind)
 		if not is_instance_valid(root):continue
 		var art:=root.get_node_or_null("SiteArt") as Sprite2D
-		check(is_instance_valid(art) and art.texture.resource_path.ends_with("/trophy_sites/"+kind+".svg"),"actual unique imported artwork "+kind)
+		check(is_instance_valid(art) and art.texture.resource_path.ends_with("/trophy_sites/"+kind+".png"),"actual unique imported artwork "+kind)
 		if not is_instance_valid(art):continue
 		kinds[kind]=true
 		var tex:=art.texture.get_image()

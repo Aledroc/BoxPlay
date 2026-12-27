@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dg32dxaegjoju"
-path="res://.godot/imported/mia_body.svg-314e638407b650e6d148ebaf89901fc3.ctex"
+uid="uid://y0mw8x6mvrsw"
+path="res://.godot/imported/mia_body.png-963514a9dce30a106b193f68245c7c0d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/missions/trophy_sites/mia_body.svg"
-dest_files=["res://.godot/imported/mia_body.svg-314e638407b650e6d148ebaf89901fc3.ctex"]
+source_file="res://assets/missions/trophy_sites/mia_body.png"
+dest_files=["res://.godot/imported/mia_body.png-963514a9dce30a106b193f68245c7c0d.ctex"]
 
 [params]
 
@@ -41,6 +41,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false
