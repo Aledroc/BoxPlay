@@ -85,7 +85,8 @@ func _process(_delta:float)->void:
      check(true,"actual remote E reached host");publish(2);host_step=3
    elif host_step==3 and ack>=round_no*10+2:
     mission.extraction_timer=.03;mission._tick_extraction(.05)
-    assert(mission.extraction_state=="landed")
+    mission._tick_extraction(2.1)
+    assert(mission.extraction_heli_touchdown())
     publish(3);host_step=4
    elif host_step==4 and ack>=round_no*10+3:
     if round_no==1:

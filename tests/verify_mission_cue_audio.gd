@@ -57,6 +57,9 @@ func run()->void:
  ck(not audio.rotor.playing,"zero slider stops resident loop")
  sm.sfx_volume=.43
  world.extraction_timer=.01;world._tick_extraction(.02)
+ for i in 45:
+  if world.extraction_heli_touchdown():break
+  world._tick_extraction(.05)
  ck(world.extraction_state=="landed" and n("brush/leaves_1.ogg")==1,"actual landing cue")
  audio.present_extraction(world,world.phase,world.extraction_state,world.extraction_timer,world.extract_pos)
  ck(audio.rotor.playing,"landed rotor persists at confirmed visual phase")

@@ -40,6 +40,10 @@ func _process(_delta:float)->void:
   check(mission.players.size()==1 and mission.extraction_state=="landed","actual solo helicopter landing")
   check(sd.get_trophy_count("dogtag")==original_trophies,"no trophy credit before boarding")
   actor.global_position=mission.extract_pos
+  for i in 45:
+   if mission.extraction_heli_touchdown():break
+   mission._tick_extraction(.05)
+  check(mission.extraction_heli_touchdown() and not mission._finished,"actual ground contact precedes reward")
   step=1
   mission._tick_extraction(.05)
   check(mission._finished and mission.extraction_timer>0.0,"single player departs immediately without artificial wait")

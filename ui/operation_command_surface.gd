@@ -197,11 +197,8 @@ func _objective(p:PlayerEntity)->void:
  var extraction_timer:float=-1.
  if extraction:
   title="ЭВАКУАЦИЯ"
-  match mission.extraction_state:
-   "idle":desc="Подойдите к терминалу эвакуации и нажмите E"
-   "holding":desc="Удерживайте площадку";extraction_timer=mission.extraction_timer
-   "landed":desc="Подойдите к вертолёту для посадки";extraction_timer=mission.extraction_timer
-   "departed":desc="Вертолёт покидает сектор"
+  desc=mission.extraction_order_text()
+  if mission.extraction_state=="holding" or mission.extraction_heli_touchdown():extraction_timer=mission.extraction_timer
  elif title.is_empty() or title=="-":title="КОНТАКТ С ШТАБОМ"
  elif mission.station_index>=0 and mission.station_index<mission.objectives.size() and not desc.begins_with("Подойдите к месту задания"):
   var task:MissionObjective=mission.objectives[mission.station_index]
@@ -230,7 +227,7 @@ func _objective(p:PlayerEntity)->void:
  _text(Vector2(x+29,y+45),title.to_upper(),16,CREAM,true,w-85. if map_open or extraction_timer>=0. else w-38.)
  if extraction_timer>=0.:
   var total:=maxi(0,ceili(extraction_timer))
-  _right(Vector2(x+w-10,y+44),"%02d:%02d"%[total/60,total%60],15,GOLD,true)
+  _right(Vector2(x+w-10,y+44),"%02d:%02d"%[total/60,total%60],15,MUTED if mission.extraction_state=="holding" and not mission.extraction_hold_has_squad() else GOLD,true)
  elif map_open:_right(Vector2(x+w-10,y+44),station_count,12,GOLD,true)
  var yy:=y+61.
  for line in lines:

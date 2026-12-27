@@ -60,6 +60,8 @@ const STATION_TRIGGER := 165.0
 const STATION_HINT := 420.0
 
 const EXTRACTION_RADIUS := 95.0
+const EXTRACTION_HOLD_RADIUS:=140.0
+const EXTRACTION_TOUCHDOWN_THRESHOLD:=3.0
 const OPERATION_TIME_LIMIT := 2400.0
 const RECALL_EXTRACTION_DURATION := 120.0
 
@@ -126,6 +128,7 @@ var extraction_depart_duration: float = 30.0
 var operation_time_remaining: float = OPERATION_TIME_LIMIT
 var command_recall_triggered: bool = false
 var _extraction_wave_timer: float = 0.0
+var _extraction_hold_interrupted:=false
 var _hud: MissionHud = null
 var field_terminals_enabled:=true
 var _field_terminal:Control
@@ -1920,6 +1923,7 @@ func call_extraction_from_stratagem(_pos: Vector2,hold_mult:float=1.) -> bool:
 	extraction_state = "holding"
 	extraction_timer = extraction_hold_duration * clampf(hold_mult,.7,1.)
 	_extraction_wave_timer = 10.0
+	_extraction_hold_interrupted=false
 	_notify("ВЕРТОЛЁТ ВЫЗВАН — УДЕРЖИВАЙТЕ ЗОНУ %d СЕК" % ceili(extraction_timer))
 	return true
 
@@ -2066,6 +2070,7 @@ func trigger_command_recall() -> void:
 	extraction_state = "holding"
 	extraction_timer = RECALL_EXTRACTION_DURATION
 	_extraction_wave_timer = 10.0
+	_extraction_hold_interrupted=false
 	_notify("КОМАНДОВАНИЕ ОТЗЫВАЕТ ОТРЯД — ПОСЛЕДНИЙ ВЕРТОЛЁТ ПРИБУДЕТ ЧЕРЕЗ 2 МИН!")
 
 
@@ -2338,6 +2343,32 @@ func _tick_client_extraction_visual(delta:float)->void:
 		_heli.queue_free();_heli=null
 
 
+# Gameplay-only extraction readiness. Existing state and heli_pos are
+# sufficient for the client display; no new snapshot or RPC fields.
+func extraction_hold_has_squad()->bool:
+	if command_recall_triggered:return true
+	for p in get_alive_players():
+		if not p.airlift_active and p.global_position.distance_squared_to(extract_pos)<=EXTRACTION_HOLD_RADIUS*EXTRACTION_HOLD_RADIUS:return true
+	return false
+
+
+func extraction_heli_touchdown()->bool:
+	if extraction_state!="landed":return false
+	if _is_lan_client():
+		var confirmed:Variant=mission_state.get("heli_pos",null)
+		return confirmed is Vector2 and Vector2(confirmed).distance_to(extract_pos)<=EXTRACTION_TOUCHDOWN_THRESHOLD
+	return is_instance_valid(_heli) and _heli.position.distance_to(_heli_target)<=EXTRACTION_TOUCHDOWN_THRESHOLD
+
+
+func extraction_order_text()->String:
+	match extraction_state:
+		"idle":return "Терминал эвакуации · нажмите E рядом"
+		"holding":return "Удерживайте площадку" if extraction_hold_has_squad() else "Вернитесь в зону · отсчёт приостановлен"
+		"landed":return "Вертолёт на земле · к посадке" if extraction_heli_touchdown() else "Вертолёт снижается · ожидайте"
+		"departed":return "Вертолёт покидает сектор"
+	return "Эвакуация"
+
+
 func _tick_extraction(delta: float) -> void:
 	match extraction_state:
 		"idle":
@@ -2349,9 +2380,18 @@ func _tick_extraction(delta: float) -> void:
 				extraction_state = "holding"
 				extraction_timer = extraction_hold_duration
 				_extraction_wave_timer = 10.0
+				_extraction_hold_interrupted=false
 				_notify("ВЕРТОЛЁТ ВЫЗВАН — УДЕРЖИВАЙТЕ ЗОНУ %d СЕК" % int(extraction_hold_duration))
 				_emit_mission_cue("extract_call",extract_pos)
 		"holding":
+			if not extraction_hold_has_squad():
+				if not _extraction_hold_interrupted:
+					_extraction_hold_interrupted=true
+					_notify("ПЛОЩАДКА ПУСТА · ВЕРНИТЕСЬ ДЛЯ ПРОДОЛЖЕНИЯ")
+				return
+			if _extraction_hold_interrupted:
+				_extraction_hold_interrupted=false
+				_notify("СВЯЗЬ ВОССТАНОВЛЕНА · ВЕРТОЛЁТ В ПУТИ")
 			extraction_timer -= delta
 			if _hud and is_instance_valid(_hud):
 				_hud.set_timer(maxf(extraction_timer, 0.0))
@@ -2367,12 +2407,21 @@ func _tick_extraction(delta: float) -> void:
 				_place_heli(extract_pos)
 				extraction_state = "landed"
 				extraction_timer = extraction_depart_duration
-				_notify("ВЕРТОЛЁТ СЕЛ — ПОСАДКА %d СЕК!" % int(extraction_depart_duration))
-				_emit_mission_cue("land",extract_pos)
+				_notify("ВЕРТОЛЁТ НАД ПЛОЩАДКОЙ · ОЖИДАЙТЕ ПОСАДКИ")
 		"landed":
-			if is_instance_valid(_heli):
-				_heli.position = _heli.position.lerp(_heli_target, clampf(delta * 1.8, 0.0, 1.0))
+			if not is_instance_valid(_heli):_place_heli(extract_pos)
+			if not extraction_heli_touchdown():
+				# The helicopter descends before any player can evacuate.
+				# Keep the entire boarding interval for the actual ground phase.
+				_heli.position=_heli.position.lerp(_heli_target,1.-exp(-maxf(delta,0.)*2.35))
+				if extraction_heli_touchdown():
+					_heli.position=_heli_target
+					_notify("ВЕРТОЛЁТ СЕЛ · ПОСАДКА %d СЕК" % ceili(extraction_depart_duration))
+					_emit_mission_cue("land",extract_pos)
 				_update_heli_shadow()
+				return
+			_heli.position=_heli_target
+			_update_heli_shadow()
 			extraction_timer -= delta
 			if _hud and is_instance_valid(_hud):
 				_hud.set_timer(maxf(extraction_timer, 0.0))
@@ -2465,6 +2514,7 @@ func _open_extraction() -> void:
 	extraction_state = "idle"
 	extraction_timer = 0.0
 	_extraction_wave_timer = 0.0
+	_extraction_hold_interrupted=false
 	_ensure_extraction_terminal()
 	var resolved_with_failures:=objectives.any(func(obj):return obj.is_failed())
 	_notify("ОСТАЛЬНЫЕ ЗАДАНИЯ ЗАКРЫТЫ — ТЕРМИНАЛ ЭВАКУАЦИИ [E]" if resolved_with_failures else "ЭВАКУАЦИЯ · ПОДОЙДИТЕ К ТЕРМИНАЛУ [E]")
@@ -4167,7 +4217,7 @@ func _collect_objective_rings() -> Array[Vector4]:
 	if phase == "extraction":
 		# Calling/holding uses the existing approach zone. Once landed,
 		# display exactly the radius used by the host to award evacuation.
-		_add_objective_ring(rings, extract_pos, EXTRACTION_RADIUS if extraction_state == "landed" else 140.0)
+		_add_objective_ring(rings, extract_pos, EXTRACTION_RADIUS if extraction_heli_touchdown() else EXTRACTION_HOLD_RADIUS)
 		return rings
 	for obj in objectives:
 		if obj.done or obj.failed:
@@ -4688,7 +4738,7 @@ func _notify(text: String) -> void:
 
 
 func _task_display_timer(obj:MissionObjective)->float:
-	if phase=="extraction" and extraction_state in ["holding","landed"]:
+	if phase=="extraction" and (extraction_state=="holding" or (extraction_state=="landed" and extraction_heli_touchdown())):
 		return maxf(extraction_timer,0.)
 	if phase=="station" and is_instance_valid(obj) and not obj.done and not obj.failed and bool(obj.state.get("started",false)) and obj.time_limit>0.:
 		return maxf(obj.time_limit-obj.elapsed,0.)
@@ -5659,7 +5709,7 @@ func _objective_row_status(i: int, obj: MissionObjective) -> String:
 
 func _active_objective_description() -> String:
 	if phase == "extraction":
-		return "Терминал эвакуации · нажмите E рядом" if extraction_state=="idle" else "Подойдите к вертолёту для посадки" if extraction_state=="landed" else "Ожидайте прибытия вертолёта"
+		return extraction_order_text()
 	if phase == "station" and station_index >= 0 and station_index < objectives.size():
 		var current := objectives[station_index]
 		if not current.done and not current.failed:

@@ -146,7 +146,8 @@ func first_round_gameplay()->void:
  mission.trigger_command_recall()
  assert(mission.command_recall_triggered and mission.extraction_state=="holding")
  mission.extraction_timer=.03;mission._tick_extraction(.05)
- assert(mission.extraction_state=="landed")
+ mission._tick_extraction(2.1)
+ assert(mission.extraction_heli_touchdown())
  host_actor.global_position=mission.extract_pos+Vector2(-450,0)
  actor.global_position=mission.extract_pos
  mission._publish_mission_state(task)
@@ -175,6 +176,7 @@ func second_round_gameplay()->void:
  mission._collect_nearest_trophy(actor)
  mission.trigger_command_recall()
  mission.extraction_timer=.03;mission._tick_extraction(.05)
+ mission._tick_extraction(2.1)
  for p in mission.players:p.global_position=mission.extract_pos+Vector2(-450,0)
  mission.extraction_timer=.02;mission._tick_extraction(.03)
  assert(mission._finished)

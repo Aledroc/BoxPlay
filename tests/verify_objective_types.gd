@@ -157,6 +157,7 @@ func _run_tests() -> void:
 	mission._tick_extraction(121.0)
 	_check(mission.extraction_state == "landed", "extraction must land after hold duration")
 	pl.global_position = mission.extract_pos + Vector2(400.0, 0.0)
+	mission._tick_extraction(2.1)
 	mission._tick_extraction(31.0)
 	_check(mission.extraction_state == "departed", "extraction must depart after 30s if not boarded")
 	_check(mission._finished, "mission must finish (fail) when heli departs")

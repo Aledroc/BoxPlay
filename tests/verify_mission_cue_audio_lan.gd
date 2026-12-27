@@ -82,6 +82,7 @@ func _process(_delta:float)->void:
     publish(3);step=3
   elif step==3 and ack>=3:
    world.extraction_timer=.01;world._tick_extraction(.02)
+   world._tick_extraction(2.1)
    ck(n("brush/leaves_1.ogg")==1 and world.extraction_state=="landed","actual landing cue")
    publish(4);step=4
   elif step==4 and ack>=4:
