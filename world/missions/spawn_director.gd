@@ -49,6 +49,10 @@ const REST_PRESSURE_MAX:=145.0
 const REST_STRESS_MIN:=65.0
 const REST_DURATION_MIN:=15.0
 const REST_DURATION_MAX:=25.0
+# After the main goals, explorers can choose an optional detour. The
+# local extraction region keeps its normal pressure; distant ambient
+# encounters remain patrol-sized and cannot arrive back-to-back.
+const EXPLORATION_WAVE_GAP:=18.0
 
 const UNIT_COSTS: Dictionary = {
 	"normal": 1,
@@ -101,6 +105,7 @@ var _encounter_rng:=RandomNumberGenerator.new()
 var last_spawn_region:=Vector2.INF
 var _rest_pressure_elapsed:=0.0
 var _rest_pressure_threshold:=REST_PRESSURE_MIN
+var _exploration_wave_cooldown:=0.0
 var _players_cache_timer: float = 0.0
 var _scratch_players: Array[Node2D] = []
 var _scratch_living_positions: Array[Vector2] = []
@@ -138,6 +143,7 @@ func setup(p_plan: Dictionary, p_difficulty_index: int) -> void:
 	_encounter_rng.seed=int(_plan.get("seed",0))^0x4ca5613b
 	last_spawn_region=Vector2.INF
 	_rest_pressure_elapsed = 0.0
+	_exploration_wave_cooldown=0.0
 	_rest_pressure_threshold = _rest_rng.randf_range(REST_PRESSURE_MIN, REST_PRESSURE_MAX)
 
 
@@ -988,6 +994,8 @@ func _tick_pacing(delta: float, world: Node, living_positions: Array[Vector2]) -
 		if wp == "landing" or wp == "briefing" or wp == "victory" or wp == "defeat":
 			return
 
+	_exploration_wave_cooldown=maxf(0.,_exploration_wave_cooldown-delta) if str(world_phase_val)=="extraction" else 0.0
+
 	var timer_scale: float = 1.0
 	if phase == PHASE_CALM and squad_stress < 0.25:
 		timer_scale = 1.25
@@ -1031,20 +1039,33 @@ func _tick_pacing(delta: float, world: Node, living_positions: Array[Vector2]) -
 				_resume_buildup()
 
 
+func _ambient_pressure_limit(region:Dictionary)->float:
+	var limit:=float(4+difficulty_index)+float(region.positions.size()-1)*2.5
+	return limit*1.35 if bool(region.evac_focus) else limit
+
 func _spawn_pacing_wave(world:Node,living_positions:Array[Vector2],is_peak:bool)->void:
 	if not world.has_method("spawn_monster") or living_positions.is_empty():return
 	var available:=_get_max_alive(world)-alive_count(world)
 	if available<=0:return
 	var regions:=pressure_regions(living_positions,world)
-	var region:=_choose_region(regions)
+	var extraction:=str(world.get("phase"))=="extraction"
+	# Only ambient peak events favour the extraction region. If it is
+	# crowded already, a distant region may still receive a regular patrol.
+	var available_regions:Array[Dictionary]=[]
+	if extraction and is_peak:
+		for candidate in regions:
+			if bool(candidate.evac_focus) and float(candidate.pressure)<=_ambient_pressure_limit(candidate):
+				available_regions.append(candidate)
+	var region:=_choose_region(available_regions if not available_regions.is_empty() else regions)
 	if region.is_empty():return
 	# A crowded region does not get repeated waves merely because its
 	# timer expired. Nearby count and distance both matter.
 	var n:int=region.positions.size()
-	var pressure_limit:=float(4+difficulty_index)+float(n-1)*2.5
-	if bool(region.evac_focus):pressure_limit*=1.35
-	if float(region.pressure)>pressure_limit:return
-	var budget:=maxi(2,roundi(float((6+difficulty_index) if is_peak else (3+(difficulty_index>>1)))*(1.+.4*float(n-1))))
+	if float(region.pressure)>_ambient_pressure_limit(region):return
+	var exploring:=extraction and not bool(region.evac_focus)
+	if exploring and _exploration_wave_cooldown>0.:return
+	var peak_here:=is_peak and not exploring
+	var budget:=maxi(2,roundi(float((6+difficulty_index) if peak_here else (3+(difficulty_index>>1)))*(1.+.4*float(n-1))))
 	var atmo:Node=world.get_tree().get_first_node_in_group("mission_atmosphere") if world.is_inside_tree() else null
 	var night_now:=float(atmo.get("darkness"))>.55 if is_instance_valid(atmo) else is_night
 	var squad:=pick_encounter_squad(difficulty_index,biome,night_now,budget)
@@ -1061,10 +1082,11 @@ func _spawn_pacing_wave(world:Node,living_positions:Array[Vector2],is_peak:bool)
 			spawned.append(enemy);places.append(point)
 			enemy.set_meta("director_transient",true)
 	if spawned.is_empty():return
+	if exploring:_exploration_wave_cooldown=EXPLORATION_WAVE_GAP
 	last_spawn_region=Vector2(region.center)
 	# Between peaks the newly arriving pack joins the existing patrol
 	# network instead of immediately behaving as an endless pursuit wave.
-	if not is_peak and world.has_method("_connect_patrol_member"):
+	if not peak_here and world.has_method("_connect_patrol_member"):
 		var best:PackedVector2Array=PackedVector2Array()
 		var wp:=0;var distance:=INF
 		for path in _plan.get("trails",[]):
