@@ -57,7 +57,6 @@ var _invite_cancel: Button
 var _watch_btn: Button
 var _tavern: OysterTavernScene
 var _seat_picker:OysterGamePicker
-var _after_intro_order:=""
 var _pending_drink_reaction:=""
 
 var _drink_fx_rect: ColorRect
@@ -75,7 +74,6 @@ func _ready() -> void:
 	_tavern.state_changed.connect(_rebuild_content)
 	add_child(_tavern)
 	_tavern.group_drink_selected.connect(func(id:String):action_requested.emit("toast:"+id))
-	_tavern.closed.connect(_on_tavern_closed)
 	_tavern.drink_finished.connect(queue_world_drink_effect)
 	_seat_picker=OysterGamePicker.new();add_child(_seat_picker)
 	_seat_picker.selected.connect(_on_picker_selected)
@@ -162,17 +160,11 @@ func _on_picker_selected(id:String)->void:
 	else:action_requested.emit(id)
 
 func _open_seated_drinks(order:String)->void:
-	if SaveData.get_oyster_available_chapter("counter")==0:
-		_after_intro_order=order
-		open_npc_talk("counter")
-		return
+	# Selecting a drink must never reroute into a lore chapter. A player
+	# may read or skip the introduction separately; the chair is functional.
+	if not is_instance_valid(_tavern):return
 	_tavern.set_player_skin(_local_skin())
 	_tavern.open_drinks("counter",_player_callsign(),Color("c9a24b"),order=="group_beer")
-
-func _on_tavern_closed()->void:
-	if _after_intro_order.is_empty():return
-	var order:=_after_intro_order;_after_intro_order=""
-	if SaveData.get_oyster_available_chapter("counter")!=0 and _was_seated:_open_seated_drinks.call_deferred(order)
 
 func _local_skin()->String:
 	if is_instance_valid(_lobby):

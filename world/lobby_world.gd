@@ -322,7 +322,11 @@ func _bar_talk()->void:
 	var p:=_get_local_player()
 	if not _near_bar_counter(p):return
 	if is_instance_valid(_oyster.hub):
-		_oyster.hub.open_npc_talk("counter")
+		# The introductory conversation is optional lore, not a permanent order lock.
+		if SaveData.get_oyster_available_chapter("counter")==0:
+			_oyster.hub.open_npc_talk("counter")
+		else:
+			_oyster.hub.open_npc_drinks("counter")
 		return
 	_bar_dialogue.visible=not _bar_dialogue.visible
 	_bar_dialogue.text="СЧЁТЧИК: «Четыре кружки. И одна полка для тех, кто не вернулся.»"
@@ -362,9 +366,6 @@ func request_blue_oyster_seat()->bool:
 	var old:=int(p.get_meta("lobby_bar_seat",-1))
 	var target:=-1 if old>=0 else _bar_room.nearest_open_seat(p,players)
 	if old<0 and (target<0 or _opening_activity_blocks_portal()):return false
-	if old<0 and _bar_room.is_counter_seat(target) and SaveData.get_oyster_available_chapter("counter")==0:
-		if is_instance_valid(_oyster.hub):_oyster.hub.open_npc_talk("counter")
-		return false
 	if _is_lan_client():
 		if Time.get_ticks_msec()<_bar_pending_until:return false
 		_bar_pending_until=Time.get_ticks_msec()+1200
@@ -623,9 +624,7 @@ func _update_active_zone() -> void:
 		else:
 			var seat_idx:=_bar_room.nearest_open_seat(local_p,players)
 			var story_id:=_bar_room.near_story_npc(local_p)
-			if seat_idx>=0 and _bar_room.is_counter_seat(seat_idx) and _near_bar_counter(local_p) and SaveData.get_oyster_available_chapter("counter")==0:
-				_active_zone_id="bar_talk"
-			elif seat_idx>=0 and local_p.global_position.distance_to(_bar_room.seat_world(seat_idx))<=26.:
+			if seat_idx>=0 and local_p.global_position.distance_to(_bar_room.seat_world(seat_idx))<=26.:
 				_active_zone_id="bar_sit"
 			elif _bar_room.near_jukebox(local_p):
 				_active_zone_id="bar_radio"

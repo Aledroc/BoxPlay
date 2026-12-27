@@ -47,6 +47,7 @@ var _speaker_lbl: Label
 var _text_lbl: RichTextLabel
 var _hint_lbl: Label
 var _drink_box: GridContainer
+var _drink_scroll: ScrollContainer
 var _close_btn: Button
 var _drink_btn: Button
 
@@ -56,6 +57,7 @@ func _ready() -> void:
 	z_index = 40
 	add_child(_portrait_layer)
 	resized.connect(_fit_portraits)
+	resized.connect(_fit_drink_menu)
 	_build_ui()
 	visible = false
 
@@ -254,11 +256,17 @@ func _build_ui() -> void:
 	_text_lbl.add_theme_font_size_override("bold_font_size",22)
 	vb.add_child(_text_lbl)
 
+	_drink_scroll=ScrollContainer.new()
+	_drink_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	_drink_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	_drink_scroll.custom_minimum_size.y=100
+	vb.add_child(_drink_scroll)
 	_drink_box = GridContainer.new()
-	_drink_box.columns = 5
+	_drink_box.columns = 4
+	_drink_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	_drink_box.add_theme_constant_override("h_separation", 8)
 	_drink_box.add_theme_constant_override("v_separation", 6)
-	vb.add_child(_drink_box)
+	_drink_scroll.add_child(_drink_box)
 
 	for d in OysterLoreData.DRINKS:
 		var btn := Button.new()
@@ -266,7 +274,8 @@ func _build_ui() -> void:
 		btn.tooltip_text = String(d.get("note", ""))
 		btn.set_meta("drink_id",str(d.id))
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0, 36)
+		btn.custom_minimum_size = Vector2(0, 38)
+		btn.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		VietnamTheme.apply_button(btn, 13)
 		var drink_copy: Dictionary = d
 		btn.pressed.connect(func(): _select_drink(drink_copy))
@@ -287,7 +296,9 @@ func _refresh_ui() -> void:
 	var npc := _current_npc_data()
 	var used := SaveData.get_oyster_mugs_used() if is_instance_valid(SaveData) else 0
 	var is_drinks := mode == "drinks"
+	_drink_scroll.visible = is_drinks
 	_drink_box.visible = is_drinks
+	_fit_drink_menu()
 	_text_lbl.visible = not is_drinks
 	_drink_btn.visible=(mode=="talk" and _line_idx==_lines.size()-1 and _visible_chars>=_current_line().length())
 	_drink_btn.text = "ВЫПИТЬ ВДВОЁМ"
@@ -295,8 +306,13 @@ func _refresh_ui() -> void:
 		_title_lbl.text = "ЗАКАЗ НА КОМПАНИЮ" if _group_order else "БАР «ГОЛУБАЯ УСТРИЦА» · ВЫБОР НАПИТКА"
 		_speaker_lbl.text = "%s: «Выбирай, что согреет перед вылетом»" % String(npc.get("name", ""))
 		_hint_lbl.text = "Выбери сорт для всех сидящих · ESC — закрыть" if _group_order else "Клик по напитку — налить кружку · ESC — закрыть"
+		if used>=OysterLoreData.MAX_MUGS_PER_LOBBY:
+			_speaker_lbl.text="СЧЁТЧИК: «На сегодня хватит. Остался отрезвляющий лагер»."
+			_hint_lbl.text="«Утро без помех» доступно · ESC — закрыть"
 		for button in _drink_box.get_children():
 			button.disabled=used>=OysterLoreData.MAX_MUGS_PER_LOBBY and not OysterLoreData.is_sober_drink(str(button.get_meta("drink_id","")))
+			if not button.disabled and OysterLoreData.is_sober_drink(str(button.get_meta("drink_id",""))):
+				button.add_theme_color_override("font_color",Color("#c4e7cd"))
 		LoreVoice.say(_speaker_lbl,npc_id+"_choose")
 	else:
 		_title_lbl.text = _chapter_title
@@ -319,6 +335,17 @@ func _refresh_ui() -> void:
 		if mode=="sleep":key="sleep" if _line_idx==0 else "sleep_"+player_skin
 		if mode=="toast" and _line_idx==0 and key.is_empty() and not OysterLoreData.is_sober_drink(str(_active_drink.get("id",""))):key=npc_id+"_toast"
 		_voice_started=LoreVoice.say(_text_lbl,key,true,0,mood)>0.
+
+func _fit_drink_menu()->void:
+	if not is_instance_valid(_panel) or not is_instance_valid(_drink_box):return
+	# Reserve a proper selection area. The old dialogue-height container
+	# forced its third row beyond the bottom of smaller game windows.
+	var choosing:=mode=="drinks"
+	_panel.anchor_top=.43 if choosing else .66
+	_panel.anchor_bottom=.94 if choosing else .93
+	_panel.offset_top=0.;_panel.offset_bottom=0.
+	_drink_box.columns=3 if size.x<945. else 4
+	if choosing:_drink_scroll.scroll_vertical=0
 
 func _append_line(raw:Variant)->void:
 	var line:Dictionary=raw if raw is Dictionary else {"speaker":"npc","mood":"quiet","text":str(raw)}
