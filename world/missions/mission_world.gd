@@ -1487,7 +1487,7 @@ func accept_late_join_replica(slot:int,newcomer:bool)->void:
 const REINFORCE_CLEAR_RADIUS:=120.
 const REINFORCE_SEARCH_RADIUS:=320.
 
-func _reinforcement_ground_clear(point:Vector2,actor:PlayerEntity,reserved:Array)->bool:
+func _reinforcement_ground_clear(point:Vector2,actor:PlayerEntity,reserved:Array,origin:Vector2)->bool:
 	if not point.is_finite() or not is_spawn_pos_walkable(point,16.):return false
 	for other in reserved:
 		if point.distance_to(Vector2(other))<35.:return false
@@ -1496,17 +1496,41 @@ func _reinforcement_ground_clear(point:Vector2,actor:PlayerEntity,reserved:Array
 	if is_instance_valid(entities):
 		for enemy in enemies():
 			if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and not bool(enemy.get("is_dead")) and enemy.global_position.distance_to(point)<REINFORCE_CLEAR_RADIUS:return false
-	return true
+	return _reinforcement_route_clear(origin,point)
+
+# A locally clear circle can still lie outside baked navigation or across
+# an impassable grove. Confirm both the local approach and the connection
+# to the operation's reachable landing component. A death in wading water
+# can use the nearest projected navigation anchor, without moving the
+# search origin or expanding the agreed search radius.
+func _reinforcement_route_clear(origin:Vector2,point:Vector2)->bool:
+	if not origin.is_finite() or not point.is_finite() or not _trophy_drop_nav_available():return false
+	if not rescue_point_walkable(point):return false
+	var nav:=current_room.nav_region.get_navigation_map()
+	var anchor:=NavigationServer2D.map_get_closest_point(nav,origin)
+	var local:=NavigationServer2D.map_get_path(nav,anchor,point,true)
+	if anchor.distance_to(point)>2.:
+		if local.is_empty() or local[0].distance_to(anchor)>2.5 or local[-1].distance_to(point)>2.5:return false
+		var length:=0.
+		for i in range(1,local.size()):length+=local[i-1].distance_to(local[i])
+		if length>maxf(88.,origin.distance_to(point)*2.5)+anchor.distance_to(origin):return false
+	var connected:=NavigationServer2D.map_get_path(nav,landing_pos,point,true)
+	return point.distance_to(landing_pos)<=2. or (not connected.is_empty() and connected[-1].distance_to(point)<=2.5 and connected[0].distance_to(landing_pos)<=2.5)
 
 func _find_reinforcement_ground(origin:Vector2,actor:PlayerEntity,reserved:Array)->Vector2:
-	if _reinforcement_ground_clear(origin,actor,reserved):return origin.snapped(Vector2(.25,.25))
+	if not origin.is_finite() or not _trophy_drop_nav_available():return Vector2.INF
+	# Validate the actual quantized touchdown position, not the nearby
+	# unrounded sample. Rounding must not move inside the enemy gap.
+	var direct:=origin.snapped(Vector2(.25,.25))
+	if _reinforcement_ground_clear(direct,actor,reserved,origin):return direct
 	# Rings ordered nearest first; no random teleport or unsafe fallback.
 	for ring in range(1,9):
 		var radius:=REINFORCE_SEARCH_RADIUS*float(ring)/8.
 		var count:=maxi(8,ring*8)
 		for i in count:
-			var candidate:=origin+Vector2.from_angle(float(i)*TAU/float(count))*radius
-			if _reinforcement_ground_clear(candidate,actor,reserved):return candidate.snapped(Vector2(.25,.25))
+			var candidate:=(origin+Vector2.from_angle(float(i)*TAU/float(count))*radius).snapped(Vector2(.25,.25))
+			if candidate.distance_to(origin)>REINFORCE_SEARCH_RADIUS+.01:continue
+			if _reinforcement_ground_clear(candidate,actor,reserved,origin):return candidate
 	return Vector2.INF
 
 func revive_dead_players_at(pos:Vector2,medkit_bonus:int=0)->int:
@@ -1582,7 +1606,7 @@ func _tick_reinforcement_flight(delta:float)->void:
 					var others:Array=[]
 					for key in flight.spots:
 						if int(key)!=slot:others.append(flight.spots[key])
-					if not _reinforcement_ground_clear(Vector2(flight.spots[slot]),p,others):
+					if not _reinforcement_ground_clear(Vector2(flight.spots[slot]),p,others,death):
 						var alternative:=_find_reinforcement_ground(death,p,others)
 						if not alternative.is_finite():
 							# Enemies moved into the landing area; do not spend a
