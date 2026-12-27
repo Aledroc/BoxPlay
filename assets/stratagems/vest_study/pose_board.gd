@@ -16,14 +16,30 @@ func configure(stage_only:bool=false)->void:
  actor=DummyActor.new();actor.z_index=8;add_child(actor)
  var carrier:=Node2D.new();actor.add_child(carrier)
  rig=Hero.new();carrier.add_child(rig);rig.configure("gijoe",Vector2.ONE,Vector2.ZERO)
+ setup_art()
+ if not stage_only:set_process(false)
+func setup_art()->void:
  loose=Sprite2D.new();loose.name="LooseTextileVest";loose.centered=false;loose.offset=-Vector2(88.,79.36);loose.z_index=7;loose.scale=Vector2.ONE*.179;add_child(loose)
  garment=Sprite2D.new();garment.name="FittedTextileVest";garment.centered=false;garment.offset=-Vector2(88.,48.);joint("torso").add_child(garment)
  garment.modulate.a=0.;garment.hide()
  for part in 4:
   var leaf:=Sprite2D.new();leaf.name=["RearCloth","FirstShoulder","SecondShoulder","ClosureTab"][part]
   leaf.centered=false;leaf.offset=loose.offset;add_child(leaf);leaf.hide();leaves.append(leaf)
- pose(0.)
- if not stage_only:set_process(false)
+ if not live_mode:pose(0.)
+func duration()->float:return VEST_END
+func finish_live(direction:int)->void:
+ loose.hide()
+ for leaf in leaves:leaf.hide()
+ chest_fit(direction,8)
+ garment.modulate.a=1.;garment.show()
+func live_visible(shown:bool)->void:
+ if is_instance_valid(garment):garment.visible=shown
+func release_live()->void:
+ if is_instance_valid(garment):
+  garment.hide();garment.queue_free()
+ hide();queue_free()
+func fitted_art()->Array:
+ return [garment] if is_instance_valid(garment) else []
 func _process(dt:float)->void:
  age+=dt;pose(age)
  if age>=VEST_END+.15:set_process(false)

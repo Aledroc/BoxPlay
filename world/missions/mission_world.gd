@@ -750,7 +750,7 @@ var _stratagem_charge:=0.
 # previous maximum marker distance and existing host confirmation.
 const STRATAGEM_MARKER_REACH:=280.
 func _stratagem_throw_allowed(actor:PlayerEntity)->bool:
-	return is_instance_valid(actor) and not actor.is_dead and not actor.airlift_active and not actor.input_locked and not actor.map_open and not actor.operation_grenade_selected and not stratagem_controller.menu_open and not stratagem_controller.armed_stratagem_id.is_empty() and not _finished and not (is_instance_valid(hud) and hud.is_paused)
+	return is_instance_valid(actor) and not actor.is_dead and not actor.airlift_active and not actor.input_locked and not actor.is_fitting_backwear() and not actor.map_open and not actor.operation_grenade_selected and not stratagem_controller.menu_open and not stratagem_controller.armed_stratagem_id.is_empty() and not _finished and not (is_instance_valid(hud) and hud.is_paused)
 
 func _stratagem_charge_destination(actor:PlayerEntity,pointer:Vector2)->Vector2:
 	return actor.global_position+(pointer-actor.global_position).limit_length(STRATAGEM_MARKER_REACH*lerpf(.18,1.,_stratagem_charge))
@@ -1800,6 +1800,21 @@ func reveal_area(pos: Vector2, radius: float) -> int:
 	return revealed_count
 
 
+# The operation has one wearable slot. Existing modifiers are retained while
+# the item is worn, and replaced together with the visual on a new delivery.
+func _equip_operation_backwear(actor:PlayerEntity,id:String)->void:
+	var old:=str(actor.get_meta("operation_backwear",""))
+	if old=="flak_m69" and id!="flak_m69":
+		actor.remove_meta("damage_taken_mult")
+		actor.remove_meta("speed_mult")
+	if old=="prc25" and id!="prc25":
+		var previous:Variant=actor.get_meta("operation_radio_controller",null)
+		if is_instance_valid(previous):previous.cooldown_multiplier=1.
+		actor.remove_meta("operation_radio_controller")
+	actor.set_meta("operation_backwear",id)
+	actor.set_meta("operation_backwear_animate",old!=id)
+	if old!=id:actor.set_operation_grenade_selection(false)
+
 func spawn_equipment_drop(equip_id: String, pos: Vector2,mods:Dictionary={},caller_controller:StratagemController=null) -> Node:
 	var def := StratagemData.get_stratagem(equip_id)
 	var equip_name := str(def.get("name", equip_id)).to_upper()
@@ -1822,6 +1837,14 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2,mods:Dictionary={},call
 		"prc25":
 			var owner_controller:=caller_controller if is_instance_valid(caller_controller) else stratagem_controller
 			var mult:=.7*clampf(float(mods.get("radio_mult",1.)),.75,1.)
+			var recipient:=_get_local_player()
+			for slot in _remote_stratagem_controllers:
+				if _remote_stratagem_controllers[slot]==owner_controller:
+					recipient=_get_player_by_index(int(slot))
+					break
+			if is_instance_valid(recipient):
+				_equip_operation_backwear(recipient,equip_id)
+				recipient.set_meta("operation_radio_controller",owner_controller)
 			if is_instance_valid(owner_controller):owner_controller.cooldown_multiplier=mult
 			_notify("СНАРЯЖЕНИЕ: %s (−%d%% КД)" % [equip_name,roundi((1.-mult)*100.)])
 			return owner_controller
@@ -1835,7 +1858,8 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2,mods:Dictionary={},call
 				if d < best_dist:
 					best_dist = d
 					nearest = p
-			if nearest != null:
+			if nearest is PlayerEntity:
+				_equip_operation_backwear(nearest,equip_id)
 				nearest.set_meta("damage_taken_mult", 0.75*clampf(float(mods.get("armor_mult",1.)),.75,1.))
 				nearest.set_meta("speed_mult", 0.9)
 			_notify("СНАРЯЖЕНИЕ: %s" % equip_name)

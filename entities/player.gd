@@ -575,7 +575,7 @@ func _update_stamina_and_dive(delta: float) -> void:
 
 	var move_dir := Vector2.ZERO
 	var want_sprint := false
-	if not is_stunned() and not input_locked and not map_open and not stratagem_input_active:
+	if not is_stunned() and not input_locked and not map_open and not stratagem_input_active and not is_fitting_backwear():
 		if is_remote_controlled or (input_manager and player_index==1):
 			move_dir=remote_move_vec if is_remote_controlled else input_manager.get_p1_move_vector()
 			var heavy:bool=active_weapon!=null and active_weapon.weapon_category==WeaponData.CAT_HEAVY
@@ -640,8 +640,12 @@ func _is_single_player() -> bool:
 	return _cached_single_player
 
 
+func is_fitting_backwear()->bool:
+	if is_remote_controlled or is_network_puppet:return false
+	return bool(get_meta("operation_backwear_animate",false)) or (is_instance_valid(visual_root) and visual_root.has_method("is_fitting_backwear") and visual_root.is_fitting_backwear())
+
 func _handle_input(delta: float) -> void:
-	if is_stunned() or map_open or input_locked:
+	if is_stunned() or map_open or input_locked or is_fitting_backwear():
 		return
 	if not input_manager and has_node("/root/InputManager"):
 		input_manager = get_node("/root/InputManager")
@@ -738,7 +742,7 @@ func _handle_movement(delta: float) -> void:
 		input_manager = get_node("/root/InputManager")
 
 	var move_dir := Vector2.ZERO
-	if is_stunned() or map_open or input_locked or stratagem_input_active:
+	if is_stunned() or map_open or input_locked or stratagem_input_active or is_fitting_backwear():
 		move_dir = Vector2.ZERO
 	elif is_remote_controlled:
 		move_dir = remote_move_vec
@@ -861,7 +865,7 @@ func apply_operation_slots_snapshot(record:Array)->void:
 
 
 func can_select_operation_grenade()->bool:
-	return operation_slots_enabled and is_instance_valid(operation_grenade) and operation_grenade.ammo!=0 and not is_dead and not input_locked and not map_open and not carrying_cargo and not is_diving and not is_healing and not stratagem_input_active and not stratagem_holding and brush_clear_timer<=0. and not airlift_active
+	return operation_slots_enabled and is_instance_valid(operation_grenade) and operation_grenade.ammo!=0 and not is_dead and not input_locked and not map_open and not carrying_cargo and not is_diving and not is_healing and not stratagem_input_active and not stratagem_holding and brush_clear_timer<=0. and not airlift_active and not is_fitting_backwear()
 
 func set_operation_grenade_selection(enabled:bool)->bool:
 	operation_grenade_selected=enabled and can_select_operation_grenade()
@@ -1008,6 +1012,7 @@ func prev_weapon() -> void:
 
 ## Attempt to fire active weapon towards current facing direction
 func fire_active_weapon() -> bool:
+	if is_fitting_backwear():return false
 	if operation_slots_enabled and operation_selected_slot==4:
 		return false if is_network_puppet else request_brush_clear()
 	if not active_weapon or stratagem_throw_timer>0. or brush_clear_timer>0. or carrying_cargo or is_dead or map_open or input_locked or is_diving:
@@ -1273,6 +1278,7 @@ func die() -> void:
 	_kill_hit_flash_tween()
 	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	is_dead = true
+	if has_meta("operation_backwear_animate"):set_meta("operation_backwear_animate",false)
 	active_statuses.clear()
 	stun_timer = 0.0
 	health = 0.0

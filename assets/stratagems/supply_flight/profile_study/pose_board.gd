@@ -2,6 +2,7 @@ extends Node2D
 ## Single-camera, hand-keyed costume storyboard. No game state, movement
 ## input, resources or receipt logic. The approved hero and pack art stay.
 const Hero=preload("res://assets/stratagems/supply_flight/fitted_hero.gd")
+const HeroBase=preload("res://assets/characters/hero_reference_rig.gd")
 const Wear=preload("res://assets/stratagems/supply_flight/back_carry.gd")
 const HandViews=preload("res://assets/stratagems/supply_flight/hand_views.gd")
 const Cloth=preload("res://assets/stratagems/supply_flight/cloth_views.gd")
@@ -42,7 +43,8 @@ class DummyActor extends Node2D:
 @export var expanded_hand_views:bool=false
 var hand_view:=Vector2i(12,2)
 var actor:DummyActor
-var rig:Hero
+var rig:HeroBase
+var live_mode:=false
 var bag:Sprite2D
 var wear:Wear
 var strands:Array[Line2D]=[]
@@ -58,15 +60,37 @@ func configure(stage_only:bool=false)->void:
  actor=DummyActor.new();actor.z_index=8;add_child(actor)
  var carrier:=Node2D.new();actor.add_child(carrier)
  rig=Hero.new();carrier.add_child(rig);rig.configure("gijoe",Vector2.ONE,Vector2.ZERO)
+ setup_art()
+ if not stage_only:set_process(false)
+func bind_live(body:HeroBase)->void:
+ rig=body
+ actor=DummyActor.new();add_child(actor)
+ setup_art()
+ set_process(false)
+func setup_art()->void:
  bag=Sprite2D.new();bag.texture=Cloth.loose_view(target_direction);bag.z_index=7;bag.scale=Vector2.ONE*.179;add_child(bag)
  wear=Wear.new();wear.attach(rig);wear.equip("prc25",posmod(target_direction-2,8));wear.modulate.a=0.
  for i in 4:
   var line:=Line2D.new();line.name="ClothLoop"+str(i)
   line.width=1.02 if i%2==0 else .50;line.default_color=Color("#282b21") if i%2==0 else Color("#bcaa77")
   line.joint_mode=Line2D.LINE_JOINT_ROUND;line.antialiased=true;add_child(line);strands.append(line)
- pose(0.)
- if not stage_only:set_process(false)
-func _ready()->void:configure(true)
+ if not live_mode:pose(0.)
+func _ready()->void:
+ if not live_mode:configure(true)
+ else:set_process(false)
+func duration()->float:return FINISH
+func finish_live(direction:int)->void:
+ bag.hide()
+ for line in strands:line.hide()
+ wear.face(direction);wear.modulate.a=1.;wear.show()
+func live_visible(shown:bool)->void:
+ if is_instance_valid(wear):wear.visible=shown
+func release_live()->void:
+ if is_instance_valid(wear):
+  wear.hide();wear.queue_free()
+ hide();queue_free()
+func fitted_art()->Array:
+ return [wear,wear.straps] if is_instance_valid(wear) else []
 func _process(dt:float)->void:
  age+=dt;pose(age)
  if age>=FINISH+.10:set_process(false)

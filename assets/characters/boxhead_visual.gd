@@ -84,6 +84,13 @@ var _branch_overlay_len: float = 28.0
 var _branch_overlay_muzzle: Vector2 = Vector2(14.0, -1.0)
 var _branch_overlay_dirty: bool = false
 var _body_rig: Node2D
+var _backwear_board:Node2D
+var _backwear_id:=""
+var _backwear_age:=-1.
+const BACKWEAR_BOARDS:Dictionary={
+ "prc25":"res://assets/stratagems/supply_flight/profile_study/pose_board.gd",
+ "flak_m69":"res://assets/stratagems/vest_study/pose_board.gd"
+}
 var _ground_shadow: Sprite2D
 var _actor_sky_shadow:Polygon2D
 var _actor_light_occluder:LightOccluder2D
@@ -226,6 +233,7 @@ func _resolve_skin() -> String:
 
 
 func _apply_skin() -> void:
+	_clear_backwear_visual()
 	_step_swing.clear()
 	_step_crawl_phase=-1.
 	_active_skin = _resolve_skin()
@@ -463,7 +471,44 @@ func _update_queen_motion(delta:float)->void:
 	_queen_motion.set_shader_parameter("spring_offset",_queen_spring_pos)
 	_queen_motion.set_shader_parameter("spring_offset_secondary",_queen_spring_secondary)
 
+func _clear_backwear_visual()->void:
+	if is_instance_valid(_backwear_board):_backwear_board.release_live()
+	_backwear_board=null;_backwear_id="";_backwear_age=-1.
+
+func is_fitting_backwear()->bool:
+	return is_instance_valid(_backwear_board) and _backwear_age>=0.
+
+func _sync_backwear(actor:Node,dir8:int,delta:float,suspended:bool)->bool:
+	var id:=str(actor.get_meta("operation_backwear",""))
+	if id!=_backwear_id:
+		_clear_backwear_visual()
+		if not BACKWEAR_BOARDS.has(id):return false
+		_backwear_id=id
+		_backwear_board=load(BACKWEAR_BOARDS[id]).new()
+		_backwear_board.live_mode=true
+		# The vest gesture has two approved moving views. Its fitted art has all eight.
+		_backwear_board.target_direction=dir8 if id=="prc25" else (0 if dir8 in [0,4] else 1)
+		_backwear_board.expanded_hand_views=id=="prc25"
+		add_child(_backwear_board)
+		_backwear_board.bind_live(_body_rig)
+		for art in _backwear_board.fitted_art():art.material=_illustration_light
+		_backwear_age=0. if bool(actor.get_meta("operation_backwear_animate",false)) and _body_rig.uses_reference_pose() and not actor.is_remote_controlled and not actor.is_network_puppet else -1.
+		actor.set_meta("operation_backwear_animate",false)
+	if not is_instance_valid(_backwear_board):return false
+	if suspended:_backwear_age=-1.
+	if _backwear_age>=0.:
+		_backwear_age+=delta
+		if _backwear_age<_backwear_board.duration():
+			_body_rig.set_call_pose(false,false,0.,delta)
+			_body_rig.set_reference_item_mode(false)
+			_backwear_board.pose(_backwear_age)
+			return true
+		_backwear_age=-1.
+	_backwear_board.finish_live(dir8)
+	return false
+
 func reset_life_pose()->void:
+	_backwear_age=-1.
 	set_process(true)
 	_offscreen_pose_delta=0.
 	_death_started=false;_last_base_anim="";_last_full_anim=""
@@ -521,6 +566,8 @@ func _sync_visuals(delta: float) -> void:
 
 	var dead: bool = bool(parent.get("is_dead")) and not suspended
 	if dead:
+		_backwear_age=-1.
+		if is_instance_valid(_backwear_board):_clear_backwear_visual()
 		if _actor_light_occluder:_actor_light_occluder.set_meta("occluder_alive",false);_actor_light_occluder.visible=false
 		if _actor_sky_shadow:_actor_sky_shadow.hide();GameGroundShadow.hide_actor_local_cast(_actor_sky_shadow)
 		var damaged:bool=_body_rig!=null and _body_rig.is_configured() and "limb_mask" in parent and int(parent.get("limb_mask"))!=0
@@ -583,6 +630,7 @@ func _sync_visuals(delta: float) -> void:
 		var width:float=42.0
 		_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
 		_ground_shadow.position=Vector2(0,-position.y)
+	var fitting:=false
 	if rig_ok:
 		var weapon=parent.get("active_weapon") if "active_weapon" in parent else null
 		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon and not brushing else "")
@@ -657,7 +705,9 @@ func _sync_visuals(delta: float) -> void:
 			else:_body_rig.apply_oyster_gag(gag,float(parent.get_meta("oyster_gag_age",0.)),float(parent.get_meta("oyster_gag_duration",5.)),seat_dir>=0,facing)
 		if oyster_age>=0. and _body_rig.has_method("apply_oyster_collapse"):_body_rig.apply_oyster_collapse(oyster_age,facing)
 		if suspended and _body_rig.has_method("apply_airlift_pose"):_body_rig.apply_airlift_pose(facing)
-		if not suspended and seat_dir<0:_update_contact_audio(parent,vel,delta)
+		if parent is PlayerEntity:
+			fitting=_sync_backwear(parent,dir8,delta,suspended)
+		if not suspended and seat_dir<0 and not fitting:_update_contact_audio(parent,vel,delta)
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
 			var width:float=_body_rig.shadow_width()
@@ -679,7 +729,9 @@ func _sync_visuals(delta: float) -> void:
 		var shape_due:=_silhouette_timer<=0. or not _actor_sky_shadow.has_meta("pose_silhouette")
 		if shape_due:_silhouette_timer=.12 if parent is PlayerEntity else .20
 		if rig_ok:
-			GameGroundShadow.update_actor_art_light(_actor_sky_shadow,_body_rig,_body_rig.illustration_sprites(),_illustration_light,height,shadow_width,ground,shape_due)
+			var parts:Array=_body_rig.illustration_sprites()
+			if is_instance_valid(_backwear_board):parts.append_array(_backwear_board.fitted_art())
+			GameGroundShadow.update_actor_art_light(_actor_sky_shadow,_body_rig,parts,_illustration_light,height,shadow_width,ground,shape_due)
 		elif char_sprite.visible:
 			if not char_sprite.material:char_sprite.material=_illustration_light
 			GameGroundShadow.update_frame_art_light(_actor_sky_shadow,char_sprite,char_sprite.material as ShaderMaterial,ground,shape_due)
@@ -692,7 +744,7 @@ func _sync_visuals(delta: float) -> void:
 		if _actor_sky_shadow:_actor_sky_shadow.hide()
 		if _ground_shadow:_ground_shadow.hide()
 	if _active_skin not in ENEMY_SKINS:
-		if suspended or social:
+		if suspended or social or fitting:
 			_weapon_sprite.visible=false
 			_hide_weapon_branch_overlay()
 		else:
