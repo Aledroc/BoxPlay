@@ -1820,7 +1820,7 @@ func _navigate_lobby_section(target:String)->void:
 
 func is_any_menu_open() -> bool:
 	if is_instance_valid(_delta_table):return true
-	if is_instance_valid(_oyster.hub) and (_oyster.hub.is_tavern_open() or _oyster.hub.is_seat_picker_open()):return true
+	if is_instance_valid(_oyster.hub) and (_oyster.hub.is_tavern_open() or _oyster.hub.is_seat_picker_open() or _oyster.hub.is_blackout_active()):return true
 	if not _active_modal.is_empty():
 		return true
 	if is_instance_valid(_operation_screen) and _operation_screen.visible:
@@ -2150,7 +2150,7 @@ func _on_lobby_event_received(event_name: String, payload: Dictionary) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(_delta_table):return
-	if is_instance_valid(_oyster.hub) and _oyster.hub.is_tavern_open():return
+	if is_instance_valid(_oyster.hub) and (_oyster.hub.is_tavern_open() or _oyster.hub.is_blackout_active()):return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key_ev := event as InputEventKey
 		if key_ev.is_action_pressed("game_pause"):

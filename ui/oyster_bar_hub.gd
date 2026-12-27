@@ -58,6 +58,20 @@ var _watch_btn: Button
 var _tavern: OysterTavernScene
 var _seat_picker:OysterGamePicker
 var _pending_drink_reaction:=""
+const COLLAPSE_END:=4.85
+const DRINK_SPECIALS:Dictionary={"lotus_tea":1,"pier_rum":2,"ginger_spark":3,"rain_bitter":4,"tin_coffee":5,"lime_tonic":6,"salt_lager":7,"smoked_plum":8,"citrus_grogg":9,"night_vermouth":10}
+var _special_mode:=0
+var _special_time:=0.
+var _blackout_actor:PlayerEntity
+var _blackout_age:=-1.
+var _seat_wait:=0.
+var _collapse_side:=1.
+var _blackout_impact:=false
+var _stumble_start:=Vector2.ZERO
+var _stumble_target:=Vector2.ZERO
+var _stumble_prepared:=false
+var _blackout_cover:ColorRect
+var _blackout_text:Label
 
 var _drink_fx_rect: ColorRect
 var _drink_fx_mat: ShaderMaterial
@@ -70,6 +84,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_drink_fx()
 	_build_ui()
+	_build_blackout_cover()
 	_tavern = OysterTavernScene.new()
 	_tavern.state_changed.connect(_rebuild_content)
 	add_child(_tavern)
@@ -185,24 +200,129 @@ func _process(delta: float) -> void:
 	_sync_with_lobby()
 	_update_drink_fx(delta)
 	_play_pending_world_effect()
+	_tick_blackout(delta)
 
 func queue_world_drink_effect(drink_id:String)->void:
 	_pending_drink_reaction=drink_id
+	if OysterLoreData.is_sober_drink(drink_id):
+		_special_time=0.;_special_mode=0
+	else:
+		_special_mode=int(DRINK_SPECIALS.get(drink_id,0));_special_time=8.0
 
 func _play_pending_world_effect()->void:
 	if _pending_drink_reaction.is_empty() or not is_instance_valid(_lobby) or is_tavern_open() or is_seat_picker_open() or is_instance_valid(_lobby._delta_table):return
 	var actor:PlayerEntity=_lobby._get_local_player()
 	if not is_instance_valid(actor) or not _lobby.is_in_blue_oyster(actor):
 		_pending_drink_reaction="";return
-	var effect:=preload("res://ui/oyster_drink_reaction.gd").new(_pending_drink_reaction)
+	var chosen:=_pending_drink_reaction
+	var effect:=preload("res://ui/oyster_drink_reaction.gd").new(chosen)
 	_pending_drink_reaction=""
 	actor.visual_root.add_child(effect)
 	effect.follow_actor(actor)
+	if not OysterLoreData.is_sober_drink(chosen) and SaveData.get_oyster_intoxication()>=OysterLoreData.MAX_MUGS_PER_LOBBY:_begin_blackout(actor)
+
+func _build_blackout_cover()->void:
+	_blackout_cover=ColorRect.new();_blackout_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_blackout_cover.color=Color(0.018,.025,.02,0.);_blackout_cover.mouse_filter=Control.MOUSE_FILTER_IGNORE;_blackout_cover.z_index=50
+	add_child(_blackout_cover);_blackout_cover.hide()
+	_blackout_text=Label.new();_blackout_text.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_blackout_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_blackout_text.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;_blackout_text.text="СЧЁТЧИК: «Очнись, герой. Это пол, не кровать»."
+	VietnamTheme.apply_label(_blackout_text,false);_blackout_text.add_theme_font_size_override("font_size",18)
+	_blackout_text.position=Vector2(-220,-16);_blackout_text.size=Vector2(440,32);_blackout_text.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_blackout_cover.add_child(_blackout_text)
+	_blackout_text.set_anchors_preset(Control.PRESET_CENTER);_blackout_text.offset_left=-220.;_blackout_text.offset_right=220.;_blackout_text.offset_top=-16.;_blackout_text.offset_bottom=16.;_blackout_text.hide()
+
+func is_blackout_active()->bool:return _blackout_age>=0.
+
+func _begin_blackout(actor:PlayerEntity)->void:
+	if is_blackout_active() or not is_instance_valid(actor):return
+	_blackout_actor=actor;_blackout_age=0.;_seat_wait=0.;_blackout_impact=false;_stumble_prepared=false
+	var seat:=int(actor.get_meta("lobby_bar_seat",-1))
+	var face:Vector2=actor.facing_direction
+	_collapse_side=1. if face.x>=0. else -1.
+	if seat>=0:
+		var destination:Vector2=_lobby._bar_room.seat_release_point(actor,_lobby.players,seat)
+		if destination.is_finite() and absf(destination.x-actor.global_position.x)>4.:_collapse_side=signf(destination.x-actor.global_position.x)
+		# Use the existing authoritative seat action. A network guest may
+		# wait briefly for the current snapshot before the local pose starts.
+		_lobby.request_blue_oyster_seat()
+	actor.input_locked=true;actor.move_velocity=Vector2.ZERO;actor.velocity=Vector2.ZERO
+	actor.set_meta("oyster_collapse_side",_collapse_side)
+	if is_instance_valid(_seat_picker):_seat_picker.hide()
+	if is_instance_valid(_blackout_cover):_blackout_cover.show()
+	SoundManager.play_sound("bar/strain.ogg",.44)
+
+func _tick_blackout(delta:float)->void:
+	if not is_blackout_active():return
+	var actor:=_blackout_actor
+	if not is_instance_valid(actor) or not is_instance_valid(_lobby) or not _lobby.is_in_blue_oyster(actor) or actor.is_dead:
+		_finish_blackout();return
+	actor.input_locked=true;actor.move_velocity=Vector2.ZERO;actor.velocity=Vector2.ZERO
+	if int(actor.get_meta("lobby_bar_seat",-1))>=0 and _seat_wait<1.6:
+		_seat_wait+=delta;return
+	if not _stumble_prepared:
+		_stumble_prepared=true;_stumble_start=actor.global_position;_stumble_target=_stumble_start
+		if int(actor.get_meta("lobby_bar_seat",-1))<0 and not _lobby._is_lan_client():_choose_stumble_floor(actor)
+	_blackout_age+=delta
+	if _blackout_age<.94 and _stumble_target.distance_squared_to(_stumble_start)>1.:
+		var f:=smoothstep(0.,.86,_blackout_age)
+		var goal:=_stumble_start.lerp(_stumble_target,f)
+		# Safe existing collision query, no portal/snapshot override.
+		actor.move_and_collide(goal-actor.global_position)
+	# If no safe free floor exists, do not draw the prone body inside a chair.
+	if int(actor.get_meta("lobby_bar_seat",-1))<0:actor.set_meta("oyster_collapse_age",_blackout_age)
+	if not _blackout_impact and _blackout_age>=1.80:
+		_blackout_impact=true;SoundManager.play_sound("bar/impact.ogg",.70)
+	var shade:=smoothstep(2.48,3.10,_blackout_age)*(1.-smoothstep(3.45,4.68,_blackout_age))
+	if is_instance_valid(_blackout_cover):
+		_blackout_cover.color=Color(.018,.025,.02,shade*.94)
+		_blackout_text.visible=shade>.60;_blackout_text.modulate.a=shade
+	if _blackout_age>=COLLAPSE_END:_finish_blackout()
+
+# Choose an actual clear patch, wide enough for the native prone silhouette.
+# Only host/offline physical movement; a guest uses the existing seat result.
+func _choose_stumble_floor(actor:PlayerEntity)->void:
+	var room:Node2D=_lobby._bar_room
+	var start:Vector2=actor.global_position-room.global_position
+	var best:=INF
+	for cell in room._door_reachable:
+		var point:Vector2=Vector2(cell)*room.WALK_CELL
+		var distance:=start.distance_to(point)
+		if distance>55. or distance<9. or distance>=best:continue
+		var path_clear:=true
+		for i in [1,2,3]:
+			if not room.is_clear_local(start.lerp(point,float(i)/3.),13.):path_clear=false;break
+		if not path_clear:continue
+		for side in [-1.,1.]:
+			if not room._arrival_clear(point,actor,_lobby.players):continue
+			if not room.is_clear_local(point+Vector2(side*21.,-4.),9.) or not room.is_clear_local(point-Vector2(side*25.,-2.),9.):continue
+			best=distance;_stumble_target=point+room.global_position;_collapse_side=side;break
+	actor.set_meta("oyster_collapse_side",_collapse_side)
+
+func _finish_blackout()->void:
+	var actor:=_blackout_actor
+	_blackout_age=-1.;_blackout_actor=null
+	if is_instance_valid(actor):
+		actor.remove_meta("oyster_collapse_age");actor.remove_meta("oyster_collapse_side")
+		if is_instance_valid(actor.visual_root) and actor.visual_root.has_method("reset_life_pose"):actor.visual_root.reset_life_pose()
+		actor.input_locked=int(actor.get_meta("lobby_bar_seat",-1))>=0
+	if is_instance_valid(_blackout_cover):_blackout_cover.hide()
+	if is_instance_valid(_lobby):_lobby._sync_local_player_input_lock()
+
+func _input(event:InputEvent)->void:
+	if is_blackout_active() and event.is_action_pressed("ui_cancel"):
+		_finish_blackout();get_viewport().set_input_as_handled()
+
+func _exit_tree()->void:
+	if is_instance_valid(_blackout_actor):
+		_blackout_actor.remove_meta("oyster_collapse_age");_blackout_actor.remove_meta("oyster_collapse_side")
+		_blackout_actor.input_locked=int(_blackout_actor.get_meta("lobby_bar_seat",-1))>=0
 
 func _sync_with_lobby() -> void:
 	if not is_instance_valid(_panel):
 		return
 	var tavern_open := is_instance_valid(_tavern) and _tavern.visible
+	if is_blackout_active():_panel.hide();return
 	if is_instance_valid(_legacy_panel):
 		var show := _legacy_panel.visible and not tavern_open and not is_seat_picker_open()
 		_panel.visible = show
@@ -268,13 +388,14 @@ func _update_drink_fx(delta: float) -> void:
 		return
 	var mugs := SaveData.get_oyster_intoxication() if is_instance_valid(SaveData) else 0
 	var buff_id := SaveData.get_oyster_active_buff() if is_instance_valid(SaveData) else ""
+	_special_time=maxf(0.,_special_time-delta)
 	var target_intensity := 0.0
 	if mugs == 1:
-		target_intensity = 0.16
+		target_intensity = 0.23
 	elif mugs == 2:
-		target_intensity = 0.31
+		target_intensity = 0.43
 	elif mugs >= 3:
-		target_intensity = 0.49
+		target_intensity = 0.68
 	_cur_intensity = move_toward(_cur_intensity, target_intensity, delta * 0.9)
 	_drink_fx_rect.visible = _cur_intensity > 0.01
 	if not _drink_fx_rect.visible:
@@ -286,6 +407,8 @@ func _update_drink_fx(delta: float) -> void:
 	var vis := OysterLoreData.get_drink_visual(buff_id)
 	var tint: Color = vis.get("tint", VietnamTheme.COL_GOLD)
 	_drink_fx_mat.set_shader_parameter("time_sec", _fx_time)
+	_drink_fx_mat.set_shader_parameter("special_mode",_special_mode)
+	_drink_fx_mat.set_shader_parameter("special_strength",smoothstep(0.,1.4,_special_time)*(1.-smoothstep(7.7,8.,_special_time)))
 	_drink_fx_mat.set_shader_parameter("intensity", _cur_intensity)
 	_drink_fx_mat.set_shader_parameter("sway_amp", float(vis.get("sway", 0.4)))
 	_drink_fx_mat.set_shader_parameter("double_vision", float(vis.get("double_vision", 0.3)))

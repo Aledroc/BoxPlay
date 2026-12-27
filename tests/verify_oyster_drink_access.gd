@@ -46,9 +46,10 @@ func _run()->void:
 	if OS.get_cmdline_user_args().has("--capture") and menu:
 		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-oyster-drinks.png")
 	await click(drink_button(hub,"salt_lager"))
-	check(seated and menu and SaveData.get_oyster_mugs_used()==1 and hub._tavern.mode=="toast","fresh profile E → seat → drink menu → click drink")
+	var first_mug:=seated and menu and SaveData.get_oyster_mugs_used()==1 and hub._tavern.mode=="toast"
 	if hub._tavern.visible:hub._tavern._close()
 	await frames(4)
+	check(first_mug and hub._special_mode==7 and hub._special_time>0. and not hub.is_blackout_active() and hub.DRINK_SPECIALS.values().size()==10,"fresh order and unique temporary drink effect, no collapse")
 	# Mark introduction read, then reopen the group order with the same seat.
 	SaveData.mark_oyster_chapter_read("counter",0,false)
 	hub.open_seat_picker();await frames(3);await click(find_button(hub._seat_picker,"ЗАКАЗАТЬ ПИВО НА ВСЕХ"))
@@ -61,11 +62,31 @@ func _run()->void:
 	if toast_started:
 		lobby._oyster.elapsed=lobby._oyster.ToastRules.FINISH_TIME-.03
 		await frames(6)
-	check(group_menu and toast_started and SaveData.get_oyster_mugs_used()==2,"group order reaches existing toast and grants one mug")
+	var group_ok:=group_menu and toast_started and SaveData.get_oyster_mugs_used()==2
 	if is_instance_valid(lobby._delta_table):lobby._delta_table.queue_free();await frames(4)
 	lobby._oyster._reset();await frames(4)
-	# At the hidden limit, sober lager remains visible and usable in 800x600.
-	SaveData.consume_oyster_beer("salt_lager",false)
+	# A real third order culminates in a local fall and revival, never death.
+	var health_before:=actor.health
+	hub.open_seat_picker();await frames(3);await click(find_button(hub._seat_picker,"ВЫПИТЬ ОДНОМУ"))
+	await click(drink_button(hub,"pier_rum"))
+	var third:bool=hub._tavern.mode=="sleep" and SaveData.get_oyster_mugs_used()==3
+	if hub._tavern.visible:hub._tavern._close()
+	var start:=Time.get_ticks_msec()
+	while (not hub.is_blackout_active() or hub._blackout_age<2.0) and Time.get_ticks_msec()-start<18000:await get_tree().process_frame
+	var rig:Node2D=actor.visual_root.get("_body_rig")
+	print("DRINK_DETAIL before age=",hub._blackout_age," locked=",actor.input_locked," dead=",actor.is_dead," hp=",actor.health," seat=",actor.get_meta("lobby_bar_seat",-1)," age_meta=",actor.get_meta("oyster_collapse_age",-1.)," angle=",rig._bones["torso"].rotation," social=",actor.get_meta("lobby_social_zone",false)," third=",third," group=",group_ok)
+	var laid:bool=hub.is_blackout_active() and actor.input_locked and not actor.is_dead and actor.health==health_before and int(actor.get_meta("lobby_bar_seat",-1))<0 and float(actor.get_meta("oyster_collapse_age",-1.))>=1.8 and absf(float(rig._bones["torso"].rotation))>1.0
+	if OS.get_cmdline_user_args().has("--capture") and laid:
+		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-oyster-collapse.png")
+	start=Time.get_ticks_msec()
+	while hub.is_blackout_active() and Time.get_ticks_msec()-start<18000:await get_tree().process_frame
+	await frames(4)
+	var awake:bool=not hub.is_blackout_active() and not actor.is_dead and not actor.input_locked and not actor.has_meta("oyster_collapse_age") and actor.health==health_before and absf(float(rig._bones["torso"].rotation))<.2
+	print("DRINK_DETAIL laid=",laid," awake=",awake," lock=",actor.input_locked," angle=",rig._bones["torso"].rotation," age=",hub._blackout_age)
+	check(group_ok and third and laid and awake,"group grant, third drink actually collapses on floor, natural recovery without death")
+	# Re-seat using the same real doorway-accessible stool and select sober lager.
+	actor.accept_lobby_portal_position(lobby._bar_room.seat_release_point(actor,lobby.players,4));await frames(4)
+	lobby._update_active_zone();lobby._unhandled_input(e);await frames(4)
 	hub.open_seat_picker();await frames(3);await click(find_button(hub._seat_picker,"ВЫПИТЬ ОДНОМУ"))
 	var sober:=drink_button(hub,"sober_lager")
 	var full:bool=hub._tavern.visible and not sober.disabled and drink_button(hub,"salt_lager").disabled

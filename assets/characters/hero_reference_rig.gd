@@ -529,3 +529,42 @@ func _apply_ground_contact(facing:Vector2)->void:
 		_pose_joint(ft,-torso.rotation-a-b,z)
 	if _held_visible:_finish_held_visual()
 	_insertion_keyed=false
+
+# Bar-only, nonlethal performance. The same skin and connected bones are
+# used; no visibility loss, fake corpse, dismemberment or death-state edits.
+func apply_oyster_collapse(age:float,facing:Vector2)->void:
+	if not is_configured():return
+	var side:=1. if facing.x>=0. else -1.
+	var near:="left" if side>0. else "right"
+	var buckle:=smoothstep(.72,1.18,age)
+	var fall:=smoothstep(1.05,1.85,age)
+	var recovery:=smoothstep(3.35,4.65,age)
+	var on_floor:=fall*(1.-recovery)
+	var knees:=buckle*(1.-recovery)
+	var stagger:=sin(age*8.)*.13*(1.-buckle)
+	var root_base:Vector2=_bases["torso"]
+	var ground_y:=float(_skin_data.get("ground",[0,0])[1])
+	var stand_height:=maxf(12.,ground_y-root_base.y)
+	_insertion_keyed=true;_art_pose_active=true;_held_visible=false
+	var tilt:=side*(stagger+on_floor*1.40+knees*(1.-fall)*.24)
+	var drop:=stand_height*(on_floor*.76+knees*(1.-fall)*.28)
+	_pose_joint("torso",tilt,2,Vector2(-side*stand_height*.19*on_floor,drop))
+	_pose_joint("pelvis",side*.11*on_floor,1)
+	_pose_joint("head",-stagger*.65-side*.17*on_floor,6)
+	for limb in ["left","right"]:
+		var front:bool=limb==near
+		var depth:=0 if front else -3
+		var leg:=side*(.56 if front else -.13)*knees
+		var shin:=-side*(.84 if front else .47)*knees
+		_pose_joint("thigh_"+limb,leg,depth)
+		_pose_joint("shin_"+limb,shin,depth-1)
+		_pose_joint("foot_"+limb,-side*.21*knees,depth-2)
+		# Separate arm poses: one reaches for support, the far one curls in.
+		var arm:=side*(-.54 if front else .37)*knees+(stagger*.8 if front else -stagger*.65)
+		var elbow:=side*(-.52 if front else 1.03)*on_floor
+		var layer:=7 if front else -1
+		_pose_joint("upper_arm_"+limb,arm,layer)
+		_pose_joint("forearm_"+limb,elbow,layer+1)
+		_pose_joint("hand_"+limb,-elbow*.45,layer+2)
+	_insertion_keyed=false
+	_locomotion_mode="idle"
