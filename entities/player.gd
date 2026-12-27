@@ -1216,6 +1216,49 @@ func apply_pickup(prefer_primary_inventory:bool=false)->Dictionary:
 
 	return _apply_supply_inventory(chosen["weapon"])
 
+# Finite optional field supplies restore stored game resources, not full
+# health or a free refill of every carried item. Actual stock is checked.
+func _field_supply_items()->Array[WeaponBase]:
+	var result:Array[WeaponBase]=[]
+	var inventory:Array[WeaponBase]=[]
+	if operation_slots_enabled:
+		for slot in [1,2,3]:
+			var item:=operation_slots.get(slot) as WeaponBase
+			if is_instance_valid(item):inventory.append(item)
+	else:
+		for item in weapons:
+			if is_instance_valid(item):inventory.append(item)
+	for item in inventory:
+		if not is_instance_valid(item) or item.max_ammo<=0 or item.max_ammo==WeaponBase.INFINITE_AMMO:continue
+		if item.ammo>=item.max_ammo:continue
+		if item.uses_magazines() and item.mag_count>=0 and item.magazines_left>=maxi(0,item.mag_count-1):continue
+		result.append(item)
+	return result
+
+func field_supply_available()->bool:
+	if is_dead:return false
+	return medkits<MAX_MEDKITS or not _field_supply_items().is_empty() or (is_instance_valid(operation_grenade) and operation_grenade.max_ammo>0 and operation_grenade.ammo<operation_grenade.max_ammo)
+
+func apply_field_supply()->Dictionary:
+	if not field_supply_available():return {"applied":false,"type":"field_cache"}
+	var recovered:=0
+	var items:=_field_supply_items()
+	# Only the most depleted available inventory gets a modest reserve top-up.
+	items.sort_custom(func(a,b):return float(a.ammo)/float(a.max_ammo)<float(b.ammo)/float(b.max_ammo))
+	if not items.is_empty():
+		var item:=items[0]
+		var before:=item.ammo
+		item.add_ammo(maxi(1,ceili(float(item.max_ammo)*.25)))
+		recovered=maxi(0,item.ammo-before)
+	var grenade_added:=0
+	if is_instance_valid(operation_grenade) and operation_grenade.max_ammo>0 and operation_grenade.ammo<operation_grenade.max_ammo:
+		var before:=operation_grenade.ammo
+		operation_grenade.add_ammo(1)
+		grenade_added=maxi(0,operation_grenade.ammo-before)
+	var before_med:=medkits
+	refill_medkits(1)
+	return {"applied":recovered>0 or grenade_added>0 or medkits>before_med,"type":"field_cache","reserve":recovered,"grenades":grenade_added,"medkits":medkits-before_med,"message":"Полевые припасы"}
+
 func _apply_supply_inventory(item:WeaponBase)->Dictionary:
 	# Use the existing inventory-supply API rather than overwriting just a
 	# displayed aggregate; both the actual stored reserve and HUD agree.

@@ -335,7 +335,7 @@ class MissionMinimap extends Control:
 		# Findings: normal proximity or a completed civilian route survey.
 		for tr in trophies:
 			var t_pos: Vector2 = tr.get("pos", Vector2.ZERO)
-			var visible_to_any := bool(tr.get("surveyed",false))
+			var visible_to_any := bool(tr.get("surveyed",false)) or bool(tr.get("discovered",false))
 			for pp in player_positions:
 				if is_trophy_visible_on_radar(t_pos, pp):
 					visible_to_any = true
@@ -347,6 +347,13 @@ class MissionMinimap extends Control:
 			if bool(tr.get("surveyed",false)):
 				draw_arc(tp,6.,0.,TAU,16,Color("96c4b8"),1.4,true)
 			match t_type:
+				"field_cache":
+					var c:=Color("96c4b8")
+					draw_rect(Rect2(tp-Vector2(4,4),Vector2(8,8)),Color("111b17"))
+					draw_rect(Rect2(tp-Vector2(4,4),Vector2(8,8)),c,false,1.)
+					draw_line(tp-Vector2(2,0),tp+Vector2(2,0),c,1.3,true)
+					draw_line(tp-Vector2(0,2),tp+Vector2(0,2),c,1.3,true)
+					if show_labels:_map_label(tp,"ПРИПАСЫ",9,c)
 				"intel":
 					var d := PackedVector2Array([
 						tp + Vector2(0.0, -3.5),

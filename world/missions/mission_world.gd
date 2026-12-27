@@ -165,6 +165,10 @@ var _minimap_timer: float = 0.0
 var landing_pos: Vector2 = Vector2(560.0, 560.0)
 var extract_pos: Vector2 = Vector2(3040.0, 3040.0)
 var _trophies: Array[TrophyPickup] = []
+var _field_stashes:Array[SupplyPickup]=[]
+var _field_stashes_spawned:=false
+var _field_stashes_ready:=false
+var _field_stash_prompt:Label
 var _trophy_drop_serial:=0
 var extracted_trophies: Dictionary = {"dogtag": 0, "intel": 0, "blackbox": 0}
 var _evacuated_slots:Array[int]=[]
@@ -2129,6 +2133,7 @@ func _end_intro()->void:
 		if is_instance_valid(p):p.finish_airlift()
 	if is_instance_valid(_intro_rope_root):_intro_rope_root.queue_free();_intro_rope_root=null
 	if is_instance_valid(_heli) and _heli_target==landing_pos:_heli.queue_free();_heli=null
+	if not _is_lan_client():_spawn_field_stashes_after_terrain.call_deferred()
 
 
 func _tick_station(delta: float) -> void:
@@ -2536,6 +2541,105 @@ func _spawn_trophy_sites(spawn_drops:bool)->void:
 			for k in range(cnt):
 				var off := Vector2(float(k) * 18.0 - float(cnt - 1) * 9.0, 14.0)
 				spawn_trophy(s_type, s_pos + off, "%s_%d" % [s_id, k])
+
+
+# Optional finite supplies at a seeded subset of existing landmark sites.
+# Wait for registered terrain collision/navigation, not just map generation.
+func _spawn_field_stashes_after_terrain()->void:
+	if _field_stashes_spawned or _is_lan_client():return
+	_field_stashes_spawned=true
+	var desired:=2+int(difficulty_index>=4)
+	# The squad has landed; let the terrain map finish synchronizing.
+	# Retry a small bounded number of times if an early iteration is incomplete.
+	for attempt in 4:
+		for i in 4:await get_tree().physics_frame
+		await get_tree().process_frame
+		if not is_inside_tree() or _finished:return
+		_populate_field_stashes(desired)
+		if _field_stashes.size()>=desired:break
+	_field_stashes_ready=true
+
+
+func _populate_field_stashes(desired:int)->void:
+	var sites:Array=plan.get("trophy_sites",[]).duplicate()
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=mission_seed^0x37A419
+	for i in range(sites.size()-1,0,-1):
+		var j:=rng.randi_range(0,i)
+		var temp:Dictionary=sites[i];sites[i]=sites[j];sites[j]=temp
+	for site in sites:
+		if _field_stashes.size()>=desired:break
+		if _field_stashes.any(func(crate):return is_instance_valid(crate) and str(crate.get_meta("field_cache_site",""))==str(site.id)):continue
+		var center:=Vector2(site.pos)
+		var angle:=rng.randf_range(0.,TAU)
+		var point:=Vector2.ZERO
+		var ranges:Array=[110.,142.,174.,205.] if str(site.kind) in ["huey_wreck","c123_wreck"] else [74.,104.,136.,170.]
+		for radius in ranges:
+			for i in 12:
+				var candidate:=center+Vector2.from_angle(angle+TAU*float(i)/12.)*float(radius)
+				if not is_spawn_pos_walkable(candidate,16.) or not archive_relay_reachable(landing_pos,candidate):continue
+				if _trophies.any(func(t):return is_instance_valid(t) and t.global_position.distance_to(candidate)<45.):continue
+				point=candidate;break
+			if point!=Vector2.ZERO:break
+		if point==Vector2.ZERO:continue
+		var crate:=spawn_supply(point)
+		if not is_instance_valid(crate):continue
+		crate.set_meta("field_cache",true)
+		crate.set_meta("field_cache_site",str(site.id))
+		crate.set_delete_counter(0.)
+		_replace_field_cache_visual(crate)
+		crate.picked_up.connect(_on_field_stash_collected)
+		_register_field_stash(crate)
+
+
+func _replace_field_cache_visual(crate:SupplyPickup)->void:
+	var art:=crate.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+	var root:=crate.get_node_or_null("VisualRoot") as Node2D
+	if not is_instance_valid(art) or not is_instance_valid(root):return
+	var texture:=load("res://assets/missions/field_supply_satchel.svg") as Texture2D
+	if not is_instance_valid(texture):return
+	art.texture=texture;art.region_enabled=false
+	art.scale=Vector2.ONE*(39./float(texture.get_width()))
+	art.position=Vector2(0,-8);art.material=null
+	art.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	GameGroundShadow.clear(root)
+	GameGroundShadow.attach(root,art,"supplies",-2)
+
+
+func _register_field_stash(crate:SupplyPickup)->void:
+	if not is_instance_valid(crate) or _field_stashes.has(crate):return
+	_field_stashes.append(crate)
+	crate.tree_exited.connect(func():_field_stashes.erase(crate))
+
+
+func _on_field_stash_collected(_crate:SupplyPickup,actor:PlayerEntity,result:Dictionary)->void:
+	if not bool(result.get("applied",false)):return
+	var parts:Array[String]=[]
+	if int(result.get("reserve",0))>0:parts.append("запас +%d"%int(result.reserve))
+	if int(result.get("grenades",0))>0:parts.append("гранаты +%d"%int(result.grenades))
+	if int(result.get("medkits",0))>0:parts.append("аптечки +%d"%int(result.medkits))
+	if not parts.is_empty():_notify("ПОЛЕВЫЕ ПРИПАСЫ · %s · %s"%[actor.player_name," / ".join(parts)])
+
+
+func _update_field_stash_prompt(actor:PlayerEntity)->void:
+	if is_instance_valid(_field_stash_prompt):_field_stash_prompt.hide()
+	if not _rescue_claim_eligible(actor):return
+	var closest:SupplyPickup
+	var distance:=112.
+	for crate in _field_stashes:
+		if not is_instance_valid(crate) or not crate.is_available or not crate.visible or crate.is_queued_for_deletion():continue
+		var d:=actor.global_position.distance_to(crate.global_position)
+		if d<distance:closest=crate;distance=d
+	if not is_instance_valid(closest):return
+	if not is_instance_valid(_field_stash_prompt):
+		_field_stash_prompt=Label.new();_field_stash_prompt.name="FieldCachePrompt";_field_stash_prompt.z_index=9
+		_field_stash_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_field_stash_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		_field_stash_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+		_field_stash_prompt.add_theme_font_size_override("font_size",12);_field_stash_prompt.add_theme_color_override("font_color",Color("#c1d5bc"))
+		_field_stash_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_field_stash_prompt.add_theme_constant_override("outline_size",4)
+		add_child(_field_stash_prompt)
+	_field_stash_prompt.text="ПОЛЕВЫЕ ПРИПАСЫ" if actor.field_supply_available() else "ПРИПАСЫ · ЗАПАС ПОЛОН"
+	_field_stash_prompt.size=Vector2(210.,22.);_field_stash_prompt.global_position=closest.global_position+Vector2(-105.,-64.);_field_stash_prompt.show()
 
 
 func _nearest_trophy_for(actor:PlayerEntity)->TrophyPickup:
@@ -3313,6 +3417,10 @@ func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
 		var pickup:=super._create_net_object(kind,id,pos,entry)
 		if is_instance_valid(pickup) and entry.size()>=5 and entry[4] is Array and entry[4].size()==3 and (int(entry[4][1])&2):
 			pickup.set_meta("supply_cache_visual",true);_replace_supply_visual_with_cache(pickup)
+			# The confirmed pickup flags already identify finite field caches.
+			if (int(entry[4][1])&4) and str(entry[4][0]).is_empty():
+				_replace_field_cache_visual(pickup as SupplyPickup)
+				_register_field_stash(pickup as SupplyPickup)
 		return pickup
 	if kind.begins_with("strat_turret:"):
 		var turret_id:=kind.trim_prefix("strat_turret:")
@@ -5489,7 +5597,13 @@ func _update_minimap(delta: float) -> void:
 		for t in _trophies:
 			if is_instance_valid(t) and not t.is_collected:
 				t_list.append({"pos": t.global_position, "type": t.trophy_type,"surveyed":is_trophy_surveyed(t.global_position)})
+		for crate in _field_stashes:
+			if not is_instance_valid(crate) or not crate.is_available or not crate.visible or crate.is_queued_for_deletion():continue
+			if not bool(crate.get_meta("field_discovered",false)) and (_any_player_near_pos(crate.global_position,300.) or is_trophy_surveyed(crate.global_position)):
+				crate.set_meta("field_discovered",true)
+			if bool(crate.get_meta("field_discovered",false)):t_list.append({"pos":crate.global_position,"type":"field_cache","discovered":true})
 		_hud.set_trophies(t_list)
+		_update_field_stash_prompt(_get_local_player())
 	if _hud.has_method("update_teammate_indicators"):
 		var local_p := _get_local_player()
 		var mates: Array[Dictionary] = []

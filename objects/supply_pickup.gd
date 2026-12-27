@@ -97,9 +97,15 @@ func _collect_by(player: PlayerEntity) -> void:
 	if nm and nm.is_network_active() and nm.is_client():
 		return
 
-	is_available = false
 	var result: Dictionary = {}
-	if has_meta("weapon_id"):
+	var field_cache:=bool(get_meta("field_cache",false))
+	if field_cache:
+		result=player.apply_field_supply()
+		# A stocked operative must not waste a finite shared find.
+		if not bool(result.get("applied",false)):return
+	is_available = false
+	if field_cache:pass
+	elif has_meta("weapon_id"):
 		var wid := str(get_meta("weapon_id"))
 		var wep := MissionWorld._make_weapon(wid)
 		if wep != null and player.has_method("equip_weapon"):
@@ -119,7 +125,7 @@ func _collect_by(player: PlayerEntity) -> void:
 			}
 	elif player.has_method("apply_pickup"):
 		result=player.apply_pickup(prefer_primary_inventory)
-	if player.has_method("refill_medkits"):
+	if not field_cache and player.has_method("refill_medkits"):
 		player.refill_medkits()
 
 	_play_pickup_sound()
