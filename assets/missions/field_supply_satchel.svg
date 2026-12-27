@@ -1,21 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="192" height="144" viewBox="0 0 96 72">
-  <g stroke="#151711" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
-    <!-- Grounded, compact folded canvas supply case. -->
-    <path d="M8 36 42 17 89 37 88 51 54 68 8 48Z" fill="#74694b"/>
-    <path d="M8 36 54 54 54 68 8 48Z" fill="#8d7b55"/>
-    <path d="M54 54 89 37 88 51 54 68Z" fill="#4a4933"/>
-    <path d="M8 36 42 17 89 37 54 54Z" fill="#a3976c"/>
-    <!-- Open folded flap, two compact field parcels. -->
-    <path d="M14 35 42 21 81 37 54 50Z" fill="#5a5941" stroke-width="1.8"/>
-    <path d="M17 33 33 25 51 33 35 42Z" fill="#a4a47b" stroke-width="1.9"/>
-    <path d="M17 33 35 42 35 47 17 38Z" fill="#636b4e" stroke-width="1.8"/>
-    <path d="M35 42 51 33 51 38 35 47Z" fill="#484c36" stroke-width="1.8"/>
-    <path d="M38 43 57 33 75 40 56 50Z" fill="#c9bc8f" stroke-width="1.9"/>
-    <path d="M38 43 56 50 56 56 38 49Z" fill="#92835f" stroke-width="1.8"/>
-    <path d="M56 50 75 40 75 46 56 56Z" fill="#625b3e" stroke-width="1.8"/>
-    <path d="M47 43 53 40 58 42 64 39 68 41 62 44 67 46 62 48 57 46 51 49 47 47 53 44Z" fill="#849c7c" stroke="none"/>
-    <path d="M13 44 50 60M58 62 83 49" stroke="#b09a6b" fill="none" stroke-width="1.25"/>
-    <path d="M22 44 22 54 28 57 28 47ZM72 47 72 59 78 56 78 44Z" fill="#59573b" stroke-width="1.4"/>
-    <path d="M24 49 28 51M73 53 77 51" stroke="#c6bb85" fill="none" stroke-width="1.3"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="192" viewBox="0 0 96 72">
+<g stroke="#10110d" stroke-linecap="round" stroke-linejoin="round">
+<!-- Canvas roll under the leather flap; faceted 2:1 floor perspective. -->
+<path d="M7 39 11 30 39 15 50 14 85 31 90 40 87 53 55 69 47 67 8 48Z" fill="#6c6545" stroke-width="3.6"/>
+<path d="M8 38 47 57 55 57 89 40 87 53 55 69 47 67 8 48Z" fill="#877350" stroke-width="2.1"/>
+<path d="M55 57 89 40 87 53 55 69Z" fill="#444a31" stroke-width="2.1"/>
+<path d="M8 38 11 30 39 15 50 14 85 31 89 40 55 57 47 57Z" fill="#b0a375" stroke-width="2.3"/>
+<!-- Sewn flap and uneven canvas facets. -->
+<path d="M11 30 40 15 49 17 81 33 82 40 52 55 47 53 15 37Z" fill="#777e50" stroke-width="2.3"/>
+<path d="M11 30 40 15 49 17 81 33 47 50 15 35Z" fill="#c6bd83" stroke-width="2.2"/>
+<path d="M18 29 40 19 48 20 73 33 49 46 21 33Z" fill="#9d9a64" stroke="none"/>
+<path d="M16 33 47 48 49 46M41 19 48 20 73 33" fill="none" stroke="#e8d49b" stroke-width="1.5"/>
+<path d="M24 33 39 26 58 35 44 43Z" fill="#e1c88d" stroke-width="1.6"/><path d="M30 33 40 29M35 36 45 31M41 39 51 34" stroke="#76613c" fill="none" stroke-width="1.3"/>
+<!-- Dark webbing on the closing face; tiny brass buckles. -->
+<path d="M19 38 24 40 24 55 19 52Z M37 47 42 49 42 64 37 61Z" fill="#51583a" stroke-width="1.7"/>
+<path d="M18 46 25 49 25 54 18 51Z M36 55 43 58 43 63 36 60Z" fill="#bdad71" stroke-width="1.3"/>
+<path d="M21 49 23 50M39 58 41 59" stroke="#252819" stroke-width="1.2"/>
+<path d="M58 60 81 48M61 63 74 56" fill="none" stroke="#aaa26d" stroke-width="1.3"/>
+<!-- Folded canvas carry handle seated on the back of the flap. -->
+<path d="M33 20 34 15 44 10 54 15 54 19 50 21 49 17 44 15 38 18 37 22Z" fill="#555b39" stroke-width="2.1"/>
+<path d="M35 16 44 12 51 15" fill="none" stroke="#c3b37d" stroke-width="1.3"/>
+<path d="M11 44 15 46M28 52 33 54M46 63 49 64M85 47 84 51" fill="none" stroke="#c8ac75" stroke-width="1.1"/>
+</g></svg>

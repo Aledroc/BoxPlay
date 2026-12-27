@@ -291,7 +291,7 @@ func _side_brief(p:PlayerEntity)->void:
  # At low resolutions the map already communicates selected route status.
  if map_open and y+62.>source._tactical_panel.position.y-8.:return
  var box:=Rect2(x,y,w,62.)
- var color:=Color("96c4b8")
+ var color:=Color("#d0bd7c")
  _plate(box,color,.78)
  _text(Vector2(x+10,y+13),"ПОБОЧНАЯ ЦЕЛЬ",9,color,true,w-70.)
  _right(Vector2(x+w-9,y+13),"+%d XP"%int(job.get("reward",0)),10,color,true)
@@ -316,7 +316,7 @@ func _bearing(p:PlayerEntity)->void:
  _plate(r,GOLD,.64)
  var tracked:=_tracked_optional()
  var title:=_navigation_title() if tracked.is_empty() else str(tracked.codename).capitalize()
- var route_color:=GOLD if tracked.is_empty() else Color("96c4b8")
+ var route_color:=GOLD if tracked.is_empty() else Color("#d0bd7c")
  var target:Vector2=(Vector2(tracked.pos) if not tracked.is_empty() else _objective_target(p))-p.global_position
  var bearing_record:=route_bearing(target)
  var dir:Vector2=bearing_record.direction

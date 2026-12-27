@@ -27,6 +27,10 @@ func run()->void:
  for i in 12:await get_tree().process_frame
  if OS.get_cmdline_user_args().has("--capture"):
   await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/squad-prep.png")
+  for id in ["medic","survey","logistics"]:
+   screen._inspect(id)
+   for i in 4:await get_tree().process_frame
+   await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/prep-"+id+".png")
  screen.queue_free();await get_tree().process_frame
  for slot in [3,4]:
   var profile:Dictionary=nm._sanitize_operation_profile({"support":"survey" if slot==3 else "logistics"})
@@ -47,11 +51,30 @@ func run()->void:
  var expected:bool=w.squad_support_ids.size()==4 and is_equal_approx(p.max_stamina,115.) and is_equal_approx(q.max_stamina,115.) and w._hud.tactical_map.trophy_radar_radius==420. and w._field_stashes.size()==4
  print("SQUAD_FIXTURE active=",w.squad_support_ids," q_stamina=",q.max_stamina," own=",own," hp=",p.health," max=",p.max_health)
  var healthy:=is_equal_approx(p.health,p.max_health)
+ if OS.get_cmdline_user_args().has("--capture") and not w._field_stashes.is_empty():
+  var spot:Vector2=w._field_stashes[0].global_position
+  p.global_position=spot+Vector2(45,0);p.reset_physics_interpolation()
+  w._hud.set_insertion_hud_alpha(1.);w._update_minimap(1.)
+  w.camera.global_position=spot;w.camera.reset_smoothing();w.camera.force_update_scroll()
+  for i in 8:await get_tree().process_frame
+  await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/style-world-cache.png")
+  w._hud.toggle_tactical_map();w._update_minimap(1.)
+  for i in 20:await get_tree().process_frame
+  print("STYLE_MAP rect=",w._hud._tactical_panel.get_global_rect()," map=",w._hud.tactical_map.get_global_rect()," support=",w._hud._support_map_label.get_global_rect())
+  await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/style-map.png")
+  w._hud.toggle_tactical_map()
  p.global_position=w.landing_pos+Vector2(140,0);q.global_position=p.global_position+Vector2(28,0)
  q.health=q.max_health*.4
  var aid:=w._request_ally_aid(p)
  var aid_duration:=float(w._aid_sessions.get(p.player_index,{}).get("duration",0.))
- w._tick_ally_aid(1.21)
+ w._tick_ally_aid(.60)
+ if OS.get_cmdline_user_args().has("--capture"):
+  w.camera.global_position=(p.global_position+q.global_position)*.5;w.camera.reset_smoothing();w.camera.force_update_scroll()
+  p.reset_physics_interpolation();q.reset_physics_interpolation()
+  w._update_ally_aid_prompt(p)
+  for i in 8:await get_tree().process_frame
+  await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/style-aid.png")
+ w._tick_ally_aid(.61)
  print("SQUAD_AID started=",aid," duration=",aid_duration," patient_hp=",q.health," max=",q.max_health)
  check(expected and own and healthy and aid and is_equal_approx(aid_duration,1.2) and is_equal_approx(q.health,q.max_health),"real mission applies four distinct effects; caches=%d stamina=%.1f radar=%.1f"%[w._field_stashes.size(),p.max_stamina,w._hud.tactical_map.trophy_radar_radius])
  nm.operation_profiles[2]["support"]="";nm.operation_profiles[3]["support"]="march"

@@ -502,7 +502,7 @@ func apply_field_aid_pose(facing:Vector2,progress:float)->void:
 	var blend:=smoothstep(0.,.20,t)*(1.-smoothstep(.80,1.,t))
 	var side:=1. if facing.x>=-.01 else -1.
 	var near:="left" if side>0. else "right"
-	var forward:=Vector2(facing.x*.76,.63+facing.y*.16)
+	var forward:=Vector2(facing.x*.98,.30+facing.y*.28)
 	_pose_joint("torso",side*.12*absf(facing.x)*blend,2)
 	_pose_joint("head",-side*.08*blend,6)
 	_held_visible=false
@@ -514,7 +514,7 @@ func apply_field_aid_pose(facing:Vector2,progress:float)->void:
 		var reach:=_len("forearm_"+limb)+_len("hand_"+limb)
 		var pulse:=sin(t*TAU*1.6+(0. if front else 1.2))*.075*blend
 		var ready:=Vector2(sign*.13,.68)
-		var work:=forward+Vector2(sign*(.12 if front else .22),pulse+(0. if front else .12))
+		var work:=Vector2(forward.x*(1. if front else .68),forward.y+(0. if front else .20))+Vector2(sign*.04,pulse)
 		var goal:=shoulder+ready.lerp(work,blend)*reach
 		_solve_reference_arm(limb,goal,sign,front,-sign*.10*blend,0.,0.,true)
 

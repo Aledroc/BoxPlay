@@ -284,10 +284,14 @@ class MissionMinimap extends Control:
 			var r := (7.0 if show_labels else 5.6) if active else (5.8 if show_labels else 4.4)
 			if bool(obj.get("search_area",false)):
 				# A broad map area, not the precise concealed object.
-				col=Color("d4c38b")
+				col=ZoneArt.MAP_IDLE
 				var rr:=maxf(8.,MissionObjective.SEARCH_SECTOR_RADIUS*minf(w/map_size.x,h/map_size.y))
+				# Broken survey marks printed in the same ink as the other field-map symbols.
 				for arc in 4:
-					draw_arc(draw_p,rr,float(arc)*PI*.5,float(arc)*PI*.5+PI*.30,9,col,1.7,true)
+					var angle:=float(arc)*PI*.5+.13
+					var width:=PI*(.25 if arc%2==0 else .19)
+					draw_arc(draw_p,rr,angle,angle+width,9,Color(ZoneArt.INK,.82),3.3,true)
+					draw_arc(draw_p,rr,angle,angle+width,9,col,1.4,true)
 				if show_labels:
 					var num:=str(obj.get("codename","")).get_slice(" ",1)
 					if num.is_empty():num="?"
@@ -302,7 +306,11 @@ class MissionMinimap extends Control:
 				draw_arc(draw_p,r,0.,TAU,16,col,1.8,true)
 				if done:draw_line(draw_p+Vector2(-2,0),draw_p+Vector2(2,0),col,1.6,true)
 				elif int(obj.get("side_index",-1))==tracked_side_index and tracked_side_index>=0:
-					draw_arc(draw_p,r+4.,0.,TAU,24,Color("d9d4a0"),2.,true)
+					for corner in 4:
+						var d:=Vector2.from_angle(PI*.25+float(corner)*PI*.5)
+						var p:=draw_p+d*(r+4.)
+						draw_polyline(PackedVector2Array([p-d*3.+d.orthogonal()*3.,p,p-d*3.-d.orthogonal()*3.]),Color(ZoneArt.INK,.94),3.2,true)
+						draw_polyline(PackedVector2Array([p-d*3.+d.orthogonal()*3.,p,p-d*3.-d.orthogonal()*3.]),ZoneArt.MAP_ACTIVE,1.2,true)
 			elif failed:
 				col=ZoneArt.MAP_FAILED
 				draw_line(draw_p-Vector2.ONE*r*.65,draw_p+Vector2.ONE*r*.65,col,1.8,true)
@@ -346,14 +354,15 @@ class MissionMinimap extends Control:
 			var tp := _world_to_map(t_pos, view_center, view_half)
 			var t_type := String(tr.get("type", "dogtag"))
 			if bool(tr.get("surveyed",false)):
-				draw_arc(tp,6.,0.,TAU,16,Color("96c4b8"),1.4,true)
+				draw_arc(tp,6.,0.,PI*.7,8,ZoneArt.MAP_IDLE,1.3,true)
+				draw_arc(tp,6.,PI,PI*1.7,8,ZoneArt.MAP_IDLE,1.3,true)
 			match t_type:
 				"field_cache":
-					var c:=Color("96c4b8")
-					draw_rect(Rect2(tp-Vector2(4,4),Vector2(8,8)),Color("111b17"))
-					draw_rect(Rect2(tp-Vector2(4,4),Vector2(8,8)),c,false,1.)
-					draw_line(tp-Vector2(2,0),tp+Vector2(2,0),c,1.3,true)
-					draw_line(tp-Vector2(0,2),tp+Vector2(0,2),c,1.3,true)
+					var c:=ZoneArt.MAP_IDLE
+					var pack:=PackedVector2Array([tp+Vector2(-5,-2),tp+Vector2(0,-5),tp+Vector2(5,-2),tp+Vector2(5,3),tp+Vector2(0,5),tp+Vector2(-5,3)])
+					draw_colored_polygon(pack,Color(ZoneArt.INK,.95));pack.append(pack[0]);draw_polyline(pack,c,1.3,true)
+					draw_line(tp+Vector2(-5,-2),tp+Vector2(0,1),c,1.,true)
+					draw_line(tp+Vector2(0,1),tp+Vector2(5,-2),c,1.,true)
 					if show_labels:_map_label(tp,"ПРИПАСЫ",9,c)
 				"intel":
 					var d := PackedVector2Array([
@@ -771,7 +780,9 @@ func _build_minimap() -> void:
 	close_btn.pressed.connect(toggle_tactical_map)
 	top_bar.add_child(close_btn)
 	_support_map_label=_mk_label("",10,Color("#a8c397"))
-	_support_map_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_support_map_label.autowrap_mode=TextServer.AUTOWRAP_OFF
+	_support_map_label.clip_text=true
+	_support_map_label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	_support_map_label.hide()
 	content.add_child(_support_map_label)
 	tactical_map = MissionMinimap.new()

@@ -762,7 +762,7 @@ func _sync_visuals(delta: float) -> void:
 			_hide_weapon_branch_overlay()
 		elif aiding and rig_ok and _body_rig.has_method("field_aid_hand_world"):
 			_hide_weapon_branch_overlay()
-			var kit:=preload("res://assets/missions/field_supply_satchel.svg")
+			var kit:=preload("res://assets/missions/field_aid_roll.svg")
 			_weapon_sprite.texture=kit
 			_weapon_sprite.scale=Vector2.ONE*(14./float(kit.get_width()))
 			_weapon_sprite.position=to_local(_body_rig.field_aid_hand_world(facing))

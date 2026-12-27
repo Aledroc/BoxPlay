@@ -1,4 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 80 60">
-<g stroke="#151811" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.3">
-<path d="M10 15 31 7 51 18 70 10 70 44 50 53 31 42 10 50Z" fill="#c5b889"/><path d="M31 7 51 18 50 53 31 42Z" fill="#9b9c6e"/><path d="M13 21 24 17 30 22 40 18 48 27 57 23 66 29M14 37 25 31 35 35 45 29 56 34 65 34" fill="none" stroke="#777c54" stroke-width="1.2"/><path d="M16 43 25 38 32 40M52 40 63 36" fill="none" stroke="#e7d8a5" stroke-width="1.4"/><circle cx="49" cy="27" r="13" fill="#5a6950"/><circle cx="49" cy="27" r="10" fill="#bbcc9d"/><path d="M49 18 53 27 49 36 45 27Z" fill="#46543c" stroke-width="1.1"/><path d="M58 37 66 45 62 49 54 41Z" fill="#6c5e40"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="192" viewBox="0 0 96 72">
+<g stroke="#10110d" stroke-linecap="round" stroke-linejoin="round">
+<!-- Thick field folio laid out at 2:1. Folded chart and small brass compass sit on the leather cover. -->
+<path d="M5 34 38 17 90 43 90 50 57 67 5 41Z" fill="#785839" stroke-width="3.6"/>
+<path d="M5 34 57 60 57 67 5 41Z" fill="#987448" stroke-width="2"/>
+<path d="M57 60 90 43 90 50 57 67Z" fill="#473a29" stroke-width="2"/>
+<path d="M5 34 38 17 90 43 57 60Z" fill="#b48b55" stroke-width="2.3"/>
+<path d="M12 33 39 19 86 43 57 57Z" fill="#c7a568" stroke-width="1.5"/>
+<!-- Irregular paper folds, signed contour lines and field route. -->
+<path d="M12 30 36 17 50 22 68 20 84 30 79 42 56 55 39 47 22 46 7 37Z" fill="#ead7a4" stroke-width="2.1"/>
+<path d="M36 17 50 22 39 47 22 46Z" fill="#cdbd8b" stroke-width="1.2"/>
+<path d="M50 22 68 20 84 30 79 42 56 55 39 47Z" fill="#dbc994" stroke-width="1.2"/>
+<path d="M15 32 28 25 36 25 43 28 52 25 62 26 72 30M19 38 26 35 36 38 44 35 54 37 66 34 76 38M42 45 52 41 61 45 67 42" stroke="#7f8a5a" stroke-width="1.3" fill="none"/>
+<path d="M20 31 29 37 36 33 45 39 54 34 67 39" fill="none" stroke="#9e6843" stroke-width="1.8" stroke-dasharray="3 2"/>
+<path d="M56 46 59 43 62 45 58 48Z" fill="#855435" stroke-width="1.1"/>
+<path d="M11 34 22 45M51 24 61 23" stroke="#f4e3b2" stroke-width="1.2" fill="none"/>
+<!-- Octagonal compass with a recessed face, not a floating symbol. -->
+<path d="M59 24 69 18 80 18 89 23 91 29 86 35 75 39 64 37 57 32Z" fill="#79613e" stroke-width="2.6"/>
+<path d="M60 23 69 18 80 18 89 23 88 28 83 33 74 36 64 34 59 29Z" fill="#c5a475" stroke-width="1.8"/>
+<path d="M64 24 71 21 79 21 85 24 84 28 79 32 73 33 66 31 63 28Z" fill="#343d2c" stroke-width="1.4"/>
+<path d="M68 29 76 23 81 24 76 30Z" fill="#c9825f" stroke="none"/>
+<path d="M68 29 76 30 71 32Z" fill="#ead8aa" stroke="none"/>
+<path d="M68 25 69 24M81 28 82 27" stroke="#e9d8a4" stroke-width="1.2"/>
 </g></svg>

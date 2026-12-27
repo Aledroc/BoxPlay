@@ -2719,8 +2719,8 @@ func _replace_field_cache_visual(crate:SupplyPickup)->void:
 	var texture:=load("res://assets/missions/field_supply_satchel.svg") as Texture2D
 	if not is_instance_valid(texture):return
 	art.texture=texture;art.region_enabled=false
-	art.scale=Vector2.ONE*(39./float(texture.get_width()))
-	art.position=Vector2(0,-8);art.material=null
+	art.scale=Vector2.ONE*(43./float(texture.get_width()))
+	art.position=Vector2(0,-9);art.material=null
 	art.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	GameGroundShadow.clear(root)
 	GameGroundShadow.attach(root,art,"supplies",-2)
@@ -2759,7 +2759,7 @@ func _update_field_stash_prompt(actor:PlayerEntity)->void:
 		_field_stash_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_field_stash_prompt.add_theme_constant_override("outline_size",4)
 		add_child(_field_stash_prompt)
 	_field_stash_prompt.text="ПОЛЕВЫЕ ПРИПАСЫ" if actor.field_supply_available() else "ПРИПАСЫ · ЗАПАС ПОЛОН"
-	_field_stash_prompt.size=Vector2(210.,22.);_field_stash_prompt.global_position=closest.global_position+Vector2(-105.,-64.);_field_stash_prompt.show()
+	_field_stash_prompt.size=Vector2(210.,22.);_field_stash_prompt.global_position=closest.global_position+Vector2(-105.,-30.);_field_stash_prompt.show()
 
 
 func _nearest_trophy_for(actor:PlayerEntity)->TrophyPickup:

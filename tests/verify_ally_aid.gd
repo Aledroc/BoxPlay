@@ -35,7 +35,7 @@ func run()->void:
  for i in 12:await get_tree().process_frame
  var visual:=p.get_node_or_null("VisualRoot")
  var hand_item=visual.get("_weapon_sprite") if is_instance_valid(visual) else null
- var pose:bool=is_instance_valid(hand_item) and is_instance_valid(hand_item.texture) and String(hand_item.texture.resource_path).ends_with("field_supply_satchel.svg") and hand_item.visible
+ var pose:bool=is_instance_valid(hand_item) and is_instance_valid(hand_item.texture) and String(hand_item.texture.resource_path).ends_with("field_aid_roll.svg") and hand_item.visible
  if OS.get_cmdline_user_args().has("--capture"):
   await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/ally-aid.png")
  w._tick_ally_aid(.9)

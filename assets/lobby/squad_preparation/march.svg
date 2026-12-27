@@ -1,4 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 80 60">
-<g stroke="#151811" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.4">
-<path d="M22 8 37 10 38 32 48 38 49 48 37 54 11 43 12 35 21 29Z" fill="#655c41"/><path d="M22 8 31 5 45 12 37 16 22 12Z" fill="#c6b47f"/><path d="M22 12 37 16 38 32 46 37 34 44 14 35 21 29Z" fill="#9b8c5f"/><path d="M37 16 45 12 45 29 57 37 49 48 38 43 38 32Z" fill="#4d5037"/><path d="M14 35 34 44 49 38 49 48 37 54 11 43 11 38Z" fill="#343a28"/><path d="M24 19 34 23M24 23 34 27M24 27 34 31" fill="none" stroke="#dac897" stroke-width="1.5"/><path d="M52 11 61 6 69 11 61 16Z" fill="#b9c68a"/><path d="M52 22 61 17 69 22 61 27Z" fill="#b9c68a"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="192" viewBox="0 0 96 72">
+<g stroke="#10110d" stroke-linejoin="round" stroke-linecap="round">
+<!-- A pair of worn jungle marching boots, viewed from the same three-quarter angle as inventory props. -->
+<path d="M40 11 49 6 65 13 68 35 80 43 84 50 76 57 56 60 44 53 39 45Z" fill="#44432b" stroke-width="3.5"/>
+<path d="M49 10 60 15 62 37 77 45 80 49 70 53 56 51 45 43 45 18Z" fill="#777b4b" stroke-width="2"/>
+<path d="M65 13 68 35 80 43 84 50 76 53 62 43 60 15Z" fill="#3c422d" stroke-width="2"/>
+<path d="M49 6 65 13 58 17 40 11Z" fill="#c0ac74" stroke-width="2"/>
+<path d="M45 10 49 8 60 13 57 15Z" fill="#27291f" stroke-width="1.3"/>
+<path d="M44 21 55 25M44 27 56 31M45 33 57 37" fill="none" stroke="#c1b481" stroke-width="1.5"/>
+<path d="M54 51 68 55 83 49 83 53 74 59 56 62 44 55 39 48 39 44Z" fill="#343329" stroke-width="2.5"/>
+<!-- Foreground boot: compressed toe cap and cuff, tread grooves. -->
+<path d="M19 15 28 10 45 18 46 41 60 49 63 56 55 64 38 67 12 53 13 44 17 38Z" fill="#515039" stroke-width="3.7"/>
+<path d="M19 15 35 23 35 43 49 52 42 57 17 44 17 38Z" fill="#7e8153" stroke-width="2.2"/>
+<path d="M35 23 45 18 46 41 60 49 49 55 35 43Z" fill="#484c31" stroke-width="2.2"/>
+<path d="M28 10 45 18 35 23 19 15Z" fill="#b0a36f" stroke-width="2.2"/>
+<path d="M22 14 28 12 41 18 35 20Z" fill="#282d20" stroke-width="1.4"/>
+<path d="M21 23 33 29 38 26M21 29 33 35 39 32M21 35 33 41 39 38" fill="none" stroke="#d0bc7f" stroke-width="1.5"/>
+<path d="M20 20 20 37 17 41M38 43 49 50" fill="none" stroke="#b3a56e" stroke-width="1.25"/>
+<path d="M13 44 38 58 48 59 61 53 63 56 55 64 38 67 12 53Z" fill="#2f3328" stroke-width="2.3"/>
+<path d="M17 51 24 55 24 58M31 59 37 62M49 62 55 60" fill="none" stroke="#817a57" stroke-width="1.5"/>
+<path d="M18 45 30 51 37 54 46 54" fill="none" stroke="#c0a76e" stroke-width="1.3"/>
 </g></svg>

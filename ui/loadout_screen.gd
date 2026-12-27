@@ -79,6 +79,9 @@ var _drawer_pick:Button
 var _drawer_buy:Button
 var _drawer_cost:Label
 var _drawer_notice:Label
+var _drawer_info_head:Label
+var _drawer_footer:Label
+var _drawer_art:PanelContainer
 var _drawer_kind:=""
 var _drawer_slot:=0
 var _preview_id:=""
@@ -416,7 +419,7 @@ func _fit_drawer()->void:
 	if not is_instance_valid(_drawer) or not _drawer.visible:return
 	# Wrapping labels can temporarily report a very tall minimum while the
 	# columns are being laid out. Refit once their actual widths are assigned.
-	_drawer.size=Vector2(1024,504)
+	_drawer.size=Vector2(974,438) if _drawer_kind=="support" else Vector2(1024,504)
 	_center_drawer()
 
 func _center_drawer()->void:
@@ -575,14 +578,14 @@ func _build_drawer()->void:
 	var body:=HBoxContainer.new();body.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",12);v.add_child(body)
 	var scroll:=ScrollContainer.new();scroll.custom_minimum_size=Vector2(294,335);scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;body.add_child(scroll)
 	_drawer_list=VBoxContainer.new();_drawer_list.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_drawer_list.add_theme_constant_override("separation",4);scroll.add_child(_drawer_list)
-	var artwork:=PanelContainer.new();artwork.custom_minimum_size=Vector2(325,340);artwork.size_flags_horizontal=Control.SIZE_EXPAND_FILL;artwork.add_theme_stylebox_override("panel",VietnamTheme.flat_style(INK,Color("#4a5136"),1,3,10,10));body.add_child(artwork)
+	var artwork:=PanelContainer.new();_drawer_art=artwork;artwork.custom_minimum_size=Vector2(325,340);artwork.size_flags_horizontal=Control.SIZE_EXPAND_FILL;artwork.add_theme_stylebox_override("panel",VietnamTheme.flat_style(INK,Color("#4a5136"),1,3,10,10));body.add_child(artwork)
 	var av:=VBoxContainer.new();artwork.add_child(av)
 	_drawer_name=_label("",19,GOLD);_drawer_name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;av.add_child(_drawer_name)
 	_drawer_icon=TextureRect.new();_drawer_icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_drawer_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;_drawer_icon.custom_minimum_size=Vector2(300,170);_drawer_icon.size_flags_vertical=Control.SIZE_EXPAND_FILL;av.add_child(_drawer_icon)
 	_strategy_preview=StrategyPreviewScript.new();av.add_child(_strategy_preview);_strategy_preview.hide()
 	_drawer_stats=_label("",15,CREAM);_drawer_stats.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;av.add_child(_drawer_stats)
 	var info:=VBoxContainer.new();info.custom_minimum_size.x=258;info.add_theme_constant_override("separation",8);body.add_child(info)
-	info.add_child(_label("ИГРОВЫЕ ПАРАМЕТРЫ",15,GOLD))
+	_drawer_info_head=_label("ИГРОВЫЕ ПАРАМЕТРЫ",15,GOLD);info.add_child(_drawer_info_head)
 	_drawer_detail=_label("",14,CREAM);_drawer_detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.add_child(_drawer_detail)
 	_drawer_upgrade_head=_label("ПРОКАЧКА",15,GOLD);info.add_child(_drawer_upgrade_head)
 	_drawer_upgrade=_label("",13,CREAM);_drawer_upgrade.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.add_child(_drawer_upgrade)
@@ -590,7 +593,7 @@ func _build_drawer()->void:
 	_drawer_buy=_button("УЛУЧШИТЬ",14,Vector2(232,36));_drawer_buy.pressed.connect(_buy_preview_upgrade);info.add_child(_drawer_buy)
 	_drawer_notice=_label("",12,READY_COLOR);_drawer_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;info.add_child(_drawer_notice)
 	var bottom:=HBoxContainer.new();v.add_child(bottom)
-	var hint:=_label("Характеристики относятся только к игровой системе BLACK LOTUS.",12,MUTED);hint.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bottom.add_child(hint)
+	var hint:=_label("Характеристики относятся только к игровой системе BLACK LOTUS.",12,MUTED);_drawer_footer=hint;hint.size_flags_horizontal=Control.SIZE_EXPAND_FILL;bottom.add_child(hint)
 	_drawer_pick=_button("ВЫБРАТЬ",16,Vector2(175,40));_drawer_pick.pressed.connect(_pick_preview);bottom.add_child(_drawer_pick)
 	_drawer.hide()
 
@@ -607,7 +610,7 @@ func _open_stratagem(slot:int)->void:
 func _open_support()->void:
 	if camp_mode:return
 	_drawer_kind="support";_drawer_slot=0;_preview_id=current_support
-	_drawer_title.text="ПОДГОТОВКА · ОДНА НА ОПЕРАТИВНИКА";_drawer_notice.text=""
+	_drawer_title.text="ПОЛЕВАЯ ПОДГОТОВКА  /  ВЕДОМОСТЬ ОТРЯДА";_drawer_notice.text=""
 	_rebuild_drawer_list();_refresh_preview();_drawer.show();_fit_drawer.call_deferred()
 
 func _rebuild_drawer_list()->void:
@@ -618,10 +621,10 @@ func _rebuild_drawer_list()->void:
 		for id in options:
 			var def:=SQUAD_PREPARATION.definition(id)
 			var owner:=_support_owner(id)
-			var row:=_button(str(def.name)+(" · ЗАНЯТО" if not owner.is_empty() else ""),13,Vector2(276,46))
-			row.clip_text=true;row.icon=SQUAD_PREPARATION.icon(id);row.expand_icon=true
-			row.add_theme_constant_override("icon_max_width",58)
-			row.add_theme_stylebox_override("normal",VietnamTheme.flat_style(PANEL,READY_COLOR if id==current_support else MUTED,1,3,6,4))
+			var row:=_button(str(def.name)+("  ×" if not owner.is_empty() else ""),14,Vector2(276,53))
+			row.clip_text=true;row.alignment=HORIZONTAL_ALIGNMENT_LEFT;row.icon=SQUAD_PREPARATION.icon(id);row.expand_icon=true
+			row.add_theme_constant_override("icon_max_width",60)
+			row.add_theme_stylebox_override("normal",VietnamTheme.flat_style(Color("#425034") if id==current_support else Color("#303c27"),Color("#c1ab72") if id==current_support else INK,2,2,7,5))
 			row.pressed.connect(_inspect.bind(id));_drawer_list.add_child(row)
 		return
 	var choices:Array[String]=_choices(CATEGORY_IDS[_drawer_slot]) if _drawer_kind=="weapon" else _available_stratagem_ids+StratagemData.get_general_ids()
@@ -641,6 +644,10 @@ func _refresh_preview()->void:
 	var id:=_preview_id
 	var available:=true
 	var prep:=_drawer_kind=="support"
+	_drawer_info_head.text="ПОЛЕВОЙ ЭФФЕКТ" if prep else "ИГРОВЫЕ ПАРАМЕТРЫ"
+	_drawer_footer.text="ОДНА КАРТОЧКА НА БОЙЦА · ОБЩАЯ НА ВЕСЬ ОТРЯД" if prep else "Характеристики относятся только к игровой системе BLACK LOTUS."
+	_drawer_art.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#303a27") if prep else INK,Color("#151a10") if prep else Color("#4a5136"),3 if prep else 1,2,12,10))
+	_drawer_icon.stretch_mode=TextureRect.STRETCH_KEEP_CENTERED if prep else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_drawer_upgrade_head.visible=not prep;_drawer_upgrade.visible=not prep;_drawer_cost.visible=not prep;_drawer_buy.visible=not prep
 	_drawer_icon.visible=_drawer_kind=="weapon" or prep
 	_strategy_preview.visible=_drawer_kind=="stratagem"
@@ -649,8 +656,8 @@ func _refresh_preview()->void:
 		var owner:=_support_owner(id)
 		_drawer_name.text=str(def.name);_drawer_icon.texture=SQUAD_PREPARATION.icon(id)
 		_drawer_stats.text=str(def.detail)
-		_drawer_detail.text="ДЕЙСТВУЕТ НА ВЕСЬ ОТРЯД.\n\nОдин выбор у каждого оперативника. Одинаковые эффекты не суммируются. Подготовка фиксируется при высадке."
-		_drawer_notice.text="УЖЕ ВЫБРАЛ: "+owner if not owner.is_empty() else "ДОСТУПНО БЕСПЛАТНО"
+		_drawer_detail.text="Эффект действует на каждого бойца до конца операции. Выбрать повторно нельзя. Без карточки вылет разрешён."
+		_drawer_notice.text="УЖЕ ВЫБРАЛ: "+owner if not owner.is_empty() else "ДОСТУПНО" if not id.is_empty() else "БЕЗ ДОПОЛНИТЕЛЬНОЙ ПОДГОТОВКИ"
 		_drawer_pick.disabled=not owner.is_empty()
 		if _drawer.visible:_fit_drawer.call_deferred()
 		return
