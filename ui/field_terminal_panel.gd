@@ -31,6 +31,11 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 		return _make_path(rng)
 	if kind=="lines":
 		return _make_lines(rng)
+	if kind=="digits":
+		for i in 4:
+			var v:=rng.randi_range(0,9)
+			target.append(v);values.append((v+rng.randi_range(1,9))%10)
+		return {"kind":kind,"target":target,"values":values,"solved":false}
 	if kind=="arcade":
 		for i in 4:
 			target.append(rng.randi_range(0,2));values.append(-1)
@@ -136,6 +141,9 @@ func _refresh(note:String="")->void:
 		return
 	if puzzle.get("kind")=="arcade":
 		_refresh_arcade(note)
+		return
+	if puzzle.get("kind")=="digits":
+		_refresh_digits(note)
 		return
 	var rotate:bool=puzzle.get("kind")=="rotate"
 	var sorting:bool=puzzle.get("kind")=="sort"
@@ -465,6 +473,45 @@ func _command_arcade(action:String)->void:
 			_arcade_advance();return
 	_refresh()
 
+# Four independent paper number wheels; no access code for a real device.
+func _refresh_digits(note:String="")->void:
+	_instruction.text="Прокрутите барабаны до номера напечатанного бланка."
+	var series:=""
+	for digit in puzzle.target:series+=str(digit)+"    "
+	_reference.text="БЛАНК №   "+series.strip_edges()
+	_entered.text="ПОДБОР ЦИФР"
+	for i in 4:
+		var col:=VBoxContainer.new()
+		col.add_theme_constant_override("separation",1)
+		_tiles.add_child(col)
+		var up:=Button.new();up.text="▲";up.custom_minimum_size=Vector2(72,28);VietnamTheme.apply_button(up,13)
+		up.pressed.connect(func():cursor=i;_command_digits("up"))
+		col.add_child(up)
+		var digit:=Label.new();digit.text=str(puzzle.values[i]);digit.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;digit.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;digit.custom_minimum_size=Vector2(72,56)
+		digit.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+		digit.add_theme_font_size_override("font_size",32)
+		digit.add_theme_color_override("font_color",Color("#e6cd86") if i==cursor else Color("#c0cb9a"))
+		digit.add_theme_stylebox_override("normal",VietnamTheme.flat_style(Color("#293124"),Color("#e6cd86") if i==cursor else Color("#687653"),2,1,6,6))
+		col.add_child(digit)
+		var down:=Button.new();down.text="▼";down.custom_minimum_size=Vector2(72,28);VietnamTheme.apply_button(down,13)
+		down.pressed.connect(func():cursor=i;_command_digits("down"))
+		col.add_child(down)
+	var count:=0
+	for i in 4:
+		if puzzle.values[i]==puzzle.target[i]:count+=1
+	_status.text=("НОМЕР СОВПАЛ · ENTER" if count==4 else "Совпало %d/4 · A/D — барабан · W/S — цифра"%count) if note.is_empty() else note
+
+func _command_digits(action:String)->void:
+	match action:
+		"left":cursor=posmod(cursor-1,4)
+		"right":cursor=posmod(cursor+1,4)
+		"up","down":puzzle.values[cursor]=posmod(int(puzzle.values[cursor])+(1 if action=="up" else -1),10)
+		"confirm":
+			if puzzle.values==puzzle.target:
+				puzzle.solved=true;solved.emit();return
+			_refresh("НОМЕР НЕ СОВПАЛ · СВЕРЬТЕ БЛАНК");return
+	_refresh()
+
 func _refresh_timing(note:String="")->void:
 	_instruction.text="Поставьте две печати в отмеченных окнах."
 	_reference.text="ПОЛЕВАЯ ЗАПИСЬ  /  КОНТРОЛЬНАЯ ПЕЧАТЬ"
@@ -542,6 +589,9 @@ func command(action:String)->void:
 		return
 	if puzzle.kind=="arcade":
 		_command_arcade(action)
+		return
+	if puzzle.kind=="digits":
+		_command_digits(action)
 		return
 	var rotate:bool=puzzle.kind=="rotate"
 	var sorting:bool=puzzle.kind=="sort"

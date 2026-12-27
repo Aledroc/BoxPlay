@@ -1381,7 +1381,7 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"trace_registry","kind":"match","pos":checkpoint,"title":"ЛАБОРАТОРИЯ-4  /  СВЕРКА ОБРАЗЦА"}
 	if mode=="demolition":
 		if stage==0 and not bool(state.get("depot_terminal_started",false)):
-			return {"key":"depot_archive_pages","kind":"sort","pos":checkpoint,"title":"АРХИВ  /  ПОРЯДОК СТРАНИЦ"}
+			return {"key":"depot_archive_pages","kind":"digits","pos":checkpoint,"title":"АРХИВ  /  ПОРЯДОК СТРАНИЦ"}
 		if stage==2 and bool(state.get("archive_received",false)) and not bool(state.get("depot_terminal_received",false)):
 			return {"key":"depot_archive_receipt","kind":"roster","pos":checkpoint,"title":"АРХИВ  /  ПРИЁМ ВЕДОМОСТИ"}
 	if mode=="breach":

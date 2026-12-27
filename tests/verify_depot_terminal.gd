@@ -29,8 +29,8 @@ func _run()->void:
 	var target:Array=panel.puzzle.target
 	var values:Array=panel.puzzle.values
 	for i in values.size():
-		var j:=values.find(target[i])
-		panel._choose_sort_tile(i);panel._choose_sort_tile(j)
+		panel.cursor=i
+		while int(values[i])!=int(target[i]):panel.command("up")
 	var retained:Array=panel.puzzle.values.duplicate()
 	world._close_field_terminal();world._open_field_terminal(p)
 	var saved:bool=panel.puzzle.values==retained
