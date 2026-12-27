@@ -17,7 +17,7 @@ func run()->void:
  ck(seed_value>=0,"actual generated mission");if_failed_finish()
  if seed_value<0:return
  var w:=SCENE.instantiate() as MissionWorld
- w.mission_seed=seed_value;w.difficulty_index=2;add_child(w)
+ w.mission_seed=seed_value;w.difficulty_index=2;w.field_terminals_enabled=false;add_child(w)
  await get_tree().process_frame;await get_tree().process_frame
  w.set_process(false);w.phase="station"
  for n in w.entities.get_children():

@@ -3681,6 +3681,9 @@ func _collect_objective_rings() -> Array[Vector4]:
 						_add_objective_ring(rings, points[i], 32.0, float(times[i])/per)
 				continue
 			if kind=="archive":
+				if field_terminal_enabled() and obj.mode=="boss" and int(obj.state.get("archive_step",0))==3:
+					_add_objective_ring(rings,obj.zone,50.0)
+					continue
 				var points:Array=obj.state.get("archive_points",[])
 				var times:Array=obj.state.get("archive_times",[])
 				var per:=float(obj.route[obj.stage][3])/3.0
