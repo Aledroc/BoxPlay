@@ -567,6 +567,10 @@ func instruction() -> String:
 			return "2/4 · Подтвердите записи у обломков · %d/2" % int(state.get("plane_record_count",0))
 		if state.get("data_retrieved",false):
 			return "4/4 · Отнесите архив к маяку · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "4/4 · Заберите архив из самолёта"
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if not bool(state.get("plane_terminal_started",false)):return "3/4 · E — восстановите порядок бортового журнала"
+			if bool(state.get("plane_terminal_read_complete",false)):return "3/4 · E — подтвердите восстановленную запись"
+			return "3/4 · Чтение записи · %dс"%maxi(0,ceili(float(state.get("hack_duration",45.0))*(1.0-float(state.get("progress",0.0)))))
 		return "3/4 · Читается запись · оставайтесь в круге" if state.get("reading",false) else "3/4 · Чтение ждёт · вернитесь к самолёту"
 	if mode == "upload" and not route.is_empty():
 		if stage == 0:
@@ -1233,6 +1237,34 @@ func _tick_calibration(delta:float,duration:float)->void:
 
 # Only an original fictional board's processing animation. This is
 # independent of the legacy final objective and all weapon mechanics.
+func field_terminal_offer()->Dictionary:
+	if done or failed or not bool(state.get("started",false)):return {}
+	if mode=="defuse" and stage in [1,2] and not bool(state.get("training_terminal_running",false)):
+		return {"key":"training_%d"%stage,"kind":"match" if stage==1 else "rotate","pos":state.get("training_terminal_pos",checkpoint),"title":"ЛАБОРАТОРИЯ-4  /  УЧЕБНАЯ ПАНЕЛЬ %d"%stage}
+	if mode=="blackbox_hack" and stage>=route.size() and not bool(state.get("data_retrieved",false)):
+		if not bool(state.get("plane_terminal_started",false)):
+			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
+		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
+			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	return {}
+
+
+func confirm_field_terminal(key:String)->bool:
+	var offer:=field_terminal_offer()
+	if offer.is_empty() or str(offer.get("key",""))!=key:return false
+	if mode=="defuse":
+		state["training_terminal_running"]=true
+		mission.notify_objective_message(self,"УЧЕБНАЯ ПАНЕЛЬ · ОБРАБОТКА")
+	elif key=="plane_start":
+		state["plane_terminal_started"]=true
+		mission.notify_objective_message(self,"ЧТЕНИЕ БОРТОВОГО ЖУРНАЛА НАЧАТО")
+	elif key=="plane_record":
+		state["plane_terminal_verified"]=true
+		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	else:return false
+	return true
+
+
 func _tick_training_terminal(delta:float,duration:float)->void:
 	checkpoint=state.get("training_terminal_pos",checkpoint)
 	if not bool(state.get("training_terminal_running",false)):return
@@ -2748,6 +2780,9 @@ func _start_blackbox_hack() -> void:
 	state["hack_duration"] = float(params.get("hack_duration", 45.0))
 	state["elite_timer"] = 10.0
 	state["fog_active"] = false
+	state["plane_terminal_started"]=false
+	state["plane_terminal_read_complete"]=false
+	state["plane_terminal_verified"]=false
 	_spawn_wave(3)
 
 
@@ -2756,8 +2791,12 @@ func _tick_blackbox_hack(delta: float) -> void:
 		_tick_cargo(delta)
 		if cargo.is_empty():_finish("ЗАПИСЬ ДОСТАВЛЕНА")
 		return
+	var terminal:bool=mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled()
+	if terminal and not bool(state.get("plane_terminal_started",false)):
+		state["reading"]=false
+		return
 	var zr := float(params.get("zone_radius", 90.0))
-	var in_zone: bool = mission.any_player_in_radius(zone, zr)
+	var in_zone: bool = (terminal and not bool(state.get("plane_terminal_read_complete",false))) or (not terminal and mission.any_player_in_radius(zone, zr))
 	state["reading"]=in_zone
 	if in_zone:
 		if not bool(state.get("fog_active", false)):
@@ -2783,6 +2822,12 @@ func _tick_blackbox_hack(delta: float) -> void:
 			state["fog_active"] = false
 			if mission.has_method("set_objective_fog"):
 				mission.set_objective_fog(false)
+		if terminal and not bool(state.get("plane_terminal_verified",false)):
+			if not bool(state.get("plane_terminal_read_complete",false)):
+				state["plane_terminal_read_complete"]=true
+				mission.notify_objective_message(self,"ЧТЕНИЕ ГОТОВО · E — СВЕРЬТЕ АРХИВ")
+			state["reading"]=false
+			return
 		state["data_retrieved"]=true
 		state["reading"]=false
 		var relay_pos:=_record_relay_point()

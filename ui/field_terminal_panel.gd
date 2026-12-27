@@ -1,11 +1,12 @@
 extends Control
-## Original fictional training puzzle. World continues running while open.
+## Original fictional paper and symbol puzzles. World continues running while open.
 signal leave_requested
 signal solved
 const GLYPHS:=["▲","◆","●","■"]
 const ARROWS:=["↑","→","↓","←"]
 var puzzle:Dictionary={}
 var cursor:=0
+var swap_anchor:=-1
 var _title:Label
 var _instruction:Label
 var _tiles:HBoxContainer
@@ -18,6 +19,18 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 	rng.seed=seed_value
 	var target:Array[int]=[]
 	var values:Array[int]=[]
+	if kind=="sort":
+		target=[0,1,2,3]
+		for i in range(3,0,-1):
+			var j:=rng.randi_range(0,i)
+			var tmp:=target[i];target[i]=target[j];target[j]=tmp
+		values.assign(target)
+		for i in range(3,0,-1):
+			var j:=rng.randi_range(0,i)
+			var tmp:=values[i];values[i]=values[j];values[j]=tmp
+		if values==target:
+			var tmp:=values[0];values[0]=values[1];values[1]=tmp
+		return {"kind":kind,"target":target,"values":values,"solved":false}
 	for i in 3:
 		var v:=rng.randi_range(0,3)
 		target.append(v)
@@ -47,10 +60,11 @@ func _ready()->void:
 	var close:=Button.new();close.text="ВЫЙТИ [ESC]";VietnamTheme.apply_button(close,14);buttons.add_child(close);close.pressed.connect(func():leave_requested.emit())
 	hide()
 
-func open_panel(data:Dictionary,stage:int)->void:
+func open_panel(data:Dictionary,stage:int,title:String="")->void:
 	puzzle=data
 	cursor=0
-	_title.text="ЛАБОРАТОРИЯ-4  /  УЧЕБНАЯ ПАНЕЛЬ %d"%(stage)
+	swap_anchor=-1
+	_title.text=title if not title.is_empty() else "ЛАБОРАТОРИЯ-4  /  УЧЕБНАЯ ПАНЕЛЬ %d"%(stage)
 	_refresh()
 	show()
 
@@ -58,13 +72,21 @@ func _refresh(note:String="")->void:
 	for child in _tiles.get_children():
 		_tiles.remove_child(child);child.queue_free()
 	var rotate:bool=puzzle.get("kind")=="rotate"
+	var sorting:bool=puzzle.get("kind")=="sort"
 	var glyphs:Array=ARROWS if rotate else GLYPHS
 	var target:Array=puzzle.target
 	var values:Array=puzzle.values
-	_instruction.text="Поверните три плитки до совпадения с образцом." if rotate else "Выбирайте значки по образцу, слева направо."
-	_reference.text="ОБРАЗЕЦ   "+"    ".join([glyphs[target[0]],glyphs[target[1]],glyphs[target[2]]])
-	if rotate:
-		for i in 3:
+	_instruction.text="Переставьте четыре страницы по образцу." if sorting else ("Поверните три плитки до совпадения с образцом." if rotate else "Выбирайте значки по образцу, слева направо.")
+	var ref:Array[String]=[]
+	for value in target:ref.append(String(glyphs[int(value)]))
+	_reference.text="ОБРАЗЕЦ   "+"    ".join(ref)
+	if sorting:
+		for i in values.size():
+			var b:=Button.new();b.custom_minimum_size=Vector2(70,54);b.text=String(glyphs[int(values[i])]);VietnamTheme.apply_button(b,23);_tiles.add_child(b)
+			if i==cursor or i==swap_anchor:b.add_theme_color_override("font_color",Color("#ffe496"))
+			b.pressed.connect(func():_choose_sort_tile(i))
+	elif rotate:
+		for i in values.size():
 			var b:=Button.new();b.custom_minimum_size=Vector2(70,54);b.text=String(glyphs[int(values[i])]);VietnamTheme.apply_button(b,23);_tiles.add_child(b)
 			if i==cursor:b.add_theme_color_override("font_color",Color("#ffe496"))
 			b.pressed.connect(func():cursor=i;command("up"))
@@ -74,20 +96,39 @@ func _refresh(note:String="")->void:
 			if i==cursor:b.add_theme_color_override("font_color",Color("#ffe496"))
 			b.pressed.connect(func():cursor=i;command("confirm"))
 	var confirmed:=0
-	for i in 3:
+	for i in target.size():
 		if int(values[i])==int(target[i]):confirmed+=1
-	_status.text="Совпало %d/3 · A/D выбрать · %s" % [confirmed,"W/S повернуть" if rotate else "ENTER вписать"] if note.is_empty() else note
+	var controls:="W/S переставить" if sorting else ("W/S повернуть" if rotate else "ENTER вписать")
+	_status.text="Совпало %d/%d · A/D выбрать · %s" % [confirmed,target.size(),controls] if note.is_empty() else note
+
+func _choose_sort_tile(i:int)->void:
+	cursor=i
+	if swap_anchor<0:
+		swap_anchor=i
+	else:
+		var old:int=puzzle.values[swap_anchor]
+		puzzle.values[swap_anchor]=puzzle.values[i]
+		puzzle.values[i]=old
+		swap_anchor=-1
+	_refresh()
 
 func command(action:String)->void:
 	if not visible or puzzle.is_empty() or bool(puzzle.get("solved",false)):return
 	var rotate:bool=puzzle.kind=="rotate"
-	if action=="left":cursor=posmod(cursor-1,3 if rotate else 4)
-	elif action=="right":cursor=posmod(cursor+1,3 if rotate else 4)
+	var sorting:bool=puzzle.kind=="sort"
+	var slots:int=puzzle.values.size() if sorting or rotate else 4
+	if action=="left":cursor=posmod(cursor-1,slots)
+	elif action=="right":cursor=posmod(cursor+1,slots)
+	elif sorting and action in ["up","down"]:
+		var other:=clampi(cursor+(1 if action=="up" else -1),0,slots-1)
+		var old:int=puzzle.values[cursor]
+		puzzle.values[cursor]=puzzle.values[other]
+		puzzle.values[other]=old;cursor=other
 	elif rotate and action in ["up","down"]:
 		puzzle.values[cursor]=posmod(int(puzzle.values[cursor])+(1 if action=="up" else -1),4)
 	elif action=="confirm":
-		if not rotate:
-			for i in 3:
+		if not rotate and not sorting:
+			for i in puzzle.values.size():
 				if int(puzzle.values[i])<0:
 					if int(puzzle.target[i])!=cursor:
 						_refresh("НЕ СОВПАЛО · ПОПРОБУЙТЕ СНОВА")
@@ -98,8 +139,8 @@ func command(action:String)->void:
 			puzzle.solved=true
 			solved.emit()
 			return
-		elif rotate:
-			_refresh("ПРОВЕРЬТЕ ПОЛОЖЕНИЕ ПЛИТОК")
+		elif rotate or sorting:
+			_refresh("ПРОВЕРЬТЕ ПОРЯДОК ПЛИТОК")
 			return
 	_refresh()
 

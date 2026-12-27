@@ -122,6 +122,8 @@ var field_terminals_enabled:=true
 var _field_terminal:Control
 var _field_terminal_obj:MissionObjective
 var _field_terminal_actor:PlayerEntity
+var _field_terminal_key:=""
+var _field_terminal_position:=Vector2.ZERO
 const FIELD_TERMINAL_PANEL=preload("res://ui/field_terminal_panel.gd")
 var _markers: Node2D = null
 var _overlay: ColorRect = null
@@ -864,24 +866,30 @@ func field_terminal_enabled()->bool:
 func _open_field_terminal(actor:PlayerEntity)->bool:
 	if not field_terminal_enabled() or phase!="station" or actor.input_locked or actor.carrying_cargo or actor.stratagem_input_active or actor.stratagem_holding:return false
 	for obj in objectives:
-		if obj.mode!="defuse" or not bool(obj.state.get("started",false)) or obj.done or obj.failed or obj.stage not in [1,2]:continue
-		if bool(obj.state.get("training_terminal_running",false)):continue
-		if actor.global_position.distance_to(Vector2(obj.state.get("training_terminal_pos",obj.checkpoint)))>50.0:continue
+		var offer:Dictionary=obj.field_terminal_offer()
+		if offer.is_empty():continue
+		var pos:=Vector2(offer.pos)
+		if actor.global_position.distance_to(pos)>50.0:continue
 		if not is_instance_valid(_field_terminal):
 			var layer:=CanvasLayer.new();layer.layer=40;add_child(layer)
 			_field_terminal=FIELD_TERMINAL_PANEL.new();layer.add_child(_field_terminal)
 			_field_terminal.leave_requested.connect(_close_field_terminal)
 			_field_terminal.solved.connect(_confirm_field_terminal)
-		var data:Dictionary=obj.state.get("training_terminal_data",{})
+		var saved:Dictionary=obj.state.get("field_terminal_puzzles",{})
+		var key:=str(offer.key)
+		var data:Dictionary=saved.get(key,{})
 		if data.is_empty():
-			data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%d"%[mission_seed,obj.index,obj.stage]),"match" if obj.stage==1 else "rotate")
-			obj.state["training_terminal_data"]=data
+			data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,obj.index,key]),str(offer.kind))
+			saved[key]=data
+			obj.state["field_terminal_puzzles"]=saved
 		_field_terminal_obj=obj
 		_field_terminal_actor=actor
+		_field_terminal_key=key
+		_field_terminal_position=pos
 		actor.died.connect(_on_field_terminal_actor_died)
 		actor.input_locked=true
 		actor.velocity=Vector2.ZERO;actor.move_velocity=Vector2.ZERO
-		_field_terminal.open_panel(data,obj.stage)
+		_field_terminal.open_panel(data,obj.stage,str(offer.title))
 		return true
 	return false
 
@@ -892,19 +900,18 @@ func _close_field_terminal()->void:
 		_field_terminal_actor.input_locked=false
 	_field_terminal_actor=null
 	_field_terminal_obj=null
+	_field_terminal_key=""
 
 func _on_field_terminal_actor_died(_actor:CreatureBase)->void:
 	_close_field_terminal()
 
 func _confirm_field_terminal()->void:
-	if _field_terminal_obj!=null and not _field_terminal_obj.done and not _field_terminal_obj.failed:
-		_field_terminal_obj.state["training_terminal_running"]=true
-		_notify("УЧЕБНАЯ ПАНЕЛЬ · ОБРАБОТКА")
+	if _field_terminal_obj!=null:_field_terminal_obj.confirm_field_terminal(_field_terminal_key)
 	_close_field_terminal()
 
 func _tick_field_terminal()->void:
 	if not is_instance_valid(_field_terminal) or not _field_terminal.visible:return
-	if not is_instance_valid(_field_terminal_actor) or _field_terminal_actor.is_dead or _field_terminal_actor.airlift_active or _field_terminal_actor.map_open or _field_terminal_actor.global_position.distance_to(Vector2(_field_terminal_obj.state.get("training_terminal_pos",Vector2.ZERO)))>60.0 or _field_terminal_obj.failed or _field_terminal_obj.done or phase!="station":
+	if not is_instance_valid(_field_terminal_actor) or _field_terminal_actor.is_dead or _field_terminal_actor.airlift_active or _field_terminal_actor.map_open or _field_terminal_actor.global_position.distance_to(_field_terminal_position)>60.0 or _field_terminal_obj.failed or _field_terminal_obj.done or phase!="station":
 		_close_field_terminal()
 
 

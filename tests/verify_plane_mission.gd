@@ -21,6 +21,7 @@ func _run()->void:
 	print("PLANE_SEED ",seed_value)
 	var world:=SCENE.instantiate() as MissionWorld
 	world.mission_seed=seed_value;world.difficulty_index=4
+	world.field_terminals_enabled=false # prior interaction path retained for deferred multiplayer
 	add_child(world);await get_tree().process_frame;await get_tree().process_frame
 	world.set_process(false);world._end_intro();world.phase="station"
 	var obj:MissionObjective
