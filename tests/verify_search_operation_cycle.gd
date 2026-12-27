@@ -70,15 +70,25 @@ func fail(label:String)->void:
 func _run()->void:
 	var seed_value:=-1
 	var level:=0
-	for seed in range(1,151):
-		var summary:=MissionGenerator.generate_summary(seed,level)
-		if summary.stations.size()==1 and summary.stations[0].objective.mode=="search" and "side_sam" in summary.side_types:
-			seed_value=seed;break
-	if seed_value<0:
+	var partial_timeout:=OS.get_cmdline_user_args().has("--partial-timeout")
+	if partial_timeout:
+		for candidate_level in [2,5,8]:
+			level=candidate_level
+			for seed in range(1,501):
+				var summary:=MissionGenerator.generate_summary(seed,level)
+				if summary.stations.size()==2 and summary.stations.any(func(st):return st.objective.mode=="deliver") and summary.stations.any(func(st):return st.objective.mode=="search"):
+					seed_value=seed;break
+			if seed_value>=0:break
+	else:
 		for seed in range(1,151):
 			var summary:=MissionGenerator.generate_summary(seed,level)
-			if summary.stations.size()==1 and summary.stations[0].objective.mode=="search":seed_value=seed;break
-	if seed_value<0:fail("no single search operation");return
+			if summary.stations.size()==1 and summary.stations[0].objective.mode=="search" and "side_sam" in summary.side_types:
+				seed_value=seed;break
+		if seed_value<0:
+			for seed in range(1,151):
+				var summary:=MissionGenerator.generate_summary(seed,level)
+				if summary.stations.size()==1 and summary.stations[0].objective.mode=="search":seed_value=seed;break
+	if seed_value<0:fail("no matching search operation");return
 	print("OP_CYCLE seed=",seed_value," level=",level+1)
 	var sd:=get_node("/root/SaveData")
 	var original_xp:int=sd.get_xp()
@@ -105,7 +115,25 @@ func _run()->void:
 	# Keep the rest deterministic: accelerate actual objective clocks and
 	# traverse the real navigation route, without a live combat playthrough.
 	w.set_process(false);w.set_physics_process(false);p.set_physics_process(false)
-	var obj:MissionObjective=w.objectives[0]
+	var obj:MissionObjective
+	var timeout_task:MissionObjective
+	for task in w.objectives:
+		if task.mode=="search":obj=task
+		elif partial_timeout and task.mode=="deliver":timeout_task=task
+	if obj==null:fail("no search task");return
+	if partial_timeout:
+		if timeout_task==null or not visit(w,p,w._station_entry_position(timeout_task),"first paper desk"):fail("first task path");return
+		w._tick_station(0.)
+		if not timeout_task.state.started or obj.state.get("started",false) or not w._open_field_terminal(p):fail("first task entry");return
+		# Let the existing clock actually expire while the ordinary paper
+		# interface is open. Do not assign success/failure flags.
+		w._tick_station(timeout_task.time_limit+.1)
+		w._tick_field_terminal()
+		var expired:bool=timeout_task.failed and bool(timeout_task.state.get("timed_out",false))
+		var remains:bool=w.phase=="station" and not w._finished and not obj.failed and not obj.done and not obj.state.get("started",false)
+		var released:bool=not w._field_terminal.visible and not p.input_locked
+		print("OP_CYCLE timeout elapsed=",timeout_task.elapsed," limit=",timeout_task.time_limit," expired=",expired," remaining=",remains," terminal_released=",released)
+		if not expired or not remains or not released:fail("timeout continuation");return
 	var with_diary:=OS.get_cmdline_user_args().has("--side-diary")
 	var diary_bonus:=0
 	if with_diary:
@@ -132,7 +160,7 @@ func _run()->void:
 		w._tick_station(.1)
 	if not visit(w,p,obj.zone,"receipt") or not solve(w,p,"ledger"):fail("final receipt");return
 	w._tick_station(.1);w._tick_station(.1)
-	var b:=check(obj.done and int(obj.state.delivered)==boxes.size() and w.phase=="extraction" and w.extraction_state=="idle","search completion opens extraction")
+	var b:=check(obj.done and int(obj.state.delivered)==boxes.size() and w.phase=="extraction" and w.extraction_state=="idle" and (not partial_timeout or (timeout_task.failed and not timeout_task.done)),"search completion opens extraction")
 	if not b:fail("phase B");return
 	# Pick up one actual naturally generated collectible if reachable.
 	var collected_id:=""
@@ -148,6 +176,9 @@ func _run()->void:
 	w._input(e);w._tick_extraction(0.)
 	if w.extraction_state!="holding":fail("console activation");return
 	if not visit(w,p,w.extract_pos,"landing pad"):fail("pad path");return
+	var finished_modifiers:=0
+	for i in w.objectives.size():
+		if w.objectives[i].done and str(w.station_modifier_states[i].state)=="cleared":finished_modifiers+=w.station_modifier_states[i].mods.size()
 	var elapsed:=w.extraction_timer
 	w._tick_extraction(elapsed+.1)
 	for i in 45:
@@ -169,8 +200,14 @@ func _run()->void:
 	for id in original_trophies:
 		trophy_ok=trophy_ok and sd.get_trophy_count(id)==int(original_trophies[id])+(1 if id==collected_id else 0)
 	var expected_side:bool=int(summary.xp_breakdown.side_bonus)==diary_bonus and int(summary.side_bonus_total)==diary_bonus and ("side_sam" in summary.side_completed if with_diary else summary.side_completed.is_empty())
-	var c:=check(expected_side and bool(summary.success) and int(summary.completed_objectives)==1 and summary.evacuated_slots==[1] and earned>0 and saved_once and sd.get_xp()==original_xp+earned and trophy_ok and scene.score_label.text=="+%d XP"%earned,"extraction, actual debrief and saved XP")
-	print("OP_CYCLE_RESULT seed=",seed_value," landing=",a," search=",b," reward=",c," legs=",leg_count," route_distance=",distance_total," trophy=",collected_id," xp=",earned," diary_bonus=",diary_bonus)
+	var expected_tasks:bool=int(summary.total_objectives)==(2 if partial_timeout else 1) and int(summary.xp_breakdown.objective_xp)==100+level*35
+	if partial_timeout:
+		var rows:Array=summary.objective_report
+		expected_tasks=expected_tasks and rows.size()==2 and rows.any(func(r):return r.outcome=="failed") and rows.any(func(r):return r.outcome=="complete")
+		# The report must exclusively credit the completed station.
+		expected_tasks=expected_tasks and int(summary.modifier_count)==finished_modifiers and int(summary.xp_breakdown.modifier_bonus)==finished_modifiers*(40+level*15)
+	var c:=check(expected_tasks and expected_side and bool(summary.success) and int(summary.completed_objectives)==1 and summary.evacuated_slots==[1] and earned>0 and saved_once and sd.get_xp()==original_xp+earned and trophy_ok and scene.score_label.text=="+%d XP"%earned,"extraction, actual debrief and saved XP")
+	print("OP_CYCLE_RESULT seed=",seed_value," landing=",a," search=",b," reward=",c," legs=",leg_count," route_distance=",distance_total," trophy=",collected_id," xp=",earned," diary_bonus=",diary_bonus," partial_timeout=",partial_timeout)
 	if OS.get_cmdline_user_args().has("--capture"):
 		await frames(12);await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/tmp/lotus-route/debrief.png")
