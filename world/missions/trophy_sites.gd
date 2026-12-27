@@ -176,101 +176,29 @@ static func _pick_site_pos(
 	), map_w, map_h)
 
 
+const SITE_ART:Dictionary={
+	"huey_wreck":preload("res://assets/missions/trophy_sites/huey_wreck.svg"),
+	"c123_wreck":preload("res://assets/missions/trophy_sites/c123_wreck.svg"),
+	"sampan":preload("res://assets/missions/trophy_sites/sampan.svg"),
+	"tree_hollow":preload("res://assets/missions/trophy_sites/tree_hollow.svg"),
+	"mia_body":preload("res://assets/missions/trophy_sites/mia_body.svg")
+}
+const SITE_WIDTH:Dictionary={"huey_wreck":108.0,"c123_wreck":120.0,"sampan":72.0,"tree_hollow":48.0,"mia_body":48.0}
+
 static func build_site_visual(site: Dictionary) -> Node2D:
 	var root := Node2D.new()
 	var kind: String = str(site.get("kind", "mia_body"))
 	root.name = "TrophySite_%s" % str(site.get("id", kind))
 	root.position = site.get("pos", Vector2.ZERO)
 	root.z_index = 1
-
-	var outline := Line2D.new()
-	outline.width = 2.0
-	outline.default_color = Color(0.10, 0.10, 0.08, 0.90)
-	outline.closed = true
-
-	var body := Polygon2D.new()
-	match kind:
-		"huey_wreck":
-			body.color = Color(0.28, 0.34, 0.22, 1.0)
-			var pts := PackedVector2Array([
-				Vector2(-26.0, -10.0), Vector2(22.0, -12.0),
-				Vector2(30.0, 0.0), Vector2(22.0, 12.0),
-				Vector2(-26.0, 10.0), Vector2(-36.0, 4.0),
-				Vector2(-36.0, -4.0),
-			])
-			body.polygon = pts
-			outline.points = pts
-			root.add_child(body)
-			root.add_child(outline)
-			var rotor := Line2D.new()
-			rotor.width = 3.0
-			rotor.default_color = Color(0.18, 0.18, 0.16, 0.95)
-			rotor.points = PackedVector2Array([Vector2(-32.0, -18.0), Vector2(32.0, 18.0)])
-			root.add_child(rotor)
-		"c123_wreck":
-			body.color = Color(0.36, 0.38, 0.32, 1.0)
-			var pts_c := PackedVector2Array([
-				Vector2(-42.0, -14.0), Vector2(34.0, -14.0),
-				Vector2(44.0, 0.0), Vector2(34.0, 14.0),
-				Vector2(-42.0, 14.0),
-			])
-			body.polygon = pts_c
-			outline.points = pts_c
-			root.add_child(body)
-			root.add_child(outline)
-			var wing := Polygon2D.new()
-			wing.color = Color(0.30, 0.32, 0.27, 1.0)
-			wing.polygon = PackedVector2Array([
-				Vector2(-8.0, -34.0), Vector2(10.0, -34.0),
-				Vector2(14.0, 34.0), Vector2(-12.0, 34.0),
-			])
-			root.add_child(wing)
-		"sampan":
-			body.color = Color(0.42, 0.27, 0.14, 1.0)
-			var pts_s := PackedVector2Array([
-				Vector2(-24.0, 0.0), Vector2(-12.0, -9.0),
-				Vector2(12.0, -9.0), Vector2(24.0, 0.0),
-				Vector2(12.0, 9.0), Vector2(-12.0, 9.0),
-			])
-			body.polygon = pts_s
-			outline.points = pts_s
-			root.add_child(body)
-			root.add_child(outline)
-		"tree_hollow":
-			body.color = Color(0.24, 0.16, 0.09, 1.0)
-			var pts_t := PackedVector2Array([
-				Vector2(-14.0, -8.0), Vector2(0.0, -15.0),
-				Vector2(14.0, -8.0), Vector2(15.0, 8.0),
-				Vector2(0.0, 15.0), Vector2(-14.0, 8.0),
-			])
-			body.polygon = pts_t
-			outline.points = pts_t
-			root.add_child(body)
-			root.add_child(outline)
-			var hole := Polygon2D.new()
-			hole.color = Color(0.08, 0.05, 0.03, 1.0)
-			hole.polygon = PackedVector2Array([
-				Vector2(-6.0, -5.0), Vector2(6.0, -5.0),
-				Vector2(6.0, 5.0), Vector2(-6.0, 5.0),
-			])
-			root.add_child(hole)
-		_:
-			# mia_body
-			body.color = Color(0.32, 0.36, 0.24, 1.0)
-			var pts_m := PackedVector2Array([
-				Vector2(-12.0, -6.0), Vector2(12.0, -6.0),
-				Vector2(12.0, 6.0), Vector2(-12.0, 6.0),
-			])
-			body.polygon = pts_m
-			outline.points = pts_m
-			root.add_child(body)
-			root.add_child(outline)
-			var tag := Polygon2D.new()
-			tag.color = Color(0.92, 0.86, 0.50, 1.0)
-			tag.polygon = PackedVector2Array([
-				Vector2(4.0, -3.0), Vector2(9.0, -3.0),
-				Vector2(9.0, 2.0), Vector2(4.0, 2.0),
-			])
-			root.add_child(tag)
-
+	# All five are native, transparent authored illustrations. Only the
+	# presentation changes: the site root and each trophy position stay put.
+	var sprite:=Sprite2D.new()
+	sprite.name="SiteArt"
+	sprite.texture=SITE_ART.get(kind,SITE_ART["mia_body"])
+	sprite.scale=Vector2.ONE*(float(SITE_WIDTH.get(kind,48.0))/float(sprite.texture.get_width()))
+	# Keep the collectible at its existing +14 ground offset, in front of the artwork.
+	sprite.position=Vector2(0,-sprite.texture.get_height()*sprite.scale.y*.28)
+	root.add_child(sprite)
+	GameGroundShadow.attach(root,sprite,"log" if kind=="tree_hollow" or kind=="mia_body" or kind=="sampan" else "jeep",-3)
 	return root
