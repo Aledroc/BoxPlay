@@ -604,8 +604,11 @@ func instruction() -> String:
 		return "1/2 · Подойдите к трём отмеченным квитанциям · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
 	if mode=="demolition" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if stage==0:return "1/4 · Обработка ведомости · %dс"%maxi(0,ceili(float(route[0][3])-stage_time)) if bool(state.get("depot_terminal_started",false)) else "1/4 · E — восстановите порядок страниц"
-			if stage==2:return "3/4 · Обработка приёмки · %dс"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("depot_terminal_received",false)) else "3/4 · E — подпишите приём ведомости"
+			if stage==0:
+				if not bool(state.get("depot_terminal_started",false)):return "1/4 · E — восстановите порядок страниц"
+				var remaining:=maxi(0,ceili(float(route[0][3])-stage_time))
+				return "1/4 · Обработка ведомости · %dс · можно отойти" % remaining if remaining>0 else "1/4 · Освободите площадку архива"
+			if stage==2:return "3/4 · Обработка приёмки · %dс · можно отойти"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("depot_terminal_received",false)) else "3/4 · E — подпишите приём ведомости"
 		if stage==0:return "1/4 · Сохраните ведомость; бланк у стола готовится независимо · %d%%" % roundi(100.0*float(state.get("receipt_prepared_time",0.0))/(float(route[2][3])*2.0/3.0))
 		if stage==1:return ("2/4 · Отнесите ведомость на пост учета · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Заберите сохраненную ведомость")+" · бланк %d%%" % roundi(100.0*float(state.get("receipt_prepared_time",0.0))/(float(route[2][3])*2.0/3.0))
 		if stage==2:return "3/4 · Подтвердите получение архива у стола"
@@ -2197,9 +2200,14 @@ func status_text() -> String:
 			if int(state.get("dispatch_count",0))==3 and not bool(state.get("dispatch_terminal_verified",false)):return "1/2 · Реестр [E]"
 		return "1/2 · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Реестр %dс" % maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.0))))
 	if mode=="demolition" and not done and not failed and not route.is_empty() and stage<route.size():
-		if stage==0:return "1/4 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
-		if stage==1:return "2/4 · Ведомость"
-		if stage==2:return "3/4 · %dс" % maxi(0,ceili(float(route[2][3])-stage_time))
+		if stage==0:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("depot_terminal_started",false)):return "1/4 · Страницы [E]"
+			var remaining:=maxi(0,ceili(float(route[0][3])-stage_time))
+			return "1/4 · Обработка %dс" % remaining if remaining>0 else "1/4 · Зона занята"
+		if stage==1:return "2/4 · Ведомость · нести" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Ведомость · забрать"
+		if stage==2:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("depot_terminal_received",false)):return "3/4 · Приём [E]"
+			return "3/4 · Приёмка %dс" % maxi(0,ceili(float(route[2][3])-stage_time))
 	if mode=="breach" and not done and not failed and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage<2 and not bool(state.get("route_terminal_started",false)):return "Лист [E]"
