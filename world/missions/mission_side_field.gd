@@ -26,6 +26,26 @@ var carrier:PlayerEntity
 var carrier_slot:=0
 var ignore_player:PlayerEntity
 var layout_retry:=0.0
+var state:Dictionary={}
+
+func field_terminal_offer()->Dictionary:
+	if not ready or done:return {}
+	if stage==0 and not bool(state.get("field_terminal_started",false)):
+		return {"key":"field_pages","kind":"sort","pos":zone,"title":"КАРТОТЕКА  /  ПОГОДНЫЕ ЗАПИСИ","stage":0}
+	if stage==2 and not bool(state.get("field_terminal_received",false)):
+		return {"key":"field_receipt","kind":"roster","pos":receiver_pos,"title":"КАРТОТЕКА  /  ПРИЁМ ЖУРНАЛА","stage":2}
+	return {}
+
+func confirm_field_terminal(key:String)->bool:
+	var offer:=field_terminal_offer()
+	if offer.is_empty() or key!=str(offer.key):return false
+	if key=="field_pages":
+		state["field_terminal_started"]=true
+		world._notify("ПОГОДНЫЕ ЗАПИСИ · ОБРАБОТКА")
+	else:
+		state["field_terminal_received"]=true
+		world._notify("ЖУРНАЛ ПРИНЯТ · ОБРАБОТКА")
+	return true
 
 func setup(owner:Node,entry:Dictionary)->void:
 	world=owner
@@ -80,7 +100,9 @@ func tick(delta:float)->void:
 		if not _ensure_layout():layout_retry=.4;return
 	match stage:
 		0:
-			if world._any_player_near_pos(zone,42.):
+			var terminal:bool=world.field_terminal_enabled()
+			if terminal and not bool(state.get("field_terminal_started",false)):return
+			if terminal or world._any_player_near_pos(zone,42.):
 				elapsed=minf(HOLD,elapsed+delta)
 				if elapsed>=HOLD:
 					stage=1;elapsed=0.
@@ -104,7 +126,9 @@ func tick(delta:float)->void:
 					book_pos=receiver_pos+Vector2(-9.,4.);stage=2;elapsed=0.
 					world._notify("ПОЛЕВОЙ ЖУРНАЛ: записи доставлены, подтвердите приём")
 		2:
-			if world._any_player_near_pos(receiver_pos,42.):
+			var terminal:bool=world.field_terminal_enabled()
+			if terminal and not bool(state.get("field_terminal_received",false)):return
+			if terminal or world._any_player_near_pos(receiver_pos,42.):
 				elapsed=minf(CLOSE_HOLD,elapsed+delta)
 				if elapsed>=CLOSE_HOLD:
 					stage=3;done=true
@@ -127,9 +151,9 @@ func progress()->float:
 
 func status()->String:
 	match stage:
-		0:return "ОСМОТР %d%%"%roundi(elapsed/HOLD*100.)
+		0:return "E · ПОГОДНЫЕ ЗАПИСИ" if world.field_terminal_enabled() and not bool(state.get("field_terminal_started",false)) else "ОСМОТР %d%%"%roundi(elapsed/HOLD*100.)
 		1:return "ДОСТАВКА" if carrier_slot>0 else "ПОДБОР"
-		2:return "ПРИЁМ %d%%"%roundi(elapsed/CLOSE_HOLD*100.)
+		2:return "E · ПРИЁМ ЖУРНАЛА" if world.field_terminal_enabled() and not bool(state.get("field_terminal_received",false)) else "ПРИЁМ %d%%"%roundi(elapsed/CLOSE_HOLD*100.)
 	return "ГОТОВО"
 
 func pin()->Vector2:
