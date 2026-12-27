@@ -46,10 +46,22 @@ func _run()->void:
 	p.global_position=job.zone;job.tick(3.1)
 	var pending:bool=job.stage==2 and is_zero_approx(job.elapsed)
 	if not world._open_field_terminal(p):get_tree().quit(1);return
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var arcade:bool=panel.puzzle.kind=="arcade"
+	var first:int=panel.puzzle.target[0]
+	# Actual automatic movement: wrong lane retains the current gate.
+	panel.puzzle.lane=(first+1)%3;panel._process(2.6)
+	var rejected:bool=panel.puzzle.values[0]==-1
+	while int(panel.puzzle.lane)<first:panel.command("down")
+	while int(panel.puzzle.lane)>first:panel.command("up")
+	panel._process(2.6)
+	var automatic:bool=panel.puzzle.values[0]==first
+	panel.command("left")
+	for v in panel.puzzle.target.slice(1):
+		while int(panel.puzzle.lane)<int(v):panel.command("down")
+		while int(panel.puzzle.lane)>int(v):panel.command("up")
+		panel.command("confirm")
 	p.global_position+=Vector2(120,120);world._tick_side_objectives(3.1)
-	var c:bool=pending and job.done and world._side_bonus()>=job.bonus_xp and not p.input_locked and not world._finished
+	var c:bool=arcade and rejected and automatic and pending and job.done and world._side_bonus()>=job.bonus_xp and not p.input_locked and not world._finished
 	print("SIDE_TRANSCRIPT_TERMINAL entry_resume=",a," actual_order=",b," receipt_process=",c)
 	world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)

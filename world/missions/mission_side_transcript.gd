@@ -36,7 +36,7 @@ func field_terminal_offer()->Dictionary:
 		var glyph_map:=[2,1,3]
 		return {"key":"transcript_order","kind":"match","pos":zone,"title":"АРХИВ  /  ПОРЯДОК ОТМЕТОК","stage":0,"target":[glyph_map[int(order[0])],glyph_map[int(order[1])],glyph_map[int(order[2])]]}
 	if stage==2 and not bool(state.get("transcript_terminal_received",false)):
-		return {"key":"transcript_receipt","kind":"match","pos":zone,"title":"АРХИВ  /  СВЕРКА КАРТОЧКИ","stage":2}
+		return {"key":"transcript_receipt","kind":"arcade","pos":zone,"title":"АРХИВ  /  СВЕРКА КАРТОЧКИ","stage":2}
 	return {}
 
 func confirm_field_terminal(key:String)->bool:

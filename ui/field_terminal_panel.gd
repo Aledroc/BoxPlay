@@ -12,6 +12,8 @@ var _timing_marker:ColorRect
 var _timing_phase:=0.0
 var _timing_manual:=false
 var _timing_position:=0.0
+var _arcade_graph:Control
+var _arcade_manual:=false
 var _title:Label
 var _instruction:Label
 var _tiles:HBoxContainer
@@ -29,6 +31,10 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 		return _make_path(rng)
 	if kind=="lines":
 		return _make_lines(rng)
+	if kind=="arcade":
+		for i in 4:
+			target.append(rng.randi_range(0,2));values.append(-1)
+		return {"kind":kind,"target":target,"values":values,"lane":1,"phase":0.0,"solved":false}
 	if kind=="shape":
 		for i in 3:
 			var v:=rng.randi_range(0,4)
@@ -108,6 +114,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 	cursor=0
 	swap_anchor=-1
 	_timing_phase=0.0;_timing_position=0.0;_timing_manual=false
+	_arcade_manual=false
 	_title.text=title if not title.is_empty() else "ЛАБОРАТОРИЯ-4  /  УЧЕБНАЯ ПАНЕЛЬ %d"%(stage)
 	_refresh()
 	show()
@@ -126,6 +133,9 @@ func _refresh(note:String="")->void:
 		return
 	if puzzle.get("kind")=="shape":
 		_refresh_shape(note)
+		return
+	if puzzle.get("kind")=="arcade":
+		_refresh_arcade(note)
 		return
 	var rotate:bool=puzzle.get("kind")=="rotate"
 	var sorting:bool=puzzle.get("kind")=="sort"
@@ -383,6 +393,78 @@ func _command_shape(action:String)->void:
 			_refresh("КОНТУР НЕ СОВПАЛ · ПОПРОБУЙТЕ СНОВА");return
 	_refresh()
 
+# A small fictional archive animation: slide an ink token through gaps
+# on a moving decorative strip. Manual steps use the same gap rules.
+class ArchiveStripGame extends Control:
+	var data:Dictionary={}
+	func _draw()->void:
+		if data.is_empty():return
+		draw_rect(Rect2(Vector2.ZERO,size),Color("#142118"))
+		var lane_h:=size.y/3.0
+		for i in 3:
+			draw_rect(Rect2(5,i*lane_h+2,size.x-10,lane_h-4),Color("#293b28") if i%2==0 else Color("#243322"))
+			draw_line(Vector2(5,(i+1)*lane_h),Vector2(size.x-5,(i+1)*lane_h),Color("#627451"),1.0)
+		var gate:int=data.values.find(-1)
+		if gate<0:return
+		var token_x:=size.x*.20
+		var x:=lerpf(size.x*.89,token_x,float(data.phase))
+		for row in 3:
+			if row==int(data.target[gate]):
+				draw_rect(Rect2(x-11,row*lane_h+5,22,lane_h-10),Color("#b9c68a"),false,2.0)
+			else:
+				draw_rect(Rect2(x-6,row*lane_h+2,12,lane_h-4),Color("#bd875a"))
+				draw_line(Vector2(x-6,row*lane_h+5),Vector2(x+6,(row+1)*lane_h-5),Color("#695639"),2.0)
+		var at:=Vector2(token_x,(float(data.lane)+.5)*lane_h)
+		draw_circle(at,10.0,Color("#e9c579"))
+		draw_circle(at,5.0,Color("#687746"))
+		draw_arc(at,13.0,0,TAU,24,Color("#f0e2b6"),2.0,true)
+
+func _refresh_arcade(note:String="")->void:
+	_instruction.text="Проведите жетон через четыре окна в ленте."
+	_reference.text="АРХИВНАЯ ЛЕНТА   /   ПОЛОСЫ ПРОХОДА"
+	_entered.text="ПЕЧАТИ %d/4"%maxi(0,puzzle.values.find(-1))
+	var body:=VBoxContainer.new()
+	body.add_theme_constant_override("separation",4)
+	_tiles.add_child(body)
+	var graph:=ArchiveStripGame.new()
+	graph.custom_minimum_size=Vector2(390,135)
+	graph.data=puzzle
+	body.add_child(graph);_arcade_graph=graph
+	var controls:=HBoxContainer.new();controls.alignment=BoxContainer.ALIGNMENT_CENTER
+	body.add_child(controls)
+	for i in 3:
+		var b:=Button.new();b.text=["ВЕРХ","СЕРЕДИНА","НИЗ"][i];b.custom_minimum_size=Vector2(107,33)
+		VietnamTheme.apply_button(b,12)
+		if i==int(puzzle.lane):b.add_theme_color_override("font_color",Color("#ffe496"))
+		b.pressed.connect(func():puzzle.lane=i;_refresh_arcade_controls())
+		controls.add_child(b)
+	_status.text=("ПОШАГОВО · W/S — полоса · ENTER — шаг" if _arcade_manual else "W/S — полоса · A/D — пошаговый режим") if note.is_empty() else note
+
+func _refresh_arcade_controls()->void:
+	_refresh()
+
+func _arcade_advance()->void:
+	var gate:int=puzzle.values.find(-1)
+	if gate<0:return
+	puzzle.phase=0.0
+	if int(puzzle.lane)!=int(puzzle.target[gate]):
+		_refresh("МЕТКА НЕ ПРОШЛА · ПОВТОРИТЕ ТЕКУЩЕЕ ОКНО")
+		return
+	puzzle.values[gate]=puzzle.lane
+	if puzzle.values==puzzle.target:
+		puzzle.solved=true;solved.emit();return
+	_refresh("ПЕЧАТЬ ПРИНЯТА · СЛЕДУЮЩЕЕ ОКНО")
+
+func _command_arcade(action:String)->void:
+	match action:
+		"up":puzzle.lane=maxi(0,int(puzzle.lane)-1)
+		"down":puzzle.lane=mini(2,int(puzzle.lane)+1)
+		"left","right":_arcade_manual=true
+		"confirm":
+			_arcade_manual=true
+			_arcade_advance();return
+	_refresh()
+
 func _refresh_timing(note:String="")->void:
 	_instruction.text="Поставьте две печати в отмеченных окнах."
 	_reference.text="ПОЛЕВАЯ ЗАПИСЬ  /  КОНТРОЛЬНАЯ ПЕЧАТЬ"
@@ -402,6 +484,10 @@ func _update_timing_marker()->void:
 
 
 func _process(delta:float)->void:
+	if visible and puzzle.get("kind")=="arcade" and not _arcade_manual and not bool(puzzle.get("solved",false)):
+		puzzle.phase=minf(1.0,float(puzzle.phase)+delta/2.5)
+		if is_instance_valid(_arcade_graph):_arcade_graph.queue_redraw()
+		if float(puzzle.phase)>=1.0:_arcade_advance()
 	if visible and puzzle.get("kind")=="timing" and not _timing_manual:
 		_timing_phase=fposmod(_timing_phase+delta*.85,2.0)
 		_timing_position=1.0-absf(1.0-_timing_phase)
@@ -453,6 +539,9 @@ func command(action:String)->void:
 		return
 	if puzzle.kind=="shape":
 		_command_shape(action)
+		return
+	if puzzle.kind=="arcade":
+		_command_arcade(action)
 		return
 	var rotate:bool=puzzle.kind=="rotate"
 	var sorting:bool=puzzle.kind=="sort"
