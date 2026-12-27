@@ -687,12 +687,14 @@ func instruction() -> String:
 	if mode == "search" and not route.is_empty():
 		if stage<2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			var label:="Настройка маяка" if stage==0 else "Расшифровка секторов"
-			return "%d/3 · %s · %dс"%[stage+1,label,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("search_terminal_running",false)) else "%d/3 · E — %s"%[stage+1,label.to_lower()]
+			return "%d/3 · %s · %dс · можно отойти"%[stage+1,label,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("search_terminal_running",false)) else "%d/3 · E — %s"%[stage+1,label.to_lower()]
 		if stage == 0:
 			return "1/3 · Настройте поисковый маяк"
 		if stage == 1:
 			return "2/3 · Изучите найденную подсказку"
-		if cargo.is_empty() and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():return "3/3 · E — подтвердите учёт находок"
+		if cargo.is_empty() and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if bool(state.get("search_terminal_accepted",false)):return "3/3 · Учёт принят · завершение"
+			return "3/3 · Сдано %d/%d · E — подтвердите учёт находок"%[int(state.get("delivered",0)),int(params.get("count",3))]
 		var count:=int(params.get("count",3))
 		var found:=int(state.get("found",0))
 		var delivered:=int(state.get("delivered",0))
@@ -2206,6 +2208,11 @@ func status_text() -> String:
 			return "3/3 · Пауза"
 		return "3/3 · %d%%" % roundi(float(state.get("progress",0.0))*100.0)
 	if mode == "search" and not done and not failed and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2:
+				var label:="Маяк" if stage==0 else "Сектора"
+				return "%s %dс"%[label,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("search_terminal_running",false)) else label+" [E]"
+			if cargo.is_empty():return "Учёт принят" if bool(state.get("search_terminal_accepted",false)) else "Учёт [E]"
 		if stage == 0:
 			return "1/3 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
 		if stage == 1:
