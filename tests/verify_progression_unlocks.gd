@@ -90,21 +90,25 @@ func _check_unlock_progression_with_xp() -> void:
 	for wid in locked_weapons:
 		_assert(not SaveData.is_unlocked(wid), "Weapon '%s' should be locked at rank 1" % wid)
 
-	# Gain XP to reach rank 2 (250 XP) -> m1_carbine unlocks
-	SaveData.add_xp(250, false)
-	_assert(SaveData.get_rank() == 2, "Expected rank 2 at 250 XP, got %d" % SaveData.get_rank())
+	var xp_r2: int = int(ProgressionData.get_rank_entry(2)["xp_required"])
+	var xp_r14: int = int(ProgressionData.get_rank_entry(14)["xp_required"])
+	var xp_r23: int = int(ProgressionData.get_rank_entry(23)["xp_required"])
+
+	# Gain XP to reach rank 2 -> m1_carbine unlocks
+	SaveData.add_xp(xp_r2, false)
+	_assert(SaveData.get_rank() == 2, "Expected rank 2 at %d XP, got %d" % [xp_r2, SaveData.get_rank()])
 	_assert(SaveData.is_unlocked("m1_carbine"), "m1_carbine should be unlocked at rank 2")
 	_assert(not SaveData.is_unlocked("m14"), "m14 should still be locked at rank 2")
 
-	# Gain XP to reach rank 14 (11050 XP total) -> ak47 unlocks, m67_recoilless still locked
-	SaveData.add_xp(11050 - 250, false)
-	_assert(SaveData.get_rank() == 14, "Expected rank 14 at 11050 XP, got %d" % SaveData.get_rank())
+	# Gain XP to reach rank 14 -> ak47 unlocks, m67_recoilless still locked
+	SaveData.add_xp(xp_r14 - xp_r2, false)
+	_assert(SaveData.get_rank() == 14, "Expected rank 14 at %d XP, got %d" % [xp_r14, SaveData.get_rank()])
 	_assert(SaveData.is_unlocked("ak47"), "ak47 should be unlocked at rank 14")
 	_assert(not SaveData.is_unlocked("m67_recoilless"), "m67_recoilless should still be locked at rank 14")
 
-	# Gain XP to reach rank 23 (28600 XP total) -> m67_recoilless unlocks
-	SaveData.add_xp(28600 - 11050, false)
-	_assert(SaveData.get_rank() == 23, "Expected rank 23 at 28600 XP, got %d" % SaveData.get_rank())
+	# Gain XP to reach rank 23 -> m67_recoilless unlocks
+	SaveData.add_xp(xp_r23 - xp_r14, false)
+	_assert(SaveData.get_rank() == 23, "Expected rank 23 at %d XP, got %d" % [xp_r23, SaveData.get_rank()])
 	_assert(SaveData.is_unlocked("m67_recoilless"), "m67_recoilless should be unlocked at rank 23")
 	_assert(SaveData.is_unlocked("m72_law"), "m72_law should be unlocked at rank 23")
 

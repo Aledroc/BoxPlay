@@ -1098,6 +1098,13 @@ func _build_sector_sprite() -> void:
 	# Lobby-style textured dirt trails (Line2D) connecting landing -> stations -> extraction
 	var road_tex := _load_chunk_tex("res://assets/missions/terrain/dirt_road.png")
 	var trail_shader:=load("res://world/missions/trail.gdshader") as Shader
+	var shared_road_mat: ShaderMaterial = null
+	if trail_shader:
+		shared_road_mat = ShaderMaterial.new()
+		shared_road_mat.shader = trail_shader
+		preload("res://world/missions/surface_relief.gd").bind_ground(shared_road_mat)
+		var road_tint := _biome_tint()
+		shared_road_mat.set_shader_parameter("road_tint", Vector3(road_tint.r, road_tint.g, road_tint.b))
 	for pts in _trails:
 		if pts.size() < 2:
 			continue
@@ -1112,9 +1119,8 @@ func _build_sector_sprite() -> void:
 		trail.begin_cap_mode = Line2D.LINE_CAP_ROUND
 		trail.end_cap_mode = Line2D.LINE_CAP_ROUND
 		trail.z_index = 2
-		if trail_shader:
-			var road_mat:=ShaderMaterial.new();road_mat.shader=trail_shader;preload("res://world/missions/surface_relief.gd").bind_ground(road_mat)
-			var road_tint:=_biome_tint();road_mat.set_shader_parameter("road_tint",Vector3(road_tint.r,road_tint.g,road_tint.b));trail.material=road_mat
+		if shared_road_mat:
+			trail.material = shared_road_mat
 		_chunks_root.add_child(trail)
 
 	# 1:1 scale props (lobby atlas regions + clean comic-ink jungle props)
@@ -1136,6 +1142,9 @@ func _build_sector_sprite() -> void:
 		shared_palm_mat.set_shader_parameter("sway_speed", 1.4)
 		_airlift_materials.append(shared_palm_mat)
 
+	var native_svg_cache: Dictionary = {}
+	var atlas_cache: Dictionary = {}
+
 	for pr in _props:
 		var tex_path := str(pr.get("tex", ""))
 		var base_tex := _load_chunk_tex(tex_path)
@@ -1145,17 +1154,26 @@ func _build_sector_sprite() -> void:
 		var logical_sc:float=float(pr.get("scale",0.6))
 		var sc:float=logical_sc
 		if not pr.has("region") and tex_path.ends_with(".png") and (tex_path.contains("/props/") or tex_path.contains("/vn_lobby_style/")):
-			var native_path:=tex_path.get_basename()+".svg"
-			if ResourceLoader.exists(native_path):
-				var native:=_load_chunk_tex(native_path)
-				if native:
-					tex=native
-					sc=logical_sc*float(base_tex.get_width())/maxf(1.0,float(native.get_width()))
+			var native: Texture2D = null
+			if native_svg_cache.has(tex_path):
+				native = native_svg_cache[tex_path] as Texture2D
+			else:
+				var native_path:=tex_path.get_basename()+".svg"
+				if ResourceLoader.exists(native_path):
+					native=_load_chunk_tex(native_path)
+				native_svg_cache[tex_path] = native
+			if native:
+				tex=native
+				sc=logical_sc*float(base_tex.get_width())/maxf(1.0,float(native.get_width()))
 		if pr.has("region"):
 			var reg: Rect2 = pr["region"]
-			var atlas_tex := AtlasTexture.new()
-			atlas_tex.atlas = base_tex
-			atlas_tex.region = reg
+			var atlas_key := "%s:%s" % [tex_path, str(reg)]
+			var atlas_tex: AtlasTexture = atlas_cache.get(atlas_key, null)
+			if atlas_tex == null:
+				atlas_tex = AtlasTexture.new()
+				atlas_tex.atlas = base_tex
+				atlas_tex.region = reg
+				atlas_cache[atlas_key] = atlas_tex
 			tex = atlas_tex
 			if pr.has("target_w"):
 				sc = float(pr["target_w"]) / maxf(reg.size.x, 1.0)
@@ -1244,6 +1262,31 @@ func _build_ponds() -> void:
 
 	var pond_shader := load("res://world/missions/pond.gdshader") as Shader
 	var water_tex := _load_chunk_tex("res://assets/missions/terrain/river_water.png")
+	var lily_tex := _load_chunk_tex("res://assets/missions/foliage/lily.svg")
+	var lily_flower_tex := _load_chunk_tex("res://assets/missions/foliage/lily_flower.svg")
+	var reed_tex := _load_chunk_tex("res://assets/missions/foliage/reeds.svg")
+	var shared_shallow_mat: ShaderMaterial = null
+	var shared_deep_mat: ShaderMaterial = null
+	var shared_swamp_mat: ShaderMaterial = null
+	if pond_shader != null and water_tex != null:
+		shared_shallow_mat = ShaderMaterial.new()
+		shared_shallow_mat.shader = pond_shader
+		shared_shallow_mat.set_shader_parameter("water_tex", water_tex)
+		shared_shallow_mat.set_shader_parameter("water_tint", Color(1.12, 1.02, 0.72, 0.96))
+		shared_shallow_mat.set_shader_parameter("ripple_speed", 0.025)
+		shared_shallow_mat.set_shader_parameter("tile_size", 240.0)
+		shared_deep_mat = ShaderMaterial.new()
+		shared_deep_mat.shader = pond_shader
+		shared_deep_mat.set_shader_parameter("water_tex", water_tex)
+		shared_deep_mat.set_shader_parameter("water_tint", Color(0.83, 1.00, 0.95, 1.0))
+		shared_deep_mat.set_shader_parameter("ripple_speed", 0.035)
+		shared_deep_mat.set_shader_parameter("tile_size", 220.0)
+		shared_swamp_mat = ShaderMaterial.new()
+		shared_swamp_mat.shader = pond_shader
+		shared_swamp_mat.set_shader_parameter("water_tex", water_tex)
+		shared_swamp_mat.set_shader_parameter("water_tint", Color(0.92, 1.00, 0.80, 1.0))
+		shared_swamp_mat.set_shader_parameter("ripple_speed", 0.035)
+		shared_swamp_mat.set_shader_parameter("tile_size", 220.0)
 
 	for pi in range(_ponds.size()):
 		var pond: Dictionary = _ponds[pi]
@@ -1269,14 +1312,8 @@ func _build_ponds() -> void:
 		var shallow := Polygon2D.new()
 		shallow.polygon = _shore_profile(pts,1.065,pi,.026)
 		shallow.color = Color.WHITE
-		if pond_shader != null and water_tex != null:
-			var smat := ShaderMaterial.new()
-			smat.shader = pond_shader
-			smat.set_shader_parameter("water_tex", water_tex)
-			smat.set_shader_parameter("water_tint", Color(1.12, 1.02, 0.72, 0.96))
-			smat.set_shader_parameter("ripple_speed", 0.025)
-			smat.set_shader_parameter("tile_size", 240.0)
-			shallow.material = smat
+		if shared_shallow_mat != null:
+			shallow.material = shared_shallow_mat
 		else:
 			shallow.color = Color(0.24, 0.38, 0.30, 0.72)
 		holder.add_child(shallow)
@@ -1285,17 +1322,8 @@ func _build_ponds() -> void:
 		var inner := Polygon2D.new()
 		inner.polygon = _shore_profile(pts,.955,pi,.026)
 		inner.color = Color.WHITE
-		if pond_shader != null and water_tex != null:
-			var imat := ShaderMaterial.new()
-			imat.shader = pond_shader
-			imat.set_shader_parameter("water_tex", water_tex)
-			imat.set_shader_parameter(
-				"water_tint",
-				Color(0.83, 1.00, 0.95, 1.0) if is_deep else Color(0.92, 1.00, 0.80, 1.0)
-			)
-			imat.set_shader_parameter("ripple_speed", 0.035)
-			imat.set_shader_parameter("tile_size", 220.0)
-			inner.material = imat
+		if shared_deep_mat != null:
+			inner.material = shared_deep_mat if is_deep else shared_swamp_mat
 		else:
 			inner.color = Color(0.14, 0.30, 0.28, 0.94) if is_deep else Color(0.20, 0.33, 0.22, 0.88)
 		holder.add_child(inner)
@@ -1305,7 +1333,7 @@ func _build_ponds() -> void:
 		# use actual reference-style art instead of raw geometric placeholders.
 		var lilies:Array=pond.get("lilies",[])
 		for lily in lilies:
-			var tex:=_load_chunk_tex("res://assets/missions/foliage/lily_flower.svg" if bool(lily.get("has_flower",false)) else "res://assets/missions/foliage/lily.svg")
+			var tex: Texture2D = lily_flower_tex if bool(lily.get("has_flower",false)) else lily_tex
 			if not tex:continue
 			var pad:=Sprite2D.new()
 			pad.position=lily.get("pos",Vector2.ZERO)
@@ -1314,7 +1342,6 @@ func _build_ponds() -> void:
 			pad.scale=Vector2.ONE*float(lily.get("radius",11.0))*2.0/tex.get_width()
 			pad.z_index=2 # Pond foliage must cover ground-level mission marks.
 			holder.add_child(pad)
-		var reed_tex:=_load_chunk_tex("res://assets/missions/foliage/reeds.svg")
 		for reed in pond.get("reeds",[]):
 			if not reed_tex:continue
 			var tuft:=Sprite2D.new()
@@ -1442,6 +1469,12 @@ func _build_rivers() -> void:
 		return
 
 	var river_shader := load("res://world/missions/river.gdshader") as Shader
+	var river_water_tex := _load_chunk_tex("res://assets/missions/terrain/river_water.png")
+	var shared_river_mat: ShaderMaterial = null
+	if river_shader != null and river_water_tex != null:
+		shared_river_mat = ShaderMaterial.new()
+		shared_river_mat.shader = river_shader
+		shared_river_mat.set_shader_parameter("water_tex", river_water_tex)
 	var river_body := StaticBody2D.new()
 	river_body.name = "RiverColliders"
 	river_body.add_to_group("river_water")
@@ -1471,7 +1504,6 @@ func _build_rivers() -> void:
 			shore.joint_mode=Line2D.LINE_JOINT_ROUND;shore.begin_cap_mode=Line2D.LINE_CAP_ROUND;shore.end_cap_mode=Line2D.LINE_CAP_ROUND
 			shore.z_index=0;_rivers_root.add_child(shore)
 		_paint_river_bank_facets(_rivers_root,pts,w,profile,ri)
-		var river_water_tex := _load_chunk_tex("res://assets/missions/terrain/river_water.png")
 		var water := Line2D.new()
 		water.name = "RiverWater_%d" % ri
 		water.points = pts
@@ -1485,11 +1517,8 @@ func _build_rivers() -> void:
 		if river_water_tex != null:
 			water.texture = river_water_tex
 		water.z_index = 1
-		if river_shader != null and river_water_tex != null:
-			var rmat := ShaderMaterial.new()
-			rmat.shader = river_shader
-			rmat.set_shader_parameter("water_tex", river_water_tex)
-			water.material = rmat
+		if shared_river_mat != null:
+			water.material = shared_river_mat
 		_rivers_root.add_child(water)
 		var headwater:=pts[0];var tangent:=(pts[1]-headwater).normalized();var side_vec:=tangent.orthogonal()
 		# Shallow spring/rock pool at the inland start. No new navigation
