@@ -44,15 +44,36 @@ func _run()->void:
 	player.global_position=obj.zone
 	world._tick_station(0.0)
 	check(obj.state.get("started",false) and obj.stage==0 and obj.cargo.size()==1,"stage 1 activates")
+	var mark:Sprite2D=obj.state.escort_check_marker
+	var mark_pos:Vector2=obj.state.escort_check_pos
+	var duration:=float(obj.route[1][3])
+	check(is_instance_valid(mark) and mark.has_node("RouteMarkerVisual") and world.is_spawn_pos_walkable(mark_pos) and mark_pos.distance_to(obj.zone)>86.0,"separate native animated receipt marker")
+	var wave_visual:Node2D=mark.get_node("RouteMarkerVisual")
+	var visual_phase:float=wave_visual.phase
+	wave_visual._process(.4)
+	check(wave_visual.phase>visual_phase,"actual marker pennant animation")
+	player.global_position=mark_pos
+	obj.tick(duration*.5)
+	check(obj.stage==0 and obj.cargo.size()==1 and absf(float(obj.state.escort_check_time)-duration*.5)<.001,"receipt progresses before cargo")
+	var receipt_ring:=false
+	for ring in world._collect_objective_rings():
+		if Vector2(ring.x,ring.y).distance_to(mark_pos)<.001 and absf(ring.w-.5)<.001:receipt_ring=true
+	check(receipt_ring,"receipt progress shown while cargo role pending")
+	player.global_position=obj.zone
+	obj.tick(1.0)
+	check(absf(float(obj.state.escort_check_time)-duration*.5)<.001,"departure pauses receipt")
 	player.global_position=obj.cargo[0].box.global_position
 	obj.tick(.1)
 	check(player.carrying_cargo,"cargo picked up")
 	player.global_position=obj.dropoff
 	obj.tick(.1)
-	check(obj.stage==1 and not player.carrying_cargo,"cargo delivered")
+	check(obj.stage==1 and not player.carrying_cargo and absf(obj.stage_time-duration*.5)<.001,"cargo delivered, receipt progress retained")
 	player.global_position=obj.checkpoint
-	obj.tick(float(obj.route[1][3])+.1)
-	check(obj.stage==2 and is_instance_valid(obj.state.get("jeep")) and obj.state.barricades.size()==2,"stage 3 real route and two authored obstacles")
+	for enemy in world.enemies():enemy.queue_free()
+	await get_tree().process_frame
+	obj.tick(duration*.5+.1)
+	check(obj.stage==2 and obj.state.escort_check_ready and obj.state.escort_cargo_ready and is_instance_valid(obj.state.get("jeep")) and obj.state.barricades.size()==2,"both roles unlock existing game route")
+	check(mark.is_queued_for_deletion(),"receipt prop removed after departure")
 	var jeep:Node2D=obj.state.jeep
 	var initial:=jeep.global_position
 	player.global_position=initial+Vector2(400,0)

@@ -54,7 +54,7 @@ const ROUTES := {
 	"boss": [["Изучите найденное сообщение", "hold", 6, 18], ["Заберите журнал наблюдений и принесите его в архив", "courier", 2, 8], ["Сопоставьте три записи архива", "archive", -1, 21]],
 	"destroy": [["Заберите ведомость и принесите её к складу", "courier", 5, 9], ["Проверьте три партии в любом порядке", "inventory", -1, 15], ["Дождитесь учёта запасов", "hold", -1, 18]],
 	"defuse": [["Доставьте учебную карточку", "courier", 7, 8], ["Сопоставьте символы первой панели", "calibration", 6, 18], ["Подтвердите символы второй панели", "calibration", 2, 18]],
-	"escort": [["Доставьте топливо к джипу", "courier", 3, 8], ["Прикройте заправку", "secure", -1, 26]],
+	"escort": [["Доставьте груз к джипу", "courier", 3, 8], ["Подтвердите путевую ведомость", "secure", -1, 26]],
 	"clear": [["Подтвердите три площадки в любом порядке", "survey", -1, 57]],
 	"deliver": [["Соберите три лагерные квитанции и подтвердите реестр", "dispatch", 4, 15]],
 	"artillery_battery": [["Подтвердите два лагерных сигнала и общий журнал", "support_relay", 2, 22]],
@@ -310,6 +310,7 @@ func _begin_stage() -> void:
 		else:
 			_add_cargo(checkpoint, zone)
 		if mode=="destroy" and stage==0:_ensure_inventory_points()
+		if mode=="escort" and stage==0:_begin_escort_check()
 	else:
 		checkpoint_prop = prop
 		if task[1]=="support_relay":
@@ -559,10 +560,10 @@ func instruction() -> String:
 		if stage == 0:
 			for item in cargo:
 				if is_instance_valid(item.carrier):
-					return "1/4 · Принесите груз к джипу · G — положить"
-			return "1/4 · Подберите груз для колонны"
+					return "1–2/4 · Донесите груз к джипу · G — положить"
+			return "1–2/4 · Груз или путевая ведомость" if not bool(state.get("escort_check_ready",false)) else "1/4 · Подберите груз для колонны"
 		if stage == 1:
-			return "2/4 · Подготовьте транспорт к отправлению"
+			return "2/4 · Подтвердите ведомость у путевой отметки"
 		if state.get("unloading", false):
 			return "4/4 · Примите груз рядом с остановившимся джипом"
 		if state.get("blocked_by_barricade", false):
@@ -663,6 +664,9 @@ func _tick_stage(delta: float) -> void:
 	if mode=="flag" and stage<2:
 		_tick_capture_preparation(delta)
 		return
+	if mode=="escort" and stage<2:
+		_tick_escort_preparation(delta)
+		return
 	var task: Array = route[stage]
 	if mode=="destroy" and stage==0:
 		# Independent stock inspection is available while another player carries the ledger.
@@ -725,6 +729,62 @@ func _tick_stage(delta: float) -> void:
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
+
+
+# Fictional logistics receipt: the paper waypoint and ordinary carry role
+# are independent. Retain the previous total preparation time.
+func _begin_escort_check()->void:
+	var spot:=zone
+	for angle in [PI*1.25,PI*.25,PI*.75,PI*1.75]:
+		var candidate:=_spot(float(angle),110.0)
+		if candidate.distance_to(zone)>86.0 and mission.is_spawn_pos_walkable(candidate):
+			spot=candidate
+			break
+	var marker:Sprite2D=mission.spawn_prop("samples",spot)
+	marker.texture=preload("res://assets/missions/route_marker_idle.svg")
+	marker.scale=Vector2.ONE*(59.0/marker.texture.get_width())
+	marker.offset.y=-marker.texture.get_height()*.28
+	mission.attach_route_marker(marker)
+	_spawned.append(marker)
+	state["escort_check_pos"]=spot
+	state["escort_check_marker"]=marker
+	state["escort_check_time"]=0.0
+	state["escort_check_ready"]=false
+	state["escort_cargo_ready"]=false
+
+func _tick_escort_preparation(delta:float)->void:
+	var duration:=float(route[1][3])
+	var pos:Vector2=state.get("escort_check_pos",zone)
+	if not bool(state.get("escort_check_ready",false)) and mission.any_player_in_radius(pos,44.0):
+		var before:=float(state.get("escort_check_time",0.0))
+		var after:=minf(duration,before+delta)
+		if before<duration*.5 and after>=duration*.5:_spawn_wave(4)
+		state["escort_check_time"]=after
+		if after>=duration and mission.enemies_in_radius(zone,78.0).is_empty():
+			state["escort_check_ready"]=true
+			var marker:Sprite2D=state.get("escort_check_marker")
+			if is_instance_valid(marker):marker.texture=preload("res://assets/missions/route_marker_checked.svg")
+			mission.notify_objective_message(self,"ПУТЕВАЯ ВЕДОМОСТЬ ПОДТВЕРЖДЕНА")
+	if not bool(state.get("escort_cargo_ready",false)):
+		if not cargo.is_empty():_tick_cargo()
+		if cargo.is_empty():
+			state["escort_cargo_ready"]=true
+			mission.notify_objective_message(self,"ГРУЗ ПРИНЯТ К ОТПРАВЛЕНИЮ")
+	if bool(state.get("escort_check_ready",false)) and bool(state.get("escort_cargo_ready",false)):
+		var marker:Sprite2D=state.get("escort_check_marker")
+		if is_instance_valid(marker):
+			_spawned.erase(marker)
+			marker.queue_free()
+		stage=2
+		_begin_stage()
+		mission.notify_objective_message(self,instruction())
+	elif bool(state.get("escort_cargo_ready",false)):
+		stage=1
+		checkpoint=pos
+		stage_time=float(state.get("escort_check_time",0.0))
+	else:
+		stage=0
+		stage_time=0.0
 
 
 func _tick_capture_preparation(delta:float)->void:
@@ -1122,6 +1182,9 @@ func tick(delta: float) -> void:
 func progress_ratio() -> float:
 	if done:
 		return 1.0
+	if mode=="escort" and stage<2 and route.size()>=2:
+		var prepared:=1.0 if bool(state.get("escort_check_ready",false)) else minf(.99,float(state.get("escort_check_time",0.0))/float(route[1][3]))
+		return (prepared+float(bool(state.get("escort_cargo_ready",false))))/3.0
 	if mode=="flag" and stage<2 and route.size()>=2:
 		var site_ratio:=1.0 if bool(state.get("capture_site_ready",false)) else minf(.99,float(state.get("capture_site_time",0.0))/float(route[0][3]))
 		return (site_ratio+float(bool(state.get("capture_delivered",false))))/3.0
@@ -1221,7 +1284,7 @@ func status_text() -> String:
 		return "4/4 · %d/%d" % [int(state.get("rescued",0)),int(params.get("count",2))]
 	if mode == "escort" and not done and not failed and not route.is_empty():
 		if stage == 0:
-			return "1/4 · Груз"
+			return "Груз · ведомость %d%%" % roundi(clampf(float(state.get("escort_check_time",0.0))/float(route[1][3]),0.0,1.0)*100.0)
 		if stage == 1:
 			return "2/4 · %dс" % maxi(0, ceili(float(route[1][3])-stage_time))
 		if state.get("unloading", false):
