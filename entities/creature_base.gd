@@ -117,6 +117,22 @@ func _physics_process(delta: float) -> void:
 		knockback_velocity = Vector2.ZERO
 
 
+# Infected do not freeze just because the last operative is waiting for
+# reinforcement. A short, irregular local walk keeps the scene alive without
+# selecting a corpse as a combat target or spawning extra enemies.
+var _idle_roam_time:=0.0
+var _idle_roam_dir:=Vector2.ZERO
+
+func roam_without_target(delta:float)->void:
+	_idle_roam_time-=delta
+	if _idle_roam_time<=0. or _idle_roam_dir.is_zero_approx():
+		_idle_roam_time=randf_range(1.3,3.8)
+		_idle_roam_dir=Vector2.from_angle(facing_direction.angle()+randf_range(-PI*.8,PI*.8))
+	facing_direction=Vector2.from_angle(rotate_toward(facing_direction.angle(),_idle_roam_dir.angle(),7.*delta))
+	velocity=facing_direction*speed*.55*limb_mobility_mult()*terrain_mobility_mult()*get_status_speed_mult()
+	move_and_slide()
+	if get_slide_collision_count()>0:_idle_roam_time=0.
+
 func should_skip_distant_ai(max_dist: float = 950.0) -> bool:
 	if (Engine.get_physics_frames() + get_instance_id()) % 4 == 0:
 		return false

@@ -159,7 +159,8 @@ func _physics_process(delta: float) -> void:
 
 		velocity = move_dir * speed * limb_mobility_mult() * terrain_mobility_mult() * get_status_speed_mult()
 	else:
-		velocity = Vector2.ZERO
+		roam_without_target(delta)
+		return
 
 	var pre_pos := global_position
 	move_and_slide()

@@ -160,6 +160,7 @@ func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 	_direction=-1
 	_set_direction(2)
 	visible=true
+	reset_physics_interpolation()
 	return true
 
 func is_configured()->bool:
@@ -648,6 +649,8 @@ func add_impact_mark(part:String,world_pos:Vector2)->void:
 	if not _bones.has(key):
 		key="torso"
 	var mark:=Sprite2D.new()
+	mark.hide()
+	mark.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mark.texture=load("res://assets/enemies/damage/impact_mark.svg") as Texture2D
 	if not mark.texture:
 		mark.free()
@@ -657,6 +660,7 @@ func add_impact_mark(part:String,world_pos:Vector2)->void:
 	mark.position=b.to_local(world_pos)
 	mark.scale=Vector2.ONE*(4.5/maxf(.05,_sprite_scale.x)/mark.texture.get_width())
 	mark.z_index=7
+	mark.show()
 	_marks.append(mark)
 	while _marks.size()>5:
 		var old:=_marks.pop_front() as Node2D
@@ -685,13 +689,18 @@ func detach_limb(limb:String,dir:Vector2)->void:
 		var underlying:=_hidden_parts.get(name) as Sprite2D
 		if underlying and underlying.texture and not bool(_full_limb_parts.get(name,false)):
 			var patch:=Sprite2D.new()
+			patch.hide()
+			patch.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 			patch.texture=underlying.texture
 			patch.centered=false
 			patch.offset=underlying.offset
 			patch.z_index=(names.size()-limb_index)*2-1
 			loose.add_child(patch)
 			patch.global_transform=underlying.global_transform
+			patch.show()
 		var copy:=Sprite2D.new()
+		copy.hide()
+		copy.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 		copy.texture=art.texture
 		if art.get_instance_shader_parameter("wound")!=null:
 			copy.material=art.material
@@ -702,6 +711,7 @@ func detach_limb(limb:String,dir:Vector2)->void:
 		copy.z_index=(names.size()-limb_index)*2
 		loose.add_child(copy)
 		copy.global_transform=art.global_transform
+		copy.show()
 		if actor.is_in_group("enemies"):
 			var box:=copy.get_rect()
 			var center:=box.position+box.size*Vector2(.5,.31 if limb_index==0 else .6)

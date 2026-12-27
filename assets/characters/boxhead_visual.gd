@@ -165,6 +165,7 @@ func _ready() -> void:
 	_actor_sky_shadow=GameGroundShadow.actor_cast(self)
 	_actor_light_occluder=GameGroundShadow.body_occluder(self)
 	_sync_visuals(0.0)
+	reset_physics_interpolation()
 
 
 func set_skin(skin_name: String) -> void:
@@ -328,7 +329,10 @@ func _on_animation_finished() -> void:
 		var dir_suffix := char_sprite.animation.substr(6)
 		var dead_anim := "dead_" + dir_suffix
 		_play_anim(dead_anim, "dead", false)
-		set_process(false)
+		# Reference rigs are advanced by _process, not the legacy sprite.
+		# A player can also resurrect on the same actor instance.
+		var reference_pose:bool=is_instance_valid(_body_rig) and _body_rig.is_configured()
+		if not reference_pose and not get_parent() is PlayerEntity:set_process(false)
 
 
 func _process(delta: float) -> void:
@@ -460,11 +464,14 @@ func _update_queen_motion(delta:float)->void:
 	_queen_motion.set_shader_parameter("spring_offset_secondary",_queen_spring_secondary)
 
 func reset_life_pose()->void:
+	set_process(true)
+	_offscreen_pose_delta=0.
 	_death_started=false;_last_base_anim="";_last_full_anim=""
 	_attack_anim_timer=0.;_step_cooldown=0.;_step_swing.clear();_step_crawl_phase=-1.
 	rotation=0.;modulate=Color.WHITE
 	if char_sprite:char_sprite.rotation=0.;char_sprite.modulate=Color.WHITE
 	if is_instance_valid(_body_rig):_body_rig.reset_life_pose()
+	reset_physics_interpolation()
 
 
 func _sync_visuals(delta: float) -> void:

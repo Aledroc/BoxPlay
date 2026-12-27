@@ -56,6 +56,7 @@ var _trenches: Array = []
 var _clearings: Array = []
 const PROP_VIS_CELL := 512.0
 var _prop_vis_cells: Dictionary = {}
+var _prop_vis_groups: Dictionary = {}
 var _prop_vis_timer: float = 0.0
 var _prop_vis_last_cam: Vector2 = Vector2(INF, INF)
 var _chunks_root: Node2D = null
@@ -808,8 +809,21 @@ func _restore_unselected_canopies(selected:Dictionary)->void:
 		if is_instance_valid(spr):spr.queue_free()
 		_front_trees.erase(id)
 
+# Cluster holders keep their children in world-coordinate space. Their own
+# position may be (0,0) even when the visible rock ridge is kilometres away.
+func _prop_group_bounds(node:Node2D)->Rect2:
+	var bounds:=Rect2()
+	if node is Sprite2D and node.texture:
+		bounds=node.global_transform*node.get_rect()
+	for child in node.get_children():
+		if not child is Node2D:continue
+		var b:=_prop_group_bounds(child)
+		if b.has_area():bounds=bounds.merge(b) if bounds.has_area() else b
+	return bounds
+
 func _rebuild_prop_vis_grid() -> void:
 	_prop_vis_cells.clear()
+	_prop_vis_groups.clear()
 	_prop_vis_last_cam = Vector2(INF, INF)
 	for container in [_props_root, _jungle_root, _paddies_root, _marsh_root, _shore_margin_root, _rocky_root]:
 		if not is_instance_valid(container):
@@ -817,13 +831,18 @@ func _rebuild_prop_vis_grid() -> void:
 		for child in container.get_children():
 			if child is Node2D:
 				var n := child as Node2D
-				var key := Vector2i(floori(n.position.x / PROP_VIS_CELL), floori(n.position.y / PROP_VIS_CELL))
+				if not n is Sprite2D:
+					var bounds:=_prop_group_bounds(n)
+					if bounds.has_area():_prop_vis_groups[n]=bounds
+					else:n.show() # no reliable visual extent; never hide by origin
+					continue
+				var key := Vector2i(floori(n.global_position.x / PROP_VIS_CELL), floori(n.global_position.y / PROP_VIS_CELL))
 				if not _prop_vis_cells.has(key):
 					_prop_vis_cells[key] = []
 				(_prop_vis_cells[key] as Array).append(n)
 
 func _update_prop_visibility(delta: float) -> void:
-	if _prop_vis_cells.is_empty():
+	if _prop_vis_cells.is_empty() and _prop_vis_groups.is_empty():
 		return
 	var vp := get_viewport()
 	var cam := vp.get_camera_2d() if vp else null
@@ -844,6 +863,10 @@ func _update_prop_visibility(delta: float) -> void:
 		for n in _prop_vis_cells[key]:
 			if is_instance_valid(n) and (n as Node2D).visible != show:
 				(n as Node2D).visible = show
+	for n in _prop_vis_groups.keys():
+		if is_instance_valid(n):
+			var show:bool=cam_rect.intersects(_prop_vis_groups[n])
+			if n.visible!=show:n.visible=show
 
 func _build_foliage() -> void:
 	_foliage_meshes.clear()

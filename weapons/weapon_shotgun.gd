@@ -20,12 +20,16 @@ func _init() -> void:
 	max_ammo = 54
 	ammo = 54
 	range_px = 7.0 * CELL_SIZE_PX
-	projectile_scene = preload("res://weapons/bullet.tscn")
+	# The mission and projectile scripts refer back to the weapon factory;
+	# preloading here can retain an empty cyclic PackedScene. Resolve only
+	# once the catalogue item is actually constructed at runtime.
+	projectile_scene = load("res://weapons/bullet.tscn") as PackedScene
 
 
 func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
-	if not projectile_scene:
-		return false
+	if not projectile_scene or not projectile_scene.can_instantiate():
+		projectile_scene=ResourceLoader.load("res://weapons/bullet.tscn","PackedScene",ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	if not projectile_scene or not projectile_scene.can_instantiate():return false
 
 	var mult:float=weapon_owner.get_spread_multiplier() if is_instance_valid(weapon_owner) and weapon_owner.has_method("get_spread_multiplier") else 1.0
 	var base_angle := direction.angle()+deg_to_rad(randf_range(-spread_step_deg,spread_step_deg)*mult)
@@ -62,6 +66,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	for ang in angles:
 		var pellet_dir := Vector2.from_angle(ang)
 		var proj = projectile_scene.instantiate()
+		if not is_instance_valid(proj):return false
 		if "damage" in proj:
 			proj.damage = damage * 3.5 if is_tungsten_slug else damage
 		if "direction" in proj:

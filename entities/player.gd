@@ -1206,6 +1206,7 @@ func _apply_supply_inventory(item:WeaponBase)->Dictionary:
 func _reset_respawn_pose()->void:
 	is_crouching=false;is_sprinting=false;is_diving=false
 	dive_timer=0.;dive_direction=Vector2.ZERO;walk_anim_timer=0.
+	airlift_land_timer=0.;confirmed_shot_pose=0.
 	brush_clear_timer=0.;_brush_swing_played=false;_brush_pending_gate=-1
 	limb_mask=0;limb_health.clear()
 	operation_grenade_selected=false;operation_selection_pending=false;operation_confirm_click_latch=false;cancel_game_throw_charge()

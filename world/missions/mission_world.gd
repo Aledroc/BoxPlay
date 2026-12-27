@@ -2408,8 +2408,9 @@ func spawn_zombie(pos: Vector2, variant: String = "normal") -> ZombieEntity:
 	if not z:
 		return null
 	z.zombie_variant = variant
+	z.position = entities.to_local(pos)
 	entities.add_child(z)
-	z.global_position = pos
+	z.reset_physics_interpolation()
 	_seed_enemy_limbs(z)
 	z.apply_variant(variant)
 	z.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
@@ -2420,8 +2421,9 @@ func spawn_runner(pos: Vector2) -> RunnerEntity:
 	var r := RUNNER_SCENE.instantiate() as RunnerEntity
 	if not r:
 		return null
+	r.position = entities.to_local(pos)
 	entities.add_child(r)
-	r.global_position = pos
+	r.reset_physics_interpolation()
 	_seed_enemy_limbs(r)
 	r.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return r
@@ -2431,8 +2433,9 @@ func spawn_screamer(pos: Vector2) -> ScreamerEntity:
 	var s := SCREAMER_SCENE.instantiate() as ScreamerEntity
 	if not s:
 		return null
+	s.position = entities.to_local(pos)
 	entities.add_child(s)
-	s.global_position = pos
+	s.reset_physics_interpolation()
 	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	s.scream_started.connect(_on_screamer_started)
@@ -2457,8 +2460,9 @@ func spawn_spitter(pos: Vector2) -> SpitterEntity:
 	var s := SPITTER_SCENE.instantiate() as SpitterEntity
 	if not s:
 		return null
+	s.position = entities.to_local(pos)
 	entities.add_child(s)
-	s.global_position = pos
+	s.reset_physics_interpolation()
 	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return s
@@ -2468,8 +2472,9 @@ func spawn_swamper(pos: Vector2) -> SwamperEntity:
 	var s := SWAMPER_SCENE.instantiate() as SwamperEntity
 	if not s:
 		return null
+	s.position = entities.to_local(pos)
 	entities.add_child(s)
-	s.global_position = pos
+	s.reset_physics_interpolation()
 	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return s
@@ -2479,8 +2484,9 @@ func spawn_bomber(pos: Vector2) -> BomberEntity:
 	var b := BOMBER_SCENE.instantiate() as BomberEntity
 	if not b:
 		return null
+	b.position = entities.to_local(pos)
 	entities.add_child(b)
-	b.global_position = pos
+	b.reset_physics_interpolation()
 	_seed_enemy_limbs(b)
 	b.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return b
@@ -2490,8 +2496,9 @@ func spawn_tank(pos: Vector2) -> TankEntity:
 	var t := TANK_SCENE.instantiate() as TankEntity
 	if not t:
 		return null
+	t.position = entities.to_local(pos)
 	entities.add_child(t)
-	t.global_position = pos
+	t.reset_physics_interpolation()
 	_seed_enemy_limbs(t)
 	t.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return t
@@ -2501,8 +2508,9 @@ func spawn_queen(pos: Vector2) -> QueenEntity:
 	var q := QUEEN_SCENE.instantiate() as QueenEntity
 	if not q:
 		return null
+	q.position = entities.to_local(pos)
 	entities.add_child(q)
-	q.global_position = pos
+	q.reset_physics_interpolation()
 	q.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	return q
 
@@ -2836,8 +2844,9 @@ func spawn_devil(pos: Vector2) -> Devil:
 	var d := DEVIL_SCENE.instantiate() as Devil
 	if not d:
 		return null
+	d.position = entities.to_local(pos)
 	entities.add_child(d)
-	d.global_position = pos
+	d.reset_physics_interpolation()
 	_seed_enemy_limbs(d)
 	return d
 

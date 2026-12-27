@@ -72,6 +72,7 @@ var knockback_mult: float = 1.0
 var penetration_bonus: int = 0
 var _applied_upgrades: Dictionary = {}
 var _last_fire_attempt_tick: int = -1
+var _semi_trigger_consumed:=false
 
 @export var projectile_scene: PackedScene = null
 
@@ -309,22 +310,25 @@ func start_reload() -> bool:
 func fire(from_pos: Vector2, direction: Vector2) -> bool:
 	if is_inside_tree():
 		var tick: int = Engine.get_physics_frames()
-		if not is_auto and _last_fire_attempt_tick >= 0 and tick == _last_fire_attempt_tick + 1:
-			_last_fire_attempt_tick = tick
-			return false
-		_last_fire_attempt_tick = tick
+		if _last_fire_attempt_tick<0 or tick>_last_fire_attempt_tick+1:
+			_semi_trigger_consumed=false
+		_last_fire_attempt_tick=tick
+		if not is_auto and _semi_trigger_consumed:return false
 
 	if not can_fire():
+		if is_reloading:return false
 		if is_empty():
-			if uses_magazines() and not is_reloading and magazines_left != 0:
+			if uses_magazines() and magazines_left != 0:
 				start_reload()
 			else:
+				_semi_trigger_consumed=not is_auto
 				_play_empty_click_sound()
 				weapon_empty.emit(self)
 		return false
 
 	if not _spawn_projectiles(from_pos, direction):
 		return false
+	_semi_trigger_consumed=not is_auto
 
 	cooldown_timer = cooldown_time
 
@@ -635,3 +639,4 @@ func add_ammo(amount: int) -> void:
 func reset_cooldown() -> void:
 	cooldown_timer = 0.0
 	_last_fire_attempt_tick = -1
+	_semi_trigger_consumed=false
