@@ -184,20 +184,30 @@ func status()->String:
 	match stage:
 		0:return "E · ЗАПИСЬ ПАТРУЛЯ" if world.field_terminal_enabled() and not bool(state.get("mia_terminal_started",false)) else "СЛЕД %d%%"%roundi(elapsed/HOLD*100.)
 		1:return "E · ВЫЖИВШИЙ"
-		2:return "E · СОПРОВОЖДЕНИЕ" if follow_owner<=0 else "СОПРОВ. %d%%"%roundi(walk_ratio*100.)
+		2:return "E · ВЫЖИВШИЙ" if follow_owner<=0 else "К ПУНКТУ · %d%%"%roundi(walk_ratio*100.)
 	return "ГОТОВО" if done else "E · ТАБЕЛЬ"
+
+# Navigation leads to the next action, not the current position of a
+# survivor who is already following. Retain the survivor's own scene ring.
+func _scout_position()->Vector2:
+	return confirmed_pos if world._is_lan_client() else scout.global_position
 
 func pin()->Vector2:
 	if stage==0:return trace
-	if stage in [1,2]:return confirmed_pos if world._is_lan_client() else scout.global_position
+	if stage==1 or (stage==2 and follow_owner<=0):return _scout_position()
 	return meeting
 
-func map_label()->String:return "ПРОПАВШИЙ"
+func map_label()->String:
+	match stage:
+		0:return "СЛЕД ПАТРУЛЯ"
+		1:return "ВЫЖИВШИЙ"
+		2:return "ВЫЖИВШИЙ" if follow_owner<=0 else "ПУНКТ ВСТРЕЧИ"
+	return "ТАБЕЛЬ" if not done else "ПРОПАВШИЙ"
 func ring_label(point:Vector2)->String:
 	match stage:
 		0:return "СЛЕД ПАТРУЛЯ"
 		1:return "E · ВЫЖИВШИЙ"
-		2:return "ПУНКТ ВСТРЕЧИ" if point.distance_to(meeting)<1. else "СОПРОВОЖДЕНИЕ"
+		2:return "ПУНКТ ВСТРЕЧИ" if point.distance_to(meeting)<1. else ("E · ВЫЖИВШИЙ" if follow_owner<=0 else "СОПРОВОЖДЕНИЕ")
 		3:return "E · ТАБЕЛЬ"
 	return ""
 
@@ -209,7 +219,8 @@ func rings()->Array[Vector4]:
 		0:result.append(Vector4(p.x,p.y,TRACE_RADIUS,elapsed/HOLD))
 		1:result.append(Vector4(p.x,p.y,CONTACT_RADIUS,elapsed/HOLD))
 		2:
-			result.append(Vector4(p.x,p.y,CONTACT_RADIUS if follow_owner<=0 else 52.,walk_ratio if follow_owner>0 else 0.))
+			var survivor_pos:=_scout_position()
+			result.append(Vector4(survivor_pos.x,survivor_pos.y,CONTACT_RADIUS if follow_owner<=0 else 52.,walk_ratio if follow_owner>0 else 0.))
 			result.append(Vector4(meeting.x,meeting.y,24.,0.))
 		3:result.append(Vector4(meeting.x,meeting.y,24.,.97))
 	return result
