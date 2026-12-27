@@ -79,6 +79,7 @@ const SIDE_JOB:=preload("res://world/missions/mission_side_objective.gd")
 const SIDE_MIA:=preload("res://world/missions/mission_side_mia.gd")
 const SIDE_TRANSCRIPT:=preload("res://world/missions/mission_side_transcript.gd")
 const SIDE_FIELD:=preload("res://world/missions/mission_side_field.gd")
+const SIDE_CAMP:=preload("res://world/missions/mission_side_camp.gd")
 var side_jobs:Array[RefCounted]=[]
 var phase: String = "landing"
 var station_index: int = -1
@@ -456,6 +457,7 @@ func _setup_side_objectives()->void:
 			"side_mia":job=SIDE_MIA.new()
 			"side_jammer":job=SIDE_TRANSCRIPT.new()
 			"side_sam":job=SIDE_FIELD.new()
+			"side_infected_camp":job=SIDE_CAMP.new()
 			_:continue
 		job.setup(self,entry);side_jobs.append(job)
 		rows.append({"title":job.title,"desc":"Необязательно · +%d XP при эвакуации"%job.bonus_xp})
