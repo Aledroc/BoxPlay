@@ -36,6 +36,7 @@ func _run() -> void:
 	add_child(world)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	check(is_instance_valid(world.hud), "operation HUD instantiated in actual world")
 	# Prevent unrelated ambient/input simulation during controlled travel.
 	world.set_process(false)
 	world.phase = "station"

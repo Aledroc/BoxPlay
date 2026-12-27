@@ -103,7 +103,7 @@ const DEFAULT_SPAWN: Vector2 = Vector2(160.0, 240.0)
 const DARK_COLOR: Color = Color(0.05, 0.07, 0.04, 1.0)
 
 var player_scene: PackedScene = preload("res://entities/player.tscn")
-var hud_scene: PackedScene = preload("res://ui/hud.tscn")
+var hud_scene: PackedScene
 var zombie_scene: PackedScene = preload("res://entities/zombie.tscn")
 var devil_scene: PackedScene = preload("res://entities/devil.tscn")
 var barrel_scene: PackedScene = preload("res://objects/barrel.tscn")
@@ -438,6 +438,13 @@ func _setup_hud(p_count: int) -> void:
 	if hud and is_instance_valid(hud):
 		hud.queue_free()
 		hud = null
+	# Defer the HUD scene until the world and autoload script dependencies
+	# have finished loading; an eager circular load can return an empty scene.
+	if hud_scene == null or not hud_scene.can_instantiate():
+		hud_scene = ResourceLoader.load("res://ui/hud.tscn", "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	if hud_scene == null or not hud_scene.can_instantiate():
+		push_error("Operation HUD could not be loaded")
+		return
 	var hud_inst := hud_scene.instantiate() as InGameHUD
 	if hud_inst == null:
 		return
