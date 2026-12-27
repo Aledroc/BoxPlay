@@ -68,7 +68,7 @@ func _find_nearest_living_player() -> Node2D:
 			continue
 		if p.get("is_dead"):
 			continue
-		var d := global_position.distance_to((p as Node2D).global_position)
+		var d := global_position.distance_squared_to((p as Node2D).global_position)
 		if d < best_dist:
 			best_dist = d
 			best = p as Node2D
@@ -107,7 +107,7 @@ func tick_spit(delta: float) -> void:
 			if not current_target or not is_instance_valid(current_target) or current_target.get("is_dead"):
 				current_target = _find_nearest_living_player()
 			if current_target and is_instance_valid(current_target):
-				if global_position.distance_to(current_target.global_position) <= spit_range:
+				if global_position.distance_squared_to(current_target.global_position) <= spit_range * spit_range:
 					spit_state = "windup"
 					spit_timer = spit_windup
 					_update_spitter_tint()
@@ -144,12 +144,12 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 	if current_target and is_instance_valid(current_target) and not current_target.get("is_dead"):
-		var dist := global_position.distance_to(current_target.global_position)
-		if dist < preferred_min_range:
+		var dist_sq := global_position.distance_squared_to(current_target.global_position)
+		if dist_sq < preferred_min_range * preferred_min_range:
 			velocity = (global_position - current_target.global_position).normalized() * speed * 0.85 * limb_mobility_mult() * terrain_mobility_mult() * get_status_speed_mult()
 			move_and_slide()
 			return
-		if dist <= spit_range:
+		if dist_sq <= spit_range * spit_range:
 			velocity = Vector2.ZERO
 			move_and_slide()
 			return

@@ -2,6 +2,9 @@ class_name SmokeCloudEffect
 extends Node2D
 
 const SMOKE_CLOUD_TEX: Texture2D = preload("res://assets/effects/smoke_cloud.png")
+const MAX_SMOKE_CLOUDS := 24
+
+static var _active_clouds: Array[Node2D] = []
 
 @export var duration: float = 0.48
 @export var start_scale: float = 0.5
@@ -19,12 +22,32 @@ func _ready() -> void:
 	top_level = true
 	z_as_relative = false
 	z_index = 6
+	_register_cloud()
 	_sprite = Sprite2D.new()
 	_sprite.texture = SMOKE_CLOUD_TEX
 	_sprite.centered = true
 	_sprite.scale = Vector2.ONE * start_scale
 	_sprite.rotation = randf() * TAU
 	add_child(_sprite)
+
+
+func _exit_tree() -> void:
+	_active_clouds.erase(self)
+
+
+func _register_cloud() -> void:
+	var write_idx := 0
+	for i in range(_active_clouds.size()):
+		var c := _active_clouds[i]
+		if is_instance_valid(c) and not c.is_queued_for_deletion():
+			_active_clouds[write_idx] = c
+			write_idx += 1
+	_active_clouds.resize(write_idx)
+	_active_clouds.append(self)
+	while _active_clouds.size() > MAX_SMOKE_CLOUDS:
+		var victim := _active_clouds.pop_front() as Node2D
+		if is_instance_valid(victim) and victim != self:
+			victim.queue_free()
 
 
 func _process(delta: float) -> void:

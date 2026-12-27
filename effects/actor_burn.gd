@@ -2,9 +2,12 @@ extends Node2D
 ## Tree fire scaled to the torso. No ground scorch, vegetation or damage ticks.
 const FLAME := preload("res://effects/stylized_flame.gdshader")
 const SMOKE := preload("res://effects/volumetric_smoke.gdshader")
+const REDRAW_INTERVAL := 1.0 / 19.0
+const MAX_DRAW_DIST_SQ := 950.0 * 950.0
 var replica_left := 0.
 var age := 0.
 var seed_offset := 0.
+var _redraw_timer := 0.
 var _origin:=""
 var _arrival:Dictionary={}
 var _anchors:Array[Sprite2D]=[]
@@ -71,6 +74,7 @@ func _layer(shader:Shader, dims:Vector2, base_y:float, shift:=0.) -> ShaderMater
 	return mat
 
 func _ready() -> void:
+	_redraw_timer = float(get_instance_id() % 17) / 17.0 * REDRAW_INTERVAL
 	_smoke=_layer(SMOKE,Vector2(25,41),-14.)
 	_smoke.set_shader_parameter("smoke_seed",seed_offset)
 	_smoke.set_shader_parameter("warm_glow",.75)
@@ -111,9 +115,9 @@ func _process(delta:float) -> void:
 		name="ExpiredBurn"
 		queue_free()
 		return
-	show_moment(age+delta)
+	show_moment(age+delta, delta)
 
-func show_moment(t:float) -> void:
+func show_moment(t:float, delta:float=-1.) -> void:
 	age=t
 	visible=t>=0.
 	if not visible:return
@@ -150,7 +154,17 @@ func show_moment(t:float) -> void:
 	_smoke.set_shader_parameter("smoke_time",t)
 	_smoke.set_shader_parameter("smoke_density",.43*smoothstep(0.,.4,t))
 	_smoke.set_shader_parameter("wind_lean",wind)
-	queue_redraw()
+	if _jets.is_empty():
+		if delta >= 0.:
+			_redraw_timer -= delta
+			if _redraw_timer <= 0.:
+				_redraw_timer = REDRAW_INTERVAL
+				if is_visible_in_tree():
+					var cam := get_viewport().get_camera_2d() if is_inside_tree() else null
+					if cam == null or global_position.distance_squared_to(cam.global_position) <= MAX_DRAW_DIST_SQ:
+						queue_redraw()
+		else:
+			queue_redraw()
 
 func _draw() -> void:
 	if not _jets.is_empty():return

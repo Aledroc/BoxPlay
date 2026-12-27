@@ -1,12 +1,36 @@
 extends Node2D
 # One emitter per rig. Released smoke travels in world space.
 const SOURCES:=["torso","upper_arm_left","shin_right","head","forearm_right","thigh_left"]
+const MAX_CINDERS:=24
+static var _active_cinders:Array[Node2D]=[]
 var left:=0.
 var tick:=0.
 var cursor:=0
 var motes:Array[Dictionary]=[]
 
+func _ready()->void:
+	_register_cinder()
+
+func _exit_tree()->void:
+	_active_cinders.erase(self)
+
+func _register_cinder()->void:
+	var write_idx:=0
+	for i in range(_active_cinders.size()):
+		var c:=_active_cinders[i]
+		if is_instance_valid(c) and not c.is_queued_for_deletion():
+			_active_cinders[write_idx]=c
+			write_idx+=1
+	_active_cinders.resize(write_idx)
+	if not _active_cinders.has(self):
+		_active_cinders.append(self)
+	while _active_cinders.size()>MAX_CINDERS:
+		var victim:=_active_cinders.pop_front() as Node2D
+		if is_instance_valid(victim) and victim!=self:
+			victim.queue_free()
+
 func restart()->void:
+	_register_cinder()
 	left=6.
 	tick=0.
 	z_index=12

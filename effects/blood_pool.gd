@@ -1,8 +1,9 @@
 class_name BloodPoolEffect
 extends Node2D
 
-const LIMIT:=64
+const LIMIT:=24
 const VOLUME_SCALE:=.62
+const RENDER_INTERVAL:=0.08
 
 @export var max_radius: float = 22.0
 @export var grow_duration: float = 2.6
@@ -38,6 +39,8 @@ var _fresh:Array[Vector2i]=[]
 var _ticks:=0
 var _steps_left:=64
 var _clock:=0.
+var _render_clock:=0.
+var _dirty:=false
 var _fade:Tween
 # Two visual samples per cell, keyed in world space so resizing and
 # joining pools never shift the colour history.
@@ -108,6 +111,7 @@ func _add(cell:Vector2i,amount:float)->void:
 		_bounds=tile if not _bounds.has_area() else _bounds.merge(tile)
 	_depth[cell]=_depth.get(cell,0.)+amount
 	_stain[cell]=maxf(_stain.get(cell,0.),_depth[cell])
+	_dirty=true
 
 # Test only newly wetted cells. Adjacent edges touch, a dry gap does not.
 func _join_neighbors()->void:
@@ -154,6 +158,7 @@ func _absorb(other:BloodPoolEffect)->void:
 	other._fresh.clear()
 	other._image=null
 	other._tex=null
+	_dirty=true
 	_wake()
 
 func _step()->void:
@@ -179,7 +184,9 @@ func _step()->void:
 	_steps_left-=1
 
 func _render()->void:
-	if _depth.is_empty():return
+	if _depth.is_empty() or not _dirty:return
+	_dirty=false
+	_render_clock=0.
 	var size:=_bounds.size+Vector2i(4,4)
 	var resize:=not _image or _image.get_size()!=size
 	if resize:
@@ -240,6 +247,7 @@ func _process(delta:float)->void:
 			_sources.remove_at(j)
 			old.queue_free()
 	_clock+=delta
+	_render_clock+=delta
 	var interval:=maxf(.01,grow_duration/64.)
 	if _clock<interval:
 		_layer.set_instance_shader_parameter("blend_step",_clock/interval)
@@ -249,9 +257,11 @@ func _process(delta:float)->void:
 		_clock-=interval
 		if _steps_left>0:_step()
 	_join_neighbors()
-	_render()
+	if _dirty and _render_clock>=RENDER_INTERVAL:
+		_render()
 	_layer.set_instance_shader_parameter("blend_step",minf(1.,_clock/interval))
 	if _steps_left<=0 and not pending:
+		if _dirty:_render()
 		_layer.set_instance_shader_parameter("blend_step",1.)
 		set_process(false)
 		_fade=create_tween()

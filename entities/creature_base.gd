@@ -20,6 +20,39 @@ const ELITE_HP_MULT: float = 1.5
 const ELITE_ARMOR_BONUS: int = 1
 const ELITE_GLOW_COLOR: Color = Color(0.76, 0.28, 1.0, 0.75)
 const ELITE_MODULATE_TINT: Color = Color(1.08, 0.84, 1.20, 1.0)
+const MAX_CORPSES: int = 28
+const BLOOD_SPLAT_SCENE: PackedScene = preload("res://effects/blood_splat.tscn")
+const BLOOD_POOL_SCENE: PackedScene = preload("res://effects/blood_pool.tscn")
+
+static var _cached_living_players_frame: int = -1
+static var _cached_living_players: Array = []
+static var _active_corpses: Array[CreatureBase] = []
+
+static func get_cached_living_players(tree: SceneTree) -> Array:
+	if tree == null:
+		return []
+	var phys_frame := Engine.get_physics_frames()
+	if phys_frame != _cached_living_players_frame:
+		_cached_living_players_frame = phys_frame
+		_cached_living_players.clear()
+		for p in tree.get_nodes_in_group("players"):
+			if is_instance_valid(p) and p is Node2D and not bool(p.get("is_dead")):
+				_cached_living_players.append(p)
+	return _cached_living_players
+
+static func _prune_and_register_corpse(corpse: CreatureBase) -> void:
+	if not is_instance_valid(corpse) or bool(corpse.get_meta("network_visual_puppet", false)):
+		return
+	var alive: Array[CreatureBase] = []
+	for c in _active_corpses:
+		if is_instance_valid(c) and not c.is_queued_for_deletion() and not bool(c.get_meta("network_visual_puppet", false)):
+			alive.append(c)
+	alive.append(corpse)
+	while alive.size() > MAX_CORPSES:
+		var oldest: CreatureBase = alive.pop_front()
+		if is_instance_valid(oldest) and not oldest.is_queued_for_deletion():
+			oldest.queue_free()
+	_active_corpses = alive
 
 @export var monster_id: String = ""
 @export var max_health: float = 100.0
@@ -139,7 +172,7 @@ func should_skip_distant_ai(max_dist: float = 950.0) -> bool:
 	if not is_inside_tree():
 		return false
 	var max_dist_sq := max_dist * max_dist
-	for p in get_tree().get_nodes_in_group("players"):
+	for p in get_cached_living_players(get_tree()):
 		if is_instance_valid(p) and p is Node2D and not bool(p.get("is_dead")):
 			if global_position.distance_squared_to(p.global_position) <= max_dist_sq:
 				return false
@@ -153,7 +186,7 @@ static func _action_sound_listener(context:Node,source:Vector2,max_distance:floa
 	var nm:=context.get_node_or_null("/root/NetworkManager")
 	if nm and nm.is_network_active():
 		var slot:int=nm.get_local_player_index()
-		for actor in context.get_tree().get_nodes_in_group("players"):
+		for actor in get_cached_living_players(context.get_tree()):
 			if actor is PlayerEntity and actor.player_index==slot and not actor.is_dead:return actor
 		var scene:=context.get_tree().current_scene
 		if is_instance_valid(scene) and "spectator_target" in scene:
@@ -162,7 +195,7 @@ static func _action_sound_listener(context:Node,source:Vector2,max_distance:floa
 		return null
 	var listener:Node2D=null
 	var best:=max_distance*max_distance
-	for actor in context.get_tree().get_nodes_in_group("players"):
+	for actor in get_cached_living_players(context.get_tree()):
 		if not actor is Node2D or bool(actor.get("is_dead")):continue
 		var d:=source.distance_squared_to(actor.global_position)
 		if d<best:listener=actor;best=d
@@ -437,7 +470,7 @@ func blood_ground()->Vector2:
 func _spawn_localized_blood(pos:Vector2,dir:Vector2,amount:float,severed:bool)->void:
 	if not is_inside_tree() or not get_parent():
 		return
-	var splat:=load("res://effects/blood_splat.tscn").instantiate() as Node2D
+	var splat:=BLOOD_SPLAT_SCENE.instantiate() as Node2D
 	splat.set("origin_offset",Vector2.ZERO)
 	splat.victim=self
 	splat.floor_point=blood_ground()
@@ -569,7 +602,7 @@ func _update_statuses(delta: float) -> void:
 									if e is CreatureBase and e != self and not e.is_dead and not e.is_burning():
 										if global_position.distance_squared_to(e.global_position) <= 34.0 * 34.0:
 											e.apply_status(DamageSystem.STATUS_BURN, 3.0, self)
-								for p in get_tree().get_nodes_in_group("players"):
+								for p in get_cached_living_players(get_tree()):
 									if p is CreatureBase and not p.is_dead:
 										if global_position.distance_squared_to(p.global_position) <= 32.0 * 32.0:
 											p.apply_status(DamageSystem.STATUS_BURN, 3.5, self)
@@ -614,6 +647,12 @@ func die() -> void:
 	
 	if collision_shape:
 		collision_shape.set_deferred("disabled", true)
+	var nav := get_node_or_null("NavigationAgent2D") as NavigationAgent2D
+	if nav:
+		nav.set_process(false)
+		nav.set_physics_process(false)
+	set_physics_process(false)
+	_prune_and_register_corpse(self)
 
 	died.emit(self)
 	_spawn_blood_pool()
@@ -632,6 +671,9 @@ func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
 	if is_emerging and is_instance_valid(visual_root):visual_root.scale=Vector2.ONE
 	is_emerging=false
 	if collision_shape:collision_shape.set_deferred("disabled",true)
+	var nav:=get_node_or_null("NavigationAgent2D") as NavigationAgent2D
+	if nav:nav.set_process(false);nav.set_physics_process(false)
+	set_physics_process(false)
 	if is_instance_valid(visual_root):
 		var rig=visual_root.get("_body_rig")
 		if is_instance_valid(rig) and rig.is_configured():
@@ -751,7 +793,7 @@ func _play_death_animation() -> void:
 func _spawn_blood_splat(force_dir: Vector2 = Vector2.ZERO) -> void:
 	if not is_inside_tree():
 		return
-	var splat_scene = load("res://effects/blood_splat.tscn")
+	var splat_scene = BLOOD_SPLAT_SCENE
 	if not splat_scene:
 		return
 	var splat = splat_scene.instantiate()
@@ -772,7 +814,7 @@ func _spawn_blood_splat(force_dir: Vector2 = Vector2.ZERO) -> void:
 func _spawn_blood_pool() -> void:
 	if not is_inside_tree():
 		return
-	var pool_scene = load("res://effects/blood_pool.tscn")
+	var pool_scene = BLOOD_POOL_SCENE
 	if not pool_scene:
 		return
 	var pool = pool_scene.instantiate()

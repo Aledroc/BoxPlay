@@ -9,7 +9,7 @@ extends Node2D
 @export var blood_color: Color = Color(.62,.10,.08,1.0)
 @export var leave_decal: bool = true
 @export var intense_splat: bool = false
-const MAX_ACTIVE_SPLATS:=32
+const MAX_ACTIVE_SPLATS:=24
 const MAX_LIVE_PARTICLES:=720
 @export var origin_offset:Vector2=Vector2(0,-8)
 

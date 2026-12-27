@@ -207,7 +207,7 @@ func _update_net_interpolation(delta: float) -> void:
 
 
 func _get_snapshot_interval() -> float:
-	if has_node("/root/GameManager"):
+	if is_inside_tree() and has_node("/root/GameManager"):
 		var gm = get_node("/root/GameManager")
 		if gm.has_method("is_poor_connection") and bool(gm.is_poor_connection()):
 			return SNAPSHOT_INTERVAL * 1.75
@@ -765,6 +765,11 @@ func _trigger_game_over(reason: String) -> void:
 		var nm = get_node("/root/NetworkManager")
 		if nm.has_method("send_match_ended"):
 			nm.send_match_ended(reason,score,0,-1,kills,wave,network_mission_result())
+		if has_node("/root/GameManager"):
+			var gm = get_node("/root/GameManager")
+			if gm.has_method("award_all_clients_progression"):
+				var reward_key := "world_end:%d:%d:%s" % [wave, kills, reason]
+				gm.award_all_clients_progression(reward_key, maxi(0, score))
 
 	game_over.emit(reason)
 	_open_debrief(reason)

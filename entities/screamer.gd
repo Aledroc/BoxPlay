@@ -69,7 +69,7 @@ func _find_nearest_living_player() -> Node2D:
 			continue
 		if p.get("is_dead"):
 			continue
-		var d := global_position.distance_to((p as Node2D).global_position)
+		var d := global_position.distance_squared_to((p as Node2D).global_position)
 		if d < best_dist:
 			best_dist = d
 			best = p as Node2D
@@ -90,7 +90,7 @@ func tick_scream(delta: float) -> void:
 			if not current_target or not is_instance_valid(current_target) or current_target.get("is_dead"):
 				current_target = _find_nearest_living_player()
 			if current_target and is_instance_valid(current_target):
-				if global_position.distance_to(current_target.global_position) <= scream_detect_radius:
+				if global_position.distance_squared_to(current_target.global_position) <= scream_detect_radius * scream_detect_radius:
 					scream_state = "screaming"
 					scream_timer = scream_duration
 					_update_screamer_tint()

@@ -1,6 +1,6 @@
 extends Node2D
 
-const LIMIT:=180
+const LIMIT:=24
 static var ink:ShaderMaterial
 var _center:Vector2
 var _radius:Vector2
@@ -46,7 +46,13 @@ static func place(art:Node2D,point:Vector2,direction:Vector2,radius:float)->void
 	layer.set_instance_shader_parameter("spin",(art.to_local(point+direction)-p).angle())
 	layer.add_to_group("wet_blood_prints")
 	var list:=art.get_tree().get_nodes_in_group("wet_blood_prints")
-	if list.size()>LIMIT:list[list.size()-LIMIT-1].queue_free()
+	var excess:=list.size()-LIMIT
+	for i in list.size():
+		if excess<=0:break
+		var old_print:Node=list[i]
+		if old_print!=layer and is_instance_valid(old_print) and not old_print.is_queued_for_deletion():
+			old_print.queue_free()
+			excess-=1
 	var tween:Tween=layer.create_tween()
 	tween.tween_interval(15.)
 	tween.tween_property(layer,"modulate:a",0.,3.)

@@ -60,12 +60,38 @@ static func generate(
 	var accent_cells := {}
 
 	var types: Dictionary = {}
+	var color_lists: Dictionary = {}
 	for t in FOLIAGE_TYPES:
 		var t_arr: Array[Transform2D] = []
 		types[t] = {
 			"transforms": t_arr,
 			"colors": PackedColorArray(),
 		}
+		var c_arr: Array[Color] = []
+		color_lists[t] = c_arr
+
+	var trail_boxes: Array = []
+	for pts in trails:
+		if pts.size() < 2:
+			continue
+		var lo: Vector2 = pts[0]
+		var hi: Vector2 = pts[0]
+		for i in range(1, pts.size()):
+			var q: Vector2 = pts[i]
+			if q.x < lo.x: lo.x = q.x
+			if q.y < lo.y: lo.y = q.y
+			if q.x > hi.x: hi.x = q.x
+			if q.y > hi.y: hi.y = q.y
+		trail_boxes.append([Rect2(lo - Vector2(TRAIL_AVOID_DIST, TRAIL_AVOID_DIST), (hi - lo) + Vector2(TRAIL_AVOID_DIST * 2.0, TRAIL_AVOID_DIST * 2.0)), pts])
+
+	var massif_grid := _build_massif_grid(massifs)
+	var pond_circles: Array = []
+	for pond in ponds:
+		if pond is Dictionary:
+			var ppos = pond.get("pos", null)
+			if ppos is Vector2:
+				var rad: float = float(pond.get("radius", 180.0)) * POND_RADIUS_MULT + 22.0
+				pond_circles.append([ppos, rad * rad])
 
 	var splat_img: Image = noise_data.get("splat", null) as Image
 	var splat_w: int = splat_img.get_width() if splat_img != null else 0
@@ -88,7 +114,7 @@ static func generate(
 			var cover:=groves.get_noise_2dv(center)
 			var biome:=MapNoise.sample_biome(noise_data,center) if noise_data.has("biome_grid") else MapNoise.Biome.JUNGLE
 			var threshold:=-.43 if biome==MapNoise.Biome.JUNGLE else -.20 if biome==MapNoise.Biome.SWAMP else .19
-			if cover>threshold and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):
+			if cover>threshold and not _is_blocked_fast(center,clearings,trail_boxes,rivers,pond_circles,paddies,massif_grid,marshes,rockies,shorelines,prop_grid):
 				var anchor:="bamboo_clump" if biome==MapNoise.Biome.SWAMP or biome==MapNoise.Biome.RICE_PADDY else "small_bush"
 				if anchor=="small_bush":anchor=JungleMassifs.BUSHES[rng.randi_range(0,4)]
 				if rng.randf()<.23:anchor="fern"
@@ -96,23 +122,23 @@ static func generate(
 					MapNoise.Biome.SWAMP:anchor="marsh_rush"
 					MapNoise.Biome.ROCKS:anchor="rocky_scrub"
 					MapNoise.Biome.RICE_PADDY:anchor="rice_stalks"
-				_append_plant(types,anchor,center,rng.randf_range(.92,1.27),rng)
+				_append_plant(types,color_lists,anchor,center,rng.randf_range(.92,1.27),rng)
 				total_count+=1
 				var count:=rng.randi_range(2,4) if biome==MapNoise.Biome.JUNGLE else rng.randi_range(1,3)
 				var angle:=rng.randf_range(0,TAU)
 				for i in range(count):
 					var p:=center+Vector2.from_angle(angle+TAU*float(i)/count+rng.randf_range(-.32,.32))*rng.randf_range(19,41)
-					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):continue
+					if p.x<MAP_EDGE_MARGIN or p.y<MAP_EDGE_MARGIN or p.x>map_w-MAP_EDGE_MARGIN or p.y>map_h-MAP_EDGE_MARGIN or _is_blocked_fast(p,clearings,trail_boxes,rivers,pond_circles,paddies,massif_grid,marshes,rockies,shorelines,prop_grid):continue
 					var kind:="fern" if rng.randf()<.67 else "grass_tuft"
 					if biome==MapNoise.Biome.SWAMP and rng.randf()<.30:kind="marsh_cattail"
 					if biome==MapNoise.Biome.RICE_PADDY:kind="rice_stalks"
 					if biome==MapNoise.Biome.ROCKS:kind="grass_tuft"
 					if i==0:
 						kind=_accent(biome,kind,p,accent_rng,accent_cells,.52)
-					_append_plant(types,kind,p,rng.randf_range(.72,1.10),rng)
+					_append_plant(types,color_lists,kind,p,rng.randf_range(.72,1.10),rng)
 					total_count+=1
-			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked(center,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):
-				_append_plant(types,"grass_tuft",center,rng.randf_range(.75,1.0),rng)
+			elif cover>threshold-.12 and rng.randf()<.35 and not _is_blocked_fast(center,clearings,trail_boxes,rivers,pond_circles,paddies,massif_grid,marshes,rockies,shorelines,prop_grid):
+				_append_plant(types,color_lists,"grass_tuft",center,rng.randf_range(.75,1.0),rng)
 				total_count+=1
 			x+=cell
 		y+=cell
@@ -133,22 +159,22 @@ static func generate(
 			if understory>=1900:break
 			var p:=Vector2(x0,y0)+Vector2(under.randf_range(-32.,32.),under.randf_range(-32.,32.))
 			if MapNoise.sample_biome(noise_data,p)!=MapNoise.Biome.JUNGLE:continue
-			if groves.get_noise_2dv(p)<-.58 or _is_blocked(p,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):continue
 			var cell0:=Vector2i(floori(p.x/42.),floori(p.y/42.))
 			if occupied.has(cell0):continue
+			if groves.get_noise_2dv(p)<-.58 or _is_blocked_fast(p,clearings,trail_boxes,rivers,pond_circles,paddies,massif_grid,marshes,rockies,shorelines,prop_grid):continue
 			var roll:=under.randf()
 			var kind:String=JungleMassifs.BUSHES[under.randi_range(0,4)] if roll<.45 else "fern" if roll<.74 else "vine_ground" if roll<.85 else "grass_tuft"
 			var scale:=under.randf_range(.78,1.15)
 			if roll>.91:
 				kind=JungleMassifs.TREES[under.randi_range(0,5)]
 				loose_trees.append({"pos":p,"kind":kind,"radius":14.*scale,"loose":true})
-			_append_plant(types,kind,p,scale,under)
+			_append_plant(types,color_lists,kind,p,scale,under)
 			occupied[cell0]=true;understory+=1
 			if under.randf()>.35:
 				var q:=p+Vector2.from_angle(under.randf_range(0.,TAU))*under.randf_range(24.,39.)
 				var cell1:=Vector2i(floori(q.x/42.),floori(q.y/42.))
-				if not occupied.has(cell1) and not _is_blocked(q,clearings,trails,rivers,ponds,paddies,massifs,marshes,rockies,shorelines,prop_grid):
-					_append_plant(types,"fern",q,under.randf_range(.76,1.04),under)
+				if not occupied.has(cell1) and not _is_blocked_fast(q,clearings,trail_boxes,rivers,pond_circles,paddies,massif_grid,marshes,rockies,shorelines,prop_grid):
+					_append_plant(types,color_lists,"fern",q,under.randf_range(.76,1.04),under)
 					occupied[cell1]=true;understory+=1
 	total_count+=understory
 	# Dense connected silhouettes share the same five multisprites.
@@ -193,9 +219,9 @@ static func generate(
 			for dx in [-11.,11.]:
 				var stalk:Vector2=plant.pos+Vector2(dx,dx*.32)
 				if not _overlaps_prop(stalk,prop_grid):
-					_append_plant(types,kind,stalk,float(plant.scale)*.86,dense_rng)
+					_append_plant(types,color_lists,kind,stalk,float(plant.scale)*.86,dense_rng)
 					dense_count+=1
-		_append_plant(types,kind,plant.pos,float(plant.scale),dense_rng)
+		_append_plant(types,color_lists,kind,plant.pos,float(plant.scale),dense_rng)
 		dense_count+=1
 		if bool(plant.get("tree",false)) and not bool(plant.get("border",false)):
 			trees.append({"pos":plant.pos,"kind":kind,"radius":14.*float(plant.scale)})
@@ -213,6 +239,9 @@ static func generate(
 			by_type[kind]=indices
 			gate_indices[gate_id]=by_type
 	total_count+=dense_count
+	# Finalize PackedColorArray once per foliage type (avoids O(N^2) CoW copies in Dictionary).
+	for kind in FOLIAGE_TYPES:
+		types[kind]["colors"] = PackedColorArray(color_lists[kind])
 	# Painter's-order Y-sort per foliage type so closer plants naturally occlude farther ones.
 	var old_to_new_by_kind:Dictionary={}
 	for kind in FOLIAGE_TYPES:
@@ -256,16 +285,72 @@ static func generate(
 	return {"types":types,"total_count":total_count,"dense_count":dense_count,"gate_indices":gate_indices,"loose_sections":loose_sections,"tree_footprints":trees,"clearable_count":next_id}
 
 
-static func _append_plant(types:Dictionary,kind:String,pos:Vector2,sc:float,rng:RandomNumberGenerator)->void:
+static func _append_plant(types:Dictionary,color_lists:Dictionary,kind:String,pos:Vector2,sc:float,rng:RandomNumberGenerator)->void:
 	var bucket:Dictionary=types[kind]
 	var t_list:Array[Transform2D]=bucket["transforms"]
 	var flip:float=-1.0 if rng.randf()<.43 else 1.0
 	var xf:=Transform2D(rng.randf_range(-.045,.045),pos).scaled_local(Vector2(sc*flip,sc))
 	t_list.append(xf)
 	var color:=rng.randf_range(.83,1.02)
-	var cols:PackedColorArray=bucket["colors"]
+	var cols:Array[Color]=color_lists[kind]
 	cols.append(Color(color,color*1.01,color*.98,1.0))
-	bucket["colors"]=cols
+
+
+const MASSIF_CELL: float = 256.0
+
+static func _build_massif_grid(massifs:Array)->Dictionary:
+	var grid:Dictionary={}
+	for m in massifs:
+		var r := Rect2(m.bounds)
+		var lo := Vector2i(floori(r.position.x / MASSIF_CELL), floori(r.position.y / MASSIF_CELL))
+		var hi := Vector2i(floori(r.end.x / MASSIF_CELL), floori(r.end.y / MASSIF_CELL))
+		for y in range(lo.y, hi.y + 1):
+			for x in range(lo.x, hi.x + 1):
+				var key := Vector2i(x, y)
+				if not grid.has(key):
+					grid[key] = []
+				grid[key].append(m)
+	return grid
+
+static func _in_massif_grid(grid:Dictionary, pos:Vector2)->bool:
+	var key := Vector2i(floori(pos.x / MASSIF_CELL), floori(pos.y / MASSIF_CELL))
+	if not grid.has(key):
+		return false
+	for m in grid[key]:
+		if Rect2(m.bounds).has_point(pos) and Geometry2D.is_point_in_polygon(pos, m.poly):
+			return true
+	return false
+
+static func _is_blocked_fast(pos: Vector2, clearings: Array, trail_boxes: Array, rivers: Array, pond_circles: Array, paddies:Array=[],massif_grid:Dictionary={},marshes:Array=[],rockies:Array=[],shorelines:Array=[],prop_grid:Dictionary={}) -> bool:
+	if _in_massif_grid(massif_grid,pos):return true
+	if MarshDistricts.contains(marshes,pos,8.):return true
+	if RockyDistricts.contains(rockies,pos,8.):return true
+	if RiverMargins.contains(shorelines,pos,5.):return true
+	if _overlaps_prop(pos,prop_grid):return true
+	for district in paddies:
+		if RicePaddyFields.contains_district(district,pos,20.):return true
+	var clear_sq := CLEARING_AVOID_RADIUS * CLEARING_AVOID_RADIUS
+	for c in clearings:
+		if c is Vector2 and pos.distance_squared_to(c) < clear_sq:
+			return true
+
+	for pc in pond_circles:
+		if pos.distance_squared_to(pc[0]) < float(pc[1]):
+			return true
+
+	var trail_sq := TRAIL_AVOID_DIST * TRAIL_AVOID_DIST
+	for tb in trail_boxes:
+		if not (tb[0] as Rect2).has_point(pos):
+			continue
+		var pts: Array = tb[1]
+		for i in range(pts.size() - 1):
+			var closest := Geometry2D.get_closest_point_to_segment(pos, pts[i], pts[i + 1])
+			if pos.distance_squared_to(closest) < trail_sq:
+				return true
+
+	if RiverGenerator.is_in_river_corridor(rivers,pos,RIVER_EXTRA_MARGIN+27.):return true
+
+	return false
 
 
 static func _is_blocked(pos: Vector2, clearings: Array, trails: Array, rivers: Array, ponds: Array, paddies:Array=[],massifs:Array=[],marshes:Array=[],rockies:Array=[],shorelines:Array=[],prop_grid:Dictionary={}) -> bool:

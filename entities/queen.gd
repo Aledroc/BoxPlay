@@ -170,12 +170,12 @@ func _find_nearest_living_player() -> Node2D:
 		return null
 	var best: Node2D = null
 	var best_dist := INF
-	for p in tree.get_nodes_in_group("players"):
+	for p in CreatureBase.get_cached_living_players(tree):
 		if not (p is Node2D):
 			continue
 		if p.get("is_dead"):
 			continue
-		var d := global_position.distance_to((p as Node2D).global_position)
+		var d := global_position.distance_squared_to((p as Node2D).global_position)
 		if d < best_dist:
 			best_dist = d
 			best = p as Node2D
@@ -204,11 +204,11 @@ func tick_queen_abilities(delta: float) -> void:
 	if target == null or not is_instance_valid(target):
 		return
 
-	var dist := global_position.distance_to(target.global_position)
-	if spawn_cooldown_timer <= 0.0 and dist <= ABILITY_TRIGGER_RANGE and prune_dead_minions() < MAX_ACTIVE_MINIONS:
+	var dist_sq := global_position.distance_squared_to(target.global_position)
+	if spawn_cooldown_timer <= 0.0 and dist_sq <= ABILITY_TRIGGER_RANGE * ABILITY_TRIGGER_RANGE and prune_dead_minions() < MAX_ACTIVE_MINIONS:
 		spawn_minions(SPAWN_BATCH_SIZE)
 		spawn_cooldown_timer = SPAWN_COOLDOWN
-	if acid_burst_timer <= 0.0 and dist <= ACID_BURST_RANGE:
+	if acid_burst_timer <= 0.0 and dist_sq <= ACID_BURST_RANGE * ACID_BURST_RANGE:
 		begin_acid_charge(target.global_position)
 
 

@@ -1870,7 +1870,7 @@ func _build_navigation() -> void:
 		if hull.size()>1 and hull[0]==hull[-1]:hull.remove_at(hull.size()-1)
 		if hull.size()>=3:source_geom.add_obstruction_outline(hull)
 	for tree in _loose_tree_nav:
-		var hole:=_make_nav_hole({"pos":tree.pos,"type":"circle","radius":tree.radius},0.)
+		var hole:=_make_nav_hole({"pos":tree.pos,"type":"circle","radius":tree.radius},0.,6)
 		for j in hole.size():hole[j]=(hole[j]/4.).round()*4.
 		source_geom.add_obstruction_outline(hole)
 	NavigationServer2D.bake_from_source_geometry_data(poly, source_geom)
@@ -1931,14 +1931,14 @@ func _cleanup_navigation_raster_slivers(poly:NavigationPolygon)->void:
 	for indices in clean:poly.add_polygon(indices)
 
 
-func _make_nav_hole(col: Dictionary, inflate: float) -> PackedVector2Array:
+func _make_nav_hole(col: Dictionary, inflate: float, segments: int = 8) -> PackedVector2Array:
 	var pos: Vector2 = col.get("pos", Vector2.ZERO)
 	var ctype := str(col.get("type", "circle"))
 	var out := PackedVector2Array()
 	if ctype == "circle":
 		var r := float(col.get("radius", 60.0)) + inflate
-		for i in range(10):
-			var a := TAU * float(i) / 10.0
+		for i in range(segments):
+			var a := TAU * float(i) / float(segments)
 			out.append(pos + Vector2(cos(a) * r, sin(a) * r))
 	else:
 		var sz: Vector2 = col.get("size", Vector2(120.0, 60.0))

@@ -269,6 +269,11 @@ func _build_world_snapshot() -> Dictionary:
 func _apply_world_snapshot(snap: Dictionary) -> void:
 	super._apply_world_snapshot(snap)
 	if is_instance_valid(hazards) and snap.has("hz"):hazards.apply_network_state(snap.hz)
+	var fts: Variant = mission_state.get("fts", null)
+	if fts is Array:
+		for i in mini(fts.size(), objectives.size()):
+			if fts[i] is Dictionary and objectives[i] != null:
+				objectives[i].apply_field_terminal_snapshot(fts[i])
 	_apply_jeep_snapshot(snap)
 	# Leaving an M151 can restore the actor's old visibility. A pilot who
 	# transferred directly into a mech in the same snapshot stays seated.
@@ -865,7 +870,7 @@ func _fade_overlay(delta: float) -> void:
 # First offline-only fictional training terminal. Existing multiplayer
 # paths and protocol remain unchanged until the owner reopens that work.
 func field_terminal_enabled()->bool:
-	return field_terminals_enabled and not _is_lan_client() and not _is_lan_host() and players.size()<=1
+	return field_terminals_enabled
 
 func _open_field_terminal(actor:PlayerEntity)->bool:
 	if not field_terminal_enabled() or phase not in ["station","extraction"] or actor.input_locked or actor.carrying_cargo or actor.stratagem_input_active or actor.stratagem_holding:return false
@@ -916,8 +921,40 @@ func _on_field_terminal_actor_died(_actor:CreatureBase)->void:
 	_close_field_terminal()
 
 func _confirm_field_terminal()->void:
-	if _field_terminal_obj!=null:_field_terminal_obj.confirm_field_terminal(_field_terminal_key)
-	_close_field_terminal()
+	if _field_terminal_obj==null:
+		_close_field_terminal()
+		return
+	var obj_index:int=_field_terminal_obj.index
+	var key:=_field_terminal_key
+	if _is_lan_client():
+		_rpc_request_confirm_field_terminal.rpc_id(1,obj_index,key)
+		_close_field_terminal()
+	elif _is_lan_host():
+		_host_confirm_field_terminal(obj_index,key)
+	else:
+		_field_terminal_obj.confirm_field_terminal(key)
+		_close_field_terminal()
+
+@rpc("any_peer","reliable")
+func _rpc_request_confirm_field_terminal(obj_index:int,key:String)->void:
+	if not _is_lan_host():return
+	_host_confirm_field_terminal(obj_index,key)
+
+func _host_confirm_field_terminal(obj_index:int,key:String)->void:
+	if phase!="station" or obj_index<0 or obj_index>=objectives.size():return
+	var obj:MissionObjective=objectives[obj_index]
+	if obj==null or obj.done or obj.failed:return
+	if not obj.confirm_field_terminal(key):return
+	_rpc_apply_field_terminal_confirm.rpc(obj_index,key)
+
+@rpc("authority","call_local","reliable")
+func _rpc_apply_field_terminal_confirm(obj_index:int,key:String)->void:
+	if obj_index>=0 and obj_index<objectives.size():
+		var obj:MissionObjective=objectives[obj_index]
+		if obj!=null and not obj.done and not obj.failed:
+			obj.apply_remote_field_terminal_confirm(key)
+	if _field_terminal_obj!=null and _field_terminal_obj.index==obj_index and _field_terminal_key==key:
+		_close_field_terminal()
 
 func _tick_field_terminal()->void:
 	if not is_instance_valid(_field_terminal) or not _field_terminal.visible:return
@@ -1491,6 +1528,11 @@ func get_mission_state()->Dictionary:
 		for p in active_pings:
 			packed.append_array(PackedFloat32Array([p.pos.x,p.pos.y,PING_KINDS.find(p.kind),p.player_index,p.ttl]))
 		state["pg"]=packed
+	if not _is_lan_client() and not objectives.is_empty():
+		var fts:Array=[]
+		for obj in objectives:
+			fts.append(obj.field_terminal_snapshot() if obj!=null else {})
+		state["fts"]=fts
 	return state
 
 func _apply_confirmed_pings(raw:Variant)->void:

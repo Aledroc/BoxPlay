@@ -77,7 +77,7 @@ func _find_nearest_living_player() -> Node2D:
 			continue
 		if p.get("is_dead"):
 			continue
-		var d := global_position.distance_to((p as Node2D).global_position)
+		var d := global_position.distance_squared_to((p as Node2D).global_position)
 		if d < best_dist:
 			best_dist = d
 			best = p as Node2D
@@ -91,7 +91,7 @@ func tick_ambush(_delta: float) -> void:
 	if not target or not is_instance_valid(target) or target.get("is_dead"):
 		target = _find_nearest_living_player()
 	if target and is_instance_valid(target):
-		if global_position.distance_to(target.global_position) <= ambush_radius:
+		if global_position.distance_squared_to(target.global_position) <= ambush_radius * ambush_radius:
 			submerged = false
 			current_target = target
 			_update_swamper_visual()

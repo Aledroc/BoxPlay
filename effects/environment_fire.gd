@@ -58,7 +58,13 @@ static var _smoke_cloud_tex: Texture2D = null
 static var _flame_frame_cache: Array[Texture2D] = []
 
 const MAX_AUDIO_SOURCES := 3
+const MAX_ACTIVE_FIRES := 28
+const MAX_ACTIVE_LIGHTS := 8
+const LOD_SMOKE_DIST_SQ := 950.0 * 950.0
 const CONTACT_TICK_INTERVAL := 0.35
+
+static var _active_fires: Array[EnvironmentFire] = []
+static var _light_budget_frame: int = -1
 
 var burn_duration := 10.0
 var smolder_duration := 12.0
@@ -116,6 +122,7 @@ const SMOKE_ISO_Y_SQUASH: float = 0.68
 
 func _ready() -> void:
 	z_index = 18
+	_register_fire()
 	if is_zero_approx(fire_seed):
 		fire_seed = fposmod(absf(position.x * 0.173 + position.y * 0.317) + float(get_instance_id() % 97), 97.0) + 1.0
 	_rng.seed = int(round(fire_seed * 1000.0))
@@ -195,6 +202,67 @@ func _ready() -> void:
 	_attach_burn_shader_and_underlay()
 	_init_particle_pools()
 	_sample_wind()
+
+
+func _exit_tree() -> void:
+	_active_fires.erase(self)
+
+
+func _register_fire() -> void:
+	var write_idx := 0
+	for i in range(_active_fires.size()):
+		var f := _active_fires[i]
+		if is_instance_valid(f) and not f.is_queued_for_deletion():
+			_active_fires[write_idx] = f
+			write_idx += 1
+	_active_fires.resize(write_idx)
+	_active_fires.append(self)
+	while _active_fires.size() > MAX_ACTIVE_FIRES:
+		var evict_idx := -1
+		for i in range(_active_fires.size()):
+			var f := _active_fires[i]
+			if f != self and is_instance_valid(f) and not f.campfire:
+				evict_idx = i
+				break
+		if evict_idx < 0:
+			break
+		var victim := _active_fires[evict_idx]
+		_active_fires.remove_at(evict_idx)
+		if is_instance_valid(victim):
+			victim.queue_free()
+
+
+func _get_camera_pos() -> Vector2:
+	var cam := get_viewport().get_camera_2d() if is_inside_tree() else null
+	return cam.global_position if is_instance_valid(cam) else global_position
+
+
+static func _refresh_light_budget(cam_pos: Vector2) -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _light_budget_frame:
+		return
+	_light_budget_frame = frame
+	var candidates: Array[Dictionary] = []
+	for i in range(_active_fires.size() - 1, -1, -1):
+		var f := _active_fires[i]
+		if not is_instance_valid(f) or f.is_queued_for_deletion():
+			_active_fires.remove_at(i)
+			continue
+		if not is_instance_valid(f.firelight):
+			continue
+		if f.get_phase() == "extinguished" or not f.is_visible_in_tree():
+			f.firelight.visible = false
+			continue
+		candidates.append({
+			"fire": f,
+			"dist_sq": f.global_position.distance_squared_to(cam_pos),
+		})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["dist_sq"]) < float(b["dist_sq"])
+	)
+	for i in range(candidates.size()):
+		var f: EnvironmentFire = candidates[i]["fire"]
+		f.firelight.visible = i < MAX_ACTIVE_LIGHTS
 
 
 func _create_flame_quad() -> void:
@@ -665,6 +733,10 @@ func _process(delta: float) -> void:
 	age += delta
 	_sample_wind()
 
+	var cam_pos := _get_camera_pos()
+	_refresh_light_budget(cam_pos)
+	var is_far := global_position.distance_squared_to(cam_pos) > LOD_SMOKE_DIST_SQ
+
 	var phase := get_phase()
 	var active_ratio := _get_active_intensity()
 	var smolder_ratio := _get_smolder_intensity()
@@ -675,76 +747,83 @@ func _process(delta: float) -> void:
 		flame.texture = _frames[int(age * 10.0) % _frames.size()]
 		flame.rotation = sin(age * 9.0) * 0.025
 
-	if is_instance_valid(_flame_material):
-		_flame_material.set_shader_parameter("flame_time", age)
-		_flame_material.set_shader_parameter("flame_intensity", active_ratio * 0.82)
-		_flame_material.set_shader_parameter("wind_lean", wind_lean)
-	if is_instance_valid(_flame_quad):
-		_flame_quad.visible = active_ratio > 0.01
-		if not campfire:
-			_flame_quad.position.y = _flame_base_y + lerpf(0.0, -fire_size * 0.95, clampf(bp, 0.0, 0.85))
-		else:
-			_flame_quad.position.y = _flame_base_y
+	if not is_far:
+		if is_instance_valid(_flame_material):
+			_flame_material.set_shader_parameter("flame_time", age)
+			_flame_material.set_shader_parameter("flame_intensity", active_ratio * 0.82)
+			_flame_material.set_shader_parameter("wind_lean", wind_lean)
+		if is_instance_valid(_flame_quad):
+			_flame_quad.visible = active_ratio > 0.01
+			if not campfire:
+				_flame_quad.position.y = _flame_base_y + lerpf(0.0, -fire_size * 0.95, clampf(bp, 0.0, 0.85))
+			else:
+				_flame_quad.position.y = _flame_base_y
 
-	var sub_idx := 0
-	for i in range(_ground_scorch_mats.size()):
-		var gmat := _ground_scorch_mats[i]
-		var delay := float(_ground_patches[i]["delay"])
-		var appear := clampf((age - delay) / 0.55, 0.0, 1.0)
-		gmat.set_shader_parameter("appear", appear)
-		gmat.set_shader_parameter("ember_heat", maxf(active_ratio * 0.85, smolder_ratio))
-		gmat.set_shader_parameter("burn_time", age)
-		if bool(_ground_patches[i]["has_flame"]) and sub_idx < _sub_flame_mats.size():
-			var smat := _sub_flame_mats[sub_idx]
-			smat.set_shader_parameter("flame_time", age + float(sub_idx + 1) * 1.3)
-			smat.set_shader_parameter("flame_intensity", active_ratio * appear * 0.68)
-			smat.set_shader_parameter("wind_lean", wind_lean)
-			sub_idx += 1
+		var sub_idx := 0
+		for i in range(_ground_scorch_mats.size()):
+			var gmat := _ground_scorch_mats[i]
+			var delay := float(_ground_patches[i]["delay"])
+			var appear := clampf((age - delay) / 0.55, 0.0, 1.0)
+			gmat.set_shader_parameter("appear", appear)
+			gmat.set_shader_parameter("ember_heat", maxf(active_ratio * 0.85, smolder_ratio))
+			gmat.set_shader_parameter("burn_time", age)
+			if bool(_ground_patches[i]["has_flame"]) and sub_idx < _sub_flame_mats.size():
+				var smat := _sub_flame_mats[sub_idx]
+				smat.set_shader_parameter("flame_time", age + float(sub_idx + 1) * 1.3)
+				smat.set_shader_parameter("flame_intensity", active_ratio * appear * 0.68)
+				smat.set_shader_parameter("wind_lean", wind_lean)
+				sub_idx += 1
 
-	if is_instance_valid(_burn_material):
-		_burn_material.set_shader_parameter("burn_progress", bp)
-		_burn_material.set_shader_parameter("smolder_amount", smolder_ratio)
-		_burn_material.set_shader_parameter("burn_time", age)
-		_burn_material.set_shader_parameter("wind_dir", _wind_dir)
-		_burn_material.set_shader_parameter("wind_strength", _wind_strength)
-		_burn_material.set_shader_parameter("wind_phase", _wind_phase)
-	elif is_instance_valid(target_sprite):
-		target_sprite.modulate = Color(1.0 - 0.68 * bp, 1.0 - 0.75 * bp, 1.0 - 0.78 * bp, target_sprite.modulate.a)
+		if is_instance_valid(_burn_material):
+			_burn_material.set_shader_parameter("burn_progress", bp)
+			_burn_material.set_shader_parameter("smolder_amount", smolder_ratio)
+			_burn_material.set_shader_parameter("burn_time", age)
+			_burn_material.set_shader_parameter("wind_dir", _wind_dir)
+			_burn_material.set_shader_parameter("wind_strength", _wind_strength)
+			_burn_material.set_shader_parameter("wind_phase", _wind_phase)
+		elif is_instance_valid(target_sprite):
+			target_sprite.modulate = Color(1.0 - 0.68 * bp, 1.0 - 0.75 * bp, 1.0 - 0.78 * bp, target_sprite.modulate.a)
 
-	if is_instance_valid(_surface_flame_material):
-		_surface_flame_material.set_shader_parameter("burn_progress", bp)
-		_surface_flame_material.set_shader_parameter("flame_intensity", active_ratio)
-		_surface_flame_material.set_shader_parameter("burn_time", age)
-		_surface_flame_material.set_shader_parameter("wind_lean", wind_lean)
-		_surface_flame_material.set_shader_parameter("wind_dir", _wind_dir)
-		_surface_flame_material.set_shader_parameter("wind_strength", _wind_strength)
-		_surface_flame_material.set_shader_parameter("wind_phase", _wind_phase)
-	if is_instance_valid(_surface_flame):
-		_surface_flame.visible = active_ratio > 0.01
+		if is_instance_valid(_surface_flame_material):
+			_surface_flame_material.set_shader_parameter("burn_progress", bp)
+			_surface_flame_material.set_shader_parameter("flame_intensity", active_ratio)
+			_surface_flame_material.set_shader_parameter("burn_time", age)
+			_surface_flame_material.set_shader_parameter("wind_lean", wind_lean)
+			_surface_flame_material.set_shader_parameter("wind_dir", _wind_dir)
+			_surface_flame_material.set_shader_parameter("wind_strength", _wind_strength)
+			_surface_flame_material.set_shader_parameter("wind_phase", _wind_phase)
+		if is_instance_valid(_surface_flame):
+			_surface_flame.visible = active_ratio > 0.01
 
-	if is_instance_valid(_charred_material):
-		_charred_material.set_shader_parameter("burn_progress", bp)
-		_charred_material.set_shader_parameter("smolder_amount", smolder_ratio)
-		_charred_material.set_shader_parameter("burn_time", age)
-		_charred_material.set_shader_parameter("wind_dir", _wind_dir)
-		_charred_material.set_shader_parameter("wind_strength", _wind_strength)
-		_charred_material.set_shader_parameter("wind_phase", _wind_phase)
-	if is_instance_valid(_charred_underlay) and _char_anim_style == 1:
-		var settle := smoothstep(0.68, 1.0, bp)
-		var tilt_sign := 1.0 if fposmod(fire_seed, 2.0) < 1.0 else -1.0
-		_charred_underlay.rotation = tilt_sign * 0.08 * settle
-		_charred_underlay.scale = Vector2(_underlay_base_scale.x, _underlay_base_scale.y * lerpf(1.0, 0.92, settle))
+		if is_instance_valid(_charred_material):
+			_charred_material.set_shader_parameter("burn_progress", bp)
+			_charred_material.set_shader_parameter("smolder_amount", smolder_ratio)
+			_charred_material.set_shader_parameter("burn_time", age)
+			_charred_material.set_shader_parameter("wind_dir", _wind_dir)
+			_charred_material.set_shader_parameter("wind_strength", _wind_strength)
+			_charred_material.set_shader_parameter("wind_phase", _wind_phase)
+		if is_instance_valid(_charred_underlay) and _char_anim_style == 1:
+			var settle := smoothstep(0.68, 1.0, bp)
+			var tilt_sign := 1.0 if fposmod(fire_seed, 2.0) < 1.0 else -1.0
+			_charred_underlay.rotation = tilt_sign * 0.08 * settle
+			_charred_underlay.scale = Vector2(_underlay_base_scale.x, _underlay_base_scale.y * lerpf(1.0, 0.92, settle))
 
-	if is_instance_valid(_smoke_material):
-		var s_dens := 0.88 * active_ratio if phase == "active" else 0.52 * smolder_ratio
-		_smoke_material.set_shader_parameter("smoke_time", age)
-		_smoke_material.set_shader_parameter("smoke_density", s_dens)
-		_smoke_material.set_shader_parameter("warm_glow", active_ratio)
-		_smoke_material.set_shader_parameter("wind_lean", wind_lean)
-	if is_instance_valid(_smoke_quad):
-		_smoke_quad.visible = false
-	if is_instance_valid(_smoke_ribbon_layer) and phase != "extinguished":
-		_smoke_ribbon_layer.queue_redraw()
+		if is_instance_valid(_smoke_material):
+			var s_dens := 0.88 * active_ratio if phase == "active" else 0.52 * smolder_ratio
+			_smoke_material.set_shader_parameter("smoke_time", age)
+			_smoke_material.set_shader_parameter("smoke_density", s_dens)
+			_smoke_material.set_shader_parameter("warm_glow", active_ratio)
+			_smoke_material.set_shader_parameter("wind_lean", wind_lean)
+		if is_instance_valid(_smoke_quad):
+			_smoke_quad.visible = false
+		if is_instance_valid(_smoke_ribbon_layer) and phase != "extinguished":
+			_smoke_ribbon_layer.queue_redraw()
+	else:
+		if is_instance_valid(_smoke):
+			_smoke.emitting = false
+			_smoke.visible = false
+		if is_instance_valid(_smoke_quad):
+			_smoke_quad.visible = false
 
 	if is_instance_valid(firelight):
 		if phase == "active":

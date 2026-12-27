@@ -205,7 +205,7 @@ func _physics_process(delta: float) -> void:
 		velocity=Vector2.ZERO
 		melee_draw_left=maxf(0.,melee_draw_left-delta)
 		if melee_draw_left<=0.:
-			if is_instance_valid(_draw_target) and global_position.distance_to(_draw_target.global_position)<=attack_range:
+			if is_instance_valid(_draw_target) and global_position.distance_squared_to(_draw_target.global_position)<=attack_range*attack_range:
 				perform_attack(_draw_target)
 				attack_timer=maxf(.1,attack_interval-MELEE_DRAW)
 			else:
@@ -236,15 +236,8 @@ func _physics_process(delta: float) -> void:
 	_check_melee_attack()
 
 
-static var _cached_players_frame: int = -1
-static var _cached_players: Array = []
-
 static func get_cached_players(tree: SceneTree) -> Array:
-	var phys_frame := Engine.get_physics_frames()
-	if phys_frame != _cached_players_frame:
-		_cached_players_frame = phys_frame
-		_cached_players = tree.get_nodes_in_group("players")
-	return _cached_players
+	return CreatureBase.get_cached_living_players(tree)
 
 func _find_nearest_target() -> void:
 	if not is_inside_tree():
@@ -335,7 +328,7 @@ func _tick_patrol_and_alarm(delta: float) -> bool:
 	if not is_patrolling:
 		return false
 	if current_target and is_instance_valid(current_target):
-		if global_position.distance_to(current_target.global_position) <= patrol_detect_radius:
+		if global_position.distance_squared_to(current_target.global_position) <= patrol_detect_radius * patrol_detect_radius:
 			alert_patrol(true)
 			return false
 	if patrol_waypoints.size() >= 2:

@@ -3,6 +3,7 @@ extends Node
 signal state_changed(old_state: State, new_state: State)
 signal world_started(world_node: Node)
 signal world_ended(complete_state: String)
+signal progression_reward_applied(event_key: String, xp_gained: int, rank: int, unlocks: Array)
 
 enum State {
 	INIT,
@@ -88,6 +89,10 @@ var _net_rtt_ms: float = 0.0
 var _net_packet_loss_ratio: float = 0.0
 var _net_quality_tier: int = 0
 
+# Server-authoritative per-client progression ledger (idempotent keys)
+var _host_client_progression: Dictionary = {} # peer_id -> {"total_xp": int, "rewards": Dictionary}
+var _applied_progression_keys: Dictionary = {} # event_key -> true
+
 
 func _ready() -> void:
 	_connect_network_signals()
@@ -116,6 +121,8 @@ func _connect_network_signals() -> void:
 
 
 func _on_net_peer_connected(peer_id: int) -> void:
+	if multiplayer != null and multiplayer.is_server() and _host_client_progression.has(peer_id):
+		sync_client_progression_ledger(peer_id)
 	var enet_peer := _get_active_enet_peer()
 	if enet_peer == null:
 		return
@@ -406,3 +413,146 @@ func _transition_to_scene(scene_path: String) -> void:
 	if tree and ResourceLoader.exists(scene_path):
 		tree.paused = false
 		tree.call_deferred("change_scene_to_file", scene_path)
+
+
+# =============================================================================
+# SERVER-AUTHORITATIVE CLIENT PROGRESSION
+# =============================================================================
+
+func award_client_progression(
+	peer_id: int,
+	event_key: String,
+	xp_amount: int,
+	trophies: Dictionary = {},
+	unlock_ids: Array = [],
+	persist: bool = true
+) -> bool:
+	var key := event_key.strip_edges()
+	if key.is_empty():
+		return false
+	var is_lan_server: bool = multiplayer != null and multiplayer.multiplayer_peer != null and multiplayer.is_server()
+	var is_offline: bool = multiplayer == null or multiplayer.multiplayer_peer == null
+	if not is_lan_server and not is_offline:
+		return false
+
+	if not _host_client_progression.has(peer_id):
+		_host_client_progression[peer_id] = {
+			"total_xp": 0,
+			"rewards": {}
+		}
+	var entry: Dictionary = _host_client_progression[peer_id]
+	var rewards: Dictionary = entry["rewards"]
+	if rewards.has(key):
+		return false
+
+	var xp_gain := maxi(0, xp_amount)
+	entry["total_xp"] = int(entry.get("total_xp", 0)) + xp_gain
+	var payload: Dictionary = {
+		"key": key,
+		"xp": xp_gain,
+		"trophies": trophies.duplicate(true),
+		"unlocks": unlock_ids.duplicate(),
+		"total_xp": int(entry["total_xp"]),
+		"persist": persist
+	}
+	rewards[key] = payload
+
+	if is_offline or peer_id == 1:
+		_apply_progression_reward(payload)
+	else:
+		_rpc_apply_progression_reward.rpc_id(peer_id, payload)
+	return true
+
+
+func award_all_clients_progression(
+	event_key: String,
+	xp_amount: int,
+	trophies: Dictionary = {},
+	unlock_ids: Array = [],
+	persist: bool = true
+) -> int:
+	var count := 0
+	var is_offline: bool = multiplayer == null or multiplayer.multiplayer_peer == null
+	if not is_offline and not multiplayer.is_server():
+		return 0
+	if award_client_progression(1, event_key, xp_amount, trophies, unlock_ids, persist):
+		count += 1
+	if not is_offline:
+		for pid in multiplayer.get_peers():
+			if award_client_progression(int(pid), event_key, xp_amount, trophies, unlock_ids, persist):
+				count += 1
+	return count
+
+
+func sync_client_progression_ledger(peer_id: int) -> void:
+	if multiplayer == null or multiplayer.multiplayer_peer == null or not multiplayer.is_server():
+		return
+	if peer_id <= 1 or not _host_client_progression.has(peer_id):
+		return
+	var entry: Dictionary = _host_client_progression[peer_id]
+	var rewards: Dictionary = entry.get("rewards", {})
+	for key in rewards.keys():
+		var payload: Dictionary = rewards[key]
+		_rpc_apply_progression_reward.rpc_id(peer_id, payload)
+
+
+func get_host_client_progression(peer_id: int) -> Dictionary:
+	if not _host_client_progression.has(peer_id):
+		return {}
+	return (_host_client_progression[peer_id] as Dictionary).duplicate(true)
+
+
+func has_applied_progression_key(event_key: String) -> bool:
+	return _applied_progression_keys.has(event_key.strip_edges())
+
+
+func reset_progression_ledger() -> void:
+	_host_client_progression.clear()
+	_applied_progression_keys.clear()
+
+
+@rpc("authority", "reliable")
+func _rpc_apply_progression_reward(payload: Dictionary) -> void:
+	_apply_progression_reward(payload)
+
+
+func _apply_progression_reward(payload: Dictionary) -> bool:
+	var key := str(payload.get("key", "")).strip_edges()
+	if key.is_empty() or _applied_progression_keys.has(key):
+		return false
+	_applied_progression_keys[key] = true
+
+	var xp_gain := maxi(0, int(payload.get("xp", 0)))
+	var trophies_raw = payload.get("trophies", {})
+	var trophies: Dictionary = trophies_raw if trophies_raw is Dictionary else {}
+	var unlocks_raw = payload.get("unlocks", [])
+	var unlocks: Array = unlocks_raw if unlocks_raw is Array else []
+	var persist := bool(payload.get("persist", true))
+	var current_rank := 1
+
+	if has_node("/root/SaveData"):
+		var sd = get_node("/root/SaveData")
+		if xp_gain > 0 and sd.has_method("add_xp"):
+			sd.add_xp(xp_gain, persist)
+		for trophy_key in trophies.keys():
+			var amount := int(trophies[trophy_key])
+			if amount > 0 and sd.has_method("add_trophy"):
+				sd.add_trophy(str(trophy_key), amount, persist)
+		if not unlocks.is_empty() and "progress" in sd and sd.progress is Dictionary:
+			var unlocked_arr = sd.progress.get("unlocked_ids", [])
+			if unlocked_arr is Array:
+				var changed := false
+				for item_id in unlocks:
+					var s := str(item_id).strip_edges()
+					if not s.is_empty() and not unlocked_arr.has(s):
+						unlocked_arr.append(s)
+						changed = true
+				if changed:
+					sd.progress["unlocked_ids"] = unlocked_arr
+					if persist and sd.has_method("save_game"):
+						sd.save_game()
+		if sd.has_method("get_rank"):
+			current_rank = int(sd.get_rank())
+
+	progression_reward_applied.emit(key, xp_gain, current_rank, unlocks)
+	return true

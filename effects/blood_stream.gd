@@ -3,6 +3,7 @@ extends Node2D
 # newest end of the continuous ribbon follows the moving wound.
 const STEP:=1./60.
 const GRAVITY:=530.
+const LIMIT:=16
 var anchor:Node2D
 var actor:Node2D
 var local_cut:=Vector2.ZERO
@@ -31,7 +32,13 @@ func _ready()->void:
 	_phase=randf_range(0.,TAU)
 	add_to_group("blood_streams")
 	var active:=get_tree().get_nodes_in_group("blood_streams")
-	if active.size()>48:active[0].queue_free()
+	var excess:=active.size()-LIMIT
+	for i in active.size():
+		if excess<=0:break
+		var old:Node=active[i]
+		if old!=self and is_instance_valid(old) and not old.is_queued_for_deletion():
+			old.queue_free()
+			excess-=1
 
 func _land(p:Vector2,amount:float)->void:
 	if not is_instance_valid(_pool) or _pool.is_queued_for_deletion() or _pool.global_position.distance_to(p)>83.:

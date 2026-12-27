@@ -121,13 +121,13 @@ func _physics_process(delta: float) -> void:
 
 	if target_player and is_instance_valid(target_player):
 		var target_pos = target_player.global_position
-		var dist = global_position.distance_to(target_pos)
+		var dist_sq = global_position.distance_squared_to(target_pos)
 		var to_target_dir := (target_pos - global_position).normalized()
 		if to_target_dir == Vector2.ZERO:
 			to_target_dir = facing_direction
 
 		# AS2 State_Attack_Decision: range <= 5 cells, cooldown ready, clear line of sight, facing target
-		if dist <= attack_range and shoot_timer >= attack_cooldown and _has_line_of_sight(target_pos):
+		if dist_sq <= attack_range * attack_range and shoot_timer >= attack_cooldown and _has_line_of_sight(target_pos):
 			if facing_direction.dot(to_target_dir) >= 0.85:
 				_start_attack_windup(to_target_dir, false, target_player)
 				velocity = Vector2.ZERO
@@ -146,14 +146,15 @@ func _physics_process(delta: float) -> void:
 				var diff = next_pos - global_position
 				if diff.length_squared() > 4.0:
 					move_dir = diff.normalized()
-				elif dist > 50.0:
+				elif dist_sq > 2500.0:
 					move_dir = to_target_dir
-			elif dist > 50.0:
+			elif dist_sq > 2500.0:
 				move_dir = to_target_dir
-		elif dist > 50.0:
+		elif dist_sq > 2500.0:
 			move_dir = to_target_dir
 
-		var aim_dir = to_target_dir if (move_dir == Vector2.ZERO or dist <= attack_range * 0.85) else move_dir
+		var aim_range := attack_range * 0.85
+		var aim_dir = to_target_dir if (move_dir == Vector2.ZERO or dist_sq <= aim_range * aim_range) else move_dir
 		if aim_dir != Vector2.ZERO:
 			facing_direction = Vector2.from_angle(rotate_toward(facing_direction.angle(), aim_dir.angle(), 12.0 * delta))
 

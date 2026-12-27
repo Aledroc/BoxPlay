@@ -82,15 +82,15 @@ func _find_nearest_living_player() -> Node2D:
 	if not tree:
 		return null
 	var best: Node2D = null
-	var best_dist := INF
+	var best_dist_sq := INF
 	for p in ZombieEntity.get_cached_players(tree):
 		if not (p is Node2D):
 			continue
 		if p.get("is_dead"):
 			continue
-		var d := global_position.distance_to((p as Node2D).global_position)
-		if d < best_dist:
-			best_dist = d
+		var d_sq := global_position.distance_squared_to((p as Node2D).global_position)
+		if d_sq < best_dist_sq:
+			best_dist_sq = d_sq
 			best = p as Node2D
 	return best
 
@@ -113,7 +113,7 @@ func tick_fuse(delta: float) -> void:
 		if not target or not is_instance_valid(target) or target.get("is_dead"):
 			target = _find_nearest_living_player()
 		if target and is_instance_valid(target):
-			if global_position.distance_to(target.global_position) <= DETONATE_TRIGGER_RADIUS:
+			if global_position.distance_squared_to(target.global_position) <= DETONATE_TRIGGER_RADIUS * DETONATE_TRIGGER_RADIUS:
 				start_fuse()
 	else:
 		fuse_timer -= delta
@@ -149,8 +149,9 @@ func detonate() -> Array:
 						continue
 					var n2 := node as Node2D
 					var offset := n2.global_position - global_position
-					var dist := offset.length()
-					if dist <= EXPLOSION_RADIUS:
+					var dist_sq := offset.length_squared()
+					if dist_sq <= EXPLOSION_RADIUS * EXPLOSION_RADIUS:
+						var dist := sqrt(dist_sq)
 						var falloff := clampf(1.0 - (dist / EXPLOSION_RADIUS) * 0.5, 0.4, 1.0)
 						var dir := offset.normalized() if dist > 0.001 else Vector2.RIGHT
 						n2.take_damage(explosion_damage * falloff, self, dir * KNOCKBACK_FORCE * falloff)

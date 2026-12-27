@@ -1545,6 +1545,105 @@ func confirm_field_terminal(key:String)->bool:
 	return true
 
 
+const FIELD_TERMINAL_SYNC_KEYS: Array[String] = [
+	"training_terminal_running",
+	"plane_terminal_started",
+	"plane_terminal_read_complete",
+	"plane_terminal_verified",
+	"trace_terminal_started",
+	"trace_analysis_ready",
+	"trace_terminal_verified",
+	"depot_terminal_started",
+	"depot_terminal_received",
+	"route_terminal_started",
+	"route_terminal_received",
+	"upload_terminal_started",
+	"upload_terminal_verified",
+	"dispatch_terminal_started",
+	"dispatch_terminal_verified",
+	"survey_terminal_started",
+	"survey_terminal_verified",
+	"warehouse_terminal_started",
+	"warehouse_terminal_reading",
+	"commander_terminal_started",
+	"commander_terminal_verified",
+	"rescue_terminal_started",
+	"rescue_terminal_received",
+	"rescue_receipt_pending",
+	"escort_terminal_started",
+	"escort_terminal_received",
+	"capture_terminal_started",
+	"capture_terminal_verified",
+	"search_terminal_running",
+	"search_terminal_accepted",
+]
+
+
+func apply_remote_field_terminal_confirm(key: String) -> bool:
+	if confirm_field_terminal(key):
+		return true
+	match key:
+		"plane_start": state["plane_terminal_started"] = true
+		"plane_record": state["plane_terminal_verified"] = true
+		"trace_mosaic": state["trace_terminal_started"] = true
+		"trace_verify": state["trace_terminal_verified"] = true
+		"depot_archive_pages": state["depot_terminal_started"] = true
+		"depot_receipt_sign": state["depot_terminal_received"] = true
+		"route_waybill": state["route_terminal_started"] = true
+		"route_receipt": state["route_terminal_received"] = true
+		"upload_note": state["upload_terminal_started"] = true
+		"upload_seals": state["upload_terminal_verified"] = true
+		"dispatch_labels": state["dispatch_terminal_started"] = true
+		"dispatch_register": state["dispatch_terminal_verified"] = true
+		"survey_map": state["survey_terminal_started"] = true
+		"survey_register": state["survey_terminal_verified"] = true
+		"warehouse_stock": state["warehouse_terminal_started"] = true
+		"warehouse_tally": state["warehouse_terminal_reading"] = true
+		"commander_message": state["commander_terminal_started"] = true
+		"commander_archive": state["commander_terminal_verified"] = true
+		"rescue_roster": state["rescue_terminal_started"] = true
+		"rescue_receipt": state["rescue_terminal_received"] = true
+		"escort_waybill": state["escort_terminal_started"] = true
+		"escort_receipt": state["escort_terminal_received"] = true
+		"capture_roster": state["capture_terminal_started"] = true
+		"capture_register": state["capture_terminal_verified"] = true
+		"search_receipt": state["search_terminal_accepted"] = true
+		_:
+			if mode == "defuse": state["training_terminal_running"] = true
+			elif mode == "nests": state["trace_terminal_verified"] = true
+			elif mode == "demolition": state["depot_terminal_received"] = true
+			elif mode == "breach": state["route_terminal_received"] = true
+			elif mode == "upload": state["upload_terminal_verified"] = true
+			elif mode == "deliver": state["dispatch_terminal_verified"] = true
+			elif mode == "clear": state["survey_terminal_verified"] = true
+			elif mode == "destroy": state["warehouse_terminal_reading"] = true
+			elif mode == "boss": state["commander_terminal_verified"] = true
+			elif mode == "rescue": state["rescue_terminal_received"] = true
+			elif mode == "escort": state["escort_terminal_received"] = true
+			elif mode == "flag": state["capture_terminal_verified"] = true
+			elif mode == "search": state["search_terminal_running"] = true
+			else: return false
+	return true
+
+
+func field_terminal_snapshot() -> Dictionary:
+	var out: Dictionary = {"s": stage}
+	for k in FIELD_TERMINAL_SYNC_KEYS:
+		if bool(state.get(k, false)):
+			out[k] = true
+	return out
+
+
+func apply_field_terminal_snapshot(data: Dictionary) -> void:
+	if data.has("s"):
+		stage = int(data["s"])
+	for k in FIELD_TERMINAL_SYNC_KEYS:
+		if data.has(k):
+			state[k] = bool(data[k])
+		elif state.has(k):
+			state[k] = false
+
+
 func _tick_warehouse_terminal_processing(delta:float)->void:
 	if not bool(state.get("warehouse_terminal_reading",false)):return
 	var duration:=float(route[stage][3])

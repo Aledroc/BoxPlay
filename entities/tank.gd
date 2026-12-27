@@ -113,7 +113,7 @@ func _find_nearest_living_player() -> Node2D:
 			continue
 		if p.get("is_dead"):
 			continue
-		var d := global_position.distance_to((p as Node2D).global_position)
+		var d := global_position.distance_squared_to((p as Node2D).global_position)
 		if d < best_dist:
 			best_dist = d
 			best = p as Node2D
@@ -175,7 +175,7 @@ func tick_charge(delta: float) -> void:
 				if p.get("is_dead"):
 					continue
 				var n2 := p as Node2D
-				if global_position.distance_to(n2.global_position) <= CHARGE_HIT_RADIUS:
+				if global_position.distance_squared_to(n2.global_position) <= CHARGE_HIT_RADIUS * CHARGE_HIT_RADIUS:
 					var dmg := attack_damage * 1.25
 					if n2.has_method("take_damage"):
 						n2.take_damage(dmg, self, charge_direction * CHARGE_KNOCKBACK)

@@ -404,7 +404,7 @@ const WEAPONS: Dictionary = {
 		"range_px": 460.0,
 		"move_speed_mult": 0.85,
 		"rank": 8,
-		"special": "belt_100_reload_4s"
+		"special": "belt_120_reload_3_6s"
 	},
 	"flamethrower_m2a1": {
 		"id": "flamethrower_m2a1",
@@ -485,7 +485,7 @@ const WEAPONS: Dictionary = {
 		"blast_radius": 120.0,
 		"move_speed_mult": 0.9,
 		"rank": 21,
-		"special": "disposable_3_shots"
+		"special": "disposable_5_shots"
 	}
 }
 

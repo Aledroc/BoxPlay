@@ -2,6 +2,9 @@ class_name ScorchMarkDecal
 extends Node2D
 
 const SCORCH_MARK_TEX: Texture2D = preload("res://assets/effects/scorch_mark.png")
+const MAX_SCORCH_DECALS := 36
+
+static var _active_decals: Array[Node2D] = []
 
 @export var mark_radius: float = 36.0
 @export var scorch_color: Color = Color(1.0, 1.0, 1.0, 1.0)
@@ -14,7 +17,32 @@ func _ready() -> void:
 	top_level = true
 	z_as_relative = false
 	z_index = -1 # Above Background (-2), beneath characters/barrels (0)
+	_register_decal()
 	_setup_sprites()
+	set_process(false)
+	var tw := create_tween()
+	tw.tween_interval(fade_time)
+	tw.tween_property(self, "modulate:a", 0.0, 4.0)
+	tw.tween_callback(queue_free)
+
+
+func _exit_tree() -> void:
+	_active_decals.erase(self)
+
+
+func _register_decal() -> void:
+	var write_idx := 0
+	for i in range(_active_decals.size()):
+		var d := _active_decals[i]
+		if is_instance_valid(d) and not d.is_queued_for_deletion():
+			_active_decals[write_idx] = d
+			write_idx += 1
+	_active_decals.resize(write_idx)
+	_active_decals.append(self)
+	while _active_decals.size() > MAX_SCORCH_DECALS:
+		var victim := _active_decals.pop_front() as Node2D
+		if is_instance_valid(victim) and victim != self:
+			victim.queue_free()
 
 
 func _setup_sprites() -> void:
