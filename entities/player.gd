@@ -1158,21 +1158,24 @@ func apply_pickup(prefer_primary_inventory:bool=false)->Dictionary:
 			var added:=item.refill_operation_supply()
 			if added>0:refilled.append({"weapon_id":item.weapon_id,"added":added,"ammo":item.ammo,"max_ammo":item.max_ammo})
 		if not refilled.is_empty():return {"applied":true,"type":"ammo","items":refilled,"message":"Боезапас пополнен"}
+		# Do not fall through to the arcade lottery with full ammunition:
+		# a fully stocked weapon is not a real reward. Preserve the existing
+		# health reward when no ammunition is missing.
+		if health<max_health:
+			var healed:=max_health-health
+			health=max_health
+			health_changed.emit(health,max_health)
+			return {"applied":true,"type":"health","healed":healed,"message":"Здоровье восстановлено"}
+		return {"applied":false,"type":"none","message":""}
 	if prefer_primary_inventory:
 		# A delivered squad supply box always serves the missing primary
 		# inventory first, regardless of which card is currently selected.
 		# Other ordinary legacy pickups keep their original random choice.
 		var order:Array[WeaponBase]=[]
-		if operation_slots_enabled:
-			for slot in [1,2,3]:
-				var item:=operation_slots.get(slot) as WeaponBase
-				if is_instance_valid(item):order.append(item)
-			if is_instance_valid(operation_grenade):order.append(operation_grenade)
-		else:
-			for item in weapons:
-				if is_instance_valid(item) and item.weapon_category==WeaponData.CAT_PRIMARY:order.append(item)
-			for item in weapons:
-				if is_instance_valid(item) and not order.has(item):order.append(item)
+		for item in weapons:
+			if is_instance_valid(item) and item.weapon_category==WeaponData.CAT_PRIMARY:order.append(item)
+		for item in weapons:
+			if is_instance_valid(item) and not order.has(item):order.append(item)
 		for item in order:
 			if item.max_ammo>0 and item.max_ammo!=WeaponBase.INFINITE_AMMO and item.ammo<item.max_ammo:
 				return _apply_supply_inventory(item)

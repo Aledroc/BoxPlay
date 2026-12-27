@@ -80,7 +80,7 @@ func _check_overlapping_players() -> void:
 	for body in get_overlapping_bodies():
 		if body is PlayerEntity and not (body as PlayerEntity).is_dead:
 			_collect_by(body as PlayerEntity)
-			return
+			if not is_available:return
 
 
 func _on_body_entered(body: Node2D) -> void:
@@ -126,7 +126,19 @@ func _collect_by(player: PlayerEntity) -> void:
 	elif player.has_method("apply_pickup"):
 		result=player.apply_pickup(prefer_primary_inventory)
 	if not field_cache and player.has_method("refill_medkits"):
+		var before_medkits:=player.medkits
 		player.refill_medkits()
+		# Only ordinary operation crates require a real benefit. Weapon
+		# pickups, field caches and the legacy arcade keep their own rules.
+		if player.operation_slots_enabled and not has_meta("weapon_id"):
+			var medkits_added:=player.medkits-before_medkits
+			if medkits_added>0:
+				if not bool(result.get("applied",false)):
+					result={"applied":true,"type":"medkits","message":"Аптечки пополнены"}
+				result["medkits"]=medkits_added
+			if not bool(result.get("applied",false)):
+				is_available=true
+				return
 
 	_play_pickup_sound()
 	if nm and nm.is_network_active() and nm.is_host():
