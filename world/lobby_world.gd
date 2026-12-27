@@ -2646,9 +2646,9 @@ func _build_skin_modal(root: Control) -> void:
 	mat.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	mat.stretch_mode=TextureRect.STRETCH_SCALE
 	mat.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# The archive card is the background, lowered behind the full silhouette.
-	# The figure can break the upper rim while its boots stay on the card.
-	mat.offset_left=9.;mat.offset_right=-9.;mat.offset_top=57.;mat.offset_bottom=-8.
+	# The full-height archive card sits behind the full silhouette. The
+	# character is a foreground cutout, but no limb may leave its frame.
+	mat.offset_left=0.;mat.offset_right=0.;mat.offset_top=0.;mat.offset_bottom=0.
 	mat.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	mat.z_index=0
 	_skin_preview_stage.add_child(mat)
@@ -2983,11 +2983,11 @@ func _refresh_static_skin_pose()->void:
 			found=true
 		if found and bounds.size.x>0.0 and bounds.size.y>0.0:
 			var stage:=_skin_preview_stage.custom_minimum_size
-			# A full-body foreground cutout: keep the complete native rig
-			# inside the layout stage, but intentionally above the paper rim.
-			var factor:=minf((stage.x-12.0)/bounds.size.x,(stage.y-30.0)/bounds.size.y)
+			# Fit the complete native cutout to the actual mount interior,
+			# including ears, helmet, hands and both boots. Preserve foreground depth.
+			var factor:=minf((stage.x-46.0)/bounds.size.x,(stage.y-56.0)/bounds.size.y)
 			rig.scale=Vector2.ONE*factor
-			rig.position=Vector2(stage.x*.5-bounds.get_center().x*factor,stage.y-18.-bounds.end.y*factor)
+			rig.position=Vector2(stage.x*.5-bounds.get_center().x*factor,stage.y-28.-bounds.end.y*factor)
 			return
 	rig.hide();rig.queue_free();_skin_preview_rig=null
 	# Compatibility fallback is also a single frame, never a walking loop.
@@ -3002,9 +3002,9 @@ func _refresh_static_skin_pose()->void:
 				var tex:Texture2D=_skin_preview_sprite.sprite_frames.get_frame_texture(anim,0)
 				if is_instance_valid(tex) and tex.get_size().x>0 and tex.get_size().y>0:
 					var stage:=_skin_preview_stage.custom_minimum_size
-					var fit:=minf((stage.x-12.)/tex.get_size().x,(stage.y-30.)/tex.get_size().y)
+					var fit:=minf((stage.x-46.)/tex.get_size().x,(stage.y-56.)/tex.get_size().y)
 					_skin_preview_sprite.scale=Vector2.ONE*fit
-					_skin_preview_sprite.position=Vector2(stage.x*.5,stage.y-18.-tex.get_size().y*fit*.5)
+					_skin_preview_sprite.position=Vector2(stage.x*.5,stage.y-28.-tex.get_size().y*fit*.5)
 				_skin_preview_sprite.show()
 				break
 

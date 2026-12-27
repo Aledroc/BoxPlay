@@ -65,10 +65,10 @@ func run()->void:
 				for part in rig.ORDER:
 					var sprite:Sprite2D=rig.get_part(part)
 					pose[part]=sprite.get_global_transform()
-				# Keep each real part inside the reserved layout, while the
-				# full silhouette intentionally rises above the lowered card.
+				# Fit the complete foreground silhouette inside the actual
+				# archive frame; the character renders above its backing.
 				var stage:Control=lobby._skin_preview_stage
-				var safe:=Rect2(Vector2(5,5),stage.custom_minimum_size-Vector2(10,14))
+				var safe:=Rect2(Vector2(22,27),stage.custom_minimum_size-Vector2(44,54))
 				for part in rig.ORDER:
 					var sprite:Sprite2D=rig.get_part(part)
 					if not sprite.is_visible_in_tree() or not is_instance_valid(sprite.texture):continue

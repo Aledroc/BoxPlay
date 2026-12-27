@@ -19,10 +19,10 @@ func _run()->void:
 			bounds=r if not found else bounds.merge(r);found=true
 		var mat_top:=mat.position.y+mat.size.y*(11./224.)
 		var full:bool=found and Rect2(Vector2(4,4),stage.custom_minimum_size-Vector2(8,8)).encloses(bounds) and rig.part_count()==15 and rig.get_part("foot_left").visible and rig.get_part("foot_right").visible
-		var protrudes:bool=bounds.position.y<mat_top-20. and bounds.end.y>mat_top and lobby._skin_preview_holder.z_index>mat.z_index
+		var contained:bool=Rect2(Vector2(22,27),stage.custom_minimum_size-Vector2(44,54)).grow(1.).encloses(bounds) and lobby._skin_preview_holder.z_index>mat.z_index
 		var still:bool=not lobby._skin_preview_sprite.visible and lobby._skin_preview_name.text==str(lobby.LoreDataScript.get_character(row[0]).callsign)
-		var ok:=full and protrudes and still
-		print("SKIN_FOREGROUND ",row[0]," dims=",row[1]," bounds=",bounds," card_top=",mat_top," full=",full," protrudes=",protrudes," still=",still," ok=",ok)
+		var ok:=full and contained and still
+		print("SKIN_FOREGROUND ",row[0]," dims=",row[1]," bounds=",bounds," card_top=",mat_top," full=",full," contained=",contained," still=",still," ok=",ok)
 		if not ok:failed+=1
 		if OS.get_cmdline_user_args().has("--capture") and row[0]=="kratos":
 			await RenderingServer.frame_post_draw;vp.get_texture().get_image().save_png("/tmp/lotus-skin-foreground.png")
