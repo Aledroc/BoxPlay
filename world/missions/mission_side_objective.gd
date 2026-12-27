@@ -19,6 +19,17 @@ var done:=false
 var chest:Sprite2D
 var parcels:Array[Sprite2D]=[]
 var world:Node
+var state:Dictionary={}
+
+func field_terminal_offer()->Dictionary:
+	if done or flags&1 or bool(state.get("cache_terminal_started",false)):return {}
+	return {"key":"cache_labels","kind":"ledger","pos":zone,"title":"РАНЧ ХЭНД  /  БИРКИ СХРОНА","stage":0}
+
+func confirm_field_terminal(key:String)->bool:
+	if key!="cache_labels" or field_terminal_offer().is_empty():return false
+	state["cache_terminal_started"]=true
+	world._notify("БИРКИ СХРОНА СВЕРЕНЫ · ОТКРЫТИЕ")
+	return true
 
 static func supports(kind:String)->bool:
 	return kind=="side_cache"
@@ -43,7 +54,9 @@ func _sprite(tex:Texture2D,point:Vector2,sc:float)->Sprite2D:
 func tick(delta:float)->void:
 	if done or world._is_lan_client():return
 	if not flags&1:
-		if world._any_player_near_pos(zone,OPEN_RADIUS):
+		var terminal:bool=world.field_terminal_enabled()
+		if terminal and not bool(state.get("cache_terminal_started",false)):return
+		if terminal or world._any_player_near_pos(zone,OPEN_RADIUS):
 			elapsed=minf(OPEN_TIME,elapsed+delta)
 			if elapsed>=OPEN_TIME:
 				flags|=1
@@ -73,6 +86,7 @@ func progress()->float:
 func status()->String:
 	if done:return "ГОТОВО"
 	if flags&1:return "%d/2"%count()
+	if world.field_terminal_enabled():return "ОТКРЫТИЕ %d%%"%roundi(elapsed/OPEN_TIME*100.) if bool(state.get("cache_terminal_started",false)) else "E · БИРКИ СХРОНА"
 	return "ОСМОТР %d%%"%roundi(elapsed/OPEN_TIME*100.)
 
 func pin()->Vector2:

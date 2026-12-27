@@ -120,7 +120,7 @@ var _extraction_wave_timer: float = 0.0
 var _hud: MissionHud = null
 var field_terminals_enabled:=true
 var _field_terminal:Control
-var _field_terminal_obj:MissionObjective
+var _field_terminal_obj:RefCounted
 var _field_terminal_actor:PlayerEntity
 var _field_terminal_key:=""
 var _field_terminal_position:=Vector2.ZERO
@@ -864,8 +864,12 @@ func field_terminal_enabled()->bool:
 	return field_terminals_enabled and not _is_lan_client() and not _is_lan_host() and players.size()<=1
 
 func _open_field_terminal(actor:PlayerEntity)->bool:
-	if not field_terminal_enabled() or phase!="station" or actor.input_locked or actor.carrying_cargo or actor.stratagem_input_active or actor.stratagem_holding:return false
-	for obj in objectives:
+	if not field_terminal_enabled() or phase not in ["station","extraction"] or actor.input_locked or actor.carrying_cargo or actor.stratagem_input_active or actor.stratagem_holding:return false
+	var candidates:Array=[]
+	if phase=="station":candidates.append_array(objectives)
+	candidates.append_array(side_jobs)
+	for obj in candidates:
+		if not obj.has_method("field_terminal_offer"):continue
 		var offer:Dictionary=obj.field_terminal_offer()
 		if offer.is_empty():continue
 		var pos:=Vector2(offer.pos)
@@ -879,7 +883,8 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		var key:=str(offer.key)
 		var data:Dictionary=saved.get(key,{})
 		if data.is_empty():
-			data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,obj.index,key]),str(offer.kind))
+			var terminal_index:int=obj.index if obj is MissionObjective else objectives.size()+side_jobs.find(obj)
+			data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,terminal_index,key]),str(offer.kind))
 			saved[key]=data
 			obj.state["field_terminal_puzzles"]=saved
 		_field_terminal_obj=obj
@@ -889,7 +894,7 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		actor.died.connect(_on_field_terminal_actor_died)
 		actor.input_locked=true
 		actor.velocity=Vector2.ZERO;actor.move_velocity=Vector2.ZERO
-		_field_terminal.open_panel(data,obj.stage,str(offer.title))
+		_field_terminal.open_panel(data,obj.stage if obj is MissionObjective else int(offer.get("stage",0)),str(offer.title))
 		return true
 	return false
 
@@ -911,7 +916,8 @@ func _confirm_field_terminal()->void:
 
 func _tick_field_terminal()->void:
 	if not is_instance_valid(_field_terminal) or not _field_terminal.visible:return
-	if not is_instance_valid(_field_terminal_actor) or _field_terminal_actor.is_dead or _field_terminal_actor.airlift_active or _field_terminal_actor.map_open or _field_terminal_actor.global_position.distance_to(_field_terminal_position)>60.0 or _field_terminal_obj.failed or _field_terminal_obj.done or phase!="station":
+	var invalid_task:bool=not is_instance_valid(_field_terminal_obj) or _field_terminal_obj.done or (_field_terminal_obj is MissionObjective and (_field_terminal_obj.failed or phase!="station"))
+	if not is_instance_valid(_field_terminal_actor) or _field_terminal_actor.is_dead or _field_terminal_actor.airlift_active or _field_terminal_actor.map_open or _field_terminal_actor.global_position.distance_to(_field_terminal_position)>60.0 or invalid_task or phase not in ["station","extraction"] or _finished:
 		_close_field_terminal()
 
 
