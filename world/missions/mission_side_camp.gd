@@ -21,6 +21,8 @@ var hut:Sprite2D
 var seen_hits:Dictionary={}
 var done:=false
 var state:Dictionary={}
+# Local map selection only; not part of task progress or snapshots.
+var _route_index:=-1
 
 func setup(owner:Node,entry:Dictionary)->void:
 	world=owner;id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp);zone=Vector2(entry.pos)
@@ -92,6 +94,26 @@ func status()->String:
 	return "ГОТОВО" if done else "%d/%d ОЧАГОВ"%[count(),points.size()]
 func pin()->Vector2:
 	return zone
+
+# Keep the distant camp landmark and mission cues unchanged. At the
+# site, route to an unfinished prop rather than the empty camp centre.
+func map_guidance(observer:Vector2)->Dictionary:
+	if done or observer.distance_to(zone)>CAMP_RANGE:
+		_route_index=-1
+		return {"pos":zone,"codename":map_label()}
+	var best:=-1
+	var distance:=INF
+	for i in points.size():
+		if remaining[i]<=0:continue
+		var candidate:=observer.distance_to(points[i])
+		if candidate<distance:
+			distance=candidate;best=i
+	if best<0:return {"pos":zone,"codename":map_label()}
+	if _route_index>=0 and _route_index<points.size() and remaining[_route_index]>0 and observer.distance_to(points[_route_index])<=distance+12.:
+		best=_route_index
+	_route_index=best
+	return {"pos":points[best],"codename":"ОЧАГ ПРИВАЛА"}
+
 func rings()->Array[Vector4]:
 	var result:Array[Vector4]=[]
 	if done:return result

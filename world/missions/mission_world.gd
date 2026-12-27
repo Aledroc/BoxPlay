@@ -6031,9 +6031,13 @@ func _update_minimap(delta: float) -> void:
 			obj_data.append({"pos":pin.pos,"codename":ARCHIVE_ROLE_LABELS[int(pin.entry)],"done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	for pin in _capture_role_pins():
 		obj_data.append({"pos":pin.pos,"codename":"ПЛОЩАДКА" if int(pin.role)==0 else "ПОЛОТНО","done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
+	var local_observer:=_get_local_player()
 	for i in side_jobs.size():
 		var job=side_jobs[i]
-		obj_data.append({"pos":job.pin(),"codename":job.map_label(),"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"mod_revealed":false,"mod_badges":[]})
+		var guide:Dictionary={"pos":job.pin(),"codename":job.map_label()}
+		if job.has_method("map_guidance") and is_instance_valid(local_observer) and not local_observer.is_dead:
+			guide=job.map_guidance(local_observer.global_position)
+		obj_data.append({"pos":guide.pos,"codename":guide.codename,"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"mod_revealed":false,"mod_badges":[]})
 	if phase=="extraction" and extraction_state!="idle" and _hud.tracked_side_index>=0:_hud.set_tracked_side(-1)
 	var e_pos: Array[Vector2] = []
 	for e in enemies():
