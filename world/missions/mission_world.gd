@@ -5946,7 +5946,8 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 			if obj.mode=="deliver" and field_terminal_enabled():
 				var offer:Dictionary=obj.field_terminal_offer()
 				if not offer.is_empty():pos=Vector2(offer.pos)
-		if obj.mode=="flag" and obj.stage<2:pos=obj.zone
+		if obj.mode=="flag" and obj.stage<2 and obj.cargo.is_empty():
+			pos=Vector2(obj.state.get("capture_site",obj.checkpoint))
 		if obj.mode == "escort":
 			if obj.stage>=obj.route.size():
 				var jp:Node2D=obj.state.get("jeep")

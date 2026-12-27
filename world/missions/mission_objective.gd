@@ -782,7 +782,16 @@ func instruction() -> String:
 		return "4/4 · Заражённый командир появился"
 	if mode == "flag":
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if stage<2 and not bool(state.get("capture_terminal_started",false)):return "1/4 · E — табель поста; полотно можно доставить отдельно"
+			if stage<2:
+				var recording:=bool(state.get("capture_terminal_started",false))
+				var ready:=bool(state.get("capture_site_ready",false))
+				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
+				var seconds:=_capture_site_seconds()
+				if carrying:return "1/4 · Донесите полотно к мачте · затем табель [E]" if not recording else "2/4 · Донесите полотно к мачте · G — положить"
+				if not recording:return "1/4 · E — табель поста" if bool(state.get("capture_delivered",false)) else "1/4 · E — табель поста; полотно можно доставить отдельно"
+				if ready:return "2/4 · Площадка готова · подберите свёрнутый флаг"
+				if seconds==0:return "1/4 · Освободите площадку" if bool(state.get("capture_delivered",false)) else "1/4 · Подберите полотно; освободите площадку"
+				return "1/4 · Площадка %dс · можно отойти"%seconds if bool(state.get("capture_delivered",false)) else "1/4 · Площадка %dс · можно отойти за полотном"%seconds
 			if stage>=2 and int(state.get("phase",1))==1 and not bool(state.get("capture_terminal_verified",false)):return "3/4 · E — зарегистрируйте пост у мачты"
 		if stage<2:
 			var site_ready:=bool(state.get("capture_site_ready",false))
@@ -1240,6 +1249,9 @@ func _tick_plane_records(delta:float)->void:
 		stage=0
 		stage_time=0.0
 
+
+func _capture_site_seconds()->int:
+	return maxi(0,ceili(float(route[0][3])-float(state.get("capture_site_time",0.0))))
 
 func _tick_capture_preparation(delta:float)->void:
 	var base:Vector2=state.get("capture_site",checkpoint)
@@ -2282,6 +2294,16 @@ func status_text() -> String:
 			return "3/4 · %d/3" % int(state.get("archive_step", 0))
 		return "4/4 · %d%%" % roundi((1.0 - _main_ratio()) * 100.0)
 	if mode == "flag" and not done and not failed:
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2:
+				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
+				var seconds:=_capture_site_seconds()
+				if carrying:return "Полотно · затем E" if not bool(state.get("capture_terminal_started",false)) else "Полотно · к мачте"
+				if not bool(state.get("capture_terminal_started",false)):return "Табель [E]"
+				if bool(state.get("capture_site_ready",false)):return "Полотно · пост готов"
+				if seconds==0:return "Площадка занята" if bool(state.get("capture_delivered",false)) else "Полотно · площадка"
+				return "Площадка %dс"%seconds if bool(state.get("capture_delivered",false)) else "Полотно · %dс"%seconds
+			if int(state.get("phase",1))==1 and not bool(state.get("capture_terminal_verified",false)):return "Регистрация [E]"
 		if stage<2:
 			var site_pct:=roundi(clampf(float(state.get("capture_site_time",0.0))/float(route[0][3]),0.,1.)*100.)
 			return "П%d%% · Ф%d/1"%[site_pct,int(bool(state.get("capture_delivered",false)))]
