@@ -612,7 +612,7 @@ func instruction() -> String:
 	if mode=="breach" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage<2 and not bool(state.get("route_terminal_started",false)):return "E — сверка путевого листа у первой отметки"
-			if stage==2 and bool(state.get("route_sheet_delivered",false)):return "3/4 · E — приём собранного листа"
+			if stage==2 and bool(state.get("route_sheet_delivered",false)):return "3/4 · Лист принят · завершение" if bool(state.get("route_terminal_received",false)) else "3/4 · E — приём собранного листа"
 		if stage<2:return "Путевые отметки · %d/2 · ожидают подтверждения: %d" % [int(state.get("route_confirmed",0)),int(state.get("route_pending",0))] if int(state.get("route_pending",0))>0 else "Подтвердите две путевые отметки в любом порядке · %d/2" % int(state.get("route_confirmed",0))
 		if stage==2:return "3/4 · Принесите схему прохода · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "3/4 · Заберите собранную игровую схему"
 		return "4/4 · Завершите исходную игровую проверку прохода"
@@ -2198,6 +2198,10 @@ func status_text() -> String:
 		if stage==1:return "2/4 · Ведомость"
 		if stage==2:return "3/4 · %dс" % maxi(0,ceili(float(route[2][3])-stage_time))
 	if mode=="breach" and not done and not failed and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2 and not bool(state.get("route_terminal_started",false)):return "Лист [E]"
+			if stage==2 and bool(state.get("route_sheet_delivered",false)):return "Лист принят" if bool(state.get("route_terminal_received",false)) else "Приём [E]"
+			if stage==2:return "Схема · нести" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "Схема · забрать"
 		if stage<2:return "Отметки %d/2 · ждут %d" % [int(state.get("route_confirmed",0)),int(state.get("route_pending",0))] if int(state.get("route_pending",0))>0 else "Отметки %d/2" % int(state.get("route_confirmed",0))
 		if stage==2:return "3/4 · Схема"
 		return "4/4 · %d%%" % roundi(_breach_ratio()*100.0)
