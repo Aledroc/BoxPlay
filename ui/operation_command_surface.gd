@@ -162,7 +162,7 @@ func _reserve_header()->void:
 
 func objective_bottom()->float:
  var map_open:bool=is_instance_valid(source) and is_instance_valid(source._tactical_panel) and source._tactical_panel.visible
- return 133.+(minf(4,source.station_rows.size())*18.+12. if map_open else 0.)
+ return maxf(133.,Rect2(_last_layout.get("objective",Rect2())).end.y+8.) if map_open or _last_layout.has("objective") else 133.
 
 func _near_task(p:PlayerEntity)->bool:
  if not is_instance_valid(p) or p.is_dead or p.airlift_active or mission.phase!="station":return false
@@ -193,15 +193,15 @@ func _objective(p:PlayerEntity)->void:
  if extraction:
   title="ЭВАКУАЦИЯ"
   match mission.extraction_state:
-   "idle":desc="Вызовите вертолёт в зоне [E]"
+   "idle":desc="Подойдите к терминалу эвакуации и нажмите E"
    "holding":desc="Удерживайте площадку";extraction_timer=mission.extraction_timer
-   "landed":desc="Войдите в кольцо посадки";extraction_timer=mission.extraction_timer
+   "landed":desc="Подойдите к вертолёту для посадки";extraction_timer=mission.extraction_timer
    "departed":desc="Вертолёт покидает сектор"
  elif title.is_empty() or title=="-":title="КОНТАКТ С ШТАБОМ"
- elif mission.station_index>=0 and mission.station_index<mission.objectives.size() and not desc.begins_with("Войдите в круг"):
+ elif mission.station_index>=0 and mission.station_index<mission.objectives.size() and not desc.begins_with("Подойдите к месту задания"):
   var task:MissionObjective=mission.objectives[mission.station_index]
   if not desc.is_empty() and bool(task.state.get("started",false)):title=str(task.definition.get("title",title))
- var lines:=_wrap(desc,w-28.,12)
+ var lines:=_wrap(desc,w-28.,12,4)
  var frac:float=source.progress_bar.value/100. if is_instance_valid(source.progress_bar) else 0.
  var progress:=frac>.001 and frac<.999 and not extraction
  var height:=57.+maxi(lines.size(),1)*15.+(12. if progress else 0.)
@@ -239,35 +239,56 @@ func _objective(p:PlayerEntity)->void:
    yy+=17.
  _last_layout["objective"]=box
 func _objective_target(p:PlayerEntity)->Vector2:
- if mission.phase=="extraction":return mission.extract_pos
+ if mission.phase=="extraction":return mission._extraction_console_position() if mission.extraction_state=="idle" else mission.extract_pos
  var index:int=mission.station_index
  if is_instance_valid(source.tactical_map):
   var data:Array=source.tactical_map.objective_data
   if index>=0 and index<data.size():return data[index].get("pos",p.global_position)
  if index>=0 and index<mission.objectives.size():return mission.objectives[index].zone
  return p.global_position
+func _navigation_title()->String:
+ if mission.phase=="extraction":
+  return "Терминал эвакуации" if mission.extraction_state=="idle" else "Вертолёт"
+ var i:int=mission.station_index
+ if mission.phase=="station" and i>=0 and i<mission.objectives.size():
+  var task:MissionObjective=mission.objectives[i]
+  return str(task.definition.get("title",mission._station_codename(i))).capitalize()
+ return "Маршрут"
 func _bearing(p:PlayerEntity)->void:
  # A top-down sector indicator, not a fictional rotating 3D horizon.
- var x:=size.x*.5;var top:=14.;var w:=minf(226.,size.x*.29)
- var r:=Rect2(x-w*.5,top,w,35)
+ var x:=size.x*.5;var top:=14.;var w:=minf(280.,size.x*.31)
+ var r:=Rect2(x-w*.5,top,w,48)
  _plate(r,GOLD,.55)
  var target:=_objective_target(p)-p.global_position
  var dir:=target.normalized() if target.length_squared()>.01 else Vector2.UP
  var heading:=fposmod(rad_to_deg(p.facing_direction.angle())+90.,360.)
  _text(Vector2(r.position.x+9,top+14),"КУРС",10,MUTED,true)
  _right(Vector2(r.end.x-9,top+14),"%03d°"%roundi(heading),11,GOLD,true)
- var dial:=Vector2(x-24,top+23.)
+ var dial:=Vector2(x,top+23.)
  _line(dial-Vector2(46,0),dial+Vector2(46,0),Color(MUTED,.72))
  for i in range(-4,5):_line(dial+Vector2(i*11.5,-2 if i%2 else -4),dial+Vector2(i*11.5,3),MUTED)
  var mark:=dial+Vector2(clampf(dir.x,-1.,1.)*42.,0.)
  _diamond(mark,4.,GOLD,true)
- _text(Vector2(r.end.x-76,top+27),"%d ед."%roundi(target.length()),12,CREAM,true)
+ var distance:="%d ед."%roundi(target.length())
+ _text(Vector2(r.position.x+9,top+41),_navigation_title(),12,CREAM,true,w-90.)
+ _right(Vector2(r.end.x-9,top+41),distance,12,GOLD,true)
+ _last_layout["navigation_title"]=_navigation_title()
+ _last_layout["navigation_distance"]=roundi(target.length())
  for teammate in mission.players:
   if not is_instance_valid(teammate) or teammate==p or teammate.is_dead:continue
   var rel:Vector2=(teammate.global_position-p.global_position).normalized()
   draw_circle(dial+Vector2(rel.x*43.,5.),2.5,_col(teammate.get_slot_color()),true)
  _last_layout["bearing"]=r
 
+# Only generic legacy display words are translated. Proper model names,
+# user callsigns, inventory IDs and saved values stay unchanged.
+func _display_item_name(name:String)->String:
+ var names:Dictionary={"pistol":"Пистолет","shotgun":"Дробовик","grenade":"Граната","barrel":"Бочка","wall":"Стена","rocket":"Ракетница","mine":"Мина","railgun":"Рельсотрон","m2a1 flamethrower":"Огнемёт M2A1"}
+ return str(names.get(name.to_lower(),name))
+func _display_player(name:String)->String:
+ if name=="Player":return "Игрок"
+ if name.begins_with("Player ") and name.substr(7).is_valid_int():return "Игрок "+name.substr(7)
+ return name
 func _squad_status(p:PlayerEntity)->Rect2:
  var list:Array[PlayerEntity]=[]
  for each in mission.players:
@@ -279,7 +300,7 @@ func _squad_status(p:PlayerEntity)->Rect2:
   var tint:Color=other.get_slot_color()
   _plate(row,tint,.54)
   _slot_mark(row.position+Vector2(4,2),other.player_index,tint)
-  _text(row.position+Vector2(29,13.),str(other.player_name),12,CREAM,true,88.)
+  _text(row.position+Vector2(29,13.),_display_player(str(other.player_name)),12,CREAM,true,88.)
   if other.is_dead or other.airlift_active:
    _right(Vector2(row.end.x-7,row.position.y+14.),"В ПУТИ" if other.airlift_active else "ПОГИБ",11,GOLD if other.airlift_active else RED,true)
   else:
@@ -289,10 +310,10 @@ func _squad_status(p:PlayerEntity)->Rect2:
  var c:=p.get_slot_color()
  _plate(r,c,.78)
  _slot_mark(r.position+Vector2(8,7),p.player_index,c)
- _text(r.position+Vector2(33,19),str(p.player_name).to_upper(),12,CREAM,true,88.)
+ _text(r.position+Vector2(33,19),_display_player(str(p.player_name)).to_upper(),12,CREAM,true,88.)
  _right(Vector2(r.end.x-8,r.position.y+19),"ОПЕРАТИВНИК",10,MUTED)
  var wid:=_local_weapon_id(p)
- var weapon_name:="МАЧЕТЕ" if wid=="machete" else (p.active_weapon.weapon_name.to_upper() if is_instance_valid(p.active_weapon) else "БЕЗ СНАРЯЖЕНИЯ")
+ var weapon_name:="МАЧЕТЕ" if wid=="machete" else (_display_item_name(p.active_weapon.weapon_name).to_upper() if is_instance_valid(p.active_weapon) else "БЕЗ СНАРЯЖЕНИЯ")
  _icon(_weapon_art(wid),Rect2(r.position+Vector2(9,24),Vector2(65,30)))
  _text(r.position+Vector2(76,32),("%d  "%p.operation_selected_slot if p.operation_slots_enabled else "")+weapon_name,12,MUTED,true,r.size.x-86.)
  var readout:="ЛКМ" if wid=="machete" else "—"
@@ -390,7 +411,7 @@ func _condition(p:PlayerEntity)->void:
  if p.is_healing:words.append("ЛЕЧЕНИЕ")
  if p.carrying_cargo:words.append("ГРУЗ · G СБРОС")
  if p.is_crouching:words.append("ПРИСЕД")
- if p.health<p.max_health*.25 and not p.is_dead:words.append("КРИТИЧЕСКОЕ HP")
+ if p.health<p.max_health*.25 and not p.is_dead:words.append("КРИТИЧЕСКОЕ ЗДОРОВЬЕ")
  var x:=size.x*.5
  if not words.is_empty():
   var str_words:="  ·  ".join(words)
@@ -419,7 +440,7 @@ func _alerts()->void:
  var w:=minf(minf(size.x*.43,avail),maxf(145.,B.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+34.))
  var lines:=_wrap(value,w-30.,12,3)
  var center:=clampf(size.x*.5,left+w*.5,right-w*.5) if right-left>=w else size.x*.5
- var box:=Rect2(center-w*.5,92. if is_instance_valid(source._modifier_banner) and source._modifier_banner.visible else 55.,w,9.+15.*maxi(1,lines.size()))
+ var box:=Rect2(center-w*.5,92. if is_instance_valid(source._modifier_banner) and source._modifier_banner.visible else 68.,w,9.+15.*maxi(1,lines.size()))
  _plate(box,color,.70)
  _diamond(box.position+Vector2(10,12),4.,color,true)
  for i in lines.size():_text(box.position+Vector2(20,16.+15.*i),lines[i],12,CREAM,true,w-23.)

@@ -923,17 +923,29 @@ func _fade_overlay(delta: float) -> void:
 func field_terminal_enabled()->bool:
 	return field_terminals_enabled
 
-func _open_field_terminal(actor:PlayerEntity)->bool:
-	if not field_terminal_enabled() or phase not in ["station","extraction"] or actor.input_locked or actor.carrying_cargo or actor.stratagem_input_active or actor.stratagem_holding:return false
+func _nearest_field_terminal_offer(actor:PlayerEntity,radius:float)->Dictionary:
 	var candidates:Array=[]
 	if phase=="station":candidates.append_array(objectives)
 	candidates.append_array(side_jobs)
+	var nearest:Dictionary={}
+	var best:=radius
 	for obj in candidates:
 		if not obj.has_method("field_terminal_offer"):continue
 		var offer:Dictionary=obj.field_terminal_offer()
 		if offer.is_empty():continue
+		var distance:=actor.global_position.distance_to(Vector2(offer.pos))
+		if distance<=best:
+			best=distance
+			nearest={"obj":obj,"offer":offer,"distance":distance}
+	return nearest
+
+func _open_field_terminal(actor:PlayerEntity)->bool:
+	if not field_terminal_enabled() or phase not in ["station","extraction"] or actor.input_locked or actor.carrying_cargo or actor.stratagem_input_active or actor.stratagem_holding or actor.is_fitting_backwear():return false
+	var nearby:=_nearest_field_terminal_offer(actor,50.)
+	if not nearby.is_empty():
+		var obj:Variant=nearby.obj
+		var offer:Dictionary=nearby.offer
 		var pos:=Vector2(offer.pos)
-		if actor.global_position.distance_to(pos)>50.0:continue
 		if not is_instance_valid(_field_terminal):
 			var layer:=CanvasLayer.new();layer.layer=40;add_child(layer)
 			_field_terminal=FIELD_TERMINAL_PANEL.new();layer.add_child(_field_terminal)
@@ -962,25 +974,38 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 # Local-only readable interaction hint, separate from the ground rings.
 func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_dispatch_prompt):_dispatch_prompt.hide()
-	if not field_terminal_enabled() or phase!="station" or not is_instance_valid(actor) or actor.is_dead or actor.airlift_active or actor.map_open:return
+	if not field_terminal_enabled() or phase not in ["station","extraction"] or not is_instance_valid(actor) or actor.is_dead or actor.airlift_active or actor.map_open:return
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:return
-	for task in objectives:
-		if task.mode!="deliver" or task.done or task.failed or task.stage!=0:continue
-		var base:Vector2=task.state.get("dispatch_base",task.zone)
-		var offer:Dictionary=task.field_terminal_offer()
-		var started:bool=bool(task.state.get("started",false))
-		if started and offer.is_empty():continue
-		if actor.global_position.distance_to(base)>135.:continue
-		if not started and objectives.any(func(other):return other!=task and bool(other.state.get("started",false)) and not other.done and not other.failed):continue
-		if not is_instance_valid(_dispatch_prompt):
-			_dispatch_prompt=Label.new();_dispatch_prompt.name="DispatchDeskPrompt";_dispatch_prompt.z_index=9
-			_dispatch_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_dispatch_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-			_dispatch_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
-			_dispatch_prompt.add_theme_font_size_override("font_size",12);_dispatch_prompt.add_theme_color_override("font_color",Color("#e9d8a1"));_dispatch_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_dispatch_prompt.add_theme_constant_override("outline_size",4)
-			add_child(_dispatch_prompt)
-		var close:=actor.global_position.distance_to(base)<=50.
-		_dispatch_prompt.text=("[E] ПОДТВЕРДИТЬ ЗАПИСЬ" if str(offer.get("key",""))=="dispatch_registry" else "[E] СВЕРИТЬ КВИТАНЦИИ") if started and close else "ПОЛЕВОЙ СТОЛ · ПОДОЙДИТЕ"
-		_dispatch_prompt.size=Vector2(220.,22.);_dispatch_prompt.global_position=base+Vector2(-110.,-61.);_dispatch_prompt.show();return
+	var nearest:=_nearest_field_terminal_offer(actor,135.)
+	var caption:=""
+	var at:=Vector2.ZERO
+	if not nearest.is_empty():
+		var offer:Dictionary=nearest.offer
+		at=Vector2(offer.pos)
+		var title:=str(offer.title).get_slice("/",1).strip_edges()
+		if str(offer.key)=="dispatch_registry":title="ПОДТВЕРДИТЬ ЗАПИСЬ"
+		if title.is_empty():title="ПОЛЕВОЙ ТЕРМИНАЛ"
+		var ready:bool=float(nearest.distance)<=50. and not actor.input_locked and not actor.carrying_cargo and not actor.stratagem_input_active and not actor.stratagem_holding and not actor.is_fitting_backwear()
+		caption=("[E] " if ready else "ПОДОЙДИТЕ · ")+title
+		if actor.carrying_cargo:caption="СНАЧАЛА ПОЛОЖИТЕ ГРУЗ"
+	else:
+		# A not-yet-started receipt task still has an entry point.
+		for task in objectives:
+			if task.mode!="deliver" or task.done or task.failed or task.stage!=0 or bool(task.state.get("started",false)):continue
+			var base:Vector2=task.state.get("dispatch_base",task.zone)
+			if actor.global_position.distance_to(base)>135.:continue
+			if objectives.any(func(other):return other!=task and bool(other.state.get("started",false)) and not other.done and not other.failed):continue
+			at=base;caption="ПОЛЕВОЙ СТОЛ · ПОДОЙДИТЕ";break
+	if caption.is_empty():return
+	if not is_instance_valid(_dispatch_prompt):
+		_dispatch_prompt=Label.new();_dispatch_prompt.name="DispatchDeskPrompt";_dispatch_prompt.z_index=9
+		_dispatch_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_dispatch_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		_dispatch_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+		_dispatch_prompt.add_theme_font_size_override("font_size",12);_dispatch_prompt.add_theme_color_override("font_color",Color("#e9d8a1"));_dispatch_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_dispatch_prompt.add_theme_constant_override("outline_size",4)
+		add_child(_dispatch_prompt)
+	_dispatch_prompt.text=caption
+	_dispatch_prompt.size=Vector2(260.,22.);_dispatch_prompt.global_position=at+Vector2(-130.,-61.);_dispatch_prompt.show()
+
 
 func _close_field_terminal()->void:
 	if is_instance_valid(_field_terminal):_field_terminal.hide()
@@ -5080,11 +5105,11 @@ func _objective_row_status(i: int, obj: MissionObjective) -> String:
 
 func _active_objective_description() -> String:
 	if phase == "extraction":
-		return "Эвакуация · нажмите E на площадке"
+		return "Терминал эвакуации · нажмите E рядом" if extraction_state=="idle" else "Подойдите к вертолёту для посадки" if extraction_state=="landed" else "Ожидайте прибытия вертолёта"
 	if phase == "station" and station_index >= 0 and station_index < objectives.size():
 		var current := objectives[station_index]
 		if not current.done and not current.failed:
-			return current.instruction() if current.state.get("started", false) else ("Подойдите к полевому столу · " if current.mode=="deliver" and field_terminal_enabled() else "Войдите в круг · ") + _station_codename(station_index)
+			return current.instruction() if current.state.get("started", false) else ("Подойдите к полевому столу · " if current.mode=="deliver" and field_terminal_enabled() else "Подойдите к месту задания · ") + _station_codename(station_index)
 	return ""
 
 
@@ -5150,6 +5175,10 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 				pos = commander.global_position
 		elif obj.mode == "rescue" and bool(obj.state.get("cage_opened",false)):
 			pos = extract_pos
+		if field_terminal_enabled():
+			var offer:Dictionary=obj.field_terminal_offer()
+			var carrying:=obj.cargo.any(func(item):return is_instance_valid(item.get("carrier")))
+			if not offer.is_empty() and not carrying:pos=Vector2(offer.pos)
 	var mod_badges: Array[String] = []
 	if i < station_modifier_states.size():
 		var ms: Dictionary = station_modifier_states[i]
