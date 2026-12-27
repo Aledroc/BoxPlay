@@ -196,6 +196,7 @@ func _resolve_player_name(explicit: String) -> String:
 
 func _build_ui() -> void:
 	_panel = PanelContainer.new()
+	_panel.z_index=100
 	_panel.anchor_left = 0.08
 	_panel.anchor_right = 0.92
 	_panel.anchor_top = 0.66
@@ -299,6 +300,7 @@ func _refresh_ui() -> void:
 	_drink_scroll.visible = is_drinks
 	_drink_box.visible = is_drinks
 	_fit_drink_menu()
+	_fit_portraits()
 	_text_lbl.visible = not is_drinks
 	_drink_btn.visible=(mode=="talk" and _line_idx==_lines.size()-1 and _visible_chars>=_current_line().length())
 	_drink_btn.text = "ВЫПИТЬ ВДВОЁМ"
@@ -456,12 +458,13 @@ func _refresh_portraits()->void:
 
 func _fit_portraits()->void:
 	var magnify:=clampf(size.y/130.,3.2,6.0)
+	var portrait_y:=.42 if mode=="drinks" else .625
 	if is_instance_valid(_player_portrait):
-		_player_portrait.position=Vector2(size.x*(.25+.025*(1.-_speaker_focus)),size.y*.625)
+		_player_portrait.position=Vector2(size.x*(.25+.025*(1.-_speaker_focus)),size.y*portrait_y)
 		_player_portrait.scale=Vector2.ONE*magnify*lerpf(1.11,.94,_speaker_focus)
 		_player_portrait.modulate=Color.WHITE.lerp(Color(.76,.78,.72),_speaker_focus*.65)
 	if is_instance_valid(_npc_portrait):
-		_npc_portrait.position=Vector2(size.x*(.75-.025*_speaker_focus),size.y*.625)
+		_npc_portrait.position=Vector2(size.x*(.75-.025*_speaker_focus),size.y*portrait_y)
 		_npc_portrait.scale=Vector2.ONE*magnify*lerpf(.94,1.11,_speaker_focus)
 		_npc_portrait.modulate=Color.WHITE.lerp(Color(.76,.78,.72),(1.-_speaker_focus)*.65)
 	if is_instance_valid(_reaction) and is_instance_valid(_player_portrait):
@@ -487,13 +490,14 @@ func _draw() -> void:
 	draw_rect(Rect2(0,0,w,bar_h),Color("#080a08"))
 	draw_rect(Rect2(0,h-bar_h,w,bar_h),Color("#080a08"))
 
-	# Два крупных фасетных портрета: игрок слева, NPC справа
+	# Preserve the cinematic composition without covering the drink controls.
+	var portrait_y:=.42 if mode=="drinks" else .625
 	var npc := _current_npc_data()
 	var npc_col: Color = npc.get("color", Color("c9a24b"))
 	if is_instance_valid(_player_portrait):
-		_draw_native_caption(Vector2(w*.25,h*.625),player_name,player_accent)
+		_draw_native_caption(Vector2(w*.25,h*portrait_y),player_name,player_accent)
 	if is_instance_valid(_npc_portrait):
-		_draw_native_caption(Vector2(w*.75,h*.625),str(npc.get("name","")).to_upper(),npc_col)
+		_draw_native_caption(Vector2(w*.75,h*portrait_y),str(npc.get("name","")).to_upper(),npc_col)
 	else:
 		_draw_portrait(Vector2(w*.75,h*.43),npc_col,String(npc.get("name","")),false,false)
 
