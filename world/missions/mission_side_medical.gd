@@ -2,8 +2,9 @@ extends RefCounted
 ## Optional story site: piece together the abandoned infirmary's two records.
 const COT:=preload("res://assets/missions/side_medical_cot.svg")
 const CHECKED:=preload("res://assets/missions/side_medical_cot_checked.svg")
-const RUIN:=preload("res://assets/missions/foliage/approved_ruin.png")
-const SHELTER:=preload("res://assets/missions/side_medical_shelter.svg")
+# Directly reuse the approved firebase artwork, not a second approximation.
+const CAMP_ATLAS:=preload("res://assets/lobby/vn12_reference_props.png")
+const SIGN:=preload("res://assets/missions/side_medical_sign.svg")
 const EARTH:=preload("res://assets/missions/side_camp_earth.svg")
 const DESK:=preload("res://assets/missions/depot_archive_closed.svg")
 const OPEN_DESK:=preload("res://assets/missions/depot_archive_open.svg")
@@ -27,18 +28,26 @@ var state:Dictionary={}
 
 func setup(owner:Node,entry:Dictionary)->void:
 	world=owner;id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp);zone=Vector2(entry.pos)
-	var dirt:=Sprite2D.new();dirt.texture=EARTH;dirt.position=zone+Vector2(0,12);dirt.scale=Vector2.ONE*(260./EARTH.get_width());world.add_child(dirt)
-	_sprite(SHELTER,zone+Vector2(0,-47),123.)
-	_sprite(RUIN,zone+Vector2(87,-53),57.)
+	var dirt:=Sprite2D.new();dirt.texture=EARTH;dirt.position=zone+Vector2(0,12);dirt.scale=Vector2.ONE*(285./EARTH.get_width());dirt.modulate.a=.36;world.add_child(dirt)
+	_sprite(_atlas(Rect2(718,89,349,296)),zone+Vector2(-13,-57),159.,"tent_hq")
+	_sprite(_atlas(Rect2(386,797,316,218)),zone+Vector2(-13,-1),89.,"platform",0)
+	_sprite(_atlas(Rect2(55,775,276,256)),zone+Vector2(98,-50),67.,"crates")
+	_sprite(_atlas(Rect2(1108,763,286,279)),zone+Vector2(-104,-33),49.,"ammo")
+	_sprite(SIGN,zone+Vector2(45,-1),31.,"samples")
 	points.assign([zone+Vector2(-78.,23.),zone+Vector2(78.,23.)])
 	for p in points:cots.append(_sprite(COT,p,71.))
-	cots[1].flip_h=true
+
 	desk_pos=zone+Vector2(0,74.);desk=_sprite(DESK,desk_pos,52.)
 	_update_art()
 
-func _sprite(tex:Texture2D,p:Vector2,width:float)->Sprite2D:
-	var sprite:=Sprite2D.new();sprite.texture=tex;sprite.position=p;sprite.scale=Vector2.ONE*(width/tex.get_width());sprite.z_index=2
-	world.add_child(sprite);GameGroundShadow.attach(sprite,sprite,"samples",-2);return sprite
+func _atlas(region:Rect2)->AtlasTexture:
+	var tex:=AtlasTexture.new();tex.atlas=CAMP_ATLAS;tex.region=region;tex.filter_clip=true;return tex
+
+func _sprite(tex:Texture2D,p:Vector2,width:float,kind:="samples",layer:=2)->Sprite2D:
+	var sprite:=Sprite2D.new();sprite.texture=tex;sprite.position=p;sprite.scale=Vector2.ONE*(width/tex.get_width());sprite.z_index=layer
+	world.add_child(sprite)
+	if layer>0:GameGroundShadow.attach(sprite,sprite,kind,-2)
+	return sprite
 
 func count()->int:
 	var n:=0
