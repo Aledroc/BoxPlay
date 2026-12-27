@@ -3,6 +3,7 @@ extends Node
 const CELL:=96.
 const Prints:=preload("res://effects/blood_print.gd")
 var buckets:Dictionary={}
+var _membership:Dictionary={}
 
 func _ready()->void:
 	add_to_group("blood_receivers")
@@ -18,6 +19,11 @@ func _register_id(id:int)->void:
 
 func _register(art:Node2D)->void:
 	if not is_instance_valid(art) or not art.is_inside_tree():return
+	var id:=art.get_instance_id()
+	# node_added can fire again when a mission prop is reparented. Remove
+	# its previous cells before accepting (or rejecting) its new position.
+	_remove(id)
+	if art.is_queued_for_deletion():return
 	var root:=get_parent()
 	var parent:=art.get_parent()
 	while parent!=root:
@@ -36,11 +42,18 @@ func _register(art:Node2D)->void:
 		for y in range(first.y,last.y+1):
 			var key:=Vector2i(x,y)
 			if not buckets.has(key):buckets[key]={}
-			buckets[key][art.get_instance_id()]=art
+			buckets[key][id]=art
 			keys.append(key)
-	art.tree_exiting.connect(_remove.bind(keys,art.get_instance_id()),CONNECT_ONE_SHOT)
+	_membership[id]=keys
+	# Connect once; the callback resolves the most recent membership, not
+	# the stale cells captured by a previous registration.
+	var on_exit:=_remove.bind(id)
+	if not art.tree_exiting.is_connected(on_exit):
+		art.tree_exiting.connect(on_exit,CONNECT_ONE_SHOT)
 
-func _remove(keys:Array[Vector2i],id:int)->void:
+func _remove(id:int)->void:
+	var keys:Array=_membership.get(id,[])
+	_membership.erase(id)
 	for key in keys:
 		if not buckets.has(key):continue
 		buckets[key].erase(id)
