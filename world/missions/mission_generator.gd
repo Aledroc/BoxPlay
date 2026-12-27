@@ -226,9 +226,12 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	if summary_only:
 		var metadata_stations: Array[Dictionary] = []
 		for st in stations:
-			metadata_stations.append({"modifiers": st.get("modifiers", [])})
+			var objective:Dictionary=st.get("objective",{})
+			metadata_stations.append({"modifiers": st.get("modifiers", []),"codename":str(st.get("codename","")),
+				"objective":{"id":str(objective.get("id","")),"title":str(objective.get("title","")),"mode":str(objective.get("mode",""))}})
 		return {"seed": seed_value, "difficulty": difficulty_index, "name": operation_title,
-			"biome": biome, "station_count": count, "is_night": is_night, "stations": metadata_stations}
+			"biome": biome, "station_count": count, "is_night": is_night, "stations": metadata_stations,
+			"sector_id":sector_id,"side_objective_count":mini(side_count,maxi(0,candidates.size()-count))}
 
 	# 3b. Optional side objectives (2..4) placed on remaining Poisson points.
 	var side_pool: Array[Dictionary] = []

@@ -14,6 +14,12 @@ func expected_titles(plan:Dictionary)->Array:
 			var title:=str(m.get("title",""))
 			if not title.is_empty() and not result.has(title):result.append(title)
 	return result
+func briefings(plan:Dictionary)->Array:
+	var result:Array=[]
+	for st in plan.get("stations",[]):
+		var objective:Dictionary=st.get("objective",{})
+		result.append([str(st.get("codename","")),str(objective.get("id","")),str(objective.get("title","")),str(objective.get("mode",""))])
+	return result
 func fingerprint(plan:Dictionary)->String:
 	var fields:Array=[]
 	for key in ["seed","difficulty","is_night","sector_id","landing_pos","extract_pos","stations","side_objectives","trails","props","obstacles","chunk_colliders","trophies","rivers","ponds","jungle_massifs","rice_paddies","marsh_districts","rocky_districts","shore_margins","plateaus"]:
@@ -29,7 +35,7 @@ func _run()->void:
 		var start:=Time.get_ticks_usec();var summary:=MissionGenerator.generate_summary(seed_value,diff);var sum_ms:=float(Time.get_ticks_usec()-start)/1000.0
 		start=Time.get_ticks_usec();var full:=MissionGenerator.generate(seed_value,diff);var full_ms:=float(Time.get_ticks_usec()-start)/1000.0
 		var si:=ids(summary);var fi:=ids(full);var card:Array=lobby._collect_modifier_titles(summary);var actual:Array=lobby._collect_modifier_titles(full)
-		var same:bool=summary.name==full.name and summary.station_count==full.station_count and summary.is_night==full.is_night and si==fi and card==actual and card==expected_titles(summary) and actual==expected_titles(full)
+		var same:bool=summary.name==full.name and summary.station_count==full.station_count and summary.is_night==full.is_night and si==fi and card==actual and card==expected_titles(summary) and actual==expected_titles(full) and briefings(summary)==briefings(full) and summary.side_objective_count==full.side_objective_count and summary.sector_id==full.sector_id
 		if not same:mismatch+=1
 		var row={"seed":seed_value,"difficulty":diff,"summary_name":summary.name,"full_name":full.name,"summary_count":summary.station_count,"full_count":full.station_count,"night":full.is_night,"summary_ids":si,"full_ids":fi,"card_titles":card,"full_titles":actual,"layout":fingerprint(full),"summary_ms":sum_ms,"full_ms":full_ms,"same":same}
 		print("PARITY ",JSON.stringify(row));rows.append(row)
