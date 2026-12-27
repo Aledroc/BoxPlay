@@ -3621,7 +3621,11 @@ func _collect_objective_rings() -> Array[Vector4]:
 					if not bool(confirmed[i]):_add_objective_ring(rings,points[i],34.0)
 				continue
 			if kind=="calibration":
-				_add_objective_ring(rings,obj.checkpoint,32.0,float(obj.state.get("training_hold",0.0))/maxf(.01,float(obj.route[obj.stage][3])/3.0))
+				var points:Array=obj.state.get("training_points",[])
+				var times:Array=obj.state.get("training_times",[])
+				var per:=maxf(.01,float(obj.route[obj.stage][3])/3.0)
+				for i in mini(points.size(),times.size()):
+					if float(times[i])<per:_add_objective_ring(rings,points[i],32.0,float(times[i])/per)
 				continue
 			var extent := 32.0 if kind == "keys" else (34.0 if kind=="trace" else (35.0 if kind == "archive" else 78.0))
 			var fraction := float(obj.state.get("archive_hold", 0.0)) / maxf(0.01, float(obj.route[obj.stage][3]) / 3.0) if kind == "archive" else obj.stage_time / float(obj.route[obj.stage][3])

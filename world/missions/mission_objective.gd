@@ -422,6 +422,7 @@ func _begin_stage() -> void:
 			state["training_points"]=points
 			state["training_step"]=0
 			state["training_hold"]=0.0
+			state["training_times"]=[0.0,0.0,0.0]
 			checkpoint=points[0]
 		elif task[1]=="survey":
 			var points:Array[Vector2]=[_spot(6.0*PI/4.0,310.0),_spot(4.0*PI/4.0,310.0),zone]
@@ -504,7 +505,7 @@ func instruction() -> String:
 		return "4/4 · Завершите исходную игровую проверку прохода"
 	if mode=="defuse" and not route.is_empty():
 		if stage==0:return "1/4 · Принесите учебную карточку к панели · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1/4 · Подберите учебную карточку"
-		if stage in [1,2]:return "%d/4 · Сопоставьте условный символ %d/3" % [stage+1,mini(3,int(state.get("training_step",0))+1)]
+		if stage in [1,2]:return "%d/4 · Сопоставьте символы в любом порядке · %d/3" % [stage+1,int(state.get("training_step",0))]
 		return "4/4 · Завершите игровую проверку зоны"
 	if mode=="clear" and not route.is_empty():
 		if stage==0:
@@ -1040,23 +1041,39 @@ const TRAINING_BOARD_ART:=[preload("res://assets/missions/training_board_0.svg")
 # A simple fictional symbol-matching exercise; no information about, or
 # simulation of, real detection/disarming equipment.
 func _tick_calibration(delta:float,duration:float)->void:
-	var step:=int(state.get("training_step",0))
 	var points:Array=state.get("training_points",[])
-	if step>=points.size() or not mission.any_player_in_radius(points[step],32.0):return
+	var times:Array=state.get("training_times",[])
+	if points.size()!=3 or times.size()!=3:return
 	var per:=duration/3.0
+	var occupied:Dictionary={}
+	for p in mission.alive_players():
+		var nearest:=-1
+		var distance:=32.0
+		for i in points.size():
+			var d:float=p.global_position.distance_to(points[i])
+			if float(times[i])<per and d<=distance:
+				distance=d
+				nearest=i
+		if nearest>=0:occupied[nearest]=true
 	var before:=stage_time
-	var held:=minf(per,float(state.get("training_hold",0.0))+delta)
-	state["training_hold"]=held
-	stage_time=step*per+held
+	var previous:=int(state.get("training_step",0))
+	stage_time=0.0
+	var count:=0
+	var next:=-1
+	for i in points.size():
+		if occupied.has(i):times[i]=minf(per,float(times[i])+delta)
+		stage_time+=float(times[i])
+		if float(times[i])>=per:count+=1
+		elif next<0:next=i
+	state["training_step"]=count
+	state["training_times"]=times
+	state["training_hold"]=float(times[next]) if next>=0 else 0.0
 	if before<duration*.5 and stage_time>=duration*.5:_spawn_wave(4)
-	if held<per:return
-	step+=1
-	state["training_step"]=step
-	state["training_hold"]=0.0
-	if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:checkpoint_prop.texture=TRAINING_BOARD_ART[step]
-	mission.notify_objective_message(self,"СИМВОЛ ПОДТВЕРЖДЁН · %d/3" % step)
-	if step<points.size():
-		checkpoint=points[step]
+	if count>previous:
+		if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:checkpoint_prop.texture=TRAINING_BOARD_ART[count]
+		mission.notify_objective_message(self,"СИМВОЛЫ ПОДТВЕРЖДЕНЫ · %d/3" % count)
+	if next>=0:
+		checkpoint=points[next]
 		return
 	stage+=1
 	_begin_stage()
