@@ -623,7 +623,7 @@ func instruction() -> String:
 		if stage==0:return "1/4 · Принесите учебную карточку к панели · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1/4 · Подберите учебную карточку"
 		if stage in [1,2]:
 			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-				return "%d/4 · Обработка · %dс" % [stage+1,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("training_terminal_running",false)) else "%d/4 · E — учебный терминал" % (stage+1)
+				return "%d/4 · Обработка · %dс · можно отойти" % [stage+1,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("training_terminal_running",false)) else "%d/4 · E — учебный терминал" % (stage+1)
 			return "%d/4 · Сопоставьте символы в любом порядке · %d/3" % [stage+1,int(state.get("training_step",0))]
 		return "4/4 · Завершите игровую проверку зоны"
 	if mode=="clear" and not route.is_empty():
@@ -2217,8 +2217,11 @@ func status_text() -> String:
 		if stage==2:return "3/4 · Схема"
 		return "4/4 · %d%%" % roundi(_breach_ratio()*100.0)
 	if mode=="defuse" and not done and not failed and not route.is_empty():
-		if stage==0:return "1/4 · Карточка"
-		if stage in [1,2]:return "%d/4 · %d/3" % [stage+1,int(state.get("training_step",0))]
+		if stage==0:return "1/4 · Карточка · нести" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1/4 · Карточка · забрать"
+		if stage in [1,2]:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+				return "%d/4 · Обработка %dс" % [stage+1,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("training_terminal_running",false)) else "%d/4 · Панель [E]" % (stage+1)
+			return "%d/4 · %d/3" % [stage+1,int(state.get("training_step",0))]
 		return "4/4 · %d/%d" % [_defused_count(),int(params.get("count",4))]
 	if mode=="clear" and not done and not failed and not route.is_empty():
 		if stage==0:
