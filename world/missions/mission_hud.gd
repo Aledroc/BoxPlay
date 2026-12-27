@@ -282,7 +282,17 @@ class MissionMinimap extends Control:
 			var draw_p := Vector2(clampf(op.x, 8.0, w - 8.0), clampf(op.y, 8.0, h - 8.0)) if is_local_radar else op
 			var col := Color(ZoneArt.MAP_DONE,.74) if done else (ZoneArt.MAP_ACTIVE if active else ZoneArt.MAP_IDLE)
 			var r := (7.0 if show_labels else 5.6) if active else (5.8 if show_labels else 4.4)
-			if bool(obj.get("search_area",false)):
+			if bool(obj.get("optional_area",false)):
+				# Approximate field reconnaissance area, not precise POI.
+				col=ZoneArt.MAP_OPTIONAL
+				var rr:=maxf(10.,float(obj.get("area_radius",420.))*minf(w/map_size.x,h/map_size.y))
+				for arc in 4:
+					var angle:=float(arc)*PI*.5+.15
+					draw_arc(draw_p,rr,angle,angle+PI*.30,10,Color(ZoneArt.INK,.85),3.0,true)
+					draw_arc(draw_p,rr,angle,angle+PI*.30,10,col,1.3,true)
+				var marked:=int(obj.get("side_index",-1))==tracked_side_index and tracked_side_index>=0
+				draw_circle(draw_p,2.4,ZoneArt.MAP_ACTIVE if marked else col)
+			elif bool(obj.get("search_area",false)):
 				# A broad map area, not the precise concealed object.
 				col=ZoneArt.MAP_IDLE
 				var rr:=maxf(8.,MissionObjective.SEARCH_SECTOR_RADIUS*minf(w/map_size.x,h/map_size.y))
@@ -544,6 +554,12 @@ func set_optional_stations(rows:Array)->void:
 		_stations_list.add_child(row.root)
 		optional_rows[i]=row
 		set_optional_state(i,false,"ОСМОТР",0.)
+
+func set_optional_intel(index:int,title:String,reward:int)->void:
+	if not optional_rows.has(index):return
+	var row:Dictionary=optional_rows[index]
+	row.title.text="+ "+title
+	row.desc="Необязательно · +%d XP при эвакуации"%reward if reward>=0 else "Разведданные неточны · осмотрите район"
 
 func set_optional_state(index:int,done:bool,status:String,fraction:float)->void:
 	if not optional_rows.has(index):return

@@ -88,6 +88,14 @@ const SIDE_CAMP:=preload("res://world/missions/mission_side_camp.gd")
 const SIDE_MEDICAL:=preload("res://world/missions/mission_side_medical.gd")
 const SIDE_WAYPOST:=preload("res://world/missions/mission_side_waypost.gd")
 var side_jobs:Array[RefCounted]=[]
+# Local map knowledge; no changes to the existing peer packets.
+const SIDE_INTEL_GRID:=360.0
+const SIDE_INTEL_AREA:=420.0
+const SIDE_INTEL_DISCOVERY:=460.0
+const SIDE_INTEL_SURVEY:=1500.0
+var _side_intel_known:Dictionary={}
+var _side_intel_areas:Dictionary={}
+var _side_intel_surveyed_posts:Dictionary={}
 var phase: String = "landing"
 var station_index: int = -1
 
@@ -504,6 +512,9 @@ func _preload_all_stations() -> void:
 
 func _setup_side_objectives()->void:
 	side_jobs.clear()
+	_side_intel_known.clear()
+	_side_intel_areas.clear()
+	_side_intel_surveyed_posts.clear()
 	var rows:Array=[]
 	for entry in plan.get("side_objectives",[]):
 		var job:RefCounted
@@ -517,8 +528,65 @@ func _setup_side_objectives()->void:
 			"side_waypost":job=SIDE_WAYPOST.new()
 			_:continue
 		job.setup(self,entry);side_jobs.append(job)
-		rows.append({"title":job.title,"desc":"Необязательно · +%d XP при эвакуации"%job.bonus_xp})
+	# Always provide a known nearby destination and a known survey post.
+	if _side_intel_enabled():
+		var closest:=-1
+		var distance:=INF
+		for i in side_jobs.size():
+			var job=side_jobs[i]
+			var point:Vector2=job.zone
+			_side_intel_areas[i]=(point/SIDE_INTEL_GRID).floor()*SIDE_INTEL_GRID+Vector2.ONE*SIDE_INTEL_GRID*.5
+			if job.id=="side_waypost":_side_intel_known[i]=true
+			var d:=point.distance_squared_to(landing_pos)
+			if d<distance:distance=d;closest=i
+		if closest>=0:_side_intel_known[closest]=true
+	for i in side_jobs.size():
+		var job=side_jobs[i]
+		var known:=_side_intel_is_known(i)
+		rows.append({"title":job.title if known else _side_intel_title(i),"desc":"Необязательно · +%d XP при эвакуации"%job.bonus_xp if known else "Разведданные неточны · осмотрите район"})
 	if is_instance_valid(_hud):_hud.set_optional_stations(rows)
+
+# Preserve the old precise presentation for a LAN session. Local discovery
+# does not require new replicated state or a change to objective progression.
+func _side_intel_enabled()->bool:
+	return not _is_lan_host() and not _is_lan_client()
+
+func _side_intel_title(index:int)->String:
+	return "РАЙОН %02d" % (index+1)
+
+func _side_intel_is_known(index:int)->bool:
+	return not _side_intel_enabled() or bool(_side_intel_known.get(index,false))
+
+func _refresh_side_intel()->void:
+	if not _side_intel_enabled() or phase=="landing":return
+	var radius:=SIDE_INTEL_DISCOVERY+(100. if "survey" in squad_support_ids else 0.)
+	var observers:=get_alive_players()
+	for i in side_jobs.size():
+		if _side_intel_is_known(i):continue
+		var job=side_jobs[i]
+		# A job whose actual state changed must never be shown as unknown.
+		if job.done or job.progress()>0.:
+			_side_intel_known[i]=true
+			continue
+		for actor in observers:
+			if actor.global_position.distance_to(Vector2(job.zone))<=radius or actor.global_position.distance_to(Vector2(job.pin()))<=radius:
+				_side_intel_known[i]=true
+				break
+	# A finished civilian map record reveals nearby optional districts and
+	# at least one still-unknown district when there is one to discover.
+	for i in side_jobs.size():
+		var post=side_jobs[i]
+		if post.id!="side_waypost" or not post.done or _side_intel_surveyed_posts.has(i):continue
+		_side_intel_surveyed_posts[i]=true
+		var newly:=0
+		var nearest:=-1
+		var distance:=INF
+		for j in side_jobs.size():
+			if _side_intel_is_known(j):continue
+			var d:=Vector2(side_jobs[j].zone).distance_squared_to(post.zone)
+			if d<distance:distance=d;nearest=j
+			if d<=SIDE_INTEL_SURVEY*SIDE_INTEL_SURVEY:_side_intel_known[j]=true;newly+=1
+		if newly==0 and nearest>=0:_side_intel_known[nearest]=true
 
 func _tick_side_objectives(delta:float)->void:
 	if _is_lan_client() or _finished or phase=="landing":return
@@ -549,11 +617,15 @@ func _apply_side_rows()->void:
 	if not is_instance_valid(_hud):return
 	for i in side_jobs.size():
 		var job=side_jobs[i]
-		_hud.set_optional_state(i,job.done,job.status(),job.progress())
+		var known:=_side_intel_is_known(i)
+		_hud.set_optional_intel(i,job.title if known else _side_intel_title(i),job.bonus_xp if known else -1)
+		_hud.set_optional_state(i,job.done,job.status() if known else "РАЗВЕДКА",job.progress() if known else 0.)
 
 func _draw_side_rings()->void:
 	var gold:=Color("#a99b6b")
-	for job in side_jobs:
+	for i in side_jobs.size():
+		if not _side_intel_is_known(i):continue
+		var job=side_jobs[i]
 		for ring in job.rings():
 			var at:=Vector2(ring.x,ring.y)
 			preload("res://ui/objective_zone_visual.gd").draw_world_zone(_markers,at,ring.z,ring.w,true,current_room)
@@ -6042,12 +6114,18 @@ func _update_minimap(delta: float) -> void:
 	for pin in _capture_role_pins():
 		obj_data.append({"pos":pin.pos,"codename":"ПЛОЩАДКА" if int(pin.role)==0 else "ПОЛОТНО","done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	var local_observer:=_get_local_player()
+	_refresh_side_intel()
 	for i in side_jobs.size():
 		var job=side_jobs[i]
+		if not _side_intel_is_known(i):
+			var title:=_side_intel_title(i)
+			obj_data.append({"pos":_side_intel_areas.get(i,Vector2(job.zone)),"codename":title,"done":false,"active":true,"optional":true,"side_index":i,"title":title,"status":"Осмотрите район","reward":-1,"progress":0.,"optional_area":true,"area_radius":SIDE_INTEL_AREA,"mod_revealed":false,"mod_badges":[]})
+			continue
 		var guide:Dictionary={"pos":job.pin(),"codename":job.map_label()}
 		if job.has_method("map_guidance") and is_instance_valid(local_observer) and not local_observer.is_dead:
 			guide=job.map_guidance(local_observer.global_position)
 		obj_data.append({"pos":guide.pos,"codename":guide.codename,"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"mod_revealed":false,"mod_badges":[]})
+	_apply_side_rows()
 	if phase=="extraction" and extraction_state!="idle" and _hud.tracked_side_index>=0:_hud.set_tracked_side(-1)
 	var e_pos: Array[Vector2] = []
 	for e in enemies():

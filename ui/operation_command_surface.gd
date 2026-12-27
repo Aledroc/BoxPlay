@@ -291,7 +291,7 @@ func _side_brief(p:PlayerEntity)->void:
  var color:=Color("#d0bd7c")
  _plate(box,color,.78)
  _text(Vector2(x+10,y+13),"ПОБОЧНАЯ ЦЕЛЬ",9,color,true,w-70.)
- _right(Vector2(x+w-9,y+13),"+%d XP"%int(job.get("reward",0)),10,color,true)
+ _right(Vector2(x+w-9,y+13),"+%d XP"%int(job.get("reward",0)) if int(job.get("reward",0))>=0 else "? XP",10,color,true)
  _text(Vector2(x+10,y+29),str(job.get("title",job.codename)).to_upper(),13,CREAM,true,w-20.)
  _text(Vector2(x+10,y+44),str(job.get("status","")),11,CREAM,false,w-20.)
  _bar(Rect2(x+10,y+52,w-20.,4.),float(job.get("progress",0.)),color)
