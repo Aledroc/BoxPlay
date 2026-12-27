@@ -70,12 +70,14 @@ var message_box: VBoxContainer = null
 ## index -> {"title": Label, "status": Label, "bar": ProgressBar, "mark": StationMark}
 var station_rows: Dictionary = {}
 var optional_rows:Dictionary={}
+var tracked_side_index:int=-1
 
 class MissionMinimap extends Control:
 	const ZoneArt = preload("res://ui/objective_zone_visual.gd")
 	var map_size: Vector2 = Vector2(3600.0, 3600.0)
 	var player_positions: Array[Vector2] = []
 	var objective_data: Array[Dictionary] = []
+	var tracked_side_index:int=-1
 	var extract_pos: Vector2 = Vector2.ZERO
 	var landing_pos: Vector2 = Vector2.ZERO
 	var extraction_open: bool = false
@@ -286,6 +288,8 @@ class MissionMinimap extends Control:
 				col=Color(ZoneArt.MAP_OPTIONAL,.64 if done else .94)
 				draw_arc(draw_p,r,0.,TAU,16,col,1.8,true)
 				if done:draw_line(draw_p+Vector2(-2,0),draw_p+Vector2(2,0),col,1.6,true)
+				elif int(obj.get("side_index",-1))==tracked_side_index and tracked_side_index>=0:
+					draw_arc(draw_p,r+4.,0.,TAU,24,Color("d9d4a0"),2.,true)
 			elif failed:
 				col=ZoneArt.MAP_FAILED
 				draw_line(draw_p-Vector2.ONE*r*.65,draw_p+Vector2.ONE*r*.65,col,1.8,true)
@@ -316,10 +320,10 @@ class MissionMinimap extends Control:
 							badge_str += "[%s]" % str(b)
 						_map_label(draw_p,badge_str,10,ZoneArt.MAP_IDLE,15. if draw_p.y<size.y-20. else -9.)
 
-		# Trophies (visible on radar only when within 300 px of a player)
+		# Findings: normal proximity or a completed civilian route survey.
 		for tr in trophies:
 			var t_pos: Vector2 = tr.get("pos", Vector2.ZERO)
-			var visible_to_any := false
+			var visible_to_any := bool(tr.get("surveyed",false))
 			for pp in player_positions:
 				if is_trophy_visible_on_radar(t_pos, pp):
 					visible_to_any = true
@@ -328,6 +332,8 @@ class MissionMinimap extends Control:
 				continue
 			var tp := _world_to_map(t_pos, view_center, view_half)
 			var t_type := String(tr.get("type", "dogtag"))
+			if bool(tr.get("surveyed",false)):
+				draw_arc(tp,6.,0.,TAU,16,Color("96c4b8"),1.4,true)
 			match t_type:
 				"intel":
 					var d := PackedVector2Array([
@@ -765,19 +771,43 @@ func _build_minimap() -> void:
 	tactical_map.mouse_filter=Control.MOUSE_FILTER_STOP
 	tactical_map.gui_input.connect(_on_map_gui_input)
 	content.add_child(tactical_map)
-	var legend:=_mk_label("ЛКМ · поставить метку   |   TAB · закрыть",10,Color("c3c6b5"))
+	var legend:=_mk_label("ЛКМ метка · ПКМ цель · TAB",10,Color("c3c6b5"))
 	legend.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(legend)
 
 
 func _on_map_gui_input(event:InputEvent)->void:
 	if not is_instance_valid(_tactical_panel) or not _tactical_panel.visible:return
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
+		var selected:=-1
+		var distance:=15.
+		for obj in tactical_map.objective_data:
+			if not bool(obj.get("optional",false)) or bool(obj.get("done",false)):continue
+			var point:Vector2=Vector2(obj.pos)/tactical_map.map_size*tactical_map.size
+			var d:float=point.distance_to(event.position)
+			if d<distance:distance=d;selected=int(obj.get("side_index",-1))
+		set_tracked_side(-1 if selected==tracked_side_index else selected)
+		tactical_map.accept_event()
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_MIDDLE]:
 		var p:Vector2=event.position
 		if Rect2(Vector2.ZERO,tactical_map.size).has_point(p):
 			map_ping_requested.emit(p/tactical_map.size*tactical_map.map_size)
 			tactical_map.accept_event()
 
+
+func set_tracked_side(index:int)->void:
+	tracked_side_index=index
+	if is_instance_valid(tactical_map):
+		tactical_map.tracked_side_index=index
+		tactical_map.queue_redraw()
+	if is_instance_valid(command_surface):command_surface.queue_redraw()
+
+func tracked_side()->Dictionary:
+	if tracked_side_index<0 or not is_instance_valid(tactical_map):return {}
+	for obj in tactical_map.objective_data:
+		if int(obj.get("side_index",-1))==tracked_side_index and not bool(obj.get("done",false)):return obj
+	return {}
 
 func _queue_operation_layout()->void:
 	if _map_layout_queued:return
@@ -848,6 +878,7 @@ func update_minimap(
 		e_pos: Array[Vector2]) -> void:
 	if tactical_map != null and is_instance_valid(tactical_map):
 		tactical_map.set_data(m_size, p_pos, objs, ex_pos, ex_open, e_pos)
+		if tracked_side_index>=0 and tracked_side().is_empty():set_tracked_side(-1)
 
 
 func set_trophies(list: Array) -> void:

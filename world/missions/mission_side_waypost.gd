@@ -66,7 +66,9 @@ func tick(delta:float)->void:
 	if not world._any_player_near_pos(radio_pos,RADIUS):return
 	elapsed=minf(WAIT,elapsed+delta)
 	if elapsed>=WAIT:
-		stage=2;done=true;world._notify("ПУТЕВОЙ ПОСТ: маршрут записан · +%d XP при эвакуации"%bonus_xp)
+		stage=2;done=true
+		var found:int=world.count_waypost_findings(zone)
+		world._notify("ПУТЕВОЙ ПОСТ: находок на карте — %d · +%d XP"%[found,bonus_xp] if found>0 else "ПУТЕВОЙ ПОСТ: маршрут записан · +%d XP при эвакуации"%bonus_xp)
 	_update_art()
 
 func _update_art()->void:

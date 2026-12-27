@@ -161,8 +161,7 @@ func _reserve_header()->void:
  _last_layout["radio_header"]=Rect2(x,y,w,42.)
 
 func objective_bottom()->float:
- var map_open:bool=is_instance_valid(source) and is_instance_valid(source._tactical_panel) and source._tactical_panel.visible
- return maxf(133.,Rect2(_last_layout.get("objective",Rect2())).end.y+8.) if map_open or _last_layout.has("objective") else 133.
+ return maxf(133.,maxf(Rect2(_last_layout.get("objective",Rect2())).end.y,Rect2(_last_layout.get("side_brief",Rect2())).end.y)+8.)
 
 func _near_task(p:PlayerEntity)->bool:
  if not is_instance_valid(p) or p.is_dead or p.airlift_active or mission.phase!="station":return false
@@ -260,12 +259,45 @@ func _navigation_title()->String:
    if not guide.is_empty():return str(guide.title)
   return str(task.definition.get("title",mission._station_codename(i))).capitalize()
  return "Маршрут"
+func _tracked_optional()->Dictionary:
+ if not source.has_method("tracked_side") or mission.phase not in ["station","extraction"]:return {}
+ if mission.phase=="extraction" and mission.extraction_state!="idle":return {}
+ return source.tracked_side()
+
+func _side_brief(p:PlayerEntity)->void:
+ if mission.phase not in ["station","extraction"] or (mission.phase=="extraction" and mission.extraction_state!="idle"):return
+ var job:=_tracked_optional()
+ var map_open:bool=source._tactical_panel.visible
+ if job.is_empty() and not p.is_dead:
+  var nearest:=180.
+  for obj in source.tactical_map.objective_data:
+   if not bool(obj.get("optional",false)) or bool(obj.get("done",false)):continue
+   var d:float=p.global_position.distance_to(Vector2(obj.pos))
+   if d<nearest:nearest=d;job=obj
+ if job.is_empty():return
+ var w:=minf(238.,size.x*.30);var x:=size.x-w-14.
+ var y:=Rect2(_last_layout.get("objective",Rect2())).end.y+8. if _last_layout.has("objective") else 14.
+ # At low resolutions the map already communicates selected route status.
+ if map_open and y+62.>source._tactical_panel.position.y-8.:return
+ var box:=Rect2(x,y,w,62.)
+ var color:=Color("96c4b8")
+ _plate(box,color,.78)
+ _text(Vector2(x+10,y+13),"ПОБОЧНАЯ ЦЕЛЬ",9,color,true,w-70.)
+ _right(Vector2(x+w-9,y+13),"+%d XP"%int(job.get("reward",0)),10,color,true)
+ _text(Vector2(x+10,y+29),str(job.get("title",job.codename)).to_upper(),13,CREAM,true,w-20.)
+ _text(Vector2(x+10,y+44),str(job.get("status","")),11,CREAM,false,w-20.)
+ _bar(Rect2(x+10,y+52,w-20.,4.),float(job.get("progress",0.)),color)
+ _last_layout["side_brief"]=box
+
 func _bearing(p:PlayerEntity)->void:
  # A top-down sector indicator, not a fictional rotating 3D horizon.
  var x:=size.x*.5;var top:=14.;var w:=minf(280.,size.x*.31)
  var r:=Rect2(x-w*.5,top,w,48)
  _plate(r,GOLD,.55)
- var target:=_objective_target(p)-p.global_position
+ var tracked:=_tracked_optional()
+ var title:=_navigation_title() if tracked.is_empty() else str(tracked.codename).capitalize()
+ var route_color:=GOLD if tracked.is_empty() else Color("96c4b8")
+ var target:Vector2=(Vector2(tracked.pos) if not tracked.is_empty() else _objective_target(p))-p.global_position
  var dir:=target.normalized() if target.length_squared()>.01 else Vector2.UP
  var heading:=fposmod(rad_to_deg(p.facing_direction.angle())+90.,360.)
  _text(Vector2(r.position.x+9,top+14),"КУРС",10,MUTED,true)
@@ -274,11 +306,11 @@ func _bearing(p:PlayerEntity)->void:
  _line(dial-Vector2(46,0),dial+Vector2(46,0),Color(MUTED,.72))
  for i in range(-4,5):_line(dial+Vector2(i*11.5,-2 if i%2 else -4),dial+Vector2(i*11.5,3),MUTED)
  var mark:=dial+Vector2(clampf(dir.x,-1.,1.)*42.,0.)
- _diamond(mark,4.,GOLD,true)
+ _diamond(mark,4.,route_color,true)
  var distance:="%d ед."%roundi(target.length())
- _text(Vector2(r.position.x+9,top+41),_navigation_title(),12,CREAM,true,w-90.)
- _right(Vector2(r.end.x-9,top+41),distance,12,GOLD,true)
- _last_layout["navigation_title"]=_navigation_title()
+ _text(Vector2(r.position.x+9,top+41),title,12,CREAM,true,w-90.)
+ _right(Vector2(r.end.x-9,top+41),distance,12,route_color,true)
+ _last_layout["navigation_title"]=title
  _last_layout["navigation_distance"]=roundi(target.length())
  for teammate in mission.players:
   if not is_instance_valid(teammate) or teammate==p or teammate.is_dead:continue
@@ -463,6 +495,7 @@ func _draw()->void:
  if reveal>.001:
   _a=smoothstep(0.,1.,reveal)
   _objective(p)
+  _side_brief(p)
   _bearing(p)
   _a=smoothstep(.10,1.,reveal)
   var squad:=_squad_status(p)

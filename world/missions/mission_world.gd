@@ -5384,8 +5384,10 @@ func _update_minimap(delta: float) -> void:
 			obj_data.append({"pos":pin.pos,"codename":ARCHIVE_ROLE_LABELS[int(pin.entry)],"done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	for pin in _capture_role_pins():
 		obj_data.append({"pos":pin.pos,"codename":"ПЛОЩАДКА" if int(pin.role)==0 else "ПОЛОТНО","done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
-	for job in side_jobs:
-		obj_data.append({"pos":job.pin(),"codename":job.map_label(),"done":job.done,"active":not job.done,"optional":true,"mod_revealed":false,"mod_badges":[]})
+	for i in side_jobs.size():
+		var job=side_jobs[i]
+		obj_data.append({"pos":job.pin(),"codename":job.map_label(),"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"mod_revealed":false,"mod_badges":[]})
+	if phase=="extraction" and extraction_state!="idle" and _hud.tracked_side_index>=0:_hud.set_tracked_side(-1)
 	var e_pos: Array[Vector2] = []
 	for e in enemies():
 		if is_instance_valid(e):
@@ -5402,7 +5404,7 @@ func _update_minimap(delta: float) -> void:
 		var t_list: Array = []
 		for t in _trophies:
 			if is_instance_valid(t) and not t.is_collected:
-				t_list.append({"pos": t.global_position, "type": t.trophy_type})
+				t_list.append({"pos": t.global_position, "type": t.trophy_type,"surveyed":is_trophy_surveyed(t.global_position)})
 		_hud.set_trophies(t_list)
 	if _hud.has_method("update_teammate_indicators"):
 		var local_p := _get_local_player()
@@ -5416,6 +5418,20 @@ func _update_minimap(delta: float) -> void:
 			mates.append({"pos": obj_data[station_index].pos, "name": "", "color": Color(1, 1, 1, 0.82)})
 		var vp_sz := get_viewport().get_visible_rect().size
 		_hud.update_teammate_indicators(mates, get_camera_world_rect(landing_pos.x,true), vp_sz)
+
+
+# Only an actual completed side job reveals existing uncollected finds.
+func is_trophy_surveyed(pos:Vector2)->bool:
+	for job in side_jobs:
+		if job.id=="side_waypost" and job.done and pos.distance_squared_to(job.zone)<=850.*850.:return true
+	return false
+
+
+func count_waypost_findings(center:Vector2)->int:
+	var count:=0
+	for t in _trophies:
+		if is_instance_valid(t) and not t.is_collected and t.global_position.distance_squared_to(center)<=850.*850.:count+=1
+	return count
 
 
 func _any_player_near_pos(pos: Vector2, radius: float) -> bool:
