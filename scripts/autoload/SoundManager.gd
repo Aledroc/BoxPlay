@@ -199,7 +199,7 @@ func _channel(id: String) -> String:
 	return "SFX"
 
 func _ready() -> void:
-	for channel in ["SFX", "Music"] + GROUPS:
+	for channel in ["SFX", "Music", "Voice"] + GROUPS:
 		if AudioServer.get_bus_index(channel) < 0:
 			AudioServer.add_bus()
 			var index := AudioServer.bus_count - 1
@@ -210,6 +210,7 @@ func _ready() -> void:
 	AudioServer.add_bus_effect(0, limiter)
 	set_level("SFX", sfx_volume)
 	set_level("Music", music_volume)
+	set_level("Voice",.90)
 	# Build player pool
 	for i in range(MAX_POOL_SIZE):
 		var player := AudioStreamPlayer.new()
@@ -232,6 +233,7 @@ func _ready() -> void:
 		var settings := get_node("/root/Settings")
 		sfx_volume = settings.sfx_volume
 		music_volume = settings.music_volume
+		set_level("Voice",settings.voice_volume)
 
 
 func _process(delta: float) -> void:

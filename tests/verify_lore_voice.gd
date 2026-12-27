@@ -79,7 +79,11 @@ func _ready()->void:
 	SoundManager.sfx_volume=0.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	assert(not Voice.is_speaking(caption))
+	assert(Voice.is_speaking(caption))
+	Settings.voice_volume=0.
+	assert(AudioServer.is_bus_mute(AudioServer.get_bus_index("Voice")))
+	Voice.silence(caption,true)
+	Settings.voice_volume=.90
 	SoundManager.sfx_volume=.5
 	print("LORE_VOICE_OK clips=",checked," timed=",timed," speech clock, intonation effect, word mapping, mute and skip")
 	caption.queue_free()

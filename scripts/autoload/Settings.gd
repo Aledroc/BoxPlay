@@ -44,6 +44,15 @@ var sfx_volume: float = 0.4:
 			apply_audio()
 			settings_updated.emit()
 
+# Dialogue has its own bus directly under Master; legacy profiles default
+# to a clearly audible level without depending on the SFX slider.
+var voice_volume:float=.90:
+	set(val):
+		voice_volume=clampf(val,0.,1.)
+		if not _is_applying:
+			apply_audio()
+			settings_updated.emit()
+
 # -1 = Monitor refresh rate, 0 = Unlimited, >0 = explicit FPS cap (30, 60, 120, 144, ...)
 var fps_limit: int = 60:
 	set(val):
@@ -143,6 +152,7 @@ func apply_audio() -> void:
 		var sm := get_node("/root/SoundManager")
 		sm.sfx_volume = sfx_volume
 		sm.music_volume = music_volume
+		sm.set_level("Voice",voice_volume)
 		for channel in sm.GROUPS:
 			sm.set_level(channel, mix_levels.get(channel, 1.))
 
@@ -172,6 +182,7 @@ func load_settings(path: String = "") -> bool:
 	master_volume = float(config.get_value("audio", "master_volume", 0.5))
 	music_volume = float(config.get_value("audio", "music_volume", 0.7))
 	sfx_volume = float(config.get_value("audio", "sfx_volume", 0.4))
+	voice_volume = float(config.get_value("audio", "voice_volume", 0.9))
 	fps_limit = int(config.get_value("display", "fps_limit", 60))
 	vsync_enabled = bool(config.get_value("display", "vsync_enabled", true))
 	player_name = str(config.get_value("profile", "player_name", "Player"))
@@ -194,6 +205,7 @@ func save_settings(path: String = "") -> bool:
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("audio", "sfx_volume", sfx_volume)
+	config.set_value("audio","voice_volume",voice_volume)
 	config.set_value("display", "fps_limit", fps_limit)
 	config.set_value("display", "vsync_enabled", vsync_enabled)
 	config.set_value("profile", "player_name", player_name)
@@ -211,7 +223,7 @@ func save_settings(path: String = "") -> bool:
 func reset_audio_video_to_defaults()->void:
 	mix_levels.clear()
 	_is_applying=true
-	master_volume=.5;music_volume=.7;sfx_volume=.4;fps_limit=60;vsync_enabled=true
+	master_volume=.5;music_volume=.7;sfx_volume=.4;voice_volume=.9;fps_limit=60;vsync_enabled=true
 	_is_applying=false
 	apply_all();settings_updated.emit()
 
@@ -222,6 +234,7 @@ func reset_to_defaults() -> void:
 	master_volume = 0.5
 	music_volume = 0.7
 	sfx_volume = 0.4
+	voice_volume = .90
 	fps_limit = 60
 	vsync_enabled = true
 	player_name = "Player"

@@ -22,6 +22,8 @@ const FPS_OPTIONS: Array[Dictionary] = [
 @onready var music_value_label: Label = $Card/Margin/VBox/AudioSection/VBox/MusicRow/MusicValueLabel
 @onready var sfx_slider: HSlider = $Card/Margin/VBox/AudioSection/VBox/SfxRow/SfxSlider
 @onready var sfx_value_label: Label = $Card/Margin/VBox/AudioSection/VBox/SfxRow/SfxValueLabel
+@onready var voice_slider: HSlider = $Card/Margin/VBox/AudioSection/VBox/VoiceRow/VoiceSlider
+@onready var voice_value_label: Label = $Card/Margin/VBox/AudioSection/VBox/VoiceRow/VoiceValueLabel
 @onready var fps_option_button: OptionButton = $Card/Margin/VBox/VideoSection/VBox/FpsRow/FpsOptionButton
 @onready var vsync_toggle: CheckButton = $Card/Margin/VBox/VideoSection/VBox/VsyncRow/VsyncToggle
 @onready var reset_button: Button = $Card/Margin/VBox/ButtonsRow/ResetButton
@@ -309,6 +311,8 @@ func _connect_signals() -> void:
 
 	if sfx_slider:
 		sfx_slider.value_changed.connect(_on_sfx_changed)
+	if voice_slider:
+		voice_slider.value_changed.connect(_on_voice_changed)
 
 	if fps_option_button:
 		fps_option_button.item_selected.connect(_on_fps_selected)
@@ -325,6 +329,7 @@ func _sync_ui_from_settings() -> void:
 	var master_v := 0.5
 	var music_v := 0.7
 	var sfx_v := 0.4
+	var voice_v:=.90
 	var fps_v := 60
 	var vsync_v := true
 
@@ -333,6 +338,7 @@ func _sync_ui_from_settings() -> void:
 		master_v = s.master_volume
 		music_v = s.music_volume
 		sfx_v = s.sfx_volume
+		voice_v=s.voice_volume
 		fps_v = s.fps_limit
 		vsync_v = s.vsync_enabled
 
@@ -342,10 +348,12 @@ func _sync_ui_from_settings() -> void:
 		music_slider.value = music_v
 	if sfx_slider:
 		sfx_slider.value = sfx_v
+	if voice_slider:voice_slider.value=voice_v
 
 	_update_volume_label(master_value_label, master_v)
 	_update_volume_label(music_value_label, music_v)
 	_update_volume_label(sfx_value_label, sfx_v)
+	_update_volume_label(voice_value_label,voice_v)
 
 	if fps_option_button:
 		var matched_idx := 1 # Default 60 FPS
@@ -410,6 +418,10 @@ func _on_sfx_changed(val: float) -> void:
 	if has_node("/root/Settings"):
 		get_node("/root/Settings").sfx_volume = val
 
+func _on_voice_changed(val:float)->void:
+	_update_volume_label(voice_value_label,val)
+	if not _syncing_ui and has_node("/root/Settings"):Settings.voice_volume=val
+
 
 const SAMPLES := {
 	"Master":"Object.Pickup.wav", "Music":"airlift/insertion.ogg",
@@ -445,7 +457,7 @@ func _build_mixer() -> void:
 	box.get_node("SectionTitle").hide()
 	box.add_child(switch)
 	box.move_child(switch, 0)
-	var sliders := {"Master":master_slider,"Music":music_slider,"SFX":sfx_slider}
+	var sliders := {"Master":master_slider,"Music":music_slider,"SFX":sfx_slider,"Voice":voice_slider}
 	var titles := ["Оружие и взрывы","Существа","Мир и шаги","Интерфейс"]
 	for index in SoundManager.GROUPS.size():
 		var channel: String = SoundManager.GROUPS[index]
@@ -499,8 +511,8 @@ func _listen(channel: String) -> void:
 		_preview_fade.kill()
 	_preview.stop()
 	_preview.bus = channel
-	_preview.stream = SoundManager.get_sound_stream(SAMPLES[channel])
-	_preview.volume_db = -6. if channel=="Master" else -3.
+	_preview.stream = preload("res://ui/lore_voice.gd").load_clip("bar_3") if channel=="Voice" else SoundManager.get_sound_stream(SAMPLES[channel])
+	_preview.volume_db = 0. if channel=="Voice" else (-6. if channel=="Master" else -3.)
 	_preview.play()
 	_end_preview.start(3.)
 

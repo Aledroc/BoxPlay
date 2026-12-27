@@ -153,6 +153,32 @@ theme_override_font_sizes/font_size = 13
 text = "40% (-8 dB)"
 horizontal_alignment = 2
 
+[node name="VoiceRow" type="HBoxContainer" parent="Card/Margin/VBox/AudioSection/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Label" type="Label" parent="Card/Margin/VBox/AudioSection/VBox/VoiceRow"]
+custom_minimum_size = Vector2(145, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Голоса"
+
+[node name="VoiceSlider" type="HSlider" parent="Card/Margin/VBox/AudioSection/VBox/VoiceRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_default_cursor_shape = 2
+max_value = 1.0
+step = 0.05
+value = 0.9
+
+[node name="VoiceValueLabel" type="Label" parent="Card/Margin/VBox/AudioSection/VBox/VoiceRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "90% (-1 dB)"
+horizontal_alignment = 2
+
 [node name="VideoSection" type="PanelContainer" parent="Card/Margin/VBox"]
 layout_mode = 2
 

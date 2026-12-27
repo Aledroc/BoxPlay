@@ -42,7 +42,7 @@ static func load_clip(key:String)->AudioStreamOggVorbis:
 
 static func say(caption:Control,key:String,typing:bool=false,prefix:int=0,mood:String="quiet")->float:
 	stop_current()
-	if not is_instance_valid(caption) or not DATA.CLIPS.has(key) or not SoundManager.sound_active or SoundManager.sfx_volume<=0.:return 0.
+	if not is_instance_valid(caption) or not DATA.CLIPS.has(key) or not SoundManager.sound_active:return 0.
 	var clip:=load_clip(key)
 	if clip==null:return 0.
 	var voice:=new()
@@ -64,8 +64,8 @@ static func say(caption:Control,key:String,typing:bool=false,prefix:int=0,mood:S
 			caption.text="[voice_shake]"+caption.text+"[/voice_shake]"
 	voice._original_text=caption.text
 	if typing:caption.visible_characters=prefix
-	voice.bus=&"SFX" if AudioServer.get_bus_index("SFX")>=0 else &"Master"
-	voice.volume_db=linear_to_db(SoundManager.sfx_volume)
+	voice.bus=&"Voice" if AudioServer.get_bus_index("Voice")>=0 else &"Master"
+	voice.volume_db=0.
 	voice.stream=clip
 	caption.add_child(voice)
 	_active=voice
@@ -107,9 +107,8 @@ static func count_at(meta:Dictionary,t:float)->int:
 	return str(meta.get("text","")).length()
 
 func _process(_delta:float)->void:
-	if not is_instance_valid(_caption) or not _caption.is_visible_in_tree() or _caption.text!=_original_text or not SoundManager.sound_active or SoundManager.sfx_volume<=0.:
+	if not is_instance_valid(_caption) or not _caption.is_visible_in_tree() or _caption.text!=_original_text or not SoundManager.sound_active:
 		cancel(true);return
-	volume_db=linear_to_db(SoundManager.sfx_volume)
 	var t:=maxf(0.,get_playback_position()+AudioServer.get_time_since_last_mix()-AudioServer.get_output_latency())
 	if _typing:
 		_last_count=maxi(_last_count,count_at(_clip,t))
