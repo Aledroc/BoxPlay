@@ -249,13 +249,16 @@ func _process(delta:float)->void:
 	if _clock<interval:
 		_layer.set_instance_shader_parameter("blend_step",_clock/interval)
 		return
-	_join_neighbors()
 	for n in mini(2,int(_clock/interval)):
 		_clock-=interval
 		if _steps_left>0:_step()
 	_join_neighbors()
 	if _dirty:
-		_render()
+		var cam := get_viewport().get_camera_2d() if is_inside_tree() else null
+		var cam_near := not is_instance_valid(cam) or global_position.distance_squared_to(cam.global_position) <= 1100.0 * 1100.0
+		_layer.visible = cam_near
+		if cam_near:
+			_render()
 	_layer.set_instance_shader_parameter("blend_step",minf(1.,_clock/interval))
 	if _steps_left<=0 and not pending:
 		if _dirty:_render()

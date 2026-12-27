@@ -1,9 +1,15 @@
 extends Node2D
 # Each sample carries volume and a world-space trajectory. Only the
 # newest end of the continuous ribbon follows the moving wound.
-const STEP:=1./60.
+const STEP:=1./45.
 const GRAVITY:=530.
-const LIMIT:=16
+const LIMIT:=12
+const REDRAW_INTERVAL:=1./45.
+const MAX_DRAW_DIST_SQ:=850.*850.
+static var _quad:=PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
+static var _quad_col:=PackedColorArray([Color.WHITE])
+static var _empty_uv:=PackedVector2Array()
+var _redraw_timer:=0.
 var anchor:Node2D
 var actor:Node2D
 var local_cut:=Vector2.ZERO
@@ -91,7 +97,12 @@ func _process(delta:float)->void:
 		return
 	_width=thickness*(1.-.77*smoothstep(duration*.18,duration+.18,_time))
 	_path=path
-	queue_redraw()
+	_redraw_timer-=delta
+	if _redraw_timer<=0.:
+		_redraw_timer=REDRAW_INTERVAL
+		var cam:=get_viewport().get_camera_2d() if is_inside_tree() else null
+		if not is_instance_valid(cam) or cut.distance_squared_to(cam.global_position)<=MAX_DRAW_DIST_SQ:
+			queue_redraw()
 
 # Paint a connected silhouette, varying the banks independently. Facets
 # travel away from the cut with the liquid instead of flickering in place.
@@ -142,6 +153,11 @@ func _draw()->void:
 				d=a.lerp(d,.23+.34*lit[j])
 				a=a.lerp(d,.53)
 				b=b.lerp(c,.53)
-			draw_primitive(PackedVector2Array([a,b,c,d]),PackedColorArray([tone]),PackedVector2Array())
+			_quad[0]=a
+			_quad[1]=b
+			_quad[2]=c
+			_quad[3]=d
+			_quad_col[0]=tone
+			draw_primitive(_quad,_quad_col,_empty_uv)
 			if layer==2 and lit[i]>1.03 and _width>2.:
 				draw_line(a,b,Color("f1a569"),.39,true)

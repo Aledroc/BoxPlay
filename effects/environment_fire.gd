@@ -62,9 +62,20 @@ const MAX_ACTIVE_FIRES := 20
 const MAX_ACTIVE_LIGHTS := 5
 const LOD_SMOKE_DIST_SQ := 750.0 * 750.0
 const CONTACT_TICK_INTERVAL := 0.35
+const VISUAL_TICK_INTERVAL := 1.0 / 30.0
 
 const ACTIVE_FIRES_GROUP := "active_environment_fires"
 static var _light_budget_frame: int = -1
+static var _wind_cache_frame: int = -1
+static var _cached_wind_dir: Vector2 = Vector2(0.92, 0.39)
+static var _cached_wind_strength: float = 0.30
+static var _cached_wind_phase: float = 0.0
+static var _ribbon_pts := PackedVector2Array()
+static var _ribbon_verts := PackedVector2Array()
+static var _ribbon_cols := PackedColorArray()
+static var _ribbon_indices := PackedInt32Array()
+static var _facet_poly := PackedVector2Array()
+var _visual_timer: float = 0.0
 
 var burn_duration := 10.0
 var smolder_duration := 12.0
@@ -143,6 +154,7 @@ func _ready() -> void:
 	_flame_color_shift = _rng.randf_range(-0.65, 0.65)
 	_flame_asymmetry = _rng.randf_range(-0.28, 0.28)
 	_char_anim_style = _rng.randi_range(0, 3)
+	_visual_timer = float(absp_id_phase())
 
 	if campfire:
 		if _campfire_logs_tex == null:
@@ -497,8 +509,16 @@ func _attach_burn_shader_and_underlay() -> void:
 
 
 func _init_particle_pools() -> void:
+	_ember_init()
+
+
+func absp_id_phase() -> float:
+	return float(absi(get_instance_id()) % 17) / 17.0 * VISUAL_TICK_INTERVAL
+
+
+func _ember_init() -> void:
 	_embers.clear()
-	var ember_count := 4 if ground_patch else 7
+	var ember_count := 4 if ground_patch else 6
 	for i in range(ember_count):
 		_embers.append({
 			"x": _rng.randf_range(-fire_size * 0.60, fire_size * 0.60),
@@ -509,27 +529,27 @@ func _init_particle_pools() -> void:
 		})
 
 	_falling_facets.clear()
-	var facet_count := 6 if ground_patch else 14
+	var facet_count := 4 if ground_patch else 9
 	for i in range(facet_count):
 		_falling_facets.append(_make_falling_facet(lerpf(0.0, 1.0, float(i) / float(maxi(1, facet_count)))))
 
 	_ash_flakes.clear()
-	var ash_count := 10 if ground_patch else 24
+	var ash_count := 6 if ground_patch else 14
 	for i in range(ash_count):
 		_ash_flakes.append(_make_ash_flake(lerpf(0.0, 1.0, float(i) / float(maxi(1, ash_count)))))
 
 	_sparks.clear()
-	var spark_count := 4 if ground_patch else 8
+	var spark_count := 3 if ground_patch else 6
 	for i in range(spark_count):
 		_sparks.append(_make_spark(lerpf(0.0, 1.0, float(i) / float(maxi(1, spark_count)))))
 
 	_smoke_puffs.clear()
-	var puff_count := 4 if ground_patch else 8
+	var puff_count := 3 if ground_patch else 6
 	for i in range(puff_count):
 		_smoke_puffs.append(_make_smoke_puff(lerpf(0.0, 1.0, float(i) / float(maxi(1, puff_count)))))
 
 	_smoke_ribbons.clear()
-	var r_count := 4 if ground_patch else 6
+	var r_count := 3 if ground_patch else 4
 	for i in range(r_count):
 		_smoke_ribbons.append(_make_smoke_ribbon(lerpf(0.05, 0.95, float(i) / float(maxi(1, r_count))), i))
 
@@ -559,32 +579,46 @@ func _build_smoke_ribbon_points(r: Dictionary, head_u: float, tail_u: float) -> 
 	var stem_top := base + Vector2(wind_push, -h * 0.62)
 	var curl_center := stem_top + Vector2(csign * spiral_r, -spiral_r * 0.35 * SMOKE_ISO_Y_SQUASH)
 	var base_ang := (-Vector2(csign, 0.0)).angle()
-	var steps := 24
-	var pts := PackedVector2Array()
+	var steps := 14
+	if _ribbon_pts.size() != steps + 1:
+		_ribbon_pts.resize(steps + 1)
 	for s in range(steps + 1):
 		var u := lerpf(tail_u, head_u, float(s) / float(steps))
 		if u <= 0.58:
 			var k := u / 0.58
 			var rise := k * h * 0.62
 			var drift_x := wind_push * pow(k, 1.25) + sin(k * PI * 1.45) * wave_amp * csign * (1.0 - k * 0.25)
-			pts.append(base + Vector2(drift_x, -rise))
+			_ribbon_pts[s] = base + Vector2(drift_x, -rise)
 		else:
 			var k := (u - 0.58) / 0.42
 			var ang := base_ang + csign * k * turns * TAU
 			var rad := spiral_r * lerpf(1.0, 0.22, pow(k, 0.9))
 			var off := Vector2.from_angle(ang) * rad
 			off.y *= SMOKE_ISO_Y_SQUASH
-			pts.append(curl_center + off)
-	return pts
+			_ribbon_pts[s] = curl_center + off
+	return _ribbon_pts
 
 
 func _draw_tapered_smoke_ribbon(layer: Node2D, pts: PackedVector2Array, max_width: float, base_col: Color, top_col: Color) -> void:
 	if pts.size() < 3 or (base_col.a <= 0.005 and top_col.a <= 0.005):
 		return
 	var n := pts.size()
-	var verts := PackedVector2Array()
-	var cols := PackedColorArray()
-	var indices := PackedInt32Array()
+	var vert_count := n * 2
+	var idx_count := (n - 1) * 6
+	if _ribbon_verts.size() != vert_count:
+		_ribbon_verts.resize(vert_count)
+		_ribbon_cols.resize(vert_count)
+	if _ribbon_indices.size() != idx_count:
+		_ribbon_indices.resize(idx_count)
+		for i in range(n - 1):
+			var idx := i * 2
+			var base_i := i * 6
+			_ribbon_indices[base_i] = idx
+			_ribbon_indices[base_i + 1] = idx + 2
+			_ribbon_indices[base_i + 2] = idx + 3
+			_ribbon_indices[base_i + 3] = idx
+			_ribbon_indices[base_i + 4] = idx + 3
+			_ribbon_indices[base_i + 5] = idx + 1
 	for i in range(n):
 		var tangent: Vector2
 		if i == 0:
@@ -602,19 +636,12 @@ func _draw_tapered_smoke_ribbon(layer: Node2D, pts: PackedVector2Array, max_widt
 		var a_fade := pow(maxf(s, 0.0), 0.65)
 		var vc := base_col.lerp(top_col, u)
 		vc.a *= a_fade
-		verts.append(pts[i] + normal * w)
-		verts.append(pts[i] - normal * w)
-		cols.append(vc)
-		cols.append(vc)
-	for i in range(n - 1):
-		var idx := i * 2
-		indices.append(idx)
-		indices.append(idx + 2)
-		indices.append(idx + 3)
-		indices.append(idx)
-		indices.append(idx + 3)
-		indices.append(idx + 1)
-	RenderingServer.canvas_item_add_triangle_array(layer.get_canvas_item(), indices, verts, cols)
+		var v_i := i * 2
+		_ribbon_verts[v_i] = pts[i] + normal * w
+		_ribbon_verts[v_i + 1] = pts[i] - normal * w
+		_ribbon_cols[v_i] = vc
+		_ribbon_cols[v_i + 1] = vc
+	RenderingServer.canvas_item_add_triangle_array(layer.get_canvas_item(), _ribbon_indices, _ribbon_verts, _ribbon_cols)
 
 
 func _draw_smoke_ribbons() -> void:
@@ -641,9 +668,8 @@ func _draw_smoke_ribbons() -> void:
 		var tail_u := clampf(head_u - 0.78, 0.0, 0.65)
 		var pts := _build_smoke_ribbon_points(r, head_u, tail_u)
 		var max_w := float(r["width"])
-		_draw_tapered_smoke_ribbon(_smoke_ribbon_layer, pts, max_w * 2.8, Color(base_col.r, base_col.g, base_col.b, base_col.a * fade * 0.18), Color(top_col.r, top_col.g, top_col.b, top_col.a * fade * 0.14))
-		_draw_tapered_smoke_ribbon(_smoke_ribbon_layer, pts, max_w * 1.25, Color(base_col.r, base_col.g, base_col.b, base_col.a * fade * 0.42), Color(top_col.r, top_col.g, top_col.b, top_col.a * fade * 0.36))
-		_draw_tapered_smoke_ribbon(_smoke_ribbon_layer, pts, max_w * 0.45, Color(minf(1.0, base_col.r + 0.10), minf(1.0, base_col.g + 0.10), minf(1.0, base_col.b + 0.08), base_col.a * fade * 0.34), Color(0.90, 0.90, 0.84, top_col.a * fade * 0.28))
+		_draw_tapered_smoke_ribbon(_smoke_ribbon_layer, pts, max_w * 2.5, Color(base_col.r, base_col.g, base_col.b, base_col.a * fade * 0.22), Color(top_col.r, top_col.g, top_col.b, top_col.a * fade * 0.16))
+		_draw_tapered_smoke_ribbon(_smoke_ribbon_layer, pts, max_w * 1.05, Color(base_col.r, base_col.g, base_col.b, base_col.a * fade * 0.52), Color(top_col.r, top_col.g, top_col.b, top_col.a * fade * 0.44))
 
 
 func _make_falling_facet(initial_t: float = 0.0) -> Dictionary:
@@ -710,19 +736,33 @@ func get_phase() -> String:
 
 
 func _sample_wind() -> void:
+	var frame := Engine.get_process_frames() if is_inside_tree() else -1
+	if frame >= 0 and frame == _wind_cache_frame:
+		_wind_dir = _cached_wind_dir
+		_wind_strength = _cached_wind_strength
+		_wind_phase = _cached_wind_phase
+		return
 	var room := get_tree().get_first_node_in_group("environment_reactive_room") if is_inside_tree() else null
 	if is_instance_valid(room) and room.has_method("get_atmosphere"):
 		var atm = room.get_atmosphere()
 		if is_instance_valid(atm) and atm.has_method("get_wind_fx"):
 			var wind = atm.get_wind_fx()
 			if is_instance_valid(wind):
-				_wind_dir = wind.get_wind_direction()
-				_wind_strength = float(wind.get_wind_strength())
-				_wind_phase = float(wind.get_wind_phase())
+				_cached_wind_dir = wind.get_wind_direction()
+				_cached_wind_strength = float(wind.get_wind_strength())
+				_cached_wind_phase = float(wind.get_wind_phase())
+				_wind_cache_frame = frame
+				_wind_dir = _cached_wind_dir
+				_wind_strength = _cached_wind_strength
+				_wind_phase = _cached_wind_phase
 				return
-	_wind_dir = Vector2(0.92, 0.39)
-	_wind_strength = 0.30
-	_wind_phase += 0.015
+	_wind_cache_frame = frame
+	_cached_wind_dir = Vector2(0.92, 0.39)
+	_cached_wind_strength = 0.30
+	_cached_wind_phase += 0.015
+	_wind_dir = _cached_wind_dir
+	_wind_strength = _cached_wind_strength
+	_wind_phase = _cached_wind_phase
 
 
 func _process(delta: float) -> void:
@@ -732,25 +772,34 @@ func _process(delta: float) -> void:
 
 	var cam_pos := _get_camera_pos()
 	_refresh_light_budget(cam_pos)
-	var is_far := global_position.distance_squared_to(cam_pos) > LOD_SMOKE_DIST_SQ
+	var dist_sq := global_position.distance_squared_to(cam_pos)
+	var is_far := dist_sq > LOD_SMOKE_DIST_SQ
+	if is_instance_valid(_ground_layer):
+		_ground_layer.visible = dist_sq <= 1100.0 * 1100.0
 
 	var phase := get_phase()
 	var active_ratio := _get_active_intensity()
 	var smolder_ratio := _get_smolder_intensity()
 	var wind_lean := _wind_dir.x * _wind_strength
 	var bp := clampf(age / maxf(0.1, burn_duration), 0.0, 1.0)
+	_visual_timer -= dt
+	var visual_tick := not is_far and _visual_timer <= 0.0
+	if visual_tick:
+		_visual_timer = VISUAL_TICK_INTERVAL
 
-	if is_instance_valid(flame) and not _frames.is_empty():
-		flame.texture = _frames[int(age * 10.0) % _frames.size()]
-		flame.rotation = sin(age * 9.0) * 0.025
+	if is_instance_valid(_flame_quad):
+		_flame_quad.visible = not is_far and active_ratio > 0.01
+	if is_instance_valid(_surface_flame):
+		_surface_flame.visible = not is_far and active_ratio > 0.01
+	if is_instance_valid(_smoke_ribbon_layer):
+		_smoke_ribbon_layer.visible = not is_far and phase != "extinguished"
 
-	if not is_far:
+	if visual_tick:
 		if is_instance_valid(_flame_material):
 			_flame_material.set_shader_parameter("flame_time", age)
 			_flame_material.set_shader_parameter("flame_intensity", active_ratio * 0.82)
 			_flame_material.set_shader_parameter("wind_lean", wind_lean)
 		if is_instance_valid(_flame_quad):
-			_flame_quad.visible = active_ratio > 0.01
 			if not campfire:
 				_flame_quad.position.y = _flame_base_y + lerpf(0.0, -fire_size * 0.95, clampf(bp, 0.0, 0.85))
 			else:
@@ -789,8 +838,6 @@ func _process(delta: float) -> void:
 			_surface_flame_material.set_shader_parameter("wind_dir", _wind_dir)
 			_surface_flame_material.set_shader_parameter("wind_strength", _wind_strength)
 			_surface_flame_material.set_shader_parameter("wind_phase", _wind_phase)
-		if is_instance_valid(_surface_flame):
-			_surface_flame.visible = active_ratio > 0.01
 
 		if is_instance_valid(_charred_material):
 			_charred_material.set_shader_parameter("burn_progress", bp)
@@ -805,17 +852,9 @@ func _process(delta: float) -> void:
 			_charred_underlay.rotation = tilt_sign * 0.08 * settle
 			_charred_underlay.scale = Vector2(_underlay_base_scale.x, _underlay_base_scale.y * lerpf(1.0, 0.92, settle))
 
-		if is_instance_valid(_smoke_material):
-			var s_dens := 0.88 * active_ratio if phase == "active" else 0.52 * smolder_ratio
-			_smoke_material.set_shader_parameter("smoke_time", age)
-			_smoke_material.set_shader_parameter("smoke_density", s_dens)
-			_smoke_material.set_shader_parameter("warm_glow", active_ratio)
-			_smoke_material.set_shader_parameter("wind_lean", wind_lean)
-		if is_instance_valid(_smoke_quad):
-			_smoke_quad.visible = false
 		if is_instance_valid(_smoke_ribbon_layer) and phase != "extinguished":
 			_smoke_ribbon_layer.queue_redraw()
-	else:
+	elif is_far:
 		if is_instance_valid(_smoke):
 			_smoke.emitting = false
 			_smoke.visible = false
@@ -840,7 +879,8 @@ func _process(delta: float) -> void:
 			var vol := maxf(0.0001, 0.34 * phase_gain)
 			_sound.volume_db = linear_to_db(vol)
 
-	_step_particles(dt, phase)
+	if not is_far:
+		_step_particles(dt, phase)
 	_step_enemy_contact(dt, phase)
 
 	if not campfire and phase == "extinguished":
@@ -856,7 +896,7 @@ func _process(delta: float) -> void:
 			visible = false
 			if is_instance_valid(firelight):
 				firelight.energy = 0.0
-	if phase != "extinguished" and is_visible_in_tree():
+	if visual_tick and phase != "extinguished" and is_visible_in_tree():
 		queue_redraw()
 
 
@@ -989,20 +1029,20 @@ func _draw() -> void:
 			var pos: Vector2 = f["pos"]
 			var sz := float(f["size"])
 			var rot := float(f["rot"])
-			var pts := PackedVector2Array([
-				pos + Vector2(cos(rot), sin(rot) * 0.72) * sz * 1.25,
-				pos + Vector2(cos(rot + 0.85), sin(rot + 0.85) * 0.72) * sz * 0.78,
-				pos + Vector2(cos(rot + 2.25), sin(rot + 2.25) * 0.72) * sz * 0.70,
-				pos + Vector2(cos(rot + PI), sin(rot + PI) * 0.72) * sz * 0.95,
-				pos + Vector2(cos(rot - 2.25), sin(rot - 2.25) * 0.72) * sz * 0.70,
-				pos + Vector2(cos(rot - 0.85), sin(rot - 0.85) * 0.72) * sz * 0.78,
-			])
+			if _facet_poly.size() != 6:
+				_facet_poly.resize(6)
+			_facet_poly[0] = pos + Vector2(cos(rot), sin(rot) * 0.72) * sz * 1.25
+			_facet_poly[1] = pos + Vector2(cos(rot + 0.85), sin(rot + 0.85) * 0.72) * sz * 0.78
+			_facet_poly[2] = pos + Vector2(cos(rot + 2.25), sin(rot + 2.25) * 0.72) * sz * 0.70
+			_facet_poly[3] = pos + Vector2(cos(rot + PI), sin(rot + PI) * 0.72) * sz * 0.95
+			_facet_poly[4] = pos + Vector2(cos(rot - 2.25), sin(rot - 2.25) * 0.72) * sz * 0.70
+			_facet_poly[5] = pos + Vector2(cos(rot - 0.85), sin(rot - 0.85) * 0.72) * sz * 0.78
 			var fill_col := Color(0.32, 0.27, 0.16, alpha) if bool(f["olive"]) else Color(0.18, 0.15, 0.13, alpha)
-			draw_colored_polygon(pts, fill_col)
+			draw_colored_polygon(_facet_poly, fill_col)
 			if bool(f["ember"]) and t < 0.85:
 				var ember_a := alpha * (1.0 - t / 0.85) * 0.88
 				draw_circle(pos, sz * 1.45, Color(1.0, 0.45, 0.08, ember_a * 0.34))
-				draw_line(pts[0], pts[1], Color(1.0, 0.64, 0.18, ember_a), 1.3)
+				draw_line(_facet_poly[0], _facet_poly[1], Color(1.0, 0.64, 0.18, ember_a), 1.3)
 
 	# Rising soft dual-halo sparks
 	for s in _sparks:

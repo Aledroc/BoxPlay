@@ -25,8 +25,43 @@ const BLOOD_SPLAT_SCENE: PackedScene = preload("res://effects/blood_splat.tscn")
 const BLOOD_POOL_SCENE: PackedScene = preload("res://effects/blood_pool.tscn")
 
 const ACTIVE_CORPSES_GROUP: String = "active_corpses"
+static var _nm_cache_frame: int = -1
+static var _cached_is_client: bool = false
+static var _burn_grid_frame: int = -1
+static var _burn_grid_enemy_count: int = -1
+static var _burn_grid: Dictionary = {}
+static var _splat_budget_frame: int = -1
+static var _splat_budget_count: int = 0
+static var _pool_budget_frame: int = -1
+static var _pool_budget_count: int = 0
+var _last_blood_splat_ms: int = -1000
+
+static func _is_network_client(ctx: Node) -> bool:
+	var frame := Engine.get_process_frames()
+	if frame != _nm_cache_frame:
+		_nm_cache_frame = frame
+		var nm := ctx.get_node_or_null("/root/NetworkManager") if ctx.is_inside_tree() else null
+		_cached_is_client = nm != null and nm.is_client()
+	return _cached_is_client
+
+static func _get_burn_grid(tree: SceneTree) -> Dictionary:
+	var frame := Engine.get_physics_frames()
+	var enemies := tree.get_nodes_in_group("enemies")
+	if frame != _burn_grid_frame or enemies.size() != _burn_grid_enemy_count:
+		_burn_grid_frame = frame
+		_burn_grid_enemy_count = enemies.size()
+		_burn_grid.clear()
+		for e in enemies:
+			if e is CreatureBase and not e.is_dead and not e.is_burning():
+				var cell := Vector2i((e.global_position / 48.0).floor())
+				var bucket: Array = _burn_grid.get(cell, [])
+				bucket.append(e)
+				_burn_grid[cell] = bucket
+	return _burn_grid
+
 static var _cached_living_players_frame: int = -1
 static var _cached_living_players_scene_id: int = 0
+static var _cached_living_players_group_count: int = -1
 static var _cached_living_players: Array = []
 
 static func get_cached_living_players(tree: SceneTree) -> Array:
@@ -34,11 +69,13 @@ static func get_cached_living_players(tree: SceneTree) -> Array:
 		return []
 	var phys_frame := Engine.get_physics_frames()
 	var scene_id := tree.current_scene.get_instance_id() if is_instance_valid(tree.current_scene) else 0
-	if phys_frame != _cached_living_players_frame or scene_id != _cached_living_players_scene_id:
+	var players_group := tree.get_nodes_in_group("players")
+	if phys_frame != _cached_living_players_frame or scene_id != _cached_living_players_scene_id or players_group.size() != _cached_living_players_group_count:
 		_cached_living_players_frame = phys_frame
 		_cached_living_players_scene_id = scene_id
+		_cached_living_players_group_count = players_group.size()
 		_cached_living_players.clear()
-		for p in tree.get_nodes_in_group("players"):
+		for p in players_group:
 			if is_instance_valid(p) and p is Node2D and not bool(p.get("is_dead")):
 				_cached_living_players.append(p)
 	return _cached_living_players
@@ -92,7 +129,7 @@ func sync_trauma(state:Dictionary,animate:bool,dir:Vector2)->void:
 		return
 	if not supports_limb_damage():return
 	var rig=visual_root.get("_body_rig")
-	if rig.has_method("apply_trauma"):
+	if rig and rig.has_method("apply_trauma"):
 		trauma_state=state
 		rig.apply_trauma(state,animate,dir)
 
@@ -422,7 +459,7 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 		if resolved=="head" and severed and state.has("head"):state["burst"]=1
 		rig.record_hit(state,part,hit_position,deep,amount/maxf(1.,max_health))
 		var art:Sprite2D=rig.get_part(part)
-		if not severed and art and art.texture and art.is_visible_in_tree() and is_inside_tree():
+		if not severed and art and art.texture and art.is_visible_in_tree() and is_inside_tree() and get_tree().get_nodes_in_group("blood_streams").size() < 12:
 			var stream:=preload("res://effects/blood_stream.gd").new()
 			var rect:=art.get_rect()
 			var pos:=art.to_local(hit_position).clamp(rect.position,rect.end)
@@ -483,6 +520,13 @@ func blood_ground()->Vector2:
 func _spawn_localized_blood(pos:Vector2,dir:Vector2,amount:float,severed:bool)->void:
 	if not is_inside_tree() or not get_parent():
 		return
+	var frame := Engine.get_process_frames()
+	if frame != _splat_budget_frame:
+		_splat_budget_frame = frame
+		_splat_budget_count = 0
+	if not severed and _splat_budget_count >= 8:
+		return
+	_splat_budget_count += 1
 	var splat:=BLOOD_SPLAT_SCENE.instantiate() as Node2D
 	splat.set("origin_offset",Vector2.ZERO)
 	splat.victim=self
@@ -601,21 +645,28 @@ func _update_statuses(delta: float) -> void:
 					state["burn"]=stage
 					sync_trauma(state,false,Vector2.ZERO)
 			if not is_dead and not get_meta("network_visual_puppet", false):
-				var nm := get_node_or_null("/root/NetworkManager")
-				if not (nm and nm.is_client()):
+				if not _is_network_client(self):
 					_burn_trail_timer -= delta
 					if _burn_trail_timer <= 0.0:
 						_burn_trail_timer = 0.65
 						if is_inside_tree():
-							var room := get_tree().get_first_node_in_group("environment_reactive_room")
+							var tree := get_tree()
+							var room := tree.get_first_node_in_group("environment_reactive_room")
 							if is_instance_valid(room) and room.has_method("react_vegetation"):
 								room.react_vegetation(global_position, 36.0, "fire", false)
 							if is_in_group("enemies"):
-								for e in get_tree().get_nodes_in_group("enemies"):
-									if e is CreatureBase and e != self and not e.is_dead and not e.is_burning():
-										if global_position.distance_squared_to(e.global_position) <= 34.0 * 34.0:
-											e.apply_status(DamageSystem.STATUS_BURN, 3.0, self)
-								for p in get_cached_living_players(get_tree()):
+								var grid := _get_burn_grid(tree)
+								var base_cell := Vector2i((global_position / 48.0).floor())
+								for ox in range(-1, 2):
+									for oy in range(-1, 2):
+										var bucket = grid.get(base_cell + Vector2i(ox, oy))
+										if bucket == null:
+											continue
+										for e in bucket:
+											if e is CreatureBase and e != self and not e.is_dead and not e.is_burning():
+												if global_position.distance_squared_to(e.global_position) <= 34.0 * 34.0:
+													e.apply_status(DamageSystem.STATUS_BURN, 3.0, self)
+								for p in get_cached_living_players(tree):
 									if p is CreatureBase and not p.is_dead:
 										if global_position.distance_squared_to(p.global_position) <= 32.0 * 32.0:
 											p.apply_status(DamageSystem.STATUS_BURN, 3.5, self)
@@ -806,6 +857,17 @@ func _play_death_animation() -> void:
 func _spawn_blood_splat(force_dir: Vector2 = Vector2.ZERO) -> void:
 	if not is_inside_tree():
 		return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _last_blood_splat_ms < 85:
+		return
+	var frame := Engine.get_process_frames()
+	if frame != _splat_budget_frame:
+		_splat_budget_frame = frame
+		_splat_budget_count = 0
+	if _splat_budget_count >= 8:
+		return
+	_splat_budget_count += 1
+	_last_blood_splat_ms = now_ms
 	var splat_scene = BLOOD_SPLAT_SCENE
 	if not splat_scene:
 		return
@@ -827,13 +889,25 @@ func _spawn_blood_splat(force_dir: Vector2 = Vector2.ZERO) -> void:
 func _spawn_blood_pool() -> void:
 	if not is_inside_tree():
 		return
+	var landing:=blood_ground()
+	for existing in get_tree().get_nodes_in_group("spreading_pools"):
+		if existing is BloodPoolEffect and not existing.is_queued_for_deletion() and not existing.is_fading:
+			if existing.global_position.distance_squared_to(landing) <= 38.0 * 38.0:
+				existing.deposit(landing, 1.4)
+				return
+	var frame := Engine.get_process_frames()
+	if frame != _pool_budget_frame:
+		_pool_budget_frame = frame
+		_pool_budget_count = 0
+	if _pool_budget_count >= 4:
+		return
+	_pool_budget_count += 1
 	var pool_scene = BLOOD_POOL_SCENE
 	if not pool_scene:
 		return
 	var pool = pool_scene.instantiate()
 	if not pool:
 		return
-	var landing:=blood_ground()
 	pool.max_radius=clampf(15.+sqrt(max_health)*.55,17.,41.)
 	pool.release_delay=.28
 	var parent_node = get_parent()

@@ -80,6 +80,7 @@ func _vec(v:Array)->Vector2:
 func _build_bones()->void:
 	if _skeleton:
 		return
+	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_skeleton=Skeleton2D.new()
 	_skeleton.name="Skeleton2D"
 	add_child(_skeleton)

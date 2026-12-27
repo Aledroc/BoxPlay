@@ -54,7 +54,7 @@ var voice_volume:float=.90:
 			settings_updated.emit()
 
 # -1 = Monitor refresh rate, 0 = Unlimited, >0 = explicit FPS cap (30, 60, 120, 144, ...)
-var fps_limit: int = 60:
+var fps_limit: int = 0:
 	set(val):
 		if val < 0:
 			fps_limit = FPS_MONITOR
@@ -64,7 +64,7 @@ var fps_limit: int = 60:
 			apply_video()
 			settings_updated.emit()
 
-var vsync_enabled: bool = true:
+var vsync_enabled: bool = false:
 	set(val):
 		vsync_enabled = val
 		if not _is_applying:
@@ -223,7 +223,7 @@ func save_settings(path: String = "") -> bool:
 func reset_audio_video_to_defaults()->void:
 	mix_levels.clear()
 	_is_applying=true
-	master_volume=.5;music_volume=.7;sfx_volume=.4;voice_volume=.9;fps_limit=60;vsync_enabled=true
+	master_volume=.5;music_volume=.7;sfx_volume=.4;voice_volume=.9;fps_limit=0;vsync_enabled=false
 	_is_applying=false
 	apply_all();settings_updated.emit()
 
@@ -236,7 +236,7 @@ func reset_to_defaults() -> void:
 	sfx_volume = 0.4
 	voice_volume = .90
 	fps_limit = 60
-	vsync_enabled = true
+	vsync_enabled = false
 	player_name = "Player"
 	player_skin = "gijoe"
 	_is_applying = false

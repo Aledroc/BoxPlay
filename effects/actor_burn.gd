@@ -4,6 +4,11 @@ const FLAME := preload("res://effects/stylized_flame.gdshader")
 const SMOKE := preload("res://effects/volumetric_smoke.gdshader")
 const REDRAW_INTERVAL := 1.0 / 15.0
 const MAX_DRAW_DIST_SQ := 750.0 * 750.0
+const MAX_FULL_BURNS := 8
+const ACTIVE_BURNS_GROUP := "active_actor_burns"
+static var _cam_cache_frame: int = -1
+static var _cached_cam_valid: bool = false
+static var _cached_cam_pos: Vector2 = Vector2.ZERO
 var replica_left := 0.
 var age := 0.
 var seed_offset := 0.
@@ -74,7 +79,11 @@ func _layer(shader:Shader, dims:Vector2, base_y:float, shift:=0.) -> ShaderMater
 	return mat
 
 func _ready() -> void:
-	_redraw_timer = float(get_instance_id() % 17) / 17.0 * REDRAW_INTERVAL
+	set_physics_process(false)
+	add_to_group(ACTIVE_BURNS_GROUP)
+	var active_count := get_tree().get_nodes_in_group(ACTIVE_BURNS_GROUP).size()
+	_redraw_timer = float(absi(get_instance_id()) % 17) / 17.0 * REDRAW_INTERVAL
+	if get_parent().get("monster_id")=="queen":scale=Vector2.ONE*2.2
 	_smoke=_layer(SMOKE,Vector2(25,41),-14.)
 	_smoke.set_shader_parameter("smoke_seed",seed_offset)
 	_smoke.set_shader_parameter("warm_glow",.75)
@@ -83,7 +92,6 @@ func _ready() -> void:
 	_fire.set_shader_parameter("aspect_shape",.89)
 	_fire.set_shader_parameter("turbulence",1.14)
 	_fire.set_shader_parameter("asymmetry",sin(seed_offset)*.16)
-	if get_parent().get("monster_id")=="queen":scale=Vector2.ONE*2.2
 	var rig:=get_parent().get_node_or_null("VisualRoot/BodyParts")
 	if rig and rig.is_configured():
 		if not rig.ORDER.has(_origin):_origin="shin_left" if sin(seed_offset)>0. else "shin_right"
@@ -96,16 +104,18 @@ func _ready() -> void:
 				if rig.PARENTS[next]==key or rig.PARENTS[key]==next:
 					_arrival[next]=_arrival[key]+.23
 					pending.append(next)
-		var sources:=[_origin,"torso","upper_arm_left","upper_arm_right","thigh_left","thigh_right"]
+		var crowded := active_count > MAX_FULL_BURNS
+		var sources := ["torso"] if crowded else [_origin,"torso","upper_arm_left","thigh_right"]
 		for key in sources:
 			var art:Sprite2D=rig.get_part(key)
 			if not art or art in _anchors:continue
 			_anchors.append(art)
 			var layer:=_overlay(art,key!="torso",false)
 			layer.set_meta("delay",_arrival[key])
-			var jet:=_layer(FLAME,Vector2(15,21) if key=="torso" else Vector2(10,14),0.)
-			jet.set_shader_parameter("fire_seed",seed_offset+_jets.size()*1.7)
-			_jets.append(get_child(-1) as ColorRect)
+			if not crowded:
+				var jet:=_layer(FLAME,Vector2(15,21) if key=="torso" else Vector2(10,14),0.)
+				jet.set_shader_parameter("fire_seed",seed_offset+_jets.size()*1.7)
+				_jets.append(get_child(-1) as ColorRect)
 	show_moment(0.)
 
 func _process(delta:float) -> void:
@@ -119,16 +129,26 @@ func _process(delta:float) -> void:
 
 func show_moment(t:float, delta:float=-1.) -> void:
 	age=t
-	visible=t>=0.
-	if not visible:return
+	if t<0.:
+		visible=false
+		return
 	if delta >= 0.:
-		var cam := get_viewport().get_camera_2d() if is_inside_tree() else null
-		if is_instance_valid(cam) and global_position.distance_squared_to(cam.global_position) > MAX_DRAW_DIST_SQ:
+		var frame := Engine.get_process_frames() if is_inside_tree() else -1
+		if frame >= 0 and frame != _cam_cache_frame:
+			_cam_cache_frame = frame
+			var cam := get_viewport().get_camera_2d()
+			_cached_cam_valid = is_instance_valid(cam)
+			_cached_cam_pos = cam.global_position if _cached_cam_valid else Vector2.ZERO
+		if _cached_cam_valid and global_position.distance_squared_to(_cached_cam_pos) > MAX_DRAW_DIST_SQ:
+			visible=false
 			return
+		visible=true
 		_redraw_timer -= delta
 		if _redraw_timer > 0.:
 			return
 		_redraw_timer = REDRAW_INTERVAL
+	else:
+		visible=true
 	for layer in _cloth:
 		if layer!=_preview:
 			var art:=layer.get_parent() as Sprite2D

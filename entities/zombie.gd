@@ -181,7 +181,7 @@ func _physics_process(delta: float) -> void:
 	# Global zombie ambience is driven by SoundManager (matching AS2 CWorld.ProcessAmbience)
 
 	path_refresh_timer -= delta
-	if path_refresh_timer <= 0.0 or not is_instance_valid(current_target) or (current_target is CreatureBase and current_target.is_dead):
+	if path_refresh_timer <= 0.0 or (is_instance_valid(current_target) and current_target is CreatureBase and current_target.is_dead):
 		_find_nearest_target()
 		var refresh_interval := target_refresh_interval
 		if is_instance_valid(current_target):

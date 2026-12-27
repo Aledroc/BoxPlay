@@ -9,8 +9,14 @@ extends Node2D
 @export var blood_color: Color = Color(.62,.10,.08,1.0)
 @export var leave_decal: bool = true
 @export var intense_splat: bool = false
-const MAX_ACTIVE_SPLATS:=24
-const MAX_LIVE_PARTICLES:=720
+const MAX_ACTIVE_SPLATS:=18
+const MAX_LIVE_PARTICLES:=360
+static var _spray_budget_frame:int=-1
+static var _spray_budget_count:int=0
+static var _spray_query:PhysicsShapeQueryParameters2D
+static var _spray_shape:CircleShape2D
+static var _poly6:=PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
+static var _poly4:=PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
 @export var origin_offset:Vector2=Vector2(0,-8)
 
 var particles: Array[Dictionary] = []
@@ -56,6 +62,12 @@ func init_splat(dir: Vector2 = Vector2.ZERO, color_override: Color = Color.TRANS
 
 func _spray()->void:
 	if not is_inside_tree():return
+	var frame:=Engine.get_process_frames()
+	if frame!=_spray_budget_frame:
+		_spray_budget_frame=frame
+		_spray_budget_count=0
+	if _spray_budget_count>=4:return
+	_spray_budget_count+=1
 	var origin:=global_position+origin_offset
 	var axis:=splat_direction if not splat_direction.is_zero_approx() else Vector2.RIGHT
 	var reach:=58. if intense_splat else 32.
@@ -63,13 +75,14 @@ func _spray()->void:
 	if is_instance_valid(victim):
 		seen[victim]=true
 		_stamp_node(victim,origin,axis,reach,true)
-	var query:=PhysicsShapeQueryParameters2D.new()
-	var shape:=CircleShape2D.new()
-	shape.radius=reach*.78
-	query.shape=shape
-	query.transform=Transform2D(0.,origin+axis*reach*.45)
-	query.collide_with_areas=true
-	for hit in get_world_2d().direct_space_state.intersect_shape(query,40):
+	if not _spray_query:
+		_spray_query=PhysicsShapeQueryParameters2D.new()
+		_spray_shape=CircleShape2D.new()
+		_spray_query.shape=_spray_shape
+		_spray_query.collide_with_areas=true
+	_spray_shape.radius=reach*.78
+	_spray_query.transform=Transform2D(0.,origin+axis*reach*.45)
+	for hit in get_world_2d().direct_space_state.intersect_shape(_spray_query,40):
 		var obj=hit.collider
 		if obj is LimbHitZone:obj=obj.actor
 		if not obj is Node2D or seen.has(obj):continue
@@ -199,8 +212,18 @@ func _draw() -> void:
 				draw_circle(v+side*len*.21,len*.27,Color(.99,.33,.16,c.a))
 			var edge:=side*len*.66
 			var nose:Vector2=d*len*.58*p.stretch
-			draw_colored_polygon(PackedVector2Array([v-nose*3.,v-edge,v+nose-edge*.6,v+nose*1.4,v+nose*.62+edge,v+edge]),Color(.19,.048,.036,c.a))
-			draw_colored_polygon(PackedVector2Array([v-nose*2.,v-edge*.71,v+nose,v+edge*.69]),Color(.65,.105,.067,c.a))
+			_poly6[0]=v-nose*3.
+			_poly6[1]=v-edge
+			_poly6[2]=v+nose-edge*.6
+			_poly6[3]=v+nose*1.4
+			_poly6[4]=v+nose*.62+edge
+			_poly6[5]=v+edge
+			draw_colored_polygon(_poly6,Color(.19,.048,.036,c.a))
+			_poly4[0]=v-nose*2.
+			_poly4[1]=v-edge*.71
+			_poly4[2]=v+nose
+			_poly4[3]=v+edge*.69
+			draw_colored_polygon(_poly4,Color(.65,.105,.067,c.a))
 			if len>2.:draw_line(v+edge*.28,v+edge*.28+nose*.65,Color(.97,.51,.29,c.a),.38)
 
 

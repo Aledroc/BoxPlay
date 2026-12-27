@@ -16,14 +16,9 @@ float camp_noise(vec2 p) {
 }
 
 float camp_fbm(vec2 p) {
-	float v = 0.0;
-	float amp = 0.5;
-	for (int i = 0; i < 3; i++) {
-		v += camp_noise(p) * amp;
-		p = p * 2.04 + vec2(7.3, 19.1);
-		amp *= 0.5;
-	}
-	return v;
+	float v = camp_noise(p) * 0.5;
+	v += camp_noise(p * 2.04 + vec2(7.3, 19.1)) * 0.25;
+	return v * 1.333;
 }
 
 vec4 camp_fire(vec2 st,float cf_flame_time,float cf_flame_intensity,float cf_wind_lean,float cf_fire_seed,float cf_aspect_shape,float cf_turbulence,float cf_color_shift,float cf_asymmetry) {
@@ -62,11 +57,7 @@ vec4 camp_fire(vec2 st,float cf_flame_time,float cf_flame_intensity,float cf_win
 		camp_fbm(p_uv + vec2(0.0, -t * 1.3)),
 		camp_fbm(p_uv + vec2(5.2, 1.3 - t * 1.1))
 	);
-	vec2 r = vec2(
-		camp_fbm(p_uv + q * (1.35 * cf_turbulence) + vec2(1.7, 9.2 - t * 1.7)),
-		camp_fbm(p_uv + q * (1.35 * cf_turbulence) + vec2(8.3, 2.8 - t * 1.4))
-	);
-	float warped = camp_fbm(p_uv * vec2(1.15, 0.75) + r * (0.85 * cf_turbulence) + vec2(0.0, -t * 2.1));
+	float warped = camp_fbm(p_uv * vec2(1.15, 0.75) + q * (1.25 * cf_turbulence) + vec2(0.0, -t * 2.1));
 
 	float fire = base_shape * mix(0.45, 1.55, warped) * cf_flame_intensity;
 

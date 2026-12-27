@@ -26,14 +26,9 @@ float value_noise(vec2 p) {
 }
 
 float fbm(vec2 p) {
-	float v = 0.0;
-	float amp = 0.5;
-	for (int i = 0; i < 4; i++) {
-		v += value_noise(p) * amp;
-		p = p * 2.08 + vec2(9.1, 17.3);
-		amp *= 0.5;
-	}
-	return v;
+	float v = value_noise(p) * 0.5;
+	v += value_noise(p * 2.08 + vec2(9.1, 17.3)) * 0.25;
+	return v * 1.333;
 }
 
 void fragment() {
@@ -65,13 +60,7 @@ void fragment() {
 		fbm(fog_uv + vec2(0.0, -t * 0.35)),
 		fbm(fog_uv + vec2(4.3, 1.7 - t * 0.30))
 	);
-	float fog_layer = fbm(fog_uv + q * 1.35);
-
-	// Layer 2: Finer curling wispy vapor veil
-	vec2 wisp_uv = vec2((UV.x - 0.5 - bend) * 3.1, up * 2.2 - t * 1.15) + seed_off * 1.4;
-	float wisp_layer = fbm(wisp_uv + q * 1.9);
-
-	float mist = mix(fog_layer, wisp_layer, 0.42) * h_mask * 1.35;
+	float mist = fbm(fog_uv + q * 1.5) * h_mask * 1.35;
 	float alpha = pow(clamp(mist, 0.0, 1.0), 1.35) * v_mask * quad_mask * smoke_density * 0.58;
 	if (alpha <= 0.008) {
 		discard;

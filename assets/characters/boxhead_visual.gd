@@ -167,7 +167,8 @@ func _ready() -> void:
 	_ground_shadow.hide()
 	add_child(_ground_shadow)
 	_illustration_light=GameGroundShadow.illustration_material()
-	for sprite in _body_rig.illustration_sprites():sprite.material=_illustration_light
+	if _body_rig:
+		for sprite in _body_rig.illustration_sprites():sprite.material=_illustration_light
 	_weapon_sprite.material=_illustration_light
 	_actor_sky_shadow=GameGroundShadow.actor_cast(self)
 	_actor_light_occluder=GameGroundShadow.body_occluder(self)
@@ -331,6 +332,8 @@ static var _vis_players_frame: int = -1
 static var _vis_vp_rect: Rect2 = Rect2()
 static var _vis_cam_valid: bool = false
 static var _vis_players: Array = []
+static var _vis_enemy_count: int = 0
+var _very_far_lod: bool = false
 
 func _on_animation_finished() -> void:
 	if _death_started and char_sprite and char_sprite.animation.begins_with("dying_"):
@@ -357,6 +360,7 @@ func _process(delta: float) -> void:
 			_vis_cam_valid = cam != null
 			_vis_vp_rect = vp.get_visible_rect().grow(220.0) if vp else Rect2()
 			_vis_players = get_tree().get_nodes_in_group("players") if is_inside_tree() else []
+			_vis_enemy_count = get_tree().get_nodes_in_group("enemies").size() if is_inside_tree() else 0
 		if _vis_cam_valid:
 			var canvas_pos := get_global_transform_with_canvas().origin
 			if not _vis_vp_rect.has_point(canvas_pos):
@@ -367,8 +371,8 @@ func _process(delta: float) -> void:
 			if not visible:
 				visible = true
 		var step := 0.0
+		var min_dist_sq := INF
 		if actor is Node2D and is_inside_tree():
-			var min_dist_sq := INF
 			var actor_pos := (actor as Node2D).global_position
 			for pl in _vis_players:
 				if is_instance_valid(pl) and pl is Node2D:
@@ -377,8 +381,11 @@ func _process(delta: float) -> void:
 					min_dist_sq = minf(min_dist_sq, actor_pos.distance_squared_to((pl as Node2D).global_position))
 			if min_dist_sq > 722500.0:
 				step = 0.15
-			elif min_dist_sq > 202500.0:
+			elif min_dist_sq > 202500.0 or _vis_enemy_count > 60:
 				step = 0.033
+			elif _vis_enemy_count > 24:
+				step = 0.022
+		_very_far_lod = (_active_skin in ENEMY_SKINS) and (not _vis_players.is_empty()) and (min_dist_sq > 950.0 * 950.0)
 		if step > 0.0:
 			_offscreen_pose_delta += delta
 			if _offscreen_pose_delta < step:
@@ -622,7 +629,9 @@ func _sync_visuals(delta: float) -> void:
 		full_anim = "%s_%d" % [base_anim, dir8]
 
 	_play_anim(full_anim,base_anim,true)
-	var rig_ok:bool=_body_rig!=null and _body_rig.is_configured()
+	var rig_ok:bool=_body_rig!=null and _body_rig.is_configured() and not _very_far_lod
+	if _body_rig:
+		_body_rig.visible=rig_ok
 	char_sprite.visible=not rig_ok
 	if shadow_sprite:
 		shadow_sprite.visible=false
@@ -715,7 +724,7 @@ func _sync_visuals(delta: float) -> void:
 			_ground_shadow.position=_body_rig.ground_anchor()-(position if suspended else Vector2(0,position.y))
 	if _actor_sky_shadow and _ground_shadow:
 		var submerged:bool=_active_skin=="swamper" and bool(parent.get("submerged"))
-		_actor_sky_shadow.visible=not submerged
+		_actor_sky_shadow.visible=not submerged and not _very_far_lod
 		_ground_shadow.modulate.a=.35 if submerged else 1.0
 		var shadow_width:=float(_body_rig.shadow_width()) if rig_ok else 18.
 		var ground:=_ground_shadow.position
@@ -724,7 +733,8 @@ func _sync_visuals(delta: float) -> void:
 		if rig_ok:
 			var head:=_body_rig.get_part("head") as Sprite2D
 			if head:height=maxf(8.,ground.y-to_local(head.to_global(head.get_rect().position)).y)
-		GameGroundShadow.update_actor_cast(_actor_sky_shadow,ground,shadow_width,height,crawl)
+		if _actor_sky_shadow.visible:
+			GameGroundShadow.update_actor_cast(_actor_sky_shadow,ground,shadow_width,height,crawl)
 		_silhouette_timer-=delta
 		var shape_due:=_silhouette_timer<=0. or not _actor_sky_shadow.has_meta("pose_silhouette")
 		if shape_due:_silhouette_timer=.12 if parent is PlayerEntity else .20
@@ -732,14 +742,14 @@ func _sync_visuals(delta: float) -> void:
 			var parts:Array=_body_rig.illustration_sprites()
 			if is_instance_valid(_backwear_board):parts.append_array(_backwear_board.fitted_art())
 			GameGroundShadow.update_actor_art_light(_actor_sky_shadow,_body_rig,parts,_illustration_light,height,shadow_width,ground,shape_due)
-		elif char_sprite.visible:
+		elif char_sprite.visible and not _very_far_lod:
 			if not char_sprite.material:char_sprite.material=_illustration_light
 			GameGroundShadow.update_frame_art_light(_actor_sky_shadow,char_sprite,char_sprite.material as ShaderMaterial,ground,shape_due)
 		else:GameGroundShadow.hide_actor_local_cast(_actor_sky_shadow)
 		if _actor_light_occluder:
 			var mask:=GameGroundShadow.FLASHLIGHT_MASK
 			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)
-			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged and not suspended)
+			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged and not suspended and not _very_far_lod)
 	if social:
 		if _actor_sky_shadow:_actor_sky_shadow.hide()
 		if _ground_shadow:_ground_shadow.hide()
