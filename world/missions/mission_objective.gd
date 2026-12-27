@@ -302,6 +302,9 @@ func _begin_stage() -> void:
 			cargo.append({"box":folded,"carrier":null})
 		else:_add_cargo(_stage_points[1],zone)
 		return
+	if mode=="destroy" and stage==0:
+		state["warehouse_terminal_started"]=false
+		state["warehouse_terminal_reading"]=false
 	if mode=="boss" and stage==0:
 		state["commander_terminal_started"]=false
 		state["commander_terminal_verified"]=false
@@ -648,6 +651,9 @@ func instruction() -> String:
 			return "3/4 · Колонна ждёт сопровождающих"
 		return "3/4 · Сопровождайте джип по маршруту"
 	if mode == "destroy" and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2 and not bool(state.get("warehouse_terminal_started",false)):return "1–2/4 · E — сортируйте складские бирки, ведомость можно принести независимо"
+			if stage==2:return "3/4 · Обработка ведомости · %dс"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("warehouse_terminal_reading",false)) else "3/4 · E — сверка ведомости"
 		if stage == 0:
 			for item in cargo:
 				if is_instance_valid(item.carrier):
@@ -754,6 +760,9 @@ func _tick_stage(delta: float) -> void:
 		return
 	if mode=="blackbox_hack" and stage<2:
 		_tick_plane_records(delta)
+		return
+	if mode=="destroy" and stage==2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+		_tick_warehouse_terminal_processing(delta)
 		return
 	if mode=="boss" and stage==0 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 		_tick_commander_terminal_preparation(delta)
@@ -1289,6 +1298,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="destroy":
+		if stage<2 and not bool(state.get("warehouse_terminal_started",false)):
+			return {"key":"warehouse_stock","kind":"ledger","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  БИРКИ"}
+		if stage==2 and not bool(state.get("warehouse_terminal_reading",false)):
+			return {"key":"warehouse_register","kind":"match","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  СВЕРКА ВЕДОМОСТИ"}
 	if mode=="boss":
 		if stage==0 and not bool(state.get("commander_terminal_started",false)):
 			return {"key":"commander_message","kind":"missing","pos":checkpoint,"title":"АРХИВ  /  НАЙДЕННОЕ ДОНЕСЕНИЕ"}
@@ -1330,6 +1344,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="destroy":
+		if key=="warehouse_stock":
+			state["warehouse_terminal_started"]=true
+			mission.notify_objective_message(self,"БИРКИ СВЕРЕНЫ · ОСМОТРИТЕ ПАРТИИ")
+		else:
+			state["warehouse_terminal_reading"]=true
+			mission.notify_objective_message(self,"ВЕДОМОСТЬ · ОБРАБОТКА")
 	elif mode=="boss":
 		if key=="commander_message":
 			state["commander_terminal_started"]=true
@@ -1367,6 +1388,17 @@ func confirm_field_terminal(key:String)->bool:
 			mission.notify_objective_message(self,"АРХИВНЫЙ ЭТАП · ОБРАБОТКА")
 	else:return false
 	return true
+
+
+func _tick_warehouse_terminal_processing(delta:float)->void:
+	if not bool(state.get("warehouse_terminal_reading",false)):return
+	var duration:=float(route[stage][3])
+	if stage_time<duration*.5 and stage_time+delta>=duration*.5:_spawn_wave(4)
+	stage_time=minf(duration,stage_time+delta)
+	if stage_time<duration:return
+	stage+=1
+	_begin_stage()
+	mission.notify_objective_message(self,instruction())
 
 
 func _tick_commander_terminal_preparation(delta:float)->void:
@@ -1589,6 +1621,7 @@ func _ensure_inventory_points()->void:
 	state["inventory_confirmed"]=0
 
 func _advance_inventory(delta:float,total:float)->int:
+	if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("warehouse_terminal_started",false)):return 0
 	var points:Array=state.get("inventory_points",[])
 	var times:Array=state.get("inventory_times",[])
 	var tags:Array=state.get("inventory_props",[])
