@@ -20,11 +20,17 @@ static func area(poly:PackedVector2Array)->float:
 	return absf(sum)*.5
 
 static func edge_distance(p:Vector2,poly:PackedVector2Array)->float:
-	var near:=INF
-	for i in poly.size():
-		var q:=Geometry2D.get_closest_point_to_segment(p,poly[i],poly[(i+1)%poly.size()])
-		near=minf(near,p.distance_to(q))
-	return near
+	var n:=poly.size()
+	if n==0:return INF
+	var near_sq:=INF
+	var prev:=poly[n-1]
+	for i in n:
+		var curr:=poly[i]
+		var q:=Geometry2D.get_closest_point_to_segment(p,prev,curr)
+		var d_sq:=p.distance_squared_to(q)
+		if d_sq<near_sq:near_sq=d_sq
+		prev=curr
+	return sqrt(near_sq)
 
 static func point_distance(p:Vector2,poly:PackedVector2Array)->float:
 	return 0. if Geometry2D.is_point_in_polygon(p,poly) else edge_distance(p,poly)

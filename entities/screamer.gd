@@ -41,7 +41,7 @@ func _apply_variant_stats(_variant: String) -> void:
 	speed = BASE_SPEED_SCREAMER * _difficulty_speed_mult
 	max_health = 85.0 * _difficulty_hp_mult
 	health = max_health
-	attack_damage = 35.0 * _difficulty_damage_mult
+	attack_damage = 22.0 * _difficulty_damage_mult
 	attack_interval = 0.85
 	attack_range = 34.0
 	mass = 0.9

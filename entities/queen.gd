@@ -18,7 +18,7 @@ const RUNNER_SCENE: PackedScene = preload("res://entities/runner.tscn")
 const ACID_SCENE: PackedScene = preload("res://weapons/acid_projectile.tscn")
 
 const BASE_SPEED_QUEEN: float = 14.0
-const BASE_HEALTH_QUEEN: float = 1200.0
+const BASE_HEALTH_QUEEN: float = 1400.0
 const BASE_DAMAGE_QUEEN: float = 85.0
 const SPAWN_COOLDOWN: float = 7.0
 const SPAWN_BATCH_SIZE: int = 2

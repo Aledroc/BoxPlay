@@ -319,6 +319,8 @@ func _on_infected_charge_impact(_source:Node2D,_target:Node2D,_damage:float)->vo
 
 
 static var _vis_players_frame: int = -1
+static var _vis_vp_rect: Rect2 = Rect2()
+static var _vis_cam_valid: bool = false
 static var _vis_players: Array = []
 
 func _on_animation_finished() -> void:
@@ -335,17 +337,25 @@ func _process(delta: float) -> void:
 	var actor:=get_parent()
 	# Distance/offscreen LOD for non-player actors and network puppets.
 	if actor and (actor.has_meta("network_visual_puppet") or not (actor is PlayerEntity)):
-		var step := 0.0
-		var cam := get_viewport().get_camera_2d()
-		if cam:
+		var proc_frame := Engine.get_process_frames()
+		if proc_frame != _vis_players_frame:
+			_vis_players_frame = proc_frame
+			var vp := get_viewport()
+			var cam := vp.get_camera_2d() if vp else null
+			_vis_cam_valid = cam != null
+			_vis_vp_rect = vp.get_visible_rect().grow(220.0) if vp else Rect2()
+			_vis_players = get_tree().get_nodes_in_group("players") if is_inside_tree() else []
+		if _vis_cam_valid:
 			var canvas_pos := get_global_transform_with_canvas().origin
-			if not get_viewport_rect().grow(180.0).has_point(canvas_pos):
-				step = 0.15
-		if step == 0.0 and actor is Node2D and is_inside_tree():
-			var proc_frame := Engine.get_process_frames()
-			if proc_frame != _vis_players_frame:
-				_vis_players_frame = proc_frame
-				_vis_players = get_tree().get_nodes_in_group("players")
+			if not _vis_vp_rect.has_point(canvas_pos):
+				if visible:
+					visible = false
+				_offscreen_pose_delta = minf(_offscreen_pose_delta + delta, 0.24)
+				return
+			if not visible:
+				visible = true
+		var step := 0.0
+		if actor is Node2D and is_inside_tree():
 			var min_dist_sq := INF
 			var actor_pos := (actor as Node2D).global_position
 			for pl in _vis_players:

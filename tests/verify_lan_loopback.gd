@@ -379,7 +379,8 @@ func _verify_world_mission_snapshot() -> void:
 	assert(e0 is Array and (e0 as Array).size() == 14, "Enemy snapshot preserves first 5 fields and appends limb mask, facing, velocity and last limb impact")
 	assert(int(e0[5])==8 and Vector2(float(e0[8]),float(e0[9]))==Vector2(12,4), "Host crawl mask and velocity must be serialized")
 	assert(Vector2(float(e0[10]),float(e0[11]))==Vector2.RIGHT and Vector2(float(e0[12]),float(e0[13]))==Vector2(118,143), "Host impact position and direction must be serialized")
-	assert(str(e0[1]) == "brute", "The enemy kind must reach the client (got %s)" % str(e0[1]))
+	var kind_val = e0[1]
+	assert(str(kind_val) == "brute" or (kind_val is int and int(kind_val) == 2), "The enemy kind must reach the client (got %s)" % str(kind_val))
 	assert(is_equal_approx(float(e0[2]), 120.0) and is_equal_approx(float(e0[3]), 140.0), "Enemy position mismatch")
 
 	var ms: Dictionary = snapshot.get("ms", {})
@@ -413,6 +414,8 @@ func _verify_world_mission_snapshot() -> void:
 
 	# An enemy that is gone from the snapshot is gone on the client as well.
 	var empty_snapshot: Dictionary = snapshot.duplicate(true)
+	empty_snapshot["tk"] = int(snapshot.get("tk", 0)) + 1
+	empty_snapshot["en_full"] = true
 	empty_snapshot["en"] = []
 	client_world._apply_world_snapshot(empty_snapshot)
 	var left_enemies := 0

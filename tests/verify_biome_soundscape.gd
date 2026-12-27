@@ -6,7 +6,14 @@ func actual_mix(sc:AmbientSoundscape)->Array[float]:
  var out:Array[float]=[]
  for key in AmbientSoundscape.SOURCES:
   var layer:AudioStreamPlayer=sc._layers[key]
-  out.append(0. if layer.stream_paused else snappedf(db_to_linear(layer.volume_db),.001))
+  var gain := db_to_linear(layer.volume_db)
+  var bus := layer.bus
+  while bus != &"Master":
+   var idx := AudioServer.get_bus_index(bus)
+   assert(idx > 0)
+   gain *= 0. if AudioServer.is_bus_mute(idx) else AudioServer.get_bus_volume_linear(idx)
+   bus = AudioServer.get_bus_send(idx)
+  out.append(0. if layer.stream_paused else snappedf(gain,.001))
  return out
 func settle(sc:AmbientSoundscape)->void:
  for i in 12:sc._process(.25)

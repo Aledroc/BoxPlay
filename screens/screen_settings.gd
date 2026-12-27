@@ -53,6 +53,7 @@ func _ready() -> void:
 	set_overlay_mode(is_overlay)
 	_apply_vietnam_theme()
 	_build_shared_control_page()
+	_build_mixer()
 	_sync_ui_from_settings()
 	_show_page("av")
 
@@ -302,13 +303,13 @@ func _populate_fps_options() -> void:
 func _connect_signals() -> void:
 	if master_slider:
 		master_slider.value_changed.connect(_on_master_changed)
-		master_slider.drag_ended.connect(_on_audio_drag_ended)
+
 	if music_slider:
 		music_slider.value_changed.connect(_on_music_changed)
-		music_slider.drag_ended.connect(_on_audio_drag_ended)
+
 	if sfx_slider:
 		sfx_slider.value_changed.connect(_on_sfx_changed)
-		sfx_slider.drag_ended.connect(_on_audio_drag_ended)
+
 	if fps_option_button:
 		fps_option_button.item_selected.connect(_on_fps_selected)
 	if vsync_toggle:
@@ -358,6 +359,10 @@ func _sync_ui_from_settings() -> void:
 		vsync_toggle.button_pressed = vsync_v
 		vsync_toggle.text = "ENABLED" if vsync_v else "DISABLED"
 
+	for channel in _details:
+		var level := float(Settings.mix_levels.get(channel, 1.))
+		_details[channel].set_value_no_signal(level)
+		_update_volume_label(_details[channel].get_parent().get_child(2), level)
 	_syncing_ui = false
 
 
@@ -366,7 +371,7 @@ func _update_volume_label(lbl: Label, linear_val: float) -> void:
 		return
 	var pct := int(round(linear_val * 100.0))
 	if linear_val <= 0.001:
-		lbl.text = "0% (MUTE)"
+		lbl.text = "ВЫКЛ"
 	else:
 		var db_val := int(round(linear_to_db(linear_val)))
 		var sign_str := "+" if db_val > 0 else ""
@@ -406,12 +411,106 @@ func _on_sfx_changed(val: float) -> void:
 		get_node("/root/Settings").sfx_volume = val
 
 
-func _on_audio_drag_ended(value_changed: bool) -> void:
+const SAMPLES := {
+	"Master":"Object.Pickup.wav", "Music":"airlift/insertion.ogg",
+	"SFX":"Weapon.Reload.rifle.Finish.wav", "Weapons":"Weapon.ak47.Fire.wav",
+	"Creatures":"Creature.Zombie.Attack.wav", "Environment":"footsteps/gravel_1.ogg",
+	"Interface":"CLICK.wav"
+}
+var _details := {}
+var _preview := AudioStreamPlayer.new()
+var _end_preview := Timer.new()
+var _save_mix := Timer.new()
+
+func _build_mixer() -> void:
+	var box := $Card/Margin/VBox/AudioSection/VBox
+	box.add_theme_constant_override("separation", 5)
+	add_child(_preview)
+	for timer in [_end_preview, _save_mix]:
+		timer.one_shot = true
+		add_child(timer)
+	_end_preview.timeout.connect(func():
+		if _preview.playing:
+			var fade := create_tween()
+			fade.tween_property(_preview, "volume_db", -60., .18)
+			fade.tween_callback(_preview.stop)
+			_preview_fade = fade
+	)
+	_save_mix.timeout.connect(func(): Settings.save_settings())
+	var switch := Button.new()
+	switch.toggle_mode = true
+	switch.text = "МИКШЕР   /   НАСТРОИТЬ ЭФФЕКТЫ  ›"
+	switch.add_theme_font_override("font", VietnamTheme.FONT_REGULAR)
+	switch.add_theme_font_size_override("font_size", 14)
+	box.get_node("SectionTitle").hide()
+	box.add_child(switch)
+	box.move_child(switch, 0)
+	var sliders := {"Master":master_slider,"Music":music_slider,"SFX":sfx_slider}
+	var titles := ["Оружие и взрывы","Существа","Мир и шаги","Интерфейс"]
+	for index in SoundManager.GROUPS.size():
+		var channel: String = SoundManager.GROUPS[index]
+		var row := sfx_slider.get_parent().duplicate(0) as HBoxContainer
+		row.name = channel + "Row"
+		row.get_child(0).text = titles[index]
+		box.add_child(row)
+		row.hide()
+		var slider := row.get_child(1) as HSlider
+		_details[channel] = slider
+		sliders[channel] = slider
+		slider.value_changed.connect(_group_changed.bind(channel, row.get_child(2)))
+	for channel in sliders:
+		var slider: HSlider = sliders[channel]
+		slider.step = .01
+		slider.custom_minimum_size.y = 25
+		for style in ["slider","grabber_area","grabber_area_highlight"]:
+			var bar := StyleBoxFlat.new()
+			bar.bg_color = Color("#353d31") if style=="slider" else Color("#e0ba72")
+			bar.content_margin_top = 4
+			bar.content_margin_bottom = 4
+			slider.add_theme_stylebox_override(style, bar)
+		var listen := Button.new()
+		listen.text = "Слушать"
+		listen.add_theme_font_override("font", VietnamTheme.FONT_REGULAR)
+		listen.add_theme_font_size_override("font_size", 13)
+		slider.get_parent().add_child(listen)
+		listen.pressed.connect(_listen.bind(channel))
+		slider.drag_ended.connect(_on_audio_drag_ended.bind(channel))
+		slider.value_changed.connect(_schedule_save)
+	switch.toggled.connect(func(detail: bool):
+		switch.text = "‹   НАЗАД   /   КАНАЛЫ ЭФФЕКТОВ" if detail else "МИКШЕР   /   НАСТРОИТЬ ЭФФЕКТЫ  ›"
+		for channel in sliders:
+			sliders[channel].get_parent().visible = detail == _details.has(channel)
+		_preview.stop()
+	)
+
+func _schedule_save(_value: float) -> void:
+	if not _syncing_ui:
+		_save_mix.start(.45)
+
+func _group_changed(value: float, channel: String, label: Label) -> void:
+	_update_volume_label(label, value)
+	if not _syncing_ui:
+		Settings.set_mix_level(channel, value)
+
+var _preview_fade: Tween
+
+func _listen(channel: String) -> void:
+	if _preview_fade and _preview_fade.is_valid():
+		_preview_fade.kill()
+	_preview.stop()
+	_preview.bus = channel
+	_preview.stream = SoundManager.get_sound_stream(SAMPLES[channel])
+	_preview.volume_db = -6. if channel=="Master" else -3.
+	_preview.play()
+	_end_preview.start(3.)
+
+func _on_audio_drag_ended(value_changed: bool, channel: String) -> void:
 	if _syncing_ui:
 		return
 	if value_changed and has_node("/root/Settings"):
+		_save_mix.stop()
 		get_node("/root/Settings").save_settings()
-	_play_test_click(true)
+		_listen(channel)
 
 
 func _on_fps_selected(idx: int) -> void:

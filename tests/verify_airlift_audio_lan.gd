@@ -44,8 +44,8 @@ func _process(_delta:float)->void:
   if is_instance_valid(a):
    intro_music=intro_music or a.music.playing
    intro_rotor=intro_rotor or a.intro_rotor.playing
-   if a.music.playing:music_gain_correct=absf(a.music.volume_db-linear_to_db(sm.music_volume*.8))<.2
-   if a.intro_rotor.playing:rotor_gain_correct=rotor_gain_correct or a.intro_rotor.volume_db<=linear_to_db(sm.sfx_volume*.85)+.01
+   if a.music.playing:music_gain_correct=absf(a.music.volume_db+AudioServer.get_bus_volume_db(AudioServer.get_bus_index(a.music.bus))-linear_to_db(sm.music_volume*.8))<.2
+   if a.intro_rotor.playing:rotor_gain_correct=rotor_gain_correct or a.intro_rotor.volume_db+AudioServer.get_bus_volume_db(AudioServer.get_bus_index("SFX"))<=linear_to_db(sm.sfx_volume*.85)+.01
    if a.interface_cued or mission._intro_hud_alpha>.001:silent_wait=false
   return
  if not is_instance_valid(a):return

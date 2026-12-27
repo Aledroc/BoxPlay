@@ -209,7 +209,7 @@ func _update_mission_display() -> void:
 			wave_reached_label.text = "Дружественный огонь: 0 — Чистая работа"
 	if time_survived_label:
 		time_survived_label.visible = true
-		time_survived_label.text = "Трофеи: Жетоны %d | Разведпакеты %d | Чёрный ящик %d" % [dogtags, intel, blackbox]
+		time_survived_label.text = "Образцы и трофеи: Жетоны %d | Разведпакеты %d | Чёрный ящик %d" % [dogtags, intel, blackbox]
 
 	var stats_container := get_node_or_null("StatsContainer") as VBoxContainer
 	if stats_container == null:
@@ -261,9 +261,13 @@ func _update_mission_display() -> void:
 		for u in rank_res.get("newly_unlocked", []):
 			if u is Dictionary:
 				unlock_names.append(String(u.get("name", u.get("id", ""))))
+			elif u is String and not String(u).is_empty():
+				unlock_names.append(String(u))
 		var up_label := Label.new()
 		up_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var up_text := "ПОВЫШЕНИЕ ДО РАНГА %d!" % int(rank_res.get("new_rank", rank_num))
+		var new_r := int(rank_res.get("new_rank", rank_num))
+		var new_r_title := String(ProgressionData.get_rank_entry(new_r).get("title", ""))
+		var up_text := "ПОВЫШЕНИЕ ДО РАНГА %d · %s!" % [new_r, new_r_title] if not new_r_title.is_empty() else "ПОВЫШЕНИЕ ДО РАНГА %d!" % new_r
 		if not unlock_names.is_empty():
 			up_text += " Открыто: " + ", ".join(unlock_names)
 		up_label.text = up_text

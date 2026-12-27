@@ -553,7 +553,15 @@ func _play_fire_sound() -> void:
 	elif weapon_category==WeaponData.CAT_GRENADE:sm.play_sound("Stratagem.Beacon.wav",.72,.05)
 	else:sm.play_sound(sm.SOUND_PISTOL_FIRE,.8,.05)
 
+const SPECIAL_RELOADS := {
+	"ithaca_37":"pump", "tunnel_rat":"pump", "shotgun":"pump",
+	"sw_model_10":"cylinder", "m60":"belt", "crossbow":"bow",
+	"blooper_m79":"break", "m79_thumper":"break", "flare_gun":"break"
+}
+
 func _reload_family()->String:
+	if SPECIAL_RELOADS.has(weapon_id):
+		return SPECIAL_RELOADS[weapon_id]
 	# Legacy instances did not set the modern category: use the actual game
 	# catalogue where available, then map only the old presentation families.
 	var catalog:=WeaponData.get_weapon(weapon_id)
@@ -573,7 +581,8 @@ static func _reload_cue(family:String,finished:bool,sm:Node)->String:
 static func replay_reload_feedback(scene:Node,listener:PlayerEntity,payload:Dictionary)->void:
 	if not is_instance_valid(scene) or not is_instance_valid(listener):return
 	var family:=str(payload.get("family",""));var pos:Vector2=payload.get("pos",Vector2.ZERO)
-	if family not in ["rifle","sidearm","heavy","throwable"] or not pos.is_finite():return
+	if not pos.is_finite():return
+	if family not in ["rifle","sidearm","heavy","throwable"] and not SPECIAL_RELOADS.values().has(family):return
 	var sm:=scene.get_node_or_null("/root/SoundManager")
 	if not sm:return
 	var finished:=bool(payload.get("finished",false))

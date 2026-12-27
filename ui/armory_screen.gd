@@ -435,6 +435,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_buy_pressed() -> void:
+	if _active_tab == "weapon" and not _weapon_unlocked(_selected_id):
+		_status_label.text = _weapon_lock_text(_selected_id)
+		return
 	var res := UpgradeManager.purchase_upgrade(_selected_id,true,_active_tab)
 	if bool(res.get("ok", false)):
 		_play_click_sfx()
@@ -492,7 +495,40 @@ func _refresh_balance() -> void:
 	var d := int(sd.get_trophy_count("dogtag")) if sd and sd.has_method("get_trophy_count") else 0
 	var i := int(sd.get_trophy_count("intel")) if sd and sd.has_method("get_trophy_count") else 0
 	var b := int(sd.get_trophy_count("blackbox")) if sd and sd.has_method("get_trophy_count") else 0
-	_balance_label.text = "Трофеи — Жетоны: %d  |  Разведпакеты: %d  |  Чёрный ящик: %d" % [d, i, b]
+	var rank := _rank()
+	var xp := int(sd.get_xp()) if sd and sd.has_method("get_xp") else 0
+	var prog := ProgressionData.get_rank_progress(xp)
+	var rank_title := String(ProgressionData.get_rank_entry(rank).get("title", "Рядовой"))
+	var xp_text := "%d XP (МАКС)" % xp if bool(prog.get("is_max", false)) else "%d / %d XP" % [xp, int(prog.get("next_threshold", 0))]
+	_balance_label.text = "Ранг %d · %s  (%s)   |   Трофеи — Жетоны: %d  |  Разведпакеты: %d  |  Чёрный ящик: %d" % [rank, rank_title, xp_text, d, i, b]
+
+
+func _rank() -> int:
+	var sd := get_node_or_null("/root/SaveData")
+	return int(sd.get_rank()) if sd and sd.has_method("get_rank") else 1
+
+
+func _weapon_required_rank(id: String) -> int:
+	var data := WeaponData.get_weapon(id)
+	return maxi(1, int(data.get("rank", 1)))
+
+
+func _weapon_unlocked(id: String) -> bool:
+	if _active_tab != "weapon":
+		return true
+	if id in ["pistol", "shotgun", "uzi", "grenade"]:
+		return true
+	var data := WeaponData.get_weapon(id)
+	if data.is_empty():
+		return true
+	var sd := get_node_or_null("/root/SaveData")
+	return _weapon_required_rank(id) <= _rank() or (sd != null and (sd.is_unlocked(id) or sd.is_unlocked(WeaponData.resolve_id(id))))
+
+
+func _weapon_lock_text(id: String) -> String:
+	var req := _weapon_required_rank(id)
+	var r_title := String(ProgressionData.get_rank_entry(req).get("title", ""))
+	return "🔒 РАНГ %d · %s" % [req, r_title] if not r_title.is_empty() else "🔒 РАНГ %d" % req
 
 
 func _refresh_list() -> void:
@@ -509,9 +545,10 @@ func _refresh_list() -> void:
 		var def := UpgradeManager.get_item_def(id,_active_tab)
 		var lvl := UpgradeManager.get_level(id,_active_tab)
 		var max_lvl := UpgradeManager.get_max_level(id,_active_tab)
+		var unlocked := _active_tab != "weapon" or _weapon_unlocked(id)
 		var btn := Button.new()
-		btn.text = "%s  (%d/%d)" % [_item_display_name(id,def), lvl, max_lvl]
-		btn.tooltip_text=btn.text
+		btn.text = "%s  (%d/%d)" % [_item_display_name(id,def), lvl, max_lvl] if unlocked else "🔒 %s  (РАНГ %d)" % [_item_display_name(id,def), _weapon_required_rank(id)]
+		btn.tooltip_text = btn.text if unlocked else "%s — %s" % [_item_display_name(id,def), _weapon_lock_text(id)]
 		btn.clip_text=true
 		btn.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -678,13 +715,18 @@ func _refresh_details() -> void:
 			row.add_child(lbl)
 			_tiers_box.add_child(row)
 
+	var unlocked := _active_tab != "weapon" or _weapon_unlocked(_selected_id)
 	var check := UpgradeManager.can_purchase(_selected_id,_active_tab)
 	var cost: Dictionary = check.get("cost", {})
-	if cost.is_empty():
+	if not unlocked:
+		_cost_label.text = _weapon_lock_text(_selected_id)
+		_buy_btn.disabled = true
+	elif cost.is_empty():
 		_cost_label.text = "Максимальный уровень достигнут"
+		_buy_btn.disabled = not bool(check.get("ok", false))
 	else:
 		_cost_label.text = "Цена следующего уровня: %s" % UpgradeManager.format_cost(cost)
-	_buy_btn.disabled = not bool(check.get("ok", false))
+		_buy_btn.disabled = not bool(check.get("ok", false))
 
 
 func _item_display_name(id:String,definition:Dictionary)->String:

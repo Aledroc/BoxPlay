@@ -15,6 +15,14 @@ const MAX_PLAYER_NAME_LEN: int = 16
 
 var _is_applying: bool = false
 
+var mix_levels := {}
+
+func set_mix_level(channel: String, gain: float) -> void:
+	if channel not in SoundManager.GROUPS:
+		return
+	mix_levels[channel] = clampf(gain, 0., 1.)
+	SoundManager.set_level(channel, mix_levels[channel])
+
 var master_volume: float = 0.5:
 	set(val):
 		master_volume = clampf(val, 0.0, 1.0)
@@ -135,6 +143,8 @@ func apply_audio() -> void:
 		var sm := get_node("/root/SoundManager")
 		sm.sfx_volume = sfx_volume
 		sm.music_volume = music_volume
+		for channel in sm.GROUPS:
+			sm.set_level(channel, mix_levels.get(channel, 1.))
 
 
 func apply_video() -> void:
@@ -157,6 +167,8 @@ func load_settings(path: String = "") -> bool:
 		return false
 
 	_is_applying = true
+	for channel in SoundManager.GROUPS:
+		mix_levels[channel] = clampf(float(config.get_value("audio", channel, 1.)), 0., 1.)
 	master_volume = float(config.get_value("audio", "master_volume", 0.5))
 	music_volume = float(config.get_value("audio", "music_volume", 0.7))
 	sfx_volume = float(config.get_value("audio", "sfx_volume", 0.4))
@@ -177,6 +189,8 @@ func save_settings(path: String = "") -> bool:
 	if config == null:
 		config = ConfigFile.new()
 
+	for channel in SoundManager.GROUPS:
+		config.set_value("audio", channel, mix_levels.get(channel, 1.))
 	config.set_value("audio", "master_volume", master_volume)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("audio", "sfx_volume", sfx_volume)
@@ -195,6 +209,7 @@ func save_settings(path: String = "") -> bool:
 # The shared audio/video tab must not erase the operative's identity or
 # any progression just because the user restores volume/display defaults.
 func reset_audio_video_to_defaults()->void:
+	mix_levels.clear()
 	_is_applying=true
 	master_volume=.5;music_volume=.7;sfx_volume=.4;fps_limit=60;vsync_enabled=true
 	_is_applying=false
@@ -202,6 +217,7 @@ func reset_audio_video_to_defaults()->void:
 
 
 func reset_to_defaults() -> void:
+	mix_levels.clear()
 	_is_applying = true
 	master_volume = 0.5
 	music_volume = 0.7

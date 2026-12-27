@@ -153,6 +153,12 @@ static func _near_existing(plan:Dictionary,p:Vector2,radius:float)->bool:
 		if p.distance_to(col.pos)<r+radius+7.:return true
 	return false
 
+static func _near_existing_list(colliders:Array,p:Vector2,radius:float)->bool:
+	for col in colliders:
+		var r:float=col.r
+		if p.distance_squared_to(col.pos)<(r+radius+7.)*(r+radius+7.):return true
+	return false
+
 static func _near_walk(d:Dictionary,p:Vector2,margin:float)->bool:
 	if d.walk.is_empty():return false
 	return Geometry2D.get_closest_point_to_segment(p,d.walk.a,d.walk.b).distance_to(p)<float(d.walk.width)*.5+margin
@@ -160,35 +166,57 @@ static func _near_walk(d:Dictionary,p:Vector2,margin:float)->bool:
 static func _decorations(plan:Dictionary,d:Dictionary,rng:RandomNumberGenerator)->void:
 	var outline:PackedVector2Array=d.poly;var box:Rect2=d.bounds
 	var plants:Array[Dictionary]=[];var blockers:Array[Dictionary]=[];var occupied:Array[Vector2]=[]
+	var local_cols:Array=[]
+	var col_box:=box.grow(160.)
+	for col in plan.chunk_colliders:
+		if bool(col.get("passable",false)):continue
+		var r:=float(col.get("radius",40.))
+		if col.type=="box":r=maxf(r,Vector2(col.get("size",Vector2(80,40))).length()*.5)
+		if col_box.grow(r).has_point(col.pos):local_cols.append({"pos":col.pos,"r":r})
+	var pool_bounds:Array[Rect2]=[]
+	for pool in d.pools:pool_bounds.append(JungleMassifs.bounds(pool))
 	# Irregular edge clusters: tall reeds, low rushes and hummocks in wet mud.
 	for y in range(floori(box.position.y/32.)*32,ceili(box.end.y),32):
 		for x in range(floori(box.position.x/32.)*32,ceili(box.end.x),32):
 			var p:=Vector2(x,y)+Vector2(rng.randf_range(-10,10),rng.randf_range(-10,10))
 			if not Geometry2D.is_point_in_polygon(p,outline) or _near_walk(d,p,16.):continue
-			var wet:=_inside(d.pools,p)
-			var shore:=INF
-			for pool in d.pools:shore=minf(shore,JungleMassifs.edge_distance(p,pool))
+			var wet:=false
+			for pi in d.pools.size():
+				if pool_bounds[pi].has_point(p) and Geometry2D.is_point_in_polygon(p,d.pools[pi]):wet=true;break
 			var roll:=rng.randf();var kind:="";var width:=0.
 			if wet:
-				if shore>22. and roll<.19:kind="lotus";width=rng.randf_range(24.,39.)
-				elif shore<25. and roll<.54:kind="cattail";width=rng.randf_range(29.,41.)
-			elif shore<48. and roll<.78:
-				kind=["cattail","rush","hummock","fern"][rng.randi_range(0,3)];width=rng.randf_range(27.,41.)
-			elif roll<.23:kind="hummock";width=rng.randf_range(25.,37.)
-			if kind.is_empty() or _near_existing(plan,p,8.):continue
+				if roll<.54:
+					var shore:=INF
+					for pi in d.pools.size():
+						if shore<INF and not pool_bounds[pi].grow(shore).has_point(p):continue
+						shore=minf(shore,JungleMassifs.edge_distance(p,d.pools[pi]))
+					if shore>22. and roll<.19:kind="lotus";width=rng.randf_range(24.,39.)
+					elif shore<25.:kind="cattail";width=rng.randf_range(29.,41.)
+			elif roll<.78:
+				var shore:=INF
+				for pi in d.pools.size():
+					if not pool_bounds[pi].grow(48.).has_point(p):continue
+					shore=minf(shore,JungleMassifs.edge_distance(p,d.pools[pi]))
+				if shore<48.:
+					kind=["cattail","rush","hummock","fern"][rng.randi_range(0,3)];width=rng.randf_range(27.,41.)
+				elif roll<.23:kind="hummock";width=rng.randf_range(25.,37.)
+			if kind.is_empty() or _near_existing_list(local_cols,p,8.):continue
 			plants.append({"kind":kind,"pos":p,"width":width,"flip":rng.randf()<.5,"wet":wet});occupied.append(p)
 			# Group low rushes and individual reeds organically around tall
 			# anchors, not evenly across the water. Keep deck access legible.
 			if kind in ["cattail","rush","hummock"] and rng.randf()<.63:
 				var q:=p+Vector2.from_angle(rng.randf_range(0.,TAU))*rng.randf_range(13.,20.)
-				if Geometry2D.is_point_in_polygon(q,outline) and not _near_walk(d,q,17.) and not _near_existing(plan,q,8.):
-					plants.append({"kind":"rush" if kind!="rush" else "hummock","pos":q,"width":rng.randf_range(18.,27.),"flip":rng.randf()<.5,"wet":_inside(d.pools,q)})
+				if Geometry2D.is_point_in_polygon(q,outline) and not _near_walk(d,q,17.) and not _near_existing_list(local_cols,q,8.):
+					var qwet:=false
+					for pi in d.pools.size():
+						if pool_bounds[pi].has_point(q) and Geometry2D.is_point_in_polygon(q,d.pools[pi]):qwet=true;break
+					plants.append({"kind":"rush" if kind!="rush" else "hummock","pos":q,"width":rng.randf_range(18.,27.),"flip":rng.randf()<.5,"wet":qwet})
 	# The old mangrove art and new gray root/stump/log silhouettes provide
 	# solid cover rather than littering the wetland with normal bushes.
 	for attempt in 26:
 		if blockers.size()>=clampi(roundi(JungleMassifs.area(outline)/30000.),2,6):break
 		var p:=box.position+Vector2(rng.randf(),rng.randf())*box.size
-		if not Geometry2D.is_point_in_polygon(p,outline) or _inside(d.pools,p) or _near_walk(d,p,32.) or _near_existing(plan,p,21.):continue
+		if not Geometry2D.is_point_in_polygon(p,outline) or _inside(d.pools,p) or _near_walk(d,p,32.) or _near_existing_list(local_cols,p,21.):continue
 		var safe:=true
 		for other in blockers:
 			if p.distance_to(other.pos)<73.:safe=false;break
@@ -202,7 +230,7 @@ static func _decorations(plan:Dictionary,d:Dictionary,rng:RandomNumberGenerator)
 	var bog:Dictionary={}
 	for attempt in 44:
 		var q:=box.position+Vector2(rng.randf(),rng.randf())*box.size
-		if q.x<370. or q.y<370. or q.x>4430. or q.y>4430. or not _inside(d.pools,q) or _near_walk(d,q,70.) or _near_existing(plan,q,43.):continue
+		if q.x<370. or q.y<370. or q.x>4430. or q.y>4430. or not _inside(d.pools,q) or _near_walk(d,q,70.) or _near_existing_list(local_cols,q,43.):continue
 		var root_clear:=true
 		for blocker in blockers:
 			if q.distance_to(blocker.pos)<float(blocker.radius)+58.:root_clear=false;break
@@ -334,20 +362,77 @@ func _build(d:Dictionary)->void:
 		_poly(holder,shape,Color.WHITE,-7,bog_material)
 
 	if not d.walk.is_empty():_boardwalk_art(holder,d.walk);_area(holder,d.walk.poly,"marsh_boardwalk",1.)
+	var plant_batches:Dictionary={}
+	var shadow_verts:=PackedVector2Array()
+	var shadow_colors:=PackedColorArray()
+	var shadow_color:=Color(0.10,0.11,0.07,0.55)
 	for item in d.plants:
 		var kind:String=item.kind;var tex:=_tex(kind)
 		if not tex:continue
-		var art:=Sprite2D.new();art.texture=tex;art.position=item.pos;art.flip_h=bool(item.flip);art.scale=Vector2.ONE*float(item.width)/float(tex.get_width())
-		art.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		art.z_index=-6 if kind=="lotus" else -4
-		if kind!="lotus":art.offset=Vector2(0,-float(tex.get_height())*.43)
-		holder.add_child(art)
+		var z:int=-6 if kind=="lotus" else -4
+		var s:float=float(item.width)/float(tex.get_width())
 		if bool(item.get("solid",false)):
+			var art:=Sprite2D.new();art.texture=tex;art.position=item.pos;art.flip_h=bool(item.flip);art.scale=Vector2.ONE*s
+			art.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			art.z_index=z
+			if kind!="lotus":art.offset=Vector2(0,-float(tex.get_height())*.43)
+			holder.add_child(art)
 			var shadow:=GameGroundShadow.attach(holder,art,"palm" if kind=="mangrove" else "log",-6)
 			var cast:Polygon2D=shadow.get("cast")
 			if is_instance_valid(cast):
 				var hull:=Geometry2D.convex_hull(cast.polygon)
 				if hull.size()>3 and hull[0].is_equal_approx(hull[-1]):hull.remove_at(hull.size()-1)
 				cast.polygon=hull;cast.set_meta("cast_profile",.31 if kind=="mangrove" else .22);GameGroundShadow.refresh_cast(cast)
-		elif kind!="lotus":
-			var contact:=GameGroundShadow.contact_only(holder,item.pos,float(item.width)*.56,6.,-7);contact.modulate.a=.46
+		else:
+			var key:String="%s:%d"%[kind,z]
+			if not plant_batches.has(key):
+				plant_batches[key]={"tex":tex,"z":z,"verts":PackedVector2Array(),"uvs":PackedVector2Array()}
+			var batch:Dictionary=plant_batches[key]
+			var bv:PackedVector2Array=batch["verts"]
+			var bu:PackedVector2Array=batch["uvs"]
+			var w:float=float(tex.get_width())*s
+			var h:float=float(tex.get_height())*s
+			var off_y:float=0.0 if kind=="lotus" else -h*.43
+			var pos:Vector2=item.pos+Vector2(0.0,off_y)
+			var hw:float=w*.5
+			var hh:float=h*.5
+			var p0:=Vector2(pos.x-hw,pos.y-hh)
+			var p1:=Vector2(pos.x+hw,pos.y-hh)
+			var p2:=Vector2(pos.x+hw,pos.y+hh)
+			var p3:=Vector2(pos.x-hw,pos.y+hh)
+			var u0:float=1.0 if bool(item.flip) else 0.0
+			var u1:float=0.0 if bool(item.flip) else 1.0
+			bv.append(p0);bv.append(p1);bv.append(p2);bv.append(p0);bv.append(p2);bv.append(p3)
+			bu.append(Vector2(u0,0.0));bu.append(Vector2(u1,0.0));bu.append(Vector2(u1,1.0))
+			bu.append(Vector2(u0,0.0));bu.append(Vector2(u1,1.0));bu.append(Vector2(u0,1.0))
+			batch["verts"]=bv
+			batch["uvs"]=bu
+			if kind!="lotus":
+				var sp:Vector2=item.pos
+				var rx:float=float(item.width)*.28
+				var ry:float=3.0
+				for seg in 8:
+					var a0:float=TAU*float(seg)/8.0
+					var a1:float=TAU*float(seg+1)/8.0
+					shadow_verts.append(sp)
+					shadow_verts.append(sp+Vector2(cos(a0)*rx,sin(a0)*ry))
+					shadow_verts.append(sp+Vector2(cos(a1)*rx,sin(a1)*ry))
+					shadow_colors.append(shadow_color)
+					shadow_colors.append(shadow_color)
+					shadow_colors.append(shadow_color)
+	if not shadow_verts.is_empty():
+		var smesh:=ArrayMesh.new();var sarrays:=[];sarrays.resize(Mesh.ARRAY_MAX)
+		sarrays[Mesh.ARRAY_VERTEX]=shadow_verts;sarrays[Mesh.ARRAY_COLOR]=shadow_colors
+		smesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,sarrays)
+		var smi:=MeshInstance2D.new();smi.name="PlantContactShadows";smi.mesh=smesh;smi.z_index=-7;smi.modulate.a=.46;holder.add_child(smi)
+	for key in plant_batches:
+		var batch:Dictionary=plant_batches[key]
+		var bv:PackedVector2Array=batch["verts"]
+		if bv.is_empty():continue
+		var pmesh:=ArrayMesh.new();var parrays:=[];parrays.resize(Mesh.ARRAY_MAX)
+		parrays[Mesh.ARRAY_VERTEX]=bv;parrays[Mesh.ARRAY_TEX_UV]=batch["uvs"]
+		pmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,parrays)
+		var pmi:=MeshInstance2D.new();pmi.name="PlantBatch_"+str(key).replace(":","_");pmi.mesh=pmesh
+		pmi.texture=batch["tex"];pmi.z_index=int(batch["z"])
+		pmi.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		holder.add_child(pmi)

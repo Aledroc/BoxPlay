@@ -80,6 +80,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
+	delta = clampf(delta, 0.0, 0.1)
 
 	if stun_timer > 0.0:
 		stun_timer = maxf(0.0, stun_timer - delta)
@@ -101,6 +102,19 @@ func _physics_process(delta: float) -> void:
 		knockback_velocity = knockback_velocity.move_toward(Vector2.ZERO, knockback_decay * delta)
 	else:
 		knockback_velocity = Vector2.ZERO
+
+
+func should_skip_distant_ai(max_dist: float = 950.0) -> bool:
+	if (Engine.get_physics_frames() + get_instance_id()) % 4 == 0:
+		return false
+	if not is_inside_tree():
+		return false
+	var max_dist_sq := max_dist * max_dist
+	for p in get_tree().get_nodes_in_group("players"):
+		if is_instance_valid(p) and p is Node2D and not bool(p.get("is_dead")):
+			if global_position.distance_squared_to(p.global_position) <= max_dist_sq:
+				return false
+	return true
 
 
 # Every LAN peer hears the world around its own operative (or the living
@@ -160,14 +174,14 @@ func play_action_sound(cue:String,max_distance:float=500.0,gain:float=.80)->void
 
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
-	if is_dead:
+	if is_dead or not is_finite(amount):
 		return
 
 	health = maxf(0.0, health - amount)
 	health_changed.emit(health, max_health)
 	damaged.emit(amount, attacker)
 
-	if knockback_force != Vector2.ZERO:
+	if knockback_force != Vector2.ZERO and knockback_force.is_finite():
 		apply_knockback(knockback_force)
 
 	_play_hit_effect()
@@ -389,6 +403,8 @@ func start_emerge(source: String = "ground", duration: float = -1.0) -> void:
 
 
 func apply_knockback(force: Vector2) -> void:
+	if not force.is_finite():
+		return
 	knockback_velocity += force
 
 
@@ -458,7 +474,7 @@ func _update_statuses(delta: float) -> void:
 	if active_statuses.is_empty():
 		return
 	var expired: Array[StringName] = []
-	for key in active_statuses.keys():
+	for key in active_statuses:
 		var status_id: StringName = StringName(key)
 		var entry: Dictionary = active_statuses[key]
 		var time_left: float = float(entry.get("time_left", 0.0)) - delta
@@ -513,11 +529,13 @@ func heal(amount: float) -> void:
 func die() -> void:
 	if is_dead:
 		return
+	_kill_hit_flash_tween()
 	is_dead = true
 	health = 0.0
 	velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
 	active_statuses.clear()
+	stun_timer = 0.0
 	if monster_id != "" and is_inside_tree() and has_node("/root/SaveData"):
 		get_node("/root/SaveData").record_monster_kill(monster_id)
 	
@@ -535,6 +553,7 @@ func die() -> void:
 # local progress, drop loot and run enemy-specific host gameplay again.
 func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
 	if not bool(get_meta("network_visual_puppet",false)) or is_dead:return
+	_kill_hit_flash_tween()
 	is_dead=true;health=0.;velocity=Vector2.ZERO;knockback_velocity=Vector2.ZERO
 	active_statuses.clear();stun_timer=0.
 	if is_emerging and is_instance_valid(visual_root):visual_root.scale=Vector2.ONE
@@ -547,9 +566,11 @@ func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
 			if fresh_snapshot:rig.update_death_pose(.25,facing_direction)
 		# The server owns corpse removal. The local visual only plays the
 		# existing fall, then fades; there is never a second kill or drop.
-		var tween:=create_tween()
-		tween.tween_interval(1.)
-		tween.tween_property(visual_root,"modulate:a",0.,.6)
+		if is_inside_tree():
+			var tween:=create_tween()
+			if tween:
+				tween.tween_interval(1.)
+				tween.tween_property(visual_root,"modulate:a",0.,.6)
 	if not fresh_snapshot:
 		_spawn_blood_pool()
 		play_action_sound("Creature.HitFloor.wav",440.,.65)
@@ -622,6 +643,11 @@ func _update_facing_visual() -> void:
 
 var _hit_flash_tween:Tween
 var _hit_flash_base:=Color.WHITE
+
+func _kill_hit_flash_tween() -> void:
+	if _hit_flash_tween and _hit_flash_tween.is_valid():
+		_hit_flash_tween.kill()
+	_hit_flash_tween = null
 
 func _play_hit_effect() -> void:
 	if not visual_root or not is_inside_tree():return

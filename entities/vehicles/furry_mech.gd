@@ -89,8 +89,10 @@ func apply_network_visual(pos:Vector2,state:PackedFloat32Array,pilot:PlayerEntit
 	_replica_rotation=state[0]
 	velocity=Vector2(state[1],state[2])
 	health=clampf(state[3],0.,max_health)
-	driver=pilot
-	aim_direction=Vector2(state[5],state[6]).normalized()
+	driver = pilot if is_instance_valid(pilot) else null
+	var aim_vec := Vector2(state[5], state[6])
+	if aim_vec.length_squared() > 0.0001:
+		aim_direction = aim_vec.normalized()
 	if not _replica_initialized or global_position.distance_to(pos)>140.:
 		global_position=pos;global_rotation=_replica_rotation;_replica_initialized=true
 		reset_physics_interpolation()
@@ -99,8 +101,9 @@ func apply_network_visual(pos:Vector2,state:PackedFloat32Array,pilot:PlayerEntit
 func _process(delta:float)->void:
 	if not has_meta("network_visual_puppet") or not _replica_initialized:return
 	var before:=global_position
-	global_position=global_position.lerp(_replica_position,minf(1.,delta*22.))
-	global_rotation=lerp_angle(global_rotation,_replica_rotation,minf(1.,delta*22.))
+	var alpha:=1.-exp(-delta*22.)
+	global_position=global_position.lerp(_replica_position,alpha)
+	global_rotation=lerp_angle(global_rotation,_replica_rotation,alpha)
 	GameGroundShadow.refresh_cast(_volume_sky_shadow)
 	_update_ground_gait(delta,global_position-before)
 	_update_mounts(delta)
@@ -310,6 +313,11 @@ func exit() -> PlayerEntity:
 	driver_exited.emit(self, exited)
 	queue_redraw()
 	return exited if is_instance_valid(exited) else null
+
+
+func _exit_tree() -> void:
+	if not has_meta("network_visual_puppet") and is_instance_valid(driver):
+		exit()
 
 
 func _set_driver_collision(player: PlayerEntity, enabled: bool) -> void:

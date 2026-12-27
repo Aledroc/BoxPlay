@@ -62,7 +62,7 @@ func _test_stratagem() -> void:
 	if StratagemData.STRATAGEMS.has("furry_mech"):
 		var def := StratagemData.get_stratagem("furry_mech")
 		_check(str(def.get("category", "")) == "equipment", "furry_mech must be an equipment stratagem")
-		_check(int(def.get("max_uses", -1)) == 1, "furry_mech must be limited to one use per operation")
+		_check(int(def.get("max_uses", -1)) == 2, "furry_mech must be limited to two uses per operation")
 		var combo: Array = def.get("combo", [])
 		_check(combo.size() >= 3, "furry_mech needs a combo of directions")
 		for id in StratagemData.STRATAGEMS.keys():

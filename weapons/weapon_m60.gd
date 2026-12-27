@@ -20,7 +20,7 @@ func _init() -> void:
 	ammo = 150
 	spread_angle = deg_to_rad(max_inaccuracy_deg)
 	range_px = 10.0 * CELL_SIZE_PX
-	projectile_scene = preload("res://weapons/bullet.tscn")
+	projectile_scene = load("res://weapons/bullet.tscn") as PackedScene
 
 
 func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:

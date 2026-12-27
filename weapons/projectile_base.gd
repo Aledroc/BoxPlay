@@ -24,6 +24,10 @@ var _hit_limb:String=""
 var _hit_part:String=""
 var _hit_position:Vector2=Vector2.ZERO
 var _pierced_targets: Array[Node2D] = []
+var _ray_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.new()
+var _zone_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.new()
+var _excluded_rids: Array[RID] = []
+var _zone_excluded_rids: Array[RID] = []
 
 var direction: Vector2 = Vector2.RIGHT:
 	set(val):
@@ -32,6 +36,7 @@ var direction: Vector2 = Vector2.RIGHT:
 			rotation = direction.angle()
 
 var source_owner: Node2D = null
+var rewind_sec: float = -1.0
 var current_lifetime: float = 0.0
 var distance_traveled: float = 0.0
 var has_hit: bool = false
@@ -57,9 +62,12 @@ func _physics_process(delta: float) -> void:
 
 	# Swept raycast so high-speed projectiles never tunnel through thin walls or enemies at 25 TPS
 	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state and step_vec.length_squared() > 0.001:
-		var query := PhysicsRayQueryParameters2D.create(global_position, global_position + step_vec)
+		var query := _ray_query
+		query.from = global_position
+		query.to = global_position + step_vec
 		query.collision_mask = collision_mask
-		var excluded:Array[RID]=[]
+		var excluded := _excluded_rids
+		excluded.clear()
 		if is_instance_valid(source_owner) and source_owner is CollisionObject2D:excluded.append((source_owner as CollisionObject2D).get_rid())
 		var launch_host:=_get_game_launch_host()
 		if is_instance_valid(launch_host):excluded.append(launch_host.get_rid())
@@ -86,12 +94,15 @@ func _physics_process(delta: float) -> void:
 			if not hit.is_empty() and _is_precise_game_target(hit.get("collider")):
 				query.collision_mask=collision_mask&~4
 				hit=space.intersect_ray(query)
-			var q:=PhysicsRayQueryParameters2D.create(global_position,global_position+step_vec)
+			var q := _zone_query
+			q.from = global_position
+			q.to = global_position + step_vec
 			q.collision_mask=LimbHitZone.HIT_LAYER
 			q.collide_with_bodies=false
 			q.collide_with_areas=true
 			q.hit_from_inside=true
-			var zone_excludes:Array[RID]=[]
+			var zone_excludes := _zone_excluded_rids
+			zone_excludes.clear()
 			for _i in range(24):
 				q.exclude=zone_excludes
 				var h:=space.intersect_ray(q)
@@ -130,6 +141,10 @@ func _physics_process(delta: float) -> void:
 				if has_hit:
 					return
 			global_position = prev_pos
+		else:
+			var eff_rewind := _get_effective_rewind_sec()
+			if eff_rewind > 0.0 and _try_lag_comp_hit(global_position, global_position + step_vec, eff_rewind):
+				return
 
 	global_position += step_vec
 	distance_traveled += step_vec.length()
@@ -155,8 +170,79 @@ func _get_game_launch_host()->CollisionObject2D:
 	return ref.get_ref() as CollisionObject2D if ref is WeakRef else null
 
 
+func _get_effective_rewind_sec() -> float:
+	if not is_instance_valid(source_owner):
+		return 0.0
+	if not ("is_remote_controlled" in source_owner) or source_owner.get("is_remote_controlled") != true:
+		return 0.0
+	if rewind_sec >= 0.0:
+		return clampf(rewind_sec, 0.0, 0.20)
+	if source_owner.has_meta("rewind_sec"):
+		return clampf(float(source_owner.get_meta("rewind_sec")), 0.0, 0.20)
+	if "rewind_sec" in source_owner:
+		return clampf(float(source_owner.get("rewind_sec")), 0.0, 0.20)
+	if "rtt_sec" in source_owner:
+		return clampf(float(source_owner.get("rtt_sec")) * 0.5, 0.0, 0.20)
+	return 0.0
+
+
+func _try_lag_comp_hit(from_pos: Vector2, to_pos: Vector2, eff_rewind: float) -> bool:
+	if not is_inside_tree() or bool(get_meta("is_visual_only", false)):
+		return false
+	var nm := get_node_or_null("/root/NetworkManager")
+	if nm != null and nm.is_client():
+		return false
+	var world := get_tree().current_scene
+	if world == null or not world.has_method("get_rewound_enemy_pos"):
+		return false
+	var best_enemy: Node2D = null
+	var best_pos: Vector2 = Vector2.ZERO
+	var best_dist_sq: float = INF
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if not (node is Node2D):
+			continue
+		var enemy := node as Node2D
+		if not is_instance_valid(enemy) or enemy == source_owner or _pierced_targets.has(enemy):
+			continue
+		if bool(enemy.get_meta("network_visual_puppet", false)):
+			continue
+		if ("is_dead" in enemy) and enemy.get("is_dead") == true:
+			continue
+		var enemy_id: Variant = enemy.get("network_id") if ("network_id" in enemy) else enemy.get_instance_id()
+		var rewound: Variant = world.call("get_rewound_enemy_pos", enemy_id, eff_rewind)
+		if typeof(rewound) != TYPE_VECTOR2:
+			continue
+		var rewound_pos: Vector2 = rewound
+		if not rewound_pos.is_finite():
+			continue
+		var radius := _get_enemy_lag_comp_radius(enemy)
+		var closest := Geometry2D.get_closest_point_to_segment(rewound_pos, from_pos, to_pos)
+		if closest.distance_squared_to(rewound_pos) <= radius * radius:
+			var dist_sq := from_pos.distance_squared_to(closest)
+			if dist_sq < best_dist_sq:
+				best_dist_sq = dist_sq
+				best_enemy = enemy
+				best_pos = closest
+	if best_enemy != null:
+		var prev_pos := global_position
+		global_position = best_pos
+		_hit_position = best_pos
+		_apply_damage_to_target(best_enemy)
+		if has_hit:
+			return true
+		global_position = prev_pos
+	return false
+
+
+func _get_enemy_lag_comp_radius(enemy: Node2D) -> float:
+	var shape_node := enemy.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if shape_node and shape_node.shape is CircleShape2D:
+		return maxf(8.0, (shape_node.shape as CircleShape2D).radius)
+	return 20.0
+
+
 func _on_body_entered(body: Node2D) -> void:
-	if has_hit:
+	if has_hit or not is_instance_valid(body):
 		return
 	if body == source_owner or body == _get_game_launch_host() or _pierced_targets.has(body):
 		return
@@ -179,7 +265,7 @@ func _on_body_entered(body: Node2D) -> void:
 
 
 func _on_area_entered(area: Area2D) -> void:
-	if has_hit:
+	if has_hit or not is_instance_valid(area):
 		return
 	if area == source_owner or area.get_parent() == source_owner or area.get_parent() == _get_game_launch_host():
 		return
@@ -198,23 +284,28 @@ func _on_area_entered(area: Area2D) -> void:
 
 
 func _apply_damage_to_target(target: Node2D) -> void:
-	if _pierced_targets.has(target):
+	if has_hit or _pierced_targets.has(target) or not is_instance_valid(target):
+		return
+	if bool(target.get_meta("network_visual_puppet", false)):
 		return
 	# AS2 State_BulletHit: knockback scales with damage (~240 px/s minimum)
 	var kb_mag := maxf(knockback_strength, maxf(damage * 4.0, 240.0)) * maxf(0.0, knockback_mult)
 	var kb = direction * kb_mag
+	var safe_owner: Node2D = source_owner if is_instance_valid(source_owner) else null
 	if localized_hits and target is CreatureBase and target.supports_limb_damage() and _hit_limb.is_empty():
 		_hit_position=global_position
-		var rig=target.visual_root.get("_body_rig")
-		_hit_part=rig.part_at_world_point(_hit_position)
-		_hit_limb=rig.limb_at_world_point(_hit_position)
+		if is_instance_valid(target.visual_root):
+			var rig=target.visual_root.get("_body_rig")
+			if rig != null:
+				_hit_part=rig.part_at_world_point(_hit_position)
+				_hit_limb=rig.limb_at_world_point(_hit_position)
 	if target.has_method("take_damage"):
 		if target is CreatureBase:
 			var hit_info: Dictionary = DamageSystem.make_hit(
 				damage,
 				penetration,
 				StringName(damage_type),
-				source_owner,
+				safe_owner,
 				DamageSystem.ZONE_HEAD if _hit_limb=="head" else &"",
 				direction,
 				kb,
@@ -228,20 +319,20 @@ func _apply_damage_to_target(target: Node2D) -> void:
 				hit_info["limb_impact_tier"]=game_impact_tier
 			(target as CreatureBase).take_damage_info(hit_info)
 		else:
-			target.take_damage(damage, source_owner, kb)
+			target.take_damage(damage, safe_owner, kb)
 
 	if burn_on_hit and is_instance_valid(target):
 		if target.has_method("apply_status"):
-			target.apply_status(DamageSystem.STATUS_BURN, -1.0, source_owner)
+			target.apply_status(DamageSystem.STATUS_BURN, -1.0, safe_owner)
 		elif target.has_method("apply_burn"):
-			target.apply_burn(source_owner)
+			target.apply_burn(safe_owner)
 		elif target.has_method("ignite"):
-			target.ignite(source_owner)
+			target.ignite(safe_owner)
 		_spawn_status_spark(Color(1.0, 0.52, 0.12, 0.95))
 
 	if poison_on_hit and is_instance_valid(target):
 		if target.has_method("apply_status"):
-			target.apply_status(DamageSystem.STATUS_POISON, -1.0, source_owner)
+			target.apply_status(DamageSystem.STATUS_POISON, -1.0, safe_owner)
 		_spawn_status_spark(Color(0.38, 0.95, 0.28, 0.92))
 
 	_pierced_targets.append(target)

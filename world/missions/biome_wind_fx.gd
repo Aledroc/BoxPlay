@@ -200,8 +200,16 @@ func get_pool_limits() -> Dictionary:
 	return {"max_ribbons": MAX_RIBBONS, "max_leaves": MAX_LEAVES}
 
 
+const SIM_INTERVAL: float = 1.0 / 30.0
+var _sim_accum: float = 0.0
+
 func _process(delta: float) -> void:
-	step_simulation(delta)
+	_sim_accum += delta
+	if _sim_accum < SIM_INTERVAL:
+		return
+	var step_dt := _sim_accum
+	_sim_accum = 0.0
+	step_simulation(step_dt)
 
 
 func step_simulation(delta: float) -> void:
@@ -210,10 +218,11 @@ func step_simulation(delta: float) -> void:
 	_update_wind_metrics(dt)
 	_step_ribbons(dt)
 	_step_leaves(dt)
-	if is_instance_valid(_ground_swirl_layer):
-		_ground_swirl_layer.queue_redraw()
-	if is_instance_valid(_leaf_layer):
-		_leaf_layer.queue_redraw()
+	if is_visible_in_tree():
+		if is_instance_valid(_ground_swirl_layer):
+			_ground_swirl_layer.queue_redraw()
+		if is_instance_valid(_leaf_layer):
+			_leaf_layer.queue_redraw()
 
 
 func _update_wind_metrics(dt: float) -> void:

@@ -433,11 +433,15 @@ func get_trophy_count(trophy_type: String) -> int:
 
 
 func get_rank() -> int:
-	return clampi(int(progress.get("rank", 1)), 1, ProgressionData.MAX_RANK)
+	return ProgressionData.get_rank_for_xp(get_xp())
 
 
 func get_xp() -> int:
 	return maxi(0, int(progress.get("xp", 0)))
+
+
+func get_rank_progress() -> Dictionary:
+	return ProgressionData.get_rank_progress(get_xp())
 
 
 func get_unlocked_ids() -> Array:
@@ -449,7 +453,12 @@ func get_unlocked_ids() -> Array:
 func is_unlocked(item_id: String) -> bool:
 	if item_id.is_empty():
 		return false
-	return (progress.get("unlocked", []) as Array).has(item_id)
+	var resolved := WeaponData.resolve_id(item_id) if WeaponData.has_weapon(item_id) else item_id
+	var unlocked: Array = progress.get("unlocked", []) as Array
+	if unlocked.has(item_id) or unlocked.has(resolved):
+		return true
+	var required_rank := ProgressionData.get_required_rank_for_item(resolved)
+	return get_rank() >= required_rank
 
 
 func add_xp(amount: int, persist: bool = true) -> Dictionary:
@@ -470,14 +479,15 @@ func add_xp(amount: int, persist: bool = true) -> Dictionary:
 	if new_rank > old_rank:
 		for r in range(old_rank + 1, new_rank + 1):
 			var entry := ProgressionData.get_rank_entry(r)
-			var uid := String(entry.get("unlock_id", ""))
-			if not uid.is_empty() and not unlocked.has(uid):
-				unlocked.append(uid)
-				newly_unlocked.append({
-					"rank": r,
-					"id": uid,
-					"name": String(entry.get("unlock_name", uid))
-				})
+			var rank_unlocks := ProgressionData.get_unlocks_for_rank(r)
+			for uid in rank_unlocks:
+				if not uid.is_empty() and not unlocked.has(uid):
+					unlocked.append(uid)
+					newly_unlocked.append({
+						"rank": r,
+						"id": uid,
+						"name": String(entry.get("unlock_name", uid))
+					})
 
 	rank_updated.emit(new_rank, new_xp, newly_unlocked.duplicate())
 	if persist:

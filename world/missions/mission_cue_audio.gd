@@ -23,7 +23,7 @@ func _ready()->void:
  var copy:=ROTOR.duplicate() as AudioStreamOggVorbis
  if copy:copy.loop=true;copy.loop_offset=3.0;rotor.stream=copy
  else:rotor.stream=ROTOR
- rotor.bus="SFX" if AudioServer.get_bus_index("SFX")>=0 else "Master"
+ rotor.bus="Environment" if AudioServer.get_bus_index("SFX")>=0 else "Master"
  add_child(rotor)
 
 func _listener(world:Node,source:Vector2)->Vector2:
@@ -67,8 +67,8 @@ func present_extraction(world:Node,phase:String,state:String,time_left:float,sou
   if state=="holding":level=.72*(1.-smoothstep(0.,8.,time_left))
   elif state=="landed":level=.68
  var distance:=_listener(world,source).distance_to(source)
- var gain:float=level*pow(maxf(0.,1.-distance/1050.),1.3)*sm.sfx_volume*.8
- if not sm.sound_active or gain<.001:
+ var gain:float=level*pow(maxf(0.,1.-distance/1050.),1.3)*.8
+ if not sm.sound_active or sm.sfx_volume<=0. or gain<.001:
   stop_rotor();return
  rotor.volume_db=linear_to_db(gain)
  if not rotor.playing:rotor.play(3.0)

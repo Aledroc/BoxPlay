@@ -170,6 +170,8 @@ var is_destroyed: bool = false
 # local movement prediction; it must never execute digital damage or fire.
 var visual_replica:=false
 var _head_visual_tip:=Vector2(30.,0.)
+var _target_aim_angle:=0.0
+var _has_aim_snapshot:=false
 
 
 var _volume_sky_shadow:Polygon2D
@@ -355,6 +357,8 @@ func tick_turret(delta: float) -> void:
 	_flame_time += delta
 	if visual_replica:
 		_muzzle_flash=maxf(0.,_muzzle_flash-delta)
+		if _has_aim_snapshot:
+			aim_angle=lerp_angle(aim_angle,_target_aim_angle,1.-exp(-delta*18.))
 		queue_redraw()
 		return
 	if is_destroyed:
@@ -623,7 +627,11 @@ func network_visual_state()->PackedFloat32Array:
 func apply_network_visual(state:PackedFloat32Array)->void:
 	if not visual_replica or state.size()!=7:return
 	hp=maxf(0.,state[0]);max_hp=maxf(1.,state[1])
-	ammo=int(state[2]);max_ammo=int(state[3]);aim_angle=state[4]
+	ammo=int(state[2]);max_ammo=int(state[3])
+	_target_aim_angle=state[4]
+	if not _has_aim_snapshot:
+		aim_angle=_target_aim_angle
+		_has_aim_snapshot=true
 	var count:=int(state[5])
 	if count>shots_fired:_muzzle_flash=maxf(fire_interval+.16 if turret_id=="turret_flamer" else .08,state[6])
 	shots_fired=count

@@ -46,7 +46,7 @@ void fragment() {
 
 	// Soft quad boundary mask so the rectangle is never visible
 	float edge_x = smoothstep(0.0, 0.18, UV.x) * smoothstep(1.0, 0.82, UV.x);
-	float edge_y = smoothstep(0.0, 0.16, UV.y) * smoothstep(1.0, 0.94, UV.y);
+	float edge_y = smoothstep(0.0, 0.14, UV.y) * smoothstep(1.0, 0.97, UV.y);
 	float quad_mask = edge_x * edge_y;
 
 	// up: 0 at bottom base, 1 at top tip
@@ -63,7 +63,7 @@ void fragment() {
 	float h2 = exp(-(x2 * x2) / max(0.02, w2 * w2)) * (1.0 - smoothstep(0.28, 0.80, up));
 
 	float height_scale = max(0.15, mix(0.35, 1.0, flame_intensity));
-	float v_mask = smoothstep(0.0, 0.16, up) * (1.0 - smoothstep(0.32, 0.98, up / height_scale));
+	float v_mask = smoothstep(0.0, 0.07, up) * (1.0 - smoothstep(0.32, 0.98, up / height_scale));
 	float base_shape = max(h1, h2 * 0.82) * v_mask;
 
 	// Two-layer Domain Warping scaled by per-object turbulence

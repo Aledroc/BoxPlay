@@ -4,14 +4,14 @@ extends RefCounted
 ## Static upgrade definitions (weapons & stratagems) and purchase helpers.
 ## All prices live here (DESIGN_HD1_VIETNAM.md §12.2, §12.3, §17.6).
 
-const COST_WEAPON_L1: Dictionary = {"dogtag": 3}
-const COST_WEAPON_L2: Dictionary = {"dogtag": 6, "intel": 1}
-const COST_WEAPON_L3: Dictionary = {"dogtag": 10, "intel": 3}
-const COST_WEAPON_L4: Dictionary = {"intel": 4, "blackbox": 1}
+const COST_WEAPON_L1: Dictionary = {"dogtag": 4}
+const COST_WEAPON_L2: Dictionary = {"dogtag": 8, "intel": 2}
+const COST_WEAPON_L3: Dictionary = {"dogtag": 12, "intel": 4}
+const COST_WEAPON_L4: Dictionary = {"intel": 6, "blackbox": 2}
 
-const COST_STRAT_L1: Dictionary = {"dogtag": 4}
-const COST_STRAT_L2: Dictionary = {"dogtag": 8, "intel": 2}
-const COST_STRAT_L3: Dictionary = {"intel": 4, "blackbox": 1}
+const COST_STRAT_L1: Dictionary = {"dogtag": 5}
+const COST_STRAT_L2: Dictionary = {"dogtag": 10, "intel": 3}
+const COST_STRAT_L3: Dictionary = {"intel": 6, "blackbox": 2}
 
 const WEAPON_UPGRADES: Dictionary = {
 	"pistol": {
@@ -19,10 +19,10 @@ const WEAPON_UPGRADES: Dictionary = {
 		"name": "Пистолет M1911",
 		"category": "weapon",
 		"tiers": [
-			{"level": 1, "title": "Быстрая серия", "desc": "−15% времени игрового цикла", "cost": COST_WEAPON_L1, "effects": {"fire_rate_mult": 0.85}},
-			{"level": 2, "title": "Усиленный заряд", "desc": "+25% урона", "cost": COST_WEAPON_L2, "effects": {"damage_mult": 1.25}},
-			{"level": 3, "title": "Длинная дальность", "desc": "+25% дальности", "cost": COST_WEAPON_L3, "effects": {"range_mult": 1.25}},
-			{"level": 4, "title": "Ветеран", "desc": "+35% урона, −20% времени игрового цикла", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.35, "fire_rate_mult": 0.8}}
+			{"level": 1, "title": "Быстрая серия", "desc": "−10% времени игрового цикла", "cost": COST_WEAPON_L1, "effects": {"fire_rate_mult": 0.9}},
+			{"level": 2, "title": "Усиленный заряд", "desc": "+15% урона", "cost": COST_WEAPON_L2, "effects": {"damage_mult": 1.15}},
+			{"level": 3, "title": "Длинная дальность", "desc": "+20% дальности", "cost": COST_WEAPON_L3, "effects": {"range_mult": 1.2}},
+			{"level": 4, "title": "Ветеран", "desc": "+15% урона, −10% времени игрового цикла", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.15, "fire_rate_mult": 0.9}}
 		]
 	},
 	"shotgun": {
@@ -43,8 +43,8 @@ const WEAPON_UPGRADES: Dictionary = {
 		"tiers": [
 			{"level": 1, "title": "Магазин +20%", "desc": "+20% боезапаса", "cost": COST_WEAPON_L1, "effects": {"ammo_mult": 1.2}},
 			{"level": 2, "title": "Короткая пауза", "desc": "−15% времени игрового цикла", "cost": COST_WEAPON_L2, "effects": {"fire_rate_mult": 0.85}},
-			{"level": 3, "title": "Сильный контакт", "desc": "+25% игрового урона", "cost": COST_WEAPON_L3, "effects": {"damage_mult": 1.25}},
-			{"level": 4, "title": "Ветеран рейда", "desc": "+30% урона, +15% игровой дальности", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.3, "range_mult": 1.15}}
+			{"level": 3, "title": "Сильный контакт", "desc": "+20% игрового урона", "cost": COST_WEAPON_L3, "effects": {"damage_mult": 1.2}},
+			{"level": 4, "title": "Ветеран рейда", "desc": "+20% урона, +15% игровой дальности", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.2, "range_mult": 1.15}}
 		]
 	},
 	"grenade": {
@@ -98,8 +98,8 @@ const WEAPON_UPGRADES: Dictionary = {
 		"tiers": [
 			{"level": 1, "title": "Конденсаторы", "desc": "+15% скорострельности", "cost": COST_WEAPON_L1, "effects": {"fire_rate_mult": 0.85}},
 			{"level": 2, "title": "Энергоблок", "desc": "+25% боезапаса", "cost": COST_WEAPON_L2, "effects": {"ammo_mult": 1.25}},
-			{"level": 3, "title": "Сверхзаряд", "desc": "+35% урона", "cost": COST_WEAPON_L3, "effects": {"damage_mult": 1.35}},
-			{"level": 4, "title": "Резонанс", "desc": "+30% дальности и урона", "cost": COST_WEAPON_L4, "effects": {"range_mult": 1.3, "damage_mult": 1.3}}
+			{"level": 3, "title": "Сверхзаряд", "desc": "+20% урона", "cost": COST_WEAPON_L3, "effects": {"damage_mult": 1.2}},
+			{"level": 4, "title": "Резонанс", "desc": "+30% дальности и +20% урона", "cost": COST_WEAPON_L4, "effects": {"range_mult": 1.3, "damage_mult": 1.2}}
 		]
 	},
 	"m60": {
@@ -121,7 +121,7 @@ const WEAPON_UPGRADES: Dictionary = {
 			{"level": 1, "title": "Сопло высокого давления", "desc": "+25% дальности", "cost": COST_WEAPON_L1, "effects": {"range_mult": 1.25}},
 			{"level": 2, "title": "Доп. баллон", "desc": "+35% топлива", "cost": COST_WEAPON_L2, "effects": {"ammo_mult": 1.35}},
 			{"level": 3, "title": "Липкая смесь", "desc": "+25% урона", "cost": COST_WEAPON_L3, "effects": {"damage_mult": 1.25}},
-			{"level": 4, "title": "Синее пламя", "desc": "+50% урона", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.5}}
+			{"level": 4, "title": "Синее пламя", "desc": "+35% урона", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.35}}
 		]
 	},
 	"m79": {
@@ -141,9 +141,9 @@ const WEAPON_UPGRADES: Dictionary = {
 		"category": "weapon",
 		"tiers": [
 			{"level": 1, "title": "Доп. выстрелы", "desc": "+30% боезапаса", "cost": COST_WEAPON_L1, "effects": {"ammo_mult": 1.3}},
-			{"level": 2, "title": "Бронебойный снаряд", "desc": "+30% урона", "cost": COST_WEAPON_L2, "effects": {"damage_mult": 1.3}},
-			{"level": 3, "title": "Короткая пауза", "desc": "−20% времени игрового цикла", "cost": COST_WEAPON_L3, "effects": {"fire_rate_mult": 0.8}},
-			{"level": 4, "title": "Тандемная БЧ", "desc": "+40% урона и взрыв", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.4, "bigger_bang_bonus": 1}}
+			{"level": 2, "title": "Бронебойный снаряд", "desc": "+15% урона", "cost": COST_WEAPON_L2, "effects": {"damage_mult": 1.15}},
+			{"level": 3, "title": "Короткая пауза", "desc": "−15% времени игрового цикла", "cost": COST_WEAPON_L3, "effects": {"fire_rate_mult": 0.85}},
+			{"level": 4, "title": "Тандемная БЧ", "desc": "+25% урона и взрыв", "cost": COST_WEAPON_L4, "effects": {"damage_mult": 1.25, "bigger_bang_bonus": 1}}
 		]
 	}
 }
@@ -576,6 +576,9 @@ static func get_stratagem_modifiers(stratagem_id:String,level_override:int=-1)->
 				if mods[key] is int:mods[key]=int(mods[key])+int(effects[key])
 				elif key=="move_speed_bonus":mods[key]=float(mods[key])+float(effects[key])
 				else:mods[key]=float(mods[key])*float(effects[key])
+	# Base reinforce L1 delay reduction should still apply when a branch overrides tier effects.
+	if _bare_id(stratagem_id)=="reinforce" and lvl>=1 and float(mods["delay_mult"])>=1.0:
+		mods["delay_mult"]=float(mods["delay_mult"])*0.8
 	return mods
 
 static func apply_to_weapon(weapon:WeaponBase,level_override:int=-1)->void:

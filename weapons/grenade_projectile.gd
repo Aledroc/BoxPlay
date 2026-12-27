@@ -200,16 +200,19 @@ func _attach_smoke_branch_aura(cloud: Node2D, eff_branch: String, aura_radius: f
 		var nm := cloud.get_node_or_null("/root/NetworkManager")
 		if nm and nm.is_client():
 			return
+		var tree := cloud.get_tree()
+		if tree == null:
+			return
 		var r_sq := aura_radius * aura_radius
 		if eff_branch == "a":
-			for p in cloud.get_tree().get_nodes_in_group("players"):
+			for p in tree.get_nodes_in_group("players"):
 				if not (p is Node2D) or not is_instance_valid(p) or bool(p.get("is_dead")):
 					continue
 				if cloud.global_position.distance_squared_to((p as Node2D).global_position) <= r_sq:
 					if p.has_method("heal"):
 						p.heal(4.0)
 		elif eff_branch == "b":
-			for e in cloud.get_tree().get_nodes_in_group("enemies"):
+			for e in tree.get_nodes_in_group("enemies"):
 				if not (e is CreatureBase) or not is_instance_valid(e) or e.is_dead or e.get_meta("network_visual_puppet", false):
 					continue
 				if cloud.global_position.distance_squared_to(e.global_position) <= r_sq:
@@ -258,8 +261,10 @@ func explode() -> void:
 		if get_parent():
 			get_parent().add_child(fire)
 			fire.global_position=global_position
-		var room:=get_tree().get_first_node_in_group("environment_reactive_room")
-		if room:room.call_deferred("react_vegetation",global_position,explosion_radius,"fire")
+		var nm := get_node_or_null("/root/NetworkManager")
+		if (nm == null or not nm.is_client()) and is_inside_tree() and get_tree() != null:
+			var room:=get_tree().get_first_node_in_group("environment_reactive_room")
+			if room:room.call_deferred("react_vegetation",global_position,explosion_radius,"fire")
 	if catalog_id == "m26" and eff_branch == "a":
 		cluster_explode = maxi(cluster_explode, 1)
 	ExplosionHelper.detonate(
@@ -267,7 +272,7 @@ func explode() -> void:
 		global_position,
 		damage,
 		explosion_radius,
-		source_owner,
+		source_owner if is_instance_valid(source_owner) else null,
 		bigger_bang,
 		cluster_explode,
 		true

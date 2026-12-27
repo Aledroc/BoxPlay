@@ -23,9 +23,14 @@ func configure(massifs:Array)->void:
 	_records.assign(massifs)
 	add_to_group("jungle_thicket_provider")
 	_paint_grove_ground()
+	var border_body:StaticBody2D=null
 	for m in _records:
 		if bool(m.border):
-			_add_collision(Vector2(m.center),m.poly,"ForestBorder_%d"%int(m.id))
+			if border_body==null:
+				border_body=StaticBody2D.new();border_body.name="ForestBorders"
+				border_body.collision_layer=1;border_body.collision_mask=0;add_child(border_body)
+				border_body.add_to_group("jungle_massif_collision")
+			var shape:=CollisionPolygon2D.new();shape.polygon=m.poly;border_body.add_child(shape)
 			continue
 		for sec in m.get("sections",[]):_register_section(sec)
 	_prompt=Label.new();_prompt.name="BrushPrompt";_prompt.z_index=20
@@ -52,13 +57,17 @@ func add_loose_brush(sections:Array)->void:
 	for sec in sections:_register_section(sec)
 
 func add_tree_footprints(entries:Array)->void:
+	if entries.is_empty():return
+	var body:=StaticBody2D.new();body.name="ForestTrunks"
+	body.collision_layer=1;body.collision_mask=0;add_child(body)
+	body.add_to_group("jungle_massif_collision")
+	body.add_to_group("jungle_tree_collision");_tree_bodies.append(body)
 	for i in entries.size():
 		var center:Vector2=entries[i].pos
 		var radius:float=entries[i].radius
 		var poly:=PackedVector2Array()
 		for j in 8:poly.append(center+Vector2.from_angle(TAU*j/8.)*radius)
-		var body:=_add_collision(center,poly,"ForestTrunk_%d"%i)
-		body.add_to_group("jungle_tree_collision");_tree_bodies.append(body)
+		var shape:=CollisionPolygon2D.new();shape.polygon=poly;body.add_child(shape)
 
 func get_clearable_count()->int:return _gates.size()
 

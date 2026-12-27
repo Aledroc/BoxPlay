@@ -93,7 +93,11 @@ func _on_body_entered(body: Node2D) -> void:
 func _collect_by(player: PlayerEntity) -> void:
 	if not is_available or is_network_puppet or not is_instance_valid(player) or player.is_dead:
 		return
+	var nm := get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_network_active() and nm.is_client():
+		return
 
+	is_available = false
 	var result: Dictionary = {}
 	if has_meta("weapon_id"):
 		var wid := str(get_meta("weapon_id"))
@@ -103,6 +107,7 @@ func _collect_by(player: PlayerEntity) -> void:
 				var equip_id:=str(get_meta("equipment_id",""))
 				if str(StratagemData.get_stratagem(equip_id).get("weapon",""))!=wid or not player.equip_operation_support(wep):
 					wep.queue_free()
+					is_available = true
 					return
 			else:player.equip_weapon(wep)
 			result = {
@@ -118,7 +123,6 @@ func _collect_by(player: PlayerEntity) -> void:
 		player.refill_medkits()
 
 	_play_pickup_sound()
-	var nm:=get_node_or_null("/root/NetworkManager")
 	if nm and nm.is_network_active() and nm.is_host():
 		nm.send_world_event("pickup_confirmed",{"slot":player.player_index})
 	picked_up.emit(self, player, result)

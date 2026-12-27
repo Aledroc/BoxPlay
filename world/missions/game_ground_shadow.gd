@@ -27,6 +27,7 @@ const ART_LIGHTS:="world_ambient_art_lights"
 static var _light_images:Dictionary={}
 static var _light_frame:=-1
 static var _lights:Array=[]
+static var _active_lights:Array=[]
 const ALPHA_SKY_SHADER:Shader=preload("res://world/missions/alpha_ground_shadow.gdshader")
 const HEIGHT_MASK_SHADER:Shader=preload("res://world/missions/height_alpha_local_shadow.gdshader")
 const HEIGHT_MASK_BUILDER=preload("res://world/missions/height_aware_shadow.gd")
@@ -42,6 +43,17 @@ static var _height_pending:Dictionary={}
 static var _height_poll_frame:=-1
 static var _height_source_images:Dictionary={}
 static var _last_art_update:=-10000.0
+static var _cam_rect_frame:=-1
+static var _cam_rect_margin:=-1.0
+static var _cached_cam_rect:=Rect2()
+static var _foliage_rows_x:=PackedVector4Array()
+static var _foliage_rows_y:=PackedVector4Array()
+static var _foliage_origins:=PackedVector2Array()
+static var _vol_poly_mech:=PackedVector2Array()
+static var _vol_poly_jeep:=PackedVector2Array()
+static var _vol_poly_default:=PackedVector2Array()
+static var _actor_poly_crawl:=PackedVector2Array()
+static var _actor_poly_stand:=PackedVector2Array()
 
 static func _source(art:Sprite2D)->Texture2D:
 	if not art.region_enabled:return art.texture
@@ -205,14 +217,19 @@ static func sample_art_light(tree:SceneTree,world:Vector2)->Dictionary:
 	if frame!=_light_frame:
 		_light_frame=frame
 		_lights=tree.get_nodes_in_group(CHEST_LIGHTS)+tree.get_nodes_in_group(ART_LIGHTS)
+		_active_lights.clear()
+		for c in _lights:
+			if not is_instance_valid(c) or not c is PointLight2D:continue
+			var l:=c as PointLight2D
+			if l.enabled and l.is_visible_in_tree() and l.energy>.01 and l.texture:_active_lights.append(l)
+	if _active_lights.is_empty():
+		return {"source":Vector2.ZERO,"origin":world,"strength":0.,"light":null}
 	var best:=0.;var source:=Vector2.ZERO;var origin:=world
 	var chosen:PointLight2D
 	var nearby:PointLight2D
 	var nearest:=INF
-	for candidate in _lights:
-		if not is_instance_valid(candidate) or not candidate is PointLight2D:continue
+	for candidate in _active_lights:
 		var light:=candidate as PointLight2D
-		if not light.enabled or not light.is_visible_in_tree() or light.energy<=.01 or not light.texture:continue
 		var toward:=light.global_position-world
 		if toward.length_squared()<64. or toward.length_squared()>420.*420.:continue
 		if toward.length_squared()<nearest:nearest=toward.length_squared();nearby=light
@@ -231,31 +248,49 @@ static func sample_art_light(tree:SceneTree,world:Vector2)->Dictionary:
 	if is_instance_valid(chosen):origin=chosen.global_position;source=(origin-world).normalized()
 	return {"source":source,"origin":origin,"strength":best,"light":chosen}
 
+static func _set_param(mat:ShaderMaterial,key:String,val:Variant)->void:
+	if mat.get_shader_parameter(key)==val:return
+	mat.set_shader_parameter(key,val)
+
+static func _camera_rect(tree:SceneTree,margin:float=260.0)->Rect2:
+	var frame:=Engine.get_process_frames()
+	if frame==_cam_rect_frame and _cam_rect_margin==margin:return _cached_cam_rect
+	var vp:=tree.root.get_viewport() if tree and tree.root else null
+	if not vp:return Rect2()
+	var cam:=vp.get_camera_2d()
+	if not is_instance_valid(cam):return Rect2()
+	var half:=(vp.get_visible_rect().size/cam.zoom.max(Vector2(.01,.01)))*.5
+	var center:=cam.get_screen_center_position()
+	_cached_cam_rect=Rect2(center-half-Vector2(margin,margin),half*2.+Vector2(margin*2.,margin*2.))
+	_cam_rect_frame=frame
+	_cam_rect_margin=margin
+	return _cached_cam_rect
+
 static func set_beam_mask(mat:ShaderMaterial,sample:Dictionary)->void:
 	if not mat:return
 	var light:=sample.get("light",null) as PointLight2D
 	if not is_instance_valid(light) or not light.texture:
-		mat.set_shader_parameter("beam_energy",0.)
-		mat.set_shader_parameter("beam_texture",BEAM_ART)
+		_set_param(mat,"beam_energy",0.)
+		_set_param(mat,"beam_texture",BEAM_ART)
 		return
 	var inverse:=light.global_transform.affine_inverse()
 	var size:=Vector2(light.texture.get_size())*maxf(.01,light.texture_scale)
-	mat.set_shader_parameter("beam_texture",light.texture)
-	mat.set_shader_parameter("beam_uv_x",Vector3(inverse.x.x/size.x,inverse.y.x/size.x,(inverse.origin.x-light.offset.x)/size.x+.5))
-	mat.set_shader_parameter("beam_uv_y",Vector3(inverse.x.y/size.y,inverse.y.y/size.y,(inverse.origin.y-light.offset.y)/size.y+.5))
-	mat.set_shader_parameter("beam_energy",clampf(light.energy*2.,0.,2.))
+	_set_param(mat,"beam_texture",light.texture)
+	_set_param(mat,"beam_uv_x",Vector3(inverse.x.x/size.x,inverse.y.x/size.x,(inverse.origin.x-light.offset.x)/size.x+.5))
+	_set_param(mat,"beam_uv_y",Vector3(inverse.x.y/size.y,inverse.y.y/size.y,(inverse.origin.y-light.offset.y)/size.y+.5))
+	_set_param(mat,"beam_energy",clampf(light.energy*2.,0.,2.))
 
 
 static func set_illustration_light(mat:ShaderMaterial,center:Vector2,extent:Vector2,sample:Dictionary)->void:
 	if not mat:return
 	var celestial:Vector2=-Vector2(_sky.direction)
 	var strength:=lerpf(.29,.11,float(_sky.darkness))*lerpf(1.,.52,float(_sky.get("cloudiness",0.)))
-	mat.set_shader_parameter("art_center",center)
-	mat.set_shader_parameter("art_half_extent",extent.max(Vector2.ONE))
-	mat.set_shader_parameter("sky_source",celestial)
-	mat.set_shader_parameter("sky_strength",strength)
-	mat.set_shader_parameter("local_source",Vector2(sample.source))
-	mat.set_shader_parameter("local_strength",.38)
+	_set_param(mat,"art_center",center)
+	_set_param(mat,"art_half_extent",extent.max(Vector2.ONE))
+	_set_param(mat,"sky_source",celestial)
+	_set_param(mat,"sky_strength",strength)
+	_set_param(mat,"local_source",Vector2(sample.source))
+	_set_param(mat,"local_strength",.38)
 	set_beam_mask(mat,sample)
 
 # Bound the projected alpha silhouette's aspect in the ground plane.
@@ -482,12 +517,16 @@ static func _poll_height_jobs()->void:
 	var frame:=Engine.get_process_frames()
 	if frame==_height_poll_frame:return
 	_height_poll_frame=frame
+	var uploaded:=0
 	for id in _height_jobs.keys():
+		if uploaded>=1:break
 		var job:Dictionary=_height_jobs[id]
 		if not WorkerThreadPool.is_task_completed(int(job.task)):continue
 		WorkerThreadPool.wait_for_task_completion(int(job.task))
 		var mask:=_height_job_mask(job)
-		if is_instance_valid(mask):_apply_height_result(mask,job.holder.get("data",{}),job.origin,job.ground,job.pose)
+		if is_instance_valid(mask):
+			_apply_height_result(mask,job.holder.get("data",{}),job.origin,job.ground,job.pose)
+			uploaded+=1
 		_height_jobs.erase(id)
 	for id in _height_pending.keys():
 		if _height_jobs.size()>=MAX_HEIGHT_WORKERS:break
@@ -536,7 +575,7 @@ static func _update_height_mask(local:Polygon2D,source:Polygon2D,sample:Dictiona
 	var correction:=ground_world-Vector2(mask.get_meta("ground_world")) if source.has_meta("pose_silhouette") else Vector2.ZERO
 	mask.global_transform=Transform2D(Vector2(unit,0.),Vector2(0.,unit),Vector2(data.origin)+correction)
 	var mat:=mask.material as ShaderMaterial
-	mat.set_shader_parameter("source_min",Vector2(data.source_min)+correction);mat.set_shader_parameter("source_extent",Vector2(data.source_extent))
+	_set_param(mat,"source_min",Vector2(data.source_min)+correction);_set_param(mat,"source_extent",Vector2(data.source_extent))
 	set_beam_mask(mat,sample)
 	mask.show()
 
@@ -595,6 +634,11 @@ static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:Sha
 	if not is_instance_valid(cast):return
 	var root:=cast.get_parent() as Node2D
 	var center:=root.to_global(ground-Vector2(0,height*.50))
+	var cam_rect:=_camera_rect(cast.get_tree(),260.0)
+	if cam_rect.size.x>0. and not cam_rect.has_point(center):
+		cast.visible=false
+		return
+	cast.visible=true
 	var sample:=sample_art_light(cast.get_tree(),center)
 	set_illustration_light(mat,center,Vector2(width*.65,height*.50),sample)
 	var ground_sample:=sample_art_light(cast.get_tree(),root.to_global(ground))
@@ -701,10 +745,12 @@ static func foliage_local_material()->ShaderMaterial:
 		_foliage_local_material.set_shader_parameter("beam_texture",BEAM_ART)
 	return _foliage_local_material
 
+const LOCAL_FOLIAGE := &"local_foliage_shadows"
+
 static func _update_foliage_local(tree:SceneTree)->void:
 	if not _foliage_local_material:return
-	var rows_x:=PackedVector4Array();var rows_y:=PackedVector4Array();var origins:=PackedVector2Array()
-	rows_x.resize(4);rows_y.resize(4);origins.resize(4)
+	if _foliage_rows_x.size()!=4:
+		_foliage_rows_x.resize(4);_foliage_rows_y.resize(4);_foliage_origins.resize(4)
 	var count:=0
 	for candidate in tree.get_nodes_in_group(CHEST_LIGHTS):
 		if count>=4:break
@@ -713,19 +759,22 @@ static func _update_foliage_local(tree:SceneTree)->void:
 		if light.texture!=BEAM_ART:continue
 		var inverse:=light.global_transform.affine_inverse()
 		var size:=Vector2(light.texture.get_size())*maxf(.01,light.texture_scale)
-		rows_x[count]=Vector4(inverse.x.x/size.x,inverse.y.x/size.x,(inverse.origin.x-light.offset.x)/size.x+.5,light.energy*2.)
-		rows_y[count]=Vector4(inverse.x.y/size.y,inverse.y.y/size.y,(inverse.origin.y-light.offset.y)/size.y+.5,1.)
-		origins[count]=light.global_position;count+=1
-	_foliage_local_material.set_shader_parameter("beam_count",count)
-	_foliage_local_material.set_shader_parameter("beam_rows_x",rows_x)
-	_foliage_local_material.set_shader_parameter("beam_rows_y",rows_y)
-	_foliage_local_material.set_shader_parameter("beam_origins",origins)
+		_foliage_rows_x[count]=Vector4(inverse.x.x/size.x,inverse.y.x/size.x,(inverse.origin.x-light.offset.x)/size.x+.5,light.energy*2.)
+		_foliage_rows_y[count]=Vector4(inverse.x.y/size.y,inverse.y.y/size.y,(inverse.origin.y-light.offset.y)/size.y+.5,1.)
+		_foliage_origins[count]=light.global_position;count+=1
+	# No flashlight means the entire local pass is transparent.
+	for layer in tree.get_nodes_in_group(LOCAL_FOLIAGE):
+		layer.visible = count > 0
+	_set_param(_foliage_local_material,"beam_count",count)
+	_set_param(_foliage_local_material,"beam_rows_x",_foliage_rows_x)
+	_set_param(_foliage_local_material,"beam_rows_y",_foliage_rows_y)
+	_set_param(_foliage_local_material,"beam_origins",_foliage_origins)
 
 static func _update_foliage()->void:
 	if not _foliage_material:return
-	_foliage_material.set_shader_parameter("cast_dir",_sky.direction)
-	_foliage_material.set_shader_parameter("cast_length",clampf(float(_sky.length)*.52,.20,.63))
-	_foliage_material.set_shader_parameter("shadow_strength",lerpf(.92,.56,float(_sky.darkness))*lerpf(1.,.51,float(_sky.get("cloudiness",0.))))
+	_set_param(_foliage_material,"cast_dir",_sky.direction)
+	_set_param(_foliage_material,"cast_length",clampf(float(_sky.length)*.52,.20,.63))
+	_set_param(_foliage_material,"shadow_strength",lerpf(.92,.56,float(_sky.darkness))*lerpf(1.,.51,float(_sky.get("cloudiness",0.))))
 
 static func player_light_bit(index:int)->int:
 	return 1<<clampi(index,1,4)
@@ -733,11 +782,17 @@ static func player_light_bit(index:int)->int:
 static func volume_cast(root:Node2D,kind:String,ground:Vector2,width:float,height:float)->Polygon2D:
 	var cast:=Polygon2D.new();cast.name="VolumeCelestialShadow";cast.color=Color(.075,.095,.052,1.);cast.antialiased=true;cast.z_index=-4
 	if kind=="mech":
-		cast.polygon=PackedVector2Array([Vector2(-.45,0),Vector2(-.42,-.33),Vector2(-.65,-.48),Vector2(-.63,-.77),Vector2(-.39,-.82),Vector2(-.32,-1),Vector2(.32,-1),Vector2(.39,-.82),Vector2(.63,-.77),Vector2(.65,-.48),Vector2(.42,-.33),Vector2(.45,0)])
+		if _vol_poly_mech.is_empty():
+			_vol_poly_mech=PackedVector2Array([Vector2(-.45,0),Vector2(-.42,-.33),Vector2(-.65,-.48),Vector2(-.63,-.77),Vector2(-.39,-.82),Vector2(-.32,-1),Vector2(.32,-1),Vector2(.39,-.82),Vector2(.63,-.77),Vector2(.65,-.48),Vector2(.42,-.33),Vector2(.45,0)])
+		cast.polygon=_vol_poly_mech
 	elif kind=="jeep":
-		cast.polygon=PackedVector2Array([Vector2(-.47,0),Vector2(-.56,-.27),Vector2(-.48,-.48),Vector2(-.31,-.50),Vector2(-.30,-.85),Vector2(.27,-.88),Vector2(.39,-.52),Vector2(.53,-.42),Vector2(.55,-.16),Vector2(.47,0)])
+		if _vol_poly_jeep.is_empty():
+			_vol_poly_jeep=PackedVector2Array([Vector2(-.47,0),Vector2(-.56,-.27),Vector2(-.48,-.48),Vector2(-.31,-.50),Vector2(-.30,-.85),Vector2(.27,-.88),Vector2(.39,-.52),Vector2(.53,-.42),Vector2(.55,-.16),Vector2(.47,0)])
+		cast.polygon=_vol_poly_jeep
 	else:
-		cast.polygon=PackedVector2Array([Vector2(-.50,0),Vector2(-.51,-.42),Vector2(-.36,-.65),Vector2(-.20,-.94),Vector2(.20,-.94),Vector2(.36,-.65),Vector2(.51,-.42),Vector2(.50,0)])
+		if _vol_poly_default.is_empty():
+			_vol_poly_default=PackedVector2Array([Vector2(-.50,0),Vector2(-.51,-.42),Vector2(-.36,-.65),Vector2(-.20,-.94),Vector2(.20,-.94),Vector2(.36,-.65),Vector2(.51,-.42),Vector2(.50,0)])
+		cast.polygon=_vol_poly_default
 	cast.set_meta("shadow_day_alpha",.23);cast.set_meta("cast_profile",.48)
 	cast.set_meta("cast_scale",Vector2(width,height));cast.set_meta("shadow_ground_anchor",ground)
 	root.add_child(cast);cast.add_to_group(GROUP);_update_cast(cast,_sky)
@@ -760,9 +815,13 @@ static func update_actor_cast(cast:Polygon2D,ground:Vector2,width:float,height:f
 	if cast.get_meta("cast_scale",Vector2.ZERO)==size and cast.get_meta("shadow_ground_anchor",Vector2.INF)==step_ground and cast.get_meta("crawl_shape",not crawl)==crawl:return
 	if not cast.has_meta("crawl_shape") or cast.get_meta("crawl_shape")!=crawl:
 		if crawl:
-			cast.polygon=PackedVector2Array([Vector2(-.58,0),Vector2(-.65,-.42),Vector2(-.36,-.68),Vector2(.16,-.76),Vector2(.43,-1),Vector2(.60,-.78),Vector2(.64,-.33),Vector2(.35,0)])
+			if _actor_poly_crawl.is_empty():
+				_actor_poly_crawl=PackedVector2Array([Vector2(-.58,0),Vector2(-.65,-.42),Vector2(-.36,-.68),Vector2(.16,-.76),Vector2(.43,-1),Vector2(.60,-.78),Vector2(.64,-.33),Vector2(.35,0)])
+			cast.polygon=_actor_poly_crawl
 		else:
-			cast.polygon=PackedVector2Array([Vector2(-.40,0),Vector2(-.36,-.32),Vector2(-.64,-.53),Vector2(-.60,-.69),Vector2(-.38,-.72),Vector2(-.44,-.96),Vector2(-.28,-1),Vector2(.28,-1),Vector2(.45,-.96),Vector2(.41,-.73),Vector2(.60,-.69),Vector2(.64,-.53),Vector2(.37,-.32),Vector2(.40,0),Vector2(.08,0),Vector2(0,-.18),Vector2(-.08,0)])
+			if _actor_poly_stand.is_empty():
+				_actor_poly_stand=PackedVector2Array([Vector2(-.40,0),Vector2(-.36,-.32),Vector2(-.64,-.53),Vector2(-.60,-.69),Vector2(-.38,-.72),Vector2(-.44,-.96),Vector2(-.28,-1),Vector2(.28,-1),Vector2(.45,-.96),Vector2(.41,-.73),Vector2(.60,-.69),Vector2(.64,-.53),Vector2(.37,-.32),Vector2(.40,0),Vector2(.08,0),Vector2(0,-.18),Vector2(-.08,0)])
+			cast.polygon=_actor_poly_stand
 		cast.set_meta("crawl_shape",crawl)
 	cast.set_meta("cast_scale",size)
 	cast.set_meta("shadow_ground_anchor",step_ground)
@@ -801,7 +860,7 @@ static func apply_phase(tree:SceneTree,elapsed:float,force:bool=false,cloudiness
 	_poll_height_jobs()
 	if force:_light_frame=-1
 	var cloud:=clampf(cloudiness,0.,1.)
-	var sky_due:=force or absf(elapsed-_last_phase_update)>=.35 or absf(cloud-_last_cloudiness)>=.045
+	var sky_due:=force or absf(elapsed-_last_phase_update)>=.75 or absf(cloud-_last_cloudiness)>=.045
 	if sky_due:
 		_last_phase_update=elapsed;_last_cloudiness=cloud
 		_sky=DayNightCycle.sky_shadow_at(elapsed)
@@ -812,13 +871,26 @@ static func apply_phase(tree:SceneTree,elapsed:float,force:bool=false,cloudiness
 		_update_body_visibility(tree)
 	# Only the authored projections follow a moving visible local light.
 	# At clear daytime the static props update only with the celestial clock.
-	var local_due:=absf(DayNightCycle.difference(elapsed,_last_art_update))>=.10 and (float(_sky.darkness)>.12 or not tree.get_nodes_in_group(ART_LIGHTS).is_empty())
+	var local_due:=absf(DayNightCycle.difference(elapsed,_last_art_update))>=.25 and (float(_sky.darkness)>.12 or not tree.get_nodes_in_group(ART_LIGHTS).is_empty())
 	if sky_due or local_due:
 		_last_art_update=elapsed
+		var cam_rect:=_camera_rect(tree,260.0)
+		var has_cam:=not force and cam_rect.size.x>0.0
 		for node in tree.get_nodes_in_group(GROUP):
 			if not node is Polygon2D:continue
+			if has_cam:
+				var in_view:=cam_rect.has_point(node.global_position)
+				node.visible=in_view
+				if not in_view:
+					if node.has_meta("local_art_cast"):
+						var local_c:=node.get_meta("local_art_cast") as Polygon2D
+						if is_instance_valid(local_c):local_c.hide()
+					continue
+			else:
+				node.visible=true
 			if sky_due:_update_cast(node,_sky)
-			if node.has_meta("source_art"):_update_static_art(node)
+			if node.has_meta("source_art"):
+				_update_static_art(node)
 		_update_foliage_local(tree)
 
 static func apply_darkness(tree:SceneTree,darkness:float)->void:

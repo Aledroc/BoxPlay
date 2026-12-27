@@ -84,6 +84,10 @@ func _ready() -> void:
 
 	var uno: Control = preload("res://ui/delta9_table.gd").new()
 	add_child(uno)
+	if not uno.has_method("call_uno_self") or not uno.has_method("catch_uno_opponent"):
+		print("FAIL: UNO callout methods missing")
+		failures += 1
+
 	# Проверка визуальных эффектов для всех 10 напитков
 	for d in OysterLoreData.DRINKS:
 		var vis := OysterLoreData.get_drink_visual(String(d.get("id", "")))

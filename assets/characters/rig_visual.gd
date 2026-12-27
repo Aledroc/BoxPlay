@@ -68,6 +68,7 @@ var _attack_was_active:=false
 var _death_progress := 0.0
 var _weapon_mode := ""
 var _art_pose_active:=false
+var _idle_posed:=false
 var _foot_contacts: Dictionary = {}
 var _foot_swing: Dictionary = {}
 var _full_limb_parts:Dictionary={}
@@ -192,6 +193,7 @@ func _set_direction(direction:int)->void:
 	if direction==_direction or not is_configured():
 		return
 	_direction=direction
+	_idle_posed=false
 	var pose:Dictionary=_skin_data["directions"].get(str(direction),{})
 	for p in ORDER:
 		var info:Dictionary=pose.get(p,{})
@@ -471,12 +473,16 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	_pose_joint("head",-beat*.012*_strength+-crawl_angle*.86*_crawl_blend-side*.20*cast_charge+side*.08*cast_release,5)
 	var gait_forward:=_gait_direction if moving or _strength>.01 else forward
 	if not moving and not _settling and _crawl_blend<.01 and not armed and _attack_blend<.01 and _radio_pose<.01 and _crouch<.01 and _throw_pose<.01:
+		if _idle_posed:
+			return
 		for l in ["left","right"]:
 			var leg_z:=1 if l==near else 0
 			var arm_z:=4 if l==near else -1
 			for name in ["thigh_","shin_","foot_"]:_pose_joint(name+l,0.0,leg_z)
 			for name in ["upper_arm_","forearm_","hand_"]:_pose_joint(name+l,0.0,arm_z)
+		_idle_posed=true
 		return
+	_idle_posed=false
 	var samples:Dictionary={}
 	for l in ["left","right"]:
 		var ph:=fposmod(_phase+(.5 if l=="right" else 0),1)
@@ -612,7 +618,8 @@ func set_part_visible(part:String,show:bool)->void:
 	_refresh_hit_zones()
 func _refresh_hit_zones()->void:
 	var actor:=get_parent().get_parent() if get_parent() else null
-	var live:bool=actor!=null and actor.get("is_dead")==false and _skin in DAMAGEABLE
+	var is_dead_val: Variant = actor.get("is_dead") if actor != null else null
+	var live: bool = actor!=null and not (is_dead_val is bool and is_dead_val) and _skin in DAMAGEABLE
 	for p in _zones:
 		_zones[p].set_active(live and (_bones[p] as Bone2D).is_visible_in_tree())
 func disable_hit_zones()->void:
@@ -703,7 +710,7 @@ func reset_life_pose()->void:
 	_crawl=false;_crawl_blend=0.;_crawl_phase=0.;_crawl_shadow_offset=Vector2.ZERO
 	_crawl_support_mode="both";_single_crawl_blend=0.;_body_crawl_blend=0.;_crawl_support_phase=0.;_crawl_support_planted=false
 	_attack_elapsed=0.;_attack_blend=0.;_attack_stage="";_previous_attack_stage="";_attack_charge=0.;_attack_was_active=false
-	_art_pose_active=false;_foot_contacts.clear();_foot_swing.clear()
+	_art_pose_active=false;_idle_posed=false;_foot_contacts.clear();_foot_swing.clear()
 	for key in _bones:
 		var b:=_bones[key] as Bone2D
 		b.visible=true;b.rotation=0.

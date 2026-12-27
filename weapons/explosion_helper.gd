@@ -1,6 +1,9 @@
 extends RefCounted
 
 const CELL_SIZE_PX: float = 32.0
+const DAMAGE_GROUPS: Array[String] = ["players", "enemies", "zombies", "devils", "barrels", "objects", "fake_walls"]
+static var _explosion_fx_scene: PackedScene = null
+static var _grenade_scene: PackedScene = null
 
 
 static func compute_radius(damage: float) -> float:
@@ -29,25 +32,27 @@ static func detonate(
 		var sm = origin_node.get_node("/root/SoundManager")
 		sm.play_sound("Effect.Explosion.wav", 1.0)
 
-	_apply_damage(tree, world_2d, origin_node, pos, damage, radius, source_owner)
+	var nm:=origin_node.get_node_or_null("/root/NetworkManager")
+	var is_lan_client: bool = nm != null and nm.is_client()
+	if not is_lan_client:
+		_apply_damage(tree, world_2d, origin_node, pos, damage, radius, source_owner)
 	var fx:=_spawn_explosion_fx(tree, parent_node, pos, radius)
 	# Replicate the actual impact art of the mech's game projectile, never
 	# its damage calculation or a second local simulated explosion.
 	var launch_ref:Variant=origin_node.get_meta("game_launch_host") if origin_node.has_meta("game_launch_host") else null
 	var mech_impact:=origin_node is FurryMech or (launch_ref is WeakRef and launch_ref.get_ref() is FurryMech)
-	var nm:=origin_node.get_node_or_null("/root/NetworkManager")
-	if nm and nm.is_host() and tree.current_scene is WorldScene:
+	if nm and nm.is_host() and tree != null and is_instance_valid(tree.current_scene) and tree.current_scene is WorldScene:
 		# Generic snapshot sprites were not the actual game effect. Reuse the
 		# bounded confirmed visual journal for all existing digital impacts.
 		if is_instance_valid(fx):fx.set_meta("network_fx_replicated",true)
 		tree.current_scene.broadcast_mech_visual("mech_impact_visual" if mech_impact else "object_impact_visual",{"pos":pos,"radius":radius,"sound":play_sound})
 
 	# AS2 CThing_Effect_Explosion.as: mClusterExplode spawns 4 cluster shells
-	if cluster_explode > 0 and tree:
+	if not is_lan_client and cluster_explode > 0 and tree:
 		_spawn_cluster_shells(tree, parent_node, pos, damage, source_owner)
 
 	# AS2 CThing_Effect_Explosion.as: mBiggerBang spawns delayed sub-explosions offset by 1 cell (32 px)
-	if bigger_bang > 0 and tree:
+	if not is_lan_client and bigger_bang > 0 and tree:
 		_spawn_bigger_bang(tree, parent_node, pos, damage, radius, source_owner, bigger_bang)
 
 
@@ -88,11 +93,11 @@ static func _apply_damage(
 				handled_targets.append(collider as Node2D)
 
 	if tree:
-		var groups := ["players", "enemies", "zombies", "devils", "barrels", "objects", "fake_walls"]
-		for grp in groups:
+		var radius_sq := radius * radius
+		for grp in DAMAGE_GROUPS:
 			for node in tree.get_nodes_in_group(grp):
 				if node is Node2D and node != excluded_node and is_instance_valid(node) and not handled_targets.has(node):
-					if pos.distance_to((node as Node2D).global_position) <= radius:
+					if pos.distance_squared_to((node as Node2D).global_position) <= radius_sq:
 						_affect_target(node as Node2D, pos, damage, radius, source_owner)
 						handled_targets.append(node as Node2D)
 
@@ -106,9 +111,12 @@ static func _affect_target(
 ) -> void:
 	if not is_instance_valid(target) or not target.has_method("take_damage"):
 		return
-	var dist := pos.distance_to(target.global_position)
-	if dist > radius:
+	if bool(target.get_meta("network_visual_puppet", false)):
 		return
+	var dist_sq := pos.distance_squared_to(target.global_position)
+	if dist_sq > radius * radius:
+		return
+	var dist := sqrt(dist_sq)
 
 	# AS2 CThing_Affect_Explosion.as:
 	# ratio > 0.5 ? (ratio > 0.75 ? dmg * 0.5 : dmg * 0.75) : dmg
@@ -124,16 +132,18 @@ static func _affect_target(
 		dir = Vector2.RIGHT
 	# AS2 State_ExplosionHit: knockback clamped up to 0.3 cells/tick = 240 px/s
 	var knockback := dir * (240.0 * (1.0 - ratio * 0.5))
+	var safe_owner: Node2D = source_owner if is_instance_valid(source_owner) else null
 	if target is CreatureBase:
-		target.take_damage(final_dmg, source_owner, knockback, "explosion")
+		target.take_damage(final_dmg, safe_owner, knockback, "explosion")
 	else:
-		target.take_damage(final_dmg, source_owner, knockback)
+		target.take_damage(final_dmg, safe_owner, knockback)
 
 
 static func _spawn_explosion_fx(tree: SceneTree, parent_node: Node, pos: Vector2, radius: float) -> Node2D:
-	var fx_scene = load("res://effects/explosion_fx.tscn")
-	if not fx_scene:return null
-	var fx:Node2D = fx_scene.instantiate()
+	if _explosion_fx_scene == null:
+		_explosion_fx_scene = load("res://effects/explosion_fx.tscn")
+	if not _explosion_fx_scene:return null
+	var fx:Node2D = _explosion_fx_scene.instantiate()
 	if not fx:return null
 	fx.global_position = pos
 	fx.set("max_radius", radius)
@@ -142,7 +152,7 @@ static func _spawn_explosion_fx(tree: SceneTree, parent_node: Node, pos: Vector2
 	return fx
 
 static func replay_network_visual(world:WorldScene,pos:Vector2,radius:float,play_sound:bool)->void:
-	if not is_instance_valid(world) or not pos.is_finite() or not is_finite(radius):return
+	if not is_instance_valid(world) or not world.is_inside_tree() or world.get_tree() == null or not pos.is_finite() or not is_finite(radius):return
 	var fx:=_spawn_explosion_fx(world.get_tree(),world.get_node_or_null("Projectiles"),pos,radius)
 	if is_instance_valid(fx):fx.set_meta("network_fx_replicated",true)
 	var sm:=world.get_node_or_null("/root/SoundManager")
@@ -170,12 +180,17 @@ static func _spawn_bigger_bang(
 			if not is_instance_valid(parent_node) or not parent_node.is_inside_tree():
 				return
 			var p_tree := parent_node.get_tree()
+			if p_tree == null:
+				return
 			var w2d := parent_node.get_viewport().find_world_2d() if parent_node.get_viewport() else null
-			if p_tree and parent_node.has_node("/root/SoundManager"):
+			if parent_node.has_node("/root/SoundManager"):
 				parent_node.get_node("/root/SoundManager").play_sound("Effect.Explosion.wav", 0.85)
-			_apply_damage(p_tree, w2d, null, sub_pos, damage, radius, source_owner)
+			var p_nm:=parent_node.get_node_or_null("/root/NetworkManager")
+			var safe_owner: Node2D = source_owner if is_instance_valid(source_owner) else null
+			if p_nm==null or not p_nm.is_client():
+				_apply_damage(p_tree, w2d, null, sub_pos, damage, radius, safe_owner)
 			var fx:=_spawn_explosion_fx(p_tree,parent_node,sub_pos,radius)
-			if p_tree and p_tree.current_scene is WorldScene and p_tree.current_scene._is_lan_host():
+			if is_instance_valid(p_tree.current_scene) and p_tree.current_scene is WorldScene and p_tree.current_scene._is_lan_host():
 				if is_instance_valid(fx):fx.set_meta("network_fx_replicated",true)
 				p_tree.current_scene.broadcast_mech_visual("object_impact_visual",{"pos":sub_pos,"radius":radius,"sound":true})
 		)
@@ -189,13 +204,14 @@ static func _spawn_cluster_shells(
 	damage: float,
 	source_owner: Node2D
 ) -> void:
-	var grenade_scene = load("res://weapons/grenade_projectile.tscn")
-	if not grenade_scene:
+	if _grenade_scene == null:
+		_grenade_scene = load("res://weapons/grenade_projectile.tscn")
+	if not _grenade_scene:
 		return
 	var step := TAU / 4.0
 	for i in range(4):
 		var ang := float(i) * step + randf_range(-step * 0.25, step * 0.25)
-		var shell = grenade_scene.instantiate()
+		var shell = _grenade_scene.instantiate()
 		if not shell:
 			continue
 		shell.global_position = pos

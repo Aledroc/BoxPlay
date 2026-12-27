@@ -38,9 +38,9 @@ func _ready() -> void:
 
 func _apply_variant_stats(_variant: String) -> void:
 	speed = BASE_SPEED_SPITTER * _difficulty_speed_mult
-	max_health = 90.0 * _difficulty_hp_mult
+	max_health = 85.0 * _difficulty_hp_mult
 	health = max_health
-	attack_damage = 28.0 * _difficulty_damage_mult
+	attack_damage = 18.0 * _difficulty_damage_mult
 	attack_interval = 1.0
 	attack_range = 32.0
 	mass = 0.9

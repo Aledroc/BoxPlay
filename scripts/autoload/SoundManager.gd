@@ -55,14 +55,14 @@ var music_active: bool = true:
 var sfx_volume: float = 0.4:
 	set(val):
 		sfx_volume=clampf(val,0.,1.)
+		set_level("SFX", sfx_volume)
 		# A zero slider is an immediate mute, not a tiny new voice. Do not
 		# stop the independent music player or replay old queued cues.
 		if sfx_volume<=0.:stop_all_sfx()
 var music_volume: float = 0.7:
 	set(val):
 		music_volume = clampf(val, 0.0, 1.0)
-		if music_player != null:
-			music_player.volume_db = linear_to_db(maxf(music_volume, 0.0001))
+		set_level("Music", music_volume)
 
 # Sound configurations: base volume matching CSound.as
 var sound_base_volumes: Dictionary = {
@@ -178,7 +178,38 @@ var is_music_looping: bool = true
 const BGM_TRACKS: Array[String] = []
 
 
+const GROUPS := ["Weapons", "Creatures", "Environment", "Interface"]
+
+func set_level(channel: String, gain: float) -> void:
+	var index := AudioServer.get_bus_index(channel)
+	if index < 0:
+		return
+	AudioServer.set_bus_volume_db(index, linear_to_db(maxf(gain, .0001)))
+	AudioServer.set_bus_mute(index, gain <= 0.)
+
+func _channel(id: String) -> String:
+	if id.begins_with("Weapon.") or id.begins_with("Shot.") or id.contains("Explosion") or id.contains("Detonate"):
+		return "Weapons"
+	if id.begins_with("Creature."):
+		return "Creatures"
+	if id.begins_with("brush/") or id.begins_with("airlift/") or id.begins_with("footsteps/"):
+		return "Environment"
+	if id == SOUND_CLICK or id.begins_with("mission/") or id == SOUND_PICKUP:
+		return "Interface"
+	return "SFX"
+
 func _ready() -> void:
+	for channel in ["SFX", "Music"] + GROUPS:
+		if AudioServer.get_bus_index(channel) < 0:
+			AudioServer.add_bus()
+			var index := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(index, channel)
+			AudioServer.set_bus_send(index, "SFX" if channel in GROUPS else "Master")
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -1.5
+	AudioServer.add_bus_effect(0, limiter)
+	set_level("SFX", sfx_volume)
+	set_level("Music", music_volume)
 	# Build player pool
 	for i in range(MAX_POOL_SIZE):
 		var player := AudioStreamPlayer.new()
@@ -188,7 +219,7 @@ func _ready() -> void:
 	
 	for i in range(8):
 		var step_player:=AudioStreamPlayer.new()
-		step_player.bus="SFX" if AudioServer.get_bus_index("SFX")!=-1 else "Master"
+		step_player.bus="Environment"
 		add_child(step_player)
 		if i<2:_local_step_pool.append(step_player)
 		else:_other_step_pool.append(step_player)
@@ -272,10 +303,11 @@ func _play_sound_internal(sound_id: String, volume_scale: float = 1.0, pitch_var
 		return null
 	
 	var player := _get_available_player()
+	player.bus = _channel(resolved_id)
 	player.stream = stream
 	
 	var base_vol: float = sound_base_volumes.get(resolved_id, sound_base_volumes.get(sound_id, 1.0))
-	var final_vol: float = clampf(base_vol * volume_scale * sfx_volume, 0.0001, 1.0)
+	var final_vol: float = clampf(base_vol * volume_scale, 0.0001, 1.0)
 	player.volume_db = linear_to_db(final_vol)
 	
 	var base_pitch: float = pitch_override if pitch_override > 0.0 else 1.0
@@ -359,7 +391,7 @@ func play_footstep(actor:Node2D,contact:Vector2,mode:String,variation:int)->Audi
 	if not local_actor:
 		gain*=pow(1.0-distance/radius,1.35)*(.82 if actor is PlayerEntity else .43)
 	player.stream=stream
-	player.volume_db=linear_to_db(maxf(.0001,gain*sfx_volume*float(STEP_SURFACE_GAIN.get(surface,1.0))))
+	player.volume_db=linear_to_db(maxf(.0001,gain*float(STEP_SURFACE_GAIN.get(surface,1.0))))
 	player.pitch_scale=1.0+float(posmod(variation,3)-1)*.025
 	player.play()
 	sound_played.emit(id,contact)
@@ -514,7 +546,7 @@ func play_music(stream: AudioStream, loop: bool = true) -> void:
 	_configure_wav_loop(stream, loop)
 	
 	music_player.stream = stream
-	music_player.volume_db = linear_to_db(maxf(music_volume, 0.0001))
+	music_player.volume_db = 0.0
 	music_player.play()
 
 

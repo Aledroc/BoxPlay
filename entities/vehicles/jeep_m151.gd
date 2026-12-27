@@ -351,14 +351,24 @@ func leave(player: PlayerEntity, force := false) -> PlayerEntity:
 		point = global_position
 	var index := riders.find(player)
 	riders[index] = null
-	var saved: Array = _saved[player]
+	var saved: Array = _saved.get(player, [])
 	_saved.erase(player)
 	player.global_position = point
-	player.collision_layer = saved[0]
-	player.collision_mask = saved[1]
-	player.lobby_invulnerable = saved[2]
-	player.visible = saved[3]
-	player.input_locked = saved[4]
+	if saved.size() >= 5:
+		player.collision_layer = saved[0]
+		player.collision_mask = saved[1]
+		player.lobby_invulnerable = saved[2]
+		player.visible = saved[3]
+		player.input_locked = saved[4]
+	player.remote_move_vec = Vector2.ZERO
+	player.remote_fire = false
+	player.remote_fire_alt = false
+	player.remote_run = false
+	player.move_velocity = Vector2.ZERO
+	player.velocity = Vector2.ZERO
+	player.knockback_velocity = Vector2.ZERO
+	player.is_sprinting = false
+	player.reset_physics_interpolation()
 	if index == 0:
 		driver = null
 		_current_speed = 0.0
@@ -420,12 +430,19 @@ func _physics_process(delta: float) -> void:
 		_update_headlamp(delta);_sync_riders()
 		return
 	for i in riders.size():
-		if not is_instance_valid(riders[i]):
+		if riders[i] != null and not is_instance_valid(riders[i]):
+			_saved.erase(riders[i])
 			riders[i] = null
-		elif riders[i].is_dead:
+		elif riders[i] != null and riders[i].is_dead:
 			leave(riders[i], true)
 	if not is_instance_valid(driver):
+		if driver != null:
+			_saved.erase(driver)
 		driver = null
+		_current_speed = 0.0
+		_steering = 0.0
+		_drive_feel.reset()
+		velocity = Vector2.ZERO
 		_promote()
 	if _impact_flash > 0.0:
 		_impact_flash = maxf(0.0, _impact_flash - delta)
@@ -583,6 +600,8 @@ func network_state() -> Array:
 
 
 func apply_replica(data: Array, world: Node) -> void:
+	if data.size() < 7:
+		return
 	_network_target = data[1]
 	if data.size()>14:radio.sync(str(data[13]),float(data[14]))
 	var snap:=not _received or global_position.distance_to(_network_target)>160.
@@ -608,9 +627,13 @@ func apply_replica(data: Array, world: Node) -> void:
 	health = data[4]
 	_bar.queue_redraw()
 	velocity = data[6]
+	var seat_slots: PackedInt32Array = data[5]
 	for i in riders.size():
-		if data[5][i] and not is_instance_valid(riders[i]):
-			var p: PlayerEntity = world._get_player_by_index(data[5][i])
+		var slot: int = seat_slots[i] if i < seat_slots.size() else 0
+		if is_instance_valid(riders[i]) and riders[i].player_index != slot:
+			leave(riders[i], true)
+		if slot != 0 and not is_instance_valid(riders[i]) and is_instance_valid(world) and world.has_method("_get_player_by_index"):
+			var p: PlayerEntity = world._get_player_by_index(slot)
 			if is_instance_valid(p):
 				_seat(p, i)
 	_sync_riders()

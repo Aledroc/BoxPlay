@@ -45,7 +45,7 @@ func configure(biome: String, camp: bool = false) -> void:
 		var layer := AudioStreamPlayer.new()
 		layer.name = key.capitalize()
 		layer.stream = stream
-		layer.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+		layer.bus = "Environment" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 		layer.volume_db = -80.0
 		add_child(layer)
 		layer.play()
@@ -67,7 +67,7 @@ func _mix_key()->String:
 
 func _process(delta: float) -> void:
 	var sound := get_node_or_null("/root/SoundManager")
-	var master := clampf(float(sound.sfx_volume),0.,1.) if sound and sound.sound_active else 0.0
+	var master := 1.0 if sound and sound.sound_active and sound.sfx_volume > 0. else 0.0
 	var mix:=_mix_key()
 	var day:Array=DAY_MIX[mix]
 	var night:Array=NIGHT_MIX[mix]

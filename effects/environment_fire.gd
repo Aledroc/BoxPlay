@@ -52,6 +52,10 @@ const BURNED_PATHS := {
 	],
 }
 static var _burned_tex_cache: Dictionary = {}
+static var _campfire_logs_tex: Texture2D = null
+static var _campfire_audio_clip: AudioStreamOggVorbis = null
+static var _smoke_cloud_tex: Texture2D = null
+static var _flame_frame_cache: Array[Texture2D] = []
 
 const MAX_AUDIO_SOURCES := 3
 const CONTACT_TICK_INTERVAL := 0.35
@@ -105,6 +109,9 @@ var _falling_facets: Array[Dictionary] = []
 var _ash_flakes: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
 var _smoke_puffs: Array[Dictionary] = []
+var _smoke_ribbon_layer: Node2D
+var _smoke_ribbons: Array[Dictionary] = []
+const SMOKE_ISO_Y_SQUASH: float = 0.68
 
 
 func _ready() -> void:
@@ -131,20 +138,23 @@ func _ready() -> void:
 	_char_anim_style = _rng.randi_range(0, 3)
 
 	if campfire:
+		if _campfire_logs_tex == null:
+			_campfire_logs_tex = load("res://assets/effects/campfire_logs.svg") as Texture2D
 		var logs := Sprite2D.new()
-		logs.texture = load("res://assets/effects/campfire_logs.svg") as Texture2D
+		logs.texture = _campfire_logs_tex
 		logs.scale = Vector2.ONE * (fire_size * 2.7 / 140.0)
 		logs.position = Vector2(0, 2)
 		add_child(logs)
 
 	if campfire or (not ground_patch and get_tree().get_nodes_in_group("env_fire_audio").size() < MAX_AUDIO_SOURCES):
-		var clip := load("res://assets/sounds/ambient/campfire.ogg") as AudioStreamOggVorbis
-		if clip:
-			clip = clip.duplicate() as AudioStreamOggVorbis
+		if _campfire_audio_clip == null:
+			_campfire_audio_clip = load("res://assets/sounds/ambient/campfire.ogg") as AudioStreamOggVorbis
+		if _campfire_audio_clip:
+			var clip := _campfire_audio_clip.duplicate() as AudioStreamOggVorbis
 			clip.loop = true
 			_sound = AudioStreamPlayer2D.new()
 			_sound.stream = clip
-			_sound.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+			_sound.bus = "Environment" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 			_sound.max_distance = 220.0 if campfire else 240.0
 			_sound.volume_db = -20.0
 			add_child(_sound)
@@ -152,10 +162,12 @@ func _ready() -> void:
 				add_to_group("env_fire_audio")
 			_sound.play()
 
-	for i in range(5):
-		var tex := load("res://assets/effects/flames/%d.svg" % i) as Texture2D
-		if tex:
-			_frames.append(tex)
+	if _flame_frame_cache.is_empty():
+		for i in range(5):
+			var tex := load("res://assets/effects/flames/%d.svg" % i) as Texture2D
+			if tex:
+				_flame_frame_cache.append(tex)
+	_frames = _flame_frame_cache
 	flame = Sprite2D.new()
 	flame.centered = false
 	flame.texture = _frames[0] if not _frames.is_empty() else null
@@ -172,8 +184,10 @@ func _ready() -> void:
 	if campfire and is_instance_valid(firelight):
 		firelight.add_to_group(GameGroundShadow.ART_LIGHTS)
 
+	if _smoke_cloud_tex == null:
+		_smoke_cloud_tex = load("res://assets/effects/smoke_cloud.png") as Texture2D
 	_smoke = CPUParticles2D.new()
-	_smoke.texture = load("res://assets/effects/smoke_cloud.png") as Texture2D
+	_smoke.texture = _smoke_cloud_tex
 	_smoke.emitting = false
 	_smoke.visible = false
 	add_child(_smoke)
@@ -190,7 +204,7 @@ func _create_flame_quad() -> void:
 	_flame_quad.color = Color.WHITE
 	_flame_quad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flame_quad.size = Vector2(qw, qh)
-	_flame_base_y = -qh + fire_size * 0.55
+	_flame_base_y = -qh + fire_size * (1.15 if campfire else 0.55)
 	_flame_quad.position = Vector2(-qw * 0.5, _flame_base_y)
 	_flame_material = ShaderMaterial.new()
 	_flame_material.shader = FLAME_SHADER
@@ -207,14 +221,15 @@ func _create_flame_quad() -> void:
 
 
 func _create_smoke_quad() -> void:
-	var sw := fire_size * (5.2 if not ground_patch else 3.8)
-	var sh := fire_size * (6.5 if not ground_patch else 4.6)
+	var sw := fire_size * (7.5 if not ground_patch else 5.5)
+	var sh := fire_size * (9.5 if not ground_patch else 6.5)
 	_smoke_quad = ColorRect.new()
 	_smoke_quad.color = Color.WHITE
 	_smoke_quad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_smoke_quad.z_index = 2
 	_smoke_quad.size = Vector2(sw, sh)
-	_smoke_quad.position = Vector2(-sw * 0.5, -sh + fire_size * 0.25)
+	_smoke_quad.position = Vector2(-sw * 0.5, -sh + fire_size * 0.85)
+	_smoke_quad.visible = false
 	_smoke_material = ShaderMaterial.new()
 	_smoke_material.shader = SMOKE_SHADER
 	_smoke_material.set_shader_parameter("smoke_seed", fire_seed)
@@ -224,6 +239,12 @@ func _create_smoke_quad() -> void:
 	_smoke_material.set_shader_parameter("smoke_time", 0.0)
 	_smoke_quad.material = _smoke_material
 	add_child(_smoke_quad)
+
+	_smoke_ribbon_layer = Node2D.new()
+	_smoke_ribbon_layer.name = "SmokeRibbons"
+	_smoke_ribbon_layer.z_index = 2
+	add_child(_smoke_ribbon_layer)
+	_smoke_ribbon_layer.draw.connect(_draw_smoke_ribbons)
 
 
 func _create_ground_burn_patches() -> void:
@@ -442,6 +463,123 @@ func _init_particle_pools() -> void:
 	for i in range(puff_count):
 		_smoke_puffs.append(_make_smoke_puff(lerpf(0.0, 1.0, float(i) / float(maxi(1, puff_count)))))
 
+	_smoke_ribbons.clear()
+	var r_count := 4 if ground_patch else 6
+	for i in range(r_count):
+		_smoke_ribbons.append(_make_smoke_ribbon(lerpf(0.05, 0.95, float(i) / float(maxi(1, r_count))), i))
+
+
+func _make_smoke_ribbon(initial_t: float, idx: int) -> Dictionary:
+	return {
+		"life": initial_t,
+		"duration": _rng.randf_range(2.6, 4.2),
+		"height": fire_size * _rng.randf_range(3.8, 6.2),
+		"wave_amp": fire_size * _rng.randf_range(0.55, 1.05),
+		"spiral_r": fire_size * _rng.randf_range(0.55, 0.95),
+		"turns": _rng.randf_range(0.85, 1.35),
+		"curl_sign": 1.0 if idx % 2 == 0 else -1.0,
+		"width": fire_size * _rng.randf_range(0.16, 0.28),
+		"x_off": _rng.randf_range(-fire_size * 0.42, fire_size * 0.42),
+	}
+
+
+func _build_smoke_ribbon_points(r: Dictionary, head_u: float, tail_u: float) -> PackedVector2Array:
+	var h := float(r["height"])
+	var wave_amp := float(r["wave_amp"])
+	var spiral_r := float(r["spiral_r"])
+	var turns := float(r["turns"])
+	var csign := float(r["curl_sign"])
+	var wind_push := _wind_dir.x * _wind_strength * h * 0.55
+	var base := Vector2(float(r["x_off"]), -fire_size * 0.25)
+	var stem_top := base + Vector2(wind_push, -h * 0.62)
+	var curl_center := stem_top + Vector2(csign * spiral_r, -spiral_r * 0.35 * SMOKE_ISO_Y_SQUASH)
+	var base_ang := (-Vector2(csign, 0.0)).angle()
+	var steps := 24
+	var pts := PackedVector2Array()
+	for s in range(steps + 1):
+		var u := lerpf(tail_u, head_u, float(s) / float(steps))
+		if u <= 0.58:
+			var k := u / 0.58
+			var rise := k * h * 0.62
+			var drift_x := wind_push * pow(k, 1.25) + sin(k * PI * 1.45) * wave_amp * csign * (1.0 - k * 0.25)
+			pts.append(base + Vector2(drift_x, -rise))
+		else:
+			var k := (u - 0.58) / 0.42
+			var ang := base_ang + csign * k * turns * TAU
+			var rad := spiral_r * lerpf(1.0, 0.22, pow(k, 0.9))
+			var off := Vector2.from_angle(ang) * rad
+			off.y *= SMOKE_ISO_Y_SQUASH
+			pts.append(curl_center + off)
+	return pts
+
+
+func _draw_tapered_smoke_ribbon(layer: Node2D, pts: PackedVector2Array, max_width: float, base_col: Color, top_col: Color) -> void:
+	if pts.size() < 3 or (base_col.a <= 0.005 and top_col.a <= 0.005):
+		return
+	var n := pts.size()
+	var verts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var indices := PackedInt32Array()
+	for i in range(n):
+		var tangent: Vector2
+		if i == 0:
+			tangent = (pts[1] - pts[0]).normalized()
+		elif i == n - 1:
+			tangent = (pts[n - 1] - pts[n - 2]).normalized()
+		else:
+			tangent = (pts[i + 1] - pts[i - 1]).normalized()
+		if tangent.length_squared() < 0.0001:
+			tangent = Vector2.UP
+		var normal := Vector2(-tangent.y, tangent.x)
+		var u := float(i) / float(n - 1)
+		var s := sin(u * PI)
+		var w := max_width * pow(maxf(s, 0.0), 0.72) * (0.75 + u * 0.55)
+		var a_fade := pow(maxf(s, 0.0), 0.65)
+		var vc := base_col.lerp(top_col, u)
+		vc.a *= a_fade
+		verts.append(pts[i] + normal * w)
+		verts.append(pts[i] - normal * w)
+		cols.append(vc)
+		cols.append(vc)
+	for i in range(n - 1):
+		var idx := i * 2
+		indices.append(idx)
+		indices.append(idx + 2)
+		indices.append(idx + 3)
+		indices.append(idx)
+		indices.append(idx + 3)
+		indices.append(idx + 1)
+	RenderingServer.canvas_item_add_triangle_array(layer.get_canvas_item(), indices, verts, cols)
+
+
+func _draw_smoke_ribbons() -> void:
+	if not is_instance_valid(_smoke_ribbon_layer):
+		return
+	var phase := get_phase()
+	if phase == "extinguished":
+		return
+	var active_ratio := _get_active_intensity()
+	var smolder_ratio := _get_smolder_intensity()
+	var dens := 0.92 * active_ratio if phase == "active" else 0.62 * smolder_ratio
+	if dens <= 0.02:
+		return
+	var warm_base := Color(0.72, 0.48, 0.28, 0.85 * dens)
+	var cool_base := Color(0.32, 0.34, 0.30, 0.75 * dens)
+	var base_col := cool_base.lerp(warm_base, active_ratio * 0.65)
+	var top_col := Color(0.76, 0.78, 0.72, 0.55 * dens)
+	for r in _smoke_ribbons:
+		var t := clampf(float(r["life"]), 0.0, 1.0)
+		var fade := clampf(sin(t * PI) * 1.25, 0.0, 1.0)
+		if fade <= 0.03:
+			continue
+		var head_u := clampf(t * 1.18, 0.16, 1.0)
+		var tail_u := clampf(head_u - 0.78, 0.0, 0.65)
+		var pts := _build_smoke_ribbon_points(r, head_u, tail_u)
+		var max_w := float(r["width"])
+		_draw_tapered_smoke_ribbon(_smoke_ribbon_layer, pts, max_w * 2.8, Color(base_col.r, base_col.g, base_col.b, base_col.a * fade * 0.18), Color(top_col.r, top_col.g, top_col.b, top_col.a * fade * 0.14))
+		_draw_tapered_smoke_ribbon(_smoke_ribbon_layer, pts, max_w * 1.25, Color(base_col.r, base_col.g, base_col.b, base_col.a * fade * 0.42), Color(top_col.r, top_col.g, top_col.b, top_col.a * fade * 0.36))
+		_draw_tapered_smoke_ribbon(_smoke_ribbon_layer, pts, max_w * 0.45, Color(minf(1.0, base_col.r + 0.10), minf(1.0, base_col.g + 0.10), minf(1.0, base_col.b + 0.08), base_col.a * fade * 0.34), Color(0.90, 0.90, 0.84, top_col.a * fade * 0.28))
+
 
 func _make_falling_facet(initial_t: float = 0.0) -> Dictionary:
 	var start_x := _rng.randf_range(-fire_size * 0.9, fire_size * 0.9)
@@ -543,7 +681,10 @@ func _process(delta: float) -> void:
 		_flame_material.set_shader_parameter("wind_lean", wind_lean)
 	if is_instance_valid(_flame_quad):
 		_flame_quad.visible = active_ratio > 0.01
-		_flame_quad.position.y = _flame_base_y + lerpf(0.0, -fire_size * 0.95, clampf(bp, 0.0, 0.85))
+		if not campfire:
+			_flame_quad.position.y = _flame_base_y + lerpf(0.0, -fire_size * 0.95, clampf(bp, 0.0, 0.85))
+		else:
+			_flame_quad.position.y = _flame_base_y
 
 	var sub_idx := 0
 	for i in range(_ground_scorch_mats.size()):
@@ -601,7 +742,9 @@ func _process(delta: float) -> void:
 		_smoke_material.set_shader_parameter("warm_glow", active_ratio)
 		_smoke_material.set_shader_parameter("wind_lean", wind_lean)
 	if is_instance_valid(_smoke_quad):
-		_smoke_quad.visible = phase != "extinguished"
+		_smoke_quad.visible = false
+	if is_instance_valid(_smoke_ribbon_layer) and phase != "extinguished":
+		_smoke_ribbon_layer.queue_redraw()
 
 	if is_instance_valid(firelight):
 		if phase == "active":
@@ -618,7 +761,7 @@ func _process(delta: float) -> void:
 			_sound.volume_db = -80.0
 		else:
 			var phase_gain := 1.0 if phase == "active" else (0.35 * smolder_ratio)
-			var vol := maxf(0.0001, 0.34 * float(sm.sfx_volume) * phase_gain)
+			var vol := maxf(0.0001, 0.34 * phase_gain)
 			_sound.volume_db = linear_to_db(vol)
 
 	_step_particles(dt, phase)
@@ -637,7 +780,8 @@ func _process(delta: float) -> void:
 			visible = false
 			if is_instance_valid(firelight):
 				firelight.energy = 0.0
-	queue_redraw()
+	if phase != "extinguished" and is_visible_in_tree():
+		queue_redraw()
 
 
 func _get_active_intensity() -> float:
@@ -718,6 +862,12 @@ func _step_particles(dt: float, phase: String) -> void:
 			for k in fresh_p.keys():
 				p[k] = fresh_p[k]
 
+	for i in range(_smoke_ribbons.size()):
+		var r := _smoke_ribbons[i]
+		r["life"] = float(r["life"]) + dt / float(r["duration"])
+		if float(r["life"]) >= 1.0 and can_respawn:
+			_smoke_ribbons[i] = _make_smoke_ribbon(0.02, i)
+
 
 func _step_enemy_contact(dt: float, phase: String) -> void:
 	if campfire or visual_replica or phase != "active" or not is_inside_tree():
@@ -751,31 +901,32 @@ func _draw() -> void:
 			draw_circle(pos, sz * 1.9, Color(0.95, 0.34, 0.06, alpha * 0.25))
 			draw_circle(pos, sz, Color(1.0, 0.62 + 0.22 * pulse, 0.20, alpha * 0.85))
 
-	# Falling small teardrop scorched & charred leaves that drift down to ground (y >= 0)
-	for f in _falling_facets:
-		var t := float(f["life"])
-		if t >= 1.0:
-			continue
-		var alpha := clampf((1.0 - maxf(0.0, (t - 0.68) / 0.32)) * (0.62 + 0.32 * maxf(active_ratio, smolder_ratio)), 0.0, 1.0)
-		if alpha <= 0.04:
-			continue
-		var pos: Vector2 = f["pos"]
-		var sz := float(f["size"])
-		var rot := float(f["rot"])
-		var pts := PackedVector2Array([
-			pos + Vector2(cos(rot), sin(rot) * 0.72) * sz * 1.25,
-			pos + Vector2(cos(rot + 0.85), sin(rot + 0.85) * 0.72) * sz * 0.78,
-			pos + Vector2(cos(rot + 2.25), sin(rot + 2.25) * 0.72) * sz * 0.70,
-			pos + Vector2(cos(rot + PI), sin(rot + PI) * 0.72) * sz * 0.95,
-			pos + Vector2(cos(rot - 2.25), sin(rot - 2.25) * 0.72) * sz * 0.70,
-			pos + Vector2(cos(rot - 0.85), sin(rot - 0.85) * 0.72) * sz * 0.78,
-		])
-		var fill_col := Color(0.32, 0.27, 0.16, alpha) if bool(f["olive"]) else Color(0.18, 0.15, 0.13, alpha)
-		draw_colored_polygon(pts, fill_col)
-		if bool(f["ember"]) and t < 0.85:
-			var ember_a := alpha * (1.0 - t / 0.85) * 0.88
-			draw_circle(pos, sz * 1.45, Color(1.0, 0.45, 0.08, ember_a * 0.34))
-			draw_line(pts[0], pts[1], Color(1.0, 0.64, 0.18, ember_a), 1.3)
+	# Falling small teardrop scorched & charred leaves (never on campfires)
+	if not campfire:
+		for f in _falling_facets:
+			var t := float(f["life"])
+			if t >= 1.0:
+				continue
+			var alpha := clampf((1.0 - maxf(0.0, (t - 0.68) / 0.32)) * (0.62 + 0.32 * maxf(active_ratio, smolder_ratio)), 0.0, 1.0)
+			if alpha <= 0.04:
+				continue
+			var pos: Vector2 = f["pos"]
+			var sz := float(f["size"])
+			var rot := float(f["rot"])
+			var pts := PackedVector2Array([
+				pos + Vector2(cos(rot), sin(rot) * 0.72) * sz * 1.25,
+				pos + Vector2(cos(rot + 0.85), sin(rot + 0.85) * 0.72) * sz * 0.78,
+				pos + Vector2(cos(rot + 2.25), sin(rot + 2.25) * 0.72) * sz * 0.70,
+				pos + Vector2(cos(rot + PI), sin(rot + PI) * 0.72) * sz * 0.95,
+				pos + Vector2(cos(rot - 2.25), sin(rot - 2.25) * 0.72) * sz * 0.70,
+				pos + Vector2(cos(rot - 0.85), sin(rot - 0.85) * 0.72) * sz * 0.78,
+			])
+			var fill_col := Color(0.32, 0.27, 0.16, alpha) if bool(f["olive"]) else Color(0.18, 0.15, 0.13, alpha)
+			draw_colored_polygon(pts, fill_col)
+			if bool(f["ember"]) and t < 0.85:
+				var ember_a := alpha * (1.0 - t / 0.85) * 0.88
+				draw_circle(pos, sz * 1.45, Color(1.0, 0.45, 0.08, ember_a * 0.34))
+				draw_line(pts[0], pts[1], Color(1.0, 0.64, 0.18, ember_a), 1.3)
 
 	# Rising soft dual-halo sparks
 	for s in _sparks:
@@ -787,19 +938,20 @@ func _draw() -> void:
 		draw_circle(s["pos"], sz * 2.2, Color(1.0, 0.48, 0.12, fade * 0.28))
 		draw_circle(s["pos"], sz, Color(1.0, 0.88, 0.52, fade * 0.90))
 
-	# Fine ash flakes carried by biome wind
-	for a in _ash_flakes:
-		var t := float(a["life"])
-		if t >= 1.0:
-			continue
-		var fade := sin(clampf(t, 0.0, 1.0) * PI)
-		var alpha := fade * (0.42 + 0.36 * maxf(active_ratio, smolder_ratio))
-		if alpha <= 0.04:
-			continue
-		var sh := float(a["shade"])
-		var pos: Vector2 = a["pos"]
-		var sz := float(a["size"])
-		draw_circle(pos, sz * 0.85, Color(sh, sh * 0.96, sh * 0.92, alpha))
+	# Fine ash slivers carried by biome wind (never grey circles in smoke)
+	if not campfire:
+		for a in _ash_flakes:
+			var t := float(a["life"])
+			if t >= 1.0:
+				continue
+			var fade := sin(clampf(t, 0.0, 1.0) * PI)
+			var alpha := fade * (0.38 + 0.30 * maxf(active_ratio, smolder_ratio))
+			if alpha <= 0.04:
+				continue
+			var sh := float(a["shade"])
+			var pos: Vector2 = a["pos"]
+			var sz := float(a["size"]) * 0.85
+			draw_line(pos - Vector2(sz, sz * 0.4), pos + Vector2(sz, sz * 0.4), Color(sh, sh * 0.96, sh * 0.92, alpha), 1.2)
 
 
 func network_visual_state() -> PackedFloat32Array:

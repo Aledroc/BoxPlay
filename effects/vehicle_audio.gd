@@ -15,14 +15,14 @@ func _ready()->void:
 	clip.loop_begin=0
 	clip.loop_end=maxi(1,roundi(original.get_length()*original.mix_rate))
 	stream=clip
-	bus="SFX" if AudioServer.get_bus_index("SFX")>=0 else "Master"
+	bus="Environment" if AudioServer.get_bus_index("SFX")>=0 else "Master"
 	max_distance=400.0
 	volume_db=-65.0
 func _process(delta:float)->void:
 	if not is_instance_valid(body) or not stream:return
 	var occupied:=is_instance_valid(body.get("driver")) and not bool(body.get("is_dead"))
 	var sm:=get_node_or_null("/root/SoundManager")
-	var master:=float(sm.sfx_volume) if sm and sm.sound_active else 0.0
+	var master:=1.0 if sm and sm.sound_active and sm.sfx_volume > 0. else 0.0
 	var speed:=clampf(body.velocity.length()/300.0,0.0,1.0)
 	if master<=0.0:
 		volume_db=-65.0

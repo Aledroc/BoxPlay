@@ -38,6 +38,16 @@ const MAX_SITES: int = 8
 const BOUND_PAD: float = 120.0
 
 
+static func get_target_sample_count(difficulty_index: int) -> int:
+	if difficulty_index <= 2:
+		return 6
+	if difficulty_index <= 5:
+		return 8
+	if difficulty_index <= 7:
+		return 10
+	return 12
+
+
 static func generate(seed_value: int, plan: Dictionary, difficulty_index: int = 0) -> Array[Dictionary]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value ^ 0x5A7E19
@@ -51,13 +61,30 @@ static func generate(seed_value: int, plan: Dictionary, difficulty_index: int = 
 	var trails: Array = plan.get("trails", [])
 	var stations: Array = plan.get("stations", [])
 
-	var target_count: int = clampi(rng.randi_range(MIN_SITES, MAX_SITES), MIN_SITES, MAX_SITES)
+	var target_samples: int = get_target_sample_count(difficulty_index)
+	var max_site_count: int = mini(MAX_SITES, target_samples)
+	var target_count: int = clampi(rng.randi_range(MIN_SITES, max_site_count), MIN_SITES, max_site_count)
 	var kinds: Array[String] = []
 	# Ensure every site type appears at least once so all 5 landmarks are represented.
 	for k in SITE_KINDS:
 		kinds.append(k)
 	while kinds.size() < target_count:
 		kinds.append(SITE_KINDS[rng.randi_range(0, SITE_KINDS.size() - 1)])
+
+	var counts: Array[int] = []
+	counts.resize(kinds.size())
+	counts.fill(1)
+	var remaining: int = target_samples - kinds.size()
+	var bonus_indices: Array[int] = []
+	for i in range(kinds.size()):
+		if kinds[i] == "huey_wreck" or kinds[i] == "c123_wreck":
+			bonus_indices.append(i)
+	var cursor: int = 0
+	while remaining > 0:
+		var idx: int = bonus_indices[cursor % bonus_indices.size()] if cursor < bonus_indices.size() * 2 and not bonus_indices.is_empty() else (cursor % kinds.size())
+		counts[idx] += 1
+		remaining -= 1
+		cursor += 1
 
 	var results: Array[Dictionary] = []
 	var placed: Array[Vector2] = []
@@ -66,15 +93,17 @@ static func generate(seed_value: int, plan: Dictionary, difficulty_index: int = 
 		var pos := _pick_site_pos(rng, kind, map_w, map_h, landing_pos, water_bodies, rivers, obstacles, trails, stations, placed)
 		placed.append(pos)
 		var t_type: String = str(SITE_DEFAULT_TROPHY.get(kind, "dogtag"))
-		if kind == "c123_wreck" and difficulty_index < 6:
-			t_type = "intel"
+		if t_type == "blackbox" and difficulty_index < 4:
+			t_type = "intel" if difficulty_index >= 1 else "dogtag"
+		elif t_type == "intel" and difficulty_index < 1:
+			t_type = "dogtag"
 		results.append({
 			"id": "site_%d_%s" % [i, kind],
 			"kind": kind,
 			"title": str(SITE_TITLES.get(kind, kind)),
 			"pos": pos,
 			"trophy_type": t_type,
-			"count": 2 if kind == "huey_wreck" or kind == "c123_wreck" else 1,
+			"count": counts[i],
 		})
 	return results
 

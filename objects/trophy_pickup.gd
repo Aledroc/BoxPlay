@@ -62,7 +62,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_collected:
+	if is_collected or not is_inside_tree():
 		return
 	if not _near_player:
 		_check_timer -= delta

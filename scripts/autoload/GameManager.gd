@@ -27,6 +27,18 @@ enum GameMode {
 
 const DEFAULT_FPS: int = 25
 
+# ENet keepalive & timeout tuning for unstable connections
+const ENET_TIMEOUT_LIMIT: int = 32
+const ENET_TIMEOUT_MIN_MS: int = 15000
+const ENET_TIMEOUT_MAX_MS: int = 45000
+const ENET_PING_INTERVAL_MS: int = 1000
+const NET_POLL_INTERVAL_SEC: float = 1.5
+const ENET_PACKET_LOSS_SCALE: float = 65536.0
+const NET_RTT_WARN_MS: float = 120.0
+const NET_RTT_POOR_MS: float = 250.0
+const NET_LOSS_WARN_RATIO: float = 0.02
+const NET_LOSS_POOR_RATIO: float = 0.08
+
 # Current state
 var current_state: State = State.INIT
 var previous_state: State = State.INIT
@@ -68,10 +80,166 @@ var current_world: Node = null
 # Target framerate / speed multiplier
 var game_speed_multiplier: float = 1.0
 
+# ENet keepalive & connection quality state
+var _net_poll_timer: float = 0.0
+var _configured_enet_peers: Dictionary = {}
+var _last_enet_peer_ref: MultiplayerPeer = null
+var _net_rtt_ms: float = 0.0
+var _net_packet_loss_ratio: float = 0.0
+var _net_quality_tier: int = 0
+
 
 func _ready() -> void:
+	_connect_network_signals()
 	# Initialize default state
 	change_state(State.INTRO)
+
+
+func _process(delta: float) -> void:
+	_net_poll_timer += delta
+	if _net_poll_timer >= NET_POLL_INTERVAL_SEC:
+		_net_poll_timer = 0.0
+		_poll_enet_peers()
+
+
+func _connect_network_signals() -> void:
+	if multiplayer == null:
+		return
+	if not multiplayer.peer_connected.is_connected(_on_net_peer_connected):
+		multiplayer.peer_connected.connect(_on_net_peer_connected)
+	if not multiplayer.connected_to_server.is_connected(_on_net_connected_to_server):
+		multiplayer.connected_to_server.connect(_on_net_connected_to_server)
+	if not multiplayer.peer_disconnected.is_connected(_on_net_peer_disconnected):
+		multiplayer.peer_disconnected.connect(_on_net_peer_disconnected)
+	if not multiplayer.server_disconnected.is_connected(_on_net_server_disconnected):
+		multiplayer.server_disconnected.connect(_on_net_server_disconnected)
+
+
+func _on_net_peer_connected(peer_id: int) -> void:
+	var enet_peer := _get_active_enet_peer()
+	if enet_peer == null:
+		return
+	_configure_enet_packet_peer(enet_peer, peer_id)
+
+
+func _on_net_connected_to_server() -> void:
+	var enet_peer := _get_active_enet_peer()
+	if enet_peer == null:
+		return
+	_configure_enet_packet_peer(enet_peer, 1)
+
+
+func _on_net_peer_disconnected(peer_id: int) -> void:
+	_configured_enet_peers.erase(peer_id)
+
+
+func _on_net_server_disconnected() -> void:
+	_reset_net_quality_state()
+
+
+func _get_active_enet_peer() -> ENetMultiplayerPeer:
+	if multiplayer == null:
+		return null
+	var mp := multiplayer.multiplayer_peer
+	if mp == null or not (mp is ENetMultiplayerPeer):
+		return null
+	if mp.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		return null
+	return mp as ENetMultiplayerPeer
+
+
+func _configure_enet_packet_peer(enet_peer: ENetMultiplayerPeer, peer_id: int) -> void:
+	if enet_peer == null or peer_id <= 0:
+		return
+	if not enet_peer.has_method("get_peer"):
+		return
+	var packet_peer := enet_peer.get_peer(peer_id)
+	if packet_peer == null or not (packet_peer is ENetPacketPeer):
+		return
+	if packet_peer.has_method("set_timeout"):
+		packet_peer.set_timeout(ENET_TIMEOUT_LIMIT, ENET_TIMEOUT_MIN_MS, ENET_TIMEOUT_MAX_MS)
+	if packet_peer.has_method("set_ping_interval"):
+		packet_peer.set_ping_interval(ENET_PING_INTERVAL_MS)
+	_configured_enet_peers[peer_id] = true
+
+
+func _poll_enet_peers() -> void:
+	var enet_peer := _get_active_enet_peer()
+	if enet_peer == null:
+		if _last_enet_peer_ref != null or _net_quality_tier != 0:
+			_reset_net_quality_state()
+		return
+
+	if _last_enet_peer_ref != enet_peer:
+		_configured_enet_peers.clear()
+		_last_enet_peer_ref = enet_peer
+
+	var peer_ids: Array[int] = []
+	if multiplayer.is_server():
+		for pid in multiplayer.get_peers():
+			peer_ids.append(int(pid))
+	else:
+		peer_ids.append(1)
+
+	if peer_ids.is_empty():
+		_net_rtt_ms = 0.0
+		_net_packet_loss_ratio = 0.0
+		_net_quality_tier = 0
+		return
+
+	var max_rtt: float = 0.0
+	var max_loss_ratio: float = 0.0
+	var valid_samples: int = 0
+
+	for peer_id in peer_ids:
+		if not _configured_enet_peers.has(peer_id):
+			_configure_enet_packet_peer(enet_peer, peer_id)
+		var packet_peer := enet_peer.get_peer(peer_id)
+		if packet_peer == null or not (packet_peer is ENetPacketPeer):
+			continue
+		if not packet_peer.has_method("get_statistic"):
+			continue
+		var rtt_ms: float = float(packet_peer.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
+		var raw_loss: float = float(packet_peer.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS))
+		var loss_ratio: float = clampf(raw_loss / ENET_PACKET_LOSS_SCALE, 0.0, 1.0)
+		if rtt_ms > max_rtt:
+			max_rtt = rtt_ms
+		if loss_ratio > max_loss_ratio:
+			max_loss_ratio = loss_ratio
+		valid_samples += 1
+
+	if valid_samples == 0:
+		_net_rtt_ms = 0.0
+		_net_packet_loss_ratio = 0.0
+		_net_quality_tier = 0
+		return
+
+	_net_rtt_ms = max_rtt
+	_net_packet_loss_ratio = max_loss_ratio
+	if max_rtt >= NET_RTT_POOR_MS or max_loss_ratio >= NET_LOSS_POOR_RATIO:
+		_net_quality_tier = 2
+	elif max_rtt >= NET_RTT_WARN_MS or max_loss_ratio >= NET_LOSS_WARN_RATIO:
+		_net_quality_tier = 1
+	else:
+		_net_quality_tier = 0
+
+
+func _reset_net_quality_state() -> void:
+	_configured_enet_peers.clear()
+	_last_enet_peer_ref = null
+	_net_rtt_ms = 0.0
+	_net_packet_loss_ratio = 0.0
+	_net_quality_tier = 0
+
+
+func get_net_quality_tier() -> int:
+	if _get_active_enet_peer() == null:
+		return 0
+	return _net_quality_tier
+
+
+func is_poor_connection() -> bool:
+	return get_net_quality_tier() >= 2
 
 
 func set_game_mode(mode: GameMode) -> void:

@@ -285,7 +285,7 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 		smoke_col = Color(str(tint_val))
 
 	var vis: BeaconVisual = null
-	if world != null and world is Node2D:
+	if is_instance_valid(world) and world.is_inside_tree() and world is Node2D:
 		vis = BeaconVisual.new()
 		vis.smoke_color = smoke_col
 		vis.category_color = StratagemData.category_color(id)
@@ -329,7 +329,9 @@ func throw_beacon(world_pos: Vector2, owner_node: Node = null, world: Node = nul
 # Clients display exactly the host-approved beacon; never execute its world
 # effect in another scene. The caller's local cooldown mirrors the host.
 func receive_confirmed_beacon(id:String,origin:Vector2,pos:Vector2,delay:float,owner:PlayerEntity,local_owner:bool,world:Node2D)->void:
-	if not StratagemData.STRATAGEMS.has(id):return
+	if not is_instance_valid(world) or not world.is_inside_tree() or not StratagemData.STRATAGEMS.has(id):return
+	if not origin.is_finite() or not pos.is_finite() or not is_finite(delay):return
+	delay = clampf(delay, 0.0, 60.0)
 	var def:=StratagemData.get_stratagem(id)
 	var mods := _armory_modifiers(id)
 	if local_owner:
@@ -352,9 +354,9 @@ func receive_confirmed_beacon(id:String,origin:Vector2,pos:Vector2,delay:float,o
 	world.add_child(vis);vis.global_position=origin
 	if is_instance_valid(owner):owner.play_stratagem_throw()
 	active_beacons.append({"id":id,"pos":pos,"caller_pos":origin,"timer":delay,"max_timer":delay,"visual":vis,"visual_only":true})
-	if has_node("/root/SoundManager"):
+	if is_inside_tree() and has_node("/root/SoundManager"):
 		var sm:=get_node("/root/SoundManager")
-		var listener:PlayerEntity=world._get_local_player() if world is WorldScene else null
+		var listener:PlayerEntity=world._get_local_player() if is_instance_valid(world) and world is WorldScene else null
 		if is_instance_valid(listener):sm.play_sound_positional("Stratagem.Beacon.wav",listener.global_position,origin,550.,.8)
 		else:sm.play_sound("Stratagem.Beacon.wav",.8,.07)
 	state_changed.emit()
@@ -384,6 +386,8 @@ func tick(delta: float, world: Node = null) -> void:
 
 
 func _execute_stratagem(beacon: Dictionary, world: Node) -> void:
+	if not is_instance_valid(world) or not world.is_inside_tree():
+		return
 	var id := str(beacon.get("id", ""))
 	var pos: Vector2 = beacon.get("pos", Vector2.ZERO)
 	var caller_pos: Vector2 = beacon.get("caller_pos", pos)
@@ -427,16 +431,23 @@ func _execute_stratagem(beacon: Dictionary, world: Node) -> void:
 		var cue:="Stratagem.Drop.Air.wav" if is_strike else "Stratagem.Drop.Heavy.wav"
 		var listener:PlayerEntity=world._get_local_player() if world is WorldScene else null
 		get_node("/root/SoundManager").play_sound_positional(cue,listener.global_position if is_instance_valid(listener) else caller_pos,pos,1000.0)
-	if world is WorldScene and world._is_lan_host():
+	if is_instance_valid(world) and world is WorldScene and world._is_lan_host():
 		# The client hears the actual confirmed arrival, not a local countdown
 		# guessing when the game effect might execute. Reuse authorized WAVs.
-		world.get_node("/root/NetworkManager").send_world_event("stratagem_arrived",{"id":id,"pos":pos})
+		var nm := world.get_node_or_null("/root/NetworkManager")
+		if nm != null and nm.has_method("send_world_event"):
+			nm.send_world_event("stratagem_arrived",{"id":id,"pos":pos})
 	stratagem_executed.emit(id, pos)
 	state_changed.emit()
 
 
 func _apply_drop_damage(pos: Vector2, world: Node) -> void:
-	var tree := world.get_tree() if world.is_inside_tree() else null
+	if not is_instance_valid(world) or not world.is_inside_tree():
+		return
+	var nm := world.get_node_or_null("/root/NetworkManager")
+	if nm != null and nm.is_client():
+		return
+	var tree := world.get_tree()
 	var candidates: Array = []
 	if tree != null:
 		candidates.append_array(tree.get_nodes_in_group("players"))
@@ -455,7 +466,7 @@ func _apply_drop_damage(pos: Vector2, world: Node) -> void:
 		if not (node is CreatureBase):
 			continue
 		var c := node as CreatureBase
-		if c.is_dead:
+		if c.is_dead or bool(c.get_meta("network_visual_puppet", false)):
 			continue
 		if c.global_position.distance_to(pos) <= DROP_DAMAGE_RADIUS:
 			c.take_damage(DROP_DAMAGE, null, Vector2.ZERO)

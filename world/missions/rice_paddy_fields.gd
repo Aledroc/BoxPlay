@@ -333,15 +333,40 @@ func _make_district(d:Dictionary)->void:
 		var rim_mi:=MeshInstance2D.new();rim_mi.name="TerraceRims";rim_mi.mesh=rim_mesh
 		holder.add_child(rim_mi)
 	_bank_mesh(holder,bank_vertices,bank_colors)
+	var fern_verts:=PackedVector2Array()
+	var fern_uvs:=PackedVector2Array()
+	var fern_colors:=PackedColorArray()
+	var fern_indices:=PackedInt32Array()
+	var fw:=float(EDGE_FERN.get_width())
+	var fh:=float(EDGE_FERN.get_height())
+	var fern_max:=maxf(fw,fh)
+	var fern_tint:=Color(.83,.88,.72,1.)
+	var fern_offset:=Vector2(0.,-fh*.26)
+	var fern_rot:=-float(d.angle)
+	var fern_half:=Vector2(fw*.5,fh*.5)
 	for i in range(5):
 		var q:Vector2=perimeter[rng.randi_range(0,perimeter.size()-1)]
-		var edge_fern:=Sprite2D.new();edge_fern.texture=EDGE_FERN
-		edge_fern.position=q+q.normalized()*rng.randf_range(5.,14.)
-		edge_fern.rotation=-float(d.angle)
-		edge_fern.scale=Vector2.ONE*rng.randf_range(11.,19.)/maxf(EDGE_FERN.get_width(),EDGE_FERN.get_height())
-		edge_fern.offset=Vector2(0,-EDGE_FERN.get_height()*.26)
-		edge_fern.modulate=Color(.83,.88,.72,1.);edge_fern.z_index=1
-		holder.add_child(edge_fern)
+		var fpos:Vector2=q+q.normalized()*rng.randf_range(5.,14.)
+		var fscale:float=rng.randf_range(11.,19.)/fern_max
+		var xf:=Transform2D(fern_rot,fpos).scaled_local(Vector2.ONE*fscale)
+		var base:=fern_verts.size()
+		fern_verts.append(xf*(fern_offset+Vector2(-fern_half.x,-fern_half.y)))
+		fern_verts.append(xf*(fern_offset+Vector2(fern_half.x,-fern_half.y)))
+		fern_verts.append(xf*(fern_offset+Vector2(fern_half.x,fern_half.y)))
+		fern_verts.append(xf*(fern_offset+Vector2(-fern_half.x,fern_half.y)))
+		fern_uvs.append(Vector2(0.,0.));fern_uvs.append(Vector2(1.,0.));fern_uvs.append(Vector2(1.,1.));fern_uvs.append(Vector2(0.,1.))
+		fern_colors.append(fern_tint);fern_colors.append(fern_tint);fern_colors.append(fern_tint);fern_colors.append(fern_tint)
+		fern_indices.append(base);fern_indices.append(base+1);fern_indices.append(base+2)
+		fern_indices.append(base);fern_indices.append(base+2);fern_indices.append(base+3)
+	if not fern_verts.is_empty():
+		var fern_mesh:=ArrayMesh.new();var fern_arrays:=[];fern_arrays.resize(Mesh.ARRAY_MAX)
+		fern_arrays[Mesh.ARRAY_VERTEX]=fern_verts
+		fern_arrays[Mesh.ARRAY_TEX_UV]=fern_uvs
+		fern_arrays[Mesh.ARRAY_COLOR]=fern_colors
+		fern_arrays[Mesh.ARRAY_INDEX]=fern_indices
+		fern_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,fern_arrays)
+		var fern_mi:=MeshInstance2D.new();fern_mi.name="EdgeFernsBatch";fern_mi.mesh=fern_mesh;fern_mi.texture=EDGE_FERN;fern_mi.z_index=1
+		holder.add_child(fern_mi)
 	var tex:=load(RICE_ATLAS_PATH) as Texture2D
 	var mesh:=ArrayMesh.new();var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX]=PackedVector2Array([Vector2(-12.2,-23.9),Vector2(12.2,-23.9),Vector2(12.2,2),Vector2(-12.2,2)])

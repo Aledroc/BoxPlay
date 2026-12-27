@@ -305,9 +305,20 @@ func _find_duplicate_owner(sid:String)->String:
 		if sid in other.get("stratagems",[]):return str(other.get("name","ИГРОК %d"%int(key)))
 	return ""
 
+func _weapon_lock_text(id:String)->String:
+	var req:=maxi(1,int(WeaponData.get_weapon(id).get("rank",1)))
+	var r_title:=str(ProgressionData.get_rank_entry(req).get("title",""))
+	return "🔒 РАНГ %d · %s"%[req,r_title] if not r_title.is_empty() else "🔒 РАНГ %d"%req
+
 func _refresh_balance()->void:
 	var sd:=get_node_or_null("/root/SaveData")
-	if sd:_balance_label.text="ТРОФЕИ   ЖЕТОНЫ %d    РАЗВЕДДАННЫЕ %d    ЧЁРНЫЕ ЯЩИКИ %d"%[sd.get_trophy_count("dogtag"),sd.get_trophy_count("intel"),sd.get_trophy_count("blackbox")]
+	if sd:
+		var rank:=_rank()
+		var xp:=int(sd.get_xp()) if sd.has_method("get_xp") else 0
+		var prog:=ProgressionData.get_rank_progress(xp)
+		var r_title:=str(ProgressionData.get_rank_entry(rank).get("title","Рядовой"))
+		var xp_text:="%d XP (МАКС)"%xp if bool(prog.get("is_max",false)) else "%d / %d XP"%[xp,int(prog.get("next_threshold",0))]
+		_balance_label.text="РАНГ %d · %s (%s)   |   ТРОФЕИ: ЖЕТОНЫ %d  РАЗВЕДДАННЫЕ %d  ЯЩИКИ %d"%[rank,r_title,xp_text,sd.get_trophy_count("dogtag"),sd.get_trophy_count("intel"),sd.get_trophy_count("blackbox")]
 	else:_balance_label.text="ТРОФЕИ —"
 
 # ---------- Canvas and simultaneous squad cards ----------
@@ -555,7 +566,7 @@ func _rebuild_drawer_list()->void:
 	for id in choices:
 		var name:=_weapon_name(id) if _drawer_kind=="weapon" else str(StratagemData.get_stratagem(id).get("name",id))
 		var unlocked:=_drawer_kind!="weapon" or _weapon_unlocked(id)
-		var row:=_button(name if unlocked else name+"  ·  РАНГ %d"%int(WeaponData.get_weapon(id).get("rank",1)),13,Vector2(276,42));row.clip_text=true
+		var row:=_button(name if unlocked else "🔒 "+name+"  ·  "+_weapon_lock_text(id).replace("🔒 ",""),13,Vector2(276,42));row.clip_text=true
 		row.icon=_weapon_icon(id) if _drawer_kind=="weapon" else StratagemData.load_icon(id);row.expand_icon=true
 		row.add_theme_constant_override("icon_max_width",58)
 		if _drawer_kind=="stratagem":row.add_theme_stylebox_override("normal",VietnamTheme.flat_style(PANEL,StratagemData.category_color(id),1,3,6,4))
@@ -577,7 +588,7 @@ func _refresh_preview()->void:
 		if w:
 			UpgradeManager.apply_to_weapon(w)
 			_drawer_stats.text="УРОН  %.1f  HP     ТЕМП  %.1f / с\nЗАПАС  %s     МАГАЗИН  %s"%[w.damage,1.0/maxf(w.cooldown_time,.05),"∞" if w.max_ammo<0 else str(w.max_ammo),str(w.mag_size) if w.mag_size>0 else "—"]
-			_drawer_detail.text="Дальность в игре: %d px\nПерезарядка: %.1f с\nКласс пробития: %s\n%s"%[roundi(w.range_px),w.reload_time,WeaponData.game_penetration_label(w.penetration),"Доступно" if available else "Откроется на ранге %d"%int(data.get("rank",1))]
+			_drawer_detail.text="Дальность в игре: %d px\nПерезарядка: %.1f с\nКласс пробития: %s\n%s"%[roundi(w.range_px),w.reload_time,WeaponData.game_penetration_label(w.penetration),"Доступно" if available else _weapon_lock_text(id)]
 			w.free()
 		else:_drawer_stats.text="Данные отсутствуют";_drawer_detail.text=""
 	else:

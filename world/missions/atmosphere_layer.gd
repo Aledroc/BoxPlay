@@ -31,7 +31,13 @@ var _firefly_draw_layer:Node2D
 var _night_enabled: bool = false
 
 
+static var _cached_mist_tex: ImageTexture = null
+static var _cached_rain_tex: ImageTexture = null
+
+
 func _make_soft_circle_tex(tex_size: int = 32) -> ImageTexture:
+	if tex_size == 32 and is_instance_valid(_cached_mist_tex):
+		return _cached_mist_tex
 	var img := Image.create(tex_size, tex_size, false, Image.FORMAT_RGBA8)
 	var center := Vector2(tex_size * 0.5, tex_size * 0.5)
 	var max_r := tex_size * 0.5
@@ -41,10 +47,15 @@ func _make_soft_circle_tex(tex_size: int = 32) -> ImageTexture:
 			var a := clampf(1.0 - d, 0.0, 1.0)
 			a = a * a
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
-	return ImageTexture.create_from_image(img)
+	var tex := ImageTexture.create_from_image(img)
+	if tex_size == 32:
+		_cached_mist_tex = tex
+	return tex
 
 
 func _make_rain_streak_tex() -> ImageTexture:
+	if is_instance_valid(_cached_rain_tex):
+		return _cached_rain_tex
 	var w := 3
 	var h := 22
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
@@ -54,7 +65,8 @@ func _make_rain_streak_tex() -> ImageTexture:
 		for x in range(w):
 			var x_alpha := 1.0 if x == 1 else 0.35
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, y_alpha * x_alpha))
-	return ImageTexture.create_from_image(img)
+	_cached_rain_tex = ImageTexture.create_from_image(img)
+	return _cached_rain_tex
 
 
 func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_val: int, rain_enabled: bool = false) -> void:
@@ -227,6 +239,8 @@ func _release_firefly_lights()->void:
 	_firefly_lights.clear()
 
 func _refresh_fireflies()->void:
+	if darkness<=.22 and _firefly_positions.is_empty() and _firefly_lights.is_empty():
+		return
 	var had_points:=not _firefly_positions.is_empty()
 	_firefly_positions.clear();_firefly_strengths.clear()
 	if darkness<=.22:
@@ -284,7 +298,7 @@ func _process(delta:float)->void:
 	_tick_fog(delta)
 	_firefly_refresh_timer -= delta
 	if _firefly_refresh_timer <= 0.0:
-		_firefly_refresh_timer = 0.065
+		_firefly_refresh_timer = 0.1
 		_refresh_fireflies()
 
 func set_rain_enabled(enabled: bool) -> void:

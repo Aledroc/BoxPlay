@@ -54,6 +54,10 @@ var _tree_update_timer:=0.
 var _rivers: Array = []
 var _trenches: Array = []
 var _clearings: Array = []
+const PROP_VIS_CELL := 512.0
+var _prop_vis_cells: Dictionary = {}
+var _prop_vis_timer: float = 0.0
+var _prop_vis_last_cam: Vector2 = Vector2(INF, INF)
 var _chunks_root: Node2D = null
 var _ponds_root: Node2D = null
 var _rivers_root: Node2D = null
@@ -80,15 +84,24 @@ var _reaction_layout_signature:=0
 var _reaction_has_changes:=false
 var _airlift_materials:Array[ShaderMaterial]=[]
 var _shore_airlift_mat:ShaderMaterial
+var _last_airlift_center:=Vector2.INF
+var _last_airlift_amount:=-1.0
+var _last_wind_dir:=Vector2.INF
+var _last_wind_strength:=-1.0
+var _last_wind_phase:=-1.0
 const REACTION_HEADER:=8
 const MAX_FIRE_SPREAD_CLUSTERS:=6
 var _fire_spread_clusters:Array[Dictionary]=[]
 
 func set_airlift_wind(center:Vector2,amount:float)->void:
+	if center==_last_airlift_center and amount==_last_airlift_amount:return
+	_last_airlift_center=center;_last_airlift_amount=amount
 	for mat in _airlift_materials:
 		if is_instance_valid(mat):
-			mat.set_shader_parameter("airlift_center",center)
-			mat.set_shader_parameter("airlift_strength",amount)
+			if mat.get_shader_parameter("airlift_center")!=center:
+				mat.set_shader_parameter("airlift_center",center)
+			if mat.get_shader_parameter("airlift_strength")!=amount:
+				mat.set_shader_parameter("airlift_strength",amount)
 
 func _register_reactive(p:Vector2,e:Dictionary)->void:
 	if e.get("sprite") is Sprite2D:
@@ -266,6 +279,7 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_sky_cloudiness=_weather_cloud_target()
 	_last_shadow_phase=-1.
 	_plateaus = plan.get("plateaus", [])
+	_index_ground()
 	_clearings = [landing_pos, extract_pos]
 	for hill in _plateaus:
 		_clearings.append(hill.pos)
@@ -298,6 +312,7 @@ func _rebuild_all_from_plan() -> void:
 	_heights.build(_plateaus)
 	_build_jungle_thickets()
 	_build_foliage()
+	_rebuild_prop_vis_grid()
 	_build_atmosphere()
 	_build_chunk_colliders()
 	_build_pads()
@@ -308,32 +323,95 @@ func elevation_at(world_pos: Vector2) -> float:
 	return HighGround.height_at(_plateaus, to_local(world_pos))
 
 
+# Static terrain broad phase. Exact polygon and segment tests remain authoritative.
+const GROUND_CELL := 256.0
+var _grove_cells := {}
+var _road_cells := {}
+var _ground_layers := {}
+enum GroundLayer { RICE=1, MARSH=2, ROCK=4, SHORE=8, BRIDGE=16 }
+
+func _mark_layer(bounds:Rect2, layer:int)->void:
+	var lo:=_ground_key(bounds.position)
+	var hi:=_ground_key(bounds.end)
+	for y in range(lo.y,hi.y+1):
+		for x in range(lo.x,hi.x+1):
+			var key:=Vector2i(x,y)
+			_ground_layers[key]=int(_ground_layers.get(key,0)) | layer
+
+func _ground_key(pos:Vector2)->Vector2i:
+	return Vector2i((pos / GROUND_CELL).floor())
+
+func _index_bounds(index:Dictionary, bounds:Rect2, item:Variant)->void:
+	var lo:=_ground_key(bounds.position)
+	var hi:=_ground_key(bounds.end)
+	for y in range(lo.y,hi.y+1):
+		for x in range(lo.x,hi.x+1):
+			var key:=Vector2i(x,y)
+			if not index.has(key):index[key]=[]
+			index[key].append(item)
+
+func _index_ground()->void:
+	_grove_cells.clear()
+	_road_cells.clear()
+	_ground_layers.clear()
+	for rice in _rice_paddies:
+		_mark_layer(JungleMassifs.bounds(RicePaddyFields._bounds(rice,5.)),GroundLayer.RICE)
+	for marsh in _marsh_districts:
+		_mark_layer(Rect2(marsh.bounds).grow(30.),GroundLayer.MARSH)
+	for rocks in _rocky_districts:
+		_mark_layer(rocks.bounds,GroundLayer.ROCK)
+	for shore in _shore_margins:
+		_mark_layer(shore.bounds,GroundLayer.SHORE)
+	for river in _rivers:
+		for f in river.get("fords",[]):
+			if not f.get("is_bridge",false):continue
+			var center:=Vector2(f.get("bridge_center",f.get("pos",Vector2.ZERO)))
+			var span:=float(f.get("bridge_span",float(f.get("width",150.))+30.))
+			var radius:=Vector2(span,float(f.get("deck_width",86.))).length()*.5
+			_mark_layer(Rect2(center,Vector2.ZERO).grow(radius+1.),GroundLayer.BRIDGE)
+	for grove in _jungle_massifs:
+		_index_bounds(_grove_cells,grove.bounds,grove)
+	for trail in _trails:
+		for i in range(trail.size()-1):
+			var a:Vector2=trail[i]
+			var b:Vector2=trail[i+1]
+			# Include the largest search radius (firefly exclusion).
+			_index_bounds(_road_cells,Rect2(a,Vector2.ZERO).expand(b).grow(55.),[a,b])
+
+func _near_road(pos:Vector2,radius_squared:float)->bool:
+	for segment in _road_cells.get(_ground_key(pos),[]):
+		if Geometry2D.get_closest_point_to_segment(pos,segment[0],segment[1]).distance_squared_to(pos)<radius_squared:
+			return true
+	return false
+
 # Query the actual procedural path/bridge footprint, not the biome tint.
 func footstep_surface_at(world_pos:Vector2)->String:
 	var elevation := elevation_at(world_pos)
 	if elevation > 0.0:
 		return "gravel" if elevation > 0.95 else "grass"
-	if is_instance_valid(_marsh_root):
+	var pos:=to_local(world_pos)
+	var layers:=int(_ground_layers.get(_ground_key(pos),0))
+	if layers & GroundLayer.MARSH and is_instance_valid(_marsh_root):
 		var wet:=_marsh_root.surface_at(world_pos)
 		if not wet.is_empty():return "grass" if wet=="mud" else wet
-	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "water"
-	if is_instance_valid(_rocky_root) and _rocky_root.surface_at(world_pos)=="gravel":return "gravel"
-	var pos:=to_local(world_pos)
+	if layers & GroundLayer.RICE and is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "water"
+	if layers & GroundLayer.ROCK and is_instance_valid(_rocky_root) and _rocky_root.surface_at(world_pos)=="gravel":return "gravel"
+	if layers & GroundLayer.BRIDGE and _on_bridge(pos):return "wood"
+	if _near_road(pos,2025.):return "gravel"
+	if layers & GroundLayer.SHORE and is_instance_valid(_shore_margin_root):
+		var shore:=_shore_margin_root.surface_at(world_pos)
+		if not shore.is_empty():return shore
+	return "grass"
+
+func _on_bridge(pos:Vector2)->bool:
 	for river in _rivers:
 		for f in river.get("fords",[]):
 			if not bool(f.get("is_bridge",false)):continue
 			var axis:=Vector2(f.get("bridge_dir",Vector2(f.get("dir",Vector2.RIGHT)).orthogonal())).normalized()
 			var offset:=pos-Vector2(f.get("bridge_center",f.get("pos",Vector2.ZERO)))
 			if absf(offset.dot(axis))<=float(f.get("bridge_span",float(f.get("width",150.))+30.))*.5 and absf(offset.dot(axis.orthogonal()))<=float(f.get("deck_width",86.))*.5:
-				return "wood"
-	for trail in _trails:
-		for i in range(trail.size()-1):
-			if Geometry2D.get_closest_point_to_segment(pos,trail[i],trail[i+1]).distance_squared_to(pos)<2025.0:
-				return "gravel"
-	if is_instance_valid(_shore_margin_root):
-		var shore:=_shore_margin_root.surface_at(world_pos)
-		if not shore.is_empty():return shore
-	return "grass"
+				return true
+	return false
 
 # Visual ground-mark clipping only; no navigation/interaction rule.
 # The generous margin keeps an entire irregular pigment fragment off
@@ -374,6 +452,8 @@ func set_rain_enabled(enabled: bool) -> void:
 
 
 func set_fog_enabled(enabled: bool) -> void:
+	if _fog_enabled == enabled:
+		return
 	_fog_enabled=enabled
 	if is_instance_valid(_atmosphere) and _atmosphere.has_method("set_fog_enabled"):
 		_atmosphere.set_fog_enabled(enabled)
@@ -413,7 +493,8 @@ func _set_moon(node:Node,value:float)->void:
 	if node is CanvasItem and node.material is ShaderMaterial:
 		var mat:=node.material as ShaderMaterial
 		if mat.shader and mat.shader.resource_path in ["res://world/missions/pond.gdshader","res://world/missions/river.gdshader"]:
-			mat.set_shader_parameter("moonlight",value)
+			if mat.get_shader_parameter("moonlight")!=value:
+				mat.set_shader_parameter("moonlight",value)
 	for child in node.get_children():
 		_set_moon(child,value)
 
@@ -510,13 +591,14 @@ func apply_forest_hazard_packet(packet:PackedByteArray)->void:
 
 func get_biome_at(world_pos:Vector2)->String:
 	var pos:=to_local(world_pos)
-	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "rice_paddy"
-	for grove in _jungle_massifs:
+	var layers:=int(_ground_layers.get(_ground_key(pos),0))
+	if layers & GroundLayer.RICE and is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return "rice_paddy"
+	for grove in _grove_cells.get(_ground_key(pos),[]):
 		if Rect2(grove.bounds).has_point(pos) and Geometry2D.is_point_in_polygon(pos,grove.poly):
 			return _biome if grove.border else "jungle"
-	if MarshDistricts.contains(_marsh_districts,pos):return "swamp"
-	if RockyDistricts.contains(_rocky_districts,pos):return "rocks"
-	if RiverMargins.contains(_shore_margins,pos):return "shore"
+	if layers & GroundLayer.MARSH and MarshDistricts.contains(_marsh_districts,pos):return "swamp"
+	if layers & GroundLayer.ROCK and RockyDistricts.contains(_rocky_districts,pos):return "rocks"
+	if layers & GroundLayer.SHORE and RiverMargins.contains(_shore_margins,pos):return "shore"
 	if _noise_data.is_empty():return _biome
 	match MapNoise.sample_biome(_noise_data,pos):
 		MapNoise.Biome.JUNGLE:return "jungle"
@@ -540,10 +622,7 @@ func is_firefly_habitat(world_pos:Vector2)->bool:
 	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return false
 	if is_instance_valid(_marsh_root) and _marsh_root.surface_at(world_pos) in ["wood","water"]:return false
 	if is_instance_valid(_shore_margin_root) and _shore_margin_root.surface_at(world_pos)=="water":return false
-	for trail in _trails:
-		for i in range(trail.size()-1):
-			if Geometry2D.get_closest_point_to_segment(p,trail[i],trail[i+1]).distance_squared_to(p)<3025.:return false
-	return true
+	return not _near_road(p,3025.)
 
 func _on_jungle_gate_changed(gate_id:int,progress:int,actor:PlayerEntity)->void:
 	var types:Dictionary=_foliage_gate_indices.get(gate_id,{})
@@ -607,11 +686,19 @@ func _sync_biome_wind() -> void:
 	var dir: Vector2 = wind.get_wind_direction()
 	var strength: float = float(wind.get_wind_strength())
 	var phase: float = float(wind.get_wind_phase())
+	if dir == _last_wind_dir and strength == _last_wind_strength and phase == _last_wind_phase:
+		return
+	var dir_changed := dir != _last_wind_dir
+	var str_changed := strength != _last_wind_strength
+	var phase_changed := phase != _last_wind_phase
+	_last_wind_dir = dir
+	_last_wind_strength = strength
+	_last_wind_phase = phase
 	for mat in _airlift_materials:
 		if is_instance_valid(mat) and mat.shader and (mat.shader.resource_path.ends_with("foliage_sway.gdshader") or mat.shader.resource_path.ends_with("vegetation_burn.gdshader")):
-			mat.set_shader_parameter("wind_dir", dir)
-			mat.set_shader_parameter("wind_strength", strength)
-			mat.set_shader_parameter("wind_phase", phase)
+			if dir_changed: mat.set_shader_parameter("wind_dir", dir)
+			if str_changed: mat.set_shader_parameter("wind_strength", strength)
+			if phase_changed: mat.set_shader_parameter("wind_phase", phase)
 	if is_instance_valid(_paddies_root) and _paddies_root.has_method("set_wind"):
 		_paddies_root.set_wind(dir, strength, phase)
 
@@ -669,13 +756,20 @@ func _step_fire_spread(delta:float)->void:
 				_fire_spread_clusters.remove_at(i)
 		i-=1
 
+const WIND_SYNC_INTERVAL := 0.10
+var _wind_sync_timer: float = 0.0
+
 func _process(delta:float)->void:
-	_sync_biome_wind()
+	_wind_sync_timer -= delta
+	if _wind_sync_timer <= 0.0:
+		_wind_sync_timer = WIND_SYNC_INTERVAL
+		_sync_biome_wind()
 	_step_fire_spread(delta)
+	_update_prop_visibility(delta)
 	if DisplayServer.get_name()=="headless" or _tree_draw_records.is_empty():return
 	_tree_update_timer-=delta
 	if _tree_update_timer>0.:return
-	_tree_update_timer=.075
+	_tree_update_timer=.12
 	var local_player:PlayerEntity=null
 	var room_bounds:=get_room_bounds()
 	var nm:=get_node_or_null("/root/NetworkManager")
@@ -703,12 +797,50 @@ func _process(delta:float)->void:
 	_restore_unselected_canopies(selected)
 
 func _restore_unselected_canopies(selected:Dictionary)->void:
+	if _front_trees.is_empty():return
 	for id in _front_trees.keys():
 		if selected.has(id):continue
 		var rec:Dictionary=_tree_draw_records[id];var mm:MultiMesh=rec.mm;mm.set_instance_color(int(rec.index),rec.base)
 		var spr:Sprite2D=_front_trees[id]
 		if is_instance_valid(spr):spr.queue_free()
 		_front_trees.erase(id)
+
+func _rebuild_prop_vis_grid() -> void:
+	_prop_vis_cells.clear()
+	_prop_vis_last_cam = Vector2(INF, INF)
+	for container in [_props_root, _jungle_root, _paddies_root, _marsh_root, _shore_margin_root, _rocky_root]:
+		if not is_instance_valid(container):
+			continue
+		for child in container.get_children():
+			if child is Node2D:
+				var n := child as Node2D
+				var key := Vector2i(floori(n.position.x / PROP_VIS_CELL), floori(n.position.y / PROP_VIS_CELL))
+				if not _prop_vis_cells.has(key):
+					_prop_vis_cells[key] = []
+				(_prop_vis_cells[key] as Array).append(n)
+
+func _update_prop_visibility(delta: float) -> void:
+	if _prop_vis_cells.is_empty():
+		return
+	var vp := get_viewport()
+	var cam := vp.get_camera_2d() if vp else null
+	if not is_instance_valid(cam):
+		return
+	var center := cam.get_screen_center_position()
+	_prop_vis_timer -= delta
+	if _prop_vis_timer > 0.0 and center.distance_squared_to(_prop_vis_last_cam) < 25600.0:
+		return
+	_prop_vis_timer = 0.35
+	_prop_vis_last_cam = center
+	var half := (vp.get_visible_rect().size / cam.zoom.max(Vector2(0.01, 0.01))) * 0.5 + Vector2(640.0, 640.0)
+	var cam_rect := Rect2(center - half, half * 2.0)
+	var cell_size := Vector2(PROP_VIS_CELL, PROP_VIS_CELL)
+	for key in _prop_vis_cells.keys():
+		var k: Vector2i = key
+		var show := cam_rect.intersects(Rect2(Vector2(k) * PROP_VIS_CELL, cell_size))
+		for n in _prop_vis_cells[key]:
+			if is_instance_valid(n) and (n as Node2D).visible != show:
+				(n as Node2D).visible = show
 
 func _build_foliage() -> void:
 	_foliage_meshes.clear()
@@ -855,6 +987,8 @@ func _build_foliage() -> void:
 			local_mmi.multimesh=smm;local_mmi.texture=tex
 			local_mmi.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 			local_mmi.material=GameGroundShadow.foliage_local_material()
+			local_mmi.visible=false
+			local_mmi.add_to_group(GameGroundShadow.LOCAL_FOLIAGE)
 			local_mmi.z_index=-1;_foliage_root.add_child(local_mmi)
 			_foliage_meshes[ftype]["shadow"]=smm
 
@@ -1305,6 +1439,9 @@ func _build_rivers() -> void:
 		return
 
 	var river_shader := load("res://world/missions/river.gdshader") as Shader
+	var river_body := StaticBody2D.new()
+	river_body.name = "RiverColliders"
+	river_body.add_to_group("river_water")
 
 	# Soft bank silt is painted into splat_tex; render only the wavy water Line2D
 	for ri in range(_rivers.size()):
@@ -1385,9 +1522,6 @@ func _build_rivers() -> void:
 		# polygon. An oblique bridge is not a giant axis-aligned hole.
 		var cutouts:Array[PackedVector2Array]=[]
 		for f in river.get("fords",[]):cutouts.append(RiverGenerator.crossing_polygon(f))
-		var river_body := StaticBody2D.new()
-		river_body.name = "RiverCollider_%d" % ri
-		river_body.add_to_group("river_water")
 		for i in range(pts.size()-1):
 			var a:=pts[i];var b:=pts[i+1];var seg_len:=a.distance_to(b)
 			var local_width:=RiverGenerator.width_at(river,i,.5)
@@ -1408,10 +1542,6 @@ func _build_rivers() -> void:
 			for poly in pieces:
 				if poly.size()<3 or absf(Geometry2D.triangulate_polygon(poly).size())<3:continue
 				var cp:=CollisionPolygon2D.new();cp.polygon=poly;river_body.add_child(cp)
-		if river_body.get_child_count()>0:
-			_rivers_root.add_child(river_body)
-		else:
-			river_body.free()
 
 		# Visuals & trigger zones for fords and bridges
 		var fords: Array = river.get("fords", [])
@@ -1468,12 +1598,21 @@ func _build_rivers() -> void:
 				TerrainSurface.configure(area,"river_ford",.60)
 				holder.add_child(area)
 
+	if river_body.get_child_count() > 0:
+		_rivers_root.add_child(river_body)
+	else:
+		river_body.free()
+
 
 # Scalable illustrated bridge visual: the same ochre/cream/black faceted
 # art as the supplied reference, drawn to fit each generated river crossing.
 # This is a purely virtual game prop; no real-world construction model.
-func _bridge_quad(holder:Node2D,points:PackedVector2Array,color:Color)->void:
-	var q:=Polygon2D.new();q.polygon=points;q.color=color;holder.add_child(q)
+func _bridge_quad_into(verts:PackedVector2Array,cols:PackedColorArray,points:PackedVector2Array,color:Color)->void:
+	if points.size()<3:return
+	var idx:=Geometry2D.triangulate_polygon(points)
+	for i in idx:
+		verts.append(points[i])
+		cols.append(color)
 
 func _paint_road_bridge(holder:Node2D,span:float,deck_width:float)->void:
 	var x:=span*.5;var y:=deck_width*.5
@@ -1497,14 +1636,15 @@ func _paint_road_bridge(holder:Node2D,span:float,deck_width:float)->void:
 	bridge_shadow.set_meta("bridge_footprint",corners)
 	holder.add_child(bridge_shadow)
 	bridge_shadow.add_to_group(GameGroundShadow.GROUP)
-	_bridge_quad(holder,Geometry2D.convex_hull(footing),ink)
-	_bridge_quad(holder,corners,ink)
+	var verts:=PackedVector2Array();var cols:=PackedColorArray()
+	_bridge_quad_into(verts,cols,Geometry2D.convex_hull(footing),ink)
+	_bridge_quad_into(verts,cols,corners,ink)
 	var count:=maxi(4,int(round(span/14.0)));var plank:=span/count
 	for i in range(count):
 		var start:float=-x+i*plank;var end:float=start+plank-1.6
 		var shade:=wood.lightened(.10 if i%3==0 else .03) if i%2==0 else wood.darkened(.12)
-		_bridge_quad(holder,PackedVector2Array([Vector2(start,-y+2.),Vector2(end,-y+2.),Vector2(end,y-1.),Vector2(start,y-1.)]),shade)
-		_bridge_quad(holder,PackedVector2Array([Vector2(start,-y+2.),Vector2(end,-y+2.),Vector2(end,-y+5.),Vector2(start,-y+5.)]),top)
+		_bridge_quad_into(verts,cols,PackedVector2Array([Vector2(start,-y+2.),Vector2(end,-y+2.),Vector2(end,y-1.),Vector2(start,y-1.)]),shade)
+		_bridge_quad_into(verts,cols,PackedVector2Array([Vector2(start,-y+2.),Vector2(end,-y+2.),Vector2(end,-y+5.),Vector2(start,-y+5.)]),top)
 	# Draw the far and then near fence. The rail elevation is always vertical
 	# on screen; the footprint follows the road and stays the same size.
 	for side in [-1.,1.]:
@@ -1514,18 +1654,22 @@ func _paint_road_bridge(holder:Node2D,span:float,deck_width:float)->void:
 			var px:=lerpf(-x+4.,x-4.,float(j)/posts)
 			var base:=Vector2(px,yy)
 			var post_outline:=PackedVector2Array([base+Vector2(-4.,-4.),base+Vector2(4.,-4.),base+Vector2(4.,4.),base+Vector2(-4.,4.),base+Vector2(-4.,-4.)+lift,base+Vector2(4.,-4.)+lift,base+Vector2(4.,4.)+lift,base+Vector2(-4.,4.)+lift])
-			_bridge_quad(holder,Geometry2D.convex_hull(post_outline),ink)
+			_bridge_quad_into(verts,cols,Geometry2D.convex_hull(post_outline),ink)
 			var width_vec:=Vector2(2.5,0.).rotated(-holder.rotation)
-			_bridge_quad(holder,PackedVector2Array([base-width_vec,base+width_vec,base+width_vec+lift,base-width_vec+lift]),wood)
-			_bridge_quad(holder,PackedVector2Array([base+lift+Vector2(-3.,-3.),base+lift+Vector2(3.,-3.),base+lift+Vector2(3.,3.),base+lift+Vector2(-3.,3.)]),top)
-		var rail:=Line2D.new();rail.points=PackedVector2Array([Vector2(-x+4.,yy)+lift,Vector2(x-4.,yy)+lift]);rail.width=7.;rail.default_color=ink;holder.add_child(rail)
-		var rail_top:=Line2D.new();rail_top.points=rail.points;rail_top.width=3.0;rail_top.default_color=top;holder.add_child(rail_top)
+			_bridge_quad_into(verts,cols,PackedVector2Array([base-width_vec,base+width_vec,base+width_vec+lift,base-width_vec+lift]),wood)
+			_bridge_quad_into(verts,cols,PackedVector2Array([base+lift+Vector2(-3.,-3.),base+lift+Vector2(3.,-3.),base+lift+Vector2(3.,3.),base+lift+Vector2(-3.,3.)]),top)
+		var p0:=Vector2(-x+4.,yy)+lift
+		var p1:=Vector2(x-4.,yy)+lift
+		var rn:=(p1-p0).normalized().orthogonal()
+		_bridge_quad_into(verts,cols,PackedVector2Array([p0-rn*3.5,p1-rn*3.5,p1+rn*3.5,p0+rn*3.5]),ink)
+		_bridge_quad_into(verts,cols,PackedVector2Array([p0-rn*1.5,p1-rn*1.5,p1+rn*1.5,p0+rn*1.5]),top)
+	_make_facet_mesh(holder,verts,cols,"BridgeMesh")
 
 
 func _build_chunk_colliders() -> void:
 	if is_instance_valid(_colliders_root):
 		_colliders_root.queue_free()
-	_colliders_root = Node2D.new()
+	_colliders_root = StaticBody2D.new()
 	_colliders_root.name = "ChunkColliders"
 	add_child(_colliders_root)
 
@@ -1534,24 +1678,19 @@ func _build_chunk_colliders() -> void:
 		# map but never blocks the player and never cuts the navigation mesh.
 		if bool(col.get("passable", false)):
 			continue
-		var body := StaticBody2D.new()
-		body.position = col.get("pos", Vector2.ZERO)
-		_colliders_root.add_child(body)
-
 		var ctype := str(col.get("type", "circle"))
+		var cs := CollisionShape2D.new()
+		cs.position = col.get("pos", Vector2.ZERO)
 		if ctype == "circle":
-			var cs := CollisionShape2D.new()
 			var circle := CircleShape2D.new()
 			circle.radius = float(col.get("radius", 60.0))
 			cs.shape = circle
-			body.add_child(cs)
 		else:
-			var cs := CollisionShape2D.new()
 			var rect := RectangleShape2D.new()
 			rect.size = col.get("size", Vector2(120.0, 60.0))
 			cs.shape = rect
 			cs.rotation = float(col.get("rot", 0.0))
-			body.add_child(cs)
+		_colliders_root.add_child(cs)
 
 
 func _build_collision_perimeter() -> void:

@@ -7,37 +7,71 @@ const MAX_RANK: int = 25
 const RANDOM_LOADOUT_XP_RATE:=0.25
 
 const RANK_TABLE: Array[Dictionary] = [
-	{"rank": 1, "xp_required": 0, "title": "Рядовой", "unlock_id": "", "unlock_name": ""},
-	{"rank": 2, "xp_required": 250, "title": "Рядовой 1-го класса", "unlock_id": "m1_carbine", "unlock_name": "M1 Carbine"},
-	{"rank": 3, "xp_required": 600, "title": "Капрал", "unlock_id": "mg_turret", "unlock_name": "Пулемётная турель"},
-	{"rank": 4, "xp_required": 1050, "title": "Сержант", "unlock_id": "m1911_ap", "unlock_name": "M1911 (усиленный)"},
-	{"rank": 5, "xp_required": 1600, "title": "Штаб-сержант", "unlock_id": "napalm", "unlock_name": "Напалмовый удар"},
-	{"rank": 6, "xp_required": 2250, "title": "Сержант 1-го класса", "unlock_id": "ithaca_37", "unlock_name": "Ithaca 37"},
-	{"rank": 7, "xp_required": 3000, "title": "Мастер-сержант", "unlock_id": "smoke_screen", "unlock_name": "Дымовая завеса"},
-	{"rank": 8, "xp_required": 3850, "title": "Первый сержант", "unlock_id": "m60", "unlock_name": "Пулемёт M60"},
-	{"rank": 9, "xp_required": 4800, "title": "Сержант-майор", "unlock_id": "m26_cluster", "unlock_name": "Гранаты M26"},
-	{"rank": 10, "xp_required": 5850, "title": "Прапорщик", "unlock_id": "mortar_barrage", "unlock_name": "Миномётный залп"},
-	{"rank": 11, "xp_required": 7000, "title": "Старший прапорщик", "unlock_id": "flamethrower", "unlock_name": "Огнемёт M2"},
-	{"rank": 12, "xp_required": 8250, "title": "Второй лейтенант", "unlock_id": "ac47_spooky", "unlock_name": "AC-47 «Спуки»"},
-	{"rank": 13, "xp_required": 9600, "title": "Первый лейтенант", "unlock_id": "claymore_mine", "unlock_name": "Мина M18 Claymore"},
-	{"rank": 14, "xp_required": 11050, "title": "Капитан", "unlock_id": "ak47_trophy", "unlock_name": "АК-47 (трофейный)"},
-	{"rank": 15, "xp_required": 12600, "title": "Майор", "unlock_id": "shotgun_turret", "unlock_name": "Дробовиковая турель"},
-	{"rank": 16, "xp_required": 14250, "title": "Подполковник", "unlock_id": "m79_grenade", "unlock_name": "Гранатомёт M79"},
-	{"rank": 17, "xp_required": 16000, "title": "Полковник", "unlock_id": "flame_turret", "unlock_name": "Огнемётная турель"},
-	{"rank": 18, "xp_required": 17850, "title": "Бригадный генерал", "unlock_id": "m16_a1", "unlock_name": "M16A1"},
-	{"rank": 19, "xp_required": 19800, "title": "Генерал-майор", "unlock_id": "rocket_turret", "unlock_name": "Ракетная турель"},
-	{"rank": 20, "xp_required": 21850, "title": "Генерал-лейтенант", "unlock_id": "b52_carpet", "unlock_name": "Ковровая бомбардировка B-52"},
-	{"rank": 21, "xp_required": 24000, "title": "Генерал армии", "unlock_id": "at_mine", "unlock_name": "Противотанковая мина"},
-	{"rank": 22, "xp_required": 26250, "title": "Ветеран 1-го тура", "unlock_id": "napalm_barrel", "unlock_name": "Напалм-бочка"},
-	{"rank": 23, "xp_required": 28600, "title": "Ветеран 2-го тура", "unlock_id": "tesla_coil", "unlock_name": "Электротурель"},
-	{"rank": 24, "xp_required": 31050, "title": "Командир эскадрильи", "unlock_id": "recon_flare", "unlock_name": "Осветительная ракета"},
-	{"rank": 25, "xp_required": 33600, "title": "Легенда Вьетнама", "unlock_id": "m151_jeep", "unlock_name": "Джип M151"}
+	{"rank": 1, "xp_required": 0, "title": "Рядовой", "unlock_id": "m16a1", "unlock_ids": ["m16a1", "m1911", "m26"], "unlock_name": "M16A1, M1911, M26 «Лимон»"},
+	{"rank": 2, "xp_required": 250, "title": "Рядовой 1-го класса", "unlock_id": "m1_carbine", "unlock_ids": ["m1_carbine"], "unlock_name": "M1 Carbine"},
+	{"rank": 3, "xp_required": 600, "title": "Капрал", "unlock_id": "mg_turret", "unlock_ids": ["m3_grease_gun", "mg_turret"], "unlock_name": "M3 «Маслёнка», Пулемётная турель"},
+	{"rank": 4, "xp_required": 1050, "title": "Сержант", "unlock_id": "m14", "unlock_ids": ["m14", "m1911_ap"], "unlock_name": "M14, M1911 (усиленный)"},
+	{"rank": 5, "xp_required": 1600, "title": "Штаб-сержант", "unlock_id": "napalm", "unlock_ids": ["sw_model_10", "napalm"], "unlock_name": "S&W Model 10, Напалмовый удар"},
+	{"rank": 6, "xp_required": 2250, "title": "Сержант 1-го класса", "unlock_id": "ithaca_37", "unlock_ids": ["ithaca_37"], "unlock_name": "Ithaca 37"},
+	{"rank": 7, "xp_required": 3000, "title": "Мастер-сержант", "unlock_id": "smoke_screen", "unlock_ids": ["m18_smoke", "smoke_screen"], "unlock_name": "M18 дымовая, Дымовая завеса"},
+	{"rank": 8, "xp_required": 3850, "title": "Первый сержант", "unlock_id": "m60", "unlock_ids": ["m60"], "unlock_name": "Пулемёт M60"},
+	{"rank": 9, "xp_required": 4800, "title": "Сержант-майор", "unlock_id": "tunnel_rat", "unlock_ids": ["tunnel_rat"], "unlock_name": "Обрез «Тоннельная крыса»"},
+	{"rank": 10, "xp_required": 5850, "title": "Прапорщик", "unlock_id": "mortar_barrage", "unlock_ids": ["xm177", "mortar_barrage"], "unlock_name": "XM177 «CAR-15», Миномётный залп"},
+	{"rank": 11, "xp_required": 7000, "title": "Старший прапорщик", "unlock_id": "flamethrower_m2a1", "unlock_ids": ["flamethrower_m2a1"], "unlock_name": "Огнемёт M2A1"},
+	{"rank": 12, "xp_required": 8250, "title": "Второй лейтенант", "unlock_id": "ac47_spooky", "unlock_ids": ["m21", "ac47_spooky"], "unlock_name": "M21 снайперская, AC-47 «Спуки»"},
+	{"rank": 13, "xp_required": 9600, "title": "Первый лейтенант", "unlock_id": "claymore", "unlock_ids": ["claymore"], "unlock_name": "Мина Клеймор M18A1"},
+	{"rank": 14, "xp_required": 11050, "title": "Капитан", "unlock_id": "ak47", "unlock_ids": ["ak47"], "unlock_name": "АК-47 (трофейный)"},
+	{"rank": 15, "xp_required": 12600, "title": "Майор", "unlock_id": "shotgun_turret", "unlock_ids": ["blooper_m79", "shotgun_turret"], "unlock_name": "Обрез M79 «Блупер», Дробовиковая турель"},
+	{"rank": 16, "xp_required": 14250, "title": "Подполковник", "unlock_id": "m79_thumper", "unlock_ids": ["m79_thumper"], "unlock_name": "M79 «Тампер»"},
+	{"rank": 17, "xp_required": 16000, "title": "Полковник", "unlock_id": "flame_turret", "unlock_ids": ["m34_wp", "flame_turret"], "unlock_name": "Белый фосфор M34, Огнемётная турель"},
+	{"rank": 18, "xp_required": 17850, "title": "Бригадный генерал", "unlock_id": "crossbow", "unlock_ids": ["crossbow"], "unlock_name": "Китайский арбалет (трофей)"},
+	{"rank": 19, "xp_required": 19800, "title": "Генерал-майор", "unlock_id": "rocket_turret", "unlock_ids": ["dynamite", "rocket_turret"], "unlock_name": "Динамит, Ракетная турель"},
+	{"rank": 20, "xp_required": 21850, "title": "Генерал-лейтенант", "unlock_id": "b52_carpet", "unlock_ids": ["flare_gun", "b52_carpet"], "unlock_name": "Ракетница, Ковровая бомбардировка B-52"},
+	{"rank": 21, "xp_required": 24000, "title": "Генерал армии", "unlock_id": "at_mine", "unlock_ids": ["m72_law", "at_mine"], "unlock_name": "M72 LAW, Противотанковая мина"},
+	{"rank": 22, "xp_required": 26250, "title": "Ветеран 1-го тура", "unlock_id": "napalm_barrel", "unlock_ids": ["napalm_barrel"], "unlock_name": "Напалм-бочка"},
+	{"rank": 23, "xp_required": 28600, "title": "Ветеран 2-го тура", "unlock_id": "tesla_coil", "unlock_ids": ["m67_recoilless", "tesla_coil"], "unlock_name": "Безоткатка M67, Электротурель"},
+	{"rank": 24, "xp_required": 31050, "title": "Командир эскадрильи", "unlock_id": "recon_flare", "unlock_ids": ["recon_flare"], "unlock_name": "Осветительная ракета"},
+	{"rank": 25, "xp_required": 33600, "title": "Легенда Вьетнама", "unlock_id": "m151_jeep", "unlock_ids": ["m151_jeep"], "unlock_name": "Джип M151"}
 ]
 
 
 static func get_rank_entry(rank: int) -> Dictionary:
 	var idx := clampi(rank, 1, MAX_RANK) - 1
 	return (RANK_TABLE[idx] as Dictionary).duplicate()
+
+
+static func get_rank_title(rank: int) -> String:
+	return String(get_rank_entry(rank).get("title", ""))
+
+
+static func get_unlocks_for_rank(rank: int) -> Array[String]:
+	var out: Array[String] = []
+	var entry := get_rank_entry(rank)
+	var raw_ids: Variant = entry.get("unlock_ids", [])
+	if raw_ids is Array and not (raw_ids as Array).is_empty():
+		for item in (raw_ids as Array):
+			var uid := String(item).strip_edges()
+			if not uid.is_empty() and not out.has(uid):
+				out.append(uid)
+	else:
+		var uid := String(entry.get("unlock_id", "")).strip_edges()
+		if not uid.is_empty():
+			out.append(uid)
+	return out
+
+
+static func get_required_rank_for_item(item_id: String) -> int:
+	var needle := item_id.strip_edges().to_lower()
+	if needle.is_empty():
+		return 1
+	if WeaponData.has_weapon(needle):
+		needle = WeaponData.resolve_id(needle)
+	for entry in RANK_TABLE:
+		var r := int(entry.get("rank", 1))
+		var ids := get_unlocks_for_rank(r)
+		if ids.has(needle):
+			return r
+	return 1
 
 
 static func get_rank_for_xp(total_xp: int) -> int:
@@ -82,13 +116,10 @@ static func get_rank_progress(total_xp: int) -> Dictionary:
 static func get_unlocks_up_to_rank(rank: int) -> Array[String]:
 	var out: Array[String] = []
 	var clamped := clampi(rank, 1, MAX_RANK)
-	for entry in RANK_TABLE:
-		var r := int(entry.get("rank", 1))
-		if r > clamped:
-			break
-		var uid := String(entry.get("unlock_id", ""))
-		if not uid.is_empty():
-			out.append(uid)
+	for r in range(1, clamped + 1):
+		for uid in get_unlocks_for_rank(r):
+			if not out.has(uid):
+				out.append(uid)
 	return out
 
 

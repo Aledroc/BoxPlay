@@ -16,7 +16,7 @@ signal alarm_triggered(zombie: Node2D, pos: Vector2)
 		zombie_variant = norm
 		if is_inside_tree():
 			_apply_variant_stats(zombie_variant)
-@export var attack_damage: float = 50.0
+@export var attack_damage: float = 22.0
 @export var attack_interval: float = 0.72
 @export var attack_range: float = 36.0
 @export var score_value: int = 100
@@ -104,8 +104,8 @@ func _apply_variant_stats(variant: String) -> void:
 	match variant:
 		"runner":
 			speed = BASE_SPEED_RUNNER
-			max_health = 60.0
-			attack_damage = 30.0
+			max_health = 55.0
+			attack_damage = 16.0
 			attack_interval = 0.55
 			attack_range = 34.0
 			mass = 0.7
@@ -114,8 +114,8 @@ func _apply_variant_stats(variant: String) -> void:
 			target_radius = 12.0
 		"brute":
 			speed = BASE_SPEED_BRUTE
-			max_health = 350.0
-			attack_damage = 65.0
+			max_health = 320.0
+			attack_damage = 40.0
 			attack_interval = 1.05
 			attack_range = 40.0
 			mass = 3.0
@@ -124,8 +124,8 @@ func _apply_variant_stats(variant: String) -> void:
 			target_radius = 16.25
 		_:
 			speed = BASE_SPEED_NORMAL
-			max_health = 100.0
-			attack_damage = 50.0
+			max_health = 90.0
+			attack_damage = 22.0
 			attack_interval = 0.72
 			attack_range = 36.0
 			mass = 1.0
@@ -181,8 +181,12 @@ func _physics_process(delta: float) -> void:
 	if path_refresh_timer <= 0.0 or not is_instance_valid(current_target):
 		_find_nearest_target()
 		var refresh_interval := target_refresh_interval
-		if is_instance_valid(current_target) and global_position.distance_squared_to(current_target.global_position) > 810000.0:
-			refresh_interval = maxf(target_refresh_interval, 0.85)
+		if is_instance_valid(current_target):
+			var td_sq := global_position.distance_squared_to(current_target.global_position)
+			if td_sq > 1210000.0:
+				refresh_interval = 1.4
+			elif td_sq > 810000.0:
+				refresh_interval = maxf(target_refresh_interval, 0.85)
 		path_refresh_timer = refresh_interval + randf_range(0.0, 0.12)
 		_update_navigation_path()
 
@@ -196,10 +200,16 @@ func _physics_process(delta: float) -> void:
 	if _tick_patrol_and_alarm(delta):
 		return
 
-	if is_instance_valid(current_target) and global_position.distance_squared_to(current_target.global_position) > 722500.0:
-		if ((Engine.get_physics_frames() + get_instance_id()) & 1) == 1:
-			return
-		delta *= 2.0
+	if is_instance_valid(current_target):
+		var d_sq := global_position.distance_squared_to(current_target.global_position)
+		if d_sq > 810000.0:
+			if ((Engine.get_physics_frames() + get_instance_id()) & 3) != 0:
+				return
+			delta *= 4.0
+		elif d_sq > 722500.0:
+			if ((Engine.get_physics_frames() + get_instance_id()) & 1) == 1:
+				return
+			delta *= 2.0
 
 	_follow_path_and_move(delta)
 	_check_melee_attack()

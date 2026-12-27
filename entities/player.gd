@@ -255,6 +255,8 @@ var _visual_trigger_down:bool=false
 var _puppet_target_pos: Vector2 = Vector2.ZERO
 var _has_puppet_target: bool = false
 var _name_explicitly_set: bool = false
+var _single_player_cache_timer: float = 0.0
+var _cached_single_player: bool = true
 
 @onready var main_sprite: Sprite2D = get_node_or_null("VisualRoot/Sprite2D")
 @onready var top_sprite: Sprite2D = get_node_or_null("VisualRoot/TopContainer/TopSprite")
@@ -345,6 +347,7 @@ func _can_switch_weapon_with_wheel() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	delta = clampf(delta, 0.0, 0.1)
 	if operation_confirm_click_latch and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):operation_confirm_click_latch=false
 	if operation_grenade_selected and not is_network_puppet and is_remote_controlled and not can_select_operation_grenade():set_operation_grenade_selection(false)
 	if is_network_puppet and _network_vehicle_claim and not is_instance_valid(network_mech):set_network_mech(null)
@@ -367,7 +370,7 @@ func _physics_process(delta: float) -> void:
 		if not is_dead and is_local_network_player and _prediction_seq>0:
 			_predict_local_motion(delta)
 		elif not is_dead and _has_puppet_target:
-			if global_position.distance_to(_puppet_target_pos) > 64.0:
+			if global_position.distance_squared_to(_puppet_target_pos) > 4096.0:
 				global_position = _puppet_target_pos
 			else:
 				global_position = global_position.lerp(_puppet_target_pos, clampf(delta * 22.0, 0.0, 1.0))
@@ -379,18 +382,23 @@ func _physics_process(delta: float) -> void:
 		return
 	if is_remote_controlled:
 		_remote_input_age+=delta
-		if _remote_input_age>.30:
+		if _remote_input_age>0.55:
 			remote_move_vec=Vector2.ZERO
 			remote_fire=false
 			remote_fire_alt=false
 			remote_run=false
 			stratagem_input_active=false
 			stratagem_holding=false
+		elif _remote_input_age>0.25:
+			remote_move_vec=remote_move_vec.lerp(Vector2.ZERO,clampf(delta*8.0,0.0,1.0))
+			remote_fire=false
+			remote_fire_alt=false
 
 	if spawn_invulnerability_timer > 0.0:
 		spawn_invulnerability_timer = maxf(0.0, spawn_invulnerability_timer - delta)
 	if fever_timer > 0.0:
 		fever_timer = maxf(0.0, fever_timer - delta)
+	_single_player_cache_timer = maxf(0.0, _single_player_cache_timer - delta)
 
 	super._physics_process(delta)
 	_update_regen(delta)
@@ -602,8 +610,9 @@ func _update_walk_waddle(delta: float) -> void:
 			visual_root.position.y=0.0
 			return
 	# 2.5D walking waddle animation
-	if velocity.length() > 5.0:
-		walk_anim_timer += delta * (velocity.length() / maxf(speed, 1.0)) * 14.0
+	var vel_len_sq := velocity.length_squared()
+	if vel_len_sq > 25.0:
+		walk_anim_timer += delta * (sqrt(vel_len_sq) / maxf(speed, 1.0)) * 14.0
 		var waddle_tilt = sin(walk_anim_timer) * 0.06
 		var waddle_bounce = absf(sin(walk_anim_timer)) * 1.5
 		if visual_root:
@@ -618,9 +627,13 @@ func _update_walk_waddle(delta: float) -> void:
 
 
 func _is_single_player() -> bool:
-	if is_inside_tree():
-		return get_tree().get_nodes_in_group("players").size() <= 1
-	return true
+	if _single_player_cache_timer <= 0.0:
+		_single_player_cache_timer = 0.5
+		if is_inside_tree():
+			_cached_single_player = get_tree().get_nodes_in_group("players").size() <= 1
+		else:
+			_cached_single_player = true
+	return _cached_single_player
 
 
 func _handle_input(delta: float) -> void:
@@ -1202,8 +1215,18 @@ func _reset_respawn_pose()->void:
 
 
 func reset_state(spawn_pos: Vector2) -> void:
+	_kill_hit_flash_tween()
 	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	is_dead = false
+	active_statuses.clear()
+	stun_timer = 0.0
+	is_healing = false
+	heal_timer = 0.0
+	fever_timer = 0.0
+	spawn_invulnerability_timer = 0.0
+	stratagem_throw_timer = 0.0
+	stamina = max_stamina
+	stamina_regen_delay_timer = 0.0
 	_reset_respawn_pose()
 	health = max_health
 	last_attacker = null
@@ -1226,7 +1249,11 @@ func reset_state(spawn_pos: Vector2) -> void:
 func die() -> void:
 	if is_dead:
 		return
+	_kill_hit_flash_tween()
+	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	is_dead = true
+	active_statuses.clear()
+	stun_timer = 0.0
 	health = 0.0
 	velocity = Vector2.ZERO
 	move_velocity = Vector2.ZERO
@@ -1256,9 +1283,10 @@ func die() -> void:
 
 
 func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> void:
+	_kill_hit_flash_tween()
 	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	_prediction_history.clear();_prediction_error=Vector2.ZERO;_predicted_feedback.clear()
-	active_statuses.clear();is_healing=false;is_diving=false;stratagem_throw_timer=0.
+	active_statuses.clear();stun_timer=0.0;is_healing=false;heal_timer=0.0;fever_timer=0.0;is_diving=false;dive_timer=0.0;stratagem_throw_timer=0.
 	is_dead=false
 	_reset_respawn_pose()
 	max_health = maxf(max_health, 100.0)
@@ -1322,11 +1350,11 @@ func set_network_mech(vehicle:CharacterBody2D)->void:
 
 
 func set_prediction_input(move_v:Vector2,aim_v:Vector2,seq:int,run:bool=false)->void:
-	_prediction_move=move_v.limit_length(1.)
-	_prediction_aim=aim_v
+	_prediction_move=move_v.limit_length(1.) if move_v.is_finite() else Vector2.ZERO
+	_prediction_aim=aim_v if aim_v.is_finite() else Vector2.ZERO
 	_prediction_seq=seq
-	if aim_v.length_squared()>.001:
-		current_aim_direction=aim_v.normalized()
+	if _prediction_aim.length_squared()>.001:
+		current_aim_direction=_prediction_aim.normalized()
 		facing_direction=current_aim_direction
 	is_sprinting=run and not is_crouching and stamina>0. and brush_clear_timer<=0. and not carrying_cargo and (active_weapon==null or active_weapon.weapon_category!=WeaponData.CAT_HEAVY)
 
@@ -1374,8 +1402,10 @@ func _predict_local_motion(delta:float)->void:
 	while _prediction_history.size()>120:_prediction_history.erase(_prediction_history.keys()[0])
 
 func _reconcile_prediction(pos:Vector2,ack:int,vel:Vector2)->void:
+	if not pos.is_finite() or not vel.is_finite():
+		return
 	if not _has_puppet_target or ack<=0:
-		if not _has_puppet_target or global_position.distance_to(pos)>64.:
+		if not _has_puppet_target or global_position.distance_squared_to(pos)>4096.:
 			global_position=pos;reset_physics_interpolation();move_velocity=vel
 		_has_puppet_target=true
 		return
@@ -1383,10 +1413,14 @@ func _reconcile_prediction(pos:Vector2,ack:int,vel:Vector2)->void:
 	_last_ack=ack
 	if _prediction_history.has(ack):
 		var error:=pos-Vector2(_prediction_history[ack])
-		if error.length()>64.:
+		var err_len:=error.length()
+		if err_len>128.:
 			global_position=pos;reset_physics_interpolation();move_velocity=vel;_prediction_history.clear();_prediction_error=Vector2.ZERO
-		else:_prediction_error=error if error.length()>.6 else Vector2.ZERO
-	elif global_position.distance_to(pos)>75.:
+		elif err_len<4.:
+			_prediction_error=Vector2.ZERO
+		else:
+			_prediction_error=error if err_len<=115. else error.normalized()*115.
+	elif global_position.distance_squared_to(pos)>16384.:
 		global_position=pos;reset_physics_interpolation();move_velocity=vel;_prediction_history.clear();_prediction_error=Vector2.ZERO
 	for k in _prediction_history.keys():
 		if int(k)<=ack:_prediction_history.erase(k)
@@ -1395,6 +1429,7 @@ func _reconcile_prediction(pos:Vector2,ack:int,vel:Vector2)->void:
 # The lobby's personal portal changes the presentation space in one
 # authoritative step, without respawning an actor, inventory or loadout.
 func accept_lobby_portal_position(pos:Vector2)->void:
+	if not pos.is_finite():return
 	global_position=pos
 	velocity=Vector2.ZERO;move_velocity=Vector2.ZERO
 	_prediction_move=Vector2.ZERO;_prediction_seq=0
@@ -1416,6 +1451,18 @@ func apply_network_state(
 	snap: bool = false,
 	weapon_state:Dictionary={}
 ) -> void:
+	if not is_inside_tree():
+		return
+	if not pos.is_finite():
+		pos = global_position
+	if not vel.is_finite():
+		vel = Vector2.ZERO
+	if not is_finite(facing_ang):
+		facing_ang = facing_direction.angle()
+	if not is_finite(m_hp):
+		m_hp = maxf(max_health, 1.0)
+	if not is_finite(hp):
+		hp = health
 	_puppet_target_pos=pos
 	if airlift_active:
 		_has_puppet_target=true
@@ -1489,7 +1536,22 @@ func apply_network_state(
 
 
 func _apply_network_death_visual() -> void:
+	_kill_hit_flash_tween()
+	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	is_dead = true
+	active_statuses.clear()
+	stun_timer = 0.0
+	is_healing = false
+	heal_timer = 0.0
+	is_diving = false
+	dive_timer = 0.0
+	is_sprinting = false
+	is_crouching = false
+	brush_clear_timer = 0.0
+	_brush_pending_gate = -1
+	stratagem_throw_timer = 0.0
+	remote_fire = false
+	remote_fire_alt = false
 	health = 0.0
 	velocity = Vector2.ZERO
 	move_velocity = Vector2.ZERO
@@ -1498,7 +1560,7 @@ func _apply_network_death_visual() -> void:
 		collision_shape.set_deferred("disabled", true)
 	_spawn_blood_pool()
 	if visual_root:
-		var tree = get_tree()
+		var tree = get_tree() if is_inside_tree() else null
 		if tree:
 			_death_visual_tween=tree.create_tween()
 			if _death_visual_tween:_death_visual_tween.tween_property(visual_root,"modulate:a",.35,.5)

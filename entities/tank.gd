@@ -10,8 +10,8 @@ signal charge_started(tank: Node2D, direction: Vector2)
 signal charge_impact(tank: Node2D, target: Node2D, damage: float)
 
 const BASE_SPEED_TANK: float = 16.0
-const BASE_HEALTH_TANK: float = 650.0
-const BASE_DAMAGE_TANK: float = 75.0
+const BASE_HEALTH_TANK: float = 420.0
+const BASE_DAMAGE_TANK: float = 40.0
 const CHARGE_SPEED_TANK: float = 95.0
 const CHARGE_TRIGGER_MIN: float = 80.0
 const CHARGE_TRIGGER_MAX: float = 240.0

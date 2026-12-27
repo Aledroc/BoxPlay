@@ -16,7 +16,7 @@ const FIREBALL_SCENE = preload("res://weapons/fireball_projectile.tscn")
 @export var attack_windup_duration: float = 0.38 # AS2 State_Attack plays until frame 3 (~0.36-0.40s) before spawning fireball
 @export var hit_stun_duration: float = 0.16 # Minimum knockback/hitstun duration (4 ticks at 25 TPS)
 @export var post_stun_wait_duration: float = 0.12 # AS2 State_Sleep after State_BulletHit = 3 ticks / 25 TPS = 0.12s
-@export var attack_damage: float = 50.0 # AS2 mAttackDamage = 50
+@export var attack_damage: float = 32.0 # Rebalanced from AS2 50
 @export var score_value: int = 1000 # AS2 mScore = 1000
 @export var mass: float = 5.0 # AS2 mMass = 5
 @export var target_refresh_interval: float = 0.2
@@ -59,8 +59,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	max_health = 1000.0
-	health = 1000.0
+	max_health = 850.0
+	health = 850.0
 	speed = 32.0 # AS2 mSpeed = 0.04 cells/frame * 32 px/cell * 25 FPS = 32.0 px/s
 	score_value = 1000
 	super._ready()

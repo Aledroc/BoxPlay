@@ -10,8 +10,11 @@ extends RefCounted
 ## 5. 7 tactical encounter squads gated by difficulty, biome, night, and budget.
 
 const SPAWN_BUBBLE: float = 1200.0
+const SPAWN_BUBBLE_SQ: float = SPAWN_BUBBLE * SPAWN_BUBBLE
 const HIBERNATE_BUBBLE: float = 1550.0
+const HIBERNATE_BUBBLE_SQ: float = HIBERNATE_BUBBLE * HIBERNATE_BUBBLE
 const OFFSCREEN_HIDE_DIST: float = 980.0
+const OFFSCREEN_HIDE_DIST_SQ: float = OFFSCREEN_HIDE_DIST * OFFSCREEN_HIDE_DIST
 
 const PHASE_CALM := "CALM"
 const PHASE_BUILDUP := "BUILDUP"
@@ -24,10 +27,14 @@ const HEAT_CALM_TO_BUILDUP: float = 35.0
 const HEAT_BUILDUP_TO_PEAK: float = 70.0
 const STRESS_TICK_INTERVAL: float = 1.0
 const PATROL_TICK_INTERVAL: float = 0.5
+const BUBBLE_TICK_INTERVAL: float = 0.25
 const VIRTUAL_PATROL_SPEED: float = 18.0
 const NEARBY_ENEMY_RADIUS: float = 550.0
+const NEARBY_ENEMY_RADIUS_SQ: float = NEARBY_ENEMY_RADIUS * NEARBY_ENEMY_RADIUS
 const HIBERNATE_MERGE_DIST: float = 220.0
+const HIBERNATE_MERGE_DIST_SQ: float = HIBERNATE_MERGE_DIST * HIBERNATE_MERGE_DIST
 const TELEGRAPH_DURATION: float = 0.6
+const PLAYERS_CACHE_INTERVAL: float = 0.25
 
 # An occasional lull belongs to the fictional ambient pacing layer only.
 const REST_PRESSURE_MIN:=95.0
@@ -77,6 +84,7 @@ var _plan: Dictionary = {}
 var _quiet_timer: float = 0.0
 var _stress_timer: float = 0.0
 var _patrol_timer: float = 0.0
+var _bubble_timer: float = 0.0
 var _wave_spawn_timer: float = 4.0
 var _last_noise_pos: Vector2 = Vector2.ZERO
 var _last_noise_radius: float = 450.0
@@ -84,6 +92,10 @@ var _next_group_id: int = 1000
 var _rest_rng:=RandomNumberGenerator.new()
 var _rest_pressure_elapsed:=0.0
 var _rest_pressure_threshold:=REST_PRESSURE_MIN
+var _players_cache_timer: float = 0.0
+var _scratch_players: Array[Node2D] = []
+var _scratch_living_positions: Array[Vector2] = []
+var _scratch_real_enemies: Array[Node2D] = []
 
 
 func setup(p_plan: Dictionary, p_difficulty_index: int) -> void:
@@ -100,6 +112,11 @@ func setup(p_plan: Dictionary, p_difficulty_index: int) -> void:
 	_quiet_timer = 0.0
 	_stress_timer = 0.0
 	_patrol_timer = 0.0
+	_bubble_timer = 0.0
+	_players_cache_timer = 0.0
+	_scratch_players.clear()
+	_scratch_living_positions.clear()
+	_scratch_real_enemies.clear()
 	_wave_spawn_timer = 4.0
 	_last_noise_pos = Vector2.ZERO
 	_last_noise_radius = 450.0
@@ -350,11 +367,13 @@ func tick(delta: float, world: Node) -> void:
 		return
 
 	# 1. Gather living player positions.
+	_players_cache_timer -= delta
 	var all_players: Array[Node2D] = _gather_players(world)
-	var living_positions: Array[Vector2] = []
+	_scratch_living_positions.clear()
 	for p: Node2D in all_players:
 		if _is_player_alive(p):
-			living_positions.append(p.global_position)
+			_scratch_living_positions.append(p.global_position)
+	var living_positions: Array[Vector2] = _scratch_living_positions
 	if living_positions.is_empty():
 		return
 
@@ -376,8 +395,11 @@ func tick(delta: float, world: Node) -> void:
 		_patrol_timer -= float(steps) * PATROL_TICK_INTERVAL
 		_advance_virtual_patrols(float(steps) * PATROL_TICK_INTERVAL)
 
-	# 5. Virtual Bubble Streaming (materialize, hibernate, offscreen culling).
-	_tick_virtual_bubble(world, living_positions)
+	# 5. Virtual Bubble Streaming (materialize, hibernate, offscreen culling) at 4 Hz.
+	_bubble_timer += delta
+	if _bubble_timer >= BUBBLE_TICK_INTERVAL:
+		_bubble_timer = fmod(_bubble_timer, BUBBLE_TICK_INTERVAL)
+		_tick_virtual_bubble(world, living_positions)
 
 	# 6. Pacing Phase Machine (CALM -> BUILDUP -> PEAK -> RELAX).
 	_tick_pacing(delta, world, living_positions)
@@ -386,18 +408,25 @@ func tick(delta: float, world: Node) -> void:
 # ---------------------------------------------------------------- internal: players & enemies
 
 func _gather_players(world: Node) -> Array[Node2D]:
-	var out: Array[Node2D] = []
+	if _players_cache_timer > 0.0 and not _scratch_players.is_empty():
+		for i in range(_scratch_players.size() - 1, -1, -1):
+			if not is_instance_valid(_scratch_players[i]) or _scratch_players[i].is_queued_for_deletion():
+				_scratch_players.remove_at(i)
+		if not _scratch_players.is_empty():
+			return _scratch_players
+	_players_cache_timer = PLAYERS_CACHE_INTERVAL
+	_scratch_players.clear()
 	var raw_players: Variant = world.get("players")
 	if raw_players is Array:
 		for item in (raw_players as Array):
 			if item is Node2D and is_instance_valid(item):
-				out.append(item as Node2D)
-	if out.is_empty() and world.is_inside_tree() and world.get_tree() != null:
+				_scratch_players.append(item as Node2D)
+	if _scratch_players.is_empty() and world.is_inside_tree() and world.get_tree() != null:
 		var group_nodes: Array[Node] = world.get_tree().get_nodes_in_group("players")
 		for n: Node in group_nodes:
 			if n is Node2D and is_instance_valid(n):
-				out.append(n as Node2D)
-	return out
+				_scratch_players.append(n as Node2D)
+	return _scratch_players
 
 
 func _is_player_alive(p: Node2D) -> bool:
@@ -416,28 +445,28 @@ func _is_player_alive(p: Node2D) -> bool:
 
 
 func _gather_real_enemies(world: Node) -> Array[Node2D]:
-	var out: Array[Node2D] = []
+	_scratch_real_enemies.clear()
 	if world.has_method("enemies"):
 		var res: Variant = world.call("enemies")
 		if res is Array:
 			for item in (res as Array):
 				if item is Node2D and is_instance_valid(item) and not (item as Node).is_queued_for_deletion():
-					out.append(item as Node2D)
-			return out
+					_scratch_real_enemies.append(item as Node2D)
+			return _scratch_real_enemies
 
 	var entities_node: Variant = world.get("entities")
 	if entities_node is Node and is_instance_valid(entities_node as Node):
 		for child: Node in (entities_node as Node).get_children():
 			if (child is ZombieEntity or child is Devil) and is_instance_valid(child) and not child.is_queued_for_deletion():
-				out.append(child as Node2D)
-		return out
+				_scratch_real_enemies.append(child as Node2D)
+		return _scratch_real_enemies
 
 	if world.is_inside_tree() and world.get_tree() != null:
 		var group_nodes: Array[Node] = world.get_tree().get_nodes_in_group("enemies")
 		for n: Node in group_nodes:
 			if n is Node2D and is_instance_valid(n) and not n.is_queued_for_deletion():
-				out.append(n as Node2D)
-	return out
+				_scratch_real_enemies.append(n as Node2D)
+	return _scratch_real_enemies
 
 
 func _update_squad_stress(all_players: Array[Node2D], living_positions: Array[Vector2], world: Node) -> void:
@@ -469,7 +498,7 @@ func _update_squad_stress(all_players: Array[Node2D], living_positions: Array[Ve
 	for e: Node2D in real_enemies:
 		if e is CreatureBase and (e as CreatureBase).is_dead:
 			continue
-		if _min_dist_to_players(e.global_position, living_positions) <= NEARBY_ENEMY_RADIUS:
+		if _min_dist_sq_to_players(e.global_position, living_positions) <= NEARBY_ENEMY_RADIUS_SQ:
 			nearby_enemies += 1
 
 	if nearby_enemies > 15:
@@ -555,7 +584,7 @@ func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void
 			continue
 
 		var sq_pos: Vector2 = sq.get("pos", Vector2.ZERO) as Vector2
-		if _min_dist_to_players(sq_pos, living_positions) <= SPAWN_BUBBLE:
+		if _min_dist_sq_to_players(sq_pos, living_positions) <= SPAWN_BUBBLE_SQ:
 			var spawned_nodes: Array[Node2D] = _materialize_squad(world, sq, cam_rect)
 			if not spawned_nodes.is_empty():
 				sq["materialized"] = true
@@ -584,16 +613,16 @@ func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void
 		if e is CreatureBase and (e as CreatureBase).is_dead:
 			continue
 
-		var dist: float = _min_dist_to_players(e.global_position, living_positions)
+		var dist_sq: float = _min_dist_sq_to_players(e.global_position, living_positions)
 
 		# Visibility culling between OFFSCREEN_HIDE_DIST and HIBERNATE_BUBBLE.
-		if dist > OFFSCREEN_HIDE_DIST and dist <= HIBERNATE_BUBBLE:
+		if dist_sq > OFFSCREEN_HIDE_DIST_SQ and dist_sq <= HIBERNATE_BUBBLE_SQ:
 			e.visible = false
-		elif dist <= OFFSCREEN_HIDE_DIST:
+		elif dist_sq <= OFFSCREEN_HIDE_DIST_SQ:
 			e.visible = true
 
 		# Hibernation beyond HIBERNATE_BUBBLE (never hibernate bosses or active hold-zone defenders).
-		if dist > HIBERNATE_BUBBLE:
+		if dist_sq > HIBERNATE_BUBBLE_SQ:
 			if e is QueenEntity:
 				continue
 			if _is_in_active_hold_zone(e.global_position, hold_zones):
@@ -743,7 +772,7 @@ func _merge_or_create_virtual_squad(pos: Vector2, variant: String) -> void:
 		if bool(sq.get("materialized", false)) or bool(sq.get("is_patrol", false)):
 			continue
 		var sq_pos: Vector2 = sq.get("pos", Vector2.ZERO) as Vector2
-		if sq_pos.distance_to(pos) <= HIBERNATE_MERGE_DIST:
+		if sq_pos.distance_squared_to(pos) <= HIBERNATE_MERGE_DIST_SQ:
 			var raw_members: Variant = sq.get("members", [])
 			var members: Array[String] = []
 			if raw_members is Array:
@@ -946,7 +975,7 @@ func _is_in_active_hold_zone(pos: Vector2, hold_zones: Array[Dictionary]) -> boo
 	for z: Dictionary in hold_zones:
 		var center: Vector2 = z.get("pos", Vector2.ZERO) as Vector2
 		var radius: float = float(z.get("radius", 260.0))
-		if pos.distance_to(center) <= radius:
+		if pos.distance_squared_to(center) <= radius * radius:
 			return true
 	return false
 
@@ -987,13 +1016,18 @@ func _get_enemy_variant(e: Node2D) -> String:
 	return "normal"
 
 
-func _min_dist_to_players(pos: Vector2, living_positions: Array[Vector2]) -> float:
+func _min_dist_sq_to_players(pos: Vector2, living_positions: Array[Vector2]) -> float:
 	var best: float = INF
 	for p_pos: Vector2 in living_positions:
-		var d: float = pos.distance_to(p_pos)
-		if d < best:
-			best = d
+		var d_sq: float = pos.distance_squared_to(p_pos)
+		if d_sq < best:
+			best = d_sq
 	return best
+
+
+func _min_dist_to_players(pos: Vector2, living_positions: Array[Vector2]) -> float:
+	var best_sq: float = _min_dist_sq_to_players(pos, living_positions)
+	return INF if is_inf(best_sq) else sqrt(best_sq)
 
 
 func _unit_cost(m_id: String) -> int:

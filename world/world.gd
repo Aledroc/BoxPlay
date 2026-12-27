@@ -103,7 +103,7 @@ const DEFAULT_SPAWN: Vector2 = Vector2(160.0, 240.0)
 const DARK_COLOR: Color = Color(0.05, 0.07, 0.04, 1.0)
 
 var player_scene: PackedScene = preload("res://entities/player.tscn")
-var hud_scene: PackedScene
+var hud_scene: PackedScene = null
 var zombie_scene: PackedScene = preload("res://entities/zombie.tscn")
 var devil_scene: PackedScene = preload("res://entities/devil.tscn")
 var barrel_scene: PackedScene = preload("res://objects/barrel.tscn")
@@ -118,6 +118,18 @@ var _bg_backdrop: CanvasLayer = null
 var _last_camera_target: Vector2 = Vector2.ZERO
 var _net_hooks_connected: bool = false
 var _net_snapshot_accum: float = 0.0
+var _net_registry_timer: float = 0.0
+var _net_registry_dirty: bool = true
+const NET_ENEMY_KINDS: Array[String] = [
+	"zombie", "runner", "brute", "devil", "runner_special",
+	"screamer", "spitter", "swamper", "bomber", "tank", "queen",
+]
+const NET_PROJ_PATHS: Array[String] = [
+	"res://assets/sprites/weapons/bullet_projectile.svg",
+]
+
+var _snapshot_tick: int = 0
+var _last_applied_snapshot_tick: int = 0
 var _client_input_sequence:int=0
 var _last_remote_shot:Dictionary={}
 var _next_net_id: int = 1
@@ -125,6 +137,18 @@ var _net_enemies: Dictionary = {}     # net id -> Node2D
 var _net_objects: Dictionary = {}     # net id -> Node2D
 var _net_projectiles: Dictionary = {} # net id -> Node2D
 var _net_kinds: Dictionary = {}       # net id -> String
+var _net_enemy_targets: Dictionary = {}   # net id -> {"pos": Vector2, "vel": Vector2}
+var _net_proj_targets: Dictionary = {}    # net id -> {"pos": Vector2, "vel": Vector2}
+var _net_last_enemy_mask: Dictionary = {} # net id -> int
+var _net_last_enemy_state: Dictionary = {} # net id -> Array [pos_x, pos_y, hp, mask, pose_sig]
+var _net_last_obj_sig: Dictionary = {}    # net id -> Array
+var _net_jitter_ema: float = 0.0
+var _net_loss_ema: float = 0.0
+var _time_since_last_snap: float = 0.0
+var _snapshot_retry_accum: float = 0.0
+var _enemy_rewind_history: Array[Dictionary] = []
+var _enemy_rewind_time: float = 0.0
+var _last_broadcast_msec: int = 0
 var _prop_cache: Dictionary = {}
 
 # =============================================================================
@@ -147,8 +171,46 @@ func _ready() -> void:
 	# strip in setup_world(), the old default room is gone for good.
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_spectator_state()
+	_update_net_interpolation(delta)
+
+
+func _update_net_interpolation(delta: float) -> void:
+	_time_since_last_snap += delta
+	var badness := clampf(_net_loss_ema * 2.5 + _net_jitter_ema * 12.0, 0.0, 1.0)
+	var smooth_rate := lerpf(18.0, 8.5, badness)
+	var alpha := 1.0 - exp(-smooth_rate * delta)
+	var stale := minf(_time_since_last_snap, 0.28)
+	var extrap_scale := stale * exp(-4.0 * stale)
+	for id in _net_enemy_targets.keys():
+		var node = _net_enemies.get(id, null)
+		if not is_instance_valid(node):
+			_net_enemy_targets.erase(id)
+			continue
+		var target: Dictionary = _net_enemy_targets[id]
+		var vel: Vector2 = target.get("vel", Vector2.ZERO)
+		var extrap := vel * extrap_scale
+		if extrap.length_squared() > 90.0 * 90.0:
+			extrap = extrap.normalized() * 90.0
+		var tpos: Vector2 = target["pos"] + extrap
+		node.global_position = node.global_position.lerp(tpos, alpha)
+	for id in _net_proj_targets.keys():
+		var node = _net_projectiles.get(id, null)
+		if not is_instance_valid(node):
+			_net_proj_targets.erase(id)
+			continue
+		var target: Dictionary = _net_proj_targets[id]
+		var tpos: Vector2 = target["pos"]
+		node.global_position = node.global_position.lerp(tpos, alpha)
+
+
+func _get_snapshot_interval() -> float:
+	if has_node("/root/GameManager"):
+		var gm = get_node("/root/GameManager")
+		if gm.has_method("is_poor_connection") and bool(gm.is_poor_connection()):
+			return SNAPSHOT_INTERVAL * 1.75
+	return SNAPSHOT_INTERVAL
 
 
 func _physics_process(delta: float) -> void:
@@ -156,12 +218,22 @@ func _physics_process(delta: float) -> void:
 	if is_game_over or not _is_lan_active():
 		return
 	if _is_lan_host():
+		var interval := _get_snapshot_interval()
 		_net_snapshot_accum += delta
-		if _net_snapshot_accum >= (SNAPSHOT_INTERVAL - 0.001):
-			_net_snapshot_accum = fmod(_net_snapshot_accum,SNAPSHOT_INTERVAL)
+		if _net_snapshot_accum >= (interval - 0.001):
+			_net_snapshot_accum = fmod(_net_snapshot_accum, interval)
 			_broadcast_world_snapshot()
 	elif _is_lan_client():
 		_send_local_client_input()
+		if _time_since_last_snap > 2.0:
+			_snapshot_retry_accum += delta
+			if _snapshot_retry_accum >= 2.0:
+				_snapshot_retry_accum = 0.0
+				var nm := get_node_or_null("/root/NetworkManager")
+				if nm and nm.has_method("request_world_snapshot"):
+					nm.request_world_snapshot()
+		else:
+			_snapshot_retry_accum = 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -291,6 +363,14 @@ func _clear_previous_world_state(clear_room: bool) -> void:
 	_net_objects.clear()
 	_net_projectiles.clear()
 	_net_kinds.clear()
+	_net_enemy_targets.clear()
+	_net_proj_targets.clear()
+	_net_last_enemy_mask.clear()
+	_net_last_enemy_state.clear()
+	_net_last_obj_sig.clear()
+	_enemy_rewind_history.clear()
+	_enemy_rewind_time = 0.0
+	_last_applied_snapshot_tick = 0
 	_next_net_id = 1
 	_net_snapshot_accum = 0.0
 	_client_input_sequence=0
@@ -813,6 +893,8 @@ func _setup_network_world_hooks() -> void:
 	var nm = get_node("/root/NetworkManager")
 	if nm.has_signal("peer_disconnected") and not nm.peer_disconnected.is_connected(_on_world_peer_disconnected):
 		nm.peer_disconnected.connect(_on_world_peer_disconnected)
+	if nm.has_signal("server_disconnected") and not nm.server_disconnected.is_connected(_on_world_server_disconnected):
+		nm.server_disconnected.connect(_on_world_server_disconnected)
 	if nm.has_signal("client_input_received") and not nm.client_input_received.is_connected(_on_client_input_received):
 		nm.client_input_received.connect(_on_client_input_received)
 	if nm.has_signal("client_weapon_action_received") and not nm.client_weapon_action_received.is_connected(_on_client_utility_action_received):
@@ -844,6 +926,8 @@ func _disconnect_network_world_hooks() -> void:
 		var nm = get_node("/root/NetworkManager")
 		if nm.peer_disconnected.is_connected(_on_world_peer_disconnected):
 			nm.peer_disconnected.disconnect(_on_world_peer_disconnected)
+		if nm.has_signal("server_disconnected") and nm.server_disconnected.is_connected(_on_world_server_disconnected):
+			nm.server_disconnected.disconnect(_on_world_server_disconnected)
 		if nm.client_input_received.is_connected(_on_client_input_received):
 			nm.client_input_received.disconnect(_on_client_input_received)
 		if nm.client_weapon_action_received.is_connected(_on_client_utility_action_received):
@@ -860,24 +944,37 @@ func _disconnect_network_world_hooks() -> void:
 # A disconnected peer is not a dead operative: no death, reinforcements or
 # private simulation remains. Release real occupants before freeing the
 # actor, while preserving unrelated occupied seats and their slot numbers.
+func _on_world_server_disconnected() -> void:
+	if _leaving_world or not is_inside_tree():
+		return
+	_net_enemy_targets.clear()
+	_net_proj_targets.clear()
+	_snapshot_retry_accum = 0.0
+	if is_game_over:
+		return
+	_leave_world_for_lobby()
+
 func _on_world_peer_disconnected(_peer:int)->void:
-	if not _is_lan_host():return
-	var nm:=get_node("/root/NetworkManager")
+	if not is_inside_tree() or not _is_lan_host():return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm == null:return
 	var roster:Dictionary={1:true}
 	for info in nm.get_sorted_roster():roster[int(info.get("slot",0))]=true
 	for p in players.duplicate():
 		if is_instance_valid(p) and not roster.has(p.player_index):_remove_departed_player(p,true)
 
 func _remove_departed_player(player:PlayerEntity,authority:bool)->void:
-	if not is_instance_valid(player) or not players.has(player):return
+	if not is_inside_tree() or not is_instance_valid(player) or not players.has(player):return
 	player.remote_move_vec=Vector2.ZERO;player.remote_fire=false;player.remote_fire_alt=false
 	player.velocity=Vector2.ZERO;player.move_velocity=Vector2.ZERO
-	for vehicle in get_tree().get_nodes_in_group("vehicles"):
-		if vehicle is FurryMech and vehicle.driver==player:
-			if authority:vehicle.exit();vehicle.velocity=Vector2.ZERO
-			else:vehicle.driver=null
-		elif vehicle is JeepM151 and player in vehicle.riders:
-			vehicle.leave(player,true)
+	var tree := get_tree()
+	if tree != null:
+		for vehicle in tree.get_nodes_in_group("vehicles"):
+			if vehicle is FurryMech and vehicle.driver==player:
+				if authority:vehicle.exit();vehicle.velocity=Vector2.ZERO
+				else:vehicle.driver=null
+			elif vehicle is JeepM151 and player in vehicle.riders:
+				vehicle.leave(player,true)
 	if authority:_on_departing_authoritative_player(player)
 	_net_vehicle_pilots.erase(player.player_index)
 	if spectator_target==player:spectator_target=null
@@ -896,11 +993,17 @@ func _on_departing_authoritative_player(_player:PlayerEntity)->void:
 
 ## Host: pushes the state of the world to the clients (25 times per second).
 func _broadcast_world_snapshot() -> void:
-	if not _is_lan_host() or not has_node("/root/NetworkManager"):
+	if not is_inside_tree() or not _is_lan_host() or not has_node("/root/NetworkManager"):
+		return
+	if multiplayer.multiplayer_peer == null:
+		return
+	var now_msec := Time.get_ticks_msec()
+	if _last_broadcast_msec > 0 and (now_msec - _last_broadcast_msec) < 12:
 		return
 	var nm = get_node("/root/NetworkManager")
 	if nm.get_connected_peer_count() == 0:
 		return
+	_last_broadcast_msec = now_msec
 	nm.send_world_snapshot(_build_world_snapshot())
 
 
@@ -1033,7 +1136,28 @@ func _apply_enemy_action_pose(node:CreatureBase,pose:Vector3i)->void:
 		visual._queen_cast_release=float(pose.z)*.01 if not node.is_dead else 0.
 
 func _build_world_snapshot() -> Dictionary:
+	_snapshot_tick += 1
+	_net_registry_timer -= SNAPSHOT_INTERVAL
 	_refresh_net_registry()
+
+	var player_positions: Array[Vector2] = []
+	for p in players:
+		if is_instance_valid(p):
+			player_positions.append(p.global_position)
+	var has_players := not player_positions.is_empty()
+	var send_far_enemies := _snapshot_tick == 1 or (_snapshot_tick % 4) == 0
+	const FAR_DIST_SQ := 1100.0 * 1100.0
+	_enemy_rewind_time += SNAPSHOT_INTERVAL
+	var rewind_entry: Dictionary
+	var rewind_positions: Dictionary
+	if _enemy_rewind_history.size() >= 12:
+		rewind_entry = _enemy_rewind_history.pop_front()
+		rewind_positions = rewind_entry["pos"]
+		rewind_positions.clear()
+		rewind_entry["t"] = _enemy_rewind_time
+	else:
+		rewind_positions = {}
+		rewind_entry = {"t": _enemy_rewind_time, "pos": rewind_positions}
 
 	var enemies: Array = []
 	var enemy_poses:=PackedByteArray()
@@ -1041,23 +1165,61 @@ func _build_world_snapshot() -> Dictionary:
 		var node = _net_enemies[id]
 		if not is_instance_valid(node):
 			continue
-		var hp := 100.0
-		if "health" in node:
-			hp = float(node.get("health"))
+		var int_id := int(id)
+		var npos: Vector2 = node.global_position
+		rewind_positions[int_id] = npos
+		if has_players and not send_far_enemies:
+			var is_near := false
+			for ppos in player_positions:
+				if npos.distance_squared_to(ppos) <= FAR_DIST_SQ:
+					is_near = true
+					break
+			if not is_near:
+				continue
+		var cb := node as CreatureBase
+		var hp := snappedf(cb.health if cb != null else 100.0, 1.0)
+		var limb_mask := cb.limb_mask if cb != null else 0
+		var is_dead := cb.is_dead if cb != null else false
 		var visual_facing:=_snapshot_enemy_facing(node)
-		if node is CreatureBase:_append_enemy_action_pose(enemy_poses,int(id),node)
-		enemies.append([
-			int(id), str(_net_kinds.get(id, "zombie")),
-			node.global_position.x, node.global_position.y, hp,
-			(int(node.get("limb_mask"))&31 if "limb_mask" in node else 0)|(32 if "is_dead" in node and bool(node.get("is_dead")) else 0),
-			visual_facing.x,visual_facing.y,
-			float(node.velocity.x) if "velocity" in node else 0.0,
-			float(node.velocity.y) if "velocity" in node else 0.0,
-			float(node.last_limb_hit_direction.x) if "last_limb_hit_direction" in node else 0.0,
-			float(node.last_limb_hit_direction.y) if "last_limb_hit_direction" in node else 0.0,
-			float(node.last_limb_hit_position.x) if "last_limb_hit_position" in node else 0.0,
-			float(node.last_limb_hit_position.y) if "last_limb_hit_position" in node else 0.0
-		])
+		var prev_poses_size := enemy_poses.size()
+		if cb != null:_append_enemy_action_pose(enemy_poses,int_id,cb)
+		var pose_changed := enemy_poses.size() != prev_poses_size
+		var vel: Vector2 = cb.velocity if cb != null else Vector2.ZERO
+		var hit_dir: Vector2 = cb.last_limb_hit_direction if cb != null else Vector2.ZERO
+		var hit_pos: Vector2 = cb.last_limb_hit_position if cb != null else Vector2.ZERO
+		var kind_str := str(_net_kinds.get(id, "zombie"))
+		var kind_idx := NET_ENEMY_KINDS.find(kind_str)
+		var kind_wire: Variant = kind_idx if kind_idx >= 0 else kind_str
+		var packed_mask := (int(limb_mask) & 31) | (32 if is_dead else 0)
+		var prev_mask: int = int(_net_last_enemy_mask.get(int_id, -1))
+		_net_last_enemy_mask[int_id] = packed_mask
+		var qx := snappedf(npos.x, 0.5)
+		var qy := snappedf(npos.y, 0.5)
+		if _net_last_enemy_state.has(int_id):
+			var prev_st: Array = _net_last_enemy_state[int_id]
+			if not send_far_enemies and not pose_changed and absf(qx - float(prev_st[0])) < 1.0 and absf(qy - float(prev_st[1])) < 1.0 and is_equal_approx(hp, float(prev_st[2])) and packed_mask == int(prev_st[3]):
+				continue
+			prev_st[0] = qx
+			prev_st[1] = qy
+			prev_st[2] = hp
+			prev_st[3] = packed_mask
+		else:
+			_net_last_enemy_state[int_id] = [qx, qy, hp, packed_mask]
+		var e_entry: Array = [
+			int_id, kind_wire,
+			qx, qy, hp,
+			packed_mask,
+			snappedf(visual_facing.x, 0.05), snappedf(visual_facing.y, 0.05),
+			snappedf(vel.x, 0.05), snappedf(vel.y, 0.05),
+		]
+		if packed_mask != prev_mask:
+			e_entry.append(snappedf(hit_dir.x, 0.05))
+			e_entry.append(snappedf(hit_dir.y, 0.05))
+			e_entry.append(snappedf(hit_pos.x, 0.5))
+			e_entry.append(snappedf(hit_pos.y, 0.5))
+		enemies.append(e_entry)
+
+	_enemy_rewind_history.append(rewind_entry)
 
 	var objects: Array = []
 	for id in _net_objects.keys():
@@ -1069,8 +1231,19 @@ func _build_world_snapshot() -> Dictionary:
 		# An unregistered generic Node2D had no client replica at all. Do not
 		# spend packet budget describing scenery the client already generates.
 		if kind=="prop" and not net_object_scenes.has(kind):continue
-		var entry:Array=[int(id),kind,node.global_position.x,node.global_position.y]
 		var extra:Variant=_net_object_extra(node,kind)
+		var ox: float = node.global_position.x
+		var oy: float = node.global_position.y
+		if _net_last_obj_sig.has(id):
+			var prev_obj: Array = _net_last_obj_sig[id]
+			if not send_far_enemies and prev_obj[0] == ox and prev_obj[1] == oy and prev_obj[2] == extra:
+				continue
+			prev_obj[0] = ox
+			prev_obj[1] = oy
+			prev_obj[2] = extra
+		else:
+			_net_last_obj_sig[id] = [ox, oy, extra]
+		var entry:Array=[int(id),kind,ox,oy]
 		if extra!=null:entry.append(extra)
 		objects.append(entry)
 
@@ -1081,15 +1254,24 @@ func _build_world_snapshot() -> Dictionary:
 			continue
 		# Player bullet feedback has a short independent cosmetic tracer.
 		if node is BulletProjectile and node.source_owner is PlayerEntity:continue
-		var art:=node.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
-		if not art:art=node.get_node_or_null("Visual") as Sprite2D
+		var art: Sprite2D = null
+		if node.has_meta("_cached_art"):
+			var cached = node.get_meta("_cached_art")
+			if is_instance_valid(cached):
+				art = cached as Sprite2D
+		else:
+			art = node.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+			if not art:art = node.get_node_or_null("Visual") as Sprite2D
+			if art:node.set_meta("_cached_art", art)
 		var path:=art.texture.resource_path if art and art.texture else ""
+		var path_idx := NET_PROJ_PATHS.find(path)
+		var path_wire: Variant = path_idx if path_idx >= 0 else path
 		# Send the rendered transform, not the collision node transform. A
 		# thrown sprite spins on VisualRoot while its game-body stays upright.
 		var art_pos:Vector2=art.global_position if art else node.global_position
 		var art_angle:float=art.global_rotation if art else node.global_rotation
 		var art_scale:Vector2=art.global_scale if art else Vector2.ONE*.19
-		shots.append([int(id),art_pos.x,art_pos.y,art_angle,path,art_scale.x,art_scale.y])
+		shots.append([int(id),snappedf(art_pos.x, 0.5),snappedf(art_pos.y, 0.5),snappedf(art_angle, 0.05),path_wire,art_scale.x,art_scale.y])
 
 	var plist: Array = []
 	for p in players:
@@ -1098,9 +1280,9 @@ func _build_world_snapshot() -> Dictionary:
 		var aim := p.current_aim_direction
 		if aim == Vector2.ZERO:
 			aim = p.facing_direction
-		plist.append([p.player_index,p.global_position.x,p.global_position.y,aim.x,aim.y,_encode_player_extension(p)])
+		plist.append([p.player_index,snappedf(p.global_position.x, 0.5),snappedf(p.global_position.y, 0.5),snappedf(aim.x, 0.05),snappedf(aim.y, 0.05),_encode_player_extension(p)])
 
-	var packet:Dictionary={"k":"mission","en":enemies,"ob":objects,"pj":shots,"pl":plist,"ms":get_mission_state()}
+	var packet:Dictionary={"k":"mission","tk":_snapshot_tick,"en_full":send_far_enemies,"en":enemies,"ob":objects,"pj":shots,"pl":plist,"ms":get_mission_state()}
 	if not enemy_poses.is_empty():packet["ep"]=enemy_poses
 	if is_instance_valid(current_room) and current_room.has_method("get_brush_packet"):
 		var brush:PackedByteArray=current_room.get_brush_packet()
@@ -1126,7 +1308,35 @@ func _on_world_snapshot_received(snap: Variant) -> void:
 	_apply_world_snapshot(data)
 
 
+func get_rewound_enemy_pos(enemy_id: int, rewind_sec: float) -> Vector2:
+	var node = _net_enemies.get(enemy_id, null)
+	var fallback: Vector2 = node.global_position if is_instance_valid(node) else Vector2.ZERO
+	if _enemy_rewind_history.is_empty():
+		return fallback
+	var target_t := _enemy_rewind_time - maxf(rewind_sec, 0.0)
+	var best: Dictionary = _enemy_rewind_history[0]
+	for entry in _enemy_rewind_history:
+		if float(entry["t"]) <= target_t:
+			best = entry
+	var pos_map: Dictionary = best["pos"]
+	return pos_map.get(enemy_id, fallback)
+
+
 func _apply_world_snapshot(snap: Dictionary) -> void:
+	var tk := int(snap.get("tk", 0))
+	if tk > 0 and tk <= _last_applied_snapshot_tick:
+		return
+	if tk > 0:
+		if _last_applied_snapshot_tick > 0:
+			var gap := tk - _last_applied_snapshot_tick - 1
+			var inst_loss := clampf(float(gap) / maxf(1.0, float(gap + 1)), 0.0, 1.0)
+			_net_loss_ema = lerpf(_net_loss_ema, inst_loss, 0.25)
+			var inst_jitter := absf(_time_since_last_snap - SNAPSHOT_INTERVAL)
+			_net_jitter_ema = lerpf(_net_jitter_ema, clampf(inst_jitter, 0.0, 0.5), 0.25)
+		_last_applied_snapshot_tick = tk
+	_time_since_last_snap = 0.0
+	var en_full := bool(snap.get("en_full", true))
+
 	# --- enemies
 	var enemy_poses:=_read_enemy_action_poses(snap.get("ep",PackedByteArray()))
 	var seen: Dictionary = {}
@@ -1134,9 +1344,11 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		if not (entry is Array) or (entry as Array).size() < 5:
 			continue
 		var id := int(entry[0])
-		var kind := str(entry[1])
+		var kind_raw: Variant = entry[1]
+		var kind: String = NET_ENEMY_KINDS[int(kind_raw)] if (kind_raw is int and int(kind_raw) >= 0 and int(kind_raw) < NET_ENEMY_KINDS.size()) else str(kind_raw)
 		var pos := Vector2(float(entry[2]), float(entry[3]))
 		var hp := float(entry[4])
+		var vel := Vector2(float(entry[8]), float(entry[9])) if entry.size() >= 10 else Vector2.ZERO
 		seen[id] = true
 		var node = _net_enemies.get(id, null)
 		var new_enemy:=node==null or not is_instance_valid(node)
@@ -1146,13 +1358,16 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 				continue
 			_net_enemies[id] = node
 			_net_kinds[id] = kind
-		node.global_position = pos
+			node.global_position = pos
+		elif node.global_position.distance_to(pos) > 240.0:
+			node.global_position = pos
+		_net_enemy_targets[id] = {"pos": pos, "vel": vel}
 		if "health" in node:
 			node.set("health", maxf(hp, 0.0))
 		if entry.size()>=8 and "facing_direction" in node:
 			node.facing_direction=Vector2(float(entry[6]),float(entry[7]))
 		if entry.size()>=10 and "velocity" in node:
-			node.velocity=Vector2(float(entry[8]),float(entry[9]))
+			node.velocity=vel
 		if entry.size()>=6 and node.has_method("apply_limb_mask"):
 			# New fields are optional: old snapshots still update the mask,
 			# while fresh changes include the host's visual impact direction.
@@ -1164,13 +1379,17 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		if entry.size()>=6 and node is CreatureBase and (int(entry[5])&32)!=0:
 			node.apply_replica_death_visual(new_enemy)
 		if node is CreatureBase:_apply_enemy_action_pose(node,enemy_poses.get(id,Vector3i.ZERO))
-	for id in _net_enemies.keys().duplicate():
-		if seen.has(id):
-			continue
-		var node = _net_enemies[id]
-		_free_node(node)
-		_net_enemies.erase(id)
-		_net_kinds.erase(id)
+	if en_full:
+		for id in _net_enemies.keys().duplicate():
+			if seen.has(id):
+				continue
+			var node = _net_enemies[id]
+			_free_node(node)
+			_net_enemies.erase(id)
+			_net_kinds.erase(id)
+			_net_enemy_targets.erase(id)
+			_net_last_enemy_mask.erase(id)
+			_net_last_enemy_state.erase(id)
 
 	# --- objects
 	seen = {}
@@ -1189,13 +1408,15 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			_net_objects[id] = node
 			_net_kinds[id] = kind
 		_apply_net_object_state(node,kind,pos,entry)
-	for id in _net_objects.keys().duplicate():
-		if seen.has(id):
-			continue
-		var node = _net_objects[id]
-		_free_node(node)
-		_net_objects.erase(id)
-		_net_kinds.erase(id)
+	if en_full:
+		for id in _net_objects.keys().duplicate():
+			if seen.has(id):
+				continue
+			var node = _net_objects[id]
+			_free_node(node)
+			_net_objects.erase(id)
+			_net_kinds.erase(id)
+			_net_last_obj_sig.erase(id)
 
 	# --- projectiles
 	seen = {}
@@ -1206,12 +1427,16 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		var pos := Vector2(float(entry[1]), float(entry[2]))
 		seen[id] = true
 		var node = _net_projectiles.get(id, null)
-		if node == null or not is_instance_valid(node):
+		var new_proj := node == null or not is_instance_valid(node)
+		if new_proj:
 			node = _create_net_projectile(id, pos, entry)
 			if node == null:
 				continue
 			_net_projectiles[id] = node
-		node.global_position = pos
+			node.global_position = pos
+		elif node.global_position.distance_to(pos) > 240.0:
+			node.global_position = pos
+		_net_proj_targets[id] = {"pos": pos, "vel": Vector2.ZERO}
 		if entry.size()>=4:node.rotation=float(entry[3])
 	for id in _net_projectiles.keys().duplicate():
 		if seen.has(id):
@@ -1219,6 +1444,7 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		var node = _net_projectiles[id]
 		_free_node(node)
 		_net_projectiles.erase(id)
+		_net_proj_targets.erase(id)
 
 	# --- players
 	var seen_players:Dictionary={}
@@ -1556,13 +1782,26 @@ func _send_local_client_input()->void:
 
 ## Every enemy, object and projectile of the world gets an id, so the
 ## clients can create, move and remove them by that id.
-func _refresh_net_registry() -> void:
+func _refresh_net_registry(force_full: bool = false) -> void:
 	for registry in [_net_enemies, _net_objects, _net_projectiles]:
 		for id in registry.keys():
 			var node = registry[id]
 			if node == null or not is_instance_valid(node):
 				registry.erase(id)
 				_net_kinds.erase(id)
+				if registry == _net_enemies:
+					_net_enemy_targets.erase(id)
+					_net_last_enemy_mask.erase(id)
+					_net_last_enemy_state.erase(id)
+				elif registry == _net_objects:
+					_net_last_obj_sig.erase(id)
+				elif registry == _net_projectiles:
+					_net_proj_targets.erase(id)
+
+	if not force_full and not _net_registry_dirty and _net_registry_timer > 0.0:
+		return
+	_net_registry_dirty = false
+	_net_registry_timer = 0.35
 
 	for node in _net_candidates():
 		if node == null or not is_instance_valid(node):
@@ -1816,7 +2055,8 @@ func _create_net_object(kind: String, id: int, pos: Vector2, _entry:Array=[]) ->
 func _create_net_projectile(id:int,pos:Vector2,entry:Array=[])->Node2D:
 	var node:=Node2D.new();node.name="NetProjectile"
 	var spr:=Sprite2D.new()
-	var path:=str(entry[4]) if entry.size()>=5 else ""
+	var path_raw: Variant = entry[4] if entry.size()>=5 else ""
+	var path: String = NET_PROJ_PATHS[int(path_raw)] if (path_raw is int and int(path_raw) >= 0 and int(path_raw) < NET_PROJ_PATHS.size()) else str(path_raw)
 	var tex:Texture2D=null
 	if path.begins_with("res://assets/") and ResourceLoader.exists(path):tex=load(path) as Texture2D
 	if tex==null:tex=preload("res://assets/sprites/weapons/bullet_projectile.svg")

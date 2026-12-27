@@ -12,13 +12,13 @@ extends RefCounted
 ##   "tiers": [ { "level": 1..3, "title": String, "desc": String, "cost": Dictionary, "effects": Dictionary } ]
 ## }
 
-const W1: Dictionary = {"dogtag": 3}
-const W2: Dictionary = {"dogtag": 6, "intel": 1}
-const W3: Dictionary = {"dogtag": 10, "intel": 3}
+const W1: Dictionary = {"dogtag": 4}
+const W2: Dictionary = {"dogtag": 8, "intel": 2}
+const W3: Dictionary = {"dogtag": 12, "intel": 4}
 
-const S1: Dictionary = {"dogtag": 4}
-const S2: Dictionary = {"dogtag": 8, "intel": 2}
-const S3: Dictionary = {"intel": 4, "blackbox": 1}
+const S1: Dictionary = {"dogtag": 5}
+const S2: Dictionary = {"dogtag": 10, "intel": 3}
+const S3: Dictionary = {"intel": 6, "blackbox": 2}
 
 const WEAPON_BRANCHES: Dictionary = {
 	"m16a1": [

@@ -18,8 +18,8 @@ var sm:Node
 func _ready()->void:
  sm=get_node("/root/SoundManager")
  music=_voice(SCORE,"Music")
- intro_rotor=_voice(ROTOR,"SFX")
- reinforcement_rotor=_voice(ROTOR,"SFX")
+ intro_rotor=_voice(ROTOR,"Environment")
+ reinforcement_rotor=_voice(ROTOR,"Environment")
 
 func _voice(stream:AudioStream,bus_name:String)->AudioStreamPlayer:
  var voice:=AudioStreamPlayer.new()
@@ -30,12 +30,12 @@ func _voice(stream:AudioStream,bus_name:String)->AudioStreamPlayer:
 
 func _process(_delta:float)->void:
  if is_instance_valid(music) and music.playing:
-  if not sm.music_active or sm.music_volume<=0.:music.stop()
-  else:music.volume_db=linear_to_db(maxf(.0001,sm.music_volume*.80))
+  if not sm.music_active:music.stop()
+  else:music.volume_db=linear_to_db(maxf(.0001,.80))
 
 func _rotor(voice:AudioStreamPlayer,age:float,strength:float,distance:float)->void:
- var gain:float=clampf(strength,0.,1.)*pow(maxf(0.,1.-distance/1050.),1.3)*sm.sfx_volume*.85
- if not sm.sound_active or gain<.001:
+ var gain:float=clampf(strength,0.,1.)*pow(maxf(0.,1.-distance/1050.),1.3)*.85
+ if not sm.sound_active or sm.sfx_volume<=0. or gain<.001:
   if voice.playing:voice.stop()
   return
  voice.volume_db=linear_to_db(gain)
@@ -66,8 +66,8 @@ func present_intro(world:Node,age:float,strength:float,center:Vector2,mask:int,s
  if age<=.01:return
  if not music_committed:
   music_committed=true
-  if sm.music_active and sm.music_volume>0. and age<SCORE.get_length():
-   music.volume_db=linear_to_db(maxf(.0001,sm.music_volume*.8))
+  if sm.music_active and age<SCORE.get_length():
+   music.volume_db=linear_to_db(maxf(.0001,.8))
    music.play(age)
  var listener:=_listener(world,center)
  _rotor(intro_rotor,age,strength,listener.distance_to(center))

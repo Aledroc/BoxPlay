@@ -9,7 +9,7 @@ signal fuse_started(bomber: Node2D)
 signal detonated(bomber: Node2D, pos: Vector2, hit_targets: Array)
 
 const BASE_SPEED_BOMBER: float = 42.0
-const BASE_HEALTH_BOMBER: float = 85.0
+const BASE_HEALTH_BOMBER: float = 120.0
 const BASE_EXPLOSION_DAMAGE: float = 65.0
 const EXPLOSION_RADIUS: float = 110.0
 const DETONATE_TRIGGER_RADIUS: float = 48.0
