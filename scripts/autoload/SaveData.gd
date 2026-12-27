@@ -571,6 +571,9 @@ static func _sanitize_oyster_state(raw:Variant)->Dictionary:
 	var source:Dictionary=raw if raw is Dictionary else {}
 	var wins:=_oyster_counter(source.get("wins",0))
 	var used:=mini(OysterLoreData.MAX_MUGS_PER_LOBBY,_oyster_counter(source.get("mugs_used",0)))
+	var intoxication:=mini(used,_oyster_counter(source.get("intoxication_mugs",used)))
+	# Profiles saved after the old sober drink kept an unusable allowance.
+	if intoxication==0:used=0
 	var buff_id:=str(source.get("active_buff",""))
 	if used==0 or OysterLoreData.get_buff(buff_id).is_empty():buff_id=""
 	var read_map:Dictionary={}
@@ -585,7 +588,7 @@ static func _sanitize_oyster_state(raw:Variant)->Dictionary:
 				for index in old:
 					if index is int and index>=0 and index<chapters.size() and index<=wins and not valid.has(index):valid.append(index)
 			if not valid.is_empty():read_map[id]=valid
-	return {"wins":wins,"mugs_used":used,"intoxication_mugs":mini(used,_oyster_counter(source.get("intoxication_mugs",used))),"mugs_reset_at_win":mini(wins,_oyster_counter(source.get("mugs_reset_at_win",wins))),"active_buff":buff_id,"read_chapters":read_map}
+	return {"wins":wins,"mugs_used":used,"intoxication_mugs":intoxication,"mugs_reset_at_win":mini(wins,_oyster_counter(source.get("mugs_reset_at_win",wins))),"active_buff":buff_id,"read_chapters":read_map}
 
 func get_oyster_bar_state() -> Dictionary:
 	var current:Variant=progress.get("oyster_bar",{})
@@ -637,6 +640,7 @@ func consume_oyster_beer(drink_id:String,persist:bool=true)->int:
 	var st:=get_oyster_bar_state()
 	var previous:=st.duplicate(true)
 	st["intoxication_mugs"]=0
+	st["mugs_used"]=0
 	st["active_buff"]=""
 	if persist and not save_data():
 		progress["oyster_bar"]=previous

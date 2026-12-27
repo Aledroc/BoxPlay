@@ -72,6 +72,17 @@ func _run()->void:
 	var visible_rect:=Rect2(Vector2.ZERO,get_viewport().get_visible_rect().size)
 	var in_view:=visible_rect.encloses(sober.get_global_rect())
 	await click(sober)
-	check(full and in_view and SaveData.get_oyster_intoxication()==0 and SaveData.get_oyster_mugs_used()==3,"sober drink clickable at hidden limit without resetting allowance")
+	var sober_reset:=SaveData.get_oyster_intoxication()==0 and SaveData.get_oyster_mugs_used()==0 and SaveData.get_oyster_active_buff()==""
+	# Reopen the real menu; select another drink after the sober toast.
+	if hub._tavern.visible:hub._tavern._close()
+	await frames(4)
+	hub.open_seat_picker();await frames(3);await click(find_button(hub._seat_picker,"ВЫПИТЬ ОДНОМУ"))
+	var reopened:bool=hub._tavern.visible and not drink_button(hub,"salt_lager").disabled
+	if OS.get_cmdline_user_args().has("--capture") and reopened:
+		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-oyster-reopened.png")
+	await click(drink_button(hub,"salt_lager"))
+	var legacy:Dictionary=SaveData._sanitize_oyster_state({"wins":2,"mugs_used":3,"intoxication_mugs":0,"active_buff":"","read_chapters":{"counter":[0]}})
+	var migration:bool=legacy.mugs_used==0 and legacy.wins==2 and legacy.read_chapters.counter==[0]
+	check(full and in_view and sober_reset and reopened and SaveData.get_oyster_mugs_used()==1 and migration,"capped menu -> sober -> reopened all drinks; old sober profile repaired")
 	print("DRINK_ACCESS_RESULT failures=",failures)
 	get_tree().quit(1 if failures else 0)

@@ -309,8 +309,8 @@ func _refresh_ui() -> void:
 		_speaker_lbl.text = "%s: «Выбирай, что согреет перед вылетом»" % String(npc.get("name", ""))
 		_hint_lbl.text = "Выбери сорт для всех сидящих · ESC — закрыть" if _group_order else "Клик по напитку — налить кружку · ESC — закрыть"
 		if used>=OysterLoreData.MAX_MUGS_PER_LOBBY:
-			_speaker_lbl.text="СЧЁТЧИК: «На сегодня хватит. Остался отрезвляющий лагер»."
-			_hint_lbl.text="«Утро без помех» доступно · ESC — закрыть"
+			_speaker_lbl.text="СЧЁТЧИК: «Передохни. Утро без помех — и снова выбирай»."
+			_hint_lbl.text="«Утро без помех» снимает опьянение и открывает все сорта · ESC — закрыть"
 		for button in _drink_box.get_children():
 			button.disabled=used>=OysterLoreData.MAX_MUGS_PER_LOBBY and not OysterLoreData.is_sober_drink(str(button.get_meta("drink_id","")))
 			if not button.disabled and OysterLoreData.is_sober_drink(str(button.get_meta("drink_id",""))):

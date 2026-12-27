@@ -346,7 +346,7 @@ func solo()->void:
 		lobby._delta_table.queue_free();await frames(3)
 	lobby._oyster._reset();await frames(2)
 	check(lobby.request_blue_oyster_seat(),"stand after group drink");await frames(3)
-	check(SaveData.consume_oyster_beer("sober_lager",false)==0 and SaveData.get_oyster_intoxication()==0 and SaveData.get_oyster_mugs_used()==1,"sober lager clears effects without resetting the hidden allowance")
+	check(SaveData.consume_oyster_beer("sober_lager",false)==0 and SaveData.get_oyster_intoxication()==0 and SaveData.get_oyster_mugs_used()==0,"sober lager clears effects and reopens the drink menu")
 	# Place at clear point facing a long boundary and use actual CharacterBody
 	# collision to verify the static border cannot be crossed.
 	p.accept_lobby_portal_position(lobby._bar_room.global_position+BlueOysterRoom.iso(135.,156.))
