@@ -627,9 +627,9 @@ func instruction() -> String:
 		if stage==0:
 			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 				if not bool(state.get("survey_terminal_started",false)):return "1/2 · E — полевой планшет площадок"
-				if int(state.get("survey_count",0))==3:return "1/2 · E — подтвердите реестр площадок"
+				if int(state.get("survey_count",0))==3:return "1/2 · 3/3 · E — подтвердите реестр площадок"
 			var pending:=int(state.get("survey_pending",0))
-			return "1/2 · Подтверждено %d/3 · ждут подтверждения: %d" % [int(state.get("survey_count",0)),pending] if pending>0 else "1/2 · Подтвердите три отмеченные площадки в любом порядке · %d/3" % int(state.get("survey_count",0))
+			return "1/2 · Подтверждено %d/3 · ждут: %d · освободите площадки" % [int(state.get("survey_count",0)),pending] if pending>0 else "1/2 · Подтвердите три отмеченные площадки в любом порядке · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · Вернитесь к центральному сигналу и завершите задачу"
 	if mode=="nests" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
@@ -2207,6 +2207,9 @@ func status_text() -> String:
 		return "4/4 · %d/%d" % [_defused_count(),int(params.get("count",4))]
 	if mode=="clear" and not done and not failed and not route.is_empty():
 		if stage==0:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+				if not bool(state.get("survey_terminal_started",false)):return "Планшет [E]"
+				if int(state.get("survey_count",0))==3:return "Реестр принят" if bool(state.get("survey_terminal_verified",false)) else "Реестр [E]"
 			var pending:=int(state.get("survey_pending",0))
 			return "1/2 · %d/3 · ждут %d" % [int(state.get("survey_count",0)),pending] if pending>0 else "1/2 · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · " + _defense_status()
