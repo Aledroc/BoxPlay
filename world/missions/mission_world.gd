@@ -2245,7 +2245,16 @@ func _finish_mission(success: bool) -> void:
 		_trigger_game_over("ОПЕРАЦИЯ ПРОВАЛЕНА")
 
 
+func _main_rescued_count()->int:
+	var count:=0
+	for obj in objectives:
+		if is_instance_valid(obj) and obj.mode=="rescue":
+			count+=clampi(int(obj.state.get("rescued",0)),0,maxi(0,int(obj.params.get("count",2))))
+	return count
+
+
 func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
+	var rescued_count:=_main_rescued_count()
 	var completed_objectives := 0
 	for obj in objectives:
 		if obj != null and obj.is_done():
@@ -2258,13 +2267,14 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 		if str(st.get("state","hidden"))=="cleared" and objectives[i].is_done():
 			var mods:Array=st.get("mods",[])
 			modifier_count+=mods.size()
-	var nm:=get_node_or_null("/root/NetworkManager")
+	var nm:=get_node_or_null("/root/NetworkManager") if is_inside_tree() else null
 	var random_loadout:=bool(nm.operation_profiles.get(nm.get_local_player_index(),{}).get("random",false)) if nm else false
 	var local_slot:int=nm.get_local_player_index() if nm else 1
 	var side_bonus:int=_side_bonus() if success else 0
 	var xp_breakdown := ProgressionData.calculate_mission_xp({
 		"difficulty_index": difficulty_index,
 		"completed_objectives": completed_objectives,
+		"rescued_count": rescued_count,
 		"modifier_count": modifier_count,
 		"deaths": _mission_deaths,
 		"random_loadout":random_loadout,
@@ -2286,6 +2296,7 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 		"evacuation_squad_size":players.size(),
 		"difficulty_index": difficulty_index,
 		"completed_objectives": completed_objectives,
+		"rescued_count": rescued_count,
 		"total_objectives": objectives.size(),
 		"modifier_count": modifier_count,
 		"side_completed":_completed_side_ids(),
@@ -2309,14 +2320,14 @@ func network_mission_result()->Dictionary:
 	var source:Dictionary=gm.last_mission_summary
 	if source.is_empty():return {}
 	var result:Dictionary={}
-	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size","side_completed","side_bonus_total"]:
+	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","rescued_count","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size","side_completed","side_bonus_total"]:
 		result[key]=source.get(key,0)
 	var xp_by_slot:Dictionary={}
 	for entry in nm.get_sorted_roster():
 		var slot:=int(entry.slot)
 		var random_eligible:=bool(nm.operation_profiles.get(slot,{}).get("random",false))
 		var side_bonus:int=int(result.side_bonus_total) if bool(result.success) and result.evacuated_slots.has(slot) else 0
-		xp_by_slot[slot]=ProgressionData.calculate_mission_xp({"difficulty_index":difficulty_index,"completed_objectives":result.completed_objectives,"modifier_count":result.modifier_count,"deaths":result.deaths,"random_loadout":random_eligible,"side_bonus":side_bonus})
+		xp_by_slot[slot]=ProgressionData.calculate_mission_xp({"difficulty_index":difficulty_index,"completed_objectives":result.completed_objectives,"rescued_count":int(result.get("rescued_count",0)),"modifier_count":result.modifier_count,"deaths":result.deaths,"random_loadout":random_eligible,"side_bonus":side_bonus})
 	result["xp_by_slot"]=xp_by_slot
 	return result
 
