@@ -663,11 +663,15 @@ func instruction() -> String:
 		if stage == 1:
 			return "2/4 · Заберите ключи у отмеченного поста"
 		if not state.get("cage_opened",false):
-			return "3/4 · Освобождайте выживших рядом с клеткой"
+			return "3/4 · Подойдите к клетке · открытие %d%%"%roundi(clampf(float(state.get("open_progress",0.)),0.,1.)*100.)
+		var waiting:=0;var following:=0
 		for survivor in state.get("prisoners",[]):
-			if not bool(survivor.get("rescued",false)) and not bool(survivor.get("dead",false)) and int(survivor.get("owner",0))<=0:
-				return "4/4 · E — назначьте сопровождающего выжившему"
-		return "4/4 · Сопроводите выживших к безопасной площадке"
+			if bool(survivor.get("rescued",false)) or bool(survivor.get("dead",false)):continue
+			if int(survivor.get("owner",0))<=0:waiting+=1
+			else:following+=1
+		var rescued:=int(state.get("rescued",0));var total:=int(params.get("count",2))
+		if waiting>0:return "4/4 · E — возьмите выживших: ждут %d, идут %d · спасено %d/%d"%[waiting,following,rescued,total]
+		return "4/4 · Ведите выживших к площадке · спасено %d/%d"%[rescued,total]
 	if mode == "escort" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage<2 and not bool(state.get("escort_terminal_started",false)):return "1–2/4 · E — путевой лист; доставьте груз независимо"
@@ -2016,6 +2020,14 @@ func tick(delta: float) -> void:
 func progress_ratio() -> float:
 	if done:
 		return 1.0
+	# A rescue is primarily getting living people home; preliminary setup
+	# must not consume 77% of the progress before a single one is saved.
+	if mode=="rescue" and route.size()>=2:
+		if stage==0:return .20*clampf(stage_time/float(route[0][3]),0.,1.)
+		if stage==1:return .20+.10*clampf(stage_time/float(route[1][3]),0.,1.)
+		if not bool(state.get("cage_opened",false)):
+			return .30+.10*clampf(float(state.get("open_progress",0.)),0.,1.)
+		return .40+.50*clampf(float(state.get("rescued",0))/maxf(1.,float(params.get("count",2))),0.,1.)
 	if mode=="blackbox_hack" and stage<2 and route.size()>=2:
 		var record:=float(state.get("plane_record_total",0.0))/float(route[1][3])
 		var delivered:=bool(state.get("plane_module_ready",false))

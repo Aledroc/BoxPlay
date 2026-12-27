@@ -131,6 +131,7 @@ var _field_terminal_actor:PlayerEntity
 var _field_terminal_key:=""
 var _field_terminal_position:=Vector2.ZERO
 var _dispatch_prompt:Label
+var _rescue_prompt:Label
 const FIELD_TERMINAL_PANEL=preload("res://ui/field_terminal_panel.gd")
 var _markers: Node2D = null
 var _overlay: ColorRect = null
@@ -822,6 +823,7 @@ func _process(delta: float) -> void:
 		_request_grenade_selection(inventory_actor,false)
 	_tick_field_terminal()
 	_update_dispatch_prompt(inventory_actor)
+	_update_rescue_prompt(inventory_actor)
 	_update_extraction_terminal(inventory_actor)
 	_update_game_throw_preview(inventory_actor,delta)
 	if phase!="landing" and _intro_hud_alpha<1.:
@@ -4707,6 +4709,84 @@ func _nearest_rescue_target(actor:PlayerEntity)->Dictionary:
 		if distance<best:nearest={"job":job};best=distance
 	return nearest
 
+# Local route advice for the actual civilian rescue state. Once the cage
+# opens, do not send an operative to extraction while the people are still
+# waiting. A separated escort with its own follower can go to reception;
+# an unassigned player is guided to a waiting survivor.
+func rescue_guidance(task:MissionObjective,actor:PlayerEntity)->Dictionary:
+	if task==null or task.mode!="rescue" or task.done or task.failed or not bool(task.state.get("started",false)):return {}
+	var waiting:Array[Node2D]=[]
+	var followed:Array[Node2D]=[]
+	var owned:Array[Node2D]=[]
+	if _is_lan_client():
+		for node in _get_network_props():
+			if not is_instance_valid(node) or not node is Node2D or not node.visible or node.is_queued_for_deletion():continue
+			if node.get_meta("mission_prop_kind","")!="prisoner" or int(node.get_meta("mission_prop_objective",-1))!=task.index:continue
+			var owner_slot:=int(node.get_meta("rescue_owner_slot",0))
+			if owner_slot<=0:waiting.append(node)
+			else:
+				followed.append(node)
+				if is_instance_valid(actor) and actor.player_index==owner_slot:owned.append(node)
+	else:
+		if not bool(task.state.get("cage_opened",false)):return {}
+		for record in task.state.get("prisoners",[]):
+			if bool(record.get("rescued",false)) or bool(record.get("dead",false)):continue
+			var node:=record.get("node") as Node2D
+			if not is_instance_valid(node) or node.is_queued_for_deletion():continue
+			var owner:=rescue_owner(int(record.get("owner",0)),int(record.get("owner_instance",0)))
+			if not is_instance_valid(owner):waiting.append(node)
+			else:
+				followed.append(node)
+				if owner==actor:owned.append(node)
+	var receipt:=bool(task.state.get("rescue_receipt_pending",false))
+	if _is_lan_client() and waiting.is_empty() and followed.is_empty() and not receipt:return {}
+	var point:=actor.global_position if is_instance_valid(actor) else task.zone
+	waiting.sort_custom(func(a,b):return a.global_position.distance_squared_to(point)<b.global_position.distance_squared_to(point))
+	# Gather everyone when alone or still near the cage. Two separated
+	# players can independently lead their assigned civilians instead.
+	var gather:=not waiting.is_empty() and (owned.is_empty() or get_alive_players().size()<=1 or point.distance_to(waiting[0].global_position)<160.)
+	var target:Vector2=waiting[0].global_position if gather else extract_pos
+	var title:="Спасение · выживший" if gather else ("Спасение · приёмка" if receipt else "Спасение · площадка")
+	return {"target":target,"title":title,"waiting":waiting,"following":followed,"owned":owned,"receipt":receipt}
+
+func _update_rescue_prompt(actor:PlayerEntity)->void:
+	if is_instance_valid(_rescue_prompt):_rescue_prompt.hide()
+	if not _rescue_claim_eligible(actor) or (is_instance_valid(_field_terminal) and _field_terminal.visible):return
+	var target:=Vector2.ZERO
+	var caption:=""
+	# E's real priority is shared with the existing claim resolver,
+	# including the optional search-for-a-survivor job.
+	var claim:=_nearest_rescue_target(actor)
+	if not claim.is_empty():
+		var node:Node2D=claim.job.scout if claim.has("job") else claim.node
+		if is_instance_valid(node):target=node.global_position;caption="[E] ВЕСТИ ЗА СОБОЙ"
+	elif phase=="station":
+		for task in objectives:
+			if task.mode!="rescue" or task.done or task.failed or not bool(task.state.get("started",false)):continue
+			var guidance:=rescue_guidance(task,actor)
+			if not guidance.is_empty():
+				var waiting:Array=guidance.waiting
+				if not waiting.is_empty() and actor.global_position.distance_to(waiting[0].global_position)<155.:
+					target=waiting[0].global_position;caption="ВЫЖИВШИЙ · ПОДОЙДИТЕ"
+				elif not guidance.owned.is_empty():
+					var owned:Node2D=guidance.owned[0]
+					if actor.global_position.distance_to(owned.global_position)<155.:
+						target=owned.global_position;caption="ИДЁТ ЗА ВАМИ"
+				if not caption.is_empty():break
+			elif not _is_lan_client() and task.stage>=task.route.size() and not bool(task.state.get("cage_opened",false)) and actor.global_position.distance_to(task.zone)<125.:
+				target=task.zone;caption="ОТКРЫТИЕ · %d%%"%roundi(clampf(float(task.state.get("open_progress",0.)),0.,1.)*100.) if actor.global_position.distance_to(task.zone)<43. else "ПОДОЙДИТЕ К КЛЕТКЕ"
+				break
+	if caption.is_empty():return
+	if not is_instance_valid(_rescue_prompt):
+		_rescue_prompt=Label.new();_rescue_prompt.name="RescueActionPrompt";_rescue_prompt.z_index=9
+		_rescue_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_rescue_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		_rescue_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+		_rescue_prompt.add_theme_font_size_override("font_size",12);_rescue_prompt.add_theme_color_override("font_color",Color("#e9d8a1"))
+		_rescue_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_rescue_prompt.add_theme_constant_override("outline_size",4)
+		add_child(_rescue_prompt)
+	_rescue_prompt.text=caption;_rescue_prompt.size=Vector2(224.,22.)
+	_rescue_prompt.global_position=target+Vector2(-112.,-57.);_rescue_prompt.show()
+
 func _claim_nearest_rescue(actor:PlayerEntity)->bool:
 	if _is_lan_client():return false
 	var chosen:=_nearest_rescue_target(actor)
@@ -5242,8 +5322,9 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 			var commander: Node2D = obj.state.get("boss")
 			if is_instance_valid(commander):
 				pos = commander.global_position
-		elif obj.mode == "rescue" and bool(obj.state.get("cage_opened",false)):
-			pos = extract_pos
+		elif obj.mode=="rescue" and bool(obj.state.get("cage_opened",false)):
+			var rescue:=rescue_guidance(obj,_get_local_player())
+			pos=Vector2(rescue.get("target",extract_pos))
 		if field_terminal_enabled():
 			var offer:Dictionary=obj.field_terminal_offer()
 			var carrying:=obj.cargo.any(func(item):return is_instance_valid(item.get("carrier")))
@@ -5276,15 +5357,28 @@ func _update_minimap(delta: float) -> void:
 			pin = _objective_map_data(i, obj)
 		elif i < tasks.size() and tasks[i] is Array and tasks[i].size() == 5:
 			pin = {"pos": tasks[i][3], "mod_badges": tasks[i][4]}
+		var code:=_station_codename(i)
+		if obj.mode=="rescue" and bool(obj.state.get("started",false)):
+			var guide:=rescue_guidance(obj,_get_local_player())
+			if not guide.is_empty():
+				pin.pos=guide.target
+				code=str(guide.title).replace("Спасение · ","").to_upper()
 		obj_data.append({
 			"pos": pin.pos,
-			"codename": _station_codename(i),
+			"codename": code,
 			"done":obj.is_done(),
 			"failed":obj.is_failed(),
 			"active":phase=="station" and (i==station_index or bool(obj.state.get("started",false))) and not obj.is_done() and not obj.is_failed(),
 			"mod_revealed": not pin.mod_badges.is_empty(),
 			"mod_badges": pin.mod_badges,
 		})
+	for task in objectives:
+		if task.mode!="rescue" or task.done or task.failed:continue
+		var guide:=rescue_guidance(task,_get_local_player())
+		if guide.is_empty():continue
+		for survivor in guide.waiting:
+			if survivor.global_position.distance_to(Vector2(guide.target))<10.:continue
+			obj_data.append({"pos":survivor.global_position,"codename":"ЖДЁТ","done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	for pin in _archive_role_records():
 		if float(pin.progress)<1.:
 			obj_data.append({"pos":pin.pos,"codename":ARCHIVE_ROLE_LABELS[int(pin.entry)],"done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})

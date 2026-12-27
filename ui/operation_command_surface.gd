@@ -170,6 +170,9 @@ func _near_task(p:PlayerEntity)->bool:
  if i<0 or i>=mission.objectives.size():return false
  var task:MissionObjective=mission.objectives[i]
  if task.done or task.failed:return false
+ if task.mode=="rescue":
+  var guide:Dictionary=mission.rescue_guidance(task,p)
+  if not guide.is_empty() and not guide.owned.is_empty():return true
  # The entrance ring is the existing server trigger; once the objective is
  # active, its confirmed route/cargo/convoy marker is also part of the task.
  # Never reveal its hidden instruction merely because another peer is near.
@@ -252,6 +255,9 @@ func _navigation_title()->String:
  var i:int=mission.station_index
  if mission.phase=="station" and i>=0 and i<mission.objectives.size():
   var task:MissionObjective=mission.objectives[i]
+  if task.mode=="rescue":
+   var guide:Dictionary=mission.rescue_guidance(task,mission._get_local_player())
+   if not guide.is_empty():return str(guide.title)
   return str(task.definition.get("title",mission._station_codename(i))).capitalize()
  return "Маршрут"
 func _bearing(p:PlayerEntity)->void:
@@ -424,10 +430,14 @@ func _condition(p:PlayerEntity)->void:
 func _alerts()->void:
  if source._messages.is_empty():return
  var value:=""
- for entry in source._messages:
+ # The newest ordinary instruction supersedes the older stage; urgent
+ # notices retain priority without exposing a stale route instruction.
+ for i in range(source._messages.size()-1,-1,-1):
+  var entry:Dictionary=source._messages[i]
   if not is_instance_valid(entry.node):continue
   var text:String=entry.node.text
-  if "ТРЕВОГА" in text or "ЭВАКУАЦ" in text or "ПОДКРЕПЛЕНИ" in text:value=text
+  if "ТРЕВОГА" in text or "ЭВАКУАЦ" in text or "ПОДКРЕПЛЕНИ" in text:
+   value=text;break
   elif value.is_empty():value=text
  if value.is_empty():return
  var warning:bool="ТРЕВОГА" in value or "ЯД" in value or "УГРОЗА" in value
