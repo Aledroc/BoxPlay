@@ -193,6 +193,14 @@ var _reinforcement_visual:Node2D
 var _reinforcement_flight_serial:=0
 var _reinforcement_host_age:=0.
 var active_pings: Array[Dictionary] = []
+const QUICK_RADIO_WHEEL:=preload("res://ui/quick_radio_wheel.gd")
+const QUICK_RADIO_HOLD:=.26
+var _quick_radio_wheel:Control
+var _quick_radio_held:=false
+var _quick_radio_elapsed:=0.
+var _quick_radio_screen:=Vector2.ZERO
+var _quick_radio_world:=Vector2.ZERO
+var _quick_radio_last:Dictionary={}
 var _ping_layer: Node2D = null
 
 
@@ -235,6 +243,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 		return
 	if action=="ally_aid":
 		_request_ally_aid(actor)
+		return
+	if action=="quick_radio":
+		_confirm_quick_radio(actor,_value)
 		return
 	if action == "escort_hold":
 		var slot := int(nm.get_peer_slot(peer_id))
@@ -838,6 +849,7 @@ func _process(delta: float) -> void:
 	_update_rescue_prompt(inventory_actor)
 	_update_search_prompt(inventory_actor)
 	_tick_ally_aid(delta)
+	_tick_quick_radio(delta)
 	_update_ally_aid_prompt(inventory_actor)
 	_update_extraction_terminal(inventory_actor)
 	_update_game_throw_preview(inventory_actor,delta)
@@ -1112,7 +1124,22 @@ func _tick_field_terminal()->void:
 # The mission arbitrates E before child unhandled-input callbacks, so the
 # nearest jeep or mech reacts once and only to the actual local operative.
 func _input(event:InputEvent)->void:
-	if _finished or not event is InputEventKey or not event.pressed or event.echo:return
+	if _finished:return
+	# Handle release before GUI dispatch so no press/hold can leak a ping
+	# into a newly opened menu. The map keeps its existing own buttons.
+	if event is InputEventMouseMotion and _quick_radio_held and is_instance_valid(_quick_radio_wheel) and _quick_radio_wheel.visible:
+		_quick_radio_wheel.select_pointer(event.position)
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE:
+		var actor:=_get_local_player()
+		if event.pressed and _quick_radio_eligible(actor):
+			_begin_quick_radio(event.position,get_global_mouse_position())
+			get_viewport().set_input_as_handled();return
+		if not event.pressed and _quick_radio_held:
+			_finish_quick_radio(event.position)
+			get_viewport().set_input_as_handled();return
+	if _quick_radio_held and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+		_cancel_quick_radio();get_viewport().set_input_as_handled();return
+	if not event is InputEventKey or not event.pressed or event.echo:return
 	if event.keycode!=KEY_E and event.physical_keycode!=KEY_E:return
 	if is_instance_valid(hud) and hud.is_paused:return
 	var actor:=_get_local_player()
@@ -1256,16 +1283,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:_request_grenade_selection(intro_actor,false)
-	if event is InputEventMouseButton:
-		var mb_ping := event as InputEventMouseButton
-		if mb_ping.pressed and mb_ping.button_index == MOUSE_BUTTON_MIDDLE:
-			var lp_ping := _get_local_player()
-			if not is_instance_valid(lp_ping) or lp_ping.is_dead or lp_ping.map_open:return
-			_request_mission_ping(get_global_mouse_position())
-			var vp_ping := get_viewport()
-			if vp_ping:
-				vp_ping.set_input_as_handled()
-			return
 	if event is InputEventMouseButton and stratagem_controller.armed_stratagem_id != "":
 		var local:=_get_local_player()
 		var mb:=event as InputEventMouseButton
@@ -1333,6 +1350,7 @@ func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
 		var notice:=str(payload.get("text",""))
 		if event_name=="pickup_msg":notice="P%d · %s"%[int(payload.get("slot",1)),notice]
 		_hud.add_message(notice)
+		if notice.begins_with("РАДИО · "):_play_quick_radio_ack()
 		return
 	if event_name=="hazard_layout":
 		if _is_lan_client() and is_instance_valid(hazards):hazards.apply_base_layout(payload.get("layout"))
@@ -1629,6 +1647,72 @@ func _tick_reinforcements(delta:float)->void:
 	if _auto_reinforce_timer>=2.5:
 		_auto_reinforce_timer=0.
 		revive_dead_players_at(landing_pos)
+
+
+func _quick_radio_eligible(actor:PlayerEntity)->bool:
+	return _rescue_claim_eligible(actor) and not _finished and not actor.is_aiding_ally() and not actor.stratagem_input_active and not actor.stratagem_holding and not actor.operation_grenade_selected and not (is_instance_valid(hud) and hud.is_paused) and not (is_instance_valid(_field_terminal) and _field_terminal.visible) and not (is_instance_valid(_hud) and is_instance_valid(_hud._tactical_panel) and _hud._tactical_panel.visible)
+
+
+func _begin_quick_radio(screen_pos:Vector2,world_pos:Vector2)->void:
+	_quick_radio_held=true;_quick_radio_elapsed=0.
+	_quick_radio_screen=screen_pos;_quick_radio_world=world_pos
+
+
+func _tick_quick_radio(delta:float)->void:
+	if not _quick_radio_held:return
+	if not _quick_radio_eligible(_get_local_player()):_cancel_quick_radio();return
+	_quick_radio_elapsed+=delta
+	if _quick_radio_elapsed<QUICK_RADIO_HOLD:return
+	if not is_instance_valid(_quick_radio_wheel):
+		var layer:=CanvasLayer.new();layer.layer=32;add_child(layer)
+		_quick_radio_wheel=QUICK_RADIO_WHEEL.new();layer.add_child(_quick_radio_wheel)
+	if not _quick_radio_wheel.visible:_quick_radio_wheel.open_at(_quick_radio_screen)
+	_quick_radio_wheel.select_pointer(get_viewport().get_mouse_position())
+
+
+func _finish_quick_radio(pointer:Vector2)->void:
+	if not _quick_radio_held:return
+	var actor:=_get_local_player()
+	var valid:=_quick_radio_eligible(actor)
+	var was_wheel:=_quick_radio_elapsed>=QUICK_RADIO_HOLD
+	var selection:=-1
+	if was_wheel and is_instance_valid(_quick_radio_wheel):
+		_quick_radio_wheel.select_pointer(pointer)
+		selection=_quick_radio_wheel.selected
+	var point:=_quick_radio_world
+	_cancel_quick_radio()
+	if not valid:return
+	if not was_wheel:_request_mission_ping(point)
+	elif selection>=0:
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("quick_radio",selection)
+		else:_confirm_quick_radio(actor,selection)
+
+
+func _cancel_quick_radio()->void:
+	_quick_radio_held=false;_quick_radio_elapsed=0.
+	if is_instance_valid(_quick_radio_wheel):_quick_radio_wheel.close()
+
+
+func _confirm_quick_radio(actor:PlayerEntity,index:int)->bool:
+	if _is_lan_client() or _finished or not _rescue_claim_eligible(actor) or index<0 or index>=QUICK_RADIO_WHEEL.COMMANDS.size():return false
+	var slot:=actor.player_index
+	var now:=Time.get_ticks_msec()
+	if now-int(_quick_radio_last.get(slot,-10000))<1000:return false
+	_quick_radio_last[slot]=now
+	var call_sign:=actor.player_name
+	if call_sign=="Player":call_sign="Игрок"
+	elif call_sign.begins_with("Player "):call_sign="Игрок "+call_sign.substr(7)
+	_notify("РАДИО · %s: %s"%[call_sign,QUICK_RADIO_WHEEL.COMMANDS[index]])
+	_play_quick_radio_ack()
+	# Requests for attention use the already existing confirmed squad
+	# ground mark. All other phrases are just short actual HUD messages.
+	if index in [0,2,3]:_append_confirmed_ping(actor.global_position,"ground",slot)
+	return true
+
+
+func _play_quick_radio_ack()->void:
+	var sm:=get_node_or_null("/root/SoundManager")
+	if is_instance_valid(sm):sm.play_sound(sm.SOUND_CLICK,.8)
 
 
 func _request_mission_ping(world_pos:Vector2)->void:
@@ -2377,6 +2461,7 @@ func _finish_mission(success: bool) -> void:
 	if _finished:
 		return
 	for slot in _aid_sessions.keys():_end_ally_aid(int(slot),false)
+	_cancel_quick_radio()
 	_finished = true
 	if is_instance_valid(_mission_cue_audio):_mission_cue_audio.stop_rotor()
 	for obj in objectives:
