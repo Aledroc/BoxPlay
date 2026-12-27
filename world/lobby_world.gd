@@ -1054,8 +1054,7 @@ func _show_loadout_phase(roster: Dictionary) -> void:
 	# The existing island/briefing screen is not a second editable loadout.
 	if _operation_screen:_operation_screen.hide()
 	if _loadout_screen:
-		if _selected_operation>=0 and _selected_operation<_operation_options.size():
-			_loadout_screen.set_mission_info(_operation_options[_selected_operation])
+		_loadout_screen.set_mission_info(_operation_options[_selected_operation] if _selected_operation>=0 and _selected_operation<_operation_options.size() else {})
 		_loadout_screen.open_loadout(roster,_get_local_player_index())
 	_sync_local_player_input_lock()
 

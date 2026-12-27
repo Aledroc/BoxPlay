@@ -87,6 +87,17 @@ var _drawer_slot:=0
 var _preview_id:=""
 var _icon_cache:Dictionary={}
 var _mission:Dictionary={}
+var _briefing_key:=""
+var _briefing_summary:Dictionary={}
+var _briefing_button:Button
+var _camp_instruction:Label
+var _briefing_overlay:Control
+var _briefing_panel:Panel
+var _briefing_name:Label
+var _briefing_conditions:Label
+var _briefing_counts:Label
+var _briefing_objectives:VBoxContainer
+var _briefing_close:Button
 
 func _ready()->void:
 	process_mode=Node.PROCESS_MODE_ALWAYS
@@ -104,17 +115,66 @@ func _ready()->void:
 func _unhandled_input(event:InputEvent)->void:
 	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		if is_instance_valid(_drawer) and _drawer.visible:_drawer.hide()
+		if is_instance_valid(_briefing_overlay) and _briefing_overlay.visible:_close_briefing()
+		elif is_instance_valid(_drawer) and _drawer.visible:_drawer.hide()
 		else:close()
 
 func set_mission_info(info:Dictionary)->void:
 	_mission=info.duplicate()
-	if is_instance_valid(_mission_label):
-		_mission_label.text="%s   /   %s"%[str(info.get("name","ОПЕРАЦИЯ")).to_upper(),str(info.get("difficulty_title","ВЫСАДКА")).to_upper()]
+	_refresh_mission_header()
+	if is_instance_valid(_briefing_overlay) and _briefing_overlay.visible:
+		if _has_operation_briefing():_refresh_briefing()
+		else:_close_briefing()
+
+func _has_operation_briefing()->bool:
+	return not camp_mode and _mission.has("seed") and _mission.has("difficulty")
+
+func _refresh_mission_header()->void:
+	if not is_instance_valid(_mission_label):return
+	if camp_mode:_mission_label.text="ЛАГЕРЬ  /  ЛИЧНАЯ ВЫКЛАДКА"
+	elif _mission.is_empty():_mission_label.text="ПОДГОТОВКА К ОПЕРАЦИИ"
+	else:_mission_label.text="%s   /   %s"%[str(_mission.get("name","ОПЕРАЦИЯ")).to_upper(),str(_mission.get("difficulty_title","ВЫСАДКА")).to_upper()]
+	if is_instance_valid(_briefing_button):
+		_briefing_button.visible=_has_operation_briefing()
+		_camp_instruction.visible=not _briefing_button.visible
+
+# Use the cheap, identical plan summary already used by the operation
+# board. Never reveal unscouted side locations or hidden modifiers.
+func _refresh_briefing()->void:
+	if not _has_operation_briefing():return
+	var seed_value:=int(_mission.seed)
+	var difficulty:=int(_mission.difficulty)
+	var key:="%d:%d"%[seed_value,difficulty]
+	if key!=_briefing_key:
+		_briefing_summary=MissionGenerator.generate_summary(seed_value,difficulty)
+		_briefing_key=key
+	var summary:=_briefing_summary
+	_briefing_name.text=str(summary.get("name",_mission.get("name","ОПЕРАЦИЯ"))).to_upper()
+	_briefing_conditions.text="%s   /   %s   /   %s"%[MapNoise.TITLES[MapNoise.dominant_for(seed_value)].to_upper(),"НОЧЬ" if bool(summary.get("is_night",false)) else "ДЕНЬ",str(_mission.get("difficulty_title",MissionTypes.difficulty_by_index(difficulty).get("title",""))).to_upper()]
+	_briefing_counts.text="%d ГЛАВНЫХ  /  %d ПОБОЧНЫХ"%[int(summary.get("station_count",0)),int(summary.get("side_objective_count",0))]
+	for child in _briefing_objectives.get_children():_briefing_objectives.remove_child(child);child.queue_free()
+	for station:Dictionary in summary.get("stations",[]):
+		var row:=_label("◆  %s  /  %s"%[str(station.get("codename","")),str(station.objective.get("title",""))],19,CREAM)
+		row.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		_briefing_objectives.add_child(row)
+
+func _open_briefing()->void:
+	if not _has_operation_briefing():return
+	_drawer.hide()
+	_refresh_briefing();_briefing_overlay.show()
+	_center_briefing.call_deferred()
+
+func _close_briefing()->void:
+	if is_instance_valid(_briefing_overlay):_briefing_overlay.hide()
+
+func _center_briefing()->void:
+	if is_instance_valid(_briefing_panel):
+		_briefing_panel.position=(_content.size-_briefing_panel.size)*.5
 
 func open_loadout(roster:Dictionary,slot:int=1)->void:
 	if camp_mode:_load_presets()
 	camp_mode=false
+	_close_briefing();_refresh_mission_header()
 	current_support=""
 	local_slot=clampi(slot,1,MAX_PLAYERS);is_ready=false;all_ready=false;random_active=false
 	_roster=roster.duplicate(true)
@@ -131,7 +191,7 @@ func open_camp_loadout(roster:Dictionary,slot:int=1)->void:
 	is_ready=false;all_ready=false;random_active=false
 	_roster=roster.duplicate(true)
 	_load_presets()
-	_drawer.hide();_mission_label.text="ЛАГЕРЬ  /  ЛИЧНАЯ ВЫКЛАДКА"
+	_drawer.hide();_close_briefing();_mission.clear();_briefing_key="";_briefing_summary.clear();_refresh_mission_header()
 	_notice.text="ВЫБЕРИ СВОИ КАРТОЧКИ И НАЖМИ ПРИМЕНИТЬ. ОТРЯД НЕ ВЫЛЕТАЕТ."
 	_all_ready_label.hide()
 	_refresh_roster_cards();_refresh_balance();_refresh_ready_button()
@@ -156,6 +216,7 @@ func set_all_ready(flag:bool)->void:
 	_refresh_roster_cards();_refresh_ready_button()
 
 func close()->void:
+	_close_briefing()
 	if is_ready:
 		is_ready=false;ready_changed.emit(false)
 	hide();closed.emit()
@@ -371,7 +432,10 @@ func _build_ui()->void:
 	_mission_label=_label("ПОДГОТОВКА К ОПЕРАЦИИ",14,CREAM);titles.add_child(_mission_label)
 	var balance:=VBoxContainer.new();balance.alignment=BoxContainer.ALIGNMENT_CENTER;header.add_child(balance)
 	_balance_label=_label("",13,MUTED);_balance_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;balance.add_child(_balance_label)
-	balance.add_child(_label("ПОЛЕВАЯ ИНСТРУКЦИЯ  •  1968",12,GOLD))
+	_camp_instruction=_label("ПОЛЕВАЯ ИНСТРУКЦИЯ  •  1968",12,GOLD);balance.add_child(_camp_instruction)
+	_briefing_button=_button("СВОДКА ВЫЛЕТА",14,Vector2(174,30))
+	_briefing_button.size_flags_horizontal=Control.SIZE_SHRINK_END
+	_briefing_button.pressed.connect(_open_briefing);balance.add_child(_briefing_button);_briefing_button.hide()
 	var bar:=ColorRect.new();bar.custom_minimum_size.y=3;bar.color=GOLD.darkened(.3);root.add_child(bar)
 	var cards:=HBoxContainer.new();cards.add_theme_constant_override("separation",10);cards.size_flags_vertical=Control.SIZE_EXPAND_FILL;root.add_child(cards)
 	for i in MAX_PLAYERS:_build_card(cards,i+1)
@@ -381,6 +445,39 @@ func _build_ui()->void:
 	_all_ready_label=_label("ВСЕ ГОТОВЫ",13,READY_COLOR);_all_ready_label.visible=false;footer.add_child(_all_ready_label)
 	_start_button=_button("ВЫСАДКА",16,Vector2(152,38));_start_button.disabled=true;_start_button.pressed.connect(func():start_requested.emit());footer.add_child(_start_button)
 	_build_drawer()
+	_build_briefing()
+
+func _build_briefing()->void:
+	# A modal overlay is outside the board's sizing container, so its
+	# contents never enlarge or reflow the existing squad cards.
+	_briefing_overlay=Control.new();_briefing_overlay.name="OperationBriefing"
+	_content.add_child(_briefing_overlay);_briefing_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_briefing_overlay.mouse_filter=Control.MOUSE_FILTER_STOP
+	var shade:=ColorRect.new();shade.color=Color(0.02,0.035,0.02,.52)
+	_briefing_overlay.add_child(shade);shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter=Control.MOUSE_FILTER_STOP
+	# A fixed-size Panel avoids the transient autowrap minimum height
+	# expanding the floating dossier at tiny canvas sizes.
+	_briefing_panel=Panel.new();_briefing_panel.name="BriefingDossier"
+	_briefing_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#20291b"),GOLD,3,5,0,0))
+	_briefing_overlay.add_child(_briefing_panel);_briefing_panel.size=Vector2(760,380)
+	_briefing_panel.resized.connect(_center_briefing)
+	var margin:=MarginContainer.new();_briefing_panel.add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left",20);margin.add_theme_constant_override("margin_right",20)
+	margin.add_theme_constant_override("margin_top",16);margin.add_theme_constant_override("margin_bottom",16)
+	var contents:=VBoxContainer.new();contents.add_theme_constant_override("separation",10);margin.add_child(contents)
+	var header:=HBoxContainer.new();contents.add_child(header)
+	var heading:=_label("ШТАБ  /  СВОДКА ВЫЛЕТА",23,GOLD);heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(heading)
+	_briefing_close=_button("ЗАКРЫТЬ [ESC]",14,Vector2(160,34));_briefing_close.pressed.connect(_close_briefing);header.add_child(_briefing_close)
+	var line:=ColorRect.new();line.color=GOLD.darkened(.3);line.custom_minimum_size.y=2;contents.add_child(line)
+	_briefing_name=_label("",23,CREAM);_briefing_name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;contents.add_child(_briefing_name)
+	_briefing_conditions=_label("",16,MUTED);_briefing_conditions.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;contents.add_child(_briefing_conditions)
+	_briefing_counts=_label("",16,GOLD);contents.add_child(_briefing_counts)
+	_briefing_objectives=VBoxContainer.new();_briefing_objectives.add_theme_constant_override("separation",8);contents.add_child(_briefing_objectives)
+	var note:=_label("Основные цели можно выполнять в любом порядке. Побочные места обнаруживаются в операции.",16,MUTED)
+	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;contents.add_child(note)
+	_briefing_overlay.hide();_center_briefing()
 
 func _apply_fit()->void:
 	if not is_instance_valid(_content) or size.x<=0 or size.y<=0:return
@@ -413,7 +510,7 @@ func _apply_fit()->void:
 	_content.size=need
 	var s:=minf(MAX_BOARD_SCALE,minf(safe_size.x/need.x,safe_size.y/need.y))
 	_content.scale=Vector2.ONE*s;_content.position=(size-need*s)*.5
-	_center_drawer()
+	_center_drawer();_center_briefing()
 
 func _fit_drawer()->void:
 	if not is_instance_valid(_drawer) or not _drawer.visible:return
