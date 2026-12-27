@@ -288,6 +288,8 @@ func _begin_stage() -> void:
 		state["capture_site_time"]=0.0
 		state["capture_site_ready"]=false
 		state["capture_delivered"]=false
+		state["capture_terminal_started"]=false
+		state["capture_terminal_verified"]=false
 		if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:
 			checkpoint_prop.texture=preload("res://assets/missions/route_marker_idle.svg")
 			checkpoint_prop.scale=Vector2.ONE*(59.0/checkpoint_prop.texture.get_width())
@@ -654,6 +656,9 @@ func instruction() -> String:
 			return "3/4 · Архив %d/3 · сверяйте записи в любом порядке" % int(state.get("archive_step", 0))
 		return "4/4 · Заражённый командир появился"
 	if mode == "flag":
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2 and not bool(state.get("capture_terminal_started",false)):return "1/4 · E — табель поста; полотно можно доставить отдельно"
+			if stage>=2 and int(state.get("phase",1))==1 and not bool(state.get("capture_terminal_verified",false)):return "3/4 · E — зарегистрируйте пост у мачты"
 		if stage<2:
 			var site_ready:=bool(state.get("capture_site_ready",false))
 			var delivered:=bool(state.get("capture_delivered",false))
@@ -1069,7 +1074,9 @@ func _tick_plane_records(delta:float)->void:
 func _tick_capture_preparation(delta:float)->void:
 	var base:Vector2=state.get("capture_site",checkpoint)
 	var duration:=float(route[0][3])
-	if not bool(state.get("capture_site_ready",false)) and mission.any_player_in_radius(base,78.):
+	var terminal:bool=mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled()
+	var preparation_active:bool=bool(state.get("capture_terminal_started",false)) if terminal else mission.any_player_in_radius(base,78.)
+	if not bool(state.get("capture_site_ready",false)) and preparation_active:
 		var before:=float(state.get("capture_site_time",0.0))
 		var after:=minf(duration,before+delta)
 		if before<duration*.5 and after>=duration*.5:_spawn_wave(4)
@@ -1255,6 +1262,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="flag":
+		if stage<2 and not bool(state.get("capture_terminal_started",false)):
+			return {"key":"capture_roster","kind":"roster","pos":state.get("capture_site",checkpoint),"title":"ЛОТОС-СЕВЕР  /  ТАБЕЛЬ ПОСТА"}
+		if stage>=route.size() and int(state.get("phase",1))==1 and not bool(state.get("capture_terminal_verified",false)):
+			return {"key":"capture_register","kind":"sort","pos":zone,"title":"ЛОТОС-СЕВЕР  /  РЕГИСТРАЦИЯ ПОСТА"}
 	if mode=="search":
 		if stage<2 and not bool(state.get("search_terminal_running",false)):
 			return {"key":"search_%d"%stage,"kind":"missing" if stage==0 else "sort","pos":checkpoint,"title":"АРХИВ  /  ПОИСКОВЫЕ ОТМЕТКИ" if stage==0 else "АРХИВ  /  ПУТЕВЫЕ ЛИСТЫ"}
@@ -1275,6 +1287,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="flag":
+		if key=="capture_roster":
+			state["capture_terminal_started"]=true
+			mission.notify_objective_message(self,"ТАБЕЛЬ ПРИНЯТ · ПОДГОТОВКА ПОСТА")
+		else:
+			state["capture_terminal_verified"]=true
+			mission.notify_objective_message(self,"ПОСТ ЗАРЕГИСТРИРОВАН")
 	elif mode=="search":
 		if key=="search_receipt":
 			state["search_terminal_accepted"]=true
@@ -1846,6 +1865,9 @@ func _start_flag() -> void:
 
 func _tick_flag(delta: float) -> void:
 	if int(state.get("phase", 1)) == 1:
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("capture_terminal_verified",false)):
+			state["raising"]=false
+			return
 		var flag_node: Node2D = state.get("flag")
 		var center: Vector2 = flag_node.global_position if is_instance_valid(flag_node) else zone
 		var radius := float(params.get("zone_radius", 70.0))

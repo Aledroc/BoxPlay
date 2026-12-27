@@ -14,6 +14,7 @@ func clear_enemies(world:MissionWorld)->void:
 func _run()->void:
 	var world:=SCENE.instantiate() as MissionWorld
 	world.mission_seed=777;world.difficulty_index=2
+	world.field_terminals_enabled=false # prior interaction path retained for deferred multiplayer
 	add_child(world);await get_tree().process_frame;await get_tree().process_frame
 	world.set_process(false);world._end_intro();world.phase="station"
 	var obj:MissionObjective

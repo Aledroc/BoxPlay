@@ -28,7 +28,7 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 		var b:=(a+rng.randi_range(1,3))%4
 		values[a]=-1;values[b]=-1
 		return {"kind":kind,"target":target,"values":values,"solved":false}
-	if kind=="ledger":
+	if kind in ["ledger","roster"]:
 		var legend:Array[int]=[0,1,2]
 		for i in range(2,0,-1):
 			var j:=rng.randi_range(0,i)
@@ -98,12 +98,13 @@ func _refresh(note:String="")->void:
 		_tiles.remove_child(child);child.queue_free()
 	var rotate:bool=puzzle.get("kind")=="rotate"
 	var sorting:bool=puzzle.get("kind")=="sort"
-	var ledger:bool=puzzle.get("kind")=="ledger"
+	var roster:bool=puzzle.get("kind")=="roster"
+	var ledger:bool=puzzle.get("kind") in ["ledger","roster"]
 	var missing:bool=puzzle.get("kind")=="missing"
-	var glyphs:Array=ARROWS if rotate else (["I","II","III"] if ledger else GLYPHS)
+	var glyphs:Array=ARROWS if rotate else (["РЯБЬ","ШОВ","ФАРА"] if roster else (["I","II","III"] if ledger else GLYPHS))
 	var target:Array=puzzle.target
 	var values:Array=puzzle.values
-	_instruction.text="Разложите квитанции по напечатанным группам." if ledger else ("Впишите только отсутствующие знаки." if missing else ("Переставьте четыре страницы по образцу." if sorting else ("Поверните три плитки до совпадения с образцом." if rotate else "Выбирайте значки по образцу, слева направо.")))
+	_instruction.text=("Сверьте жетоны с открытым табелем позывных." if roster else "Разложите квитанции по напечатанным группам.") if ledger else ("Впишите только отсутствующие знаки." if missing else ("Переставьте четыре страницы по образцу." if sorting else ("Поверните три плитки до совпадения с образцом." if rotate else "Выбирайте значки по образцу, слева направо.")))
 	var ref:Array[String]=[]
 	if ledger:
 		for i in 3:ref.append("%s → %s"%[GLYPHS[i],glyphs[int(puzzle.legend[i])]])
@@ -128,7 +129,7 @@ func _refresh(note:String="")->void:
 			b.pressed.connect(func():cursor=i;command("up"))
 	else:
 		for i in glyphs.size():
-			var b:=Button.new();b.custom_minimum_size=Vector2(70,54);b.text=String(glyphs[i]);VietnamTheme.apply_button(b,23);_tiles.add_child(b)
+			var b:=Button.new();b.custom_minimum_size=Vector2(100 if roster else 70,54);b.text=String(glyphs[i]);VietnamTheme.apply_button(b,18 if roster else 23);_tiles.add_child(b)
 			if i==cursor:b.add_theme_color_override("font_color",Color("#ffe496"))
 			b.pressed.connect(func():cursor=i;command("confirm"))
 	var confirmed:=0
@@ -152,7 +153,7 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty() or bool(puzzle.get("solved",false)):return
 	var rotate:bool=puzzle.kind=="rotate"
 	var sorting:bool=puzzle.kind=="sort"
-	var slots:int=puzzle.values.size() if sorting or rotate else (3 if puzzle.kind=="ledger" else 4)
+	var slots:int=puzzle.values.size() if sorting or rotate else (3 if puzzle.kind in ["ledger","roster"] else 4)
 	if action=="left":cursor=posmod(cursor-1,slots)
 	elif action=="right":cursor=posmod(cursor+1,slots)
 	elif sorting and action in ["up","down"]:
