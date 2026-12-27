@@ -2299,8 +2299,6 @@ func _tick_station(delta: float) -> void:
 	if players_alive.is_empty():
 		return
 	var focus_pos := players_alive[0].global_position
-	var best_idx := station_index
-	var best_dist := INF
 	var any_remaining := false
 	# Do not start a second countdown when a convoy crosses another station.
 	var occupied := false
@@ -2314,27 +2312,14 @@ func _tick_station(delta: float) -> void:
 		if obj.is_done() or obj.is_failed():
 			continue
 		any_remaining = true
-		var trigger_pos := obj.zone
+		var trigger_pos := _station_entry_position(obj)
 		var dispatch_entry:bool=obj.mode=="deliver" and obj.stage==0 and field_terminal_enabled()
-		if dispatch_entry:trigger_pos=Vector2(obj.state.get("dispatch_base",obj.zone))
-		if obj.mode == "escort":
-			var jeep_node: Node2D = obj.state.get("jeep")
-			if is_instance_valid(jeep_node):
-				trigger_pos = jeep_node.global_position
-		var dist := focus_pos.distance_to(trigger_pos)
-		if dispatch_entry:dist=minf(dist,focus_pos.distance_to(obj.zone))
-		if dist < best_dist:
-			best_dist = dist
-			best_idx = i
 
 		if not bool(obj.state.get("started", false)):
 			if occupied:
 				continue
 			if not bool(obj.state.get("hinted", false)) and (_any_player_near_pos(trigger_pos, STATION_HINT) or (dispatch_entry and _any_player_near_pos(obj.zone,STATION_HINT))):
 				obj.state["hinted"] = true
-				station_index = i
-				if _hud and is_instance_valid(_hud):
-					_hud.set_active_desc(str(obj.definition.get("desc", "")))
 			if _any_player_near_pos(trigger_pos, STATION_TRIGGER) or (dispatch_entry and _any_player_near_pos(obj.zone,STATION_TRIGGER)):
 				obj.state["started"] = true
 				occupied = true
@@ -2356,9 +2341,41 @@ func _tick_station(delta: float) -> void:
 		phase = "extraction"
 		_open_extraction()
 		return
-	if best_idx >= 0 and best_idx < objectives.size():
-		if station_index<0 or station_index>=objectives.size() or objectives[station_index].is_done() or objectives[station_index].is_failed():
-			station_index = best_idx
+	if phase=="station":
+		_refresh_station_focus(focus_pos)
+
+
+# The compass, map and proximity trigger agree on a dormant task's entry.
+func _station_entry_position(obj:MissionObjective)->Vector2:
+	if obj.mode=="deliver" and obj.stage==0 and field_terminal_enabled():
+		return Vector2(obj.state.get("dispatch_base",obj.zone))
+	if obj.mode=="escort":
+		var jeep:Node2D=obj.state.get("jeep")
+		if is_instance_valid(jeep):return jeep.global_position
+	return obj.zone
+
+
+# A task already in progress stays selected. Otherwise use actual distance,
+# with a small buffer so walking along the boundary does not flicker.
+func _refresh_station_focus(focus_pos:Vector2)->void:
+	var best_idx:=-1
+	var best_dist:=INF
+	for i in objectives.size():
+		var obj:=objectives[i]
+		if obj.done or obj.failed:continue
+		if bool(obj.state.get("started",false)):
+			station_index=i
+			return
+		var dist:=focus_pos.distance_to(_station_entry_position(obj))
+		if dist<best_dist:
+			best_dist=dist
+			best_idx=i
+	if best_idx<0:return
+	if station_index>=0 and station_index<objectives.size():
+		var current:=objectives[station_index]
+		if not current.done and not current.failed and focus_pos.distance_to(_station_entry_position(current))<=best_dist+80.:
+			return
+	station_index=best_idx
 
 
 func _tick_client_extraction_visual(delta:float)->void:
@@ -5911,7 +5928,7 @@ func _update_search_prompt(actor:PlayerEntity)->void:
 
 
 func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
-	var pos := Vector2(obj.state.get("dispatch_base",obj.zone)) if obj.mode=="deliver" and obj.stage==0 and field_terminal_enabled() else obj.zone
+	var pos := _station_entry_position(obj)
 	if obj.state.get("started", false):
 		if not obj.cargo.is_empty():
 			pos = obj.dropoff

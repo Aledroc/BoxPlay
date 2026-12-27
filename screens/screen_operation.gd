@@ -926,8 +926,7 @@ func _refresh_operation_info() -> void:
 	if _op_briefing_label:
 		var dispatch:=""
 		if not briefing.stations.is_empty():
-			var first:Dictionary=briefing.stations[0]
-			dispatch="ШТАБ «ЛОТОС-СЕВЕР» / ГРУППА ЧЁРНОГО ЛОТОСА\nРайон: "+MapNoise.TITLES[biome_id]+". Первая задача: "+str(first.codename)+" — "+str(first.objective.title)+". Подтвердите обозначенные цели и возвращайтесь к эвакуации. Остальные находки — по возможности."
+			dispatch="ШТАБ «ЛОТОС-СЕВЕР» / ГРУППА ЧЁРНОГО ЛОТОСА\nРайон: "+MapNoise.TITLES[biome_id]+". Выполняйте главные цели в любом порядке, по одной. Затем возвращайтесь к эвакуации. Остальные находки — по возможности."
 		_op_briefing_divider.visible=not dispatch.is_empty()
 		_op_briefing_label.visible=not dispatch.is_empty()
 		_op_briefing_label.text=dispatch
