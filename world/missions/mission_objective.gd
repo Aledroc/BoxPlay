@@ -594,7 +594,7 @@ func instruction() -> String:
 	if mode=="artillery_battery" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if not bool(state.get("support_terminal_started",false)):return "1/2 · E — сверка лагерных знаков"
-			if int(state.get("support_count",0))==2:return "1/2 · Обработка журнала" if bool(state.get("support_terminal_received",false)) else "1/2 · E — подпишите журнал лагеря"
+			if int(state.get("support_count",0))==2:return "1/2 · Обработка журнала · %dс · можно отойти" % maxi(0,ceili(6.0-float(state.get("support_hold",0.0)))) if bool(state.get("support_terminal_received",false)) else "1/2 · E — подпишите журнал лагеря"
 		return "1/2 · Подтвердите два лагерных сигнала в любом порядке · %d/2" % int(state.get("support_count",0)) if int(state.get("support_count",0))<2 else "1/2 · Подтвердите общий журнал у доски"
 	if mode=="deliver" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
@@ -2193,6 +2193,9 @@ func _main_ratio() -> float:
 ## Short line for the task list on the left of the screen.
 func status_text() -> String:
 	if mode=="artillery_battery" and not done and not failed and not route.is_empty() and stage<route.size():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if not bool(state.get("support_terminal_started",false)):return "1/2 · Знаки [E]"
+			if int(state.get("support_count",0))==2 and not bool(state.get("support_terminal_received",false)):return "1/2 · Журнал [E]"
 		return "1/2 · %d/2" % int(state.get("support_count",0)) if int(state.get("support_count",0))<2 else "1/2 · Журнал %dс" % maxi(0,ceili(6.0-float(state.get("support_hold",0.0))))
 	if mode=="deliver" and not done and not failed and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
