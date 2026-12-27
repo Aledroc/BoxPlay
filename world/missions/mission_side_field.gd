@@ -14,6 +14,9 @@ var bonus_xp:=0
 var zone:=Vector2.ZERO
 var receiver_pos:=Vector2.ZERO
 var book_pos:=Vector2.ZERO
+# The displayed ground position stays on verified terrain while the
+# carrier's last observed position also follows a blocked or wet point.
+var _carrier_last_position:=Vector2.INF
 var world:Node
 var post:Sprite2D
 var desk:Sprite2D
@@ -82,9 +85,19 @@ func _ensure_layout()->bool:
 	zone=source;receiver_pos=target;book_pos=paper;ready=true
 	_update_art();return true
 
+func _restore_ground_position(desired:Vector2)->void:
+	var point:Vector2=world.mission_cargo_drop_position(desired,book_pos)
+	if point.is_finite():book_pos=point
+	_carrier_last_position=Vector2.INF
+
+func _observe_carrier_position()->void:
+	if not is_instance_valid(carrier):return
+	_carrier_last_position=carrier.global_position
+	if world.mission_cargo_ground_valid(_carrier_last_position):book_pos=_carrier_last_position
+
 func put_down(player:PlayerEntity)->void:
 	if not is_instance_valid(carrier) or carrier!=player:return
-	if world.is_spawn_pos_walkable(player.global_position,0.):book_pos=player.global_position
+	_restore_ground_position(player.global_position)
 	world.set_carrying(player,false)
 	carrier=null;carrier_slot=0;ignore_player=player
 	_update_art()
@@ -111,16 +124,19 @@ func tick(delta:float)->void:
 			var alive:Array=world.get_alive_players()
 			if carrier_slot>0 and (not is_instance_valid(carrier) or carrier not in alive):
 				if is_instance_valid(carrier):put_down(carrier)
-				else:carrier_slot=0;carrier=null
+				else:
+					_restore_ground_position(_carrier_last_position)
+					carrier_slot=0;carrier=null
 			if not is_instance_valid(carrier):
 				for player in alive:
 					if player==ignore_player and player.global_position.distance_to(book_pos)>32.:ignore_player=null
 					if player.carrying_cargo or player==ignore_player or player.global_position.distance_to(book_pos)>32.:continue
 					carrier=player;carrier_slot=player.player_index
+					_observe_carrier_position()
 					world.set_carrying(player,true);player.carrying_shell=false;player.cargo_texture=DIARY
 					break
 			else:
-				if world.is_spawn_pos_walkable(carrier.global_position,0.):book_pos=carrier.global_position
+				_observe_carrier_position()
 				if carrier.global_position.distance_to(receiver_pos)<=42.:
 					world.set_carrying(carrier,false);carrier=null;carrier_slot=0
 					book_pos=receiver_pos+Vector2(-9.,4.);stage=2;elapsed=0.
