@@ -656,8 +656,19 @@ func instruction() -> String:
 		return "3/4 · Читается запись · оставайтесь в круге" if state.get("reading",false) else "3/4 · Чтение ждёт · вернитесь к самолёту"
 	if mode == "upload" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if stage<2 and not bool(state.get("upload_terminal_started",false)):return "1–2/3 · E — контрольная запись; груз можно доставить отдельно"
-			if stage>=2 and int(state.get("packets",0))==3:return "3/3 · E — поставьте контрольные печати"
+			if stage<2:
+				var recording:=bool(state.get("upload_terminal_started",false))
+				var ready:=bool(state.get("upload_record_ready",false))
+				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
+				if carrying:
+					if not recording:return "1/3 · Принесите груз к станции · затем запись [E]"
+					return "1/3 · Принесите груз к станции · запись готова" if ready else "1/3 · Принесите груз к станции · запись %dс"%_upload_record_seconds()
+				if not recording:
+					return "2/3 · E — контрольная запись" if stage==1 else "1–2/3 · E — контрольная запись; груз можно доставить отдельно"
+				if ready:return "1/3 · Запись готова · подберите груз"
+				return "2/3 · Запись %dс · можно отойти"%_upload_record_seconds() if stage==1 else "1–2/3 · Запись %dс · можно отойти за грузом"%_upload_record_seconds()
+			if int(state.get("packets",0))>=3:
+				return "3/3 · Печати приняты · завершение" if bool(state.get("upload_terminal_verified",false)) else "3/3 · Все пакеты приняты · E — поставьте контрольные печати"
 		if stage == 0:
 			for item in cargo:
 				if is_instance_valid(item.carrier):
@@ -1090,6 +1101,9 @@ func _begin_upload_record()->void:
 	state["upload_cargo_ready"]=false
 	state["upload_terminal_started"]=false
 	state["upload_terminal_verified"]=false
+
+func _upload_record_seconds()->int:
+	return maxi(0,ceili(float(route[1][3])-float(state.get("upload_record_time",0.0))))
 
 func _tick_upload_record(delta:float)->void:
 	var pos:Vector2=state.get("upload_record_pos",zone)
@@ -2168,6 +2182,14 @@ func status_text() -> String:
 			return "3/4 · Чтение %dс"%_plane_read_seconds()
 		return "3/4 · %d%%" % roundi(float(state.get("progress",0.0))*100.0) if state.get("reading",false) else "3/4 · Пауза"
 	if mode == "upload" and not done and not failed and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2:
+				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
+				if carrying:return "Груз · запись [E]" if not bool(state.get("upload_terminal_started",false)) else ("Груз · готово" if bool(state.get("upload_record_ready",false)) else "Груз · %dс"%_upload_record_seconds())
+				if not bool(state.get("upload_terminal_started",false)):return "Ввод [E]"
+				if bool(state.get("upload_record_ready",false)):return "Груз · запись готова"
+				return "Запись %dс"%_upload_record_seconds() if stage==1 else "Груз · запись %dс"%_upload_record_seconds()
+			if int(state.get("packets",0))>=3:return "Печати приняты" if bool(state.get("upload_terminal_verified",false)) else "Печати [E]"
 		if stage == 0:
 			return "Груз · запись %d%%" % roundi(clampf(float(state.get("upload_record_time",0.0))/float(route[1][3]),0.0,1.0)*100.0)
 		if stage == 1:
