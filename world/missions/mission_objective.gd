@@ -1087,8 +1087,19 @@ func _tick_support_relay(delta:float,duration:float)->void:
 	var per:=8.0
 	stage_time=0.0
 	var next:=-1
+	# Each participant confirms one nearby unfinished fictional marker.
+	var occupied:Dictionary={}
+	for p in mission.alive_players():
+		var nearest:=-1
+		var distance:=44.0
+		for i in points.size():
+			var d:float=p.global_position.distance_to(points[i])
+			if not bool(acked[i]) and d<=distance:
+				distance=d
+				nearest=i
+		if nearest>=0:occupied[nearest]=true
 	for i in 2:
-		if not bool(acked[i]) and mission.any_player_in_radius(points[i],44.0):
+		if not bool(acked[i]) and occupied.has(i):
 			times[i]=minf(per,float(times[i])+delta)
 			if float(times[i])>=per:
 				acked[i]=true
