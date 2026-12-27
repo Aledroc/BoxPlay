@@ -315,6 +315,11 @@ func take_damage_info(info: Dictionary) -> Dictionary:
 			hit_zone = DamageSystem.ZONE_BODY
 
 	var effective_armor: int = get_effective_armor(hit_zone, hit_direction)
+	# The game's bomber is resistant, not a fully immune opponent. Preserve
+	# its configured armor and the special tank/queen rules; an otherwise
+	# rejected ordinary virtual hit on the bomber is a reduced glancing hit.
+	if monster_id=="bomber" and damage_type==DamageSystem.TYPE_BALLISTIC:
+		effective_armor=mini(effective_armor,clampi(penetration,0,DamageSystem.ARMOR_FORTIFIED)+1)
 	var result: Dictionary = DamageSystem.resolve_hit(
 		raw_damage,
 		penetration,
