@@ -311,6 +311,7 @@ func _begin_stage() -> void:
 			_add_cargo(checkpoint, zone)
 		if mode=="destroy" and stage==0:_ensure_inventory_points()
 		if mode=="escort" and stage==0:_begin_escort_check()
+		if mode=="upload" and stage==0:_begin_upload_record()
 	else:
 		checkpoint_prop = prop
 		if task[1]=="support_relay":
@@ -522,10 +523,10 @@ func instruction() -> String:
 		if stage == 0:
 			for item in cargo:
 				if is_instance_valid(item.carrier):
-					return "1/3 · Принесите аккумулятор к станции · G — положить"
-			return "1/3 · Подберите аккумулятор"
+					return "1–2/3 · Принесите груз к станции · G — положить"
+			return "1–2/3 · Груз или контрольная запись" if not bool(state.get("upload_record_ready",false)) else "1/3 · Подберите аккумулятор"
 		if stage == 1:
-			return "2/3 · Подтвердите контрольную запись"
+			return "2/3 · Подтвердите запись у архивной отметки"
 		if state.get("jammed",false):
 			return "3/3 · Пауза передачи · восстановите игровую зону"
 		if not state.get("online",false):
@@ -667,6 +668,9 @@ func _tick_stage(delta: float) -> void:
 	if mode=="escort" and stage<2:
 		_tick_escort_preparation(delta)
 		return
+	if mode=="upload" and stage<2:
+		_tick_upload_record(delta)
+		return
 	var task: Array = route[stage]
 	if mode=="destroy" and stage==0:
 		# Independent stock inspection is available while another player carries the ledger.
@@ -782,6 +786,53 @@ func _tick_escort_preparation(delta:float)->void:
 		stage=1
 		checkpoint=pos
 		stage_time=float(state.get("escort_check_time",0.0))
+	else:
+		stage=0
+		stage_time=0.0
+
+
+# Independent fictional archive paperwork. This is only the existing
+# game timer and ordinary carried prop; no real communications logic.
+func _begin_upload_record()->void:
+	var pos:Vector2=_stage_points[1]
+	var mark:Sprite2D=_stage_props[1] as Sprite2D
+	if is_instance_valid(mark):
+		mark.texture=preload("res://assets/missions/route_marker_idle.svg")
+		mark.scale=Vector2.ONE*(59.0/mark.texture.get_width())
+		mark.offset.y=-mark.texture.get_height()*.28
+		mission.attach_route_marker(mark)
+	state["upload_record_pos"]=pos
+	state["upload_record_marker"]=mark
+	state["upload_record_time"]=0.0
+	state["upload_record_ready"]=false
+	state["upload_cargo_ready"]=false
+
+func _tick_upload_record(delta:float)->void:
+	var pos:Vector2=state.get("upload_record_pos",zone)
+	var duration:=float(route[1][3])
+	if not bool(state.get("upload_record_ready",false)) and mission.any_player_in_radius(pos,78.0):
+		var before:=float(state.get("upload_record_time",0.0))
+		var after:=minf(duration,before+delta)
+		if before<duration*.5 and after>=duration*.5:_spawn_wave(4)
+		state["upload_record_time"]=after
+		if after>=duration:
+			state["upload_record_ready"]=true
+			var mark:Sprite2D=state.get("upload_record_marker")
+			if is_instance_valid(mark):mark.texture=preload("res://assets/missions/route_marker_checked.svg")
+			mission.notify_objective_message(self,"КОНТРОЛЬНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	if not bool(state.get("upload_cargo_ready",false)):
+		if not cargo.is_empty():_tick_cargo()
+		if cargo.is_empty():
+			state["upload_cargo_ready"]=true
+			mission.notify_objective_message(self,"ГРУЗ У СТАНЦИИ ПРИНЯТ")
+	if bool(state.get("upload_record_ready",false)) and bool(state.get("upload_cargo_ready",false)):
+		stage=2
+		_begin_stage()
+		mission.notify_objective_message(self,instruction())
+	elif bool(state.get("upload_cargo_ready",false)):
+		stage=1
+		checkpoint=pos
+		stage_time=float(state.get("upload_record_time",0.0))
 	else:
 		stage=0
 		stage_time=0.0
@@ -1182,6 +1233,12 @@ func tick(delta: float) -> void:
 func progress_ratio() -> float:
 	if done:
 		return 1.0
+	if mode=="upload" and stage<2 and route.size()>=2:
+		var record:=float(state.get("upload_record_time",0.0))/float(route[1][3])
+		var delivered:=bool(state.get("upload_cargo_ready",false))
+		# Keep the existing visual-stage boundary accurate: the station is
+		# still unpowered when only the paperwork is finished.
+		return (float(delivered)+clampf(record,0.0,1.0 if delivered else .99))/3.0
 	if mode=="escort" and stage<2 and route.size()>=2:
 		var prepared:=1.0 if bool(state.get("escort_check_ready",false)) else minf(.99,float(state.get("escort_check_time",0.0))/float(route[1][3]))
 		return (prepared+float(bool(state.get("escort_cargo_ready",false))))/3.0
@@ -1262,7 +1319,7 @@ func status_text() -> String:
 		return "3/4 · %d%%" % roundi(float(state.get("progress",0.0))*100.0) if state.get("reading",false) else "3/4 · Пауза"
 	if mode == "upload" and not done and not failed and not route.is_empty():
 		if stage == 0:
-			return "1/3 · Батарея"
+			return "Груз · запись %d%%" % roundi(clampf(float(state.get("upload_record_time",0.0))/float(route[1][3]),0.0,1.0)*100.0)
 		if stage == 1:
 			return "2/3 · %dс" % maxi(0,ceili(float(route[1][3])-stage_time))
 		if state.get("jammed",false) or not state.get("online",false):

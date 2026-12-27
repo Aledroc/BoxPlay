@@ -40,12 +40,25 @@ func _run()->void:
 	var player:=world._get_local_player()
 	player.global_position=obj.zone;world._tick_station(0.0)
 	check(obj.state.get("started",false) and obj.stage==0 and obj.cargo.size()==1,"stage 1 activates actual battery delivery")
+	var mark:Sprite2D=obj.state.upload_record_marker
+	var mark_pos:Vector2=obj.state.upload_record_pos
+	var duration:=float(obj.route[1][3])
+	check(is_instance_valid(mark) and mark.has_node("RouteMarkerVisual") and world.is_spawn_pos_walkable(mark_pos) and mark_pos.distance_to(obj.cargo[0].box.global_position)>156.0,"separate native archive role")
+	player.global_position=mark_pos;obj.tick(duration*.5);world._update_upload_visuals()
+	check(obj.stage==0 and obj.cargo.size()==1 and absf(float(obj.state.upload_record_time)-duration*.5)<.001 and not art.powered,"record progresses independently, station remains unpowered")
+	var ring_ok:=false
+	for ring in world._collect_objective_rings():
+		if Vector2(ring.x,ring.y).distance_to(mark_pos)<.001 and absf(ring.w-.5)<.001:ring_ok=true
+	check(ring_ok,"early archive progress shown on ground")
+	player.global_position=obj.zone;obj.tick(1.0)
+	check(absf(float(obj.state.upload_record_time)-duration*.5)<.001,"leaving pauses archive progress")
+	player.global_position=mark_pos;obj.tick(duration*.5+.1);world._update_upload_visuals()
+	check(obj.stage==0 and obj.state.upload_record_ready and not art.powered and mark.texture.resource_path.ends_with("route_marker_checked.svg"),"record can finish first without falsely powering console")
 	player.global_position=obj.cargo[0].box.global_position;obj.tick(.1)
 	check(player.carrying_cargo and player.cargo_texture.resource_path.ends_with("battery.svg"),"actual battery pickup")
 	player.global_position=obj.dropoff;obj.tick(.1);world._update_upload_visuals()
-	check(obj.stage==1 and not player.carrying_cargo and art.powered,"stage 2 delivered power visual")
-	player.global_position=obj.checkpoint;obj.tick(float(obj.route[1][3])+.1)
-	check(obj.stage==2 and obj.state.progress==0.0 and obj.state.packets==0,"stage 3 real packet task")
+	check(obj.stage==2 and not player.carrying_cargo and art.powered and obj.state.upload_cargo_ready and obj.state.upload_record_ready,"both roles unlock powered console")
+	check(obj.state.progress==0.0 and obj.state.packets==0,"stage 3 original fictional transfer starts only after both roles")
 	player.global_position=obj.zone+Vector2(120,0);obj.tick(4.0);world._update_upload_visuals()
 	check(obj.state.progress==0.0 and not art.online,"no remote progress before entering")
 	player.global_position=obj.zone;obj.tick(4.0);world._update_upload_visuals()
