@@ -23,6 +23,7 @@ const DEFAULT_PRESETS:=[
 	{"name":"РЕЗЕРВ","weapons":["shotgun","pistol","grenade"],"stratagems":["barricade_sandbags","flare","m79","turret_mortar"]}
 ]
 const BASE_SIZE:=Vector2(1220,670)
+const MAX_BOARD_SCALE:=1.0
 const INK:=Color("#13180f")
 const OLIVE:=Color("#303c27")
 const PANEL:=Color("#222d1d")
@@ -311,8 +312,10 @@ func _refresh_balance()->void:
 
 # ---------- Canvas and simultaneous squad cards ----------
 func _build_ui()->void:
-	var dim:=ColorRect.new();dim.set_anchors_preset(Control.PRESET_FULL_RECT);dim.color=Color(.035,.05,.025,.90);add_child(dim)
+	var dim:=ColorRect.new();dim.set_anchors_preset(Control.PRESET_FULL_RECT);dim.color=Color(.035,.05,.025,.64);add_child(dim)
 	_content=Control.new();_content.size=BASE_SIZE;add_child(_content)
+	var board:=Panel.new();board.set_anchors_preset(Control.PRESET_FULL_RECT);board.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	board.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#192117"),Color("#746d4f"),2,3,0,0));_content.add_child(board)
 	var margin:=MarginContainer.new();_margin=margin;margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left",18);margin.add_theme_constant_override("margin_right",18)
 	margin.add_theme_constant_override("margin_top",14);margin.add_theme_constant_override("margin_bottom",14);_content.add_child(margin)
@@ -339,8 +342,11 @@ func _apply_fit()->void:
 	# The four cards stay side by side, but at 800 px, a 9 pt label on
 	# the virtual canvas would be only 5.9 px. Reserve space for its text
 	# before sizing the artwork instead of simply magnifying the entire UI.
-	var nominal:=minf(size.x/BASE_SIZE.x,size.y/BASE_SIZE.y)
-	var floor_now:=clampi(ceili(9.0/maxf(nominal,0.01)),9,16)
+	var safe_size:=size
+	if size.x>=1000.0: # Keep a visible margin around the dossier on wide screens.
+		safe_size*=Vector2(.90,.92)
+	var nominal:=minf(MAX_BOARD_SCALE,minf(safe_size.x/BASE_SIZE.x,safe_size.y/BASE_SIZE.y))
+	var floor_now:=clampi(ceili(9.8/maxf(nominal,0.01)),9,16)
 	if floor_now!=_text_floor:
 		_text_floor=floor_now
 		for ctl:Control in _content.find_children("*","Control",true,false):
@@ -353,15 +359,27 @@ func _apply_fit()->void:
 			if ctl.has_meta("field_icon_height"):
 				ctl.custom_minimum_size.y=maxi(10,int(ctl.get_meta("field_icon_height"))-maxi(_text_floor-10,0)*3)
 			elif ctl.has_meta("field_strat_slot"):
-				ctl.custom_minimum_size.y=103 if _text_floor>11 else 78
+				ctl.custom_minimum_size.y=103 if _text_floor>10 else 78
 		_apply_fit.call_deferred() # Refit after the container minima settle.
 	var need:=BASE_SIZE
 	if is_instance_valid(_margin):
 		var minimum:=_margin.get_combined_minimum_size()
 		need=Vector2(maxf(need.x,minimum.x),maxf(need.y,minimum.y))
 	_content.size=need
-	var s:=minf(size.x/need.x,size.y/need.y)
+	var s:=minf(MAX_BOARD_SCALE,minf(safe_size.x/need.x,safe_size.y/need.y))
 	_content.scale=Vector2.ONE*s;_content.position=(size-need*s)*.5
+	_center_drawer()
+
+func _fit_drawer()->void:
+	if not is_instance_valid(_drawer) or not _drawer.visible:return
+	# Wrapping labels can temporarily report a very tall minimum while the
+	# columns are being laid out. Refit once their actual widths are assigned.
+	_drawer.size=Vector2(1024,504)
+	_center_drawer()
+
+func _center_drawer()->void:
+	if is_instance_valid(_drawer):
+		_drawer.position=(_content.size-_drawer.size)*.5
 
 func _build_card(parent:HBoxContainer,slot:int)->void:
 	var card:=PanelContainer.new();card.name="Operative%d"%slot;card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -493,6 +511,8 @@ func _refresh_ready_button()->void:
 func _build_drawer()->void:
 	_drawer=PanelContainer.new();_drawer.name="SelectionDrawer";_drawer.position=Vector2(98,86);_drawer.size=Vector2(1024,504)
 	_drawer.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#20291b"),GOLD,3,5,14,12));_content.add_child(_drawer)
+	_drawer.resized.connect(_center_drawer)
+	_drawer.minimum_size_changed.connect(_fit_drawer.call_deferred)
 	var v:=VBoxContainer.new();v.add_theme_constant_override("separation",9);_drawer.add_child(v)
 	var head:=HBoxContainer.new();v.add_child(head)
 	_drawer_title=_label("ВЫБОР",22,GOLD);_drawer_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;head.add_child(_drawer_title)
@@ -522,12 +542,12 @@ func _build_drawer()->void:
 func _open_weapon(slot:int)->void:
 	_drawer_kind="weapon";_drawer_slot=slot;_preview_id=current_weapons[slot]
 	_drawer_title.text="ВЫБОР · "+CATEGORY_LABELS[slot];_drawer_notice.text=""
-	_rebuild_drawer_list();_refresh_preview();_drawer.show()
+	_rebuild_drawer_list();_refresh_preview();_drawer.show();_fit_drawer.call_deferred()
 
 func _open_stratagem(slot:int)->void:
 	_drawer_kind="stratagem";_drawer_slot=slot;_preview_id=current_stratagems[slot]
 	_drawer_title.text="СТРАТАГЕМЫ · СЛОТ %d"%(slot+1);_drawer_notice.text=""
-	_rebuild_drawer_list();_refresh_preview();_drawer.show()
+	_rebuild_drawer_list();_refresh_preview();_drawer.show();_fit_drawer.call_deferred()
 
 func _rebuild_drawer_list()->void:
 	for child in _drawer_list.get_children():_drawer_list.remove_child(child);child.queue_free()
@@ -587,6 +607,7 @@ func _refresh_preview()->void:
 		_drawer_cost.text=" · ".join(costs) if not costs.is_empty() else str(check.get("reason",""))
 		_drawer_buy.disabled=not available or not bool(check.get("ok",false))
 	_drawer_pick.disabled=not available
+	if _drawer.visible:_fit_drawer.call_deferred()
 
 func _pick_preview()->void:
 	if _drawer_kind=="weapon":set_weapon(CATEGORY_IDS[_drawer_slot],_preview_id)
