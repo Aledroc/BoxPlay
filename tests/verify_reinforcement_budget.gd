@@ -33,16 +33,19 @@ func launch_mission()->void:
 func solo_test()->void:
  mission=load("res://world/missions/mission_world.tscn").instantiate();mission.mission_seed=777
  get_tree().root.add_child(mission);get_tree().current_scene=mission
- check(mission.players.size()==1 and mission.reinforcements_left==5,"solo starts with five")
- var p:PlayerEntity=mission.players[0]
- check(not mission.stratagem_controller.is_stratagem_available("reinforce",mission).ok,"no fallen operatives cannot consume call")
+ mission.set_process(false);mission.set_physics_process(false);mission._end_intro()
+ var p:PlayerEntity=mission.players[0];p.set_physics_process(false)
+ check(mission.players.size()==1 and mission.reinforcements_left==5 and not mission.stratagem_controller.is_stratagem_available("reinforce",mission).ok,"solo starts with five; no fallen operatives cannot consume call")
  p.die();await get_tree().process_frame
- check(not mission._finished and p.is_dead and mission.has_fallen_operatives(),"solo death must not end operation with reserve")
- check(mission.stratagem_controller.is_stratagem_available("reinforce",mission).ok,"reinforce becomes available after death")
- mission.phase="station";mission._tick_reinforcements(2.6);mission._tick_reinforcement_flight(3.0);await get_tree().physics_frame;await get_tree().process_frame
- check(not p.is_dead and mission.reinforcements_left==4 and not p.collision_shape.disabled,"auto solo reserve consumed once and collider restored")
+ var casualty:bool=not mission._finished and p.is_dead and mission.has_fallen_operatives() and mission.stratagem_controller.is_stratagem_available("reinforce",mission).ok
+ mission.phase="station";mission._tick_reinforcements(2.6)
+ # The actor touches down before the helicopter leaves. Finish the actual
+ # cinematic before testing another wipe, not an arbitrary three seconds.
+ mission._tick_reinforcement_flight(mission.REINFORCEMENT_FLIGHT_VISUAL.end_time(1)+.1)
+ await get_tree().physics_frame;await get_tree().process_frame
+ check(casualty and not mission.reinforcement_in_flight() and not p.is_dead and mission.reinforcements_left==4 and not p.collision_shape.disabled,"auto solo reserve consumed once and collider restored after completed flight")
  mission.reinforcements_left=0;p.die();mission._tick_reinforcements(.1)
- check(mission._finished and not mission.stratagem_controller.is_stratagem_available("reinforce",mission).ok,"zero reserve ends all-dead operation")
+ check(mission._finished and not mission.stratagem_controller.is_stratagem_available("reinforce",mission).ok,"zero reserve ends all-dead operation after arrival completes")
  finish()
 func send_key(code:Key,pressed:bool)->void:
  var e:=InputEventKey.new();e.keycode=code;e.physical_keycode=code;e.pressed=pressed;e.ctrl_pressed=pressed;Input.parse_input_event(e)
