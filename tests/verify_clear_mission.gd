@@ -42,12 +42,35 @@ func _run()->void:
 	check(obj.state.get("started",false) and obj.stage==0,"real activation")
 	for enemy in world.enemies():enemy.queue_free()
 	await get_tree().process_frame
-	player.global_position=points[2];obj.tick(7.0)
-	check(is_equal_approx(float(obj.state.survey_times[2]),7.0) and obj.state.survey_times[0]==0.0 and obj.state.survey_times[1]==0.0,"center may advance first")
+	var peer:=world._spawn_player_for_slot(2)
+	peer.set_physics_process(false)
+	player.global_position=points[2]
+	peer.global_position=points[1]
+	obj.tick(5.0)
+	check(is_equal_approx(float(obj.state.survey_times[2]),5.0) and is_equal_approx(float(obj.state.survey_times[1]),5.0) and obj.state.survey_times[0]==0.0,"two actual local operatives advance different markers")
+	peer.global_position=points[2]
+	obj.tick(2.0)
+	check(is_equal_approx(float(obj.state.survey_times[2]),7.0) and obj.state.survey_times[1]==5.0,"same marker is not accelerated by two actors")
+	world.players.erase(peer);peer.queue_free()
+	await get_tree().process_frame
 	player.global_position=points[2]+Vector2(180,180);obj.tick(4.0)
-	check(is_equal_approx(float(obj.state.survey_times[2]),7.0),"leaving retains partial checkpoint progress")
-	player.global_position=points[1];obj.tick(5.0)
-	check(is_equal_approx(float(obj.state.survey_times[1]),5.0) and is_equal_approx(float(obj.state.survey_times[2]),7.0),"independent times")
+	check(is_equal_approx(float(obj.state.survey_times[2]),7.0) and is_equal_approx(float(obj.state.survey_times[1]),5.0),"leaving retains both partial checkpoints")
+	# Fixture exercises a deliberately overlapping fallback without altering
+	# generated terrain or the normal checkpoint placement algorithm.
+	var original:Vector2=points[0]
+	points[0]=Vector2(points[2])+Vector2(50,0)
+	player.global_position=points[2]
+	obj.tick(1.0)
+	check(is_equal_approx(float(obj.state.survey_times[2]),8.0) and obj.state.survey_times[0]==0.0,"one operative in overlapping circles confirms only nearest")
+	points[0]=original
+	# Full timer can await the existing fictional confirmation condition.
+	# In this fixture, inject only the timer state, not combat or damage.
+	var saved_time:float=obj.state.survey_times[1]
+	obj.state.survey_times[1]=obj.state.survey_durations[1]
+	player.global_position=points[2]+Vector2(180,180);obj.tick(0.0)
+	check(obj.state.survey_pending==1 and obj.instruction().contains("ждут подтверждения"),"filled timer accurately says awaiting confirmation")
+	obj.state.survey_times[1]=saved_time
+
 	for i in [2,0,1]:
 		for enemy in world.enemies():enemy.queue_free()
 		await get_tree().process_frame

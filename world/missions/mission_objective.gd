@@ -443,6 +443,7 @@ func _begin_stage() -> void:
 			state["survey_confirmed"]=[false,false,false]
 			state["survey_entered"]=[false,false,false]
 			state["survey_count"]=0
+			state["survey_pending"]=0
 			checkpoint=points[0]
 			return
 		elif task[1] == "trace":
@@ -506,7 +507,9 @@ func instruction() -> String:
 		if stage in [1,2]:return "%d/4 · Сопоставьте условный символ %d/3" % [stage+1,mini(3,int(state.get("training_step",0))+1)]
 		return "4/4 · Завершите игровую проверку зоны"
 	if mode=="clear" and not route.is_empty():
-		if stage==0:return "1/2 · Подтвердите три отмеченные площадки в любом порядке · %d/3" % int(state.get("survey_count",0))
+		if stage==0:
+			var pending:=int(state.get("survey_pending",0))
+			return "1/2 · Подтверждено %d/3 · ждут подтверждения: %d" % [int(state.get("survey_count",0)),pending] if pending>0 else "1/2 · Подтвердите три отмеченные площадки в любом порядке · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · Вернитесь к центральному сигналу и завершите задачу"
 	if mode=="nests" and not route.is_empty():
 		if stage==0:return "1/4 · Отметьте независимые следы в любом порядке · %d/3" % int(state.get("traces",0))
@@ -1071,11 +1074,24 @@ func _tick_survey(delta:float)->void:
 	var entered:Array=state.get("survey_entered",[])
 	var posts:Array=state.get("survey_posts",[])
 	if points.size()!=3:return
+	# A participant can progress one nearby marker, even if a generated
+	# fallback layout places two rings close together.
+	var occupied:Dictionary={}
+	for p in mission.alive_players():
+		var nearest:=-1
+		var distance:=78.0
+		for i in points.size():
+			var d:float=p.global_position.distance_to(points[i])
+			if not bool(confirmed[i]) and d<=distance:
+				distance=d
+				nearest=i
+		if nearest>=0:occupied[nearest]=true
 	stage_time=0.0
 	var count:=0
+	var pending:=0
 	var next:=-1
 	for i in 3:
-		if not bool(confirmed[i]) and mission.any_player_in_radius(points[i],78.0):
+		if not bool(confirmed[i]) and occupied.has(i):
 			if not bool(entered[i]):
 				entered[i]=true
 				_spawn_wave(5)
@@ -1086,11 +1102,14 @@ func _tick_survey(delta:float)->void:
 			if float(times[i])>=total and mission.enemies_in_radius(points[i],78.0).is_empty():
 				confirmed[i]=true
 				if is_instance_valid(posts[i]):posts[i].texture=preload("res://assets/missions/sector_post_checked.svg")
-				mission.notify_objective_message(self,"СИГНАЛ ПЛОЩАДКИ ПОДТВЕРЖДЁН")
+				mission.notify_objective_message(self,"СИГНАЛ ПЛОЩАДКИ %d ПОДТВЕРЖДЁН"%(i+1))
 		stage_time+=float(times[i])
 		if bool(confirmed[i]):count+=1
-		elif next<0:next=i
+		else:
+			if float(times[i])>=float(durations[i]):pending+=1
+			if next<0:next=i
 	state["survey_count"]=count
+	state["survey_pending"]=pending
 	if next>=0:
 		checkpoint=points[next]
 		return
@@ -1416,7 +1435,9 @@ func status_text() -> String:
 		if stage in [1,2]:return "%d/4 · %d/3" % [stage+1,int(state.get("training_step",0))]
 		return "4/4 · %d/%d" % [_defused_count(),int(params.get("count",4))]
 	if mode=="clear" and not done and not failed and not route.is_empty():
-		if stage==0:return "1/2 · %d/3" % int(state.get("survey_count",0))
+		if stage==0:
+			var pending:=int(state.get("survey_pending",0))
+			return "1/2 · %d/3 · ждут %d" % [int(state.get("survey_count",0)),pending] if pending>0 else "1/2 · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · " + _defense_status()
 	if mode=="nests" and not done and not failed and not route.is_empty():
 		if stage==0:return "1/4 · %d/3" % int(state.get("traces",0))
