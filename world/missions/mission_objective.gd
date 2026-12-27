@@ -411,6 +411,18 @@ func _begin_stage() -> void:
 				var prep:Array=state.get("depot_prep_props",[])
 				prep.append(art)
 				state["depot_prep_props"]=prep
+			if mode=="demolition" and task[1]=="depot_archive":
+				var desk:=_stage_props[2] as Sprite2D
+				state["receipt_desk"]=desk
+				state["receipt_pos"]=_stage_points[2]
+				state["receipt_prepared_time"]=0.0
+				if is_instance_valid(desk):
+					desk.texture=preload("res://assets/missions/depot_receipt_idle.svg")
+					desk.scale=Vector2.ONE*(64.0/desk.texture.get_width())
+					desk.offset.y=-desk.texture.get_height()*.26
+					mission.attach_archive_seal(desk)
+			elif mode=="demolition" and task[1]=="depot_receipt":
+				stage_time=float(state.get("receipt_prepared_time",0.0))
 		elif task[1]=="route_mark":
 			var mark:=checkpoint_prop as Sprite2D
 			if is_instance_valid(mark):
@@ -520,8 +532,8 @@ func instruction() -> String:
 	if mode=="deliver" and not route.is_empty() and stage<route.size():
 		return "1/2 · Соберите лагерные квитанции · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
 	if mode=="demolition" and not route.is_empty() and stage<route.size():
-		if stage==0:return "1/4 · Подтвердите сохранение архивной ведомости"
-		if stage==1:return "2/4 · Отнесите ведомость на пост учета · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Заберите сохраненную ведомость"
+		if stage==0:return "1/4 · Сохраните ведомость; бланк у стола готовится независимо · %d%%" % roundi(100.0*float(state.get("receipt_prepared_time",0.0))/(float(route[2][3])*2.0/3.0))
+		if stage==1:return ("2/4 · Отнесите ведомость на пост учета · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Заберите сохраненную ведомость")+" · бланк %d%%" % roundi(100.0*float(state.get("receipt_prepared_time",0.0))/(float(route[2][3])*2.0/3.0))
 		if stage==2:return "3/4 · Подтвердите получение архива у стола"
 	if mode=="breach" and not route.is_empty():
 		if stage<2:return "Путевые отметки · %d/2 · ожидают подтверждения: %d" % [int(state.get("route_confirmed",0)),int(state.get("route_pending",0))] if int(state.get("route_pending",0))>0 else "Подтвердите две путевые отметки в любом порядке · %d/2" % int(state.get("route_confirmed",0))
@@ -708,6 +720,8 @@ func _tick_stage(delta: float) -> void:
 		_tick_paper_route(delta)
 		return
 	var task: Array = route[stage]
+	if mode=="demolition" and stage<2:
+		_advance_receipt_preparation(delta)
 	if mode=="destroy" and stage==0:
 		# Independent stock inspection is available while another player carries the ledger.
 		_advance_inventory(delta,float(route[1][3]))
@@ -759,7 +773,9 @@ func _tick_stage(delta: float) -> void:
 			mission.notify_objective_message(self,"АРХИВ СОХРАНЕН")
 		if task[1]=="depot_receipt":
 			state["archive_verified"]=true
-			if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:checkpoint_prop.texture=preload("res://assets/missions/depot_receipt_checked.svg")
+			if is_instance_valid(checkpoint_prop) and checkpoint_prop is Sprite2D:
+				checkpoint_prop.self_modulate=Color.WHITE
+				checkpoint_prop.texture=preload("res://assets/missions/depot_receipt_checked.svg")
 			mission.notify_objective_message(self,"ПОЛУЧЕНИЕ АРХИВА ПОДТВЕРЖДЕНО")
 		if task[1]=="route_mark":
 			state["route_confirmed"]=int(state.get("route_confirmed",0))+1
@@ -769,6 +785,33 @@ func _tick_stage(delta: float) -> void:
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
+
+
+# Preparing an ordinary blank ledger can happen while someone else
+# preserves/carries the fictional archive. The last third of the original
+# receipt timer must still be completed after the document is received.
+func _advance_receipt_preparation(delta:float)->void:
+	var desk:Sprite2D=state.get("receipt_desk")
+	if not is_instance_valid(desk):return
+	var duration:=float(route[2][3])
+	var cap:=duration*2.0/3.0
+	var old:=float(state.get("receipt_prepared_time",0.0))
+	if old>=cap:return
+	var pos:Vector2=state.get("receipt_pos",zone)
+	var active:=false
+	for actor in mission.alive_players():
+		var d:float=actor.global_position.distance_to(pos)
+		if d>78.0 or actor.carrying_cargo:continue
+		if stage==0 and actor.global_position.distance_to(checkpoint)<=d:continue
+		active=true
+		break
+	if not active:return
+	var value:=minf(cap,old+delta)
+	state["receipt_prepared_time"]=value
+	if old<duration*.5 and value>=duration*.5:_spawn_wave(4)
+	if value>=cap:
+		desk.self_modulate=Color(1.12,1.08,.90)
+		mission.notify_objective_message(self,"БЛАНК ПОДГОТОВЛЕН · ОЖИДАЕТ ВЕДОМОСТЬ")
 
 
 # Two ordinary fictional waypoints retain separate timers.

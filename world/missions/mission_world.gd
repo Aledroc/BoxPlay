@@ -3560,6 +3560,10 @@ func _collect_objective_rings() -> Array[Vector4]:
 				for item in obj.cargo:
 					if not is_instance_valid(item.carrier):_add_objective_ring(rings,item.box.global_position,32.0)
 			continue
+		if obj.mode=="demolition" and obj.stage<2:
+			var cap:=float(obj.route[2][3])*2.0/3.0
+			var prepared:=float(obj.state.get("receipt_prepared_time",0.0))
+			if prepared<cap:_add_objective_ring(rings,obj.state.get("receipt_pos",obj.zone),78.0,prepared/cap)
 		if obj.mode=="destroy" and obj.stage==0:
 			var points:Array=obj.state.get("inventory_points",[])
 			var times:Array=obj.state.get("inventory_times",[])
