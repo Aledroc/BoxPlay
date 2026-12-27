@@ -436,6 +436,8 @@ func _begin_stage() -> void:
 				state["receipt_desk"]=desk
 				state["receipt_pos"]=_stage_points[2]
 				state["receipt_prepared_time"]=0.0
+				state["depot_terminal_started"]=false
+				state["depot_terminal_received"]=false
 				if is_instance_valid(desk):
 					desk.texture=preload("res://assets/missions/depot_receipt_idle.svg")
 					desk.scale=Vector2.ONE*(64.0/desk.texture.get_width())
@@ -561,6 +563,9 @@ func instruction() -> String:
 			if int(state.get("dispatch_count",0))==3:return "1/2 · Обработка реестра" if bool(state.get("dispatch_terminal_verified",false)) else "1/2 · E — сверка лагерного реестра"
 		return "1/2 · Соберите лагерные квитанции · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
 	if mode=="demolition" and not route.is_empty() and stage<route.size():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage==0:return "1/4 · Обработка ведомости · %dс"%maxi(0,ceili(float(route[0][3])-stage_time)) if bool(state.get("depot_terminal_started",false)) else "1/4 · E — восстановите порядок страниц"
+			if stage==2:return "3/4 · Обработка приёмки · %dс"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("depot_terminal_received",false)) else "3/4 · E — подпишите приём ведомости"
 		if stage==0:return "1/4 · Сохраните ведомость; бланк у стола готовится независимо · %d%%" % roundi(100.0*float(state.get("receipt_prepared_time",0.0))/(float(route[2][3])*2.0/3.0))
 		if stage==1:return ("2/4 · Отнесите ведомость на пост учета · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Заберите сохраненную ведомость")+" · бланк %d%%" % roundi(100.0*float(state.get("receipt_prepared_time",0.0))/(float(route[2][3])*2.0/3.0))
 		if stage==2:return "3/4 · Подтвердите получение архива у стола"
@@ -812,6 +817,8 @@ func _tick_stage(delta: float) -> void:
 	var task: Array = route[stage]
 	if mode=="demolition" and stage<2:
 		_advance_receipt_preparation(delta)
+	var paper_terminal:bool=mode=="demolition" and stage in [0,2] and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled()
+	if paper_terminal and not bool(state.get("depot_terminal_started" if stage==0 else "depot_terminal_received",false)):return
 	if mode=="destroy" and stage==0:
 		# Independent stock inspection is available while another player carries the ledger.
 		_advance_inventory(delta,float(route[1][3]))
@@ -847,7 +854,7 @@ func _tick_stage(delta: float) -> void:
 		checkpoint_prop = null
 		_spawn_wave(4)
 	else:
-		if not mission.any_player_in_radius(checkpoint, 78.0):
+		if not paper_terminal and not mission.any_player_in_radius(checkpoint, 78.0):
 			return
 		var duration := float(task[3])
 		if stage_time < duration * 0.5 and stage_time + delta >= duration * 0.5:
@@ -1340,6 +1347,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="demolition":
+		if stage==0 and not bool(state.get("depot_terminal_started",false)):
+			return {"key":"depot_archive_pages","kind":"sort","pos":checkpoint,"title":"АРХИВ  /  ПОРЯДОК СТРАНИЦ"}
+		if stage==2 and bool(state.get("archive_received",false)) and not bool(state.get("depot_terminal_received",false)):
+			return {"key":"depot_archive_receipt","kind":"roster","pos":checkpoint,"title":"АРХИВ  /  ПРИЁМ ВЕДОМОСТИ"}
 	if mode=="breach":
 		if stage<2 and not bool(state.get("route_terminal_started",false)):
 			return {"key":"route_waybill","kind":"map","pos":checkpoint,"title":"КАРТОТЕКА  /  ПУТЕВЫЕ ОТМЕТКИ"}
@@ -1406,6 +1418,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="demolition":
+		if key=="depot_archive_pages":
+			state["depot_terminal_started"]=true
+			mission.notify_objective_message(self,"СТРАНИЦЫ СВЕРЕНЫ · ОБРАБОТКА")
+		else:
+			state["depot_terminal_received"]=true
+			mission.notify_objective_message(self,"ПРИЁМКА ПОДПИСАНА · ОБРАБОТКА")
 	elif mode=="breach":
 		if key=="route_waybill":
 			state["route_terminal_started"]=true
