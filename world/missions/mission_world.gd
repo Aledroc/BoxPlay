@@ -169,6 +169,10 @@ var _field_stashes:Array[SupplyPickup]=[]
 var _field_stashes_spawned:=false
 var _field_stashes_ready:=false
 var _field_stash_prompt:Label
+var _aid_sessions:Dictionary={}
+var _aid_prompt:Label
+const ALLY_AID_DURATION:=1.5
+const ALLY_AID_RADIUS:=32.
 var _trophy_drop_serial:=0
 var extracted_trophies: Dictionary = {"dogtag": 0, "intel": 0, "blackbox": 0}
 var _evacuated_slots:Array[int]=[]
@@ -228,6 +232,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
 	if action=="rescue_claim":
 		_claim_nearest_rescue(actor)
+		return
+	if action=="ally_aid":
+		_request_ally_aid(actor)
 		return
 	if action == "escort_hold":
 		var slot := int(nm.get_peer_slot(peer_id))
@@ -830,6 +837,8 @@ func _process(delta: float) -> void:
 	_update_dispatch_prompt(inventory_actor)
 	_update_rescue_prompt(inventory_actor)
 	_update_search_prompt(inventory_actor)
+	_tick_ally_aid(delta)
+	_update_ally_aid_prompt(inventory_actor)
 	_update_extraction_terminal(inventory_actor)
 	_update_game_throw_preview(inventory_actor,delta)
 	if phase!="landing" and _intro_hud_alpha<1.:
@@ -1110,6 +1119,10 @@ func _input(event:InputEvent)->void:
 	if not is_instance_valid(actor) or actor.is_dead or actor.map_open or actor.airlift_active:return
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:
 		_close_field_terminal();get_viewport().set_input_as_handled();return
+	if actor.is_aiding_ally():
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("ally_aid")
+		else:_request_ally_aid(actor)
+		get_viewport().set_input_as_handled();return
 	if _open_field_terminal(actor):
 		get_viewport().set_input_as_handled();return
 	# Neutral survivor interaction has priority only for an unclaimed
@@ -1137,6 +1150,10 @@ func _input(event:InputEvent)->void:
 	if is_instance_valid(_nearest_trophy_for(actor)):
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("trophy")
 		else:_collect_nearest_trophy(actor)
+		get_viewport().set_input_as_handled();return
+	if is_instance_valid(_nearest_ally_patient(actor)):
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("ally_aid")
+		else:_request_ally_aid(actor)
 		get_viewport().set_input_as_handled()
 
 
@@ -1304,6 +1321,9 @@ func _announce_stratagem_beacon(id:String,pos:Vector2,ctrl:StratagemController,s
 	get_node("/root/NetworkManager").send_world_event("stratagem_beacon",{"slot":slot,"id":id,"pos":pos,"origin":beacon.caller_pos,"delay":beacon.max_timer})
 
 func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
+	if event_name=="ally_aid_state":
+		if _is_lan_client():_apply_ally_aid_visual_event(payload)
+		return
 	if event_name=="mission_cue_audio":
 		if _is_lan_client():
 			_ensure_mission_cue_audio();_mission_cue_audio.accept_confirmed(self,payload)
@@ -2356,6 +2376,7 @@ func _finish_mission(success: bool) -> void:
 	if _is_lan_client():return
 	if _finished:
 		return
+	for slot in _aid_sessions.keys():_end_ally_aid(int(slot),false)
 	_finished = true
 	if is_instance_valid(_mission_cue_audio):_mission_cue_audio.stop_rotor()
 	for obj in objectives:
@@ -4794,6 +4815,132 @@ func rescue_owner(slot:int,identity:int=0)->PlayerEntity:
 
 func _rescue_claim_eligible(actor:PlayerEntity)->bool:
 	return is_instance_valid(actor) and not actor.is_dead and not actor.input_locked and not actor.map_open and not actor.airlift_active and phase in ["station","extraction"]
+
+# Field aid is an optional E interaction, behind existing terminal,
+# survivor, vehicle and trophy actions. No item is spent until completion.
+func _aid_helper_available(actor:PlayerEntity)->bool:
+	return _rescue_claim_eligible(actor) and actor.medkits>0 and not actor.is_healing and not actor.carrying_cargo and not actor.is_diving and not actor.is_stunned() and not actor.stratagem_input_active and not actor.stratagem_holding and not actor.operation_grenade_selected and actor.brush_clear_timer<=0. and not actor.is_fitting_backwear() and not is_instance_valid(actor.network_mech)
+
+
+func _aid_patient_needs(patient:PlayerEntity)->bool:
+	return is_instance_valid(patient) and not patient.is_dead and not patient.airlift_active and patient.visible and not patient.input_locked and not patient.is_healing and (patient.health<patient.max_health-.01 or patient.is_burning() or patient.is_poisoned())
+
+
+func _aid_context_available(actor:PlayerEntity)->bool:
+	if not _aid_helper_available(actor):return false
+	if field_terminal_enabled() and not _nearest_field_terminal_offer(actor,50.).is_empty():return false
+	if not _nearest_rescue_target(actor).is_empty() or _escort_near_obstacle(actor):return false
+	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor):return false
+	if is_instance_valid(JeepM151.nearest_for(actor)) or is_instance_valid(FurryMech.nearest_for(actor)) or is_instance_valid(_nearest_trophy_for(actor)):return false
+	return true
+
+
+func _nearest_ally_patient(actor:PlayerEntity)->PlayerEntity:
+	if players.size()<2 or not _aid_helper_available(actor) or actor.is_aiding_ally():return null
+	var best:PlayerEntity
+	var radius:=ALLY_AID_RADIUS
+	for patient in players:
+		if patient==actor or not _aid_patient_needs(patient) or patient.is_aiding_ally():continue
+		if _aid_sessions.values().any(func(record):return record.get("target")==patient or record.get("target")==actor):continue
+		var distance:=actor.global_position.distance_to(patient.global_position)
+		if distance<radius:best=patient;radius=distance
+	return best if is_instance_valid(best) and _aid_context_available(actor) else null
+
+
+func _request_ally_aid(actor:PlayerEntity)->bool:
+	if _is_lan_client() or not is_instance_valid(actor) or actor.is_dead:return false
+	var slot:=actor.player_index
+	if _aid_sessions.has(slot):
+		if _aid_sessions[slot].helper==actor:_end_ally_aid(slot,false);return true
+		return false
+	var patient:=_nearest_ally_patient(actor)
+	if not is_instance_valid(patient):return false
+	_aid_sessions[slot]={"helper":actor,"target":patient,"remaining":ALLY_AID_DURATION,"origin":actor.global_position,"health":actor.health}
+	_update_ally_aid_pose(actor,patient,0.)
+	if _is_lan_host():get_node("/root/NetworkManager").send_world_event("ally_aid_state",{"slot":slot,"patient":patient.player_index,"active":true})
+	return true
+
+
+func _update_ally_aid_pose(helper:PlayerEntity,patient:PlayerEntity,fraction:float)->void:
+	if not is_instance_valid(helper) or not is_instance_valid(patient):return
+	var direction:=helper.global_position.direction_to(patient.global_position)
+	if direction.length_squared()<.01:direction=helper.facing_direction
+	helper.set_meta("ally_aid_active",true);helper.set_meta("ally_aid_direction",direction);helper.set_meta("ally_aid_progress",clampf(fraction,0.,1.))
+
+
+func _clear_ally_aid_pose(helper:PlayerEntity)->void:
+	if not is_instance_valid(helper):return
+	for key in ["ally_aid_active","ally_aid_direction","ally_aid_progress"]:
+		if helper.has_meta(key):helper.remove_meta(key)
+
+
+func _end_ally_aid(slot:int,complete:bool)->void:
+	if not _aid_sessions.has(slot):return
+	var record:Dictionary=_aid_sessions[slot]
+	_aid_sessions.erase(slot)
+	var helper:PlayerEntity=record.helper if is_instance_valid(record.helper) else null
+	var patient:PlayerEntity=record.target if is_instance_valid(record.target) else null
+	_clear_ally_aid_pose(helper)
+	if not _is_lan_client() and complete and is_instance_valid(helper) and _aid_patient_needs(patient) and helper.medkits>0:
+		helper.medkits-=1;helper.medkits_changed.emit(helper.medkits,PlayerEntity.MAX_MEDKITS)
+		patient.health=patient.max_health
+		patient.clear_status(DamageSystem.STATUS_BURN);patient.clear_status(DamageSystem.STATUS_POISON)
+		patient.health_changed.emit(patient.health,patient.max_health)
+		_notify("ПОЛЕВАЯ ПОМОЩЬ · %s → %s"%[helper.player_name,patient.player_name])
+	if _is_lan_host():get_node("/root/NetworkManager").send_world_event("ally_aid_state",{"slot":slot,"active":false})
+
+
+func _apply_ally_aid_visual_event(data:Dictionary)->void:
+	var slot:=int(data.get("slot",0))
+	if not bool(data.get("active",false)):_end_ally_aid(slot,false);return
+	var helper:=_get_player_by_index(slot)
+	var patient:=_get_player_by_index(int(data.get("patient",0)))
+	if not is_instance_valid(helper) or not is_instance_valid(patient) or helper==patient or _aid_sessions.has(slot):return
+	# Existing reliable event carries presentation only. The client never
+	# spends resources or modifies HP; normal snapshots show the result.
+	_aid_sessions[slot]={"helper":helper,"target":patient,"remaining":ALLY_AID_DURATION}
+	_update_ally_aid_pose(helper,patient,0.)
+
+
+func _tick_ally_aid(delta:float)->void:
+	for slot in _aid_sessions.keys():
+		var rec:Dictionary=_aid_sessions[slot]
+		var helper:PlayerEntity=rec.helper if is_instance_valid(rec.helper) else null
+		var patient:PlayerEntity=rec.target if is_instance_valid(rec.target) else null
+		if not is_instance_valid(helper) or not is_instance_valid(patient) or helper.is_dead or patient.is_dead:_end_ally_aid(int(slot),false);continue
+		if not _is_lan_client():
+			var valid:=helper.is_aiding_ally() and _aid_helper_available(helper) and _aid_patient_needs(patient) and helper.global_position.distance_to(patient.global_position)<=ALLY_AID_RADIUS+5. and helper.global_position.distance_to(Vector2(rec.origin))<=13. and helper.health>=float(rec.health)-.01
+			if not valid:_end_ally_aid(int(slot),false);continue
+		rec.remaining=maxf(0.,float(rec.remaining)-delta)
+		_update_ally_aid_pose(helper,patient,1.-float(rec.remaining)/ALLY_AID_DURATION)
+		if rec.remaining<=0.:_end_ally_aid(int(slot),not _is_lan_client())
+
+
+func _update_ally_aid_prompt(actor:PlayerEntity)->void:
+	if is_instance_valid(_aid_prompt):_aid_prompt.hide()
+	if not _rescue_claim_eligible(actor):return
+	var patient:PlayerEntity
+	var caption:=""
+	for rec in _aid_sessions.values():
+		if rec.helper==actor or rec.target==actor:
+			patient=rec.target
+			caption="ПОМОЩЬ · %d%%"%roundi(100.*(1.-float(rec.remaining)/ALLY_AID_DURATION))
+			if rec.helper==actor:caption+=" · E ОТМЕНА"
+			break
+	if not is_instance_valid(patient):
+		patient=_nearest_ally_patient(actor)
+		if not is_instance_valid(patient):return
+		caption="[E] ПОМОЧЬ · 1 АПТЕЧКА"
+	if not is_instance_valid(_aid_prompt):
+		_aid_prompt=Label.new();_aid_prompt.name="AllyAidPrompt";_aid_prompt.z_index=9
+		_aid_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_aid_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		_aid_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+		_aid_prompt.add_theme_font_size_override("font_size",12);_aid_prompt.add_theme_color_override("font_color",Color("#b8d4a0"))
+		_aid_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_aid_prompt.add_theme_constant_override("outline_size",4)
+		add_child(_aid_prompt)
+	_aid_prompt.text=caption;_aid_prompt.size=Vector2(230.,22.)
+	_aid_prompt.global_position=patient.global_position+Vector2(-115.,-65.);_aid_prompt.show()
+
 
 func _nearest_rescue_target(actor:PlayerEntity)->Dictionary:
 	if not _rescue_claim_eligible(actor):return {}

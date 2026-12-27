@@ -430,7 +430,7 @@ func show_forest_hazard_notice(message:String,tint:Color)->void:
 	var tween:=notice.create_tween();tween.tween_interval(1.0);tween.tween_property(notice,"modulate:a",0.,.5);tween.tween_callback(notice.queue_free)
 
 func can_request_brush_clear()->bool:
-	return utility_tool_id==DEFAULT_UTILITY_TOOL and not is_dead and not is_diving and not input_locked and not map_open and not stratagem_input_active and not is_stunned() and brush_clear_timer<=0.0
+	return utility_tool_id==DEFAULT_UTILITY_TOOL and not is_dead and not is_diving and not input_locked and not map_open and not stratagem_input_active and not is_stunned() and not is_aiding_ally() and brush_clear_timer<=0.0
 
 func request_brush_clear()->bool:
 	if not can_request_brush_clear():return false
@@ -505,14 +505,17 @@ func try_dive(dir: Vector2 = Vector2.ZERO) -> bool:
 
 
 func try_reload() -> bool:
-	if brush_clear_timer>0.:return false
+	if brush_clear_timer>0. or is_aiding_ally():return false
 	if active_weapon == null or is_dead or is_diving:
 		return false
 	return active_weapon.start_reload()
 
 
+func is_aiding_ally()->bool:
+	return bool(get_meta("ally_aid_active",false))
+
 func try_use_medkit() -> bool:
-	if is_dead or is_healing or medkits <= 0 or (health >= max_health and not is_burning()):
+	if is_dead or is_healing or is_aiding_ally() or medkits <= 0 or (health >= max_health and not is_burning() and not is_poisoned()):
 		return false
 	is_healing = true
 	heal_timer = MEDKIT_USE_DURATION
@@ -542,6 +545,7 @@ func _update_medkit(delta: float) -> void:
 		medkits = maxi(0, medkits - 1)
 		health = max_health
 		clear_status(DamageSystem.STATUS_BURN)
+		clear_status(DamageSystem.STATUS_POISON)
 		health_changed.emit(health, max_health)
 		medkits_changed.emit(medkits, MAX_MEDKITS)
 
@@ -712,7 +716,7 @@ func _handle_input(delta: float) -> void:
 	# ordinary hand-item input. Keep the existing common facing/movement.
 	if operation_grenade_selected or operation_confirm_click_latch or bool(get_meta("lobby_social_zone",false)):return
 	# Firing & Weapon Switch
-	if is_firing and brush_clear_timer<=0. and not stratagem_holding and not stratagem_input_active and not is_healing:
+	if is_firing and brush_clear_timer<=0. and not stratagem_holding and not stratagem_input_active and not is_healing and not is_aiding_ally():
 		weapon_fired.emit(self)
 
 	if next_wep:
@@ -865,7 +869,7 @@ func apply_operation_slots_snapshot(record:Array)->void:
 
 
 func can_select_operation_grenade()->bool:
-	return operation_slots_enabled and is_instance_valid(operation_grenade) and operation_grenade.ammo!=0 and not is_dead and not input_locked and not map_open and not carrying_cargo and not is_diving and not is_healing and not stratagem_input_active and not stratagem_holding and brush_clear_timer<=0. and not airlift_active and not is_fitting_backwear()
+	return operation_slots_enabled and is_instance_valid(operation_grenade) and operation_grenade.ammo!=0 and not is_dead and not input_locked and not map_open and not carrying_cargo and not is_diving and not is_healing and not is_aiding_ally() and not stratagem_input_active and not stratagem_holding and brush_clear_timer<=0. and not airlift_active and not is_fitting_backwear()
 
 func set_operation_grenade_selection(enabled:bool)->bool:
 	operation_grenade_selected=enabled and can_select_operation_grenade()
@@ -901,7 +905,7 @@ func game_throw_destination(pointer:Vector2)->Vector2:
 	return global_position+offset.limit_length(reach)
 
 func throw_operation_grenade(game_point:Variant=null)->bool:
-	if not operation_slots_enabled or not is_instance_valid(operation_grenade) or is_network_puppet or is_dead or input_locked or map_open or carrying_cargo or is_diving or is_healing or stratagem_input_active or stratagem_holding or brush_clear_timer>0.:
+	if not operation_slots_enabled or not is_instance_valid(operation_grenade) or is_network_puppet or is_dead or input_locked or map_open or carrying_cargo or is_diving or is_healing or is_aiding_ally() or stratagem_input_active or stratagem_holding or brush_clear_timer>0.:
 		return false
 	var direction:=current_aim_direction.normalized() if current_aim_direction.length_squared()>.01 else facing_direction
 	if game_point is Vector2 and game_point.is_finite():
@@ -1272,6 +1276,8 @@ func _apply_supply_inventory(item:WeaponBase)->Dictionary:
 # The previous life's posture must not survive either a local reset or an
 # authoritative network resurrection. Inventory and arrival flow stay intact.
 func _reset_respawn_pose()->void:
+	for meta in ["ally_aid_active","ally_aid_direction","ally_aid_progress"]:
+		if has_meta(meta):remove_meta(meta)
 	is_crouching=false;is_sprinting=false;is_diving=false
 	dive_timer=0.;dive_direction=Vector2.ZERO;walk_anim_timer=0.
 	airlift_land_timer=0.;confirmed_shot_pose=0.
@@ -1433,7 +1439,7 @@ func set_prediction_input(move_v:Vector2,aim_v:Vector2,seq:int,run:bool=false)->
 func predict_shot_feedback(root:Node,firing:bool,seq:int,include_tracer:bool=true)->void:
 	var just_pressed:=firing and not _visual_trigger_down
 	_visual_trigger_down=firing
-	if not firing or not active_weapon or _visual_fire_cooldown>0. or is_dead or is_stunned() or is_healing or is_diving or carrying_cargo or brush_clear_timer>0. or active_weapon.is_reloading or active_weapon.is_empty():return
+	if not firing or not active_weapon or _visual_fire_cooldown>0. or is_dead or is_stunned() or is_healing or is_aiding_ally() or is_diving or carrying_cargo or brush_clear_timer>0. or active_weapon.is_reloading or active_weapon.is_empty():return
 	if not just_pressed and not active_weapon.is_auto:return
 	var pos:=global_position+current_aim_direction.normalized()*15.
 	var event:=active_weapon.network_shot_feedback(pos,current_aim_direction,0,seq)

@@ -494,6 +494,33 @@ func apply_airlift_pose(facing:Vector2)->void:
 			_pose_joint("hand_"+limb,sign*.25,depth+4)
 	_insertion_keyed=false
 
+# A brief game-only aid gesture. Connected forearms use the same authored
+# joint solver and occlusion conventions as the existing hands/cargo rigs.
+func apply_field_aid_pose(facing:Vector2,progress:float)->void:
+	if not is_configured() or not uses_reference_pose():return
+	var t:=clampf(progress,0.,1.)
+	var blend:=smoothstep(0.,.20,t)*(1.-smoothstep(.80,1.,t))
+	var side:=1. if facing.x>=-.01 else -1.
+	var near:="left" if side>0. else "right"
+	var forward:=Vector2(facing.x*.76,.63+facing.y*.16)
+	_pose_joint("torso",side*.12*absf(facing.x)*blend,2)
+	_pose_joint("head",-side*.08*blend,6)
+	_held_visible=false
+	_held_facing=facing
+	for limb in ["left","right"]:
+		var front:bool=limb==near
+		var sign:=-1. if limb=="left" else 1.
+		var shoulder:Vector2=_bases["upper_arm_"+limb]
+		var reach:=_len("forearm_"+limb)+_len("hand_"+limb)
+		var pulse:=sin(t*TAU*1.6+(0. if front else 1.2))*.075*blend
+		var ready:=Vector2(sign*.13,.68)
+		var work:=forward+Vector2(sign*(.12 if front else .22),pulse+(0. if front else .12))
+		var goal:=shoulder+ready.lerp(work,blend)*reach
+		_solve_reference_arm(limb,goal,sign,front,-sign*.10*blend,0.,0.,true)
+
+func field_aid_hand_world(facing:Vector2)->Vector2:
+	return _palm_world("left" if facing.x>=-.01 else "right")
+
 func insertion_grips_world(facing:Vector2)->PackedVector2Array:
 	var near:="left" if facing.x>=-.01 else "right"
 	var far:="right" if near=="left" else "left"

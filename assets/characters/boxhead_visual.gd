@@ -557,6 +557,8 @@ func _sync_visuals(delta: float) -> void:
 
 	var suspended:bool=parent is PlayerEntity and parent.airlift_active
 	var brushing:bool=parent is PlayerEntity and parent.brush_clear_timer>0.0
+	var aiding:bool=parent is PlayerEntity and parent.is_aiding_ally() and not suspended and not social
+	if aiding:facing=Vector2(parent.get_meta("ally_aid_direction",facing))
 	var brush_phase:=1.-clampf(parent.brush_clear_timer/PlayerEntity.BRUSH_ACTION_DURATION,0.,1.) if brushing else -1.
 	if brushing:facing=parent.brush_clear_direction
 	# The ranged mutant stops locomotion during its windup. Show the actual
@@ -642,7 +644,7 @@ func _sync_visuals(delta: float) -> void:
 	var fitting:=false
 	if rig_ok:
 		var weapon=parent.get("active_weapon") if "active_weapon" in parent else null
-		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon and not brushing else "")
+		_body_rig.set_weapon_mode(str(weapon.weapon_id) if weapon and not brushing and not aiding else "")
 		_body_rig.set_brush_pose(brush_phase)
 		var radio:bool="stratagem_input_active" in parent and bool(parent.get("stratagem_input_active"))
 		var crouch:bool=radio or ("is_crouching" in parent and bool(parent.get("is_crouching"))) or (parent is PlayerEntity and parent.airlift_land_timer>0.)
@@ -676,14 +678,14 @@ func _sync_visuals(delta: float) -> void:
 		var reference_hero:bool=_body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
 		var beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
 		if reference_hero:
-			_body_rig.set_reference_item_mode(not social and not radio and not beacon and throwing<=0. and not brushing)
-			if is_instance_valid(weapon) and not social and not radio and not beacon and throwing<=0. and not brushing:
+			_body_rig.set_reference_item_mode(not social and not radio and not beacon and throwing<=0. and not brushing and not aiding)
+			if is_instance_valid(weapon) and not social and not radio and not beacon and throwing<=0. and not brushing and not aiding:
 				var art:=_get_weapon_sprite_tex(str(weapon.weapon_id))
 				var layout:=_held_art_layout(art,_body_rig.held_visual_is_compact())
 				_body_rig.set_held_art_layout(float(layout.aspect),Vector2(layout.near),Vector2(layout.far))
 		var armed:bool=_active_skin not in ENEMY_SKINS
 		if reference_hero:armed=weapon!=null or radio or beacon
-		if brushing or suspended or social:armed=false
+		if brushing or suspended or social or aiding:armed=false
 		var pose_tint:Color=char_sprite.modulate
 		if _body_rig.has_method("uses_enemy_reference_pose") and _body_rig.uses_enemy_reference_pose():
 			# The newly authored materials already carry each infected's
@@ -714,6 +716,7 @@ func _sync_visuals(delta: float) -> void:
 			else:_body_rig.apply_oyster_gag(gag,float(parent.get_meta("oyster_gag_age",0.)),float(parent.get_meta("oyster_gag_duration",5.)),seat_dir>=0,facing)
 		if oyster_age>=0. and _body_rig.has_method("apply_oyster_collapse"):_body_rig.apply_oyster_collapse(oyster_age,facing)
 		if suspended and _body_rig.has_method("apply_airlift_pose"):_body_rig.apply_airlift_pose(facing)
+		if aiding and reference_hero and _body_rig.has_method("apply_field_aid_pose"):_body_rig.apply_field_aid_pose(facing,float(parent.get_meta("ally_aid_progress",0.)))
 		if parent is PlayerEntity:
 			fitting=_sync_backwear(parent,dir8,delta,suspended)
 		if not suspended and seat_dir<0 and not fitting:_update_contact_audio(parent,vel,delta)
@@ -757,6 +760,15 @@ func _sync_visuals(delta: float) -> void:
 		if suspended or social or fitting:
 			_weapon_sprite.visible=false
 			_hide_weapon_branch_overlay()
+		elif aiding and rig_ok and _body_rig.has_method("field_aid_hand_world"):
+			_hide_weapon_branch_overlay()
+			var kit:=preload("res://assets/missions/field_supply_satchel.svg")
+			_weapon_sprite.texture=kit
+			_weapon_sprite.scale=Vector2.ONE*(14./float(kit.get_width()))
+			_weapon_sprite.position=to_local(_body_rig.field_aid_hand_world(facing))
+			_weapon_sprite.rotation=0.;_weapon_sprite.flip_v=false
+			_weapon_sprite.z_index=-1 if facing.y<-.50 else 3
+			_weapon_sprite.modulate=Color.WHITE;_weapon_sprite.show()
 		else:
 			if is_instance_valid(_weapon_branch_overlay) and _weapon_branch_overlay.visible and _has_animated_branch_fx():
 				_branch_fx_time += delta
