@@ -75,7 +75,7 @@ class BeaconVisual extends Node2D:
 		if t<1:
 			draw_set_transform(Vector2.ZERO,0,Vector2(1,.55))
 			draw_circle(Vector2.ZERO,3.8,Color(0,0,0,.32))
-			draw_set_transform(launch_offset*(1-t)+Vector2(0,-sin(t*PI)*22),t*TAU)
+			draw_set_transform(launch_offset*(1-t)+Vector2(0,-sin(t*PI)*clampf(origin.distance_to(destination)*.24,8.,48.)),t*TAU)
 			if beacon_art:
 				draw_texture_rect(beacon_art,Rect2(-6,-6,12,12),false)
 			draw_set_transform(Vector2.ZERO)

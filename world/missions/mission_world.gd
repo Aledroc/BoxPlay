@@ -744,8 +744,51 @@ func _update_visibility_camera_offset(local: PlayerEntity) -> void:
 var _markers_redraw_timer: float = 0.0
 var _game_throw_preview:Node2D
 const GAME_THROW_PREVIEW:=preload("res://effects/game_throw_preview.gd")
+var _stratagem_charge_id:=""
+var _stratagem_charge:=0.
+# Same arcade hold meter as the existing inventory throw. Retain the game's
+# previous maximum marker distance and existing host confirmation.
+const STRATAGEM_MARKER_REACH:=280.
+func _stratagem_throw_allowed(actor:PlayerEntity)->bool:
+	return is_instance_valid(actor) and not actor.is_dead and not actor.airlift_active and not actor.input_locked and not actor.map_open and not actor.operation_grenade_selected and not stratagem_controller.menu_open and not stratagem_controller.armed_stratagem_id.is_empty() and not _finished and not (is_instance_valid(hud) and hud.is_paused)
+
+func _stratagem_charge_destination(actor:PlayerEntity,pointer:Vector2)->Vector2:
+	return actor.global_position+(pointer-actor.global_position).limit_length(STRATAGEM_MARKER_REACH*lerpf(.18,1.,_stratagem_charge))
+
+func _cancel_stratagem_charge()->void:
+	_stratagem_charge_id="";_stratagem_charge=0.
+	if is_instance_valid(_game_throw_preview):_game_throw_preview.hide()
+
+func _begin_stratagem_charge(actor:PlayerEntity)->void:
+	if not _stratagem_throw_allowed(actor) or not _stratagem_charge_id.is_empty():return
+	_stratagem_charge_id=stratagem_controller.armed_stratagem_id;_stratagem_charge=0.
+
+func _release_stratagem_charge(actor:PlayerEntity,pointer:Vector2)->bool:
+	if _stratagem_charge_id.is_empty():return false
+	var id:=_stratagem_charge_id
+	if not _stratagem_throw_allowed(actor) or id!=stratagem_controller.armed_stratagem_id:
+		_cancel_stratagem_charge();return false
+	var target:=_stratagem_charge_destination(actor,pointer)
+	_cancel_stratagem_charge()
+	var accepted:=false
+	if _is_lan_client():
+		get_node("/root/NetworkManager").send_client_stratagem(id,target)
+		stratagem_controller.cancel_armed()
+		actor.stratagem_holding=false;actor.play_stratagem_throw();accepted=true
+	else:accepted=stratagem_controller.throw_beacon(target,actor,self)
+	if is_instance_valid(_hud):_hud.update_stratagem_ui(stratagem_controller,self)
+	return accepted
 
 func _update_game_throw_preview(actor:PlayerEntity,dt:float)->void:
+	if not _stratagem_charge_id.is_empty():
+		if not _stratagem_throw_allowed(actor) or _stratagem_charge_id!=stratagem_controller.armed_stratagem_id:
+			_cancel_stratagem_charge()
+		else:
+			_stratagem_charge=clampf(_stratagem_charge+maxf(0.,dt)/PlayerEntity.GAME_THROW_CHARGE_SECONDS,0.,1.)
+			if not is_instance_valid(_game_throw_preview):
+				_game_throw_preview=GAME_THROW_PREVIEW.new();add_child(_game_throw_preview)
+			_game_throw_preview.show_path(actor.global_position,_stratagem_charge_destination(actor,get_global_mouse_position()),_stratagem_charge)
+			return
 	if not is_instance_valid(actor) or not actor.game_throw_charging or not actor.operation_grenade_selected or _is_lan_client():
 		if is_instance_valid(_game_throw_preview):_game_throw_preview.hide()
 		return
@@ -1160,33 +1203,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if event is InputEventMouseButton and stratagem_controller.armed_stratagem_id != "":
 		var local:=_get_local_player()
-		if is_instance_valid(local) and local.map_open:return
-		var mb := event as InputEventMouseButton
-		if mb.pressed:
-			if mb.button_index == MOUSE_BUTTON_RIGHT:
-				stratagem_controller.cancel_armed()
-				var vp := get_viewport()
-				if vp:
-					vp.set_input_as_handled()
-			elif mb.button_index == MOUSE_BUTTON_LEFT:
-				var lp := _get_local_player()
-				var target_pos := get_global_mouse_position()
-				if is_instance_valid(lp):
-					var offset := target_pos - lp.global_position
-					if offset.length() > 280.0:
-						offset = offset.normalized() * 280.0
-					target_pos = lp.global_position + offset
-				if _is_lan_client():
-					if is_instance_valid(lp) and not lp.is_dead:
-						get_node("/root/NetworkManager").send_client_stratagem(stratagem_controller.armed_stratagem_id,target_pos)
-						stratagem_controller.cancel_armed()
-						lp.stratagem_holding=false
-						lp.play_stratagem_throw()
-				else:stratagem_controller.throw_beacon(target_pos,lp,self)
-				if is_instance_valid(_hud):_hud.update_stratagem_ui(stratagem_controller,self)
-				var vp := get_viewport()
-				if vp:
-					vp.set_input_as_handled()
+		var mb:=event as InputEventMouseButton
+		if mb.button_index==MOUSE_BUTTON_RIGHT and mb.pressed:
+			_cancel_stratagem_charge();stratagem_controller.cancel_armed()
+			if is_instance_valid(local):local.stratagem_holding=false
+			get_viewport().set_input_as_handled()
+			return
+		if mb.button_index==MOUSE_BUTTON_LEFT:
+			if mb.pressed:_begin_stratagem_charge(local)
+			else:_release_stratagem_charge(local,get_global_mouse_position())
+			get_viewport().set_input_as_handled()
+			return
 
 
 static func reinforcement_budget_for_players(count:int)->int:

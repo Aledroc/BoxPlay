@@ -1346,7 +1346,7 @@ func update_stratagem_ui(controller: StratagemController, world: Node = null) ->
 		title.clip_text = true
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		text_box.add_child(title)
-		text_box.add_child(_mk_label("ЛКМ бросок  ·  ПКМ отмена", 10, VietnamTheme.COL_CREAM))
+		text_box.add_child(_mk_label("ЛКМ держать/отпустить · ПКМ отмена", 10, VietnamTheme.COL_CREAM))
 		row.add_child(text_box)
 		_stratagem_list.add_child(row)
 	else:
