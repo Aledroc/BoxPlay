@@ -156,6 +156,7 @@ var _prop_cache: Dictionary = {}
 # =============================================================================
 
 func _ready() -> void:
+	add_child(preload("res://effects/blood_receivers.gd").new())
 	_ensure_dark_backdrop()
 	RenderingServer.set_default_clear_color(DARK_COLOR)
 

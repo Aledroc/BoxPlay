@@ -693,12 +693,29 @@ func detach_limb(limb:String,dir:Vector2)->void:
 			patch.global_transform=underlying.global_transform
 		var copy:=Sprite2D.new()
 		copy.texture=art.texture
+		if art.get_instance_shader_parameter("wound")!=null:
+			copy.material=art.material
+			for param in ["wound_rect","wound","jaw_cut","anatomy"]:
+				copy.set_instance_shader_parameter(param,art.get_instance_shader_parameter(param))
 		copy.centered=false
 		copy.offset=art.offset
 		copy.z_index=(names.size()-limb_index)*2
 		loose.add_child(copy)
 		copy.global_transform=art.global_transform
-	loose.kick(dir)
+		if actor.is_in_group("enemies"):
+			var box:=copy.get_rect()
+			var center:=box.position+box.size*Vector2(.5,.31 if limb_index==0 else .6)
+			preload("res://effects/blood_print.gd").place(copy,copy.to_global(center),dir,4.2 if limb_index==0 else 2.1)
+	if actor.has_method("blood_ground"):
+		var stream:=preload("res://effects/blood_stream.gd").new()
+		stream.anchor=_bones[names[0]]
+		stream.actor=actor
+		stream.direction=dir.normalized() if not dir.is_zero_approx() else Vector2.RIGHT
+		stream.speed=randf_range(93.,136.)
+		stream.volume=20. if limb=="head" else 14.
+		actor.get_parent().add_child(stream)
+	loose.reset_physics_interpolation()
+	loose.kick(dir,actor.blood_ground() if actor.has_method("blood_ground") else actor.global_position,limb)
 	set_part_visible(limb,false)
 # A new life starts from the same complete authored body, not the last
 # lying/crouching frame. This is presentation state only.

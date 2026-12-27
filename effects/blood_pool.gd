@@ -1,59 +1,261 @@
 class_name BloodPoolEffect
 extends Node2D
 
-const BLOOD_POOL_TEX: Texture2D = preload("res://assets/effects/blood_pool.png")
+const LIMIT:=64
+const VOLUME_SCALE:=.62
 
 @export var max_radius: float = 22.0
-@export var grow_duration: float = 1.2
+@export var grow_duration: float = 2.6
 @export var persist_duration: float = 20.0
 @export var fade_duration: float = 4.0
 @export var blood_color: Color = Color(1.0, 1.0, 1.0, 0.9)
 
 var current_radius: float = 2.0
-var elapsed: float = 0.0
-var is_fading: bool = false
-var lobes: Array[Dictionary] = []
-var _target_scale: float = 0.72
-var _pool_rotation: float = 0.0
-var _sprite: Sprite2D = null
+var fed_by_stream:=false
 
+var release_delay:=0.
+var elapsed:=0.
+var is_fading:=false
+const RELIEF:=preload("res://world/missions/surface_relief.gd")
+const STEP:=3.
+const NEIGHBORS:=[Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN,Vector2i(1,1),Vector2i(-1,1),Vector2i(1,-1),Vector2i(-1,-1)]
+var _surface:ShaderMaterial
+var _flow_map:Image
+var _flow_tex:ImageTexture
+var _flux:Dictionary[Vector2i,Vector2]={}
+var _velocity:Dictionary[Vector2i,Vector2]={}
+var _room:Node
+var _layer:Sprite2D
+var _image:Image
+var _tex:ImageTexture
+var _leader:BloodPoolEffect
+var _sources:Array[BloodPoolEffect]=[]
+var _depth:Dictionary[Vector2i,float]={}
+var _stain:Dictionary[Vector2i,float]={}
+var _heights:Dictionary[Vector2i,float]={}
+var _bounds:=Rect2i()
+var _fresh:Array[Vector2i]=[]
+var _ticks:=0
+var _steps_left:=64
+var _clock:=0.
+var _fade:Tween
+# Two visual samples per cell, keyed in world space so resizing and
+# joining pools never shift the colour history.
+var _goal:Dictionary[Vector2i,Vector2]={}
 
-func _ready() -> void:
-	top_level = true
-	z_as_relative = false
-	z_index = -1 # Above Background (-2), beneath characters/barrels (0)
-	_target_scale = clampf(max_radius / 28.0, 0.45, 1.4)
-	_pool_rotation = randf() * TAU
-	_setup_sprite()
+func _ready()->void:
+	top_level=true
+	z_as_relative=false
+	z_index=-1
+	_sources.append(self)
+	add_to_group("spreading_pools")
+	var pools:=get_tree().get_nodes_in_group("spreading_pools")
+	for i in maxi(0,pools.size()-LIMIT):
+		if not pools[i].is_queued_for_deletion():pools[i].queue_free()
+	_room=get_tree().get_first_node_in_group("footstep_surface_provider")
+	_layer=Sprite2D.new()
+	# Texture growth changes its local origin in whole cells. The transform
+	# and texture must reach the renderer in the same frame.
+	_layer.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if not _surface:
+		_surface=ShaderMaterial.new()
+		_surface.shader=preload("res://effects/blood_surface.gdshader")
+	_layer.material=_surface
+	_layer.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	_layer.scale=Vector2.ONE*STEP
+	_layer.centered=false
+	add_child(_layer)
+	modulate=blood_color
 
+func _exit_tree()->void:
+	for source in _sources:
+		if source!=self and is_instance_valid(source) and not source.is_queued_for_deletion():
+			source.queue_free()
 
-func _setup_sprite() -> void:
-	_sprite = Sprite2D.new()
-	_sprite.texture = BLOOD_POOL_TEX
-	_sprite.centered = true
-	_sprite.rotation = _pool_rotation
-	_sprite.modulate = blood_color
-	_sprite.scale = Vector2(0.15 * _target_scale, 0.15 * _target_scale * 0.72)
-	add_child(_sprite)
+func _height(cell:Vector2i)->float:
+	if _heights.has(cell):return _heights[cell]
+	var p:=Vector2(cell)*STEP
+	var h:=RELIEF.height(p)*1.25
+	if is_instance_valid(_room):
+		if _room.has_method("elevation_at"):h+=_room.elevation_at(p)*36.
+		if _room.has_method("is_ground_mark_surface") and not _room.is_ground_mark_surface(p,0.):h=10000.
+	_heights[cell]=h
+	return h
 
+func deposit(world:Vector2,amount:float)->void:
+	if amount<=0.:return
+	if is_instance_valid(_leader):
+		_leader.deposit(world,amount)
+		return
+	var cell:=Vector2i((world/STEP).round())
+	if _height(cell)>=9000.:return
+	_add(cell,amount)
+	_wake()
 
-func _process(delta: float) -> void:
-	elapsed += delta
+func _wake()->void:
+	if _fade:
+		_fade.kill()
+		_fade=null
+		is_fading=false
+		modulate=blood_color
+	_steps_left=maxi(24,_steps_left)
+	set_process(true)
 
-	if elapsed <= grow_duration:
-		var t: float = elapsed / maxf(grow_duration, 0.001)
-		var ease_t: float = 1.0 - pow(1.0 - t, 3.0)
-		current_radius = lerpf(2.0, max_radius, ease_t)
-		var s: float = lerpf(0.15 * _target_scale, _target_scale, ease_t)
-		if _sprite:
-			_sprite.scale = Vector2(s, s * 0.72)
-	elif elapsed <= grow_duration + persist_duration:
-		current_radius = max_radius
-		if _sprite:
-			_sprite.scale = Vector2(_target_scale, _target_scale * 0.72)
-	elif elapsed <= grow_duration + persist_duration + fade_duration:
-		is_fading = true
-		var fade_t: float = (elapsed - (grow_duration + persist_duration)) / maxf(fade_duration, 0.001)
-		modulate.a = clampf(1.0 - fade_t, 0.0, 1.0)
+func _add(cell:Vector2i,amount:float)->void:
+	if not _depth.has(cell):
+		_fresh.append(cell)
+		var tile:=Rect2i(cell,Vector2i.ONE)
+		_bounds=tile if not _bounds.has_area() else _bounds.merge(tile)
+	_depth[cell]=_depth.get(cell,0.)+amount
+	_stain[cell]=maxf(_stain.get(cell,0.),_depth[cell])
+
+# Test only newly wetted cells. Adjacent edges touch, a dry gap does not.
+func _join_neighbors()->void:
+	if _fresh.is_empty():return
+	for other in get_tree().get_nodes_in_group("spreading_pools"):
+		if other==self or other.is_queued_for_deletion() or other.get_parent()!=get_parent():continue
+		if not _bounds.grow(1).intersects(other._bounds):continue
+		for cell in _fresh:
+			if not other._bounds.grow(1).has_point(cell):continue
+			var contact:bool=other._depth.has(cell)
+			for j in 4:
+				if other._depth.has(cell+NEIGHBORS[j]):contact=true
+			if contact:
+				_absorb(other)
+				break
+	_fresh.clear()
+
+func _absorb(other:BloodPoolEffect)->void:
+	for cell:Vector2i in other._depth:
+		_depth[cell]=_depth.get(cell,0.)+other._depth[cell]
+		_stain[cell]=maxf(_depth[cell],maxf(_stain.get(cell,0.),other._stain[cell]))
+	_bounds=_bounds.merge(other._bounds)
+	_heights.merge(other._heights)
+	_goal.merge(other._goal)
+	_velocity.merge(other._velocity)
+	_flux.merge(other._flux)
+	other._flux.clear()
+	other._velocity.clear()
+	other._flow_map=null
+	other._flow_tex=null
+	other._surface=null
+	other._goal.clear()
+	for source in other._sources:
+		source._leader=self
+		_sources.append(source)
+	other._sources.clear()
+	other.remove_from_group("spreading_pools")
+	other.set_process(false)
+	if other._fade:other._fade.kill()
+	other._layer.queue_free()
+	other._depth.clear()
+	other._stain.clear()
+	other._heights.clear()
+	other._fresh.clear()
+	other._image=null
+	other._tex=null
+	_wake()
+
+func _step()->void:
+	for cell:Vector2i in _depth.keys():
+		if _depth[cell]<.055:continue
+		var level:=_height(cell)+_depth[cell]
+		var best:=cell
+		var drop:=.018
+		for j in 8:
+			var dest:Vector2i=cell+NEIGHBORS[j]
+			var slope:=level-_height(dest)-float(_depth.get(dest,.09))
+			if j>=4:slope*=.707
+			if slope>drop:
+				best=dest
+				drop=slope
+		if best==cell:continue
+		var amount:=minf(_depth[cell]-.052,drop*.46)
+		var movement:=Vector2(best-cell)*amount
+		_flux[cell]=_flux.get(cell,Vector2.ZERO)+movement
+		_flux[best]=_flux.get(best,Vector2.ZERO)+movement
+		_depth[cell]-=amount
+		_add(best,amount)
+	_steps_left-=1
+
+func _render()->void:
+	if _depth.is_empty():return
+	var size:=_bounds.size+Vector2i(4,4)
+	var resize:=not _image or _image.get_size()!=size
+	if resize:
+		_image=Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
+		_image.fill(Color(0.,0.,0.,0.))
+		_flow_map=Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
+		_flow_map.fill(Color(.5,.5,.5,.5))
+	var start:=_bounds.position-Vector2i(2,2)
+	_layer.set_instance_shader_parameter("grid_origin",Vector2(start))
+	_layer.global_position=(Vector2(start)-Vector2(.5,.5))*STEP
+	for cell:Vector2i in _depth:
+		# RG = previous depth and coverage, BA = next depth and coverage.
+		var depth:=_depth[cell]
+		var density:=depth/(depth+.32)
+		var wet:=minf(1.,depth*2.)
+		var edge:=clampf(_stain[cell]*9.,0.,1.)
+		var prev:Vector2=_goal.get(cell,Vector2.ZERO)
+		var target:=Vector2(density,edge*(.68+.32*wet))
+		var next:=prev.lerp(target,.42) if _steps_left>0 else target
+		_goal[cell]=next
+		# Average incoming and outgoing transport, damping alternating cell exchanges.
+		var old:Vector2=_velocity.get(cell,Vector2.ZERO)
+		var flux:Vector2=_flux.get(cell,Vector2.ZERO)
+		var motion:=old.lerp((flux/maxf(.16,depth)).limit_length(),.24)
+		motion*=smoothstep(0.,10.,float(_steps_left))
+		_velocity[cell]=motion
+		_flow_map.set_pixelv(cell-start,Color(.5+.5*old.x,.5+.5*old.y,.5+.5*motion.x,.5+.5*motion.y))
+		_image.set_pixelv(cell-start,Color(prev.x,prev.y,next.x,next.y))
+	_flux.clear()
+	if resize:
+		_flow_tex=ImageTexture.create_from_image(_flow_map)
+		_surface.set_shader_parameter("flow_map",_flow_tex)
+		_tex=ImageTexture.create_from_image(_image)
+		_layer.texture=_tex
 	else:
-		queue_free()
+		_tex.update(_image)
+		_flow_tex.update(_flow_map)
+	current_radius=Vector2(_bounds.size).length()*STEP*.5
+
+func _process(delta:float)->void:
+	if release_delay>0.:
+		release_delay-=delta
+		return
+	var pending:=false
+	for source in _sources:
+		if source._ticks>=64:continue
+		source.elapsed+=delta
+		var target:=mini(64,1+int(source.elapsed*64./maxf(.01,source.grow_duration)))
+		if not source.fed_by_stream and source._ticks<14:
+			var count:=mini(14,target)-source._ticks
+			if count>0:deposit(source.global_position,count*VOLUME_SCALE*PI*pow(source.max_radius/STEP,2.)*.40/14.)
+		source._ticks=target
+		pending=pending or target<64
+	# Retire completed automatic emitters after their volume has transferred.
+	for j in range(_sources.size()-1,0,-1):
+		var old:=_sources[j]
+		if old._ticks>=64 and not old.fed_by_stream:
+			_sources.remove_at(j)
+			old.queue_free()
+	_clock+=delta
+	var interval:=maxf(.01,grow_duration/64.)
+	if _clock<interval:
+		_layer.set_instance_shader_parameter("blend_step",_clock/interval)
+		return
+	_join_neighbors()
+	for n in mini(4,int(_clock/interval)):
+		_clock-=interval
+		if _steps_left>0:_step()
+	_join_neighbors()
+	_render()
+	_layer.set_instance_shader_parameter("blend_step",minf(1.,_clock/interval))
+	if _steps_left<=0 and not pending:
+		_layer.set_instance_shader_parameter("blend_step",1.)
+		set_process(false)
+		_fade=create_tween()
+		_fade.tween_interval(persist_duration)
+		_fade.tween_callback(func():is_fading=true)
+		_fade.tween_property(self,"modulate:a",0.,fade_duration)
+		_fade.tween_callback(queue_free)

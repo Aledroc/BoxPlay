@@ -35,6 +35,9 @@ var _difficulty_damage_mult: float = 1.0
 
 var current_target: Node2D = null
 var attack_timer: float = 0.0
+const MELEE_DRAW:=.18
+var melee_draw_left:=0.0
+var _draw_target:Node2D
 var hit_stun_timer: float = 0.0
 var _hit_stun_mult: float = 1.0
 var path_refresh_timer: float = 0.0
@@ -190,11 +193,24 @@ func _physics_process(delta: float) -> void:
 		path_refresh_timer = refresh_interval + randf_range(0.0, 0.12)
 		_update_navigation_path()
 
+	if is_stunned():cancel_melee_draw()
 	if hit_stun_timer > 0.0 or is_stunned() or knockback_velocity.length_squared() > 25.0:
 		# AS2 State_BulletHit: knocked back and briefly stunned before resuming pursuit
 		velocity = knockback_velocity
 		move_and_slide()
 		velocity = Vector2.ZERO
+		return
+
+	if melee_draw_left>0.:
+		velocity=Vector2.ZERO
+		melee_draw_left=maxf(0.,melee_draw_left-delta)
+		if melee_draw_left<=0.:
+			if is_instance_valid(_draw_target) and global_position.distance_to(_draw_target.global_position)<=attack_range:
+				perform_attack(_draw_target)
+				attack_timer=maxf(.1,attack_interval-MELEE_DRAW)
+			else:
+				attack_timer=.16
+			_draw_target=null
 		return
 
 	if _tick_patrol_and_alarm(delta):
@@ -423,6 +439,10 @@ func _follow_path_and_move(delta: float) -> void:
 			stuck_timer = 0.0
 
 
+func cancel_melee_draw()->void:
+	melee_draw_left=0.
+	_draw_target=null
+
 func _check_melee_attack() -> void:
 	if attack_timer > 0.0:
 		return
@@ -431,7 +451,8 @@ func _check_melee_attack() -> void:
 
 	var dist = global_position.distance_to(current_target.global_position)
 	if dist <= attack_range:
-		perform_attack(current_target)
+		_draw_target=current_target
+		melee_draw_left=MELEE_DRAW
 
 
 func perform_attack(target: Node2D) -> void:

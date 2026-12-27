@@ -19,8 +19,15 @@ float beam_at(vec2 p){
  if(beam_energy<=0.0||uv.x<0.0||uv.y<0.0||uv.x>=1.0||uv.y>=1.0){return 0.0;}
  return smoothstep(0.012,0.30,texture(beam_texture,uv).a*beam_energy);
 }
+instance uniform vec4 wound_rect = vec4(0.0);
+instance uniform vec4 wound = vec4(0.0);
+instance uniform vec2 anatomy = vec2(0.0);
+instance uniform float heat = 0.0;
+instance uniform float jaw_cut = 0.0;
+varying vec2 local_pixel;
 varying vec2 world_point;
 void vertex(){
+ local_pixel=VERTEX;
  world_point = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
  float mask=clamp(1.0-UV.y,0.0,1.0);
  float breeze=airlift_strength*(1.0-smoothstep(35.0,215.0,distance(world_point,airlift_center)));
@@ -41,5 +48,80 @@ void fragment(){
  // Broad directional facets, not an outline glow or a luminous rectangle.
  float side=sun*sky_strength+lamp*local_strength*beam_at(world_point);
  paint.rgb*=1.0+ink*clamp(side,-0.52,0.39);
+ if(wound_rect.z>0.0 && paint.a>0.0){
+  vec2 p=(local_pixel-wound_rect.xy)/wound_rect.zw;
+  vec2 cell=floor(vec2(p.x+.62*p.y,p.y-.37*p.x)*vec2(9.,12.));
+  float chip=fract(dot(cell,vec2(.371,.693))+cell.x*cell.y*.117);
+  if(wound.w>0.){
+   vec2 q=p*vec2(4.,5.)+vec2(wound.w-floor(wound.w),0.);
+   float field=.25*sin(2.4*q.x+q.y)+.22*cos(2.7*q.y-q.x)+.16*sin(4.2*(q.x+q.y))+.23*chip+.29*p.y;
+   float ash=field+.24*floor(wound.w)-.64;
+   if(ash>0.){
+    vec3 coal=ash>.31?vec3(.105,.081,.078):vec3(.25,.19,.15);
+    if(chip>.74) coal+=vec3(.11,.105,.10);
+    paint.rgb=mix(paint.rgb,coal,ink);
+    float crack=abs(fract(q.x+.52*q.y+.16*sin(q.y*4.)+.06*chip)-.5);
+    float pulse=.65+.35*sin(TIME*5.+cell.x*5.+cell.y);
+    if(heat>0. && chip>.22 && (crack<.085 || ash<.07)){
+     vec3 glow=mix(vec3(.86,.17,.025),vec3(1.,.79,.24),pulse*step(crack,.047));
+     paint.rgb=mix(paint.rgb,glow,heat*ink*(.65+.35*pulse));
+    }
+   }
+  }
+  if(wound.z>0.0 && !(jaw_cut!=0.0 && wound.y>=.70)){
+   vec2 d=abs(p-wound.xy)*wound_rect.zw/min(wound_rect.z,wound_rect.w);
+   float r=max(max(d.x,d.y),.72*d.x+.78*d.y)+chip*.065;
+   float edge=.13+.072*wound.z;
+   if(r<edge) paint.rgb=vec3(.115,.055,.044);
+   if(r<edge*.81) paint.rgb=vec3(.51,.135,.095);
+   if(r<edge*.62) paint.rgb=wound.z>1.5 && chip>.46?vec3(.91,.51,.34):vec3(.225,.053,.05);
+   if(r<edge*.37) paint.rgb=vec3(.075,.04,.034);
+  }
+  // Exposed bone follows each moving sprite, including detached segments.
+  bool deep=wound.z>1.5;
+  if(anatomy.x>0. && (deep || wound.w>=3.)){
+   bool rear=anatomy.y>=5.;
+   float side=cos(anatomy.y*.785398);
+   vec2 anchor=deep?clamp(wound.xy,vec2(.24),vec2(.76)):vec2(.5,.53);
+   vec2 b=p-anchor;
+   float bone=1.;
+   float torn=1.;
+   if(anatomy.x==1.){
+    float axis=b.x+.14*b.y;
+    torn=max(abs(axis)*3.2,abs(b.y)*3.4);
+    bone=abs(axis)-.089-.045*step(.14,abs(b.y));
+   }else if(anatomy.x==2.){
+    torn=length(b*vec2(2.7,3.3));
+    float rib=b.y-.23*abs(b.x+.14*side);
+    bone=abs(mod(rib+.065,.13)-.065)-.032;
+    bone=min(bone,abs(b.x+.14*side)-(rear?.045:.024));
+   }else{
+    if(!deep) b=vec2(p.x-.5-.17*side,p.y-.72);
+    torn=length(b*vec2(4.5,7.));
+    bone=abs(b.y+.16*b.x)-.055;
+    if(rear){
+     torn=length(b*vec2(8.,6.));
+     bone=abs(b.x)-.064+.026*step(.5,fract(b.y*14.));
+    }else if(fract(b.x*16.)<.13) bone=1.;
+   }
+   torn+=chip*.24;
+   if(torn<1. && (ink>.22 || (torn<.9 && anatomy.x==2.))){
+    paint.rgb=deep?vec3(.39,.085,.057):vec3(.105,.066,.048);
+    if(torn<.79) paint.rgb=vec3(.135,.059,.044);
+    if(torn<.89 && bone<0.){
+     paint.rgb=bone<-.016?vec3(.93,.84,.62):vec3(.57,.395,.235);
+     if(!deep) paint.rgb*=.87;
+    }
+   }
+  }
+  if(jaw_cut!=0.0){
+   float cut=p.y-.79+chip*.045-max(0.,abs(p.x-.5-jaw_cut*.13)-.10)*1.25;
+   if(cut>0.) paint.rgb=cut<.05?vec3(.57,.18,.12):vec3(.12,.07,.05);
+   if(cut>.1){
+    if(abs(p.x-.50)<.085) paint.rgb=vec3(.18,.115,.08);
+    else paint.a=0.;
+   }
+  }
+ }
  COLOR=paint;
 }

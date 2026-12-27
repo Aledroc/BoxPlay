@@ -11,6 +11,7 @@ const BLOOD_SPLAT_TEX: Texture2D = preload("res://assets/effects/blood_splat.png
 @export var decal_rotation: float = 0.0
 
 var age: float = 0.0
+var _rim:=PackedVector2Array()
 const MAX_BLOOD_DECALS:=220
 
 
@@ -35,6 +36,13 @@ func _ready() -> void:
 		spr.modulate = Color(1.0, 1.0, 1.0, spot_color.a)
 		add_child(spr)
 	else:
+		var sides:=randi_range(5,10)
+		var tilt:=randf_range(-.6,.6)
+		var aspect:=randf_range(.59,1.5)
+		for i in sides:
+			var a:=TAU*(i+randf_range(-.18,.18))/sides
+			var p:=Vector2.from_angle(a)*Vector2(aspect,1.)
+			_rim.append(p.rotated(tilt)*spot_size*randf_range(.55,1.23))
 		queue_redraw()
 	if fade_time > 0.0:
 		set_process(false)
@@ -57,6 +65,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if not use_splat_sprite:
-		var points:=PackedVector2Array([Vector2(-.8,-.25),Vector2(-.35,-.84),Vector2(.42,-.75),Vector2(.87,-.15),Vector2(.59,.62),Vector2(-.11,.88),Vector2(-.85,.40)])
-		for i in points.size():points[i]*=spot_size
-		draw_colored_polygon(points,spot_color)
+		var points:=_rim
+		draw_colored_polygon(points,Color(.16,.046,.032,spot_color.a))
+		draw_colored_polygon(Transform2D.IDENTITY.scaled(Vector2(.78,.68))*points,Color(.56,.092,.057,spot_color.a))
+		if spot_size>1.8:draw_line(points[1]*.54,points[2]*.49,Color(.93,.46,.25,.78),.34)

@@ -25,6 +25,7 @@ func _set_direction(direction:int)->void:
 			var b:=_bones[key] as Bone2D
 			previous[key]=[b.position-Vector2(_bases.get(key,b.position)),b.rotation]
 	super._set_direction(direction)
+	if not trauma.is_empty():paint_trauma()
 	for key in previous:
 		var b:=_bones[key] as Bone2D
 		b.position=Vector2(_bases[key])+Vector2(previous[key][0])
@@ -99,3 +100,70 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			for part in ["upper_arm_","forearm_","hand_"]:
 				var art:=get_part(part+limb)
 				if art:art.z_index=4
+
+# Compact normalized marks survive atlas swaps and motion.
+var trauma:Dictionary={}
+
+func paint_trauma()->void:
+	var burn:=int(trauma.get("burn",0))
+	for key in ORDER:
+		var art:=get_part(key)
+		if not art or not art.texture:continue
+		var code:=int(trauma.get(key,0))
+		var rect:=art.get_rect()
+		var jaw:=0.0
+		if key=="head" and trauma.has("jaw") and _direction<5:
+			jaw=1. if _direction<2 else (-1. if _direction>2 else .01)
+		art.set_instance_shader_parameter("wound_rect",Vector4(rect.position.x,rect.position.y,rect.size.x,rect.size.y))
+		art.set_instance_shader_parameter("wound",Vector4((code&255)/255.,((code>>8)&255)/255.,code>>16,burn+float(ORDER.find(key)%5)*.17 if burn>0 else 0.))
+		art.set_instance_shader_parameter("jaw_cut",jaw)
+		var anatomy:=0.
+		if key=="torso":anatomy=2.
+		elif key=="head":anatomy=3.
+		elif key.begins_with("forearm") or key.begins_with("shin") or key.begins_with("thigh") or key.begins_with("upper_arm"):anatomy=1.
+		art.set_instance_shader_parameter("anatomy",Vector2(anatomy,_direction))
+
+func record_hit(state:Dictionary,part:String,point:Vector2,deep:bool,force:float)->void:
+	var art:=get_part(part)
+	if not art or not art.texture:return
+	var rect:=art.get_rect()
+	var uv:=(art.to_local(point)-rect.position)/rect.size
+	if part=="head" and _direction<5 and uv.y>=.70 and uv.y<=1.05 and force>=.10:
+		state["jaw"]=1
+	var depth:=2 if deep or trauma.has(part) else 1
+	uv=uv.clamp(Vector2(.18,.18),Vector2(.82,.82))
+	state[part]=roundi(uv.x*255.)|(roundi(uv.y*255.)<<8)|(depth<<16)
+
+func apply_trauma(state:Dictionary,animate:bool,dir:Vector2)->void:
+	if state==trauma:return
+	var jaw:=state.has("jaw") and not trauma.has("jaw")
+	var burst:=state.has("burst") and not trauma.has("burst")
+	if int(state.get("burn",0))>int(trauma.get("burn",0)):
+		var cinders:=get_node_or_null("Cinders")
+		if not cinders:
+			cinders=preload("res://effects/infected_cinders.gd").new()
+			cinders.name="Cinders"
+			add_child(cinders)
+		cinders.restart()
+	trauma=state.duplicate()
+	paint_trauma()
+	if animate and (jaw or burst) and is_inside_tree() and get_parent().get_parent().get_parent():
+		var head:=get_part("head")
+		if not head or not head.texture:return
+		var rect:=head.get_rect()
+		var origin:=head.to_global(rect.position+rect.size*Vector2(.5,.84 if jaw else .33))
+		for i in range((5 if burst else 0)+int(jaw)):
+			var bone:=jaw and i==0
+			var piece:=Polygon2D.new()
+			piece.polygon=PackedVector2Array([Vector2(-4,-2),Vector2(-1,0),Vector2(4,-2),Vector2(3,2),Vector2(-2,3)]) if bone else PackedVector2Array([Vector2(-2,0),Vector2(0,-2),Vector2(3,-1),Vector2(2,2),Vector2(-1,2)])
+			piece.color=Color("c7b486") if bone else (Color("a54439") if i%2 else Color("de8970"))
+			get_parent().get_parent().get_parent().add_child(piece)
+			piece.global_position=origin
+			piece.z_index=8
+			var travel:=dir.normalized()*float(9+i*3)+Vector2((i-2)*3,0)
+			var tween:=piece.create_tween()
+			tween.tween_property(piece,"global_position",origin+travel*.5-Vector2(0,7+i),.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tween.parallel().tween_property(piece,"rotation",float(i+2),.12)
+			tween.tween_property(piece,"global_position",origin+travel+Vector2(0,17),.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tween.tween_property(piece,"modulate:a",0.,.20)
+			tween.tween_callback(piece.queue_free)

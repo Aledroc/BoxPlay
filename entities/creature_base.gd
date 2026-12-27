@@ -42,6 +42,19 @@ var is_elite: bool = false
 var elite_sample_type: String = "dogtag"
 var hazard_speed_mult: float = 1.0
 const LIMB_BITS := {"head":1,"arm_left":2,"arm_right":4,"leg_left":8,"leg_right":16}
+var trauma_state:Dictionary={}
+var burn_exposure:=0.0
+
+func sync_trauma(state:Dictionary,animate:bool,dir:Vector2)->void:
+	if monster_id=="queen":
+		trauma_state=state
+		return
+	if not supports_limb_damage():return
+	var rig=visual_root.get("_body_rig")
+	if rig.has_method("apply_trauma"):
+		trauma_state=state
+		rig.apply_trauma(state,animate,dir)
+
 var limb_mask:int=0
 var limb_health:Dictionary={}
 var _limb_rng:=RandomNumberGenerator.new()
@@ -315,6 +328,7 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 	var rig=visual_root.get("_body_rig")
 	var resolved:=limb if LIMB_BITS.has(limb) else "torso"
 	var hit_amount:=amount
+	var deep:=false
 	var severed:=false
 	if resolved=="head":
 		# The head is a weak spot, not an unconditional execution. Ballistic
@@ -329,6 +343,7 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 		# supply a class, and use the enemy's individual local integrity.
 		var threshold:=maxf(14.0,max_health*(.25 if resolved.begins_with("arm_") else .30)) if impact_tier<0 else LimbImpactBalance.threshold(monster_id,resolved,max_health)
 		var remaining:=float(limb_health.get(resolved,threshold))-amount
+		deep=remaining<threshold*.45
 		limb_health[resolved]=maxf(-threshold*.61,remaining)
 		if impact_tier<0:
 			severed=remaining<=0.
@@ -337,7 +352,34 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 			var chance:=LimbImpactBalance.chance(monster_id,resolved,impact_tier,progress)
 			severed=chance>=1.0 or _limb_rng.randf()<chance
 		hit_amount=amount*.65
+	if penetrated and rig.has_method("record_hit"):
+		var part:=hit_part if not hit_part.is_empty() else resolved
+		if part.begins_with("arm_"):part="forearm_"+part.trim_prefix("arm_")
+		if part.begins_with("leg_"):part="thigh_"+part.trim_prefix("leg_")
+		var state:=trauma_state.duplicate()
+		if resolved=="head" and severed and state.has("head"):state["burst"]=1
+		rig.record_hit(state,part,hit_position,deep,amount/maxf(1.,max_health))
+		var art:Sprite2D=rig.get_part(part)
+		if not severed and art and art.texture and art.is_visible_in_tree() and is_inside_tree():
+			var stream:=preload("res://effects/blood_stream.gd").new()
+			var rect:=art.get_rect()
+			var pos:=art.to_local(hit_position).clamp(rect.position,rect.end)
+			stream.anchor=art
+			stream.actor=self
+			stream.local_cut=pos.lerp(rect.get_center(),.22)
+			stream.direction=hit_direction.normalized()
+			var open:=int(state.get(part,0))>>16>=2
+			stream.duration=.61 if open else .26
+			stream.speed=68. if open else 47.
+			stream.volume=4.8 if open else 1.65
+			stream.thickness=2.2 if open else 1.4
+			get_parent().add_child(stream)
+		last_limb_hit_direction=hit_direction
+		sync_trauma(state,true,hit_direction)
 	if severed:
+		if resolved.begins_with("leg_") and not is_crawling():
+			stun_timer=maxf(stun_timer,.46)
+			if has_method("cancel_melee_draw"):call("cancel_melee_draw")
 		limb_mask|=int(LIMB_BITS.get(resolved,0))
 		last_limb_hit_direction=hit_direction
 		last_limb_hit_position=hit_position
@@ -348,7 +390,7 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 		# replica snapshot. Mask replication still owns the visual parts only.
 		var nm:=get_node_or_null("/root/NetworkManager") if is_inside_tree() else null
 		if nm and nm.is_host():nm.send_world_event("creature_limb_sound",{"pos":global_position})
-	else:
+	elif not rig.has_method("record_hit"):
 		rig.add_impact_mark(hit_part if not hit_part.is_empty() else resolved,hit_position)
 	rig.set_crawling(is_crawling())
 	_localized_blood=true
@@ -370,11 +412,19 @@ func apply_limb_mask(value:int, replicate_effects:bool=false, hit_direction:Vect
 		rig.set_part_visible(limb,not has_lost_limb(limb))
 	rig.set_crawling(is_crawling())
 
+func blood_ground()->Vector2:
+	if is_instance_valid(visual_root):
+		var anchor:=visual_root.get_node_or_null("GroundContactAnchor") as Node2D
+		if anchor:return anchor.global_position
+	return global_position
+
 func _spawn_localized_blood(pos:Vector2,dir:Vector2,amount:float,severed:bool)->void:
 	if not is_inside_tree() or not get_parent():
 		return
 	var splat:=load("res://effects/blood_splat.tscn").instantiate() as Node2D
 	splat.set("origin_offset",Vector2.ZERO)
+	splat.victim=self
+	splat.floor_point=blood_ground()
 	splat.set("particle_count",clampi(roundi(amount*.20)+(24 if severed else 12),14,44))
 	splat.set("max_speed",260.0 if severed else 185.0)
 	splat.set("lifetime",.62 if severed else .43)
@@ -418,7 +468,7 @@ func is_stunned() -> bool:
 	return stun_timer > 0.0
 
 
-func apply_status(status_id: StringName, duration: float = -1.0, attacker: Node = null) -> void:
+func apply_status(status_id: StringName, duration: float = -1.0, attacker: Node = null, ignition_part:String="") -> void:
 	if is_dead or status_id == &"":
 		return
 	var dur: float = duration if duration > 0.0 else DamageSystem.get_default_status_duration(status_id)
@@ -433,7 +483,7 @@ func apply_status(status_id: StringName, duration: float = -1.0, attacker: Node 
 	if status_id == DamageSystem.STATUS_STUN:
 		stun_timer = maxf(stun_timer, dur)
 	if status_id==DamageSystem.STATUS_BURN and is_in_group("enemies") and prev.is_empty():
-		preload("res://effects/actor_burn.gd").attach(self)
+		preload("res://effects/actor_burn.gd").attach(self,0.,ignition_part)
 	status_applied.emit(status_id, dur)
 
 
@@ -481,6 +531,13 @@ func _update_statuses(delta: float) -> void:
 		var dot_damage: float = 0.0
 		if status_id == DamageSystem.STATUS_BURN:
 			dot_damage = DamageSystem.BURN_DPS * delta
+			if not is_dead and not get_meta("network_visual_puppet",false) and (monster_id=="queen" or supports_limb_damage()):
+				burn_exposure+=delta
+				var stage:=int(burn_exposure>=.25)+int(burn_exposure>=1.15)+int(burn_exposure>=2.4)
+				if stage>int(trauma_state.get("burn",0)):
+					var state:=trauma_state.duplicate()
+					state["burn"]=stage
+					sync_trauma(state,false,Vector2.ZERO)
 			if not is_dead and not get_meta("network_visual_puppet", false):
 				var nm := get_node_or_null("/root/NetworkManager")
 				if not (nm and nm.is_client()):
@@ -684,6 +741,8 @@ func _spawn_blood_splat(force_dir: Vector2 = Vector2.ZERO) -> void:
 	var splat = splat_scene.instantiate()
 	if not splat:
 		return
+	splat.victim=self
+	splat.floor_point=blood_ground()
 	splat.global_position = global_position
 	if splat.has_method("init_splat"):
 		splat.init_splat(force_dir)
@@ -703,9 +762,12 @@ func _spawn_blood_pool() -> void:
 	var pool = pool_scene.instantiate()
 	if not pool:
 		return
-	pool.global_position = global_position
+	var landing:=blood_ground()
+	pool.max_radius=clampf(15.+sqrt(max_health)*.55,17.,41.)
+	pool.release_delay=.28
 	var parent_node = get_parent()
 	if parent_node:
 		parent_node.add_child(pool)
+		pool.global_position=landing
 	else:
 		get_tree().root.add_child(pool)

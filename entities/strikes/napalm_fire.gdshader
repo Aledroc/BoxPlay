@@ -1,6 +1,7 @@
 shader_type canvas_item;
 render_mode blend_mix;
 
+#include "res://effects/camp_fire.gdshaderinc"
 uniform float intensity : hint_range(0.0, 1.0) = 1.0;
 uniform float sweep : hint_range(0.0, 1.0) = 1.0;
 uniform float seed_offset = 0.0;
@@ -60,33 +61,12 @@ void fragment() {
 	vec3 scorch_col = mix(vec3(0.06, 0.03, 0.02), vec3(0.95, 0.28, 0.04), ember_veins * (0.45 + 0.55 * intensity));
 	float scorch_alpha = scorch_mask * mix(0.32, 0.72, intensity);
 
-	// Layer 2: turbulent animated flames rising/flickering across the strip.
-	// Rising sheets of hot gas with smaller tongues peeling upwind.
-	float lift = .63 - uv.y;
-	float curl = (edge_noise - .5) * (.8 + max(lift,0.) * 4.);
-	vec2 flow = vec2(uv.x * 13. + seed_offset + curl - lift*2., uv.y*3. + t*2.7);
-	float broad = fbm(flow);
-	float detail = value_noise(flow*vec2(2.6,1.7)+vec2(0.,t*1.6));
-	float flame_field = broad*.72 + detail*.28;
-	float height = max(lift,0.)*1.52 + max(-lift,0.)*3.85;
-	float heat = .81 - height + (flame_field-.5)*1.23 + ignition_flash*.26;
-	heat *= end_round * sweep_mask * (.65 + intensity*.35);
-	heat *= smoothstep(0.,.12,uv.y)*(1.-smoothstep(.85,1.,uv.y));
-	heat = clamp(heat,0.,1.);
-
-	vec3 c_dark = vec3(0.55, 0.08, 0.01);
-	vec3 c_mid = vec3(1.0, 0.38, 0.04);
-	vec3 c_hot = vec3(1.0, 0.82, 0.22);
-	vec3 c_white = vec3(1.0, 0.96, 0.78);
-
-	vec3 fire_col = mix(c_dark, c_mid, smoothstep(0.05, 0.38, heat));
-	fire_col = mix(fire_col, c_hot, smoothstep(0.38, 0.70, heat));
-	fire_col = mix(fire_col, c_white, smoothstep(0.81, 1.0, heat));
-
-	float fire_alpha = smoothstep(0.08, 0.34, heat) * intensity;
-
-	vec3 final_col = mix(scorch_col, fire_col, clamp(fire_alpha * 1.25, 0.0, 1.0));
-	float final_alpha = clamp(max(scorch_alpha, fire_alpha), 0.0, 1.0);
-
-	COLOR = vec4(final_col, final_alpha);
+	// Overlapping campfire tongues above the existing moving scorch mask.
+ float gust=camp_noise(vec2(uv.x*14.+seed_offset,t*2.));
+ float x=uv.x*8.+.65*(edge_noise-.5)+.46*(gust-.5)+.65*uv.y;
+ float power=intensity*sweep_mask*end_round;
+ vec4 a=camp_fire(vec2(fract(x),uv.y*(1.04+.48*gust)),t,power*(.64+.36*gust),.31,seed_offset+floor(x),.58,1.12,0.,.08);
+ vec4 b=camp_fire(vec2(fract(x+.5),uv.y*(1.42-.4*gust)),t+.71,power*(1.-.39*gust),.26,seed_offset+floor(x+.5)+13.,.52,1.,.12,-.1);
+ vec4 fire=max(a,b);
+ COLOR=vec4(mix(scorch_col,fire.rgb,fire.a),max(scorch_alpha,fire.a));
 }

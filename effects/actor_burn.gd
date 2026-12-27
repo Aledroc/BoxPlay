@@ -5,6 +5,10 @@ const SMOKE := preload("res://effects/volumetric_smoke.gdshader")
 var replica_left := 0.
 var age := 0.
 var seed_offset := 0.
+var _origin:=""
+var _arrival:Dictionary={}
+var _anchors:Array[Sprite2D]=[]
+var _jets:Array[ColorRect]=[]
 var _fire: ShaderMaterial
 var _smoke: ShaderMaterial
 var _cloth: Array[Sprite2D]=[]
@@ -44,10 +48,11 @@ func _exit_tree() -> void:
 		if is_instance_valid(layer) and layer!=_preview:layer.queue_free()
 
 
-static func attach(actor:Node2D, replica_duration:=0.) -> void:
+static func attach(actor:Node2D, replica_duration:=0.,origin:="") -> void:
 	var fire = actor.get_node_or_null("ActorBurn")
 	if not fire:
 		fire=new()
+		fire._origin=origin
 		fire.name="ActorBurn"
 		fire.z_index=2
 		fire.seed_offset=float(actor.get_instance_id()%97)*.37
@@ -69,16 +74,34 @@ func _ready() -> void:
 	_smoke=_layer(SMOKE,Vector2(25,41),-14.)
 	_smoke.set_shader_parameter("smoke_seed",seed_offset)
 	_smoke.set_shader_parameter("warm_glow",.75)
-	_fire=_layer(FLAME,Vector2(15,21),-10.,4. if sin(seed_offset)>0 else -5.)
+	_fire=_layer(FLAME,Vector2(19,23),-10.,4. if sin(seed_offset)>0 else -5.)
 	_fire.set_shader_parameter("fire_seed",seed_offset)
 	_fire.set_shader_parameter("aspect_shape",.89)
 	_fire.set_shader_parameter("turbulence",1.14)
 	_fire.set_shader_parameter("asymmetry",sin(seed_offset)*.16)
+	if get_parent().get("monster_id")=="queen":scale=Vector2.ONE*2.2
 	var rig:=get_parent().get_node_or_null("VisualRoot/BodyParts")
-	if rig:
-		for key in ["torso","upper_arm_left","upper_arm_right"]:
-			var part:=rig.get("_parts")[key] as Sprite2D
-			if part:_overlay(part,key!="torso",false)
+	if rig and rig.is_configured():
+		if not rig.ORDER.has(_origin):_origin="shin_left" if sin(seed_offset)>0. else "shin_right"
+		_arrival[_origin]=0.
+		var pending:=[_origin]
+		while not pending.is_empty():
+			var key:String=pending.pop_front()
+			for next in rig.ORDER:
+				if _arrival.has(next):continue
+				if rig.PARENTS[next]==key or rig.PARENTS[key]==next:
+					_arrival[next]=_arrival[key]+.23
+					pending.append(next)
+		var sources:=[_origin,"torso","upper_arm_left","upper_arm_right","thigh_left","thigh_right"]
+		for key in sources:
+			var art:Sprite2D=rig.get_part(key)
+			if not art or art in _anchors:continue
+			_anchors.append(art)
+			var layer:=_overlay(art,key!="torso",false)
+			layer.set_meta("delay",_arrival[key])
+			var jet:=_layer(FLAME,Vector2(15,21) if key=="torso" else Vector2(10,14),0.)
+			jet.set_shader_parameter("fire_seed",seed_offset+_jets.size()*1.7)
+			_jets.append(get_child(-1) as ColorRect)
 	show_moment(0.)
 
 func _process(delta:float) -> void:
@@ -99,10 +122,30 @@ func show_moment(t:float) -> void:
 			var art:=layer.get_parent() as Sprite2D
 			_sync_texture(layer,art.texture)
 			layer.offset=art.offset
-		(layer.material as ShaderMaterial).set_shader_parameter("age",age)
+		(layer.material as ShaderMaterial).set_shader_parameter("age",maxf(0.,age-float(layer.get_meta("delay",0.))))
 	var wind:=.12+.09*sin(t*2.+seed_offset)
+	var smoke_base:=Vector2.ZERO
+	var weight:=0.
+	for i in _jets.size():
+		var jet:=_jets[i]
+		var art:=_anchors[i]
+		var local_age:=t-float(_cloth[i].get_meta("delay"))
+		jet.visible=local_age>=0. and art.is_visible_in_tree() and art.texture!=null
+		if not jet.visible:continue
+		var point:=to_local(art.to_global(art.get_rect().get_center()))
+		jet.position=point-jet.size*Vector2(.5,.83)
+		var power:=smoothstep(0.,.26,local_age)*(.81 if i==0 else .65)
+		var mat:=jet.material as ShaderMaterial
+		mat.set_shader_parameter("flame_time",local_age)
+		mat.set_shader_parameter("flame_intensity",power)
+		mat.set_shader_parameter("wind_lean",wind)
+		smoke_base+=point*power
+		weight+=power
+	if not _jets.is_empty():
+		(get_child(0) as ColorRect).position=smoke_base/maxf(.001,weight)-Vector2(12.5,41.)
+		(get_child(1) as ColorRect).hide()
 	_fire.set_shader_parameter("flame_time",t)
-	_fire.set_shader_parameter("flame_intensity",.73*smoothstep(0.,.18,t))
+	_fire.set_shader_parameter("flame_intensity",.82*smoothstep(0.,.18,t))
 	_fire.set_shader_parameter("wind_lean",wind)
 	_smoke.set_shader_parameter("smoke_time",t)
 	_smoke.set_shader_parameter("smoke_density",.43*smoothstep(0.,.4,t))
@@ -110,6 +153,7 @@ func show_moment(t:float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	if not _jets.is_empty():return
 	for i in 2:
 		var u:=fposmod(age*.97+i*.38+seed_offset,1.)
 		var p:=Vector2(sin(age*4.+i*2.)*5.+u*4.,-14.-u*21.)

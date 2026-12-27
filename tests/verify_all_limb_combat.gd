@@ -59,5 +59,27 @@ func _ready()->void:
 		headshot.queue_free()
 		await get_tree().process_frame
 	for msg in failures:push_error(msg)
+	var subject:=spawn("zombie") as ZombieEntity
+	await get_tree().physics_frame
+	var body=subject.visual_root._body_rig
+	body.update_pose(2,Vector2.DOWN,Vector2.ZERO,false,false,.016,Color.WHITE)
+	var face:Sprite2D=body.get_part("head")
+	var chin:=face.to_global(face.get_rect().position+face.get_rect().size*Vector2(.5,.82))
+	subject.take_localized_damage(40,null,Vector2.ZERO,"head",chin,Vector2.RIGHT)
+	check(subject.trauma_state.has("jaw") and not subject.is_dead,"jaw without execution")
+	var arm:Sprite2D=body.get_part("forearm_left")
+	for depth in [1,2]:
+		subject.take_localized_damage(12,null,Vector2.ZERO,"arm_left",arm.to_global(arm.get_rect().get_center()),Vector2.RIGHT)
+		check(int(subject.trauma_state.get("forearm_left",0))>>16==depth,"progressive wound")
+	subject.apply_status(DamageSystem.STATUS_BURN,3.)
+	subject._update_statuses(.35)
+	subject.clear_status(DamageSystem.STATUS_BURN)
+	check(subject.trauma_state.get("burn",0)==1,"persistent scorch")
+	subject.melee_draw_left=.1
+	subject.take_localized_damage(110,null,Vector2.ZERO,"leg_left",subject.global_position,Vector2.RIGHT)
+	check(subject.is_stunned() and subject.melee_draw_left==0.,"leg loss cancels windup")
+	subject.take_localized_damage(400,null,Vector2.ZERO,"head",chin,Vector2.RIGHT)
+	check(subject.trauma_state.has("burst"),"repeat lethal head impact")
+	subject.queue_free()
 	if failures.is_empty():print("PASS: all eight actual monster scenes, 32 independent hand/foot branch severings, directed detached sprite effects, crawl and eight nonlethal weak head hits and subsequent lethal damage")
 	get_tree().quit(0 if failures.is_empty() else 1)

@@ -407,6 +407,8 @@ func get_queen_mouth_world(facing:Vector2)->Vector2:
 	var frac:=Vector2(.365 if direction in [3,4,5,6] else .635,.175)
 	return char_sprite.to_global(char_sprite.offset+used.position+used.size*frac)
 
+var _queen_heat:=0.
+var _last_scorch:=0
 func _update_queen_motion(delta:float)->void:
 	if not _queen_motion or not char_sprite:
 		return
@@ -439,6 +441,14 @@ func _update_queen_motion(delta:float)->void:
 	_queen_motion.set_shader_parameter("cast_charge",charge)
 	_queen_motion.set_shader_parameter("cast_release",release)
 	_queen_motion.set_shader_parameter("cast_side",side)
+	var boss:=get_parent() as CreatureBase
+	if boss:
+		_queen_motion.set_shader_parameter("injury",1.-boss.health/maxf(1.,boss.max_health))
+		var scorch:=int(boss.trauma_state.get("burn",0))
+		_queen_heat=6. if scorch>_last_scorch or boss.is_burning() else maxf(0.,_queen_heat-delta)
+		_last_scorch=scorch
+		_queen_motion.set_shader_parameter("queen_heat",minf(1.,_queen_heat/2.))
+		_queen_motion.set_shader_parameter("scorch",float(scorch))
 	var reg:=frame.region
 	_queen_motion.set_shader_parameter("pose_rect",Vector4(reg.position.x,reg.position.y,reg.size.x,reg.size.y))
 	var direction:=int(String(char_sprite.animation).get_slice("_",String(char_sprite.animation).get_slice_count("_")-1))
@@ -575,7 +585,10 @@ func _sync_visuals(delta: float) -> void:
 			_body_rig.set_crawling(parent.is_crawling())
 		var stage:=""
 		var charge:=0.0
-		if _active_skin=="devil" and bool(parent.get("is_attacking")):
+		if parent is ZombieEntity and parent.melee_draw_left>0.:
+			stage="windup"
+			charge=1.-parent.melee_draw_left/ZombieEntity.MELEE_DRAW
+		elif _active_skin=="devil" and bool(parent.get("is_attacking")):
 			stage="windup"
 			charge=1.0-float(parent.get("windup_timer"))/maxf(.01,float(parent.get("attack_windup_duration")))
 		elif _active_skin=="spitter" and str(parent.get("spit_state"))=="windup":

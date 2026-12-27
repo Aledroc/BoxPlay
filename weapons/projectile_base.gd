@@ -322,7 +322,9 @@ func _apply_damage_to_target(target: Node2D) -> void:
 			target.take_damage(damage, safe_owner, kb)
 
 	if burn_on_hit and is_instance_valid(target):
-		if target.has_method("apply_status"):
+		if target is CreatureBase:
+			target.apply_status(DamageSystem.STATUS_BURN,-1.,safe_owner,_hit_part)
+		elif target.has_method("apply_status"):
 			target.apply_status(DamageSystem.STATUS_BURN, -1.0, safe_owner)
 		elif target.has_method("apply_burn"):
 			target.apply_burn(safe_owner)
