@@ -31,6 +31,10 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 		return _make_path(rng)
 	if kind=="lines":
 		return _make_lines(rng)
+	if kind=="grid":
+		var first:=rng.randi_range(0,24)
+		target=[first,(first+rng.randi_range(1,24))%25];values=[-1,-1]
+		return {"kind":kind,"target":target,"values":values,"position":12,"solved":false}
 	if kind=="digits":
 		for i in 4:
 			var v:=rng.randi_range(0,9)
@@ -144,6 +148,9 @@ func _refresh(note:String="")->void:
 		return
 	if puzzle.get("kind")=="digits":
 		_refresh_digits(note)
+		return
+	if puzzle.get("kind")=="grid":
+		_refresh_grid(note)
 		return
 	var rotate:bool=puzzle.get("kind")=="rotate"
 	var sorting:bool=puzzle.get("kind")=="sort"
@@ -512,6 +519,67 @@ func _command_digits(action:String)->void:
 			_refresh("НОМЕР НЕ СОВПАЛ · СВЕРЬТЕ БЛАНК");return
 	_refresh()
 
+# An abstract fictional archive card with letter/number cell labels.
+func _grid_label(n:int)->String:
+	return ["А","Б","В","Г","Д"][floori(n/5.0)]+str(n%5+1)
+
+func _refresh_grid(note:String="")->void:
+	_instruction.text="Поставьте две печати в ячейки из карточки."
+	_reference.text="КАРТОЧКА  %s  →  %s"%[_grid_label(int(puzzle.target[0])),_grid_label(int(puzzle.target[1]))]
+	_entered.text="ВЫБРАНО: "+_grid_label(int(puzzle.position))
+	var grid:=GridContainer.new();grid.columns=6
+	grid.add_theme_constant_override("h_separation",3)
+	grid.add_theme_constant_override("v_separation",3)
+	_tiles.add_child(grid)
+	for n in 36:
+		var col:=n%6
+		var row:=floori(n/6.0)
+		if col==0 or row==0:
+			var label:=Label.new()
+			label.text="" if n==0 else (str(col) if row==0 else ["А","Б","В","Г","Д"][row-1])
+			label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;label.custom_minimum_size=Vector2(32,23)
+			label.add_theme_font_size_override("font_size",13);label.add_theme_color_override("font_color",Color("#cfbe87"))
+			grid.add_child(label)
+			continue
+		var i:=(row-1)*5+col-1
+		var b:=Button.new();b.custom_minimum_size=Vector2(46,31);b.focus_mode=Control.FOCUS_NONE
+		var selected:bool=i==int(puzzle.position)
+		var accepted:bool=i in puzzle.values
+		var fill:=Color("#606e45") if accepted else Color("#2d3929")
+		var edge:=Color("#e4c57e") if selected else Color("#707c53")
+		b.text="✓" if accepted else ("⊕" if selected else "·")
+		b.add_theme_stylebox_override("normal",VietnamTheme.flat_style(fill,edge,2 if selected else 1,1,2,2))
+		b.add_theme_stylebox_override("hover",VietnamTheme.flat_style(fill.lightened(.12),Color("#e4c57e"),2,1,2,2))
+		b.add_theme_stylebox_override("pressed",VietnamTheme.flat_style(fill.darkened(.1),Color("#e4c57e"),2,1,2,2))
+		b.add_theme_color_override("font_color",Color("#e9d8a4"))
+		b.pressed.connect(_grid_select.bind(i))
+		grid.add_child(b)
+	var found:=0
+	for i in puzzle.values:
+		if i>=0:found+=1
+	_status.text="Печати %d/2 · W/A/S/D — ячейка · ENTER"%found if note.is_empty() else note
+
+func _grid_select(n:int)->void:
+	if n>=0 and n<25:puzzle.position=n
+	_refresh()
+
+func _command_grid(action:String)->void:
+	var at:int=puzzle.position
+	match action:
+		"left":_grid_select(at-1 if at%5>0 else at)
+		"right":_grid_select(at+1 if at%5<4 else at)
+		"up":_grid_select(at-5 if at>=5 else at)
+		"down":_grid_select(at+5 if at<20 else at)
+		"confirm":
+			var index:int=puzzle.values.find(-1)
+			if index<0:return
+			if at!=int(puzzle.target[index]):
+				_refresh("НЕ ТА ЯЧЕЙКА · ПРОВЕРЬТЕ КАРТОЧКУ");return
+			puzzle.values[index]=at
+			if puzzle.values==puzzle.target:
+				puzzle.solved=true;solved.emit();return
+			_refresh("ПЕРВАЯ ПЕЧАТЬ ПРИНЯТА")
+
 func _refresh_timing(note:String="")->void:
 	_instruction.text="Поставьте две печати в отмеченных окнах."
 	_reference.text="ПОЛЕВАЯ ЗАПИСЬ  /  КОНТРОЛЬНАЯ ПЕЧАТЬ"
@@ -592,6 +660,9 @@ func command(action:String)->void:
 		return
 	if puzzle.kind=="digits":
 		_command_digits(action)
+		return
+	if puzzle.kind=="grid":
+		_command_grid(action)
 		return
 	var rotate:bool=puzzle.kind=="rotate"
 	var sorting:bool=puzzle.kind=="sort"

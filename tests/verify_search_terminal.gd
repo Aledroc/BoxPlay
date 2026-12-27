@@ -35,11 +35,13 @@ func _run()->void:
 	p.global_position=obj.checkpoint
 	var second_open:=world._open_field_terminal(p)
 	target=panel.puzzle.target;values=panel.puzzle.values
-	for i in values.size():
-		panel._choose_sort_tile(i);panel._choose_sort_tile(values.find(target[i]))
-	panel.command("confirm")
+	var grid:bool=panel.puzzle.kind=="grid"
+	panel._grid_select((int(target[0])+1)%25);panel.command("confirm")
+	var grid_wrong:bool=values[0]==-1
+	for v in target:
+		panel._grid_select(int(v));panel.command("confirm")
 	p.global_position+=Vector2(100,100);obj.tick(18.1)
-	var b:bool=second_open and obj.stage==2 and obj.cargo.size()==int(obj.params.count) and obj.state.found==0 and not p.input_locked
+	var b:bool=second_open and grid and grid_wrong and obj.stage==2 and obj.cargo.size()==int(obj.params.count) and obj.state.found==0 and not p.input_locked
 	var boxes:=obj.cargo.duplicate()
 	for item in boxes:
 		p.global_position=item.box.global_position;obj.tick(.1);obj.tick(.1)

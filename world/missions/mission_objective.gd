@@ -1432,7 +1432,7 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"capture_register","kind":"sort","pos":zone,"title":"ЛОТОС-СЕВЕР  /  РЕГИСТРАЦИЯ ПОСТА"}
 	if mode=="search":
 		if stage<2 and not bool(state.get("search_terminal_running",false)):
-			return {"key":"search_%d"%stage,"kind":"missing" if stage==0 else "sort","pos":checkpoint,"title":"АРХИВ  /  ПОИСКОВЫЕ ОТМЕТКИ" if stage==0 else "АРХИВ  /  ПУТЕВЫЕ ЛИСТЫ"}
+			return {"key":"search_%d"%stage,"kind":"missing" if stage==0 else "grid","pos":checkpoint,"title":"АРХИВ  /  ПОИСКОВЫЕ ОТМЕТКИ" if stage==0 else "АРХИВ  /  ПУТЕВЫЕ ЛИСТЫ"}
 		if stage>=route.size() and cargo.is_empty() and not bool(state.get("search_terminal_accepted",false)):
 			return {"key":"search_receipt","kind":"ledger","pos":zone,"title":"АРХИВ  /  УЧЁТ НАХОДОК"}
 	return {}
