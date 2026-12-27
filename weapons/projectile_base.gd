@@ -28,6 +28,18 @@ var _ray_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.new()
 var _zone_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.new()
 var _excluded_rids: Array[RID] = []
 var _zone_excluded_rids: Array[RID] = []
+var _nm: Node = null
+
+static var _status_spark_pts: PackedVector2Array = _build_status_spark_pts()
+
+static func _build_status_spark_pts() -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	pts.resize(8)
+	for i in range(8):
+		var ang := TAU * float(i) / 8.0
+		var r := 7.0 if (i % 2) == 0 else 3.2
+		pts[i] = Vector2(cos(ang), sin(ang)) * r
+	return pts
 
 var direction: Vector2 = Vector2.RIGHT:
 	set(val):
@@ -46,6 +58,7 @@ var projectile_visual_id: String=""
 
 func _ready() -> void:
 	top_level = true
+	_nm = get_node_or_null("/root/NetworkManager")
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)
 	rotation = direction.angle()
@@ -55,13 +68,15 @@ func _physics_process(delta: float) -> void:
 	if has_hit:
 		return
 
-	var step_vec := direction * speed * delta
-	if max_range > 0.0 and distance_traveled + step_vec.length() > max_range:
-		var remaining := maxf(0.0, max_range - distance_traveled)
-		step_vec = direction * remaining
+	var step_len := speed * delta
+	if max_range > 0.0 and distance_traveled + step_len > max_range:
+		step_len = maxf(0.0, max_range - distance_traveled)
+	var step_vec := direction * step_len
 
 	# Swept raycast so high-speed projectiles never tunnel through thin walls or enemies at 25 TPS
-	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state and step_vec.length_squared() > 0.001:
+	var world_2d := get_world_2d() if is_inside_tree() else null
+	var space := world_2d.direct_space_state if world_2d else null
+	if space and step_len > 0.001:
 		var query := _ray_query
 		query.from = global_position
 		query.to = global_position + step_vec
@@ -75,7 +90,6 @@ func _physics_process(delta: float) -> void:
 			if is_instance_valid(pierced) and pierced is CollisionObject2D:
 				excluded.append((pierced as CollisionObject2D).get_rid())
 		query.exclude=excluded
-		var space := get_world_2d().direct_space_state
 		var hit := space.intersect_ray(query)
 		if _uses_precise_game_hits():
 			# The broad body circle exists for pathfinding/movement. A bullet
@@ -147,7 +161,7 @@ func _physics_process(delta: float) -> void:
 				return
 
 	global_position += step_vec
-	distance_traveled += step_vec.length()
+	distance_traveled += step_len
 
 	if max_range > 0.0 and distance_traveled >= max_range:
 		_expire()
@@ -189,8 +203,7 @@ func _get_effective_rewind_sec() -> float:
 func _try_lag_comp_hit(from_pos: Vector2, to_pos: Vector2, eff_rewind: float) -> bool:
 	if not is_inside_tree() or bool(get_meta("is_visual_only", false)):
 		return false
-	var nm := get_node_or_null("/root/NetworkManager")
-	if nm != null and nm.is_client():
+	if _nm != null and _nm.is_client():
 		return false
 	var world := get_tree().current_scene
 	if world == null or not world.has_method("get_rewound_enemy_pos"):
@@ -355,12 +368,7 @@ func _spawn_status_spark(spark_color: Color) -> void:
 	fx.z_index = 9
 	fx.global_position = global_position
 	var poly := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for i in range(8):
-		var ang := TAU * float(i) / 8.0
-		var r := 7.0 if (i % 2) == 0 else 3.2
-		pts.append(Vector2(cos(ang), sin(ang)) * r)
-	poly.polygon = pts
+	poly.polygon = _status_spark_pts
 	poly.color = spark_color
 	fx.add_child(poly)
 	get_parent().add_child(fx)

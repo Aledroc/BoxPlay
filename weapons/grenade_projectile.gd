@@ -2,6 +2,7 @@ class_name GrenadeProjectile
 extends Area2D
 
 const ExplosionHelper = preload("res://weapons/explosion_helper.gd")
+const SMOKE_CLOUD_SCENE: PackedScene = preload("res://effects/smoke_cloud.tscn")
 
 signal exploded(grenade: GrenadeProjectile, pos: Vector2)
 
@@ -33,6 +34,8 @@ var _cursor_travel_speed:=0.0
 var game_hand_arc:=false
 var _cursor_initial_distance:=0.
 var _cursor_arc_height:=0.
+var _ray_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.new()
+var _excluded_rids: Array[RID] = []
 
 func set_game_cursor_destination(point:Vector2,origin:Vector2,max_distance:float)->void:
 	if not point.is_finite():return
@@ -82,7 +85,7 @@ func _physics_process(delta: float) -> void:
 	if is_exploded:
 		return
 
-	if velocity.length() > 0.0:
+	if velocity.length_squared() > 0.0:
 		velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
 
 	var step_vec := velocity * delta
@@ -90,15 +93,18 @@ func _physics_process(delta: float) -> void:
 		var destination_delta:=game_cursor_destination-global_position
 		step_vec=destination_delta.limit_length(_cursor_travel_speed*delta)
 		velocity=step_vec/delta if delta>0. else Vector2.ZERO
-	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state and step_vec.length_squared() > 0.001:
-		var query := PhysicsRayQueryParameters2D.create(global_position, global_position + step_vec)
-		query.collision_mask = 1 # Bounce off walls/objects
-		var excluded:Array[RID]=[]
-		if is_instance_valid(source_owner) and source_owner is CollisionObject2D:excluded.append((source_owner as CollisionObject2D).get_rid())
+	var world_2d := get_world_2d() if is_inside_tree() else null
+	var space := world_2d.direct_space_state if world_2d else null
+	if space and step_vec.length_squared() > 0.001:
+		_ray_query.from = global_position
+		_ray_query.to = global_position + step_vec
+		_ray_query.collision_mask = 1 # Bounce off walls/objects
+		_excluded_rids.clear()
+		if is_instance_valid(source_owner) and source_owner is CollisionObject2D:_excluded_rids.append((source_owner as CollisionObject2D).get_rid())
 		var launch_host:=_get_game_launch_host()
-		if is_instance_valid(launch_host):excluded.append(launch_host.get_rid())
-		query.exclude=excluded
-		var hit := get_world_2d().direct_space_state.intersect_ray(query)
+		if is_instance_valid(launch_host):_excluded_rids.append(launch_host.get_rid())
+		_ray_query.exclude=_excluded_rids
+		var hit := space.intersect_ray(_ray_query)
 		if not hit.is_empty():
 			var normal: Vector2 = hit.get("normal", -velocity.normalized())
 			global_position = hit.position + normal * 2.0
@@ -109,10 +115,14 @@ func _physics_process(delta: float) -> void:
 		global_position += step_vec
 
 	if visual_root:
-		visual_root.rotation += velocity.length() * 0.03 * delta
+		if velocity.length_squared() > 0.0001:
+			visual_root.rotation += velocity.length() * 0.03 * delta
 		# Decorative sprite-only lift, leaving gameplay collisions on the map.
-		var progress:=1.-global_position.distance_to(game_cursor_destination)/maxf(1.,_cursor_initial_distance) if game_cursor_destination.is_finite() else 1.
-		visual_root.position.y=-sin(PI*clampf(progress,0.,1.))*_cursor_arc_height if game_hand_arc else 0.
+		if game_hand_arc and game_cursor_destination.is_finite():
+			var progress:=1.-global_position.distance_to(game_cursor_destination)/maxf(1.,_cursor_initial_distance)
+			visual_root.position.y=-sin(PI*clampf(progress,0.,1.))*_cursor_arc_height
+		else:
+			visual_root.position.y=0.
 
 	current_timer += delta
 	if current_timer >= fuse_time:
@@ -237,7 +247,7 @@ func explode() -> void:
 	if catalog_id=="m18_smoke":
 		# Smoke grenade is non-damaging. Its persistent game effect uses
 		# an existing smoke texture and the documented 12-second duration.
-		var cloud:=load("res://effects/smoke_cloud.tscn").instantiate() as Node2D
+		var cloud:=SMOKE_CLOUD_SCENE.instantiate() as Node2D
 		if cloud and get_parent():
 			if cloud is SmokeCloudEffect:
 				cloud.duration=12.0*game_effect_time_mult

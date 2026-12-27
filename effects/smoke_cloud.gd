@@ -15,12 +15,14 @@ var infected_disorientation:=false
 var _mist_pulse:=0.0
 var _elapsed: float = 0.0
 var _sprite: Sprite2D = null
+var _nm: Node = null
 
 
 func _ready() -> void:
 	top_level = true
 	z_as_relative = false
 	z_index = 6
+	_nm = get_node_or_null("/root/NetworkManager")
 	_register_cloud()
 	_sprite = Sprite2D.new()
 	_sprite.texture = SMOKE_CLOUD_TEX
@@ -64,15 +66,17 @@ func _process(delta: float) -> void:
 		if _mist_pulse<=0.0:
 			_mist_pulse=.20
 			_refresh_infected_mist(t)
-	if t >= 1.0 and not visual_replica:
-		queue_free()
+	if t >= 1.0:
+		if visual_replica:
+			set_process(false)
+		else:
+			queue_free()
 
 
 # A bounded gameplay aura for the game's mutated infected, not a physical
 # smoke model. Short refresh expires automatically when a creature leaves.
 func _refresh_infected_mist(t:float)->void:
-	var nm:=get_node_or_null("/root/NetworkManager")
-	if nm and nm.is_client():return
+	if _nm and _nm.is_client():return
 	var radius:=67.0*lerpf(start_scale,end_scale,minf(1.0,t*3.0))
 	var expires:=Engine.get_physics_frames()+ceili(.40*Engine.physics_ticks_per_second)
 	for node in get_tree().get_nodes_in_group("enemies"):
@@ -87,4 +91,6 @@ func network_visual_state()->PackedFloat32Array:
 func apply_network_presentation(state:PackedFloat32Array)->void:
 	if not visual_replica or state.size()!=6:return
 	_elapsed=maxf(0.,state[4])
+	if _elapsed < maxf(duration, 0.001):
+		set_process(true)
 	if is_instance_valid(_sprite):_sprite.rotation=state[5]

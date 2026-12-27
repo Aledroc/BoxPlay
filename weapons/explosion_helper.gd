@@ -4,6 +4,8 @@ const CELL_SIZE_PX: float = 32.0
 const DAMAGE_GROUPS: Array[String] = ["players", "enemies", "zombies", "devils", "barrels", "objects", "fake_walls"]
 static var _explosion_fx_scene: PackedScene = null
 static var _grenade_scene: PackedScene = null
+static var _shape_query: PhysicsShapeQueryParameters2D = null
+static var _circle_shape: CircleShape2D = null
 
 
 static func compute_radius(damage: float) -> float:
@@ -74,23 +76,24 @@ static func _apply_damage(
 	radius: float,
 	source_owner: Node2D
 ) -> void:
-	var handled_targets: Array[Node2D] = []
+	var handled_targets: Dictionary = {}
 
 	if world_2d and world_2d.direct_space_state:
 		var space_state := world_2d.direct_space_state
-		var shape_query := PhysicsShapeQueryParameters2D.new()
-		var circle_shape := CircleShape2D.new()
-		circle_shape.radius = radius
-		shape_query.shape = circle_shape
-		shape_query.transform = Transform2D(0.0, pos)
-		shape_query.collision_mask = 7 # Walls/Objects + Players + Enemies
+		if _shape_query == null:
+			_circle_shape = CircleShape2D.new()
+			_shape_query = PhysicsShapeQueryParameters2D.new()
+			_shape_query.shape = _circle_shape
+			_shape_query.collision_mask = 7 # Walls/Objects + Players + Enemies
+		_circle_shape.radius = radius
+		_shape_query.transform = Transform2D(0.0, pos)
 
-		var results := space_state.intersect_shape(shape_query, 64)
+		var results := space_state.intersect_shape(_shape_query, 64)
 		for item in results:
 			var collider = item.get("collider")
 			if collider is Node2D and collider != excluded_node and is_instance_valid(collider) and not handled_targets.has(collider):
 				_affect_target(collider as Node2D, pos, damage, radius, source_owner)
-				handled_targets.append(collider as Node2D)
+				handled_targets[collider] = true
 
 	if tree:
 		var radius_sq := radius * radius
@@ -99,7 +102,7 @@ static func _apply_damage(
 				if node is Node2D and node != excluded_node and is_instance_valid(node) and not handled_targets.has(node):
 					if pos.distance_squared_to((node as Node2D).global_position) <= radius_sq:
 						_affect_target(node as Node2D, pos, damage, radius, source_owner)
-						handled_targets.append(node as Node2D)
+						handled_targets[node] = true
 
 
 static func _affect_target(

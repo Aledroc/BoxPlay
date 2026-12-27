@@ -5,6 +5,13 @@ extends WeaponBase
 @export var beam_duration: float = 0.08 # AS2 mLife = 2 frames at 25 FPS = 0.08s
 @export var beam_color: Color = Color(0.6, 0.6, 1.0, 0.75) # AS2 10053375 (#9999FF)
 
+var _wall_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.new()
+var _seg_shape: SegmentShape2D = SegmentShape2D.new()
+var _shape_query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+var _local_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.new()
+var _excluded_rids: Array[RID] = []
+var _area_excludes: Array[RID] = []
+
 
 func _init() -> void:
 	# AS2 CThing_Weapon_Railgun.as: mFireRate = 5 (0.20s), mTotalAmmo = 15, mDamage = 100, mRange = 10 cells
@@ -33,74 +40,77 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	var end_pos := from_pos + dir * effective_len
 
 	var hit_targets: Array[Node2D] = []
+	var hit_set: Dictionary = {}
 	var localized:Dictionary={}
 
 	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state:
 		var space_state := get_world_2d().direct_space_state
 
 		# AS2 CThing_Shot_Railgun: Collide_Line(..., true) stops ONLY at solid room walls, not barrels/fake walls
-		var excluded_rids: Array[RID] = []
+		_excluded_rids.clear()
 		if weapon_owner is CollisionObject2D:
-			excluded_rids.append((weapon_owner as CollisionObject2D).get_rid())
+			_excluded_rids.append((weapon_owner as CollisionObject2D).get_rid())
 
+		_wall_query.collision_mask = 1
 		var search_start := from_pos
 		for _iter in range(16):
-			var ray_query := PhysicsRayQueryParameters2D.create(search_start, end_pos)
-			ray_query.collision_mask = 1
-			ray_query.exclude = excluded_rids
-			var wall_hit := space_state.intersect_ray(ray_query)
+			_wall_query.from = search_start
+			_wall_query.to = end_pos
+			_wall_query.exclude = _excluded_rids
+			var wall_hit := space_state.intersect_ray(_wall_query)
 			if wall_hit.is_empty():
 				break
 			var col = wall_hit.get("collider")
 			if col is Node and ((col as Node).is_in_group("barrels") or (col as Node).is_in_group("fake_walls")):
 				if col is CollisionObject2D:
-					excluded_rids.append((col as CollisionObject2D).get_rid())
+					_excluded_rids.append((col as CollisionObject2D).get_rid())
 				search_start = wall_hit.position + dir * 2.0
 				continue
 			end_pos = wall_hit.position
 			break
 
-		var seg_shape := SegmentShape2D.new()
-		seg_shape.a = from_pos
-		seg_shape.b = end_pos
-
-		var shape_query := PhysicsShapeQueryParameters2D.new()
-		shape_query.shape = seg_shape
-		shape_query.collision_mask = 7 # Walls/Objects + Players + Enemies
+		_seg_shape.a = from_pos
+		_seg_shape.b = end_pos
+		_shape_query.shape = _seg_shape
+		_shape_query.collision_mask = 7 # Walls/Objects + Players + Enemies
 
 		# The in-game penetrating beam now also intersects actual anatomical
 		# hurtboxes, stopping at the same room wall as the beam itself.
-		var area_excludes:Array[RID]=[]
+		_area_excludes.clear()
+		_local_query.from = from_pos
+		_local_query.to = end_pos
+		_local_query.collision_mask = LimbHitZone.HIT_LAYER
+		_local_query.collide_with_bodies = false
+		_local_query.collide_with_areas = true
+		_local_query.hit_from_inside = true
 		for iteration in range(96):
-			var local_query:=PhysicsRayQueryParameters2D.create(from_pos,end_pos)
-			local_query.collision_mask=LimbHitZone.HIT_LAYER
-			local_query.collide_with_bodies=false
-			local_query.collide_with_areas=true
-			local_query.hit_from_inside=true
-			local_query.exclude=area_excludes
-			var local_hit:=space_state.intersect_ray(local_query)
+			_local_query.exclude = _area_excludes
+			var local_hit := space_state.intersect_ray(_local_query)
 			if local_hit.is_empty():break
 			var zone:=local_hit.get("collider") as LimbHitZone
 			if not zone:break
-			area_excludes.append(zone.get_rid())
+			_area_excludes.append(zone.get_rid())
 			if zone._enabled and is_instance_valid(zone.actor) and zone.actor!=weapon_owner and not bool(zone.actor.get("is_dead")) and not localized.has(zone.actor):
 				localized[zone.actor]={"limb":zone.limb_id,"part":zone.part_id,"position":local_hit.position}
-				if not hit_targets.has(zone.actor):hit_targets.append(zone.actor)
-		var results := space_state.intersect_shape(shape_query, 64)
+				if not hit_set.has(zone.actor):
+					hit_set[zone.actor] = true
+					hit_targets.append(zone.actor)
+		var results := space_state.intersect_shape(_shape_query, 64)
 		for res in results:
 			var collider = res.get("collider")
 			if collider is CreatureBase and collider.supports_limb_damage() and not localized.has(collider):continue
-			if collider and collider != weapon_owner and collider.has_method("take_damage") and not hit_targets.has(collider):
+			if collider and collider != weapon_owner and collider.has_method("take_damage") and not hit_set.has(collider):
+				hit_set[collider] = true
 				hit_targets.append(collider)
 
 	if is_inside_tree() and get_tree():
-		var groups := ["players", "enemies", "zombies", "devils", "barrels", "objects", "fake_walls"]
-		for grp in groups:
+		const GROUPS: Array[String] = ["players", "enemies", "zombies", "devils", "barrels", "objects", "fake_walls"]
+		for grp in GROUPS:
 			for node in get_tree().get_nodes_in_group(grp):
-				if node is Node2D and node != weapon_owner and not hit_targets.has(node) and is_instance_valid(node):
+				if node is Node2D and node != weapon_owner and not hit_set.has(node) and is_instance_valid(node):
 					if node is CreatureBase and node.supports_limb_damage() and not localized.has(node):continue
-					var dist_to_segment := _distance_to_segment(node.global_position, from_pos, end_pos)
-					if dist_to_segment <= 20.0:
+					if _distance_sq_to_segment(node.global_position, from_pos, end_pos) <= 400.0:
+						hit_set[node] = true
 						hit_targets.append(node)
 
 	for target in hit_targets:
@@ -123,14 +133,14 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	return true
 
 
-func _distance_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+func _distance_sq_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
 	var ab := b - a
 	var len_sq := ab.length_squared()
 	if len_sq == 0.0:
-		return p.distance_to(a)
+		return p.distance_squared_to(a)
 	var t := clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
 	var projection := a + t * ab
-	return p.distance_to(projection)
+	return p.distance_squared_to(projection)
 
 
 func _create_beam_effect(start_pos: Vector2, end_pos: Vector2) -> void:

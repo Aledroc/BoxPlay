@@ -2,6 +2,8 @@ class_name WeaponBarrelDeployer
 extends WeaponBase
 
 @export var deploy_distance: float = 24.0
+var _block_query: PhysicsShapeQueryParameters2D = null
+var _block_shape: CircleShape2D = null
 
 
 func _init() -> void:
@@ -44,13 +46,14 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 func _is_cell_blocked(pos: Vector2) -> bool:
 	if not is_inside_tree() or not get_world_2d() or not get_world_2d().direct_space_state:
 		return false
-	var query := PhysicsShapeQueryParameters2D.new()
-	var circle := CircleShape2D.new()
-	circle.radius = 10.0
-	query.shape = circle
-	query.transform = Transform2D(0.0, pos)
-	query.collision_mask = 1 # Walls / Barrels / FakeWalls
-	var hits := get_world_2d().direct_space_state.intersect_shape(query, 4)
+	if _block_query == null:
+		_block_shape = CircleShape2D.new()
+		_block_shape.radius = 10.0
+		_block_query = PhysicsShapeQueryParameters2D.new()
+		_block_query.shape = _block_shape
+		_block_query.collision_mask = 1 # Walls / Barrels / FakeWalls
+	_block_query.transform = Transform2D(0.0, pos)
+	var hits := get_world_2d().direct_space_state.intersect_shape(_block_query, 4)
 	return not hits.is_empty()
 
 

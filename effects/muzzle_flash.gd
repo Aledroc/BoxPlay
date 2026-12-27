@@ -1,6 +1,7 @@
 class_name MuzzleFlashEffect
 extends Node2D
 
+const FLAME_JET_SCRIPT := preload("res://effects/flame_jet.gd")
 const FLASH_TEXTURES := {
 	"pistol": preload("res://assets/effects/muzzle_flash_pistol.png"),
 	"shotgun": preload("res://assets/effects/muzzle_flash_shotgun.png"),
@@ -22,6 +23,11 @@ var _actor_tip_valid:=false
 var _actor_core_drawn:=false
 var _actor_ref:WeakRef
 var _actor_weapon_id:=""
+var _weapon_type_lower: String = "pistol"
+var _is_heavy: bool = false
+var _outer_poly: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+var _mid_poly: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+var _core_poly: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
 func follow_actor_visual(actor:PlayerEntity,wid:String)->void:
 	mount_aligned=true
@@ -72,12 +78,14 @@ func _ready() -> void:
 	top_level = not mount_aligned or _actor_aligned
 	z_as_relative = mount_aligned and not _actor_aligned
 	z_index = 0 if mount_aligned and not _actor_aligned else 8
+	_weapon_type_lower = weapon_type.to_lower()
+	_is_heavy = _weapon_type_lower == "shotgun"
 	# Keep the visual core brief; illuminate the surroundings after it has vanished.
-	_light_tail=.36 if weapon_type.to_lower()=="shotgun" else .24 if weapon_type.to_lower()=="uzi" else .30
-	var warm:=Color(.50,.73,1.0) if weapon_type.to_lower()=="railgun" else Color(1,.73,.35)
+	_light_tail=.36 if _is_heavy else .24 if _weapon_type_lower=="uzi" else .30
+	var warm:=Color(.50,.73,1.0) if _weapon_type_lower=="railgun" else Color(1,.73,.35)
 	if tint.a > 0.01:
 		warm = Color(tint.r, tint.g, tint.b, 1.0)
-	_light=LocalLight.attach(self,warm,125.0 if weapon_type.to_lower()=="shotgun" else 95.0,1.0)
+	_light=LocalLight.attach(self,warm,125.0 if _is_heavy else 95.0,1.0)
 	# A mech's attached effect is an animated local-space shape, not a
 	# detached decal. Its parent is the moving visual output socket.
 	if mount_aligned:
@@ -85,7 +93,7 @@ func _ready() -> void:
 		queue_redraw()
 		return
 	_sprite = Sprite2D.new()
-	_sprite.texture = FLASH_TEXTURES.get(weapon_type.to_lower(), FLASH_TEXTURES["pistol"])
+	_sprite.texture = FLASH_TEXTURES.get(_weapon_type_lower, FLASH_TEXTURES["pistol"])
 	_sprite.centered = false
 	# SWF bounds: x=[-30, 45.9], y=[-29.9, 30.1] (+blur)
 	_sprite.offset = Vector2(-35.0, -35.0)
@@ -104,9 +112,9 @@ func _draw() -> void:
 	if _actor_weapon_id=="flamethrower_m2a1":
 		var actor:=_actor_ref.get_ref() as PlayerEntity
 		var blue:=is_instance_valid(actor) and is_instance_valid(actor.active_weapon) and actor.active_weapon.branch_id=="b"
-		preload("res://effects/flame_jet.gd").draw_jet(self,Vector2.ZERO,49.,Time.get_ticks_msec()*.001,blue,1.-smoothstep(.66,1.,t))
+		FLAME_JET_SCRIPT.draw_jet(self,Vector2.ZERO,49.,Time.get_ticks_msec()*.001,blue,1.-smoothstep(.66,1.,t))
 		return
-	var heavy:=weapon_type.to_lower()=="shotgun"
+	var heavy:=_is_heavy
 	var length:=lerpf(29.0 if heavy else 20.0,8.0,t)
 	var width:=lerpf(10.0 if heavy else 4.8,1.8,t)
 	var a:=pow(1.-t,.75)
@@ -124,9 +132,29 @@ func _draw() -> void:
 		c_spark = Color(mid_rgb.r, mid_rgb.g, mid_rgb.b, (0.7 - t) * 0.9 * dim)
 	# The rear point stays precisely on the local opening. The silhouette
 	# grows forward then contracts; no independent world-space sprite.
-	draw_colored_polygon(PackedVector2Array([Vector2(-1,0),Vector2(length*.20,-width*.30),Vector2(length*.45,-width),Vector2(length*.62,-width*.42),Vector2(length,0),Vector2(length*.60,width*.32),Vector2(length*.38,width*.75),Vector2(length*.20,width*.26)]),c_outer)
-	draw_colored_polygon(PackedVector2Array([Vector2(-.8,0),Vector2(length*.28,-width*.29),Vector2(length*.52,-width*.48),Vector2(length*.78,0),Vector2(length*.46,width*.41),Vector2(length*.18,width*.22)]),c_mid)
-	draw_colored_polygon(PackedVector2Array([Vector2(-.6,0),Vector2(length*.27,-width*.17),Vector2(length*.59,0),Vector2(length*.24,width*.15)]),c_core)
+	_outer_poly[0] = Vector2(-1.0, 0.0)
+	_outer_poly[1] = Vector2(length * 0.20, -width * 0.30)
+	_outer_poly[2] = Vector2(length * 0.45, -width)
+	_outer_poly[3] = Vector2(length * 0.62, -width * 0.42)
+	_outer_poly[4] = Vector2(length, 0.0)
+	_outer_poly[5] = Vector2(length * 0.60, width * 0.32)
+	_outer_poly[6] = Vector2(length * 0.38, width * 0.75)
+	_outer_poly[7] = Vector2(length * 0.20, width * 0.26)
+	draw_colored_polygon(_outer_poly, c_outer)
+
+	_mid_poly[0] = Vector2(-0.8, 0.0)
+	_mid_poly[1] = Vector2(length * 0.28, -width * 0.29)
+	_mid_poly[2] = Vector2(length * 0.52, -width * 0.48)
+	_mid_poly[3] = Vector2(length * 0.78, 0.0)
+	_mid_poly[4] = Vector2(length * 0.46, width * 0.41)
+	_mid_poly[5] = Vector2(length * 0.18, width * 0.22)
+	draw_colored_polygon(_mid_poly, c_mid)
+
+	_core_poly[0] = Vector2(-0.6, 0.0)
+	_core_poly[1] = Vector2(length * 0.27, -width * 0.17)
+	_core_poly[2] = Vector2(length * 0.59, 0.0)
+	_core_poly[3] = Vector2(length * 0.24, width * 0.15)
+	draw_colored_polygon(_core_poly, c_core)
 	if heavy and t<.7:
 		for side in [-1.,1.]:
 			draw_line(Vector2(length*.40,width*.50*side),Vector2(length*.72,width*(.72+t*.7)*side),c_spark,1.2,true)

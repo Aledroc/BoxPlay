@@ -1,6 +1,12 @@
 class_name AcidProjectile
 extends "res://weapons/projectile_base.gd"
 const ACID_ART:Texture2D=preload("res://assets/effects/acid_glob.svg")
+static var ACID_STREAK_POLY: PackedVector2Array = PackedVector2Array([
+	Vector2(-5.0, 0.0),
+	Vector2(-8.0, -1.0),
+	Vector2(-10.5, 0.0),
+	Vector2(-8.0, 1.0),
+])
 
 
 func _init() -> void:
@@ -14,8 +20,7 @@ func _draw() -> void:
 	if ACID_ART:
 		draw_texture_rect(ACID_ART,Rect2(-7,-6,14,12),false)
 		# Tiny directional acid streak: a cohesive projectile, not a dot.
-		var back:=Vector2(-5.0,0.0)
-		draw_colored_polygon(PackedVector2Array([back,back*1.6+Vector2(0,-1),back*2.1,back*1.6+Vector2(0,1)]),Color(.56,.75,.22,.6))
+		draw_colored_polygon(ACID_STREAK_POLY,Color(.56,.75,.22,.6))
 
 
 func _apply_damage_to_target(target: Node2D) -> void:

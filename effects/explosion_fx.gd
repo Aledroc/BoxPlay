@@ -57,12 +57,15 @@ var shockwave_radius: float = 0.0
 var _blast_sprite: Sprite2D = null
 var _light:LocalLight
 var _blast_frames: Array[Texture2D] = EXPLOSION_FRAMES
+var _ember_poly: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+var _smoke_tex_size: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
 	top_level = true
 	z_as_relative = false
 	z_index = 10 # High visual priority above characters and walls
+	_smoke_tex_size = SMOKE_CLOUD_TEX.get_size()
 	_blast_frames = EXPLOSION_MIDAIR_FRAMES if is_mid_air else EXPLOSION_FRAMES
 	_setup_blast_sprite()
 	_light=LocalLight.attach(self,Color(1,.56,.27),max_radius*2.6,1.4)
@@ -140,11 +143,14 @@ func _draw() -> void:
 			var n:=3.0*alpha_ratio
 			if n < 0.1:
 				continue
-			draw_colored_polygon(PackedVector2Array([v+Vector2(-n,0),v+Vector2(0,-n*.6),v+Vector2(n*1.2,0),v+Vector2(0,n*.6)]),ember_col)
+			_ember_poly[0] = v + Vector2(-n, 0.0)
+			_ember_poly[1] = v + Vector2(0.0, -n * 0.6)
+			_ember_poly[2] = v + Vector2(n * 1.2, 0.0)
+			_ember_poly[3] = v + Vector2(0.0, n * 0.6)
+			draw_colored_polygon(_ember_poly, ember_col)
 		else:
-			var w: float = float(SMOKE_CLOUD_TEX.get_width()) * float(p.size)
-			var h: float = float(SMOKE_CLOUD_TEX.get_height()) * float(p.size)
-			var rect := Rect2(p.pos - Vector2(w * 0.5, h * 0.5), Vector2(w, h))
+			var sz := _smoke_tex_size * float(p.size)
+			var rect := Rect2(p.pos - sz * 0.5, sz)
 			draw_texture_rect(SMOKE_CLOUD_TEX, rect, false, Color(0.55, 0.55, 0.55, alpha_ratio * 0.45))
 
 

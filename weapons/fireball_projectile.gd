@@ -1,6 +1,9 @@
 class_name FireballProjectile
 extends "res://weapons/projectile_base.gd"
 
+const FLAME_JET_SCRIPT := preload("res://effects/flame_jet.gd")
+const FLARE_GLOB_TEX: Texture2D = preload("res://assets/effects/flare_glob.svg")
+
 @export var explosion_scene: PackedScene = preload("res://effects/explosion_fx.tscn")
 ## AS2 CThing_Shot_FireBall.as:151: when mDamageMultiply is true (Devil clearing obstacles),
 ## applies CThing_Affect_DevilAttack (10000) which only affects objects (barrels/walls), NOT players/creatures.
@@ -9,6 +12,8 @@ var scorches_vegetation:bool=false
 var _reaction_timer:float=0.0
 var _flight_light:LocalLight
 @export var object_breaker_damage: float = 10000.0
+var _tongue_poly: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+@onready var _sprite: Sprite2D = get_node_or_null("VisualRoot/Sprite2D")
 
 
 var flare_visual:=false
@@ -23,13 +28,19 @@ func _draw() -> void:
 	var tail:=Vector2(-length,0)
 	var r:=minf(13.,2.+distance_traveled*.08)
 	var fade:=1.-smoothstep(lifetime*.72,lifetime,current_lifetime)
-	var palette:=preload("res://effects/flame_jet.gd").BLUE if blue_jet else preload("res://effects/flame_jet.gd").HOT
+	var palette:=FLAME_JET_SCRIPT.BLUE if blue_jet else FLAME_JET_SCRIPT.HOT
 	for i in 4:
 		var w:=r*(1.-i*.22)
 		var sway:=sin(current_lifetime*28.+rotation*41.)*w*.4
 		var point:=Vector2(-i*.04*length,sway)
 		var ink:Color=palette[i+2]
-		draw_colored_polygon(PackedVector2Array([tail,Vector2(-length*.45,-w*.58),Vector2(-length*.24,-w+sway),point,Vector2(-length*.32,w+sway),Vector2(-length*.53,w*.38)]),Color(ink,fade*.87))
+		_tongue_poly[0] = tail
+		_tongue_poly[1] = Vector2(-length * 0.45, -w * 0.58)
+		_tongue_poly[2] = Vector2(-length * 0.24, -w + sway)
+		_tongue_poly[3] = point
+		_tongue_poly[4] = Vector2(-length * 0.32, w + sway)
+		_tongue_poly[5] = Vector2(-length * 0.53, w * 0.38)
+		draw_colored_polygon(_tongue_poly, Color(ink, fade * 0.87))
 
 
 func _init() -> void:
@@ -44,12 +55,11 @@ func _init() -> void:
 func _ready() -> void:
 	super._ready()
 	if projectile_visual_id=="flamethrower_m2a1":
-		$VisualRoot/Sprite2D.hide()
+		if _sprite:
+			_sprite.hide()
 	_flight_light=LocalLight.attach(self,Color(1.0,.92,.54) if flare_visual else Color(1.0,.43,.13),95.0 if flare_visual else 65.0,.62)
 	if flare_visual:
-		var spr:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
-		var flare:=load("res://assets/effects/flare_glob.svg") as Texture2D
-		if flare and spr:spr.texture=flare;spr.scale=Vector2.ONE*.22
+		if FLARE_GLOB_TEX and _sprite:_sprite.texture=FLARE_GLOB_TEX;_sprite.scale=Vector2.ONE*.22
 
 
 func _apply_damage_to_target(target: Node2D) -> void:
@@ -90,9 +100,8 @@ func _physics_process(delta: float) -> void:
 			if room:
 				room.call_deferred("react_vegetation",global_position,36.0,"fire")
 	if _flight_light:_flight_light.energy=.58+sin(current_lifetime*21.0)*.10
-	var spr = get_node_or_null("VisualRoot/Sprite2D")
-	if spr:
-		spr.rotation += delta * 12.0
+	if _sprite:
+		_sprite.rotation += delta * 12.0
 
 
 func _spawn_hit_effect() -> void:

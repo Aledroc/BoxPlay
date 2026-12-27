@@ -2,6 +2,7 @@ class_name RocketProjectile
 extends Area2D
 
 const ExplosionHelper = preload("res://weapons/explosion_helper.gd")
+const ROCKET_SMOKE_SCENE: PackedScene = preload("res://effects/rocket_smoke.tscn")
 
 signal exploded(rocket: RocketProjectile, pos: Vector2)
 
@@ -25,6 +26,8 @@ var _flight_light:LocalLight
 var bigger_bang: int = 0
 var cluster_explode: int = 0
 var configured_radius:=0.0
+var _ray_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.new()
+var _excluded_rids: Array[RID] = []
 
 @onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
 @onready var visual_root: Node2D = get_node_or_null("VisualRoot")
@@ -49,12 +52,17 @@ func _physics_process(delta: float) -> void:
 	speed *= pow(1.1, delta * 25.0)
 	var step_vec := direction * speed * delta
 
-	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state and step_vec.length_squared() > 0.001:
-		var query := PhysicsRayQueryParameters2D.create(global_position, global_position + step_vec)
-		query.collision_mask = collision_mask
-		if source_owner is CollisionObject2D:
-			query.exclude = [(source_owner as CollisionObject2D).get_rid()]
-		var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	var world_2d := get_world_2d() if is_inside_tree() else null
+	var space := world_2d.direct_space_state if world_2d else null
+	if space and step_vec.length_squared() > 0.001:
+		_ray_query.from = global_position
+		_ray_query.to = global_position + step_vec
+		_ray_query.collision_mask = collision_mask
+		_excluded_rids.clear()
+		if is_instance_valid(source_owner) and source_owner is CollisionObject2D:
+			_excluded_rids.append((source_owner as CollisionObject2D).get_rid())
+		_ray_query.exclude = _excluded_rids
+		var hit := space.intersect_ray(_ray_query)
 		if not hit.is_empty():
 			global_position = hit.position
 			explode()
@@ -112,10 +120,9 @@ func explode() -> void:
 
 
 func _attach_smoke_trail() -> void:
-	var smoke_scene = load("res://effects/rocket_smoke.tscn")
-	if not smoke_scene:
+	if not ROCKET_SMOKE_SCENE:
 		return
-	smoke_effect = smoke_scene.instantiate()
+	smoke_effect = ROCKET_SMOKE_SCENE.instantiate()
 	if not smoke_effect:
 		return
 	smoke_effect.global_position = global_position

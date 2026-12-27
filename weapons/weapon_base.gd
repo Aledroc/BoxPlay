@@ -42,9 +42,17 @@ var data_applied: bool = false
 var ammo: int = INFINITE_AMMO
 var mag_ammo: int = 0
 var magazines_left: int = -1
-var is_reloading: bool = false
+var is_reloading: bool = false:
+	set(val):
+		is_reloading = val
+		if val:
+			set_physics_process(true)
 var reload_timer: float = 0.0
-var cooldown_timer: float = 0.0
+var cooldown_timer: float = 0.0:
+	set(val):
+		cooldown_timer = val
+		if val > 0.0:
+			set_physics_process(true)
 var weapon_owner: Node2D = null
 var wide_shot: int = 0
 var bigger_bang: int = 0
@@ -95,6 +103,7 @@ func _ready() -> void:
 	ammo_changed.emit(ammo, max_ammo)
 	if get_parent() is Node2D:
 		weapon_owner = get_parent()
+	set_physics_process(cooldown_timer > 0.0 or is_reloading)
 
 
 func _capture_base_stats() -> void:
@@ -261,6 +270,8 @@ func _physics_process(delta: float) -> void:
 			mag_changed.emit(mag_ammo, mag_size, magazines_left)
 			_play_reload_finish_sound()
 			reload_finished.emit(self)
+	if cooldown_timer <= 0.0 and not is_reloading:
+		set_physics_process(false)
 
 
 func uses_magazines() -> bool:
