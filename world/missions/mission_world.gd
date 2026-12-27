@@ -2554,6 +2554,28 @@ func _main_rescued_count()->int:
 	return count
 
 
+# Presentation metadata inside the existing result dictionary. A closed
+# rescue can be partial, and a failed goal differs from a task interrupted
+# by recall. Preserve the existing completed count used for XP.
+func _objective_report_rows()->Array[Dictionary]:
+	var rows:Array[Dictionary]=[]
+	for i in objectives.size():
+		var obj:=objectives[i]
+		if not is_instance_valid(obj):continue
+		var outcome:="failed" if obj.is_failed() else ("partial" if obj.is_done() and bool(obj.state.get("rescue_partial",false)) else "complete" if obj.is_done() else "unfinished")
+		var r:Dictionary={"name":str(obj.definition.get("title","ЦЕЛЬ %d"%(i+1))),"codename":_station_codename(i),"outcome":outcome}
+		if obj.mode=="rescue":
+			r["rescued"]=clampi(int(obj.state.get("rescued",0)),0,maxi(0,int(obj.params.get("count",2))))
+			r["rescue_total"]=maxi(0,int(obj.params.get("count",2)))
+			# A rescue that brought somebody home but was interrupted is a
+			# partial contribution, even if its entire objective was not closed.
+			if int(r.rescued)>0 and outcome!="complete":
+				r["outcome"]="partial"
+				r["resolved"]=obj.is_done()
+		rows.append(r)
+	return rows
+
+
 func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 	var rescued_count:=_main_rescued_count()
 	var completed_objectives := 0
@@ -2599,6 +2621,8 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 		"completed_objectives": completed_objectives,
 		"rescued_count": rescued_count,
 		"total_objectives": objectives.size(),
+		"objective_report":_objective_report_rows(),
+		"side_total":side_jobs.size(),
 		"modifier_count": modifier_count,
 		"side_completed":_completed_side_ids(),
 		"side_bonus_total":side_bonus,
@@ -2621,7 +2645,7 @@ func network_mission_result()->Dictionary:
 	var source:Dictionary=gm.last_mission_summary
 	if source.is_empty():return {}
 	var result:Dictionary={}
-	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","rescued_count","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size","side_completed","side_bonus_total"]:
+	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","rescued_count","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size","side_completed","side_bonus_total","objective_report","side_total"]:
 		result[key]=source.get(key,0)
 	var xp_by_slot:Dictionary={}
 	for entry in nm.get_sorted_roster():

@@ -22,6 +22,14 @@ var friendly_fire_kills: int = 0
 var wave: int = 1
 var mission_summary: Dictionary = {}
 var _mission_extra_nodes: Array[Control] = []
+var _mission_dossier:PanelContainer
+var _legacy_ui:Dictionary={}
+const MISSION_INK:=Color("#151b12")
+const MISSION_PANEL:=Color("#293725")
+const MISSION_MUTED:=Color("#c1c3ad")
+const MISSION_GREEN:=Color("#a5c280")
+const MISSION_RED:=Color("#d68770")
+const MISSION_GOLD:=Color("#ddc58c")
 
 
 func _ready() -> void:
@@ -38,9 +46,11 @@ func _ready() -> void:
 	if has_node("/root/SoundManager"):
 		get_node("/root/SoundManager").play_sound(SoundManager.SOUND_WORLD_END)
 
+	_legacy_ui={"title":title_label,"score":score_label,"kills":zombies_killed_label,"ff":wave_reached_label,"trophies":time_survived_label,"menu":menu_button,"back":back_button}
+	_apply_vietnam_style()
 	_load_stats()
 	_update_display()
-	_apply_vietnam_style()
+	resized.connect(_fit_mission_dossier)
 
 
 func _apply_vietnam_style() -> void:
@@ -119,8 +129,18 @@ func _load_stats() -> void:
 func _clear_mission_extras() -> void:
 	for n in _mission_extra_nodes:
 		if is_instance_valid(n):
+			if n.get_parent():n.get_parent().remove_child(n)
 			n.queue_free()
 	_mission_extra_nodes.clear()
+	if is_instance_valid(_mission_dossier):
+		remove_child(_mission_dossier);_mission_dossier.queue_free();_mission_dossier=null
+	if not _legacy_ui.is_empty():
+		title_label=_legacy_ui.title;score_label=_legacy_ui.score
+		zombies_killed_label=_legacy_ui.kills;wave_reached_label=_legacy_ui.ff;time_survived_label=_legacy_ui.trophies
+		menu_button=_legacy_ui.menu;back_button=_legacy_ui.back
+	for path in ["TitleLabel","StatsPanel","StatsContainer","ButtonsContainer","BackButton","Footer"]:
+		var ctl:=get_node_or_null(path) as Control
+		if is_instance_valid(ctl):ctl.show()
 
 
 func _get_debrief_seed(victory: bool) -> int:
@@ -176,108 +196,174 @@ func _update_display() -> void:
 	_add_debrief_lore_note(str(report.get("note", "")))
 
 
-func _update_mission_display() -> void:
-	var success := bool(mission_summary.get("success", false))
-	var report: Dictionary = LoreDataScript.get_debrief_report(success, _get_debrief_seed(success))
-	var elapsed := float(mission_summary.get("time_elapsed", 0.0))
-	var mins := int(elapsed) / 60
-	var secs := int(elapsed) % 60
-	var m_kills := int(mission_summary.get("kills", kills))
-	var deaths := int(mission_summary.get("deaths", 0))
-	var ff := int(mission_summary.get("friendly_fire_kills", friendly_fire_kills))
-	var trophies: Dictionary = mission_summary.get("extracted_trophies", {})
-	var dogtags := int(trophies.get("dogtag", 0))
-	var intel := int(trophies.get("intel", 0))
-	var blackbox := int(trophies.get("blackbox", 0))
-	var xp_b: Dictionary = mission_summary.get("xp_breakdown", {})
-	var xp_total := int(xp_b.get("total_xp", 0))
-	var rank_res: Dictionary = mission_summary.get("rank_result", {})
+# Black Lotus field report. Built exclusively from the confirmed summary:
+# no random victory claims, lost trophies or hidden XP contributions.
+func _report_label(parent:Control,caption:String,pt:int=14,color:Color=VietnamTheme.COL_CREAM,display:bool=false,wrap:bool=false)->Label:
+	var l:=Label.new();l.text=caption
+	VietnamTheme.apply_label(l,display)
+	l.add_theme_font_size_override("font_size",pt);l.add_theme_color_override("font_color",color)
+	if wrap:l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l);return l
 
-	if title_label:
-		var stamp := str(report.get("stamp", "")).strip_edges()
-		title_label.text = stamp if not stamp.is_empty() else ("ЭВАКУАЦИЯ УСПЕШНА" if success else "ОПЕРАЦИЯ ПРОВАЛЕНА")
-		if mission_summary.get("evacuated_slots") is Array:
-			title_label.text += " · %d/%d" % [mission_summary.evacuated_slots.size(),int(mission_summary.get("evacuation_squad_size",0))]
-	if score_label:
-		score_label.text = "+%d XP" % xp_total
-	if zombies_killed_label:
-		zombies_killed_label.text = "Время: %02d:%02d | Убийства: %d | Смерти: %d" % [mins, secs, m_kills, deaths]
-	if wave_reached_label:
-		if ff > 0:
-			wave_reached_label.text = "Дружественный огонь: %d — Командование недовольно" % ff
-		else:
-			wave_reached_label.text = "Дружественный огонь: 0 — Чистая работа"
-	if time_survived_label:
-		time_survived_label.visible = true
-		time_survived_label.text = "Образцы и трофеи: Жетоны %d | Разведпакеты %d | Чёрный ящик %d" % [dogtags, intel, blackbox]
 
-	var stats_container := get_node_or_null("StatsContainer") as VBoxContainer
-	if stats_container == null:
-		return
+func _report_separator(parent:Control)->void:
+	var line:=ColorRect.new();line.custom_minimum_size.y=1
+	line.color=Color("#756c4f");line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(line)
 
-	var obj_xp := int(xp_b.get("objective_xp", 0))
-	var mod_xp := int(xp_b.get("modifier_bonus", 0))
-	var penalty := int(xp_b.get("death_penalty", 0))
-	var breakdown_label := Label.new()
-	breakdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	breakdown_label.text = "Цели: +%d XP | Модификаторы: +%d XP | Штраф: -%d XP" % [obj_xp, mod_xp, penalty]
-	if int(xp_b.get("rescue_bonus",0))>0:breakdown_label.text+="\nСпасено людей: %d · +%d XP"%[int(xp_b.get("rescued_count",0)),int(xp_b.rescue_bonus)]
-	if int(xp_b.get("side_bonus",0))>0:breakdown_label.text+="\nПобочные цели: +%d XP"%int(xp_b.side_bonus)
-	if int(xp_b.get("random_bonus",0))>0:breakdown_label.text+=" | RANDOM: +%d XP"%int(xp_b.random_bonus)
-	VietnamTheme.apply_label(breakdown_label)
-	breakdown_label.add_theme_font_size_override("font_size", 15)
-	stats_container.add_child(breakdown_label)
-	_mission_extra_nodes.append(breakdown_label)
 
-	var total_xp := int(rank_res.get("new_xp", 0))
-	var prog := ProgressionData.get_rank_progress(total_xp)
-	var rank_num := int(prog.get("rank", 1))
-	var rank_title := String(prog.get("title", "Рядовой"))
-	var next_xp := int(prog.get("next_threshold", 0))
-	var ratio := float(prog.get("progress_ratio", 0.0))
+func _report_card(parent:Control,accent:Color=MISSION_GOLD)->VBoxContainer:
+	var box:=PanelContainer.new();box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	box.add_theme_stylebox_override("panel",VietnamTheme.flat_style(MISSION_PANEL,Color("#151b12"),2,2,10,5))
+	parent.add_child(box)
+	var content:=VBoxContainer.new();content.add_theme_constant_override("separation",3);box.add_child(content)
+	var stripe:=ColorRect.new();stripe.custom_minimum_size.y=2;stripe.color=Color(accent,.65)
+	stripe.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.add_child(stripe)
+	return content
 
-	var rank_label := Label.new()
-	rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if bool(prog.get("is_max", false)):
-		rank_label.text = "Ранг %d — %s (%d XP МАКС)" % [rank_num, rank_title, total_xp]
+
+func _report_value(parent:Control,caption:String,value:String,c:Color=VietnamTheme.COL_CREAM)->Label:
+	var row:=HBoxContainer.new();row.add_theme_constant_override("separation",5);parent.add_child(row)
+	var label:=_report_label(row,caption,13,MISSION_MUTED);label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	label.clip_text=true;label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	var result:=_report_label(row,value,14,c,true);result.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	return result
+
+
+func _fit_mission_dossier()->void:
+	if not is_instance_valid(_mission_dossier):return
+	var view:=get_viewport_rect().size
+	var margin:=Vector2(18,16)
+	var target:=Vector2(minf(940.,view.x-margin.x*2.),maxf(280.,view.y-margin.y*2.))
+	_mission_dossier.size=target
+	_mission_dossier.position=(view-_mission_dossier.size)*.5
+
+
+func _primary_report(parent:VBoxContainer,completed:int,total:int)->void:
+	_report_label(parent,"ОСНОВНЫЕ ЦЕЛИ",16,MISSION_GOLD,true)
+	_report_value(parent,"Закрыто по журналу","%d/%d"%[completed,total],MISSION_GREEN if total>0 and completed>=total else MISSION_GOLD)
+	var rows:Variant=mission_summary.get("objective_report",[])
+	if rows is Array and not rows.is_empty():
+		for raw in rows:
+			if not raw is Dictionary:continue
+			var outcome:=str(raw.get("outcome","unfinished"))
+			var info:Dictionary={"complete":["ВЫПОЛНЕНО",MISSION_GREEN],"partial":["ЧАСТИЧНО",MISSION_GOLD],"failed":["ПРОВАЛЕНО",MISSION_RED],"unfinished":["НЕ ЗАКРЫТО",MISSION_MUTED]}
+			var result:Array=info.get(outcome,info.unfinished)
+			var row:=HBoxContainer.new();row.add_theme_constant_override("separation",5);parent.add_child(row)
+			var mark:=ColorRect.new();mark.custom_minimum_size=Vector2(4,0);mark.color=Color(result[1]);row.add_child(mark)
+			var task_name:=str(raw.get("name","ЗАДАНИЕ"))
+			var codename:=str(raw.get("codename","")).strip_edges()
+			if not codename.is_empty() and codename!="ЗАДАНИЕ":task_name=codename+" · "+task_name
+			var name:=_report_label(row,task_name,13,VietnamTheme.COL_CREAM,false,true)
+			name.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			var detail:=str(result[0])
+			if raw.has("rescue_total"):detail+=" %d/%d"%[int(raw.get("rescued",0)),int(raw.get("rescue_total",0))]
+			var status:=_report_label(row,detail,12,Color(result[1]),true);status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	else:
-		rank_label.text = "Ранг %d — %s (%d / %d XP)" % [rank_num, rank_title, total_xp, next_xp]
-	VietnamTheme.apply_label(rank_label)
-	rank_label.add_theme_font_size_override("font_size", 16)
-	stats_container.add_child(rank_label)
-	_mission_extra_nodes.append(rank_label)
+		# Older summaries have only aggregate counts; do not fabricate
+		# exact task outcomes or pretend that zero targets is a victory.
+		_report_label(parent,"Не закрыто: %d"%maxi(0,total-completed),13,MISSION_MUTED,false)
+	_report_value(parent,"Спасено людей",str(maxi(0,int(mission_summary.get("rescued_count",0)))),MISSION_GREEN)
+	var side:Variant=mission_summary.get("side_completed",[])
+	var side_done:int=side.size() if side is Array else 0
+	var side_count:=int(mission_summary.get("side_total",-1))
+	_report_value(parent,"Побочные цели","%d/%d"%[side_done,side_count] if side_count>=side_done else str(side_done),MISSION_GREEN if side_done>0 else MISSION_MUTED)
 
-	var xp_bar := ProgressBar.new()
-	xp_bar.min_value = 0.0
-	xp_bar.max_value = 100.0
-	xp_bar.value = ratio * 100.0
-	xp_bar.show_percentage = false
-	xp_bar.custom_minimum_size = Vector2(360.0, 14.0)
-	xp_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	stats_container.add_child(xp_bar)
-	_mission_extra_nodes.append(xp_bar)
 
-	if bool(rank_res.get("ranked_up", false)):
-		var unlock_names: Array[String] = []
-		for u in rank_res.get("newly_unlocked", []):
-			if u is Dictionary:
-				unlock_names.append(String(u.get("name", u.get("id", ""))))
-			elif u is String and not String(u).is_empty():
-				unlock_names.append(String(u))
-		var up_label := Label.new()
-		up_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var new_r := int(rank_res.get("new_rank", rank_num))
-		var new_r_title := String(ProgressionData.get_rank_entry(new_r).get("title", ""))
-		var up_text := "ПОВЫШЕНИЕ ДО РАНГА %d · %s!" % [new_r, new_r_title] if not new_r_title.is_empty() else "ПОВЫШЕНИЕ ДО РАНГА %d!" % new_r
-		if not unlock_names.is_empty():
-			up_text += " Открыто: " + ", ".join(unlock_names)
-		up_label.text = up_text
-		VietnamTheme.apply_label(up_label, true)
-		up_label.add_theme_font_size_override("font_size", 15)
-		stats_container.add_child(up_label)
-		_mission_extra_nodes.append(up_label)
-
-	_add_debrief_lore_note(str(report.get("note", "")))
+func _update_mission_display() -> void:
+	for path in ["TitleLabel","StatsPanel","StatsContainer","ButtonsContainer","BackButton","Footer"]:
+		var ctl:=get_node_or_null(path) as Control
+		if is_instance_valid(ctl):ctl.hide()
+	var success:=bool(mission_summary.get("success",false))
+	var completed:=maxi(0,int(mission_summary.get("completed_objectives",0)))
+	var total:=maxi(completed,int(mission_summary.get("total_objectives",completed)))
+	var evacuated:Variant=mission_summary.get("evacuated_slots",null)
+	var evac_count:int=evacuated.size() if evacuated is Array else -1
+	var squad_size:=int(mission_summary.get("evacuation_squad_size",0))
+	var extracted_all:=success and (evac_count<0 or squad_size<=0 or evac_count>=squad_size)
+	var evac_text:="ЭВАКУАЦИЯ УСПЕШНА" if extracted_all else ("ЭВАКУАЦИЯ ЧАСТИЧНАЯ" if success else "ЭВАКУАЦИЯ СОРВАНА")
+	if evac_count>=0:evac_text+=" · %d/%d"%[evac_count,squad_size]
+	var xp:Dictionary=mission_summary.get("xp_breakdown",{})
+	var rank_res:Dictionary=mission_summary.get("rank_result",{})
+	var xp_total:=maxi(0,int(xp.get("total_xp",0)))
+	var trophies:Dictionary=mission_summary.get("extracted_trophies",{})
+	var elapsed:=maxi(0,int(mission_summary.get("time_elapsed",0.)))
+	var m_kills:=int(mission_summary.get("kills",kills))
+	var deaths:=int(mission_summary.get("deaths",0))
+	var ff:=int(mission_summary.get("friendly_fire_kills",friendly_fire_kills))
+	var root:=PanelContainer.new();root.name="MissionDossier";_mission_dossier=root
+	root.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#192117"),Color("#746d4f"),2,3,14,8))
+	add_child(root)
+	var frame:=VBoxContainer.new();frame.add_theme_constant_override("separation",5);root.add_child(frame)
+	var mast:=HBoxContainer.new();frame.add_child(mast)
+	var title_box:=VBoxContainer.new();title_box.add_theme_constant_override("separation",0);title_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL;mast.add_child(title_box)
+	_report_label(title_box,"BLACK LOTUS  /  ОПЕРАТИВНАЯ СВОДКА",14,MISSION_GOLD,true)
+	title_label=_report_label(title_box,evac_text,26,MISSION_GREEN if extracted_all else (MISSION_GOLD if success else MISSION_RED),true)
+	var stamp:=_report_label(mast,"ШТАБ · ДЕЛЬТА-9\nСЕКРЕТНО",13,MISSION_GOLD,true);stamp.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT;stamp.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	_report_separator(frame)
+	var scroll:=ScrollContainer.new();scroll.name="ReportScroll";scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;frame.add_child(scroll)
+	var content:=VBoxContainer.new();content.size_flags_horizontal=Control.SIZE_EXPAND_FILL;content.add_theme_constant_override("separation",6);scroll.add_child(content)
+	var columns:=HBoxContainer.new();columns.add_theme_constant_override("separation",8);content.add_child(columns)
+	var left:=_report_card(columns,MISSION_GOLD);left.custom_minimum_size.x=270
+	_primary_report(left,completed,total)
+	_report_separator(left)
+	zombies_killed_label=_report_label(left,"Время: %02d:%02d  ·  Убийства: %d  ·  Смерти: %d"%[elapsed/60,elapsed%60,m_kills,deaths],13,VietnamTheme.COL_CREAM,false,true)
+	wave_reached_label=_report_label(left,"Дружественный огонь: %d — %s"%[ff,"Командование недовольно" if ff>0 else "Чистая работа"],12,MISSION_RED if ff>0 else MISSION_MUTED,false,true)
+	var rewards:=_report_card(columns,MISSION_GREEN);rewards.custom_minimum_size.x=270
+	var xp_head:=HBoxContainer.new();rewards.add_child(xp_head)
+	var xp_title:=_report_label(xp_head,"НАЧИСЛЕНО",16,MISSION_GOLD,true);xp_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	score_label=_report_label(xp_head,"+%d XP"%xp_total,25,MISSION_GREEN,true)
+	# Every contributing term is present, including zero and the deduction.
+	for item in [["Основные цели","objective_xp"],["Спасённые люди","rescue_bonus"],["Модификаторы","modifier_bonus"],["Побочные цели","side_bonus"],["Случайная выкладка","random_bonus"]]:
+		var amount:=int(xp.get(item[1],0))
+		_report_value(rewards,str(item[0]),"+%d XP"%amount,MISSION_GREEN if amount>0 else MISSION_MUTED)
+	var penalty:=int(xp.get("death_penalty",0))
+	_report_value(rewards,"Штраф за смерти","-%d XP"%penalty,MISSION_RED if penalty>0 else MISSION_MUTED)
+	if int(xp.get("side_bonus",0))==0 and mission_summary.get("side_completed",[]) is Array and not mission_summary.get("side_completed",[]).is_empty():
+		_report_label(rewards,"Бонус побочных не начислен: требуется личная эвакуация." if success else "Бонус побочных не начислен: эвакуация сорвана.",11,MISSION_GOLD,false,true)
+	_report_separator(rewards)
+	_report_value(rewards,"ИТОГО","%d XP"%xp_total,MISSION_GREEN)
+	var cargo:=_report_card(content,MISSION_GOLD)
+	time_survived_label=_report_label(cargo,"ВЫВЕЗЕННЫЕ ТРОФЕИ  /  ОБЩИЙ ЗАПАС ОТРЯДА",14,MISSION_GOLD,true)
+	var items:=HBoxContainer.new();items.add_theme_constant_override("separation",10);cargo.add_child(items)
+	for entry in [["dogtag","Жетоны"],["intel","Разведпакеты"],["blackbox","Чёрный ящик"]]:
+		var group:=HBoxContainer.new();group.size_flags_horizontal=Control.SIZE_EXPAND_FILL;group.add_theme_constant_override("separation",6);items.add_child(group)
+		var art:=TextureRect.new();art.texture=TrophyPickup.TROPHY_ART.get(entry[0]);art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;art.custom_minimum_size=Vector2(37,34);group.add_child(art)
+		var words:=VBoxContainer.new();words.add_theme_constant_override("separation",0);words.size_flags_horizontal=Control.SIZE_EXPAND_FILL;group.add_child(words)
+		_report_label(words,entry[1],12,MISSION_MUTED)
+		var count:=maxi(0,int(trophies.get(entry[0],0)))
+		var amount:=_report_label(words,str(count),22,MISSION_GREEN if count>0 else MISSION_MUTED,true);amount.name="Trophy_"+str(entry[0])
+	if not success:_report_label(cargo,"Эвакуация сорвана: трофеи с поля не доставлены.",11,MISSION_RED,false,true)
+	var rank:=_report_card(content,MISSION_GREEN)
+	var total_xp:=int(rank_res.get("new_xp",0))
+	var prog:=ProgressionData.get_rank_progress(total_xp)
+	var rank_num:=int(prog.get("rank",1))
+	var rank_title:=str(prog.get("title","Рядовой"))
+	var rank_line:="РАНГ %d · %s"%[rank_num,rank_title]
+	var rank_head:=HBoxContainer.new();rank.add_child(rank_head)
+	var rank_name:=_report_label(rank_head,rank_line,16,MISSION_GOLD,true);rank_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_report_label(rank_head,"%d XP МАКС"%total_xp if bool(prog.get("is_max",false)) else "%d / %d XP"%[total_xp,int(prog.get("next_threshold",0))],13,MISSION_MUTED)
+	var bar:=ProgressBar.new();bar.max_value=100.;bar.value=float(prog.get("progress_ratio",0.))*100.;bar.show_percentage=false;bar.custom_minimum_size.y=12.
+	bar.add_theme_stylebox_override("background",VietnamTheme.flat_style(MISSION_INK,MISSION_INK,1,1,0,0))
+	bar.add_theme_stylebox_override("fill",VietnamTheme.flat_style(MISSION_GREEN,Color("#6f884c"),1,1,0,0));rank.add_child(bar)
+	if bool(rank_res.get("ranked_up",false)):
+		var names:Array[String]=[]
+		for u in rank_res.get("newly_unlocked",[]):
+			var name:=str(u.get("name",u.get("id",""))) if u is Dictionary else str(u)
+			if not name.is_empty() and not names.has(name):names.append(name)
+		var up:="ПОВЫШЕНИЕ ДО РАНГА %d"%int(rank_res.get("new_rank",rank_num))
+		if not names.is_empty():up+=" · Открыто: "+", ".join(names)
+		_report_label(rank,up,13,MISSION_GREEN,false,true).name="RankUnlocks"
+	_report_separator(frame)
+	var footer:=HBoxContainer.new();footer.add_theme_constant_override("separation",10);frame.add_child(footer)
+	var note:=_report_label(footer,"ПОДТВЕРЖДЁННЫЙ ОТЧЁТ · ЦЕЛИ И ЭВАКУАЦИЯ УЧИТЫВАЮТСЯ ОТДЕЛЬНО",11,MISSION_MUTED,false,true);note.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	if has_node("/root/NetworkManager") and get_node("/root/NetworkManager").is_network_active():
+		back_button=Button.new();back_button.text="ПОКИНУТЬ СЕССИЮ";VietnamTheme.apply_button(back_button,13);back_button.pressed.connect(_on_back_pressed);footer.add_child(back_button)
+	menu_button=Button.new();menu_button.text="ВЕРНУТЬСЯ В ЛАГЕРЬ";VietnamTheme.apply_button(menu_button,15);menu_button.pressed.connect(_on_menu_pressed);footer.add_child(menu_button)
+	_fit_mission_dossier()
+	_fit_mission_dossier.call_deferred()
 
 
 func _record_high_score() -> void:

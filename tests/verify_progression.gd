@@ -132,10 +132,10 @@ func _test_debrief_screen() -> void:
 	_assert(debrief.title_label.text == "ЭВАКУАЦИЯ УСПЕШНА", "Debrief title shows evacuation success")
 	_assert(debrief.score_label.text == "+551 XP", "Debrief score label shows +551 XP")
 	_assert(debrief.wave_reached_label.text == "Дружественный огонь: 3 — Командование недовольно", "Friendly fire message matches §11.3")
-	_assert("Жетоны 7" in debrief.time_survived_label.text and "Разведпакеты 2" in debrief.time_survived_label.text and "Чёрный ящик 1" in debrief.time_survived_label.text, "Debrief shows all 3 trophy counts")
+	_assert(debrief._mission_dossier.find_child("Trophy_dogtag",true,false).text=="7" and debrief._mission_dossier.find_child("Trophy_intel",true,false).text=="2" and debrief._mission_dossier.find_child("Trophy_blackbox",true,false).text=="1", "Debrief shows all 3 trophy counts")
 
 	var found_rank_up := false
-	for child in debrief.get_node("StatsContainer").get_children():
+	for child in debrief._mission_dossier.find_children("*","Label",true,false):
 		if child is Label and "ПОВЫШЕНИЕ ДО РАНГА 2" in child.text and "M1 Carbine" in child.text:
 			found_rank_up = true
 	_assert(found_rank_up, "Debrief shows rank-up and unlock notification")

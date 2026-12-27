@@ -763,16 +763,25 @@ func _trigger_game_over(reason: String) -> void:
 	# LAN: the host tells the clients that the run is over.
 	if _is_lan_host() and has_node("/root/NetworkManager"):
 		var nm = get_node("/root/NetworkManager")
+		var mission_result:=network_mission_result()
 		if nm.has_method("send_match_ended"):
-			nm.send_match_ended(reason,score,0,-1,kills,wave,network_mission_result())
-		if has_node("/root/GameManager"):
-			var gm = get_node("/root/GameManager")
-			if gm.has_method("award_all_clients_progression"):
-				var reward_key := "world_end:%d:%d:%s" % [wave, kills, reason]
-				gm.award_all_clients_progression(reward_key, maxi(0, score))
+			nm.send_match_ended(reason,score,0,-1,kills,wave,mission_result)
+		_award_legacy_world_score(mission_result,score,kills,wave,reason)
 
 	game_over.emit(reason)
 	_open_debrief(reason)
+
+
+# Normal arcade worlds may award their score. A mission already has a
+# separate authoritative XP calculation; its kills are statistics, not
+# a second XP payment. Keep the existing legacy reward path unchanged.
+func _award_legacy_world_score(mission_result:Dictionary,score:int,kills:int,wave:int,reason:String,persist:bool=true)->bool:
+	if self is MissionWorld or not mission_result.is_empty():return false
+	var gm:=get_node_or_null("/root/GameManager")
+	if gm and gm.has_method("award_all_clients_progression"):
+		var reward_key:="world_end:%d:%d:%s"%[wave,kills,reason]
+		return int(gm.award_all_clients_progression(reward_key,maxi(0,score),{},[],persist))>0
+	return false
 
 
 ## The numbers of the run for the debrief screen.
