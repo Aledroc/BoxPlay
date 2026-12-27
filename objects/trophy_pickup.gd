@@ -35,6 +35,7 @@ const TYPE_COLORS: Dictionary = {
 var is_collected: bool = false
 var visual_replica:=false
 var _near_player: bool = false
+var _mission_hint_focus:=true
 var _pulse: float = 0.0
 var _e_was_pressed: bool = false
 var _check_timer: float = 0.0
@@ -88,7 +89,7 @@ func _physics_process(delta: float) -> void:
 		_near_player = now_near
 		_redraw_timer = 0.0
 		queue_redraw()
-	elif _near_player:
+	elif _near_player and _mission_hint_focus:
 		_redraw_timer += delta
 		if _redraw_timer >= 0.066:
 			_redraw_timer = 0.0
@@ -134,6 +135,11 @@ static func color_for_type(t_type: String) -> Color:
 	return TYPE_COLORS.get(t_type, Color(0.85, 0.85, 0.85))
 
 
+func set_mission_hint_focus(focused:bool)->void:
+	if focused==_mission_hint_focus:return
+	_mission_hint_focus=focused;queue_redraw()
+
+
 func _draw() -> void:
 	if is_collected:
 		return
@@ -141,10 +147,11 @@ func _draw() -> void:
 	# Ground shadow
 	draw_texture_rect(GameGroundShadow.CONTACT,Rect2(-11,1,22,6),false)
 
-	# Yellow pulsing outline when player is within hint_radius (150 px)
-	if _near_player:
-		var a := 0.55 + 0.35 * sin(_pulse)
-		draw_arc(Vector2.ZERO, 14.0 + 1.5 * sin(_pulse), 0.0, TAU, 24, Color(1.0, 1.0, 1.0, a), 2.0)
+	# Only the nearest item pulses in operation clusters. The actual
+	# individual items and pickup rules remain unchanged.
+	if _near_player and _mission_hint_focus:
+		var a := 0.52 + 0.18 * sin(_pulse)
+		draw_arc(Vector2.ZERO,14.+1.0*sin(_pulse),0.,TAU,24,Color(.82,.76,.53,a),1.6,true)
 
 	var art:=TROPHY_ART.get(trophy_type,TROPHY_ART["dogtag"]) as Texture2D
 	if art:

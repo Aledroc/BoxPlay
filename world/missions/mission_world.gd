@@ -2775,6 +2775,50 @@ func _on_trophy_collected(trophy:TrophyPickup,player:PlayerEntity) -> void:
 			if sm:sm.play_sound(sm.SOUND_PICKUP,1.0)
 
 
+# Drop a real carried trophy on the same accessible piece of game
+# terrain, not through the collision of a nearby log, rock or river edge.
+func _trophy_drop_nav_available()->bool:
+	return is_inside_tree() and is_instance_valid(current_room) and is_instance_valid(current_room.nav_region) and NavigationServer2D.map_get_iteration_id(current_room.nav_region.get_navigation_map())>0
+
+
+func _trophy_drop_anchor(origin:Vector2)->Vector2:
+	if not _trophy_drop_nav_available():return origin
+	if is_spawn_pos_walkable(origin,0.) and rescue_point_walkable(origin):return origin
+	var nav:=current_room.nav_region.get_navigation_map()
+	var projected:=NavigationServer2D.map_get_closest_point(nav,origin)
+	if projected.distance_to(origin)<=180. and is_spawn_pos_walkable(projected,0.) and rescue_point_walkable(projected):return projected
+	for radius in [16.,32.,64.,96.,144.,180.]:
+		for i in 16:
+			var candidate:=origin+Vector2.from_angle(TAU*float(i)/16.)*float(radius)
+			if is_spawn_pos_walkable(candidate,0.) and rescue_point_walkable(candidate):return candidate
+	# Do not destroy inventory if unusual geometry has no nearby dry point.
+	# Players can still approach their original position (including wading).
+	return origin
+
+
+func _trophy_drop_reachable(anchor:Vector2,point:Vector2)->bool:
+	if not _trophy_drop_nav_available():return true
+	if not is_spawn_pos_walkable(point,0.) or not rescue_point_walkable(point):return false
+	if anchor.distance_to(point)<1.:return true
+	var path:=NavigationServer2D.map_get_path(current_room.nav_region.get_navigation_map(),anchor,point,true)
+	if path.is_empty() or path[-1].distance_to(point)>2.:return false
+	var length:=0.
+	for i in range(1,path.size()):length+=path[i-1].distance_to(path[i])
+	return length<=maxf(88.,anchor.distance_to(point)*2.5)
+
+
+func _trophy_scatter_pos(anchor:Vector2,rng:RandomNumberGenerator,occupied:Array[Vector2])->Vector2:
+	for attempt in 14:
+		var candidate:=anchor+Vector2.from_angle(rng.randf_range(0.,TAU))*rng.randf_range(18.,32.)
+		if _trophy_drop_reachable(anchor,candidate) and not occupied.any(func(p):return p.distance_to(candidate)<9.):return candidate
+	# On a narrow trail the clustered visible drops remain recoverable.
+	for radius in [28.,18.,10.]:
+		for i in 12:
+			var candidate:=anchor+Vector2.from_angle(TAU*float(i)/12.)*float(radius)
+			if _trophy_drop_reachable(anchor,candidate):return candidate
+	return anchor
+
+
 func drop_player_trophies(player: PlayerEntity) -> Array[TrophyPickup]:
 	var dropped: Array[TrophyPickup] = []
 	if not is_instance_valid(player) or not player.has_method("take_all_carried_trophies"):
@@ -2782,12 +2826,13 @@ func drop_player_trophies(player: PlayerEntity) -> Array[TrophyPickup]:
 	var taken: Dictionary = player.take_all_carried_trophies()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
+	var anchor:=_trophy_drop_anchor(player.global_position)
+	var placed:Array[Vector2]=[]
 	for k in ["dogtag", "intel", "blackbox"]:
 		var cnt := maxi(0, int(taken.get(k, 0)))
 		for _i in range(cnt):
-			var ang := rng.randf_range(0.0, TAU)
-			var dist := rng.randf_range(18.0, 32.0)
-			var drop_pos := player.global_position + Vector2(cos(ang), sin(ang)) * dist
+			var drop_pos:=_trophy_scatter_pos(anchor,rng,placed)
+			placed.append(drop_pos)
 			dropped.append(spawn_trophy(k, drop_pos))
 	return dropped
 
@@ -5826,9 +5871,17 @@ func _update_minimap(delta: float) -> void:
 	)
 	if _hud.has_method("set_trophies"):
 		var t_list: Array = []
+		var focus:TrophyPickup
+		var viewer:=_get_local_player()
+		var nearest:=INF
 		for t in _trophies:
 			if is_instance_valid(t) and not t.is_collected:
 				t_list.append({"pos": t.global_position, "type": t.trophy_type,"surveyed":is_trophy_surveyed(t.global_position)})
+				if is_instance_valid(viewer) and not viewer.is_dead:
+					var d:=viewer.global_position.distance_squared_to(t.global_position)
+					if d<nearest and d<=t.hint_radius*t.hint_radius:focus=t;nearest=d
+		for t in _trophies:
+			if is_instance_valid(t):t.set_mission_hint_focus(t==focus)
 		for crate in _field_stashes:
 			if not is_instance_valid(crate) or not crate.is_available or not crate.visible or crate.is_queued_for_deletion():continue
 			if not bool(crate.get_meta("field_discovered",false)) and (_any_player_near_pos(crate.global_position,300.) or is_trophy_surveyed(crate.global_position)):
