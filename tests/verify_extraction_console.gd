@@ -12,7 +12,7 @@ func run()->void:
  p.input_locked=false;w._open_extraction()
  var e:=InputEventKey.new();e.keycode=KEY_E;e.pressed=true
  p.global_position=w.extract_pos;w._update_extraction_terminal(p);w._input(e);w._tick_extraction(0.)
- check(w.extraction_state=="idle" and is_instance_valid(w._extract_terminal) and not w._extract_terminal_prompt.visible,"pad center does not call helicopter, console sprite exists")
+ check(w.extraction_state=="idle" and is_instance_valid(w._extract_terminal) and not w._extract_terminal_prompt.visible and w.current_room._pads_root.get_child_count()==1,"pad center does not call helicopter, console sprite exists")
  p.global_position=w._extraction_console_position()+Vector2(0.,20.);w._update_extraction_terminal(p)
  var prompt:=w._extract_terminal_prompt.visible
  if OS.get_cmdline_user_args().has("--capture"):
