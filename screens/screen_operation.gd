@@ -21,7 +21,7 @@ signal ready_changed(ready: bool)
 signal closed
 
 const TEX_ISLAND: Texture2D = preload("res://assets/missions/op_island_map.jpg")
-const LoreDataScript = preload("res://scripts/lore_data.gd")
+const TEX_COMMAND_BOARD:Texture2D=preload("res://assets/missions/operation_delta_board.svg")
 
 ## Skin used when the player has none.
 const DEFAULT_SKIN: String = "gijoe"
@@ -33,16 +33,24 @@ const CHARACTER_SCALE: float = 2.6
 const CHARACTER_OFFSET: Vector2 = Vector2(-7.0, -45.0)
 
 ## Size of one operation pin on the map.
-const PIN_WIDTH: float = 168.0
-const PIN_HEIGHT: float = 78.0
+const PIN_WIDTH: float = 140.0
+const PIN_HEIGHT: float = 82.0
 
 ## Where the operation pins stand on the painted island, fractions of the map.
 ## The spots are picked so that they always hit the land of the island.
 const PIN_SPOTS: Array[Vector2] = [
-	Vector2(0.380, 0.633),
-	Vector2(0.575, 0.549),
-	Vector2(0.7125, 0.177)
+	Vector2(.29,.50),Vector2(.28,.76),Vector2(.26,.26),Vector2(.73,.73),Vector2(.73,.26)
 ]
+class OperationMapMarker extends Panel:
+	var active:=false
+	func _draw()->void:
+		var center:=size*.5
+		var r:=minf(size.x,size.y)*.45
+		var shape:=PackedVector2Array([center+Vector2(0,-r),center+Vector2(r,0),center+Vector2(0,r),center+Vector2(-r,0)])
+		draw_colored_polygon(shape,Color("#d4bb73") if active else Color("#263825"))
+		draw_polyline(PackedVector2Array([shape[0],shape[1],shape[2],shape[3],shape[0]]),Color("#121a12"),5.0,true)
+		draw_polyline(PackedVector2Array([shape[0],shape[1],shape[2]]),Color("#e4c988") if active else Color("#8d9568"),2.0,true)
+
 
 ## id, title and the weapons of every loadout row.
 const LOADOUT_CATEGORIES: Array[Dictionary] = [
@@ -157,6 +165,10 @@ var character_sprite: AnimatedSprite2D = null
 var roster_box: VBoxContainer = null
 
 var _map_layer: Control = null
+var _board_art:TextureRect
+var _board_backdrop:ColorRect
+var _op_tasks_label:Label
+var _summary_cache:Dictionary={}
 var _phase_title: Label = null
 var _op_info_panel: PanelContainer = null
 var _op_name_label: Label = null
@@ -215,6 +227,7 @@ func _ready() -> void:
 ## Only the host may pick and start the run, the others just look at the map.
 func open_operation(options: Array, host: bool) -> void:
 	_options = options
+	_summary_cache.clear()
 	is_host = host
 	selected_index = -1
 	_rebuild_pins(options)
@@ -331,6 +344,16 @@ func _build_background() -> void:
 
 
 func _build_operation_phase() -> void:
+	_board_backdrop=ColorRect.new()
+	_board_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT);_board_backdrop.color=Color("#151e17")
+	_board_backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(_board_backdrop)
+	_board_art=TextureRect.new()
+	_board_art.texture=TEX_COMMAND_BOARD;_board_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	_board_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_board_art.anchor_right=.62;_board_art.anchor_bottom=1.0;_board_art.offset_left=10;_board_art.offset_top=51;_board_art.offset_right=-4;_board_art.offset_bottom=-94
+	_board_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(_board_art)
 	_map_layer = Control.new()
 	_map_layer.name = "MapLayer"
 	_map_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -348,10 +371,13 @@ func _build_operation_phase() -> void:
 	# The card of the picked operation: name, stations, modifiers and HQ dispatch.
 	_op_info_panel = PanelContainer.new()
 	_op_info_panel.name = "OperationInfo"
-	_op_info_panel.offset_left = 8.0
-	_op_info_panel.offset_top = 44.0
-	_op_info_panel.offset_right = 388.0
-	_op_info_panel.offset_bottom = 228.0
+	_op_info_panel.anchor_left=.62
+	_op_info_panel.anchor_right=1.0
+	_op_info_panel.anchor_bottom=1.0
+	_op_info_panel.offset_left=4.0
+	_op_info_panel.offset_top=60.0
+	_op_info_panel.offset_right=-10.0
+	_op_info_panel.offset_bottom=-94.0
 	# The map is busy behind the card, a dark plate keeps the text readable.
 	_op_info_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
 			Color(0.05, 0.07, 0.04, 0.90), VietnamTheme.COL_KHAKI, 2, 4, 12, 10))
@@ -362,7 +388,7 @@ func _build_operation_phase() -> void:
 	_op_info_panel.add_child(info_vb)
 
 	_op_name_label = _mk_label("ОПЕРАЦИЯ НЕ ВЫБРАНА", 17, VietnamTheme.COL_GOLD)
-	_op_name_label.clip_text = true
+	_op_name_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	info_vb.add_child(_op_name_label)
 
 	_op_stations_label = _mk_label("", 12, VietnamTheme.COL_CREAM)
@@ -371,22 +397,33 @@ func _build_operation_phase() -> void:
 	_op_modifiers_label = _mk_label("", 12, VietnamTheme.COL_CREAM)
 	_op_modifiers_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_vb.add_child(_op_modifiers_label)
+	var briefing_scroll:=ScrollContainer.new()
+	briefing_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	briefing_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	info_vb.add_child(briefing_scroll)
+	var briefing_vb:=VBoxContainer.new()
+	briefing_vb.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	briefing_vb.add_theme_constant_override("separation",7)
+	briefing_scroll.add_child(briefing_vb)
+	_op_tasks_label=_mk_label("",14,VietnamTheme.COL_CREAM)
+	_op_tasks_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	briefing_vb.add_child(_op_tasks_label)
 
 	_op_briefing_divider = ColorRect.new()
 	_op_briefing_divider.custom_minimum_size = Vector2(0.0, 1.0)
 	_op_briefing_divider.color = Color(0.45, 0.39, 0.24, 0.65)
 	_op_briefing_divider.visible = false
-	info_vb.add_child(_op_briefing_divider)
+	briefing_vb.add_child(_op_briefing_divider)
 
 	_op_briefing_label = _mk_label("", 11, Color(0.84, 0.78, 0.56, 0.96))
 	_op_briefing_label.name = "OperationBriefing"
 	_op_briefing_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_op_briefing_label.visible = false
-	info_vb.add_child(_op_briefing_label)
+	briefing_vb.add_child(_op_briefing_label)
 
 	_start_button = Button.new()
 	_start_button.name = "StartButton"
-	_start_button.text = "СТАРТ ОПЕРАЦИИ"
+	_start_button.text = "К ВЫКЛАДКЕ  →"
 	_start_button.custom_minimum_size = Vector2(206.0, 42.0)
 	_start_button.focus_mode = Control.FOCUS_NONE
 	VietnamTheme.apply_button(_start_button, 18)
@@ -419,9 +456,9 @@ func _build_operation_phase() -> void:
 	_diff_panel.anchor_bottom = 1.0
 	_diff_panel.offset_left = 8.0
 	_diff_panel.offset_right = -8.0
-	_diff_panel.offset_top = -148.0
+	_diff_panel.offset_top = -88.0
 	_diff_panel.offset_bottom = -8.0
-	VietnamTheme.apply_panel(_diff_panel, 20.0, 30.0)
+	VietnamTheme.apply_panel(_diff_panel, 12.0, 8.0)
 	add_child(_diff_panel)
 
 	var diff_vb := VBoxContainer.new()
@@ -441,7 +478,7 @@ func _build_operation_phase() -> void:
 
 	var grid := GridContainer.new()
 	grid.name = "DifficultyGrid"
-	grid.columns = 5
+	grid.columns = 10
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
 	diff_vb.add_child(grid)
@@ -450,10 +487,11 @@ func _build_operation_phase() -> void:
 		var level: Dictionary = MissionTypes.DIFFICULTIES[i]
 		var btn := Button.new()
 		btn.name = "Difficulty%d" % i
-		btn.text = "%d — %s" % [i + 1, str(level.get("title", ""))]
+		btn.text = "%02d" % (i+1)
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_apply_small_button(btn, 12)
+		btn.custom_minimum_size=Vector2(42,26)
 		btn.pressed.connect(_on_difficulty_pressed.bind(i))
 		grid.add_child(btn)
 		difficulty_buttons.append(btn)
@@ -789,29 +827,38 @@ func _make_pin(index: int, data: Dictionary) -> Button:
 	vb.add_theme_constant_override("separation", 1)
 	pin.add_child(vb)
 
-	var marker := Panel.new()
+	var marker := OperationMapMarker.new()
 	marker.name = "Marker"
-	marker.custom_minimum_size = Vector2(44.0, 44.0)
+	marker.custom_minimum_size = Vector2(40.0, 40.0)
 	marker.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(marker)
 
-	var mark_label := _mk_label(str(index + 1), 18, VietnamTheme.COL_DARK)
+	marker.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	var mark_label := _mk_label("%02d"%(index+1), 15, VietnamTheme.COL_DARK)
 	mark_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	mark_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mark_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	marker.add_child(mark_label)
 
-	var title := _mk_label(str(data.get("name", "ОПЕРАЦИЯ")).to_upper(), 14, VietnamTheme.COL_CREAM)
+	var caption:=PanelContainer.new()
+	caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	caption.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#20291dde"),Color("#625d42"),1,2,4,2))
+	vb.add_child(caption)
+	var labels_box:=VBoxContainer.new()
+	labels_box.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	labels_box.add_theme_constant_override("separation",1)
+	caption.add_child(labels_box)
+	var title := _mk_label(MapNoise.TITLES[MapNoise.dominant_for(int(data.get("seed",0)))].to_upper(), 14, VietnamTheme.COL_CREAM)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.clip_text = true
-	title.custom_minimum_size = Vector2(PIN_WIDTH, 0.0)
-	vb.add_child(title)
+	title.custom_minimum_size = Vector2(PIN_WIDTH-10, 0.0)
+	labels_box.add_child(title)
 
-	var stations := _mk_label("СТАНЦИЙ: %d" % int(data.get("stations", 0)), 12, VietnamTheme.COL_KHAKI)
+	var stations := _mk_label("%d ГЛАВНЫХ"%int(data.get("stations",0)), 11, VietnamTheme.COL_KHAKI)
 	stations.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stations.custom_minimum_size = Vector2(PIN_WIDTH, 0.0)
-	vb.add_child(stations)
+	stations.custom_minimum_size = Vector2(PIN_WIDTH-10, 0.0)
+	labels_box.add_child(stations)
 
 	_pin_labels[index] = {"marker": marker, "mark": mark_label, "title": title, "stations": stations}
 	return pin
@@ -827,20 +874,17 @@ func _refresh_pins() -> void:
 		# A client only looks at the map, its pins swallow no clicks at all.
 		pin.mouse_filter = Control.MOUSE_FILTER_STOP if is_host else Control.MOUSE_FILTER_IGNORE
 		pin.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_host else Control.CURSOR_ARROW
-		var marker: Panel = labels["marker"]
+		var marker:OperationMapMarker = labels["marker"]
+		marker.active=selected;marker.queue_redraw()
 		var mark: Label = labels["mark"]
 		var title: Label = labels["title"]
 		var stations: Label = labels["stations"]
 		if selected:
-			marker.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
-					Color(0.96, 0.85, 0.38, 0.96), Color(1.0, 0.95, 0.72, 1.0), 2, 22, 0, 0))
 			mark.add_theme_color_override("font_color", VietnamTheme.COL_DARK)
 			title.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
 			stations.add_theme_color_override("font_color", VietnamTheme.COL_CREAM)
 			pin.modulate = Color.WHITE
 		else:
-			marker.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
-					Color(0.10, 0.13, 0.08, 0.86), VietnamTheme.COL_KHAKI, 2, 22, 0, 0))
 			mark.add_theme_color_override("font_color", VietnamTheme.COL_KHAKI)
 			title.add_theme_color_override("font_color", Color(0.86, 0.84, 0.76, 1.0))
 			stations.add_theme_color_override("font_color", Color(0.66, 0.63, 0.50, 1.0))
@@ -854,6 +898,7 @@ func _refresh_operation_info() -> void:
 		_op_name_label.text = "ОПЕРАЦИЯ НЕ ВЫБРАНА"
 		_op_stations_label.text = ""
 		_op_modifiers_label.text = ""
+		_op_tasks_label.text="Выберите один из разведанных районов."
 		if _op_briefing_divider:
 			_op_briefing_divider.visible = false
 		if _op_briefing_label:
@@ -863,26 +908,27 @@ func _refresh_operation_info() -> void:
 	var opt: Dictionary = _options[selected_index]
 	_op_name_label.text = str(opt.get("name", "ОПЕРАЦИЯ")).to_upper()
 	var diff_title := str(opt.get("difficulty_title", "")).to_upper()
-	_op_stations_label.text = "СТАНЦИЙ: %d   СЛОЖНОСТЬ: %s" % [
-			int(opt.get("stations", 0)), diff_title]
-	# Station rules are discovered during the operation, not in the HQ.
-	# Always say the same thing, including a roll with zero modifiers.
-	var biome_id := MapNoise.dominant_for(int(opt.get("seed", 0)))
-	_op_modifiers_label.text = "БИОМ: %s  ·  70%%" % MapNoise.TITLES[biome_id].to_upper()
+	var seed_value:int=int(opt.get("seed",0))
+	var level:int=int(opt.get("difficulty",difficulty_index))
+	var key:="%d:%d"%[seed_value,level]
+	if not _summary_cache.has(key):_summary_cache[key]=MissionGenerator.generate_summary(seed_value,level)
+	var briefing:Dictionary=_summary_cache[key]
+	_op_stations_label.text="%d ГЛАВНЫХ  /  %d ПОБОЧНЫХ"%[int(briefing.station_count),int(briefing.side_objective_count)]
+	var biome_id:=MapNoise.dominant_for(seed_value)
+	_op_modifiers_label.text="%s  ·  %s  ·  %s"%[MapNoise.TITLES[biome_id].to_upper(),"НОЧЬ" if bool(briefing.is_night) else "ДЕНЬ",diff_title]
+	var rows:Array[String]=["ГЛАВНЫЕ ЦЕЛИ"]
+	for st in briefing.stations:
+		rows.append("◆ %s   /   %s"%[str(st.codename),str(st.objective.title)])
+	rows.append("◇ Побочные объекты не обязательны.")
+	_op_tasks_label.text="\n".join(rows)
 	if _op_briefing_label:
-		var seed_value := int(opt.get("seed", 0))
-		var dispatch := str(LoreDataScript.get_operation_briefing(seed_value)).strip_edges()
-		var has_dispatch := not dispatch.is_empty()
-		if _op_briefing_divider:
-			_op_briefing_divider.visible = has_dispatch
-		_op_briefing_label.visible = has_dispatch
-		if has_dispatch:
-			if dispatch.begins_with("[") or dispatch.to_upper().contains("ШИФРОГРАММ"):
-				_op_briefing_label.text = dispatch
-			else:
-				_op_briefing_label.text = "ШИФРОГРАММА «ЧЁРНОГО ЛОТОСА»:\n" + dispatch
-		else:
-			_op_briefing_label.text = ""
+		var dispatch:=""
+		if not briefing.stations.is_empty():
+			var first:Dictionary=briefing.stations[0]
+			dispatch="ШТАБ «ЛОТОС-СЕВЕР» / ГРУППА ЧЁРНОГО ЛОТОСА\nРайон: "+MapNoise.TITLES[biome_id]+". Первая задача: "+str(first.codename)+" — "+str(first.objective.title)+". Подтвердите обозначенные цели и возвращайтесь к эвакуации. Остальные находки — по возможности."
+		_op_briefing_divider.visible=not dispatch.is_empty()
+		_op_briefing_label.visible=not dispatch.is_empty()
+		_op_briefing_label.text=dispatch
 
 
 func _on_pin_pressed(index: int) -> void:
@@ -906,20 +952,19 @@ func _layout_map() -> void:
 
 
 func _pin_spot(index: int) -> Vector2:
-	var spot: Vector2 = PIN_SPOTS[index % PIN_SPOTS.size()]
-	return _map_point(spot.x, spot.y)
+	var biome:=MapNoise.dominant_for(int(_options[index].get("seed",0))) if index<_options.size() else 0
+	var spot:Vector2=PIN_SPOTS[biome]
+	return _map_point(spot.x,spot.y)
 
 
 ## The point of the island (fractions of the picture) on the screen.
 func _map_point(u: float, v: float) -> Vector2:
-	var tex_size := TEX_ISLAND.get_size()
-	var view := size
-	if tex_size.x <= 0.0 or tex_size.y <= 0.0 or view.x <= 0.0 or view.y <= 0.0:
-		return Vector2(u * view.x, v * view.y)
-	var scale_factor: float = maxf(view.x / tex_size.x, view.y / tex_size.y)
-	var drawn := tex_size * scale_factor
-	var offset := (view - drawn) * 0.5
-	return offset + Vector2(u * drawn.x, v * drawn.y)
+	var tex_size:=TEX_COMMAND_BOARD.get_size()
+	var view:=_board_art.size if is_instance_valid(_board_art) else size
+	var origin:=_board_art.position if is_instance_valid(_board_art) else Vector2.ZERO
+	if tex_size.x<=0 or tex_size.y<=0 or view.x<=0 or view.y<=0:return origin+Vector2(u*view.x,v*view.y)
+	var drawn:=tex_size*minf(view.x/tex_size.x,view.y/tex_size.y)
+	return origin+(view-drawn)*.5+Vector2(u*drawn.x,v*drawn.y)
 
 
 # ==============================================================================
@@ -1171,14 +1216,18 @@ func _set_phase(phase: String) -> void:
 		"loadout":
 			_phase_title.text = "ВЫКЛАДКА"
 			_map_layer.visible = false
+			_board_art.visible=false
+			_board_backdrop.visible=false
 			_op_info_panel.visible = false
 			_diff_panel.visible = false
 			_start_button.visible = false
 			_waiting_label.visible = false
 			_loadout_root.visible = true
 		_:
-			_phase_title.text = "ОПЕРАЦИИ"
+			_phase_title.text = "ПОЛЕВОЙ ШТАБ"
 			_map_layer.visible = true
+			_board_art.visible=true
+			_board_backdrop.visible=true
 			_op_info_panel.visible = true
 			_diff_panel.visible = true
 			_refresh_difficulty()
