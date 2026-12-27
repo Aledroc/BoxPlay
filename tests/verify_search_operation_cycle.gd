@@ -45,6 +45,25 @@ func solve(w:MissionWorld,p:PlayerEntity,kind:String)->bool:
 			panel.command("confirm")
 		_:return false
 	return not panel.visible and not p.input_locked
+func complete_diary(w:MissionWorld,p:PlayerEntity)->int:
+	var diary:RefCounted
+	for job in w.side_jobs:
+		if job.id=="side_sam":diary=job;break
+	if diary==null:return -1
+	w._tick_side_objectives(.5)
+	if not diary.ready or not visit(w,p,diary.zone,"optional weather desk"):return -1
+	if not solve(w,p,"sort"):return -1
+	w._tick_side_objectives(diary.HOLD+.1)
+	if diary.stage!=1 or not visit(w,p,diary.book_pos,"optional diary pickup"):return -1
+	w._tick_side_objectives(.1)
+	if diary.carrier!=p or not p.carrying_cargo:return -1
+	if not visit(w,p,diary.receiver_pos,"optional diary delivery"):return -1
+	w._tick_side_objectives(.1)
+	if diary.stage!=2 or p.carrying_cargo or not solve(w,p,"roster"):return -1
+	w._tick_side_objectives(diary.CLOSE_HOLD+.1)
+	if not diary.done or not is_equal_approx(diary.progress(),1.):return -1
+	print("OP_CYCLE optional diary accepted bonus=",diary.bonus_xp," stage=",diary.stage)
+	return int(diary.bonus_xp)
 func fail(label:String)->void:
 	print("OP_CYCLE_FAIL ",label)
 	get_tree().quit(1)
@@ -87,9 +106,14 @@ func _run()->void:
 	# traverse the real navigation route, without a live combat playthrough.
 	w.set_process(false);w.set_physics_process(false);p.set_physics_process(false)
 	var obj:MissionObjective=w.objectives[0]
-	if not visit(w,p,obj.zone,"landing to beacon"):fail("entry route");return
+	var with_diary:=OS.get_cmdline_user_args().has("--side-diary")
+	var diary_bonus:=0
+	if with_diary:
+		diary_bonus=complete_diary(w,p)
+		if diary_bonus<=0 or w._side_bonus()!=diary_bonus or obj.done:fail("optional diary");return
+	if not visit(w,p,obj.zone,"route to beacon"):fail("entry route");return
 	w._tick_station(0.);w._tick_station(0.)
-	var a:=check(landed and obj.state.started and w.players.size()==1,"landing and proximity activation")
+	var a:=check(landed and obj.state.started and w.players.size()==1 and (not with_diary or diary_bonus>0),"landing and proximity activation")
 	if not a:fail("phase A");return
 	if not visit(w,p,obj.checkpoint,"beacon terminal") or not solve(w,p,"missing"):fail("first terminal");return
 	w._tick_station(float(obj.route[0][3])+.1)
@@ -142,8 +166,11 @@ func _run()->void:
 	for id in original_trophies:
 		trophy_ok=trophy_ok and sd.get_trophy_count(id)==int(original_trophies[id])+(1 if id==collected_id else 0)
 	sd.load_data()
-	var c:=check(bool(summary.success) and int(summary.completed_objectives)==1 and summary.evacuated_slots==[1] and earned>0 and saved_once and sd.get_xp()==original_xp+earned and trophy_ok and scene.score_label.text=="+%d XP"%earned,"extraction, actual debrief and saved XP")
-	print("OP_CYCLE_RESULT seed=",seed_value," landing=",a," search=",b," reward=",c," legs=",leg_count," route_distance=",distance_total," trophy=",collected_id," xp=",earned)
+	for id in original_trophies:
+		trophy_ok=trophy_ok and sd.get_trophy_count(id)==int(original_trophies[id])+(1 if id==collected_id else 0)
+	var expected_side:bool=int(summary.xp_breakdown.side_bonus)==diary_bonus and int(summary.side_bonus_total)==diary_bonus and ("side_sam" in summary.side_completed if with_diary else summary.side_completed.is_empty())
+	var c:=check(expected_side and bool(summary.success) and int(summary.completed_objectives)==1 and summary.evacuated_slots==[1] and earned>0 and saved_once and sd.get_xp()==original_xp+earned and trophy_ok and scene.score_label.text=="+%d XP"%earned,"extraction, actual debrief and saved XP")
+	print("OP_CYCLE_RESULT seed=",seed_value," landing=",a," search=",b," reward=",c," legs=",leg_count," route_distance=",distance_total," trophy=",collected_id," xp=",earned," diary_bonus=",diary_bonus)
 	if OS.get_cmdline_user_args().has("--capture"):
 		await frames(12);await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/tmp/lotus-route/debrief.png")
