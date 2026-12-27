@@ -74,8 +74,8 @@ const LANDING_WIDTH: float = 520.0
 const EXTRACTION_WIDTH: float = 520.0
 const STATION_MARGIN: float = MAP_MARGIN
 
-const MIN_STATIONS: int = 4
-const MAX_STATIONS: int = 6
+const MIN_STATIONS: int = 1
+const MAX_STATIONS: int = 3
 const BIOMES: Array[String] = ["jungle", "desert", "swamp"]
 
 ## The callsigns of the stations, the player never sees the name of the task.
@@ -100,7 +100,7 @@ static func generate_summary(seed_value: int, difficulty_index: int, station_cou
 
 
 ## Builds the plan of a run.
-## `station_count` of -1 means "roll it" (4..6 stations).
+## `station_count` of -1 means roll the difficulty budget (1..3 stations).
 static func generate(seed_value: int, difficulty_index: int, station_count: int = -1) -> Dictionary:
 	return _generate(seed_value, difficulty_index, station_count, false)
 
@@ -177,7 +177,21 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	# 3. Sample well-spaced objective points via Bridson Poisson-disk sampling (>= 900px).
 	var seed_points: Array[Vector2] = [landing_pos, extract_pos]
 	var candidates: Array[Vector2] = _sample_poisson_points(rng, seed_points, MIN_OBJ_DIST, MAP_MARGIN)
-	var side_count := rng.randi_range(MIN_SIDE_OBJECTIVES, MAX_SIDE_OBJECTIVES)
+	# Preserve the legacy optional range for explicitly sized custom/test operations.
+	# Normal sorties have fewer required objectives and more independent diversions.
+	var side_min := MIN_SIDE_OBJECTIVES
+	var side_max := MAX_SIDE_OBJECTIVES
+	if station_count <= 0:
+		var level := int(diff.get("level",1))
+		if level <= 2:
+			side_min = 3; side_max = 4
+		elif level <= 5:
+			side_min = 4; side_max = 5
+		elif level <= 8:
+			side_min = 5; side_max = 7
+		else:
+			side_min = 6; side_max = 8
+	var side_count := rng.randi_range(side_min, side_max)
 	if candidates.size() < count + side_count:
 		var fallback_seeds: Array[Vector2] = []
 		fallback_seeds.append_array(seed_points)
@@ -233,7 +247,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			"biome": biome, "station_count": count, "is_night": is_night, "stations": metadata_stations,
 			"sector_id":sector_id,"side_objective_count":mini(side_count,maxi(0,candidates.size()-count))}
 
-	# 3b. Optional side objectives (2..4) placed on remaining Poisson points.
+	# 3b. Independent side objectives placed on the remaining Poisson points.
 	var side_pool: Array[Dictionary] = []
 	side_pool.append_array(SIDE_OBJECTIVE_TYPES)
 	_shuffle(side_pool, rng)
@@ -256,7 +270,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			"codename": _codename(rng),
 			"optional": true,
 			"id": str(s_def.get("id", "side_cache")),
-			"title": str(s_def.get("title", "ПОБОЧНАЯ ЦЕЛЬ")),
+			"title": str(s_def.get("title", "ПОБОЧНАЯ ЦЕЛЬ")) + (" · %02d" % (si + 1) if side_count > side_pool.size() else ""),
 			"desc": str(s_def.get("desc", "")),
 			"kind": str(s_def.get("kind", "cache")),
 			"bonus_xp": int(s_def.get("bonus_xp", 100)),
