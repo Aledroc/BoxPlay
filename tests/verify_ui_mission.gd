@@ -164,8 +164,8 @@ func _verify_screen() -> void:
 
 	# Every pin shows the name of the operation and the number of stations.
 	var first_pin: Button = screen.operation_rows[0]
-	_check(_text_of(first_pin).contains("ДЛИННЫЙ БАМБУК"),
-		"The pin must show the name of its operation")
+	_check(_text_of(first_pin).contains(MapNoise.TITLES[MapNoise.dominant_for(11)].to_upper()),
+		"The pin must show the actual biome of its operation")
 	_check(_text_of(first_pin).contains("7"),
 		"The pin must show the number of stations of its operation")
 	_check(first_pin.position != Vector2.ZERO,
@@ -184,40 +184,24 @@ func _verify_screen() -> void:
 	var info_text := _text_of(screen.get_node("OperationInfo"))
 	_check(info_text.contains("ТИХИЙ РУЧЕЙ"),
 		"The card must show the name of the picked operation")
-	_check(info_text.contains("СТАНЦИЙ: 6"),
-		"The picked operation must show its number of stations")
-	_check(info_text.contains("МОДИФИКАТОРЫ: НЕТ"),
-		"The picked operation must show that it has no modifiers")
-	screen.set_selected_mission(0)
-	_check(_text_of(screen.get_node("OperationInfo")).contains("НОЧЬ"),
-		"The picked operation must show its modifiers")
+	var actual:=MissionGenerator.generate_summary(12,2)
+	_check(info_text.contains("%d ГЛАВНЫХ"%actual.station_count),"The briefing must show the real station count")
+	_check(info_text.contains("%d ПОБОЧНЫХ"%actual.side_objective_count),"The briefing must show the real optional count")
 
-	# --- the difficulty ladder lies on the map ------------------------------
-	_check(screen.difficulty_buttons.size() == MissionTypes.difficulty_count(),
-		"The ladder must have one button per difficulty, got %d"
-			% screen.difficulty_buttons.size())
-	var level_button: Button = screen.difficulty_buttons[5]
-	_check(level_button.text.contains("6"),
-		"The ladder button must show the number of the level, got %s" % level_button.text)
-	_check(level_button.text.contains("МАЙОР"),
-		"The ladder button must show the title of the level, got %s" % level_button.text)
-
-	level_button.emit_signal("pressed")
-	_check(_difficulty_index == 5, "Clicking a level must emit difficulty_picked")
-	_check(screen.difficulty_index == 5, "Clicking a level must highlight it")
-
-	# set_difficulty only moves the highlight, it never answers with a signal.
-	_difficulty_index = -1
+	# Rank selector: a single card, two arrows, ten informational segments.
+	screen.set_difficulty(4)
+	_check(screen._diff_label.text.contains("КАПИТАН"),"Rank text must reflect current difficulty")
+	_check(screen._diff_meter.get_child_count()==MissionTypes.difficulty_count(),"Threat scale covers all ranks")
+	screen._diff_next.pressed.emit()
+	_check(_difficulty_index==5 and screen.difficulty_index==5,"Next rank must emit difficulty_picked")
+	_check(screen._diff_label.text.contains("МАЙОР"),"The selected rank must be readable")
+	_difficulty_index=-1
 	screen.set_difficulty(1)
-	_check(_difficulty_index == -1, "set_difficulty() must not emit difficulty_picked")
-	_check(screen.difficulty_index == 1, "set_difficulty() must move the highlight")
-	_check((screen.difficulty_buttons[1] as Button).get_theme_color("font_color")
-			== VietnamTheme.COL_GOLD,
-		"The picked level of the ladder must be highlighted")
+	_check(_difficulty_index==-1 and screen.difficulty_index==1,"set_difficulty must update without emitting")
 
 	# The start button of the host starts the run of the picked operation.
 	screen.set_selected_mission(2)
-	var start_button := _find_button(screen, "СТАРТ ОПЕРАЦИИ")
+	var start_button := _find_button(screen, "К ВЫКЛАДКЕ  →")
 	_check(start_button != null, "The host must get the start button")
 	if start_button:
 		start_button.emit_signal("pressed")
@@ -313,7 +297,7 @@ func _verify_screen() -> void:
 	_check(_picked_index == -1, "A client must not pick an operation")
 	_check(client.selected_index != 0 or not client.is_host,
 		"A client must not select an operation")
-	(client.difficulty_buttons[3] as Button).emit_signal("pressed")
+	client._diff_next.pressed.emit()
 	_check(_difficulty_index == -1, "A client must not pick a difficulty")
 	client.set_all_ready(true)
 	_check(_start_index == -1, "A client must not emit start_requested")

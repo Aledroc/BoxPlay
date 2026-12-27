@@ -6,7 +6,7 @@ extends Control
 ## Two phases share one screen:
 ##  * "operation" - the host picks one of the rolled operations right on the
 ##    painted island map: every operation is a pin standing on the land and
-##    the difficulty ladder lies on the map as well.
+##    the rank selector sits inside the operation briefing.
 ##  * "loadout"   - every player picks one weapon per category from the
 ##    weapon icons and marks himself ready, the model of the local character
 ##    stands on the right.
@@ -21,7 +21,13 @@ signal ready_changed(ready: bool)
 signal closed
 
 const TEX_ISLAND: Texture2D = preload("res://assets/missions/op_island_map.jpg")
-const TEX_COMMAND_BOARD:Texture2D=preload("res://assets/missions/operation_delta_board.svg")
+const TEX_COMMAND_BOARD:Texture2D=TEX_ISLAND
+const NATIVE_SECTORS:Dictionary={
+	"vietnam_sector_01_mekong":preload("res://assets/missions/maps/vietnam_sector_01.jpg"),
+	"vietnam_sector_02_highland":preload("res://assets/missions/maps/vietnam_sector_02.jpg"),
+	"vietnam_sector_03_swamp":preload("res://assets/missions/maps/vietnam_sector_03.jpg"),
+	"vietnam_sector_04_bamboo":preload("res://assets/missions/maps/vietnam_sector_04.jpg")
+}
 
 ## Skin used when the player has none.
 const DEFAULT_SKIN: String = "gijoe"
@@ -39,7 +45,7 @@ const PIN_HEIGHT: float = 82.0
 ## Where the operation pins stand on the painted island, fractions of the map.
 ## The spots are picked so that they always hit the land of the island.
 const PIN_SPOTS: Array[Vector2] = [
-	Vector2(.29,.50),Vector2(.28,.76),Vector2(.26,.26),Vector2(.73,.73),Vector2(.73,.26)
+	Vector2(.43,.64),Vector2(.65,.63),Vector2(.20,.29),Vector2(.81,.23),Vector2(.46,.22)
 ]
 class OperationMapMarker extends Panel:
 	var active:=false
@@ -47,9 +53,9 @@ class OperationMapMarker extends Panel:
 		var center:=size*.5
 		var r:=minf(size.x,size.y)*.45
 		var shape:=PackedVector2Array([center+Vector2(0,-r),center+Vector2(r,0),center+Vector2(0,r),center+Vector2(-r,0)])
-		draw_colored_polygon(shape,Color("#d4bb73") if active else Color("#263825"))
+		draw_colored_polygon(shape,Color("#d4bb73") if active else Color("#32412a"))
 		draw_polyline(PackedVector2Array([shape[0],shape[1],shape[2],shape[3],shape[0]]),Color("#121a12"),5.0,true)
-		draw_polyline(PackedVector2Array([shape[0],shape[1],shape[2]]),Color("#e4c988") if active else Color("#8d9568"),2.0,true)
+		draw_polyline(PackedVector2Array([shape[0],shape[1],shape[2]]),Color("#e4c988") if active else Color("#c8ba82"),2.0,true)
 
 
 ## id, title and the weapons of every loadout row.
@@ -153,8 +159,6 @@ var character_skin: String = DEFAULT_SKIN
 ## The pins of the operation phase, one per offered operation. The name is
 ## kept from the old list, the rows are pins on the island map now.
 var operation_rows: Array = []
-## The ten buttons of the difficulty ladder.
-var difficulty_buttons: Array = []
 ## category id -> the row button of the loadout phase.
 var loadout_rows: Dictionary = {}
 ## category id -> the icon of the weapon picked in that row.
@@ -178,6 +182,15 @@ var _op_briefing_divider: ColorRect = null
 var _op_briefing_label: Label = null
 var _diff_panel: PanelContainer = null
 var _diff_label: Label = null
+var _diff_previous:Button
+var _diff_next:Button
+var _diff_meter:HBoxContainer
+var _diff_stats:Label
+var _diff_desc:Label
+var _sector_preview:TextureRect
+var _sector_caption:Label
+var _board_header:Label
+var _board_legend:Label
 var _start_button: Button = null
 var _waiting_label: Label = null
 var _loadout_root: Control = null
@@ -345,15 +358,21 @@ func _build_background() -> void:
 
 func _build_operation_phase() -> void:
 	_board_backdrop=ColorRect.new()
-	_board_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT);_board_backdrop.color=Color("#151e17")
+	_board_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT);_board_backdrop.color=Color("#131b12")
 	_board_backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(_board_backdrop)
 	_board_art=TextureRect.new()
 	_board_art.texture=TEX_COMMAND_BOARD;_board_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	_board_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_board_art.anchor_right=.62;_board_art.anchor_bottom=1.0;_board_art.offset_left=10;_board_art.offset_top=51;_board_art.offset_right=-4;_board_art.offset_bottom=-94
+	_board_art.anchor_right=.62;_board_art.anchor_bottom=1.0;_board_art.offset_left=10;_board_art.offset_top=68;_board_art.offset_right=-8;_board_art.offset_bottom=-58
 	_board_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(_board_art)
+	_board_header=_mk_label("ДЕЛЬТА-9  /  РАЙОНЫ ОПЕРАЦИЙ",12,Color("#cbbd91"))
+	_board_header.offset_left=14;_board_header.offset_top=47;_board_header.offset_right=410;_board_header.offset_bottom=66
+	add_child(_board_header)
+	_board_legend=_mk_label("◆  Выбранный район   ·   ◇  Доступный район",12,VietnamTheme.COL_CREAM)
+	_board_legend.anchor_top=1;_board_legend.anchor_bottom=1;_board_legend.offset_left=14;_board_legend.offset_right=440;_board_legend.offset_top=-40;_board_legend.offset_bottom=-12
+	add_child(_board_legend)
 	_map_layer = Control.new()
 	_map_layer.name = "MapLayer"
 	_map_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -377,7 +396,7 @@ func _build_operation_phase() -> void:
 	_op_info_panel.offset_left=4.0
 	_op_info_panel.offset_top=60.0
 	_op_info_panel.offset_right=-10.0
-	_op_info_panel.offset_bottom=-94.0
+	_op_info_panel.offset_bottom=-10.0
 	# The map is busy behind the card, a dark plate keeps the text readable.
 	_op_info_panel.add_theme_stylebox_override("panel", VietnamTheme.flat_style(
 			Color(0.05, 0.07, 0.04, 0.90), VietnamTheme.COL_KHAKI, 2, 4, 12, 10))
@@ -397,6 +416,18 @@ func _build_operation_phase() -> void:
 	_op_modifiers_label = _mk_label("", 12, VietnamTheme.COL_CREAM)
 	_op_modifiers_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_vb.add_child(_op_modifiers_label)
+	var preview_plate:=PanelContainer.new()
+	preview_plate.clip_contents=true
+	preview_plate.custom_minimum_size=Vector2(0,100)
+	preview_plate.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#171f14"),Color("#8b7b4a"),1,0,0,0))
+	info_vb.add_child(preview_plate)
+	var preview_root:=Control.new();preview_root.custom_minimum_size=Vector2(0,100);preview_root.clip_contents=true
+	preview_plate.add_child(preview_root)
+	_sector_preview=TextureRect.new();_sector_preview.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_sector_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_sector_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_sector_preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;preview_root.add_child(_sector_preview)
+	var caption_strip:=ColorRect.new();caption_strip.color=Color("#151b12dc");caption_strip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE);caption_strip.offset_top=-24;caption_strip.mouse_filter=Control.MOUSE_FILTER_IGNORE;preview_root.add_child(caption_strip)
+	_sector_caption=_mk_label("РАЗВЕДКА РАЙОНА",11,VietnamTheme.COL_CREAM);_sector_caption.set_anchors_preset(Control.PRESET_FULL_RECT);_sector_caption.offset_left=7;caption_strip.add_child(_sector_caption)
 	var briefing_scroll:=ScrollContainer.new()
 	briefing_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	briefing_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -448,54 +479,23 @@ func _build_operation_phase() -> void:
 	_waiting_label.offset_bottom = 50.0
 	add_child(_waiting_label)
 
-	# The difficulty ladder lies on the map, at the bottom of the screen.
-	_diff_panel = PanelContainer.new()
-	_diff_panel.name = "DifficultyPanel"
-	_diff_panel.anchor_right = 1.0
-	_diff_panel.anchor_top = 1.0
-	_diff_panel.anchor_bottom = 1.0
-	_diff_panel.offset_left = 8.0
-	_diff_panel.offset_right = -8.0
-	_diff_panel.offset_top = -88.0
-	_diff_panel.offset_bottom = -8.0
-	VietnamTheme.apply_panel(_diff_panel, 12.0, 8.0)
-	add_child(_diff_panel)
-
-	var diff_vb := VBoxContainer.new()
-	diff_vb.add_theme_constant_override("separation", 4)
-	_diff_panel.add_child(diff_vb)
-
-	var diff_head := HBoxContainer.new()
-	diff_head.alignment = BoxContainer.ALIGNMENT_CENTER
-	diff_head.add_theme_constant_override("separation", 10)
-	diff_vb.add_child(diff_head)
-
-	var diff_title := _mk_label("СЛОЖНОСТЬ:", 15, VietnamTheme.COL_GOLD)
-	diff_head.add_child(diff_title)
-
-	_diff_label = _mk_label("", 13, VietnamTheme.COL_CREAM)
-	diff_head.add_child(_diff_label)
-
-	var grid := GridContainer.new()
-	grid.name = "DifficultyGrid"
-	grid.columns = 10
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
-	diff_vb.add_child(grid)
-
-	for i in range(MissionTypes.difficulty_count()):
-		var level: Dictionary = MissionTypes.DIFFICULTIES[i]
-		var btn := Button.new()
-		btn.name = "Difficulty%d" % i
-		btn.text = "%02d" % (i+1)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_apply_small_button(btn, 12)
-		btn.custom_minimum_size=Vector2(42,26)
-		btn.pressed.connect(_on_difficulty_pressed.bind(i))
-		grid.add_child(btn)
-		difficulty_buttons.append(btn)
-
+	# A single rank plate in the briefing, with clear previous/next controls.
+	_diff_panel=PanelContainer.new();_diff_panel.name="DifficultyPanel"
+	_diff_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#242b1d"),Color("#756b48"),1,3,8,7))
+	info_vb.add_child(_diff_panel)
+	var diff_vb:=VBoxContainer.new();diff_vb.add_theme_constant_override("separation",4);_diff_panel.add_child(diff_vb)
+	var heading:=_mk_label("УРОВЕНЬ УГРОЗЫ",11,Color("#cbbd91"));diff_vb.add_child(heading)
+	var chooser:=HBoxContainer.new();chooser.add_theme_constant_override("separation",6);diff_vb.add_child(chooser)
+	_diff_previous=Button.new();_diff_previous.name="PreviousDifficulty";_diff_previous.text="‹";_apply_small_button(_diff_previous,22);_diff_previous.custom_minimum_size=Vector2(36,30);_diff_previous.focus_mode=Control.FOCUS_NONE;chooser.add_child(_diff_previous)
+	_diff_previous.pressed.connect(func():_on_difficulty_pressed(difficulty_index-1))
+	_diff_label=_mk_label("",16,VietnamTheme.COL_GOLD);_diff_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_diff_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;_diff_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL;chooser.add_child(_diff_label)
+	_diff_next=Button.new();_diff_next.name="NextDifficulty";_diff_next.text="›";_apply_small_button(_diff_next,22);_diff_next.custom_minimum_size=Vector2(36,30);_diff_next.focus_mode=Control.FOCUS_NONE;chooser.add_child(_diff_next)
+	_diff_next.pressed.connect(func():_on_difficulty_pressed(difficulty_index+1))
+	_diff_meter=HBoxContainer.new();_diff_meter.add_theme_constant_override("separation",3);diff_vb.add_child(_diff_meter)
+	for i in MissionTypes.difficulty_count():
+		var segment:=ColorRect.new();segment.size_flags_horizontal=Control.SIZE_EXPAND_FILL;segment.custom_minimum_size=Vector2(0,5);segment.mouse_filter=Control.MOUSE_FILTER_IGNORE;_diff_meter.add_child(segment)
+	_diff_stats=_mk_label("",12,VietnamTheme.COL_CREAM);_diff_stats.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;diff_vb.add_child(_diff_stats)
+	_diff_desc=_mk_label("",11,Color("#cbbd91"));_diff_desc.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;diff_vb.add_child(_diff_desc)
 	_refresh_difficulty()
 
 
@@ -843,7 +843,7 @@ func _make_pin(index: int, data: Dictionary) -> Button:
 
 	var caption:=PanelContainer.new()
 	caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	caption.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#20291dde"),Color("#625d42"),1,2,4,2))
+	caption.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#20291def"),Color("#625d42"),1,2,4,2))
 	vb.add_child(caption)
 	var labels_box:=VBoxContainer.new()
 	labels_box.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -885,10 +885,10 @@ func _refresh_pins() -> void:
 			stations.add_theme_color_override("font_color", VietnamTheme.COL_CREAM)
 			pin.modulate = Color.WHITE
 		else:
-			mark.add_theme_color_override("font_color", VietnamTheme.COL_KHAKI)
+			mark.add_theme_color_override("font_color", Color("#eee0b2"))
 			title.add_theme_color_override("font_color", Color(0.86, 0.84, 0.76, 1.0))
-			stations.add_theme_color_override("font_color", Color(0.66, 0.63, 0.50, 1.0))
-			pin.modulate = Color(0.88, 0.88, 0.84, 0.96)
+			stations.add_theme_color_override("font_color", Color(0.85, 0.82, 0.70, 1.0))
+			pin.modulate = Color(0.98, 0.98, 0.94, 1.0)
 
 
 func _refresh_operation_info() -> void:
@@ -913,6 +913,8 @@ func _refresh_operation_info() -> void:
 	var key:="%d:%d"%[seed_value,level]
 	if not _summary_cache.has(key):_summary_cache[key]=MissionGenerator.generate_summary(seed_value,level)
 	var briefing:Dictionary=_summary_cache[key]
+	_sector_preview.texture=NATIVE_SECTORS.get(str(briefing.sector_id),TEX_ISLAND)
+	_sector_caption.text="РАЗВЕДКА  /  "+MapNoise.TITLES[MapNoise.dominant_for(seed_value)].to_upper()
 	_op_stations_label.text="%d ГЛАВНЫХ  /  %d ПОБОЧНЫХ"%[int(briefing.station_count),int(briefing.side_objective_count)]
 	var biome_id:=MapNoise.dominant_for(seed_value)
 	_op_modifiers_label.text="%s  ·  %s  ·  %s"%[MapNoise.TITLES[biome_id].to_upper(),"НОЧЬ" if bool(briefing.is_night) else "ДЕНЬ",diff_title]
@@ -972,24 +974,16 @@ func _map_point(u: float, v: float) -> Vector2:
 # ==============================================================================
 
 func _refresh_difficulty() -> void:
-	for i in range(difficulty_buttons.size()):
-		var btn: Button = difficulty_buttons[i]
-		# Only the host walks the ladder.
-		btn.mouse_filter = Control.MOUSE_FILTER_STOP if is_host else Control.MOUSE_FILTER_IGNORE
-		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_host else Control.CURSOR_ARROW
-		var selected := (i == difficulty_index)
-		if selected:
-			btn.add_theme_stylebox_override("normal", VietnamTheme.flat_style(
-					Color(0.28, 0.24, 0.10, 0.96), VietnamTheme.COL_GOLD, 2, 3, 6, 2))
-			btn.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
-		else:
-			btn.add_theme_stylebox_override("normal", VietnamTheme.flat_style(
-					Color(0.11, 0.14, 0.09, 0.94), VietnamTheme.COL_KHAKI, 1, 3, 6, 2))
-			btn.add_theme_color_override("font_color", VietnamTheme.COL_CREAM)
-	if _diff_label:
-		var level: Dictionary = MissionTypes.difficulty_by_index(difficulty_index)
-		_diff_label.text = "%d — %s   %s" % [difficulty_index + 1,
-				str(level.get("title", "")), str(level.get("desc", ""))]
+	if not is_instance_valid(_diff_label):return
+	var level:Dictionary=MissionTypes.difficulty_by_index(difficulty_index)
+	_diff_label.text="%02d  ·  %s"%[difficulty_index+1,str(level.get("title",""))]
+	_diff_previous.disabled=not is_host or difficulty_index<=0
+	_diff_next.disabled=not is_host or difficulty_index>=MissionTypes.difficulty_count()-1
+	for i in _diff_meter.get_child_count():
+		var segment:ColorRect=_diff_meter.get_child(i)
+		segment.color=Color("#ba9b55").lerp(Color("#b35b37"),float(i)/9.) if i<=difficulty_index else Color("#424735")
+	_diff_stats.text="ВРАГИ ×%.2f    ОПЫТ ×%.2f"%[float(level.get("enemy_mult",1.)),float(level.get("xp_mult",1.))]
+	_diff_desc.text=str(level.get("desc",""))
 
 
 func _on_difficulty_pressed(index: int) -> void:
@@ -1217,6 +1211,7 @@ func _set_phase(phase: String) -> void:
 			_phase_title.text = "ВЫКЛАДКА"
 			_map_layer.visible = false
 			_board_art.visible=false
+			_board_header.visible=false;_board_legend.visible=false
 			_board_backdrop.visible=false
 			_op_info_panel.visible = false
 			_diff_panel.visible = false
@@ -1227,6 +1222,7 @@ func _set_phase(phase: String) -> void:
 			_phase_title.text = "ПОЛЕВОЙ ШТАБ"
 			_map_layer.visible = true
 			_board_art.visible=true
+			_board_header.visible=true;_board_legend.visible=true
 			_board_backdrop.visible=true
 			_op_info_panel.visible = true
 			_diff_panel.visible = true
@@ -1237,8 +1233,7 @@ func _set_phase(phase: String) -> void:
 
 
 func _apply_small_button(btn: Button, font_size: int) -> void:
-	# The plate of the theme is too tall for the ten small buttons of the
-	# difficulty ladder, a flat plate of the theme colours is used instead.
+	# Compact themed plates for the two rank navigation controls.
 	VietnamTheme.apply_button(btn, font_size)
 	btn.add_theme_stylebox_override("normal", VietnamTheme.flat_style(
 			Color(0.11, 0.14, 0.09, 0.94), VietnamTheme.COL_KHAKI, 1, 3, 6, 2))
