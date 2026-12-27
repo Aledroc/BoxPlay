@@ -284,6 +284,10 @@ func _ready() -> void:
 
 	# Add to players group for fast target querying by enemies
 	add_to_group("players")
+	# Water is deliberately passable only for infantry. Keep walls, other
+	# actors and vehicle collision masks unchanged.
+	for blocker in get_tree().get_nodes_in_group("wade_water_blocker"):
+		if blocker is PhysicsBody2D:add_collision_exception_with(blocker)
 
 	if has_node("/root/InputManager"):
 		input_manager = get_node("/root/InputManager")
@@ -748,11 +752,12 @@ func _handle_movement(delta: float) -> void:
 
 	if is_diving:
 		var dive_factor: float = 0.4 + 0.6 * clampf(dive_timer / DIVE_DURATION, 0.0, 1.0)
-		move_velocity = dive_direction * speed * DIVE_SPEED_MULT * dive_factor
+		move_velocity = dive_direction * speed * DIVE_SPEED_MULT * dive_factor * (terrain_mobility_mult() if bool(get_meta("in_deep_water",false)) else 1.)
 	elif move_dir != Vector2.ZERO:
 		var meta_speed_mult := float(get_meta("speed_mult")) if has_meta("speed_mult") else 1.0
 		var wep_speed_mult: float = active_weapon.move_speed_mult if active_weapon != null else 1.0
 		var posture_mult: float = CROUCH_SPEED_MULT if is_crouching else (SPRINT_SPEED_MULT if is_sprinting else 1.0)
+		if bool(get_meta("in_deep_water",false)):posture_mult=minf(posture_mult,1.)
 		var brush_mult:=.35 if brush_clear_timer>0. else 1.
 		var target_vel = move_dir.normalized() * speed * brush_mult * speed_multiplier * cargo_speed_factor() * hazard_speed_mult * terrain_mobility_mult() * meta_speed_mult * wep_speed_mult * posture_mult
 		move_velocity = move_velocity.move_toward(target_vel, acceleration * delta)

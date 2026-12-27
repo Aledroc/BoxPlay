@@ -41,7 +41,7 @@ static func _refresh(body:CreatureBase,zones:Dictionary)->void:
 		if body.monster_id=="swamper" and kind in ["swamp","marsh_mud"]:continue
 		value=minf(value,float(entry.multiplier))
 	body.set_meta("terrain_move_mult",value)
-	for kind in ["swamp","river_ford","rice_paddy"]:
+	for kind in ["swamp","river_ford","rice_paddy","deep_water"]:
 		var flag:String="in_"+str(kind)
 		if kinds.has(kind):body.set_meta(flag,true)
 		elif body.has_meta(flag):body.remove_meta(flag)

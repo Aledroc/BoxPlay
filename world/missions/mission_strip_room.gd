@@ -1376,16 +1376,14 @@ func _build_ponds() -> void:
 			tuft.z_index=2
 			holder.add_child(tuft)
 
-		# Shallow swamp slowdown area
-		if not is_deep:
-			var area := Area2D.new()
-			area.name = "SwampArea"
-			area.add_to_group("swamp_water")
-			var acp := CollisionPolygon2D.new()
-			acp.polygon = pts
-			area.add_child(acp)
-			TerrainSurface.configure(area,"swamp",.55)
-			holder.add_child(area)
+		# Deep ponds are wadeable for operatives, not vehicle shortcuts.
+		var area := Area2D.new()
+		area.name = "DeepPondWade" if is_deep else "SwampArea"
+		area.add_to_group("deep_water_wade" if is_deep else "swamp_water")
+		var acp := CollisionPolygon2D.new();acp.polygon = pts;area.add_child(acp)
+		TerrainSurface.configure(area,"deep_water" if is_deep else "swamp",.25 if is_deep else .55)
+		if is_deep:area.collision_mask=2
+		holder.add_child(area)
 
 
 # Art-only shoreline contour. Water geometry, navigation, ford positions
@@ -1501,6 +1499,9 @@ func _build_rivers() -> void:
 	var river_body := StaticBody2D.new()
 	river_body.name = "RiverColliders"
 	river_body.add_to_group("river_water")
+	river_body.add_to_group("wade_water_blocker")
+	var wading:=Area2D.new();wading.name="RiverWadeArea";wading.add_to_group("deep_water_wade")
+	TerrainSurface.configure(wading,"deep_water",.25);wading.collision_mask=2
 
 	# Soft bank silt is painted into splat_tex; render only the wavy water Line2D
 	for ri in range(_rivers.size()):
@@ -1582,21 +1583,25 @@ func _build_rivers() -> void:
 			var local_width:=RiverGenerator.width_at(river,i,.5)
 			if seg_len<4.0 or local_width<32.0:continue
 			var along:Vector2=(b-a).normalized();var na:=along.orthogonal()
-			var wa:=RiverGenerator.width_at(river,i)*.36;var wb:=RiverGenerator.width_at(river,i+1)*.36
 			var qa:=a-along*3.;var qb:=b+along*3.
-			var pieces:Array[PackedVector2Array]=[PackedVector2Array([qa-na*wa,qb-na*wb,qb+na*wb,qa+na*wa])]
-			for mask in cutouts:
-				var bounds:=Rect2(mask[0],Vector2.ZERO)
-				for v in mask:bounds=bounds.expand(v)
-				if not bounds.grow(local_width+16.).has_point(a.lerp(b,.5)):continue
-				var remaining:Array[PackedVector2Array]=[]
-				for poly in pieces:remaining.append_array(Geometry2D.clip_polygons(poly,mask))
-				pieces=remaining
-				if pieces.is_empty():break
-			if pieces.is_empty():continue
-			for poly in pieces:
-				if poly.size()<3 or absf(Geometry2D.triangulate_polygon(poly).size())<3:continue
-				var cp:=CollisionPolygon2D.new();cp.polygon=poly;river_body.add_child(cp)
+			# Preserve the existing narrow solid channel for vehicles/enemies;
+			# a full-width trigger slows infantry and leaves actual crossings open.
+			for width_factor in [.36,.50]:
+				var wa:float=RiverGenerator.width_at(river,i)*width_factor;var wb:float=RiverGenerator.width_at(river,i+1)*width_factor
+				var pieces:Array[PackedVector2Array]=[PackedVector2Array([qa-na*wa,qb-na*wb,qb+na*wb,qa+na*wa])]
+				for mask in cutouts:
+					var bounds:=Rect2(mask[0],Vector2.ZERO)
+					for v in mask:bounds=bounds.expand(v)
+					if not bounds.grow(local_width+16.).has_point(a.lerp(b,.5)):continue
+					var remaining:Array[PackedVector2Array]=[]
+					for poly in pieces:remaining.append_array(Geometry2D.clip_polygons(poly,mask))
+					pieces=remaining
+					if pieces.is_empty():break
+				for poly in pieces:
+					if poly.size()<3 or absf(Geometry2D.triangulate_polygon(poly).size())<3:continue
+					var cp:=CollisionPolygon2D.new();cp.polygon=poly
+					if width_factor<.4:river_body.add_child(cp)
+					else:wading.add_child(cp)
 
 		# Visuals & trigger zones for fords and bridges
 		var fords: Array = river.get("fords", [])
@@ -1657,6 +1662,8 @@ func _build_rivers() -> void:
 		_rivers_root.add_child(river_body)
 	else:
 		river_body.free()
+	if wading.get_child_count()>0:_rivers_root.add_child(wading)
+	else:wading.free()
 
 
 # Scalable illustrated bridge visual: the same ochre/cream/black faceted
@@ -1727,6 +1734,7 @@ func _build_chunk_colliders() -> void:
 	_colliders_root = StaticBody2D.new()
 	_colliders_root.name = "ChunkColliders"
 	add_child(_colliders_root)
+	var water_body:=StaticBody2D.new();water_body.name="DeepPondColliders";water_body.add_to_group("wade_water_blocker");_colliders_root.add_child(water_body)
 
 	for col in _chunk_colliders:
 		# Passable terrain (river, marsh, trench, mud) is drawn on the tactical
@@ -1745,7 +1753,8 @@ func _build_chunk_colliders() -> void:
 			rect.size = col.get("size", Vector2(120.0, 60.0))
 			cs.shape = rect
 			cs.rotation = float(col.get("rot", 0.0))
-		_colliders_root.add_child(cs)
+		if str(col.get("kind",""))=="water":water_body.add_child(cs)
+		else:_colliders_root.add_child(cs)
 
 
 func _build_collision_perimeter() -> void:
