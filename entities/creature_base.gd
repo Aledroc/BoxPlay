@@ -109,13 +109,16 @@ static func _prune_and_register_corpse(corpse: CreatureBase) -> void:
 @export var back_armor_class: int = -1
 @export var has_weak_back: bool = false
 @export var has_glowing_blisters: bool = false
-@export var emerge_duration: float = 0.45
+@export var emerge_duration: float = 1.22
 
 var health: float = 100.0
 var is_dead: bool = false
 var is_emerging: bool = false
 var emerge_timer: float = 0.0
 var emerge_source: String = ""
+var emerge_total:float=0.
+var _emerge_shape_was_disabled:=false
+var _emerge_shape_saved:=false
 var is_elite: bool = false
 var elite_sample_type: String = "dogtag"
 var hazard_speed_mult: float = 1.0
@@ -177,14 +180,11 @@ func _physics_process(delta: float) -> void:
 		stun_timer = maxf(0.0, stun_timer - delta)
 
 	if is_emerging:
-		emerge_timer -= delta
-		if emerge_timer <= 0.0:
-			is_emerging = false
-			emerge_timer = 0.0
-			if visual_root:
-				visual_root.scale = Vector2.ONE
-				visual_root.modulate.a = 1.0
-			emerged_from_cover.emit(self, emerge_source)
+		emerge_timer=maxf(0.,emerge_timer-delta)
+		if emerge_timer<=0.:_finish_emerge()
+		else:
+			velocity=Vector2.ZERO;knockback_velocity=Vector2.ZERO
+			return
 
 	_update_statuses(delta)
 
@@ -281,7 +281,7 @@ func play_action_sound(cue:String,max_distance:float=500.0,gain:float=.80)->void
 
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
-	if is_dead or not is_finite(amount):
+	if is_dead or is_ground_emerging() or not is_finite(amount):
 		return
 
 	health = maxf(0.0, health - amount)
@@ -325,7 +325,7 @@ func get_effective_armor(hit_zone: StringName, hit_direction: Vector2 = Vector2.
 # The typed game hit has already accounted for armor when it reaches HP.
 var _resolved_game_armor_hit:=false
 func take_damage_info(info: Dictionary) -> Dictionary:
-	if is_dead:
+	if is_dead or is_ground_emerging():
 		return {
 			"outcome": DamageSystem.OUTCOME_STOP,
 			"final_damage": 0.0,
@@ -540,22 +540,66 @@ func _spawn_localized_blood(pos:Vector2,dir:Vector2,amount:float,severed:bool)->
 	get_parent().add_child(splat)
 	splat.global_position=pos
 
-func start_emerge(source: String = "ground", duration: float = -1.0) -> void:
-	emerge_source = source
-	var dur: float = duration if duration > 0.0 else emerge_duration
-	emerge_timer = maxf(0.0, dur)
-	is_emerging = emerge_timer > 0.0
-	if visual_root and is_emerging:
-		visual_root.scale = Vector2(0.85, 0.2)
-		visual_root.modulate.a = 0.15
-		if is_inside_tree():
-			var tree := get_tree()
-			if tree:
-				var tween := tree.create_tween()
-				if tween:
-					tween.set_parallel(true)
-					tween.tween_property(visual_root, "scale", Vector2.ONE, emerge_timer)
-					tween.tween_property(visual_root, "modulate:a", 1.0, emerge_timer)
+func is_ground_emerging()->bool:
+	return is_emerging and emerge_source=="ground"
+
+func ground_emerge_progress()->float:
+	return clampf(1.-emerge_timer/maxf(.001,emerge_total),0.,1.) if is_ground_emerging() else 1.
+
+func start_emerge(source:String="ground",duration:float=-1.)->void:
+	if is_dead or is_emerging:return
+	emerge_source=source
+	emerge_total=maxf(0.,duration if duration>0. else emerge_duration)
+	emerge_timer=emerge_total
+	is_emerging=emerge_timer>0.
+	if not is_emerging:return
+	velocity=Vector2.ZERO;knockback_velocity=Vector2.ZERO
+	if is_ground_emerging():
+		# A buried actor cannot block movement or receive damage through a
+		# hidden limb hit zone. Its native proportions never change.
+		if collision_shape:
+			_emerge_shape_was_disabled=collision_shape.disabled;_emerge_shape_saved=true
+			collision_shape.set_deferred("disabled",true)
+		if visual_root and visual_root.has_method("begin_ground_emergence"):
+			visual_root.begin_ground_emergence()
+	else:
+		if visual_root:
+			visual_root.scale=Vector2(.85,.2);visual_root.modulate.a=.15
+			var tween:=create_tween().set_parallel(true)
+			tween.tween_property(visual_root,"scale",Vector2.ONE,emerge_timer)
+			tween.tween_property(visual_root,"modulate:a",1.,emerge_timer)
+
+func _finish_emerge()->void:
+	var ground:=is_ground_emerging()
+	is_emerging=false;emerge_timer=0.
+	if ground:
+		if _emerge_shape_saved and collision_shape and not is_dead:collision_shape.set_deferred("disabled",_emerge_shape_was_disabled)
+		_emerge_shape_saved=false
+		if visual_root and visual_root.has_method("end_ground_emergence"):visual_root.end_ground_emergence()
+	elif visual_root:
+		visual_root.scale=Vector2.ONE;visual_root.modulate.a=1.
+	if not is_dead and not bool(get_meta("network_visual_puppet",false)):emerged_from_cover.emit(self,emerge_source)
+
+# Only a confirmed presentation pose sets this state on a replica. A
+# normal streamed-in enemy never plays a new birth sequence.
+func apply_replica_ground_emerge(fraction:float)->void:
+	if not bool(get_meta("network_visual_puppet",false)) or is_dead:return
+	if fraction<=0.:
+		if is_ground_emerging():_finish_emerge()
+		return
+	if not is_ground_emerging():
+		emerge_source="ground";emerge_total=emerge_duration;is_emerging=true
+		emerge_timer=clampf(fraction,0.,1.)*emerge_total
+		if collision_shape:
+			_emerge_shape_was_disabled=collision_shape.disabled;_emerge_shape_saved=true
+			collision_shape.set_deferred("disabled",true)
+		if visual_root and visual_root.has_method("begin_ground_emergence"):visual_root.begin_ground_emergence()
+	emerge_timer=clampf(fraction,0.,1.)*emerge_total
+
+func tick_replica_ground_emerge(delta:float)->void:
+	if bool(get_meta("network_visual_puppet",false)) and is_ground_emerging():
+		emerge_timer=maxf(0.,emerge_timer-delta)
+		if emerge_timer<=0.:_finish_emerge()
 
 
 func apply_knockback(force: Vector2) -> void:
@@ -575,7 +619,7 @@ func is_stunned() -> bool:
 
 
 func apply_status(status_id: StringName, duration: float = -1.0, attacker: Node = null, ignition_part:String="") -> void:
-	if is_dead or status_id == &"":
+	if is_dead or is_ground_emerging() or status_id == &"":
 		return
 	var dur: float = duration if duration > 0.0 else DamageSystem.get_default_status_duration(status_id)
 	if dur <= 0.0:
@@ -701,6 +745,7 @@ func die() -> void:
 		return
 	_kill_hit_flash_tween()
 	is_dead = true
+	if is_emerging:_finish_emerge()
 	health = 0.0
 	velocity = Vector2.ZERO
 	knockback_velocity = Vector2.ZERO
@@ -732,8 +777,7 @@ func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
 	_kill_hit_flash_tween()
 	is_dead=true;health=0.;velocity=Vector2.ZERO;knockback_velocity=Vector2.ZERO
 	active_statuses.clear();stun_timer=0.
-	if is_emerging and is_instance_valid(visual_root):visual_root.scale=Vector2.ONE
-	is_emerging=false
+	if is_emerging:_finish_emerge()
 	if collision_shape:collision_shape.set_deferred("disabled",true)
 	var nav:=get_node_or_null("NavigationAgent2D") as NavigationAgent2D
 	if nav:nav.set_process(false);nav.set_physics_process(false)

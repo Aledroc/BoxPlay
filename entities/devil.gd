@@ -95,6 +95,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	super._physics_process(delta)
+	if is_emerging:return
 
 	if _nudge_timer > 0.0:
 		_nudge_timer = maxf(0.0, _nudge_timer - delta)

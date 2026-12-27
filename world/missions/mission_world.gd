@@ -3018,7 +3018,18 @@ func _seed_enemy_limbs(actor:CreatureBase)->void:
 	_limb_spawn_serial+=1
 	actor.configure_limb_seed(hash(str(mission_seed)+":"+str(_limb_spawn_serial)+":"+actor.monster_id))
 
-func spawn_zombie(pos: Vector2, variant: String = "normal") -> ZombieEntity:
+# Existing spawn placement and virtual patrol lifetime remain authoritative.
+# Only a newly born ground actor gets the reveal; a restored patrol does not.
+func _maybe_start_ground_emerge(actor:CreatureBase,pos:Vector2,new_birth:bool)->void:
+	if not new_birth or not is_instance_valid(actor):return
+	if not is_spawn_pos_walkable(pos,12.):return
+	if is_instance_valid(current_room):
+		if current_room.has_method("footstep_surface_at") and str(current_room.footstep_surface_at(pos)) in ["water","wood"]:return
+		if current_room.has_method("is_ground_mark_surface") and not current_room.is_ground_mark_surface(pos,6.):return
+	actor.start_emerge("ground")
+
+
+func spawn_zombie(pos: Vector2, variant: String = "normal",new_birth:bool=true) -> ZombieEntity:
 	var z := ZOMBIE_SCENE.instantiate() as ZombieEntity
 	if not z:
 		return null
@@ -3029,10 +3040,11 @@ func spawn_zombie(pos: Vector2, variant: String = "normal") -> ZombieEntity:
 	_seed_enemy_limbs(z)
 	z.apply_variant(variant)
 	z.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	_maybe_start_ground_emerge(z,pos,new_birth)
 	return z
 
 
-func spawn_runner(pos: Vector2) -> RunnerEntity:
+func spawn_runner(pos: Vector2,new_birth:bool=true) -> RunnerEntity:
 	var r := RUNNER_SCENE.instantiate() as RunnerEntity
 	if not r:
 		return null
@@ -3041,10 +3053,11 @@ func spawn_runner(pos: Vector2) -> RunnerEntity:
 	r.reset_physics_interpolation()
 	_seed_enemy_limbs(r)
 	r.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	_maybe_start_ground_emerge(r,pos,new_birth)
 	return r
 
 
-func spawn_screamer(pos: Vector2) -> ScreamerEntity:
+func spawn_screamer(pos: Vector2,new_birth:bool=true) -> ScreamerEntity:
 	var s := SCREAMER_SCENE.instantiate() as ScreamerEntity
 	if not s:
 		return null
@@ -3055,6 +3068,7 @@ func spawn_screamer(pos: Vector2) -> ScreamerEntity:
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
 	s.scream_started.connect(_on_screamer_started)
 	s.scream_completed.connect(_on_screamer_completed)
+	_maybe_start_ground_emerge(s,pos,new_birth)
 	return s
 
 
@@ -3074,7 +3088,7 @@ func _on_screamer_completed(_s: Node2D, _pos: Vector2) -> void:
 	_notify("КРИКУН ВЫЗВАЛ ПОДКРЕПЛЕНИЕ!")
 
 
-func spawn_spitter(pos: Vector2) -> SpitterEntity:
+func spawn_spitter(pos: Vector2,new_birth:bool=true) -> SpitterEntity:
 	var s := SPITTER_SCENE.instantiate() as SpitterEntity
 	if not s:
 		return null
@@ -3083,6 +3097,7 @@ func spawn_spitter(pos: Vector2) -> SpitterEntity:
 	s.reset_physics_interpolation()
 	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	_maybe_start_ground_emerge(s,pos,new_birth)
 	return s
 
 
@@ -3098,7 +3113,7 @@ func spawn_swamper(pos: Vector2) -> SwamperEntity:
 	return s
 
 
-func spawn_bomber(pos: Vector2) -> BomberEntity:
+func spawn_bomber(pos: Vector2,new_birth:bool=true) -> BomberEntity:
 	var b := BOMBER_SCENE.instantiate() as BomberEntity
 	if not b:
 		return null
@@ -3107,10 +3122,11 @@ func spawn_bomber(pos: Vector2) -> BomberEntity:
 	b.reset_physics_interpolation()
 	_seed_enemy_limbs(b)
 	b.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	_maybe_start_ground_emerge(b,pos,new_birth)
 	return b
 
 
-func spawn_tank(pos: Vector2) -> TankEntity:
+func spawn_tank(pos: Vector2,new_birth:bool=true) -> TankEntity:
 	var t := TANK_SCENE.instantiate() as TankEntity
 	if not t:
 		return null
@@ -3119,6 +3135,7 @@ func spawn_tank(pos: Vector2) -> TankEntity:
 	t.reset_physics_interpolation()
 	_seed_enemy_limbs(t)
 	t.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	_maybe_start_ground_emerge(t,pos,new_birth)
 	return t
 
 
@@ -3133,30 +3150,30 @@ func spawn_queen(pos: Vector2) -> QueenEntity:
 	return q
 
 
-func spawn_monster(pos: Vector2, m_id: String, force_elite: int = -1) -> Node2D:
+func spawn_monster(pos: Vector2, m_id: String, force_elite: int = -1,new_birth:bool=true) -> Node2D:
 	var norm := m_id.strip_edges().to_lower()
 	var spawned: Node2D = null
 	match norm:
 		"runner":
-			spawned = spawn_runner(pos)
+			spawned = spawn_runner(pos,new_birth)
 		"screamer":
-			spawned = spawn_screamer(pos)
+			spawned = spawn_screamer(pos,new_birth)
 		"spitter":
-			spawned = spawn_spitter(pos)
+			spawned = spawn_spitter(pos,new_birth)
 		"swamper":
 			spawned = spawn_swamper(pos)
 		"bomber":
-			spawned = spawn_bomber(pos)
+			spawned = spawn_bomber(pos,new_birth)
 		"tank":
-			spawned = spawn_tank(pos)
+			spawned = spawn_tank(pos,new_birth)
 		"queen":
 			spawned = spawn_queen(pos)
 		"devil":
-			spawned = spawn_devil(pos)
+			spawned = spawn_devil(pos,new_birth)
 		"brute":
-			spawned = spawn_zombie(pos, "brute")
+			spawned = spawn_zombie(pos, "brute",new_birth)
 		_:
-			spawned = spawn_zombie(pos, "normal")
+			spawned = spawn_zombie(pos, "normal",new_birth)
 	if spawned is CreatureBase:
 		var level: int = difficulty_index + 1
 		var make_elite: bool = (force_elite == 1) or (force_elite < 0 and level >= CreatureBase.ELITE_MIN_LEVEL and randf() < CreatureBase.ELITE_SPAWN_CHANCE)
@@ -3464,7 +3481,7 @@ func _tick_ambient_spawner(delta: float) -> void:
 	spawn_director.tick(delta,self)
 
 
-func spawn_devil(pos: Vector2) -> Devil:
+func spawn_devil(pos: Vector2,new_birth:bool=true) -> Devil:
 	var d := DEVIL_SCENE.instantiate() as Devil
 	if not d:
 		return null
@@ -3472,6 +3489,7 @@ func spawn_devil(pos: Vector2) -> Devil:
 	entities.add_child(d)
 	d.reset_physics_interpolation()
 	_seed_enemy_limbs(d)
+	_maybe_start_ground_emerge(d,pos,new_birth)
 	return d
 
 

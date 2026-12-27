@@ -95,6 +95,11 @@ var _ground_shadow: Sprite2D
 var _actor_sky_shadow:Polygon2D
 var _actor_light_occluder:LightOccluder2D
 var _illustration_light:ShaderMaterial
+const GROUND_EMERGENCE_FX:=preload("res://effects/ground_emergence.gd")
+var _ground_emerge_active:=false
+var _ground_fx_started:=false
+var _ground_rig_origin:=Vector2.ZERO
+var _ground_frame_origin:=Vector2.ZERO
 var _silhouette_timer:=0.0
 var _queen_motion: ShaderMaterial
 var _queen_spring_pos:float=0.0
@@ -350,6 +355,7 @@ func _process(delta: float) -> void:
 	if _attack_anim_timer > 0.0:
 		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
 	var actor:=get_parent()
+	if actor is CreatureBase:actor.tick_replica_ground_emerge(delta)
 	# Distance/offscreen LOD for non-player actors and network puppets.
 	if actor and (actor.has_meta("network_visual_puppet") or not (actor is PlayerEntity)):
 		var proc_frame := Engine.get_process_frames()
@@ -531,6 +537,9 @@ func _sync_visuals(delta: float) -> void:
 	if not parent or not char_sprite:
 		return
 
+	if _ground_emerge_active:
+		if is_instance_valid(_body_rig):_body_rig.position=_ground_rig_origin
+		char_sprite.position=_ground_frame_origin
 	# Check if player_index changed at runtime
 	var expected_skin := _resolve_skin()
 	if expected_skin != _active_skin:
@@ -717,6 +726,8 @@ func _sync_visuals(delta: float) -> void:
 		if oyster_age>=0. and _body_rig.has_method("apply_oyster_collapse"):_body_rig.apply_oyster_collapse(oyster_age,facing)
 		if suspended and _body_rig.has_method("apply_airlift_pose"):_body_rig.apply_airlift_pose(facing)
 		if aiding and reference_hero and _body_rig.has_method("apply_field_aid_pose"):_body_rig.apply_field_aid_pose(facing,float(parent.get_meta("ally_aid_progress",0.)))
+		if parent is CreatureBase and parent.is_ground_emerging() and _body_rig.has_method("apply_ground_emerge_pose"):
+			_body_rig.apply_ground_emerge_pose(parent.ground_emerge_progress(),facing)
 		if parent is PlayerEntity:
 			fitting=_sync_backwear(parent,dir8,delta,suspended)
 		if not suspended and seat_dir<0 and not fitting:_update_contact_audio(parent,vel,delta)
@@ -753,6 +764,7 @@ func _sync_visuals(delta: float) -> void:
 			var mask:=GameGroundShadow.FLASHLIGHT_MASK
 			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)
 			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged and not suspended and not _very_far_lod)
+	if parent is CreatureBase and parent.is_ground_emerging():_apply_ground_emergence(parent,true)
 	if social:
 		if _actor_sky_shadow:_actor_sky_shadow.hide()
 		if _ground_shadow:_ground_shadow.hide()
@@ -773,6 +785,76 @@ func _sync_visuals(delta: float) -> void:
 			if is_instance_valid(_weapon_branch_overlay) and _weapon_branch_overlay.visible and _has_animated_branch_fx():
 				_branch_fx_time += delta
 			_update_weapon_overlay(parent,facing)
+
+
+# Native body parts are translated behind a world-space soil clip. No
+# transparent scaling, no temporary oversized sprite, no changed skins.
+func begin_ground_emergence()->void:
+	if _ground_emerge_active:return
+	_ground_emerge_active=true;_ground_fx_started=false
+	_ground_rig_origin=_body_rig.position if is_instance_valid(_body_rig) else Vector2.ZERO
+	_ground_frame_origin=char_sprite.position if is_instance_valid(char_sprite) else Vector2.ZERO
+	if is_instance_valid(_body_rig):_body_rig.disable_hit_zones()
+	var actor:=get_parent() as CreatureBase
+	if is_instance_valid(actor):_apply_ground_emergence(actor,false)
+
+func end_ground_emergence()->void:
+	if not _ground_emerge_active:return
+	_ground_emerge_active=false
+	if is_instance_valid(_illustration_light):_illustration_light.set_shader_parameter("ground_reveal",0.)
+	if is_instance_valid(_body_rig):
+		_body_rig.position=_ground_rig_origin
+		_body_rig._refresh_hit_zones()
+	if is_instance_valid(char_sprite):char_sprite.position=_ground_frame_origin
+	var glow:=get_node_or_null("EliteGlow") as CanvasItem
+	if glow:glow.show()
+
+func _apply_ground_emergence(actor:CreatureBase,allow_fx:bool)->void:
+	if not _ground_emerge_active or not is_instance_valid(_illustration_light):return
+	var p:=actor.ground_emerge_progress()
+	var rig_ok:bool=is_instance_valid(_body_rig) and _body_rig.is_configured()
+	var ground_local:Vector2=_body_rig.ground_anchor()+_ground_rig_origin if rig_ok else Vector2.ZERO
+	var ground_world:=to_global(ground_local)
+	var height:=52.*absf(global_scale.y)
+	if rig_ok:
+		var head:=_body_rig.get_part("head") as Sprite2D
+		if is_instance_valid(head):
+			var rect:=head.get_rect();var top:=INF
+			for corner:Vector2 in [rect.position,rect.end,Vector2(rect.end.x,rect.position.y),Vector2(rect.position.x,rect.end.y)]:
+				top=minf(top,head.to_global(corner).y)
+			top-=_body_rig.global_position.y-to_global(_ground_rig_origin).y
+			height=clampf(ground_world.y-top+8.,29.,115.)
+	var rise:=smoothstep(.13,.91,p)
+	var displacement:=(1.-rise)*height/maxf(.05,absf(global_scale.y))
+	if rig_ok:_body_rig.position=_ground_rig_origin+Vector2(0,displacement)
+	if is_instance_valid(char_sprite):
+		char_sprite.position=_ground_frame_origin+Vector2(0,displacement)
+		if not char_sprite.material:char_sprite.material=_illustration_light
+	_illustration_light.set_shader_parameter("ground_reveal",1.)
+	_illustration_light.set_shader_parameter("ground_reveal_line",ground_world.y+1.)
+	if _actor_sky_shadow:_actor_sky_shadow.hide();GameGroundShadow.hide_actor_local_cast(_actor_sky_shadow)
+	if _ground_shadow:_ground_shadow.hide()
+	if _actor_light_occluder:_actor_light_occluder.visible=false
+	var glow:=get_node_or_null("EliteGlow") as CanvasItem
+	if glow:glow.hide()
+	if not allow_fx or _ground_fx_started or not is_visible_in_tree() or not actor.is_inside_tree():return
+	_ground_fx_started=true
+	var world:Node=actor.get_parent()
+	while is_instance_valid(world) and not ("current_room" in world):world=world.get_parent()
+	var biome:="jungle"
+	var surface:="grass"
+	if is_instance_valid(world):
+		var room:Node=world.get("current_room")
+		if is_instance_valid(room):
+			if room.has_method("get_biome_at"):biome=str(room.get_biome_at(actor.global_position))
+			if room.has_method("footstep_surface_at"):surface=str(room.footstep_surface_at(actor.global_position))
+	var fx:=GROUND_EMERGENCE_FX.new();fx.name="DisturbedSoil";fx.z_index=-1
+	actor.get_parent().add_child(fx);fx.global_position=ground_world;fx.actor=actor
+	fx.setup(biome,actor.global_position,clampf(height/45.,.8,1.65),actor.emerge_total,p)
+	if p<.70:
+		var listener:=CreatureBase._action_sound_listener(actor,actor.global_position,250.)
+		var sm:=get_node_or_null("/root/SoundManager")
+		if listener and sm:sm.play_sound_positional("footsteps/gravel_2.ogg" if surface=="gravel" else "brush/leaves_0.ogg",listener.global_position,actor.global_position,250.,.55)
 
 
 func _update_seated_contacts(points:Array)->void:

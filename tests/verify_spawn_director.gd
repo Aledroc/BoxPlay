@@ -42,7 +42,7 @@ class MockWorld extends Node2D:
 	var cap:=30
 	var extract_pos:=Vector2(6000.,2400.)
 
-	func spawn_monster(pos: Vector2, m_id: String, force_elite: int = -1) -> Node2D:
+	func spawn_monster(pos: Vector2, m_id: String, force_elite: int = -1,new_birth:bool=true) -> Node2D:
 		var enemy := MockEnemy.new()
 		enemy.name = "MockEnemy_%s_%d" % [m_id, spawned_log.size()]
 		enemy.monster_id = m_id
@@ -50,6 +50,7 @@ class MockWorld extends Node2D:
 		enemy.is_boss = (m_id == "queen" or m_id == "devil")
 		enemy.set_meta("monster_id", m_id)
 		enemy.set_meta("force_elite", force_elite)
+		enemy.set_meta("new_birth",new_birth)
 		add_child(enemy)
 		enemy.global_position = pos
 		_enemies.append(enemy)

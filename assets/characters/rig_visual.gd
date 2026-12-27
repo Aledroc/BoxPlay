@@ -646,7 +646,7 @@ func set_part_visible(part:String,show:bool)->void:
 func _refresh_hit_zones()->void:
 	var actor:=get_parent().get_parent() if get_parent() else null
 	var is_dead_val: Variant = actor.get("is_dead") if actor != null else null
-	var live: bool = actor!=null and not (is_dead_val is bool and is_dead_val) and _skin in DAMAGEABLE
+	var live: bool = actor!=null and not (is_dead_val is bool and is_dead_val) and _skin in DAMAGEABLE and not (actor is CreatureBase and actor.is_ground_emerging())
 	for p in _zones:
 		_zones[p].set_active(live and (_bones[p] as Bone2D).is_visible_in_tree())
 func disable_hit_zones()->void:

@@ -196,6 +196,9 @@ func tick_charge(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_emerging:
+		super._physics_process(delta)
+		return
 	tick_charge(delta)
 	if is_charging:
 		queue_redraw()

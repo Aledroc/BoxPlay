@@ -8,6 +8,9 @@ uniform float sky_strength = 0.26;
 uniform vec2 local_source = vec2(0.0);
 uniform float local_strength = 0.0;
 uniform float matte_strength = 0.0;
+// Presentation-only world-space clipping while an infected rises out of soil.
+uniform float ground_reveal = 0.0;
+uniform float ground_reveal_line = 0.0;
 uniform vec2 airlift_center = vec2(0.0);
 uniform float airlift_strength = 0.0;
 uniform sampler2D beam_texture;
@@ -39,6 +42,10 @@ void vertex(){
 }
 void fragment(){
  vec4 paint=COLOR;
+ if(ground_reveal>0.5){
+  paint.a*=1.0-smoothstep(ground_reveal_line-0.65,ground_reveal_line+0.65,world_point.y);
+  if(paint.a<=0.001){discard;}
+ }
  float peak=max(paint.r,max(paint.g,paint.b));
  paint.rgb*=1.0-matte_strength*smoothstep(0.50,0.96,peak);
  vec2 plane=clamp((world_point-art_center)/max(art_half_extent,vec2(1.0)),vec2(-1.0),vec2(1.0));

@@ -184,6 +184,9 @@ func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 
 
 
 func _physics_process(delta: float) -> void:
+	if is_emerging:
+		super._physics_process(delta)
+		return
 	tick_fuse(delta)
 	if has_detonated:
 		return

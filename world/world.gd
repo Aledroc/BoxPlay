@@ -1079,7 +1079,10 @@ func _append_enemy_action_pose(packet:PackedByteArray,id:int,node:CreatureBase)-
 	var attack:=clampi(ceili(float(visual.get("_attack_anim_timer"))*100.),0,255)
 	var special:=0
 	var cast_release:=0
-	if node is Devil and node.is_attacking:special=_enemy_pose_fraction(node.windup_timer,node.attack_windup_duration)
+	if node.is_ground_emerging() and not node is QueenEntity:
+		attack=0
+		cast_release=_enemy_pose_fraction(node.emerge_timer,node.emerge_total)
+	elif node is Devil and node.is_attacking:special=_enemy_pose_fraction(node.windup_timer,node.attack_windup_duration)
 	elif node is ScreamerEntity and node.scream_state=="screaming":special=_enemy_pose_fraction(node.scream_timer,node.scream_duration)
 	elif node is SpitterEntity and node.spit_state=="windup":special=_enemy_pose_fraction(node.spit_timer,node.spit_windup)
 	elif node is SwamperEntity and node.submerged:special=255
@@ -1117,6 +1120,9 @@ func _read_enemy_action_poses(raw:Variant)->Dictionary:
 func _apply_enemy_action_pose(node:CreatureBase,pose:Vector3i)->void:
 	if not node.get_meta("network_visual_puppet",false) or not is_instance_valid(node.visual_root):return
 	var visual=node.visual_root
+	# Same seven-byte pose record, no new RPC or snapshot fields. The
+	# final byte is queen cast release, otherwise ground reveal fraction.
+	if not node is QueenEntity and not node is SwamperEntity:node.apply_replica_ground_emerge(float(pose.z)/255.)
 	var active:=pose.y>0 and not node.is_dead
 	var fraction:=float(pose.y)/255.
 	visual._attack_anim_timer=float(pose.x)*.01 if not node.is_dead else 0.

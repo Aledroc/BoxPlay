@@ -175,3 +175,26 @@ func apply_trauma(state:Dictionary,animate:bool,dir:Vector2)->void:
 			tween.tween_property(piece,"global_position",origin+travel+Vector2(0,17),.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 			tween.tween_property(piece,"modulate:a",0.,.20)
 			tween.tween_callback(piece.queue_free)
+
+
+# Stored enemy sheets, not newly generated art: the hands lead the
+# emergence and brace before the normal stance resumes. Bone lengths
+# and facing-specific layer conventions are inherited from the live rig.
+func apply_ground_emerge_pose(progress:float,facing:Vector2)->void:
+	if not _uses_enemy_reference or not is_configured():return
+	var t:=clampf(progress,0.,1.)
+	var weight:=smoothstep(.10,.30,t)*(1.-smoothstep(.72,.97,t))
+	var side:=1. if facing.x>=0. else -1.
+	var near_limb:="left" if side>0. else "right"
+	_pose_joint("torso",side*.10*weight,2)
+	_pose_joint("head",-side*.12*weight,6)
+	for limb in ["left","right"]:
+		var front:bool=limb==near_limb
+		var sign:float=-1. if limb=="left" else 1.
+		var shoulder:Vector2=_bases["upper_arm_"+limb]
+		var reach:=_len("forearm_"+limb)+_len("hand_"+limb)
+		var phase:=smoothstep(.29 if front else .35,.74 if front else .81,t)
+		var reach_up:=Vector2(sign*.40+facing.x*.16,-.80 if front else -.64)
+		var brace:=Vector2(sign*.20+facing.x*.22,.82)
+		var goal:=shoulder+Vector2(sign*.08,.92).lerp(reach_up.lerp(brace,phase),weight)*reach
+		_solve_arm(limb,goal,sign,front,-sign*.10*weight)

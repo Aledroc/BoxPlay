@@ -138,6 +138,9 @@ func tick_spit(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_emerging:
+		super._physics_process(delta)
+		return
 	tick_spit(delta)
 	if is_dead:
 		super._physics_process(delta)

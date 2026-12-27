@@ -857,7 +857,7 @@ func _materialize_squad(world: Node, sq: Dictionary, cam_rect: Rect2,positions:A
 
 		var pt:Vector2=places[idx]
 		var member:Dictionary=saved[idx] if idx<saved.size() else {}
-		var res:Variant=world.call("spawn_monster",pt,m_id,int(member.get("elite",-1)))
+		var res:Variant=world.call("spawn_monster",pt,m_id,int(member.get("elite",-1)),member.is_empty())
 		if not (res is Node2D) or not is_instance_valid(res as Node2D):
 			failed_members.append(m_id);failed_states.append(member);continue
 		var z: Node2D = res as Node2D
