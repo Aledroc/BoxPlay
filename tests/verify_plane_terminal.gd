@@ -2,17 +2,45 @@ extends Node
 ## Three targeted scenarios on the actual fictional archive mission.
 const SCENE:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
+func status_matches(world:MissionWorld,obj:MissionObjective,expected:String,description_part:String)->bool:
+	world._update_station_markers()
+	var hud:=world._hud
+	var row:Dictionary=hud.station_rows[obj.index]
+	var ok:bool=row.status.text.contains(expected) and hud.active_desc_label.text.contains(description_part) and absf(float(row.bar.value)-obj.progress_ratio()*100.)<=.51
+	print("PLANE_HUD expected=",expected," row=",row.status.text," description=",hud.active_desc_label.text," progress=",row.bar.value," authoritative=",obj.progress_ratio()*100.," ok=",ok)
+	return ok
+func capture(world:MissionWorld,filename:String,point:Vector2)->void:
+	if not OS.get_cmdline_user_args().has("--capture"):return
+	var player:=world._get_local_player()
+	var saved:=player.global_position
+	player.global_position=point+Vector2(12.,20.)
+	world._update_dispatch_prompt(player)
+	world.camera.global_position=point;world.camera.reset_smoothing();world.camera.force_update_scroll()
+	for i in 3:await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/lotus-plane/"+filename+".png")
+	player.global_position=saved
 func _run()->void:
+	var seed_value:=-1
+	for seed in range(1,100):
+		var summary:=MissionGenerator.generate_summary(seed,4)
+		if summary.stations.any(func(st):return st.objective.mode=="blackbox_hack"):
+			seed_value=seed;break
+	if seed_value<0:
+		print("PLANE_TERMINAL no fixture");get_tree().quit(1);return
 	var world:=SCENE.instantiate() as MissionWorld
-	world.mission_seed=22;world.difficulty_index=4
+	world.mission_seed=seed_value;world.difficulty_index=4
 	add_child(world);await get_tree().process_frame;await get_tree().process_frame
-	world.set_process(false);world._end_intro();world.phase="station"
+	world.set_process(false);world.set_physics_process(false);world._end_intro();world.phase="station"
+	world._hud.set_insertion_hud_alpha(1.)
+	world._hud.command_surface.set_reveal(1.)
 	var obj:MissionObjective
 	for task in world.objectives:
 		if task.mode=="blackbox_hack":obj=task;break
 	if obj==null:
 		print("PLANE_TERMINAL no mission");get_tree().quit(1);return
 	var p:=world._get_local_player()
+	p.set_physics_process(false)
 	p.global_position=obj.zone;world._tick_station(0.0)
 	var early:=not world._open_field_terminal(p)
 	for point in obj.state.plane_record_points:
@@ -21,10 +49,12 @@ func _run()->void:
 	p.global_position=obj.dropoff;obj.tick(.1)
 	p.global_position=obj.zone
 	obj.tick(2.0)
-	var idle:bool=obj.state.progress==0.0 and not obj.state.reading
+	var idle:bool=obj.state.progress==0.0 and not obj.state.reading and status_matches(world,obj,"Ввод [E]","порядок бортового журнала") and world._objective_map_data(obj.index,obj).pos==obj.zone
+	await capture(world,"01-enter",obj.zone)
 	var opened:=world._open_field_terminal(p)
 	var panel:Control=world._field_terminal
 	var a:bool=early and idle and opened and panel.puzzle.kind=="sort" and p.input_locked
+	print("PLANE_PREP early=",early," idle=",idle," opened=",opened," kind=",panel.puzzle.kind," locked=",p.input_locked)
 	# Wrong solution and leaving keep the current order; select and swap
 	# through the actual terminal UI callbacks.
 	panel.command("confirm")
@@ -43,19 +73,23 @@ func _run()->void:
 	# document isn't obtainable until the separate fictional verification.
 	p.global_position=obj.zone+Vector2(120,120)
 	obj.tick(20.0)
-	var working:bool=obj.state.progress>0.0 and obj.state.progress<1.0 and obj.state.reading
+	var working:bool=obj.state.progress>0.0 and obj.state.progress<1.0 and obj.state.reading and status_matches(world,obj,"Чтение %dс"%obj._plane_read_seconds(),"можно отойти")
+	await capture(world,"02-read",obj.zone)
 	obj.tick(45.1)
-	var waiting:bool=obj.state.plane_terminal_read_complete and not obj.state.data_retrieved and obj.cargo.is_empty() and not obj.state.fog_active
+	var waiting:bool=obj.state.plane_terminal_read_complete and not obj.state.data_retrieved and obj.cargo.is_empty() and not obj.state.fog_active and status_matches(world,obj,"Сверка [E]","Чтение окончено") and world._objective_map_data(obj.index,obj).pos==obj.zone
+	await capture(world,"03-verify",obj.zone)
 	p.global_position=obj.zone
 	world._open_field_terminal(p)
 	for v in panel.puzzle.target:
 		panel.cursor=int(v);panel.command("confirm")
 	obj.tick(.1)
-	var ready:bool=obj.state.data_retrieved and obj.cargo.size()==1
+	var ready:bool=obj.state.data_retrieved and obj.cargo.size()==1 and status_matches(world,obj,"Забрать","Подберите архив")
 	if ready:
 		p.global_position=obj.cargo[0].box.global_position;obj.tick(.1)
+		ready=ready and status_matches(world,obj,"К маяку","Отнесите архив") and world._objective_map_data(obj.index,obj).pos==obj.dropoff
 		p.global_position=obj.dropoff;obj.tick(.1)
 	var c:bool=working and waiting and ready and obj.done and not panel.visible and not p.input_locked
+	print("PLANE_FINAL working=",working," waiting=",waiting," ready=",ready," done=",obj.done," panel=",panel.visible," locked=",p.input_locked)
 	print("PLANE_TERMINAL opens_after_preparation=",a," wrong_exit_resume=",b," process_verify_deliver=",c)
 	obj.cleanup();obj=null;world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)

@@ -639,16 +639,20 @@ func instruction() -> String:
 		if stage==2:return "3/4 · Дождитесь результата анализа рядом с маяком"
 		return "4/4 · Завершите игровую задачу · %d/%d" % [_destroyed_nests_count(),_total_nests_count()]
 	if mode == "blackbox_hack" and not route.is_empty():
+		var count:=int(state.get("plane_record_count",0))
+		var carried:=not cargo.is_empty() and is_instance_valid(cargo[0].carrier)
 		if stage == 0:
-			return "1–2/4 · Модуль памяти · записи %d/2 · G — положить" % int(state.get("plane_record_count",0)) if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1–2/4 · Найдите модуль или проверьте записи · %d/2" % int(state.get("plane_record_count",0))
+			if carried:return "1–2/4 · Отнесите модуль к самолёту · записи %d/2 · G — положить" % count
+			if count==2:return "1/4 · Записи сверены · заберите модуль памяти"
+			return "1–2/4 · Заберите модуль или осмотрите две записи · %d/2" % count
 		if stage == 1:
-			return "2/4 · Подтвердите записи у обломков · %d/2" % int(state.get("plane_record_count",0))
+			return "2/4 · Подойдите к оставшимся записям и дождитесь сверки · %d/2" % count
 		if state.get("data_retrieved",false):
-			return "4/4 · Отнесите архив к маяку · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "4/4 · Заберите архив из самолёта"
+			return "4/4 · Отнесите архив к маяку · G — положить" if carried else "4/4 · Подберите архив; затем доставьте его к маяку"
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if not bool(state.get("plane_terminal_started",false)):return "3/4 · E — восстановите порядок бортового журнала"
-			if bool(state.get("plane_terminal_read_complete",false)):return "3/4 · E — подтвердите восстановленную запись"
-			return "3/4 · Чтение записи · %dс"%maxi(0,ceili(float(state.get("hack_duration",45.0))*(1.0-float(state.get("progress",0.0)))))
+			if not bool(state.get("plane_terminal_started",false)):return "3/4 · Подойдите к самолёту [E] — порядок бортового журнала"
+			if bool(state.get("plane_terminal_read_complete",false)):return "3/4 · Чтение окончено · вернитесь к самолёту [E] для сверки"
+			return "3/4 · Чтение · %dс · можно отойти, затем вернитесь для сверки"%_plane_read_seconds()
 		return "3/4 · Читается запись · оставайтесь в круге" if state.get("reading",false) else "3/4 · Чтение ждёт · вернитесь к самолёту"
 	if mode == "upload" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
@@ -2156,7 +2160,12 @@ func status_text() -> String:
 	if mode == "blackbox_hack" and not done and not failed and not route.is_empty():
 		if stage==0:return "Модуль · записи %d/2" % int(state.get("plane_record_count",0))
 		if stage==1:return "2/4 · записи %d/2" % int(state.get("plane_record_count",0))
-		if state.get("data_retrieved",false):return "4/4 · Архив"
+		if state.get("data_retrieved",false):
+			return "4/4 · К маяку" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "4/4 · Забрать"
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if not bool(state.get("plane_terminal_started",false)):return "3/4 · Ввод [E]"
+			if bool(state.get("plane_terminal_read_complete",false)):return "3/4 · Сверка [E]"
+			return "3/4 · Чтение %dс"%_plane_read_seconds()
 		return "3/4 · %d%%" % roundi(float(state.get("progress",0.0))*100.0) if state.get("reading",false) else "3/4 · Пауза"
 	if mode == "upload" and not done and not failed and not route.is_empty():
 		if stage == 0:
@@ -3303,6 +3312,11 @@ func _total_nests_count() -> int:
 
 func _nests_ratio() -> float:
 	return float(_destroyed_nests_count()) / float(_total_nests_count())
+
+
+# The readout is shared by the action instruction and the task list.
+func _plane_read_seconds()->int:
+	return maxi(0,ceili(maxf(1.,float(state.get("hack_duration",45.0)))*(1.-clampf(float(state.get("progress",0.0)),0.,1.))))
 
 
 func _start_blackbox_hack() -> void:
