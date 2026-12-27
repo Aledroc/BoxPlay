@@ -421,7 +421,8 @@ func _begin_stage() -> void:
 			state["dispatch_hold"]=0.0
 			state["dispatch_terminal_started"]=false
 			state["dispatch_terminal_verified"]=false
-			checkpoint=points[0]
+			# The first map marker is the actual desk, not a locked receipt.
+			checkpoint=base if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() else points[0]
 			return
 		elif task[1] in ["depot_archive","depot_receipt"]:
 			var art:=checkpoint_prop as Sprite2D
@@ -567,9 +568,9 @@ func instruction() -> String:
 		return "1/2 · Подтвердите два лагерных сигнала в любом порядке · %d/2" % int(state.get("support_count",0)) if int(state.get("support_count",0))<2 else "1/2 · Подтвердите общий журнал у доски"
 	if mode=="deliver" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if not bool(state.get("dispatch_terminal_started",false)):return "1/2 · E — сортируйте лагерные бланки"
-			if int(state.get("dispatch_count",0))==3:return "1/2 · Обработка реестра" if bool(state.get("dispatch_terminal_verified",false)) else "1/2 · E — сверка лагерного реестра"
-		return "1/2 · Соберите лагерные квитанции · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
+			if not bool(state.get("dispatch_terminal_started",false)):return "1/2 · Подойдите к полевому столу [E] — сверка квитанций"
+			if int(state.get("dispatch_count",0))==3:return "1/2 · Подтверждение записи · %dс"%maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.)))) if bool(state.get("dispatch_terminal_verified",false)) else "1/2 · Вернитесь к полевому столу [E]"
+		return "1/2 · Подойдите к трём отмеченным квитанциям · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
 	if mode=="demolition" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage==0:return "1/4 · Обработка ведомости · %dс"%maxi(0,ceili(float(route[0][3])-stage_time)) if bool(state.get("depot_terminal_started",false)) else "1/4 · E — восстановите порядок страниц"
@@ -1396,9 +1397,9 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"upload_stamp","kind":"timing","pos":zone,"title":"АРХИВ  /  КОНТРОЛЬНЫЕ ПЕЧАТИ"}
 	if mode=="deliver" and stage==0:
 		if not bool(state.get("dispatch_terminal_started",false)):
-			return {"key":"dispatch_labels","kind":"ledger","pos":state.get("dispatch_base",zone),"title":"ЛАГЕРНЫЙ АРХИВ  /  КВИТАНЦИИ"}
+			return {"key":"dispatch_labels","kind":"ledger","pos":state.get("dispatch_base",zone),"title":"ПОЛЕВОЙ СТОЛ  /  СВЕРКА КВИТАНЦИЙ"}
 		if int(state.get("dispatch_count",0))==3 and not bool(state.get("dispatch_terminal_verified",false)):
-			return {"key":"dispatch_registry","kind":"match","pos":state.get("dispatch_base",zone),"title":"ЛАГЕРНЫЙ АРХИВ  /  СВЕРКА РЕЕСТРА"}
+			return {"key":"dispatch_registry","kind":"match","pos":state.get("dispatch_base",zone),"title":"ПОЛЕВОЙ СТОЛ  /  ПОДТВЕРЖДЕНИЕ ЗАПИСИ"}
 	if mode=="clear" and stage==0:
 		if not bool(state.get("survey_terminal_started",false)):
 			return {"key":"survey_map","kind":"map","pos":zone,"title":"КАРТОТЕКА  /  ТРИ ПЛОЩАДКИ"}
@@ -1488,7 +1489,7 @@ func confirm_field_terminal(key:String)->bool:
 	elif mode=="deliver":
 		if key=="dispatch_labels":
 			state["dispatch_terminal_started"]=true
-			mission.notify_objective_message(self,"БЛАНКИ ЗАРЕГИСТРИРОВАНЫ")
+			mission.notify_objective_message(self,"КВИТАНЦИИ ОТМЕЧЕНЫ · подойдите к трём отметкам")
 		else:
 			state["dispatch_terminal_verified"]=true
 			mission.notify_objective_message(self,"РЕЕСТР · ОБРАБОТКА")

@@ -127,6 +127,7 @@ var _field_terminal_obj:RefCounted
 var _field_terminal_actor:PlayerEntity
 var _field_terminal_key:=""
 var _field_terminal_position:=Vector2.ZERO
+var _dispatch_prompt:Label
 const FIELD_TERMINAL_PANEL=preload("res://ui/field_terminal_panel.gd")
 var _markers: Node2D = null
 var _overlay: ColorRect = null
@@ -762,6 +763,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(inventory_actor) and inventory_actor.operation_grenade_selected and not inventory_actor.can_select_operation_grenade():
 		_request_grenade_selection(inventory_actor,false)
 	_tick_field_terminal()
+	_update_dispatch_prompt(inventory_actor)
 	_update_game_throw_preview(inventory_actor,delta)
 	if phase!="landing" and _intro_hud_alpha<1.:
 		if _intro_hud_alpha<=.001 and _intro_started and not is_instance_valid(_intro_bars):_ensure_airlift_audio();_airlift_audio.cue_interface()
@@ -909,6 +911,29 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		_field_terminal.open_panel(data,obj.stage if obj is MissionObjective else int(offer.get("stage",0)),str(offer.title))
 		return true
 	return false
+
+# Local-only readable interaction hint, separate from the ground rings.
+func _update_dispatch_prompt(actor:PlayerEntity)->void:
+	if is_instance_valid(_dispatch_prompt):_dispatch_prompt.hide()
+	if not field_terminal_enabled() or phase!="station" or not is_instance_valid(actor) or actor.is_dead or actor.airlift_active or actor.map_open:return
+	if is_instance_valid(_field_terminal) and _field_terminal.visible:return
+	for task in objectives:
+		if task.mode!="deliver" or task.done or task.failed or task.stage!=0:continue
+		var base:Vector2=task.state.get("dispatch_base",task.zone)
+		var offer:Dictionary=task.field_terminal_offer()
+		var started:bool=bool(task.state.get("started",false))
+		if started and offer.is_empty():continue
+		if actor.global_position.distance_to(base)>135.:continue
+		if not started and objectives.any(func(other):return other!=task and bool(other.state.get("started",false)) and not other.done and not other.failed):continue
+		if not is_instance_valid(_dispatch_prompt):
+			_dispatch_prompt=Label.new();_dispatch_prompt.name="DispatchDeskPrompt";_dispatch_prompt.z_index=9
+			_dispatch_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_dispatch_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+			_dispatch_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+			_dispatch_prompt.add_theme_font_size_override("font_size",12);_dispatch_prompt.add_theme_color_override("font_color",Color("#e9d8a1"));_dispatch_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_dispatch_prompt.add_theme_constant_override("outline_size",4)
+			add_child(_dispatch_prompt)
+		var close:=actor.global_position.distance_to(base)<=50.
+		_dispatch_prompt.text=("[E] ПОДТВЕРДИТЬ ЗАПИСЬ" if str(offer.get("key",""))=="dispatch_registry" else "[E] СВЕРИТЬ КВИТАНЦИИ") if started and close else "ПОЛЕВОЙ СТОЛ · ПОДОЙДИТЕ"
+		_dispatch_prompt.size=Vector2(220.,22.);_dispatch_prompt.global_position=base+Vector2(-110.,-61.);_dispatch_prompt.show();return
 
 func _close_field_terminal()->void:
 	if is_instance_valid(_field_terminal):_field_terminal.hide()
@@ -1983,11 +2008,14 @@ func _tick_station(delta: float) -> void:
 			continue
 		any_remaining = true
 		var trigger_pos := obj.zone
+		var dispatch_entry:bool=obj.mode=="deliver" and obj.stage==0 and field_terminal_enabled()
+		if dispatch_entry:trigger_pos=Vector2(obj.state.get("dispatch_base",obj.zone))
 		if obj.mode == "escort":
 			var jeep_node: Node2D = obj.state.get("jeep")
 			if is_instance_valid(jeep_node):
 				trigger_pos = jeep_node.global_position
 		var dist := focus_pos.distance_to(trigger_pos)
+		if dispatch_entry:dist=minf(dist,focus_pos.distance_to(obj.zone))
 		if dist < best_dist:
 			best_dist = dist
 			best_idx = i
@@ -1995,12 +2023,12 @@ func _tick_station(delta: float) -> void:
 		if not bool(obj.state.get("started", false)):
 			if occupied:
 				continue
-			if not bool(obj.state.get("hinted", false)) and _any_player_near_pos(trigger_pos, STATION_HINT):
+			if not bool(obj.state.get("hinted", false)) and (_any_player_near_pos(trigger_pos, STATION_HINT) or (dispatch_entry and _any_player_near_pos(obj.zone,STATION_HINT))):
 				obj.state["hinted"] = true
 				station_index = i
 				if _hud and is_instance_valid(_hud):
 					_hud.set_active_desc(str(obj.definition.get("desc", "")))
-			if _any_player_near_pos(trigger_pos, STATION_TRIGGER):
+			if _any_player_near_pos(trigger_pos, STATION_TRIGGER) or (dispatch_entry and _any_player_near_pos(obj.zone,STATION_TRIGGER)):
 				obj.state["started"] = true
 				occupied = true
 				station_index = i
@@ -3671,7 +3699,7 @@ func _collect_objective_rings() -> Array[Vector4]:
 		if not obj.state.get("started", false):
 			if station_index >= 0 and station_index < objectives.size() and objectives[station_index].state.get("started", false) and not objectives[station_index].done:
 				continue
-			_add_objective_ring(rings, obj.zone, STATION_TRIGGER)
+			_add_objective_ring(rings,Vector2(obj.state.get("dispatch_base",obj.zone)) if obj.mode=="deliver" and field_terminal_enabled() else obj.zone, STATION_TRIGGER)
 			continue
 		if obj.mode=="flag" and obj.stage<2:
 			if not bool(obj.state.get("capture_site_ready",false)):
@@ -4915,7 +4943,7 @@ func _active_objective_description() -> String:
 	if phase == "station" and station_index >= 0 and station_index < objectives.size():
 		var current := objectives[station_index]
 		if not current.done and not current.failed:
-			return current.instruction() if current.state.get("started", false) else "Войдите в круг · " + _station_codename(station_index)
+			return current.instruction() if current.state.get("started", false) else ("Подойдите к полевому столу · " if current.mode=="deliver" and field_terminal_enabled() else "Войдите в круг · ") + _station_codename(station_index)
 	return ""
 
 
@@ -4944,7 +4972,7 @@ func _update_station_markers() -> void:
 
 
 func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
-	var pos := obj.zone
+	var pos := Vector2(obj.state.get("dispatch_base",obj.zone)) if obj.mode=="deliver" and obj.stage==0 and field_terminal_enabled() else obj.zone
 	if obj.state.get("started", false):
 		if not obj.cargo.is_empty():
 			pos = obj.dropoff
@@ -4967,6 +4995,9 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 					pos = item.box.global_position
 		elif obj.stage < obj.route.size():
 			pos = obj.checkpoint
+			if obj.mode=="deliver" and field_terminal_enabled():
+				var offer:Dictionary=obj.field_terminal_offer()
+				if not offer.is_empty():pos=Vector2(offer.pos)
 		if obj.mode=="flag" and obj.stage<2:pos=obj.zone
 		if obj.mode == "escort":
 			var jp: Node2D = obj.state.get("jeep")
