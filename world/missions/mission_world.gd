@@ -3533,6 +3533,17 @@ func _collect_objective_rings() -> Array[Vector4]:
 				for item in obj.cargo:
 					if not is_instance_valid(item.carrier):_add_objective_ring(rings,item.box.global_position,32.)
 			continue
+		if obj.mode=="blackbox_hack" and obj.stage<2:
+			var points:Array=obj.state.get("plane_record_points",[])
+			var times:Array=obj.state.get("plane_record_times",[])
+			var per:=float(obj.route[1][3])/2.0
+			for i in mini(points.size(),times.size()):
+				if float(times[i])<per:_add_objective_ring(rings,points[i],44.0,float(times[i])/per)
+			if not bool(obj.state.get("plane_module_ready",false)):
+				_add_objective_ring(rings,obj.dropoff,obj.drop_radius)
+				for item in obj.cargo:
+					if not is_instance_valid(item.carrier):_add_objective_ring(rings,item.box.global_position,32.0)
+			continue
 		if obj.mode=="upload" and obj.stage<2:
 			if not bool(obj.state.get("upload_record_ready",false)):
 				_add_objective_ring(rings,obj.state.get("upload_record_pos",obj.checkpoint),78.0,float(obj.state.get("upload_record_time",0.0))/float(obj.route[1][3]))

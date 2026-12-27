@@ -312,6 +312,7 @@ func _begin_stage() -> void:
 		if mode=="destroy" and stage==0:_ensure_inventory_points()
 		if mode=="escort" and stage==0:_begin_escort_check()
 		if mode=="upload" and stage==0:_begin_upload_record()
+		if mode=="blackbox_hack" and stage==0:_begin_plane_records()
 	else:
 		checkpoint_prop = prop
 		if task[1]=="support_relay":
@@ -513,9 +514,9 @@ func instruction() -> String:
 		return "4/4 · Завершите игровую задачу · %d/%d" % [_destroyed_nests_count(),_total_nests_count()]
 	if mode == "blackbox_hack" and not route.is_empty():
 		if stage == 0:
-			return "1/4 · Принесите модуль памяти к самолёту · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1/4 · Найдите модуль памяти"
+			return "1–2/4 · Модуль памяти · записи %d/2 · G — положить" % int(state.get("plane_record_count",0)) if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1–2/4 · Найдите модуль или проверьте записи · %d/2" % int(state.get("plane_record_count",0))
 		if stage == 1:
-			return "2/4 · Подготовьте запись рядом с обломками"
+			return "2/4 · Подтвердите записи у обломков · %d/2" % int(state.get("plane_record_count",0))
 		if state.get("data_retrieved",false):
 			return "4/4 · Отнесите архив к маяку · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "4/4 · Заберите архив из самолёта"
 		return "3/4 · Читается запись · оставайтесь в круге" if state.get("reading",false) else "3/4 · Чтение ждёт · вернитесь к самолёту"
@@ -670,6 +671,9 @@ func _tick_stage(delta: float) -> void:
 		return
 	if mode=="upload" and stage<2:
 		_tick_upload_record(delta)
+		return
+	if mode=="blackbox_hack" and stage<2:
+		_tick_plane_records(delta)
 		return
 	var task: Array = route[stage]
 	if mode=="destroy" and stage==0:
@@ -833,6 +837,87 @@ func _tick_upload_record(delta:float)->void:
 		stage=1
 		checkpoint=pos
 		stage_time=float(state.get("upload_record_time",0.0))
+	else:
+		stage=0
+		stage_time=0.0
+
+
+# Two fictional paper records around the wreck; each is independently
+# assigned to the nearest operative. Existing module delivery stays separate.
+func _begin_plane_records()->void:
+	var points:Array[Vector2]=[]
+	var notes:Array[Sprite2D]=[]
+	for i in 2:
+		var pos:=zone
+		for k in 8:
+			var candidate:=_spot(PI*.25+float(i)*PI+float(k)*PI/4.0,145.0)
+			if candidate.distance_to(zone)<85.0 or not mission.is_spawn_pos_walkable(candidate):continue
+			if not points.is_empty() and candidate.distance_to(points[0])<92.0:continue
+			if not cargo.is_empty() and candidate.distance_to(cargo[0].box.global_position)<90.0:continue
+			pos=candidate
+			break
+		points.append(pos)
+		var note:Sprite2D=mission.spawn_prop("samples",pos)
+		note.texture=preload("res://assets/missions/depot_receipt_idle.svg")
+		note.scale=Vector2.ONE*(50.0/note.texture.get_width())
+		note.offset.y=-note.texture.get_height()*.28
+		mission.attach_archive_seal(note)
+		notes.append(note)
+		_spawned.append(note)
+	state["plane_record_points"]=points
+	state["plane_record_notes"]=notes
+	state["plane_record_times"]=[0.0,0.0]
+	state["plane_record_total"]=0.0
+	state["plane_record_count"]=0
+	state["plane_module_ready"]=false
+
+func _tick_plane_records(delta:float)->void:
+	var points:Array=state.get("plane_record_points",[])
+	var notes:Array=state.get("plane_record_notes",[])
+	var times:Array=state.get("plane_record_times",[])
+	var total:=float(route[1][3])
+	var per:=total/2.0
+	var occupied:Dictionary={}
+	for p in mission.alive_players():
+		var nearest:=-1
+		var distance:=44.0
+		for i in points.size():
+			var d:float=p.global_position.distance_to(points[i])
+			if float(times[i])<per and d<=distance:
+				distance=d
+				nearest=i
+		if nearest>=0:occupied[nearest]=true
+	var before:=float(state.get("plane_record_total",0.0))
+	var progress:=0.0
+	var count:=0
+	var next:=-1
+	for i in points.size():
+		var old:=float(times[i])
+		if old<per and occupied.has(i):times[i]=minf(per,old+delta)
+		var value:=float(times[i])
+		progress+=value
+		if value>=per:
+			count+=1
+			if old<per:
+				if is_instance_valid(notes[i]):notes[i].texture=preload("res://assets/missions/depot_receipt_checked.svg")
+				mission.notify_objective_message(self,"ЗАПИСЬ %d ПОДТВЕРЖДЕНА"%(i+1))
+		elif next<0:next=i
+	state["plane_record_total"]=progress
+	state["plane_record_count"]=count
+	if before<total*.5 and progress>=total*.5:_spawn_wave(4)
+	if not bool(state.get("plane_module_ready",false)):
+		if not cargo.is_empty():_tick_cargo()
+		if cargo.is_empty():
+			state["plane_module_ready"]=true
+			mission.notify_objective_message(self,"МОДУЛЬ ПРИНЯТ")
+	if count==2 and bool(state.get("plane_module_ready",false)):
+		stage=2
+		_begin_stage()
+		mission.notify_objective_message(self,instruction())
+	elif bool(state.get("plane_module_ready",false)):
+		stage=1
+		stage_time=progress
+		if next>=0:checkpoint=points[next]
 	else:
 		stage=0
 		stage_time=0.0
@@ -1233,6 +1318,10 @@ func tick(delta: float) -> void:
 func progress_ratio() -> float:
 	if done:
 		return 1.0
+	if mode=="blackbox_hack" and stage<2 and route.size()>=2:
+		var record:=float(state.get("plane_record_total",0.0))/float(route[1][3])
+		var delivered:=bool(state.get("plane_module_ready",false))
+		return (float(delivered)+clampf(record,0.0,1.0 if delivered else .99))/3.0
 	if mode=="upload" and stage<2 and route.size()>=2:
 		var record:=float(state.get("upload_record_time",0.0))/float(route[1][3])
 		var delivered:=bool(state.get("upload_cargo_ready",false))
@@ -1313,8 +1402,8 @@ func status_text() -> String:
 		if stage==2:return "3/4 · %dс" % maxi(0,ceili(float(route[2][3])-stage_time))
 		return "4/4 · %d/%d" % [_destroyed_nests_count(),_total_nests_count()]
 	if mode == "blackbox_hack" and not done and not failed and not route.is_empty():
-		if stage==0:return "1/4 · Модуль"
-		if stage==1:return "2/4 · %dс" % maxi(0,ceili(float(route[1][3])-stage_time))
+		if stage==0:return "Модуль · записи %d/2" % int(state.get("plane_record_count",0))
+		if stage==1:return "2/4 · записи %d/2" % int(state.get("plane_record_count",0))
 		if state.get("data_retrieved",false):return "4/4 · Архив"
 		return "3/4 · %d%%" % roundi(float(state.get("progress",0.0))*100.0) if state.get("reading",false) else "3/4 · Пауза"
 	if mode == "upload" and not done and not failed and not route.is_empty():

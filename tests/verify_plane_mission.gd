@@ -36,12 +36,36 @@ func _run()->void:
 	var player:=world._get_local_player()
 	player.global_position=obj.zone;world._tick_station(0.0)
 	check(obj.state.get("started",false) and obj.stage==0 and obj.cargo.size()==1,"active module delivery")
+	var points:Array=obj.state.plane_record_points
+	var notes:Array=obj.state.plane_record_notes
+	var per:=float(obj.route[1][3])/2.0
+	check(points.size()==2 and points[0].distance_to(points[1])>=92.0 and world.is_spawn_pos_walkable(points[0]) and world.is_spawn_pos_walkable(points[1]),"two separate accessible record points")
+	check(notes.size()==2 and notes[0].has_node("ArchiveSealVisual") and notes[1].has_node("ArchiveSealVisual"),"native animated archive props")
+	var peer:=world._spawn_player_for_slot(2)
+	peer.set_physics_process(false)
+	player.global_position=points[0]
+	peer.global_position=points[1]
+	obj.tick(per*.5);world._update_plane_wreck_visuals()
+	check(obj.stage==0 and obj.cargo.size()==1 and absf(float(obj.state.plane_record_times[0])-per*.5)<.001 and absf(float(obj.state.plane_record_times[1])-per*.5)<.001 and not art.powered,"two actual local operatives progress independent records")
+	var rings:=0
+	for ring in world._collect_objective_rings():
+		if (Vector2(ring.x,ring.y).distance_to(points[0])<.001 or Vector2(ring.x,ring.y).distance_to(points[1])<.001) and absf(ring.w-.5)<.001:rings+=1
+	check(rings==2,"both unfinished records have distinct visible ground progress")
+	peer.global_position=points[0]
+	obj.tick(per*.25)
+	check(absf(float(obj.state.plane_record_times[0])-per*.75)<.001 and absf(float(obj.state.plane_record_times[1])-per*.5)<.001,"two at same record do not multiply its timer")
+	world.players.erase(peer);peer.queue_free()
+	await get_tree().process_frame
+	player.global_position=points[1];obj.tick(per*.5)
+	player.global_position=points[0];obj.tick(per*.25)
+	world._update_plane_wreck_visuals()
+	check(obj.stage==0 and obj.state.plane_record_count==2 and obj.cargo.size()==1 and not art.powered,"remaining actor completes both without module")
+	check(notes[0].texture.resource_path.ends_with("depot_receipt_checked.svg") and notes[1].texture.resource_path.ends_with("depot_receipt_checked.svg"),"both actual props change to confirmed artwork")
 	player.global_position=obj.cargo[0].box.global_position;obj.tick(.1)
 	check(player.carrying_cargo and player.cargo_texture.resource_path.ends_with("memory.svg"),"real module pickup")
 	player.global_position=obj.dropoff;obj.tick(.1);world._update_plane_wreck_visuals()
-	check(obj.stage==1 and not player.carrying_cargo and art.powered,"module received")
-	player.global_position=obj.checkpoint;obj.tick(float(obj.route[1][3])+.1)
-	check(obj.stage==2 and obj.state.progress==0.0,"recording ready")
+	check(obj.stage==2 and not player.carrying_cargo and art.powered and obj.state.plane_module_ready and obj.state.plane_record_count==2,"module and independent records enable archive")
+	check(obj.state.progress==0.0,"original archive reading starts only once both roles ready")
 	player.global_position=obj.zone+Vector2(120,0);obj.tick(5.0);world._update_plane_wreck_visuals()
 	check(obj.state.progress==0.0 and not obj.state.fog_active and not art.reading,"no remote progress")
 	player.global_position=obj.zone;obj.tick(18.0);world._update_plane_wreck_visuals()
