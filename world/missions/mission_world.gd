@@ -3620,6 +3620,13 @@ func _collect_objective_rings() -> Array[Vector4]:
 				for i in mini(points.size(),confirmed.size()):
 					if not bool(confirmed[i]):_add_objective_ring(rings,points[i],34.0)
 				continue
+			if kind=="route_mark" and obj.mode=="breach":
+				var points:Array=obj.state.get("route_points",[])
+				var times:Array=obj.state.get("route_times",[])
+				var checked:Array=obj.state.get("route_checked",[])
+				for i in mini(points.size(),times.size()):
+					if not bool(checked[i]):_add_objective_ring(rings,points[i],78.0,float(times[i])/float(obj.route[i][3]))
+				continue
 			if kind=="calibration":
 				var points:Array=obj.state.get("training_points",[])
 				var times:Array=obj.state.get("training_times",[])

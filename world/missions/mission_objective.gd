@@ -300,6 +300,30 @@ func _begin_stage() -> void:
 			cargo.append({"box":folded,"carrier":null})
 		else:_add_cargo(_stage_points[1],zone)
 		return
+	if mode=="breach" and stage==0:
+		# Two independent fictional paper waypoints; the original courier
+		# and final game state are unchanged.
+		var points:Array[Vector2]=[]
+		var markers:Array[Sprite2D]=[]
+		for i in 2:
+			var mark:=_stage_props[i] as Sprite2D
+			points.append(_stage_points[i])
+			markers.append(mark)
+			if is_instance_valid(mark):
+				mark.texture=preload("res://assets/missions/route_marker_idle.svg")
+				mark.scale=Vector2.ONE*(59.0/mark.texture.get_width())
+				mark.offset.y=-mark.texture.get_height()*.28
+				mission.attach_route_marker(mark)
+		state["route_points"]=points
+		state["route_markers"]=markers
+		state["route_times"]=[0.0,0.0]
+		state["route_checked"]=[false,false]
+		state["route_confirmed"]=0
+		state["route_pending"]=0
+		checkpoint=points[0]
+		checkpoint_prop=markers[0]
+		_spawn_wave(5)
+		return
 	if task[1] == "courier":
 		if is_instance_valid(prop):
 			if mode in ["breach","demolition"]:prop.show()
@@ -500,7 +524,7 @@ func instruction() -> String:
 		if stage==1:return "2/4 · Отнесите ведомость на пост учета · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Заберите сохраненную ведомость"
 		if stage==2:return "3/4 · Подтвердите получение архива у стола"
 	if mode=="breach" and not route.is_empty():
-		if stage<2:return "%d/4 · Подтвердите путевую отметку · %d/2" % [stage+1,int(state.get("route_confirmed",0))]
+		if stage<2:return "Путевые отметки · %d/2 · ожидают подтверждения: %d" % [int(state.get("route_confirmed",0)),int(state.get("route_pending",0))] if int(state.get("route_pending",0))>0 else "Подтвердите две путевые отметки в любом порядке · %d/2" % int(state.get("route_confirmed",0))
 		if stage==2:return "3/4 · Принесите схему прохода · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "3/4 · Заберите собранную игровую схему"
 		return "4/4 · Завершите исходную игровую проверку прохода"
 	if mode=="defuse" and not route.is_empty():
@@ -680,6 +704,9 @@ func _tick_stage(delta: float) -> void:
 	if mode=="blackbox_hack" and stage<2:
 		_tick_plane_records(delta)
 		return
+	if mode=="breach" and stage<2:
+		_tick_paper_route(delta)
+		return
 	var task: Array = route[stage]
 	if mode=="destroy" and stage==0:
 		# Independent stock inspection is available while another player carries the ledger.
@@ -742,6 +769,54 @@ func _tick_stage(delta: float) -> void:
 	stage += 1
 	_begin_stage()
 	mission.notify_objective_message(self, instruction())
+
+
+# Two ordinary fictional waypoints retain separate timers.
+func _tick_paper_route(delta:float)->void:
+	var points:Array=state.get("route_points",[])
+	var markers:Array=state.get("route_markers",[])
+	var times:Array=state.get("route_times",[])
+	var checked:Array=state.get("route_checked",[])
+	if points.size()!=2 or times.size()!=2:return
+	var occupied:Dictionary={}
+	for p in mission.alive_players():
+		var nearest:=-1
+		var distance:=78.0
+		for i in 2:
+			var d:float=p.global_position.distance_to(points[i])
+			if not bool(checked[i]) and d<=distance:
+				distance=d
+				nearest=i
+		if nearest>=0:occupied[nearest]=true
+	var count:=0
+	var pending:=0
+	var next:=-1
+	for i in 2:
+		var duration:=float(route[i][3])
+		if not bool(checked[i]) and occupied.has(i):
+			var before:=float(times[i])
+			times[i]=minf(duration,before+delta)
+			if before<duration*.5 and float(times[i])>=duration*.5:_spawn_wave(4)
+			if float(times[i])>=duration and mission.enemies_in_radius(points[i],78.0).is_empty():
+				checked[i]=true
+				if is_instance_valid(markers[i]):
+					markers[i].texture=preload("res://assets/missions/route_marker_checked.svg")
+				mission.notify_objective_message(self,"ПУТЕВАЯ ОТМЕТКА %d ПРИНЯТА"%(i+1))
+		if bool(checked[i]):count+=1
+		else:
+			if next<0:next=i
+			if float(times[i])>=duration:pending+=1
+	if int(state.get("route_confirmed",0))==0 and count>=1:_spawn_wave(5)
+	state["route_confirmed"]=count
+	state["route_pending"]=pending
+	stage=count
+	if next>=0:
+		checkpoint=points[next]
+		checkpoint_prop=markers[next]
+		stage_time=float(times[next])
+		return
+	_begin_stage()
+	mission.notify_objective_message(self,instruction())
 
 
 # Fictional logistics receipt: the paper waypoint and ordinary carry role
@@ -1392,6 +1467,13 @@ func progress_ratio() -> float:
 	if mode=="flag" and stage<2 and route.size()>=2:
 		var site_ratio:=1.0 if bool(state.get("capture_site_ready",false)) else minf(.99,float(state.get("capture_site_time",0.0))/float(route[0][3]))
 		return (site_ratio+float(bool(state.get("capture_delivered",false))))/3.0
+	if mode=="breach" and stage<2:
+		var times:Array=state.get("route_times",[])
+		var checked:Array=state.get("route_checked",[])
+		var total:=0.0
+		for i in mini(times.size(),checked.size()):
+			total+=1.0 if bool(checked[i]) else minf(.99,float(times[i])/float(route[i][3]))
+		return total/float(route.size()+1)
 	if stage < route.size():
 		return (stage + stage_time / float(route[stage][3])) / (route.size() + 1)
 	return (stage + _main_ratio()) / (route.size() + 1)
@@ -1444,7 +1526,7 @@ func status_text() -> String:
 		if stage==1:return "2/4 · Ведомость"
 		if stage==2:return "3/4 · %dс" % maxi(0,ceili(float(route[2][3])-stage_time))
 	if mode=="breach" and not done and not failed and not route.is_empty():
-		if stage<2:return "%d/4 · %dс" % [stage+1,maxi(0,ceili(float(route[stage][3])-stage_time))]
+		if stage<2:return "Отметки %d/2 · ждут %d" % [int(state.get("route_confirmed",0)),int(state.get("route_pending",0))] if int(state.get("route_pending",0))>0 else "Отметки %d/2" % int(state.get("route_confirmed",0))
 		if stage==2:return "3/4 · Схема"
 		return "4/4 · %d%%" % roundi(_breach_ratio()*100.0)
 	if mode=="defuse" and not done and not failed and not route.is_empty():
