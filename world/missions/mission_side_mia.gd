@@ -31,6 +31,24 @@ var follow_owner_instance:=0
 var follow_running:=false
 var confirmed_pos:=Vector2.ZERO
 var layout_retry:=0.0
+var state:Dictionary={}
+
+func field_terminal_offer()->Dictionary:
+	if not ready or done:return {}
+	if stage==0 and not bool(state.get("mia_terminal_started",false)):
+		return {"key":"mia_record","kind":"missing","pos":trace,"title":"ПОСТ СПАСЕНИЯ  /  ЗАПИСЬ ПАТРУЛЯ","stage":0}
+	if stage==3 and not bool(state.get("mia_terminal_received",false)):
+		return {"key":"mia_receipt","kind":"roster","pos":meeting,"title":"ПОСТ СПАСЕНИЯ  /  ТАБЕЛЬ ВЕРНУВШИХСЯ","stage":3}
+	return {}
+
+func confirm_field_terminal(key:String)->bool:
+	var offer:=field_terminal_offer()
+	if offer.is_empty() or key!=str(offer.key):return false
+	if key=="mia_record":
+		state["mia_terminal_started"]=true
+		world._notify("ЗАПИСЬ ПАТРУЛЯ · ОБРАБОТКА")
+	else:state["mia_terminal_received"]=true
+	return true
 
 func setup(owner:Node,entry:Dictionary)->void:
 	world=owner
@@ -115,7 +133,9 @@ func tick(delta:float)->void:
 		if not _ensure_layout():layout_retry=.4;return
 	match stage:
 		0:
-			if world._any_player_near_pos(trace,TRACE_RADIUS):
+			var terminal:bool=world.field_terminal_enabled()
+			if terminal and not bool(state.get("mia_terminal_started",false)):return
+			if terminal or world._any_player_near_pos(trace,TRACE_RADIUS):
 				elapsed=minf(HOLD,elapsed+delta)
 				if elapsed>=HOLD:
 					stage=1;elapsed=0.
@@ -134,9 +154,16 @@ func tick(delta:float)->void:
 				follow_running=bool(follow_state.get("running",false))
 				walk_ratio=maxf(walk_ratio,1.-scout.global_position.distance_to(meeting)/maxf(1.,found_at.distance_to(meeting)))
 				if at_meeting and scout.global_position.distance_to(meeting)<6.:
-					scout.global_position=meeting;walk_ratio=1.;stage=3;done=true;follow_owner=0;follow_owner_instance=0;follow_running=false
-					world._notify("ПОБОЧНАЯ ЦЕЛЬ: выживший найден · +%d XP при эвакуации"%bonus_xp)
+					scout.global_position=meeting;walk_ratio=1.;stage=3;follow_owner=0;follow_owner_instance=0;follow_running=false
+					if world.field_terminal_enabled():world._notify("ВЫЖИВШИЙ ДОСТАВЛЕН · ПОДТВЕРДИТЕ ТАБЕЛЬ")
+					else:
+						done=true
+						world._notify("ПОБОЧНАЯ ЦЕЛЬ: выживший найден · +%d XP при эвакуации"%bonus_xp)
 			scout.set_meta("rescue_owner_slot",follow_owner);scout.set_meta("rescue_running",follow_running)
+		3:
+			if bool(state.get("mia_terminal_received",false)):
+				done=true
+				world._notify("ПОБОЧНАЯ ЦЕЛЬ: выживший найден · +%d XP при эвакуации"%bonus_xp)
 	_update_art()
 
 func _update_art()->void:
@@ -151,14 +178,14 @@ func progress()->float:
 		0:return .25*elapsed/HOLD
 		1:return .25+.25*elapsed/HOLD
 		2:return .5+.5*walk_ratio
-	return 1.0
+	return 1.0 if done else .97
 
 func status()->String:
 	match stage:
-		0:return "СЛЕД %d%%"%roundi(elapsed/HOLD*100.)
+		0:return "E · ЗАПИСЬ ПАТРУЛЯ" if world.field_terminal_enabled() and not bool(state.get("mia_terminal_started",false)) else "СЛЕД %d%%"%roundi(elapsed/HOLD*100.)
 		1:return "E · ВЫЖИВШИЙ"
 		2:return "E · СОПРОВОЖДЕНИЕ" if follow_owner<=0 else "СОПРОВ. %d%%"%roundi(walk_ratio*100.)
-	return "ГОТОВО"
+	return "ГОТОВО" if done else "E · ТАБЕЛЬ"
 
 func pin()->Vector2:
 	if stage==0:return trace
@@ -171,6 +198,7 @@ func ring_label(point:Vector2)->String:
 		0:return "СЛЕД ПАТРУЛЯ"
 		1:return "E · ВЫЖИВШИЙ"
 		2:return "ПУНКТ ВСТРЕЧИ" if point.distance_to(meeting)<1. else "СОПРОВОЖДЕНИЕ"
+		3:return "E · ТАБЕЛЬ"
 	return ""
 
 func rings()->Array[Vector4]:
@@ -183,6 +211,7 @@ func rings()->Array[Vector4]:
 		2:
 			result.append(Vector4(p.x,p.y,CONTACT_RADIUS if follow_owner<=0 else 52.,walk_ratio if follow_owner>0 else 0.))
 			result.append(Vector4(meeting.x,meeting.y,24.,0.))
+		3:result.append(Vector4(meeting.x,meeting.y,24.,.97))
 	return result
 
 func wire_size()->int:return PACK_SIZE
