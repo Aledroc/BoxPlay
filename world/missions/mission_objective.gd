@@ -700,8 +700,12 @@ func instruction() -> String:
 	if mode == "rescue" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage==0 and not bool(state.get("rescue_terminal_started",false)):return "1/4 · E — табель поста спасения"
-			if stage==0:return "1/4 · Подготовка поста · %dс"%maxi(0,ceili(float(route[0][3])-stage_time))
-			if bool(state.get("rescue_receipt_pending",false)):return "4/4 · E — подтвердите учёт спасённых"
+			if stage==0:
+				var seconds:=maxi(0,ceili(float(route[0][3])-stage_time))
+				return "1/4 · Подготовка поста · %dс · можно отойти"%seconds if seconds>0 else "1/4 · Подготовка завершена · освободите пост"
+			if bool(state.get("rescue_receipt_pending",false)):
+				if bool(state.get("rescue_terminal_received",false)):return "4/4 · Учёт принят · завершение"
+				return "4/4 · спасено %d/%d · E — подтвердите учёт"%[int(state.get("rescued",0)),int(params.get("count",2))]
 		if stage == 0:
 			return "1/4 · Подготовьте путь к месту спасения"
 		if stage == 1:
@@ -2208,6 +2212,12 @@ func status_text() -> String:
 			return "2/3 · %dс" % maxi(0,ceili(float(route[1][3])-stage_time))
 		return "Найд. %d · Сдано %d/%d" % [int(state.get("found",0)),int(state.get("delivered",0)),int(params.get("count",3))]
 	if mode == "rescue" and not done and not failed and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage==0:
+				if not bool(state.get("rescue_terminal_started",false)):return "1/4 · Табель [E]"
+				var seconds:=maxi(0,ceili(float(route[0][3])-stage_time))
+				return "Пост %dс"%seconds if seconds>0 else "Пост занят"
+			if bool(state.get("rescue_receipt_pending",false)):return "Учёт принят" if bool(state.get("rescue_terminal_received",false)) else "Учёт [E]"
 		if stage == 0:
 			return "1/4 · %dс" % maxi(0,ceili(float(route[0][3])-stage_time))
 		if stage == 1:
