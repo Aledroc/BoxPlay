@@ -28,6 +28,13 @@
 - **Автор**: Boxhead 2Play (локальный синтезированный луп)
 - **Лицензия**: CC0 1.0 / Project-internal
 
+## Jeep Recorded Engine
+- **Файл**: `assets/sounds/jeep_engine_recorded.wav`
+- **Автор**: Mihacappy, «djeep_idle.wav» (запись работающего двигателя Jeep)
+- **Лицензия**: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+- **Источник**: https://freesound.org/people/Mihacappy/sounds/840649/
+- **Обработка**: публичное HQ-превью Freesound, моно 32 кГц, коррекция полосы и сглаживание стыка петли. Не музыкальная запись. Исходный синтезированный файл оставлен для тяжёлого меха.
+
 ## Weapon Loadout Icons (D3)
 - **Файлы**: `assets/weapons/icons/pistol.png`, `shotgun.png`, `uzi.png`, `railgun.png`, `mine.png`, `barrel.png`, `rocket.png`, `grenade.png` (512×256 RGBA, прозрачный фон)
 - **Автор**: Boxhead 2Play (генерация через Nano Banana / `image-generator`, постобработка RGBA flood-fill + центрирование в `512×256`)

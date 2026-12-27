@@ -1980,7 +1980,7 @@ func _tick_escort(delta: float) -> void:
 		if float(state.get("unload_progress",0.0)) >= 1.0:
 			_finish("ГРУЗ ПРИНЯТ")
 		return
-	var eng: AudioStreamPlayer = state.get("engine_player")
+	var eng: AudioStreamPlayer2D = state.get("engine_player")
 	if eng == null or not is_instance_valid(eng):
 		eng = _ensure_jeep_engine_player(jeep)
 		state["engine_player"] = eng
@@ -2076,8 +2076,8 @@ func _tick_escort(delta: float) -> void:
 				var sm := mission.get_node("/root/SoundManager")
 				sound_on = bool(sm.get("sound_active"))
 				sfx_vol = float(sm.get("sfx_volume"))
-			eng.volume_db = linear_to_db(maxf(sfx_vol * 0.65, 0.0001))
-			eng.pitch_scale = 0.78 if threat == 0 else 0.58
+			eng.volume_db = move_toward(eng.volume_db,linear_to_db(maxf(sfx_vol * 0.48, 0.0001)),delta*36.0)
+			eng.pitch_scale = lerpf(eng.pitch_scale,1.20 if threat == 0 else 1.03,1.0-exp(-delta*5.5))
 			if sound_on and not eng.playing:
 				eng.play()
 			elif not sound_on and eng.playing:
@@ -2102,15 +2102,15 @@ func _begin_escort_unload() -> void:
 	mission.notify_objective_message(self,"КОЛОННА ПРИБЫЛА · ПРИМИТЕ ГРУЗ")
 
 
-func _ensure_jeep_engine_player(jeep: Node2D) -> AudioStreamPlayer:
+func _ensure_jeep_engine_player(jeep: Node2D) -> AudioStreamPlayer2D:
 	if not is_instance_valid(jeep):
 		return null
-	var existing := jeep.get_node_or_null("JeepEngineAudio") as AudioStreamPlayer
+	var existing := jeep.get_node_or_null("JeepEngineAudio") as AudioStreamPlayer2D
 	if existing != null:
 		return existing
-	if not ResourceLoader.exists("res://assets/sounds/jeep_engine_loop.wav"):
+	if not ResourceLoader.exists("res://assets/sounds/jeep_engine_recorded.wav"):
 		return null
-	var stream := load("res://assets/sounds/jeep_engine_loop.wav") as AudioStream
+	var stream := load("res://assets/sounds/jeep_engine_recorded.wav") as AudioStream
 	if stream == null:
 		return null
 	if stream is AudioStreamWAV:
@@ -2120,10 +2120,12 @@ func _ensure_jeep_engine_player(jeep: Node2D) -> AudioStreamPlayer:
 		var channels := 2 if wav.stereo else 1
 		if bytes_per_sample * channels > 0:
 			wav.loop_end = int(wav.data.size() / (bytes_per_sample * channels))
-	var player := AudioStreamPlayer.new()
+	var player := AudioStreamPlayer2D.new()
 	player.name = "JeepEngineAudio"
 	player.stream = stream
-	player.bus = "Master"
+	player.bus = "SFX" if AudioServer.get_bus_index("SFX")>=0 else "Master"
+	player.max_distance=400.0
+	player.volume_db=-65.0
 	jeep.add_child(player)
 	return player
 

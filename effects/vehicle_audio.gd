@@ -1,13 +1,14 @@
 class_name VehicleAudio
 extends AudioStreamPlayer2D
 
-## Playback of the user's existing vehicle-engine loop, no generated audio.
+## Recorded jeep motor; the existing heavy vehicle loop remains unchanged.
 ## Pitch and level follow movement; inactive vehicles are silent.
 var heavy:bool=false
 var body:CharacterBody2D
 func _ready()->void:
 	body=get_parent() as CharacterBody2D
-	var original:=load("res://assets/sounds/jeep_engine_loop.wav") as AudioStreamWAV
+	var path:="res://assets/sounds/jeep_engine_loop.wav" if heavy else "res://assets/sounds/jeep_engine_recorded.wav"
+	var original:=load(path) as AudioStreamWAV
 	if not original:return
 	var clip:=original.duplicate() as AudioStreamWAV
 	clip.loop_mode=AudioStreamWAV.LOOP_FORWARD
@@ -23,8 +24,12 @@ func _process(delta:float)->void:
 	var sm:=get_node_or_null("/root/SoundManager")
 	var master:=float(sm.sfx_volume) if sm and sm.sound_active else 0.0
 	var speed:=clampf(body.velocity.length()/300.0,0.0,1.0)
-	if occupied and master>0.0 and not playing:play()
-	var gain:=master*lerpf(.18,.48,speed) if occupied else 0.0
+	if master<=0.0:
+		volume_db=-65.0
+		if playing:stop()
+		return
+	if occupied and not playing:play()
+	var gain:=master*(lerpf(.18,.48,speed) if heavy else lerpf(.24,.60,smoothstep(0.0,1.0,speed))) if occupied else 0.0
 	volume_db=move_toward(volume_db,linear_to_db(maxf(gain,.0001)),delta*36.0)
-	pitch_scale=lerpf(pitch_scale,lerpf(.69,.94,speed) if heavy else lerpf(.86,1.24,speed),minf(1,delta*8.0))
+	pitch_scale=lerpf(pitch_scale,lerpf(.69,.94,speed) if heavy else lerpf(.98,1.65,speed),1.0-exp(-delta*5.5))
 	if not occupied and playing and volume_db<-58:stop()
