@@ -24,6 +24,7 @@ func _run()->void:
 	var world:=SCENE.instantiate() as MissionWorld
 	world.mission_seed=seed_value
 	world.difficulty_index=2
+	world.field_terminals_enabled=false # prior interaction path retained for deferred multiplayer
 	add_child(world)
 	await get_tree().process_frame
 	await get_tree().process_frame

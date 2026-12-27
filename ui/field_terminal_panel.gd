@@ -12,6 +12,7 @@ var _instruction:Label
 var _tiles:HBoxContainer
 var _status:Label
 var _reference:Label
+var _entered:Label
 var _panel:PanelContainer
 
 static func make_puzzle(seed_value:int,kind:String)->Dictionary:
@@ -19,6 +20,26 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 	rng.seed=seed_value
 	var target:Array[int]=[]
 	var values:Array[int]=[]
+	if kind=="missing":
+		for i in 4:
+			var v:=rng.randi_range(0,3)
+			target.append(v);values.append(v)
+		var a:=rng.randi_range(0,3)
+		var b:=(a+rng.randi_range(1,3))%4
+		values[a]=-1;values[b]=-1
+		return {"kind":kind,"target":target,"values":values,"solved":false}
+	if kind=="ledger":
+		var legend:Array[int]=[0,1,2]
+		for i in range(2,0,-1):
+			var j:=rng.randi_range(0,i)
+			var tmp:=legend[i];legend[i]=legend[j];legend[j]=tmp
+		var cards:Array[int]=[0,1,2]
+		for i in range(2,0,-1):
+			var j:=rng.randi_range(0,i)
+			var tmp:=cards[i];cards[i]=cards[j];cards[j]=tmp
+		for i in cards:
+			target.append(legend[i]);values.append(-1)
+		return {"kind":kind,"target":target,"values":values,"cards":cards,"legend":legend,"solved":false}
 	if kind=="sort":
 		target=[0,1,2,3]
 		for i in range(3,0,-1):
@@ -45,16 +66,20 @@ func _ready()->void:
 	add_child(center)
 	_panel=PanelContainer.new()
 	_panel.custom_minimum_size=Vector2(420,0)
-	_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#20291d"),Color("#a89963"),2,3,14,12))
+	_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#343a2c"),Color("#a89963"),3,2,14,12))
 	center.add_child(_panel)
 	var col:=VBoxContainer.new()
 	col.add_theme_constant_override("separation",10)
 	_panel.add_child(col)
+	var top:=Label.new();top.text="BL-68   /   ПОЛЕВОЙ РЕГИСТР                       ● ПИТАНИЕ";VietnamTheme.apply_label(top,false);top.add_theme_font_size_override("font_size",12);top.add_theme_color_override("font_color",Color("#c1b384"));col.add_child(top)
 	_title=Label.new();_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;VietnamTheme.apply_label(_title,true);_title.add_theme_font_size_override("font_size",19);col.add_child(_title)
-	_instruction=Label.new();_instruction.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;VietnamTheme.apply_label(_instruction,false);_instruction.add_theme_font_size_override("font_size",14);col.add_child(_instruction)
-	_reference=Label.new();_reference.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_reference.add_theme_font_size_override("font_size",22);_reference.add_theme_color_override("font_color",Color("#cfcb9b"));col.add_child(_reference)
-	_tiles=HBoxContainer.new();_tiles.alignment=BoxContainer.ALIGNMENT_CENTER;_tiles.add_theme_constant_override("separation",8);col.add_child(_tiles)
-	_status=Label.new();_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_status.add_theme_font_size_override("font_size",14);_status.add_theme_color_override("font_color",Color("#d2b778"));col.add_child(_status)
+	var screen:=PanelContainer.new();screen.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#17241b"),Color("#687653"),2,0,10,9));col.add_child(screen)
+	var display:=VBoxContainer.new();display.add_theme_constant_override("separation",8);screen.add_child(display)
+	_instruction=Label.new();_instruction.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;VietnamTheme.apply_label(_instruction,false);_instruction.add_theme_font_size_override("font_size",14);display.add_child(_instruction)
+	_reference=Label.new();_reference.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_reference.add_theme_font_size_override("font_size",22);_reference.add_theme_color_override("font_color",Color("#c6d6a1"));display.add_child(_reference)
+	_entered=Label.new();_entered.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_entered.add_theme_font_size_override("font_size",18);_entered.add_theme_color_override("font_color",Color("#bdc58e"));display.add_child(_entered)
+	_tiles=HBoxContainer.new();_tiles.alignment=BoxContainer.ALIGNMENT_CENTER;_tiles.add_theme_constant_override("separation",8);display.add_child(_tiles)
+	_status=Label.new();_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_status.add_theme_font_size_override("font_size",14);_status.add_theme_color_override("font_color",Color("#d2b778"));display.add_child(_status)
 	var buttons:=HBoxContainer.new();buttons.alignment=BoxContainer.ALIGNMENT_CENTER;col.add_child(buttons)
 	var confirm:=Button.new();confirm.text="ПОДТВЕРДИТЬ [ENTER]";VietnamTheme.apply_button(confirm,14);buttons.add_child(confirm);confirm.pressed.connect(func():command("confirm"))
 	var close:=Button.new();close.text="ВЫЙТИ [ESC]";VietnamTheme.apply_button(close,14);buttons.add_child(close);close.pressed.connect(func():leave_requested.emit())
@@ -73,13 +98,24 @@ func _refresh(note:String="")->void:
 		_tiles.remove_child(child);child.queue_free()
 	var rotate:bool=puzzle.get("kind")=="rotate"
 	var sorting:bool=puzzle.get("kind")=="sort"
-	var glyphs:Array=ARROWS if rotate else GLYPHS
+	var ledger:bool=puzzle.get("kind")=="ledger"
+	var missing:bool=puzzle.get("kind")=="missing"
+	var glyphs:Array=ARROWS if rotate else (["I","II","III"] if ledger else GLYPHS)
 	var target:Array=puzzle.target
 	var values:Array=puzzle.values
-	_instruction.text="Переставьте четыре страницы по образцу." if sorting else ("Поверните три плитки до совпадения с образцом." if rotate else "Выбирайте значки по образцу, слева направо.")
+	_instruction.text="Разложите квитанции по напечатанным группам." if ledger else ("Впишите только отсутствующие знаки." if missing else ("Переставьте четыре страницы по образцу." if sorting else ("Поверните три плитки до совпадения с образцом." if rotate else "Выбирайте значки по образцу, слева направо.")))
 	var ref:Array[String]=[]
-	for value in target:ref.append(String(glyphs[int(value)]))
+	if ledger:
+		for i in 3:ref.append("%s → %s"%[GLYPHS[i],glyphs[int(puzzle.legend[i])]])
+	else:
+		for value in target:ref.append(String(glyphs[int(value)]))
 	_reference.text="ОБРАЗЕЦ   "+"    ".join(ref)
+	var entered:Array[String]=[]
+	for i in values.size():
+		if ledger:
+			entered.append("%s:%s"%[GLYPHS[int(puzzle.cards[i])],glyphs[int(values[i])] if int(values[i])>=0 else "□"])
+		else:entered.append(String(glyphs[int(values[i])]) if int(values[i])>=0 else "□")
+	_entered.text="ВВОД   "+"    ".join(entered)
 	if sorting:
 		for i in values.size():
 			var b:=Button.new();b.custom_minimum_size=Vector2(70,54);b.text=String(glyphs[int(values[i])]);VietnamTheme.apply_button(b,23);_tiles.add_child(b)
@@ -91,7 +127,7 @@ func _refresh(note:String="")->void:
 			if i==cursor:b.add_theme_color_override("font_color",Color("#ffe496"))
 			b.pressed.connect(func():cursor=i;command("up"))
 	else:
-		for i in 4:
+		for i in glyphs.size():
 			var b:=Button.new();b.custom_minimum_size=Vector2(70,54);b.text=String(glyphs[i]);VietnamTheme.apply_button(b,23);_tiles.add_child(b)
 			if i==cursor:b.add_theme_color_override("font_color",Color("#ffe496"))
 			b.pressed.connect(func():cursor=i;command("confirm"))
@@ -116,7 +152,7 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty() or bool(puzzle.get("solved",false)):return
 	var rotate:bool=puzzle.kind=="rotate"
 	var sorting:bool=puzzle.kind=="sort"
-	var slots:int=puzzle.values.size() if sorting or rotate else 4
+	var slots:int=puzzle.values.size() if sorting or rotate else (3 if puzzle.kind=="ledger" else 4)
 	if action=="left":cursor=posmod(cursor-1,slots)
 	elif action=="right":cursor=posmod(cursor+1,slots)
 	elif sorting and action in ["up","down"]:

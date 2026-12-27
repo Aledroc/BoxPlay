@@ -300,6 +300,9 @@ func _begin_stage() -> void:
 			cargo.append({"box":folded,"carrier":null})
 		else:_add_cargo(_stage_points[1],zone)
 		return
+	if mode=="search" and stage<2:
+		state["search_terminal_running"]=false
+		state["search_terminal_elapsed"]=0.0
 	if mode=="breach" and stage==0:
 		# Two independent fictional paper waypoints; the original courier
 		# and final game state are unchanged.
@@ -588,10 +591,13 @@ func instruction() -> String:
 			return "3/3 · Пакет принят · ожидание подтверждения"
 		return "3/3 · Передаётся пакет %d/3 · оставайтесь в круге" % mini(3,int(state.get("packets",0))+1)
 	if mode == "search" and not route.is_empty():
+		if stage<2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			return "%d/3 · Обработка · %dс"%[stage+1,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("search_terminal_running",false)) else "%d/3 · E — архивный терминал"%(stage+1)
 		if stage == 0:
 			return "1/3 · Настройте поисковый маяк"
 		if stage == 1:
 			return "2/3 · Изучите найденную подсказку"
+		if cargo.is_empty() and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():return "3/3 · E — подтвердите учёт находок"
 		var count:=int(params.get("count",3))
 		var found:=int(state.get("found",0))
 		var delivered:=int(state.get("delivered",0))
@@ -726,6 +732,9 @@ func _tick_stage(delta: float) -> void:
 		return
 	if mode=="blackbox_hack" and stage<2:
 		_tick_plane_records(delta)
+		return
+	if mode=="search" and stage<2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+		_tick_search_terminal(delta)
 		return
 	if mode=="breach" and stage<2:
 		_tick_paper_route(delta)
@@ -1246,6 +1255,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="search":
+		if stage<2 and not bool(state.get("search_terminal_running",false)):
+			return {"key":"search_%d"%stage,"kind":"missing" if stage==0 else "sort","pos":checkpoint,"title":"АРХИВ  /  ПОИСКОВЫЕ ОТМЕТКИ" if stage==0 else "АРХИВ  /  ПУТЕВЫЕ ЛИСТЫ"}
+		if stage>=route.size() and cargo.is_empty() and not bool(state.get("search_terminal_accepted",false)):
+			return {"key":"search_receipt","kind":"ledger","pos":zone,"title":"АРХИВ  /  УЧЁТ НАХОДОК"}
 	return {}
 
 
@@ -1261,8 +1275,29 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="search":
+		if key=="search_receipt":
+			state["search_terminal_accepted"]=true
+			mission.notify_objective_message(self,"РЕЕСТР НАХОДОК ПОДТВЕРЖДЁН")
+		else:
+			state["search_terminal_running"]=true
+			mission.notify_objective_message(self,"АРХИВНЫЙ ЭТАП · ОБРАБОТКА")
 	else:return false
 	return true
+
+
+func _tick_search_terminal(delta:float)->void:
+	if not bool(state.get("search_terminal_running",false)):return
+	var duration:=float(route[stage][3])
+	var old:=float(state.get("search_terminal_elapsed",0.0))
+	var value:=minf(duration,old+delta)
+	state["search_terminal_elapsed"]=value
+	stage_time=value
+	if old<duration*.5 and value>=duration*.5:_spawn_wave(4)
+	if value<duration:return
+	stage+=1
+	_begin_stage()
+	mission.notify_objective_message(self,instruction())
 
 
 func _tick_training_terminal(delta:float,duration:float)->void:
@@ -2502,6 +2537,7 @@ func _start_search() -> void:
 func _tick_search(_delta: float) -> void:
 	_tick_cargo()
 	if cargo.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("search_terminal_accepted",false)):return
 		_finish("ТАЙНИКИ СОБРАНЫ")
 
 

@@ -3715,6 +3715,9 @@ func _collect_objective_rings() -> Array[Vector4]:
 			var fraction := float(obj.state.get("archive_hold", 0.0)) / maxf(0.01, float(obj.route[obj.stage][3]) / 3.0) if kind == "archive" else obj.stage_time / float(obj.route[obj.stage][3])
 			_add_objective_ring(rings, obj.checkpoint, extent, fraction)
 			continue
+		if field_terminal_enabled() and obj.mode=="search" and obj.cargo.is_empty():
+			_add_objective_ring(rings,obj.zone,50.0)
+			continue
 		var st := obj.state
 		var radius := float(obj.params.get("zone_radius", 0))
 		match obj.mode:
