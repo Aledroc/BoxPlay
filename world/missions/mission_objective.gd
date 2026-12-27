@@ -302,6 +302,10 @@ func _begin_stage() -> void:
 			cargo.append({"box":folded,"carrier":null})
 		else:_add_cargo(_stage_points[1],zone)
 		return
+	if mode=="rescue" and stage==0:
+		state["rescue_terminal_started"]=false
+		state["rescue_terminal_received"]=false
+		state["rescue_receipt_pending"]=false
 	if mode=="search" and stage<2:
 		state["search_terminal_running"]=false
 		state["search_terminal_elapsed"]=0.0
@@ -608,6 +612,10 @@ func instruction() -> String:
 				return "3/3 · Найдено %d/%d · сдано %d/%d · ищите / сдавайте у маяка · G — положить" % [found,count,delivered,count]
 		return "3/3 · Найдено %d/%d · сдано %d/%d · ищите вокруг маяка" % [found,count,delivered,count]
 	if mode == "rescue" and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage==0 and not bool(state.get("rescue_terminal_started",false)):return "1/4 · E — табель поста спасения"
+			if stage==0:return "1/4 · Подготовка поста · %dс"%maxi(0,ceili(float(route[0][3])-stage_time))
+			if bool(state.get("rescue_receipt_pending",false)):return "4/4 · E — подтвердите учёт спасённых"
 		if stage == 0:
 			return "1/4 · Подготовьте путь к месту спасения"
 		if stage == 1:
@@ -740,6 +748,9 @@ func _tick_stage(delta: float) -> void:
 		return
 	if mode=="blackbox_hack" and stage<2:
 		_tick_plane_records(delta)
+		return
+	if mode=="rescue" and stage==0 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+		_tick_rescue_terminal_preparation(delta)
 		return
 	if mode=="search" and stage<2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 		_tick_search_terminal(delta)
@@ -1269,6 +1280,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="rescue":
+		if stage==0 and not bool(state.get("rescue_terminal_started",false)):
+			return {"key":"rescue_roster","kind":"roster","pos":checkpoint,"title":"ПОСТ СПАСЕНИЯ  /  ТАБЕЛЬ"}
+		if bool(state.get("rescue_receipt_pending",false)) and not bool(state.get("rescue_terminal_received",false)):
+			return {"key":"rescue_receipt","kind":"ledger","pos":mission.extract_pos,"title":"ПОСТ СПАСЕНИЯ  /  РЕЕСТР ВЕРНУВШИХСЯ"}
 	if mode=="escort":
 		if stage<2 and not bool(state.get("escort_terminal_started",false)):
 			return {"key":"escort_waybill","kind":"map","pos":state.get("escort_check_pos",zone),"title":"ЛОТОС-СЕВЕР  /  ПУТЕВОЙ ЛИСТ"}
@@ -1300,6 +1316,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="rescue":
+		if key=="rescue_roster":
+			state["rescue_terminal_started"]=true
+			mission.notify_objective_message(self,"ТАБЕЛЬ ПРИНЯТ · ПОДГОТОВКА ПОСТА")
+		else:
+			state["rescue_terminal_received"]=true
+			mission.notify_objective_message(self,"РЕЕСТР СПАСЁННЫХ ПОДТВЕРЖДЁН")
 	elif mode=="escort":
 		if key=="escort_waybill":
 			state["escort_terminal_started"]=true
@@ -1323,6 +1346,17 @@ func confirm_field_terminal(key:String)->bool:
 			mission.notify_objective_message(self,"АРХИВНЫЙ ЭТАП · ОБРАБОТКА")
 	else:return false
 	return true
+
+
+func _tick_rescue_terminal_preparation(delta:float)->void:
+	if not bool(state.get("rescue_terminal_started",false)):return
+	var duration:=float(route[stage][3])
+	if stage_time<duration*.5 and stage_time+delta>=duration*.5:_spawn_wave(4)
+	stage_time=minf(duration,stage_time+delta)
+	if stage_time<duration or not mission.enemies_in_radius(checkpoint,78.0).is_empty():return
+	stage+=1
+	_begin_stage()
+	mission.notify_objective_message(self,instruction())
 
 
 func _tick_search_terminal(delta:float)->void:
@@ -2745,6 +2779,13 @@ func _tick_rescue(delta: float) -> void:
 	state["lost"] = dead_count
 	if active_count == 0:
 		if rescued_count > 0:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("rescue_terminal_received",false)):
+				if not bool(state.get("rescue_receipt_pending",false)):
+					state["rescue_receipt_pending"]=true
+					var desk:Node2D=mission.spawn_prop("radio",extract_pos)
+					if is_instance_valid(desk):_spawned.append(desk)
+					mission.notify_objective_message(self,"СПАСЁННЫЕ У МЕТКИ · E — ПОДТВЕРДИТЕ РЕЕСТР")
+				return
 			state["rescue_partial"]=rescued_count<count
 			if bool(state.rescue_partial):mission.notify_objective_message(self,"ЧАСТИЧНО СПАСЕНЫ · %d/%d"%[rescued_count,count])
 			_finish("ПЛЕННЫЕ СПАСЕНЫ")
