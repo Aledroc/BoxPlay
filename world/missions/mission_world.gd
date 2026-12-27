@@ -193,6 +193,16 @@ var _wave_notice_cooldown: float = 0.0
 
 var _replica_jeeps := {}
 var _hazard_layout_reply_at:Dictionary={}
+var _active_obj_modes: Dictionary = {}
+var _network_props_cache: Array[Node] = []
+var _network_props_last_count: int = -1
+var _network_props_cache_ms: int = -1000
+var _enemies_cache: Array[Node2D] = []
+var _enemies_cache_frame: int = -1
+var _enemies_cache_child_count: int = -1
+var _walkable_query: PhysicsShapeQueryParameters2D = null
+var _walkable_circle: CircleShape2D = null
+var _station_mod_tick_timer: float = 0.0
 
 
 func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
@@ -434,6 +444,7 @@ func _build_mission_scene() -> void:
 ## map is populated from the start and can be tackled in any order.
 func _preload_all_stations() -> void:
 	objectives.clear()
+	_active_obj_modes.clear()
 	station_modifier_states.clear()
 	earned_modifier_xp_bonus = 0.0
 	earned_modifier_samples = 0
@@ -448,6 +459,7 @@ func _preload_all_stations() -> void:
 		obj.state["started"] = false
 		obj.state["spawn_enemies_on_start"] = false
 		objectives.append(obj)
+		_active_obj_modes[obj.mode] = true
 		station_modifier_states.append({
 			"station_index": i,
 			"mods": st.get("modifiers", []),
@@ -840,7 +852,10 @@ func _process(delta: float) -> void:
 		_tick_reinforcements(delta)
 	_tick_pings(delta)
 	if not _is_lan_client() and phase == "station":
-		tick_station_modifiers()
+		_station_mod_tick_timer -= delta
+		if _station_mod_tick_timer <= 0.0:
+			_station_mod_tick_timer = 0.20
+			tick_station_modifiers()
 		tick_modifier_effects(delta)
 	_update_hud(delta)
 	_update_capture_flag_visuals()
@@ -2865,8 +2880,8 @@ func is_pos_in_water(pos: Vector2, pad: float = 24.0) -> bool:
 		if bool(wb.get("passable", false)):
 			continue
 		var wp: Vector2 = wb.get("pos", Vector2.ZERO)
-		var wr: float = float(wb.get("radius", 90.0))
-		if pos.distance_to(wp) <= wr + pad:
+		var wr: float = float(wb.get("radius", 90.0)) + pad
+		if pos.distance_squared_to(wp) <= wr * wr:
 			return true
 
 	var rivers_list: Array = plan.get("rivers", [])
@@ -2889,24 +2904,26 @@ func is_spawn_pos_walkable(pos: Vector2, pad: float = 24.0) -> bool:
 	for grove in plan.get("jungle_massifs",[]):
 		if Rect2(grove.bounds).grow(pad).has_point(pos) and JungleMassifs.point_distance(pos,grove.poly)<=pad:return false
 	var obstacles: Array = plan.get("obstacles", [])
+	var cliff_pad_sq := (pad + 15.0) * (pad + 15.0)
 	for ob in obstacles:
 		if ob is Dictionary and ob.has("pos") and ob.has("radius"):
 			var ob_pos: Vector2 = ob["pos"]
 			if ob.get("kind") == "cliff":
-				if Geometry2D.get_closest_point_to_segment(pos,ob.a,ob.b).distance_to(pos) <= pad + 15:
+				if Geometry2D.get_closest_point_to_segment(pos,ob.a,ob.b).distance_squared_to(pos) <= cliff_pad_sq:
 					return false
 				continue
-			var ob_rad: float = float(ob["radius"])
-			if pos.distance_to(ob_pos) <= ob_rad + pad:
+			var ob_rad: float = float(ob["radius"]) + pad
+			if pos.distance_squared_to(ob_pos) <= ob_rad * ob_rad:
 				return false
 	if is_inside_tree() and get_world_2d() and get_world_2d().direct_space_state:
-		var query := PhysicsShapeQueryParameters2D.new()
-		var circle := CircleShape2D.new()
-		circle.radius = 16.0
-		query.shape = circle
-		query.transform = Transform2D(0.0, pos)
-		query.collision_mask = 1
-		var hits := get_world_2d().direct_space_state.intersect_shape(query, 4)
+		if _walkable_query == null:
+			_walkable_circle = CircleShape2D.new()
+			_walkable_circle.radius = 16.0
+			_walkable_query = PhysicsShapeQueryParameters2D.new()
+			_walkable_query.shape = _walkable_circle
+			_walkable_query.collision_mask = 1
+		_walkable_query.transform = Transform2D(0.0, pos)
+		var hits := get_world_2d().direct_space_state.intersect_shape(_walkable_query, 4)
 		for h in hits:
 			if h.get("collider") is StaticBody2D:
 				return false
@@ -3792,17 +3809,26 @@ func _make_artillery(pos: Vector2) -> Node2D:
 
 
 func enemies() -> Array[Node2D]:
-	var out: Array[Node2D] = []
+	if not is_instance_valid(entities):
+		return []
+	var frame := Engine.get_process_frames()
+	var ccount := entities.get_child_count()
+	if frame == _enemies_cache_frame and ccount == _enemies_cache_child_count:
+		return _enemies_cache
+	_enemies_cache.clear()
 	for c in entities.get_children():
 		if c is ZombieEntity or c is Devil:
-			out.append(c as Node2D)
-	return out
+			_enemies_cache.append(c as Node2D)
+	_enemies_cache_frame = frame
+	_enemies_cache_child_count = ccount
+	return _enemies_cache
 
 
 func enemies_in_radius(center: Vector2, radius: float) -> Array[Node2D]:
 	var out: Array[Node2D] = []
+	var r_sq := radius * radius
 	for e in enemies():
-		if e.global_position.distance_to(center) <= radius:
+		if e.global_position.distance_squared_to(center) <= r_sq:
 			out.append(e)
 	return out
 
@@ -4075,18 +4101,18 @@ func tick_station_modifiers() -> void:
 			var jp: Node2D = objectives[i].state.get("jeep")
 			if is_instance_valid(jp):
 				zone_pos = jp.global_position
-		var min_dist := INF
+		var min_dist_sq := INF
 		for p in alive:
-			var d := p.global_position.distance_to(zone_pos)
-			if d < min_dist:
-				min_dist = d
-		if st_name == "hidden" and min_dist <= MissionModifiers.REVEAL_RADIUS:
+			var d_sq := p.global_position.distance_squared_to(zone_pos)
+			if d_sq < min_dist_sq:
+				min_dist_sq = d_sq
+		if st_name == "hidden" and min_dist_sq <= MissionModifiers.REVEAL_RADIUS * MissionModifiers.REVEAL_RADIUS:
 			reveal_station_modifiers(i, true)
 			changed = true
-		elif st_name == "active" and min_dist > MissionModifiers.SLEEP_RADIUS:
+		elif st_name == "active" and min_dist_sq > MissionModifiers.SLEEP_RADIUS * MissionModifiers.SLEEP_RADIUS:
 			ms["state"] = "dormant"
 			changed = true
-		elif st_name == "dormant" and min_dist <= MissionModifiers.REVEAL_RADIUS:
+		elif st_name == "dormant" and min_dist_sq <= MissionModifiers.REVEAL_RADIUS * MissionModifiers.REVEAL_RADIUS:
 			ms["state"] = "active"
 			changed = true
 	if changed:
@@ -4217,8 +4243,9 @@ func tick_modifier_effects(delta: float) -> void:
 			continue
 		var cpos: Vector2 = cloud.get("pos", Vector2.ZERO)
 		var crad: float = float(cloud.get("radius", 95.0))
+		var crad_sq := crad * crad
 		for p in get_alive_players():
-			if p.global_position.distance_to(cpos) <= crad:
+			if p.global_position.distance_squared_to(cpos) <= crad_sq:
 				p.take_damage(8.0 * delta, null, Vector2.ZERO)
 	if is_modifier_active("dry_season"):
 		_dry_fire_timer -= delta
@@ -4240,8 +4267,9 @@ func tick_modifier_effects(delta: float) -> void:
 		_ensure_modifier_zone_visual(fire,1)
 		var fpos: Vector2 = fire.get("pos", Vector2.ZERO)
 		var frad: float = float(fire.get("radius", 55.0))
+		var frad_sq := frad * frad
 		for p in get_alive_players():
-			if p.global_position.distance_to(fpos) <= frad:
+			if p.global_position.distance_squared_to(fpos) <= frad_sq:
 				p.take_damage(10.0 * delta, null, Vector2.ZERO)
 		for e in enemies_in_radius(fpos, frad):
 			if e is CreatureBase:
@@ -4409,7 +4437,27 @@ func _update_hud(delta: float) -> void:
 ## the snapshots.
 # Both peers draw exactly the same raising progress derived from the
 # already authoritative route-wide fraction. Decorative wind is local.
+func _get_network_props() -> Array[Node]:
+	var tree := get_tree()
+	if tree == null:
+		return []
+	var count := tree.get_node_count_in_group("mission_network_props")
+	if count == 0:
+		if not _network_props_cache.is_empty():
+			_network_props_cache.clear()
+		_network_props_last_count = 0
+		return _network_props_cache
+	var now := Time.get_ticks_msec()
+	if count != _network_props_last_count or now - _network_props_cache_ms >= 200:
+		_network_props_cache = tree.get_nodes_in_group("mission_network_props")
+		_network_props_last_count = count
+		_network_props_cache_ms = now
+	return _network_props_cache
+
+
 func _update_capture_flag_visuals() -> void:
+	if not _active_obj_modes.has("flag"):
+		return
 	var client := _is_lan_client()
 	var records: Array = mission_state.get("tasks", [])
 	for i in objectives.size():
@@ -4436,6 +4484,8 @@ func _update_capture_flag_visuals() -> void:
 # Commander-specific archive and arrival readout use the same host-confirmed
 # task records as the existing HUD. Clients never execute archive or boss logic.
 func _update_commander_visuals() -> void:
+	if not _active_obj_modes.has("boss"):
+		return
 	var client := _is_lan_client()
 	var records: Array = mission_state.get("tasks", [])
 	for i in objectives.size():
@@ -4465,6 +4515,8 @@ func _update_commander_visuals() -> void:
 
 
 func _update_warehouse_visuals() -> void:
+	if not _active_obj_modes.has("destroy"):
+		return
 	var client := _is_lan_client()
 	var records: Array = mission_state.get("tasks", [])
 	for i in objectives.size():
@@ -4496,7 +4548,7 @@ func _escort_hold_eligible(actor: PlayerEntity) -> bool:
 func _escort_near_obstacle(actor: PlayerEntity) -> bool:
 	if not _escort_hold_eligible(actor):
 		return false
-	for node in get_tree().get_nodes_in_group("mission_network_props"):
+	for node in _get_network_props():
 		if not is_instance_valid(node) or not node is Node2D or node.is_queued_for_deletion() or node.get_meta("mission_prop_kind","") != "barricade":
 			continue
 		var idx:=int(node.get_meta("mission_prop_objective",-1))
@@ -4539,6 +4591,8 @@ func escort_interactor_at(point:Vector2,radius:float)->bool:
 	return false
 
 func _update_escort_visuals()->void:
+	if not _active_obj_modes.has("escort"):
+		return
 	var records:Array=mission_state.get("tasks",[])
 	var client:=_is_lan_client()
 	for i in objectives.size():
@@ -4557,7 +4611,7 @@ func _update_escort_visuals()->void:
 			ratio=float(records[i][1])
 		var fraction:=clampf(ratio*3.0-2.0,0.0,1.0)
 		art.configure(clampf(fraction/.85,0.0,1.0),fraction>=.85-0.0001,clampf((fraction-.85)/.15,0.0,1.0))
-	for node in get_tree().get_nodes_in_group("mission_network_props"):
+	for node in _get_network_props():
 		if not is_instance_valid(node) or node.get_meta("mission_prop_kind","")!="barricade":
 			continue
 		var i:=int(node.get_meta("mission_prop_objective",-1))
@@ -4624,7 +4678,7 @@ func _nearest_rescue_target(actor:PlayerEntity)->Dictionary:
 	if not _rescue_claim_eligible(actor):return {}
 	var nearest:Dictionary={};var best:=45.0
 	if _is_lan_client():
-		for node in get_tree().get_nodes_in_group("mission_network_props"):
+		for node in _get_network_props():
 			if not is_instance_valid(node) or not node is Node2D or not node.visible or node.is_queued_for_deletion() or node.get_meta("mission_prop_kind","")!="prisoner":continue
 			if int(node.get_meta("rescue_owner_slot",0))>0:continue
 			var distance:=actor.global_position.distance_to(node.global_position)
@@ -4718,7 +4772,9 @@ func rescue_follow_step(record:Dictionary,from:Vector2,target:Vector2,delta:floa
 	return pos
 
 func _update_rescue_visuals()->void:
-	for node in get_tree().get_nodes_in_group("mission_network_props"):
+	if not _active_obj_modes.has("rescue"):
+		return
+	for node in _get_network_props():
 		if not is_instance_valid(node) or node.get_meta("mission_prop_kind","")!="cage":
 			continue
 		var art:=node.get_node_or_null("RescueGateVisual")
@@ -4730,6 +4786,8 @@ func _update_rescue_visuals()->void:
 
 
 func _update_search_visuals()->void:
+	if not _active_obj_modes.has("search"):
+		return
 	var records:Array=mission_state.get("tasks",[])
 	var client:=_is_lan_client()
 	for i in objectives.size():
@@ -4752,6 +4810,8 @@ func _update_search_visuals()->void:
 # Presentation flags are separate from translated strings, so peers see
 # the exact same powered, paused and packet-confirmation UI states.
 func _update_upload_visuals()->void:
+	if not _active_obj_modes.has("upload"):
+		return
 	var client:=_is_lan_client()
 	var records:Array=mission_state.get("tasks",[])
 	var flags:PackedByteArray=mission_state.get("upload_visual",PackedByteArray())
@@ -4825,6 +4885,8 @@ func attach_sector_signal(sprite:Sprite2D)->void:
 
 
 func _update_plane_wreck_visuals()->void:
+	if not _active_obj_modes.has("blackbox_hack"):
+		return
 	var client:=_is_lan_client()
 	var records:Array=mission_state.get("tasks",[])
 	var flags:PackedByteArray=mission_state.get("blackbox_visual",PackedByteArray())

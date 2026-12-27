@@ -96,6 +96,9 @@ var _players_cache_timer: float = 0.0
 var _scratch_players: Array[Node2D] = []
 var _scratch_living_positions: Array[Vector2] = []
 var _scratch_real_enemies: Array[Node2D] = []
+var _scratch_tracked_nodes: Dictionary = {}
+var _scratch_squads_to_fold: Dictionary = {}
+var _scratch_stray_hibernated: Array[Dictionary] = []
 
 
 func setup(p_plan: Dictionary, p_difficulty_index: int) -> void:
@@ -553,7 +556,8 @@ func _advance_virtual_patrols(step_dt: float) -> void:
 func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void:
 	var cam_rect: Rect2 = _get_camera_world_rect(world, living_positions[0])
 	var hold_zones: Array[Dictionary] = _gather_active_hold_zones(world)
-	var tracked_nodes: Dictionary = {}
+	_scratch_tracked_nodes.clear()
+	var tracked_nodes: Dictionary = _scratch_tracked_nodes
 
 	# 1. Materialize unmaterialized squads within SPAWN_BUBBLE; prune dead materialized squads.
 	for i in range(virtual_squads.size() - 1, -1, -1):
@@ -604,8 +608,10 @@ func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void
 
 	# 2. Check all real enemies for offscreen culling & hibernation.
 	var real_enemies: Array[Node2D] = _gather_real_enemies(world)
-	var squads_to_fold: Dictionary = {}
-	var stray_hibernated: Array[Dictionary] = []
+	_scratch_squads_to_fold.clear()
+	var squads_to_fold: Dictionary = _scratch_squads_to_fold
+	_scratch_stray_hibernated.clear()
+	var stray_hibernated: Array[Dictionary] = _scratch_stray_hibernated
 
 	for e: Node2D in real_enemies:
 		if not is_instance_valid(e) or e.is_queued_for_deletion():
@@ -617,9 +623,11 @@ func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void
 
 		# Visibility culling between OFFSCREEN_HIDE_DIST and HIBERNATE_BUBBLE.
 		if dist_sq > OFFSCREEN_HIDE_DIST_SQ and dist_sq <= HIBERNATE_BUBBLE_SQ:
-			e.visible = false
+			if e.visible:
+				e.visible = false
 		elif dist_sq <= OFFSCREEN_HIDE_DIST_SQ:
-			e.visible = true
+			if not e.visible:
+				e.visible = true
 
 		# Hibernation beyond HIBERNATE_BUBBLE (never hibernate bosses or active hold-zone defenders).
 		if dist_sq > HIBERNATE_BUBBLE_SQ:

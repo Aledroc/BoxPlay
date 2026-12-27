@@ -84,6 +84,7 @@ var _reaction_packet:=PackedByteArray()
 var _reaction_layout_signature:=0
 var _reaction_has_changes:=false
 var _airlift_materials:Array[ShaderMaterial]=[]
+var _wind_materials:Array[ShaderMaterial]=[]
 var _shore_airlift_mat:ShaderMaterial
 var _last_airlift_center:=Vector2.INF
 var _last_airlift_amount:=-1.0
@@ -113,6 +114,7 @@ func _register_reactive(p:Vector2,e:Dictionary)->void:
 				_shore_airlift_mat=ShaderMaterial.new();_shore_airlift_mat.shader=preload("res://world/missions/foliage_sway.gdshader")
 				_shore_airlift_mat.set_shader_parameter("sway_strength",1.2)
 				_airlift_materials.append(_shore_airlift_mat)
+				_wind_materials.append(_shore_airlift_mat)
 			spr.material=_shore_airlift_mat
 		elif spr.material is ShaderMaterial and spr.material.shader==GameGroundShadow.ILLUSTRATION_LIGHT and not _airlift_materials.has(spr.material):
 			_airlift_materials.append(spr.material)
@@ -332,6 +334,7 @@ const GROUND_CELL := 256.0
 var _grove_cells := {}
 var _road_cells := {}
 var _ground_layers := {}
+var _bridge_rects: Array[Dictionary] = []
 enum GroundLayer { RICE=1, MARSH=2, ROCK=4, SHORE=8, BRIDGE=16 }
 
 func _mark_layer(bounds:Rect2, layer:int)->void:
@@ -358,6 +361,7 @@ func _index_ground()->void:
 	_grove_cells.clear()
 	_road_cells.clear()
 	_ground_layers.clear()
+	_bridge_rects.clear()
 	for rice in _rice_paddies:
 		_mark_layer(JungleMassifs.bounds(RicePaddyFields._bounds(rice,5.)),GroundLayer.RICE)
 	for marsh in _marsh_districts:
@@ -371,7 +375,16 @@ func _index_ground()->void:
 			if not f.get("is_bridge",false):continue
 			var center:=Vector2(f.get("bridge_center",f.get("pos",Vector2.ZERO)))
 			var span:=float(f.get("bridge_span",float(f.get("width",150.))+30.))
-			var radius:=Vector2(span,float(f.get("deck_width",86.))).length()*.5
+			var deck:=float(f.get("deck_width",86.))
+			var axis:=Vector2(f.get("bridge_dir",Vector2(f.get("dir",Vector2.RIGHT)).orthogonal())).normalized()
+			_bridge_rects.append({
+				"center": center,
+				"axis": axis,
+				"ortho": axis.orthogonal(),
+				"half_span": span * 0.5,
+				"half_deck": deck * 0.5,
+			})
+			var radius:=Vector2(span,deck).length()*.5
 			_mark_layer(Rect2(center,Vector2.ZERO).grow(radius+1.),GroundLayer.BRIDGE)
 	for grove in _jungle_massifs:
 		_index_bounds(_grove_cells,grove.bounds,grove)
@@ -408,13 +421,10 @@ func footstep_surface_at(world_pos:Vector2)->String:
 	return "grass"
 
 func _on_bridge(pos:Vector2)->bool:
-	for river in _rivers:
-		for f in river.get("fords",[]):
-			if not bool(f.get("is_bridge",false)):continue
-			var axis:=Vector2(f.get("bridge_dir",Vector2(f.get("dir",Vector2.RIGHT)).orthogonal())).normalized()
-			var offset:=pos-Vector2(f.get("bridge_center",f.get("pos",Vector2.ZERO)))
-			if absf(offset.dot(axis))<=float(f.get("bridge_span",float(f.get("width",150.))+30.))*.5 and absf(offset.dot(axis.orthogonal()))<=float(f.get("deck_width",86.))*.5:
-				return true
+	for b in _bridge_rects:
+		var offset:Vector2=pos-(b["center"] as Vector2)
+		if absf(offset.dot(b["axis"] as Vector2))<=float(b["half_span"]) and absf(offset.dot(b["ortho"] as Vector2))<=float(b["half_deck"]):
+			return true
 	return false
 
 # Visual ground-mark clipping only; no navigation/interaction rule.
@@ -426,7 +436,8 @@ func is_ground_mark_surface(world_pos:Vector2,extent:float)->bool:
 	if not Rect2(Vector2(r,r),Vector2(MissionGenerator.MAP_WIDTH-r*2.,MissionGenerator.MAP_HEIGHT-r*2.)).has_point(p):return false
 	if RiverGenerator.is_in_river_corridor(_rivers,p,12.+r):return false
 	for pond in _ponds:
-		if p.distance_to(Vector2(pond.get("pos",Vector2.ZERO)))<float(pond.get("radius",120.))+9.+r:return false
+		var pr:float=float(pond.get("radius",120.))+9.+r
+		if p.distance_squared_to(Vector2(pond.get("pos",Vector2.ZERO)))<pr*pr:return false
 	# Actual authored terrain classification on the patch envelope.
 	for offset:Vector2 in [Vector2.ZERO,Vector2(r,0),Vector2(-r,0),Vector2(0,r),Vector2(0,-r)]:
 		var sample:=world_pos+offset
@@ -622,7 +633,8 @@ func is_firefly_habitat(world_pos:Vector2)->bool:
 		if p.distance_squared_to(c)<14400.:return false
 	if RiverGenerator.is_in_river_corridor(_rivers,p,12.):return false
 	for pond in _ponds:
-		if p.distance_to(Vector2(pond.get("pos",Vector2.ZERO)))<float(pond.get("radius",120.))+9.:return false
+		var pr:float=float(pond.get("radius",120.))+9.
+		if p.distance_squared_to(Vector2(pond.get("pos",Vector2.ZERO)))<pr*pr:return false
 	if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(world_pos):return false
 	if is_instance_valid(_marsh_root) and _marsh_root.surface_at(world_pos) in ["wood","water"]:return false
 	if is_instance_valid(_shore_margin_root) and _shore_margin_root.surface_at(world_pos)=="water":return false
@@ -698,8 +710,8 @@ func _sync_biome_wind() -> void:
 	_last_wind_dir = dir
 	_last_wind_strength = strength
 	_last_wind_phase = phase
-	for mat in _airlift_materials:
-		if is_instance_valid(mat) and mat.shader and (mat.shader.resource_path.ends_with("foliage_sway.gdshader") or mat.shader.resource_path.ends_with("vegetation_burn.gdshader")):
+	for mat in _wind_materials:
+		if is_instance_valid(mat):
 			if dir_changed: mat.set_shader_parameter("wind_dir", dir)
 			if str_changed: mat.set_shader_parameter("wind_strength", strength)
 			if phase_changed: mat.set_shader_parameter("wind_phase", phase)
@@ -965,9 +977,10 @@ func _build_foliage() -> void:
 		quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		mm.mesh = quad
 		mm.instance_count = transforms.size()
+		var is_reactive := not ftype.begins_with("rocky_") and ftype not in FoliageScatter.STATIC_DETAILS
 		for i in range(transforms.size()):
 			mm.set_instance_transform_2d(i, transforms[i])
-			if not ftype.begins_with("rocky_") and ftype not in FoliageScatter.STATIC_DETAILS:_register_reactive((transforms[i] as Transform2D).origin,{"multimesh":mm,"index":i})
+			if is_reactive:_register_reactive((transforms[i] as Transform2D).origin,{"multimesh":mm,"index":i})
 			if i < colors.size():
 				mm.set_instance_color(i, colors[i])
 
@@ -976,13 +989,14 @@ func _build_foliage() -> void:
 		mmi.multimesh = mm
 		mmi.texture = tex
 		mmi.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		if sway_shader != null and not ftype.begins_with("rocky_") and ftype not in FoliageScatter.STATIC_DETAILS and ftype not in ["rice_sheaf","marsh_stump"]:
+		if sway_shader != null and is_reactive and ftype not in ["rice_sheaf","marsh_stump"]:
 			var smat := ShaderMaterial.new()
 			smat.shader = sway_shader
 			smat.set_shader_parameter("sway_strength", float(sway_strengths.get(ftype, 4.1 if ftype in JungleMassifs.TREES else 2.7)))
 			smat.set_shader_parameter("sway_speed", 1.8)
 			mmi.material = smat
 			_airlift_materials.append(smat)
+			_wind_materials.append(smat)
 		_foliage_root.add_child(mmi)
 		_foliage_meshes[ftype]={"art":mm}
 		if ftype in JungleMassifs.TREES:
@@ -1164,6 +1178,7 @@ func _build_sector_sprite() -> void:
 		shared_palm_mat.set_shader_parameter("sway_strength", 4.0)
 		shared_palm_mat.set_shader_parameter("sway_speed", 1.4)
 		_airlift_materials.append(shared_palm_mat)
+		_wind_materials.append(shared_palm_mat)
 
 	var native_svg_cache: Dictionary = {}
 	var atlas_cache: Dictionary = {}
