@@ -57,6 +57,22 @@ func _run() -> void:
 	player.global_position = obj.zone
 	world._tick_station(0.0)
 	check(bool(obj.state.get("started")) and obj.stage == 0 and obj.cargo.size() == 1, "stage 1 activates and creates manifest")
+	var early_points:Array=obj.state.inventory_points
+	var early_per:=float(obj.route[1][3])/3.0
+	check(early_points.size()==3,"all three stock labels available before manifest")
+	player.global_position=early_points[2]
+	obj.tick(early_per*.5)
+	world._update_warehouse_visuals()
+	art._process(1.0)
+	check(obj.stage==0 and obj.cargo.size()==1 and is_equal_approx(float(obj.state.inventory_times[2]),early_per*.5),"inspection starts independently of courier")
+	check(absf(art.audit-1.0/6.0)<.001,"physical ledger reflects partial early inspection")
+	var early_ring:=false
+	for ring in world._collect_objective_rings():
+		if Vector2(ring.x,ring.y).distance_to(early_points[2])<.001 and absf(ring.w-.5)<.001:early_ring=true
+	check(early_ring,"inspection ring visible while courier still pending")
+	player.global_position=obj.zone
+	obj.tick(1.0)
+	check(is_equal_approx(float(obj.state.inventory_times[2]),early_per*.5),"early inspection pauses and preserves progress")
 	var manifest: Sprite2D = obj.cargo[0].box
 	check(manifest.texture.resource_path.ends_with("warehouse_manifest.svg"), "separate manifest artwork")
 	player.global_position = manifest.global_position
@@ -75,10 +91,10 @@ func _run() -> void:
 	check(valid, "walkable points and visible unconfirmed tags")
 	player.global_position = obj.zone
 	obj.tick(1.0)
-	check(obj.stage_time == 0.0, "outside all tags no advance")
+	check(is_equal_approx(obj.stage_time,per*.5), "outside all tags preserves earlier progress")
 	for i in [2,0,1]:
 		player.global_position = points[i]
-		obj.tick(per*0.5)
+		if i!=2:obj.tick(per*0.5)
 		world._update_warehouse_visuals()
 		var exact := false
 		for ring in world._collect_objective_rings():

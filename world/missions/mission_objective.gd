@@ -309,6 +309,7 @@ func _begin_stage() -> void:
 			cargo.append({"box": prop, "carrier": null})
 		else:
 			_add_cargo(checkpoint, zone)
+		if mode=="destroy" and stage==0:_ensure_inventory_points()
 	else:
 		checkpoint_prop = prop
 		if task[1]=="support_relay":
@@ -471,23 +472,15 @@ func _begin_stage() -> void:
 			state["archive_hold"] = 0.0
 			checkpoint = points[0]
 		elif task[1] == "inventory":
-			var points: Array[Vector2] = []
-			var tags: Array[Sprite2D] = []
-			var times: Array[float] = []
-			for i in 3:
-				var p := _spot((float(i) + 0.5) * TAU / 3.0, 115.0)
-				points.append(p)
-				times.append(0.0)
-				var tag: Sprite2D = mission.spawn_prop("samples", p)
-				tag.texture = preload("res://assets/missions/warehouse_tag_open.svg")
-				tag.scale = Vector2.ONE * (28.0 / tag.texture.get_width())
-				tag.offset.y = -tag.texture.get_height()*0.32
-				tags.append(tag)
-				_spawned.append(tag)
-			state["inventory_points"] = points
-			state["inventory_props"] = tags
-			state["inventory_times"] = times
-			checkpoint = points[0]
+			_ensure_inventory_points()
+			stage_time=float(state.get("inventory_total",0.0))
+			var points:Array=state.inventory_points
+			var times:Array=state.inventory_times
+			var per:=float(task[3])/3.0
+			for i in points.size():
+				if float(times[i])<per:
+					checkpoint=points[i]
+					break
 	_spawn_wave(5 if task[1] in ["secure", "archive", "route_mark", "depot_archive"] else 3)
 
 
@@ -581,10 +574,10 @@ func instruction() -> String:
 		if stage == 0:
 			for item in cargo:
 				if is_instance_valid(item.carrier):
-					return "1/4 · Принесите ведомость на склад · G — положить"
-			return "1/4 · Подберите ведомость запасов"
+					return "1–2/4 · Донесите ведомость · партии %d/3 · G — положить" % int(state.get("inventory_confirmed",0))
+			return "1–2/4 · Ведомость или осмотр партий · %d/3" % int(state.get("inventory_confirmed",0))
 		if stage == 1:
-			return "2/4 · Проверьте три отмеченные партии в любом порядке"
+			return "2/4 · Проверьте отмеченные партии · %d/3" % int(state.get("inventory_confirmed",0))
 		if stage == 2:
 			return "3/4 · Дождитесь учёта ведомости у склада"
 		return "4/4 · Завершите задачу склада"
@@ -671,6 +664,9 @@ func _tick_stage(delta: float) -> void:
 		_tick_capture_preparation(delta)
 		return
 	var task: Array = route[stage]
+	if mode=="destroy" and stage==0:
+		# Independent stock inspection is available while another player carries the ledger.
+		_advance_inventory(delta,float(route[1][3]))
 	if task[1]=="support_relay":
 		_tick_support_relay(delta,float(task[3]))
 		return
@@ -974,38 +970,74 @@ func _tick_archive(delta: float, total: float) -> void:
 # Fictional stocktaking: any unconfirmed label can be inspected, and
 # different operatives may work independently. This is purely a game
 # collection/inspection interaction; existing final objective logic is unchanged.
-func _tick_inventory(delta: float, total: float) -> void:
-	var points: Array = state.get("inventory_points", [])
-	var times: Array = state.get("inventory_times", [])
-	var tags: Array = state.get("inventory_props", [])
-	if points.size() != 3 or times.size() != 3:
-		return
-	var per := total / 3.0
-	var before := stage_time
-	stage_time = 0.0
-	var confirmed := 0
-	var next := -1
+func _ensure_inventory_points()->void:
+	if state.has("inventory_points"):return
+	var points:Array[Vector2]=[]
+	var tags:Array[Sprite2D]=[]
+	for i in 3:
+		var p:=_spot((float(i)+0.5)*TAU/3.0,115.0)
+		points.append(p)
+		var tag:Sprite2D=mission.spawn_prop("samples",p)
+		tag.texture=preload("res://assets/missions/warehouse_tag_open.svg")
+		tag.scale=Vector2.ONE*(28.0/tag.texture.get_width())
+		tag.offset.y=-tag.texture.get_height()*.32
+		tags.append(tag)
+		_spawned.append(tag)
+	state["inventory_points"]=points
+	state["inventory_props"]=tags
+	state["inventory_times"]=[0.0,0.0,0.0]
+	state["inventory_total"]=0.0
+	state["inventory_confirmed"]=0
+
+func _advance_inventory(delta:float,total:float)->int:
+	var points:Array=state.get("inventory_points",[])
+	var times:Array=state.get("inventory_times",[])
+	var tags:Array=state.get("inventory_props",[])
+	if points.size()!=3 or times.size()!=3:return 0
+	var per:=total/3.0
+	# Assign each operative to at most one nearby unfinished tag.
+	var occupied:Dictionary={}
+	for p in mission.alive_players():
+		var nearest:=-1
+		var distance:=32.0
+		for i in points.size():
+			var d:float=p.global_position.distance_to(points[i])
+			if float(times[i])<per and d<=distance:
+				distance=d
+				nearest=i
+		if nearest>=0:occupied[nearest]=true
+	var before:=float(state.get("inventory_total",0.0))
+	var progress:=0.0
+	var confirmed:=0
 	for i in points.size():
-		var old := float(times[i])
-		if old < per and mission.any_player_in_radius(points[i], 32.0):
-			times[i] = minf(per, old + delta)
-		if float(times[i]) >= per:
-			confirmed += 1
-			if old < per and i < tags.size() and is_instance_valid(tags[i]):
-				tags[i].texture = preload("res://assets/missions/warehouse_tag_checked.svg")
-				mission.notify_objective_message(self, "ПАРТИЯ ОТМЕЧЕНА")
-		elif next < 0:
-			next = i
-		stage_time += float(times[i])
-	if before < total*0.5 and stage_time >= total*0.5:
-		_spawn_wave(4)
-	state["inventory_confirmed"] = confirmed
-	if next >= 0:
-		checkpoint = points[next]
+		var old:=float(times[i])
+		if old<per and occupied.has(i):times[i]=minf(per,old+delta)
+		var value:=float(times[i])
+		progress+=value
+		if value>=per:
+			confirmed+=1
+			if old<per and i<tags.size() and is_instance_valid(tags[i]):
+				tags[i].texture=preload("res://assets/missions/warehouse_tag_checked.svg")
+				mission.notify_objective_message(self,"ПАРТИЯ %d ПОДТВЕРЖДЕНА"%(i+1))
+	state["inventory_total"]=progress
+	state["inventory_confirmed"]=confirmed
+	if before<total*.5 and progress>=total*.5:_spawn_wave(4)
+	return confirmed
+
+func _tick_inventory(delta: float, total: float) -> void:
+	var confirmed:=_advance_inventory(delta,total)
+	stage_time=float(state.get("inventory_total",0.0))
+	if confirmed<3:
+		var points:Array=state.get("inventory_points",[])
+		var times:Array=state.get("inventory_times",[])
+		for i in mini(points.size(),times.size()):
+			if float(times[i])<total/3.0:
+				checkpoint=points[i]
+				break
 		return
-	stage += 1
+	stage+=1
 	_begin_stage()
-	mission.notify_objective_message(self, instruction())
+	mission.notify_objective_message(self,instruction())
 
 
 func _start_main() -> void:
@@ -1197,7 +1229,7 @@ func status_text() -> String:
 		return "3/4 · %d%%" % roundi(_escort_ratio()*100.0)
 	if mode == "destroy" and not done and not failed and not route.is_empty():
 		if stage == 0:
-			return "1/4 · Ведомость"
+			return "Ведомость · партии %d/3" % int(state.get("inventory_confirmed",0))
 		if stage == 1:
 			return "2/4 · %d/3" % int(state.get("inventory_confirmed", 0))
 		if stage == 2:
