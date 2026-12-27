@@ -598,6 +598,9 @@ func instruction() -> String:
 			return "3/4 · Чтение записи · %dс"%maxi(0,ceili(float(state.get("hack_duration",45.0))*(1.0-float(state.get("progress",0.0)))))
 		return "3/4 · Читается запись · оставайтесь в круге" if state.get("reading",false) else "3/4 · Чтение ждёт · вернитесь к самолёту"
 	if mode == "upload" and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2 and not bool(state.get("upload_terminal_started",false)):return "1–2/3 · E — контрольная запись; груз можно доставить отдельно"
+			if stage>=2 and int(state.get("packets",0))==3:return "3/3 · E — поставьте контрольные печати"
 		if stage == 0:
 			for item in cargo:
 				if is_instance_valid(item.carrier):
@@ -1004,11 +1007,15 @@ func _begin_upload_record()->void:
 	state["upload_record_time"]=0.0
 	state["upload_record_ready"]=false
 	state["upload_cargo_ready"]=false
+	state["upload_terminal_started"]=false
+	state["upload_terminal_verified"]=false
 
 func _tick_upload_record(delta:float)->void:
 	var pos:Vector2=state.get("upload_record_pos",zone)
 	var duration:=float(route[1][3])
-	if not bool(state.get("upload_record_ready",false)) and mission.any_player_in_radius(pos,78.0):
+	var terminal:bool=mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled()
+	var prep_active:bool=bool(state.get("upload_terminal_started",false)) if terminal else mission.any_player_in_radius(pos,78.0)
+	if not bool(state.get("upload_record_ready",false)) and prep_active:
 		var before:=float(state.get("upload_record_time",0.0))
 		var after:=minf(duration,before+delta)
 		if before<duration*.5 and after>=duration*.5:_spawn_wave(4)
@@ -1313,6 +1320,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="upload":
+		if stage<2 and not bool(state.get("upload_terminal_started",false)):
+			return {"key":"upload_note","kind":"match","pos":state.get("upload_record_pos",zone),"title":"АРХИВ  /  КОНТРОЛЬНАЯ ЗАПИСЬ"}
+		if stage>=route.size() and int(state.get("packets",0))==3 and not bool(state.get("upload_terminal_verified",false)):
+			return {"key":"upload_stamp","kind":"timing","pos":zone,"title":"АРХИВ  /  КОНТРОЛЬНЫЕ ПЕЧАТИ"}
 	if mode=="deliver" and stage==0:
 		if not bool(state.get("dispatch_terminal_started",false)):
 			return {"key":"dispatch_labels","kind":"ledger","pos":state.get("dispatch_base",zone),"title":"ЛАГЕРНЫЙ АРХИВ  /  КВИТАНЦИИ"}
@@ -1369,6 +1381,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="upload":
+		if key=="upload_note":
+			state["upload_terminal_started"]=true
+			mission.notify_objective_message(self,"КОНТРОЛЬНАЯ ЗАПИСЬ · ОБРАБОТКА")
+		else:
+			state["upload_terminal_verified"]=true
+			mission.notify_objective_message(self,"АРХИВНЫЕ ПЕЧАТИ ПРИНЯТЫ")
 	elif mode=="deliver":
 		if key=="dispatch_labels":
 			state["dispatch_terminal_started"]=true
@@ -2643,6 +2662,11 @@ func _start_upload() -> void:
 
 
 func _tick_upload(delta: float) -> void:
+	var terminal:bool=mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled()
+	if terminal and int(state.get("packets",0))>=3:
+		state["online"]=false
+		if bool(state.get("upload_terminal_verified",false)):_finish("ПОМЕХИ ЗАДАВЛЕНЫ")
+		return
 	var radius := float(params.get("zone_radius", 60.0))
 	state["jammed"] = not mission.enemies_in_radius(zone,radius).is_empty()
 	state["online"] = not state.jammed and mission.any_player_in_radius(zone,radius)
@@ -2663,7 +2687,10 @@ func _tick_upload(delta: float) -> void:
 		state.progress=boundary
 		state["packets"]=current_packet+1
 		if current_packet==2:
-			_finish("ПОМЕХИ ЗАДАВЛЕНЫ")
+			if terminal:
+				state["online"]=false
+				mission.notify_objective_message(self,"ЗАПИСЬ ГОТОВА · E — ПОДТВЕРДИТЕ ПЕЧАТИ")
+			else:_finish("ПОМЕХИ ЗАДАВЛЕНЫ")
 		else:
 			state["ack_delay"]=1.2
 			mission.notify_objective_message(self,"ПАКЕТ ПРИНЯТ · %d/3" % int(state.packets))

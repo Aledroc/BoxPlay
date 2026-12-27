@@ -7,6 +7,11 @@ const ARROWS:=["↑","→","↓","←"]
 var puzzle:Dictionary={}
 var cursor:=0
 var swap_anchor:=-1
+var _timing_bar:Control
+var _timing_marker:ColorRect
+var _timing_phase:=0.0
+var _timing_manual:=false
+var _timing_position:=0.0
 var _title:Label
 var _instruction:Label
 var _tiles:HBoxContainer
@@ -20,6 +25,10 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 	rng.seed=seed_value
 	var target:Array[int]=[]
 	var values:Array[int]=[]
+	if kind=="timing":
+		target=[rng.randi_range(0,3),rng.randi_range(0,3)]
+		values=[-1,-1]
+		return {"kind":kind,"target":target,"values":values,"solved":false}
 	if kind=="missing":
 		for i in 4:
 			var v:=rng.randi_range(0,3)
@@ -89,6 +98,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 	puzzle=data
 	cursor=0
 	swap_anchor=-1
+	_timing_phase=0.0;_timing_position=0.0;_timing_manual=false
 	_title.text=title if not title.is_empty() else "ЛАБОРАТОРИЯ-4  /  УЧЕБНАЯ ПАНЕЛЬ %d"%(stage)
 	_refresh()
 	show()
@@ -96,6 +106,9 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 func _refresh(note:String="")->void:
 	for child in _tiles.get_children():
 		_tiles.remove_child(child);child.queue_free()
+	if puzzle.get("kind")=="timing":
+		_refresh_timing(note)
+		return
 	var rotate:bool=puzzle.get("kind")=="rotate"
 	var sorting:bool=puzzle.get("kind")=="sort"
 	var roster:bool=puzzle.get("kind")=="roster"
@@ -139,6 +152,52 @@ func _refresh(note:String="")->void:
 	var controls:="W/S переставить" if sorting else ("W/S повернуть" if rotate else "ENTER вписать")
 	_status.text="Совпало %d/%d · A/D выбрать · %s" % [confirmed,target.size(),controls] if note.is_empty() else note
 
+func _refresh_timing(note:String="")->void:
+	_instruction.text="Поставьте две печати в отмеченных окнах."
+	_reference.text="ПОЛЕВАЯ ЗАПИСЬ  /  КОНТРОЛЬНАЯ ПЕЧАТЬ"
+	var round_index:int=maxi(0,puzzle.values.find(-1))
+	_entered.text="ПЕЧАТЬ %d/2"%(round_index+1)
+	_timing_bar=Control.new();_timing_bar.custom_minimum_size=Vector2(350,48);_tiles.add_child(_timing_bar)
+	var base:=ColorRect.new();base.color=Color("#354332");base.position=Vector2(8,12);base.size=Vector2(334,20);_timing_bar.add_child(base)
+	var center:float=(float(puzzle.target[round_index])+1.0)/5.0
+	var window:=ColorRect.new();window.color=Color("#8c9c62");window.position=Vector2(8.0+334.0*(center-.14),12);window.size=Vector2(334*.28,20);_timing_bar.add_child(window)
+	_timing_marker=ColorRect.new();_timing_marker.color=Color("#e9cb85");_timing_marker.size=Vector2(4,34);_timing_bar.add_child(_timing_marker)
+	_status.text="ENTER — печать в окне · A/D — ручной шаг" if note.is_empty() else note
+	_update_timing_marker()
+
+
+func _update_timing_marker()->void:
+	if is_instance_valid(_timing_marker):_timing_marker.position=Vector2(6.0+334.0*_timing_position,5)
+
+
+func _process(delta:float)->void:
+	if visible and puzzle.get("kind")=="timing" and not _timing_manual:
+		_timing_phase=fposmod(_timing_phase+delta*.85,2.0)
+		_timing_position=1.0-absf(1.0-_timing_phase)
+		_update_timing_marker()
+
+
+func _command_timing(action:String)->void:
+	if action in ["left","right"]:
+		_timing_manual=true
+		_timing_position=clampf(_timing_position+(.05 if action=="right" else -.05),0.0,1.0)
+		_update_timing_marker()
+		return
+	if action!="confirm":return
+	var i:int=puzzle.values.find(-1)
+	if i<0:return
+	var center:float=(float(puzzle.target[i])+1.0)/5.0
+	if absf(_timing_position-center)>.14:
+		_refresh("НЕ ПОПАЛО В ОКНО · ПОВТОРИТЕ")
+		return
+	puzzle.values[i]=puzzle.target[i]
+	if puzzle.values==puzzle.target:
+		puzzle.solved=true
+		solved.emit()
+		return
+	_refresh()
+
+
 func _choose_sort_tile(i:int)->void:
 	cursor=i
 	if swap_anchor<0:
@@ -152,6 +211,9 @@ func _choose_sort_tile(i:int)->void:
 
 func command(action:String)->void:
 	if not visible or puzzle.is_empty() or bool(puzzle.get("solved",false)):return
+	if puzzle.kind=="timing":
+		_command_timing(action)
+		return
 	var rotate:bool=puzzle.kind=="rotate"
 	var sorting:bool=puzzle.kind=="sort"
 	var slots:int=puzzle.values.size() if sorting or rotate else (3 if puzzle.kind in ["ledger","roster","map"] else 4)
