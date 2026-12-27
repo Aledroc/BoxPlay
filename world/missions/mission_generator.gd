@@ -74,6 +74,13 @@ const SIDE_OBJECTIVE_TYPES: Array[Dictionary] = [
 		"kind": "medical_camp",
 		"bonus_xp": 160,
 	},
+	{
+		"id": "side_waypost",
+		"title": "ПУТЕВОЙ ПОСТ",
+		"desc": "Сверьте карту гражданского маршрута и дождитесь записи у радиостола.",
+		"kind": "waypost",
+		"bonus_xp": 170,
+	},
 ]
 
 ## Kept for backward compatibility with older scenes/assets.
@@ -265,12 +272,12 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	var side_pool: Array[Dictionary] = []
 	side_pool.append_array(SIDE_OBJECTIVE_TYPES if station_count<=0 else SIDE_OBJECTIVE_TYPES.slice(0,4))
 	_shuffle(side_pool, rng)
-	# Reserve two distinct optional camps in normal sorties if space allows,
+	# Reserve three distinct optional sites in normal sorties if space allows,
 	# retaining the seeded variety of the remaining jobs.
 	if station_count<=0:
 		var available:=mini(side_count,maxi(0,candidates.size()-count))
 		if available>0 and available<side_pool.size():
-			var reserved:=["side_infected_camp","side_medical_camp"]
+			var reserved:=["side_infected_camp","side_medical_camp","side_waypost"]
 			for r in mini(available,reserved.size()):
 				for i in side_pool.size():
 					if side_pool[i].id==reserved[r]:
