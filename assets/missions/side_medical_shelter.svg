@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="300" viewBox="0 0 128 100">
+<g stroke="#191d14" stroke-linejoin="round" stroke-linecap="round">
+<!-- canvas roof faces and a torn hem -->
+<path d="M15 68L16 39L52 9L111 36L113 69L90 87L29 69Z" fill="#4a4931" stroke-width="4"/>
+<path d="M17 39L52 9L111 36L79 59Z" fill="#a5a36d" stroke-width="3.1"/>
+<path d="M52 9L111 36L113 68L106 54L96 59L91 51L79 59Z" fill="#77764e" stroke-width="3"/>
+<path d="M17 39L52 9L48 35L29 54Z" fill="#bcb782" stroke-width="1.6"/>
+<path d="M31 34L56 16L84 29M41 49L69 25L98 37M62 54L89 33" fill="none" stroke="#656440" stroke-width="1.5"/>
+<path d="M18 45L17 76L22 77L23 43M78 59L78 91L84 93L84 56M109 56L109 75L114 72L113 51" fill="#a88a53" stroke-width="3.4"/>
+<path d="M25 51L25 69L72 88L72 60Z" fill="#343a29" stroke-width="2.4"/>
+<path d="M25 68L34 62L43 70L56 71L72 87L25 70Z" fill="#706545" stroke-width="2"/>
+<path d="M28 52L46 58L46 74L28 68Z" fill="#8a8052" stroke-width="1.5"/>
+<path d="M43 40L68 50L68 62L43 52Z" fill="#c6bf91" stroke-width="1.7"/>
+<path d="M52 46L57 48L57 51L61 53L61 56L57 54L57 58L54 57L54 53L50 51L50 48L54 50L54 46Z" fill="#495c3b" stroke="none"/>
+<path d="M52 10L78 21L110 36" stroke="#ddd09a" stroke-width="1.6" fill="none"/>
+</g></svg>

@@ -67,6 +67,13 @@ const SIDE_OBJECTIVE_TYPES: Array[Dictionary] = [
 		"kind": "infested_camp",
 		"bonus_xp": 150,
 	},
+	{
+		"id": "side_medical_camp",
+		"title": "ЗАБРОШЕННЫЙ ЛАЗАРЕТ",
+		"desc": "Найдите две записи в лазарете и восстановите список эвакуированных.",
+		"kind": "medical_camp",
+		"bonus_xp": 160,
+	},
 ]
 
 ## Kept for backward compatibility with older scenes/assets.
@@ -258,16 +265,18 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	var side_pool: Array[Dictionary] = []
 	side_pool.append_array(SIDE_OBJECTIVE_TYPES if station_count<=0 else SIDE_OBJECTIVE_TYPES.slice(0,4))
 	_shuffle(side_pool, rng)
-	# Reserve one actual optional infestation in a normal sortie, while
-	# retaining the seeded variety of the other side jobs.
+	# Reserve two distinct optional camps in normal sorties if space allows,
+	# retaining the seeded variety of the remaining jobs.
 	if station_count<=0:
 		var available:=mini(side_count,maxi(0,candidates.size()-count))
 		if available>0 and available<side_pool.size():
-			for i in range(available,side_pool.size()):
-				if side_pool[i].id=="side_infected_camp":
-					var displaced:=side_pool[available-1]
-					side_pool[available-1]=side_pool[i];side_pool[i]=displaced
-					break
+			var reserved:=["side_infected_camp","side_medical_camp"]
+			for r in mini(available,reserved.size()):
+				for i in side_pool.size():
+					if side_pool[i].id==reserved[r]:
+						var displaced:=side_pool[r]
+						side_pool[r]=side_pool[i];side_pool[i]=displaced
+						break
 	var side_objectives: Array[Dictionary] = []
 	for si in side_count:
 		var cand_idx := count + si
