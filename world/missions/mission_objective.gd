@@ -724,8 +724,20 @@ func instruction() -> String:
 		return "4/4 · Ведите выживших к площадке · спасено %d/%d"%[rescued,total]
 	if mode == "escort" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if stage<2 and not bool(state.get("escort_terminal_started",false)):return "1–2/4 · E — путевой лист; доставьте груз независимо"
-			if stage>=2 and bool(state.get("unloading",false)) and float(state.get("unload_progress",0.0))>=1.0:return "4/4 · E — подтвердите приёмку груза"
+			if stage<2:
+				var recording:=bool(state.get("escort_terminal_started",false))
+				var ready:=bool(state.get("escort_check_ready",false))
+				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
+				var seconds:=_escort_check_seconds()
+				if carrying:
+					if not recording:return "1/4 · Донесите груз к джипу · затем лист [E]"
+					return "1/4 · Донесите груз к джипу · G — положить"
+				if not recording:return "2/4 · E — путевой лист" if stage==1 else "1–2/4 · E — путевой лист; доставьте груз независимо"
+				if ready:return "1/4 · Ведомость готова · подберите груз"
+				if seconds==0:return "2/4 · Ведомость готовится · освободите площадку" if stage==1 else "1–2/4 · Подберите груз; освободите площадку"
+				return "2/4 · Ведомость %dс · можно отойти"%seconds if stage==1 else "1–2/4 · Ведомость %dс · можно отойти за грузом"%seconds
+			if bool(state.get("unloading",false)) and float(state.get("unload_progress",0.0))>=1.0:
+				return "4/4 · Приёмка подтверждена · завершение" if bool(state.get("escort_terminal_received",false)) else "4/4 · E — подтвердите приёмку груза"
 		if stage == 0:
 			for item in cargo:
 				if is_instance_valid(item.carrier):
@@ -1053,6 +1065,9 @@ func _begin_escort_check()->void:
 	state["escort_cargo_ready"]=false
 	state["escort_terminal_started"]=false
 	state["escort_terminal_received"]=false
+
+func _escort_check_seconds()->int:
+	return maxi(0,ceili(float(route[1][3])-float(state.get("escort_check_time",0.0))))
 
 func _tick_escort_preparation(delta:float)->void:
 	var duration:=float(route[1][3])
@@ -2233,6 +2248,16 @@ func status_text() -> String:
 			return "3/4 · %d%%" % roundi(clampf(float(state.get("open_progress",0.0)),0.0,1.0)*100.0)
 		return "4/4 · %d/%d" % [int(state.get("rescued",0)),int(params.get("count",2))]
 	if mode == "escort" and not done and not failed and not route.is_empty():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if stage<2:
+				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
+				var seconds:=_escort_check_seconds()
+				if carrying:return "Груз · затем E" if not bool(state.get("escort_terminal_started",false)) else "Груз · к джипу"
+				if not bool(state.get("escort_terminal_started",false)):return "Лист [E]"
+				if bool(state.get("escort_check_ready",false)):return "Груз · лист готов"
+				if seconds==0:return "Площадка занята" if stage==1 else "Груз · площадка"
+				return "Ведомость %dс"%seconds if stage==1 else "Груз · ведомость %dс"%seconds
+			if bool(state.get("unloading",false)) and float(state.get("unload_progress",0.0))>=1.0:return "Приёмка принята" if bool(state.get("escort_terminal_received",false)) else "Приёмка [E]"
 		if stage == 0:
 			return "Груз · ведомость %d%%" % roundi(clampf(float(state.get("escort_check_time",0.0))/float(route[1][3]),0.0,1.0)*100.0)
 		if stage == 1:

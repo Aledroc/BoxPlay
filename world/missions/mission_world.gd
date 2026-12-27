@@ -5948,9 +5948,11 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 				if not offer.is_empty():pos=Vector2(offer.pos)
 		if obj.mode=="flag" and obj.stage<2:pos=obj.zone
 		if obj.mode == "escort":
-			var jp: Node2D = obj.state.get("jeep")
-			if is_instance_valid(jp):
-				pos = jp.global_position
+			if obj.stage>=obj.route.size():
+				var jp:Node2D=obj.state.get("jeep")
+				if is_instance_valid(jp):pos=jp.global_position
+			elif obj.cargo.is_empty() and bool(obj.state.get("escort_terminal_started",false)) and not bool(obj.state.get("escort_check_ready",false)) and float(obj.state.get("escort_check_time",0.0))>=float(obj.route[1][3]):
+				pos=obj.zone
 		elif obj.mode == "boss" and obj.stage >= obj.route.size():
 			var commander: Node2D = obj.state.get("boss")
 			if is_instance_valid(commander):
