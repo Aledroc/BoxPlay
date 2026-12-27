@@ -1353,6 +1353,34 @@ func accept_late_join_replica(slot:int,newcomer:bool)->void:
 
 # A call reserves exactly one existing team token per fallen slot. Recovery
 # is confirmed only at touchdown; repeated requests cannot reserve it twice.
+# Reinforcements prefer the casualty's actual death spot, not the initial
+# landing or caller's cursor. Search only connected walkable dry ground and
+# keep a visible safe gap from every living infected and other operatives.
+const REINFORCE_CLEAR_RADIUS:=120.
+const REINFORCE_SEARCH_RADIUS:=320.
+
+func _reinforcement_ground_clear(point:Vector2,actor:PlayerEntity,reserved:Array)->bool:
+	if not point.is_finite() or not is_spawn_pos_walkable(point,16.):return false
+	for other in reserved:
+		if point.distance_to(Vector2(other))<35.:return false
+	for p in get_alive_players():
+		if p!=actor and p.global_position.distance_to(point)<35.:return false
+	if is_instance_valid(entities):
+		for enemy in enemies():
+			if is_instance_valid(enemy) and not enemy.is_queued_for_deletion() and not bool(enemy.get("is_dead")) and enemy.global_position.distance_to(point)<REINFORCE_CLEAR_RADIUS:return false
+	return true
+
+func _find_reinforcement_ground(origin:Vector2,actor:PlayerEntity,reserved:Array)->Vector2:
+	if _reinforcement_ground_clear(origin,actor,reserved):return origin.snapped(Vector2(.25,.25))
+	# Rings ordered nearest first; no random teleport or unsafe fallback.
+	for ring in range(1,9):
+		var radius:=REINFORCE_SEARCH_RADIUS*float(ring)/8.
+		var count:=maxi(8,ring*8)
+		for i in count:
+			var candidate:=origin+Vector2.from_angle(float(i)*TAU/float(count))*radius
+			if _reinforcement_ground_clear(candidate,actor,reserved):return candidate.snapped(Vector2(.25,.25))
+	return Vector2.INF
+
 func revive_dead_players_at(pos:Vector2,medkit_bonus:int=0)->int:
 	if _is_lan_client() or _finished or reinforcement_in_flight():return 0
 	if reinforcements_left<=0:
@@ -1361,20 +1389,21 @@ func revive_dead_players_at(pos:Vector2,medkit_bonus:int=0)->int:
 	var spots:Dictionary={}
 	for p in players:
 		if not is_instance_valid(p) or not p.is_dead or reinforcements_left<=slots.size():continue
-		var candidate:=pos+Vector2(42.*slots.size(),0)
-		var selected:=Vector2.INF
-		for n in range(33):
-			var test:=candidate if n==0 else pos+Vector2.from_angle(float(n%8)*PI/4.)*(36.+float(n/8)*24.)
-			var clear:=is_spawn_pos_walkable(test,16.)
-			for other in spots.values():
-				if test.distance_to(other)<35.:clear=false
-			if clear:selected=test.snapped(Vector2(.25,.25));break
+		var death:Vector2=p.get_meta("operation_death_pos",p.global_position)
+		if not death.is_finite():death=pos
+		if not p.has_meta("operation_death_pos"):p.set_meta("operation_death_pos",death)
+		var selected:=_find_reinforcement_ground(death,p,spots.values())
 		if not selected.is_finite():continue
 		slots.append(p.player_index);spots[p.player_index]=selected
-	if slots.is_empty():return 0
+	if slots.is_empty():
+		_notify("ПОДКРЕПЛЕНИЕ: НЕТ БЕЗОПАСНОЙ ПЛОЩАДКИ РЯДОМ");return 0
 	slots.sort()
-	_begin_reinforcement_flight(slots,spots,pos,medkit_bonus)
+	var center:=Vector2.ZERO
+	for spot in spots.values():center+=Vector2(spot)
+	center/=float(spots.size())
+	_begin_reinforcement_flight(slots,spots,center,medkit_bonus)
 	return slots.size()
+
 
 func _begin_reinforcement_flight(slots:Array[int],spots:Dictionary,pos:Vector2,medkit_bonus:int)->void:
 	reinforcements_left-=slots.size()
@@ -1420,7 +1449,25 @@ func _tick_reinforcement_flight(delta:float)->void:
 			if age<REINFORCEMENT_FLIGHT_VISUAL.touchdown_time(i):continue
 			flight.landed=int(flight.landed)|bit
 			if p.is_dead:
+				if p.has_meta("operation_death_pos"):
+					var death:Vector2=p.get_meta("operation_death_pos")
+					var others:Array=[]
+					for key in flight.spots:
+						if int(key)!=slot:others.append(flight.spots[key])
+					if not _reinforcement_ground_clear(Vector2(flight.spots[slot]),p,others):
+						var alternative:=_find_reinforcement_ground(death,p,others)
+						if not alternative.is_finite():
+							# Enemies moved into the landing area; do not spend a
+							# token on an unsafe arrival. Retry the ordinary call.
+							p.finish_airlift();p.global_position=death
+							if is_instance_valid(p.visual_root):p.visual_root.modulate.a=.35
+							reinforcements_left=mini(reinforcements_max,reinforcements_left+1)
+							reinforcements_regen_remaining=0.;_sync_reinforcement_reserve()
+							_notify("ВЫСАДКА ОТМЕНЕНА — ЗОНА ЗАНЯТА")
+							continue
+						flight.spots[slot]=alternative
 				p.resurrect(p.max_health,flight.spots[slot])
+				p.remove_meta("operation_death_pos")
 				p.finish_airlift()
 				p.grant_spawn_invulnerability(2.)
 				if int(flight.bonus)>0:p.refill_medkits(clampi(int(flight.bonus),0,PlayerEntity.MAX_MEDKITS))
@@ -2414,6 +2461,7 @@ func _on_player_died(dead_player:CreatureBase)->void:
 		super._on_player_died(dead_player);return
 	if _is_lan_client():_update_spectator_state();return
 	var dp:=dead_player as PlayerEntity
+	dp.set_meta("operation_death_pos",dp.global_position)
 	_mission_deaths+=1
 	if dp.last_attacker is PlayerEntity and dp.last_attacker!=dp:
 		friendly_fire_kills+=1
