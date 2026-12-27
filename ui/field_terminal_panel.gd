@@ -22,6 +22,23 @@ var _reference:Label
 var _entered:Label
 var _panel:PanelContainer
 
+# Native faceted cabinet: dark contour and small inset metal highlights,
+# reserved outside the functional screen so no new panel obscures input.
+class FieldRegisterCabinet extends PanelContainer:
+	func _ready()->void:resized.connect(queue_redraw)
+	func _draw()->void:
+		if size.x<40 or size.y<40:return
+		var edge:=Color("#1a2118")
+		draw_rect(Rect2(Vector2(1.5,1.5),size-Vector2(3,3)),edge,false,3)
+		draw_line(Vector2(9,4),Vector2(size.x-9,4),Color("#c1ad70"),1.5,true)
+		draw_line(Vector2(4,9),Vector2(4,size.y-9),Color("#a99b6b"),1.5,true)
+		draw_line(Vector2(9,size.y-4),Vector2(size.x-9,size.y-4),Color("#4b5039"),2.0,true)
+		draw_line(Vector2(size.x-4,9),Vector2(size.x-4,size.y-9),Color("#4b5039"),2.0,true)
+		for p in [Vector2(7,7),Vector2(size.x-7,7),Vector2(7,size.y-7),size-Vector2(7,7)]:
+			draw_circle(p,3.8,edge)
+			draw_circle(p,2.4,Color("#8d8558"))
+			draw_line(p-Vector2(1.3,1),p+Vector2(1.3,1),Color("#424933"),1.0,true)
+
 static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=seed_value
@@ -31,6 +48,10 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 		return _make_path(rng)
 	if kind=="lines":
 		return _make_lines(rng)
+	if kind=="echo":
+		for i in 4:
+			target.append(rng.randi_range(0,3));values.append(-1)
+		return {"kind":kind,"target":target,"values":values,"preview":true,"solved":false}
 	if kind=="grid":
 		var first:=rng.randi_range(0,24)
 		target=[first,(first+rng.randi_range(1,24))%25];values=[-1,-1]
@@ -97,9 +118,9 @@ func _ready()->void:
 	var center:=CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	_panel=PanelContainer.new()
+	_panel=FieldRegisterCabinet.new()
 	_panel.custom_minimum_size=Vector2(420,0)
-	_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#343a2c"),Color("#a89963"),3,2,14,12))
+	_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#353d2c"),Color("#9a8b5e"),4,2,16,13))
 	center.add_child(_panel)
 	var col:=VBoxContainer.new()
 	col.add_theme_constant_override("separation",10)
@@ -151,6 +172,9 @@ func _refresh(note:String="")->void:
 		return
 	if puzzle.get("kind")=="grid":
 		_refresh_grid(note)
+		return
+	if puzzle.get("kind")=="echo":
+		_refresh_echo(note)
 		return
 	var rotate:bool=puzzle.get("kind")=="rotate"
 	var sorting:bool=puzzle.get("kind")=="sort"
@@ -226,7 +250,7 @@ func _refresh_path(note:String="")->void:
 	var current:int=puzzle.values[-1]
 	for i in 25:
 		var b:=Button.new()
-		b.custom_minimum_size=Vector2(45,34)
+		b.custom_minimum_size=Vector2(45,30)
 		b.focus_mode=Control.FOCUS_NONE
 		var wall:bool=i in puzzle.blocked
 		var trail:bool=i in puzzle.values
@@ -380,7 +404,7 @@ func _refresh_shape(note:String="")->void:
 	body.add_theme_constant_override("separation",6)
 	_tiles.add_child(body)
 	var graph:=ArchiveInkGraph.new()
-	graph.custom_minimum_size=Vector2(390,120)
+	graph.custom_minimum_size=Vector2(390,108)
 	graph.sample=puzzle.target;graph.drawn=puzzle.values
 	body.add_child(graph)
 	var knobs:=HBoxContainer.new();knobs.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -442,7 +466,7 @@ func _refresh_arcade(note:String="")->void:
 	body.add_theme_constant_override("separation",4)
 	_tiles.add_child(body)
 	var graph:=ArchiveStripGame.new()
-	graph.custom_minimum_size=Vector2(390,135)
+	graph.custom_minimum_size=Vector2(390,125)
 	graph.data=puzzle
 	body.add_child(graph);_arcade_graph=graph
 	var controls:=HBoxContainer.new();controls.alignment=BoxContainer.ALIGNMENT_CENTER
@@ -542,7 +566,7 @@ func _refresh_grid(note:String="")->void:
 			grid.add_child(label)
 			continue
 		var i:=(row-1)*5+col-1
-		var b:=Button.new();b.custom_minimum_size=Vector2(46,31);b.focus_mode=Control.FOCUS_NONE
+		var b:=Button.new();b.custom_minimum_size=Vector2(46,25);b.focus_mode=Control.FOCUS_NONE
 		var selected:bool=i==int(puzzle.position)
 		var accepted:bool=i in puzzle.values
 		var fill:=Color("#606e45") if accepted else Color("#2d3929")
@@ -579,6 +603,55 @@ func _command_grid(action:String)->void:
 			if puzzle.values==puzzle.target:
 				puzzle.solved=true;solved.emit();return
 			_refresh("ПЕРВАЯ ПЕЧАТЬ ПРИНЯТА")
+
+# Memory round on an imaginary paper sequence. An explicit preview
+# can always be reopened without withdrawing already correct stamps.
+func _refresh_echo(note:String="")->void:
+	var showing:bool=bool(puzzle.preview)
+	_instruction.text="Запомните рисунок печатей и повторите стрелками." if showing else "Повторите ленту из памяти."
+	var example:Array[String]=[]
+	var entered:Array[String]=[]
+	for i in puzzle.target.size():
+		example.append(ARROWS[int(puzzle.target[i])] if showing else "▪")
+		entered.append(ARROWS[int(puzzle.values[i])] if int(puzzle.values[i])>=0 else "□")
+	_reference.text="ОБРАЗЕЦ   "+"    ".join(example)
+	_entered.text="ВВОД   "+"    ".join(entered)
+	var pad:=GridContainer.new();pad.columns=3
+	pad.add_theme_constant_override("h_separation",5)
+	pad.add_theme_constant_override("v_separation",5)
+	_tiles.add_child(pad)
+	for i in 9:
+		var step:int=0 if i==1 else 3 if i==3 else 1 if i==5 else 2 if i==7 else -1
+		if step<0:
+			var spacer:=Control.new();spacer.custom_minimum_size=Vector2(56,44);pad.add_child(spacer);continue
+		var b:=Button.new();b.text=ARROWS[step];b.custom_minimum_size=Vector2(56,44);VietnamTheme.apply_button(b,23)
+		b.disabled=showing
+		b.pressed.connect(_echo_press.bind(step))
+		pad.add_child(b)
+	var found:=0
+	for v in puzzle.values:
+		if int(v)>=0:found+=1
+	_status.text=("ENTER — скрыть образец" if showing else "Печати %d/4 · W/A/S/D — повторить · ENTER — подсказка"%found) if note.is_empty() else note
+
+func _echo_press(direction:int)->void:
+	if bool(puzzle.preview) or bool(puzzle.solved):return
+	var index:int=puzzle.values.find(-1)
+	if index<0:return
+	if direction!=int(puzzle.target[index]):
+		_refresh("НЕ ТА ПЕЧАТЬ · ENTER — ПОСМОТРЕТЬ ОБРАЗЕЦ")
+		return
+	puzzle.values[index]=direction
+	if puzzle.values==puzzle.target:
+		puzzle.solved=true;solved.emit();return
+	_refresh()
+
+func _command_echo(action:String)->void:
+	match action:
+		"confirm":puzzle.preview=not bool(puzzle.preview);_refresh()
+		"up":_echo_press(0)
+		"right":_echo_press(1)
+		"down":_echo_press(2)
+		"left":_echo_press(3)
 
 func _refresh_timing(note:String="")->void:
 	_instruction.text="Поставьте две печати в отмеченных окнах."
@@ -663,6 +736,9 @@ func command(action:String)->void:
 		return
 	if puzzle.kind=="grid":
 		_command_grid(action)
+		return
+	if puzzle.kind=="echo":
+		_command_echo(action)
 		return
 	var rotate:bool=puzzle.kind=="rotate"
 	var sorting:bool=puzzle.kind=="sort"

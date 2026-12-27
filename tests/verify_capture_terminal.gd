@@ -39,13 +39,18 @@ func _run()->void:
 	world._open_field_terminal(p)
 	var values:Array=panel.puzzle.values
 	target=panel.puzzle.target
-	for i in values.size():
-		panel._choose_sort_tile(i);panel._choose_sort_tile(values.find(target[i]))
+	var echo:bool=panel.puzzle.kind=="echo" and bool(panel.puzzle.preview)
 	panel.command("confirm")
+	panel._echo_press((int(target[0])+1)%4)
+	var echo_wrong:bool=values[0]==-1
+	panel._echo_press(int(target[0]))
+	panel.command("confirm");panel.command("confirm")
+	var echo_saved:bool=values[0]==target[0]
+	for v in target.slice(1):panel._echo_press(int(v))
 	for enemy in world.enemies():enemy.queue_free()
 	await get_tree().process_frame
 	obj.tick(2.0)
-	var c:bool=final_gate and obj.state.capture_terminal_verified and obj.state.progress>0.0 and not panel.visible and not p.input_locked
+	var c:bool=echo and echo_wrong and echo_saved and final_gate and obj.state.capture_terminal_verified and obj.state.progress>0.0 and not panel.visible and not p.input_locked
 	print("CAPTURE_TERMINAL ordinary_transport_and_resume=",a," automatic_prep=",b," registration_then_flag=",c)
 	obj.cleanup();obj=null;world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)
