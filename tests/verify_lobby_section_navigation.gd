@@ -65,10 +65,10 @@ func run()->void:
 				for part in rig.ORDER:
 					var sprite:Sprite2D=rig.get_part(part)
 					pose[part]=sprite.get_global_transform()
-				# Each real part rectangle, including ears/boots, must sit
-				# inside the mount's safe interior, not merely its outer rect.
+				# Keep each real part inside the reserved layout, while the
+				# full silhouette intentionally rises above the lowered card.
 				var stage:Control=lobby._skin_preview_stage
-				var safe:=Rect2(Vector2(22,30),stage.custom_minimum_size-Vector2(44,60))
+				var safe:=Rect2(Vector2(5,5),stage.custom_minimum_size-Vector2(10,14))
 				for part in rig.ORDER:
 					var sprite:Sprite2D=rig.get_part(part)
 					if not sprite.is_visible_in_tree() or not is_instance_valid(sprite.texture):continue
@@ -86,7 +86,7 @@ func run()->void:
 		ck(names_ok,"%s all 14 canonical callsigns in roster and title"%dims)
 		ck(thumbs_ok,"%s all 14 roster thumbnails use native authored atlas parts"%dims)
 		ck(dossier_ok,"%s all 14 role/profile/quote from canon and visibly fit portrait"%dims)
-		ck(portrait_fits,"%s all 14 native full-body part rectangles sit safely inside enlarged archival mount"%dims)
+		ck(portrait_fits,"%s all 14 native full-body part rectangles fit the foreground stage"%dims)
 		await frames()
 		ck(lobby._skin_scroll.get_global_rect().grow(1.0).encloses(lobby._skin_buttons["boykisser"].get_global_rect()),"selected final row autoscrolls into visible roster")
 		var brief:String=lobby._skin_dossier_text.text

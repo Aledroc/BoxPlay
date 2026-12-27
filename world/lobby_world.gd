@@ -2638,6 +2638,7 @@ func _build_skin_modal(root: Control) -> void:
 	_skin_preview_stage.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	_skin_preview_stage.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	_skin_preview_stage.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_skin_preview_stage.clip_contents=false
 	field.add_child(_skin_preview_stage)
 	var mat:=TextureRect.new()
 	mat.name="ArchiveIllustrationMat"
@@ -2645,13 +2646,19 @@ func _build_skin_modal(root: Control) -> void:
 	mat.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	mat.stretch_mode=TextureRect.STRETCH_SCALE
 	mat.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# The archive card is the background, lowered behind the full silhouette.
+	# The figure can break the upper rim while its boots stay on the card.
+	mat.offset_left=9.;mat.offset_right=-9.;mat.offset_top=57.;mat.offset_bottom=-8.
 	mat.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	mat.z_index=0
 	_skin_preview_stage.add_child(mat)
 	_skin_preview_holder=Node2D.new()
+	_skin_preview_holder.z_index=24
 	_skin_preview_stage.add_child(_skin_preview_holder)
 	_skin_preview_sprite=AnimatedSprite2D.new()
 	_skin_preview_sprite.position=_skin_preview_stage.custom_minimum_size*0.5
 	_skin_preview_sprite.scale=Vector2.ONE*1.1
+	_skin_preview_sprite.z_index=24
 	_skin_preview_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	_skin_preview_stage.add_child(_skin_preview_sprite)
 	var open_record:=VBoxContainer.new()
@@ -2976,12 +2983,11 @@ func _refresh_static_skin_pose()->void:
 			found=true
 		if found and bounds.size.x>0.0 and bounds.size.y>0.0:
 			var stage:=_skin_preview_stage.custom_minimum_size
-			# The archive mount grew, not the operative. Preserve the prior
-			# 158x206 pose envelope and leave real paper clearance on all
-			# sides, including ear/helmet tips and the bottom of both boots.
-			var factor:=minf((stage.x-50.0)/bounds.size.x,(stage.y-66.0)/bounds.size.y)
+			# A full-body foreground cutout: keep the complete native rig
+			# inside the layout stage, but intentionally above the paper rim.
+			var factor:=minf((stage.x-12.0)/bounds.size.x,(stage.y-30.0)/bounds.size.y)
 			rig.scale=Vector2.ONE*factor
-			rig.position=stage*0.5-bounds.get_center()*factor
+			rig.position=Vector2(stage.x*.5-bounds.get_center().x*factor,stage.y-18.-bounds.end.y*factor)
 			return
 	rig.hide();rig.queue_free();_skin_preview_rig=null
 	# Compatibility fallback is also a single frame, never a walking loop.
@@ -2993,6 +2999,12 @@ func _refresh_static_skin_pose()->void:
 				_skin_preview_sprite.animation=anim
 				_skin_preview_sprite.frame=0
 				_skin_preview_sprite.stop()
+				var tex:Texture2D=_skin_preview_sprite.sprite_frames.get_frame_texture(anim,0)
+				if is_instance_valid(tex) and tex.get_size().x>0 and tex.get_size().y>0:
+					var stage:=_skin_preview_stage.custom_minimum_size
+					var fit:=minf((stage.x-12.)/tex.get_size().x,(stage.y-30.)/tex.get_size().y)
+					_skin_preview_sprite.scale=Vector2.ONE*fit
+					_skin_preview_sprite.position=Vector2(stage.x*.5,stage.y-18.-tex.get_size().y*fit*.5)
 				_skin_preview_sprite.show()
 				break
 
