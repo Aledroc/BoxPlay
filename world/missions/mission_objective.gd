@@ -634,7 +634,10 @@ func instruction() -> String:
 	if mode=="nests" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage==0 and not bool(state.get("trace_terminal_started",false)):return "1/4 · E — планшет условных образцов"
-			if stage==2:return "3/4 · E — сверка результата анализа" if bool(state.get("trace_analysis_ready",false)) else "3/4 · Анализ образца · %dс"%maxi(0,ceili(float(route[2][3])-stage_time))
+			if stage==2:
+				if bool(state.get("trace_analysis_ready",false)):return "3/4 · E — сверка результата анализа"
+				var remaining:=maxi(0,ceili(float(route[2][3])-stage_time))
+				return "3/4 · Анализ образца · %dс · оставайтесь в круге" % remaining if remaining>0 else "3/4 · Освободите площадку и вернитесь к анализатору"
 		if stage==0:return "1/4 · Отметьте независимые следы в любом порядке · %d/3" % int(state.get("traces",0))
 		if stage==1:return "2/4 · Отнесите игровой образец к анализатору · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Подберите образец"
 		if stage==2:return "3/4 · Дождитесь результата анализа рядом с маяком"
@@ -2218,9 +2221,16 @@ func status_text() -> String:
 			return "1/2 · %d/3 · ждут %d" % [int(state.get("survey_count",0)),pending] if pending>0 else "1/2 · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · " + _defense_status()
 	if mode=="nests" and not done and not failed and not route.is_empty():
-		if stage==0:return "1/4 · %d/3" % int(state.get("traces",0))
-		if stage==1:return "2/4 · Образец"
-		if stage==2:return "3/4 · %dс" % maxi(0,ceili(float(route[2][3])-stage_time))
+		if stage==0:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled() and not bool(state.get("trace_terminal_started",false)):return "1/4 · Планшет [E]"
+			return "1/4 · %d/3" % int(state.get("traces",0))
+		if stage==1:return "2/4 · Образец · нести" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Образец · забрать"
+		if stage==2:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+				if bool(state.get("trace_terminal_verified",false)):return "3/4 · Сверено"
+				if bool(state.get("trace_analysis_ready",false)):return "3/4 · Сверка [E]"
+			var remaining:=maxi(0,ceili(float(route[2][3])-stage_time))
+			return "3/4 · Анализ %dс" % remaining if remaining>0 else "3/4 · Зона занята"
 		return "4/4 · %d/%d" % [_destroyed_nests_count(),_total_nests_count()]
 	if mode == "blackbox_hack" and not done and not failed and not route.is_empty():
 		if stage==0:return "Модуль · записи %d/2" % int(state.get("plane_record_count",0))
