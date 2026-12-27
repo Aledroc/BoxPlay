@@ -152,6 +152,14 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 func _refresh(note:String="")->void:
 	for child in _tiles.get_children():
 		_tiles.remove_child(child);child.queue_free()
+	# A complete local solution can survive an interrupted submission.
+	# Show a clear retry rather than repeating an already finished puzzle.
+	if bool(puzzle.get("solved",false)):
+		_instruction.text="Запись сохранилась после прерывания."
+		_reference.text="ВВОД ЗАВЕРШЁН"
+		_entered.text="ПОДТВЕРДИТЕ ЗАПИСЬ"
+		_status.text="ENTER — повторить подтверждение"
+		return
 	if puzzle.get("kind")=="timing":
 		_refresh_timing(note)
 		return
@@ -676,7 +684,7 @@ func _process(delta:float)->void:
 		puzzle.phase=minf(1.0,float(puzzle.phase)+delta/2.5)
 		if is_instance_valid(_arcade_graph):_arcade_graph.queue_redraw()
 		if float(puzzle.phase)>=1.0:_arcade_advance()
-	if visible and puzzle.get("kind")=="timing" and not _timing_manual:
+	if visible and puzzle.get("kind")=="timing" and not _timing_manual and not bool(puzzle.get("solved",false)):
 		_timing_phase=fposmod(_timing_phase+delta*.85,2.0)
 		_timing_position=1.0-absf(1.0-_timing_phase)
 		_update_timing_marker()
@@ -715,7 +723,10 @@ func _choose_sort_tile(i:int)->void:
 	_refresh()
 
 func command(action:String)->void:
-	if not visible or puzzle.is_empty() or bool(puzzle.get("solved",false)):return
+	if not visible or puzzle.is_empty():return
+	if bool(puzzle.get("solved",false)):
+		if action=="confirm":solved.emit()
+		return
 	if puzzle.kind=="timing":
 		_command_timing(action)
 		return

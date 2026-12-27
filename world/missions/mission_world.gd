@@ -135,7 +135,6 @@ var _field_terminal:Control
 var _field_terminal_obj:RefCounted
 var _field_terminal_actor:PlayerEntity
 var _field_terminal_key:=""
-var _field_terminal_position:=Vector2.ZERO
 var _dispatch_prompt:Label
 var _rescue_prompt:Label
 var _search_prompt:Label
@@ -995,12 +994,12 @@ func _nearest_field_terminal_offer(actor:PlayerEntity,radius:float)->Dictionary:
 	return nearest
 
 func _open_field_terminal(actor:PlayerEntity)->bool:
-	if not field_terminal_enabled() or phase not in ["station","extraction"] or actor.input_locked or actor.carrying_cargo or actor.stratagem_input_active or actor.stratagem_holding or actor.is_fitting_backwear():return false
+	if not field_terminal_enabled() or _finished or phase not in ["station","extraction"] or not is_instance_valid(actor) or actor.is_dead or actor.airlift_active or actor.map_open or actor.input_locked or actor.carrying_cargo or actor.stratagem_input_active or actor.stratagem_holding or actor.is_fitting_backwear():return false
+	if is_instance_valid(_field_terminal) and _field_terminal.visible:return false
 	var nearby:=_nearest_field_terminal_offer(actor,50.)
 	if not nearby.is_empty():
 		var obj:Variant=nearby.obj
 		var offer:Dictionary=nearby.offer
-		var pos:=Vector2(offer.pos)
 		if not is_instance_valid(_field_terminal):
 			var layer:=CanvasLayer.new();layer.layer=40;add_child(layer)
 			_field_terminal=FIELD_TERMINAL_PANEL.new();layer.add_child(_field_terminal)
@@ -1018,7 +1017,6 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		_field_terminal_obj=obj
 		_field_terminal_actor=actor
 		_field_terminal_key=key
-		_field_terminal_position=pos
 		actor.died.connect(_on_field_terminal_actor_died)
 		actor.input_locked=true
 		actor.velocity=Vector2.ZERO;actor.move_velocity=Vector2.ZERO
@@ -1074,8 +1072,19 @@ func _close_field_terminal()->void:
 func _on_field_terminal_actor_died(_actor:CreatureBase)->void:
 	_close_field_terminal()
 
+# The offer is authoritative, not the snapshot taken when the panel opened.
+# Validate immediately on submission as well as on the next world tick.
+func _field_terminal_session_valid()->bool:
+	if not field_terminal_enabled() or _finished or phase not in ["station","extraction"]:return false
+	if not is_instance_valid(_field_terminal_actor) or _field_terminal_actor.is_queued_for_deletion() or _field_terminal_actor.is_dead or _field_terminal_actor.airlift_active or _field_terminal_actor.map_open:return false
+	if not is_instance_valid(_field_terminal_obj) or _field_terminal_obj.done:return false
+	if _field_terminal_obj is MissionObjective and (_field_terminal_obj.failed or phase!="station"):return false
+	if _field_terminal_target_index(_field_terminal_obj)<0:return false
+	var offer:Dictionary=_field_terminal_obj.field_terminal_offer()
+	return not offer.is_empty() and str(offer.get("key",""))==_field_terminal_key and _field_terminal_actor.global_position.distance_to(Vector2(offer.pos))<=60.
+
 func _confirm_field_terminal()->void:
-	if _field_terminal_obj==null:
+	if not _field_terminal_session_valid():
 		_close_field_terminal()
 		return
 	var obj_index:int=_field_terminal_target_index(_field_terminal_obj)
@@ -1085,6 +1094,7 @@ func _confirm_field_terminal()->void:
 		_close_field_terminal()
 	elif _is_lan_host():
 		_host_confirm_field_terminal(obj_index,key)
+		_close_field_terminal()
 	else:
 		_field_terminal_obj.confirm_field_terminal(key)
 		_close_field_terminal()
@@ -1127,8 +1137,7 @@ func _rpc_apply_field_terminal_confirm(obj_index:int,key:String)->void:
 
 func _tick_field_terminal()->void:
 	if not is_instance_valid(_field_terminal) or not _field_terminal.visible:return
-	var invalid_task:bool=not is_instance_valid(_field_terminal_obj) or _field_terminal_obj.done or (_field_terminal_obj is MissionObjective and (_field_terminal_obj.failed or phase!="station"))
-	if not is_instance_valid(_field_terminal_actor) or _field_terminal_actor.is_dead or _field_terminal_actor.airlift_active or _field_terminal_actor.map_open or _field_terminal_actor.global_position.distance_to(_field_terminal_position)>60.0 or invalid_task or phase not in ["station","extraction"] or _finished:
+	if not _field_terminal_session_valid():
 		_close_field_terminal()
 
 
