@@ -2738,15 +2738,22 @@ func _add_cargo(point: Vector2, destination: Vector2) -> void:
 	cargo.append({"box": box, "carrier": null})
 
 
+# Drop both ordinary and discovered quest cargo at its latest accessible
+# carrying point. Preserve the existing sprite, identity and delivery count.
+func _release_cargo(item:Dictionary,desired:Vector2)->void:
+	var box:Sprite2D=item.box
+	var last_safe:Vector2=item.get("last_cargo_pos",box.global_position)
+	var point:Vector2=mission.mission_cargo_drop_position(desired,last_safe)
+	if point.is_finite():box.global_position=point
+	if mission.mission_cargo_ground_valid(box.global_position):item["last_cargo_pos"]=box.global_position
+	box.show()
+	item.carrier=null
+	load_progress=0.0
+
 func put_down(player: PlayerEntity) -> void:
 	for item in cargo:
 		if item.carrier == player:
-			if mission.is_spawn_pos_walkable(player.global_position, 0.0):
-				item.box.global_position = player.global_position
-				if mode=="search" and stage>=route.size():item["last_cache_pos"]=player.global_position
-			item.box.visible = true
-			item.carrier = null
-			load_progress = 0.0
+			_release_cargo(item,player.global_position)
 			item.ignore_until_exit = player
 			mission.set_carrying(player, false)
 			return
@@ -2768,13 +2775,15 @@ func _tick_cargo(delta := 0.0) -> void:
 			box.show()
 			mission.notify_objective_message(self,"ТАЙНИК НАЙДЕН · %d/%d" % [state["found"],params.count])
 		if not is_instance_valid(item.carrier) or item.carrier not in players:
-			# A revealed document stays at the last accessible carrying point
-			# even when its carrier node has vanished from the party.
-			# Do not reset the other documents or their discovery counters.
-			if mode=="search" and stage>=route.size() and not box.visible and item.has("last_cache_pos"):
-				box.global_position=item.last_cache_pos
-			if is_instance_valid(item.carrier):
-				mission.set_carrying(item.carrier, false)
+			# If the carrier disappeared, restore the same box at the last
+			# observed location, with its previously confirmed dry fallback.
+			if not box.visible and item.has("last_cargo_pos"):
+				var last_carrier:Vector2=item.get("last_carrier_pos",item.last_cargo_pos)
+				if is_instance_valid(item.carrier):last_carrier=item.carrier.global_position
+				if is_instance_valid(item.carrier):mission.set_carrying(item.carrier,false)
+				_release_cargo(item,last_carrier)
+				item.erase("ignore_until_exit")
+			elif is_instance_valid(item.carrier):mission.set_carrying(item.carrier,false)
 			load_progress = 0.0
 			item.carrier = null
 			box.visible = true
@@ -2786,7 +2795,8 @@ func _tick_cargo(delta := 0.0) -> void:
 				if not player.carrying_cargo and item.get("ignore_until_exit") != player:
 					item.erase("ignore_until_exit")
 					item.carrier = player
-					if mode=="search" and stage>=route.size():item["last_cache_pos"]=box.global_position
+					item["last_cargo_pos"]=box.global_position
+					item["last_carrier_pos"]=player.global_position
 					mission.set_carrying(player, true)
 					player.carrying_shell = shell
 					player.cargo_texture = box.texture
@@ -2797,10 +2807,10 @@ func _tick_cargo(delta := 0.0) -> void:
 					break
 			continue
 		var carrier: PlayerEntity = item.carrier
-		if mode=="search" and stage>=route.size():
-			var last:Vector2=item.get("last_cache_pos",box.global_position)
-			if carrier.global_position.distance_squared_to(last)>=64.0 and mission.is_spawn_pos_walkable(carrier.global_position,0.0):
-				item["last_cache_pos"]=carrier.global_position
+		item["last_carrier_pos"]=carrier.global_position
+		var last:Vector2=item.get("last_cargo_pos",box.global_position)
+		if carrier.global_position.distance_squared_to(last)>=64.0 and mission.mission_cargo_ground_valid(carrier.global_position):
+			item["last_cargo_pos"]=carrier.global_position
 		if carrier.global_position.distance_to(dropoff) > drop_radius:
 			load_progress = 0.0
 			continue

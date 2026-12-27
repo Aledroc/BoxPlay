@@ -2919,6 +2919,26 @@ func _trophy_drop_reachable(anchor:Vector2,point:Vector2)->bool:
 	return length<=maxf(88.,anchor.distance_to(point)*2.5)
 
 
+# Main mission cargo uses the same terrain checks as recovered trophies.
+# Update the last safe position only while a living operative carries it.
+func mission_cargo_ground_valid(point:Vector2)->bool:
+	return point.is_finite() and is_spawn_pos_walkable(point,0.) and (not _trophy_drop_nav_available() or rescue_point_walkable(point))
+
+func mission_cargo_drop_position(desired:Vector2,last_safe:Vector2)->Vector2:
+	if mission_cargo_ground_valid(desired):return desired
+	if not desired.is_finite():return last_safe
+	# On wet/blocked terrain prefer a nearby point connected to the last
+	# confirmed position, not an inaccessible opposite bank or old pickup.
+	var has_anchor:=mission_cargo_ground_valid(last_safe)
+	var projected:=_trophy_drop_anchor(desired)
+	if projected.distance_to(desired)<=180. and mission_cargo_ground_valid(projected) and (not has_anchor or _trophy_drop_reachable(last_safe,projected)):return projected
+	for radius in [16.,32.,64.,96.,144.,180.]:
+		for i in 16:
+			var candidate:Vector2=desired+Vector2.from_angle(TAU*float(i)/16.)*float(radius)
+			if mission_cargo_ground_valid(candidate) and (not has_anchor or _trophy_drop_reachable(last_safe,candidate)):return candidate
+	return last_safe
+
+
 func _trophy_scatter_pos(anchor:Vector2,rng:RandomNumberGenerator,occupied:Array[Vector2])->Vector2:
 	for attempt in 14:
 		var candidate:=anchor+Vector2.from_angle(rng.randf_range(0.,TAU))*rng.randf_range(18.,32.)
