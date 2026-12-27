@@ -3665,6 +3665,9 @@ func _collect_objective_rings() -> Array[Vector4]:
 				else:_add_objective_ring(rings,obj.checkpoint,45.0,float(obj.state.get("dispatch_hold",0.0))/maxf(.01,float(obj.route[obj.stage][3])*.4))
 				continue
 			if kind=="survey":
+				if field_terminal_enabled() and (not bool(obj.state.get("survey_terminal_started",false)) or int(obj.state.get("survey_count",0))==3):
+					_add_objective_ring(rings,obj.zone,50.0)
+					continue
 				var points:Array=obj.state.get("survey_points",[])
 				var times:Array=obj.state.get("survey_times",[])
 				var durations:Array=obj.state.get("survey_durations",[])

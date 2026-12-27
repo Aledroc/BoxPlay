@@ -499,6 +499,8 @@ func _begin_stage() -> void:
 			state["survey_confirmed"]=[false,false,false]
 			state["survey_entered"]=[false,false,false]
 			state["survey_count"]=0
+			state["survey_terminal_started"]=false
+			state["survey_terminal_verified"]=false
 			state["survey_pending"]=0
 			checkpoint=points[0]
 			return
@@ -567,6 +569,9 @@ func instruction() -> String:
 		return "4/4 · Завершите игровую проверку зоны"
 	if mode=="clear" and not route.is_empty():
 		if stage==0:
+			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+				if not bool(state.get("survey_terminal_started",false)):return "1/2 · E — полевой планшет площадок"
+				if int(state.get("survey_count",0))==3:return "1/2 · E — подтвердите реестр площадок"
 			var pending:=int(state.get("survey_pending",0))
 			return "1/2 · Подтверждено %d/3 · ждут подтверждения: %d" % [int(state.get("survey_count",0)),pending] if pending>0 else "1/2 · Подтвердите три отмеченные площадки в любом порядке · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · Вернитесь к центральному сигналу и завершите задачу"
@@ -1298,6 +1303,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="clear" and stage==0:
+		if not bool(state.get("survey_terminal_started",false)):
+			return {"key":"survey_map","kind":"map","pos":zone,"title":"КАРТОТЕКА  /  ТРИ ПЛОЩАДКИ"}
+		if int(state.get("survey_count",0))==3 and not bool(state.get("survey_terminal_verified",false)):
+			return {"key":"survey_register","kind":"ledger","pos":zone,"title":"КАРТОТЕКА  /  РЕЕСТР ПЛОЩАДОК"}
 	if mode=="destroy":
 		if stage<2 and not bool(state.get("warehouse_terminal_started",false)):
 			return {"key":"warehouse_stock","kind":"ledger","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  БИРКИ"}
@@ -1344,6 +1354,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="clear":
+		if key=="survey_map":
+			state["survey_terminal_started"]=true
+			mission.notify_objective_message(self,"ПЛОЩАДКИ ОТМЕЧЕНЫ · ПОДТВЕРДИТЕ ИХ")
+		else:
+			state["survey_terminal_verified"]=true
+			mission.notify_objective_message(self,"РЕЕСТР ПЛОЩАДОК ПОДТВЕРЖДЁН")
 	elif mode=="destroy":
 		if key=="warehouse_stock":
 			state["warehouse_terminal_started"]=true
@@ -1458,6 +1475,10 @@ func _tick_training_terminal(delta:float,duration:float)->void:
 # secure-zone duration and confirmation rule; co-op players can progress different
 # locations without waiting for the host to visit them in a prescribed order.
 func _tick_survey(delta:float)->void:
+	var terminal:bool=mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled()
+	if terminal and not bool(state.get("survey_terminal_started",false)):
+		checkpoint=zone
+		return
 	var points:Array=state.get("survey_points",[])
 	var times:Array=state.get("survey_times",[])
 	var durations:Array=state.get("survey_durations",[])
@@ -1503,6 +1524,9 @@ func _tick_survey(delta:float)->void:
 	state["survey_pending"]=pending
 	if next>=0:
 		checkpoint=points[next]
+		return
+	if terminal and not bool(state.get("survey_terminal_verified",false)):
+		checkpoint=zone
 		return
 	stage+=1
 	_begin_stage()
