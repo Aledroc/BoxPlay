@@ -27,6 +27,8 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 	var values:Array[int]=[]
 	if kind=="path":
 		return _make_path(rng)
+	if kind=="lines":
+		return _make_lines(rng)
 	if kind=="timing":
 		target=[rng.randi_range(0,3),rng.randi_range(0,3)]
 		values=[-1,-1]
@@ -113,6 +115,9 @@ func _refresh(note:String="")->void:
 		return
 	if puzzle.get("kind")=="path":
 		_refresh_path(note)
+		return
+	if puzzle.get("kind")=="lines":
+		_refresh_lines(note)
 		return
 	var rotate:bool=puzzle.get("kind")=="rotate"
 	var sorting:bool=puzzle.get("kind")=="sort"
@@ -231,6 +236,83 @@ func _command_path(action:String)->void:
 				solved.emit()
 			else:_refresh("ДОВЕДИТЕ ЛИНИЮ ДО КОНЕЧНОЙ ПЕЧАТИ")
 
+# Geometric paper strips, not wiring or a device circuit.
+class LineStripTile extends Button:
+	var mask:=0
+	var seal:=false
+	func _draw()->void:
+		if mask==0:
+			draw_rect(Rect2(Vector2(11,11),size-Vector2(22,22)),Color("#586044"),false,1.0)
+			return
+		var mid:=size*.5
+		var ends:=[Vector2(mid.x,3),Vector2(size.x-3,mid.y),Vector2(mid.x,size.y-3),Vector2(3,mid.y)]
+		for i in 4:
+			if mask&(1<<i):
+				draw_line(mid,ends[i],Color("#0d1913"),9.0,true)
+				draw_line(mid,ends[i],Color("#c3cb8b"),4.0,true)
+		draw_circle(mid,4.0,Color("#d0cb95"))
+		if seal:draw_arc(mid,10,0,TAU,24,Color("#ebc77e"),2.5,true)
+
+static func _rotate_strip(mask:int,clockwise:bool=true)->int:
+	return ((mask<<1)&15)|(mask>>3) if clockwise else (mask>>1)|((mask&1)<<3)
+
+static func _make_lines(rng:RandomNumberGenerator)->Dictionary:
+	var route:Array[int]=[0]
+	var x:=0;var y:=0
+	while x<2 or y<2:
+		if y==2 or (x<2 and rng.randi_range(0,1)==0):x+=1
+		else:y+=1
+		route.append(y*3+x)
+	var target:Array[int]=[0,0,0,0,0,0,0,0,0]
+	for i in range(1,route.size()):
+		var first:=route[i-1];var second:=route[i]
+		var east:=second-first==1
+		target[first]|=2 if east else 4
+		target[second]|=8 if east else 1
+	var values:Array[int]=target.duplicate()
+	for i in route:
+		for turn in rng.randi_range(0,3):values[i]=_rotate_strip(values[i])
+	if values==target:values[0]=_rotate_strip(values[0])
+	return {"kind":"lines","target":target,"values":values,"solved":false}
+
+func _refresh_lines(note:String="")->void:
+	_instruction.text="Поверните полоски: соедините две бумажные печати."
+	_reference.text="НАЧАЛО  ◉   →   ◉  КОНЕЦ"
+	_entered.text="СОБЕРИТЕ НЕПРЕРЫВНЫЙ УЗОР"
+	var grid:=GridContainer.new();grid.columns=3
+	grid.add_theme_constant_override("h_separation",3)
+	grid.add_theme_constant_override("v_separation",3)
+	_tiles.add_child(grid)
+	for i in 9:
+		var b:=LineStripTile.new()
+		b.custom_minimum_size=Vector2(57,49)
+		b.focus_mode=Control.FOCUS_NONE
+		b.mask=int(puzzle.values[i]);b.seal=i in [0,8]
+		var color:=Color("#485539") if b.mask!=0 else Color("#1b261d")
+		var border:=Color("#e2c47c") if i==cursor else Color("#737c54")
+		b.add_theme_stylebox_override("normal",VietnamTheme.flat_style(color,border,2,1,1,1))
+		b.add_theme_stylebox_override("hover",VietnamTheme.flat_style(color.lightened(.13),Color("#e2c47c"),2,1,1,1))
+		b.add_theme_stylebox_override("pressed",VietnamTheme.flat_style(color.darkened(.12),Color("#e2c47c"),2,1,1,1))
+		b.pressed.connect(func():cursor=i;_command_lines("up"))
+		grid.add_child(b)
+	var complete:bool=puzzle.values==puzzle.target
+	_status.text=("УЗОР СОБРАН · ENTER ПОДТВЕРДИТЬ" if complete else "A/D — плитка · W/S — повернуть · ENTER") if note.is_empty() else note
+
+func _command_lines(action:String)->void:
+	match action:
+		"left","right":
+			var step:=1 if action=="right" else -1
+			for i in 9:
+				cursor=posmod(cursor+step,9)
+				if int(puzzle.values[cursor])!=0:break
+		"up","down":
+			puzzle.values[cursor]=_rotate_strip(int(puzzle.values[cursor]),action=="up")
+		"confirm":
+			if puzzle.values==puzzle.target:
+				puzzle.solved=true;solved.emit();return
+			_refresh("УЗОР НЕ СОМКНУТ · ПРОВЕРЬТЕ ПОЛОСКИ");return
+	_refresh()
+
 func _refresh_timing(note:String="")->void:
 	_instruction.text="Поставьте две печати в отмеченных окнах."
 	_reference.text="ПОЛЕВАЯ ЗАПИСЬ  /  КОНТРОЛЬНАЯ ПЕЧАТЬ"
@@ -295,6 +377,9 @@ func command(action:String)->void:
 		return
 	if puzzle.kind=="path":
 		_command_path(action)
+		return
+	if puzzle.kind=="lines":
+		_command_lines(action)
 		return
 	var rotate:bool=puzzle.kind=="rotate"
 	var sorting:bool=puzzle.kind=="sort"

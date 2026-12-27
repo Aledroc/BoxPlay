@@ -1376,7 +1376,7 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"support_camp_journal","kind":"roster","pos":state.get("support_base",zone),"title":"ЛОТОС-СЕВЕР  /  ЖУРНАЛ ЛАГЕРЯ"}
 	if mode=="nests":
 		if stage==0 and not bool(state.get("trace_terminal_started",false)):
-			return {"key":"trace_mosaic","kind":"rotate","pos":zone,"title":"ЛАБОРАТОРИЯ-4  /  УСЛОВНЫЕ ОБРАЗЦЫ"}
+			return {"key":"trace_mosaic","kind":"lines","pos":zone,"title":"ЛАБОРАТОРИЯ-4  /  УСЛОВНЫЕ ОБРАЗЦЫ"}
 		if stage==2 and bool(state.get("trace_analysis_ready",false)) and not bool(state.get("trace_terminal_verified",false)):
 			return {"key":"trace_registry","kind":"match","pos":checkpoint,"title":"ЛАБОРАТОРИЯ-4  /  СВЕРКА ОБРАЗЦА"}
 	if mode=="demolition":

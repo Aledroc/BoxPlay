@@ -31,7 +31,7 @@ func _run()->void:
 	var retained:Array=panel.puzzle.values.duplicate()
 	world._close_field_terminal();world._open_field_terminal(p)
 	var saved:bool=panel.puzzle.values==retained
-	for i in 3:
+	for i in panel.puzzle.values.size():
 		panel.cursor=i
 		while int(panel.puzzle.values[i])!=int(panel.puzzle.target[i]):panel.command("up")
 	panel.command("confirm")
