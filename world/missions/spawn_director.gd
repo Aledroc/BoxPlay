@@ -35,6 +35,13 @@ const HIBERNATE_MERGE_DIST: float = 220.0
 const HIBERNATE_MERGE_DIST_SQ: float = HIBERNATE_MERGE_DIST * HIBERNATE_MERGE_DIST
 const TELEGRAPH_DURATION: float = 0.6
 const PLAYERS_CACHE_INTERVAL: float = 0.25
+# Virtual-game encounter regions: groups of nearby player avatars share
+# one pressure budget. Separated groups share the same global ceiling.
+const REGION_LINK:=760.
+const PRESSURE_RANGE:=950.
+const SPAWN_CLEARANCE:=260.
+const VIEW_MARGIN:=75.
+const SAFE_RADIUS_STEPS:=[680.,820.,980.,1140.,1290.,1420.]
 
 # An occasional lull belongs to the fictional ambient pacing layer only.
 const REST_PRESSURE_MIN:=95.0
@@ -90,6 +97,8 @@ var _last_noise_pos: Vector2 = Vector2.ZERO
 var _last_noise_radius: float = 450.0
 var _next_group_id: int = 1000
 var _rest_rng:=RandomNumberGenerator.new()
+var _encounter_rng:=RandomNumberGenerator.new()
+var last_spawn_region:=Vector2.INF
 var _rest_pressure_elapsed:=0.0
 var _rest_pressure_threshold:=REST_PRESSURE_MIN
 var _players_cache_timer: float = 0.0
@@ -126,6 +135,8 @@ func setup(p_plan: Dictionary, p_difficulty_index: int) -> void:
 	_next_group_id = 1000
 	# Independent stream: no changes to the existing map or encounter RNG.
 	_rest_rng.seed = int(_plan.get("seed",0)) ^ 0x7f4a1b93
+	_encounter_rng.seed=int(_plan.get("seed",0))^0x4ca5613b
+	last_spawn_region=Vector2.INF
 	_rest_pressure_elapsed = 0.0
 	_rest_pressure_threshold = _rest_rng.randf_range(REST_PRESSURE_MIN, REST_PRESSURE_MAX)
 
@@ -337,7 +348,7 @@ func pick_encounter_squad(diff_idx: int, p_biome: String, p_night: bool, budget:
 			fallback.append("normal")
 		return fallback
 
-	var roll: float = randf() * total_weight
+	var roll: float = _encounter_rng.randf() * total_weight
 	var cursor: float = 0.0
 	var chosen: Dictionary = eligible[0]
 	for cand: Dictionary in eligible:
@@ -411,7 +422,8 @@ func tick(delta: float, world: Node) -> void:
 # ---------------------------------------------------------------- internal: players & enemies
 
 func _gather_players(world: Node) -> Array[Node2D]:
-	if _players_cache_timer > 0.0 and not _scratch_players.is_empty():
+	var current_roster:Variant=world.get("players")
+	if _players_cache_timer>0. and not _scratch_players.is_empty() and (not current_roster is Array or current_roster.size()==_scratch_players.size()):
 		for i in range(_scratch_players.size() - 1, -1, -1):
 			if not is_instance_valid(_scratch_players[i]) or _scratch_players[i].is_queued_for_deletion():
 				_scratch_players.remove_at(i)
@@ -435,6 +447,7 @@ func _gather_players(world: Node) -> Array[Node2D]:
 func _is_player_alive(p: Node2D) -> bool:
 	if not is_instance_valid(p) or p.is_queued_for_deletion():
 		return false
+	if p is PlayerEntity and p.airlift_active:return false
 	if p is CreatureBase:
 		var cb: CreatureBase = p as CreatureBase
 		return not cb.is_dead and cb.health > 0.0
@@ -472,6 +485,114 @@ func _gather_real_enemies(world: Node) -> Array[Node2D]:
 	return _scratch_real_enemies
 
 
+func _enemy_alive(e:Node2D)->bool:
+	if not is_instance_valid(e) or e.is_queued_for_deletion():return false
+	if e is CreatureBase:return not e.is_dead and e.health>0.
+	if e.has_method("is_alive"):return bool(e.call("is_alive"))
+	return true
+
+func alive_count(world:Node)->int:
+	var count:=0
+	for e in _gather_real_enemies(world):
+		if _enemy_alive(e):count+=1
+	return count
+
+func _active_positions(world:Node)->Array[Vector2]:
+	var positions:Array[Vector2]=[]
+	for p in _gather_players(world):
+		if _is_player_alive(p):positions.append(p.global_position)
+	return positions
+
+func pressure_regions(positions:Array[Vector2],world:Node)->Array[Dictionary]:
+	var groups:Array[Dictionary]=[]
+	# Connected components, including a bridge player linking two nearby
+	# groups. With at most four avatars this stays tiny.
+	for pos in positions:
+		var joined:Array[Vector2]=[pos]
+		for i in range(groups.size()-1,-1,-1):
+			var member_positions:Array=groups[i].positions
+			if member_positions.any(func(q):return joined.any(func(j):return Vector2(q).distance_squared_to(j)<=REGION_LINK*REGION_LINK)):
+				joined.append_array(member_positions);groups.remove_at(i)
+		groups.append({"positions":joined})
+	var enemies_now:=_gather_real_enemies(world)
+	var extraction:bool=str(world.get("phase"))=="extraction"
+	var raw_extract:Variant=world.get("extract_pos")
+	var evac:Vector2=raw_extract if raw_extract is Vector2 else Vector2.INF
+	for group in groups:
+		var members:Array=group.positions
+		var center:=Vector2.ZERO
+		for point in members:center+=Vector2(point)
+		center/=float(members.size())
+		var pressure:=0.
+		var nearby:=0
+		for enemy in enemies_now:
+			if not _enemy_alive(enemy):continue
+			var distance:=INF
+			for point in members:distance=minf(distance,enemy.global_position.distance_squared_to(point))
+			if distance>PRESSURE_RANGE*PRESSURE_RANGE:continue
+			nearby+=1
+			pressure+=lerpf(1.,.12,smoothstep(220.,PRESSURE_RANGE,sqrt(distance)))
+		var evac_focus:=extraction and evac.is_finite() and center.distance_to(evac)<720.
+		group["center"]=center;group["nearby"]=nearby
+		group["pressure"]=pressure/(1.+.55*float(members.size()-1))
+		group["evac_focus"]=evac_focus
+		# Extraction increases pressure only around the extraction destination.
+		group["score"]=float(group.pressure)/(1.35 if evac_focus else 1.)
+	return groups
+
+func _choose_region(groups:Array[Dictionary],origin:=Vector2.INF)->Dictionary:
+	if groups.is_empty():return {}
+	if origin.is_finite():
+		var nearest:=groups[0]
+		for group in groups:
+			if Vector2(group.center).distance_squared_to(origin)<Vector2(nearest.center).distance_squared_to(origin):nearest=group
+		return nearest
+	var chosen:=groups[0]
+	for group in groups:
+		if float(group.score)<float(chosen.score)-.001:chosen=group
+		elif is_equal_approx(float(group.score),float(chosen.score)) and _encounter_rng.randf()<.5:chosen=group
+	return chosen
+
+func _safe_spawn(world:Node,point:Vector2,positions:Array[Vector2],camera_rect:Rect2)->bool:
+	if not point.is_finite() or positions.is_empty():return false
+	# The real host view plus conservative per-avatar views protect local
+	# and separated remote players without changing the network packet.
+	if camera_rect.grow(VIEW_MARGIN).has_point(point):return false
+	var envelope:=camera_rect.size.max(Vector2(1020.,660.))
+	for pos in positions:
+		if point.distance_squared_to(pos)<SPAWN_CLEARANCE*SPAWN_CLEARANCE:return false
+		if Rect2(pos-envelope*.5,envelope).grow(VIEW_MARGIN).has_point(point):return false
+	if _min_dist_sq_to_players(point,positions)>HIBERNATE_BUBBLE_SQ:return false
+	return not world.has_method("is_spawn_pos_walkable") or bool(world.call("is_spawn_pos_walkable",point,16.))
+
+func _safe_anchor(world:Node,region:Dictionary,positions:Array[Vector2],camera_rect:Rect2)->Vector2:
+	if region.is_empty():return Vector2.INF
+	var members:Array=region.positions
+	var center:=Vector2(region.center)
+	var angle:=_encounter_rng.randf()*TAU
+	for radius in SAFE_RADIUS_STEPS:
+		for i in 12:
+			var candidate:=center+Vector2.from_angle(angle+float(i)*TAU/12.)*float(radius)
+			# Avoid placements that would immediately be streamed out.
+			if not members.any(func(p):return candidate.distance_squared_to(Vector2(p))<SPAWN_BUBBLE_SQ+180000.):continue
+			if _safe_spawn(world,candidate,positions,camera_rect):return candidate
+	return Vector2.INF
+
+# One existing mission-queued fictional enemy. Failure leaves the queue
+# untouched; no unsafe grid fallback and no dead-body budget consumption.
+func spawn_queued_enemy(world:Node,variant:String,origin:=Vector2.INF)->bool:
+	var positions:=_active_positions(world)
+	if positions.is_empty() or alive_count(world)>=_get_max_alive(world):return false
+	var groups:=pressure_regions(positions,world)
+	var region:=_choose_region(groups,origin)
+	var camera:=_get_camera_world_rect(world,positions[0])
+	var point:=_safe_anchor(world,region,positions,camera)
+	if not point.is_finite():return false
+	var spawned:Variant=world.call("spawn_monster",point,variant)
+	if not spawned is Node2D or not is_instance_valid(spawned):return false
+	last_spawn_region=Vector2(region.center)
+	return true
+
 func _update_squad_stress(all_players: Array[Node2D], living_positions: Array[Vector2], world: Node) -> void:
 	var stress: float = 0.0
 	for p: Node2D in all_players:
@@ -499,7 +620,7 @@ func _update_squad_stress(all_players: Array[Node2D], living_positions: Array[Ve
 	var nearby_enemies: int = 0
 	var real_enemies: Array[Node2D] = _gather_real_enemies(world)
 	for e: Node2D in real_enemies:
-		if e is CreatureBase and (e as CreatureBase).is_dead:
+		if not _enemy_alive(e):
 			continue
 		if _min_dist_sq_to_players(e.global_position, living_positions) <= NEARBY_ENEMY_RADIUS_SQ:
 			nearby_enemies += 1
@@ -556,44 +677,49 @@ func _advance_virtual_patrols(step_dt: float) -> void:
 func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void:
 	var cam_rect: Rect2 = _get_camera_world_rect(world, living_positions[0])
 	var hold_zones: Array[Dictionary] = _gather_active_hold_zones(world)
+	var available:=maxi(0,_get_max_alive(world)-alive_count(world))
 	_scratch_tracked_nodes.clear()
 	var tracked_nodes: Dictionary = _scratch_tracked_nodes
 
-	# 1. Materialize unmaterialized squads within SPAWN_BUBBLE; prune dead materialized squads.
-	for i in range(virtual_squads.size() - 1, -1, -1):
-		var sq: Dictionary = virtual_squads[i]
-		if bool(sq.get("materialized", false)):
-			var raw_nodes: Variant = sq.get("nodes", [])
-			var alive_nodes: Array[Node2D] = []
-			if raw_nodes is Array:
-				for item in (raw_nodes as Array):
-					if item is Node2D and is_instance_valid(item) and not (item as Node).is_queued_for_deletion():
-						var n2d: Node2D = item as Node2D
-						if n2d is CreatureBase and (n2d as CreatureBase).is_dead:
-							continue
-						alive_nodes.append(n2d)
-			sq["nodes"] = alive_nodes
-			if alive_nodes.is_empty():
-				virtual_squads.remove_at(i)
-			else:
-				# Keep squad position synced to first living member.
-				sq["pos"] = alive_nodes[0].global_position
-				virtual_squads[i] = sq
-			continue
-
-		var raw_members: Variant = sq.get("members", [])
-		var members: Array = raw_members if raw_members is Array else []
-		if members.is_empty():
-			virtual_squads.remove_at(i)
-			continue
-
-		var sq_pos: Vector2 = sq.get("pos", Vector2.ZERO) as Vector2
-		if _min_dist_sq_to_players(sq_pos, living_positions) <= SPAWN_BUBBLE_SQ:
-			var spawned_nodes: Array[Node2D] = _materialize_squad(world, sq, cam_rect)
-			if not spawned_nodes.is_empty():
-				sq["materialized"] = true
-				sq["nodes"] = spawned_nodes
-				virtual_squads[i] = sq
+	# 1. Prune finished virtual groups, then admit eligible patrols on a
+	# shared budget. Sort by the nearest region's pressure before trying
+	# positions; a busy host no longer consumes all materialization slots.
+	for i in range(virtual_squads.size()-1,-1,-1):
+		var sq:Dictionary=virtual_squads[i]
+		if bool(sq.get("materialized",false)):
+			var nodes:Array[Node2D]=[]
+			for enemy in sq.get("nodes",[]):
+				if enemy is Node2D and _enemy_alive(enemy):nodes.append(enemy)
+			sq["nodes"]=nodes
+			if nodes.is_empty():virtual_squads.remove_at(i)
+			else:sq["pos"]=nodes[0].global_position
+		elif sq.get("members",[]).is_empty():virtual_squads.remove_at(i)
+	if available>0:
+		var regions:=pressure_regions(living_positions,world)
+		var candidates:Array[Dictionary]=[]
+		for sq in virtual_squads:
+			if bool(sq.get("materialized",false)):continue
+			var distance:=_min_dist_sq_to_players(Vector2(sq.pos),living_positions)
+			if distance>SPAWN_BUBBLE_SQ:continue
+			var region:=_choose_region(regions,Vector2(sq.pos))
+			if region.is_empty():continue
+			candidates.append({"squad":sq,"region":region,"distance":distance})
+		candidates.sort_custom(func(a,b):
+			var x:=float(a.region.score);var y:=float(b.region.score)
+			return float(a.distance)<float(b.distance) if is_equal_approx(x,y) else x<y)
+		for candidate in candidates:
+			var sq:Dictionary=candidate.squad
+			var count:int=sq.members.size()
+			if count>available:continue
+			var region:Dictionary=candidate.region
+			var quota:=maxi(count,floori(float(_get_max_alive(world))*float(region.positions.size())/float(living_positions.size())))
+			# Preserve room for another separated region when possible.
+			if regions.size()>1 and int(region.nearby)+count>quota and regions.any(func(g):return g!=region and int(g.nearby)<maxi(1,floori(float(_get_max_alive(world))*float(g.positions.size())/float(living_positions.size())))):continue
+			var spawned:=_materialize_squad(world,sq,cam_rect,living_positions)
+			if spawned.is_empty():continue
+			available-=spawned.size();region["nearby"]=int(region.nearby)+spawned.size()
+			region["score"]=float(region.score)+float(spawned.size())/(1.+.55*float(region.positions.size()-1))
+			sq["materialized"]=true;sq["nodes"]=spawned
 
 	# Build stable node -> squad index map after pruning/materializing.
 	for i in range(virtual_squads.size()):
@@ -616,19 +742,13 @@ func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void
 	for e: Node2D in real_enemies:
 		if not is_instance_valid(e) or e.is_queued_for_deletion():
 			continue
-		if e is CreatureBase and (e as CreatureBase).is_dead:
+		if not _enemy_alive(e):
 			continue
 
 		var dist_sq: float = _min_dist_sq_to_players(e.global_position, living_positions)
 
-		# Visibility culling between OFFSCREEN_HIDE_DIST and HIBERNATE_BUBBLE.
-		if dist_sq > OFFSCREEN_HIDE_DIST_SQ and dist_sq <= HIBERNATE_BUBBLE_SQ:
-			if e.visible:
-				e.visible = false
-		elif dist_sq <= OFFSCREEN_HIDE_DIST_SQ:
-			if not e.visible:
-				e.visible = true
-
+		# The actor renderer already owns camera LOD. The global director
+		# must never hide an active enemy for every camera at once.
 		# Hibernation beyond HIBERNATE_BUBBLE (never hibernate bosses or active hold-zone defenders).
 		if dist_sq > HIBERNATE_BUBBLE_SQ:
 			if e is QueenEntity:
@@ -637,6 +757,7 @@ func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void
 				continue
 
 			var variant: String = _get_enemy_variant(e)
+			var saved:=_member_state(e)
 			var pos: Vector2 = e.global_position
 			var eid: int = e.get_instance_id()
 			if tracked_nodes.has(eid):
@@ -644,9 +765,10 @@ func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void
 				if not squads_to_fold.has(sq_idx):
 					squads_to_fold[sq_idx] = []
 				var fold_list: Array = squads_to_fold[sq_idx] as Array
-				fold_list.append({"node": e, "variant": variant, "pos": pos})
+				fold_list.append({"node": e, "variant": variant, "pos": pos,"saved":saved})
 			else:
-				stray_hibernated.append({"variant": variant, "pos": pos})
+				if not bool(e.get_meta("director_transient",false)):
+					stray_hibernated.append({"variant":variant,"pos":pos,"saved":saved})
 				e.queue_free()
 
 	# Fold hibernated members that belonged to materialized virtual squads.
@@ -660,6 +782,7 @@ func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void
 		var remaining_nodes: Array[Node2D] = []
 		var folded_ids: Dictionary = {}
 		var folded_members: Array[String] = []
+		var folded_states:Array[Dictionary]=[]
 		var avg_pos: Vector2 = Vector2.ZERO
 
 		for entry_var in fold_entries:
@@ -667,6 +790,7 @@ func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void
 			var n2d: Node2D = entry["node"] as Node2D
 			folded_ids[n2d.get_instance_id()] = true
 			folded_members.append(str(entry["variant"]))
+			folded_states.append(entry.saved)
 			avg_pos += entry["pos"] as Vector2
 			n2d.queue_free()
 
@@ -683,27 +807,34 @@ func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void
 			sq["materialized"] = false
 			sq["nodes"] = []
 			sq["members"] = folded_members
+			sq["member_states"]=folded_states
 			sq["pos"] = avg_pos
 			virtual_squads[sq_idx] = sq
 		else:
 			# Squad split: keep closer nodes active, store far nodes in a new virtual squad.
 			sq["nodes"] = remaining_nodes
 			virtual_squads[sq_idx] = sq
-			_append_hibernated_virtual_squad(avg_pos, folded_members, sq)
+			_append_hibernated_virtual_squad(avg_pos, folded_members, sq,folded_states)
 
 	# Fold stray ambient enemies into nearby unmaterialized non-patrol squads or new ones.
 	for item_dict: Dictionary in stray_hibernated:
 		var variant: String = str(item_dict.get("variant", "normal"))
 		var pos: Vector2 = item_dict.get("pos", Vector2.ZERO) as Vector2
-		_merge_or_create_virtual_squad(pos, variant)
+		_merge_or_create_virtual_squad(pos, variant,item_dict.saved)
 
 
-func _materialize_squad(world: Node, sq: Dictionary, cam_rect: Rect2) -> Array[Node2D]:
+func _materialize_squad(world: Node, sq: Dictionary, cam_rect: Rect2,positions:Array[Vector2]) -> Array[Node2D]:
 	var spawned: Array[Node2D] = []
 	if not world.has_method("spawn_monster"):
 		return spawned
 
-	var base_pos: Vector2 = sq.get("pos", Vector2.ZERO) as Vector2
+	var base_pos:Vector2=sq.get("pos",Vector2.ZERO)
+	# If the entire candidate patch is visible, defer rather than trying
+	# dozens of impossible points inside a player's field of view.
+	if cam_rect.grow(VIEW_MARGIN-196.).has_point(base_pos):return spawned
+	var envelope:=cam_rect.size.max(Vector2(1020.,660.))
+	for pos in positions:
+		if Rect2(pos-envelope*.5,envelope).grow(VIEW_MARGIN-196.).has_point(base_pos):return spawned
 	var raw_members: Variant = sq.get("members", [])
 	var members: Array = raw_members if raw_members is Array else []
 	var is_patrol: bool = bool(sq.get("is_patrol", false))
@@ -711,52 +842,61 @@ func _materialize_squad(world: Node, sq: Dictionary, cam_rect: Rect2) -> Array[N
 	var trail: PackedVector2Array = trail_val if trail_val is PackedVector2Array else PackedVector2Array()
 	var wp_idx: int = int(sq.get("wp_idx", 0))
 	var group_id: int = int(sq.get("group_id", -1))
-	var can_check_walkable: bool = world.has_method("is_spawn_pos_walkable")
 	var has_patrol_hook: bool = world.has_method("_connect_patrol_member")
-
+	var places:Array[Vector2]=[]
+	for i in members.size():
+		var point:=_find_walkable_offset(world,base_pos,i,positions,cam_rect,places)
+		if not point.is_finite():return spawned
+		places.append(point)
+	var saved:Array=sq.get("member_states",[])
+	var failed_members:Array[String]=[];var failed_states:Array[Dictionary]=[]
 	for idx in range(members.size()):
 		var m_id: String = str(members[idx]).strip_edges().to_lower()
 		if m_id.is_empty():
 			m_id = "normal"
 
-		var pt: Vector2 = _find_walkable_offset(world, base_pos, idx, can_check_walkable)
-		var res: Variant = world.call("spawn_monster", pt, m_id)
+		var pt:Vector2=places[idx]
+		var member:Dictionary=saved[idx] if idx<saved.size() else {}
+		var res:Variant=world.call("spawn_monster",pt,m_id,int(member.get("elite",-1)))
 		if not (res is Node2D) or not is_instance_valid(res as Node2D):
-			continue
+			failed_members.append(m_id);failed_states.append(member);continue
 		var z: Node2D = res as Node2D
 		spawned.append(z)
+		_restore_member_state(z,member)
 
 		if is_patrol and trail.size() >= 2:
-			var is_leader: bool = (idx == 0)
+			var is_leader: bool = (spawned.size()==1)
 			if has_patrol_hook:
 				world.call("_connect_patrol_member", z, trail, wp_idx, is_leader, group_id)
 			elif z is ZombieEntity:
 				(z as ZombieEntity).setup_patrol(trail, wp_idx, is_leader, group_id)
 
-		if cam_rect.has_point(pt):
-			_spawn_telegraph_puff(world, pt, m_id)
-
+	if not failed_members.is_empty() and not spawned.is_empty():_append_hibernated_virtual_squad(base_pos,failed_members,sq,failed_states)
 	return spawned
 
 
-func _find_walkable_offset(world: Node, base_pos: Vector2, idx: int, can_check_walkable: bool) -> Vector2:
-	var initial_offset: Vector2 = Vector2(float(idx - 1) * 28.0, float((idx % 2) * 20 - 10))
-	var candidate: Vector2 = base_pos + initial_offset
-	if not can_check_walkable:
-		return candidate
-	if bool(world.call("is_spawn_pos_walkable", candidate, 16.0)):
-		return candidate
-	for ring in range(1, 6):
-		var radius: float = 28.0 * float(ring)
-		for step in range(12):
-			var angle: float = (float(step) * TAU / 12.0) + float(idx) * 0.55
-			var pt: Vector2 = base_pos + Vector2.from_angle(angle) * radius
-			if bool(world.call("is_spawn_pos_walkable", pt, 16.0)):
-				return pt
-	return base_pos
+func _find_walkable_offset(world:Node,base_pos:Vector2,idx:int,positions:Array[Vector2],camera:Rect2,used:Array[Vector2])->Vector2:
+	var candidate:=base_pos+Vector2(float(idx-1)*28.,float(idx%2*20-10))
+	for ring in range(0,7):
+		for step in (1 if ring==0 else 12):
+			var point:=candidate if ring==0 else base_pos+Vector2.from_angle(float(step)*TAU/12.+float(idx)*.55)*float(ring)*28.
+			if used.any(func(q):return Vector2(q).distance_squared_to(point)<24.*24.):continue
+			if _safe_spawn(world,point,positions,camera):return point
+	return Vector2.INF
 
+func _member_state(enemy:Node2D)->Dictionary:
+	if enemy is CreatureBase:
+		return {"hp":enemy.health/maxf(1.,enemy.max_health),"elite":int(enemy.is_elite),"limb_mask":enemy.limb_mask,"limb_health":enemy.limb_health.duplicate()}
+	return {}
 
-func _append_hibernated_virtual_squad(pos: Vector2, members: Array[String], source_sq: Dictionary) -> void:
+func _restore_member_state(enemy:Node2D,saved:Dictionary)->void:
+	if saved.is_empty() or not enemy is CreatureBase:return
+	enemy.health=clampf(float(saved.get("hp",1.))*enemy.max_health,1.,enemy.max_health)
+	enemy.limb_mask=int(saved.get("limb_mask",enemy.limb_mask))
+	enemy.limb_health=Dictionary(saved.get("limb_health",{})).duplicate()
+	enemy.health_changed.emit(enemy.health,enemy.max_health)
+
+func _append_hibernated_virtual_squad(pos: Vector2, members: Array[String], source_sq: Dictionary,states:Array[Dictionary]=[]) -> void:
 	var trail_val: Variant = source_sq.get("trail", PackedVector2Array())
 	var trail: PackedVector2Array = trail_val if trail_val is PackedVector2Array else PackedVector2Array()
 	var entry: Dictionary = {
@@ -765,7 +905,8 @@ func _append_hibernated_virtual_squad(pos: Vector2, members: Array[String], sour
 		"wp_dir": int(source_sq.get("wp_dir", 1)),
 		"pos": pos,
 		"members": members,
-		"group_id": int(source_sq.get("group_id", _next_group_id)),
+		"member_states":states,
+		"group_id": _next_group_id,
 		"is_patrol": bool(source_sq.get("is_patrol", false)),
 		"materialized": false,
 		"nodes": [],
@@ -774,7 +915,7 @@ func _append_hibernated_virtual_squad(pos: Vector2, members: Array[String], sour
 	virtual_squads.append(entry)
 
 
-func _merge_or_create_virtual_squad(pos: Vector2, variant: String) -> void:
+func _merge_or_create_virtual_squad(pos: Vector2, variant: String,saved:Dictionary={}) -> void:
 	for i in range(virtual_squads.size()):
 		var sq: Dictionary = virtual_squads[i]
 		if bool(sq.get("materialized", false)) or bool(sq.get("is_patrol", false)):
@@ -787,7 +928,10 @@ func _merge_or_create_virtual_squad(pos: Vector2, variant: String) -> void:
 				for m in (raw_members as Array):
 					members.append(str(m))
 			if members.size() < 6:
-				members.append(variant)
+				var states:Array=sq.get("member_states",[])
+				while states.size()<members.size():states.append({})
+				members.append(variant);states.append(saved)
+				sq["member_states"]=states
 				sq["members"] = members
 				virtual_squads[i] = sq
 				return
@@ -799,6 +943,7 @@ func _merge_or_create_virtual_squad(pos: Vector2, variant: String) -> void:
 		"wp_dir": 1,
 		"pos": pos,
 		"members": new_members,
+		"member_states":[saved],
 		"group_id": _next_group_id,
 		"is_patrol": false,
 		"materialized": false,
@@ -831,6 +976,11 @@ func _resume_buildup() -> void:
 	_wave_spawn_timer = randf_range(3.0, 5.0)
 
 
+func _wave_interval(world:Node,lo:float,hi:float)->float:
+	var scale:=clampf(float(MissionTypes.difficulty_by_index(difficulty_index).get("spawn_interval",4.))/4.,.55,1.45)
+	if world.has_method("get_horde_spawn_multipliers"):scale*=float(world.call("get_horde_spawn_multipliers").get("interval_mult",1.))
+	return _encounter_rng.randf_range(lo,hi)*scale
+
 func _tick_pacing(delta: float, world: Node, living_positions: Array[Vector2]) -> void:
 	var world_phase_val: Variant = world.get("phase")
 	if world_phase_val is String:
@@ -853,7 +1003,7 @@ func _tick_pacing(delta: float, world: Node, living_positions: Array[Vector2]) -
 		PHASE_BUILDUP:
 			_wave_spawn_timer -= delta
 			if _wave_spawn_timer <= 0.0:
-				_wave_spawn_timer = randf_range(10.0, 14.0)
+				_wave_spawn_timer = _wave_interval(world,10.,14.)
 				_spawn_pacing_wave(world, living_positions, false)
 			if phase_timer <= 0.0:
 				if _rest_due():
@@ -867,7 +1017,7 @@ func _tick_pacing(delta: float, world: Node, living_positions: Array[Vector2]) -
 		PHASE_PEAK:
 			_wave_spawn_timer -= delta
 			if _wave_spawn_timer <= 0.0:
-				_wave_spawn_timer = randf_range(6.0, 9.0)
+				_wave_spawn_timer = _wave_interval(world,6.,9.)
 				_spawn_pacing_wave(world, living_positions, true)
 			if phase_timer <= 0.0:
 				if _rest_due():
@@ -881,61 +1031,53 @@ func _tick_pacing(delta: float, world: Node, living_positions: Array[Vector2]) -
 				_resume_buildup()
 
 
-func _spawn_pacing_wave(world: Node, living_positions: Array[Vector2], is_peak: bool) -> void:
-	if not world.has_method("spawn_monster"):
-		return
-
-	var max_alive: int = _get_max_alive(world)
-	var current_alive: int = _gather_real_enemies(world).size()
-	if current_alive >= max_alive:
-		return
-
-	var player_count: int = maxi(1, living_positions.size())
-	var coop_mult: float = 1.0 + 0.4 * float(player_count - 1)
-	var base_budget: int = (6 + difficulty_index) if is_peak else (3 + (difficulty_index >> 1))
-	var budget: int = maxi(2, int(round(float(base_budget) * coop_mult)))
-
-	var squad: Array[String] = pick_encounter_squad(difficulty_index, biome, is_night, budget)
-	if squad.is_empty():
-		return
-
-	var directions: int = 1
-	if is_peak:
-		directions = 2 if player_count <= 1 else 3
-
-	var anchor_points: Array[Vector2] = []
-	var fallback_x: float = living_positions[0].x
-	var cam_floor_val: Variant = world.get("_camera_floor")
-	if cam_floor_val is float or cam_floor_val is int:
-		fallback_x = float(cam_floor_val)
-
-	for _d in range(directions):
-		if world.has_method("get_edge_spawn_pos"):
-			var edge_pt: Variant = world.call("get_edge_spawn_pos", fallback_x)
-			if edge_pt is Vector2:
-				anchor_points.append(edge_pt as Vector2)
-		else:
-			var angle: float = randf() * TAU
-			anchor_points.append(living_positions[0] + Vector2.from_angle(angle) * 650.0)
-
-	if anchor_points.is_empty():
-		return
-
-	var can_check_walkable: bool = world.has_method("is_spawn_pos_walkable")
-	var cam_rect: Rect2 = _get_camera_world_rect(world, living_positions[0])
-
-	for i in range(squad.size()):
-		if current_alive >= max_alive:
-			break
-		var m_id: String = squad[i]
-		var base_pt: Vector2 = anchor_points[i % anchor_points.size()]
-		var pt: Vector2 = _find_walkable_offset(world, base_pt, i, can_check_walkable)
-		var spawned: Variant = world.call("spawn_monster", pt, m_id)
-		if spawned is Node2D and is_instance_valid(spawned as Node2D):
-			current_alive += 1
-			if cam_rect.has_point(pt):
-				_spawn_telegraph_puff(world, pt, m_id)
-
+func _spawn_pacing_wave(world:Node,living_positions:Array[Vector2],is_peak:bool)->void:
+	if not world.has_method("spawn_monster") or living_positions.is_empty():return
+	var available:=_get_max_alive(world)-alive_count(world)
+	if available<=0:return
+	var regions:=pressure_regions(living_positions,world)
+	var region:=_choose_region(regions)
+	if region.is_empty():return
+	# A crowded region does not get repeated waves merely because its
+	# timer expired. Nearby count and distance both matter.
+	var n:int=region.positions.size()
+	var pressure_limit:=float(4+difficulty_index)+float(n-1)*2.5
+	if bool(region.evac_focus):pressure_limit*=1.35
+	if float(region.pressure)>pressure_limit:return
+	var budget:=maxi(2,roundi(float((6+difficulty_index) if is_peak else (3+(difficulty_index>>1)))*(1.+.4*float(n-1))))
+	var atmo:Node=world.get_tree().get_first_node_in_group("mission_atmosphere") if world.is_inside_tree() else null
+	var night_now:=float(atmo.get("darkness"))>.55 if is_instance_valid(atmo) else is_night
+	var squad:=pick_encounter_squad(difficulty_index,biome,night_now,budget)
+	var camera:=_get_camera_world_rect(world,living_positions[0])
+	var anchor:=_safe_anchor(world,region,living_positions,camera)
+	if not anchor.is_finite():return
+	var spawned:Array[Node2D]=[]
+	var places:Array[Vector2]=[]
+	for i in mini(available,squad.size()):
+		var point:=_find_walkable_offset(world,anchor,i,living_positions,camera,places)
+		if not point.is_finite():continue
+		var enemy:Variant=world.call("spawn_monster",point,squad[i])
+		if enemy is Node2D and is_instance_valid(enemy):
+			spawned.append(enemy);places.append(point)
+			enemy.set_meta("director_transient",true)
+	if spawned.is_empty():return
+	last_spawn_region=Vector2(region.center)
+	# Between peaks the newly arriving pack joins the existing patrol
+	# network instead of immediately behaving as an endless pursuit wave.
+	if not is_peak and world.has_method("_connect_patrol_member"):
+		var best:PackedVector2Array=PackedVector2Array()
+		var wp:=0;var distance:=INF
+		for path in _plan.get("trails",[]):
+			if not path is PackedVector2Array or path.size()<2:continue
+			for i in path.size():
+				var d:=anchor.distance_squared_to(path[i])
+				if d<distance:distance=d;best=path;wp=i
+		if best.size()>=2 and distance<520.*520.:
+			var group_id:=_next_group_id;_next_group_id+=1
+			for i in spawned.size():
+				spawned[i].set_meta("director_transient",false)
+				world.call("_connect_patrol_member",spawned[i],best,wp,i==0,group_id)
+			virtual_squads.append({"trail":best,"wp_idx":wp,"wp_dir":1,"pos":anchor,"members":squad,"group_id":group_id,"is_patrol":true,"materialized":true,"nodes":spawned})
 
 # ---------------------------------------------------------------- internal: helpers
 
@@ -959,7 +1101,7 @@ func _gather_active_hold_zones(world: Node) -> Array[Dictionary]:
 				continue
 			if raw_obj is MissionObjective:
 				var obj: MissionObjective = raw_obj as MissionObjective
-				if obj.done or obj.failed:
+				if obj.done or obj.failed or not bool(obj.state.get("started",false)):
 					continue
 				if obj.zone != Vector2.ZERO:
 					var rad: float = maxf(260.0, float(obj.definition.get("radius", 0.0)) + 120.0)
@@ -973,7 +1115,7 @@ func _gather_active_hold_zones(world: Node) -> Array[Dictionary]:
 
 	var world_phase_val: Variant = world.get("phase")
 	if world_phase_val is String and (world_phase_val as String) == "extraction":
-		var ext_val: Variant = world.get("extraction_pos")
+		var ext_val: Variant = world.get("extract_pos")
 		if ext_val is Vector2 and (ext_val as Vector2) != Vector2.ZERO:
 			zones.append({"pos": ext_val as Vector2, "radius": 380.0})
 	return zones
@@ -992,7 +1134,13 @@ func _get_camera_world_rect(world: Node, fallback_center: Vector2) -> Rect2:
 	if world.has_method("get_camera_world_rect"):
 		var r: Variant = world.call("get_camera_world_rect", fallback_center.x)
 		if r is Rect2:
-			return r as Rect2
+			var rect:Rect2=r
+			var camera:Camera2D=world.get_node_or_null("Camera2D") as Camera2D
+			if is_instance_valid(camera) and camera.enabled:
+				var rendered_size:=world.get_viewport().get_visible_rect().size/camera.zoom.abs().max(Vector2(.01,.01))
+				var rendered:=Rect2(camera.get_screen_center_position()-rendered_size*.5,rendered_size)
+				rect=rect.merge(rendered)
+			return rect
 	return Rect2(fallback_center - Vector2(540.0, 340.0), Vector2(1080.0, 680.0))
 
 
@@ -1013,6 +1161,9 @@ func _get_enemy_variant(e: Node2D) -> String:
 		return "runner"
 	if e is Devil:
 		return "devil"
+	if e is ZombieEntity:
+		var zv:String=e.zombie_variant.strip_edges().to_lower()
+		if zv in ["normal","brute","runner"]:return zv
 	if e is CreatureBase:
 		var mid: String = (e as CreatureBase).monster_id.strip_edges().to_lower()
 		if not mid.is_empty():
@@ -1044,7 +1195,9 @@ func _unit_cost(m_id: String) -> int:
 
 func _is_unit_allowed(m_id: String, diff_idx: int) -> bool:
 	var min_d: int = int(UNIT_MIN_DIFF.get(m_id, 0))
-	return diff_idx >= min_d
+	if diff_idx<min_d:return false
+	if m_id in ["normal","zombie","brute"]:return true
+	return m_id in MissionTypes.enemy_pool_for_difficulty(diff_idx)
 
 
 func _detect_night_from_plan(p_plan: Dictionary) -> bool:

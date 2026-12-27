@@ -146,7 +146,7 @@ var _fever_tick_timer: float = 30.0
 var _dry_fire_timer: float = 12.0
 var _status_timer: float = 0.0
 var _ambient_spawn_timer: float = 2.0
-var _wave_queue: Array[String] = []
+var _wave_queue: Array[Dictionary] = []
 var _wave_queue_timer: float = 0.0
 var patrol_groups_spawned: int = 0
 var _pending_alarm_waves: Array[Dictionary] = []
@@ -2232,7 +2232,7 @@ func _tick_extraction(delta: float) -> void:
 			if _extraction_wave_timer <= 0.0:
 				_extraction_wave_timer = 18.0
 				for i in 4:
-					queue_zombie_spawn(pick_wave_monster_id(difficulty_index))
+					queue_zombie_spawn_at(pick_wave_monster_id(difficulty_index),extract_pos)
 			if extraction_timer <= 0.0:
 				if is_instance_valid(_heli):
 					_heli.queue_free()
@@ -2718,7 +2718,10 @@ func _on_screamer_started(_s: Node2D) -> void:
 func _on_screamer_completed(_s: Node2D, _pos: Vector2) -> void:
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	var wave_size := int(diff.get("alarm_wave_size", 10))
-	_pending_alarm_waves.append({"timer": 8.0, "count": wave_size})
+	# Separate distant avatar groups may each have a fictional alarm;
+	# nearby duplicate alarms share the already-pending regional event.
+	if _pending_alarm_waves.any(func(entry):return Vector2(entry.get("origin",Vector2.INF)).distance_squared_to(_pos)<SpawnDirector.REGION_LINK*SpawnDirector.REGION_LINK):return
+	_pending_alarm_waves.append({"timer":8.0,"count":wave_size,"origin":_pos})
 	if spawn_director:
 		spawn_director.trigger_alarm_peak(_pos)
 	_notify("КРИКУН ВЫЗВАЛ ПОДКРЕПЛЕНИЕ!")
@@ -2973,8 +2976,11 @@ func get_edge_spawn_pos(fallback_x: float = 0.0) -> Vector2:
 	return Vector2(clampf(cam_rect.end.x + 80.0, min_b, max_x), clampf(cam_rect.get_center().y, min_b, max_y))
 
 
-func queue_zombie_spawn(variant: String = "normal") -> void:
-	_wave_queue.append(variant)
+func queue_zombie_spawn(variant:String="normal")->void:
+	queue_zombie_spawn_at(variant,Vector2.INF)
+
+func queue_zombie_spawn_at(variant:String,origin:Vector2)->void:
+	_wave_queue.append({"variant":variant,"origin":origin})
 
 
 func _connect_patrol_member(z: Node2D, trail: PackedVector2Array, wp_idx: int, is_leader: bool, group_id: int) -> void:
@@ -3083,7 +3089,7 @@ func _tick_patrol_alarms(delta: float) -> void:
 			var count := int(entry.get("count", 10))
 			_pending_alarm_waves.remove_at(i)
 			for _j in range(count):
-				queue_zombie_spawn(pick_wave_monster_id(difficulty_index))
+				queue_zombie_spawn_at(pick_wave_monster_id(difficulty_index),Vector2(entry.get("origin",Vector2.INF)))
 			alarm_waves_triggered += 1
 		else:
 			_pending_alarm_waves[i] = entry
@@ -3094,20 +3100,21 @@ func _tick_ambient_spawner(delta: float) -> void:
 		return
 	if phase != "station" and phase != "extraction":
 		return
-	var diff := MissionTypes.difficulty_by_index(difficulty_index)
-	var max_alive := int(diff.get("max_alive", 40))
-	var horde_mults := get_horde_spawn_multipliers()
-	max_alive = maxi(1, int(round(float(max_alive) * float(horde_mults["max_alive_mult"]))))
-	# Drain wave queue gradually so zombies trickle in instead of popping at once.
+	if not spawn_director:return
+	# All ambient and scripted queued actors use the same local pressure,
+	# live population cap and safe actual game positions. Failed placement
+	# stays queued; no offscreen fallback can appear inside another camera.
 	if not _wave_queue.is_empty():
-		_wave_queue_timer -= delta
-		if _wave_queue_timer <= 0.0:
-			_wave_queue_timer = 0.75
-			if enemies().size() < max_alive:
-				var v: String = _wave_queue.pop_front()
-				spawn_monster(get_edge_spawn_pos(_camera_floor), v)
-	if spawn_director:
-		spawn_director.tick(delta, self)
+		_wave_queue_timer-=delta
+		if _wave_queue_timer<=0.:
+			_wave_queue_timer=.75
+			# A blocked region cannot permanently starve another queued one.
+			var entry:Dictionary=_wave_queue[0]
+			if spawn_director.spawn_queued_enemy(self,str(entry.variant),Vector2(entry.origin)):
+				_wave_queue.pop_front()
+			elif _wave_queue.size()>1:
+				_wave_queue.push_back(_wave_queue.pop_front())
+	spawn_director.tick(delta,self)
 
 
 func spawn_devil(pos: Vector2) -> Devil:

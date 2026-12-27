@@ -3268,7 +3268,9 @@ func _tick_blackbox_hack(delta: float) -> void:
 		var et := float(state.get("elite_timer", 12.0)) - delta
 		if et <= 0.0:
 			et = 12.0
-			if mission.has_method("queue_zombie_spawn"):
+			if mission.has_method("queue_zombie_spawn_at") and mission.has_method("pick_wave_monster_id"):
+				mission.queue_zombie_spawn_at(mission.pick_wave_monster_id(),zone)
+			elif mission.has_method("queue_zombie_spawn"):
 				if mission.has_method("pick_wave_monster_id"):
 					mission.queue_zombie_spawn(mission.pick_wave_monster_id())
 				else:
@@ -3337,7 +3339,9 @@ func _spawn_wave(amount: int) -> void:
 			variant = "brute"
 		elif roll < 0.18:
 			variant = "runner"
-		if mission.has_method("queue_zombie_spawn"):
+		if mission.has_method("queue_zombie_spawn_at"):
+			mission.queue_zombie_spawn_at(variant,zone)
+		elif mission.has_method("queue_zombie_spawn"):
 			mission.queue_zombie_spawn(variant)
 		else:
 			var pos: Vector2 = mission.get_edge_spawn_pos(zone.x) if mission.has_method("get_edge_spawn_pos") else (zone + Vector2(360.0 if (i % 2 == 0) else -360.0, randf_range(-160.0, 160.0)))
