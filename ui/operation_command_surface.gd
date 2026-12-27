@@ -300,33 +300,62 @@ func _side_brief(p:PlayerEntity)->void:
  _bar(Rect2(x+10,y+52,w-20.,4.),float(job.get("progress",0.)),color)
  _last_layout["side_brief"]=box
 
+# True map-relative heading. North and south are no longer identical
+# just because their horizontal coordinate is zero.
+func route_bearing(target:Vector2)->Dictionary:
+ var reached:=target.length_squared()<1.
+ if reached:return {"reached":true,"degree":-1,"cardinal":"НА МЕСТЕ","direction":Vector2.ZERO}
+ var dir:=target.normalized()
+ var degree:=posmod(roundi(rad_to_deg(dir.angle())+90.),360)
+ var cardinals:=["С","СВ","В","ЮВ","Ю","ЮЗ","З","СЗ"]
+ return {"reached":false,"degree":degree,"cardinal":cardinals[posmod(roundi(float(degree)/45.),8)],"direction":dir}
+
 func _bearing(p:PlayerEntity)->void:
- # A top-down sector indicator, not a fictional rotating 3D horizon.
  var x:=size.x*.5;var top:=14.;var w:=minf(280.,size.x*.31)
  var r:=Rect2(x-w*.5,top,w,48)
- _plate(r,GOLD,.55)
+ _plate(r,GOLD,.64)
  var tracked:=_tracked_optional()
  var title:=_navigation_title() if tracked.is_empty() else str(tracked.codename).capitalize()
  var route_color:=GOLD if tracked.is_empty() else Color("96c4b8")
  var target:Vector2=(Vector2(tracked.pos) if not tracked.is_empty() else _objective_target(p))-p.global_position
- var dir:=target.normalized() if target.length_squared()>.01 else Vector2.UP
- var heading:=fposmod(rad_to_deg(p.facing_direction.angle())+90.,360.)
- _text(Vector2(r.position.x+9,top+14),"КУРС",10,MUTED,true)
- _right(Vector2(r.end.x-9,top+14),"%03d°"%roundi(heading),11,GOLD,true)
- var dial:=Vector2(x,top+23.)
- _line(dial-Vector2(46,0),dial+Vector2(46,0),Color(MUTED,.72))
- for i in range(-4,5):_line(dial+Vector2(i*11.5,-2 if i%2 else -4),dial+Vector2(i*11.5,3),MUTED)
- var mark:=dial+Vector2(clampf(dir.x,-1.,1.)*42.,0.)
- _diamond(mark,4.,route_color,true)
- var distance:="%d ед."%roundi(target.length())
+ var bearing_record:=route_bearing(target)
+ var dir:Vector2=bearing_record.direction
+ var reached:bool=bearing_record.reached
+ var has_route:bool=not tracked.is_empty() or mission.phase=="extraction" or (mission.phase=="station" and mission.station_index>=0 and mission.station_index<mission.objectives.size())
+ var heading:="%s %03d°"%[bearing_record.cardinal,int(bearing_record.degree)] if not reached else "НА МЕСТЕ"
+ if not has_route:heading="ОЖИДАНИЕ"
+ _text(Vector2(r.position.x+9,top+14),"КУРС К ЦЕЛИ",10,MUTED,true,w*.36)
+ _right(Vector2(r.end.x-9,top+14),heading,11,route_color,true)
+ # A map-aligned dial with a two-dimensional arrow, readable independent
+ # of player aim/facing direction. Up on screen is north on the map.
+ var dial:=Vector2(x,top+15.)
+ draw_arc(dial,11.5,0.,TAU,32,_col(Color(MUTED,.65)),1.,true)
+ for v in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+  _line(dial+v*9.,dial+v*13.,MUTED,1.)
+ if not has_route:
+  _line(dial+Vector2(-3,0),dial+Vector2(3,0),MUTED,1.)
+ elif reached:
+  _diamond(dial,4.,route_color,true)
+ else:
+  var tip:=dial+dir*11.
+  var back:=dial-dir*5.
+  var wing:=Vector2(-dir.y,dir.x)*4.
+  _line(dial-dir*7.,dial+dir*3.,route_color,2.)
+  _poly(PackedVector2Array([tip,back+wing,dial+dir*1.,back-wing]),route_color)
+ var distance:="%d ед."%roundi(target.length()) if has_route else "—"
  _text(Vector2(r.position.x+9,top+41),title,12,CREAM,true,w-90.)
  _right(Vector2(r.end.x-9,top+41),distance,12,route_color,true)
  _last_layout["navigation_title"]=title
  _last_layout["navigation_distance"]=roundi(target.length())
+ _last_layout["navigation_bearing"]=int(bearing_record.degree)
+ _last_layout["navigation_direction"]=dir
+ _last_layout["navigation_cardinal"]=str(bearing_record.cardinal)
+ _last_layout["navigation_at_target"]=reached and has_route
  for teammate in mission.players:
   if not is_instance_valid(teammate) or teammate==p or teammate.is_dead:continue
-  var rel:Vector2=(teammate.global_position-p.global_position).normalized()
-  draw_circle(dial+Vector2(rel.x*43.,5.),2.5,_col(teammate.get_slot_color()),true)
+  var relative:Vector2=teammate.global_position-p.global_position
+  if relative.length_squared()<1.:continue
+  draw_circle(dial+relative.normalized()*14.,2.,_col(teammate.get_slot_color()),true)
  _last_layout["bearing"]=r
 
 # Only generic legacy display words are translated. Proper model names,
