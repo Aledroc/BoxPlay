@@ -222,8 +222,15 @@ func _process(delta:float)->void:
 	# Only occluders near the live camera/player can affect a directed
 	# chest light. Culling is infrequent and does not alter static bodies.
 	if actor:update_occlusion_visibility(actor.global_position)
-	var near:=_nearest_gate(actor,CLEAR_REACH+18.) if actor else {}
-	_prompt.visible=not near.is_empty()
-	if _prompt.visible:
-		_prompt.text="V · Расчистить заросли" if bool(near.solid) else "V · Срезать куст"
-		_prompt.position=Vector2(near.point)+Vector2(-_prompt.size.x*.5,-45.)
+	# Keep occlusion updates above independent of the interface. Only the
+	# contextual label is suppressed while the local interface owns input.
+	_prompt.hide()
+	if not is_instance_valid(actor) or actor.map_open or actor.input_locked or actor.airlift_active:return
+	var near:=_nearest_gate(actor,CLEAR_REACH+18.)
+	if near.is_empty():return
+	_prompt.text="V · Расчистить заросли" if bool(near.solid) else "V · Срезать куст"
+	_prompt.size=_prompt.get_combined_minimum_size()
+	_prompt.position=Vector2(near.point)+Vector2(-_prompt.size.x*.5,-45.)
+	var world:=get_parent().get_parent() if is_instance_valid(get_parent()) else null
+	if is_instance_valid(world) and world.has_method("brush_prompt_obscured") and world.brush_prompt_obscured(_prompt.get_global_rect()):return
+	_prompt.show()

@@ -1024,6 +1024,13 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		return true
 	return false
 
+# Display-only priority: do not cover a currently available objective input
+# with the optional foliage label; neither interaction nor range is changed.
+func brush_prompt_obscured(brush_rect:Rect2)->bool:
+	if _finished or (is_instance_valid(hud) and hud.is_paused):return true
+	return is_instance_valid(_dispatch_prompt) and _dispatch_prompt.visible and _dispatch_prompt.text.begins_with("[E]") and _dispatch_prompt.get_global_rect().grow(8.).intersects(brush_rect)
+
+
 # Local-only readable interaction hint, separate from the ground rings.
 func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_dispatch_prompt):_dispatch_prompt.hide()
