@@ -42,12 +42,31 @@ func _run()->void:
 	var traces:Array=obj.state.trace_props
 	check(obj.state.get("started",false) and obj.stage==0 and points.size()==3,"actual three trace trail")
 	check(points[0].distance_to(points[1])>60 and points[1].distance_to(points[2])>60 and points[2].distance_to(points[0])>60,"distinct path markers")
-	player.global_position=points[2];obj.tick(1.0)
-	check(obj.state.traces==0,"cannot skip the first marker")
-	for i in 3:
-		check(world._objective_map_data(obj.index,obj).pos.is_equal_approx(points[i]),"map points to next trace %d" % i)
-		player.global_position=points[i];obj.tick(.1)
-		check(obj.state.traces==i+1 and traces[i].texture.resource_path.ends_with("spore_trace_checked.svg"),"trace %d acknowledges and changes art" % i)
+	var ring_total:=0
+	for r in world._collect_objective_rings():
+		for p in points:
+			if Vector2(r.x,r.y).distance_to(p)<.01 and is_equal_approx(r.z,34.0):ring_total+=1
+	check(ring_total==3,"all three outstanding traces show native ground markers")
+	var peer:=world._spawn_player_for_slot(2)
+	peer.set_physics_process(false)
+	player.global_position=points[2]
+	peer.global_position=points[0]
+	obj.tick(.1)
+	check(obj.state.traces==2 and obj.state.trace_confirmed==[true,false,true],"two actual local operatives confirm separate traces in arbitrary order")
+	check(traces[2].texture.resource_path.ends_with("spore_trace_checked.svg") and traces[0].texture.resource_path.ends_with("spore_trace_checked.svg"),"both actual trace visuals acknowledge")
+	check(traces[2].self_modulate.g>1.0,"confirmation animation starts on real trace art")
+	obj.tick(.1)
+	check(obj.state.traces==2,"standing still cannot duplicate confirmation")
+	world.players.erase(peer);peer.queue_free()
+	await get_tree().process_frame
+	check(world._objective_map_data(obj.index,obj).pos.is_equal_approx(points[1]),"remaining map marker is the actual unfinished trace")
+	var remaining:=0
+	for r in world._collect_objective_rings():
+		for p in points:
+			if Vector2(r.x,r.y).distance_to(p)<.01 and is_equal_approx(r.z,34.0):remaining+=1
+	check(remaining==1,"only the unfinished ground marker remains")
+	player.global_position=points[1];obj.tick(.1)
+	check(obj.state.traces==3 and traces[1].texture.resource_path.ends_with("spore_trace_checked.svg"),"remaining actor completes last trace without repeating cleared ones")
 	check(obj.stage==1 and obj.cargo.size()==1,"trail opens sample stage")
 	player.global_position=obj.cargo[0].box.global_position;obj.tick(.1)
 	check(player.carrying_cargo and player.cargo_texture.resource_path.ends_with("sample.svg"),"actual fictional sample pickup")

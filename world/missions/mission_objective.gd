@@ -463,6 +463,7 @@ func _begin_stage() -> void:
 				_spawned.append(mark)
 			state["trace_points"]=points
 			state["trace_props"]=marks
+			state["trace_confirmed"]=[false,false,false]
 			state["traces"]=0
 			checkpoint=points[0]
 		elif task[1] == "archive":
@@ -508,7 +509,7 @@ func instruction() -> String:
 		if stage==0:return "1/2 · Подтвердите три отмеченные площадки в любом порядке · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · Вернитесь к центральному сигналу и завершите задачу"
 	if mode=="nests" and not route.is_empty():
-		if stage==0:return "1/4 · Подойдите к следующему следу мутации · %d/3" % int(state.get("traces",0))
+		if stage==0:return "1/4 · Отметьте независимые следы в любом порядке · %d/3" % int(state.get("traces",0))
 		if stage==1:return "2/4 · Отнесите игровой образец к анализатору · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "2/4 · Подберите образец"
 		if stage==2:return "3/4 · Дождитесь результата анализа рядом с маяком"
 		return "4/4 · Завершите игровую задачу · %d/%d" % [_destroyed_nests_count(),_total_nests_count()]
@@ -1101,18 +1102,39 @@ func _tick_survey(delta:float)->void:
 # Locate three abstract fictional traces by walking through the marked trail.
 # This visual interaction does not represent real biological sampling.
 func _tick_trace(duration:float)->void:
-	var step:=int(state.get("traces",0))
 	var points:Array=state.get("trace_points",[])
 	var marks:Array=state.get("trace_props",[])
-	if step>=points.size() or not mission.any_player_in_radius(points[step],34.0):return
-	if step<marks.size() and is_instance_valid(marks[step]):
-		marks[step].texture=preload("res://assets/missions/spore_trace_checked.svg")
-	step+=1
-	state["traces"]=step
-	stage_time=duration*float(step)/maxf(1.0,float(points.size()))
-	mission.notify_objective_message(self,"СЛЕД ОТМЕЧЕН · %d/3" % step)
-	if step<points.size():
-		checkpoint=points[step]
+	var confirmed:Array=state.get("trace_confirmed",[])
+	if points.size()!=3 or confirmed.size()!=3:return
+	# Each operative confirms at most one nearby outstanding fictional
+	# trace. Markers are independent, and confirmation belongs to the task.
+	var occupied:Dictionary={}
+	for p in mission.alive_players():
+		var nearest:=-1
+		var distance:=34.0
+		for i in points.size():
+			var d:float=p.global_position.distance_to(points[i])
+			if not bool(confirmed[i]) and d<=distance:
+				distance=d
+				nearest=i
+		if nearest>=0:occupied[nearest]=true
+	var count:=0
+	var next:=-1
+	for i in points.size():
+		if not bool(confirmed[i]) and occupied.has(i):
+			confirmed[i]=true
+			if i<marks.size() and is_instance_valid(marks[i]):
+				var mark:Sprite2D=marks[i]
+				mark.texture=preload("res://assets/missions/spore_trace_checked.svg")
+				mark.self_modulate=Color(1.12,1.24,.94)
+				mark.create_tween().tween_property(mark,"self_modulate",Color.WHITE,.32)
+			mission.notify_objective_message(self,"СЛЕД %d ОТМЕЧЕН"%(i+1))
+		if bool(confirmed[i]):count+=1
+		elif next<0:next=i
+	state["traces"]=count
+	stage_time=duration*float(count)/3.0
+	if next>=0:
+		checkpoint=points[next]
 		return
 	stage+=1
 	_begin_stage()
