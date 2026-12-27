@@ -387,6 +387,8 @@ func _begin_stage() -> void:
 			state["support_acked"]=[false,false]
 			state["support_count"]=0
 			state["support_hold"]=0.0
+			state["support_terminal_started"]=false
+			state["support_terminal_received"]=false
 			checkpoint=points[0]
 			return
 		elif task[1]=="dispatch":
@@ -559,6 +561,9 @@ func _begin_stage() -> void:
 
 func instruction() -> String:
 	if mode=="artillery_battery" and not route.is_empty() and stage<route.size():
+		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
+			if not bool(state.get("support_terminal_started",false)):return "1/2 · E — сверка лагерных знаков"
+			if int(state.get("support_count",0))==2:return "1/2 · Обработка журнала" if bool(state.get("support_terminal_received",false)) else "1/2 · E — подпишите журнал лагеря"
 		return "1/2 · Подтвердите два лагерных сигнала в любом порядке · %d/2" % int(state.get("support_count",0)) if int(state.get("support_count",0))<2 else "1/2 · Подтвердите общий журнал у доски"
 	if mode=="deliver" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
@@ -1196,6 +1201,10 @@ const SUPPORT_BOARD_ART:=[preload("res://assets/missions/support_board_0.svg"),p
 # Fictional camp acknowledgement, independent of all weapon/device systems.
 # Each player may help at one marker; a lone player completes the same two sequentially.
 func _tick_support_relay(delta:float,duration:float)->void:
+	var terminal:bool=mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled()
+	if terminal and not bool(state.get("support_terminal_started",false)):
+		checkpoint=state.get("support_base",zone)
+		return
 	var points:Array=state.get("support_points",[])
 	var posts:Array=state.get("support_posts",[])
 	var times:Array=state.get("support_times",[])
@@ -1234,7 +1243,8 @@ func _tick_support_relay(delta:float,duration:float)->void:
 		checkpoint=points[next]
 		return
 	checkpoint=state.get("support_base",zone)
-	if not mission.any_player_in_radius(checkpoint,45.0):
+	if terminal and not bool(state.get("support_terminal_received",false)):return
+	if not terminal and not mission.any_player_in_radius(checkpoint,45.0):
 		stage_time+=float(state.get("support_hold",0.0))
 		return
 	var final_duration:=duration-2.0*per
@@ -1359,6 +1369,11 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+	if mode=="artillery_battery" and stage==0:
+		if not bool(state.get("support_terminal_started",false)):
+			return {"key":"support_camp_signs","kind":"match","pos":state.get("support_base",zone),"title":"ЛОТОС-СЕВЕР  /  ЛАГЕРНЫЕ ЗНАКИ"}
+		if int(state.get("support_count",0))==2 and not bool(state.get("support_terminal_received",false)):
+			return {"key":"support_camp_journal","kind":"roster","pos":state.get("support_base",zone),"title":"ЛОТОС-СЕВЕР  /  ЖУРНАЛ ЛАГЕРЯ"}
 	if mode=="nests":
 		if stage==0 and not bool(state.get("trace_terminal_started",false)):
 			return {"key":"trace_mosaic","kind":"rotate","pos":zone,"title":"ЛАБОРАТОРИЯ-4  /  УСЛОВНЫЕ ОБРАЗЦЫ"}
@@ -1435,6 +1450,13 @@ func confirm_field_terminal(key:String)->bool:
 	elif key=="plane_record":
 		state["plane_terminal_verified"]=true
 		mission.notify_objective_message(self,"АРХИВНАЯ ЗАПИСЬ ПОДТВЕРЖДЕНА")
+	elif mode=="artillery_battery":
+		if key=="support_camp_signs":
+			state["support_terminal_started"]=true
+			mission.notify_objective_message(self,"ЗНАКИ СВЕРЕНЫ · ДВА ЛАГЕРНЫХ ФОНАРЯ")
+		else:
+			state["support_terminal_received"]=true
+			mission.notify_objective_message(self,"ЖУРНАЛ ЛАГЕРЯ · ОБРАБОТКА")
 	elif mode=="nests":
 		if key=="trace_mosaic":
 			state["trace_terminal_started"]=true
