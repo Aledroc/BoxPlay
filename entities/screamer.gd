@@ -20,6 +20,7 @@ const COLOR_SCREAMING := Color(1.0, 0.2, 0.25)
 var scream_state: String = "idle" ## "idle", "screaming", "cooldown", "cancelled"
 var scream_timer: float = 0.0
 var screams_completed: int = 0
+var _character_sprite: CanvasItem = null
 
 
 func _init() -> void:
@@ -34,6 +35,7 @@ func _ready() -> void:
 	monster_id = "screamer"
 	super._ready()
 	add_to_group("screamers")
+	_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
 	_update_screamer_tint()
 
 
@@ -51,9 +53,10 @@ func _apply_variant_stats(_variant: String) -> void:
 
 
 func _update_screamer_tint() -> void:
-	var sprite := get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
-	if sprite:
-		sprite.modulate = COLOR_SCREAMING if scream_state == "screaming" else COLOR_IDLE
+	if not is_instance_valid(_character_sprite):
+		_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
+	if _character_sprite:
+		_character_sprite.modulate = COLOR_SCREAMING if scream_state == "screaming" else COLOR_IDLE
 
 
 func _find_nearest_living_player() -> Node2D:

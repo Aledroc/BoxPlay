@@ -18,6 +18,7 @@ const COLOR_SUBMERGED := Color(0.20, 0.38, 0.24, 0.42)
 
 var submerged: bool = false
 var grabs_landed: int = 0
+var _character_sprite: CanvasItem = null
 
 
 func _init() -> void:
@@ -34,6 +35,7 @@ func _ready() -> void:
 	monster_id = "swamper"
 	super._ready()
 	add_to_group("swampers")
+	_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
 	_update_swamper_visual()
 
 
@@ -51,9 +53,10 @@ func _apply_variant_stats(_variant: String) -> void:
 
 
 func _update_swamper_visual() -> void:
-	var sprite := get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
-	if sprite:
-		sprite.modulate = COLOR_SUBMERGED if submerged else COLOR_EMERGED
+	if not is_instance_valid(_character_sprite):
+		_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
+	if _character_sprite:
+		_character_sprite.modulate = COLOR_SUBMERGED if submerged else COLOR_EMERGED
 
 
 func set_submerged(value: bool) -> void:

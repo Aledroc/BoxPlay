@@ -42,6 +42,7 @@ var acid_cast_target:=Vector2.ZERO
 var _death_brood_done: bool = false
 var blisters_remaining: int = QUEEN_BLISTER_COUNT
 var shell_opened: bool = false
+var _character_sprite: CanvasItem = null
 
 
 func _init() -> void:
@@ -59,6 +60,7 @@ func _ready() -> void:
 	monster_id = "queen"
 	super._ready()
 	add_to_group("queens")
+	_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
 	if not blister_exploded.is_connected(_on_blister_exploded):
 		blister_exploded.connect(_on_blister_exploded)
 	_update_queen_visual()
@@ -90,17 +92,17 @@ func _apply_variant_stats(_variant: String) -> void:
 
 
 func _update_queen_visual() -> void:
-	var sprite := get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
-	if sprite:
-		sprite.modulate = COLOR_NORMAL
+	if not is_instance_valid(_character_sprite):
+		_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
+	if _character_sprite:
+		_character_sprite.modulate = COLOR_NORMAL
 
 
 func prune_dead_minions() -> int:
-	var alive: Array[Node2D] = []
-	for m in active_minions:
-		if is_instance_valid(m) and not bool(m.get("is_dead")):
-			alive.append(m)
-	active_minions = alive
+	for i in range(active_minions.size() - 1, -1, -1):
+		var m := active_minions[i]
+		if not is_instance_valid(m) or bool(m.get("is_dead")):
+			active_minions.remove_at(i)
 	return active_minions.size()
 
 

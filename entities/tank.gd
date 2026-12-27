@@ -15,9 +15,12 @@ const BASE_DAMAGE_TANK: float = 40.0
 const CHARGE_SPEED_TANK: float = 95.0
 const CHARGE_TRIGGER_MIN: float = 80.0
 const CHARGE_TRIGGER_MAX: float = 240.0
+const CHARGE_TRIGGER_MIN_SQ: float = CHARGE_TRIGGER_MIN * CHARGE_TRIGGER_MIN
+const CHARGE_TRIGGER_MAX_SQ: float = CHARGE_TRIGGER_MAX * CHARGE_TRIGGER_MAX
 const CHARGE_DURATION: float = 0.65
 const CHARGE_COOLDOWN: float = 4.5
 const CHARGE_HIT_RADIUS: float = 38.0
+const CHARGE_HIT_RADIUS_SQ: float = CHARGE_HIT_RADIUS * CHARGE_HIT_RADIUS
 const CHARGE_KNOCKBACK: float = 420.0
 const ARMOR_LEVEL: int = 3
 const ARMOR_LIGHT_DAMAGE_MULT: float = 0.25
@@ -32,6 +35,7 @@ var charge_timer: float = 0.0
 var charge_cooldown: float = 0.0
 var charge_direction: Vector2 = Vector2.RIGHT
 var charge_speed: float = CHARGE_SPEED_TANK
+var _character_sprite: CanvasItem = null
 
 
 func _init() -> void:
@@ -48,6 +52,7 @@ func _ready() -> void:
 	monster_id = "tank"
 	super._ready()
 	add_to_group("tanks")
+	_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
 	_update_tank_visual()
 
 
@@ -67,10 +72,11 @@ func _apply_variant_stats(_variant: String) -> void:
 
 
 func _update_tank_visual() -> void:
-	var sprite := get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
-	if not sprite:
+	if not is_instance_valid(_character_sprite):
+		_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
+	if not _character_sprite:
 		return
-	sprite.modulate = COLOR_CHARGE if is_charging else COLOR_NORMAL
+	_character_sprite.modulate = COLOR_CHARGE if is_charging else COLOR_NORMAL
 
 
 func is_armor_pierced(amount: float, attacker: Node) -> bool:
@@ -160,8 +166,8 @@ func tick_charge(delta: float) -> void:
 				target = _find_nearest_living_player()
 			if target and is_instance_valid(target):
 				var offset := target.global_position - global_position
-				var dist := offset.length()
-				if dist >= CHARGE_TRIGGER_MIN and dist <= CHARGE_TRIGGER_MAX:
+				var dist_sq := offset.length_squared()
+				if dist_sq >= CHARGE_TRIGGER_MIN_SQ and dist_sq <= CHARGE_TRIGGER_MAX_SQ:
 					start_charge(offset)
 		return
 
@@ -175,7 +181,7 @@ func tick_charge(delta: float) -> void:
 				if p.get("is_dead"):
 					continue
 				var n2 := p as Node2D
-				if global_position.distance_squared_to(n2.global_position) <= CHARGE_HIT_RADIUS * CHARGE_HIT_RADIUS:
+				if global_position.distance_squared_to(n2.global_position) <= CHARGE_HIT_RADIUS_SQ:
 					var dmg := attack_damage * 1.25
 					if n2.has_method("take_damage"):
 						n2.take_damage(dmg, self, charge_direction * CHARGE_KNOCKBACK)

@@ -20,11 +20,13 @@ const EXPLOSION_FX_SCENE: PackedScene = preload("res://effects/explosion_fx.tscn
 
 const COLOR_NORMAL := Color(0.88, 0.42, 0.18, 1.0)
 const COLOR_FUSE := Color(1.0, 0.85, 0.25, 1.0)
+const TARGET_GROUPS: Array[String] = ["players", "enemies", "zombies"]
 
 var fuse_active: bool = false
 var fuse_timer: float = 0.0
 var has_detonated: bool = false
 var explosion_damage: float = BASE_EXPLOSION_DAMAGE
+var _character_sprite: CanvasItem = null
 
 
 func _init() -> void:
@@ -40,6 +42,7 @@ func _ready() -> void:
 	monster_id = "bomber"
 	super._ready()
 	add_to_group("bombers")
+	_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
 	if not blister_exploded.is_connected(_on_blister_exploded):
 		blister_exploded.connect(_on_blister_exploded)
 	_update_bomber_visual()
@@ -65,14 +68,15 @@ func _apply_variant_stats(_variant: String) -> void:
 
 
 func _update_bomber_visual() -> void:
-	var sprite := get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
-	if not sprite:
+	if not is_instance_valid(_character_sprite):
+		_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
+	if not _character_sprite:
 		return
 	if fuse_active:
 		var blink := int(floor(fuse_timer * 14.0)) % 2 == 0
-		sprite.modulate = COLOR_FUSE if blink else COLOR_NORMAL
+		_character_sprite.modulate = COLOR_FUSE if blink else COLOR_NORMAL
 	else:
-		sprite.modulate = COLOR_NORMAL
+		_character_sprite.modulate = COLOR_NORMAL
 
 
 func _find_nearest_living_player() -> Node2D:
@@ -134,8 +138,7 @@ func detonate() -> Array:
 		var tree := get_tree()
 		if tree:
 			var seen: Dictionary = {}
-			var groups := ["players", "enemies", "zombies"]
-			for g in groups:
+			for g in TARGET_GROUPS:
 				for node in tree.get_nodes_in_group(g):
 					if node == self or not (node is Node2D):
 						continue

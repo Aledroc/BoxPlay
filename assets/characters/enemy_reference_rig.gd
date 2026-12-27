@@ -5,7 +5,12 @@ extends "res://assets/characters/rig_visual.gd"
 # rig anchors, gait profiles and existing damage masks.
 const REFERENCE_ENEMIES:=["zombie","runner","devil","screamer","spitter","swamper","bomber","tank"]
 const GAIT_PROFILES:={"runner":Vector2(.94,1.10),"devil":Vector2(.94,.82),"screamer":Vector2(.89,.84),"spitter":Vector2(.84,.72),"swamper":Vector2(.82,.58),"bomber":Vector2(.95,.85),"tank":Vector2(.82,.56)}
+const REAR_ARM_PARTS:Array[String]=["upper_arm_left","forearm_left","hand_left","upper_arm_right","forearm_right","hand_right"]
+const ANATOMY_BY_ORDER:Array[float]=[2.0,0.0,3.0,1.0,1.0,0.0,1.0,1.0,0.0,1.0,1.0,0.0,1.0,1.0,0.0]
 var _uses_enemy_reference:=false
+var _prev_offsets:Dictionary={}
+var _prev_rotations:Dictionary={}
+var _cinders:Node=null
 
 func uses_enemy_reference_pose()->bool:
 	return _uses_enemy_reference
@@ -19,17 +24,21 @@ func _set_direction(direction:int)->void:
 		super._set_direction(direction)
 		return
 	if direction==_direction:return
-	var previous:Dictionary={}
-	if _direction>=0:
+	var has_prev:=_direction>=0
+	if has_prev:
+		_prev_offsets.clear()
+		_prev_rotations.clear()
 		for key in _bones:
 			var b:=_bones[key] as Bone2D
-			previous[key]=[b.position-Vector2(_bases.get(key,b.position)),b.rotation]
+			_prev_offsets[key]=b.position-_bases.get(key,b.position)
+			_prev_rotations[key]=b.rotation
 	super._set_direction(direction)
 	if not trauma.is_empty():paint_trauma()
-	for key in previous:
-		var b:=_bones[key] as Bone2D
-		b.position=Vector2(_bases[key])+Vector2(previous[key][0])
-		b.rotation=previous[key][1]
+	if has_prev:
+		for key in _prev_offsets:
+			var b:=_bones[key] as Bone2D
+			b.position=_bases[key]+_prev_offsets[key]
+			b.rotation=_prev_rotations[key]
 
 func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)->void:
 	if not _uses_enemy_reference:
@@ -96,32 +105,30 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	# The last step settles into the same rear silhouette; never allow the
 	# first idle frame to hide a whole arm after the walking cycle ends.
 	if _uses_enemy_reference and direction==6 and _crawl_blend<.01 and _attack_blend<.01 and not _art_pose_active:
-		for limb in ["left","right"]:
-			for part in ["upper_arm_","forearm_","hand_"]:
-				var art:=get_part(part+limb)
-				if art:art.z_index=4
+		for part_name in REAR_ARM_PARTS:
+			var art:=get_part(part_name)
+			if art:art.z_index=4
 
 # Compact normalized marks survive atlas swaps and motion.
 var trauma:Dictionary={}
 
 func paint_trauma()->void:
 	var burn:=int(trauma.get("burn",0))
-	for key in ORDER:
+	var has_jaw:=trauma.has("jaw") and _direction<5
+	var jaw_val:=0.0
+	if has_jaw:
+		jaw_val=1. if _direction<2 else (-1. if _direction>2 else .01)
+	for i in ORDER.size():
+		var key:=ORDER[i]
 		var art:=get_part(key)
 		if not art or not art.texture:continue
 		var code:=int(trauma.get(key,0))
 		var rect:=art.get_rect()
-		var jaw:=0.0
-		if key=="head" and trauma.has("jaw") and _direction<5:
-			jaw=1. if _direction<2 else (-1. if _direction>2 else .01)
+		var jaw:=jaw_val if key=="head" else 0.0
 		art.set_instance_shader_parameter("wound_rect",Vector4(rect.position.x,rect.position.y,rect.size.x,rect.size.y))
-		art.set_instance_shader_parameter("wound",Vector4((code&255)/255.,((code>>8)&255)/255.,code>>16,burn+float(ORDER.find(key)%5)*.17 if burn>0 else 0.))
+		art.set_instance_shader_parameter("wound",Vector4((code&255)/255.,((code>>8)&255)/255.,code>>16,burn+float(i%5)*.17 if burn>0 else 0.))
 		art.set_instance_shader_parameter("jaw_cut",jaw)
-		var anatomy:=0.
-		if key=="torso":anatomy=2.
-		elif key=="head":anatomy=3.
-		elif key.begins_with("forearm") or key.begins_with("shin") or key.begins_with("thigh") or key.begins_with("upper_arm"):anatomy=1.
-		art.set_instance_shader_parameter("anatomy",Vector2(anatomy,_direction))
+		art.set_instance_shader_parameter("anatomy",Vector2(ANATOMY_BY_ORDER[i],_direction))
 
 func record_hit(state:Dictionary,part:String,point:Vector2,deep:bool,force:float)->void:
 	var art:=get_part(part)
@@ -139,12 +146,13 @@ func apply_trauma(state:Dictionary,animate:bool,dir:Vector2)->void:
 	var jaw:=state.has("jaw") and not trauma.has("jaw")
 	var burst:=state.has("burst") and not trauma.has("burst")
 	if int(state.get("burn",0))>int(trauma.get("burn",0)):
-		var cinders:=get_node_or_null("Cinders")
-		if not cinders:
-			cinders=preload("res://effects/infected_cinders.gd").new()
-			cinders.name="Cinders"
-			add_child(cinders)
-		cinders.restart()
+		if not is_instance_valid(_cinders):
+			_cinders=get_node_or_null("Cinders")
+		if not _cinders:
+			_cinders=preload("res://effects/infected_cinders.gd").new()
+			_cinders.name="Cinders"
+			add_child(_cinders)
+		_cinders.restart()
 	trauma=state.duplicate()
 	paint_trauma()
 	if animate and (jaw or burst) and is_inside_tree() and get_parent().get_parent().get_parent():

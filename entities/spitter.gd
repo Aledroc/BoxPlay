@@ -19,6 +19,7 @@ const COLOR_WINDUP := Color(0.75, 1.0, 0.2)
 var spit_state: String = "idle" ## "idle", "windup", "cooldown", "cancelled"
 var spit_timer: float = 0.0
 var spits_fired: int = 0
+var _character_sprite: CanvasItem = null
 
 
 func _init() -> void:
@@ -33,6 +34,7 @@ func _ready() -> void:
 	monster_id = "spitter"
 	super._ready()
 	add_to_group("spitters")
+	_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
 	_update_spitter_tint()
 
 
@@ -50,9 +52,10 @@ func _apply_variant_stats(_variant: String) -> void:
 
 
 func _update_spitter_tint() -> void:
-	var sprite := get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
-	if sprite:
-		sprite.modulate = COLOR_WINDUP if spit_state == "windup" else COLOR_IDLE
+	if not is_instance_valid(_character_sprite):
+		_character_sprite = get_node_or_null("VisualRoot/CharacterSprite") as CanvasItem
+	if _character_sprite:
+		_character_sprite.modulate = COLOR_WINDUP if spit_state == "windup" else COLOR_IDLE
 
 
 func _find_nearest_living_player() -> Node2D:

@@ -33,7 +33,7 @@ var move_speed: float:
 	set(val): speed = val
 
 @onready var nav_agent: NavigationAgent2D = get_node_or_null("NavigationAgent2D")
-@onready var navigation_agent: NavigationAgent2D = get_node_or_null("NavigationAgent2D")
+@onready var navigation_agent: NavigationAgent2D = nav_agent
 
 var target_player: CharacterBody2D = null
 var current_target: Node2D = null
@@ -49,6 +49,10 @@ var path_refresh_timer: float = 0.0
 var stuck_timer: float = 0.0
 var _nudge_dir: Vector2 = Vector2.ZERO
 var _nudge_timer: float = 0.0
+var _los_query: PhysicsRayQueryParameters2D = null
+var _proj_container: Node = null
+var _sound_manager: Node = null
+var _hit_sounds: Array = []
 
 
 func _init() -> void:
@@ -71,6 +75,14 @@ func _ready() -> void:
 	if nav_agent:
 		nav_agent.path_desired_distance = 12.0
 		nav_agent.target_desired_distance = 36.0
+	_sound_manager = get_node_or_null("/root/SoundManager")
+	if _sound_manager:
+		_hit_sounds = [
+			_sound_manager.SOUND_ZOMBIE_AMBIENCE_1,
+			_sound_manager.SOUND_ZOMBIE_AMBIENCE_2,
+			_sound_manager.SOUND_ZOMBIE_AMBIENCE_3,
+			_sound_manager.SOUND_ZOMBIE_AMBIENCE_4
+		]
 
 
 func _update_facing_visual() -> void:
@@ -181,8 +193,8 @@ func _physics_process(delta: float) -> void:
 					break
 
 	if not started_object_clear and move_dir != Vector2.ZERO:
-		var moved_dist := global_position.distance_to(pre_pos)
-		if moved_dist < speed * delta * 0.2:
+		var min_move := speed * delta * 0.2
+		if global_position.distance_squared_to(pre_pos) < min_move * min_move:
 			stuck_timer += delta
 			if stuck_timer >= 0.4:
 				stuck_timer = 0.0
@@ -210,10 +222,14 @@ func _has_line_of_sight(target_pos: Vector2) -> bool:
 	if not is_inside_tree() or not get_world_2d() or not get_world_2d().direct_space_state:
 		return true
 	var space_state := get_world_2d().direct_space_state
-	var query := PhysicsRayQueryParameters2D.create(global_position, target_pos)
-	query.collision_mask = 1 # Static walls / objects
-	query.exclude = [get_rid()]
-	var hit := space_state.intersect_ray(query)
+	if _los_query == null:
+		_los_query = PhysicsRayQueryParameters2D.create(global_position, target_pos)
+		_los_query.collision_mask = 1 # Static walls / objects
+		_los_query.exclude = [get_rid()]
+	else:
+		_los_query.from = global_position
+		_los_query.to = target_pos
+	var hit := space_state.intersect_ray(_los_query)
 	return hit.is_empty()
 
 
@@ -289,12 +305,11 @@ func _shoot_fireball_in_dir(dir: Vector2, fb_damage: float, is_object_breaker: b
 			fireball.object_breaker = is_object_breaker
 
 		var tree = get_tree() if is_inside_tree() else null
-		var proj_container = null
-		if tree and tree.current_scene:
-			proj_container = tree.current_scene.get_node_or_null("Projectiles")
+		if not is_instance_valid(_proj_container) and tree and tree.current_scene:
+			_proj_container = tree.current_scene.get_node_or_null("Projectiles")
 
-		if proj_container:
-			proj_container.add_child(fireball)
+		if is_instance_valid(_proj_container):
+			_proj_container.add_child(fireball)
 		elif get_parent():
 			get_parent().add_child(fireball)
 		elif tree and tree.root:
@@ -311,15 +326,13 @@ func _update_target_player() -> void:
 	var tree = get_tree()
 	if not tree:
 		return
-	var players = tree.get_nodes_in_group("players")
+	var players = CreatureBase.get_cached_living_players(tree)
 	var closest_dist_sq = INF
 	target_player = null
 	current_target = null
 	for p in players:
-		if p is CreatureBase and (p as CreatureBase).is_dead:
-			continue
 		if p is CharacterBody2D:
-			var d_sq = global_position.distance_squared_to(p.global_position)
+			var d_sq = global_position.distance_squared_to((p as Node2D).global_position)
 			if d_sq < closest_dist_sq:
 				closest_dist_sq = d_sq
 				target_player = p
@@ -345,8 +358,8 @@ func die() -> void:
 	if is_dead:
 		return
 	_cancel_attack_windup()
-	if is_inside_tree() and has_node("/root/SoundManager"):
-		var sm = get_node("/root/SoundManager")
+	var sm := _get_sound_manager()
+	if sm:
 		# AS2 CThing_Creature_Devil.as:96 + CThing_Creature.as:353,366
 		_play_hit_sound()
 		if "SOUND_CREATURE_HIT_FLOOR" in sm:
@@ -354,17 +367,24 @@ func die() -> void:
 	super.die()
 
 
+func _get_sound_manager() -> Node:
+	if not is_instance_valid(_sound_manager) and is_inside_tree():
+		_sound_manager = get_node_or_null("/root/SoundManager")
+		if _sound_manager and _hit_sounds.is_empty():
+			_hit_sounds = [
+				_sound_manager.SOUND_ZOMBIE_AMBIENCE_1,
+				_sound_manager.SOUND_ZOMBIE_AMBIENCE_2,
+				_sound_manager.SOUND_ZOMBIE_AMBIENCE_3,
+				_sound_manager.SOUND_ZOMBIE_AMBIENCE_4
+			]
+	return _sound_manager
+
+
 func _play_hit_sound() -> void:
-	if not is_inside_tree() or not has_node("/root/SoundManager"):
+	var sm := _get_sound_manager()
+	if not sm or _hit_sounds.is_empty():
 		return
-	var sm = get_node("/root/SoundManager")
-	var sounds = [
-		sm.SOUND_ZOMBIE_AMBIENCE_1,
-		sm.SOUND_ZOMBIE_AMBIENCE_2,
-		sm.SOUND_ZOMBIE_AMBIENCE_3,
-		sm.SOUND_ZOMBIE_AMBIENCE_4
-	]
-	sm.play_sound(sounds[randi() % sounds.size()], 1.0)
+	sm.play_sound(_hit_sounds[randi() % _hit_sounds.size()], 1.0)
 
 
 func _play_death_animation() -> void:
