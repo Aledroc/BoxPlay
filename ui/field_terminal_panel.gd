@@ -546,6 +546,7 @@ func _command_shape(action:String)->void:
 # A small fictional archive animation: slide an ink token through gaps
 # on a moving decorative strip. Manual steps use the same gap rules.
 class ArchiveStripGame extends Control:
+	const TOKEN_ART:=preload("res://assets/missions/depot_archive_folio.svg")
 	var data:Dictionary={}
 	func _draw()->void:
 		if data.is_empty():return
@@ -565,13 +566,14 @@ class ArchiveStripGame extends Control:
 				draw_rect(Rect2(x-6,row*lane_h+2,12,lane_h-4),Color("#bd875a"))
 				draw_line(Vector2(x-6,row*lane_h+5),Vector2(x+6,(row+1)*lane_h-5),Color("#695639"),2.0)
 		var at:=Vector2(token_x,(float(data.lane)+.5)*lane_h)
-		draw_circle(at,10.0,Color("#e9c579"))
-		draw_circle(at,5.0,Color("#687746"))
-		draw_arc(at,13.0,0,TAU,24,Color("#f0e2b6"),2.0,true)
+		# The moving token is the existing Black Lotus archive folio,
+		# not an arbitrary geometric dot. The gap geometry is unchanged.
+		draw_texture_rect(TOKEN_ART,Rect2(at-Vector2(20,15),Vector2(40,30)),false)
+		draw_arc(at,14.0,0,TAU,24,Color("#e5d19c"),1.3,true)
 
 func _refresh_arcade(note:String="")->void:
 	_instruction.text="Проведите жетон через четыре окна в ленте."
-	_reference.text="АРХИВНАЯ ЛЕНТА   /   ПОЛОСЫ ПРОХОДА"
+	_reference.text="АРХИВНАЯ ЛЕНТА"
 	_entered.text="ПЕЧАТИ %d/4"%maxi(0,puzzle.values.find(-1))
 	var body:=VBoxContainer.new()
 	body.add_theme_constant_override("separation",4)
@@ -766,11 +768,14 @@ func _command_echo(action:String)->void:
 
 func _refresh_timing(note:String="")->void:
 	_instruction.text="Поставьте две печати в отмеченных окнах."
-	_reference.text="ПОЛЕВАЯ ЗАПИСЬ  /  КОНТРОЛЬНАЯ ПЕЧАТЬ"
+	_reference.text="КОНТРОЛЬНАЯ ПЕЧАТЬ"
 	var round_index:int=maxi(0,puzzle.values.find(-1))
 	_entered.text="ПЕЧАТЬ %d/2"%(round_index+1)
 	_timing_bar=Control.new();_timing_bar.custom_minimum_size=Vector2(350,48);_tiles.add_child(_timing_bar)
+	var border:=ColorRect.new();border.color=Color("#0c1710");border.position=Vector2(5,9);border.size=Vector2(340,26);_timing_bar.add_child(border)
 	var base:=ColorRect.new();base.color=Color("#354332");base.position=Vector2(8,12);base.size=Vector2(334,20);_timing_bar.add_child(base)
+	for i in 11:
+		var tick:=ColorRect.new();tick.color=Color("#8d9568");tick.position=Vector2(8.+334.*float(i)/10.,36);tick.size=Vector2(1.,5. if i%5!=0 else 8.);_timing_bar.add_child(tick)
 	var center:float=(float(puzzle.target[round_index])+1.0)/5.0
 	var window:=ColorRect.new();window.color=Color("#8c9c62");window.position=Vector2(8.0+334.0*(center-.14),12);window.size=Vector2(334*.28,20);_timing_bar.add_child(window)
 	_timing_marker=ColorRect.new();_timing_marker.color=Color("#e9cb85");_timing_marker.size=Vector2(4,34);_timing_bar.add_child(_timing_marker)

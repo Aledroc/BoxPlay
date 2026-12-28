@@ -38,7 +38,7 @@ func _run()->void:
 	p.global_position=obj.zone;w._tick_station(0.)
 	var points:Array=obj.state.inventory_points
 	p.global_position=points[0];obj.tick(5.1)
-	var gate:bool=obj.state.inventory_confirmed==0 and status_matches(w,obj,"Бирки [E]","складские бирки",obj.zone)
+	var gate:bool=obj.state.inventory_confirmed==0 and status_matches(w,obj,"Раскладка [E]","распределите листы ведомости",obj.zone)
 	p.global_position=obj.cargo[0].box.global_position;obj.tick(.1)
 	var carry:bool=p.carrying_cargo and status_matches(w,obj,"Ведомость","Донесите ведомость",obj.dropoff)
 	obj.put_down(p)
@@ -46,12 +46,17 @@ func _run()->void:
 	if not w._open_field_terminal(p):get_tree().quit(1);return
 	var panel:Control=w._field_terminal
 	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
-	panel.leave_requested.emit();w._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
+	var packing:bool=panel.puzzle.kind=="pack"
+	if not packing:get_tree().quit(1);return
+	panel.command("confirm")
+	var wrong:bool=panel.visible and not bool(obj.state.warehouse_terminal_started)
+	panel._pack_select(0);panel._pack_assign(int(target[0]))
+	var retained:Array=panel.puzzle.values.duplicate()
+	w._close_field_terminal();w._open_field_terminal(p)
+	var saved:bool=panel.puzzle.values==retained
+	await capture(w,p,"stock-pack",obj.zone)
+	for i in range(1,target.size()):panel._pack_select(i);panel._pack_assign(int(target[i]))
+	panel.command("confirm")
 	p.global_position=obj.zone+Vector2(120,120);obj.tick(.1)
 	var box:Vector2=obj.cargo[0].box.global_position
 	var pickup:bool=status_matches(w,obj,"Ведомость","партии",box)

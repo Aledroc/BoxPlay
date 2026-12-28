@@ -76,19 +76,32 @@ func _run()->void:
 	var working:bool=obj.state.progress>0.0 and obj.state.progress<1.0 and obj.state.reading and status_matches(world,obj,"Чтение %dс"%obj._plane_read_seconds(),"можно отойти")
 	await capture(world,"02-read",obj.zone)
 	obj.tick(45.1)
-	var waiting:bool=obj.state.plane_terminal_read_complete and not obj.state.data_retrieved and obj.cargo.is_empty() and not obj.state.fog_active and status_matches(world,obj,"Сверка [E]","Чтение окончено") and world._objective_map_data(obj.index,obj).pos==obj.zone
+	var waiting:bool=obj.state.plane_terminal_read_complete and not obj.state.data_retrieved and obj.cargo.is_empty() and not obj.state.fog_active and status_matches(world,obj,"Лента [E]","Чтение окончено") and world._objective_map_data(obj.index,obj).pos==obj.zone
 	await capture(world,"03-verify",obj.zone)
 	p.global_position=obj.zone
 	world._open_field_terminal(p)
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var strip:bool=panel.puzzle.kind=="arcade"
+	if not strip:get_tree().quit(1);return
+	var first:int=panel.puzzle.target[0]
+	panel.puzzle.lane=(first+1)%3;panel._process(2.6)
+	var rejected:bool=panel.puzzle.values[0]==-1
+	while int(panel.puzzle.lane)<first:panel.command("down")
+	while int(panel.puzzle.lane)>first:panel.command("up")
+	await capture(world,"04-archive-strip",obj.zone)
+	panel._process(2.6)
+	var automatic:bool=panel.puzzle.values[0]==first
+	panel.command("left")
+	for v in panel.puzzle.target.slice(1):
+		while int(panel.puzzle.lane)<int(v):panel.command("down")
+		while int(panel.puzzle.lane)>int(v):panel.command("up")
+		panel.command("confirm")
 	obj.tick(.1)
 	var ready:bool=obj.state.data_retrieved and obj.cargo.size()==1 and status_matches(world,obj,"Забрать","Подберите архив")
 	if ready:
 		p.global_position=obj.cargo[0].box.global_position;obj.tick(.1)
 		ready=ready and status_matches(world,obj,"К маяку","Отнесите архив") and world._objective_map_data(obj.index,obj).pos==obj.dropoff
 		p.global_position=obj.dropoff;obj.tick(.1)
-	var c:bool=working and waiting and ready and obj.done and not panel.visible and not p.input_locked
+	var c:bool=strip and rejected and automatic and working and waiting and ready and obj.done and not panel.visible and not p.input_locked
 	print("PLANE_FINAL working=",working," waiting=",waiting," ready=",ready," done=",obj.done," panel=",panel.visible," locked=",p.input_locked)
 	print("PLANE_TERMINAL opens_after_preparation=",a," wrong_exit_resume=",b," process_verify_deliver=",c)
 	obj.cleanup();obj=null;world.queue_free();await get_tree().process_frame

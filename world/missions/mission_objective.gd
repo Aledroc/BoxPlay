@@ -638,7 +638,7 @@ func instruction() -> String:
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage==0 and not bool(state.get("trace_terminal_started",false)):return "1/4 · E — планшет условных образцов"
 			if stage==2:
-				if bool(state.get("trace_analysis_ready",false)):return "3/4 · E — сверка результата анализа"
+				if bool(state.get("trace_analysis_ready",false)):return "3/4 · E — поставьте контрольные печати"
 				var remaining:=maxi(0,ceili(float(route[2][3])-stage_time))
 				return "3/4 · Анализ образца · %dс · оставайтесь в круге" % remaining if remaining>0 else "3/4 · Освободите площадку и вернитесь к анализатору"
 		if stage==0:return "1/4 · Отметьте независимые следы в любом порядке · %d/3" % int(state.get("traces",0))
@@ -658,8 +658,8 @@ func instruction() -> String:
 			return "4/4 · Отнесите архив к маяку · G — положить" if carried else "4/4 · Подберите архив; затем доставьте его к маяку"
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if not bool(state.get("plane_terminal_started",false)):return "3/4 · Подойдите к самолёту [E] — порядок бортового журнала"
-			if bool(state.get("plane_terminal_read_complete",false)):return "3/4 · Чтение окончено · вернитесь к самолёту [E] для сверки"
-			return "3/4 · Чтение · %dс · можно отойти, затем вернитесь для сверки"%_plane_read_seconds()
+			if bool(state.get("plane_terminal_read_complete",false)):return "3/4 · Чтение окончено · E — проведите ленту записи"
+			return "3/4 · Чтение · %dс · можно отойти, затем вернитесь к ленте"%_plane_read_seconds()
 		return "3/4 · Читается запись · оставайтесь в круге" if state.get("reading",false) else "3/4 · Чтение ждёт · вернитесь к самолёту"
 	if mode == "upload" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
@@ -764,8 +764,8 @@ func instruction() -> String:
 				var recording:=bool(state.get("warehouse_terminal_started",false))
 				var count:=int(state.get("inventory_confirmed",0))
 				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
-				if carrying:return "1/4 · Донесите ведомость · затем бирки [E]" if not recording else "1/4 · Донесите ведомость · партии %d/3 · G — положить"%count
-				if not recording:return "2/4 · E — сортируйте складские бирки" if stage==1 else "1–2/4 · E — сортируйте складские бирки, ведомость можно принести независимо"
+				if carrying:return "1/4 · Донесите ведомость · затем раскладка [E]" if not recording else "1/4 · Донесите ведомость · партии %d/3 · G — положить"%count
+				if not recording:return "2/4 · E — распределите листы ведомости" if stage==1 else "1–2/4 · E — распределите листы ведомости, ведомость можно принести независимо"
 				if stage==0:return "1/4 · Партии 3/3 · подберите ведомость" if count>=3 else "1–2/4 · Подберите ведомость или проверьте партии · %d/3"%count
 				return "2/4 · Проверьте партии в любом порядке · %d/3"%count
 			if stage==2:return "3/4 · Учёт ведомости · %dс · можно отойти"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("warehouse_terminal_reading",false)) else "3/4 · E — сверка ведомости"
@@ -968,7 +968,7 @@ func _tick_stage(delta: float) -> void:
 		if mode=="nests" and stage==2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if not bool(state.get("trace_analysis_ready",false)):
 				state["trace_analysis_ready"]=true
-				mission.notify_objective_message(self,"АНАЛИЗ ГОТОВ · СВЕРЬТЕ ОБРАЗЕЦ")
+				mission.notify_objective_message(self,"АНАЛИЗ ГОТОВ · E — ПОСТАВЬТЕ ПЕЧАТИ")
 			if not bool(state.get("trace_terminal_verified",false)):return
 		if task[1]=="depot_archive":
 			state["archive_secured"]=true
@@ -1466,7 +1466,7 @@ func field_terminal_offer()->Dictionary:
 		if not bool(state.get("plane_terminal_started",false)):
 			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
-			return {"key":"plane_record","kind":"match","pos":zone,"title":"ДЕЛЬТА-9  /  СВЕРКА ЗАПИСИ"}
+			return {"key":"plane_record","kind":"arcade","pos":zone,"title":"ДЕЛЬТА-9  /  ЛЕНТА БОРТОВОЙ ЗАПИСИ"}
 	if mode=="artillery_battery" and stage==0:
 		if not bool(state.get("support_terminal_started",false)):
 			return {"key":"support_camp_signs","kind":"match","pos":state.get("support_base",zone),"title":"ЛОТОС-СЕВЕР  /  ЛАГЕРНЫЕ ЗНАКИ"}
@@ -1476,7 +1476,7 @@ func field_terminal_offer()->Dictionary:
 		if stage==0 and not bool(state.get("trace_terminal_started",false)):
 			return {"key":"trace_mosaic","kind":"lines","pos":zone,"title":"ЛАБОРАТОРИЯ-4  /  УСЛОВНЫЕ ОБРАЗЦЫ"}
 		if stage==2 and bool(state.get("trace_analysis_ready",false)) and not bool(state.get("trace_terminal_verified",false)):
-			return {"key":"trace_registry","kind":"match","pos":checkpoint,"title":"ЛАБОРАТОРИЯ-4  /  СВЕРКА ОБРАЗЦА"}
+			return {"key":"trace_registry","kind":"timing","pos":checkpoint,"title":"ЛАБОРАТОРИЯ-4  /  ПЕЧАТИ РЕЗУЛЬТАТА"}
 	if mode=="demolition":
 		if stage==0 and not bool(state.get("depot_terminal_started",false)):
 			return {"key":"depot_archive_pages","kind":"digits","pos":checkpoint,"title":"АРХИВ  /  ПОРЯДОК СТРАНИЦ"}
@@ -1504,7 +1504,7 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"survey_register","kind":"stamps","pos":zone,"title":"КАРТОТЕКА  /  РЕЕСТР ПЛОЩАДОК"}
 	if mode=="destroy":
 		if stage<2 and not bool(state.get("warehouse_terminal_started",false)):
-			return {"key":"warehouse_stock","kind":"ledger","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  БИРКИ"}
+			return {"key":"warehouse_stock","kind":"pack","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  РАСКЛАДКА ВЕДОМОСТИ"}
 		if stage==2 and not bool(state.get("warehouse_terminal_reading",false)):
 			return {"key":"warehouse_register","kind":"match","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  СВЕРКА ВЕДОМОСТИ"}
 	if mode=="boss":
@@ -1600,7 +1600,7 @@ func confirm_field_terminal(key:String)->bool:
 	elif mode=="destroy":
 		if key=="warehouse_stock":
 			state["warehouse_terminal_started"]=true
-			mission.notify_objective_message(self,"БИРКИ СВЕРЕНЫ · ОСМОТРИТЕ ПАРТИИ")
+			mission.notify_objective_message(self,"ВЕДОМОСТЬ РАЗЛОЖЕНА · ОСМОТРИТЕ ПАРТИИ")
 		else:
 			state["warehouse_terminal_reading"]=true
 			mission.notify_objective_message(self,"ВЕДОМОСТЬ · ОБРАБОТКА")
@@ -2242,7 +2242,7 @@ func status_text() -> String:
 		if stage==2:
 			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 				if bool(state.get("trace_terminal_verified",false)):return "3/4 · Сверено"
-				if bool(state.get("trace_analysis_ready",false)):return "3/4 · Сверка [E]"
+				if bool(state.get("trace_analysis_ready",false)):return "3/4 · Печати [E]"
 			var remaining:=maxi(0,ceili(float(route[2][3])-stage_time))
 			return "3/4 · Анализ %dс" % remaining if remaining>0 else "3/4 · Зона занята"
 		return "4/4 · %d/%d" % [_destroyed_nests_count(),_total_nests_count()]
@@ -2253,7 +2253,7 @@ func status_text() -> String:
 			return "4/4 · К маяку" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "4/4 · Забрать"
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if not bool(state.get("plane_terminal_started",false)):return "3/4 · Ввод [E]"
-			if bool(state.get("plane_terminal_read_complete",false)):return "3/4 · Сверка [E]"
+			if bool(state.get("plane_terminal_read_complete",false)):return "3/4 · Лента [E]"
 			return "3/4 · Чтение %dс"%_plane_read_seconds()
 		return "3/4 · %d%%" % roundi(float(state.get("progress",0.0))*100.0) if state.get("reading",false) else "3/4 · Пауза"
 	if mode == "upload" and not done and not failed and not route.is_empty():
@@ -2320,7 +2320,7 @@ func status_text() -> String:
 			if stage<2:
 				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
 				if carrying:return "Ведомость · затем E" if not bool(state.get("warehouse_terminal_started",false)) else "Ведомость · партии %d/3"%int(state.get("inventory_confirmed",0))
-				if not bool(state.get("warehouse_terminal_started",false)):return "Бирки [E]"
+				if not bool(state.get("warehouse_terminal_started",false)):return "Раскладка [E]"
 			if stage==2:return "Учёт %dс"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("warehouse_terminal_reading",false)) else "Сверка [E]"
 		if stage == 0:
 			return "Ведомость · партии %d/3" % int(state.get("inventory_confirmed",0))
@@ -3521,7 +3521,7 @@ func _tick_blackbox_hack(delta: float) -> void:
 		if terminal and not bool(state.get("plane_terminal_verified",false)):
 			if not bool(state.get("plane_terminal_read_complete",false)):
 				state["plane_terminal_read_complete"]=true
-				mission.notify_objective_message(self,"ЧТЕНИЕ ГОТОВО · E — СВЕРЬТЕ АРХИВ")
+				mission.notify_objective_message(self,"ЧТЕНИЕ ГОТОВО · E — ПРОВЕДИТЕ ЛЕНТУ")
 			state["reading"]=false
 			return
 		state["data_retrieved"]=true

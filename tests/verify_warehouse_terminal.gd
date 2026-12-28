@@ -21,12 +21,16 @@ func _run()->void:
 	var opened:=world._open_field_terminal(p)
 	var panel:Control=world._field_terminal
 	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
+	var packing:bool=panel.puzzle.kind=="pack"
+	if not packing:get_tree().quit(1);return
+	panel.command("confirm")
+	var wrong:bool=panel.visible and not bool(obj.state.warehouse_terminal_started)
+	panel._pack_select(0);panel._pack_assign(int(target[0]))
+	var retained:Array=panel.puzzle.values.duplicate()
 	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
+	var saved:bool=panel.puzzle.values==retained
+	for i in range(1,target.size()):panel._pack_select(i);panel._pack_assign(int(target[i]))
+	panel.command("confirm")
 	var a:bool=gate and opened and wrong and saved and not p.input_locked
 	for i in [2,0,1]:
 		p.global_position=points[i];obj.tick(5.1)

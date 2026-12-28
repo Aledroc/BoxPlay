@@ -53,10 +53,18 @@ func _run()->void:
 	obj.tick(.1)
 	var pending:bool=obj.stage==2 and obj.state.trace_analysis_ready
 	if not world._open_field_terminal(p):print("NESTS_TERMINAL analysis blocked");get_tree().quit(1);return
+	var timing:bool=panel.puzzle.kind=="timing"
+	if not timing:get_tree().quit(1);return
+	panel.command("left")
+	panel.command("confirm")
+	var missed:bool=panel.puzzle.values[0]==-1
 	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+		var center:float=(float(v)+1.)/5.
+		while absf(panel._timing_position-center)>.026:
+			panel.command("right" if panel._timing_position<center else "left")
+		panel.command("confirm")
 	obj.tick(.1)
-	var c:bool=carried and early and pending and obj.stage==3 and obj.state.trace_terminal_verified and not obj.done and not panel.visible and not p.input_locked
+	var c:bool=timing and missed and carried and early and pending and obj.stage==3 and obj.state.trace_terminal_verified and not obj.done and not panel.visible and not p.input_locked
 	print("NESTS_TERMINAL entry_resume=",a," independent_traces=",b," analysis_registry=",c)
 	obj.cleanup();obj=null;world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)
