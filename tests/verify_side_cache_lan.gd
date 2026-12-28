@@ -141,6 +141,7 @@ func _process(_delta:float)->void:
 			step=6;publish(6)
 			check(ground_trophy.map_discovered and away.distance_to(ground_pos)>420.,"host retains find after both leave")
 		elif step==6 and ack>=6:
+			check(world._hud.tracked_find_id.is_empty() and world._hud.tracked_side_index==cache_index,"guest route does not overwrite host route")
 			guest.global_position=ground_pos;guest.input_locked=false
 			step=7;publish(7)
 		elif step==7 and ack>=7 and not is_instance_valid(ground_trophy):
@@ -198,6 +199,17 @@ func _process(_delta:float)->void:
 		if world.get_alive_players().any(func(actor):return actor.global_position.distance_to(ground_pos)<420.):return
 		world._update_minimap(1.)
 		check(world._hud.tactical_map.trophies.any(func(t):return Vector2(t.pos).distance_to(ground_pos)<1. and bool(t.get("discovered",false))),"guest chart remembers find after both leave")
+		var hud:=world._hud
+		hud.toggle_tactical_map()
+		hud._layout_operation_chrome()
+		var map:=hud.tactical_map
+		var event:=InputEventMouseButton.new()
+		event.button_index=MOUSE_BUTTON_RIGHT;event.pressed=true
+		event.position=ground_pos/map.map_size*map.size
+		hud._on_map_gui_input(event)
+		var route:Dictionary=hud.command_surface._tracked_optional()
+		check(bool(route.get("finding",false)) and Vector2(route.get("pos",Vector2.INF)).distance_to(ground_pos)<1.,"client selects actual confirmed trophy route")
+		hud.toggle_tactical_map()
 	elif seen==7:
 		if p.global_position.distance_to(ground_pos)>18.:return
 		p.global_position=ground_pos;p.input_locked=false
@@ -206,7 +218,7 @@ func _process(_delta:float)->void:
 		if int(p.carried_trophies.dogtag)!=int(world.mission_state.qa_ground_before)+1:return
 		if world._trophies.any(func(t):return is_instance_valid(t) and t.global_position.distance_to(ground_pos)<1.):return
 		world._update_minimap(1.)
-		check(not world._hud.tactical_map.trophies.any(func(t):return Vector2(t.pos).distance_to(ground_pos)<1.),"guest inventory and map disappearance confirmed")
+		check(not world._hud.tactical_map.trophies.any(func(t):return Vector2(t.pos).distance_to(ground_pos)<1.) and world._hud.tracked_find_id.is_empty(),"guest inventory, map disappearance and local route clear confirmed")
 	step=seen;nm.send_client_ping(Vector2(-10000.,float(seen)))
 	if seen==8:
 		print("CACHE_LAN_RESULT client failures=",failures);finish_at=now+400

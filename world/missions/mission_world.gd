@@ -7032,7 +7032,7 @@ func _update_minimap(delta: float) -> void:
 	_apply_side_rows()
 	if reserve_extraction_available():
 		obj_data.append({"pos":landing_pos,"codename":"РЕЗЕРВ","reserve_evac":true,"done":false,"active":true})
-	if phase=="extraction" and extraction_state!="idle" and _hud.tracked_side_index>=0:_hud.set_tracked_side(-1)
+	if phase=="extraction" and extraction_state!="idle" and (_hud.tracked_side_index>=0 or not _hud.tracked_find_id.is_empty()):_hud.set_tracked_side(-1)
 	var e_pos: Array[Vector2] = []
 	for e in enemies():
 		if is_instance_valid(e):
@@ -7057,7 +7057,7 @@ func _update_minimap(delta: float) -> void:
 				if not _is_lan_client() and phase!="landing" and not t.map_discovered:
 					if surveyed or ground_scouts.any(func(at):return Vector2(at).distance_squared_to(t.global_position)<=discover_radius*discover_radius):
 						t.map_discovered=true
-				t_list.append({"pos": t.global_position, "type": t.trophy_type,"surveyed":surveyed,"discovered":t.map_discovered})
+				t_list.append({"pos": t.global_position, "type": t.trophy_type,"surveyed":surveyed,"discovered":t.map_discovered,"find_id":"trophy:"+t.trophy_id})
 				if is_instance_valid(viewer) and not viewer.is_dead:
 					var d:=viewer.global_position.distance_squared_to(t.global_position)
 					if d<nearest and d<=t.hint_radius*t.hint_radius:focus=t;nearest=d
@@ -7067,7 +7067,7 @@ func _update_minimap(delta: float) -> void:
 			if not is_instance_valid(crate) or not crate.is_available or not crate.visible or crate.is_queued_for_deletion():continue
 			if not bool(crate.get_meta("field_discovered",false)) and (_any_player_near_pos(crate.global_position,420. if "survey" in squad_support_ids else 300.) or is_trophy_surveyed(crate.global_position)):
 				crate.set_meta("field_discovered",true)
-			if bool(crate.get_meta("field_discovered",false)):t_list.append({"pos":crate.global_position,"type":"field_cache","discovered":true})
+			if bool(crate.get_meta("field_discovered",false)):t_list.append({"pos":crate.global_position,"type":"field_cache","discovered":true,"find_id":"cache:%d"%crate.get_instance_id()})
 		_hud.set_trophies(t_list)
 		_update_field_stash_prompt(_get_local_player())
 	if _hud.has_method("update_teammate_indicators"):

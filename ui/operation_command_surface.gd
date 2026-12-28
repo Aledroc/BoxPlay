@@ -354,7 +354,8 @@ func _tracked_optional()->Dictionary:
  if is_instance_valid(source.tactical_map):
   for entry in source.tactical_map.objective_data:
    if bool(entry.get("delivery_active",false)):return entry
- return source.tracked_side()
+ var side:Dictionary=source.tracked_side()
+ return source.tracked_find() if side.is_empty() else side
 
 # Use the same observed map record for the local brief and auto-course.
 # No selection is written: leaving the area restores the normal route.
@@ -388,6 +389,7 @@ func _side_brief(p:PlayerEntity)->void:
  var w:=minf(238.,size.x*.30);var x:=size.x-w-14.
  var y:=Rect2(_last_layout.get("objective",Rect2())).end.y+8. if _last_layout.has("objective") else 14.
  var resource:=bool(job.get("resource_available",false))
+ var finding:=bool(job.get("finding",false))
  var rest:=resource and str(job.get("resource_kind","stock"))=="rest"
  var benefit:="В привале: пауза новых волн" if rest else (str(job.get("benefit","")) if not resource else "")
  var title_lines:=_wrap(str(job.get("title",job.codename)).to_upper(),w-20.,13,B)
@@ -403,9 +405,9 @@ func _side_brief(p:PlayerEntity)->void:
  var box:=Rect2(x,y,w,62.+extra)
  var color:=Color("#d0bd7c")
  _plate(box,color,.78)
- _text(Vector2(x+10,y+13),"ПЕРЕДЫШКА" if rest else ("ПОЛЕВОЙ РЕСУРС" if resource else "ПОБОЧНАЯ ЦЕЛЬ"),9,color,true,w-70.)
+ _text(Vector2(x+10,y+13),"НАХОДКА" if finding else ("ПЕРЕДЫШКА" if rest else ("ПОЛЕВОЙ РЕСУРС" if resource else "ПОБОЧНАЯ ЦЕЛЬ")),9,color,true,w-70.)
  var stock_caption:="%dс"%int(job.get("resource_count",0)) if rest else "ЗАПАС %d/%d"%[int(job.get("resource_count",0)),int(job.get("resource_capacity",3))]
- _right(Vector2(x+w-9,y+13),stock_caption if resource else ("+%d XP"%int(job.get("reward",0)) if int(job.get("reward",0))>=0 else "? XP"),10,color,true)
+ _right(Vector2(x+w-9,y+13),("ПРИПАСЫ" if bool(job.get("finding_stock",false)) else "ТРОФЕЙ") if finding else (stock_caption if resource else ("+%d XP"%int(job.get("reward",0)) if int(job.get("reward",0))>=0 else "? XP")),10,color,true)
  var yy:=y+29.
  for line in title_lines:
   _text(Vector2(x+10,yy),line,13,CREAM,true,w-20.);yy+=16.
@@ -413,7 +415,7 @@ func _side_brief(p:PlayerEntity)->void:
   _text(Vector2(x+10,yy-1.),line,11,CREAM,false,w-20.);yy+=14.
  for line in benefit_lines:
   _text(Vector2(x+10,yy-1.),line,10,color,false,w-20.);yy+=14.
- _bar(Rect2(x+10,y+52+extra,w-20.,4.),float(job.get("resource_count",0))/maxf(1.,float(job.get("resource_capacity",3))) if resource else float(job.get("progress",0.)),color)
+ if not finding:_bar(Rect2(x+10,y+52+extra,w-20.,4.),float(job.get("resource_count",0))/maxf(1.,float(job.get("resource_capacity",3))) if resource else float(job.get("progress",0.)),color)
  _last_layout["side_brief"]=box
 
 # True map-relative heading. North and south are no longer identical
@@ -440,7 +442,7 @@ func _bearing(p:PlayerEntity)->void:
  var has_route:bool=not tracked.is_empty() or mission.phase=="extraction" or (mission.phase=="station" and mission.station_index>=0 and mission.station_index<mission.objectives.size())
  var heading:="%s %03d°"%[bearing_record.cardinal,int(bearing_record.degree)] if not reached else "НА МЕСТЕ"
  if not has_route:heading="ОЖИДАНИЕ"
- _text(Vector2(r.position.x+9,top+12),"КУРС · ПОБОЧ." if not tracked.is_empty() else "КУРС",10,MUTED,true,w*.36)
+ _text(Vector2(r.position.x+9,top+12),"КУРС · НАХ." if bool(tracked.get("finding",false)) else ("КУРС · ПОБОЧ." if not tracked.is_empty() else "КУРС"),10,MUTED,true,w*.36)
  _right(Vector2(r.end.x-9,top+12),heading,11,route_color,true)
  # A map-aligned dial with a two-dimensional arrow, readable independent
  # of player aim/facing direction. Up on screen is north on the map.

@@ -71,6 +71,7 @@ var message_box: VBoxContainer = null
 var station_rows: Dictionary = {}
 var optional_rows:Dictionary={}
 var tracked_side_index:int=-1
+var tracked_find_id:=""
 
 class MissionMinimap extends Control:
 	const ZoneArt = preload("res://ui/objective_zone_visual.gd")
@@ -78,6 +79,7 @@ class MissionMinimap extends Control:
 	var player_positions: Array[Vector2] = []
 	var objective_data: Array[Dictionary] = []
 	var tracked_side_index:int=-1
+	var tracked_find_id:=""
 	var extract_pos: Vector2 = Vector2.ZERO
 	var landing_pos: Vector2 = Vector2.ZERO
 	var extraction_open: bool = false
@@ -104,6 +106,14 @@ class MissionMinimap extends Control:
 
 	static func is_trophy_visible_on_radar(trophy_pos: Vector2, viewer_pos: Vector2, radius: float = TROPHY_RADAR_RADIUS) -> bool:
 		return trophy_pos.distance_to(viewer_pos) <= radius
+
+	# Use the same visibility predicate for drawing and map hit-testing.
+	func finding_visible(tr:Dictionary)->bool:
+		if bool(tr.get("surveyed",false)) or bool(tr.get("discovered",false)):return true
+		if tr.has("discovered"):return false
+		for pp in player_positions:
+			if is_trophy_visible_on_radar(Vector2(tr.pos),pp,trophy_radar_radius):return true
+		return false
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -386,16 +396,7 @@ class MissionMinimap extends Control:
 		# Findings: normal proximity or a completed civilian route survey.
 		for tr in trophies:
 			var t_pos: Vector2 = tr.get("pos", Vector2.ZERO)
-			var visible_to_any := bool(tr.get("surveyed",false)) or bool(tr.get("discovered",false))
-			# The operation sends authoritative discovery. Only older,
-			# standalone radar records without that field use proximity.
-			if not tr.has("discovered"):
-				for pp in player_positions:
-					if is_trophy_visible_on_radar(t_pos, pp,trophy_radar_radius):
-						visible_to_any = true
-						break
-			if not visible_to_any:
-				continue
+			if not finding_visible(tr):continue
 			var tp := _world_to_map(t_pos, view_center, view_half)
 			var t_type := String(tr.get("type", "dogtag"))
 			if bool(tr.get("surveyed",false)):
@@ -421,6 +422,14 @@ class MissionMinimap extends Control:
 					draw_rect(Rect2(tp - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), Color.WHITE, true)
 				_:
 					draw_circle(tp, 3.0, Color(0.86, 0.90, 0.94))
+			if not tracked_find_id.is_empty() and str(tr.get("find_id",""))==tracked_find_id:
+				# Same gold corner brackets as a selected optional objective.
+				for corner in 4:
+					var d:=Vector2.from_angle(PI*.25+float(corner)*PI*.5)
+					var point:=tp+d*10.
+					var angle_points:=PackedVector2Array([point-d*3.+d.orthogonal()*3.,point,point-d*3.-d.orthogonal()*3.])
+					draw_polyline(angle_points,Color(ZoneArt.INK,.94),3.2,true)
+					draw_polyline(angle_points,ZoneArt.MAP_ACTIVE,1.2,true)
 
 		# Players
 		for pp in player_positions:
@@ -871,7 +880,17 @@ func _on_map_gui_input(event:InputEvent)->void:
 			var point:Vector2=Vector2(obj.pos)/tactical_map.map_size*tactical_map.size
 			var d:float=point.distance_to(event.position)
 			if d<distance:distance=d;selected=int(obj.get("side_index",-1))
-		set_tracked_side(-1 if selected==tracked_side_index else selected)
+		var find_id:=""
+		for tr in tactical_map.trophies:
+			var id:=str(tr.get("find_id",""))
+			if id.is_empty() or not tactical_map.finding_visible(tr):continue
+			var point:Vector2=Vector2(tr.pos)/tactical_map.map_size*tactical_map.size
+			var d:float=point.distance_to(event.position)
+			if d<minf(distance,10.):
+				distance=d;find_id=id;selected=-1
+		if not find_id.is_empty():
+			set_tracked_find("" if find_id==tracked_find_id else find_id)
+		else:set_tracked_side(-1 if selected==tracked_side_index else selected)
 		tactical_map.accept_event()
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_MIDDLE]:
@@ -882,11 +901,31 @@ func _on_map_gui_input(event:InputEvent)->void:
 
 
 func set_tracked_side(index:int)->void:
+	tracked_find_id=""
 	tracked_side_index=index
 	if is_instance_valid(tactical_map):
+		tactical_map.tracked_find_id=""
 		tactical_map.tracked_side_index=index
 		tactical_map.queue_redraw()
 	if is_instance_valid(command_surface):command_surface.queue_redraw()
+
+func set_tracked_find(id:String)->void:
+	set_tracked_side(-1)
+	tracked_find_id=id
+	if is_instance_valid(tactical_map):
+		tactical_map.tracked_find_id=id
+		tactical_map.queue_redraw()
+	if is_instance_valid(command_surface):command_surface.queue_redraw()
+
+func tracked_find()->Dictionary:
+	if tracked_find_id.is_empty() or not is_instance_valid(tactical_map):return {}
+	for tr in tactical_map.trophies:
+		if str(tr.get("find_id",""))!=tracked_find_id or not tactical_map.finding_visible(tr):continue
+		var kind:=str(tr.get("type","dogtag"))
+		var stock:=kind=="field_cache"
+		var caption:=str({"dogtag":"Жетон","intel":"Разведпакет","blackbox":"Чёрный ящик","field_cache":"Припасы"}.get(kind,"Находка"))
+		return {"pos":tr.pos,"codename":caption,"title":caption,"status":"ПОДОЙТИ С НЕПОЛНЫМ ЗАПАСОМ" if stock else "E · ПОДОБРАТЬ И ЭВАКУИРОВАТЬ","finding":true,"finding_stock":stock}
+	return {}
 
 func tracked_side()->Dictionary:
 	if tracked_side_index<0 or not is_instance_valid(tactical_map):return {}
@@ -979,6 +1018,7 @@ func set_squad_preparation(active:Array)->void:
 func set_trophies(list: Array) -> void:
 	if tactical_map != null and is_instance_valid(tactical_map):
 		tactical_map.trophies = list
+		if not tracked_find_id.is_empty() and tracked_find().is_empty():set_tracked_find("")
 		tactical_map.queue_redraw()
 
 
