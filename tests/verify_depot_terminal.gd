@@ -15,7 +15,7 @@ func _run()->void:
 					if st.objective.mode!="demolition":continue
 					var site:Dictionary=plan.mission_sites.get(st.index,{})
 					if site.is_empty():continue
-					found=site.stage_points.size()==3 and site.parts.size()>=3 and site.border_count>=2 and site.access_path.size()>=2
+					found=site.parts.any(func(part):return part.role=="depot_archive_annex" and float(part.width)>=180.) and site.parts.any(func(part):return part.role=="depot_receiving_booth" and float(part.width)>=146.) and site.stage_points.size()==3 and site.parts.size()>=3 and site.border_count>=2 and site.access_path.size()>=2
 					print("DEPOT_SITE_PLAN seed=",seed," level=",level," ok=",found)
 					if found and level==2:seed_value=seed
 					if found:break

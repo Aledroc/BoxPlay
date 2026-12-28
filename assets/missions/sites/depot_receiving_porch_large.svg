@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="600" viewBox="0 -10 160 150">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Receiving room with sheltered public counter, open entrance. -->
+<path d="M6 97L60 62 155 108 101 139Z" fill="#62492e" opacity=".58" stroke="none"/>
+<path d="M10 88L60 57 150 100 100 130Z" fill="#b79b63" stroke-width="3.2"/>
+<path d="M10 88L100 130 100 137 10 95Z M100 130L150 100 150 107 100 137Z" fill="#7e6240" stroke-width="2.6"/>
+<path d="M14 35L62 8 62 57 14 84Z" fill="#9c9470" stroke-width="3.1"/>
+<path d="M62 8L145 46 145 96 62 57Z" fill="#adad79" stroke-width="3.1"/>
+<path d="M19 38L58 16 58 53 19 78Z M68 17L103 33 103 69 68 53Z" fill="#c4b786" stroke="none"/>
+<path d="M28 29L28 75M43 20L43 66M62 9L62 57M99 23L99 73M127 36L127 87" stroke="#5e593c" stroke-width="2" fill="none"/>
+<!-- counter and shelves on the dry deck -->
+<path d="M29 70L57 54 100 74 71 91 71 108 29 88Z" fill="#b09864" stroke-width="2.8"/>
+<path d="M71 91L100 74 100 91 71 108Z" fill="#706040" stroke-width="2.5"/>
+<path d="M29 70L71 91 100 74 98 80 71 96 29 76Z" fill="#d0b77b" stroke-width="2.2"/>
+<path d="M36 67L51 58 76 70 62 79Z M70 82L80 76 94 82 84 89Z" fill="#e1cf9d" stroke-width="1.6"/>
+<path d="M111 73L130 62 143 69 124 81 124 105 111 98Z" fill="#777d52" stroke-width="2.5"/>
+<path d="M111 82L124 89 143 78M111 91L124 98 143 87" stroke="#515b3b" fill="none" stroke-width="1.8"/>
+<!-- steel awning with tall posts -->
+<path d="M9 35L9 89 15 92 15 34Z M100 77L100 130 107 133 107 77Z M146 46L146 102 152 105 152 44Z" fill="#94794d" stroke-width="3"/>
+<path d="M6 33L59 0 157 45 102 78Z" fill="#959c70" stroke-width="4"/>
+<path d="M6 33L102 78 102 85 6 40Z M102 78L157 45 157 52 102 85Z" fill="#617049" stroke-width="2.7"/>
+<path d="M12 33L60 5 69 9 23 38Z" fill="#b8be87" stroke="none"/>
+<path d="M22 23L116 68M39 12L133 58M54 4L148 49" fill="none" stroke="#69754c" stroke-width="1.8"/>
+<path d="M109 80L121 73 121 92 109 99Z" fill="#d2c28e" stroke-width="1.8"/>
+<path d="M111 87L118 83M111 92L118 88" stroke="#686841" stroke-width="1.5" fill="none"/>
+<path d="M22 96L40 104 40 122 22 114Z" fill="#d2c28e" stroke-width="1.8"/><path d="M25 102L36 107M25 108L36 113" stroke="#6b6543" fill="none" stroke-width="1.4"/></g></svg>

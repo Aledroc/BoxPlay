@@ -12,7 +12,7 @@ func _ready()->void:
 			if site.is_empty():missing+=1
 			elif st.objective.mode=="demolition":
 				var roles:Array=site.parts.map(func(part):return str(part.role))
-				var valid:bool=site.stage_points.size()==3 and roles.has("depot_archive_annex") and roles.has("depot_receiving_booth") and site.stage_points[0]==site.stage_points[1] and site.stage_points[0]!=site.stage_points[2]
+				var valid:bool=site.stage_points.size()==3 and site.parts.any(func(part):return part.role=="depot_archive_annex" and float(part.width)>=180.) and site.parts.any(func(part):return part.role=="depot_receiving_booth" and float(part.width)>=146.) and roles.has("depot_archive_annex") and roles.has("depot_receiving_booth") and site.stage_points[0]==site.stage_points[1] and site.stage_points[0]!=site.stage_points[2]
 				if not valid:missing+=1
 				print("DEPOT_COVERAGE authored=",valid)
 			print("SITE_COVERAGE seed=",pair[0]," level=",pair[1]," mode=",st.objective.mode," present=",not site.is_empty()," parts=",site.get("parts",[]).size())
