@@ -1048,6 +1048,16 @@ func _spawn_pacing_wave(world:Node,living_positions:Array[Vector2],is_peak:bool)
 	var available:=_get_max_alive(world)-alive_count(world)
 	if available<=0:return
 	var regions:=pressure_regions(living_positions,world)
+	# Completing an optional game camp can buy a local, time-limited
+	# respite from new director waves. This does not affect the queued
+	# mission events, patrol materialization, existing actors or other
+	# separated player groups; the evacuation region is never suppressed.
+	if world.has_method("ambient_camp_rest_for_region"):
+		var eligible:Array[Dictionary]=[]
+		for candidate in regions:
+			if bool(candidate.evac_focus) or not bool(world.call("ambient_camp_rest_for_region",candidate.positions)):eligible.append(candidate)
+		regions=eligible
+	if regions.is_empty():return
 	var extraction:=str(world.get("phase"))=="extraction"
 	# Only ambient peak events favour the extraction region. If it is
 	# crowded already, a distant region may still receive a regular patrol.

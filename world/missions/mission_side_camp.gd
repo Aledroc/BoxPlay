@@ -8,6 +8,14 @@ const LOG:=preload("res://assets/missions/foliage/approved_log.png")
 const PARCEL:=preload("res://assets/missions/side_cache_parcel.svg")
 const GAME_HITS:=3
 const CAMP_RANGE:=280.0
+# Finite optional lull for the fictional roaming wave director only.
+# Existing NPCs, objective queues and every other region stay active.
+const REST_DURATION:=35.0
+const REST_RADIUS:=320.0
+const REST_LAMP:=preload("res://assets/missions/support_lantern_checked.svg")
+var rest_remaining:=0.
+var rest_lamp:Sprite2D
+
 var world:Node
 var id:=""
 var title:=""
@@ -40,6 +48,7 @@ func setup(owner:Node,entry:Dictionary)->void:
 		points.append(pos);remaining.append(GAME_HITS)
 		artwork.append(NESTS[posmod(i+choice,3)])
 		growths.append(_sprite(artwork.back(),pos,66. if i<2 else 78.))
+	rest_lamp=_sprite(REST_LAMP,zone+Vector2(-10.,42.),30.)
 	_update_art()
 
 func _sprite(tex:Texture2D,point:Vector2,width:float)->Sprite2D:
@@ -49,8 +58,13 @@ func _sprite(tex:Texture2D,point:Vector2,width:float)->Sprite2D:
 
 # Each existing simulated game projectile can mark one growth once.
 # This is a purely abstract objective counter, not a weapon model.
-func tick(_delta:float)->void:
-	if done or world._is_lan_client():return
+func tick(delta:float)->void:
+	if world._is_lan_client():return
+	if done:
+		if rest_remaining>0.:
+			rest_remaining=maxf(0.,rest_remaining-delta)
+			if not rest_available():_update_art()
+		return
 	if not world._any_player_near_pos(zone,CAMP_RANGE):return
 	var active_hits:Dictionary={}
 	if is_instance_valid(world.projectiles):
@@ -69,10 +83,17 @@ func mark_growth(index:int)->void:
 	remaining[index]-=1
 	if remaining[index]==0:world._notify("ОЧАГ ПОГАС · %d/%d"%[count(),points.size()])
 	if count()==remaining.size():
-		done=true;seen_hits.clear();world._notify("ЗАРАЖЁННЫЙ ПРИВАЛ ОЧИЩЕН · +%d XP при эвакуации"%bonus_xp)
+		done=true;rest_remaining=REST_DURATION;seen_hits.clear();world._notify("ПРИВАЛ ОЧИЩЕН · ПЕРЕДЫШКА %dс · +%d XP"%[ceili(REST_DURATION),bonus_xp])
 	_update_art()
 
+func rest_available()->bool:return done and rest_remaining>0.
+func benefit_description()->String:return "35с передышки у привала"
+func rest_seconds()->int:return ceili(rest_remaining) if rest_available() else 0
+func contains_rest_position(point:Vector2)->bool:
+	return rest_available() and point.distance_squared_to(zone)<=REST_RADIUS*REST_RADIUS
+
 func _update_art()->void:
+	if is_instance_valid(rest_lamp):rest_lamp.visible=rest_available()
 	if growths.size()!=remaining.size():return
 	for i in growths.size():
 		var sprite:=growths[i]
@@ -91,13 +112,14 @@ func progress()->float:
 	for left in remaining:sum+=GAME_HITS-left
 	return float(sum)/float(remaining.size()*GAME_HITS)
 func status()->String:
-	return "ГОТОВО" if done else "%d/%d ОЧАГОВ"%[count(),points.size()]
+	return "ПЕРЕДЫШКА %dс"%rest_seconds() if rest_available() else ("ГОТОВО" if done else "%d/%d ОЧАГОВ"%[count(),points.size()])
 func pin()->Vector2:
 	return zone
 
 # Keep the distant camp landmark and mission cues unchanged. At the
 # site, route to an unfinished prop rather than the empty camp centre.
 func map_guidance(observer:Vector2)->Dictionary:
+	if rest_available():return {"pos":zone,"codename":"ПЕРЕДЫШКА %dс"%rest_seconds()}
 	if done or observer.distance_to(zone)>CAMP_RANGE:
 		_route_index=-1
 		return {"pos":zone,"codename":map_label()}
@@ -123,8 +145,16 @@ func rings()->Array[Vector4]:
 func map_label()->String:return "ПРИВАЛ"
 func ring_label(_point:Vector2)->String:return "ОЧАГ"
 func wire_size()->int:return 3
-func pack()->PackedByteArray:return PackedByteArray(remaining)
+func pack()->PackedByteArray:
+	var record:=PackedByteArray(remaining)
+	if not record.is_empty():
+		# Three objective counters already use two bits each. Encode the
+		# integer countdown in the remaining six bits of the first byte.
+		record[0]=(int(record[0])&3)|(clampi(rest_seconds(),0,ceili(REST_DURATION))<<2)
+	return record
 func unpack(record:PackedByteArray)->void:
 	if record.size()!=remaining.size():return
-	for i in record.size():remaining[i]=clampi(int(record[i]),0,GAME_HITS)
-	done=count()==remaining.size();_update_art()
+	for i in record.size():remaining[i]=clampi(int(record[i])&3,0,GAME_HITS)
+	done=count()==remaining.size()
+	rest_remaining=float(clampi(int(record[0])>>2,0,ceili(REST_DURATION))) if done else 0.
+	_update_art()

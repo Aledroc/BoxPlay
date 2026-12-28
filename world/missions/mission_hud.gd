@@ -329,8 +329,13 @@ class MissionMinimap extends Control:
 				col=Color(ZoneArt.MAP_OPTIONAL,.64 if done and not resource_ready else .94)
 				draw_arc(draw_p,r,0.,TAU,16,col,1.8,true)
 				if resource_ready:
-					draw_line(draw_p+Vector2(-3,0),draw_p+Vector2(3,0),col,1.6,true)
-					draw_line(draw_p+Vector2(0,-3),draw_p+Vector2(0,3),col,1.6,true)
+					if str(obj.get("resource_kind","stock"))=="rest":
+						# Small clock face in the existing optional marker.
+						draw_line(draw_p,draw_p+Vector2(0,-3.),col,1.6,true)
+						draw_line(draw_p,draw_p+Vector2(2.5,1.5),col,1.6,true)
+					else:
+						draw_line(draw_p+Vector2(-3,0),draw_p+Vector2(3,0),col,1.6,true)
+						draw_line(draw_p+Vector2(0,-3),draw_p+Vector2(0,3),col,1.6,true)
 				elif done:draw_line(draw_p+Vector2(-2,0),draw_p+Vector2(2,0),col,1.6,true)
 				if (not done or resource_ready) and int(obj.get("side_index",-1))==tracked_side_index and tracked_side_index>=0:
 					for corner in 4:

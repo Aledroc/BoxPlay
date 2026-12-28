@@ -4216,6 +4216,17 @@ func _tick_patrol_alarms(delta: float) -> void:
 			_pending_alarm_waves[i] = entry
 
 
+# New ambient waves are the only layer that checks this reward. All
+# members of that region must be within one still-active cleared camp.
+func ambient_camp_rest_for_region(positions:Array)->bool:
+	if _is_lan_client() or _finished or positions.is_empty() or phase not in ["station","extraction"]:return false
+	if phase=="extraction" and extraction_state!="idle":return false
+	for job in side_jobs:
+		if job.id!="side_infected_camp" or not job.rest_available():continue
+		if phase=="extraction" and Vector2(job.zone).distance_to(extract_pos)<720.+float(job.REST_RADIUS):continue
+		if positions.all(func(point):return job.contains_rest_position(Vector2(point))):return true
+	return false
+
 func _tick_ambient_spawner(delta: float) -> void:
 	if _is_lan_client():
 		return
@@ -6809,8 +6820,15 @@ func _update_minimap(delta: float) -> void:
 		var offer:=_navigation_terminal_offer(job,local_observer)
 		if not offer.is_empty():guide.pos=Vector2(offer.pos)
 		var stock_ready:bool=job.has_method("stock_available") and job.stock_available()
+		var rest_ready:bool=job.has_method("rest_available") and job.rest_available() and (phase=="station" or (phase=="extraction" and extraction_state=="idle"))
+		# A refuge overlapping evacuation cannot override the normal
+		# extraction region. Do not promise shelter there even on the map.
+		if rest_ready and phase=="extraction" and Vector2(job.zone).distance_to(extract_pos)<720.+float(job.REST_RADIUS):rest_ready=false
+		var resource_ready:=stock_ready or rest_ready
 		var benefit:String=job.benefit_description() if job.has_method("benefit_description") else ""
-		obj_data.append({"pos":guide.pos,"codename":guide.codename,"terminal_ready":not offer.is_empty(),"terminal_caption":_terminal_map_caption(offer),"done":job.done,"active":not job.done or stock_ready,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"resource_available":stock_ready,"resource_count":int(job.stock_left) if stock_ready else 0,"benefit":benefit,"background_processing":job.has_method("background_processing") and job.background_processing(),"delivery_active":bool(guide.get("delivery_active",false)),"mod_revealed":false,"mod_badges":[]})
+		if job.has_method("rest_available") and job.done and not rest_ready:guide={"pos":job.zone,"codename":job.map_label()}
+		var resource_count:int=int(job.stock_left) if stock_ready else (job.rest_seconds() if rest_ready else 0)
+		obj_data.append({"pos":guide.pos,"codename":guide.codename,"terminal_ready":not offer.is_empty(),"terminal_caption":_terminal_map_caption(offer),"done":job.done,"active":not job.done or resource_ready,"optional":true,"side_index":i,"title":"ОЧИЩЕННЫЙ ПРИВАЛ" if rest_ready else job.title,"status":"ГОТОВО" if job.has_method("rest_available") and job.done and not rest_ready else job.status(),"reward":job.bonus_xp,"progress":job.progress(),"resource_available":resource_ready,"resource_count":resource_count,"resource_kind":"rest" if rest_ready else "stock","resource_capacity":int(job.REST_DURATION) if rest_ready else 3,"benefit":benefit,"background_processing":job.has_method("background_processing") and job.background_processing(),"delivery_active":bool(guide.get("delivery_active",false)),"mod_revealed":false,"mod_badges":[]})
 	_apply_side_rows()
 	if reserve_extraction_available():
 		obj_data.append({"pos":landing_pos,"codename":"РЕЗЕРВ","reserve_evac":true,"done":false,"active":true})

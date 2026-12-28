@@ -308,20 +308,21 @@ func _side_brief(p:PlayerEntity)->void:
  var w:=minf(238.,size.x*.30);var x:=size.x-w-14.
  var y:=Rect2(_last_layout.get("objective",Rect2())).end.y+8. if _last_layout.has("objective") else 14.
  var resource:=bool(job.get("resource_available",false))
- var benefit:=str(job.get("benefit","")) if not resource else ""
+ var rest:=resource and str(job.get("resource_kind","stock"))=="rest"
+ var benefit:="В привале: пауза новых волн" if rest else (str(job.get("benefit","")) if not resource else "")
  var extra:=14. if not benefit.is_empty() else 0.
  # At low resolutions the map already communicates selected route status.
  if map_open and y+62.+extra>source._tactical_panel.position.y-8.:return
  var box:=Rect2(x,y,w,62.+extra)
  var color:=Color("#d0bd7c")
  _plate(box,color,.78)
- _text(Vector2(x+10,y+13),"ПОЛЕВОЙ РЕСУРС" if resource else "ПОБОЧНАЯ ЦЕЛЬ",9,color,true,w-70.)
- var stock_caption:="ЗАПАС %d/3"%int(job.get("resource_count",0))
+ _text(Vector2(x+10,y+13),"ПЕРЕДЫШКА" if rest else ("ПОЛЕВОЙ РЕСУРС" if resource else "ПОБОЧНАЯ ЦЕЛЬ"),9,color,true,w-70.)
+ var stock_caption:="%dс"%int(job.get("resource_count",0)) if rest else "ЗАПАС %d/3"%int(job.get("resource_count",0))
  _right(Vector2(x+w-9,y+13),stock_caption if resource else ("+%d XP"%int(job.get("reward",0)) if int(job.get("reward",0))>=0 else "? XP"),10,color,true)
  _text(Vector2(x+10,y+29),str(job.get("title",job.codename)).to_upper(),13,CREAM,true,w-20.)
  _text(Vector2(x+10,y+44),str(job.get("status","")),11,CREAM,false,w-20.)
  if not benefit.is_empty():_text(Vector2(x+10,y+58),benefit,10,color,false,w-20.)
- _bar(Rect2(x+10,y+52+extra,w-20.,4.),float(job.get("resource_count",0))/3. if resource else float(job.get("progress",0.)),color)
+ _bar(Rect2(x+10,y+52+extra,w-20.,4.),float(job.get("resource_count",0))/maxf(1.,float(job.get("resource_capacity",3))) if resource else float(job.get("progress",0.)),color)
  _last_layout["side_brief"]=box
 
 # True map-relative heading. North and south are no longer identical
