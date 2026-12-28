@@ -279,8 +279,7 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 				_put_down_side_cargo(actor)
 			return
 		if action=="extract":
-			if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor) and not actor.input_locked:
-				mission_state["force_call_extraction"]=true
+			_request_extraction_at(actor)
 			return
 		if action=="trophy":
 			_collect_nearest_trophy(actor)
@@ -1918,6 +1917,19 @@ func get_mission_state()->Dictionary:
 	if not _is_lan_client() and not side_jobs.is_empty():
 		_refresh_side_intel()
 		state["si"]=_side_intel_mask()
+	# The choice and current extraction phase travel atomically. Both sites
+	# already exist in the generated plan, so no coordinates are needed.
+	if not _is_lan_client() and phase=="extraction":
+		state["phase"]=phase
+		state["extract_state"]=extraction_state
+		state["extract_timer"]=extraction_timer
+		var route_choice:=2 if _reserve_extract_selected else (1 if reserve_extraction_available() else 0)
+		state["rx"]=route_choice
+		var live_rings:=PackedFloat32Array()
+		for ring in _collect_objective_rings():live_rings.append_array(PackedFloat32Array([ring.x,ring.y,ring.z,ring.w]))
+		state["rings"]=live_rings
+		if is_instance_valid(_heli):state["heli_pos"]=_heli.position
+		else:state.erase("heli_pos")
 	# Capture the live scene clock, not the HUD's 0.4-second cached sample.
 	# Late join and every normal snapshot therefore use current time.
 	state["day_elapsed"]=_day_elapsed
@@ -2491,8 +2503,8 @@ func _tick_client_extraction_visual(delta:float)->void:
 		_heli.queue_free();_heli=null
 
 
-# Gameplay-only extraction readiness. Existing state and heli_pos are
-# sufficient for the client display; no new snapshot or RPC fields.
+# Gameplay-only extraction readiness. The host-selected site is applied
+# before the client interprets the existing helicopter position.
 func extraction_hold_has_squad()->bool:
 	if command_recall_triggered:return true
 	for p in get_alive_players():
@@ -2650,17 +2662,47 @@ func _ensure_extraction_terminal()->void:
 	_extract_terminal_prompt=_extract_terminal.get_node("CallPrompt") as Label
 
 func reserve_extraction_available()->bool:
-	return phase=="extraction" and extraction_state=="idle" and not bool(mission_state.get("force_call_extraction",false)) and not _is_lan_active() and players.size()==1 and is_instance_valid(_reserve_extract_terminal)
+	return phase=="extraction" and extraction_state=="idle" and not bool(mission_state.get("force_call_extraction",false)) and not _reserve_extract_selected and is_instance_valid(_reserve_extract_terminal)
+
+func _ensure_reserve_terminal()->void:
+	if is_instance_valid(_reserve_extract_terminal):return
+	_reserve_extract_terminal=_create_extraction_console(_console_at_pad(landing_pos),"ReserveExtractionConsole","[E] РЕЗЕРВНАЯ ЭВАКУАЦИЯ")
+	_reserve_extract_prompt=_reserve_extract_terminal.get_node("CallPrompt") as Label
+
+func _discard_reserve_terminal()->void:
+	if is_instance_valid(_reserve_extract_terminal):
+		_reserve_extract_terminal.hide();_reserve_extract_terminal.queue_free()
+	_reserve_extract_terminal=null;_reserve_extract_prompt=null
+
+func _commit_reserve_site()->void:
+	if _reserve_extract_selected:return
+	_ensure_reserve_terminal()
+	if is_instance_valid(_extract_terminal):
+		_extract_terminal.hide();_extract_terminal.queue_free()
+	_extract_terminal=_reserve_extract_terminal;_extract_terminal_prompt=_reserve_extract_prompt
+	_reserve_extract_terminal=null;_reserve_extract_prompt=null
+	_reserve_extract_selected=true
+	# A fresh client snapshot may arrive after the ordinary helicopter has
+	# already landed. Never interpolate an old helicopter across the map.
+	if is_instance_valid(_heli) and _heli_target.distance_to(landing_pos)>1.:
+		_heli.queue_free();_heli=null
+	extract_pos=landing_pos;_heli_target=extract_pos
+	_extract_terminal.show()
+
+func _apply_reserve_snapshot(choice:int)->void:
+	if not _is_lan_client() or phase!="extraction":return
+	if choice==2:
+		_commit_reserve_site()
+	elif choice==1 and extraction_state=="idle" and not _reserve_extract_selected:
+		_ensure_reserve_terminal()
+	else:
+		_discard_reserve_terminal()
 
 func _refresh_reserve_extraction()->void:
-	if phase!="extraction" or extraction_state!="idle" or bool(mission_state.get("force_call_extraction",false)) or _reserve_extract_selected:return
-	if _is_lan_active() or players.size()!=1:
-		if is_instance_valid(_reserve_extract_terminal):
-			_reserve_extract_terminal.queue_free();_reserve_extract_terminal=null;_reserve_extract_prompt=null
-		return
+	if _is_lan_client() or phase!="extraction" or extraction_state!="idle" or bool(mission_state.get("force_call_extraction",false)) or _reserve_extract_selected:return
 	if _reserve_extract_checked:return
-	# Do not redirect any operation where civilian delivery references the
-	# original extraction. Neither LAN nor objective state is rewritten.
+	# The host alone validates the real map and all resolved objectives.
+	# Do not redirect an operation whose civilians reference the main pad.
 	for obj in objectives:
 		if obj.mode=="rescue" or (not obj.is_done() and not obj.is_failed()):return
 	if not side_jobs.any(func(job):return job.id=="side_waypost" and job.done):return
@@ -2672,8 +2714,7 @@ func _refresh_reserve_extraction()->void:
 	var console:=_console_at_pad(landing_pos)
 	if not rescue_point_walkable(landing_pos) or not rescue_point_walkable(console):return
 	if not archive_relay_reachable(extract_pos,console) or not archive_relay_reachable(console,landing_pos):return
-	_reserve_extract_terminal=_create_extraction_console(console,"ReserveExtractionConsole","[E] РЕЗЕРВНАЯ ЭВАКУАЦИЯ")
-	_reserve_extract_prompt=_reserve_extract_terminal.get_node("CallPrompt") as Label
+	_ensure_reserve_terminal()
 	_notify("ПУТЕВОЙ ПОСТ: РЕЗЕРВНАЯ ПЛОЩАДКА ОТКРЫТА НА КАРТЕ")
 
 func _near_reserve_terminal(actor:PlayerEntity)->bool:
@@ -2690,18 +2731,15 @@ func extraction_navigation_pos(actor:PlayerEntity)->Vector2:
 	return primary
 
 func _request_extraction_at(actor:PlayerEntity)->bool:
-	if phase!="extraction" or extraction_state!="idle" or bool(mission_state.get("force_call_extraction",false)) or not _near_extraction_terminal(actor):return false
+	if _is_lan_client() or phase!="extraction" or extraction_state!="idle" or bool(mission_state.get("force_call_extraction",false)) or not _near_extraction_terminal(actor):return false
+	if actor.input_locked or actor.map_open or actor.airlift_active:return false
 	if _near_reserve_terminal(actor):
-		# Commit the selected site before the ordinary holding state starts.
-		# All existing arrival, boarding and report logic then uses one site.
-		if is_instance_valid(_extract_terminal):_extract_terminal.queue_free();_extract_terminal.hide()
-		_extract_terminal=_reserve_extract_terminal;_extract_terminal_prompt=_reserve_extract_prompt
-		_reserve_extract_terminal=null;_reserve_extract_prompt=null
-		_reserve_extract_selected=true;extract_pos=landing_pos;_heli_target=extract_pos
+		_commit_reserve_site()
 		_notify("РЕЗЕРВНАЯ ПЛОЩАДКА ВЫБРАНА")
-	elif is_instance_valid(_reserve_extract_terminal):
-		_reserve_extract_terminal.queue_free();_reserve_extract_terminal.hide()
-		_reserve_extract_terminal=null;_reserve_extract_prompt=null
+	else:
+		_discard_reserve_terminal()
+	# This latch is set on the first successful host request, rejecting
+	# even another request delivered before the next simulation tick.
 	mission_state["force_call_extraction"]=true
 	return true
 
@@ -5908,6 +5946,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		extraction_state = str(state.get("extract_state", extraction_state))
 	if state.has("extract_timer"):
 		extraction_timer = float(state.get("extract_timer", extraction_timer))
+	_apply_reserve_snapshot(int(state.get("rx",0)))
 	if state.has("reinforcements_left"):
 		reinforcements_left = int(state.get("reinforcements_left", reinforcements_left))
 	if state.has("reinforcements_max"):
