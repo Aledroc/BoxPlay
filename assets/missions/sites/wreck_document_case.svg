@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="312" height="244" viewBox="0 0 78 61">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<path d="M5 40L27 25 71 43 47 59Z" fill="#5e4d33" opacity=".45" stroke="none"/>
+<path d="M7 34L29 21 69 38 47 52Z" fill="#918159" stroke-width="2.4"/>
+<path d="M7 34L47 52 47 59 7 41Z" fill="#675638" stroke-width="2.2"/>
+<path d="M47 52L69 38 69 45 47 59Z" fill="#4a3e29" stroke-width="2.2"/>
+<!-- Open damaged case with weathered papers, not functional equipment. -->
+<path d="M12 31L29 19 62 33 45 45Z" fill="#9d9a6b" stroke-width="2.3"/>
+<path d="M12 31L45 45 45 52 12 38Z" fill="#657049" stroke-width="2.2"/>
+<path d="M45 45L62 33 62 42 45 52Z" fill="#485037" stroke-width="2.2"/>
+<path d="M12 31L11 12 29 3 29 19Z" fill="#78805a" stroke-width="2.2"/>
+<path d="M16 29L15 15 26 9 26 18Z" fill="#555b40" stroke-width="1.6"/>
+<path d="M21 31L33 24 51 31 39 40Z" fill="#c7b887" stroke-width="1.4"/>
+<path d="M25 31L38 37M30 28L43 34" stroke="#8c7a52" stroke-width=".9"/>
+<path d="M48 38L60 32 70 37 59 44Z" fill="#ddcca0" stroke-width="1.4"/>
+<path d="M53 38L62 42M56 35L66 40" stroke="#8e7c56" stroke-width=".9"/>
+</g></svg>

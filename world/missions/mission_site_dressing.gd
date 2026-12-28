@@ -42,6 +42,13 @@ const RADIO_PARTS:=[
 	{"role":"radio_mast","art":"radio_mast_decor.svg","at":Vector2(116,-155),"width":67.,"foot":Vector2(42,34),"anchor":.91,"shadow_kind":"hut"},
 	{"role":"radio_bags","art":"site_sandbags.svg","at":Vector2(173,-12),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
+const WRECK_PARTS:=[
+	{"role":"module_crate","art":"wreck_module_crate.svg","at":Vector2(165,-35),"width":72.,"foot":Vector2(58,30),"anchor":.79,"shadow_kind":"samples"},
+	{"role":"flight_case","art":"wreck_document_case.svg","at":Vector2(-138,83),"width":61.,"foot":Vector2(50,29),"anchor":.82,"shadow_kind":"samples"},
+	{"role":"cargo_record","art":"wreck_cargo.svg","at":Vector2(69,157),"width":79.,"foot":Vector2(67,36),"anchor":.79,"shadow_kind":"samples"},
+	{"role":"torn_panel","art":"wreck_panel.svg","at":Vector2(-130,-88),"width":73.,"foot":Vector2(57,30),"anchor":.72,"shadow_kind":"samples"},
+	{"role":"scattered_skin","art":"wreck_panel.svg","at":Vector2(96,-119),"width":42.,"foot":Vector2(32,18),"anchor":.72,"shadow_kind":"samples","flip_h":true}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -73,25 +80,28 @@ static func populate(plan:Dictionary)->void:
 			placement=_rescue_site(plan,station)
 		elif mode=="upload":
 			placement=_radio_site(plan,station)
+		elif mode=="blackbox_hack":
+			placement=_archive_layout(plan,station,Vector2(station.pos),"wreck")
 		else:continue
 		if placement.is_empty():continue
 		var sid:=int(station.index)
 		var bounds:=_compound_bounds(placement.anchor,placement.parts)
 		var border:Array=[]
-		if placement.expanded:
+		if placement.expanded and mode!="blackbox_hack":
 			border=_compound_border(plan,station,placement,bounds)
 			placement.parts.append_array(border)
-		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"archive_points":placement.get("archive_points",[]),"rescue_prep_points":placement.get("rescue_prep_points",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
+		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"archive_points":placement.get("archive_points",[]),"rescue_prep_points":placement.get("rescue_prep_points",[]),"plane_record_points":placement.get("plane_record_points",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
 		var anchor:Vector2=placement.anchor
 		var expanded:bool=placement.expanded
 		if expanded:
-			terraces.append({"pos":anchor,"half":placement.terrace_half,"height":.69 if mode=="flag" else .85,"site_index":sid})
+			terraces.append({"pos":anchor,"half":placement.terrace_half,"height":.34 if mode=="blackbox_hack" else (.69 if mode=="flag" else .85),"site_index":sid})
 			roads.append(placement.access_path)
-			_paint_compound_soil(plan,bounds,sid)
+			if mode!="blackbox_hack":_paint_compound_soil(plan,bounds,sid)
+			else:_paint_compound_soil(plan,bounds,sid,true)
 			# The outer, ground-level work yard visually ties all departments
 			# together; the stepped earth terrace is its smaller high point.
-			plan.props.append({"kind":"site_ground","tex":ROOT+"compound_yard.svg","pos":bounds.get_center(),"target_w":bounds.size.x,"ground_stretch_y":bounds.size.y/(bounds.size.x*.8),"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"apron","ground_art":true})
-		plan.props.append({"kind":"site_ground","tex":ROOT+("compound_terrace.svg" if expanded else "supply_yard_ground.svg"),"pos":anchor,"target_w":float(placement.terrace_half.x)*2. if expanded else 378.,"ground_stretch_y":(float(placement.terrace_half.y)*2.)/(float(placement.terrace_half.x)*2.*.8) if expanded else 1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
+			plan.props.append({"kind":"site_ground","tex":ROOT+("wreck_scar.svg" if mode=="blackbox_hack" else "compound_yard.svg"),"pos":bounds.get_center(),"target_w":bounds.size.x,"ground_stretch_y":bounds.size.y/(bounds.size.x*.8),"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"apron","ground_art":true})
+		plan.props.append({"kind":"site_ground","tex":ROOT+("wreck_ground_debris.svg" if mode=="blackbox_hack" else ("compound_terrace.svg" if expanded else "supply_yard_ground.svg")),"pos":anchor,"target_w":float(placement.terrace_half.x)*2. if expanded else 378.,"ground_stretch_y":(float(placement.terrace_half.y)*2.)/(float(placement.terrace_half.x)*2.*.8) if expanded else 1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
 		for part in placement.parts:
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
@@ -106,7 +116,7 @@ static func populate(plan:Dictionary)->void:
 
 # Wear is in the existing terrain material, not an opaque rectangular
 # overlay. Soft, noisy edge, deterministic seed and existing ground sources.
-static func _paint_compound_soil(plan:Dictionary,bounds:Rect2,sid:int)->void:
+static func _paint_compound_soil(plan:Dictionary,bounds:Rect2,sid:int,wreck:=false)->void:
 	var splat:Image=plan.get("noise_data",{}).get("splat")
 	if splat==null:return
 	var sx:=float(splat.get_width())/float(plan.map_width)
@@ -120,6 +130,7 @@ static func _paint_compound_soil(plan:Dictionary,bounds:Rect2,sid:int)->void:
 			var q:Vector2=(p-center)/half
 			# A softly squared work yard, with organic boundary and variations.
 			var d:=pow(pow(absf(q.x),3.)+pow(absf(q.y),3.),1./3.)
+			if wreck:d=Vector2(q.x,(q.y-q.x*.35)*2.1).length()
 			var noise:=wear.get_noise_2dv(p)
 			var amount:float=(1.-smoothstep(.65,1.02,d+noise*.14))*(.84+noise*.08)
 			if amount<.02:continue
@@ -127,7 +138,7 @@ static func _paint_compound_soil(plan:Dictionary,bounds:Rect2,sid:int)->void:
 			if plan.ponds.any(func(pond):return p.distance_to(Vector2(pond.pos))<float(pond.get("radius",120.))+9.):continue
 			if plan.rice_paddies.any(func(district):return RicePaddyFields.contains_district(district,p,4.)):continue
 			var c:=splat.get_pixel(x,y)
-			splat.set_pixel(x,y,c.lerp(Color(.12,.67,.06,.15),clampf(amount,0.,1.)))
+			splat.set_pixel(x,y,c.lerp(Color(.07,.70,.06,.17) if wreck else Color(.12,.67,.06,.15),clampf(amount,0.,1.)))
 
 # Sites are constructed courtyards, not scattered items. Use the actual
 # bounds of the authored buildings. The ground edging is purely a surface
@@ -274,9 +285,10 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 	var zone:Vector2=station.pos
 	var rescue:=kind=="rescue"
 	var radio:=kind=="upload"
-	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else ARCHIVE_PARTS)
-	var action_count:=3 if rescue else (2 if radio else 5)
-	var required:=4 if rescue or radio else 5
+	var wreck:=kind=="wreck"
+	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else ARCHIVE_PARTS))
+	var action_count:=3 if rescue or wreck else (2 if radio else 5)
+	var required:=4 if rescue or radio or wreck else 5
 	if not _safe(plan,center,40.,station,false):return {}
 	var half:=Vector2.ZERO
 	for candidate in [Vector2(205,170),Vector2(175,144),Vector2(154,125),Vector2(124,100),Vector2(97,80),Vector2(75,61)]:
@@ -305,12 +317,13 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var actions:Array[Vector2]=[]
 			for part in parts.slice(0,action_count):
 				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+25.)).snapped(Vector2(.25,.25))
-				if point.distance_to(zone)<(57. if rescue else 42.) or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+19.) or actions.any(func(p):return point.distance_to(p)<66.):valid=false;break
+				if point.distance_to(zone)<(84. if wreck else (57. if rescue else 42.)) or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+19.) or actions.any(func(p):return point.distance_to(p)<(94. if wreck else 66.)):valid=false;break
 				actions.append(point)
 			if not valid or actions.size()!=action_count:continue
 			var access:=_access_path(plan,station,center,parts)
 			if access.size()<2:continue
-			var candidate:Dictionary={"anchor":center,"parts":parts,"stage_points":([actions[0],actions[2]] if rescue else actions.slice(0,2)),"archive_points":([] if rescue or radio else actions.slice(2,5)),"rescue_prep_points":(actions.slice(0,2) if rescue else []),"expanded":true,"access_path":access,"terrace_half":half}
+			var candidate:Dictionary={"anchor":center,"parts":parts,"stage_points":([actions[0],actions[2]] if rescue else ([actions[0]] if wreck else actions.slice(0,2))),"archive_points":([] if rescue or radio or wreck else actions.slice(2,5)),"rescue_prep_points":(actions.slice(0,2) if rescue else []),"plane_record_points":(actions.slice(1,3) if wreck else []),"expanded":true,"access_path":access,"terrace_half":half}
+			if wreck:return candidate
 			var border:=_compound_border(plan,station,candidate,_compound_bounds(center,parts))
 			valid_compounds+=1
 			if border.size()>=8:return candidate

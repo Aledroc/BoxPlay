@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="252" viewBox="0 0 106 63">
+<g stroke="#191d19" stroke-linecap="round" stroke-linejoin="round">
+<!-- Stylized torn piece of fictional aircraft skin resting on earth. -->
+<path d="M5 42L24 15 85 3 98 18 105 27 82 45 42 60Z" fill="#464639" opacity=".43" stroke="none"/>
+<path d="M6 38L22 15 83 5 97 19 96 24 103 29 82 41 73 43 68 48 59 47 43 57 37 50 28 52Z" fill="#7d8170" stroke-width="3"/>
+<path d="M6 38L22 15 83 5 97 19 66 29 32 40Z" fill="#a2a496" stroke-width="2.5"/>
+<path d="M32 40L66 29 97 19 96 24 103 29 82 41 73 43 68 48 59 47 43 57Z" fill="#646b58" stroke-width="2.4"/>
+<path d="M15 35L35 25 83 14M34 40L49 37 73 28M52 48L85 35" fill="none" stroke="#52594b" stroke-width="1.5"/>
+<path d="M43 32L52 22 62 20 57 27 67 26 61 34 49 37Z" fill="#323a31" stroke-width="1.7"/>
+<path d="M15 39L25 44 31 43 36 50 26 47 18 48Z" fill="#3c4235" stroke-width="1.5"/>
+<path d="M24 18L42 15 32 22 20 24Z" fill="#c4c0a1" stroke="none"/>
+<g fill="#c1bba1" stroke="none"><circle cx="27" cy="36" r="1.1"/><circle cx="34" cy="32" r="1"/><circle cx="75" cy="20" r="1"/><circle cx="80" cy="33" r="1"/></g>
+</g></svg>

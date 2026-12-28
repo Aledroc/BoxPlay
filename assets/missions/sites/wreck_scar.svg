@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800" viewBox="0 0 250 200">
+<defs><radialGradient id="soil"><stop stop-color="#6c583e" stop-opacity=".64"/><stop offset=".62" stop-color="#816b4a" stop-opacity=".40"/><stop offset="1" stop-color="#716244" stop-opacity="0"/></radialGradient></defs>
+<!-- A rough diagonal swath of scuffed soil and disturbed foliage; irregular,
+     translucent and terrain-integrated, never a site rectangle. -->
+<path d="M4 52L20 39 41 43 62 47 84 39 102 49 116 64 139 66 157 76 179 78 198 88 224 91 243 108 245 125 227 144 205 149 180 145 161 156 138 147 119 136 101 134 78 112 57 105 32 96 10 83Z" fill="url(#soil)"/>
+<path d="M14 57L31 57 42 65 56 70 69 67 83 77 103 83 119 95 137 101 156 112 173 107 190 117 208 119 228 115 237 128 218 136 199 131 184 140 164 129 148 132 130 120 112 119 94 105 74 105 60 93 43 90 29 78 17 75Z" fill="#534b37" opacity=".31"/>
+<path d="M18 57L32 62 43 66 57 75M76 78L88 86 103 89M131 110L148 118 160 115M188 124L204 125 219 121" stroke="#ad9669" stroke-width="1.8" stroke-linecap="round" opacity=".25" fill="none"/>
+<g fill="#78664a" opacity=".37"><path d="M21 66l8-5 5 5-7 4zM53 82l11-6 7 4-9 5zM96 98l8-5 8 6-10 4zM143 118l10-4 9 6-10 4zM199 129l10-5 5 5-8 4z"/></g>
+<g fill="#9b9279" opacity=".66"><path d="M32 57l10-2 2 4-9 3zM58 93l4-7 6 2-2 6zM88 58l7 3-3 4-6-4zM137 122l9-2 4 3-9 4zM169 102l6-3 4 5-6 2zM205 132l9-3 4 4-9 2z"/></g>
+<g fill="#504b38" opacity=".47"><path d="M38 81l8-5 5 4-6 4zM83 100l8-4 3 3-7 4zM118 86l7-1 5 4-6 4zM159 130l9-4 4 4-9 5zM222 105l8-4 4 4-7 4z"/></g>
+</svg>

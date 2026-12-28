@@ -144,6 +144,10 @@ func start() -> void:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==2 and mission.is_spawn_pos_walkable(Vector2(points[i])):pt=Vector2(points[i])
+			if mode=="blackbox_hack" and i==0:
+				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+				var points:Array=site.get("stage_points",[])
+				if points.size()==1 and mission.is_spawn_pos_walkable(Vector2(points[0])):pt=Vector2(points[0])
 			_stage_points.append(pt)
 			if task[1] == "courier" or task[1] == "keys":
 				var item:=_make_cargo_box(pt)
@@ -1217,15 +1221,20 @@ func _tick_upload_record(delta:float)->void:
 func _begin_plane_records()->void:
 	var points:Array[Vector2]=[]
 	var notes:Array[Sprite2D]=[]
+	var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+	var authored:Array=site.get("plane_record_points",[])
+	var valid:=authored.size()==2 and authored.all(func(point):return mission.is_spawn_pos_walkable(Vector2(point)))
 	for i in 2:
 		var pos:=zone
-		for k in 8:
-			var candidate:=_spot(PI*.25+float(i)*PI+float(k)*PI/4.0,145.0)
-			if candidate.distance_to(zone)<85.0 or not mission.is_spawn_pos_walkable(candidate):continue
-			if not points.is_empty() and candidate.distance_to(points[0])<92.0:continue
-			if not cargo.is_empty() and candidate.distance_to(cargo[0].box.global_position)<90.0:continue
-			pos=candidate
-			break
+		if valid:pos=Vector2(authored[i])
+		else:
+			for k in 8:
+				var candidate:=_spot(PI*.25+float(i)*PI+float(k)*PI/4.0,145.0)
+				if candidate.distance_to(zone)<85.0 or not mission.is_spawn_pos_walkable(candidate):continue
+				if not points.is_empty() and candidate.distance_to(points[0])<92.0:continue
+				if not cargo.is_empty() and candidate.distance_to(cargo[0].box.global_position)<90.0:continue
+				pos=candidate
+				break
 		points.append(pos)
 		var note:Sprite2D=mission.spawn_prop("samples",pos)
 		note.texture=preload("res://assets/missions/depot_receipt_idle.svg")
