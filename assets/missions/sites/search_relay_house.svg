@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="472" viewBox="0 0 150 118">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Low roadside office with an open, covered veranda. -->
+<path d="M7 83L60 57 143 84 89 114Z" fill="#624b2f" opacity=".55" stroke="none"/>
+<path d="M12 80L64 53 141 85 89 110Z" fill="#a38c5b" stroke-width="3"/>
+<path d="M12 80L89 110 89 115 12 86Z M89 110L141 85 141 91 89 115Z" fill="#725b39" stroke-width="2.4"/>
+<path d="M18 45L70 20 128 48 76 74 76 91 18 67Z" fill="#a6945c" stroke-width="3"/>
+<path d="M76 74L128 48 128 75 76 101Z" fill="#786542" stroke-width="3"/>
+<path d="M23 51L73 74M23 58L73 81M23 65L73 88M84 76L124 55M84 84L124 63M84 92L124 71" fill="none" stroke="#675532" stroke-width="1.5"/>
+<path d="M29 52L46 60 46 79 29 71Z" fill="#454735" stroke-width="2.2"/>
+<path d="M57 64L69 70 69 79 57 73Z" fill="#41482e" stroke-width="2"/>
+<path d="M91 67L111 57 111 80 91 90Z" fill="#41432f" stroke-width="2"/>
+<path d="M10 41L67 9 143 43 85 76Z" fill="#8f9365" stroke-width="3.6"/>
+<path d="M10 41L85 76 85 82 10 47Z M85 76L143 43 143 50 85 82Z" fill="#5f6343" stroke-width="2.7"/>
+<path d="M67 9L85 76 143 43Z" fill="#757b51" stroke="none"/>
+<path d="M17 41L68 13 74 16 24 44Z" fill="#c0bc82" stroke="none"/>
+<path d="M32 29L106 62M47 21L123 54M61 14L137 45M67 9L85 76" fill="none" stroke="#5b6340" stroke-width="2"/>
+<!-- Veranda canopy, separate wooden posts and step. -->
+<path d="M76 80L87 75 105 85 105 90 76 86Z" fill="#c0a76e" stroke-width="2"/>
+<path d="M34 79L42 75 42 95 34 99Z M110 75L117 71 117 93 110 97Z" fill="#92764a" stroke-width="2"/>
+<path d="M42 96L55 103 51 108 38 101Z" fill="#b7995d" stroke-width="2"/>
+<path d="M81 91L97 83 105 87 89 95Z" fill="#c5b47c" stroke-width="2"/>
+</g></svg>

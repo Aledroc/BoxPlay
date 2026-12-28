@@ -43,7 +43,9 @@ func _process(_delta:float)->void:
 	if host and not launched and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
 		var seed_value:=-1
 		for seed in range(1,81):
-			if MissionGenerator.generate_summary(seed,LEVEL).stations.any(func(st):return st.objective.mode=="search"):seed_value=seed;break
+			if not MissionGenerator.generate_summary(seed,LEVEL).stations.any(func(st):return st.objective.mode=="search"):continue
+			var plan:=MissionGenerator.generate(seed,LEVEL)
+			if plan.stations.any(func(st):return st.objective.mode=="search" and not plan.mission_sites.get(st.index,{}).is_empty()):seed_value=seed;break
 		if seed_value<0:get_tree().quit(1);return
 		launched=true;nm.start_operation(seed_value,LEVEL,{})
 	if not is_instance_valid(world):
@@ -54,6 +56,9 @@ func _process(_delta:float)->void:
 		for obj in world.objectives:
 			if obj.mode=="search":task=obj;break
 		if not is_instance_valid(task):get_tree().quit(1);return
+		var site:Dictionary=world.plan.mission_sites.get(task.index,{})
+		check(not site.is_empty() and site.stage_points.size()==2 and site.parts.size()==2 and site.border_count==0,"actual search relay and board generated")
+		print("SEARCH_SITE_HASH ", hash([site.parts,site.stage_points,site.access_path]))
 		if host and nm.client_ping_requested.is_connected(world._on_client_ping_requested):nm.client_ping_requested.disconnect(world._on_client_ping_requested)
 		world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
 		print("SEARCH_BEARING_LAN ready host=",host)

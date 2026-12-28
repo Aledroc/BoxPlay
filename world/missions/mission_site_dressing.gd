@@ -63,6 +63,10 @@ const VILLAGE_PARTS:=[
 	{"role":"village_common","art":"village_common_shelter.svg","at":Vector2(98,-118),"width":108.,"foot":Vector2(78,42),"anchor":.80,"shadow_kind":"hut"},
 	{"role":"village_baskets","art":"village_baskets.svg","at":Vector2(-79,120),"width":69.,"foot":Vector2(50,27),"anchor":.80,"shadow_kind":"samples"}
 ]
+const SEARCH_PARTS:=[
+	{"role":"search_office","art":"search_relay_house.svg","at":Vector2(-126,-82),"width":132.,"foot":Vector2(92,47),"anchor":.81,"shadow_kind":"hut"},
+	{"role":"search_map","art":"search_map_board.svg","at":Vector2(132,66),"width":65.,"foot":Vector2(44,23),"anchor":.88,"shadow_kind":"samples"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -100,32 +104,34 @@ static func populate(plan:Dictionary)->void:
 			placement=_warehouse_site(plan,station)
 		elif mode=="clear":
 			placement=_archive_layout(plan,station,Vector2(station.pos),"village")
+		elif mode=="search":
+			placement=_search_layout(plan,station)
 		else:continue
 		if placement.is_empty():continue
 		var sid:=int(station.index)
 		var bounds:=_compound_bounds(placement.anchor,placement.parts)
 		var border:Array=[]
-		if placement.expanded and mode not in ["blackbox_hack","clear"]:
+		if placement.expanded and mode not in ["blackbox_hack","clear","search"]:
 			border=_compound_border(plan,station,placement,bounds)
 			placement.parts.append_array(border)
 		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"archive_points":placement.get("archive_points",[]),"rescue_prep_points":placement.get("rescue_prep_points",[]),"plane_record_points":placement.get("plane_record_points",[]),"inventory_points":placement.get("inventory_points",[]),"survey_points":placement.get("survey_points",[]),"sector_paths":placement.get("sector_paths",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
 		var anchor:Vector2=placement.anchor
 		var expanded:bool=placement.expanded
 		if expanded:
-			terraces.append({"pos":anchor,"half":placement.terrace_half,"height":.34 if mode=="blackbox_hack" else (.45 if mode=="clear" else (.69 if mode=="flag" else .85)),"site_index":sid})
+			terraces.append({"pos":anchor,"half":placement.terrace_half,"height":.34 if mode=="blackbox_hack" else (.45 if mode in ["clear","search"] else (.69 if mode=="flag" else .85)),"site_index":sid})
 			roads.append(placement.access_path)
-			if mode=="clear":
+			if mode in ["clear","search"]:
 				roads.append_array(placement.get("sector_paths",[]))
 				for part in placement.parts:
 					var footprint:=Rect2(Vector2(part.pos)-Vector2(78,65),Vector2(156,130))
 					_paint_compound_soil(plan,footprint,sid)
-					plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":part.pos,"target_w":156.,"ground_stretch_y":1.05,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"village_ground_"+str(part.role),"ground_art":true})
+					plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":part.pos,"target_w":156.,"ground_stretch_y":1.05,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("village_ground_" if mode=="clear" else "search_ground_")+str(part.role),"ground_art":true})
 			elif mode!="blackbox_hack":_paint_compound_soil(plan,bounds,sid)
 			else:_paint_compound_soil(plan,bounds,sid,true)
 			# The outer, ground-level work yard visually ties all departments
 			# together; the stepped earth terrace is its smaller high point.
-			plan.props.append({"kind":"site_ground","tex":ROOT+("village_dirt.svg" if mode=="clear" else ("wreck_scar.svg" if mode=="blackbox_hack" else "compound_yard.svg")),"pos":anchor if mode=="clear" else bounds.get_center(),"target_w":176. if mode=="clear" else bounds.size.x,"ground_stretch_y":1. if mode=="clear" else bounds.size.y/(bounds.size.x*.8),"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"apron","ground_art":true})
-		plan.props.append({"kind":"site_ground","tex":ROOT+("village_dirt.svg" if mode=="clear" else ("wreck_ground_debris.svg" if mode=="blackbox_hack" else ("compound_terrace.svg" if expanded else "supply_yard_ground.svg"))),"pos":anchor,"target_w":float(placement.terrace_half.x)*2. if expanded else 378.,"ground_stretch_y":(float(placement.terrace_half.y)*2.)/(float(placement.terrace_half.x)*2.*.8) if expanded else 1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
+			plan.props.append({"kind":"site_ground","tex":ROOT+("village_dirt.svg" if mode in ["clear","search"] else ("wreck_scar.svg" if mode=="blackbox_hack" else "compound_yard.svg")),"pos":anchor if mode in ["clear","search"] else bounds.get_center(),"target_w":176. if mode in ["clear","search"] else bounds.size.x,"ground_stretch_y":1. if mode in ["clear","search"] else bounds.size.y/(bounds.size.x*.8),"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"apron","ground_art":true})
+		plan.props.append({"kind":"site_ground","tex":ROOT+("village_dirt.svg" if mode in ["clear","search"] else ("wreck_ground_debris.svg" if mode=="blackbox_hack" else ("compound_terrace.svg" if expanded else "supply_yard_ground.svg"))),"pos":anchor,"target_w":float(placement.terrace_half.x)*2. if expanded else 378.,"ground_stretch_y":(float(placement.terrace_half.y)*2.)/(float(placement.terrace_half.x)*2.*.8) if expanded else 1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
 		for part in placement.parts:
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
@@ -314,6 +320,32 @@ static func _warehouse_site(plan:Dictionary,station:Dictionary)->Dictionary:
 			var center:Vector2=(zone+Vector2.from_angle(float(step)*TAU/12.)*radius).snapped(Vector2(.25,.25))
 			var nearby:=_archive_layout(plan,station,center,"warehouse")
 			if not nearby.is_empty():return nearby
+	return {}
+
+# A small permanent survey office on a real trail, not a compound.
+# Cache locations remain secret and are still generated independently.
+static func _search_layout(plan:Dictionary,station:Dictionary)->Dictionary:
+	var zone:Vector2=station.pos
+	if not _safe(plan,zone,35.,station,false):return {}
+	var half:=Vector2(115,82)
+	if not _terrace_clear(plan,zone,station,half):half=Vector2(75,61)
+	if not _terrace_clear(plan,zone,station,half):return {}
+	for step in 24:
+		var turn:=float(step)*TAU/24.
+		var parts:Array=[]
+		for definition in SEARCH_PARTS:
+			var item:Dictionary=definition.duplicate()
+			var pos:Vector2=(zone+Vector2(item.at).rotated(turn)).snapped(Vector2(.25,.25))
+			var foot:Vector2=item.foot
+			if not _safe(plan,pos,maxf(foot.length()*.5+14.,float(item.width)*.5+3.),station,true) or _overlap_part(pos,foot,parts):break
+			item["pos"]=pos;parts.append(item)
+		if parts.size()!=2:continue
+		var board:Vector2=parts[1].pos
+		var point:Vector2=(board+board.direction_to(zone)*56.).snapped(Vector2(.25,.25))
+		if not _safe(plan,point,28.,station,false):continue
+		var access:=_access_path(plan,station,zone,parts)
+		if access.size()<2:continue
+		return {"anchor":zone,"parts":parts,"stage_points":[zone,point],"expanded":true,"access_path":access,"terrace_half":half}
 	return {}
 
 static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,kind:String="boss")->Dictionary:

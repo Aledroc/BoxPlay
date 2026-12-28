@@ -12,8 +12,21 @@ func shot(world:MissionWorld,actor:PlayerEntity,name:String)->void:
 
 func _run()->void:
 	var seed_value:=-1
-	for seed in range(1,81):
-		if MissionGenerator.generate_summary(seed,2).stations.any(func(st):return st.objective.mode=="search"):seed_value=seed;break
+	for level in [2,5,8]:
+		var found:=false
+		for seed in range(1,81):
+			if not MissionGenerator.generate_summary(seed,level).stations.any(func(st):return st.objective.mode=="search"):continue
+			var plan:=MissionGenerator.generate(seed,level)
+			for station in plan.stations:
+				if station.objective.mode!="search":continue
+				var site:Dictionary=plan.mission_sites.get(station.index,{})
+				if site.is_empty():continue
+				found=site.parts.size()==2 and site.stage_points.size()==2 and site.border_count==0 and site.access_path.size()>=2
+				print("SEARCH_RELAY_PLAN seed=",seed," level=",level," ok=",found)
+				if found and level==2:seed_value=seed
+				if found:break
+			if found:break
+		if not found:get_tree().quit(1);return
 	if seed_value<0:get_tree().quit(1);return
 	var world:=SCENE.instantiate() as MissionWorld
 	world.mission_seed=seed_value;world.difficulty_index=2;add_child(world)
@@ -27,6 +40,21 @@ func _run()->void:
 		print("SEARCH_TERMINAL no objective");get_tree().quit(1);return
 	var p:=world._get_local_player();p.set_physics_process(false)
 	p.global_position=obj.zone;world._tick_station(0.0)
+	var site:Dictionary=world.plan.mission_sites.get(obj.index,{})
+	var nav:RID=world.current_room.nav_region.get_navigation_map()
+	var route_ok:bool=not site.is_empty() and obj._stage_points==site.stage_points and site.parts.all(func(part):return not world.is_spawn_pos_walkable(part.pos,0.))
+	for point in site.get("stage_points",[]):
+		var path:=NavigationServer2D.map_get_path(nav,world.landing_pos,point,true)
+		route_ok=route_ok and world.is_spawn_pos_walkable(point) and path.size()>1 and Vector2(path[-1]).distance_to(point)<3.
+	print("SEARCH_RELAY_ROUTE ok=",route_ok)
+	if not route_ok:get_tree().quit(1);return
+	world.station_index=obj.index;world._hud.clear_messages();world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.);world._update_hud(1.);world._update_minimap(1.)
+	if OS.get_cmdline_user_args().has("--capture"):
+		world.camera.zoom=Vector2(1.08,1.08)
+		p.global_position=obj.zone+Vector2(18,30)
+		world.camera.global_position=Vector2(site.compound_bounds.get_center())+Vector2(0,-25);world.camera.reset_smoothing();world.camera.force_update_scroll()
+		for i in 12:await get_tree().process_frame
+		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-search/capture.png")
 	p.global_position=obj.checkpoint;obj.tick(2.0)
 	var wait_gate:=obj.stage==0 and obj.stage_time==0.0
 	var opened:=RESTORE.open_e(world)
