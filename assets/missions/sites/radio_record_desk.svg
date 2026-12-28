@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="324" viewBox="0 0 106 81">
+<g stroke="#191a12" stroke-linejoin="round" stroke-linecap="round">
+<path d="M7 64L38 48 98 75 67 81Z" fill="#60492d" opacity=".55" stroke="none"/>
+<path d="M12 30L18 27 18 67 12 70Z M80 56L86 53 86 77 80 80Z M93 43L98 40 98 65 93 68Z" fill="#8a6c40" stroke-width="2.5"/>
+<path d="M8 35L41 17 101 45 68 63Z" fill="#b69a63" stroke-width="2.9"/>
+<path d="M8 35L68 63 68 69 8 41Z" fill="#7e613b" stroke-width="2.5"/>
+<path d="M68 63L101 45 101 51 68 69Z" fill="#59442b" stroke-width="2.6"/>
+<!-- Plain clipboard and fictional field equipment with readable faceted surfaces -->
+<path d="M17 35L35 25 58 37 40 47Z" fill="#d2c28e" stroke-width="1.6"/>
+<path d="M21 35L39 43M27 32L43 40M33 29L49 37" stroke="#8c7c53" stroke-width="1.1"/>
+<path d="M51 40L69 31 88 40 70 50Z" fill="#a1a36d" stroke-width="1.7"/>
+<path d="M51 40L70 50 70 56 51 46Z" fill="#596447" stroke-width="1.6"/>
+<path d="M70 50L88 40 88 46 70 56Z" fill="#434d34" stroke-width="1.6"/>
+<path d="M57 40L71 33 82 39 69 46Z" fill="#777e52" stroke-width="1.3"/>
+<path d="M62 39L73 34M64 42L76 37" stroke="#c6b77d" stroke-width="1.2"/>
+<path d="M32 13L38 10 38 28 32 31Z" fill="#987b49" stroke-width="2"/>
+<path d="M28 11L35 7 42 11 35 15Z" fill="#b2ac72" stroke-width="1.5"/>
+</g></svg>

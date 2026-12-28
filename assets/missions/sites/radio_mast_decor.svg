@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="516" viewBox="0 0 70 129">
+<g stroke="#191a12" stroke-linejoin="round" stroke-linecap="round">
+<path d="M4 108L30 92 65 108 38 125Z" fill="#5a472d" opacity=".58" stroke="none"/>
+<path d="M8 104L30 92 61 107 38 119Z" fill="#a79564" stroke-width="2.5"/>
+<path d="M8 104L38 119 38 125 8 110Z" fill="#745d3b" stroke-width="2.3"/>
+<path d="M38 119L61 107 61 113 38 125Z" fill="#58492d" stroke-width="2.3"/>
+<!-- Fictional broad silhouette and a small signal pennant, no equipment simulation. -->
+<path d="M20 102L32 16 37 13 27 109Z" fill="#987c49" stroke-width="2.8"/>
+<path d="M27 109L37 13 44 105 38 108Z" fill="#695a36" stroke-width="2.7"/>
+<path d="M25 72L41 84M28 51L39 62M31 31L38 44" fill="none" stroke="#51452a" stroke-width="3"/>
+<path d="M33 18L37 3 40 4 38 21Z" fill="#c5a96c" stroke-width="2"/>
+<path d="M14 21L53 29 54 33 14 25Z M21 12L47 18 47 22 21 16Z" fill="#777e51" stroke-width="2.2"/>
+<path d="M38 10L63 19 63 35 38 24Z" fill="#ad9c68" stroke-width="2.2"/>
+<path d="M42 14L63 23 63 27 42 18Z" fill="#c8b881" stroke="none"/>
+<path d="M12 103L23 97 30 100 19 107Z M45 110L53 105 59 108 51 113Z" fill="#88764a" stroke-width="1.4"/>
+</g></svg>

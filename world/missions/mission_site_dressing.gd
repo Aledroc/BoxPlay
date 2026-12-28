@@ -35,6 +35,13 @@ const RESCUE_PARTS:=[
 	{"role":"rescue_rest","art":"rescue_rest_station.svg","at":Vector2(-125,148),"width":110.,"foot":Vector2(74,38),"anchor":.81,"shadow_kind":"hut"},
 	{"role":"rescue_bags","art":"site_sandbags.svg","at":Vector2(15,-184),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
+const RADIO_PARTS:=[
+	{"role":"radio_power","art":"radio_power_store.svg","at":Vector2(-158,90),"width":88.,"foot":Vector2(65,35),"anchor":.80,"shadow_kind":"samples"},
+	{"role":"radio_record","art":"radio_record_desk.svg","at":Vector2(149,100),"width":91.,"foot":Vector2(69,35),"anchor":.80,"shadow_kind":"samples"},
+	{"role":"radio_hut","art":"radio_hut.svg","at":Vector2(-115,-149),"width":142.,"foot":Vector2(94,52),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"radio_mast","art":"radio_mast_decor.svg","at":Vector2(116,-155),"width":67.,"foot":Vector2(42,34),"anchor":.91,"shadow_kind":"hut"},
+	{"role":"radio_bags","art":"site_sandbags.svg","at":Vector2(173,-12),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -64,6 +71,8 @@ static func populate(plan:Dictionary)->void:
 			placement=_archive_site(plan,station)
 		elif mode=="rescue":
 			placement=_rescue_site(plan,station)
+		elif mode=="upload":
+			placement=_radio_site(plan,station)
 		else:continue
 		if placement.is_empty():continue
 		var sid:=int(station.index)
@@ -241,20 +250,33 @@ static func _archive_site(plan:Dictionary,station:Dictionary)->Dictionary:
 
 static func _rescue_site(plan:Dictionary,station:Dictionary)->Dictionary:
 	var zone:Vector2=station.pos
-	var direct:=_archive_layout(plan,station,zone,true)
+	var direct:=_archive_layout(plan,station,zone,"rescue")
 	if not direct.is_empty():return direct
 	for radius in [85.,130.,165.]:
 		for step in 12:
 			var center:Vector2=(zone+Vector2.from_angle(float(step)*TAU/12.)*radius).snapped(Vector2(.25,.25))
-			var nearby:=_archive_layout(plan,station,center,true)
+			var nearby:=_archive_layout(plan,station,center,"rescue")
 			if not nearby.is_empty():return nearby
 	return {}
 
-static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,rescue:=false)->Dictionary:
+static func _radio_site(plan:Dictionary,station:Dictionary)->Dictionary:
 	var zone:Vector2=station.pos
-	var definitions:Array=RESCUE_PARTS if rescue else ARCHIVE_PARTS
-	var action_count:=3 if rescue else 5
-	var required:=4 if rescue else 5
+	var direct:=_archive_layout(plan,station,zone,"upload")
+	if not direct.is_empty():return direct
+	for radius in [95.,150.,200.]:
+		for step in 12:
+			var center:Vector2=(zone+Vector2.from_angle(float(step)*TAU/12.)*radius).snapped(Vector2(.25,.25))
+			var nearby:=_archive_layout(plan,station,center,"upload")
+			if not nearby.is_empty():return nearby
+	return {}
+
+static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,kind:String="boss")->Dictionary:
+	var zone:Vector2=station.pos
+	var rescue:=kind=="rescue"
+	var radio:=kind=="upload"
+	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else ARCHIVE_PARTS)
+	var action_count:=3 if rescue else (2 if radio else 5)
+	var required:=4 if rescue or radio else 5
 	if not _safe(plan,center,40.,station,false):return {}
 	var half:=Vector2.ZERO
 	for candidate in [Vector2(205,170),Vector2(175,144),Vector2(154,125),Vector2(124,100),Vector2(97,80),Vector2(75,61)]:
@@ -288,7 +310,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,re
 			if not valid or actions.size()!=action_count:continue
 			var access:=_access_path(plan,station,center,parts)
 			if access.size()<2:continue
-			var candidate:Dictionary={"anchor":center,"parts":parts,"stage_points":([actions[0],actions[2]] if rescue else actions.slice(0,2)),"archive_points":([] if rescue else actions.slice(2,5)),"rescue_prep_points":(actions.slice(0,2) if rescue else []),"expanded":true,"access_path":access,"terrace_half":half}
+			var candidate:Dictionary={"anchor":center,"parts":parts,"stage_points":([actions[0],actions[2]] if rescue else actions.slice(0,2)),"archive_points":([] if rescue or radio else actions.slice(2,5)),"rescue_prep_points":(actions.slice(0,2) if rescue else []),"expanded":true,"access_path":access,"terrace_half":half}
 			var border:=_compound_border(plan,station,candidate,_compound_bounds(center,parts))
 			valid_compounds+=1
 			if border.size()>=8:return candidate

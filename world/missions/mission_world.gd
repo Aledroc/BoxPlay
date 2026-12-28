@@ -1148,6 +1148,8 @@ func _navigation_terminal_offer(target:Variant,actor:PlayerEntity)->Dictionary:
 func _terminal_map_caption(offer:Dictionary)->String:
 	if offer.is_empty():return ""
 	if str(offer.get("key","")) in ["search_receipt","rescue_receipt","rescue_manifest"]:return "ПРИЁМКА"
+	if str(offer.get("key",""))=="upload_note":return "КОНТРОЛЬНАЯ ЗАПИСЬ"
+	if str(offer.get("key",""))=="upload_stamp":return "КОНТРОЛЬНЫЕ ПЕЧАТИ"
 	match str(offer.get("kind","")):
 		"restore":return "ОЧИСТКА"
 		"inspect":return "ОСМОТР"

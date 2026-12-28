@@ -140,7 +140,7 @@ func start() -> void:
 			if mode=="deliver" and i==0:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				if not site.is_empty() and mission.is_spawn_pos_walkable(Vector2(site.anchor)):pt=Vector2(site.anchor)
-			if mode in ["flag","boss","rescue"] and i<2:
+			if mode in ["flag","boss","rescue","upload"] and i<2:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==2 and mission.is_spawn_pos_walkable(Vector2(points[i])):pt=Vector2(points[i])
