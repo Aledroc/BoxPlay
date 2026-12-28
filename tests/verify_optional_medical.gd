@@ -1,4 +1,5 @@
 extends Node
+const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 var world:MissionWorld
 var failures:=0
 func frames(n:int=4)->void:
@@ -37,8 +38,10 @@ func _run()->void:
 	var panel:Control=world._field_terminal
 	if OS.get_cmdline_user_args().has("--capture"):
 		await frames(2);await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-medical-terminal.png")
-	for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
-	var unlocked:bool=not player.input_locked and not panel.visible and bool(camp.state.record_sorted)
+	panel.command("confirm")
+	var audit_wrong:bool=panel.visible and not bool(camp.state.get("record_sorted",false))
+	var audit_solved:bool=AUDIT.solve(panel,true)
+	var unlocked:bool=audit_wrong and audit_solved and not player.input_locked and not panel.visible and bool(camp.state.record_sorted)
 	camp.tick(1.0);var waited:bool=not camp.done
 	camp.tick(2.1)
 	check(not_near and first and both and blocked and unlocked and waited and camp.done and world._side_bonus()==camp.bonus_xp,"two inspections, real panel solved, wait, award once")

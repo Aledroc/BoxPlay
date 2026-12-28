@@ -1,4 +1,5 @@
 extends Node
+const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 const WORLD:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
 func _run()->void:
@@ -53,10 +54,16 @@ func _run()->void:
 	job.tick(2.1)
 	var pending:bool=job.stage==2 and is_zero_approx(job.elapsed)
 	if not world._open_field_terminal(p):get_tree().quit(1);return
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var audit_unique:bool=AUDIT.unique_solution(panel).size()==4
+	panel.command("confirm")
+	var audit_wrong:bool=panel.visible and not bool(job.state.get("field_terminal_received",false))
+	panel.command("right")
+	var audit_partial:Array=panel.puzzle.values.duplicate()
+	world._close_field_terminal();world._open_field_terminal(p)
+	var audit_retained:bool=panel.puzzle.values==audit_partial
+	var audit_solved:bool=AUDIT.solve(panel)
 	p.global_position+=Vector2(120,120);world._tick_side_objectives(2.1)
-	var c:bool=pending and job.done and world._side_bonus()>=job.bonus_xp and job.desk.texture==job.RECEIVED and not p.input_locked and not world._finished
+	var c:bool=audit_unique and audit_wrong and audit_retained and audit_solved and pending and job.done and world._side_bonus()>=job.bonus_xp and job.desk.texture==job.RECEIVED and not p.input_locked and not world._finished
 	print("SIDE_FIELD_TERMINAL entry_resume=",a," delivery_drop_and_pick=",b," receipt_process=",c)
 	world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)

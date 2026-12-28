@@ -1,4 +1,5 @@
 extends Node
+const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 const WORLD:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
 func frames(n:int=5)->void:
@@ -91,12 +92,13 @@ func _run()->void:
 	await capture(world,"03-receipt",job.meeting)
 	if not arrived:print("SIDE_MIA_TERMINAL arrival failed ",job.stage);get_tree().quit(1);return
 	if not world._open_field_terminal(p):get_tree().quit(1);return
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	panel.command("confirm")
+	var audit_wrong:bool=panel.visible and not bool(job.state.get("mia_terminal_received",false))
+	var audit_solved:bool=AUDIT.solve(panel)
 	world._tick_side_objectives(.1)
 	var bonus:int=world._side_bonus()
 	world._tick_side_objectives(.1);world._update_minimap(1.)
-	var c:bool=arrived and job.done and bonus==job.bonus_xp and world._side_bonus()==bonus and job.sign.texture==job.DONE_SIGN and not p.input_locked and not world._finished and hud.tracked_side().is_empty()
+	var c:bool=audit_wrong and audit_solved and arrived and job.done and bonus==job.bonus_xp and world._side_bonus()==bonus and job.sign.texture==job.DONE_SIGN and not p.input_locked and not world._finished and hud.tracked_side().is_empty()
 	print("SIDE_MIA_TERMINAL entry_resume=",a," reveal_claim_and_arrival=",b," receipt=",c)
 	world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)

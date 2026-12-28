@@ -57,10 +57,10 @@ func count()->int:
 
 func field_terminal_offer()->Dictionary:
 	if done or stage!=1 or bool(state.get("record_sorted",false)):return {}
-	return {"key":"medical_records","kind":"roster","pos":desk_pos,"title":"ЛАЗАРЕТ / СПИСОК ЭВАКУИРОВАННЫХ","stage":1}
+	return {"key":"medical_records","kind":"audit","pos":desk_pos,"title":"ЛАЗАРЕТ / РЕВИЗИЯ СПИСКА","stage":1}
 func confirm_field_terminal(key:String)->bool:
 	if key!="medical_records" or field_terminal_offer().is_empty():return false
-	state["record_sorted"]=true;world._notify("СПИСОК СОБРАН · СВЕРКА");return true
+	state["record_sorted"]=true;world._notify("ПОРЯДОК ЗАПИСЕЙ ВОССТАНОВЛЕН · ОБРАБОТКА");return true
 
 func tick(delta:float)->void:
 	if done or world._is_lan_client():return
@@ -70,7 +70,7 @@ func tick(delta:float)->void:
 			elapsed[i]=minf(HOLD,elapsed[i]+delta)
 			if elapsed[i]>=HOLD:world._notify("НАЙДЕНА ЗАПИСЬ ЛАЗАРЕТА · %d/2"%count())
 		if count()==2:
-			stage=1;world._notify("ЛАЗАРЕТ: сверить записи за архивным столом")
+			stage=1;world._notify("ЛАЗАРЕТ: восстановить порядок записей за архивным столом")
 	elif stage==1:
 		var terminal:bool=world.field_terminal_enabled()
 		if terminal and not bool(state.get("record_sorted",false)):return
@@ -89,7 +89,7 @@ func progress()->float:
 func status()->String:
 	if done:return "ГОТОВО"
 	if stage==0:return "%d/2 ЗАПИСЕЙ"%count()
-	return "E · СВЕРИТЬ СПИСОК" if world.field_terminal_enabled() and not bool(state.get("record_sorted",false)) else "СВЕРКА %d%%"%roundi(final_elapsed/FINAL_HOLD*100.)
+	return "E · РЕВИЗИЯ СПИСКА" if world.field_terminal_enabled() and not bool(state.get("record_sorted",false)) else "СВЕРКА %d%%"%roundi(final_elapsed/FINAL_HOLD*100.)
 func pin()->Vector2:
 	if stage==0:
 		for i in points.size():

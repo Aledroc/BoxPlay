@@ -38,7 +38,7 @@ func field_terminal_offer()->Dictionary:
 	if stage==0 and not bool(state.get("mia_terminal_started",false)):
 		return {"key":"mia_record","kind":"missing","pos":trace,"title":"ПОСТ СПАСЕНИЯ  /  ЗАПИСЬ ПАТРУЛЯ","stage":0}
 	if stage==3 and not bool(state.get("mia_terminal_received",false)):
-		return {"key":"mia_receipt","kind":"roster","pos":meeting,"title":"ПОСТ СПАСЕНИЯ  /  ТАБЕЛЬ ВЕРНУВШИХСЯ","stage":3}
+		return {"key":"mia_receipt","kind":"audit","pos":meeting,"title":"ПОСТ СПАСЕНИЯ  /  РЕВИЗИЯ ТАБЕЛЯ","stage":3}
 	return {}
 
 func confirm_field_terminal(key:String)->bool:
@@ -155,7 +155,7 @@ func tick(delta:float)->void:
 				walk_ratio=maxf(walk_ratio,1.-scout.global_position.distance_to(meeting)/maxf(1.,found_at.distance_to(meeting)))
 				if at_meeting and scout.global_position.distance_to(meeting)<6.:
 					scout.global_position=meeting;walk_ratio=1.;stage=3;follow_owner=0;follow_owner_instance=0;follow_running=false
-					if world.field_terminal_enabled():world._notify("ВЫЖИВШИЙ ДОСТАВЛЕН · ПОДТВЕРДИТЕ ТАБЕЛЬ")
+					if world.field_terminal_enabled():world._notify("ВЫЖИВШИЙ ДОСТАВЛЕН · ВОССТАНОВИТЕ ПОРЯДОК ТАБЕЛЯ")
 					else:
 						done=true
 						world._notify("ПОБОЧНАЯ ЦЕЛЬ: выживший найден · +%d XP при эвакуации"%bonus_xp)
@@ -185,7 +185,7 @@ func status()->String:
 		0:return "E · ЗАПИСЬ ПАТРУЛЯ" if world.field_terminal_enabled() and not bool(state.get("mia_terminal_started",false)) else "СЛЕД %d%%"%roundi(elapsed/HOLD*100.)
 		1:return "E · ВЫЖИВШИЙ"
 		2:return "E · ВЫЖИВШИЙ" if follow_owner<=0 else "К ПУНКТУ · %d%%"%roundi(walk_ratio*100.)
-	return "ГОТОВО" if done else "E · ТАБЕЛЬ"
+	return "ГОТОВО" if done else "E · ТАБЕЛЬ: РЕВИЗИЯ"
 
 # Navigation leads to the next action, not the current position of a
 # survivor who is already following. Retain the survivor's own scene ring.
@@ -208,7 +208,7 @@ func ring_label(point:Vector2)->String:
 		0:return "СЛЕД ПАТРУЛЯ"
 		1:return "E · ВЫЖИВШИЙ"
 		2:return "ПУНКТ ВСТРЕЧИ" if point.distance_to(meeting)<1. else ("E · ВЫЖИВШИЙ" if follow_owner<=0 else "СОПРОВОЖДЕНИЕ")
-		3:return "E · ТАБЕЛЬ"
+		3:return "E · ТАБЕЛЬ: РЕВИЗИЯ"
 	return ""
 
 func rings()->Array[Vector4]:

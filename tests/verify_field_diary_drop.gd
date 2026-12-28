@@ -1,4 +1,5 @@
 extends Node
+const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 ## Real procedural weather notebook: ordinary cargo and archive receipt.
 const WORLD:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -96,8 +97,7 @@ func _run()->void:
 	p.global_position=job.receiver_pos;job.tick(.1)
 	var delivered:bool=job.stage==2 and not p.carrying_cargo and job.book.visible
 	if delivered and w._open_field_terminal(p):
-		for v in panel.puzzle.target:
-			panel.cursor=int(v);panel.command("confirm")
+		if not AUDIT.solve(panel):get_tree().quit(1);return
 		job.tick(job.CLOSE_HOLD+.1)
 	w._evacuated_slots.clear()
 	var no_evac:=w.build_mission_summary(true,false)

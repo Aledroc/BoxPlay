@@ -4,6 +4,7 @@ signal leave_requested
 signal solved
 const GLYPHS:=["▲","◆","●","■"]
 const ARROWS:=["↑","→","↓","←"]
+const AUDIT_NAMES:=["ЖУРНАЛ","СПИСОК","КВИТАНЦИЯ","ОТЧЁТ"]
 var puzzle:Dictionary={}
 var cursor:=0
 var swap_anchor:=-1
@@ -62,6 +63,28 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 	rng.seed=seed_value
 	var target:Array[int]=[]
 	var values:Array[int]=[]
+	if kind=="audit":
+		# Four fictional archive entries, deduce order from relations rather
+		# than copy a printed key. Every clue set has one unique permutation.
+		target=[0,1,2,3]
+		for i in range(3,0,-1):
+			var j:=rng.randi_range(0,i)
+			var temp:=target[i];target[i]=target[j];target[j]=temp
+		var rules:Array=[]
+		match rng.randi_range(0,2):
+			0:rules=[[1,target[1],target[2]],[0,target[1],target[3]],[0,target[0],target[2]]]
+			1:rules=[[1,target[0],target[1]],[0,target[0],target[2]],[0,target[2],target[3]]]
+			2:rules=[[1,target[2],target[3]],[0,target[1],target[3]],[0,target[0],target[1]]]
+		for i in range(2,0,-1):
+			var j:=rng.randi_range(0,i)
+			var temp:Variant=rules[i];rules[i]=rules[j];rules[j]=temp
+		values.assign(target)
+		for i in range(3,0,-1):
+			var j:=rng.randi_range(0,i)
+			var temp:=values[i];values[i]=values[j];values[j]=temp
+		if values==target:
+			var temp:=values[0];values[0]=values[1];values[1]=temp
+		return {"kind":kind,"target":target,"values":values,"rules":rules,"solved":false}
 	if kind=="stamps":
 		# An abstract paper register, not a physical circuit. Start solved
 		# and apply several reversible legal moves, so every seed is solvable.
@@ -203,7 +226,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # Color and material are a view of the existing puzzle, never part of
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
-	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else "ПОДТВЕРДИТЬ [ENTER]"
 	_panel.paper_mode=_paper_mode
 	_panel.queue_redraw()
@@ -254,6 +277,9 @@ func _refresh(note:String="")->void:
 		_reference.text="ВВОД ЗАВЕРШЁН"
 		_entered.text="ПОДТВЕРДИТЕ ЗАПИСЬ"
 		_status.text="ENTER — повторить подтверждение"
+		return
+	if puzzle.get("kind")=="audit":
+		_refresh_audit(note)
 		return
 	if puzzle.get("kind")=="stamps":
 		_refresh_stamps(note)
@@ -933,6 +959,68 @@ func _command_pack(action:String)->void:
 			_refresh("НЕ ВСЕ ПАПКИ ЗАПОЛНЕНЫ ТОЧНО · ИСПРАВЬТЕ");return
 	_refresh()
 
+# Audit is a deduction puzzle. The order is judged against the printed
+# facts, not against a copyable reference pattern.
+static func audit_rule_count(order:Array,rules:Array)->int:
+	if order.size()!=4:return 0
+	for i in 4:
+		if order.count(i)!=1:return 0
+	var count:=0
+	for r in rules:
+		var first:=order.find(int(r[1]))
+		var second:=order.find(int(r[2]))
+		if (second==first+1 if int(r[0])==1 else first<second):count+=1
+	return count
+
+func _audit_choose(i:int)->void:
+	if not visible or puzzle.kind!="audit" or bool(puzzle.solved):return
+	cursor=i
+	if swap_anchor<0:
+		swap_anchor=i
+	else:
+		var tmp:int=puzzle.values[swap_anchor]
+		puzzle.values[swap_anchor]=puzzle.values[i];puzzle.values[i]=tmp
+		swap_anchor=-1
+	_refresh()
+
+func _refresh_audit(note:String="")->void:
+	_instruction.text="Восстановите порядок приёма четырёх записей."
+	_reference.text="АРХИВНАЯ РЕВИЗИЯ"
+	_reference.add_theme_font_size_override("font_size",19)
+	_entered.text="ПАМЯТКА СЧЁТЧИКА · ЧИТАТЬ СВЕРХУ ВНИЗ"
+	_entered.add_theme_font_size_override("font_size",12)
+	var col:=VBoxContainer.new();col.custom_minimum_size=Vector2(385,0);col.add_theme_constant_override("separation",4);_tiles.add_child(col)
+	var note_bg:=PanelContainer.new();note_bg.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#f0deb1"),Color("#8b7047"),1,0,9,5));col.add_child(note_bg)
+	var facts:=VBoxContainer.new();facts.add_theme_constant_override("separation",2);note_bg.add_child(facts)
+	for r in puzzle.rules:
+		var clue:=Label.new();clue.text="%s %s %s"%[AUDIT_NAMES[int(r[1])],"СРАЗУ ПЕРЕД" if int(r[0])==1 else "РАНЬШЕ",AUDIT_NAMES[int(r[2])]]
+		clue.add_theme_font_override("font",VietnamTheme.FONT_REGULAR);clue.add_theme_font_size_override("font_size",14);clue.add_theme_color_override("font_color",Color("#483421"));facts.add_child(clue)
+	for i in 4:
+		var line:=HBoxContainer.new();line.add_theme_constant_override("separation",6);col.add_child(line)
+		var hour:=Label.new();hour.custom_minimum_size=Vector2(65,0);hour.text="%02d:00"%(7+i)
+		hour.add_theme_font_override("font",VietnamTheme.FONT_BOLD);hour.add_theme_font_size_override("font_size",15);hour.add_theme_color_override("font_color",Color("#5e5132"));hour.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;line.add_child(hour)
+		var card:=Button.new();card.custom_minimum_size=Vector2(300,35);card.size_flags_horizontal=Control.SIZE_EXPAND_FILL;card.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		card.text=AUDIT_NAMES[int(puzzle.values[i])]
+		card.icon=FOLIO_ART;card.expand_icon=true;card.add_theme_constant_override("icon_max_width",27)
+		VietnamTheme.apply_button(card,14);_paper_tile(card,cursor==i,swap_anchor==i)
+		card.pressed.connect(_audit_choose.bind(i));line.add_child(card)
+	_status.text=("ЛКМ: две строки · W/S: выбор · A/D: перенести" if swap_anchor<0 else "ВЫБЕРИТЕ ВТОРУЮ СТРОКУ") if note.is_empty() else note
+
+func _command_audit(action:String)->void:
+	match action:
+		"up","down":
+			cursor=clampi(cursor+(1 if action=="down" else -1),0,3);swap_anchor=-1
+		"left","right":
+			var other:=clampi(cursor+(1 if action=="right" else -1),0,3)
+			var tmp:int=puzzle.values[cursor]
+			puzzle.values[cursor]=puzzle.values[other];puzzle.values[other]=tmp;cursor=other;swap_anchor=-1
+		"confirm":
+			var matches:=audit_rule_count(puzzle.values,puzzle.rules)
+			if matches==puzzle.rules.size():
+				puzzle.solved=true;solved.emit();return
+			_refresh("УСЛОВИЙ ВЫПОЛНЕНО %d / %d · ИСПРАВЬТЕ ПОРЯДОК"%[matches,puzzle.rules.size()]);return
+	_refresh()
+
 func _choose_sort_tile(i:int)->void:
 	cursor=i
 	if swap_anchor<0:
@@ -948,6 +1036,9 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty():return
 	if bool(puzzle.get("solved",false)):
 		if action=="confirm":solved.emit()
+		return
+	if puzzle.kind=="audit":
+		_command_audit(action)
 		return
 	if puzzle.kind=="stamps":
 		_command_stamps(action)

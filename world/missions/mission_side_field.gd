@@ -36,7 +36,7 @@ func field_terminal_offer()->Dictionary:
 	if stage==0 and not bool(state.get("field_terminal_started",false)):
 		return {"key":"field_pages","kind":"sort","pos":zone,"title":"КАРТОТЕКА  /  ПОГОДНЫЕ ЗАПИСИ","stage":0}
 	if stage==2 and not bool(state.get("field_terminal_received",false)):
-		return {"key":"field_receipt","kind":"roster","pos":receiver_pos,"title":"КАРТОТЕКА  /  ПРИЁМ ЖУРНАЛА","stage":2}
+		return {"key":"field_receipt","kind":"audit","pos":receiver_pos,"title":"КАРТОТЕКА  /  РЕВИЗИЯ ЖУРНАЛА","stage":2}
 	return {}
 
 func confirm_field_terminal(key:String)->bool:
@@ -169,7 +169,7 @@ func status()->String:
 	match stage:
 		0:return "E · ПОГОДНЫЕ ЗАПИСИ" if world.field_terminal_enabled() and not bool(state.get("field_terminal_started",false)) else "ОСМОТР %d%%"%roundi(elapsed/HOLD*100.)
 		1:return "ДОСТАВКА" if carrier_slot>0 else "ПОДБОР"
-		2:return "E · ПРИЁМ ЖУРНАЛА" if world.field_terminal_enabled() and not bool(state.get("field_terminal_received",false)) else "ПРИЁМ %d%%"%roundi(elapsed/CLOSE_HOLD*100.)
+		2:return "E · РЕВИЗИЯ ЖУРНАЛА" if world.field_terminal_enabled() and not bool(state.get("field_terminal_received",false)) else "ПРИЁМ %d%%"%roundi(elapsed/CLOSE_HOLD*100.)
 	return "ГОТОВО"
 
 func pin()->Vector2:

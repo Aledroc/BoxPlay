@@ -1,4 +1,5 @@
 extends Node
+const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 ## Three actual side-task interactions; no changes to puzzle state or rules.
 const WORLD:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -67,9 +68,9 @@ func _run()->void:
 	p.global_position=journal.receiver_pos;journal.tick(.1)
 	if not w._open_field_terminal(p):get_tree().quit(1);return
 	await _capture(w,p,"receipt")
-	var roster_visual:=_view_ok(panel,"roster")
-	for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
+	var roster_visual:=_view_ok(panel,"audit")
+	var audit_solved:bool=AUDIT.solve(panel,true)
 	p.global_position+=Vector2(120,120);journal.tick(2.1)
-	var c:bool=roster_visual and journal.done and not p.input_locked and w._side_bonus()>=post.bonus_xp+journal.bonus_xp
+	var c:bool=roster_visual and audit_solved and journal.done and not p.input_locked and w._side_bonus()>=post.bonus_xp+journal.bonus_xp
 	print("FIELD_FOLIO_RESULT seed=",seed_value," map=",a," sort=",b," receipt=",c)
 	get_tree().quit(0 if a and b and c else 1)
