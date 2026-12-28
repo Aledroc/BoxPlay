@@ -108,13 +108,16 @@ func _run()->void:
 		p.global_position=obj.dropoff;obj.tick(.1)
 	var pending:bool=found and delivery_guide and prompt and route_resumes and obj.cargo.is_empty() and not obj.done and int(obj.state.delivered)==int(obj.params.count) and is_equal_approx(obj.progress_ratio(),.95)
 	p.global_position=obj.zone
-	var receipt_status:bool=status_matches(world,obj,"Учёт [E]","учёт находок",obj.zone)
+	var receipt_status:bool=status_matches(world,obj,"Учёт [E]","разложите листы находок",obj.zone)
 	world._update_search_prompt(p);world._update_dispatch_prompt(p)
 	await shot(world,p,"receipt")
 	world._open_field_terminal(p)
-	var ledger:bool=panel.puzzle.kind=="ledger"
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var ledger:bool=panel.puzzle.kind=="pack"
+	world._update_hud(1.)
+	await shot(world,p,"archive-pack")
+	for i in panel.puzzle.target.size():
+		panel._pack_select(i);panel._pack_assign(int(panel.puzzle.target[i]))
+	panel.command("confirm")
 	obj.tick(.1)
 	world._update_search_prompt(p)
 	var c:bool=pending and receipt_status and ledger and obj.done and not panel.visible and not p.input_locked and not world._search_prompt.visible and obj.progress_ratio()==1.

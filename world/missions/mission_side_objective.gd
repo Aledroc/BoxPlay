@@ -23,12 +23,12 @@ var state:Dictionary={}
 
 func field_terminal_offer()->Dictionary:
 	if done or flags&1 or bool(state.get("cache_terminal_started",false)):return {}
-	return {"key":"cache_labels","kind":"ledger","pos":zone,"title":"РАНЧ ХЭНД  /  БИРКИ СХРОНА","stage":0}
+	return {"key":"cache_labels","kind":"pack","pos":zone,"title":"РАНЧ ХЭНД  /  ВЕДОМОСТЬ СХРОНА","stage":0}
 
 func confirm_field_terminal(key:String)->bool:
 	if key!="cache_labels" or field_terminal_offer().is_empty():return false
 	state["cache_terminal_started"]=true
-	world._notify("БИРКИ СХРОНА СВЕРЕНЫ · ОТКРЫТИЕ")
+	world._notify("ВЕДОМОСТЬ СХРОНА РАЗЛОЖЕНА · ОТКРЫТИЕ")
 	return true
 
 static func supports(kind:String)->bool:
@@ -86,7 +86,7 @@ func progress()->float:
 func status()->String:
 	if done:return "ГОТОВО"
 	if flags&1:return "%d/2"%count()
-	if world.field_terminal_enabled():return "ОТКРЫТИЕ %d%%"%roundi(elapsed/OPEN_TIME*100.) if bool(state.get("cache_terminal_started",false)) else "E · БИРКИ СХРОНА"
+	if world.field_terminal_enabled():return "ОТКРЫТИЕ %d%%"%roundi(elapsed/OPEN_TIME*100.) if bool(state.get("cache_terminal_started",false)) else "E · РАЗЛОЖИТЬ ВЕДОМОСТЬ"
 	return "ОСМОТР %d%%"%roundi(elapsed/OPEN_TIME*100.)
 
 func pin()->Vector2:

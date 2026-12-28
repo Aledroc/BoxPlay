@@ -700,7 +700,7 @@ func instruction() -> String:
 			return "2/3 · Изучите найденную подсказку"
 		if cargo.is_empty() and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if bool(state.get("search_terminal_accepted",false)):return "3/3 · Учёт принят · завершение"
-			return "3/3 · Сдано %d/%d · E — подтвердите учёт находок"%[int(state.get("delivered",0)),int(params.get("count",3))]
+			return "3/3 · Сдано %d/%d · E — разложите листы находок"%[int(state.get("delivered",0)),int(params.get("count",3))]
 		var count:=int(params.get("count",3))
 		var found:=int(state.get("found",0))
 		var delivered:=int(state.get("delivered",0))
@@ -1532,7 +1532,7 @@ func field_terminal_offer()->Dictionary:
 		if stage<2 and not bool(state.get("search_terminal_running",false)):
 			return {"key":"search_%d"%stage,"kind":"missing" if stage==0 else "grid","pos":checkpoint,"title":"АРХИВ  /  ПОИСКОВЫЕ ОТМЕТКИ" if stage==0 else "АРХИВ  /  ПУТЕВЫЕ ЛИСТЫ"}
 		if stage>=route.size() and cargo.is_empty() and not bool(state.get("search_terminal_accepted",false)):
-			return {"key":"search_receipt","kind":"ledger","pos":zone,"title":"АРХИВ  /  УЧЁТ НАХОДОК"}
+			return {"key":"search_receipt","kind":"pack","pos":zone,"title":"АРХИВ  /  УЧЁТ НАХОДОК"}
 	return {}
 
 

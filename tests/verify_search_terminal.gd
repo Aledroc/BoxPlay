@@ -89,9 +89,11 @@ func _run()->void:
 	var pending:bool=found and delivery_guide and prompt and route_resumes and obj.cargo.is_empty() and not obj.done and int(obj.state.delivered)==int(obj.params.count) and is_equal_approx(obj.progress_ratio(),.95)
 	p.global_position=obj.zone
 	world._open_field_terminal(p)
-	var ledger:bool=panel.puzzle.kind=="ledger"
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var ledger:bool=panel.puzzle.kind=="pack"
+	await shot(world,p,"archive-pack")
+	for i in panel.puzzle.target.size():
+		panel._pack_select(i);panel._pack_assign(int(panel.puzzle.target[i]))
+	panel.command("confirm")
 	obj.tick(.1)
 	world._update_search_prompt(p)
 	var c:bool=pending and ledger and obj.done and not panel.visible and not p.input_locked and not world._search_prompt.visible and obj.progress_ratio()==1.

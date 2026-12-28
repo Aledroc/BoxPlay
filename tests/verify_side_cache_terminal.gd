@@ -22,13 +22,27 @@ func _run()->void:
 	if not world._open_field_terminal(p):get_tree().quit(1);return
 	var panel:Control=world._field_terminal
 	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
+	var pack:bool=panel.puzzle.kind=="pack" and target.size()==6
+	# All six sheets in one folder must fail, without blocking edits.
+	for i in target.size():panel._pack_select(i);panel._pack_assign(0)
+	panel.command("confirm")
+	var wrong:bool=panel.visible and not bool(job.state.get("cache_terminal_started",false)) and panel._pack_loads()[0]>panel.puzzle.capacity[0]
+	# Keep a partial count through real terminal exit and return.
+	panel._pack_select(0)
+	if panel.puzzle.values[0]!=target[0]:panel._pack_assign(int(target[0]))
+	var retained:Array=panel.puzzle.values.duplicate()
 	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
-	var a:bool=gate and wrong and saved and job.state.cache_terminal_started and not p.input_locked
+	var saved:bool=panel.puzzle.values==retained
+	# Set the remainder and verify exact-capacity submission.
+	for i in target.size():
+		if panel.puzzle.values[i]==target[i]:continue
+		panel._pack_select(i);panel._pack_assign(int(target[i]))
+	if OS.get_cmdline_user_args().has("--capture"):
+		world.camera.global_position=p.global_position;world.camera.reset_smoothing();world.camera.force_update_scroll();p.reset_physics_interpolation()
+		for i in 6:await get_tree().process_frame
+		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-pack/cache.png")
+	panel.command("confirm")
+	var a:bool=pack and gate and wrong and saved and job.state.cache_terminal_started and not p.input_locked
 	p.global_position+=Vector2(120,120);job.tick(2.0)
 	var working:bool=job.chest.texture.resource_path.ends_with("side_cache_half.svg")
 	job.tick(2.1)

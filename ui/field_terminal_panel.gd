@@ -61,6 +61,18 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 	rng.seed=seed_value
 	var target:Array[int]=[]
 	var values:Array[int]=[]
+	if kind=="pack":
+		# Six fictional archive slips, three folders. Build a feasible
+		# allocation first; every exact-capacity solution is accepted.
+		var weights:Array[int]=[1,2,3,4,5,6]
+		target=[0,0,1,1,2,2]
+		for i in range(5,0,-1):
+			var j:=rng.randi_range(0,i)
+			var temp:=target[i];target[i]=target[j];target[j]=temp
+		var capacity:Array[int]=[0,0,0]
+		for i in weights.size():
+			capacity[target[i]]+=weights[i];values.append(-1)
+		return {"kind":kind,"target":target,"values":values,"weights":weights,"capacity":capacity,"solved":false}
 	if kind=="path":
 		return _make_path(rng)
 	if kind=="lines":
@@ -176,7 +188,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # Color and material are a view of the existing puzzle, never part of
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
-	_paper_mode=kind in ["ledger","roster","map","sort"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack"]
 	_panel.paper_mode=_paper_mode
 	_panel.queue_redraw()
 	_header_art.visible=_paper_mode
@@ -226,6 +238,9 @@ func _refresh(note:String="")->void:
 		_reference.text="ВВОД ЗАВЕРШЁН"
 		_entered.text="ПОДТВЕРДИТЕ ЗАПИСЬ"
 		_status.text="ENTER — повторить подтверждение"
+		return
+	if puzzle.get("kind")=="pack":
+		_refresh_pack(note)
 		return
 	if puzzle.get("kind")=="timing":
 		_refresh_timing(note)
@@ -780,6 +795,64 @@ func _command_timing(action:String)->void:
 	_refresh()
 
 
+# The archive has finite space, not an example to copy. Each slip can
+# be freely moved, and an alternative valid partition succeeds.
+func _pack_loads()->Array[int]:
+	var loads:Array[int]=[0,0,0]
+	for i in puzzle.values.size():
+		var bin:=int(puzzle.values[i])
+		if bin>=0 and bin<3:loads[bin]+=int(puzzle.weights[i])
+	return loads
+
+func _pack_select(i:int)->void:
+	cursor=clampi(i,0,puzzle.values.size()-1)
+	_refresh()
+
+func _pack_assign(bin:int)->void:
+	if not visible or puzzle.kind!="pack" or bool(puzzle.solved):return
+	puzzle.values[cursor]=bin if int(puzzle.values[cursor])!=bin else -1
+	_refresh()
+
+func _refresh_pack(note:String="")->void:
+	_instruction.text="Распределите пачки листов по трём папкам."
+	_reference.text="АРХИВНАЯ ВЕДОМОСТЬ"
+	_entered.text="ПАПКИ ДОЛЖНЫ БЫТЬ ЗАПОЛНЕНЫ ТОЧНО"
+	_entered.add_theme_font_size_override("font_size",15)
+	var column:=VBoxContainer.new();column.add_theme_constant_override("separation",7);_tiles.add_child(column)
+	var cards:=GridContainer.new();cards.columns=3;cards.add_theme_constant_override("h_separation",5);cards.add_theme_constant_override("v_separation",5);column.add_child(cards)
+	var names:=["А","Б","В"]
+	for i in puzzle.weights.size():
+		var card:=Button.new();card.custom_minimum_size=Vector2(122,50)
+		card.text="%d Л. · %s"%[int(puzzle.weights[i]),names[int(puzzle.values[i])] if int(puzzle.values[i])>=0 else "—"]
+		card.icon=FOLIO_ART;card.expand_icon=true;card.add_theme_constant_override("icon_max_width",31)
+		VietnamTheme.apply_button(card,14);_paper_tile(card,cursor==i,int(puzzle.values[i])>=0 and cursor!=i)
+		card.pressed.connect(_pack_select.bind(i));cards.add_child(card)
+	var loads:=_pack_loads()
+	var bins:=HBoxContainer.new();bins.add_theme_constant_override("separation",5);column.add_child(bins)
+	for i in 3:
+		var b:=Button.new();b.custom_minimum_size=Vector2(122,62)
+		b.text="ПАПКА %s\n%d / %d Л."%[names[i],loads[i],int(puzzle.capacity[i])]
+		VietnamTheme.apply_button(b,14);_paper_tile(b,loads[i]==int(puzzle.capacity[i]),loads[i]>int(puzzle.capacity[i]))
+		if loads[i]>int(puzzle.capacity[i]):
+			b.add_theme_color_override("font_color",Color("#772a20"))
+			b.add_theme_color_override("font_hover_color",Color("#772a20"))
+		b.pressed.connect(_pack_assign.bind(i));bins.add_child(b)
+	var complete:bool=not puzzle.values.has(-1) and loads==puzzle.capacity
+	_status.text=("ВЕДОМОСТЬ ГОТОВА · ENTER" if complete else "A/D — пачка · W/S — папка · ENTER — сдать") if note.is_empty() else note
+
+func _command_pack(action:String)->void:
+	match action:
+		"left":_pack_select(posmod(cursor-1,puzzle.values.size()));return
+		"right":_pack_select(posmod(cursor+1,puzzle.values.size()));return
+		"up","down":
+			var bin:=int(puzzle.values[cursor])
+			puzzle.values[cursor]=posmod(bin+1+(1 if action=="up" else -1),4)-1
+		"confirm":
+			if not puzzle.values.has(-1) and _pack_loads()==puzzle.capacity:
+				puzzle.solved=true;solved.emit();return
+			_refresh("НЕ ВСЕ ПАПКИ ЗАПОЛНЕНЫ ТОЧНО · ИСПРАВЬТЕ");return
+	_refresh()
+
 func _choose_sort_tile(i:int)->void:
 	cursor=i
 	if swap_anchor<0:
@@ -795,6 +868,9 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty():return
 	if bool(puzzle.get("solved",false)):
 		if action=="confirm":solved.emit()
+		return
+	if puzzle.kind=="pack":
+		_command_pack(action)
 		return
 	if puzzle.kind=="timing":
 		_command_timing(action)
