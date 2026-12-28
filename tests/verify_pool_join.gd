@@ -8,6 +8,7 @@ func pool(x:float)->BloodPoolEffect:
 	return p
 
 func sum(p:BloodPoolEffect)->float:
+	if p._settled:return p._settled_volume
 	var mass:=0.
 	for value in p._depth.values():mass+=value
 	return mass
@@ -27,12 +28,14 @@ func _ready()->void:
 	assert(is_equal_approx(sum(bridge),17.))
 	for i in 65:bridge._process(.05)
 	assert(is_equal_approx(sum(bridge),17.))
-	assert(bridge._depth.size()>3 and not bridge.is_processing())
+	assert(bridge._settled_cells>3 and bridge._depth.is_empty() and not bridge.is_processing())
+	assert(not bridge.can_receive_deposit() and not bridge.is_in_group("spreading_pools"))
 	var fresh:=pool(96)
 	fresh._join_neighbors()
-	assert(is_equal_approx(sum(fresh),21.))
-	b.deposit(b.global_position,2.)
-	assert(is_equal_approx(sum(fresh),23.))
+	assert(is_equal_approx(sum(fresh),4.))
+	fresh.deposit(fresh.global_position,2.)
+	assert(is_equal_approx(sum(fresh),6.))
+	assert(is_equal_approx(sum(bridge),17.))
 	assert(is_equal_approx(sum(far),4.))
-	print("PASS: dry gap, bridge, volume, flow, sleeping pool, ongoing sources")
+	print("PASS: wet merge conserves volume, settled image never wakes, new liquid remains independent")
 	get_tree().quit()

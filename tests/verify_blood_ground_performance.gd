@@ -5,6 +5,7 @@ func check(ok:bool,label:String)->void:
 	print("BLOOD_GROUND ",label," ok=",ok)
 	if not ok:failures+=1
 func mass(p:BloodPoolEffect)->float:
+	if p._settled:return p._settled_volume
 	var sum:=0.
 	for value:float in p._depth.values():sum+=value
 	return sum
@@ -26,7 +27,7 @@ func run()->void:
 	var wet:=0
 	for p in pools:
 		check(absf(mass(p)-37.4)<.02,"volume conserved")
-		wet+=p._depth.size()
+		wet+=p._settled_cells if p._settled else p._depth.size()
 	print("BLOOD_PROFILE ms=",cpu_ms," cells=",wet," pools=",pools.size())
 	var spot:=BloodSpotDecal.new();add_child(spot);spot.global_position=Vector2(450,450)
 	check(pools[0].z_index<-5 and spot.z_index<-5,"ground marks below far boot layer")

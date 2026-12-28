@@ -3,6 +3,10 @@ extends Node2D
 
 const LIMIT:=16
 const RETIRING_LIMIT:=4
+const SETTLED_LIMIT:=48
+const BAKE_MAX_SIDE:=384
+static var _last_bake_frame:=-1
+static var _bake_material:ShaderMaterial
 const BUDGET_FADE_SECONDS:=.36
 const SIM_STEPS:=32
 # Below the far shoe (-5), above the painted terrain (-8/-10).
@@ -22,6 +26,10 @@ var release_delay:=0.
 var elapsed:=0.
 var is_fading:=false
 var _budget_retiring:=false
+var _settled:=false
+var _settled_volume:=0.
+var _settled_cells:=0
+var _baked_view:SubViewport
 const RELIEF:=preload("res://world/missions/surface_relief.gd")
 const STEP:=3.
 const NEIGHBORS:=[Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN,Vector2i(1,1),Vector2i(-1,1),Vector2i(1,-1),Vector2i(-1,-1)]
@@ -133,7 +141,7 @@ func _retire_for_budget()->void:
 	_fade.tween_callback(queue_free)
 
 func can_receive_deposit()->bool:
-	if _budget_retiring or is_queued_for_deletion():return false
+	if _budget_retiring or _settled or is_queued_for_deletion():return false
 	if is_instance_valid(_leader):return _leader.can_receive_deposit()
 	return true
 
@@ -319,6 +327,94 @@ func _apply_blend()->void:
 		_last_blend=value
 		_layer.set_instance_shader_parameter("blend_step",value)
 
+# Only wet fields participate in the liquid budget. A settled surface
+# remains beneath new liquid but is neither merged nor simulated again.
+func _settle_field()->void:
+	if _settled or _budget_retiring:return
+	_settled=true
+	var had_dirty:=_dirty
+	if had_dirty:_render()
+	_layer.show()
+	_layer.set_instance_shader_parameter("blend_step",1.)
+	_layer.set_instance_shader_parameter("moving_surface",false)
+	_last_blend=1.
+	remove_from_group("spreading_pools")
+	set_process(false)
+	var full:=get_tree().get_node_count_in_group("settled_blood_pools")>=SETTLED_LIMIT
+	if not full:add_to_group("settled_blood_pools")
+	# The final texture is sufficient. Old source nodes and their CPU
+	# samples have no input or gameplay responsibilities.
+	for source in _sources:
+		if source!=self and is_instance_valid(source) and not source.is_queued_for_deletion():source.queue_free()
+	_sources.clear()
+	_settled_cells=_depth.size()
+	for amount:float in _depth.values():_settled_volume+=amount
+	_depth.clear();_stain.clear();_heights.clear();_fresh.clear()
+	_goal.clear();_flux.clear();_velocity.clear()
+	_image=null;_flow_map=null;_flow_tex=null
+	if _surface:_surface.set_shader_parameter("flow_map",null)
+	if not _tex:
+		queue_free()
+		return
+	# If the distinct static cache is saturated, fade this completed
+	# image rather than evict a previously visible one or keep a solver.
+	if full:
+		is_fading=true
+		_fade=create_tween()
+		_fade.tween_property(self,"modulate:a",0.,BUDGET_FADE_SECONDS)
+		_fade.tween_callback(queue_free)
+		return
+	_fade=create_tween()
+	_fade.tween_interval(persist_duration)
+	_fade.tween_callback(func():is_fading=true)
+	_fade.tween_property(self,"modulate:a",0.,fade_duration)
+	_fade.tween_callback(queue_free)
+	if DisplayServer.get_name()!="headless" and _tex:
+		_bake_static_texture.call_deferred()
+
+func _bake_static_texture()->void:
+	if not _settled or is_queued_for_deletion() or not _tex:return
+	var target:=Vector2i(_tex.get_size()*STEP)
+	# Avoid large render targets for huge merged fields. They keep the
+	# already motionless shader, but still never count as active liquid.
+	if target.x<2 or target.y<2 or maxi(target.x,target.y)>BAKE_MAX_SIDE:return
+	# At most one new target per rendered process frame; avoid a burst
+	# when many fields happen to finish on the same tick.
+	while Engine.get_process_frames()==_last_bake_frame:
+		await get_tree().process_frame
+		if not is_inside_tree() or is_queued_for_deletion():return
+	_last_bake_frame=Engine.get_process_frames()
+	if not _bake_material:
+		_bake_material=ShaderMaterial.new()
+		_bake_material.shader=preload("res://effects/blood_static_bake.gdshader")
+	var view:=SubViewport.new()
+	view.name="SettledBloodCache"
+	view.size=target
+	view.disable_3d=true
+	view.transparent_bg=true
+	view.world_2d=World2D.new()
+	view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	add_child(view)
+	_baked_view=view
+	var source:=Sprite2D.new()
+	source.texture=_tex
+	source.material=_bake_material
+	source.centered=false
+	source.scale=Vector2.ONE*STEP
+	source.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	view.add_child(source)
+	view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	if not is_instance_valid(view) or is_queued_for_deletion():return
+	view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	# Switch after the texture exists, never show an empty intermediate frame.
+	_layer.texture=view.get_texture()
+	_layer.scale=Vector2.ONE
+	_layer.material=null
+	source.queue_free()
+	_surface=null
+	_tex=null
+
 func _process(delta:float)->void:
 	if release_delay>0.:
 		release_delay-=delta
@@ -365,15 +461,4 @@ func _process(delta:float)->void:
 		if cam_near and (_tex==null or _upload_elapsed>=limit):
 			_render()
 	_apply_blend()
-	if _steps_left<=0 and not pending:
-		if _dirty:_render()
-		_layer.show() # renderer handles settled world-space viewport culling
-		_layer.set_instance_shader_parameter("blend_step",1.)
-		_last_blend=1.
-		_layer.set_instance_shader_parameter("moving_surface",false)
-		set_process(false)
-		_fade=create_tween()
-		_fade.tween_interval(persist_duration)
-		_fade.tween_callback(func():is_fading=true)
-		_fade.tween_property(self,"modulate:a",0.,fade_duration)
-		_fade.tween_callback(queue_free)
+	if _steps_left<=0 and not pending:_settle_field()
