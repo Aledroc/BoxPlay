@@ -572,6 +572,24 @@ const WEAPON_BRANCHES: Dictionary = {
 }
 
 const STRATAGEM_BRANCHES: Dictionary = {
+ "pack_supply":[
+  {"id":"a","title":"Запасы","role":"Конечный запас отряда","visual_style":"Полевой ранец с полосатой карточкой остатка","accent_color":Color("c3bd79"),"tiers":[
+   {"level":1,"title":"Дополнительная порция","desc":"4 вместо 3 порций","cost":{"dogtag":2},"effects":{"pack_level":1}},
+   {"level":2,"title":"Доступные подсумки","desc":"−20% времени передачи","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
+   {"level":3,"title":"Общий учёт","desc":"Остаток носимого ранца виден товарищам","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]},
+  {"id":"b","title":"Взаимопомощь","role":"Передача напарнику","visual_style":"Отметка доставщика и общий остаток","accent_color":Color("a5c38b"),"tiers":[
+   {"level":1,"title":"Быстрая передача","desc":"−25% времени помощи напарнику","cost":{"dogtag":2},"effects":{"pack_level":1}},
+   {"level":2,"title":"Следующий запрос","desc":"Пауза 0,35 вместо 0,75 с","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
+   {"level":3,"title":"Резерв пары","desc":"Первая помощь напарнику возвращает одну порцию один раз","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]}],
+ "pack_medical":[
+  {"id":"a","title":"Мобильная помощь","role":"Медицинский запас","visual_style":"Светлая повязка и узнаваемый знак на ранце","accent_color":Color("d4c29b"),"tiers":[
+   {"level":1,"title":"Четвёртая порция","desc":"4 вместо 3 медицинских порций","cost":{"dogtag":2},"effects":{"pack_level":1}},
+   {"level":2,"title":"Быстрая помощь","desc":"−20% времени применения","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
+   {"level":3,"title":"Снять состояние","desc":"Убирает один игровой эффект горения или отравления","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]},
+  {"id":"b","title":"Групповая помощь","role":"Поддержка напарников","visual_style":"Общий знак медицинской помощи","accent_color":Color("e4b7a0"),"tiers":[
+   {"level":1,"title":"Помощь товарищу","desc":"−25% времени помощи союзнику","cost":{"dogtag":2},"effects":{"pack_level":1}},
+   {"level":2,"title":"Следующая перевязка","desc":"Ещё −15% времени помощи союзнику и пауза 0,35 с","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
+   {"level":3,"title":"Санитарная отметка","desc":"Над нуждающимися рядом появляется медицинская отметка","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]}],
 	"reinforce": [
 		{
 			"id": "a", "title": "Штурмовой десант Huey", "role": "Огневая высадка",

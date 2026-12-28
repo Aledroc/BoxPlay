@@ -45,6 +45,7 @@ var hand_view:=Vector2i(12,2)
 var actor:DummyActor
 var rig:HeroBase
 var live_mode:=false
+var pack_id:="prc25"
 var bag:Sprite2D
 var wear:Wear
 var strands:Array[Line2D]=[]
@@ -68,8 +69,8 @@ func bind_live(body:HeroBase)->void:
  setup_art()
  set_process(false)
 func setup_art()->void:
- bag=Sprite2D.new();bag.texture=Cloth.loose_view(target_direction);bag.z_index=7;bag.scale=Vector2.ONE*.179;add_child(bag)
- wear=Wear.new();wear.attach(rig);wear.equip("prc25",posmod(target_direction-2,8));wear.modulate.a=0.
+ bag=Sprite2D.new();bag.texture=Cloth.loose_view(target_direction,pack_id);bag.z_index=7;bag.scale=Vector2.ONE*.179;add_child(bag)
+ wear=Wear.new();wear.attach(rig);wear.equip(pack_id,posmod(target_direction-2,8));wear.modulate.a=0.
  for i in 4:
   var line:=Line2D.new();line.name="ClothLoop"+str(i)
   line.width=1.02 if i%2==0 else .50;line.default_color=Color("#282b21") if i%2==0 else Color("#bcaa77")

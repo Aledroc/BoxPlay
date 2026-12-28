@@ -6,7 +6,7 @@ The second SVG row contains only the little visible shoulder ribbons.
 from pathlib import Path
 import math
 R=Path(__file__).resolve().parents[2];INK='#141811';B=1.32;O=(64,35)
-def uv(i, pitch=0.):
+def uv(i, pitch=0., kind="radio"):
  a=i*math.pi/4;c=round(math.cos(a),8);s=round(math.sin(a),8)
  pc,ps=math.cos(pitch),math.sin(pitch)
  def tilted(v):
@@ -78,6 +78,13 @@ def uv(i, pitch=0.):
       z+=patch([(u-.058,.35),(u+.049,.33),(u+.055,.444),(u-.061,.453)],'#c4a26a',1.)
       z+=ll([(u-.02,.372),(u+.018,.367)],.62,'#ebcb91')
      z+=ll([(.55,.79),(.62,.75),(.67,.75)],.7,'#b3a87c')
+     if kind=='medical':
+      z+=patch([(.36,.565),(.64,.565),(.64,.82),(.36,.82)],'#ded4ad',.85)
+      z+=patch([(.46,.59),(.54,.59),(.54,.655),(.60,.655),(.60,.725),(.54,.725),(.54,.79),(.46,.79),(.46,.725),(.40,.725),(.40,.655),(.46,.655)],'#9b5541',.3)
+     elif kind=='supply':
+      z+=patch([(.36,.56),(.64,.56),(.64,.72),(.36,.72)],'#b9ab75',.80)
+      z+=ll([(.40,.60),(.59,.60)],1.2,'#5a6145')
+      z+=ll([(.40,.66),(.59,.66)],1.2,'#5a6145')
     elif ix in (2,6):
      z+=patch([(.06,.099),(.27,.055),(.63,.17),(.91,.12),(.85,.23),(.39,.20)],top)
      z+=ll([(.10,.72),(.29,.64),(.41,.64)],1.,'#384c39')
@@ -124,7 +131,7 @@ def uv(i, pitch=0.):
  roll=silhouette([sl(sign*xx,k) for k in range(8) for sign in (-1,1)],'#9b8c68',2.52)+''.join(v for _,v in roll_parts)
  # A single angled reed-like silhouette and a small cream tip: a visual identifier borrowed from the established radio pack.
  pole=[(-20.,12.,24.),(-23.,-2.,26.),(-29.5,-17.,30.)]
- add(mean_depth(pole)-1.0,line(pole,3.3,INK)+line(pole,1.55,'#848b72')+line([(-29.3,-16.8,30.),(-28.5,-15.1,29.8)],2.3,'#d7c798'))
+ if kind=='radio':add(mean_depth(pole)-1.0,line(pole,3.3,INK)+line(pole,1.55,'#848b72')+line([(-29.3,-16.8,30.),(-28.5,-15.1,29.8)],2.3,'#d7c798'))
  # Shoulder loops are painted as separate geometry so a front-facing torso hides the bag but not the attached webbing.
  straps=[]
  for side in (-1,1):
@@ -139,16 +146,18 @@ def uv(i, pitch=0.):
   v=mark(A+B1,'#778563',1.45)+line([(e[0]-.7,e[1]-.25,e[2]) for e in vv[:min(4,len(vv))]],.82,'#d4c393')
   straps.append((mean_depth(vv),v))
  main=''.join(v for _,v in sorted(shapes,key=lambda it:it[0]))+roll
+ if kind=='medical':
+  for old,new in {'#74784e':'#8c7961','#a09b69':'#b0a182','#566348':'#625c4e','#999665':'#9e8d6f','#73805a':'#82755a','#808962':'#93836b','#81926b':'#9f8c71','#5d7358':'#75694f'}.items():main=main.replace(old,new)
  return main,''.join(v for _,v in sorted(straps,key=lambda it:it[0]))
 # Rear three-quarter torso artwork uses its broad back face to the left
 # (octant 5) or right (octant 7) of the ridge. Match that approved painted
 # camera convention: choose the matching projected fabric face, translate
 # only around the authored back-contact point; the shoulder loops stay
 # in their character-native locations. Side/front and full rear are unchanged.
-def fitted_uv(i):
- body,webbing=uv(i)
+def fitted_uv(i,kind="radio"):
+ body,webbing=uv(i,kind=kind)
  if i in (5,7):
-  body,_=uv(12-i)
+  body,_=uv(12-i,kind=kind)
   x=2*(-23.5*math.cos(i*math.pi/4)*B)
   body=f'<g transform="translate({x:.4f} 0)">'+body+'</g>'
  return body,webbing

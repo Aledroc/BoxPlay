@@ -47,7 +47,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=128 # Ranked team boosters
+const LAN_PROTOCOL_VERSION:=129 # Ranked field pack ownership and branches
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -774,12 +774,18 @@ func _sanitize_operation_profile(raw:Dictionary)->Dictionary:
 	if raw_unlocks is Array:
 		for id in raw_unlocks:
 			if id is String and WeaponData.has_weapon(id) and not unlocked.has(id) and unlocked.size()<64:unlocked.append(id)
-	return {"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false,"support":SQUAD_PREPARATION.sanitize_at_rank(raw.get("support",""),rank)}
+	var pack_branches:Dictionary={}
+	var raw_branches:Variant=raw.get("pack_branches",{})
+	if raw_branches is Dictionary:
+		for id in ["pack_supply","pack_medical"]:
+			var branch:=str(raw_branches.get(id,"a"))
+			if branch in ["a","b"] and StratagemData.unlocked_at_rank(id,rank):pack_branches[id]=branch
+	return {"pack_branches":pack_branches,"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false,"support":SQUAD_PREPARATION.sanitize_at_rank(raw.get("support",""),rank)}
 
 func local_operation_profile()->Dictionary:
 	var sd:=get_node_or_null("/root/SaveData")
 	if not sd:return {"rank":1,"upgrades":{},"preset":0,"support":local_operation_support}
-	return _sanitize_operation_profile({"rank":sd.get_rank(),"upgrades":sd.progress.get("upgrades",{}),"preset":sd.selected_loadout_preset,"unlocks":sd.get_unlocked_ids(),"support":local_operation_support if operation_preparing else ""})
+	return _sanitize_operation_profile({"rank":sd.get_rank(),"upgrades":sd.progress.get("upgrades",{}),"pack_branches":sd.progress.get("upgrade_branches",{}),"preset":sd.selected_loadout_preset,"unlocks":sd.get_unlocked_ids(),"support":local_operation_support if operation_preparing else ""})
 
 func _operation_support_slots()->Array[int]:
 	var out:Array[int]=[]
@@ -808,6 +814,9 @@ func _claim_operation_support(slot:int,profile:Dictionary)->bool:
 func _freeze_operation_support()->void:
 	if not operation_profiles.has(1):operation_profiles[1]=local_operation_profile()
 	operation_profiles[1]["active_supports"]=SQUAD_PREPARATION.freeze(operation_profiles,_operation_support_slots()) if operation_slot_layout else []
+
+func get_operation_pack_branches(slot:int)->Dictionary:
+	return operation_profiles.get(slot,{}).get("pack_branches",{}).duplicate(true)
 
 func get_operation_upgrade_levels(slot:int)->Dictionary:
 	if operation_profiles.has(slot):return operation_profiles[slot].get("upgrades",{}).duplicate(true)

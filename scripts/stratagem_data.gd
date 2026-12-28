@@ -8,7 +8,7 @@ extends RefCounted
 const REQUIRED_RANKS:Dictionary={
 	"reinforce":1,"resupply":1,"extraction":1,
 	"turret_m60":1,"barricade_sandbags":1,"flare":1,"artillery_105":1,
-	"prc25":2,"flak_m69":2,"bird_dog":3,"jeep_m151":4,
+	"prc25":2,"flak_m69":2,"pack_supply":2,"pack_medical":3,"bird_dog":3,"jeep_m151":4,
 	"turret_m2":5,"napalm_f4":5,"m79":6,"m60":8,"turret_mortar":10,
 	"flamethrower_m2a1":11,"ac47_spooky":12,"furry_mech":13,
 	"agent_orange":15,"turret_flamer":17,"turret_rocket":19,"b52":20,"m67":23
@@ -302,6 +302,8 @@ const STRATAGEMS: Dictionary = {
 		"requires_extraction": false,
 		"smoke_color": Color(0.9, 0.45, 0.35)
 	},
+	"pack_supply": {"id":"pack_supply","name":"Ранец «Тыловик»","combo":["D","R","U","L"],"cooldown":150.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.64,.79,.43)},
+	"pack_medical": {"id":"pack_medical","name":"Ранец «Шов»","combo":["D","R","U","R"],"cooldown":180.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.85,.58)},
 	"prc25": {
 		"id": "prc25",
 		"name": "Рация PRC-25 (−30% КД)",
@@ -392,6 +394,8 @@ static func get_equipment_ids() -> Array[String]:
 		"m67",
 		"prc25",
 		"flak_m69",
+		"pack_supply",
+		"pack_medical",
 		"jeep_m151",
 		"furry_mech"
 	]
@@ -425,7 +429,7 @@ static func category_color(id: String) -> Color:
 
 
 static func get_icon_path(id: String) -> String:
-	return ICON_DIR + id + (".svg" if id=="artillery_105" else ".png")
+	return ICON_DIR + id + (".svg" if id in ["artillery_105","pack_supply","pack_medical"] else ".png")
 
 
 static func load_icon(id: String) -> Texture2D:

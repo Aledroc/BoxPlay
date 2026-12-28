@@ -289,6 +289,8 @@ const EXTRA_WEAPON_TREES:Dictionary={
 	"dynamite":[["Запас расчистки","+30% запаса",{"ammo_mult":1.30}],["Обширный эффект","+18% радиуса игровой зоны",{"blast_mult":1.18}],["Сильный контакт","+18% игрового урона",{"damage_mult":1.18}]],
 }
 const EXTRA_STRATAGEM_TREES:Dictionary={
+	"pack_supply":[["Порция","Запас",{"pack_level":1}],["Передача","Время",{"pack_level":1}],["Учёт","Отряд",{"pack_level":1}]],
+	"pack_medical":[["Порция","Запас",{"pack_level":1}],["Применение","Время",{"pack_level":1}],["Помощь","Отряд",{"pack_level":1}]],
 	"extraction":[["Сигнал эвакуации","−20% задержки вызова",{"delay_mult":.80}],["Готовый борт","−10% времени удержания игровой площадки",{"extract_hold_mult":.90}]],
 	"flare":[["Долгая вахта","+25% длительности игрового света",{"duration_mult":1.25}],["Светлый участок","+15% радиуса света",{"light_radius_mult":1.15}],["Резерв сигнала","−16% КД",{"cooldown_mult":.84}]],
 	"bird_dog":[["Широкий обзор","+20% радиуса раскрытия игровых отметок",{"reveal_mult":1.20}],["Свежие сведения","−25% задержки",{"delay_mult":.75}],["Повторный обзор","−16% КД",{"cooldown_mult":.84}]],
@@ -455,11 +457,11 @@ static func reset_branch(item_id: String, kind: String = "", persist: bool = tru
 		sd.set_upgrade_level(key, 0, persist)
 
 
-static func get_item_def(item_id:String,kind:String="")->Dictionary:
+static func get_item_def(item_id:String,kind:String="",branch_override:String="")->Dictionary:
 	var base := _weapon_def(_bare_id(item_id)) if _kind(item_id,kind)=="weapon" else _stratagem_def(_bare_id(item_id))
 	var branches := get_branches(item_id, kind)
 	if not branches.is_empty():
-		var sel := get_selected_branch(item_id, kind)
+		var sel := branch_override if not branch_override.is_empty() else get_selected_branch(item_id, kind)
 		var branch := _find_branch(branches, sel) if not sel.is_empty() else (branches[0] as Dictionary)
 		if not branch.is_empty():
 			var out := base.duplicate(true)
@@ -564,9 +566,9 @@ static func get_weapon_modifiers(weapon_id:String,level_override:int=-1)->Dictio
 			if effects.has(key):mods[key]=effects[key]
 	return mods
 
-static func get_stratagem_modifiers(stratagem_id:String,level_override:int=-1)->Dictionary:
-	var mods={"cooldown_mult":1.,"delay_mult":1.,"extra_uses":0,"extract_hold_mult":1.,"duration_mult":1.,"light_radius_mult":1.,"reveal_mult":1.,"drop_lifetime_mult":1.,"radio_mult":1.,"armor_mult":1.,"object_hp_mult":1.,"object_ammo_mult":1.,"damage_mult":1.,"blast_radius_mult":1.,"knockback_mult":1.,"spread_mult":1.,"reload_mult":1.,"fire_rate_mult":1.,"range_mult":1.,"move_speed_bonus":0.,"revive_medkit_bonus":0,"resupply_bonus":0,"event_bonus":0,"penetration_bonus":0,"cluster_explode":0,"burn_on_hit":0,"poison_on_hit":0,"branch_id":"","accent_color":Color.WHITE,"visual_style":""}
-	var def:=get_item_def(stratagem_id,"stratagem")
+static func get_stratagem_modifiers(stratagem_id:String,level_override:int=-1,branch_override:String="")->Dictionary:
+	var mods={"pack_level":0,"cooldown_mult":1.,"delay_mult":1.,"extra_uses":0,"extract_hold_mult":1.,"duration_mult":1.,"light_radius_mult":1.,"reveal_mult":1.,"drop_lifetime_mult":1.,"radio_mult":1.,"armor_mult":1.,"object_hp_mult":1.,"object_ammo_mult":1.,"damage_mult":1.,"blast_radius_mult":1.,"knockback_mult":1.,"spread_mult":1.,"reload_mult":1.,"fire_rate_mult":1.,"range_mult":1.,"move_speed_bonus":0.,"revive_medkit_bonus":0,"resupply_bonus":0,"event_bonus":0,"penetration_bonus":0,"cluster_explode":0,"burn_on_hit":0,"poison_on_hit":0,"branch_id":"","accent_color":Color.WHITE,"visual_style":""}
+	var def:=get_item_def(stratagem_id,"stratagem",branch_override)
 	var tiers:Array=def.get("tiers",[])
 	var lvl:=clampi(level_override,0,tiers.size()) if level_override>=0 else clampi(get_level(stratagem_id,"stratagem"),0,tiers.size())
 	mods["branch_id"]=str(def.get("branch_id",""))
