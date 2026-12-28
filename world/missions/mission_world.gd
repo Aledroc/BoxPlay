@@ -261,6 +261,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 	if action=="medical_search":
 		_perform_medical_search(actor,_value)
 		return
+	if action=="archive_record":
+		_perform_archive_action(actor,_value)
+		return
 	if action=="ally_aid":
 		_request_ally_aid(actor)
 		return
@@ -1228,6 +1231,41 @@ func _request_medical_search(actor:PlayerEntity)->bool:
 		return true
 	return _perform_medical_search(actor,int(nearby.token))
 
+# Separate field-record action: the desk starts discovery, then each
+# actual record may be carried by a different grounded operative.
+func _nearest_archive_action(actor:PlayerEntity,radius:float,local_range:=false)->Dictionary:
+	if not is_instance_valid(actor) or actor.carrying_cargo:return {}
+	var result:Dictionary={};var best:=radius
+	for j in side_jobs.size():
+		var job:Variant=side_jobs[j]
+		if job.id!="side_jammer" or job.done:continue
+		for i in 4:
+			var option:Dictionary=job.physical_offer(i)
+			if option.is_empty():continue
+			var d:=actor.global_position.distance_to(Vector2(option.pos))
+			if d>best or (local_range and d>float(option.radius)):continue
+			best=d;result={"job":j,"offer":option,"distance":d,"token":j*4+i}
+	return result
+
+func _perform_archive_action(actor:PlayerEntity,token:int)->bool:
+	if _is_lan_client() or not _medical_search_eligible(actor) or token<0:return false
+	var job_index:=token>>2
+	if job_index>=side_jobs.size():return false
+	var job:Variant=side_jobs[job_index]
+	if job.id!="side_jammer" or not job.perform_physical(token&3,actor):return false
+	_apply_side_rows()
+	if is_instance_valid(_markers):_markers.queue_redraw()
+	return true
+
+func _request_archive_action(actor:PlayerEntity)->bool:
+	if not _medical_search_eligible(actor):return false
+	var nearby:=_nearest_archive_action(actor,40.,true)
+	if nearby.is_empty():return false
+	if _is_lan_client():
+		get_node("/root/NetworkManager").send_client_context_action("archive_record",int(nearby.token))
+		return true
+	return _perform_archive_action(actor,int(nearby.token))
+
 # Local-only readable interaction hint, separate from the ground rings.
 func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_dispatch_prompt):_dispatch_prompt.hide()
@@ -1235,13 +1273,19 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:return
 	var nearest:=_nearest_field_terminal_offer(actor,135.) if field_terminal_enabled() else {}
 	var medical:=_nearest_medical_search(actor,135.)
+	var archive:=_nearest_archive_action(actor,135.)
 	var caption:=""
 	var at:=Vector2.ZERO
-	var use_medical:bool=not medical.is_empty() and (nearest.is_empty() or (float(nearest.distance)>50. and float(medical.distance)<float(nearest.distance)))
-	if use_medical:
-		var offer:Dictionary=medical.offer
+	var physical:=medical
+	var physical_radius:=36.
+	if not archive.is_empty() and (physical.is_empty() or float(archive.distance)<float(physical.distance)):
+		physical=archive
+		physical_radius=float(archive.offer.radius)
+	var use_physical:bool=not physical.is_empty() and (nearest.is_empty() or (float(nearest.distance)>50. and float(physical.distance)<float(nearest.distance)))
+	if use_physical:
+		var offer:Dictionary=physical.offer
 		at=Vector2(offer.pos)
-		var ready:bool=float(medical.distance)<=36. and _medical_search_eligible(actor)
+		var ready:bool=float(physical.distance)<=physical_radius and _medical_search_eligible(actor)
 		caption=("[E] " if ready else "ПОДОЙДИТЕ · ")+str(offer.caption)
 		if actor.carrying_cargo:caption="СНАЧАЛА ПОЛОЖИТЕ ГРУЗ"
 	elif not nearest.is_empty():
@@ -1392,7 +1436,7 @@ func _input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled();return
 	if _open_field_terminal(actor):
 		get_viewport().set_input_as_handled();return
-	if _request_medical_search(actor):
+	if _request_medical_search(actor) or _request_archive_action(actor):
 		get_viewport().set_input_as_handled();return
 	# Neutral survivor interaction has priority only for an unclaimed
 	# nearby NPC. It does not swallow another ordinary E action.
@@ -5477,7 +5521,7 @@ func _aid_patient_needs(patient:PlayerEntity)->bool:
 func _aid_context_available(actor:PlayerEntity)->bool:
 	if not _aid_helper_available(actor):return false
 	if field_terminal_enabled() and not _nearest_field_terminal_offer(actor,50.).is_empty():return false
-	if not _nearest_medical_search(actor,36.).is_empty():return false
+	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,40.,true).is_empty():return false
 	if not _nearest_rescue_target(actor).is_empty() or _escort_near_obstacle(actor):return false
 	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor):return false
 	if is_instance_valid(JeepM151.nearest_for(actor)) or is_instance_valid(FurryMech.nearest_for(actor)) or is_instance_valid(_nearest_trophy_for(actor)):return false
@@ -6410,7 +6454,7 @@ func _update_minimap(delta: float) -> void:
 			guide=job.map_guidance(local_observer.global_position)
 		var offer:=_navigation_terminal_offer(job,local_observer)
 		if not offer.is_empty():guide.pos=Vector2(offer.pos)
-		obj_data.append({"pos":guide.pos,"codename":guide.codename,"terminal_ready":not offer.is_empty(),"terminal_caption":_terminal_map_caption(offer),"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"background_processing":job.has_method("background_processing") and job.background_processing(),"mod_revealed":false,"mod_badges":[]})
+		obj_data.append({"pos":guide.pos,"codename":guide.codename,"terminal_ready":not offer.is_empty(),"terminal_caption":_terminal_map_caption(offer),"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"background_processing":job.has_method("background_processing") and job.background_processing(),"delivery_active":bool(guide.get("delivery_active",false)),"mod_revealed":false,"mod_badges":[]})
 	_apply_side_rows()
 	if reserve_extraction_available():
 		obj_data.append({"pos":landing_pos,"codename":"РЕЗЕРВ","reserve_evac":true,"done":false,"active":true})

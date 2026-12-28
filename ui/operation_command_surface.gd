@@ -275,6 +275,11 @@ func _navigation_title()->String:
 func _tracked_optional()->Dictionary:
  if not source.has_method("tracked_side") or mission.phase not in ["station","extraction"]:return {}
  if mission.phase=="extraction" and mission.extraction_state!="idle":return {}
+ # A visible record currently being carried outranks the optional
+ # selection only for delivery. Restore the user's own selection after.
+ if is_instance_valid(source.tactical_map):
+  for entry in source.tactical_map.objective_data:
+   if bool(entry.get("delivery_active",false)):return entry
  return source.tracked_side()
 
 func _side_brief(p:PlayerEntity)->void:

@@ -1,123 +1,169 @@
 extends Node
-## Fictional order-of-symbols puzzle on two actual ENet worlds.
-const PORT:=17987
+## Real ENet host/guest: separate physical archive cargo, release/recover,
+## and the existing shared receipt. Positions/clock are controlled fixtures.
+const PORT:=18191
 const SEED:=3
-var role:="host"
-var network:Node
+const LEVEL:=2
+var host:=true
+var nm:Node
 var world:MissionWorld
-var target:RefCounted
-var job_index:=-1
-var first:=0
+var job:RefCounted
+var job_idx:=-1
+var launched:=false
+var begin:=0
 var step:=-1
 var ack:=-2
-var failures:=0
-var samples:=0
 var expected:Dictionary={}
-var received_at:=0
-var started_at:=0
-var last_ready:=0
-var final_at:=0
+var failures:=0
+var last_send:=0
+var last_layout:=0
+var finish_at:=0
+var busy:=false
+
 func _ready()->void:
-	for arg in OS.get_cmdline_user_args():
-		if arg=="--client":role="client"
-	network=get_node("/root/NetworkManager")
-	get_tree().current_scene=null
-	network.client_ping_requested.connect(func(_peer,target_pos):
-		if target_pos.x==-10000.:ack=maxi(ack,roundi(target_pos.y)))
-	network.world_event_received.connect(func(id,payload):
-		if id=="qa_transcript_expected":expected=payload.duplicate(true);received_at=Time.get_ticks_msec())
-	started_at=Time.get_ticks_msec()
-	if role=="host":assert(network.host_game(PORT)==OK)
-	else:assert(network.join_game("127.0.0.1",PORT)==OK)
+	host="--client" not in OS.get_cmdline_user_args()
+	nm=get_node("/root/NetworkManager");get_tree().current_scene=null;begin=Time.get_ticks_msec()
+	nm.client_ping_requested.connect(func(_peer,pos):
+		if pos.x==-10000.:ack=maxi(ack,roundi(pos.y)))
+	nm.world_event_received.connect(func(id,payload):
+		if id=="qa_archive_expected":expected=payload.duplicate(true))
+	if host:assert(nm.host_game(PORT)==OK)
+	else:assert(nm.join_game("127.0.0.1",PORT)==OK)
+
+func _check(ok:bool,label:String)->void:
+	print("ARCHIVE_LAN ","HOST " if host else "CLIENT ",label," ok=",ok)
+	if not ok:failures+=1
+func _key(k:int)->void:
+	var event:=InputEventKey.new();event.keycode=k;event.pressed=true
+	if k==KEY_E:world._input(event)
+	else:world._unhandled_input(event)
+func _ack(n:int)->void:
+	step=n;expected={};nm.send_client_ping(Vector2(-10000.,float(n)))
+func _near(point:Vector2)->bool:
+	return world._get_local_player().global_position.distance_to(point)<6.
 
 func _process(_delta:float)->void:
 	var now:=Time.get_ticks_msec()
-	if now-started_at>110000:
-		push_error(role+" transcript LAN timeout");get_tree().quit(1);return
-	if role=="host" and first==0 and network.get_connected_peer_count()==1 and network.players_info.size()==2:
-		first=1;network.start_operation(SEED,2,{1:["pistol"],2:["pistol"]})
+	if now-begin>120000:push_error("ARCHIVE_LAN timeout host="+str(host)+" step="+str(step)+" expected="+str(expected));get_tree().quit(1);return
+	if busy:return
+	if host and not launched and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
+		launched=true;nm.start_operation(SEED,LEVEL,{})
 	if not is_instance_valid(world):
 		world=get_tree().current_scene as MissionWorld
 		if not is_instance_valid(world):return
-		world.set_process(false);world._end_intro();world.phase="station"
+		world.set_process(false);world.set_physics_process(false);world._end_intro();world.phase="station"
+		world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
+		for p in world.players:
+			p.set_physics_process(false)
+			if p.airlift_active:p.finish_airlift()
+			p.input_locked=false
 		for i in world.side_jobs.size():
-			var job=world.side_jobs[i]
-			if job.id=="side_jammer":target=job;job_index=i;break
-		assert(target!=null)
-		if role=="host" and network.client_ping_requested.is_connected(world._on_client_ping_requested):
-			network.client_ping_requested.disconnect(world._on_client_ping_requested)
-		print(role," SIDE_TRANSCRIPT_LAN_READY index=",job_index)
-	if role=="host":
+			if world.side_jobs[i].id=="side_jammer":job=world.side_jobs[i];job_idx=i;break
+		if job==null:get_tree().quit(1);return
+		if host and nm.client_ping_requested.is_connected(world._on_client_ping_requested):nm.client_ping_requested.disconnect(world._on_client_ping_requested)
+		print("ARCHIVE_LAN_READY host=",host," job=",job_idx)
+	if host:
+		if not job.ready:
+			if now-last_layout>=500:last_layout=now;job.tick(.5)
+			return
 		if ack==step and step<6:
-			step+=1;advance(step)
-		elif ack==6:
-			if final_at==0:final_at=now
-			elif now-final_at>700:
-				print("HOST_SIDE_TRANSCRIPT_RESULT samples=7 failures=",failures)
-				get_tree().quit(1 if failures else 0)
-	else:
-		if samples==0 and expected.is_empty() and now-last_ready>700:
-			last_ready=now;network.send_client_ping(Vector2(-10000.,-1.))
-		if expected.is_empty() or now-received_at<1150:return
-		var packet:PackedByteArray=world.mission_state.get("opt",PackedByteArray())
-		var row:Dictionary=world._hud.optional_rows[job_index]
-		var total_size:=0
-		for job in world.side_jobs:total_size+=int(job.wire_size())
-		var green:=0
-		for marker in target.markers:
-			if marker.modulate!=Color.WHITE:green+=1
-		var pin:Vector2=target.pin()
-		var ok:bool=packet.size()==total_size and target.ready and target.stage==int(expected.stage) and target.cursor==int(expected.cursor) and green==target.cursor and target.done==bool(expected.done) and row.done==target.done and target.rings().size()==int(expected.rings) and pin.distance_to(expected.pin)<.3 and absf(float(target.progress())-float(expected.progress))<.004 and target.note.text==str(expected.note) and target.markers[0].visible==bool(expected.visible)
-		var received_sample:=int(expected.sample)
-		print("CLIENT_SIDE_TRANSCRIPT sample=",received_sample," stage=",target.stage," cursor=",target.cursor," green=",green," note=",target.note.text," row=",row.status.text," ok=",ok)
-		if not ok:failures+=1
-		samples+=1;expected={}
-		network.send_client_ping(Vector2(-10000.,float(received_sample)))
-		if received_sample==6:
-			print("CLIENT_SIDE_TRANSCRIPT_RESULT samples=",samples," failures=",failures)
-			await get_tree().create_timer(.7).timeout
-			get_tree().quit(0 if samples==7 and failures==0 else 1)
-
-func advance(n:int)->void:
-	var host:=world.players[0] as PlayerEntity
-	var client:=world.players[1] as PlayerEntity
-	var far:Vector2=target.zone+Vector2(220,180)
-	for enemy in world.enemies():
-		if is_instance_valid(enemy):enemy.queue_free()
-	await get_tree().process_frame
-	host.global_position=far;client.global_position=far
+			if step==0 and not bool(job.state.get("transcript_terminal_started",false)):return
+			if step==1 and job.ownership[0]!=2:return
+			if step==2 and job.ownership[0]!=0:return
+			if step==3 and job.ownership[0]!=2:return
+			if step==5 and not bool(job.state.get("transcript_terminal_received",false)):return
+			step+=1;_advance(step)
+		elif ack==6 and step==6:
+			if finish_at==0:finish_at=now
+			elif now-finish_at>800:
+				print("ARCHIVE_LAN_HOST_RESULT failures=",failures);get_tree().quit(0 if failures==0 else 1);return
+		if step>=0 and now-last_send>=200:
+			last_send=now;world._publish_mission_state(null);world._broadcast_world_snapshot()
+		return
+	if step<0 and now-last_send>=400:
+		last_send=now;nm.send_client_ping(Vector2(-10000.,-1.))
+	if expected.is_empty():return
+	var n:=int(expected.step)
+	if n<=step:return
+	var local:=world._get_local_player()
 	match n:
 		0:
-			await get_tree().create_timer(.3).timeout
-			world._tick_side_objectives(.5)
-			assert(target.ready)
+			if not job.ready or not _near(job.zone):return
+			_key(KEY_E)
+			_check(not local.input_locked and not is_instance_valid(world._field_terminal),"guest reads physical journal without another geometry panel")
 		1:
-			client.global_position=target.zone;world._tick_side_objectives(2.)
-			assert(target.stage==1)
+			if job.stage!=1 or not _near(job.points[0]) or job.ownership[1]!=1:return
+			_key(KEY_E)
 		2:
-			client.global_position=target.points[target.order[1]];world._tick_side_objectives(3.)
-			assert(target.cursor==0 and target.elapsed==0.)
+			if job.ownership!=[2,1,0] or not local.carrying_cargo or not is_instance_valid(local.cargo_texture):return
+			var other:=world._get_player_by_index(1)
+			if not is_instance_valid(other) or not other.carrying_cargo or not is_instance_valid(other.cargo_texture):return
+			var guide:Dictionary=job.map_guidance(local.global_position)
+			_check(local.cargo_texture.resource_path==job.record_art(0).resource_path and other.cargo_texture.resource_path==job.record_art(1).resource_path and not job.markers[0].visible and not job.markers[1].visible and job.markers[2].visible and Vector2(guide.pos).distance_to(job.zone)<.3,"two independent carried native papers, local route to desk")
+			world._apply_side_rows();world.camera.global_position=job.zone;world.camera.reset_smoothing();world.camera.force_update_scroll()
+			world._update_minimap(1.);world._markers.queue_redraw()
+			var actual_route:Dictionary=world._hud.command_surface._tracked_optional()
+			_check(bool(actual_route.get("delivery_active",false)) and Vector2(actual_route.get("pos",Vector2.ZERO)).distance_to(job.zone)<.3,"automatic delivery compass without changing selected job")
+			if "--capture" in OS.get_cmdline_user_args():
+				busy=true
+				for i in 4:await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("/tmp/lotus-archive-lan/client-carry.png")
+				busy=false
+			_key(KEY_G)
 		3:
-			host.global_position=target.points[target.order[0]];world._tick_side_objectives(1.)
-			host.global_position=far;world._tick_side_objectives(3.)
-			assert(target.cursor==0 and target.elapsed==1.)
+			if job.ownership[0]!=0 or local.carrying_cargo or not _near(job.points[0]):return
+			_check(job.markers[0].visible and job.ownership[1]==job.DELIVERED and job.cursor==1,"dropped record restored while teammate files another")
+			_key(KEY_E)
 		4:
-			client.global_position=target.points[target.order[0]];world._tick_side_objectives(1.)
-			client.global_position=target.points[target.order[1]];world._tick_side_objectives(2.1)
-			assert(target.cursor==2)
+			if job.ownership[0]!=job.DELIVERED or job.ownership[2]!=1 or local.carrying_cargo:return
+			_check(job.markers[0].visible and job.markers[1].visible and not job.markers[2].visible and job.cursor==2 and world._side_bonus()==0,"guest delivers without duplicating and sees last carried record")
 		5:
-			host.global_position=target.points[target.order[2]];world._tick_side_objectives(2.1)
-			assert(target.stage==2 and target.cursor==3)
-			host.global_position=target.zone;world._tick_side_objectives(1.)
+			if job.stage!=2 or str(world._available_field_terminal_offer(job).get("key",""))!="transcript_receipt" or not _near(job.zone):return
+			_key(KEY_E)
+			var panel:Control=world._field_terminal
+			if not is_instance_valid(panel) or not panel.visible:_check(false,"receipt E");get_tree().quit(1);return
+			for v in panel.puzzle.target:
+				while int(panel.puzzle.lane)<int(v):panel.command("down")
+				while int(panel.puzzle.lane)>int(v):panel.command("up")
+				panel.command("confirm")
+			_check(not local.input_locked,"guest solves final archive")
 		6:
-			client.global_position=target.zone;world._tick_side_objectives(2.)
-			assert(target.done and target.stage==3)
-			world._evacuated_slots.clear();world._evacuated_slots.append(client.player_index)
-			world.build_mission_summary(true,false)
-			var result:=world.network_mission_result()
-			var good:bool=int(result.xp_by_slot[client.player_index].side_bonus)==180 and int(result.xp_by_slot[host.player_index].side_bonus)==0
-			print("HOST_SIDE_TRANSCRIPT reward host=",result.xp_by_slot[host.player_index].side_bonus," client=",result.xp_by_slot[client.player_index].side_bonus," ok=",good)
-			if not good:failures+=1
-	world._apply_side_rows();world._publish_mission_state(null)
-	network.send_world_event("qa_transcript_expected",{"sample":n,"stage":target.stage,"cursor":target.cursor,"done":target.done,"visible":target.markers[0].visible,"note":target.note.text,"rings":target.rings().size(),"pin":target.pin(),"progress":target.progress()})
-	print("HOST_SIDE_TRANSCRIPT sample=",n," stage=",target.stage," cursor=",target.cursor," progress=",target.progress())
+			if not job.done:return
+			_check(job.ownership==[5,5,5] and job.cursor==3 and world._side_bonus()==job.bonus_xp,"shared 180 XP only after receipt")
+	_ack(n)
+	if n==6:
+		print("ARCHIVE_LAN_CLIENT_RESULT failures=",failures)
+		busy=true;await get_tree().create_timer(.75).timeout
+		get_tree().quit(0 if failures==0 else 1)
+
+func _advance(n:int)->void:
+	print("ARCHIVE_LAN_ADVANCE ",n)
+	var local:=world._get_player_by_index(1)
+	var remote:=world._get_player_by_index(2)
+	match n:
+		0:
+			local.global_position=world.landing_pos;remote.global_position=job.zone
+		1:
+			job.tick(2.1)
+			_check(job.stage==1 and job.ownership==[0,0,0],"host opens three physical records after guest reads journal")
+			local.global_position=job.points[1];remote.global_position=job.points[0]
+			_key(KEY_E)
+		2:
+			_check(job.ownership==[2,1,0] and job.cursor==0,"host owns two parallel cargo entries")
+		3:
+			_check(job.ownership[0]==0 and not remote.carrying_cargo and job.markers[0].visible,"host restores dropped guest paper")
+			local.global_position=job.zone;job.tick(.1);remote.global_position=job.points[0]
+		4:
+			remote.global_position=job.zone;job.tick(.1)
+			local.global_position=job.points[2];_key(KEY_E)
+			_check(job.ownership==[5,5,1],"different routes produce independent deliveries")
+		5:
+			local.global_position=job.zone;job.tick(.1)
+			_check(job.stage==2 and job.cursor==3 and world._side_bonus()==0,"three delivered, final receipt still outstanding")
+		6:
+			job.tick(job.CLOSE_HOLD+.1)
+			_check(job.done and world._side_bonus()==180,"host final reward exactly once")
+	world._refresh_side_intel();world._apply_side_rows()
+	world._publish_mission_state(null);world._broadcast_world_snapshot()
+	nm.send_world_event("qa_archive_expected",{"step":n})

@@ -45,7 +45,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=61 # Physical medical-record actions; compact snapshots unchanged
+const LAN_PROTOCOL_VERSION:=62 # Independent archive cargo ownership in optional snapshot
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -1159,10 +1159,10 @@ func send_client_weapon_action(action_type: String, value: int = 0) -> void:
 
 
 # The existing reliable context envelope also carries ordinary E
-# interactions. Only the two explicit neutral context actions are accepted.
+# interactions. Only explicit neutral context actions are accepted.
 func send_client_context_action(action_type:String,value:int=0)->void:
-	if action_type not in ["rescue_claim","medical_search"] or not is_client() or get_connected_peer_count()==0:return
-	rpc_client_weapon_action.rpc_id(1,action_type,value if action_type=="medical_search" else 0)
+	if action_type not in ["rescue_claim","medical_search","archive_record"] or not is_client() or get_connected_peer_count()==0:return
+	rpc_client_weapon_action.rpc_id(1,action_type,value if action_type in ["medical_search","archive_record"] else 0)
 
 
 func send_client_stratagem(id:String,target:Vector2)->void:
