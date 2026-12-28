@@ -3,6 +3,8 @@ extends Node2D
 
 const LIMIT:=16
 const SIM_STEPS:=32
+# Below the far shoe (-5), above the painted terrain (-8/-10).
+const GROUND_Z:=-6
 const VOLUME_SCALE:=.62
 
 @export var max_radius: float = 22.0
@@ -32,6 +34,7 @@ var _tex:ImageTexture
 var _leader:BloodPoolEffect
 var _sources:Array[BloodPoolEffect]=[]
 var _depth:Dictionary[Vector2i,float]={}
+var _retired_layers:Array[Sprite2D]=[]
 var _stain:Dictionary[Vector2i,float]={}
 var _heights:Dictionary[Vector2i,float]={}
 var _bounds:=Rect2i()
@@ -43,6 +46,7 @@ var _upload_elapsed:=0.
 var _upload_interval:=.06
 var _upload_phase:=0.
 var _dirty:=false
+var _last_blend:=-1.
 var _fade:Tween
 # Two visual samples per cell, keyed in world space so resizing and
 # joining pools never shift the colour history.
@@ -51,7 +55,8 @@ var _goal:Dictionary[Vector2i,Vector2]={}
 func _ready()->void:
 	top_level=true
 	z_as_relative=false
-	z_index=-1
+	z_index=GROUND_Z
+	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_sources.append(self)
 	add_to_group("spreading_pools")
 	# Stable phase spreads texture uploads across frames under crowd load.
@@ -106,6 +111,7 @@ func _wake()->void:
 		is_fading=false
 		modulate=blood_color
 	_steps_left=maxi(24,_steps_left)
+	if not is_processing() and is_instance_valid(_layer):_layer.set_instance_shader_parameter("moving_surface",true)
 	set_process(true)
 
 func _add(cell:Vector2i,amount:float)->void:
@@ -155,7 +161,18 @@ func _absorb(other:BloodPoolEffect)->void:
 	other.remove_from_group("spreading_pools")
 	other.set_process(false)
 	if other._fade:other._fade.kill()
-	other._layer.queue_free()
+	# Do not erase the old field before a new texture actually covers it.
+	# Preserve its world transform (also if the leader is offscreen).
+	for layer in other._retired_layers:
+		if is_instance_valid(layer):
+			layer.reparent(self,true)
+			_retired_layers.append(layer)
+	other._retired_layers.clear()
+	if is_instance_valid(other._layer):
+		if other._layer.texture:
+			other._layer.reparent(self,true)
+			_retired_layers.append(other._layer)
+		else:other._layer.queue_free()
 	other._depth.clear()
 	other._stain.clear()
 	other._heights.clear()
@@ -229,6 +246,20 @@ func _render()->void:
 		_tex.update(_image)
 		_flow_tex.update(_flow_map)
 	current_radius=Vector2(_bounds.size).length()*STEP*.5
+	# Both texture uploads are complete in this frame, then retire previous
+	# canvases together. No frame with an empty patch during pool joins.
+	for layer in _retired_layers:
+		if is_instance_valid(layer):
+			layer.hide()
+			layer.queue_free()
+	_retired_layers.clear()
+
+func _apply_blend()->void:
+	if not _tex:return
+	var value:=minf(1.,_upload_elapsed/_upload_interval)
+	if absf(value-_last_blend)>=.02 or (value==1. and _last_blend!=1.):
+		_last_blend=value
+		_layer.set_instance_shader_parameter("blend_step",value)
 
 func _process(delta:float)->void:
 	if release_delay>0.:
@@ -256,9 +287,9 @@ func _process(delta:float)->void:
 	var crowded:=get_tree().get_node_count_in_group("spreading_pools")>=8
 	# CPU flow still takes precisely the old steps. Coalesce only two
 	# visual texture uploads at a time; the shader interpolates between them.
-	_upload_interval=maxf(interval,.14) if crowded else interval
+	_upload_interval=maxf(interval,.20)+_upload_phase if crowded else interval
 	if _clock<interval:
-		_layer.set_instance_shader_parameter("blend_step",minf(1.,_upload_elapsed/_upload_interval))
+		_apply_blend()
 		return
 	for n in mini(2,int(_clock/interval)):
 		_clock-=interval
@@ -267,17 +298,21 @@ func _process(delta:float)->void:
 	if _dirty:
 		var vp:=get_viewport() if is_inside_tree() else null
 		var cam:=vp.get_camera_2d() if vp else null
-		var cam_near:=not is_instance_valid(cam) or vp.get_visible_rect().grow(200.).has_point(get_global_transform_with_canvas().origin)
-		# Do not hide a settled pool forever if the camera was away.
-		_layer.visible=cam_near
-		var limit:=_upload_interval+(_upload_phase if crowded else 0.)
+		var world_rect:=Rect2(Vector2(_bounds.position)*STEP,Vector2(_bounds.size)*STEP).grow(STEP*4.)
+		var canvas_rect:Rect2=get_canvas_transform()*world_rect
+		var cam_near:=not is_instance_valid(cam) or vp.get_visible_rect().grow(200.).intersects(canvas_rect)
+		# Let the renderer cull the actual mesh; never hide a merged field
+		# merely because its original source point left the camera.
+		var limit:=_upload_interval
 		if cam_near and (_tex==null or _upload_elapsed>=limit):
 			_render()
-	_layer.set_instance_shader_parameter("blend_step",minf(1.,_upload_elapsed/_upload_interval))
+	_apply_blend()
 	if _steps_left<=0 and not pending:
 		if _dirty:_render()
 		_layer.show() # renderer handles settled world-space viewport culling
 		_layer.set_instance_shader_parameter("blend_step",1.)
+		_last_blend=1.
+		_layer.set_instance_shader_parameter("moving_surface",false)
 		set_process(false)
 		_fade=create_tween()
 		_fade.tween_interval(persist_duration)

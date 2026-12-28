@@ -32,7 +32,9 @@ var splat_direction: Vector2 = Vector2.ZERO
 func _ready() -> void:
 	top_level = true
 	z_as_relative = false
-	z_index = 2
+	z_index=BloodPoolEffect.GROUND_Z
+	z_as_relative=false
+	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_to_group("active_blood_splats")
 	var active:=get_tree().get_nodes_in_group("active_blood_splats")
 	var count:=1

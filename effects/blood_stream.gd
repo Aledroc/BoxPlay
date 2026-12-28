@@ -6,9 +6,7 @@ const GRAVITY:=530.
 const LIMIT:=12
 const REDRAW_INTERVAL:=1./45.
 const MAX_DRAW_DIST_SQ:=850.*850.
-static var _quad:=PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
-static var _quad_col:=PackedColorArray([Color.WHITE])
-static var _empty_uv:=PackedVector2Array()
+
 var _redraw_timer:=0.
 var anchor:Node2D
 var actor:Node2D
@@ -33,7 +31,9 @@ var _previous:=Vector2.ZERO
 func _ready()->void:
 	top_level=true
 	global_transform=Transform2D.IDENTITY
-	z_index=5
+	z_index=BloodPoolEffect.GROUND_Z
+	z_as_relative=false
+	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_previous=anchor.to_global(local_cut)
 	_phase=randf_range(0.,TAU)
 	add_to_group("blood_streams")
@@ -136,6 +136,12 @@ func _draw()->void:
 		upper.append(center+normal*radius*(1.+.27*sin(wave*2.)))
 		lower.append(center-normal*radius*(1.+.36*cos(wave*1.6)))
 		lit.append(pulse)
+	# Retain the same three illustrated banks. Submit their quads as one
+	# triangle array rather than one canvas command per segment and layer.
+	var vertices:=PackedVector2Array()
+	var colors:=PackedColorArray()
+	var indices:=PackedInt32Array()
+	var highlights:=PackedVector2Array()
 	for layer in 3:
 		for i in range(1,upper.size()):
 			var j:=i-1
@@ -157,11 +163,14 @@ func _draw()->void:
 				d=a.lerp(d,.23+.34*lit[j])
 				a=a.lerp(d,.53)
 				b=b.lerp(c,.53)
-			_quad[0]=a
-			_quad[1]=b
-			_quad[2]=c
-			_quad[3]=d
-			_quad_col[0]=tone
-			draw_primitive(_quad,_quad_col,_empty_uv)
+			var offset:=vertices.size()
+			vertices.append(a);vertices.append(b);vertices.append(c);vertices.append(d)
+			for k in 4:colors.append(tone)
+			indices.append(offset);indices.append(offset+1);indices.append(offset+2)
+			indices.append(offset);indices.append(offset+2);indices.append(offset+3)
 			if layer==2 and lit[i]>1.03 and _width>2.:
-				draw_line(a,b,Color("f1a569"),.39,true)
+				highlights.append(a);highlights.append(b)
+	if not indices.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,vertices,colors)
+	for j in range(0,highlights.size(),2):
+		draw_line(highlights[j],highlights[j+1],Color("f1a569"),.39,true)

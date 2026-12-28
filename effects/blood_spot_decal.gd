@@ -18,7 +18,9 @@ const MAX_BLOOD_DECALS:=32
 func _ready() -> void:
 	top_level = true
 	z_as_relative = false
-	z_index = -1 # Above Background (-2), beneath characters/barrels (0)
+	z_index=BloodPoolEffect.GROUND_Z
+	z_as_relative=false
+	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_to_group("blood_spot_decals")
 	var spots:=get_tree().get_nodes_in_group("blood_spot_decals")
 	var excess:=spots.size()-MAX_BLOOD_DECALS

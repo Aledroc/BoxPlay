@@ -1,5 +1,6 @@
 shader_type canvas_item;
 instance uniform float blend_step=1.;
+instance uniform bool moving_surface=true;
 uniform sampler2D flow_map : filter_linear, repeat_disable;
 instance uniform vec2 grid_origin;
 varying float tint_alpha;
@@ -33,9 +34,10 @@ void fragment(){
  float depth=field.x;
  vec3 tone=mix(vec3(.54,.137,.084),vec3(.342,.066,.052),smoothstep(.08,.55,depth));
  tone=mix(tone,vec3(.118,.023,.034),smoothstep(.36,.86,depth));
- if(level>.34){
-  vec4 transport=texture(flow_map,UV)*.36;
-  transport+=.16*(texture(flow_map,UV+dx)+texture(flow_map,UV-dx)+texture(flow_map,UV+dy)+texture(flow_map,UV-dy));
+ if(moving_surface && level>.34){
+  // The flow map is already bilinearly filtered and temporally damped.
+  // Avoid four redundant texture taps across every wet pixel.
+  vec4 transport=texture(flow_map,UV);
   vec2 v=current(transport);
   float speed=length(v);
   if(speed>.015){
