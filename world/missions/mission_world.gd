@@ -6355,7 +6355,7 @@ func _update_minimap(delta: float) -> void:
 			guide=job.map_guidance(local_observer.global_position)
 		var offer:=_navigation_terminal_offer(job,local_observer)
 		if not offer.is_empty():guide.pos=Vector2(offer.pos)
-		obj_data.append({"pos":guide.pos,"codename":guide.codename,"terminal_ready":not offer.is_empty(),"terminal_caption":_terminal_map_caption(offer),"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"mod_revealed":false,"mod_badges":[]})
+		obj_data.append({"pos":guide.pos,"codename":guide.codename,"terminal_ready":not offer.is_empty(),"terminal_caption":_terminal_map_caption(offer),"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"background_processing":job.has_method("background_processing") and job.background_processing(),"mod_revealed":false,"mod_badges":[]})
 	_apply_side_rows()
 	if reserve_extraction_available():
 		obj_data.append({"pos":landing_pos,"codename":"РЕЗЕРВ","reserve_evac":true,"done":false,"active":true})

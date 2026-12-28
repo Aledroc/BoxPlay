@@ -38,13 +38,18 @@ func _run()->void:
 		await frames(2);await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-waypost-terminal.png")
 	for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
 	var solved:bool=not player.input_locked and not panel.visible and post.stage==1
-	player.global_position=post.radio_pos;post.tick(4.)
-	var waited:bool=post.elapsed==4. and not post.done
 	player.global_position=post.zone+Vector2(-160,120);post.tick(12.)
-	var paused:bool=post.elapsed==4. and not post.done
-	player.global_position=post.radio_pos;post.tick(7.)
+	var not_started:bool=post.elapsed==0. and not post.done and post.status()=="ПОДОЙТИ К РАДИО" and post.rings().size()==1
+	player.global_position=post.radio_pos;post.tick(.001)
+	var first_packet:PackedByteArray=post.pack()
+	var preserved:bool=first_packet[1]>0 and post.background_processing() and post.rings().is_empty()
+	post.tick(3.999)
+	var waited:bool=is_equal_approx(post.elapsed,4.) and not post.done
+	var partial:PackedByteArray=post.pack();post.unpack(partial)
+	var restored:bool=post.background_processing() and post.status().contains("МОЖНО УЙТИ")
+	player.global_position=post.zone+Vector2(-160,120);post.tick(7.)
 	var reward:int=world._side_bonus();post.tick(20.)
-	check(blocked and solved and waited and paused and post.done and reward==post.bonus_xp and world._side_bonus()==reward,"real map terminal, wait pauses away, bonus once")
+	check(blocked and solved and not_started and preserved and waited and restored and post.done and reward==post.bonus_xp and world._side_bonus()==reward,"visit radio once, recording continues away, bonus once")
 	if OS.get_cmdline_user_args().has("--capture"):
 		player.global_position=post.zone+Vector2(45,133.);world._markers.queue_redraw();await frames(3);await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-waypost-after.png")
 	var saved:PackedByteArray=post.pack();post.unpack(PackedByteArray([0,0]));var pending:bool=not post.done and world._side_bonus()==0

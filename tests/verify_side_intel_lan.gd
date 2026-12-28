@@ -160,7 +160,7 @@ func _advance(n:int)->void:
 		p.global_position=post.radio_pos;world._refresh_side_intel()
 		var before:=world._side_intel_mask()
 		post.tick(4.);var waiting:bool=not post.done
-		post.tick(6.1);world._refresh_side_intel()
+		p.global_position=post.zone+Vector2(-160,120);post.tick(6.1);world._refresh_side_intel()
 		var after:=world._side_intel_mask()
 		for i in world.side_jobs.size():
 			if (after&(1<<i)) and not (before&(1<<i)):newly+=1

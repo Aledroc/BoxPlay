@@ -42,13 +42,16 @@ func run()->void:
  var panel:Control=w._field_terminal
  for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
  p.global_position=post.radio_pos;post.tick(4.)
- w._update_minimap(1.)
- var live:bool=hud.tracked_side().get("pos",Vector2.ZERO)==post.radio_pos and String(hud.tracked_side().get("status","")).contains("40%") and not post.done
+ w._refresh_station_focus(p.global_position)
+ w._update_minimap(1.);w._markers.queue_redraw()
+ var live:bool=hud.tracked_side().get("pos",Vector2.ZERO)==post.radio_pos and String(hud.tracked_side().get("status","")).contains("40%") and bool(hud.tracked_side().get("background_processing",false)) and not post.done
  w.camera.global_position=post.zone+Vector2(0,20);w.camera.reset_smoothing();w.camera.force_update_scroll();p.reset_physics_interpolation()
  for i in 12:await get_tree().process_frame
  if OS.get_cmdline_user_args().has("--capture"):
   await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/optional-guidance.png")
- check(opened and live,"real map puzzle advances selected route to radio and exact progress")
+ var expected:Vector2=hud.command_surface._objective_target(p)
+ var free_route:bool=w.station_index>=0 and int(hud.command_surface._last_layout.get("navigation_distance",-1))==roundi(p.global_position.distance_to(expected)) and hud.command_surface._last_layout.get("navigation_title","")==hud.command_surface._navigation_title() and hud.tracked_side_index==idx and post.rings().is_empty()
+ check(opened and live and free_route,"background progress remains tracked but compass returns to main task")
  var trophies:Array=[]
  for t in w._trophies:
   if is_instance_valid(t) and not t.is_collected:trophies.append(t)
@@ -58,7 +61,7 @@ func run()->void:
  trophies[0].global_position=post.zone+Vector2(650,0)
  trophies[1].global_position=post.zone+Vector2(1000,0)
  var before:bool=not w.is_trophy_surveyed(trophies[0].global_position)
- post.tick(6.1);w._update_minimap(1.)
+ p.global_position=post.zone+Vector2(-160,120);post.tick(6.1);w._update_minimap(1.)
  var near:bool=false;var far:bool=false
  for t in map.trophies:
   if Vector2(t.pos).is_equal_approx(trophies[0].global_position):near=bool(t.surveyed)

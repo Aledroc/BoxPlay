@@ -317,6 +317,9 @@ func _bearing(p:PlayerEntity)->void:
  var r:=Rect2(x-w*.5,top,w,48)
  _plate(r,GOLD,.64)
  var tracked:=_tracked_optional()
+ # Retain the selected side-task briefing, but route to the next main
+ # objective while an autonomous recording runs.
+ if bool(tracked.get("background_processing",false)):tracked={}
  var title:=_navigation_title() if tracked.is_empty() else ("Терминал · "+str(tracked.get("terminal_caption","")).capitalize() if bool(tracked.get("terminal_ready",false)) else str(tracked.codename).capitalize())
  var route_color:=GOLD if tracked.is_empty() else Color("#d0bd7c")
  var target:Vector2=(Vector2(tracked.pos) if not tracked.is_empty() else _objective_target(p))-p.global_position

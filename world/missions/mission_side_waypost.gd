@@ -1,6 +1,6 @@
 extends RefCounted
-## Civilian evacuation route record: read the fictional map, then stay by the
-## abandoned post while the archive records it. No mandatory task dependency.
+## Civilian evacuation route record: read the map, visit the radio bench,
+## then leave the recording running while exploring. No mandatory dependency.
 const SHELTER:=preload("res://assets/missions/waypost/nipa_shelter.svg")
 const BOARD:=preload("res://assets/missions/waypost/notice_board.svg")
 const BUNDLES:=preload("res://assets/missions/waypost/reed_bundles.svg")
@@ -56,14 +56,16 @@ func field_terminal_offer()->Dictionary:
 
 func confirm_field_terminal(key:String)->bool:
 	if key!="waypost_route" or field_terminal_offer().is_empty():return false
-	stage=1;world._notify("ПУТЕВОЙ ПОСТ: сверка завершена. Дождитесь записи у радиостола.");_update_art();return true
+	stage=1;world._notify("ПУТЕВОЙ ПОСТ: карта готова. Подойдите к радиостолу, чтобы начать запись.");_update_art();return true
 
 func tick(delta:float)->void:
 	if done or world._is_lan_client():return
 	if stage==0:
 		if not world.field_terminal_enabled() and world._any_player_near_pos(map_pos,RADIUS):confirm_field_terminal("waypost_route")
 		return
-	if not world._any_player_near_pos(radio_pos,RADIUS):return
+	if elapsed<=0.:
+		if not world._any_player_near_pos(radio_pos,RADIUS) or delta<=0.:return
+		world._notify("ЗАПИСЬ НАЧАЛАСЬ · МОЖНО ПРОДОЛЖАТЬ МАРШРУТ")
 	elapsed=minf(WAIT,elapsed+delta)
 	if elapsed>=WAIT:
 		stage=2;done=true
@@ -76,24 +78,27 @@ func _update_art()->void:
 	lamp.texture=LAMP_DONE if done else LAMP_IDLE
 	# Soft, bounded pulse only during the actual recording; completed lamp
 	# stays lit with the authored native checked sprite.
-	lamp.modulate=Color.WHITE if stage!=1 else Color.WHITE.lerp(Color(1.0,1.14,.91),.5+.5*sin(elapsed*TAU*.8))
+	lamp.modulate=Color.WHITE if not background_processing() else Color.WHITE.lerp(Color(1.0,1.14,.91),.5+.5*sin(elapsed*TAU*.8))
 
 func progress()->float:
 	return 0. if stage==0 else .30+.70*elapsed/WAIT
 func status()->String:
 	if done:return "ГОТОВО"
 	if stage==0:return "E · СВЕРИТЬ КАРТУ" if world.field_terminal_enabled() else "СВЕРИТЬ КАРТУ"
-	return "ЗАПИСЬ %d%%"%roundi(elapsed/WAIT*100.)
+	return "ЗАПИСЬ %d%% · МОЖНО УЙТИ"%roundi(elapsed/WAIT*100.) if background_processing() else "ПОДОЙТИ К РАДИО"
+func background_processing()->bool:return stage==1 and elapsed>0. and not done
 func pin()->Vector2:return map_pos if stage==0 else radio_pos
-func map_label()->String:return "ПУТЕВОЙ ПОСТ"
-func ring_label(_point:Vector2)->String:return "КАРТА" if stage==0 else "ЗАПИСЬ"
+func map_label()->String:return "ЗАПИСЬ ПОСТА" if background_processing() else ("РАДИОСТОЛ" if stage==1 else "ПУТЕВОЙ ПОСТ")
+func ring_label(_point:Vector2)->String:return "КАРТА" if stage==0 else "РАДИОСТОЛ"
 func rings()->Array[Vector4]:
 	var result:Array[Vector4]=[]
-	if not done:
-		var p:=pin();result.append(Vector4(p.x,p.y,RADIUS,0. if stage==0 else elapsed/WAIT))
+	if not done and not background_processing():
+		var p:=pin();result.append(Vector4(p.x,p.y,RADIUS,0.))
 	return result
 func wire_size()->int:return 2
-func pack()->PackedByteArray:return PackedByteArray([stage,roundi(elapsed/WAIT*255.)])
+func pack()->PackedByteArray:
+	# Once started, even the first sub-frame must decode as active.
+	return PackedByteArray([stage,maxi(1,roundi(elapsed/WAIT*255.)) if elapsed>0. else 0])
 func unpack(b:PackedByteArray)->void:
 	if b.size()!=2:return
 	stage=clampi(b[0],0,2);done=stage==2;elapsed=WAIT if done else float(b[1])*WAIT/255.;_update_art()
