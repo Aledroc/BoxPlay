@@ -1516,7 +1516,16 @@ func field_terminal_offer()->Dictionary:
 		if stage==0 and not bool(state.get("rescue_terminal_started",false)):
 			return {"key":"rescue_roster","kind":"roster","pos":checkpoint,"title":"ПОСТ СПАСЕНИЯ  /  ТАБЕЛЬ"}
 		if bool(state.get("rescue_receipt_pending",false)) and not bool(state.get("rescue_terminal_received",false)):
-			return {"key":"rescue_receipt","kind":"ledger","pos":mission.extract_pos,"title":"ПОСТ СПАСЕНИЯ  /  РЕЕСТР ВЕРНУВШИХСЯ"}
+			# One row per real prisoner, in their original spawn/portrait order.
+			# Never substitute a generic puzzle or create a missing survivor.
+			var records:Array=state.get("prisoners",[])
+			var disposition:Array=[]
+			for record in records:
+				if bool(record.get("rescued",false)):disposition.append(1)
+				elif bool(record.get("dead",false)):disposition.append(0)
+				else:return {}
+			if disposition.size()!=int(params.get("count",2)) or disposition.count(1)<=0 or disposition.count(1)!=int(state.get("rescued",0)):return {}
+			return {"key":"rescue_manifest","kind":"rescue_manifest","pos":mission.extract_pos,"title":"ПОСТ СПАСЕНИЯ  /  ВЕДОМОСТЬ ВОЗВРАТА","target":disposition}
 	if mode=="escort":
 		if stage<2 and not bool(state.get("escort_terminal_started",false)):
 			return {"key":"escort_waybill","kind":"map","pos":state.get("escort_check_pos",zone),"title":"ЛОТОС-СЕВЕР  /  ПУТЕВОЙ ЛИСТ"}
@@ -1700,7 +1709,7 @@ func apply_remote_field_terminal_confirm(key: String) -> bool:
 		"commander_message": state["commander_terminal_started"] = true
 		"commander_archive": state["commander_terminal_verified"] = true
 		"rescue_roster": state["rescue_terminal_started"] = true
-		"rescue_receipt": state["rescue_terminal_received"] = true
+		"rescue_receipt","rescue_manifest": state["rescue_terminal_received"] = true
 		"escort_waybill": state["escort_terminal_started"] = true
 		"escort_receipt": state["escort_terminal_received"] = true
 		"capture_roster": state["capture_terminal_started"] = true

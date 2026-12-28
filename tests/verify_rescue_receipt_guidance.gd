@@ -27,8 +27,10 @@ func _run()->void:
 	if seed_value<0:print("NO RESCUE FIXTURE");get_tree().quit(1);return
 	var w:=WORLD.instantiate() as MissionWorld
 	w.mission_seed=seed_value;w.difficulty_index=2;add_child(w)
-	await get_tree().process_frame;await get_tree().physics_frame;await get_tree().physics_frame
-	w.set_process(false);w.set_physics_process(false);w._end_intro();w.phase="station"
+	var begin:=Time.get_ticks_msec()
+	while w.phase=="landing" and Time.get_ticks_msec()-begin<55000:await get_tree().process_frame
+	await get_tree().physics_frame;await get_tree().physics_frame
+	w.set_process(false);w.set_physics_process(false)
 	var obj:MissionObjective
 	for task in w.objectives:
 		if task.mode=="rescue":obj=task;break
@@ -73,13 +75,36 @@ func _run()->void:
 	var b:bool=waiting and claimed and pending and not w._finished
 	await capture(w,p,"receipt",w.extract_pos)
 	if not w._open_field_terminal(p):get_tree().quit(1);return
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var actual:Array=panel.puzzle.target.duplicate()
+	var manifest_ok:bool=panel.puzzle.kind=="rescue_manifest" and actual.size()==records.size() and actual.count(1)==1 and actual[0]==1
+	var codec:=preload("res://world/missions/field_terminal_wire.gd")
+	var offer:=obj.field_terminal_offer();var wire:=codec.pack_state({"fto":{obj.index:offer}})
+	manifest_ok=manifest_ok and wire.has("ftc") and codec.unpack_state(wire).fto[obj.index]==offer
+	panel.command("confirm");manifest_ok=manifest_ok and panel.visible and not obj.state.rescue_terminal_received
+	for i in actual.size():panel._manifest_select(i,0)
+	panel.command("confirm");manifest_ok=manifest_ok and panel.visible and not obj.state.rescue_terminal_received
+	panel._manifest_select(0,1)
+	panel.leave_requested.emit();w._open_field_terminal(p)
+	manifest_ok=manifest_ok and panel.puzzle.values==actual
+	if OS.get_cmdline_user_args().has("--capture"):
+		for i in 5:await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/lotus-rescue/manifest.png")
+	panel.command("confirm")
 	obj.tick(.1)
 	w._evacuated_slots.append(p.player_index)
 	var summary:=w.build_mission_summary(true,false)
 	var report:Dictionary=summary.objective_report[obj.index]
 	var expected_xp:=roundi(float(summary.xp_breakdown.base_per_objective)*.5)
-	var c:bool=obj.done and obj.state.rescue_terminal_received and obj.state.rescue_partial and not panel.visible and not p.input_locked and int(summary.rescued_count)==1 and int(summary.xp_breakdown.rescue_bonus)==expected_xp and report.outcome=="partial" and bool(report.resolved)
-	print("RESCUE_GUIDANCE_RESULT seed=",seed_value," input=",a," partial_receipt=",b," reward=",c," rescue_bonus=",summary.xp_breakdown.rescue_bonus," expected=",expected_xp," report=",report)
-	get_tree().quit(0 if a and b and c else 1)
+	var c:bool=manifest_ok and obj.done and obj.state.rescue_terminal_received and obj.state.rescue_partial and not panel.visible and not p.input_locked and int(summary.rescued_count)==1 and int(summary.xp_breakdown.rescue_bonus)==expected_xp and report.outcome=="partial" and bool(report.resolved)
+	# Layout stress within the same visual scenario: six entries are the
+	# maximum natural roster. This disposable viewport never changes the
+	# actual objective or its outcome.
+	var vp:=SubViewport.new();vp.size=Vector2i(800,600);vp.disable_3d=true;add_child(vp)
+	var script:=preload("res://ui/field_terminal_panel.gd")
+	var compact:Control=script.new();vp.add_child(compact)
+	compact.open_panel(script.make_rescue_manifest([1,0,1,1,0,1]),2,"ПОСТ СПАСЕНИЯ  /  ВЕДОМОСТЬ ВОЗВРАТА")
+	for i in 12:await get_tree().process_frame
+	var fit:bool=Rect2(Vector2.ZERO,Vector2(800,600)).encloses(compact._panel.get_global_rect()) and compact._tiles.get_child(0).get_child_count()==6
+	print("RESCUE_GUIDANCE_RESULT seed=",seed_value," input=",a," partial_receipt=",b," reward=",c," compact_six=",fit," panel=",compact._panel.get_global_rect()," rescue_bonus=",summary.xp_breakdown.rescue_bonus," expected=",expected_xp," report=",report)
+	get_tree().quit(0 if a and b and c and fit else 1)

@@ -1134,7 +1134,7 @@ func _navigation_terminal_offer(target:Variant,actor:PlayerEntity)->Dictionary:
 
 func _terminal_map_caption(offer:Dictionary)->String:
 	if offer.is_empty():return ""
-	if str(offer.get("key","")) in ["search_receipt","rescue_receipt"]:return "ПРИЁМКА"
+	if str(offer.get("key","")) in ["search_receipt","rescue_receipt","rescue_manifest"]:return "ПРИЁМКА"
 	match str(offer.get("kind","")):
 		"restore":return "ОЧИСТКА"
 		"inspect":return "ОСМОТР"
@@ -1184,9 +1184,11 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		var data:Dictionary=saved.get(key,{})
 		# A rejected or superseded submission must not leave the local puzzle
 		# permanently solved while the host still offers the task.
-		if data.is_empty() or bool(data.get("solved",false)):
+		var manifest:=str(offer.kind)=="rescue_manifest"
+		if data.is_empty() or bool(data.get("solved",false)) or (manifest and data.get("target",[])!=offer.get("target",[])):
 			var terminal_index:int=obj.index if obj is MissionObjective else objectives.size()+side_jobs.find(obj)
-			data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,terminal_index,key]),str(offer.kind),str(offer.get("inspect_profile","")))
+			if manifest:data=FIELD_TERMINAL_PANEL.make_rescue_manifest(offer.get("target",[]))
+			else:data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,terminal_index,key]),str(offer.kind),str(offer.get("inspect_profile","")))
 			if offer.has("target") and data.kind=="match":data.target=offer.target.duplicate()
 			if offer.has("record") and data.kind=="restore":data.record=offer.record.duplicate()
 			saved[key]=data
@@ -1363,23 +1365,28 @@ func _confirm_field_terminal()->void:
 		return
 	var obj_index:int=_field_terminal_target_index(_field_terminal_obj)
 	var key:=_field_terminal_key
+	var evidence:Array=[]
+	if key=="rescue_manifest":
+		evidence=_field_terminal.puzzle.get("values",[]).duplicate()
+		if not _rescue_manifest_matches(_available_field_terminal_offer(_field_terminal_obj),evidence):
+			_close_field_terminal();return
 	if _is_lan_client():
-		if obj_index>=0:_rpc_request_confirm_field_terminal.rpc_id(1,obj_index,key)
+		if obj_index>=0:_rpc_request_confirm_field_terminal.rpc_id(1,obj_index,key,evidence)
 		_close_field_terminal()
 	elif _is_lan_host():
-		_host_confirm_field_terminal(obj_index,key,_field_terminal_actor)
+		_host_confirm_field_terminal(obj_index,key,_field_terminal_actor,evidence)
 		_close_field_terminal()
 	else:
 		_field_terminal_obj.confirm_field_terminal(key)
 		_close_field_terminal()
 
 @rpc("any_peer","reliable")
-func _rpc_request_confirm_field_terminal(obj_index:int,key:String)->void:
+func _rpc_request_confirm_field_terminal(obj_index:int,key:String,evidence:Array=[])->void:
 	if not _is_lan_host():return
 	var nm:=get_node("/root/NetworkManager")
 	var slot:int=nm.get_peer_slot(multiplayer.get_remote_sender_id())
 	if slot<2 or slot>MAX_PLAYERS:return
-	_host_confirm_field_terminal(obj_index,key,_get_player_by_index(slot))
+	_host_confirm_field_terminal(obj_index,key,_get_player_by_index(slot),evidence)
 
 func _field_terminal_target_index(target:Variant)->int:
 	if target==null:return -1
@@ -1393,7 +1400,15 @@ func _field_terminal_target_by_index(idx:int)->Variant:
 	if side_idx>=0 and side_idx<side_jobs.size():return side_jobs[side_idx]
 	return null
 
-func _host_confirm_field_terminal(obj_index:int,key:String,actor:PlayerEntity)->void:
+func _rescue_manifest_matches(offer:Dictionary,evidence:Array)->bool:
+	if str(offer.get("key",""))!="rescue_manifest":return false
+	var actual:Array=offer.get("target",[])
+	if actual.is_empty() or evidence.size()!=actual.size():return false
+	for i in evidence.size():
+		if not evidence[i] is int or int(evidence[i])!=int(actual[i]):return false
+	return true
+
+func _host_confirm_field_terminal(obj_index:int,key:String,actor:PlayerEntity,evidence:Array=[])->void:
 	if _finished or not field_terminal_enabled() or phase not in ["station","extraction"]:return
 	if not is_instance_valid(actor) or actor.is_queued_for_deletion() or actor.is_dead or actor.airlift_active or actor.carrying_cargo:return
 	var target:Variant=_field_terminal_target_by_index(obj_index)
@@ -1401,6 +1416,7 @@ func _host_confirm_field_terminal(obj_index:int,key:String,actor:PlayerEntity)->
 	if target is MissionObjective and (target.failed or phase!="station"):return
 	var offer:Dictionary=target.field_terminal_offer()
 	if offer.is_empty() or str(offer.get("key",""))!=key or actor.global_position.distance_to(Vector2(offer.pos))>60.:return
+	if key=="rescue_manifest" and not _rescue_manifest_matches(offer,evidence):return
 	if not target.confirm_field_terminal(key):return
 	_rpc_apply_field_terminal_confirm.rpc(obj_index,key)
 
@@ -4931,10 +4947,16 @@ func _collect_objective_rings() -> Array[Vector4]:
 					_add_objective_ring(rings, unit.global_position, 70.0 if unloading else (95.0 if obj.mode == "escort" else 32.0),float(st.get("unload_progress",0.0)) if unloading else 0.0)
 			"rescue":
 				if st.cage_opened:
+					if bool(st.get("rescue_receipt_pending",false)):
+						# The survivors are already resolved; the desk has
+						# its own real E radius and no stale NPC markers.
+						if not bool(st.get("rescue_terminal_received",false)):_add_objective_ring(rings,extract_pos,50.)
+						continue
 					_add_objective_ring(rings, extract_pos, 140)
 					for record in st.get("prisoners",[]):
-						var survivor:=record.get("node") as Node2D
-						if is_instance_valid(survivor) and not bool(record.get("rescued",false)) and not bool(record.get("dead",false)) and int(record.get("owner",0))<=0:
+						if bool(record.get("rescued",false)) or bool(record.get("dead",false)) or int(record.get("owner",0))>0:continue
+						var survivor:Variant=record.get("node")
+						if is_instance_valid(survivor) and survivor is Node2D:
 							_add_objective_ring(rings,survivor.global_position,45.)
 				else:
 					_add_objective_ring(rings, obj.zone, 43, st.open_progress)
@@ -5713,7 +5735,7 @@ func _nearest_rescue_target(actor:PlayerEntity)->Dictionary:
 func rescue_guidance(task:MissionObjective,actor:PlayerEntity)->Dictionary:
 	if task==null or task.mode!="rescue" or task.done or task.failed:return {}
 	var offer:=_navigation_terminal_offer(task,actor)
-	if str(offer.get("key",""))=="rescue_receipt":
+	if str(offer.get("key","")) in ["rescue_receipt","rescue_manifest"]:
 		return {"target":Vector2(offer.pos),"title":"Спасение · приёмка","waiting":[],"following":[],"owned":[],"receipt":true}
 	if not bool(task.state.get("started",false)):return {}
 	var waiting:Array[Node2D]=[]
@@ -5732,8 +5754,8 @@ func rescue_guidance(task:MissionObjective,actor:PlayerEntity)->Dictionary:
 		if not bool(task.state.get("cage_opened",false)):return {}
 		for record in task.state.get("prisoners",[]):
 			if bool(record.get("rescued",false)) or bool(record.get("dead",false)):continue
-			var node:=record.get("node") as Node2D
-			if not is_instance_valid(node) or node.is_queued_for_deletion():continue
+			var node:Variant=record.get("node")
+			if not is_instance_valid(node) or not node is Node2D or node.is_queued_for_deletion():continue
 			var owner:=rescue_owner(int(record.get("owner",0)),int(record.get("owner_instance",0)))
 			if not is_instance_valid(owner):waiting.append(node)
 			else:

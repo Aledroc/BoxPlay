@@ -4,14 +4,16 @@ const SCENE:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
 func _run()->void:
 	var seed_value:=-1
-	for seed in [777,3,4242,1,5,42]:
-		for st in MissionGenerator.generate(seed,2).get("stations",[]):
+	for seed in range(1,81):
+		for st in MissionGenerator.generate_summary(seed,2).get("stations",[]):
 			if str(st.get("objective",{}).get("mode",""))=="rescue":seed_value=seed;break
 		if seed_value>=0:break
 	var world:=SCENE.instantiate() as MissionWorld
 	world.mission_seed=seed_value;world.difficulty_index=2
-	add_child(world);await get_tree().process_frame;await get_tree().process_frame
-	world.set_process(false);world._end_intro();world.phase="station"
+	add_child(world)
+	var begin:=Time.get_ticks_msec()
+	while world.phase=="landing" and Time.get_ticks_msec()-begin<55000:await get_tree().process_frame
+	world.set_process(false);world.set_physics_process(false)
 	var obj:MissionObjective
 	for task in world.objectives:
 		if task.mode=="rescue":obj=task;break
@@ -46,10 +48,11 @@ func _run()->void:
 	p.global_position=world.extract_pos;obj.tick(.1)
 	var pending:bool=obj.state.rescue_receipt_pending and not obj.done and int(obj.state.rescued)>0
 	world._open_field_terminal(p)
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var all_returned:bool=panel.puzzle.kind=="rescue_manifest" and panel.puzzle.target.count(1)==int(obj.params.count)
+	for i in panel.puzzle.target.size():panel._manifest_select(i,1)
+	panel.command("confirm")
 	obj.tick(.1)
-	var c:bool=pending and obj.done and obj.state.rescue_terminal_received and not panel.visible and not p.input_locked
+	var c:bool=all_returned and pending and obj.done and obj.state.rescue_terminal_received and not panel.visible and not p.input_locked
 	print("RESCUE_TERMINAL enter_resume=",a," automatic_and_release=",b," arrival_fixture_and_receipt=",c)
 	obj.cleanup();obj=null;world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)

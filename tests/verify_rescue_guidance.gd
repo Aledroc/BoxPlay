@@ -66,7 +66,8 @@ func run()->void:
  var pending:bool=task.state.rescue_receipt_pending and int(task.state.rescued)==int(task.params.count) and not task.done and bool(receipt.receipt)
  var entered:=w._open_field_terminal(p)
  if entered:
-  for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
+  for i in panel.puzzle.target.size():panel._manifest_select(i,1)
+  panel.command("confirm")
  task.tick(.1);w._update_rescue_prompt(p)
  check(pending and entered and task.done and not task.failed and not panel.visible and not w._rescue_prompt.visible,"arrival and receipt finish task, no stale survivor prompt")
  print("RESCUE_GUIDANCE_RESULT failures=",failures)

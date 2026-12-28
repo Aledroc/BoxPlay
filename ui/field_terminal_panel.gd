@@ -31,6 +31,7 @@ var _confirm_button:Button
 var _paper_mode:=false
 const FOLIO_ART:=preload("res://assets/missions/depot_archive_folio.svg")
 const ROUTE_ART:=preload("res://assets/missions/breach_route_sheet.svg")
+const RESCUE_PORTRAITS:=[preload("res://assets/missions/captive0.svg"),preload("res://assets/missions/captive1.svg")]
 
 # Native faceted cabinet: dark contour and small inset metal highlights,
 # reserved outside the functional screen so no new panel obscures input.
@@ -59,6 +60,11 @@ class FieldRegisterCabinet extends PanelContainer:
 			draw_circle(p,3.8,edge)
 			draw_circle(p,2.4,Color("#8d8558"))
 			draw_line(p-Vector2(1.3,1),p+Vector2(1.3,1),Color("#424933"),1.0,true)
+
+static func make_rescue_manifest(actual:Array)->Dictionary:
+	var values:Array=[]
+	for _person in actual:values.append(-1)
+	return {"kind":"rescue_manifest","target":actual.duplicate(),"values":values,"solved":false}
 
 static func make_puzzle(seed_value:int,kind:String,profile:String="")->Dictionary:
 	var rng:=RandomNumberGenerator.new()
@@ -255,7 +261,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
 	_instruction.visible=kind!="inspect"
-	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else ("ОСМОТРЕТЬ [ENTER]" if kind=="inspect" else "ПОДТВЕРДИТЬ [ENTER]")
 	_panel.paper_mode=_paper_mode
 	_panel.queue_redraw()
@@ -306,6 +312,9 @@ func _refresh(note:String="")->void:
 		_reference.text="ВВОД ЗАВЕРШЁН"
 		_entered.text="ПОДТВЕРДИТЕ ЗАПИСЬ"
 		_status.text="ENTER — повторить подтверждение"
+		return
+	if puzzle.get("kind")=="rescue_manifest":
+		_refresh_rescue_manifest(note)
 		return
 	if puzzle.get("kind")=="inspect":
 		_refresh_inspect(note)
@@ -994,6 +1003,60 @@ func _command_pack(action:String)->void:
 			_refresh("НЕ ВСЕ ПАПКИ ЗАПОЛНЕНЫ ТОЧНО · ИСПРАВЬТЕ");return
 	_refresh()
 
+# Actual civilian intake register. Every portrait is the same variant
+# used in the mission and every source status comes from the host.
+func _manifest_select(index:int,disposition:int)->void:
+	if not visible or puzzle.kind!="rescue_manifest" or bool(puzzle.solved):return
+	if index<0 or index>=puzzle.values.size() or disposition not in [0,1]:return
+	cursor=index;puzzle.values[index]=disposition
+	_refresh()
+
+func _manifest_label(caption:String,font_size:int,color:Color)->Label:
+	var label:=Label.new();label.text=caption
+	label.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+	label.add_theme_font_size_override("font_size",font_size)
+	label.add_theme_color_override("font_color",color)
+	return label
+
+func _refresh_rescue_manifest(note:String="")->void:
+	_instruction.text="Сверьте фактическое прибытие каждого человека и поставьте отметку."
+	_reference.text="ПРИБЫЛИ %d ИЗ %d  ·  НЕ ВЕРНУЛИСЬ %d"%[puzzle.target.count(1),puzzle.target.size(),puzzle.target.count(0)]
+	_reference.add_theme_font_size_override("font_size",17)
+	_entered.text="ПОЛЕВАЯ КАРТОТЕКА  /  ИНДИВИДУАЛЬНЫЕ КАРТОЧКИ"
+	_entered.add_theme_font_size_override("font_size",13)
+	var grid:=GridContainer.new();grid.columns=2;grid.add_theme_constant_override("h_separation",6);grid.add_theme_constant_override("v_separation",5);_tiles.add_child(grid)
+	for i in puzzle.target.size():
+		var card:=PanelContainer.new()
+		var color:=Color("#748050") if cursor==i else Color("#675338")
+		card.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#f1dfb2"),color,2,1,7,5));grid.add_child(card)
+		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",7);card.add_child(row)
+		var portrait:=TextureRect.new();portrait.texture=RESCUE_PORTRAITS[i%RESCUE_PORTRAITS.size()];portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;portrait.custom_minimum_size=Vector2(39,59);portrait.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		row.add_child(portrait)
+		var col:=VBoxContainer.new();col.add_theme_constant_override("separation",3);row.add_child(col)
+		col.add_child(_manifest_label("ЭВАКУИРУЕМЫЙ №%02d"%(i+1),12,Color("#3a301f")))
+		var returned:bool=int(puzzle.target[i])==1
+		col.add_child(_manifest_label("ПРИБЫЛ К ПОСТУ" if returned else "НЕ ВЕРНУЛСЯ",12,Color("#45633a") if returned else Color("#84513b")))
+		var stamps:=HBoxContainer.new();stamps.add_theme_constant_override("separation",3);col.add_child(stamps)
+		for value in [1,0]:
+			var button:=Button.new();button.text="ПРИНЯТ" if value==1 else "НЕ ПРИБ."
+			button.custom_minimum_size=Vector2(66 if value==1 else 67,29)
+			VietnamTheme.apply_button(button,11);_paper_tile(button,int(puzzle.values[i])==value)
+			button.pressed.connect(_manifest_select.bind(i,value));stamps.add_child(button)
+	_status.text=("УЧТЕНО %d/%d · A/D карточка · W принят / S не приб. · ENTER сдать"%[puzzle.values.size()-puzzle.values.count(-1),puzzle.values.size()]) if note.is_empty() else note
+
+func _command_rescue_manifest(action:String)->void:
+	match action:
+		"left":cursor=posmod(cursor-1,puzzle.values.size());_refresh()
+		"right":cursor=posmod(cursor+1,puzzle.values.size());_refresh()
+		"up":_manifest_select(cursor,1)
+		"down":_manifest_select(cursor,0)
+		"confirm":
+			if puzzle.values==puzzle.target:
+				puzzle.solved=true;solved.emit()
+			elif puzzle.values.has(-1):_refresh("НЕ ВСЕ ЛЮДИ УЧТЕНЫ · ПОСТАВЬТЕ ОТМЕТКИ")
+			else:_refresh("ВЕДОМОСТЬ НЕ СОВПАЛА С ПРИБЫТИЕМ · ИСПРАВЬТЕ")
+
 # Close-up of an actual native isometric game table with approved prop
 # sprites. Read the clue, inspect the objects themselves, not glyphs.
 const INSPECT_CLUES: Array[String]=[
@@ -1338,6 +1401,9 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty():return
 	if bool(puzzle.get("solved",false)):
 		if action=="confirm":solved.emit()
+		return
+	if puzzle.kind=="rescue_manifest":
+		_command_rescue_manifest(action)
 		return
 	if puzzle.kind=="inspect":
 		_command_inspect(action)
