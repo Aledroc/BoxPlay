@@ -102,6 +102,11 @@ const SIDE_CACHE_PARTS:=[
 	{"role":"cache_lean_to","art":"cache_bamboo_lean_to.svg","at":Vector2(-118,-86),"width":91.,"foot":Vector2(62,34),"anchor":.82,"shadow_kind":"hut"},
 	{"role":"cache_crates","art":"cache_crates_tarp.svg","at":Vector2(110,69),"width":70.,"foot":Vector2(52,30),"anchor":.81,"shadow_kind":"samples"}
 ]
+const SIDE_TRANSCRIPT_PARTS:=[
+	{"role":"transcript_shed","art":"transcript_radio_shed.svg","at":Vector2(-126,-111),"width":97.,"foot":Vector2(64,39),"anchor":.82,"shadow_kind":"hut"},
+	{"role":"transcript_crate","art":"transcript_record_crate.svg","at":Vector2(118,-45),"width":63.,"foot":Vector2(48,28),"anchor":.81,"shadow_kind":"samples"},
+	{"role":"transcript_stand","art":"transcript_paper_stand.svg","at":Vector2(24,128),"width":71.,"foot":Vector2(48,29),"anchor":.85,"shadow_kind":"samples"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -188,17 +193,18 @@ static func populate(plan:Dictionary)->void:
 			plan.chunk_colliders.append(col)
 			plan.obstacles.append(col)
 	plan["mission_sites"]=sites
-	_populate_side_cache(plan,roads)
+	_populate_side_sites(plan,roads)
 	plan["site_trails"]=roads
 	plan["site_terraces"]=terraces
 
 # Optional objectives are modest landmarks rather than additional main
 # compounds. The actual chest remains at its original side-objective point.
-static func _populate_side_cache(plan:Dictionary,roads:Array[PackedVector2Array])->void:
+static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array])->void:
 	var sites:Dictionary={}
 	for entry in plan.side_objectives:
-		if str(entry.id)!="side_cache":continue
-		var placement:=_side_cache_layout(plan,entry)
+		var kind:=str(entry.id)
+		if kind not in ["side_cache","side_jammer"]:continue
+		var placement:=_side_site_layout(plan,entry,SIDE_CACHE_PARTS if kind=="side_cache" else SIDE_TRANSCRIPT_PARTS)
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
 		sites[int(entry.index)]=placement
@@ -207,33 +213,33 @@ static func _populate_side_cache(plan:Dictionary,roads:Array[PackedVector2Array]
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
 			_paint_compound_soil(plan,Rect2(p-Vector2(59,45),Vector2(118,90)),sid)
-			plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"cache_ground_"+str(part.role),"ground_art":true})
+			plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else "transcript_ground_")+str(part.role),"ground_art":true})
 			plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot})
 			var col:Dictionary={"kind":"site_structure","type":"rect","pos":p,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":part.role}
 			plan.chunk_colliders.append(col)
 			plan.obstacles.append(col)
 	plan["mission_side_sites"]=sites
 
-static func _side_cache_layout(plan:Dictionary,entry:Dictionary)->Dictionary:
+static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array)->Dictionary:
 	var zone:Vector2=entry.pos
 	if not _safe(plan,zone,20.,entry,false):return {}
 	for step in 24:
 		var turn:=float(step)*TAU/24.
 		var parts:Array=[]
 		var points:Array[Vector2]=[]
-		for definition in SIDE_CACHE_PARTS:
+		for definition in definitions:
 			var item:Dictionary=definition.duplicate()
 			var pos:Vector2=(zone+Vector2(item.at).rotated(turn)).snapped(Vector2(.25,.25))
 			var foot:Vector2=item.foot
 			if not _safe(plan,pos,maxf(foot.length()*.5+12.,float(item.width)*.5+3.),entry,true) or _overlap_part(pos,foot,parts):break
 			item["pos"]=pos;parts.append(item)
-		if parts.size()!=2:continue
+		if parts.size()!=definitions.size():continue
 		for part in parts:
 			var pos:Vector2=part.pos
 			var point:Vector2=(pos+pos.direction_to(zone)*(Vector2(part.foot).length()*.5+26.)).snapped(Vector2(.25,.25))
 			if not _safe(plan,point,20.,entry,false) or point.distance_to(zone)<44. or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+18.) or points.any(func(p):return point.distance_to(p)<60.):break
 			points.append(point)
-		if points.size()!=2:continue
+		if points.size()!=definitions.size():continue
 		return {"anchor":zone,"parts":parts,"parcel_points":points,"access_path":_access_path(plan,entry,zone,parts)}
 	return {}
 

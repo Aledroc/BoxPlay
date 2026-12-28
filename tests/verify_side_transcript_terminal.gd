@@ -7,13 +7,29 @@ func key(world:MissionWorld,k:int)->void:
 	else:world._unhandled_input(e)
 func _run()->void:
 	var seed_value:=-1
-	for seed in [3,13,22,777,7,9,1,2]:
-		if "side_jammer" in MissionGenerator.generate_summary(seed,2).side_types:seed_value=seed;break
+	for level in [2,5,8]:
+		var found:=false
+		for seed in range(1,81):
+			if not "side_jammer" in MissionGenerator.generate_summary(seed,level).side_types:continue
+			var plan:=MissionGenerator.generate(seed,level)
+			for entry in plan.side_objectives:
+				if entry.id!="side_jammer":continue
+				var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
+				if site.is_empty():continue
+				found=site.parcel_points.size()==3 and site.parts.size()==3
+				print("TRANSCRIPT_SITE_PLAN seed=",seed," level=",level," ok=",found)
+				if found and level==2:seed_value=seed
+				if found:break
+			if found:break
+		if not found:get_tree().quit(1);return
 	if seed_value<0:get_tree().quit(1);return
 	var world:=WORLD.instantiate() as MissionWorld
 	world.mission_seed=seed_value;world.difficulty_index=2
-	add_child(world);await get_tree().process_frame;await get_tree().process_frame
-	world.set_process(false);world.set_physics_process(false);world._end_intro();world.phase="station"
+	add_child(world)
+	var deadline:=Time.get_ticks_msec()+30000
+	while world.phase!="station" and Time.get_ticks_msec()<deadline:await get_tree().process_frame
+	if world.phase!="station":get_tree().quit(1);return
+	world.set_process(false);world.set_physics_process(false)
 	await get_tree().create_timer(.25).timeout
 	await get_tree().physics_frame;await get_tree().physics_frame
 	var job:RefCounted
@@ -25,12 +41,32 @@ func _run()->void:
 	while not job.ready and attempts<30:
 		job.tick(.5);attempts+=1;await get_tree().physics_frame
 	if not job.ready:get_tree().quit(1);return
+	var entry:Dictionary={}
+	for candidate in world.plan.side_objectives:
+		if candidate.id=="side_jammer" and Vector2(candidate.pos).distance_to(job.zone)<100.:entry=candidate;break
+	var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
+	var nav:RID=world.current_room.nav_region.get_navigation_map()
+	var route_ok:bool=not site.is_empty() and job.authored_site and site.parts.all(func(part):return not world.is_spawn_pos_walkable(part.pos,0.)) and not job.ground.visible
+	for i in 3:
+		var point:Vector2=job.points[i]
+		var path:=NavigationServer2D.map_get_path(nav,world.landing_pos,point,true)
+		route_ok=route_ok and point.distance_to(Vector2(site.parcel_points[i]))<15. and world.is_spawn_pos_walkable(point) and path.size()>1 and Vector2(path[-1]).distance_to(point)<3.
+	print("TRANSCRIPT_SITE_ROUTE ok=",route_ok)
+	if not route_ok:get_tree().quit(1);return
+	world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
 	p.global_position=job.zone;job.tick(3.1)
 	var gate:bool=is_zero_approx(job.elapsed) and not job.markers[0].visible and job.field_terminal_offer().is_empty()
 	key(world,KEY_E)
 	var started:bool=bool(job.state.get("transcript_terminal_started",false)) and not p.input_locked
 	p.global_position+=Vector2(120,120);job.tick(2.1)
 	var a:bool=gate and started and job.stage==1 and job.note.visible and job.markers[0].visible
+	if "--capture" in OS.get_cmdline_user_args():
+		p.global_position=job.points[2]+Vector2(job.points[2]).direction_to(job.zone)*10.
+		world._refresh_side_intel();world._update_minimap(1.);world._update_dispatch_prompt(p)
+		world.camera.zoom=Vector2(1.05,1.05);world.camera.global_position=job.zone+Vector2(0,-25);world.camera.reset_smoothing();world.camera.force_update_scroll()
+		world._markers.queue_redraw()
+		for i in 12:await get_tree().process_frame
+		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-transcript/capture.png")
 	# Take record #3 first, drop it using the actual G cargo input, then
 	# retrieve it; the other two remain independently available.
 	p.global_position=job.points[2];job.tick(4.)

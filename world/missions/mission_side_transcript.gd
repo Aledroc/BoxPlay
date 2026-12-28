@@ -47,6 +47,7 @@ var ownership:Array[int]=[0,0,0]
 var carriers:Array[PlayerEntity]=[null,null,null]
 var last_seen:Array[Vector2]=[Vector2.INF,Vector2.INF,Vector2.INF]
 var _route_index:=-1
+var authored_site:=false
 
 func field_terminal_offer()->Dictionary:
 	if not ready or done:return {}
@@ -65,6 +66,10 @@ func setup(owner:Node,entry:Dictionary)->void:
 	id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp);zone=Vector2(entry.pos)
 	order=PERMS[posmod(int(world.mission_seed),PERMS.size())].duplicate()
 	points=[zone+Vector2(-73.,-41.),zone+Vector2(73.,-41.),zone+Vector2(0.,85.)]
+	var site:Dictionary=world.plan.get("mission_side_sites",{}).get(int(entry.index),{})
+	var authored:Array=site.get("parcel_points",[])
+	if authored.size()==3 and authored.all(func(point):return world.is_spawn_pos_walkable(Vector2(point))):
+		points.assign(authored);authored_site=true
 	ground=Sprite2D.new();ground.texture=EARTH;ground.scale=Vector2.ONE*(225./EARTH.get_width());ground.z_index=-1;ground.modulate.a=.38;world.add_child(ground)
 	for i in DRESSING.size():dressing.append(_sprite(DRESSING[i],zone+DRESSING_OFFSETS[i],DRESSING_WIDTHS[i]/DRESSING[i].get_width()))
 	desk=_sprite(DESK,zone,.31)
@@ -206,10 +211,10 @@ func tick(delta:float)->void:
 func _update_art()->void:
 	if not is_instance_valid(desk):return
 	desk.visible=ready;desk.global_position=zone
-	ground.visible=ready;ground.global_position=zone+Vector2(0.,8.)
+	ground.visible=ready and not authored_site;ground.global_position=zone+Vector2(0.,8.)
 	for i in dressing.size():
-		dressing[i].visible=ready;dressing[i].global_position=zone+DRESSING_OFFSETS[i]
-	note.visible=ready and stage>0;note.global_position=zone+Vector2(-90.,-76.)
+		dressing[i].visible=ready and not authored_site;dressing[i].global_position=zone+DRESSING_OFFSETS[i]
+	note.visible=ready and stage>0;note.global_position=zone+Vector2(-90.,-46. if authored_site else -76.)
 	note.text="СВЕРЕНО" if done else "АРХИВ · %d/3"%cursor
 	for i in markers.size():
 		var marker:=markers[i];var filed:=ownership[i]==DELIVERED
