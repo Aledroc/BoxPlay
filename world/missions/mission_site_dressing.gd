@@ -57,11 +57,14 @@ const WAREHOUSE_PARTS:=[
 	{"role":"warehouse_hall","art":"warehouse_hall.svg","at":Vector2(25,-180),"width":173.,"foot":Vector2(123,57),"anchor":.80,"shadow_kind":"hut"},
 	{"role":"warehouse_bags","art":"site_sandbags.svg","at":Vector2(178,111),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
+# Human-scale homes; a village is inhabited architecture, not a
+# collection of sheds. The first two homes are actual survey stops.
 const VILLAGE_PARTS:=[
-	{"role":"village_house","art":"village_abandoned_house.svg","at":Vector2(-253,-40),"width":132.,"foot":Vector2(94,52),"anchor":.80,"shadow_kind":"hut"},
-	{"role":"village_well","art":"village_well.svg","at":Vector2(186,187),"width":83.,"foot":Vector2(58,38),"anchor":.78,"shadow_kind":"samples"},
-	{"role":"village_common","art":"village_common_shelter.svg","at":Vector2(98,-118),"width":108.,"foot":Vector2(78,42),"anchor":.80,"shadow_kind":"hut"},
-	{"role":"village_baskets","art":"village_baskets.svg","at":Vector2(-79,120),"width":69.,"foot":Vector2(50,27),"anchor":.80,"shadow_kind":"samples"}
+	{"role":"village_house","art":"village_family_house.svg","at":Vector2(-288,-68),"width":205.,"foot":Vector2(145,80),"anchor":.72,"shadow_kind":"hut"},
+	{"role":"village_longhouse","art":"village_stilt_longhouse.svg","at":Vector2(258,183),"width":224.,"foot":Vector2(160,84),"anchor":.79,"shadow_kind":"hut"},
+	{"role":"village_well","art":"village_well.svg","at":Vector2(100,-218),"width":83.,"foot":Vector2(58,38),"anchor":.78,"shadow_kind":"samples"},
+	{"role":"village_common","art":"village_common_shelter.svg","at":Vector2(262,-278),"width":156.,"foot":Vector2(109,62),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"village_baskets","art":"village_baskets.svg","at":Vector2(-175,187),"width":69.,"foot":Vector2(50,27),"anchor":.80,"shadow_kind":"samples"}
 ]
 const SEARCH_PARTS:=[
 	{"role":"search_office","art":"search_relay_house.svg","at":Vector2(-126,-82),"width":132.,"foot":Vector2(92,47),"anchor":.81,"shadow_kind":"hut"},
@@ -201,9 +204,10 @@ static func populate(plan:Dictionary)->void:
 			if mode in ["clear","search","nests","escort","defuse","breach"]:
 				roads.append_array(placement.get("sector_paths",[]))
 				for part in placement.parts:
-					var footprint:=Rect2(Vector2(part.pos)-Vector2(78,65),Vector2(156,130))
+					var ground_w:=maxf(156.,float(part.width)+36.) if mode=="clear" else 156.
+					var footprint:=Rect2(Vector2(part.pos)-Vector2(ground_w*.5,ground_w*.42),Vector2(ground_w,ground_w*.84))
 					_paint_compound_soil(plan,footprint,sid)
-					plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if mode=="nests" else "village_dirt.svg"),"pos":part.pos,"target_w":112. if mode=="nests" else 156.,"ground_stretch_y":1.05,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("village_ground_" if mode=="clear" else ("search_ground_" if mode=="search" else ("escort_ground_" if mode=="escort" else ("training_ground_" if mode=="defuse" else ("route_ground_" if mode=="breach" else "nest_ground_")))))+str(part.role),"ground_art":true})
+					plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if mode=="nests" else "village_dirt.svg"),"pos":part.pos,"target_w":112. if mode=="nests" else ground_w,"ground_stretch_y":1.05,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("village_ground_" if mode=="clear" else ("search_ground_" if mode=="search" else ("escort_ground_" if mode=="escort" else ("training_ground_" if mode=="defuse" else ("route_ground_" if mode=="breach" else "nest_ground_")))))+str(part.role),"ground_art":true})
 			elif mode!="blackbox_hack":_paint_compound_soil(plan,bounds,sid)
 			else:_paint_compound_soil(plan,bounds,sid,true)
 			# The outer, ground-level work yard visually ties all departments
@@ -703,6 +707,22 @@ static func _depot_site(plan:Dictionary,station:Dictionary)->Dictionary:
 			if not nearby.is_empty():return nearby
 	return _archive_layout(plan,station,zone,"depot_compact")
 
+# Join the two porch yards to the village meeting place, following
+# the actual walkable terrain rather than drawing a road through a house.
+static func _village_track(plan:Dictionary,station:Dictionary,center:Vector2,point:Vector2,parts:Array)->PackedVector2Array:
+	var axis:=center.direction_to(point)
+	for bend in [0.,36.,-36.,72.,-72.,108.,-108.]:
+		var path:=PackedVector2Array([center,center.lerp(point,.5)+axis.orthogonal()*float(bend),point])
+		var clear:=true
+		for segment in 2:
+			var count:=maxi(1,ceili(path[segment].distance_to(path[segment+1])/18.))
+			for j in count+1:
+				var at:=path[segment].lerp(path[segment+1],float(j)/count)
+				if not _safe(plan,at,18.,station,false) or parts.any(func(p):return at.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+22.):clear=false;break
+			if not clear:break
+		if clear:return path
+	return PackedVector2Array()
+
 static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,kind:String="boss")->Dictionary:
 	var zone:Vector2=station.pos
 	var rescue:=kind=="rescue"
@@ -731,13 +751,17 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var valid:=true
 			for i in definitions.size():
 				var item:Dictionary=definitions[i].duplicate()
+				if village and compact:
+					item.width=float(item.width)*(.89 if i<2 else 1.)
+					item.foot=Vector2(item.foot)*(.89 if i<2 else 1.)
+					item.at=Vector2(item.at)*.93
 				if depot_compact:
 					item.width=float(item.width)*.82
 					item.foot=Vector2(item.foot)*.82
 					item.at=Vector2(item.at)*.85
 				var placed:=false
-				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.]):
-					for factor in ([1.,1.16,.90,1.26] if compact or i>=required else [1.]):
+				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if village and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
+					for factor in ([1.,1.16,.90,1.26,1.42] if village and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
 						var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(factor)).snapped(Vector2(.25,.25))
 						var foot:Vector2=item.foot
 						var reserve:=maxf(foot.length()*.5+14.,float(item.width)*.5+3.)
@@ -749,7 +773,16 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var actions:Array[Vector2]=[]
 			for part in parts.slice(0,action_count):
 				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+(35. if village else 25.))).snapped(Vector2(.25,.25))
-				if point.distance_to(zone)<(120. if village else (84. if wreck else (57. if rescue else 42.))) or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+19.) or actions.any(func(p):return point.distance_to(p)<(120. if village else (94. if wreck else 66.))):valid=false;break
+				if village:
+					# Place survey stops in the actual front porch/door yard,
+					# never behind the house merely towards a map center.
+					var porch:float=Vector2(part.foot).length()*.5+35.
+					point=Vector2.INF
+					for dir in [Vector2(-.42,.91),Vector2(-.70,.72),Vector2(.16,.99),Vector2(-.91,.42)]:
+						var trial:Vector2=(Vector2(part.pos)+dir.normalized()*porch).snapped(Vector2(.25,.25))
+						if trial.distance_to(zone)>=120. and _safe(plan,trial,28.,station,false) and not parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+24.) and not actions.any(func(p):return trial.distance_to(p)<120.):
+							point=trial;break
+				if not point.is_finite() or point.distance_to(zone)<(120. if village else (84. if wreck else (57. if rescue else 42.))) or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+19.) or actions.any(func(p):return point.distance_to(p)<(120. if village else (94. if wreck else 66.))):valid=false;break
 				actions.append(point)
 			if not valid or actions.size()!=action_count:continue
 			var access:=_access_path(plan,station,center,parts)
@@ -771,7 +804,8 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			if village:
 				var extra_paths:Array[PackedVector2Array]=[]
 				for point in actions:
-					var sector_path:=_access_path(plan,station,point,parts)
+					var sector_path:=_village_track(plan,station,center,point,parts)
+					if sector_path.size()<2:sector_path=_access_path(plan,station,point,parts)
 					if sector_path.size()>=2:extra_paths.append(sector_path)
 				if extra_paths.size()!=2:continue
 				candidate["stage_points"]=[]

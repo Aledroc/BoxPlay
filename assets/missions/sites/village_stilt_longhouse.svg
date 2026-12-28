@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="712" viewBox="0 -13 210 178">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- A family-sized raised timber house: entrance, porch, shuttered
+     window, bamboo wall panels and load-bearing posts. -->
+<path d="M7 122L69 85 203 139 142 164Z" fill="#624a2e" opacity=".55" stroke="none"/>
+<path d="M15 108L75 73 195 130 134 159 15 118Z" fill="#765638" stroke-width="2.7"/>
+<path d="M15 108L75 73 195 130 134 151Z" fill="#ba995e" stroke-width="3"/>
+<path d="M20 79L20 126 27 131 31 126 31 75Z M132 137L132 153 140 158 145 151 145 130Z M190 106L190 133 196 136 199 130 199 103Z" fill="#80603b" stroke-width="2.6"/>
+<path d="M22 56L134 108 134 137 22 86Z" fill="#ad945e" stroke-width="3.3"/>
+<path d="M134 108L191 76 191 105 134 137Z" fill="#80704b" stroke-width="3.3"/>
+<path d="M24 64L131 114M24 73L131 123M24 82L131 132M140 112L187 85M140 121L187 94M140 130L187 103" stroke="#76613b" stroke-width="1.6" fill="none"/>
+<path d="M34 64L34 91M59 76L59 102M83 88L83 113M108 99L108 125M153 99L153 125M171 90L171 114" stroke="#765c37" stroke-width="1.2" fill="none"/>
+<!-- wall top reaches the higher eaves; the adult door remains visible -->
+<path d="M22 46L134 98 134 108 22 56Z" fill="#ad945e" stroke-width="2.7"/>
+<path d="M134 98L191 66 191 76 134 108Z" fill="#80704b" stroke-width="2.7"/>
+<!-- a proper adult-height door and twin windows -->
+<path d="M42 60L67 72 67 114 42 102Z" fill="#353829" stroke-width="3"/>
+<path d="M47 64L63 72 63 108 47 100Z" fill="#242b20" stroke-width="1.2"/>
+<path d="M82 84L112 97 112 115 82 101Z" fill="#4a5139" stroke-width="2.3"/>
+<path d="M97 91L97 108M82 93L112 107" stroke="#b09b62" stroke-width="1.6" fill="none"/>
+<path d="M151 99L177 83 177 101 151 116Z" fill="#4e5538" stroke-width="2.2"/>
+<path d="M164 92L164 108M151 109L177 94" stroke="#b19b60" stroke-width="1.4" fill="none"/>
+<!-- porch planks and old stair directly below the front door -->
+<path d="M18 99L128 149 148 140 131 153 15 108Z" fill="#bc9b61" stroke-width="2.7"/>
+<path d="M36 108L67 122 67 127 36 113Z M31 116L63 131 63 136 31 121Z M26 125L59 140 59 145 26 130Z" fill="#9d7c49" stroke-width="2"/>
+<path d="M21 105L29 90 30 88M126 149L126 125" fill="none" stroke="#58432c" stroke-width="2.3"/>
+<!-- long pitched thatch roof, weathering rather than miniature gable -->
+<g transform="translate(0,-10)">
+<path d="M5 53L64 9 205 72 139 116Z" fill="#aa985d" stroke-width="4.3"/>
+<path d="M64 9L139 116 205 72Z" fill="#8f8450" stroke="none"/>
+<path d="M5 53L139 116 139 123 5 61Z M139 116L205 72 205 80 139 123Z" fill="#736038" stroke-width="2.9"/>
+<path d="M12 53L65 14 79 21 24 59Z M45 69L97 29 105 33 54 74Z M83 87L132 47 142 52 93 93Z" fill="#c2ab72" stroke="none"/>
+<path d="M18 44L153 106M34 33L169 96M49 21L186 84M64 9L199 73" fill="none" stroke="#76643b" stroke-width="1.45"/>
+<path d="M12 55l5-3 5 6 6-2 7 6 5-2 8 7 7-2 9 7 7-2 8 7 8-1 7 6 8-1 8 6 7-1 8 6 7-1" fill="none" stroke="#6b5934" stroke-width="1.6"/>
+<path d="M117 54L129 55 145 67 136 76 121 66Z" fill="#a28d58" stroke="#766644" stroke-width="1.5"/>
+</g></g></svg>

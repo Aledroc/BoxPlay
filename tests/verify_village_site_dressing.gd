@@ -19,7 +19,7 @@ func _run()->void:
     var site:Dictionary=plan.mission_sites.get(int(st.index),{})
     print("VILLAGE_PLAN seed=",seed," level=",level," expanded=",not site.is_empty())
     if site.is_empty():continue
-    check(site.survey_points.size()==3 and site.parts.size()>=3 and site.sector_paths.size()==2 and site.border_count==0,"distinct village landmarks and two sector tracks")
+    check(site.survey_points.size()==3 and site.parts.filter(func(part):return str(part.role) in ["village_house","village_longhouse"] and float(part.width)>=180.).size()==2 and site.sector_paths.size()==2 and site.border_count==0,"distinct village landmarks and two sector tracks")
     if seed_value<0:seed_value=seed;chosen_level=level
     found=true
    if found:break

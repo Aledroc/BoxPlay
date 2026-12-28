@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="880" viewBox="0 -60 210 220">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- floor and four real stilt posts on the same isometric axes -->
+<path d="M7 111L99 61 203 112 112 157Z" fill="#60492e" opacity=".55" stroke="none"/>
+<path d="M16 93L16 116 24 120 31 116 31 91Z M96 132L96 153 104 157 111 152 111 129Z M184 83L184 102 192 106 198 102 198 81Z" fill="#795633" stroke-width="3.5"/>
+<path d="M17 92L109 43 190 83 98 132Z" fill="#b4965a" stroke-width="3.5"/>
+<path d="M17 92L98 132 98 141 17 102Z" fill="#947045" stroke-width="3"/>
+<path d="M98 132L190 83 190 92 98 141Z" fill="#60492f" stroke-width="3"/>
+<!-- Tall front and side panels with exposed timber framing. -->
+<path d="M17 34L98 74 98 132 17 92Z" fill="#bf9d61" stroke-width="4"/>
+<path d="M98 74L190 25 190 83 98 132Z" fill="#947848" stroke-width="4"/>
+<path d="M22 39L39 48 39 95 22 87Z M75 65L93 74 93 126 75 117Z" fill="#e0b776" stroke="none"/>
+<path d="M105 78L128 66 128 112 105 124Z M159 50L184 37 184 81 159 95Z" fill="#ad8c52" stroke="none"/>
+<path d="M18 45L96 84M18 54L96 93M18 63L96 102M18 72L96 111M18 81L96 120M101 84L188 38M101 94L188 48M101 104L188 58M101 114L188 68M101 124L188 78" fill="none" stroke="#8a693b" stroke-width="1.7"/>
+<path d="M17 34L17 92M98 74L98 132M190 25L190 83M66 58L66 116M145 49L145 107" stroke="#573f28" stroke-width="5" fill="none"/>
+<path d="M21 36L21 92M102 76L102 129M149 49L149 104" stroke="#dcac65" stroke-width="1.5" fill="none"/>
+<!-- a single adult-sized entrance and a shutter -->
+<path d="M36 47L64 61 64 108 36 94Z" fill="#303025" stroke-width="3.7"/>
+<path d="M39 52L60 62 60 102 39 92Z" fill="#22271d" stroke-width="1.8"/>
+<path d="M114 81L136 69 136 89 114 101Z" fill="#414b35" stroke-width="3"/>
+<path d="M125 75L125 95M114 91L136 79" fill="none" stroke="#cfac66" stroke-width="2"/>
+<path d="M158 58L177 48 177 68 158 78Z" fill="#cab173" stroke-width="2.5"/>
+<path d="M161 61L174 54M161 67L174 60M161 73L174 66" fill="none" stroke="#75582f" stroke-width="1.5"/>
+<!-- raised porch and step assembly at the door, not a random platform -->
+<path d="M30 98L65 115 56 122 22 105Z" fill="#a9864d" stroke-width="2.7"/>
+<path d="M30 107L63 123 61 129 28 113Z M24 116L57 132 55 138 22 122Z M18 125L51 141 49 147 16 131Z" fill="#bd985b" stroke-width="2.4"/>
+<path d="M18 126L31 99M51 142L64 115" stroke="#654b2f" stroke-width="2.7" fill="none"/>
+<!-- true triangular gable and pitched roof. -->
+<path d="M17 34L57 -1 98 74Z" fill="#c5a16a" stroke-width="3.8"/>
+<path d="M26 31L57 5 88 64Z" fill="#a98a55" stroke="none"/>
+<path d="M35 21L35 44M46 11L46 49M58 2L58 55M71 23L71 60" fill="none" stroke="#745436" stroke-width="2.4"/>
+<path d="M17 34L57 -1 149 -50 109 -15Z" fill="#989052" stroke-width="4"/>
+<path d="M57 -1L149 -50 204 23 98 82Z" fill="#c5b374" stroke-width="4.3"/>
+<path d="M57 -1L67 12 160 -36 149 -50Z" fill="#e4ca81" stroke="none"/>
+<path d="M76 22L86 36 183 -14 173 -28Z M91 44L101 58 196 8 186 -5Z" fill="#b6a36a" stroke="none"/>
+<path d="M57 -1L98 82 204 23 149 -50" stroke="#171a13" stroke-width="4" fill="none"/>
+<path d="M72 -9L114 73M88 -18L130 64M104 -26L146 55M120 -35L162 46M136 -43L178 37M151 -48L194 29" stroke="#76613a" stroke-width="2.1" fill="none"/>
+<path d="M9 33L57 -1 98 82 98 89 56 7 9 41Z" fill="#967549" stroke-width="3"/>
+<path d="M98 82L204 23 204 31 98 89Z" fill="#7e653d" stroke-width="3"/>
+<path d="M19 36L57 7 92 76M102 80L198 26" stroke="#e2c47c" stroke-width="1.7" fill="none"/>
+</g></svg>
