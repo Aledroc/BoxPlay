@@ -1120,7 +1120,7 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 		var offer:Dictionary=nearest.offer
 		at=Vector2(offer.pos)
 		var title:=str(offer.title).get_slice("/",1).strip_edges()
-		if str(offer.key)=="dispatch_registry":title="ПОДТВЕРДИТЬ ЗАПИСЬ"
+		if str(offer.kind)=="stamps":title="ПОДТВЕРДИТЬ ПЕЧАТИ"
 		if title.is_empty():title="ПОЛЕВОЙ ТЕРМИНАЛ"
 		var ready:bool=float(nearest.distance)<=50. and not actor.input_locked and not actor.carrying_cargo and not actor.stratagem_input_active and not actor.stratagem_holding and not actor.is_fitting_backwear()
 		caption=("[E] " if ready else "ПОДОЙДИТЕ · ")+title

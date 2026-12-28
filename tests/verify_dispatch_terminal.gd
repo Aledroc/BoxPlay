@@ -49,7 +49,9 @@ func _run()->void:
 	world._update_dispatch_prompt(p)
 	var b:bool=obj.stage==0 and obj.state.dispatch_count==3 and obj.state.dispatch_hold==0.0 and world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("ПОДТВЕРДИТЬ")
 	world._open_field_terminal(p)
-	for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
+	var stamps:bool=panel.puzzle.kind=="stamps"
+	if not stamps:get_tree().quit(1);return
+	for v in panel.puzzle.scramble.duplicate():panel._stamp_press(int(v))
 	p.global_position+=Vector2(120,120);obj.tick(6.1)
 	var c:bool=obj.stage==1 and obj.state.dispatch_verified and not obj.done and not panel.visible and not p.input_locked
 	print("DISPATCH_TERMINAL entry_resume=",a," collect_then_gate=",b," verify_and_process=",c)

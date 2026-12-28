@@ -24,6 +24,7 @@ var _panel:PanelContainer
 var _screen:PanelContainer
 var _header:Label
 var _header_art:TextureRect
+var _confirm_button:Button
 var _paper_mode:=false
 const FOLIO_ART:=preload("res://assets/missions/depot_archive_folio.svg")
 const ROUTE_ART:=preload("res://assets/missions/breach_route_sheet.svg")
@@ -61,6 +62,20 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 	rng.seed=seed_value
 	var target:Array[int]=[]
 	var values:Array[int]=[]
+	if kind=="stamps":
+		# An abstract paper register, not a physical circuit. Start solved
+		# and apply several reversible legal moves, so every seed is solvable.
+		for i in 9:target.append(1);values.append(1)
+		var pool:Array[int]=[0,1,2,3,4,5,6,7,8]
+		var scramble:Array[int]=[]
+		for i in rng.randi_range(3,4):
+			var pick:=rng.randi_range(0,pool.size()-1)
+			var cell:int=pool.pop_at(pick);scramble.append(cell)
+			for index in stamp_neighbors(cell):values[index]=1-values[index]
+		if values==target:
+			scramble.append(4)
+			for index in stamp_neighbors(4):values[index]=1-values[index]
+		return {"kind":kind,"target":target,"values":values,"scramble":scramble,"solved":false}
 	if kind=="pack":
 		# Six fictional archive slips, three folders. Build a feasible
 		# allocation first; every exact-capacity solution is accepted.
@@ -170,7 +185,7 @@ func _ready()->void:
 		lbl.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var buttons:=HBoxContainer.new();buttons.alignment=BoxContainer.ALIGNMENT_CENTER;col.add_child(buttons)
-	var confirm:=Button.new();confirm.text="ПОДТВЕРДИТЬ [ENTER]";VietnamTheme.apply_button(confirm,14);buttons.add_child(confirm);confirm.pressed.connect(func():command("confirm"))
+	_confirm_button=Button.new();_confirm_button.text="ПОДТВЕРДИТЬ [ENTER]";VietnamTheme.apply_button(_confirm_button,14);buttons.add_child(_confirm_button);_confirm_button.pressed.connect(func():command("confirm"))
 	var close:=Button.new();close.text="ВЫЙТИ [ESC]";VietnamTheme.apply_button(close,14);buttons.add_child(close);close.pressed.connect(func():leave_requested.emit())
 	hide()
 
@@ -188,7 +203,8 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # Color and material are a view of the existing puzzle, never part of
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
-	_paper_mode=kind in ["ledger","roster","map","sort","pack"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps"]
+	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else "ПОДТВЕРДИТЬ [ENTER]"
 	_panel.paper_mode=_paper_mode
 	_panel.queue_redraw()
 	_header_art.visible=_paper_mode
@@ -238,6 +254,9 @@ func _refresh(note:String="")->void:
 		_reference.text="ВВОД ЗАВЕРШЁН"
 		_entered.text="ПОДТВЕРДИТЕ ЗАПИСЬ"
 		_status.text="ENTER — повторить подтверждение"
+		return
+	if puzzle.get("kind")=="stamps":
+		_refresh_stamps(note)
 		return
 	if puzzle.get("kind")=="pack":
 		_refresh_pack(note)
@@ -795,6 +814,62 @@ func _command_timing(action:String)->void:
 	_refresh()
 
 
+# Nine linked stamps. A stamp toggles its four orthogonal neighbours;
+# the accepted state is all nine marks, not a copied reference pattern.
+static func stamp_neighbors(index:int)->Array[int]:
+	var result:Array[int]=[index]
+	if index%3>0:result.append(index-1)
+	if index%3<2:result.append(index+1)
+	if index>=3:result.append(index-3)
+	if index<6:result.append(index+3)
+	return result
+
+func _stamp_press(index:int)->void:
+	if not visible or puzzle.kind!="stamps" or bool(puzzle.solved) or index<0 or index>=9:return
+	cursor=index
+	for n in stamp_neighbors(index):puzzle.values[n]=1-int(puzzle.values[n])
+	if puzzle.values==puzzle.target:
+		puzzle.solved=true;solved.emit();return
+	_refresh()
+
+func _refresh_stamps(note:String="")->void:
+	_instruction.text="Печать меняет себя и соседей по сторонам."
+	_reference.text="СОГЛАСУЙТЕ РЕЕСТР"
+	var count:int=puzzle.values.count(1)
+	_entered.text="ПРИНЯТО %d / 9"%count
+	var grid:=GridContainer.new();grid.columns=3;grid.add_theme_constant_override("h_separation",5);grid.add_theme_constant_override("v_separation",5);_tiles.add_child(grid)
+	var affected:=stamp_neighbors(cursor)
+	for i in 9:
+		var marked:=int(puzzle.values[i])==1
+		var cell:=Button.new();cell.custom_minimum_size=Vector2(119,53)
+		cell.text="%02d · %s"%[i+1,"ПРИНЯТ" if marked else "ПУСТО"]
+		cell.icon=FOLIO_ART;cell.expand_icon=true;cell.add_theme_constant_override("icon_max_width",27)
+		VietnamTheme.apply_button(cell,13)
+		var fill:=Color("#a8b384") if marked else Color("#f0deb1")
+		var edge:=Color("#626344")
+		if i==cursor:edge=Color("#354a27")
+		elif i in affected:edge=Color("#ab8150")
+		var normal:=VietnamTheme.flat_style(fill,edge,3 if i==cursor else 2,1,7,5)
+		normal.border_width_bottom=4
+		cell.add_theme_stylebox_override("normal",normal)
+		cell.add_theme_stylebox_override("hover",VietnamTheme.flat_style(fill.lightened(.07),Color("#354a27"),3,1,7,5))
+		cell.add_theme_stylebox_override("pressed",VietnamTheme.flat_style(fill.darkened(.12),edge,3,1,7,5))
+		cell.add_theme_stylebox_override("focus",VietnamTheme.flat_style(fill,Color("#354a27"),3,1,7,5))
+		for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+			cell.add_theme_color_override(key,Color("#304126") if marked else Color("#6a402b"))
+		cell.add_theme_constant_override("outline_size",0)
+		cell.pressed.connect(_stamp_press.bind(i));grid.add_child(cell)
+	_status.text="W/A/S/D — выбрать · ENTER или ЛКМ — печать" if note.is_empty() else note
+
+func _command_stamps(action:String)->void:
+	match action:
+		"left":cursor=maxi(0,cursor-1) if cursor%3>0 else cursor
+		"right":cursor=mini(8,cursor+1) if cursor%3<2 else cursor
+		"up":cursor=maxi(0,cursor-3) if cursor>=3 else cursor
+		"down":cursor=mini(8,cursor+3) if cursor<6 else cursor
+		"confirm":_stamp_press(cursor);return
+	_refresh()
+
 # The archive has finite space, not an example to copy. Each slip can
 # be freely moved, and an alternative valid partition succeeds.
 func _pack_loads()->Array[int]:
@@ -868,6 +943,9 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty():return
 	if bool(puzzle.get("solved",false)):
 		if action=="confirm":solved.emit()
+		return
+	if puzzle.kind=="stamps":
+		_command_stamps(action)
 		return
 	if puzzle.kind=="pack":
 		_command_pack(action)

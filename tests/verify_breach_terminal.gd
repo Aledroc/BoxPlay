@@ -63,8 +63,9 @@ func _run()->void:
 	var pending:bool=obj.stage==2 and obj.state.route_sheet_delivered and not p.carrying_cargo
 	var final_open:=world._open_field_terminal(p)
 	if not final_open:get_tree().quit(1);return
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var stamps:bool=panel.puzzle.kind=="stamps"
+	if not stamps:get_tree().quit(1);return
+	for v in panel.puzzle.scramble.duplicate():panel._stamp_press(int(v))
 	obj.tick(.1)
 	var c:bool=carried and pending and obj.stage==3 and obj.state.route_terminal_received and not obj.done and not panel.visible and not p.input_locked
 	print("BREACH_TERMINAL entry_resume=",a," independent_markers=",b," paper_receipt=",c)

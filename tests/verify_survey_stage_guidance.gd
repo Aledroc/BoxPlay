@@ -65,10 +65,12 @@ func _run()->void:
 	p.global_position=points[1];obj.tick(float(obj.state.survey_durations[1])+.1)
 	var b:bool=two and obj.state.survey_count==3 and obj.state.survey_confirmed==[true,true,true] and obj.stage==0
 	p.global_position=obj.zone
-	var waiting:bool=status_matches(w,obj,"Реестр [E]","реестр площадок",obj.zone)
+	var waiting:bool=status_matches(w,obj,"Реестр [E]","согласуйте печати реестра",obj.zone)
 	await capture(w,p,"registry",obj.zone)
 	if not w._open_field_terminal(p):get_tree().quit(1);return
-	for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
+	var stamps:bool=panel.puzzle.kind=="stamps"
+	if not stamps:get_tree().quit(1);return
+	for v in panel.puzzle.scramble.duplicate():panel._stamp_press(int(v))
 	obj.tick(.1)
 	var c:bool=waiting and obj.stage==1 and obj.state.survey_terminal_verified and not obj.done and not panel.visible and not p.input_locked
 	print("SURVEY_GUIDANCE_RESULT seed=",seed_value," input=",a," two_local_then_solo=",b," registry=",c)

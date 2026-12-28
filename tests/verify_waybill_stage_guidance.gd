@@ -82,12 +82,13 @@ func _run()->void:
 	p.global_position=box;obj.tick(.1)
 	var carried:bool=p.carrying_cargo and status_matches(world,obj,"Схема · нести","Принесите",obj.dropoff)
 	p.global_position=obj.dropoff;obj.tick(.1)
-	var pending:bool=obj.stage==2 and obj.state.route_sheet_delivered and not p.carrying_cargo and status_matches(world,obj,"Приём [E]","приём собранного листа",obj.zone)
+	var pending:bool=obj.stage==2 and obj.state.route_sheet_delivered and not p.carrying_cargo and status_matches(world,obj,"Приём [E]","печати приёмки листа",obj.zone)
 	await capture(world,p,"receipt",obj.zone)
 	var final_open:=world._open_field_terminal(p)
 	if not final_open:get_tree().quit(1);return
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var stamps:bool=panel.puzzle.kind=="stamps"
+	if not stamps:get_tree().quit(1);return
+	for v in panel.puzzle.scramble.duplicate():panel._stamp_press(int(v))
 	obj.tick(.1)
 	var c:bool=carried and pending and obj.stage==3 and obj.state.route_terminal_received and not obj.done and not panel.visible and not p.input_locked
 	print("WAYBILL_GUIDANCE_RESULT seed=",seed_value," input=",a," independent_markers=",b," paper_receipt=",c)

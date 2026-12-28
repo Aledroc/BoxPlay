@@ -59,11 +59,27 @@ func _run()->void:
 	var remaining:bool=status_matches(w,obj,"2/3","квитанциям",points[1])
 	p.global_position=points[1];obj.tick(.1)
 	p.global_position=desk;obj.tick(2.)
-	var waiting:bool=obj.stage==0 and obj.state.dispatch_count==3 and obj.state.dispatch_hold==0.0 and status_matches(w,obj,"Реестр [E]","Вернитесь к полевому столу",desk)
+	var waiting:bool=obj.stage==0 and obj.state.dispatch_count==3 and obj.state.dispatch_hold==0.0 and status_matches(w,obj,"Реестр [E]","согласуйте печати",desk)
 	var b:bool=remaining and waiting
 	await capture(w,p,"01-registry",desk)
 	if not w._open_field_terminal(p):get_tree().quit(1);return
-	for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
+	var stamps:bool=panel.puzzle.kind=="stamps"
+	if not stamps:get_tree().quit(1);return
+	var original:Array=panel.puzzle.values.duplicate()
+	var scramble:Array=panel.puzzle.scramble.duplicate()
+	var mistake:=-1
+	for i in 9:
+		if i not in scramble:mistake=i;break
+	panel._stamp_press(mistake)
+	var changed:bool=panel.visible and panel.puzzle.values!=original
+	var retained:Array=panel.puzzle.values.duplicate()
+	w._close_field_terminal();w._open_field_terminal(p)
+	var restored:bool=panel.puzzle.values==retained
+	panel._stamp_press(mistake)
+	var logic:bool=changed and restored and panel.puzzle.values==original
+	if not logic:get_tree().quit(1);return
+	await capture(w,p,"stamp-register",desk)
+	for v in panel.puzzle.scramble.duplicate():panel._stamp_press(int(v))
 	p.global_position=desk+Vector2(120,120);obj.tick(2.)
 	var advancing:bool=is_equal_approx(float(obj.state.dispatch_hold),2.) and status_matches(w,obj,"Реестр 4с","можно отойти",desk)
 	await capture(w,p,"02-processing",desk)

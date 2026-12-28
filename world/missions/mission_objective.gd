@@ -599,7 +599,7 @@ func instruction() -> String:
 	if mode=="deliver" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if not bool(state.get("dispatch_terminal_started",false)):return "1/2 · Подойдите к полевому столу [E] — сверка квитанций"
-			if int(state.get("dispatch_count",0))==3:return "1/2 · Реестр %dс · можно отойти"%maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.)))) if bool(state.get("dispatch_terminal_verified",false)) else "1/2 · Вернитесь к полевому столу [E] — реестр"
+			if int(state.get("dispatch_count",0))==3:return "1/2 · Реестр %dс · можно отойти"%maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.)))) if bool(state.get("dispatch_terminal_verified",false)) else "1/2 · Полевой стол [E] — согласуйте печати"
 			return "1/2 · Подойдите к квитанциям в любом порядке · %d/3"%int(state.get("dispatch_count",0))
 		return "1/2 · Подойдите к трём отмеченным квитанциям · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
 	if mode=="demolition" and not route.is_empty() and stage<route.size():
@@ -615,7 +615,7 @@ func instruction() -> String:
 	if mode=="breach" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage<2 and not bool(state.get("route_terminal_started",false)):return "E — сверка путевого листа у первой отметки"
-			if stage==2 and bool(state.get("route_sheet_delivered",false)):return "3/4 · Лист принят · завершение" if bool(state.get("route_terminal_received",false)) else "3/4 · E — приём собранного листа"
+			if stage==2 and bool(state.get("route_sheet_delivered",false)):return "3/4 · Лист принят · завершение" if bool(state.get("route_terminal_received",false)) else "3/4 · E — печати приёмки листа"
 		if stage<2:return "Путевые отметки · %d/2 · ожидают подтверждения: %d" % [int(state.get("route_confirmed",0)),int(state.get("route_pending",0))] if int(state.get("route_pending",0))>0 else "Подтвердите две путевые отметки в любом порядке · %d/2" % int(state.get("route_confirmed",0))
 		if stage==2:return "3/4 · Принесите схему прохода · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "3/4 · Заберите собранную игровую схему"
 		return "4/4 · Завершите исходную игровую проверку прохода"
@@ -630,7 +630,7 @@ func instruction() -> String:
 		if stage==0:
 			if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 				if not bool(state.get("survey_terminal_started",false)):return "1/2 · E — полевой планшет площадок"
-				if int(state.get("survey_count",0))==3:return "1/2 · 3/3 · E — подтвердите реестр площадок"
+				if int(state.get("survey_count",0))==3:return "1/2 · 3/3 · E — согласуйте печати реестра"
 			var pending:=int(state.get("survey_pending",0))
 			return "1/2 · Подтверждено %d/3 · ждут: %d · освободите площадки" % [int(state.get("survey_count",0)),pending] if pending>0 else "1/2 · Подтвердите три отмеченные площадки в любом порядке · %d/3" % int(state.get("survey_count",0))
 		return "2/2 · Вернитесь к центральному сигналу и завершите задачу"
@@ -1486,7 +1486,7 @@ func field_terminal_offer()->Dictionary:
 		if stage<2 and not bool(state.get("route_terminal_started",false)):
 			return {"key":"route_waybill","kind":"path","pos":checkpoint,"title":"КАРТОТЕКА  /  ПУТЕВЫЕ ОТМЕТКИ"}
 		if stage==2 and bool(state.get("route_sheet_delivered",false)) and not bool(state.get("route_terminal_received",false)):
-			return {"key":"route_receipt","kind":"match","pos":zone,"title":"КАРТОТЕКА  /  ПРИЁМ ЛИСТА"}
+			return {"key":"route_receipt","kind":"stamps","pos":zone,"title":"КАРТОТЕКА  /  ПРИЁМ ЛИСТА"}
 	if mode=="upload":
 		if stage<2 and not bool(state.get("upload_terminal_started",false)):
 			return {"key":"upload_note","kind":"shape","pos":state.get("upload_record_pos",zone),"title":"АРХИВ  /  КОНТРОЛЬНАЯ ЗАПИСЬ"}
@@ -1496,12 +1496,12 @@ func field_terminal_offer()->Dictionary:
 		if not bool(state.get("dispatch_terminal_started",false)):
 			return {"key":"dispatch_labels","kind":"ledger","pos":state.get("dispatch_base",zone),"title":"ПОЛЕВОЙ СТОЛ  /  СВЕРКА КВИТАНЦИЙ"}
 		if int(state.get("dispatch_count",0))==3 and not bool(state.get("dispatch_terminal_verified",false)):
-			return {"key":"dispatch_registry","kind":"match","pos":state.get("dispatch_base",zone),"title":"ПОЛЕВОЙ СТОЛ  /  ПОДТВЕРЖДЕНИЕ ЗАПИСИ"}
+			return {"key":"dispatch_registry","kind":"stamps","pos":state.get("dispatch_base",zone),"title":"ПОЛЕВОЙ СТОЛ  /  ПОДТВЕРЖДЕНИЕ ЗАПИСИ"}
 	if mode=="clear" and stage==0:
 		if not bool(state.get("survey_terminal_started",false)):
 			return {"key":"survey_map","kind":"map","pos":zone,"title":"КАРТОТЕКА  /  ТРИ ПЛОЩАДКИ"}
 		if int(state.get("survey_count",0))==3 and not bool(state.get("survey_terminal_verified",false)):
-			return {"key":"survey_register","kind":"ledger","pos":zone,"title":"КАРТОТЕКА  /  РЕЕСТР ПЛОЩАДОК"}
+			return {"key":"survey_register","kind":"stamps","pos":zone,"title":"КАРТОТЕКА  /  РЕЕСТР ПЛОЩАДОК"}
 	if mode=="destroy":
 		if stage<2 and not bool(state.get("warehouse_terminal_started",false)):
 			return {"key":"warehouse_stock","kind":"ledger","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  БИРКИ"}

@@ -34,8 +34,9 @@ func _run()->void:
 		p.global_position=points[i];obj.tick(float(obj.state.survey_durations[i])+.1)
 	var b:bool=obj.stage==0 and obj.state.survey_count==3 and obj.state.survey_confirmed==[true,true,true]
 	p.global_position=obj.zone;world._open_field_terminal(p)
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var stamps:bool=panel.puzzle.kind=="stamps"
+	if not stamps:get_tree().quit(1);return
+	for v in panel.puzzle.scramble.duplicate():panel._stamp_press(int(v))
 	obj.tick(.1)
 	var c:bool=obj.stage==1 and obj.state.survey_terminal_verified and not obj.done and not panel.visible and not p.input_locked
 	print("CLEAR_TERMINAL entry_resume=",a," independent_sites=",b," final_registry=",c)
