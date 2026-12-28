@@ -25,7 +25,7 @@ func run()->void:
  w.camera.global_position=desk+Vector2(0,-12);w.camera.force_update_scroll()
  await get_tree().process_frame
  await RenderingServer.frame_post_draw
- var nav:bool=surf._navigation_title()=="Артиллерия" and surf._objective_target(p).distance_to(desk)<.1 and str(w._dispatch_prompt.text).contains("[E]")
+ var nav:bool=surf._navigation_title()=="Терминал · Ведомость" and surf._objective_target(p).distance_to(desk)<.1 and str(w._dispatch_prompt.text).contains("[E]")
  var clicked:bool=w._open_field_terminal(p)
  check(nav and clicked and w._field_terminal_obj==task,"actual task title, marker, hint and E panel refer to same desk")
  if clicked:w._close_field_terminal()

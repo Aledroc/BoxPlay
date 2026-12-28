@@ -33,7 +33,7 @@ func run()->void:
  w._hud.set_tracked_side(0)
  p.global_position=job.pin()-Vector2(120.,0.)
  var optional:=await refresh(w,p)
- check(int(optional.get("navigation_bearing",-1))==90 and int(optional.navigation_distance)==120 and Vector2(optional.navigation_direction).is_equal_approx(Vector2.RIGHT) and String(optional.navigation_title)==String(job.map_label()).capitalize(),"selected optional points east to actual job")
+ check(int(optional.get("navigation_bearing",-1))==90 and int(optional.navigation_distance)==120 and Vector2(optional.navigation_direction).is_equal_approx(Vector2.RIGHT) and String(optional.navigation_title)==("Терминал · "+str(w._hud.tracked_side().get("terminal_caption","")).capitalize() if bool(w._hud.tracked_side().get("terminal_ready",false)) else String(job.map_label()).capitalize()),"selected optional points east to actual job")
  w.phase="extraction";w.extraction_state="holding"
  p.global_position=w.extract_pos+Vector2(120.,0.)
  var evac:=await refresh(w,p)

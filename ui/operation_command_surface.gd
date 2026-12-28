@@ -259,6 +259,10 @@ func _navigation_title()->String:
   return "Терминал эвакуации" if mission.extraction_state=="idle" else "Вертолёт"
  var i:int=mission.station_index
  if mission.phase=="station" and i>=0 and i<mission.objectives.size():
+  if is_instance_valid(source.tactical_map):
+   var data:Array=source.tactical_map.objective_data
+   if i<data.size() and bool(data[i].get("terminal_ready",false)):
+    return "Терминал · "+str(data[i].get("terminal_caption","")).capitalize()
   var task:MissionObjective=mission.objectives[i]
   if task.mode=="rescue":
    var guide:Dictionary=mission.rescue_guidance(task,mission._get_local_player())
@@ -313,7 +317,7 @@ func _bearing(p:PlayerEntity)->void:
  var r:=Rect2(x-w*.5,top,w,48)
  _plate(r,GOLD,.64)
  var tracked:=_tracked_optional()
- var title:=_navigation_title() if tracked.is_empty() else str(tracked.codename).capitalize()
+ var title:=_navigation_title() if tracked.is_empty() else ("Терминал · "+str(tracked.get("terminal_caption","")).capitalize() if bool(tracked.get("terminal_ready",false)) else str(tracked.codename).capitalize())
  var route_color:=GOLD if tracked.is_empty() else Color("#d0bd7c")
  var target:Vector2=(Vector2(tracked.pos) if not tracked.is_empty() else _objective_target(p))-p.global_position
  var bearing_record:=route_bearing(target)

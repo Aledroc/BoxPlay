@@ -1099,6 +1099,34 @@ func _available_field_terminal_offer(target:Variant)->Dictionary:
 			return offers.get(idx,{})
 	return target.field_terminal_offer()
 
+# The existing map pin may become an interaction marker only when
+# that very offer is currently available to this local operative.
+# Carrying a real delivery or leaving the active phase takes priority.
+func _navigation_terminal_offer(target:Variant,actor:PlayerEntity)->Dictionary:
+	if not field_terminal_enabled() or phase not in ["station","extraction"] or not is_instance_valid(target) or target.done:return {}
+	if target is MissionObjective and (phase!="station" or target.failed):return {}
+	if is_instance_valid(actor) and actor.carrying_cargo:return {}
+	return _available_field_terminal_offer(target)
+
+func _terminal_map_caption(offer:Dictionary)->String:
+	if offer.is_empty():return ""
+	if str(offer.get("key","")) in ["search_receipt","rescue_receipt"]:return "ПРИЁМКА"
+	match str(offer.get("kind","")):
+		"restore":return "ОЧИСТКА"
+		"inspect":return "ОСМОТР"
+		"audit":return "РЕВИЗИЯ"
+		"pack","ledger":return "ВЕДОМОСТЬ"
+		"stamps","roster":return "РЕЕСТР"
+		"arcade":return "ЛЕНТА"
+		"timing":return "ПЕЧАТИ"
+		"path","map":return "МАРШРУТ"
+		"grid":return "СЕКТОРА"
+		"sort":return "ПОРЯДОК"
+		"lines":return "МОЗАИКА"
+		"digits":return "НОМЕР"
+		"echo":return "ПАМЯТЬ"
+		_:return "ТЕРМИНАЛ"
+
 func _nearest_field_terminal_offer(actor:PlayerEntity,radius:float)->Dictionary:
 	var candidates:Array=[]
 	if phase=="station":candidates.append_array(objectives)
@@ -5541,7 +5569,11 @@ func _nearest_rescue_target(actor:PlayerEntity)->Dictionary:
 # waiting. A separated escort with its own follower can go to reception;
 # an unassigned player is guided to a waiting survivor.
 func rescue_guidance(task:MissionObjective,actor:PlayerEntity)->Dictionary:
-	if task==null or task.mode!="rescue" or task.done or task.failed or not bool(task.state.get("started",false)):return {}
+	if task==null or task.mode!="rescue" or task.done or task.failed:return {}
+	var offer:=_navigation_terminal_offer(task,actor)
+	if str(offer.get("key",""))=="rescue_receipt":
+		return {"target":Vector2(offer.pos),"title":"Спасение · приёмка","waiting":[],"following":[],"owned":[],"receipt":true}
+	if not bool(task.state.get("started",false)):return {}
 	var waiting:Array[Node2D]=[]
 	var followed:Array[Node2D]=[]
 	var owned:Array[Node2D]=[]
@@ -6121,7 +6153,12 @@ func _update_station_markers() -> void:
 # Confirmed coarse search rings use the existing objective-ring packet.
 # Host and client never need a hidden document position in the map UI.
 func search_guidance(obj:MissionObjective,actor:PlayerEntity)->Dictionary:
-	if obj==null or obj.mode!="search" or obj.done or obj.failed or not bool(obj.state.get("started",false)):return {}
+	if obj==null or obj.mode!="search" or obj.done or obj.failed:return {}
+	var offer:=_navigation_terminal_offer(obj,actor)
+	if str(offer.get("key",""))=="search_receipt":
+		# Do not resurrect a stale cache pin after the final handoff.
+		return {"target":Vector2(offer.pos),"title":"Тайники · приёмка","area":false,"pins":[],"carrying":false,"receipt":true}
+	if not bool(obj.state.get("started",false)):return {}
 	var center:=actor.global_position if is_instance_valid(actor) else obj.zone
 	if _is_lan_client():
 		var records:Array=mission_state.get("tasks",[])
@@ -6250,6 +6287,7 @@ func _update_minimap(delta: float) -> void:
 	for p in get_alive_players():
 		p_pos.append(p.global_position)
 	var obj_data: Array[Dictionary] = []
+	var local_observer:=_get_local_player()
 	var tasks: Array = mission_state.get("tasks", []) if _is_lan_client() else []
 	for i in objectives.size():
 		var obj := objectives[i]
@@ -6270,9 +6308,15 @@ func _update_minimap(delta: float) -> void:
 			if not guide.is_empty():
 				pin.pos=guide.target
 				code=str(guide.title).replace("Спасение · ","").to_upper()
+		# This is a replacement of the existing pin, never a new mark.
+		var offer:=_navigation_terminal_offer(obj,local_observer)
+		if not offer.is_empty():
+			pin.pos=Vector2(offer.pos);search_area=false
 		obj_data.append({
 			"pos": pin.pos,
 			"codename": code,
+			"terminal_ready":not offer.is_empty(),
+			"terminal_caption":_terminal_map_caption(offer),
 			"search_area":search_area,
 			"done":obj.is_done(),
 			"failed":obj.is_failed(),
@@ -6299,7 +6343,6 @@ func _update_minimap(delta: float) -> void:
 			obj_data.append({"pos":pin.pos,"codename":ARCHIVE_ROLE_LABELS[int(pin.entry)],"done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	for pin in _capture_role_pins():
 		obj_data.append({"pos":pin.pos,"codename":"ПЛОЩАДКА" if int(pin.role)==0 else "ПОЛОТНО","done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
-	var local_observer:=_get_local_player()
 	_refresh_side_intel()
 	for i in side_jobs.size():
 		var job=side_jobs[i]
@@ -6310,7 +6353,9 @@ func _update_minimap(delta: float) -> void:
 		var guide:Dictionary={"pos":job.pin(),"codename":job.map_label()}
 		if job.has_method("map_guidance") and is_instance_valid(local_observer) and not local_observer.is_dead:
 			guide=job.map_guidance(local_observer.global_position)
-		obj_data.append({"pos":guide.pos,"codename":guide.codename,"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"mod_revealed":false,"mod_badges":[]})
+		var offer:=_navigation_terminal_offer(job,local_observer)
+		if not offer.is_empty():guide.pos=Vector2(offer.pos)
+		obj_data.append({"pos":guide.pos,"codename":guide.codename,"terminal_ready":not offer.is_empty(),"terminal_caption":_terminal_map_caption(offer),"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"mod_revealed":false,"mod_badges":[]})
 	_apply_side_rows()
 	if reserve_extraction_available():
 		obj_data.append({"pos":landing_pos,"codename":"РЕЗЕРВ","reserve_evac":true,"done":false,"active":true})

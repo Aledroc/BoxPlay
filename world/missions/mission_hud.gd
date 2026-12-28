@@ -353,9 +353,19 @@ class MissionMinimap extends Control:
 				draw_polyline(perimeter,Color(ZoneArt.INK,.9),3.0,true)
 				draw_polyline(perimeter,col,1.5,true)
 				if active:draw_circle(draw_p,2.0,col)
+			# A tiny printed register glyph sits INSIDE the already-existing
+			# marker. It changes only while an actual terminal awaits input.
+			var terminal_ready:bool=bool(obj.get("terminal_ready",false)) and not done and not failed
+			if terminal_ready:
+				var glyph_size:=Vector2(7.,9.) if show_labels else Vector2(5.,7.)
+				var paper:=Rect2(draw_p-glyph_size*.5,glyph_size)
+				draw_rect(paper.grow(1.),Color(ZoneArt.INK,.95))
+				draw_rect(paper,col,false,1.2)
+				draw_line(paper.position+Vector2(1.5,2.5),Vector2(paper.end.x-1.5,paper.position.y+2.5),col,1.,true)
+				draw_line(paper.position+Vector2(1.5,4.5),Vector2(paper.end.x-1.5,paper.position.y+4.5),col,1.,true)
 			if show_labels and not bool(obj.get("search_area",false)):
-				var label := str(obj.get("codename", ""))
-				_map_label(draw_p,label,12,col)
+				var label := str(obj.get("terminal_caption", "")) if terminal_ready else str(obj.get("codename", ""))
+				_map_label(draw_p,label,12,col,-9. if terminal_ready else 3.)
 				if bool(obj.get("mod_revealed", false)):
 					var badges: Array = obj.get("mod_badges", [])
 					if not badges.is_empty():
