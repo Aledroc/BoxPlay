@@ -637,6 +637,44 @@ func _refresh_side_intel()->void:
 			if d<distance:distance=d;nearest=j
 			if d<=SIDE_INTEL_SURVEY*SIDE_INTEL_SURVEY:_side_intel_known[j]=true;newly+=1
 		if newly==0 and nearest>=0:_side_intel_known[nearest]=true
+	# A decoded radio archive is a different kind of report: one useful
+	# still unknown objective on the actual return route, not a local scan.
+	for i in side_jobs.size():
+		var archive=side_jobs[i]
+		if archive.id!="side_jammer" or not archive.done or _side_intel_surveyed_posts.has(i):continue
+		if not _trophy_drop_nav_available():continue
+		_side_intel_surveyed_posts[i]=true
+		var revealed:=_radio_archive_return_index(i)
+		if revealed>=0:
+			_side_intel_known[revealed]=true
+			_notify("РАДИОАРХИВ · НА ПУТИ К ЭВАКУАЦИИ: "+str(side_jobs[revealed].title))
+
+
+func _intel_route_length(nav:RID,from:Vector2,to:Vector2)->float:
+	if from.distance_to(to)<2.:return 0.
+	var path:=NavigationServer2D.map_get_path(nav,from,to,true)
+	if path.size()<2 or path[0].distance_to(from)>40. or path[-1].distance_to(to)>40.:return INF
+	var length:=from.distance_to(path[0])+to.distance_to(path[-1])
+	for i in range(1,path.size()):length+=path[i-1].distance_to(path[i])
+	return length
+
+
+func _radio_archive_return_index(archive_index:int)->int:
+	if archive_index<0 or archive_index>=side_jobs.size() or not _trophy_drop_nav_available():return -1
+	var nav:=current_room.nav_region.get_navigation_map()
+	var from:Vector2=side_jobs[archive_index].zone
+	var best:=-1
+	var cost:=INF
+	for i in side_jobs.size():
+		if i==archive_index or _side_intel_is_known(i) or side_jobs[i].done:continue
+		var point:Vector2=side_jobs[i].zone
+		# Total walkable route; the direct route baseline is the same for
+		# all candidates. Do not select straight through a water obstacle.
+		var a:=_intel_route_length(nav,from,point)
+		var b:=_intel_route_length(nav,point,extract_pos)
+		if a+b<cost:
+			cost=a+b;best=i
+	return best
 
 func _tick_side_objectives(delta:float)->void:
 	if _is_lan_client() or _finished or phase=="landing":return

@@ -102,8 +102,29 @@ func _run()->void:
 		while int(panel.puzzle.lane)<int(v):panel.command("down")
 		while int(panel.puzzle.lane)>int(v):panel.command("up")
 		panel.command("confirm")
-	p.global_position+=Vector2(120,120);world._tick_side_objectives(3.1)
-	var c:bool=arcade and rejected and automatic and pending and job.done and world._side_bonus()>=job.bonus_xp and not p.input_locked and not world._finished
+	p.global_position+=Vector2(120,120)
+	world._refresh_side_intel()
+	var before_mask:=world._side_intel_mask()
+	var job_index:=world.side_jobs.find(job)
+	var revealed:=world._radio_archive_return_index(job_index)
+	var old_record:Dictionary={}
+	world._update_minimap(1.)
+	for item in world._hud.tactical_map.objective_data:
+		if int(item.get("side_index",-1))==revealed:old_record=item.duplicate();break
+	world._tick_side_objectives(3.1)
+	world._refresh_side_intel();world._apply_side_rows();world._update_minimap(1.)
+	var after_mask:=world._side_intel_mask()
+	var exact:Dictionary={}
+	for item in world._hud.tactical_map.objective_data:
+		if int(item.get("side_index",-1))==revealed:exact=item.duplicate();break
+	world._refresh_side_intel()
+	var useful:bool=revealed>=0 and bool(old_record.get("optional_area",false)) and after_mask==(before_mask|(1<<revealed)) and not exact.is_empty() and not exact.get("optional_area",false) and str(exact.title)==world.side_jobs[revealed].title and world._side_intel_mask()==after_mask
+	print("ARCHIVE_RETURN_INTEL before=",before_mask," revealed=",revealed," after=",after_mask," ok=",useful)
+	if useful and "--capture" in OS.get_cmdline_user_args():
+		world._update_dispatch_prompt(p);world._hud.toggle_tactical_map()
+		for i in 6:await get_tree().process_frame
+		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-transcript/return-intel.png")
+	var c:bool=arcade and rejected and automatic and pending and job.done and world._side_bonus()>=job.bonus_xp and not p.input_locked and not world._finished and useful
 	print("SIDE_TRANSCRIPT_TERMINAL physical_entry=",a," independent_carry_drop=",b," receipt_process=",c)
 	world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)

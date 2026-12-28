@@ -236,6 +236,8 @@ func progress()->float:
 		2:return .75+.25*elapsed/CLOSE_HOLD
 	return 1.
 
+func benefit_description()->String:return "Уточняет неизвестную цель к эвакуации"
+
 func status()->String:
 	match stage:
 		0:return "ЖУРНАЛ %d%%"%roundi(elapsed/HOLD*100.) if bool(state.get("transcript_terminal_started",false)) else "E · ПРОЧИТАТЬ ЖУРНАЛ"

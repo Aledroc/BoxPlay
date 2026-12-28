@@ -19,6 +19,8 @@ var last_send:=0
 var last_layout:=0
 var finish_at:=0
 var busy:=false
+var route_revealed:=-1
+var prior_intel:=0
 
 func _ready()->void:
 	host="--client" not in OS.get_cmdline_user_args()
@@ -142,6 +144,14 @@ func _process(_delta:float)->void:
 			_check(not local.input_locked,"guest solves final archive")
 		6:
 			if not job.done:return
+			var reported:=int(expected.get("revealed",-1))
+			var mask:=int(expected.get("intel",-1))
+			if world._side_intel_mask()!=mask:return
+			world._update_minimap(1.)
+			var exact:Dictionary={}
+			for item in world._hud.tactical_map.objective_data:
+				if int(item.get("side_index",-1))==reported:exact=item;break
+			_check(reported>=0 and world._side_intel_is_known(reported) and not exact.is_empty() and not exact.get("optional_area",false) and str(exact.title)==world.side_jobs[reported].title,"guest receives actual return intel and exact map mark")
 			_check(job.ownership==[5,5,5] and job.cursor==3 and world._side_bonus()==job.bonus_xp,"shared 180 XP only after receipt")
 	_ack(n)
 	if n==6:
@@ -174,8 +184,12 @@ func _advance(n:int)->void:
 			local.global_position=job.zone;job.tick(.1)
 			_check(job.stage==2 and job.cursor==3 and world._side_bonus()==0,"three delivered, final receipt still outstanding")
 		6:
+			world._refresh_side_intel()
+			prior_intel=world._side_intel_mask();route_revealed=world._radio_archive_return_index(job_idx)
 			job.tick(job.CLOSE_HOLD+.1)
+			world._refresh_side_intel()
+			_check(route_revealed>=0 and world._side_intel_mask()==(prior_intel|(1<<route_revealed)),"one previously unknown task on real return route")
 			_check(job.done and world._side_bonus()==180,"host final reward exactly once")
 	world._refresh_side_intel();world._apply_side_rows()
 	world._publish_mission_state(null);world._broadcast_world_snapshot()
-	nm.send_world_event("qa_archive_expected",{"step":n})
+	nm.send_world_event("qa_archive_expected",{"step":n,"revealed":route_revealed,"intel":world._side_intel_mask()})

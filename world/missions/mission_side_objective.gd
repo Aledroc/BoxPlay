@@ -113,6 +113,8 @@ func count()->int:
 func progress()->float:
 	return .6*clampf(elapsed/OPEN_TIME,0.,1.)+.2*count()
 
+func benefit_description()->String:return "Две одноразовые порции припасов"
+
 func status()->String:
 	if done:return "ГОТОВО"
 	if flags&1:return "ПАКЕТЫ %d/2"%count()
