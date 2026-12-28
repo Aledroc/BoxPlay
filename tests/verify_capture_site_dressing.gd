@@ -20,6 +20,7 @@ func _run()->void:
     print("CAPTURE_PLAN seed=",seed," level=",level," expanded=",not site.is_empty()," border=",site.get("border_count",0))
     if site.is_empty():continue
     var count:int=plan.props.filter(func(prop):return int(prop.get("site_index",-1))==int(station.index)).size()
+    check(site.parts.any(func(part):return part.role=="journal_kiosk" and float(part.width)>=180.) and site.parts.any(func(part):return part.role=="banner_store" and float(part.width)>=142.),"human-scale two work buildings")
     check(site.stage_points.size()==2 and site.border_count>=2 and site.parts.size()>=6 and count==site.parts.size()+2 and site.access_path.size()>=2,"complete signal post with actual work positions")
     check(Vector2(site.anchor).distance_to(Vector2(station.pos))<=211. and site.stage_points[0].distance_to(site.stage_points[1])>=110.,"original flag pole and separate journal/banner")
     if seed_value<0:seed_value=seed;chosen_level=level

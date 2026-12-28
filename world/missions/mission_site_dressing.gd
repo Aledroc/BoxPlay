@@ -14,9 +14,9 @@ const OUTPOST_PARTS:=[
 	{"role":"sandbags_east","art":"site_sandbags.svg","at":Vector2(182,45),"width":106.,"foot":Vector2(79,26),"anchor":.76,"shadow_kind":"sandbags","flip_h":true}
 ]
 const CAPTURE_PARTS:=[
-	{"role":"journal_kiosk","art":"compound_signal_hall.svg","at":Vector2(-165,-89),"width":122.,"foot":Vector2(88,45),"anchor":.78,"shadow_kind":"hut"},
-	{"role":"banner_store","art":"capture_flag_store.svg","at":Vector2(155,102),"width":79.,"foot":Vector2(58,30),"anchor":.79,"shadow_kind":"samples"},
-	{"role":"signal_platform","art":"capture_watch.svg","at":Vector2(117,-152),"width":84.,"foot":Vector2(53,42),"anchor":.86,"shadow_kind":"hut"},
+	{"role":"journal_kiosk","art":"capture_signal_hall.svg","at":Vector2(-208,-116),"width":200.,"foot":Vector2(136,70),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"banner_store","art":"capture_textile_bay.svg","at":Vector2(185,126),"width":158.,"foot":Vector2(107,58),"anchor":.79,"shadow_kind":"hut"},
+	{"role":"signal_platform","art":"capture_watch.svg","at":Vector2(132,-183),"width":106.,"foot":Vector2(67,50),"anchor":.86,"shadow_kind":"hut"},
 	{"role":"sandbags_post","art":"site_sandbags.svg","at":Vector2(-91,157),"width":88.,"foot":Vector2(63,24),"anchor":.76,"shadow_kind":"sandbags"},
 	{"role":"sandbags_signal","art":"site_sandbags.svg","at":Vector2(186,-25),"width":82.,"foot":Vector2(59,24),"anchor":.76,"shadow_kind":"sandbags","flip_h":true}
 ]
@@ -899,10 +899,12 @@ static func _capture_layout(plan:Dictionary,station:Dictionary,center:Vector2)->
 			for i in CAPTURE_PARTS.size():
 				var definition:Dictionary=CAPTURE_PARTS[i]
 				var item:Dictionary=definition.duplicate()
+				if compact and i<2:
+					item.width=float(item.width)*.90;item.foot=Vector2(item.foot)*.90
 				var placed:=false
-				var distance_scale:=.86 if compact else 1.
+				var distance_scale:=.93 if compact else 1.
 				for turn_off in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if i>=2 or compact else [0.]):
-					for radius_scale in ([1.,1.12,.92,1.22] if i>=2 or compact else [1.]):
+					for radius_scale in ([1.,1.12,.92,1.22,1.38] if i>=2 or compact else [1.]):
 						var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(turn_off))*distance_scale*float(radius_scale)).snapped(Vector2(.25,.25))
 						var foot:Vector2=item.foot
 						var reserve:=maxf(foot.length()*.5+16.,float(item.width)*.5+4.)
@@ -914,8 +916,13 @@ static func _capture_layout(plan:Dictionary,station:Dictionary,center:Vector2)->
 			if not valid or parts.size()<4:continue
 			var stage_points:Array[Vector2]=[]
 			for part in parts.slice(0,2):
-				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+28.)).snapped(Vector2(.25,.25))
-				if point.distance_to(center)<65. or point.distance_to(zone)<58. or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+21.):valid=false;break
+				var point:=Vector2.INF
+				var reach:=maxf(Vector2(part.foot).length()*.5+30.,float(part.width)*.5+22.)
+				for dir in [Vector2(-.42,.91),Vector2(.16,.99),Vector2(-.75,.65),Vector2(.75,.65),Vector2(-1,0),Vector2(1,0)]:
+					var trial:Vector2=(Vector2(part.pos)+dir.normalized()*reach).snapped(Vector2(.25,.25))
+					if trial.distance_to(center)>=65. and trial.distance_to(zone)>=58. and _safe(plan,trial,28.,station,false) and not parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+21.) and not stage_points.any(func(p):return trial.distance_to(p)<110.):
+						point=trial;break
+				if not point.is_finite() or point.distance_to(center)<65. or point.distance_to(zone)<58. or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+21.):valid=false;break
 				stage_points.append(point)
 			if not valid or stage_points.size()!=2 or stage_points[0].distance_to(stage_points[1])<110.:continue
 			var access:=_access_path(plan,station,center,parts)
