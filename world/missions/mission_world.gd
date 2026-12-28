@@ -188,6 +188,7 @@ var _minimap_timer: float = 0.0
 var landing_pos: Vector2 = Vector2(560.0, 560.0)
 var extract_pos: Vector2 = Vector2(3040.0, 3040.0)
 var _trophies: Array[TrophyPickup] = []
+var _trophy_ground_ready:=false
 var _field_stashes:Array[SupplyPickup]=[]
 var _field_stashes_spawned:=false
 var _field_stashes_ready:=false
@@ -3487,6 +3488,52 @@ func _spawn_trophies() -> void:
 			var t_id := String(entry.get("id", ""))
 			spawn_trophy(t_type, pos, t_id)
 	_spawn_trophy_sites(true)
+	_repair_runtime_trophy_ground.call_deferred()
+
+# Static placement handles authored roofs. Final streamed terrain physics
+# can still add a tiny collision; repair only loose generated tokens during
+# insertion on the authoritative side, never discard or recreate a token.
+func _repair_runtime_trophy_ground()->void:
+	if _is_lan_client():return
+	for attempt in 8:
+		for i in 4:await get_tree().physics_frame
+		await get_tree().process_frame
+		if not is_inside_tree() or _finished:return
+		if _trophy_drop_nav_available():break
+	if not _trophy_drop_nav_available():
+		_trophy_ground_ready=true;return
+	var ground=preload("res://world/missions/trophy_ground_placement.gd")
+	var exclusions:Array[Rect2]=[]
+	exclusions.assign(plan.get("trophy_prop_exclusions",[]))
+	var lookup:Dictionary={}
+	for trophy in _trophies:
+		if is_instance_valid(trophy):lookup[trophy.trophy_id]=trophy
+	var reserved:Array[Vector2]=[]
+	for entry in plan.trophies:
+		var trophy:TrophyPickup=lookup.get(str(entry.id))
+		if not is_instance_valid(trophy) or trophy.is_collected:continue
+		var point:=trophy.global_position
+		if not _trophy_reachable_ground(point):
+			var angle:=float(posmod(hash(str(entry.id)+":ground"),360))*PI/180.
+			var chosen:=Vector2.INF
+			for r in [20.,36.,52.,76.,105.,145.,195.,260.,350.,480.]:
+				for i in 16:
+					var trial:Vector2=(point+Vector2.from_angle(angle+TAU*float(i)/16.)*float(r)).snapped(Vector2(.25,.25))
+					if reserved.any(func(at):return at.distance_to(trial)<22.):continue
+					if not ground.clear(plan,trial,exclusions) or not _trophy_reachable_ground(trial):continue
+					chosen=trial;break
+				if chosen.is_finite():break
+			if chosen.is_finite():
+				trophy.global_position=chosen
+				trophy.reset_physics_interpolation()
+		reserved.append(trophy.global_position)
+	_trophy_ground_ready=true
+
+func _trophy_reachable_ground(point:Vector2)->bool:
+	if not is_spawn_pos_walkable(point,0.):return false
+	var path:=NavigationServer2D.map_get_path(current_room.nav_region.get_navigation_map(),landing_pos,point,true)
+	return path.size()>1 and Vector2(path[-1]).distance_to(point)<40.
+
 
 func _spawn_trophy_sites(spawn_drops:bool)->void:
 	for site in plan.get("trophy_sites", []):

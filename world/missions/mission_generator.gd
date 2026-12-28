@@ -690,6 +690,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	# This is a read-only survey of the finished terrain, not another RNG draw.
 	plan_dict["landing_sites"] = survey_landing_sites(plan_dict)
 	preload("res://world/missions/mission_site_dressing.gd").populate(plan_dict)
+	preload("res://world/missions/trophy_ground_placement.gd").repair(plan_dict)
 	_paint_trails_to_splat(plan_dict.get("site_trails",[]), noise_data["splat"], MAP_WIDTH, 38.0)
 	return plan_dict
 

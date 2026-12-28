@@ -14,6 +14,9 @@ var last_send:=0
 var failures:=0
 var finish_at:=0
 var last_status:=0
+var ground_trophy:TrophyPickup
+var ground_pos:=Vector2.ZERO
+var trophy_before:=0
 func _ready()->void:
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	host="--client" not in OS.get_cmdline_user_args()
@@ -113,6 +116,23 @@ func _process(_delta:float)->void:
 			check(guest.medkits==PlayerEntity.MAX_MEDKITS and supplies().size()==1 and world._side_bonus()==cache.bonus_xp,"authoritative guest inventory consumes one package, no duplicates")
 			step=4;publish(4)
 		elif step==4 and ack>=4:
+			var entries:Array=world.plan.trophies.filter(func(e):return e.id=="trophy_5")
+			if entries.size()!=1:get_tree().quit(1);return
+			ground_pos=Vector2(entries[0].pos)
+			for t in world._trophies:
+				if is_instance_valid(t) and t.trophy_id=="trophy_5":ground_trophy=t;break
+			check(is_instance_valid(ground_trophy) and world.is_spawn_pos_walkable(ground_pos,0.) and not world.plan.trophy_prop_exclusions.any(func(r):return r.has_point(ground_pos)),"actual repaired dogtag on dry exposed ground")
+			if not is_instance_valid(ground_trophy):get_tree().quit(1);return
+			trophy_before=int(guest.carried_trophies.dogtag)
+			guest.global_position=ground_pos;guest.input_locked=false
+			world.mission_state["qa_ground_pos"]=ground_pos
+			world.mission_state["qa_ground_before"]=trophy_before
+			world.mission_state["qa_ground_hash"]=hash(world.plan.trophies)
+			step=5;publish(5)
+		elif step==5 and ack>=5 and not is_instance_valid(ground_trophy):
+			check(int(guest.carried_trophies.dogtag)==trophy_before+1,"host confirms guest real relocated trophy pickup")
+			step=6;publish(6)
+		elif step==6 and ack>=6:
 			print("CACHE_LAN_RESULT host failures=",failures);finish_at=now+2000
 		if now-last_send>=200:
 			last_send=now;world._publish_mission_state(null);world._broadcast_world_snapshot()
@@ -145,6 +165,20 @@ func _process(_delta:float)->void:
 	elif seen==4:
 		if supplies().size()!=1 or p.medkits!=PlayerEntity.MAX_MEDKITS:return
 		check(world._side_bonus()==cache.bonus_xp and supplies()[0].global_position.distance_to(cache.points[0])<3.,"depleted package removed remotely while other remains")
+	elif seen==5:
+		ground_pos=Vector2(world.mission_state.qa_ground_pos)
+		if p.global_position.distance_to(ground_pos)>18.:return
+		var candidate:TrophyPickup
+		for t in world._trophies:
+			if is_instance_valid(t) and t.global_position.distance_to(ground_pos)<1. and t.trophy_type=="dogtag":candidate=t;break
+		if not is_instance_valid(candidate):return
+		check(hash(world.plan.trophies)==int(world.mission_state.qa_ground_hash) and candidate.visual_replica,"same repaired plan and actual world trophy on guest")
+		p.global_position=ground_pos;p.input_locked=false
+		press_e()
+	elif seen==6:
+		if int(p.carried_trophies.dogtag)!=int(world.mission_state.qa_ground_before)+1:return
+		if world._trophies.any(func(t):return is_instance_valid(t) and t.global_position.distance_to(ground_pos)<1.):return
+		check(true,"guest inventory and disappearance confirmed for relocated trophy")
 	step=seen;nm.send_client_ping(Vector2(-10000.,float(seen)))
-	if seen==4:
+	if seen==6:
 		print("CACHE_LAN_RESULT client failures=",failures);finish_at=now+400
