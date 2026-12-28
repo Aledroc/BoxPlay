@@ -3,6 +3,48 @@ extends RefCounted
 
 ## Static definitions for general stratagems (DESIGN_HD1_VIETNAM.md §10.2).
 
+# Canonical progression for selectable in-game calls, independent of
+# similarly named inventory items. The three general calls are always issued.
+const REQUIRED_RANKS:Dictionary={
+	"reinforce":1,"resupply":1,"extraction":1,
+	"turret_m60":1,"barricade_sandbags":1,"flare":1,"artillery_105":1,
+	"prc25":2,"flak_m69":2,"bird_dog":3,"jeep_m151":4,
+	"turret_m2":5,"napalm_f4":5,"m79":6,"m60":8,"turret_mortar":10,
+	"flamethrower_m2a1":11,"ac47_spooky":12,"furry_mech":13,
+	"agent_orange":15,"turret_flamer":17,"turret_rocket":19,"b52":20,"m67":23
+}
+const STARTER_STRATAGEMS:Array[String]=["turret_m60","barricade_sandbags","flare","artillery_105"]
+
+static func required_rank(id:String)->int:
+	return int(REQUIRED_RANKS.get(id,99))
+
+static func unlocked_at_rank(id:String,rank:int)->bool:
+	return STRATAGEMS.has(id) and required_rank(id)<=rank
+
+static func selectable_ids()->Array[String]:
+	var out:Array[String]=[]
+	out.append_array(get_turret_ids());out.append_array(get_strike_ids());out.append_array(get_equipment_ids())
+	return out
+
+static func unlocked_selectable(rank:int)->Array[String]:
+	var out:Array[String]=[]
+	for id in selectable_ids():
+		if unlocked_at_rank(id,rank):out.append(id)
+	out.sort_custom(func(a:String,b:String)->bool:return required_rank(a)<required_rank(b))
+	return out
+
+static func normalize_selection(ids:Array,rank:int)->Array[String]:
+	var pool:=unlocked_selectable(rank)
+	var result:Array[String]=["","","",""]
+	for i in mini(4,ids.size()):
+		var id:=str(ids[i])
+		if id in pool and not id in result:result[i]=id
+	for i in 4:
+		if not result[i].is_empty():continue
+		for candidate in pool:
+			if not candidate in result:result[i]=candidate;break
+	return result
+
 const DIR_UP := "U"
 const DIR_DOWN := "D"
 const DIR_LEFT := "L"

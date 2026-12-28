@@ -1,6 +1,15 @@
 extends RefCounted
 ## Mission-only team choices. No equipment replacement or rank purchase.
 const IDS:Array[String]=["march","medic","survey","logistics"]
+const RANKS:Dictionary={"march":1,"medic":1,"survey":2,"logistics":3}
+static func required_rank(id:String)->int:
+ return 1 if id.is_empty() else int(RANKS.get(id,99))
+static func unlocked_at_rank(id:String,rank:int)->bool:
+ return id.is_empty() or (IDS.has(id) and required_rank(id)<=rank)
+static func sanitize_at_rank(raw:Variant,rank:int)->String:
+ var id:=sanitize(raw)
+ return id if unlocked_at_rank(id,rank) else ""
+
 const DEFINITIONS:Dictionary={
  "march":{"name":"МАРШЕВЫЙ РИТМ","short":"МАРШ","detail":"Выносливость каждого участника +15%.","icon":"res://assets/lobby/squad_preparation/march.svg"},
  "medic":{"name":"ПОЛЕВАЯ ПЕРЕВЯЗКА","short":"САНИТАР","detail":"Лечение себя и помощь союзнику на 20% быстрее.","icon":"res://assets/lobby/squad_preparation/medic.svg"},
@@ -30,6 +39,6 @@ static func freeze(profiles:Dictionary,slots:Array)->Array[String]:
  for slot in slots:
   var profile:Variant=profiles.get(int(slot),{})
   if not profile is Dictionary:continue
-  var id:=sanitize(profile.get("support",""))
+  var id:=sanitize_at_rank(profile.get("support",""),int(profile.get("rank",1)))
   if not id.is_empty() and not result.has(id):result.append(id)
  return result

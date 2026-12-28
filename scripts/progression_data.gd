@@ -3,6 +3,7 @@ extends RefCounted
 
 ## Player rank table (1..25) and mission XP calculation per DESIGN_HD1_VIETNAM.md §11.3 & §12.1.
 
+const SQUAD_PREPARATION=preload("res://scripts/squad_preparation.gd")
 const MAX_RANK: int = 25
 const RANDOM_LOADOUT_XP_RATE:=0.25
 
@@ -37,7 +38,16 @@ const RANK_TABLE: Array[Dictionary] = [
 
 static func get_rank_entry(rank: int) -> Dictionary:
 	var idx := clampi(rank, 1, MAX_RANK) - 1
-	return (RANK_TABLE[idx] as Dictionary).duplicate()
+	var entry:Dictionary=RANK_TABLE[idx].duplicate(true)
+	var ids:=get_unlocks_for_rank(idx+1)
+	var names:Array[String]=[]
+	for id in ids:
+		var data:=SQUAD_PREPARATION.definition(id) if id in SQUAD_PREPARATION.IDS else (StratagemData.get_stratagem(id) if StratagemData.STRATAGEMS.has(id) else WeaponData.get_weapon(id))
+		names.append(str(data.get("name",id)))
+	entry["unlock_ids"]=ids
+	entry["unlock_id"]=ids[0] if not ids.is_empty() else ""
+	entry["unlock_name"]=", ".join(names)
+	return entry
 
 
 static func get_rank_title(rank: int) -> String:
@@ -46,17 +56,16 @@ static func get_rank_title(rank: int) -> String:
 
 static func get_unlocks_for_rank(rank: int) -> Array[String]:
 	var out: Array[String] = []
-	var entry := get_rank_entry(rank)
-	var raw_ids: Variant = entry.get("unlock_ids", [])
-	if raw_ids is Array and not (raw_ids as Array).is_empty():
-		for item in (raw_ids as Array):
-			var uid := String(item).strip_edges()
-			if not uid.is_empty() and not out.has(uid):
-				out.append(uid)
-	else:
-		var uid := String(entry.get("unlock_id", "")).strip_edges()
-		if not uid.is_empty():
-			out.append(uid)
+	var entry:Dictionary=RANK_TABLE[clampi(rank,1,MAX_RANK)-1]
+	for raw in entry.get("unlock_ids",[]):
+		var uid:=str(raw).strip_edges()
+		# Keep canonical weapon unlocks; outdated stratagem aliases are
+		# replaced by actual catalogue IDs below.
+		if WeaponData.WEAPONS.has(uid) and not out.has(uid):out.append(uid)
+	for id in StratagemData.selectable_ids():
+		if StratagemData.required_rank(id)==rank and not out.has(id):out.append(id)
+	for id in SQUAD_PREPARATION.IDS:
+		if SQUAD_PREPARATION.required_rank(id)==rank and not out.has(id):out.append(id)
 	return out
 
 
@@ -66,6 +75,9 @@ static func get_required_rank_for_item(item_id: String) -> int:
 		return 1
 	if WeaponData.has_weapon(needle):
 		needle = WeaponData.resolve_id(needle)
+	elif StratagemData.STRATAGEMS.has(needle):
+		return StratagemData.required_rank(needle)
+	elif needle in SQUAD_PREPARATION.IDS:return SQUAD_PREPARATION.required_rank(needle)
 	for entry in RANK_TABLE:
 		var r := int(entry.get("rank", 1))
 		var ids := get_unlocks_for_rank(r)

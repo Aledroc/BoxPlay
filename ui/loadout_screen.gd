@@ -16,7 +16,7 @@ const SQUAD_PREPARATION:=preload("res://scripts/squad_preparation.gd")
 const MAX_PLAYERS:=4
 const STRATAGEM_SLOT_COUNT:=4
 const DEFAULT_UTILITY_TOOL:="machete"
-const DEFAULT_STRATAGEMS:Array[String]=["turret_m60","napalm_f4","m60","artillery_105"]
+const DEFAULT_STRATAGEMS:Array[String]=StratagemData.STARTER_STRATAGEMS
 const PRIMARY_WEAPONS:Array[String]=["shotgun","uzi"]
 const SECONDARY_WEAPONS:Array[String]=["pistol"]
 const GRENADE_WEAPONS:Array[String]=["grenade"]
@@ -233,6 +233,7 @@ func open_loadout(roster:Dictionary,slot:int=1)->void:
 	_close_briefing();_refresh_mission_header()
 	current_support=""
 	local_slot=clampi(slot,1,MAX_PLAYERS);is_ready=false;all_ready=false;random_active=false
+	current_stratagems=StratagemData.normalize_selection(current_stratagems,_rank())
 	_roster=roster.duplicate(true);planned_first_goal=int(_roster.get(1,{}).get("first_goal",-1));planned_landing_site=int(_roster.get(1,{}).get("landing_site",0))
 	_drawer.hide()
 	_notice.text="СНАРЯЖЕНИЕ · СТРАТАГЕМЫ · ПОДГОТОВКА ОТРЯДА · ГОТОВНОСТЬ."
@@ -340,7 +341,7 @@ func set_weapon(category:String,weapon_id:String)->void:
 		current_weapons[i]=weapon_id;_handle_loadout_modified()
 
 func set_stratagem(slot_index:int,stratagem_id:String)->void:
-	if slot_index<0 or slot_index>=STRATAGEM_SLOT_COUNT or not _available_stratagem_ids.has(stratagem_id):return
+	if slot_index<0 or slot_index>=STRATAGEM_SLOT_COUNT or not _available_stratagem_ids.has(stratagem_id) or not StratagemData.unlocked_at_rank(stratagem_id,_rank()):return
 	if current_stratagems[slot_index]!=stratagem_id:
 		var old_slot:=current_stratagems.find(stratagem_id)
 		if old_slot>=0:current_stratagems[old_slot]=current_stratagems[slot_index]
@@ -354,7 +355,7 @@ func _support_owner(id:String)->String:
 	return ""
 
 func set_support(id:String)->bool:
-	if camp_mode or (not id.is_empty() and SQUAD_PREPARATION.sanitize(id).is_empty()):return false
+	if camp_mode or not SQUAD_PREPARATION.unlocked_at_rank(id,_rank()):return false
 	var owner:=_support_owner(id)
 	if not owner.is_empty():
 		_notice.text="УСИЛИТЕЛЬ ЗАНЯТ: "+owner
@@ -405,13 +406,7 @@ func _apply_preset(index:int)->void:
 	for i in CATEGORY_IDS.size():
 		var id:=str(weaps[i]) if i<weaps.size() else str(fallback.weapons[i])
 		current_weapons[i]=id if _choices(CATEGORY_IDS[i]).has(id) and _weapon_unlocked(id) else str(fallback.weapons[i])
-	var used:Dictionary={}
-	for i in STRATAGEM_SLOT_COUNT:
-		var sid:=str(strats[i]) if i<strats.size() else str(fallback.stratagems[i])
-		if not _available_stratagem_ids.has(sid) or used.has(sid):
-			for candidate in _available_stratagem_ids:
-				if not used.has(candidate):sid=candidate;break
-		current_stratagems[i]=sid;used[sid]=true
+	current_stratagems=StratagemData.normalize_selection(strats,_rank())
 
 func select_preset(index:int)->void:
 	if index<0 or index>=3:return
@@ -793,17 +788,33 @@ func _rebuild_drawer_list()->void:
 		for id in options:
 			var def:=SQUAD_PREPARATION.definition(id)
 			var owner:=_support_owner(id)
-			var row:=_button(str(def.name)+("  ×" if not owner.is_empty() else ""),14,Vector2(276,53))
-			row.clip_text=true;row.alignment=HORIZONTAL_ALIGNMENT_LEFT;row.icon=SQUAD_PREPARATION.icon(id);row.expand_icon=true
+			var unlocked:=SQUAD_PREPARATION.unlocked_at_rank(id,_rank())
+			var row:=_button((str(def.name) if unlocked else "🔒 %d · %s"%[SQUAD_PREPARATION.required_rank(id),str(def.name)])+("  ×" if not owner.is_empty() else ""),14,Vector2(276,53))
+			row.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;row.tooltip_text=str(def.name);row.alignment=HORIZONTAL_ALIGNMENT_LEFT;row.icon=SQUAD_PREPARATION.icon(id);row.expand_icon=true
 			row.add_theme_constant_override("icon_max_width",60)
 			row.add_theme_stylebox_override("normal",VietnamTheme.flat_style(Color("#425034") if id==current_support else Color("#303c27"),Color("#c1ab72") if id==current_support else INK,2,2,7,5))
 			row.pressed.connect(_inspect.bind(id));_drawer_list.add_child(row)
 		return
 	var choices:Array[String]=_choices(CATEGORY_IDS[_drawer_slot]) if _drawer_kind=="weapon" else _available_stratagem_ids+StratagemData.get_general_ids()
+	var ordered:=choices.duplicate()
+	choices.sort_custom(func(a:String,b:String)->bool:
+		if _drawer_kind=="stratagem":
+			var ga:=a in StratagemData.get_general_ids()
+			var gb:=b in StratagemData.get_general_ids()
+			if ga!=gb:return not ga
+		var aa:=_weapon_unlocked(a) if _drawer_kind=="weapon" else StratagemData.unlocked_at_rank(a,_rank()) and a not in StratagemData.get_general_ids()
+		var bb:=_weapon_unlocked(b) if _drawer_kind=="weapon" else StratagemData.unlocked_at_rank(b,_rank()) and b not in StratagemData.get_general_ids()
+		if aa!=bb:return aa
+		var ra:=int(WeaponData.get_weapon(a).get("rank",1)) if _drawer_kind=="weapon" else StratagemData.required_rank(a)
+		var rb:=int(WeaponData.get_weapon(b).get("rank",1)) if _drawer_kind=="weapon" else StratagemData.required_rank(b)
+		return ra<rb if ra!=rb else ordered.find(a)<ordered.find(b))
 	for id in choices:
 		var name:=_weapon_name(id) if _drawer_kind=="weapon" else str(StratagemData.get_stratagem(id).get("name",id))
-		var unlocked:=_drawer_kind!="weapon" or _weapon_unlocked(id)
-		var row:=_button(name if unlocked else "🔒 "+name+"  ·  "+_weapon_lock_text(id).replace("🔒 ",""),13,Vector2(276,42));row.clip_text=true
+		var unlocked:=_weapon_unlocked(id) if _drawer_kind=="weapon" else StratagemData.unlocked_at_rank(id,_rank())
+		var lock_text:=_weapon_lock_text(id) if _drawer_kind=="weapon" else "🔒 РАНГ %d"%StratagemData.required_rank(id)
+		if _drawer_kind=="stratagem" and id in StratagemData.get_general_ids():name+=" · ОБЩИЙ"
+		var req:=int(WeaponData.get_weapon(id).get("rank",1)) if _drawer_kind=="weapon" else StratagemData.required_rank(id)
+		var row:=_button(name if unlocked else "🔒 %d · %s"%[req,name],13,Vector2(276,42));row.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;row.tooltip_text=name if unlocked else name+" · "+lock_text
 		row.icon=_weapon_icon(id) if _drawer_kind=="weapon" else StratagemData.load_icon(id);row.expand_icon=true
 		row.add_theme_constant_override("icon_max_width",58)
 		if _drawer_kind=="stratagem":row.add_theme_stylebox_override("normal",VietnamTheme.flat_style(PANEL,StratagemData.category_color(id),1,3,6,4))
@@ -830,7 +841,9 @@ func _refresh_preview()->void:
 		_drawer_stats.text=str(def.detail)
 		_drawer_detail.text="Эффект действует на каждого бойца до конца операции. Выбрать повторно нельзя. Без карточки вылет разрешён."
 		_drawer_notice.text="УЖЕ ВЫБРАЛ: "+owner if not owner.is_empty() else "ДОСТУПНО" if not id.is_empty() else "БЕЗ ДОПОЛНИТЕЛЬНОЙ ПОДГОТОВКИ"
-		_drawer_pick.disabled=not owner.is_empty()
+		var unlocked:=SQUAD_PREPARATION.unlocked_at_rank(id,_rank())
+		if not unlocked:_drawer_notice.text="🔒 РАНГ %d"%SQUAD_PREPARATION.required_rank(id)
+		_drawer_pick.disabled=not owner.is_empty() or not unlocked
 		if _drawer.visible:_fit_drawer.call_deferred()
 		return
 	if _drawer_kind=="weapon":
@@ -846,10 +859,12 @@ func _refresh_preview()->void:
 		else:_drawer_stats.text="Данные отсутствуют";_drawer_detail.text=""
 	else:
 		var def:=StratagemData.get_stratagem(id);var mods:=UpgradeManager.get_stratagem_modifiers(id)
+		available=StratagemData.unlocked_at_rank(id,_rank())
 		_drawer_name.text=str(def.get("name",id));_drawer_icon.texture=null;_strategy_preview.select_item(id)
 		var uses:=int(def.get("max_uses",-1))
 		_drawer_stats.text=StratagemData.format_combo(def.get("combo",[]))
 		_drawer_detail.text="КД: %.1f с\nПрибытие: %.1f с\nЗаряды: %s"%[float(def.get("cooldown",0.))*float(mods.cooldown_mult),float(def.get("delay",0.))*float(mods.delay_mult),"∞" if uses<0 else str(uses+int(mods.extra_uses))]
+		if not available:_drawer_detail.text+="\n🔒 РАНГ %d"%StratagemData.required_rank(id)
 		if id in StratagemData.get_general_ids():
 			available=false
 			_drawer_detail.text+="\nОбщий вызов · не занимает слот"

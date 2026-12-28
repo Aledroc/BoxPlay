@@ -2112,7 +2112,12 @@ func _apply_puppet_range(snap: Dictionary) -> void:
 		var alive := bool(barrels_state[i])
 		var pb := _puppet_barrels[i]
 		if alive and not is_instance_valid(pb) and BARREL_SCENE:
-			pb = BARREL_SCENE.instantiate() as Barrel
+			var packed:PackedScene=BARREL_SCENE
+			if not packed.can_instantiate():
+				packed=ResourceLoader.load("res://objects/barrel.tscn","PackedScene",ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+			if packed==null or not packed.can_instantiate():continue
+			pb = packed.instantiate() as Barrel
+			if pb==null:continue
 			pb.global_position = BARREL_POSITIONS[i]
 			pb.set_physics_process(false)
 			if pb.collision_shape:

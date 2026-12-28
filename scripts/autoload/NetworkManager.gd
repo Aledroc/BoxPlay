@@ -47,7 +47,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=126 # Shared persistent trophy discovery
+const LAN_PROTOCOL_VERSION:=127 # Rank-gated stratagems and preparation
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -110,7 +110,7 @@ var auto_launch_world_on_start: bool = true
 
 ## The operations the host offered, the one he picked and the loadouts of
 ## every player, collected before the run starts.
-const DEFAULT_STRATAGEMS: Array[String] = ["turret_m60", "napalm_f4", "m60", "artillery_105"]
+const DEFAULT_STRATAGEMS: Array[String] = StratagemData.STARTER_STRATAGEMS
 var synced_operation_options: Array = []
 var synced_operation_index: int = -1
 var operation_loadouts: Dictionary = {}
@@ -774,7 +774,7 @@ func _sanitize_operation_profile(raw:Dictionary)->Dictionary:
 	if raw_unlocks is Array:
 		for id in raw_unlocks:
 			if id is String and WeaponData.has_weapon(id) and not unlocked.has(id) and unlocked.size()<64:unlocked.append(id)
-	return {"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false,"support":SQUAD_PREPARATION.sanitize(raw.get("support",""))}
+	return {"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false,"support":SQUAD_PREPARATION.sanitize_at_rank(raw.get("support",""),rank)}
 
 func local_operation_profile()->Dictionary:
 	var sd:=get_node_or_null("/root/SaveData")
@@ -795,7 +795,7 @@ func _operation_support_slots()->Array[int]:
 # the first operative's preparation.
 func _claim_operation_support(slot:int,profile:Dictionary)->bool:
 	profile.erase("support_denied");profile.erase("support_denied_id")
-	var id:=SQUAD_PREPARATION.sanitize(profile.get("support","")) if operation_preparing else ""
+	var id:=SQUAD_PREPARATION.sanitize_at_rank(profile.get("support",""),int(profile.get("rank",1))) if operation_preparing else ""
 	profile["support"]=id
 	if id.is_empty():return true
 	for other in _operation_support_slots():
@@ -851,7 +851,11 @@ func _valid_preparation(weapons:Array,stratagems:Array,profile:Dictionary)->bool
 	if weapons.size()!=3 or stratagems.size()!=4:return false
 	for i in 3:
 		if not weapons[i] in _preparation_choices(["primary","secondary","grenade"][i],profile):return false
-	return _sanitize_operation_stratagems(stratagems).size()==4
+	if _sanitize_operation_stratagems(stratagems).size()!=4:return false
+	var allowed:=StratagemData.unlocked_selectable(int(profile.get("rank",1)))
+	for id in stratagems:
+		if id not in allowed:return false
+	return true
 
 func all_operation_ready()->bool:
 	var roster:=get_sorted_roster()
@@ -878,8 +882,7 @@ func _issue_random_loadout(slot:int,raw_profile:Dictionary,recipient:int)->void:
 	for category in ["primary","secondary","grenade"]:
 		var pool:=_preparation_choices(category,profile)
 		weapons.append(pool.pick_random())
-	var pool:Array[String]=[]
-	pool.append_array(StratagemData.get_turret_ids());pool.append_array(StratagemData.get_strike_ids());pool.append_array(StratagemData.get_equipment_ids())
+	var pool:=StratagemData.unlocked_selectable(int(profile.get("rank",1)))
 	pool.shuffle()
 	var strats:Array[String]=[]
 	for i in 4:strats.append(pool[i])
@@ -1473,7 +1476,7 @@ func _register_late_join_profile(pid:int,p_name:String,p_skin:String,entry:Dicti
 	var loadout:=_sanitize_operation_weapons(chosen if chosen is Array else [])
 	var strats:=_sanitize_operation_stratagems(extras if extras is Array else [])
 	if not _valid_preparation(loadout,strats,profile):
-		loadout.assign(["shotgun","pistol","grenade"]);strats.assign(DEFAULT_STRATAGEMS)
+		loadout.assign(["shotgun","pistol","grenade"]);strats.assign(StratagemData.normalize_selection(strats,int(profile.get("rank",1))))
 	request["member"]={"slot":request.slot,"name":sanitize_player_name(p_name),"skin":sanitize_skin_id(p_skin,int(request.slot))}
 	request["profile"]=profile;request["loadout"]=loadout;request["stratagems"]=strats
 

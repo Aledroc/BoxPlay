@@ -33,7 +33,7 @@ func run()->void:
    await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/prep-"+id+".png")
  screen.queue_free();await get_tree().process_frame
  for slot in [3,4]:
-  var profile:Dictionary=nm._sanitize_operation_profile({"support":"survey" if slot==3 else "logistics"})
+  var profile:Dictionary=nm._sanitize_operation_profile({"rank":3,"support":"survey" if slot==3 else "logistics"})
   nm._claim_operation_support(slot,profile);nm.operation_profiles[slot]=profile
  nm._freeze_operation_support()
  var w:=load("res://world/missions/mission_world.tscn").instantiate() as MissionWorld

@@ -435,7 +435,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_buy_pressed() -> void:
-	if _active_tab == "weapon" and not _weapon_unlocked(_selected_id):
+	if not _weapon_unlocked(_selected_id):
 		_status_label.text = _weapon_lock_text(_selected_id)
 		return
 	var res := UpgradeManager.purchase_upgrade(_selected_id,true,_active_tab)
@@ -509,13 +509,14 @@ func _rank() -> int:
 
 
 func _weapon_required_rank(id: String) -> int:
+	if _active_tab=="stratagem":return StratagemData.required_rank(id)
 	var data := WeaponData.get_weapon(id)
 	return maxi(1, int(data.get("rank", 1)))
 
 
 func _weapon_unlocked(id: String) -> bool:
-	if _active_tab != "weapon":
-		return true
+	if _active_tab=="stratagem":return StratagemData.unlocked_at_rank(id,_rank())
+	if _active_tab != "weapon":return true
 	if id in ["pistol", "shotgun", "uzi", "grenade"]:
 		return true
 	var data := WeaponData.get_weapon(id)
@@ -541,13 +542,19 @@ func _refresh_list() -> void:
 		_populate_archive_list()
 		return
 	var ids := UpgradeManager.get_weapon_ids() if _active_tab == "weapon" else UpgradeManager.get_stratagem_ids()
+	var ordered:=ids.duplicate()
+	ids.sort_custom(func(a:String,b:String)->bool:
+		var aa:=_weapon_unlocked(a);var bb:=_weapon_unlocked(b)
+		if aa!=bb:return aa
+		var ra:=_weapon_required_rank(a);var rb:=_weapon_required_rank(b)
+		return ra<rb if ra!=rb else ordered.find(a)<ordered.find(b))
 	for id in ids:
 		var def := UpgradeManager.get_item_def(id,_active_tab)
 		var lvl := UpgradeManager.get_level(id,_active_tab)
 		var max_lvl := UpgradeManager.get_max_level(id,_active_tab)
-		var unlocked := _active_tab != "weapon" or _weapon_unlocked(id)
+		var unlocked := _weapon_unlocked(id)
 		var btn := Button.new()
-		btn.text = "%s  (%d/%d)" % [_item_display_name(id,def), lvl, max_lvl] if unlocked else "🔒 %s  (РАНГ %d)" % [_item_display_name(id,def), _weapon_required_rank(id)]
+		btn.text = "%s  (%d/%d)" % [_item_display_name(id,def), lvl, max_lvl] if unlocked else "🔒 %d · %s" % [_weapon_required_rank(id), _item_display_name(id,def)]
 		btn.tooltip_text = btn.text if unlocked else "%s — %s" % [_item_display_name(id,def), _weapon_lock_text(id)]
 		btn.clip_text=true
 		btn.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -715,7 +722,7 @@ func _refresh_details() -> void:
 			row.add_child(lbl)
 			_tiers_box.add_child(row)
 
-	var unlocked := _active_tab != "weapon" or _weapon_unlocked(_selected_id)
+	var unlocked := _weapon_unlocked(_selected_id)
 	var check := UpgradeManager.can_purchase(_selected_id,_active_tab)
 	var cost: Dictionary = check.get("cost", {})
 	if not unlocked:

@@ -510,6 +510,11 @@ static func can_purchase(item_id: String,kind:String="") -> Dictionary:
 	var def := get_item_def(item_id,kind)
 	if def.is_empty():
 		return {"ok": false, "reason": "НЕИЗВЕСТНО", "cost": {}, "next_level": 0}
+	if (kind=="stratagem" or str(def.get("category",""))=="stratagem") and StratagemData.STRATAGEMS.has(item_id):
+		var profile:=_get_save_data()
+		var rank:=int(profile.get_rank()) if profile else 1
+		if not StratagemData.unlocked_at_rank(item_id,rank):
+			return {"ok":false,"reason":"РАНГ %d"%StratagemData.required_rank(item_id),"cost":{},"next_level":0}
 	var next_tier := get_next_tier(item_id,kind)
 	if next_tier.is_empty():
 		return {"ok": false, "reason": "МАКС. УРОВЕНЬ", "cost": {}, "next_level": get_level(item_id,kind)}
