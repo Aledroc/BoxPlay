@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="656" height="456" viewBox="0 0 164 114">
+<g stroke="#191a12" stroke-linejoin="round" stroke-linecap="round">
+<!-- Open-sided timber roadside loading shelter, no hidden interior. -->
+<path d="M5 80L64 53 158 85 104 113Z" fill="#60482e" opacity=".55" stroke="none"/>
+<path d="M8 75L64 49 156 83 100 109Z" fill="#ad9460" stroke-width="2.8"/>
+<path d="M8 75L100 109 100 113 8 81Z M100 109L156 83 156 87 100 113Z" fill="#745938" stroke-width="2.3"/>
+<path d="M17 37L24 34 24 83 17 86Z M72 15L79 12 79 60 72 64Z M103 65L111 61 111 104 103 108Z M148 42L155 38 155 85 148 89Z" fill="#8f7447" stroke-width="2.8"/>
+<path d="M27 64L61 48 81 56 48 72Z" fill="#b9a16a" stroke-width="2.3"/>
+<path d="M27 64L48 72 48 91 27 82Z M48 72L81 56 81 75 48 91Z" fill="#776243" stroke-width="2.2"/>
+<path d="M31 70L44 76M53 74L77 63M53 82L77 71" fill="none" stroke="#483923" stroke-width="1.6"/>
+<path d="M58 78L79 68 101 76 81 87Z" fill="#c1a66e" stroke-width="2.3"/>
+<path d="M58 78L81 87 81 100 58 92Z M81 87L101 76 101 90 81 100Z" fill="#8b6b40" stroke-width="2.2"/>
+<path d="M65 81L74 85M85 88L96 82" stroke="#d0b77a" stroke-width="1.6"/>
+<path d="M7 36L67 5 161 40 104 72Z" fill="#92946a" stroke-width="3.9"/>
+<path d="M7 36L104 72 104 79 7 43Z M104 72L161 40 161 47 104 79Z" fill="#5a6242" stroke-width="2.7"/>
+<path d="M67 5L104 72 161 40Z" fill="#757b51" stroke="none"/>
+<path d="M15 36L67 9 75 12 24 39Z" fill="#c0bc82" stroke="none"/>
+<path d="M27 26L122 62M44 17L139 53M60 9L153 45M67 5L104 72" fill="none" stroke="#5d6542" stroke-width="2.2"/>
+<path d="M18 45L33 58 24 64 M148 49L133 64 148 69" fill="none" stroke="#665032" stroke-width="2.6"/>
+</g></svg>

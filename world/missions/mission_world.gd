@@ -4892,6 +4892,7 @@ func build_jeep_route(start_pos: Vector2) -> Dictionary:
 	# through the new solid jungle groves. Keep a generous clearance at
 	# sampled cells and preserve the original water/bridge weights.
 	var forest:Array=plan.get("jungle_massifs",[])
+	var structures:Array=plan.get("chunk_colliders",[]).filter(func(col):return col.get("kind","")=="site_structure" and col.has("size"))
 	var loose:Array=[]
 	if current_room is MissionStripRoom:loose=current_room._loose_tree_nav
 	var best_path:=PackedVector2Array()
@@ -4912,6 +4913,10 @@ func build_jeep_route(start_pos: Vector2) -> Dictionary:
 				if not solid:
 					for tree in loose:
 						if Vector2(tree.pos).distance_to(p)<float(tree.radius)+margin*.6:solid=true;break
+				if not solid:
+					for structure in structures:
+						var size:Vector2=structure.size
+						if Rect2(Vector2(structure.pos)-size*.5,size).grow(margin).has_point(p):solid=true;break
 				astar.set_point_solid(cell,solid and cell!=start_cell)
 		actual_end=end_cell
 		if astar.is_point_solid(actual_end):

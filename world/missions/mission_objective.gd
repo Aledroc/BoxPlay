@@ -144,7 +144,7 @@ func start() -> void:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==2 and mission.is_spawn_pos_walkable(Vector2(points[i])):pt=Vector2(points[i])
-			if mode in ["blackbox_hack","destroy"] and i==0:
+			if mode in ["blackbox_hack","destroy","escort"] and i==0:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==1 and mission.is_spawn_pos_walkable(Vector2(points[0])):pt=Vector2(points[0])
@@ -1130,6 +1130,9 @@ func _begin_escort_check()->void:
 		if candidate.distance_to(zone)>86.0 and mission.is_spawn_pos_walkable(candidate):
 			spot=candidate
 			break
+	var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+	var authored:Vector2=site.get("escort_check",Vector2.INF)
+	if authored!=Vector2.INF and mission.is_spawn_pos_walkable(authored):spot=authored
 	var marker:Sprite2D=mission.spawn_prop("samples",spot)
 	marker.texture=preload("res://assets/missions/route_marker_idle.svg")
 	marker.scale=Vector2.ONE*(59.0/marker.texture.get_width())

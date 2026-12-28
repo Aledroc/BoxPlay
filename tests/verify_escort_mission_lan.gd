@@ -49,8 +49,14 @@ func _process(_delta:float)->void:
 		get_tree().quit(1)
 		return
 	if role=="host" and first==0 and network.get_connected_peer_count()==1 and network.players_info.size()==2:
+		var seed_value:=-1
+		for seed in range(1,81):
+			if not MissionGenerator.generate_summary(seed,1).stations.any(func(st):return st.objective.mode=="escort"):continue
+			var plan:=MissionGenerator.generate(seed,1)
+			if plan.stations.any(func(st):return st.objective.mode=="escort" and not plan.mission_sites.get(st.index,{}).is_empty()):seed_value=seed;break
+		if seed_value<0:get_tree().quit(1);return
 		first=1
-		network.start_operation(SEED,1,{1:["pistol"],2:["pistol"]})
+		network.start_operation(seed_value,1,{1:["pistol"],2:["pistol"]})
 	if not is_instance_valid(world):
 		world=get_tree().current_scene as MissionWorld
 		if not is_instance_valid(world):return
@@ -62,6 +68,9 @@ func _process(_delta:float)->void:
 				target=obj
 				break
 		assert(target!=null)
+		var site:Dictionary=world.plan.mission_sites.get(target.index,{})
+		if site.is_empty() or site.stage_points.size()!=1 or site.escort_check==Vector2.INF:failures+=1
+		print("ESCORT_SITE_HASH ",hash([site.get("parts",[]),site.get("stage_points",[]),site.get("escort_check",Vector2.INF)]))
 		print(role," ESCORT_LAN_READY index=",target.index)
 	world._update_escort_visuals()
 	if role=="host":
@@ -146,7 +155,12 @@ func advance(n:int)->void:
 			target.tick(.1)
 			client.global_position=target.dropoff
 			target.tick(.1)
-			host.global_position=target.checkpoint
+			host.global_position=target.state.escort_check_pos
+			assert(world._open_field_terminal(host))
+			var panel:Control=world._field_terminal
+			for v in panel.puzzle.target:
+				panel.cursor=int(v);panel.command("confirm")
+			host.global_position+=Vector2(120,120)
 			target.tick(float(target.route[1][3])+.1)
 			assert(target.stage==2)
 			approach(0,host)
@@ -190,6 +204,13 @@ func advance(n:int)->void:
 			assert(is_equal_approx(float(target.state.unload_progress),.5))
 			client.global_position=target.state.jeep.global_position
 			target.tick(4.0)
+			assert(target.state.unload_progress==1.0 and not target.done)
+			host.global_position=target.state.jeep.global_position
+			assert(world._open_field_terminal(host))
+			var panel:Control=world._field_terminal
+			for v in panel.puzzle.target:
+				panel.cursor=int(v);panel.command("confirm")
+			target.tick(.1)
 			assert(target.done and not target.failed)
 	world._update_escort_visuals()
 	world._update_station_markers()
