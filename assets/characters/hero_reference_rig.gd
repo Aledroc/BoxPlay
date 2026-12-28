@@ -196,14 +196,19 @@ func _solve_reference_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,n
 	var narrow:=rest_ankle.x
 	var projected:=Vector2(forward.x*.85,forward.y*.33)
 	var step_x:=projected.x*sample.x
-	# The front three-quarter perspective uses distinct hip lanes. Prevent
-	# thighs crossing the centreline; fore/aft depth is represented by lift
-	# and screen Y. Only actual side profile may intentionally occlude.
+	# Keep projected ankle lanes distinct even when movement and facing
+	# disagree. In the old solver diagonal/side strides could put both
+	# boots behind the same near shin and make an entire boot disappear.
+	# Outward travel is unchanged; limit inward crossing and offset the
+	# near/far depth so the boots retain their own projected lanes.
+	var lane_sign:=signf(rest_ankle.x-center)
+	var foot_width:=float((_parts[foot] as Sprite2D).texture.get_width())/_art_density
+	var lane_min:=minf(absf(rest_ankle.x-center),maxf(5.,foot_width*.34))
 	if absf(forward.x)<.45:
-		var lane_sign:=signf(rest_ankle.x-center)
 		step_x=clampf(step_x,-absf(rest_ankle.x-center)*.63,absf(rest_ankle.x-center)*.63)
-		if lane_sign!=0 and (narrow+step_x-center)*lane_sign<5.:step_x=center+lane_sign*5.-narrow
-	var ground:=Vector2(_bases["torso"])+Vector2(narrow+step_x,rest_ankle.y+projected.y*sample.x-sample.y)
+	if lane_sign!=0 and (narrow+step_x-center)*lane_sign<lane_min:step_x=center+lane_sign*lane_min-narrow
+	var depth_separation:=0. if _direction in [2,6] else (2.6 if near else -2.6)*_strength
+	var ground:=Vector2(_bases["torso"])+Vector2(narrow+step_x,rest_ankle.y+projected.y*sample.x-sample.y+depth_separation)
 	var goal:=torso.transform.affine_inverse()*ground-hip
 	var side_sign:=1.0 if forward.x>=0 else -1.0
 	# Frontal steps bend in depth, not outwards. For the near leg use the
