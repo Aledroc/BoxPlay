@@ -19,19 +19,18 @@ func run()->void:
  if not task:get_tree().quit(1);return
  # Actual local HUD and field console point to the same desk.
  var desk:Vector2=task.state.dispatch_base
- p.global_position=desk;w._tick_station(0.);w.station_index=task.index
+ p.global_position=desk+Vector2(0,34);w._tick_station(0.);w.station_index=task.index
  w._update_dispatch_prompt(p);w._update_station_markers();w._update_minimap(1.)
  var surf:Control=w._hud.command_surface;surf.set_reveal(1.)
  w.camera.global_position=desk+Vector2(0,-12);w.camera.force_update_scroll()
  await get_tree().process_frame
  await RenderingServer.frame_post_draw
- var nav:bool=surf._navigation_title()=="Терминал · Ведомость" and surf._objective_target(p).distance_to(desk)<.1 and str(w._dispatch_prompt.text).contains("[E]")
- var clicked:bool=w._open_field_terminal(p)
- check(nav and clicked and w._field_terminal_obj==task,"actual task title, marker, hint and E panel refer to same desk")
- if clicked:w._close_field_terminal()
+ var nav:bool=surf._navigation_title()=="Доставка · журнал" and surf._objective_target(p).distance_to(desk)<.1 and str(w._dispatch_prompt.text).contains("[E]")
  if "--capture" in OS.get_cmdline_user_args():
   await RenderingServer.frame_post_draw
   get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/guidance-task.png")
+ var clicked:bool=w._perform_dispatch_action(p,task.index*4)
+ check(nav and clicked,"actual task title, marker, hint and direct E journal use same desk")
  # Offer for a different fictional task must supersede its former checkpoint.
  # No actual interaction effects are advanced in this scenario.
  var other:=MissionObjective.new()

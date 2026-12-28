@@ -159,15 +159,14 @@ func _local_weapon_id(p:PlayerEntity)->String:
  if p.operation_slots_enabled and p.operation_selected_slot==4:return "machete"
  return p.active_weapon.weapon_id if is_instance_valid(p.active_weapon) else ""
 func _reserve_header()->void:
- var x:=14.;var y:=14.;var w:=195.
- _plate(Rect2(x,y,w,42.),GOLD,.64)
- _text(Vector2(x+10,y+15),"РАДИОСЕТЬ",10,MUTED,true)
+ var x:=14.;var y:=14.;var w:=174.
+ _plate(Rect2(x,y,w,34.),GOLD,.58)
  var jammed:bool=mission.is_stratagems_blocked()
- _text(Vector2(x+10,y+32),"СВЯЗЬ ПОДАВЛЕНА" if jammed else "CTRL  ·  ВЫЗОВ",13,RED if jammed else CREAM,true,w-70.)
- _cross(Vector2(x+w-61,y+14),GREEN,12.)
- _right(Vector2(x+w-8,y+18),"%d/%d"%[mission.reinforcements_left,mission.reinforcements_max],15,GREEN if mission.reinforcements_left>3 else RED,true)
- _right(Vector2(x+w-8,y+32),"РЕЗЕРВ",10,MUTED)
- _last_layout["radio_header"]=Rect2(x,y,w,42.)
+ _text(Vector2(x+8,y+13),"РАДИОСЕТЬ",9,MUTED,true)
+ _text(Vector2(x+8,y+27),"СВЯЗЬ ПОДАВЛЕНА" if jammed else "CTRL · ВЫЗОВ",11,RED if jammed else CREAM,true,w-56.)
+ _right(Vector2(x+w-7,y+14),"%d/%d"%[mission.reinforcements_left,mission.reinforcements_max],13,GREEN if mission.reinforcements_left>3 else RED,true)
+ _right(Vector2(x+w-7,y+27),"РЕЗЕРВ",9,MUTED)
+ _last_layout["radio_header"]=Rect2(x,y,w,34.)
 
 func objective_bottom()->float:
  return maxf(133.,maxf(Rect2(_last_layout.get("objective",Rect2())).end.y,Rect2(_last_layout.get("side_brief",Rect2())).end.y)+8.)
@@ -217,6 +216,9 @@ func _objective(p:PlayerEntity)->void:
     var guide:Dictionary=mission.search_guidance(task,p)
     if not guide.is_empty() and bool(guide.carrying):
      desc=desc.split("· сектора")[0].strip_edges()+" · к маяку; G — положить"
+ if not map_open:
+  _field_objective(title,desc,extraction,extraction_timer)
+  return
  var lines:=_wrap(desc,w-28.,12)
  var title_width:=w-85. if map_open or extraction_timer>=0. else w-38.
  var title_lines:=_wrap(title.to_upper(),title_width,16,B)
@@ -264,6 +266,47 @@ func _objective(p:PlayerEntity)->void:
  _last_layout["objective"]=box
  _last_layout["objective_lines"]=lines
  _last_layout["objective_title_lines"]=title_lines
+# In motion the player's attention belongs to the world. The tablet is
+# the intentional expanded view; only two action lines appear in the field.
+func _field_objective(title:String,desc:String,extraction:bool,extraction_timer:float)->void:
+ var w:=minf(218.,size.x*.29)
+ var x:=size.x-w-14.;var y:=14.
+ var timer:float=extraction_timer if extraction else mission.current_task_timer()
+ var content_width:=w-20.
+ var title_width:=content_width-(47. if timer>=0. else 0.)
+ var title_all:=_wrap(title.to_upper(),title_width,13,B)
+ var titles:Array[String]=title_all.slice(0,2)
+ if title_all.size()>titles.size():
+  titles[titles.size()-1]=_fit(titles.back()+"…",title_width,B,13)
+ var full:=_wrap(desc,content_width,12,F)
+ var lines:Array[String]=full.slice(0,2)
+ var folded:=full.size()>lines.size() or title_all.size()>titles.size()
+ if full.size()>lines.size():
+  lines[lines.size()-1]=_fit(lines.back().trim_suffix(".")+"…",content_width,F,12)
+ var frac:float=source.progress_bar.value/100. if is_instance_valid(source.progress_bar) else 0.
+ var progress:=frac>.001 and frac<.999 and not extraction
+ var height:=9.+maxi(1,titles.size())*15.+lines.size()*14.+(12. if folded else 0.)+(9. if progress else 0.)
+ var box:=Rect2(x,y,w,height)
+ _plate(box,GOLD,.62)
+ var yy:=y+13.
+ for line in titles:
+  _text(Vector2(x+9,yy),line,13,CREAM,true,title_width);yy+=15.
+ if timer>=0.:
+  var total:=maxi(0,ceili(timer))
+  _right(Vector2(x+w-8,y+14.),"%02d:%02d"%[total/60,total%60],12,GOLD,true)
+  if not extraction:_last_layout["task_timer"]=Rect2(x+w-50,y+2,43.,15.)
+ for line in lines:
+  _text(Vector2(x+9,yy),line,12,CREAM,false,content_width);yy+=14.
+ if progress:
+  _bar(Rect2(x+9,yy-5,w-49,4),frac,GOLD)
+  _right(Vector2(x+w-8,yy)," %d%%"%roundi(frac*100.),10,GOLD,true);yy+=9.
+ if folded:_right(Vector2(x+w-8,yy-1.),"TAB · ПОДРОБНО",10,MUTED,true)
+ _last_layout["objective"]=box
+ _last_layout["objective_lines"]=lines
+ _last_layout["objective_title_lines"]=titles
+ _last_layout["objective_folded"]=folded
+ _last_layout["objective_full_text"]=desc
+
 func _objective_target(p:PlayerEntity)->Vector2:
  if mission.phase=="extraction":return mission.extraction_navigation_pos(p)
  var index:int=mission.station_index
@@ -324,6 +367,7 @@ func _side_brief(p:PlayerEntity)->void:
    var d:float=p.global_position.distance_to(Vector2(obj.pos))
    if d<nearest:nearest=d;job=obj
  if job.is_empty():return
+ if not map_open and _last_layout.has("objective") and _tracked_optional().is_empty():return
  var w:=minf(238.,size.x*.30);var x:=size.x-w-14.
  var y:=Rect2(_last_layout.get("objective",Rect2())).end.y+8. if _last_layout.has("objective") else 14.
  var resource:=bool(job.get("resource_available",false))
@@ -331,7 +375,10 @@ func _side_brief(p:PlayerEntity)->void:
  var benefit:="В привале: пауза новых волн" if rest else (str(job.get("benefit","")) if not resource else "")
  var title_lines:=_wrap(str(job.get("title",job.codename)).to_upper(),w-20.,13,B)
  var status_lines:=_wrap(str(job.get("status","")),w-20.,11,F)
- var benefit_lines:=_wrap(benefit,w-20.,10,F)
+ var benefit_lines:=_wrap(benefit,w-20.,10,F) if map_open else []
+ if not map_open and status_lines.size()>2:
+  status_lines=status_lines.slice(0,2)
+  status_lines[1]=_fit(status_lines[1]+"…",w-20.,F,11)
  var extra:=maxi(0,title_lines.size()-1)*16.+maxi(0,status_lines.size()-1)*14.+benefit_lines.size()*14.
  # At low resolutions the map already communicates selected route status.
  if map_open and y+62.+extra>source._tactical_panel.position.y-8.:return
@@ -363,8 +410,8 @@ func route_bearing(target:Vector2)->Dictionary:
 
 func _bearing(p:PlayerEntity)->void:
  var x:=size.x*.5;var top:=14.;var w:=minf(280.,size.x*.31)
- var r:=Rect2(x-w*.5,top,w,48)
- _plate(r,GOLD,.64)
+ var r:=Rect2(x-w*.5,top,w,38)
+ _plate(r,GOLD,.58)
  var tracked:=_tracked_optional()
  # Retain the selected side-task briefing, but route to the next main
  # objective while an autonomous recording runs.
@@ -378,27 +425,27 @@ func _bearing(p:PlayerEntity)->void:
  var has_route:bool=not tracked.is_empty() or mission.phase=="extraction" or (mission.phase=="station" and mission.station_index>=0 and mission.station_index<mission.objectives.size())
  var heading:="%s %03d°"%[bearing_record.cardinal,int(bearing_record.degree)] if not reached else "НА МЕСТЕ"
  if not has_route:heading="ОЖИДАНИЕ"
- _text(Vector2(r.position.x+9,top+14),"КУРС К ЦЕЛИ",10,MUTED,true,w*.36)
- _right(Vector2(r.end.x-9,top+14),heading,11,route_color,true)
+ _text(Vector2(r.position.x+9,top+12),"КУРС",10,MUTED,true,w*.36)
+ _right(Vector2(r.end.x-9,top+12),heading,11,route_color,true)
  # A map-aligned dial with a two-dimensional arrow, readable independent
  # of player aim/facing direction. Up on screen is north on the map.
- var dial:=Vector2(x,top+15.)
- draw_arc(dial,11.5,0.,TAU,32,_col(Color(MUTED,.65)),1.,true)
+ var dial:=Vector2(x,top+12.)
+ draw_arc(dial,9.5,0.,TAU,32,_col(Color(MUTED,.65)),1.,true)
  for v in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
-  _line(dial+v*9.,dial+v*13.,MUTED,1.)
+  _line(dial+v*7.,dial+v*10.,MUTED,1.)
  if not has_route:
   _line(dial+Vector2(-3,0),dial+Vector2(3,0),MUTED,1.)
  elif reached:
   _diamond(dial,4.,route_color,true)
  else:
-  var tip:=dial+dir*11.
+  var tip:=dial+dir*9.
   var back:=dial-dir*5.
   var wing:=Vector2(-dir.y,dir.x)*4.
   _line(dial-dir*7.,dial+dir*3.,route_color,2.)
   _poly(PackedVector2Array([tip,back+wing,dial+dir*1.,back-wing]),route_color)
  var distance:="%d ед."%roundi(target.length()) if has_route else "—"
- _text(Vector2(r.position.x+9,top+41),title,12,CREAM,true,w-90.)
- _right(Vector2(r.end.x-9,top+41),distance,12,route_color,true)
+ _text(Vector2(r.position.x+9,top+31),title,12,CREAM,true,w-90.)
+ _right(Vector2(r.end.x-9,top+31),distance,12,route_color,true)
  _last_layout["navigation_title"]=title
  _last_layout["navigation_distance"]=roundi(target.length())
  _last_layout["navigation_bearing"]=int(bearing_record.degree)
@@ -574,7 +621,11 @@ func _alerts()->void:
   var text:String=entry.node.text
   if "ТРЕВОГА" in text or "ЭВАКУАЦ" in text or "ПОДКРЕПЛЕНИ" in text:
    value=text;break
-  elif value.is_empty():value=text
+  elif value.is_empty():
+   # Do not echo the visible stage instruction across the centre of play.
+   var active_desc:String=source.active_desc_label.text.strip_edges() if is_instance_valid(source.active_desc_label) else ""
+   if _last_layout.has("objective") and active_desc.length()>5 and text.contains(active_desc):continue
+   value=text
  if value.is_empty():return
  var warning:bool="ТРЕВОГА" in value or "ЯД" in value or "УГРОЗА" in value
  var color:=RED if warning else GOLD
@@ -583,13 +634,13 @@ func _alerts()->void:
  if _last_layout.has("radio"):left=Rect2(_last_layout.radio).end.x+8.
  if _last_layout.has("objective"):right=Rect2(_last_layout.objective).position.x-8.
  var avail:=maxf(145.,right-left)
- var w:=minf(minf(size.x*.43,avail),maxf(145.,B.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+34.))
- var lines:=_wrap(value,w-30.,12,B)
+ var w:=minf(minf(size.x*.43,avail),maxf(145.,B.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x+28.))
+ var lines:=_wrap(value,w-26.,11,B)
  var center:=clampf(size.x*.5,left+w*.5,right-w*.5) if right-left>=w else size.x*.5
- var box:=Rect2(center-w*.5,92. if is_instance_valid(source._modifier_banner) and source._modifier_banner.visible else 68.,w,9.+15.*maxi(1,lines.size()))
- _plate(box,color,.70)
- _diamond(box.position+Vector2(10,12),4.,color,true)
- for i in lines.size():_text(box.position+Vector2(20,16.+15.*i),lines[i],12,CREAM,true,w-30.)
+ var box:=Rect2(center-w*.5,82. if is_instance_valid(source._modifier_banner) and source._modifier_banner.visible else 58.,w,6.+13.*maxi(1,lines.size()))
+ _plate(box,color,.60)
+ _diamond(box.position+Vector2(9,10),3.5,color,true)
+ for i in lines.size():_text(box.position+Vector2(17,12.+13.*i),lines[i],11,CREAM,true,w-26.)
  _last_layout["alerts"]=box
  _last_layout["alert_lines"]=lines
 

@@ -57,10 +57,13 @@ func run()->void:
   var obj_rect:Rect2=layout.get("objective",Rect2())
   var bounds:=Rect2(Vector2.ZERO,Vector2(dims))
   check(not condition.is_empty() and " ".join(condition).contains("G СБРОС") and " ".join(condition).contains("КРИТИЧЕСКОЕ ЗДОРОВЬЕ") and lines_fit(condition,panel.B,12,cond_rect.size.x-20.) and bounds.encloses(cond_rect) and not cond_rect.intersects(layout.squad) and not cond_rect.intersects(layout.get("slots",Rect2())),str(dims)+" all condition text and non-overlapping frames")
-  check(" ".join(alert)==notice and lines_fit(alert,panel.B,12,alert_rect.size.x-30.) and bounds.encloses(alert_rect),str(dims)+" full bold notice")
-  check(" ".join(objective)==instruction and lines_fit(objective,panel.F,12,obj_rect.size.x-28.) and bounds.encloses(obj_rect),str(dims)+" full task description")
+  check(" ".join(alert)==notice and lines_fit(alert,panel.B,11,alert_rect.size.x-26.) and bounds.encloses(alert_rect),str(dims)+" full bold notice")
+  check(objective.size()<=2 and bool(layout.get("objective_folded",false)) and str(layout.get("objective_full_text",""))==instruction and lines_fit(objective,panel.F,12,obj_rect.size.x-20.) and bounds.encloses(obj_rect) and obj_rect.size.y<=96.,str(dims)+" compact objective, instructions retained")
   if OS.get_cmdline_user_args().has("--capture") and dims.x==800:
    await RenderingServer.frame_post_draw;vp.get_texture().get_image().save_png("/tmp/bl-font/hud.png")
+  hud._tactical_panel.visible=true;panel.queue_redraw();await frames()
+  var expanded:Dictionary=panel._last_layout
+  check(" ".join(expanded.get("objective_lines",[]))==instruction and Rect2(expanded.objective).size.y>obj_rect.size.y,str(dims)+" TAB restores full instructions")
   world.queue_free();await frames()
   var tavern:=OysterTavernScene.new();vp.add_child(tavern)
   await frames()
