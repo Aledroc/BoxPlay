@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="432" viewBox="0 0 110 108">
+<g stroke="#15170f" stroke-linejoin="round" stroke-linecap="round">
+<!-- timber platform and an open rain shelter with a narrow bench -->
+<path d="M8 69L48 49 103 77 63 98 8 77Z" fill="#775737" stroke-width="3"/>
+<path d="M8 69L63 97 103 77 103 84 63 104 8 77Z" fill="#594127" stroke-width="2.6"/>
+<path d="M8 69L48 49 103 77 63 98Z" fill="#b08b51" stroke-width="2.8"/>
+<path d="M18 74L58 54M30 80L69 60M43 87L83 67M55 92L95 72" fill="none" stroke="#745634" stroke-width="1.4"/>
+<path d="M49 15L55 12 55 58 49 62Z" fill="#6d5533" stroke-width="3"/>
+<path d="M95 38L102 34 102 83 96 87Z" fill="#574326" stroke-width="3"/>
+<path d="M52 33L97 55 97 76 52 54Z" fill="#666e4b" stroke-width="2.8"/>
+<path d="M55 36L74 45 74 66 55 56Z" fill="#8e9161" stroke="#4a5235" stroke-width="1.6"/>
+<path d="M74 45L96 55 96 75 74 66Z" fill="#505b3c" stroke="#4a5235" stroke-width="1.6"/>
+<!-- plain rest bench, cloth bag and tiny stool -->
+<path d="M24 64L45 53 81 71 60 81Z" fill="#ab8951" stroke-width="2.5"/>
+<path d="M24 64L60 81 60 87 24 70Z" fill="#6e5334" stroke-width="2.2"/>
+<path d="M60 81L81 71 81 78 60 87Z" fill="#45351f" stroke-width="2.2"/>
+<path d="M24 70L24 79 30 82 30 73M60 87L60 95 66 92 66 84" fill="#927044" stroke-width="2.4"/>
+<path d="M49 60L59 55 70 60 71 66 61 72 49 65Z" fill="#c2ac77" stroke-width="2.0"/>
+<path d="M53 59L65 65" fill="none" stroke="#796b48" stroke-width="1.5"/>
+<path d="M10 44L17 40 17 75 10 80Z" fill="#b38b51" stroke-width="3"/>
+<path d="M60 67L67 62 67 101 60 105Z" fill="#987244" stroke-width="3"/>
+<!-- aligned sloping khaki canvas, no fake perspective rotation -->
+<path d="M4 43L46 9 105 38 63 72Z" fill="#969869" stroke-width="3.9"/>
+<path d="M4 43L63 72 63 77 4 48Z" fill="#5c6545" stroke-width="2.7"/>
+<path d="M63 72L105 38 105 43 63 77Z" fill="#444d33" stroke-width="2.7"/>
+<path d="M17 33L77 63M29 24L89 53M42 14L101 44" fill="none" stroke="#777f54" stroke-width="1.7"/>
+<path d="M8 43L62 70M48 13L103 40" fill="none" stroke="#d1c48b" stroke-width="2"/>
+<path d="M48 42L59 47 64 43 53 38Z" fill="#727a51" stroke="#525c3d" stroke-width="1.1"/>
+</g></svg>

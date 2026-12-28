@@ -8,28 +8,57 @@ const SUPPLY_PARTS:=[
 	{"role":"water","art":"supply_water_rack.svg","at":Vector2(68,118),"width":86.,"foot":Vector2(67,36),"anchor":.76,"shadow_kind":"samples"},
 	{"role":"sign","art":"supply_sign.svg","at":Vector2(-91,116),"width":43.,"foot":Vector2(10,9),"anchor":.88,"shadow_kind":"flag"}
 ]
+const OUTPOST_PARTS:=[
+	{"role":"lean_to","art":"site_lean_to.svg","at":Vector2(-165,149),"width":105.,"foot":Vector2(72,40),"anchor":.78,"shadow_kind":"hut"},
+	{"role":"sandbags_north","art":"site_sandbags.svg","at":Vector2(-95,-155),"width":106.,"foot":Vector2(79,26),"anchor":.76,"shadow_kind":"sandbags"},
+	{"role":"sandbags_east","art":"site_sandbags.svg","at":Vector2(182,45),"width":106.,"foot":Vector2(79,26),"anchor":.76,"shadow_kind":"sandbags","flip_h":true}
+]
+const TERRACE_HALF:=Vector2(230,185)
+
+# A continuous game-elevation profile, with a walkable slope. Height feeds
+# the existing camera/surface queries; no arbitrary wall around the yard.
+static func height_at(terraces:Array,point:Vector2)->float:
+	for terrace in terraces:
+		var half:Vector2=terrace.half
+		var distance:=((point-Vector2(terrace.pos))/half).length()
+		if distance<1.:return float(terrace.height)*(1.-smoothstep(.62,1.,distance))
+	return 0.
+
 
 static func populate(plan:Dictionary)->void:
 	var sites:Dictionary={}
+	var roads:Array[PackedVector2Array]=[]
+	var terraces:Array[Dictionary]=[]
 	for station in plan.stations:
 		if str(station.objective.get("mode",""))!="deliver":continue
-		var placement:=_supply_site(plan,station)
+		var placement:=_supply_site(plan,station,true)
+		if placement.is_empty():placement=_supply_site(plan,station,true,true)
+		if placement.is_empty():placement=_supply_site(plan,station,false)
 		if placement.is_empty():continue
 		var sid:=int(station.index)
-		sites[sid]={"mode":"deliver","anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.receipt_points}
+		sites[sid]={"mode":"deliver","anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.receipt_points,"expanded":placement.expanded,"access_path":placement.access_path}
 		var anchor:Vector2=placement.anchor
-		plan.props.append({"kind":"site_ground","tex":ROOT+"supply_yard_ground.svg","pos":anchor,"target_w":378.,"ground_stretch_y":1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
+		var expanded:bool=placement.expanded
+		if expanded:
+			terraces.append({"pos":anchor,"half":placement.terrace_half,"height":.85,"site_index":sid})
+			roads.append(placement.access_path)
+			# The outer, ground-level work yard visually ties all departments
+			# together; the stepped earth terrace is its smaller high point.
+			plan.props.append({"kind":"site_ground","tex":ROOT+"supply_yard_ground.svg","pos":anchor,"target_w":510.,"ground_stretch_y":1.22,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"apron","ground_art":true})
+		plan.props.append({"kind":"site_ground","tex":ROOT+("supply_terrace.svg" if expanded else "supply_yard_ground.svg"),"pos":anchor,"target_w":float(placement.terrace_half.x)*2. if expanded else 378.,"ground_stretch_y":(float(placement.terrace_half.y)*2.)/(float(placement.terrace_half.x)*2.*.8) if expanded else 1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
 		for part in placement.parts:
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
-			plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot})
+			plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot,"flip_h":part.get("flip_h",false)})
 			# Physical footprint is centered on the authored ground anchor.
 			var col:Dictionary={"kind":"site_structure","type":"rect","pos":p,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":part.role}
 			plan.chunk_colliders.append(col)
 			plan.obstacles.append(col)
 	plan["mission_sites"]=sites
+	plan["site_trails"]=roads
+	plan["site_terraces"]=terraces
 
-static func _supply_site(plan:Dictionary,station:Dictionary)->Dictionary:
+static func _supply_site(plan:Dictionary,station:Dictionary,expanded:bool,compact_bags:=false)->Dictionary:
 	var zone:Vector2=station.pos
 	# Match the old westward checkpoint preference; allow nearby alternate
 	# places on the same station only when a whole yard cannot fit.
@@ -38,22 +67,76 @@ static func _supply_site(plan:Dictionary,station:Dictionary)->Dictionary:
 			var off:=ceilf(step/2.0)*(1. if step%2 else -1.)*TAU/24.
 			var center:Vector2=(zone+Vector2.from_angle(PI+off)*float(radius)).snapped(Vector2(.25,.25))
 			if not _safe(plan,center,113.,station,false):continue
+			var terrace_half:=Vector2.ZERO
+			if expanded:
+				for half in [TERRACE_HALF,Vector2(200,165),Vector2(175,145)]:
+					if _terrace_clear(plan,center,station,half):terrace_half=half;break
+				if terrace_half==Vector2.ZERO:continue
 			for turn in [0.,TAU/3.,-TAU/3.]:
 				var parts:Array=[]
 				var valid:=true
-				for definition in SUPPLY_PARTS:
+				for definition in SUPPLY_PARTS+(OUTPOST_PARTS if expanded else []):
 					var item:Dictionary=definition.duplicate()
-					var pos:Vector2=(center+Vector2(item.at).rotated(turn)).snapped(Vector2(.25,.25))
+					if compact_bags and str(item.role).begins_with("sandbags"):
+						item.width=88.;item.foot=Vector2(63,24)
 					var width:float=float(item.width)
 					var foot:Vector2=item.foot
-					var reserve:=maxf(foot.length()*.5+22.,width*.5+8.)
-					if pos.distance_to(zone)<reserve+44. or not _safe(plan,pos,reserve,station,true):
+					var extra:bool=definition in OUTPOST_PARTS
+					var reserve:=maxf(foot.length()*.5+(15. if extra else 22.),width*.5+5.)
+					var placed:=false
+					for deviation in ([0.,PI/6.,-PI/6.,PI/3.,-PI/3.,PI/2.,-PI/2.,TAU/3.,-TAU/3.,5.*PI/6.,-5.*PI/6.,PI] if extra else [0.]):
+						for scale_factor in ([1.,.88,.75,1.10] if extra else [1.]):
+							var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(scale_factor)).snapped(Vector2(.25,.25))
+							if pos.distance_to(zone)<reserve+(26. if extra else 44.) or not _safe(plan,pos,reserve,station,true) or _overlap_part(pos,foot,parts):continue
+							item["pos"]=pos;parts.append(item);placed=true;break
+						if placed:break
+					if not placed:
 						valid=false;break
-					item["pos"]=pos;parts.append(item)
 				if valid:
 					var receipts:=_physical_receipts(plan,station,center,parts)
-					if receipts.size()==3:return {"anchor":center,"parts":parts,"receipt_points":receipts}
+					if receipts.size()!=3:continue
+					var access:=_access_path(plan,station,center,parts) if expanded else PackedVector2Array()
+					if expanded and access.size()<2:continue
+					return {"anchor":center,"parts":parts,"receipt_points":receipts,"expanded":expanded,"access_path":access,"terrace_half":terrace_half}
 	return {}
+
+static func _overlap_part(pos:Vector2,foot:Vector2,parts:Array)->bool:
+	for other in parts:
+		if pos.distance_to(Vector2(other.pos))<foot.length()*.5+Vector2(other.foot).length()*.5+15.:return true
+	return false
+
+static func _terrace_clear(plan:Dictionary,center:Vector2,station:Dictionary,half:Vector2)->bool:
+	# Keep the visible slope out of water and incompatible terrain.
+	for i in 12:
+		var pt:=center+Vector2.from_angle(float(i)*TAU/12.)*half*.90
+		if not _safe(plan,pt,18.,station,false):return false
+	return true
+
+static func _access_path(plan:Dictionary,station:Dictionary,center:Vector2,parts:Array)->PackedVector2Array:
+	var candidates:Array[Dictionary]=[]
+	for trail in plan.trails:
+		for i in range(trail.size()-1):
+			var point:=Geometry2D.get_closest_point_to_segment(center,trail[i],trail[i+1])
+			var d:=center.distance_to(point)
+			if d<30. or d>620.:continue
+			candidates.append({"pos":point,"distance":d})
+	candidates.sort_custom(func(a,b):return float(a.distance)<float(b.distance))
+	for candidate in candidates.slice(0,12):
+		var end:Vector2=candidate.pos
+		var direction:=end.direction_to(center)
+		for bend in [0.,42.,-42.,82.,-82.]:
+			var middle:=end.lerp(center,.48)+direction.orthogonal()*float(bend)
+			var points:=PackedVector2Array([end,middle,center])
+			var clear:=true
+			for i in range(points.size()-1):
+				var count:=maxi(1,ceili(points[i].distance_to(points[i+1])/18.))
+				for j in count+1:
+					var at:=points[i].lerp(points[i+1],float(j)/count)
+					if not _safe(plan,at,25.,station,false) or parts.any(func(part):return at.distance_to(Vector2(part.pos))<Vector2(part.foot).length()*.5+26.):
+						clear=false;break
+				if not clear:break
+			if clear:return points
+	return PackedVector2Array()
 
 # Receipts belong to their actual physical departments: shelter/med,
 # water rack, and ration crates. They stay outside solid footprints.

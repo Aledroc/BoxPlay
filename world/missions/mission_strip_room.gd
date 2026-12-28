@@ -24,6 +24,8 @@ var _chunk_colliders: Array = []
 var _props: Array = []
 var _dirt_patches: Array = []
 var _trails: Array = []
+var _site_trails:Array=[]
+var _site_terraces:Array=[]
 var _water_bodies: Array = []
 var _ponds: Array = []
 var _rice_paddies:Array=[]
@@ -270,6 +272,8 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_props = plan.get("props", [])
 	_dirt_patches = plan.get("dirt_patches", [])
 	_trails = plan.get("trails", [])
+	_site_trails=plan.get("site_trails",[])
+	_site_terraces=plan.get("site_terraces",[])
 	_water_bodies = plan.get("water_bodies", [])
 	_ponds = plan.get("ponds", [])
 	_rice_paddies=plan.get("rice_paddies",[])
@@ -370,7 +374,10 @@ func _rebuild_all_from_plan() -> void:
 
 
 func elevation_at(world_pos: Vector2) -> float:
-	return HighGround.height_at(_plateaus, to_local(world_pos))
+	var local:=to_local(world_pos)
+	var natural:=HighGround.height_at(_plateaus,local)
+	if absf(natural)>.001:return natural
+	return preload("res://world/missions/mission_site_dressing.gd").height_at(_site_terraces,local)
 
 
 # Static terrain broad phase. Exact polygon and segment tests remain authoritative.
@@ -432,7 +439,7 @@ func _index_ground()->void:
 			_mark_layer(Rect2(center,Vector2.ZERO).grow(radius+1.),GroundLayer.BRIDGE)
 	for grove in _jungle_massifs:
 		_index_bounds(_grove_cells,grove.bounds,grove)
-	for trail in _trails:
+	for trail in _trails+_site_trails:
 		for i in range(trail.size()-1):
 			var a:Vector2=trail[i]
 			var b:Vector2=trail[i+1]
@@ -941,7 +948,7 @@ func _build_foliage() -> void:
 	var data: Dictionary = FoliageScatter.generate(
 		_mission_seed,
 		_noise_data,
-		_trails,
+		_trails+_site_trails,
 		_rivers,
 		_ponds,
 		_clearings,
@@ -1212,6 +1219,17 @@ func _build_sector_sprite() -> void:
 	_props_root.z_index = 0
 	_props_root.y_sort_enabled = true
 	add_child(_props_root)
+	for pts in _site_trails:
+		if pts.size()<2:continue
+		var approach:=Line2D.new();approach.name="SiteAccessTrack";approach.points=pts;approach.width=68.
+		approach.default_color=Color.WHITE if road_tex else Color("#8e7449")
+		if road_tex:
+			approach.texture=road_tex;approach.texture_mode=Line2D.LINE_TEXTURE_TILE
+		approach.joint_mode=Line2D.LINE_JOINT_ROUND
+		approach.begin_cap_mode=Line2D.LINE_CAP_ROUND;approach.end_cap_mode=Line2D.LINE_CAP_ROUND
+		approach.z_index=-7
+		if shared_road_mat:approach.material=shared_road_mat
+		_props_root.add_child(approach)
 	_canopy_entries.clear()
 
 	var sway_shader := load("res://world/missions/foliage_sway.gdshader") as Shader
@@ -1280,7 +1298,7 @@ func _build_sector_sprite() -> void:
 		spr.rotation = rot
 		spr.flip_h=bool(pr.get("flip_h",false))
 		spr.modulate = Color.WHITE
-		spr.z_index = 15 if is_palm else (-6 if bool(pr.get("ground_art",false)) else 0)
+		spr.z_index = 15 if is_palm else (int(pr.get("ground_z",-8)) if bool(pr.get("ground_art",false)) else 0)
 		if bool(pr.get("ground_art",false)):spr.scale.y*=float(pr.get("ground_stretch_y",1.))
 		if pr.has("site_index"):
 			spr.set_meta("mission_site_index",int(pr.site_index))

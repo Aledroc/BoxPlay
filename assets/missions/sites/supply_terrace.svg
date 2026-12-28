@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800" viewBox="0 0 250 200">
+<defs>
+<radialGradient id="soil"><stop offset="0" stop-color="#b39a63" stop-opacity=".85"/><stop offset=".62" stop-color="#9d8554" stop-opacity=".9"/><stop offset="1" stop-color="#847144" stop-opacity=".30"/></radialGradient>
+<linearGradient id="slope" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a78b58"/><stop offset=".4" stop-color="#947c4c" stop-opacity=".85"/><stop offset="1" stop-color="#776441" stop-opacity=".08"/></linearGradient>
+</defs>
+<!-- A low eroded earth platform, broken and softened edges, not a ring. -->
+<path d="M8 69L24 48 46 39 64 24 87 19 108 12 131 15 149 22 174 20 201 37 222 49 238 72 242 91 230 114 218 129 196 148 179 158 166 171 141 178 122 184 97 179 74 173 51 164 30 150 17 128 8 106 5 86Z" fill="#655c36" opacity=".27"/>
+<path d="M17 102L30 116 49 129 64 136 89 146 112 149 130 153 151 148 174 137 197 130 218 111 231 99 228 121 213 143 191 157 167 167 140 175 117 180 94 174 69 168 48 157 30 145 18 128Z" fill="url(#slope)" opacity=".71"/>
+<path d="M17 102L30 116 49 129 64 136 89 146 112 149 130 153 151 148 174 137 197 130 218 111 231 99" stroke="#b99b63" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".38" fill="none"/>
+<path d="M18 65L36 45 60 37 77 26 100 22 125 20 150 29 172 27 195 40 217 50 231 70 231 99 218 111 197 130 174 137 151 148 130 153 112 149 89 146 64 136 49 129 30 116 17 102 12 83Z" fill="url(#soil)"/>
+<!-- irregular cut faces and worn landing edges, interrupted instead of a wall -->
+<g fill="#796240" opacity=".29"><path d="M28 125L38 131 37 143 31 139Z"/><path d="M49 135L63 140 61 157 54 151Z"/><path d="M83 146L96 151 94 171 86 166Z"/><path d="M134 154L149 151 144 172 135 175Z"/><path d="M177 139L190 133 186 155 177 160Z"/><path d="M205 126L216 115 213 140 205 145Z"/></g>
+<g fill="#b89a65" opacity=".40"><path d="M29 118L39 125 35 133 29 129Z"/><path d="M65 138L73 143 69 153 62 149Z"/><path d="M101 150L112 152 108 162 101 160Z"/><path d="M153 149L162 145 162 156 154 160Z"/><path d="M194 130L203 124 200 138 194 142Z"/></g>
+<!-- flattened inside, small stones, drying grooves and compacted earth -->
+<path d="M31 76Q57 65 84 58T133 46Q160 48 183 49L211 64M51 112Q76 105 104 96T153 83Q183 80 207 90" fill="none" stroke="#75603e" stroke-width="2.0" stroke-linecap="round" stroke-dasharray="17 5 8 8" opacity=".32"/>
+<path d="M42 65L58 58M76 45L89 40M170 43L184 50M197 110L209 100M132 133L145 128M63 115L51 111" stroke="#d0af73" stroke-width="2" stroke-linecap="round" opacity=".31" fill="none"/>
+<g fill="#6f5c3a" opacity=".45"><path d="M45 87l7-4 5 3-6 4zM82 61l5-3 6 3-5 4zM160 86l7-3 4 3-6 4zM182 103l8-4 4 4-5 4zM100 121l5-3 4 3-7 3zM129 37l4-3 5 3-6 3z"/></g>
+<g fill="#cdb17a" opacity=".38"><path d="M52 74l4-2 2 3-4 2zM181 66l5-2 2 2-4 3zM138 102l4-2 5 2-4 3zM91 96l4-2 4 3-7 2z"/></g>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="424" height="232" viewBox="0 0 106 58">
+<defs>
+<g id="bag" stroke="#18190f" stroke-linejoin="round" stroke-linecap="round">
+<path d="M1 12L4 5 15 1 32 6 36 15 34 22 22 26 5 21Z" fill="#97875b" stroke-width="2.7"/>
+<path d="M4 5L15 1 32 6 35 14 22 19 5 14Z" fill="#c6b682" stroke-width="2"/>
+<path d="M22 19L35 14 34 22 22 26Z" fill="#665a3d" stroke-width="1.8"/>
+<path d="M5 8L10 6M8 16L19 20M28 8L31 12" fill="none" stroke="#786a48" stroke-width="1.1"/>
+<path d="M7 7L16 4 25 7" stroke="#e0cf9a" stroke-width="1.15" fill="none"/>
+<path d="M3 13L7 12M4 15L7 16" stroke="#5d563a" stroke-width="1.2"/>
+</g></defs>
+<g><use xlink:href="#bag" transform="translate(4 14)"/><use xlink:href="#bag" transform="translate(32 24)"/><use xlink:href="#bag" transform="translate(62 28)"/><use xlink:href="#bag" transform="translate(16 2)"/><use xlink:href="#bag" transform="translate(44 11)"/><use xlink:href="#bag" transform="translate(69 16)"/></g>
+</svg>

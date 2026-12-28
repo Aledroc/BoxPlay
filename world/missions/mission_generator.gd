@@ -690,6 +690,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	# This is a read-only survey of the finished terrain, not another RNG draw.
 	plan_dict["landing_sites"] = survey_landing_sites(plan_dict)
 	preload("res://world/missions/mission_site_dressing.gd").populate(plan_dict)
+	_paint_trails_to_splat(plan_dict.get("site_trails",[]), noise_data["splat"], MAP_WIDTH, 38.0)
 	return plan_dict
 
 
@@ -837,7 +838,7 @@ static func _cell_center(cell: Vector2i) -> Vector2:
 	return Vector2((float(cell.x) + 0.5) * CHUNK_SIZE, (float(cell.y) + 0.5) * CHUNK_SIZE)
 
 
-static func _paint_trails_to_splat(trails: Array, splat_img: Image, world_size: float) -> void:
+static func _paint_trails_to_splat(trails: Array, splat_img: Image, world_size: float, r_world:float=59.0) -> void:
 	if splat_img == null or trails.is_empty():
 		return
 	var mw := splat_img.get_width()
@@ -846,7 +847,6 @@ static func _paint_trails_to_splat(trails: Array, splat_img: Image, world_size: 
 		return
 	var scale_x := float(mw) / maxf(world_size, 1.0)
 	var scale_y := float(mh) / maxf(world_size, 1.0)
-	var r_world := 59.0
 	var wear:=FastNoiseLite.new();wear.seed=1771;wear.frequency=.014;wear.fractal_octaves=2
 	var r_px := maxi(2, int(ceil(r_world * scale_x)))
 	for pts in trails:

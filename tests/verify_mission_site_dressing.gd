@@ -30,7 +30,8 @@ func _run()->void:
 				art_count+=1
 				if prop.solid:solid_count+=1
 			var col_count:int=plan.chunk_colliders.filter(func(c):return int(c.get("site_index",-1))==index).size()
-			check(art_count==5 and solid_count==4 and col_count==4 and site.parts.size()==4,"all authored parts and real collision records")
+			check(site.expanded and art_count==9 and solid_count==7 and col_count==7 and site.parts.size()==7,"complete outpost with shelter, sandbags and real collision records")
+			check(site.access_path.size()>=2 and Vector2(site.access_path[-1]).distance_to(site.anchor)<.1,"worn approach reaches real post")
 			check(site.parts.all(func(part):return Vector2(part.pos).distance_to(Vector2(site.anchor))>110.),"open inner receipt yard")
 		check(count>0,"actual populated site")
 		if actual_seed<0 and count>0:actual_seed=seed_value;actual_level=level
@@ -49,8 +50,14 @@ func _run()->void:
 	if placement.is_empty():get_tree().quit(1);return
 	var base:Vector2=task.state.dispatch_base
 	check(base.distance_to(placement.anchor)<.1,"actual dispatch desk at authored yard")
+	check(placement.expanded and w.current_room.elevation_at(base)>.75 and w.current_room.elevation_at(base+Vector2(185,0))<.75,"real continuous game elevation from yard top toward slope")
+	var approach:PackedVector2Array=placement.access_path
+	check(approach.size()>=2 and w.current_room._site_trails.has(approach),"actual rendered approach path")
 	var nav:RID=w.current_room.nav_region.get_navigation_map()
 	var all_walkable:=true
+	if approach.size()>=2:
+		var approach_route:=NavigationServer2D.map_get_path(nav,approach[0],base,true)
+		check(approach_route.size()>1 and Vector2(approach_route[-1]).distance_to(base)<3.,"route from original track to raised yard walkable")
 	for point in [base]+task.state.dispatch_points:
 		var path:=NavigationServer2D.map_get_path(nav,w.landing_pos,point,true)
 		all_walkable=all_walkable and w.is_spawn_pos_walkable(point) and path.size()>1 and Vector2(path[-1]).distance_to(point)<3.
@@ -60,9 +67,9 @@ func _run()->void:
 	for node in w.current_room._props_root.get_children():
 		if not node is Sprite2D or int(node.get_meta("mission_site_index",-1))!=task.index:continue
 		art_roles.append(str(node.get_meta("mission_site_role","")))
-		if node.get_meta("mission_site_role")=="ground":check(node.z_index==-6 and node.texture!=null,"ground decal below interactive sprites")
+		if node.get_meta("mission_site_role") in ["ground","apron"]:check(node.z_index<=-8 and node.texture!=null,"terraced and apron ground below marks and interactive sprites")
 		else:check(node.z_index==0 and node.texture!=null and node.texture.resource_path.ends_with(".svg"),"native prop and y sort "+str(node.get_meta("mission_site_role")))
-	check(art_roles.size()==5,"actual five distinct native sprites")
+	check(art_roles.size()==9 and "sandbags_north" in art_roles and "sandbags_east" in art_roles and "lean_to" in art_roles,"actual nine native elements and two shelters")
 	for part in placement.parts:
 		check(not w.is_spawn_pos_walkable(part.pos,0.),"physical obstruction "+str(part.role))
 	var p:=w._get_local_player();p.set_physics_process(false)
@@ -71,11 +78,11 @@ func _run()->void:
 	w._update_minimap(1.);w._update_dispatch_prompt(p)
 	check(w._dispatch_prompt.visible and w._dispatch_prompt.text.begins_with("[E]"),"actual journal reachable and readable")
 	if "--capture" in OS.get_cmdline_user_args():
-		w.camera.global_position=base+Vector2(0,-35);w.camera.zoom=Vector2(1.0,1.0);w.camera.reset_smoothing();w.camera.force_update_scroll()
+		w.camera.global_position=base+Vector2(20,-25);w.camera.zoom=Vector2(.86,.86);w.camera.reset_smoothing();w.camera.force_update_scroll()
 		w._markers.queue_redraw()
 		for i in 12:await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/bl-sites/capture.png")
+		get_viewport().get_texture().get_image().save_png("/tmp/bl-outpost/capture.png")
 	check(w._perform_dispatch_action(p,task.index*4),"real original journal interaction")
 	for i in 3:
 		p.global_position=task.state.dispatch_points[i]

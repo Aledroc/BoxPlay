@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 240 155">
 <defs>
 <radialGradient id="earth" cx="50%" cy="48%" r="52%">
-<stop offset="0" stop-color="#b39a60" stop-opacity=".33"/>
-<stop offset=".54" stop-color="#a28b57" stop-opacity=".27"/>
-<stop offset=".79" stop-color="#8f7649" stop-opacity=".18"/>
+<stop offset="0" stop-color="#9f8651" stop-opacity=".64"/>
+<stop offset=".54" stop-color="#a28b57" stop-opacity=".53"/>
+<stop offset=".79" stop-color="#8f7649" stop-opacity=".25"/>
 <stop offset="1" stop-color="#847044" stop-opacity="0"/>
 </radialGradient>
 </defs>

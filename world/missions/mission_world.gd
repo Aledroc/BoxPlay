@@ -821,7 +821,7 @@ func _build_hud() -> void:
 		landing_pos,
 		plan.get("chunk_grid", []),
 		str(plan.get("sector_tex", "")),
-		{"height":plan.get("noise_data",{}).get("height",null),"rivers":plan.get("rivers",[]),"trails":plan.get("trails",[]),"massifs":plan.get("jungle_massifs",[])}
+		{"height":plan.get("noise_data",{}).get("height",null),"rivers":plan.get("rivers",[]),"trails":plan.get("trails",[])+plan.get("site_trails",[]),"massifs":plan.get("jungle_massifs",[])}
 	)
 
 
