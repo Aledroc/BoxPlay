@@ -638,16 +638,17 @@ func _refresh_side_intel()->void:
 			if d<=SIDE_INTEL_SURVEY*SIDE_INTEL_SURVEY:_side_intel_known[j]=true;newly+=1
 		if newly==0 and nearest>=0:_side_intel_known[nearest]=true
 	# A decoded radio archive is a different kind of report: one useful
-	# still unknown objective on the actual return route, not a local scan.
+	# still unknown reachable objective, prioritising the current return route.
 	for i in side_jobs.size():
 		var archive=side_jobs[i]
 		if archive.id!="side_jammer" or not archive.done or _side_intel_surveyed_posts.has(i):continue
 		if not _trophy_drop_nav_available():continue
 		_side_intel_surveyed_posts[i]=true
-		var revealed:=_radio_archive_return_index(i)
+		var report:=_radio_archive_return_report(i)
+		var revealed:int=report.index
 		if revealed>=0:
 			_side_intel_known[revealed]=true
-			_notify("РАДИОАРХИВ · НА ПУТИ К ЭВАКУАЦИИ: "+str(side_jobs[revealed].title))
+			_notify("РАДИОАРХИВ · "+_radio_archive_route_hint(report.direct,report.via)+": "+str(side_jobs[revealed].title))
 
 
 func _intel_route_length(nav:RID,from:Vector2,to:Vector2)->float:
@@ -659,22 +660,33 @@ func _intel_route_length(nav:RID,from:Vector2,to:Vector2)->float:
 	return length
 
 
-func _radio_archive_return_index(archive_index:int)->int:
-	if archive_index<0 or archive_index>=side_jobs.size() or not _trophy_drop_nav_available():return -1
+# Only advertise a convenient detour when the actual route is within 15%
+# of direct walking distance, with at most 240 world units extra.
+func _radio_archive_route_hint(direct:float,via:float)->String:
+	if is_finite(direct) and is_finite(via) and direct>0. and via<=direct+minf(direct*.15,240.):
+		return "ПО ПУТИ К ТЕКУЩЕМУ ВЫХОДУ"
+	return "УТОЧНЁН РАЙОН"
+
+
+func _radio_archive_return_report(archive_index:int)->Dictionary:
+	var report:Dictionary={"index":-1,"direct":INF,"via":INF}
+	if archive_index<0 or archive_index>=side_jobs.size() or not _trophy_drop_nav_available():return report
 	var nav:=current_room.nav_region.get_navigation_map()
 	var from:Vector2=side_jobs[archive_index].zone
-	var best:=-1
-	var cost:=INF
+	var destination:=_extraction_console_position() if extraction_state=="idle" else extract_pos
+	report.direct=_intel_route_length(nav,from,destination)
 	for i in side_jobs.size():
 		if i==archive_index or _side_intel_is_known(i) or side_jobs[i].done:continue
-		var point:Vector2=side_jobs[i].zone
-		# Total walkable route; the direct route baseline is the same for
-		# all candidates. Do not select straight through a water obstacle.
+		var point:Vector2=side_jobs[i].pin()
 		var a:=_intel_route_length(nav,from,point)
-		var b:=_intel_route_length(nav,point,extract_pos)
-		if a+b<cost:
-			cost=a+b;best=i
-	return best
+		var b:=_intel_route_length(nav,point,destination)
+		if a+b<report.via:
+			report.via=a+b;report.index=i
+	return report
+
+
+func _radio_archive_return_index(archive_index:int)->int:
+	return int(_radio_archive_return_report(archive_index).index)
 
 func _tick_side_objectives(delta:float)->void:
 	if _is_lan_client() or _finished or phase=="landing":return

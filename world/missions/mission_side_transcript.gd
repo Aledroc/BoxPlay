@@ -236,7 +236,7 @@ func progress()->float:
 		2:return .75+.25*elapsed/CLOSE_HOLD
 	return 1.
 
-func benefit_description()->String:return "Уточняет неизвестную цель к эвакуации"
+func benefit_description()->String:return "Уточняет неизвестную цель на карте"
 
 func status()->String:
 	match stage:

@@ -106,7 +106,11 @@ func _run()->void:
 	world._refresh_side_intel()
 	var before_mask:=world._side_intel_mask()
 	var job_index:=world.side_jobs.find(job)
-	var revealed:=world._radio_archive_return_index(job_index)
+	var route:=world._radio_archive_return_report(job_index)
+	var revealed:int=route.index
+	var route_hint:=world._radio_archive_route_hint(route.direct,route.via)
+	var route_labels_ok:=world._radio_archive_route_hint(1000.,1100.)=="ПО ПУТИ К ТЕКУЩЕМУ ВЫХОДУ" and world._radio_archive_route_hint(1000.,1500.)=="УТОЧНЁН РАЙОН" and world._radio_archive_route_hint(INF,1200.)=="УТОЧНЁН РАЙОН"
+	print("ARCHIVE_ROUTE direct=",route.direct," via=",route.via," hint=",route_hint," labels_ok=",route_labels_ok)
 	var old_record:Dictionary={}
 	world._update_minimap(1.)
 	for item in world._hud.tactical_map.objective_data:
@@ -114,11 +118,12 @@ func _run()->void:
 	world._tick_side_objectives(3.1)
 	world._refresh_side_intel();world._apply_side_rows();world._update_minimap(1.)
 	var after_mask:=world._side_intel_mask()
+	var actual_hint:bool=revealed>=0 and world._hud._messages.any(func(entry):return str(entry.node.text)=="РАДИОАРХИВ · "+route_hint+": "+str(world.side_jobs[revealed].title))
 	var exact:Dictionary={}
 	for item in world._hud.tactical_map.objective_data:
 		if int(item.get("side_index",-1))==revealed:exact=item.duplicate();break
 	world._refresh_side_intel()
-	var useful:bool=revealed>=0 and bool(old_record.get("optional_area",false)) and after_mask==(before_mask|(1<<revealed)) and not exact.is_empty() and not exact.get("optional_area",false) and str(exact.title)==world.side_jobs[revealed].title and world._side_intel_mask()==after_mask
+	var useful:bool=actual_hint and route_labels_ok and revealed>=0 and bool(old_record.get("optional_area",false)) and after_mask==(before_mask|(1<<revealed)) and not exact.is_empty() and not exact.get("optional_area",false) and str(exact.title)==world.side_jobs[revealed].title and world._side_intel_mask()==after_mask
 	print("ARCHIVE_RETURN_INTEL before=",before_mask," revealed=",revealed," after=",after_mask," ok=",useful)
 	if useful and "--capture" in OS.get_cmdline_user_args():
 		world._update_dispatch_prompt(p);world._hud.toggle_tactical_map()
