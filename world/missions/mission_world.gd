@@ -199,6 +199,8 @@ var _aid_sessions:Dictionary={}
 var _aid_prompt:Label
 const FIELD_PACK_MANAGER=preload("res://world/missions/field_pack_manager.gd")
 var field_packs:Node2D
+const FIELD_DEVICE_MANAGER=preload("res://world/missions/field_device_manager.gd")
+var field_devices:Node2D
 const ALLY_AID_DURATION:=1.5
 const ALLY_AID_RADIUS:=32.
 var _trophy_drop_serial:=0
@@ -286,6 +288,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 		return
 	if action=="dispatch_record":
 		_perform_dispatch_action(actor,_value)
+		return
+	if action=="field_device":
+		if is_instance_valid(field_devices):field_devices.interact(actor,_value==1)
 		return
 	if action=="field_pack":
 		if is_instance_valid(field_packs):field_packs.interact(actor,_value==1)
@@ -498,6 +503,7 @@ func _build_mission_scene() -> void:
 	add_child(hazards)
 	hazards.setup(self, plan, mission_seed)
 	field_packs=FIELD_PACK_MANAGER.new();field_packs.name="FieldPacks";add_child(field_packs);field_packs.setup(self)
+	field_devices=FIELD_DEVICE_MANAGER.new();field_devices.name="FieldDevices";add_child(field_devices);field_devices.setup(self)
 	stratagem_controller = StratagemController.new()
 	stratagem_controller.name = "StratagemController"
 	if _is_lan_active():stratagem_controller.configure(local_stratagems,get_node("/root/NetworkManager").get_operation_upgrade_levels(_get_local_player().player_index),true,get_node("/root/NetworkManager").get_operation_pack_branches(_get_local_player().player_index))
@@ -1075,6 +1081,7 @@ func _process(delta: float) -> void:
 	_update_search_prompt(inventory_actor)
 	_tick_ally_aid(delta)
 	if is_instance_valid(field_packs):field_packs.tick(delta)
+	if is_instance_valid(field_devices):field_devices.tick(delta)
 	_tick_quick_radio(delta)
 	_update_ally_aid_prompt(inventory_actor)
 	_update_extraction_terminal(inventory_actor)
@@ -1851,6 +1858,10 @@ func _input(event:InputEvent)->void:
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("trophy")
 		else:_collect_nearest_trophy(actor)
 		get_viewport().set_input_as_handled();return
+	if is_instance_valid(field_devices) and not field_devices.action_for(actor,event.shift_pressed).is_empty():
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_device",int(event.shift_pressed))
+		else:field_devices.interact(actor,event.shift_pressed)
+		get_viewport().set_input_as_handled();return
 	if is_instance_valid(field_packs):
 		var pack_action:Dictionary=field_packs.action_for(actor)
 		if not pack_action.is_empty() and str(pack_action.action)!="none":
@@ -2479,6 +2490,7 @@ const PING_KINDS:Array[String]=["ground","enemy","trophy"]
 
 func get_mission_state()->Dictionary:
 	var state:=super.get_mission_state()
+	if is_instance_valid(field_devices) and not _is_lan_client() and not field_devices.devices.is_empty():state["fd"]=field_devices.state()
 	if is_instance_valid(field_packs) and not _is_lan_client() and not field_packs.packs.is_empty():
 		state["fp"]=field_packs.pack_state();state["fa"]=field_packs.session_state()
 		if not field_packs.repair_requests.is_empty():state["fr"]=field_packs.request_state()
@@ -2709,6 +2721,9 @@ func _equip_operation_backwear(actor:PlayerEntity,id:String)->void:
 func spawn_equipment_drop(equip_id: String, pos: Vector2,mods:Dictionary={},caller_controller:StratagemController=null) -> Node:
 	var def := StratagemData.get_stratagem(equip_id)
 	var equip_name := str(def.get("name", equip_id)).to_upper()
+	if is_instance_valid(field_devices) and field_devices.is_device(equip_id):
+		if field_devices.deliver(equip_id,pos,mods)>0:_notify("СНАРЯЖЕНИЕ: %s · [E] ВКЛЮЧИТЬ"%equip_name)
+		return field_devices
 	if is_instance_valid(field_packs) and field_packs.is_pack(equip_id):
 		if field_packs.deliver(equip_id,pos,mods)>0:_notify("СНАРЯЖЕНИЕ: %s · [E] ПОДОБРАТЬ"%equip_name)
 		return field_packs
@@ -6201,6 +6216,7 @@ func _tick_ally_aid(delta:float)->void:
 
 func _update_ally_aid_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_aid_prompt):_aid_prompt.hide()
+	if is_instance_valid(field_devices) and not field_devices.action_for(actor).is_empty():return
 	if is_instance_valid(field_packs) and is_instance_valid(actor):
 		var pack_action:Dictionary=field_packs.action_for(actor)
 		if not pack_action.is_empty() and str(pack_action.action)!="none":return
@@ -6698,6 +6714,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		if state.has("ftb"):_apply_side_terminal_mask(int(state.ftb))
 		_apply_side_rows()
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
+	if is_instance_valid(field_devices):field_devices.apply_state(state.get("fd",PackedFloat32Array()))
 	if is_instance_valid(field_packs):field_packs.apply_state(state.get("fp",PackedFloat32Array()),state.get("fa",PackedFloat32Array()),state.get("fr",PackedFloat32Array()),state.get("fs",PackedFloat32Array()),state.get("fm",PackedFloat32Array()))
 	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))
 	# A reliable admission can be followed by a snapshot after the flight

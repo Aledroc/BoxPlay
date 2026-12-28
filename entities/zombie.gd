@@ -258,7 +258,12 @@ func _find_nearest_target() -> void:
 			min_dist_sq = dist_sq
 			closest = p
 
-	current_target = closest
+	# Fictional diversion only: a nearby living player always takes precedence.
+	var lure:Variant=get_meta("operation_lure_target") if has_meta("operation_lure_target") else null
+	if is_instance_valid(lure) and lure.get_meta("operation_lure_active",false) and min_dist_sq>64.*64.:
+		current_target=lure
+	else:
+		current_target = closest
 
 
 func _update_navigation_path() -> void:
@@ -447,6 +452,7 @@ func _check_melee_attack() -> void:
 	if not current_target or not is_instance_valid(current_target):
 		return
 
+	if not current_target.has_method("take_damage"):return
 	var dist = global_position.distance_to(current_target.global_position)
 	if dist <= attack_range:
 		_draw_target=current_target

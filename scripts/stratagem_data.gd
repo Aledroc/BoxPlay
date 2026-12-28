@@ -8,7 +8,7 @@ extends RefCounted
 const REQUIRED_RANKS:Dictionary={
 	"reinforce":1,"resupply":1,"extraction":1,
 	"turret_m60":1,"barricade_sandbags":1,"flare":1,"artillery_105":1,
-	"prc25":2,"flak_m69":2,"pack_supply":2,"pack_medical":3,"pack_repair":4,"pack_survey":5,"bird_dog":3,"jeep_m151":4,
+	"prc25":2,"flak_m69":2,"pack_supply":2,"pack_medical":3,"pack_repair":4,"pack_survey":5,"field_lantern":3,"field_lure":4,"bird_dog":3,"jeep_m151":4,
 	"turret_m2":5,"napalm_f4":5,"m79":6,"m60":8,"turret_mortar":10,
 	"flamethrower_m2a1":11,"ac47_spooky":12,"furry_mech":13,
 	"agent_orange":15,"turret_flamer":17,"turret_rocket":19,"b52":20,"m67":23
@@ -306,6 +306,8 @@ const STRATAGEMS: Dictionary = {
 	"pack_medical": {"id":"pack_medical","name":"Ранец «Шов»","combo":["D","R","U","R"],"cooldown":180.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.85,.58)},
 	"pack_repair": {"id":"pack_repair","name":"Ранец «Клёпка»","combo":["D","R","U","D"],"cooldown":200.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.82,.71,.44)},
 	"pack_survey": {"id":"pack_survey","name":"Ранец «Фара»","combo":["D","R","L","U"],"cooldown":160.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.48,.75,.66)},
+	"field_lantern": {"id":"field_lantern","name":"Дежурный свет","combo":["D","R","L","D"],"cooldown":120.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.75,.49)},
+	"field_lure": {"id":"field_lure","name":"Погремушка","combo":["D","R","L","R"],"cooldown":110.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.75,.49)},
 	"prc25": {
 		"id": "prc25",
 		"name": "Рация PRC-25 (−30% КД)",
@@ -400,6 +402,8 @@ static func get_equipment_ids() -> Array[String]:
 		"pack_medical",
 		"pack_repair",
 		"pack_survey",
+		"field_lantern",
+		"field_lure",
 		"jeep_m151",
 		"furry_mech"
 	]
@@ -433,7 +437,7 @@ static func category_color(id: String) -> Color:
 
 
 static func get_icon_path(id: String) -> String:
-	return ICON_DIR + id + (".svg" if id in ["artillery_105","pack_supply","pack_medical","pack_repair","pack_survey"] else ".png")
+	return ICON_DIR + id + (".svg" if id in ["artillery_105","pack_supply","pack_medical","pack_repair","pack_survey","field_lantern","field_lure"] else ".png")
 
 
 static func load_icon(id: String) -> Texture2D:
