@@ -124,9 +124,10 @@ func _process(_delta:float)->void:
 			var opened:bool=RESTORE.open_e(world)
 			if not opened:_check(false,"diary E");get_tree().quit(1);return
 			var panel:Control=world._field_terminal
+			var restored_text:bool=panel.puzzle.record[0]=="ПОГОДНЫЙ ЖУРНАЛ · МУССОН" and panel.puzzle.record.size()==3
 			var partial:bool=RESTORE.partial(panel)
 			var solved:bool=RESTORE.solve(panel)
-			_check(partial and solved and not local.input_locked,"guest restores diary through E")
+			_check(restored_text and partial and solved and not local.input_locked,"guest restores actual diary contents through E")
 		1:
 			if diary.stage!=0 or not world._available_field_terminal_offer(diary).is_empty() or not world.mission_state.has("ftb"):return
 			if not _processing_cache(diary,"field_terminal_started","ОСМОТР",diary_idx):return
@@ -145,8 +146,9 @@ func _process(_delta:float)->void:
 				for i in 4:await get_tree().process_frame
 				await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_png("/tmp/lotus-new-side-lan/client-inspection.png")
+			var profile_targets:Array=panel.puzzle.target.duplicate();profile_targets.sort()
 			var solved:bool=INSPECT.solve(panel,true)
-			_check(partial and solved and not local.input_locked,"guest inspects actual patrol items")
+			_check(profile_targets==[0,2,4] and partial and solved and not local.input_locked,"guest inspects actual patrol profile and items")
 			busy=false
 		3:
 			if mia.stage!=0 or not world._available_field_terminal_offer(mia).is_empty() or not world.mission_state.has("ftb"):return

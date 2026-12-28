@@ -45,7 +45,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=59 # Host-revisioned alphanumeric foam rounds
+const LAN_PROTOCOL_VERSION:=60 # Compact field-terminal offer metadata (append-only catalog)
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -1206,9 +1206,16 @@ const OBJECT_KINDS:Array[String]=["barrel","mine","pickup","trophy","vehicle:mec
 	"strat_turret:turret_m60","strat_turret:turret_m2","strat_turret:turret_flamer","strat_turret:turret_mortar","strat_turret:turret_rocket","strat_turret:barricade_sandbags",
 	"strat_strike:napalm_f4","strat_strike:b52","strat_strike:ac47_spooky","strat_strike:artillery_105","strat_strike:flare","strat_strike:bird_dog","strat_strike:agent_orange","zone_modifier"]
 
-static func encode_snapshot_wire(snapshot:Variant,original_size:int=-1)->Variant:
+const FIELD_TERMINAL_WIRE:=preload("res://world/missions/field_terminal_wire.gd")
+
+static func encode_snapshot_wire(snapshot:Variant,original_size:int=-1,compact_terminal_offers:bool=true)->Variant:
 	if not snapshot is Dictionary or str(snapshot.get("k",""))!="mission":return snapshot
 	var compact:Dictionary=snapshot.duplicate(false)
+	var terminal_compacted:=false
+	if compact_terminal_offers and snapshot.get("ms") is Dictionary:
+		var compact_ms:=FIELD_TERMINAL_WIRE.pack_state(snapshot.ms)
+		terminal_compacted=compact_ms.has("ftc")
+		compact["ms"]=compact_ms
 	var enemies:Array=snapshot.get("en",[])
 	# Quantize replica-only values to subpixel precision (positions and
 	# velocity ±0.125 game pixels). Actual host health/hit calculations
@@ -1253,7 +1260,12 @@ static func encode_snapshot_wire(snapshot:Variant,original_size:int=-1)->Variant
 			if not extras.is_empty():compact["obx"]=extras
 
 	var raw:=var_to_bytes(compact)
-	if raw.size()<850:return snapshot
+	if raw.size()<850:
+		# A compact terminal snapshot can be small *because* its original
+		# metadata was removed. Don't fall back to a larger raw packet.
+		if not terminal_compacted:return snapshot
+		if original_size<0:original_size=var_to_bytes(snapshot).size()
+		if original_size<850:return snapshot
 	var packed:=raw.compress(FileAccess.COMPRESSION_ZSTD)
 	if original_size<0:original_size=var_to_bytes(snapshot).size()
 	if packed.is_empty() or packed.size()+48>=original_size:return snapshot
@@ -1268,6 +1280,10 @@ static func decode_snapshot_wire(wire:Variant)->Variant:
 	if raw.size()!=count:return null
 	var result:Variant=bytes_to_var(raw)
 	if not result is Dictionary:return null
+	if result.get("ms") is Dictionary and result.ms.has("ftc"):
+		var restored:Variant=FIELD_TERMINAL_WIRE.unpack_state(result.ms)
+		if not restored is Dictionary:return null
+		result["ms"]=restored
 	if result.has("eb"):
 		if not result.eb is PackedByteArray:return null
 		var records:PackedByteArray=result.eb

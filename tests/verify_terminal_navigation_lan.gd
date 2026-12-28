@@ -119,7 +119,7 @@ func _process(_delta:float)->void:
 		elif ack==7 and step==7:
 			if finish_at==0:finish_at=now
 			elif now-finish_at>800:
-				print("TERMINAL_NAV_HOST_RESULT failures=",failures);get_tree().quit(0 if failures==0 else 1);return
+				print("TERMINAL_NAV_HOST_RESULT failures=",failures," max_actual_wire=",nm.snapshot_max_wire_bytes);get_tree().quit(0 if failures==0 else 1);return
 		if step>=0 and now-last_send>=200:
 			last_send=now;world._publish_mission_state(null);world._broadcast_world_snapshot()
 		return
@@ -232,4 +232,16 @@ func _advance(n:int)->void:
 			_check(task.done,"host completes search after receipt")
 	world._apply_side_rows();world._publish_mission_state(null)
 	nm.send_world_event("qa_terminal_nav_expected",{"step":n,"side_idx":side_idx,"delivery":task.dropoff,"position":remote.global_position})
-	world._broadcast_world_snapshot()
+	if n in [0,3,5]:
+		# Measure the real same scene snapshot with/without just the
+		# terminal codec; then send that exact snapshot through ENet.
+		var snap:=world._build_world_snapshot()
+		var raw_size:=var_to_bytes(snap).size()
+		var before:Variant=nm.encode_snapshot_wire(snap,raw_size,false)
+		var after:Variant=nm.encode_snapshot_wire(snap,raw_size,true)
+		var before_bytes:=var_to_bytes(before).size();var after_bytes:=var_to_bytes(after).size()
+		var decoded:Variant=nm.decode_snapshot_wire(after)
+		_check(decoded is Dictionary and decoded.ms==snap.ms and after_bytes<before_bytes,"actual snapshot terminal data identical and smaller")
+		print("TERMINAL_WIRE_ACTUAL step=",n," offers=",snap.ms.fto.size()," raw=",raw_size," before=",before_bytes," after=",after_bytes)
+		nm.send_world_snapshot(snap)
+	else:world._broadcast_world_snapshot()
