@@ -9,6 +9,7 @@ extends WorldScene
 const STRIP_ROOM_SCENE: PackedScene = preload("res://world/missions/mission_strip_room.tscn")
 const HUD_SCENE: PackedScene = preload("res://world/missions/mission_hud.tscn")
 const SpawnDirectorScript = preload("res://world/missions/spawn_director.gd")
+const MISSION_LAUNCH_TRACE:=preload("res://world/missions/mission_launch_trace.gd")
 
 const ZOMBIE_SCENE: PackedScene = preload("res://entities/zombie.tscn")
 const RUNNER_SCENE: PackedScene = preload("res://entities/runner.tscn")
@@ -410,7 +411,9 @@ func _ready() -> void:
 	if strict_operation_slots and is_instance_valid(jeep_network):
 		squad_support_ids=SQUAD_PREPARATION.active_from_profiles(jeep_network.operation_profiles)
 	else:squad_support_ids.clear()
+	MISSION_LAUNCH_TRACE.mark("plan_generation_started")
 	plan = MissionGenerator.generate(mission_seed, difficulty_index)
+	MISSION_LAUNCH_TRACE.mark("plan_generated")
 	var selected_pad:=MissionGenerator.choose_landing(plan,preferred_landing_site)
 	plan["landing_pos"]=selected_pad;plan["landing_x"]=selected_pad.x
 	if preferred_first_station<0 or preferred_first_station>=plan.stations.size():preferred_first_station=-1
@@ -423,6 +426,7 @@ func _ready() -> void:
 	var ep = plan.get("extract_pos", null)
 	if ep is Vector2:
 		extract_pos = ep
+	MISSION_LAUNCH_TRACE.mark("room_instantiation_started")
 	current_room = STRIP_ROOM_SCENE.instantiate() as RoomBase
 	if current_room:
 		if current_room.has_method("configure_from_plan"):
@@ -437,11 +441,14 @@ func _ready() -> void:
 				_landing_site_fallback=true;preferred_landing_site=0
 				landing_pos=primary;plan["landing_pos"]=primary;plan["landing_x"]=primary.x
 				current_room.landing_pos=primary;current_room._build_pads()
+	MISSION_LAUNCH_TRACE.mark("room_ready")
 	spawn_director = SpawnDirectorScript.new()
 	spawn_director.setup(plan, difficulty_index)
 	super._ready()
 	setup_world(null, 1)
+	MISSION_LAUNCH_TRACE.mark("squad_ready")
 	_build_mission_scene()
+	MISSION_LAUNCH_TRACE.mark("mission_objects_ready")
 
 
 # ==============================================================================
@@ -476,8 +483,10 @@ func _build_mission_scene() -> void:
 	_set_intro_hud_alpha(0.)
 	_build_markers()
 	_build_overlay()
+	MISSION_LAUNCH_TRACE.mark("objectives_begin")
 	_preload_all_stations()
 	_setup_side_objectives()
+	MISSION_LAUNCH_TRACE.mark("objectives_ready")
 	hazards = MissionHazards.new()
 	hazards.name = "MissionHazards"
 	add_child(hazards)
@@ -2814,6 +2823,7 @@ func _ensure_airlift_audio()->void:
 func _start_intro()->void:
 	if _intro_started:return
 	_intro_started=true;_intro_heading=posmod(mission_seed,8)
+	MISSION_LAUNCH_TRACE.mark("insertion_started")
 	if is_instance_valid(camera):_intro_camera_active=true;_intro_camera_zoom=camera.zoom
 	_intro_rope_root=Node2D.new();_intro_rope_root.name="InsertionRopes";_intro_rope_root.z_index=0;add_child(_intro_rope_root)
 	if is_instance_valid(_heli):
@@ -2922,6 +2932,7 @@ func _tick_landing(delta: float) -> void:
 		_airlift_audio.present_intro(self,_intro_elapsed,approach*(1.-depart),audio_center,_intro_host_mask if client else _intro_done_mask,_intro_slots,_intro_spots)
 	if not client and _intro_elapsed>=_intro_ends_at():
 		_end_intro();phase="station";station_index=preferred_first_station if _preferred_focus_pending else 0
+		MISSION_LAUNCH_TRACE.finish()
 		_notify("ПЛОЩАДКА Б НЕДОСТУПНА · ВЫСАДКА НА А [TAB]" if _landing_site_fallback else "ВЫСАДКА ЗАВЕРШЕНА — ОТКРОЙТЕ КАРТУ [TAB]")
 
 func _end_intro()->void:

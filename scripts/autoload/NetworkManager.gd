@@ -1,5 +1,7 @@
 extends Node
 
+const MISSION_LAUNCH_TRACE:=preload("res://world/missions/mission_launch_trace.gd")
+
 signal peer_connected(id: int)
 signal peer_disconnected(id: int)
 signal connected_to_server()
@@ -1099,19 +1101,23 @@ func _launch_mission_scene(mission_seed:int,difficulty:int,loadouts:Dictionary,l
 	if not tree:
 		return
 
+	MISSION_LAUNCH_TRACE.begin(mission_seed,_clamp_difficulty(difficulty),late_join)
 	var world_packed := load("res://world/missions/mission_world.tscn") as PackedScene
 	if not world_packed:
 		push_error("NetworkManager: Failed to load res://world/missions/mission_world.tscn")
 		return
 
+	MISSION_LAUNCH_TRACE.mark("scene_resource_loaded")
 	var prev_scene := tree.current_scene
 	if has_node("/root/GameManager"):
 		get_node("/root/GameManager").delete_world()
+	MISSION_LAUNCH_TRACE.mark("old_world_disposal_queued")
 
 	var world_inst := world_packed.instantiate() as MissionWorld
 	if not world_inst:
 		push_error("NetworkManager: mission_world.tscn is not a MissionWorld")
 		return
+	MISSION_LAUNCH_TRACE.mark("scene_instantiated")
 	world_inst.late_join_loading=late_join
 	world_inst.mission_seed = mission_seed
 	world_inst.difficulty_index = _clamp_difficulty(difficulty)
@@ -1121,11 +1127,13 @@ func _launch_mission_scene(mission_seed:int,difficulty:int,loadouts:Dictionary,l
 	world_inst.preferred_landing_site=int(operation_profiles.get(1,{}).get("landing_site",0))
 	world_inst.local_stratagems = get_local_stratagems()
 
+	MISSION_LAUNCH_TRACE.mark("scene_add_to_tree")
 	tree.root.add_child(world_inst)
 	tree.current_scene = world_inst
 
 	if prev_scene and is_instance_valid(prev_scene) and prev_scene != world_inst:
 		prev_scene.queue_free()
+	MISSION_LAUNCH_TRACE.mark("scene_ready_returned")
 
 
 func _launch_world_scene(mode: int, world_index: int) -> void:
