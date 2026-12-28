@@ -34,6 +34,8 @@ const TYPE_COLORS: Dictionary = {
 
 var is_collected: bool = false
 var visual_replica:=false
+# Mission chart discovery is an authoritative, per-item lifetime flag.
+var map_discovered:=false
 var _near_player: bool = false
 var _mission_hint_focus:=true
 var _pulse: float = 0.0

@@ -32,7 +32,7 @@ func check(ok:bool,msg:String)->void:
 	if not ok:failures+=1
 func publish(n:int)->void:
 	world.mission_state["qa_cache_physical"]=n
-	world._refresh_side_intel();world._publish_mission_state(null)
+	world._refresh_side_intel();world._update_minimap(1.);world._publish_mission_state(null)
 	world._refresh_net_registry(true);world._broadcast_world_snapshot()
 func press_e()->void:
 	var event:=InputEventKey.new()
@@ -132,10 +132,21 @@ func _process(_delta:float)->void:
 			world.mission_state["qa_ground_before"]=trophy_before
 			world.mission_state["qa_ground_hash"]=hash(world.plan.trophies)
 			step=5;publish(5)
-		elif step==5 and ack>=5 and not is_instance_valid(ground_trophy):
-			check(int(guest.carried_trophies.dogtag)==trophy_before+1,"host confirms guest real relocated trophy pickup")
+		elif step==5 and ack>=5:
+			check(ground_trophy.map_discovered,"host registered the squad's actual discovery")
+			var away:=world.landing_pos
+			if away.distance_to(ground_pos)<800.:away=Vector2(MissionGenerator.MAP_WIDTH,MissionGenerator.MAP_HEIGHT)*.5
+			if away.distance_to(ground_pos)<800.:away=Vector2(350.,350.)
+			p.global_position=away;guest.global_position=away
 			step=6;publish(6)
+			check(ground_trophy.map_discovered and away.distance_to(ground_pos)>420.,"host retains find after both leave")
 		elif step==6 and ack>=6:
+			guest.global_position=ground_pos;guest.input_locked=false
+			step=7;publish(7)
+		elif step==7 and ack>=7 and not is_instance_valid(ground_trophy):
+			check(int(guest.carried_trophies.dogtag)==trophy_before+1,"host confirms guest real relocated trophy pickup")
+			step=8;publish(8)
+		elif step==8 and ack>=8:
 			print("CACHE_LAN_RESULT host failures=",failures);finish_at=now+2000
 		if now-last_send>=200:
 			last_send=now;world._publish_mission_state(null);world._broadcast_world_snapshot()
@@ -181,13 +192,21 @@ func _process(_delta:float)->void:
 		for t in world._trophies:
 			if is_instance_valid(t) and t.global_position.distance_to(ground_pos)<1. and t.trophy_type=="dogtag":candidate=t;break
 		if not is_instance_valid(candidate):return
+		if not candidate.map_discovered:return
 		check(hash(world.plan.trophies)==int(world.mission_state.qa_ground_hash) and candidate.visual_replica,"same repaired plan and actual world trophy on guest")
+	elif seen==6:
+		if world.get_alive_players().any(func(actor):return actor.global_position.distance_to(ground_pos)<420.):return
+		world._update_minimap(1.)
+		check(world._hud.tactical_map.trophies.any(func(t):return Vector2(t.pos).distance_to(ground_pos)<1. and bool(t.get("discovered",false))),"guest chart remembers find after both leave")
+	elif seen==7:
+		if p.global_position.distance_to(ground_pos)>18.:return
 		p.global_position=ground_pos;p.input_locked=false
 		press_e()
-	elif seen==6:
+	elif seen==8:
 		if int(p.carried_trophies.dogtag)!=int(world.mission_state.qa_ground_before)+1:return
 		if world._trophies.any(func(t):return is_instance_valid(t) and t.global_position.distance_to(ground_pos)<1.):return
-		check(true,"guest inventory and disappearance confirmed for relocated trophy")
+		world._update_minimap(1.)
+		check(not world._hud.tactical_map.trophies.any(func(t):return Vector2(t.pos).distance_to(ground_pos)<1.),"guest inventory and map disappearance confirmed")
 	step=seen;nm.send_client_ping(Vector2(-10000.,float(seen)))
-	if seen==6:
+	if seen==8:
 		print("CACHE_LAN_RESULT client failures=",failures);finish_at=now+400

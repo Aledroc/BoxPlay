@@ -4560,6 +4560,8 @@ func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 # Compact visual-only state; quantized transform precision is subpixel at
 # game scale, and texture choices are restricted to reviewed local assets.
 func _net_object_extra(node:Node2D,kind:String)->Variant:
+	if kind=="trophy" and node is TrophyPickup:
+		return maxi(0,TrophyPickup.TROPHY_TYPES.find(node.trophy_type))|int(node.map_discovered)*4
 	if kind=="zone_modifier" and node.get_script()==MODIFIER_ZONE_VISUAL:return node.network_visual_state()
 	if kind.begins_with("strat_turret:") and node is TurretBase:return node.network_visual_state()
 	if kind.begins_with("strat_strike:") and node is StrikeEffect:return node.network_visual_state()
@@ -4600,9 +4602,12 @@ func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
 		add_child(visual);visual.global_position=pos
 		return visual
 	if kind=="trophy":
-		if entry.size()<5 or not entry[4] is int or int(entry[4])<0 or int(entry[4])>=TrophyPickup.TROPHY_TYPES.size():return null
+		if entry.size()<5 or not entry[4] is int:return null
+		var extra:=int(entry[4])
+		if extra<0 or extra>7 or (extra&3)>=TrophyPickup.TROPHY_TYPES.size():return null
 		var trophy:=TrophyPickup.new();trophy.visual_replica=true;trophy.monitoring=false;trophy.monitorable=false
-		trophy.trophy_type=TrophyPickup.TROPHY_TYPES[int(entry[4])];trophy.trophy_id="net:%d"%id
+		trophy.trophy_type=TrophyPickup.TROPHY_TYPES[extra&3];trophy.trophy_id="net:%d"%id
+		trophy.map_discovered=bool(extra&4)
 		entities.add_child(trophy);trophy.global_position=pos;_trophies.append(trophy)
 		trophy.tree_exited.connect(func():_trophies.erase(trophy))
 		return trophy
@@ -4639,6 +4644,15 @@ func _create_net_object(kind:String,id:int,pos:Vector2,entry:Array=[])->Node2D:
 	return prop
 
 func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
+	if kind=="trophy" and node is TrophyPickup:
+		node.global_position=pos
+		if entry.size()>=5 and entry[4] is int:
+			var extra:=int(entry[4])
+			if extra>=0 and extra<=7 and (extra&3)<TrophyPickup.TROPHY_TYPES.size():
+				# Monotonic for the lifetime of this replica. A delayed older
+				# snapshot cannot hide a known item; collection removes it.
+				node.map_discovered=node.map_discovered or bool(extra&4)
+		return
 	if kind=="zone_modifier":
 		node.global_position=pos
 		return
@@ -6917,8 +6931,10 @@ func _update_minimap(delta: float) -> void:
 	if not _hud or not is_instance_valid(_hud):
 		return
 	var p_pos: Array[Vector2] = []
+	var ground_scouts:Array[Vector2]=[]
 	for p in get_alive_players():
 		p_pos.append(p.global_position)
+		if not p.airlift_active:ground_scouts.append(p.global_position)
 	var obj_data: Array[Dictionary] = []
 	var local_observer:=_get_local_player()
 	var tasks: Array = mission_state.get("tasks", []) if _is_lan_client() else []
@@ -7034,9 +7050,14 @@ func _update_minimap(delta: float) -> void:
 		var focus:TrophyPickup
 		var viewer:=_get_local_player()
 		var nearest:=INF
+		var discover_radius:=420. if "survey" in squad_support_ids else 300.
 		for t in _trophies:
 			if is_instance_valid(t) and not t.is_collected:
-				t_list.append({"pos": t.global_position, "type": t.trophy_type,"surveyed":is_trophy_surveyed(t.global_position)})
+				var surveyed:=is_trophy_surveyed(t.global_position)
+				if not _is_lan_client() and phase!="landing" and not t.map_discovered:
+					if surveyed or ground_scouts.any(func(at):return Vector2(at).distance_squared_to(t.global_position)<=discover_radius*discover_radius):
+						t.map_discovered=true
+				t_list.append({"pos": t.global_position, "type": t.trophy_type,"surveyed":surveyed,"discovered":t.map_discovered})
 				if is_instance_valid(viewer) and not viewer.is_dead:
 					var d:=viewer.global_position.distance_squared_to(t.global_position)
 					if d<nearest and d<=t.hint_radius*t.hint_radius:focus=t;nearest=d

@@ -387,10 +387,13 @@ class MissionMinimap extends Control:
 		for tr in trophies:
 			var t_pos: Vector2 = tr.get("pos", Vector2.ZERO)
 			var visible_to_any := bool(tr.get("surveyed",false)) or bool(tr.get("discovered",false))
-			for pp in player_positions:
-				if is_trophy_visible_on_radar(t_pos, pp,trophy_radar_radius):
-					visible_to_any = true
-					break
+			# The operation sends authoritative discovery. Only older,
+			# standalone radar records without that field use proximity.
+			if not tr.has("discovered"):
+				for pp in player_positions:
+					if is_trophy_visible_on_radar(t_pos, pp,trophy_radar_radius):
+						visible_to_any = true
+						break
 			if not visible_to_any:
 				continue
 			var tp := _world_to_map(t_pos, view_center, view_half)
