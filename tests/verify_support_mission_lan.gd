@@ -36,7 +36,13 @@ func _process(_delta:float)->void:
 		push_error(role+" clear LAN timeout")
 		get_tree().quit(1);return
 	if role=="host" and first==0 and network.get_connected_peer_count()==1 and network.players_info.size()==2:
-		first=1;network.start_operation(SEED,4,{1:["pistol"],2:["pistol"]})
+		var seed_value:=-1
+		for seed in range(1,81):
+			if not MissionGenerator.generate_summary(seed,4).stations.any(func(st):return st.objective.mode=="artillery_battery"):continue
+			var plan:=MissionGenerator.generate(seed,4)
+			if plan.stations.any(func(st):return st.objective.mode=="artillery_battery" and not plan.mission_sites.get(st.index,{}).is_empty() and int(plan.mission_sites[st.index].border_count)>=2):seed_value=seed;break
+		if seed_value<0:get_tree().quit(1);return
+		first=1;network.start_operation(seed_value,4,{1:["pistol"],2:["pistol"]})
 	if not is_instance_valid(world):
 		world=get_tree().current_scene as MissionWorld
 		if not is_instance_valid(world):return
@@ -45,6 +51,9 @@ func _process(_delta:float)->void:
 			if obj.mode=="artillery_battery":
 				target=obj;break
 		assert(target!=null)
+		var site:Dictionary=world.plan.mission_sites.get(target.index,{})
+		if site.is_empty() or site.support_points.size()!=2:failures+=1
+		print("SUPPORT_SITE_HASH ",hash([site.get("parts",[]),site.get("stage_points",[]),site.get("support_points",[])]))
 		print(role," SUPPORT_LAN_READY index=",target.index)
 	if role=="host":
 		if ack==step and step<6:
@@ -105,6 +114,12 @@ func advance(n:int)->void:
 			host.global_position=target.zone
 			world._tick_station(0.0)
 			assert(target.state.get("started",false))
+			host.global_position=target.state.support_base
+			assert(world._open_field_terminal(host))
+			var panel:Control=world._field_terminal
+			for i in panel.puzzle.target.size():
+				panel.cursor=int(panel.puzzle.target[i]);panel.command("confirm")
+			assert(target.state.support_terminal_started)
 		1:
 			host.global_position=points[0];client.global_position=points[1];target.tick(3.0)
 			assert(target.state.support_times[0]==3.0 and target.state.support_times[1]==3.0)
@@ -118,11 +133,15 @@ func advance(n:int)->void:
 			host.global_position=target.zone+Vector2(350,350);client.global_position=host.global_position;target.tick(4.0)
 			assert(target.state.support_hold==0.0)
 		5:
-			client.global_position=target.state.support_base;target.tick(3.0)
-			client.global_position+=Vector2(120,120);target.tick(4.0)
+			host.global_position=target.state.support_base
+			assert(world._open_field_terminal(host))
+			var panel:Control=world._field_terminal
+			for v in panel.puzzle.target:
+				panel.cursor=int(v);panel.command("confirm")
+			host.global_position+=Vector2(120,120);target.tick(3.0)
 			assert(is_equal_approx(float(target.state.support_hold),3.0))
 		6:
-			client.global_position=target.state.support_base;target.tick(3.1)
+			target.tick(3.1)
 			assert(target.stage==1 and target.state.support_verified and not target.done)
 	world._update_station_markers();world._publish_mission_state(target);world._refresh_net_registry()
 	var pin:Vector2=world._objective_map_data(target.index,target).pos

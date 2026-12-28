@@ -87,6 +87,12 @@ const DEPOT_PARTS:=[
 	{"role":"depot_records_hall","art":"depot_records_hall.svg","at":Vector2(112,-180),"width":156.,"foot":Vector2(111,55),"anchor":.82,"shadow_kind":"hut"},
 	{"role":"depot_papers","art":"archive_file_rack.svg","at":Vector2(-146,133),"width":75.,"foot":Vector2(55,30),"anchor":.80,"shadow_kind":"samples"}
 ]
+const SUPPORT_RELAY_PARTS:=[
+	{"role":"support_journal_hall","art":"support_journal_hall.svg","at":Vector2(-30,-181),"width":142.,"foot":Vector2(98,52),"anchor":.82,"shadow_kind":"hut"},
+	{"role":"support_lantern_shelter","art":"support_left_lantern_shelter.svg","at":Vector2(-169,70),"width":81.,"foot":Vector2(50,34),"anchor":.85,"shadow_kind":"hut"},
+	{"role":"support_notice_stand","art":"support_right_notice_stand.svg","at":Vector2(170,111),"width":74.,"foot":Vector2(50,29),"anchor":.86,"shadow_kind":"samples"},
+	{"role":"support_record_rack","art":"archive_file_rack.svg","at":Vector2(163,-111),"width":72.,"foot":Vector2(52,30),"anchor":.80,"shadow_kind":"samples"}
+]
 const NEST_FOREST_PARTS:=[
 	{"role":"nest_stump","art":"nest_split_stump.svg","at":Vector2(-168,-58),"width":88.,"foot":Vector2(62,41),"anchor":.81,"shadow_kind":"hut"},
 	{"role":"nest_log","art":"nest_fallen_trunk.svg","at":Vector2(156,-132),"width":110.,"foot":Vector2(82,38),"anchor":.81,"shadow_kind":"samples"},
@@ -141,6 +147,8 @@ static func populate(plan:Dictionary)->void:
 			placement=_road_route_layout(plan,station)
 		elif mode=="demolition":
 			placement=_archive_layout(plan,station,Vector2(station.pos),"depot")
+		elif mode=="artillery_battery":
+			placement=_archive_layout(plan,station,Vector2(station.pos),"support")
 		else:continue
 		if placement.is_empty():continue
 		var sid:=int(station.index)
@@ -149,7 +157,7 @@ static func populate(plan:Dictionary)->void:
 		if placement.expanded and mode not in ["blackbox_hack","clear","search","nests","escort","defuse","breach"]:
 			border=_compound_border(plan,station,placement,bounds)
 			placement.parts.append_array(border)
-		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"archive_points":placement.get("archive_points",[]),"rescue_prep_points":placement.get("rescue_prep_points",[]),"plane_record_points":placement.get("plane_record_points",[]),"inventory_points":placement.get("inventory_points",[]),"survey_points":placement.get("survey_points",[]),"trace_points":placement.get("trace_points",[]),"escort_check":placement.get("escort_check",Vector2.INF),"sector_paths":placement.get("sector_paths",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
+		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"archive_points":placement.get("archive_points",[]),"rescue_prep_points":placement.get("rescue_prep_points",[]),"plane_record_points":placement.get("plane_record_points",[]),"inventory_points":placement.get("inventory_points",[]),"survey_points":placement.get("survey_points",[]),"trace_points":placement.get("trace_points",[]),"escort_check":placement.get("escort_check",Vector2.INF),"support_points":placement.get("support_points",[]),"sector_paths":placement.get("sector_paths",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
 		var anchor:Vector2=placement.anchor
 		var expanded:bool=placement.expanded
 		if expanded:
@@ -221,7 +229,7 @@ static func _compound_border(plan:Dictionary,station:Dictionary,placement:Dictio
 	var edge:=Rect2(bounds.position+Vector2(bounds.size.x*.075,bounds.size.y*.09),Vector2(bounds.size.x*.85,bounds.size.y*.77))
 	var parts:Array=placement.parts
 	var path:PackedVector2Array=placement.access_path
-	var points:Array=placement.get("receipt_points",[])+placement.get("stage_points",[])+placement.get("archive_points",[])+placement.get("rescue_prep_points",[])+placement.get("inventory_points",[])+[placement.anchor,station.pos]
+	var points:Array=placement.get("receipt_points",[])+placement.get("stage_points",[])+placement.get("archive_points",[])+placement.get("rescue_prep_points",[])+placement.get("inventory_points",[])+placement.get("support_points",[])+[placement.anchor,station.pos]
 	# Long visual runs use the same authored ground axes as the courtyard.
 	# Interrupt at existing roads, current interactions and natural terrain.
 	for side in 4:
@@ -496,9 +504,10 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 	var village:=kind=="village"
 	var training:=kind=="training"
 	var depot:=kind=="depot"
-	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else (VILLAGE_PARTS if village else (TRAINING_PARTS if training else (DEPOT_PARTS if depot else ARCHIVE_PARTS))))))
-	var action_count:=3 if rescue or wreck or training else (2 if radio or village or depot else (4 if warehouse else 5))
-	var required:=3 if village or training or depot else (4 if rescue or radio or wreck else 5)
+	var support:=kind=="support"
+	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else (VILLAGE_PARTS if village else (TRAINING_PARTS if training else (DEPOT_PARTS if depot else (SUPPORT_RELAY_PARTS if support else ARCHIVE_PARTS)))))))
+	var action_count:=3 if rescue or wreck or training or support else (2 if radio or village or depot else (4 if warehouse else 5))
+	var required:=3 if village or training or depot or support else (4 if rescue or radio or wreck else 5)
 	if not _safe(plan,center,40.,station,false):return {}
 	var half:=Vector2.ZERO
 	for candidate in [Vector2(205,170),Vector2(175,144),Vector2(154,125),Vector2(124,100),Vector2(97,80),Vector2(75,61)]:
@@ -536,6 +545,10 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			if wreck:return candidate
 			if depot:
 				candidate["stage_points"]=[actions[0],actions[0],actions[1]]
+				candidate["archive_points"]=[]
+			if support:
+				candidate["stage_points"]=[actions[0]]
+				candidate["support_points"]=actions.slice(1,3)
 				candidate["archive_points"]=[]
 			if training:
 				candidate["stage_points"]=actions

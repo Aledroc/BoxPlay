@@ -144,7 +144,7 @@ func start() -> void:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==2 and mission.is_spawn_pos_walkable(Vector2(points[i])):pt=Vector2(points[i])
-			if mode in ["blackbox_hack","destroy","escort"] and i==0:
+			if mode in ["blackbox_hack","destroy","escort","artillery_battery"] and i==0:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==1 and mission.is_spawn_pos_walkable(Vector2(points[0])):pt=Vector2(points[0])
@@ -440,6 +440,9 @@ func _begin_stage() -> void:
 				for k in 8:
 					var candidate:=base+Vector2.from_angle(float(i)*PI+PI*.25+float(k)*PI/8.0)*112.0
 					if mission.is_spawn_pos_walkable(candidate):pos=candidate;break
+				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+				var authored:Array=site.get("support_points",[])
+				if authored.size()==2 and mission.is_spawn_pos_walkable(Vector2(authored[i])):pos=Vector2(authored[i])
 				points.append(pos)
 				var post:Sprite2D=mission.spawn_prop("samples",pos)
 				post.texture=preload("res://assets/missions/support_lantern_idle.svg")
