@@ -1,7 +1,7 @@
 extends Node
 ## Real ENet peers: finite fictional pacing reward is host-authoritative,
 ## restored through the ordinary compact optional-objective record.
-const PORT:=18340
+const PORT:=18342
 var host:=true
 var nm:Node
 var world:MissionWorld
@@ -37,7 +37,7 @@ func _process(_delta:float)->void:
 		if now>=finish_at:get_tree().quit(0 if failures==0 else 1)
 		return
 	if host and not launched and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
-		launched=true;nm.start_operation(13,4,{})
+		launched=true;nm.start_operation(1,4,{})
 	if not is_instance_valid(world):
 		var candidate:=get_tree().current_scene as MissionWorld
 		if not is_instance_valid(candidate) or candidate.phase!="station":return
@@ -48,6 +48,12 @@ func _process(_delta:float)->void:
 		if not is_instance_valid(camp):get_tree().quit(1);return
 		if host and nm.client_ping_requested.is_connected(world._on_client_ping_requested):nm.client_ping_requested.disconnect(world._on_client_ping_requested)
 		world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
+		var entry:Dictionary={}
+		for candidate_entry in world.plan.side_objectives:
+			if candidate_entry.id=="side_infected_camp" and Vector2(candidate_entry.pos)==camp.zone:entry=candidate_entry;break
+		var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
+		check(not site.is_empty() and camp.points==site.parcel_points,"actual camp landmarks")
+		print("INFECTED_SITE_HASH ",hash([site.get("parts",[]),site.get("parcel_points",[])]))
 		print("CAMP_REST_LAN ready host=",host)
 	var p:=world._get_local_player()
 	if host:

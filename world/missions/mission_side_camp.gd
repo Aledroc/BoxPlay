@@ -36,15 +36,19 @@ func setup(owner:Node,entry:Dictionary)->void:
 	world=owner;id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp);zone=Vector2(entry.pos)
 	# Small fictional abandoned rest site. Distinct growth silhouettes and
 	# fallen husks are composed with the approved native village hut.
-	var soil:=Sprite2D.new();soil.texture=EARTH;soil.position=zone+Vector2(0,15);soil.scale=Vector2.ONE*(265./EARTH.get_width());soil.z_index=0;world.add_child(soil)
-	hut=_sprite(HUT,zone+Vector2(-1,-39.),106.)
-	hut.modulate=Color(.85,.82,.72)
-	_sprite(LOG,zone+Vector2(-91.,-23.),57.)
-	_sprite(PARCEL,zone+Vector2(67.,-26.),24.)
+	var site:Dictionary=world.plan.get("mission_side_sites",{}).get(int(entry.index),{})
+	var authored:Array=site.get("parcel_points",[])
+	var has_site:bool=authored.size()==3 and authored.all(func(point):return world.is_spawn_pos_walkable(Vector2(point)))
+	if not has_site:
+		var soil:=Sprite2D.new();soil.texture=EARTH;soil.position=zone+Vector2(0,15);soil.scale=Vector2.ONE*(265./EARTH.get_width());soil.z_index=0;world.add_child(soil)
+		hut=_sprite(HUT,zone+Vector2(-1,-39.),106.)
+		hut.modulate=Color(.85,.82,.72)
+		_sprite(LOG,zone+Vector2(-91.,-23.),57.)
+		_sprite(PARCEL,zone+Vector2(67.,-26.),24.)
 	var choice:=posmod(int(entry.get("index",0)),3)
 	var offsets:Array[Vector2]=[Vector2(-76.,36.),Vector2(78.,12.),Vector2(22.,88.)]
 	for i in offsets.size():
-		var pos:=zone+offsets[i]
+		var pos:=Vector2(authored[i]) if has_site else zone+offsets[i]
 		points.append(pos);remaining.append(GAME_HITS)
 		artwork.append(NESTS[posmod(i+choice,3)])
 		growths.append(_sprite(artwork.back(),pos,66. if i<2 else 78.))
