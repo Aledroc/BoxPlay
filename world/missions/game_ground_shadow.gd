@@ -54,6 +54,93 @@ static var _vol_poly_jeep:=PackedVector2Array()
 static var _vol_poly_default:=PackedVector2Array()
 static var _actor_poly_crawl:=PackedVector2Array()
 static var _actor_poly_stand:=PackedVector2Array()
+# Shared shader material for sky-only infected. Per-instance fields retain
+# exact local shading without merging sprites or changing painter depth.
+const CROWD_FIELD_CAPACITY:=1024
+static var _crowd_field_image:Image
+static var _crowd_field_texture:ImageTexture
+static var _crowd_field_material:ShaderMaterial
+static var _crowd_field_slots:Dictionary={}
+static var _crowd_field_free:Array[int]=[]
+static var _crowd_field_next:=0
+static var _crowd_field_pending:=false
+static var _crowd_sky_field:=Vector3.INF
+static var _crowd_batch_allowed:int=-1
+
+static func crowd_batch_enabled()->bool:
+	if _crowd_batch_allowed<0:
+		var args:=OS.get_cmdline_user_args()
+		var adapter:=RenderingServer.get_video_adapter_name().to_lower()
+		# Software OpenGL was slower with the batched prototype. Keep its
+		# proven original path unless explicitly running a comparison.
+		var software:=adapter.is_empty() or adapter.contains("llvmpipe") or adapter.contains("swiftshader") or adapter.contains("software") or adapter.contains("softpipe")
+		_crowd_batch_allowed=int(not args.has("--legacy-crowd-materials") and (args.has("--batched-crowd-materials") or not software))
+	return _crowd_batch_allowed==1
+
+static func _release_crowd_field(id:int)->void:
+	if not _crowd_field_slots.has(id):return
+	_crowd_field_free.append(int(_crowd_field_slots[id]))
+	_crowd_field_slots.erase(id)
+
+static func _upload_crowd_fields()->void:
+	_crowd_field_pending=false
+	if _crowd_field_texture and _crowd_field_image:
+		_crowd_field_texture.update(_crowd_field_image)
+
+static func _use_crowd_field(cast:Polygon2D,parts:Array,center:Vector2,extent:Vector2,mat:ShaderMaterial)->bool:
+	if not crowd_batch_enabled():return false
+	if not _crowd_field_material:
+		_crowd_field_image=Image.create(CROWD_FIELD_CAPACITY,1,false,Image.FORMAT_RGBAF)
+		_crowd_field_texture=ImageTexture.create_from_image(_crowd_field_image)
+		_crowd_field_material=illustration_material()
+		_crowd_field_material.set_shader_parameter("crowd_field_enabled",true)
+		_crowd_field_material.set_shader_parameter("crowd_fields",_crowd_field_texture)
+		_crowd_field_material.set_shader_parameter("beam_texture",BEAM_ART)
+	var celestial:Vector2=-Vector2(_sky.direction)
+	var strength:=lerpf(.29,.11,float(_sky.darkness))*lerpf(1.,.52,float(_sky.get("cloudiness",0.)))
+	var sky_field:=Vector3(celestial.x,celestial.y,strength)
+	if sky_field!=_crowd_sky_field:
+		_crowd_sky_field=sky_field
+		_crowd_field_material.set_shader_parameter("sky_source",celestial)
+		_crowd_field_material.set_shader_parameter("sky_strength",strength)
+	var id:=cast.get_instance_id()
+	if not _crowd_field_slots.has(id):
+		var slot:int
+		if not _crowd_field_free.is_empty():slot=_crowd_field_free.pop_back()
+		elif _crowd_field_next<CROWD_FIELD_CAPACITY:
+			slot=_crowd_field_next
+			_crowd_field_next+=1
+		else:return false
+		_crowd_field_slots[id]=slot
+		cast.tree_exiting.connect(_release_crowd_field.bind(id),CONNECT_ONE_SHOT)
+	var index:=int(_crowd_field_slots[id])
+	extent=extent.max(Vector2.ONE)
+	_crowd_field_image.set_pixel(index,0,Color(center.x,center.y,extent.x,extent.y))
+	# Only one 16 KiB upload per updated render frame.
+	if not _crowd_field_pending:
+		_crowd_field_pending=true
+		_upload_crowd_fields.call_deferred()
+	for item in parts:
+		var art:=item as Sprite2D
+		if not is_instance_valid(art):continue
+		if art.material==_crowd_field_material:continue
+		# Do not replace bespoke materials on special art.
+		if art.material!=mat:continue
+		art.set_instance_shader_parameter("crowd_field_slot",index)
+		art.material=_crowd_field_material
+	return true
+
+static func restore_crowd_field(parts:Array,mat:ShaderMaterial)->void:
+	if not _crowd_field_material:return
+	var restored:=false
+	for item in parts:
+		var art:=item as Sprite2D
+		if is_instance_valid(art) and art.material==_crowd_field_material:
+			if not restored and is_instance_valid(mat):
+				var data:=_crowd_field_image.get_pixel(int(art.get_instance_shader_parameter("crowd_field_slot")),0)
+				set_illustration_light(mat,Vector2(data.r,data.g),Vector2(data.b,data.a),{"source":Vector2.ZERO,"light":null})
+				restored=true
+			art.material=mat
 
 static func _source(art:Sprite2D)->Texture2D:
 	if not art.region_enabled:return art.texture
@@ -630,7 +717,7 @@ static func _update_static_art(cast:Polygon2D)->void:
 		set_illustration_light(mat,center,r.size*art.global_scale.abs()*.5,art_sample)
 	_local_cast(cast,sample)
 
-static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool)->void:
+static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool=false)->void:
 	if not is_instance_valid(cast):return
 	var root:=cast.get_parent() as Node2D
 	var center:=root.to_global(ground-Vector2(0,height*.50))
@@ -640,7 +727,13 @@ static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:Sha
 		return
 	cast.visible=true
 	var sample:=sample_art_light(cast.get_tree(),center)
-	set_illustration_light(mat,center,Vector2(width*.65,height*.50),sample)
+	var extent:=Vector2(width*.65,height*.50)
+	# Exact original private material for flashlight beams, spawn clipping,
+	# special rendering, or normal sparse crowds. Only identical sky-only
+	# illumination is batched; all art and relative z layers stay in place.
+	if not crowd_eligible or is_instance_valid(sample.get("light")) or not _use_crowd_field(cast,parts,center,extent,mat):
+		restore_crowd_field(parts,mat)
+		set_illustration_light(mat,center,extent,sample)
 	var ground_sample:=sample_art_light(cast.get_tree(),root.to_global(ground))
 	if float(ground_sample.strength)>float(sample.strength):sample=ground_sample
 	if update_shape and is_instance_valid(rig):

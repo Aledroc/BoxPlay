@@ -1,6 +1,12 @@
 shader_type canvas_item;
 // One continuous world-space lighting field across the individual painted
 // sprite parts. Keep inks opaque and dark; only the painted planes change.
+// Shared sky-only material reads one exact actor field per vertex.
+// Actor slots are constant on each limb; no geometry or depth changes.
+uniform bool crowd_field_enabled = false;
+uniform sampler2D crowd_fields : filter_nearest, repeat_disable;
+instance uniform int crowd_field_slot = 0;
+varying vec4 actor_field;
 uniform vec2 art_center = vec2(0.0);
 uniform vec2 art_half_extent = vec2(15.0, 20.0);
 uniform vec2 sky_source = vec2(-1.0, 0.0);
@@ -30,6 +36,10 @@ instance uniform float jaw_cut = 0.0;
 varying vec2 local_pixel;
 varying vec2 world_point;
 void vertex(){
+ actor_field = vec4(art_center,art_half_extent);
+ if(crowd_field_enabled) {
+  actor_field=texelFetch(crowd_fields,ivec2(crowd_field_slot,0),0);
+ }
  local_pixel=VERTEX;
  world_point = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
  float mask=clamp(1.0-UV.y,0.0,1.0);
@@ -48,7 +58,7 @@ void fragment(){
  }
  float peak=max(paint.r,max(paint.g,paint.b));
  paint.rgb*=1.0-matte_strength*smoothstep(0.50,0.96,peak);
- vec2 plane=clamp((world_point-art_center)/max(art_half_extent,vec2(1.0)),vec2(-1.0),vec2(1.0));
+ vec2 plane=clamp((world_point-actor_field.xy)/max(actor_field.zw,vec2(1.0)),vec2(-1.0),vec2(1.0));
  float ink=smoothstep(0.07,0.29,peak);
  float sun=clamp(dot(plane,sky_source),-1.0,1.0);
  float lamp=clamp(dot(plane,local_source),-1.0,1.0);

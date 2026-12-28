@@ -706,6 +706,11 @@ func detach_limb(limb:String,dir:Vector2)->void:
 	if not is_instance_valid(actor) or actor.get_parent()==null:
 		set_part_visible(limb,false)
 		return
+	# Detached pieces outlive their source's crowd slot. Restore the
+	# original actor material before copying its art and wound uniforms.
+	var visual:=get_parent()
+	if visual and "_illustration_light" in visual:
+		GameGroundShadow.restore_crowd_field(illustration_sprites(),visual.get("_illustration_light"))
 	var loose:=LOOSE_PART.new()
 	actor.get_parent().add_child(loose)
 	loose.global_position=(_bones[names[0]] as Bone2D).global_position

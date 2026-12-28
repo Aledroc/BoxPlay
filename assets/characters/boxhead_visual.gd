@@ -598,6 +598,7 @@ func _sync_visuals(delta: float) -> void:
 		damaged=damaged or reference_death
 		char_sprite.visible=not damaged
 		if _body_rig:
+			if damaged:GameGroundShadow.restore_crowd_field(_body_rig.illustration_sprites(),_illustration_light)
 			_body_rig.visible=damaged
 			_body_rig.disable_hit_zones()
 			if damaged:
@@ -773,7 +774,7 @@ func _sync_visuals(delta: float) -> void:
 		if rig_ok:
 			var parts:Array=_body_rig.illustration_sprites()
 			if is_instance_valid(_backwear_board):parts.append_array(_backwear_board.fitted_art())
-			GameGroundShadow.update_actor_art_light(_actor_sky_shadow,_body_rig,parts,_illustration_light,height,shadow_width,ground,shape_due)
+			GameGroundShadow.update_actor_art_light(_actor_sky_shadow,_body_rig,parts,_illustration_light,height,shadow_width,ground,shape_due,_active_skin in ENEMY_SKINS and _vis_enemy_count>60 and parent is CreatureBase and parent.limb_mask==0 and not parent.is_ground_emerging() and not _ground_emerge_active)
 		elif char_sprite.visible and not _very_far_lod:
 			if not char_sprite.material:char_sprite.material=_illustration_light
 			GameGroundShadow.update_frame_art_light(_actor_sky_shadow,char_sprite,char_sprite.material as ShaderMaterial,ground,shape_due)
@@ -829,6 +830,7 @@ func end_ground_emergence()->void:
 
 func _apply_ground_emergence(actor:CreatureBase,allow_fx:bool)->void:
 	if not _ground_emerge_active or not is_instance_valid(_illustration_light):return
+	if is_instance_valid(_body_rig):GameGroundShadow.restore_crowd_field(_body_rig.illustration_sprites(),_illustration_light)
 	var p:=actor.ground_emerge_progress()
 	var rig_ok:bool=is_instance_valid(_body_rig) and _body_rig.is_configured()
 	var ground_local:Vector2=_body_rig.ground_anchor()+_ground_rig_origin if rig_ok else Vector2.ZERO
