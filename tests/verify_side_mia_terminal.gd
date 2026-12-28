@@ -25,14 +25,29 @@ func capture(world:MissionWorld,filename:String,point:Vector2)->void:
 	get_viewport().get_texture().get_image().save_png("/tmp/lotus-mia/"+filename+".png")
 func _run()->void:
 	var seed_value:=-1
-	for seed in [3,13,22,777,7,9,1,2]:
-		if "side_mia" in MissionGenerator.generate_summary(seed,2).side_types:seed_value=seed
-		if seed_value>=0:break
+	for level in [2,5,8]:
+		var found:=false
+		for seed in range(1,81):
+			if not "side_mia" in MissionGenerator.generate_summary(seed,level).side_types:continue
+			var plan:=MissionGenerator.generate(seed,level)
+			for entry in plan.side_objectives:
+				if entry.id!="side_mia":continue
+				var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
+				if site.is_empty():continue
+				found=site.parcel_points.size()==2 and site.parts.size()==2
+				print("MIA_SITE_PLAN seed=",seed," level=",level," ok=",found)
+				if found and level==2:seed_value=seed
+				if found:break
+			if found:break
+		if not found:get_tree().quit(1);return
 	if seed_value<0:get_tree().quit(1);return
 	var world:=WORLD.instantiate() as MissionWorld
 	world.mission_seed=seed_value;world.difficulty_index=2
-	add_child(world);await get_tree().process_frame;await get_tree().process_frame
-	world.set_process(false);world.set_physics_process(false);world._end_intro();world.phase="station"
+	add_child(world)
+	var deadline:=Time.get_ticks_msec()+30000
+	while world.phase!="station" and Time.get_ticks_msec()<deadline:await get_tree().process_frame
+	if world.phase!="station":get_tree().quit(1);return
+	world.set_process(false);world.set_physics_process(false)
 	await get_tree().create_timer(.25).timeout
 	await get_tree().physics_frame;await get_tree().physics_frame
 	var job:RefCounted
@@ -45,6 +60,25 @@ func _run()->void:
 	hud.set_insertion_hud_alpha(1.);hud.command_surface.set_reveal(1.)
 	job.tick(.5)
 	if not job.ready:get_tree().quit(1);return
+	var entry:Dictionary={}
+	for candidate in world.plan.side_objectives:
+		if candidate.id=="side_mia" and Vector2(candidate.pos)==job.zone:entry=candidate;break
+	var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
+	var nav:RID=world.current_room.nav_region.get_navigation_map()
+	var route_ok:bool=not site.is_empty() and site.parts.all(func(part):return not world.is_spawn_pos_walkable(part.pos,0.)) and not job.scout.visible
+	for i in 2:
+		var point:Vector2=job.trace if i==0 else job.meeting
+		var path:=NavigationServer2D.map_get_path(nav,world.landing_pos,point,true)
+		route_ok=route_ok and point.distance_to(Vector2(site.parcel_points[i]))<15. and world.is_spawn_pos_walkable(point) and path.size()>1 and Vector2(path[-1]).distance_to(point)<3.
+	route_ok=route_ok and job._dry_route(nav,job.found_at,job.meeting)
+	print("MIA_SITE_ROUTE ok=",route_ok)
+	if not route_ok:get_tree().quit(1);return
+	p.global_position=job.trace+Vector2(job.trace).direction_to(job.zone)*28.
+	world._refresh_side_intel();world._update_minimap(1.)
+	if "--capture" in OS.get_cmdline_user_args():
+		world.camera.zoom=Vector2(1.05,1.05);world.camera.global_position=job.zone+Vector2(0,-25);world.camera.reset_smoothing();world.camera.force_update_scroll()
+		world._markers.queue_redraw()
+		await frames(12);await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-mia/capture.png")
 	p.global_position=job.trace;job.tick(3.1)
 	world._update_minimap(1.);hud.toggle_tactical_map();await frames()
 	var map:Control=hud.tactical_map

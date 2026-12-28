@@ -6152,10 +6152,20 @@ func rescue_follow_step(record:Dictionary,from:Vector2,target:Vector2,delta:floa
 	var last_target:Vector2=record.get("nav_goal",Vector2.INF)
 	if timer<=0.0 or path.is_empty() or last_target.distance_to(target)>70.0:
 		path=PackedVector2Array()
-		if is_instance_valid(current_room) and is_instance_valid(current_room.nav_region):
+		# A short, completely dry walkable segment needs no mesh detour.
+		# Sample it before use; each actual walking step is still checked below.
+		var prefer_direct:bool=bool(record.get("prefer_direct",false))
+		var distance_to_goal:=from.distance_to(target)
+		if prefer_direct and distance_to_goal<=260.:
+			var samples:=maxi(1,ceili(distance_to_goal/8.))
+			var direct:=true
+			for j in samples+1:
+				if not rescue_point_walkable(from.lerp(target,float(j)/samples)):direct=false;break
+			if direct:path=PackedVector2Array([from,target])
+		if path.is_empty() and is_instance_valid(current_room) and is_instance_valid(current_room.nav_region):
 			var nav:=current_room.nav_region.get_navigation_map()
 			if NavigationServer2D.map_get_iteration_id(nav)>0:
-				path=NavigationServer2D.map_get_path(nav,from,target,false)
+				path=NavigationServer2D.map_get_path(nav,from,target,prefer_direct)
 		record["nav_path"]=path
 		record["nav_index"]=1 if path.size()>1 else 0
 		record["nav_goal"]=target

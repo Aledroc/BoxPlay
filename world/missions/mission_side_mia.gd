@@ -54,6 +54,10 @@ func setup(owner:Node,entry:Dictionary)->void:
 	world=owner
 	id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp);zone=Vector2(entry.pos)
 	trace=zone+Vector2(-55.,-20.);found_at=zone+Vector2(70.,-22.);meeting=zone+Vector2(-54.,51.)
+	var site:Dictionary=world.plan.get("mission_side_sites",{}).get(int(entry.index),{})
+	var authored:Array=site.get("parcel_points",[])
+	if authored.size()==2 and authored.all(func(point):return world.is_spawn_pos_walkable(Vector2(point))):
+		trace=Vector2(authored[0]);meeting=Vector2(authored[1])
 	clue=_sprite(KIT,trace,.19)
 	sign=_sprite(IDLE_SIGN,meeting,.25)
 	scout=Node2D.new();scout.name="MissingPatrolSurvivor";scout.position=found_at;scout.z_index=3;world.add_child(scout)
@@ -150,6 +154,7 @@ func tick(delta:float)->void:
 			else:
 				var at_meeting:=owner.global_position.distance_to(meeting)<=36.
 				var target:=meeting if at_meeting else owner.global_position
+				follow_state["prefer_direct"]=true
 				scout.global_position=world.rescue_follow_owner(follow_state,scout.global_position,owner,delta,target,0. if at_meeting else 52.)
 				follow_running=bool(follow_state.get("running",false))
 				walk_ratio=maxf(walk_ratio,1.-scout.global_position.distance_to(meeting)/maxf(1.,found_at.distance_to(meeting)))

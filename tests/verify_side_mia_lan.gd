@@ -1,6 +1,8 @@
 extends Node
 ## Peaceful optional search/escort on two actual ENet processes.
-const PORT:=17986
+const PORT:=17991
+const INSPECT:=preload("res://tests/inspect_puzzle_driver.gd")
+const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 const SEED:=3
 var role:="host"
 var network:Node
@@ -35,7 +37,7 @@ func _process(_delta:float)->void:
 	if now-started_at>110000:
 		push_error(role+" MIA LAN timeout");get_tree().quit(1);return
 	if role=="host" and first==0 and network.get_connected_peer_count()==1 and network.players_info.size()==2:
-		first=1;network.start_operation(SEED,2,{1:["pistol"],2:["pistol"]})
+		first=1;network.start_operation(2,2,{1:["pistol"],2:["pistol"]})
 	if not is_instance_valid(world):
 		world=get_tree().current_scene as MissionWorld
 		if not is_instance_valid(world):return
@@ -46,6 +48,12 @@ func _process(_delta:float)->void:
 		assert(target!=null)
 		if role=="host" and network.client_ping_requested.is_connected(world._on_client_ping_requested):
 			network.client_ping_requested.disconnect(world._on_client_ping_requested)
+		var entry:Dictionary={}
+		for candidate_entry in world.plan.side_objectives:
+			if candidate_entry.id=="side_mia" and Vector2(candidate_entry.pos)==target.zone:entry=candidate_entry;break
+		var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
+		if site.is_empty() or site.parcel_points.size()!=2:failures+=1
+		print("MIA_SITE_HASH ",hash([site.get("parts",[]),site.get("parcel_points",[])]))
 		print(role," SIDE_MIA_LAN_READY index=",job_index)
 	if role=="host":
 		if ack==step and step<6:
@@ -91,7 +99,11 @@ func advance(n:int)->void:
 			world._tick_side_objectives(.5)
 			assert(target.ready)
 		1:
-			client.global_position=target.trace;world._tick_side_objectives(1.5)
+			host.global_position=target.trace
+			assert(world._open_field_terminal(host))
+			var panel:Control=world._field_terminal
+			assert(INSPECT.solve(panel,true))
+			world._tick_side_objectives(1.5)
 			assert(target.stage==0 and target.elapsed==1.5)
 		2:
 			host.global_position=target.trace;world._tick_side_objectives(1.5)
@@ -114,7 +126,12 @@ func advance(n:int)->void:
 			for i in 150:
 				client.global_position=target.meeting
 				world._tick_side_objectives(.15)
-				if target.done:break
+				if target.stage==3:break
+			assert(target.stage==3 and not target.done)
+			host.global_position=target.meeting
+			assert(world._open_field_terminal(host))
+			assert(AUDIT.solve(world._field_terminal))
+			world._tick_side_objectives(.1)
 			assert(target.done and target.stage==3)
 			world._evacuated_slots.clear();world._evacuated_slots.append(host.player_index)
 			world.build_mission_summary(true,false)

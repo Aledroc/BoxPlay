@@ -107,6 +107,10 @@ const SIDE_TRANSCRIPT_PARTS:=[
 	{"role":"transcript_crate","art":"transcript_record_crate.svg","at":Vector2(118,-45),"width":63.,"foot":Vector2(48,28),"anchor":.81,"shadow_kind":"samples"},
 	{"role":"transcript_stand","art":"transcript_paper_stand.svg","at":Vector2(24,128),"width":71.,"foot":Vector2(48,29),"anchor":.85,"shadow_kind":"samples"}
 ]
+const SIDE_MIA_PARTS:=[
+	{"role":"mia_abandoned_kit","art":"mia_abandoned_kit.svg","at":Vector2(-123,-90),"width":82.,"foot":Vector2(59,33),"anchor":.82,"shadow_kind":"samples"},
+	{"role":"mia_rest_shelter","art":"mia_rest_shelter.svg","at":Vector2(-24,135),"width":99.,"foot":Vector2(66,39),"anchor":.83,"shadow_kind":"hut"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -203,8 +207,8 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 	var sites:Dictionary={}
 	for entry in plan.side_objectives:
 		var kind:=str(entry.id)
-		if kind not in ["side_cache","side_jammer"]:continue
-		var placement:=_side_site_layout(plan,entry,SIDE_CACHE_PARTS if kind=="side_cache" else SIDE_TRANSCRIPT_PARTS)
+		if kind not in ["side_cache","side_jammer","side_mia"]:continue
+		var placement:=_side_site_layout(plan,entry,SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else SIDE_MIA_PARTS))
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
 		sites[int(entry.index)]=placement
@@ -213,7 +217,7 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
 			_paint_compound_soil(plan,Rect2(p-Vector2(59,45),Vector2(118,90)),sid)
-			plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else "transcript_ground_")+str(part.role),"ground_art":true})
+			plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else ("transcript_ground_" if kind=="side_jammer" else "mia_ground_"))+str(part.role),"ground_art":true})
 			plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot})
 			var col:Dictionary={"kind":"site_structure","type":"rect","pos":p,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":part.role}
 			plan.chunk_colliders.append(col)
@@ -237,6 +241,19 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		for part in parts:
 			var pos:Vector2=part.pos
 			var point:Vector2=(pos+pos.direction_to(zone)*(Vector2(part.foot).length()*.5+26.)).snapped(Vector2(.25,.25))
+			# The tall meeting sign must sit on visible ground beside the
+			# shelter, never appear to be planted on its roof.
+			if str(part.role)=="mia_rest_shelter":
+				point=Vector2.INF
+				for offset in [Vector2(70,0),Vector2(-70,0),Vector2(58,30),Vector2(-58,30),Vector2(0,68)]:
+					var trial:Vector2=(pos+offset).snapped(Vector2(.25,.25))
+					if not _safe(plan,trial,20.,entry,false) or trial.distance_to(zone)<44. or parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+18.) or points.any(func(p):return trial.distance_to(p)<60.):continue
+					var clear_walk:=true
+					for j in 17:
+						var at:Vector2=(zone+Vector2(70,-22)).lerp(trial,float(j)/16.)
+						if not _safe(plan,at,12.,entry,false) or parts.any(func(p):return Rect2(Vector2(p.pos)-Vector2(p.foot)*.5,p.foot).grow(18.).has_point(at)):clear_walk=false;break
+					if clear_walk:point=trial;break
+				if not point.is_finite():break
 			if not _safe(plan,point,20.,entry,false) or point.distance_to(zone)<44. or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+18.) or points.any(func(p):return point.distance_to(p)<60.):break
 			points.append(point)
 		if points.size()!=definitions.size():continue
