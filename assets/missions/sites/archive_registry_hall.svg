@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="912" height="760" viewBox="0 -22 228 190">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Permanent record hall: raised floor, full-height lattice windows,
+     two load-bearing sections, dry weatherproof entrance. -->
+<path d="M7 118L106 59 223 118 123 166Z" fill="#624a2e" opacity=".58" stroke="none"/>
+<path d="M12 109L106 55 217 109 122 158Z" fill="#af945e" stroke-width="3"/>
+<path d="M12 109L122 158 122 165 12 116Z M122 158L217 109 217 116 122 165Z" fill="#76603d" stroke-width="2.7"/>
+<path d="M18 45L122 95 122 149 18 98Z" fill="#a28a58" stroke-width="4"/>
+<path d="M122 95L211 42 211 96 122 149Z" fill="#72774e" stroke-width="4"/>
+<path d="M24 52L52 65 52 114 24 100Z M91 84L117 97 117 145 91 132Z" fill="#c1a477" stroke="none"/>
+<path d="M128 99L151 85 151 130 128 144Z M181 69L206 55 206 95 181 110Z" fill="#8f9565" stroke="none"/>
+<path d="M18 57L122 107M18 69L122 119M18 81L122 131M18 93L122 143M122 107L211 54M122 119L211 66M122 131L211 78M122 143L211 90" stroke="#68583a" stroke-width="1.7" fill="none"/>
+<path d="M18 45L18 98M122 95L122 149M211 42L211 96M75 72L75 126M166 69L166 123" stroke="#50492f" stroke-width="5" fill="none"/>
+<!-- Public entrance with adult-height door and shaded small landing. -->
+<path d="M33 53L64 68 64 118 33 103Z" fill="#303729" stroke-width="3.7"/>
+<path d="M37 59L60 71 60 111 37 100Z" fill="#424b35" stroke-width="2.1"/>
+<path d="M48 65L48 105M39 79L58 89" stroke="#788154" fill="none" stroke-width="1.7"/>
+<path d="M28 105L67 124 59 133 20 114Z M20 114L59 133 59 140 20 121Z" fill="#b09a66" stroke-width="2.5"/>
+<path d="M25 117L54 131M24 112L63 131" stroke="#755b38" stroke-width="1.4" fill="none"/>
+<!-- Records room windows: enclosed, distinct from a supply warehouse. -->
+<path d="M81 86L111 100 111 121 81 107Z M133 98L158 83 158 106 133 121Z M176 73L201 58 201 81 176 96Z" fill="#3c4733" stroke-width="2.7"/>
+<path d="M91 91L91 111M101 96L101 116M81 97L111 111M145 91L145 113M133 110L158 95M188 66L188 88M176 84L201 69" stroke="#bdad76" stroke-width="1.9" fill="none"/>
+<!-- Proper pitched corrugated roof with clerestory ridge. -->
+<path d="M18 45L70 20 122 95Z" fill="#a5a171" stroke-width="3.6"/>
+<path d="M24 44L70 27 113 86Z" fill="#858b5f" stroke="none"/>
+<path d="M34 40L34 64M51 34L51 71M70 21L70 78M88 46L88 83" stroke="#4f5c3c" stroke-width="2.1" fill="none"/>
+<path d="M8 43L70 13 158 -15 106 12Z" fill="#818a5c" stroke-width="3.8"/>
+<path d="M70 13L158 -15 220 39 122 100Z" fill="#b0b47d" stroke-width="4.3"/>
+<path d="M70 13L82 26 170 -4 158 -15Z" fill="#cdd09a" stroke="none"/>
+<path d="M96 48L107 63 195 24 183 13Z" fill="#9ea96d" stroke="none"/>
+<path d="M85 8L134 91M103 3L151 81M121 -3L168 70M139 -9L185 59M157 -15L203 49" stroke="#64704a" stroke-width="2.1" fill="none"/>
+<path d="M8 43L70 13 122 100 122 107 69 21 8 51Z" fill="#68764a" stroke-width="3"/>
+<path d="M122 100L220 39 220 47 122 107Z" fill="#515e3c" stroke-width="3"/>
+<path d="M125 101L216 43M15 45L69 17" stroke="#c7cb8d" stroke-width="1.6" fill="none"/>
+<!-- registry plate, readable at native size as document pictogram -->
+<path d="M68 92L79 97 79 113 68 108Z" fill="#d2c28e" stroke-width="1.7"/>
+<path d="M71 97L76 99M71 101L76 103M71 105L76 107" stroke="#6b6543" stroke-width="1.25" fill="none"/>
+</g></svg>

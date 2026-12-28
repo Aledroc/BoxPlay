@@ -21,11 +21,11 @@ const CAPTURE_PARTS:=[
 	{"role":"sandbags_signal","art":"site_sandbags.svg","at":Vector2(186,-25),"width":82.,"foot":Vector2(59,24),"anchor":.76,"shadow_kind":"sandbags","flip_h":true}
 ]
 const ARCHIVE_PARTS:=[
-	{"role":"archive_hall","art":"archive_hall.svg","at":Vector2(-20,-164),"width":152.,"foot":Vector2(103,51),"anchor":.80,"shadow_kind":"hut"},
-	{"role":"journal_chest","art":"archive_dispatch_chest.svg","at":Vector2(-151,112),"width":76.,"foot":Vector2(56,29),"anchor":.78,"shadow_kind":"samples"},
-	{"role":"map_record","art":"archive_map_table.svg","at":Vector2(-158,-26),"width":83.,"foot":Vector2(66,33),"anchor":.79,"shadow_kind":"samples"},
-	{"role":"file_record","art":"archive_file_rack.svg","at":Vector2(158,-35),"width":74.,"foot":Vector2(53,34),"anchor":.82,"shadow_kind":"samples"},
-	{"role":"cabinet_record","art":"archive_record_cabinet.svg","at":Vector2(82,146),"width":75.,"foot":Vector2(57,32),"anchor":.80,"shadow_kind":"samples"},
+	{"role":"archive_hall","art":"archive_registry_hall.svg","at":Vector2(-35,-206),"width":222.,"foot":Vector2(151,79),"anchor":.73,"shadow_kind":"hut"},
+	{"role":"journal_chest","art":"archive_receiving_porch.svg","at":Vector2(-192,145),"width":166.,"foot":Vector2(111,58),"anchor":.79,"shadow_kind":"hut"},
+	{"role":"map_record","art":"archive_map_table.svg","at":Vector2(-176,-25),"width":83.,"foot":Vector2(66,33),"anchor":.79,"shadow_kind":"samples"},
+	{"role":"file_record","art":"archive_file_rack.svg","at":Vector2(178,-37),"width":74.,"foot":Vector2(53,34),"anchor":.82,"shadow_kind":"samples"},
+	{"role":"cabinet_record","art":"archive_record_cabinet.svg","at":Vector2(98,171),"width":75.,"foot":Vector2(57,32),"anchor":.80,"shadow_kind":"samples"},
 	{"role":"archive_bags","art":"site_sandbags.svg","at":Vector2(174,100),"width":86.,"foot":Vector2(62,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
 const RESCUE_PARTS:=[
@@ -756,6 +756,7 @@ static func _village_track(plan:Dictionary,station:Dictionary,center:Vector2,poi
 
 static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,kind:String="boss")->Dictionary:
 	var zone:Vector2=station.pos
+	var archive:=kind=="boss"
 	var rescue:=kind=="rescue"
 	var radio:=kind=="upload"
 	var wreck:=kind=="wreck"
@@ -782,6 +783,10 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var valid:=true
 			for i in definitions.size():
 				var item:Dictionary=definitions[i].duplicate()
+				if archive and compact and i<2:
+					item.width=float(item.width)*.90
+					item.foot=Vector2(item.foot)*.90
+					item.at=Vector2(item.at)*.93
 				if village and compact:
 					item.width=float(item.width)*(.89 if i<2 else 1.)
 					item.foot=Vector2(item.foot)*(.89 if i<2 else 1.)
@@ -791,8 +796,8 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 					item.foot=Vector2(item.foot)*.82
 					item.at=Vector2(item.at)*.85
 				var placed:=false
-				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if village and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
-					for factor in ([1.,1.16,.90,1.26,1.42] if village and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
+				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
+					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
 						var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(factor)).snapped(Vector2(.25,.25))
 						var foot:Vector2=item.foot
 						var reserve:=maxf(foot.length()*.5+14.,float(item.width)*.5+3.)

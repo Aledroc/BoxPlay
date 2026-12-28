@@ -21,6 +21,7 @@ func _run()->void:
     print("ARCHIVE_PLAN seed=",seed," level=",level," expanded=",not site.is_empty()," border=",site.get("border_count",0))
     if site.is_empty():continue
     var count:int=plan.props.filter(func(prop):return int(prop.get("site_index",-1))==int(station.index)).size()
+    check(site.parts.any(func(part):return part.role=="archive_hall" and float(part.width)>=199.) and site.parts.any(func(part):return part.role=="journal_chest" and float(part.width)>=149.),"real archive hall and receiving porch")
     check(site.stage_points.size()==2 and site.archive_points.size()==3 and site.parts.size()>=5 and site.border_count>=2 and count==site.parts.size()+2 and site.access_path.size()>=2,"archive courtyard and actual five work points")
     if seed_value<0:seed_value=seed;chosen_level=level
     found=true
