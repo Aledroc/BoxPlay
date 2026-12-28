@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="688" viewBox="0 -6 210 172">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Purpose-built communication shelter with a long operator counter. -->
+<path d="M5 116L78 72 204 130 131 166Z" fill="#60492e" opacity=".58" stroke="none"/>
+<path d="M10 105L78 65 199 120 130 158Z" fill="#b79b63" stroke-width="3.3"/>
+<path d="M10 105L130 158 130 165 10 112Z M130 158L199 120 199 127 130 165Z" fill="#77603d" stroke-width="2.7"/>
+<path d="M15 47L78 9 78 65 15 104Z" fill="#888b5c" stroke-width="3.2"/>
+<path d="M78 9L196 64 196 119 78 65Z" fill="#a59d6b" stroke-width="3.2"/>
+<path d="M20 50L43 36 43 86 20 100Z M49 32L72 18 72 62 49 75Z M84 19L118 35 118 84 84 68Z M126 39L160 55 160 103 126 86Z" fill="#b7ad7b" stroke="none"/>
+<path d="M42 35L42 87M78 9L78 65M119 28L119 86M161 48L161 105" stroke="#52563a" stroke-width="2.5" fill="none"/>
+<!-- muted fictional switchboard and operator surfaces, not technical detail -->
+<path d="M28 80L55 64 111 90 84 107 84 129 28 102Z" fill="#a68e5d" stroke-width="3"/>
+<path d="M84 107L111 90 111 112 84 129Z" fill="#655c3c" stroke-width="2.5"/>
+<path d="M28 80L84 107 111 90 111 95 84 112 28 85Z" fill="#c6a975" stroke-width="2.2"/>
+<path d="M37 69L58 57 81 68 60 81 60 95 37 84Z" fill="#858e5f" stroke-width="2.5"/>
+<path d="M60 81L81 68 81 83 60 95Z" fill="#4a5739" stroke-width="2"/>
+<path d="M41 73L56 80 56 88 41 81Z" fill="#353c2b" stroke-width="1.7"/>
+<path d="M44 76L51 79" fill="none" stroke="#c1c38a" stroke-width="1.5"/>
+<path d="M69 89L80 82 92 88 81 95Z" fill="#ded09b" stroke-width="1.4"/>
+<path d="M123 101L146 87 181 103 158 118 158 137 123 119Z" fill="#a99565" stroke-width="2.6"/>
+<path d="M158 118L181 103 181 122 158 137Z" fill="#615b3c" stroke-width="2.2"/>
+<path d="M136 103L150 95 169 104 154 112Z" fill="#727d51" stroke-width="2"/>
+<path d="M145 102L150 99 161 104 155 108Z" fill="#d2c68f" stroke-width="1.4"/>
+<!-- opening tall enough for operatives and a proper doorway deck -->
+<path d="M11 45L11 104 17 107 17 44Z M130 89L130 158 137 161 137 89Z M194 64L194 120 201 123 201 63Z" fill="#92794a" stroke-width="3.6"/>
+<path d="M8 41L77 -1 204 60 132 103Z" fill="#899a67" stroke-width="4.3"/>
+<path d="M8 41L132 103 132 111 8 49Z M132 103L204 60 204 68 132 111Z" fill="#596b45" stroke-width="3.2"/>
+<path d="M14 41L79 4 91 10 27 47Z M50 60L113 23 125 29 62 66Z M84 77L146 39 160 45 97 83Z" fill="#a8b17a" stroke="none"/>
+<path d="M29 29L151 91M47 19L169 81M64 9L188 71" fill="none" stroke="#526341" stroke-width="2"/>
+<path d="M105 122L113 127 113 144 105 139Z" fill="#d5c795" stroke-width="1.8"/>
+<path d="M107 129L111 131M107 134L111 136" fill="none" stroke="#5d653d" stroke-width="1.5"/>
+</g></svg>

@@ -36,9 +36,9 @@ const RESCUE_PARTS:=[
 	{"role":"rescue_bags","art":"site_sandbags.svg","at":Vector2(15,-184),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
 const RADIO_PARTS:=[
-	{"role":"radio_power","art":"radio_power_store.svg","at":Vector2(-158,90),"width":88.,"foot":Vector2(65,35),"anchor":.80,"shadow_kind":"samples"},
-	{"role":"radio_record","art":"radio_record_desk.svg","at":Vector2(149,100),"width":91.,"foot":Vector2(69,35),"anchor":.80,"shadow_kind":"samples"},
-	{"role":"radio_hut","art":"radio_hut.svg","at":Vector2(-115,-149),"width":142.,"foot":Vector2(94,52),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"radio_power","art":"radio_power_bay.svg","at":Vector2(-188,120),"width":170.,"foot":Vector2(115,63),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"radio_record","art":"radio_operations_room.svg","at":Vector2(185,126),"width":214.,"foot":Vector2(146,77),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"radio_hut","art":"radio_power_store.svg","at":Vector2(-125,-157),"width":95.,"foot":Vector2(70,38),"anchor":.80,"shadow_kind":"samples"},
 	{"role":"radio_mast","art":"radio_mast_decor.svg","at":Vector2(116,-155),"width":67.,"foot":Vector2(42,34),"anchor":.91,"shadow_kind":"hut"},
 	{"role":"radio_bags","art":"site_sandbags.svg","at":Vector2(173,-12),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
@@ -783,7 +783,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var valid:=true
 			for i in definitions.size():
 				var item:Dictionary=definitions[i].duplicate()
-				if archive and compact and i<2:
+				if (archive or radio) and compact and i<2:
 					item.width=float(item.width)*.90
 					item.foot=Vector2(item.foot)*.90
 					item.at=Vector2(item.at)*.93
@@ -796,8 +796,8 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 					item.foot=Vector2(item.foot)*.82
 					item.at=Vector2(item.at)*.85
 				var placed:=false
-				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
-					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
+				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
+					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
 						var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(factor)).snapped(Vector2(.25,.25))
 						var foot:Vector2=item.foot
 						var reserve:=maxf(foot.length()*.5+14.,float(item.width)*.5+3.)
@@ -809,6 +809,15 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var actions:Array[Vector2]=[]
 			for part in parts.slice(0,action_count):
 				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+(35. if village else 25.))).snapped(Vector2(.25,.25))
+				if radio:
+					# An operator stands in front of the work bay, never
+					# appears to stand on its roof at the control note.
+					point=Vector2.INF
+					var reach:=maxf(Vector2(part.foot).length()*.5+30.,float(part.width)*.5+22.)
+					for dir in [Vector2(-.42,.91),Vector2(.16,.99),Vector2(-.75,.65),Vector2(.75,.65),Vector2(-1,0),Vector2(1,0)]:
+						var trial:Vector2=(Vector2(part.pos)+dir.normalized()*reach).snapped(Vector2(.25,.25))
+						if trial.distance_to(zone)>=42. and _safe(plan,trial,28.,station,false) and not parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+22.) and not actions.any(func(p):return trial.distance_to(p)<66.):
+							point=trial;break
 				if village:
 					# Place survey stops in the actual front porch/door yard,
 					# never behind the house merely towards a map center.

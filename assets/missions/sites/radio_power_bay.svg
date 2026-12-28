@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="600" viewBox="0 0 165 150">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- A work-sized service bay, with abstract fictional equipment and
+     raised wood deck, openly accessible from the courtyard. -->
+<path d="M6 105L63 70 159 118 104 149Z" fill="#60492e" opacity=".55" stroke="none"/>
+<path d="M10 96L63 65 155 109 103 141Z" fill="#b59a62" stroke-width="3"/>
+<path d="M10 96L103 141 103 147 10 103Z M103 141L155 109 155 116 103 147Z" fill="#78603d" stroke-width="2.5"/>
+<path d="M14 41L63 12 63 65 14 95Z" fill="#879058" stroke-width="3"/>
+<path d="M63 12L152 53 152 108 63 65Z" fill="#a09c68" stroke-width="3"/>
+<path d="M20 43L57 21 57 61 20 85Z M69 21L109 40 109 82 69 63Z M117 44L147 59 147 101 117 87Z" fill="#a7a674" stroke="none"/>
+<path d="M39 27L39 79M63 12L63 65M109 34L109 87" stroke="#58603e" stroke-width="2.2" fill="none"/>
+<path d="M24 79L50 64 88 81 62 97 62 119 24 101Z" fill="#788653" stroke-width="3"/>
+<path d="M62 97L88 81 88 103 62 119Z" fill="#4d5c39" stroke-width="2.5"/>
+<path d="M29 84L58 98 58 110 29 96Z" fill="#484c32" stroke-width="2"/>
+<path d="M34 88L53 97M34 93L53 102" stroke="#a8a679" stroke-width="1.4" fill="none"/>
+<path d="M35 74L49 66 64 73 50 82Z" fill="#a8ae77" stroke-width="2"/>
+<path d="M98 99L119 86 142 97 121 110 121 127 98 116Z" fill="#a08f5f" stroke-width="2.7"/>
+<path d="M121 110L142 97 142 115 121 127Z" fill="#70633e" stroke-width="2.1"/>
+<path d="M102 102L120 111 120 118 102 110Z" fill="#d0bd7a" stroke-width="1.6"/>
+<path d="M10 39L10 96 16 99 16 38Z M103 79L103 141 110 144 110 79Z M150 52L150 109 156 112 156 52Z" fill="#947a4c" stroke-width="3.4"/>
+<path d="M6 36L62 3 163 50 105 84Z" fill="#969f69" stroke-width="4"/>
+<path d="M6 36L105 84 105 91 6 43Z M105 84L163 50 163 57 105 91Z" fill="#64734a" stroke-width="3"/>
+<path d="M13 36L63 8 73 13 24 42Z M42 50L92 21 102 26 54 56Z" fill="#bec38a" stroke="none"/>
+<path d="M24 25L122 74M39 16L137 65M54 7L152 56" stroke="#5d6d43" stroke-width="1.8" fill="none"/>
+</g></svg>

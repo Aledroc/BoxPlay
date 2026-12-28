@@ -19,6 +19,7 @@ func _run()->void:
     var site:Dictionary=plan.mission_sites.get(int(st.index),{})
     print("RADIO_PLAN seed=",seed," level=",level," expanded=",not site.is_empty()," border=",site.get("border_count",0))
     if site.is_empty():continue
+    check(site.parts.any(func(part):return part.role=="radio_power" and float(part.width)>=153.) and site.parts.any(func(part):return part.role=="radio_record" and float(part.width)>=192.),"human-scale service bay and radio room")
     check(site.stage_points.size()==2 and site.parts.size()>=4 and site.border_count>=2 and site.access_path.size()>=2,"native radio compound with actual two work positions")
     if seed_value<0 or level==5:seed_value=seed;chosen_level=level
     found=true
@@ -41,6 +42,10 @@ func _run()->void:
  p.global_position=task.zone;w._tick_station(0.)
  var nav:RID=w.current_room.nav_region.get_navigation_map()
  var points:Array=[task.zone]+site.stage_points
+ for i in 2:
+  var part:Dictionary=site.parts[i]
+  var rel:Vector2=Vector2(site.stage_points[i])-Vector2(part.pos)
+  check(rel.y>=-.1 and (rel.y>=40. or absf(rel.x)>float(part.width)*.5),"action remains outside roof projection")
  var walkable:=true
  for point in points:
   var path:=NavigationServer2D.map_get_path(nav,w.landing_pos,point,true)
@@ -55,9 +60,10 @@ func _run()->void:
  w._update_hud(1.);w._update_minimap(1.);w._update_dispatch_prompt(p)
  check(w._hud.command_surface._navigation_title().to_lower()=="терминал · контрольная запись","course names the actual note rather than duplicate terminal")
  if "--capture" in OS.get_cmdline_user_args():
-  w.camera.zoom=Vector2(.86,.86)
+  w.camera.zoom=Vector2(.80,.80)
   var screen_half:=get_viewport().get_visible_rect().size/w.camera.zoom*.5
-  var center:=Vector2(site.compound_bounds.get_center()).lerp(task.zone,.2)+Vector2(0,-25)
+  var frame:Rect2=Rect2(site.compound_bounds).merge(Rect2(p.global_position-Vector2(55,70),Vector2(110,140)))
+  var center:=frame.get_center()+Vector2(0,-15)
   w.camera.global_position=center.clamp(screen_half,Vector2(w.plan.map_width,w.plan.map_height)-screen_half);w.camera.reset_smoothing();w.camera.force_update_scroll()
   w._markers.queue_redraw()
   for i in 12:await get_tree().process_frame
