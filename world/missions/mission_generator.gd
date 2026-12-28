@@ -273,11 +273,11 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 		var metadata_stations: Array[Dictionary] = []
 		for st in stations:
 			var objective:Dictionary=st.get("objective",{})
-			metadata_stations.append({"modifiers": st.get("modifiers", []),"codename":str(st.get("codename","")),
+			metadata_stations.append({"modifiers": st.get("modifiers", []),"codename":str(st.get("codename","")),"pos":st.pos,
 				"objective":{"id":str(objective.get("id","")),"title":str(objective.get("title","")),"mode":str(objective.get("mode",""))}})
 		return {"seed": seed_value, "difficulty": difficulty_index, "name": operation_title,
 			"biome": biome, "station_count": count, "is_night": is_night, "stations": metadata_stations,
-			"sector_id":sector_id,"side_objective_count":available,"side_types":side_types}
+			"sector_id":sector_id,"side_objective_count":available,"side_types":side_types,"landing_pos":landing_pos,"extract_pos":extract_pos,"map_width":MAP_WIDTH,"map_height":MAP_HEIGHT}
 
 	# 3b. Independent side objectives placed on the remaining Poisson points.
 	var side_objectives: Array[Dictionary] = []

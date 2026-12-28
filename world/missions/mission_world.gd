@@ -98,6 +98,10 @@ var _side_intel_areas:Dictionary={}
 var _side_intel_surveyed_posts:Dictionary={}
 var phase: String = "landing"
 var station_index: int = -1
+# Only a suggested first approach. The first actual started goal clears
+# the preference and existing focus logic takes over.
+var preferred_first_station: int = -1
+var _preferred_focus_pending:=false
 
 var _landing_timer: float = 0.0
 var _intro_elapsed:=0.
@@ -392,6 +396,8 @@ func _ready() -> void:
 		squad_support_ids=SQUAD_PREPARATION.active_from_profiles(jeep_network.operation_profiles)
 	else:squad_support_ids.clear()
 	plan = MissionGenerator.generate(mission_seed, difficulty_index)
+	if preferred_first_station<0 or preferred_first_station>=plan.stations.size():preferred_first_station=-1
+	_preferred_focus_pending=preferred_first_station>=0 and not late_join_loading
 	GameManager.last_operation_biome = MapNoise.dominant_for(mission_seed)
 	spawn_director = SpawnDirectorScript.new()
 	spawn_director.setup(plan, difficulty_index)
@@ -2565,7 +2571,7 @@ func _tick_landing(delta: float) -> void:
 		var audio_center:=Vector2(_heli.position.x,landing_pos.y) if is_instance_valid(_heli) else landing_pos
 		_airlift_audio.present_intro(self,_intro_elapsed,approach*(1.-depart),audio_center,_intro_host_mask if client else _intro_done_mask,_intro_slots,_intro_spots)
 	if not client and _intro_elapsed>=_intro_ends_at():
-		_end_intro();phase="station";station_index=0
+		_end_intro();phase="station";station_index=preferred_first_station if _preferred_focus_pending else 0
 		_notify("ВЫСАДКА ЗАВЕРШЕНА — ОТКРОЙТЕ КАРТУ [TAB]")
 
 func _end_intro()->void:
@@ -2617,6 +2623,7 @@ func _tick_station(delta: float) -> void:
 				obj.state["hinted"] = true
 			if _any_player_near_pos(trigger_pos, STATION_TRIGGER) or (dispatch_entry and _any_player_near_pos(obj.zone,STATION_TRIGGER)):
 				obj.state["started"] = true
+				_preferred_focus_pending=false
 				occupied = true
 				station_index = i
 				var st_list: Array = plan.get("stations", [])
@@ -2659,6 +2666,7 @@ func _refresh_station_focus(focus_pos:Vector2)->void:
 		var obj:=objectives[i]
 		if obj.done or obj.failed:continue
 		if bool(obj.state.get("started",false)):
+			_preferred_focus_pending=false
 			station_index=i
 			return
 		var dist:=focus_pos.distance_to(_station_entry_position(obj))
@@ -2666,6 +2674,11 @@ func _refresh_station_focus(focus_pos:Vector2)->void:
 			best_dist=dist
 			best_idx=i
 	if best_idx<0:return
+	if _preferred_focus_pending:
+		if preferred_first_station>=0 and preferred_first_station<objectives.size() and not objectives[preferred_first_station].done and not objectives[preferred_first_station].failed:
+			station_index=preferred_first_station
+			return
+		_preferred_focus_pending=false
 	if station_index>=0 and station_index<objectives.size():
 		var current:=objectives[station_index]
 		if not current.done and not current.failed and focus_pos.distance_to(_station_entry_position(current))<=best_dist+80.:

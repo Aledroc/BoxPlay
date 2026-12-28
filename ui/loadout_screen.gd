@@ -8,7 +8,9 @@ signal ready_changed(ready:bool)
 signal closed
 signal start_requested
 signal random_requested
+signal first_goal_changed(index:int)
 
+const BRIEFING_CHART:=preload("res://ui/operation_briefing_chart.gd")
 const SQUAD_PREPARATION:=preload("res://scripts/squad_preparation.gd")
 const MAX_PLAYERS:=4
 const STRATAGEM_SLOT_COUNT:=4
@@ -98,6 +100,11 @@ var _briefing_conditions:Label
 var _briefing_counts:Label
 var _briefing_objectives:VBoxContainer
 var _briefing_close:Button
+var _briefing_chart:Control
+var _briefing_route:Label
+var _briefing_auto:Button
+var _briefing_role:Label
+var planned_first_goal:=-1
 
 func _ready()->void:
 	process_mode=Node.PROCESS_MODE_ALWAYS
@@ -147,16 +154,49 @@ func _refresh_briefing()->void:
 	var key:="%d:%d"%[seed_value,difficulty]
 	if key!=_briefing_key:
 		_briefing_summary=MissionGenerator.generate_summary(seed_value,difficulty)
+		# One complete deterministic plan only upon opening a new dossier.
+		# Retain its compact chart, not the full generated scene.
+		var actual_plan:=MissionGenerator.generate(seed_value,difficulty)
+		_briefing_chart.configure(actual_plan)
 		_briefing_key=key
 	var summary:=_briefing_summary
 	_briefing_name.text=str(summary.get("name",_mission.get("name","ОПЕРАЦИЯ"))).to_upper()
 	_briefing_conditions.text="%s   /   %s   /   %s"%[MapNoise.TITLES[MapNoise.dominant_for(seed_value)].to_upper(),"НОЧЬ" if bool(summary.get("is_night",false)) else "ДЕНЬ",str(_mission.get("difficulty_title",MissionTypes.difficulty_by_index(difficulty).get("title",""))).to_upper()]
 	_briefing_counts.text="%d ГЛАВНЫХ  /  %d ПОБОЧНЫХ"%[int(summary.get("station_count",0)),int(summary.get("side_objective_count",0))]
 	for child in _briefing_objectives.get_children():_briefing_objectives.remove_child(child);child.queue_free()
-	for station:Dictionary in summary.get("stations",[]):
-		var row:=_label("◆  %s  /  %s"%[str(station.get("codename","")),str(station.objective.get("title",""))],19,CREAM)
+	var stations:Array=summary.get("stations",[])
+	var start:Vector2=summary.landing_pos
+	var evacuation:Vector2=summary.extract_pos
+	if planned_first_goal>=stations.size():planned_first_goal=-1
+	_briefing_chart.selection_enabled=local_slot==1
+	_briefing_chart.set_choice(planned_first_goal)
+	_briefing_auto.disabled=local_slot!=1
+	_briefing_role.text="ХОСТ: выберите первую цель на карте или в списке." if local_slot==1 else "МАРШРУТ НАЗНАЧАЕТ ХОСТ"
+	for i in stations.size():
+		var station:Dictionary=stations[i]
+		var distance:=roundi(start.distance_to(Vector2(station.pos)))
+		var caption:="%d  %s  /  %s
+    от высадки: %d ед."%[i+1,str(station.get("codename","")),str(station.objective.get("title","")),distance]
+		var row:=_label(caption,18,GOLD if i==planned_first_goal else CREAM)
 		row.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		if local_slot==1:
+			row.mouse_filter=Control.MOUSE_FILTER_STOP
+			row.gui_input.connect(_briefing_row_input.bind(i))
 		_briefing_objectives.add_child(row)
+	if planned_first_goal>=0:
+		var target:Vector2=stations[planned_first_goal].pos
+		_briefing_route.text="ПЕРВАЯ ЦЕЛЬ · %d
+ОТ ВЫСАДКИ: %d ед. | ДО ЭВАКУАЦИИ: %d ед."%[planned_first_goal+1,roundi(start.distance_to(target)),roundi(target.distance_to(evacuation))]
+	else:_briefing_route.text="ПЕРВАЯ ЦЕЛЬ · АВТО
+КОМПАС ВЫБЕРЕТ БЛИЖАЙШУЮ ЦЕЛЬ ПОСЛЕ ВЫСАДКИ"
+
+func _briefing_row_input(event:InputEvent,index:int)->void:
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:_select_first_goal(index)
+
+func _select_first_goal(index:int)->void:
+	if not _has_operation_briefing() or local_slot!=1 or index< -1 or index>=_briefing_summary.get("stations",[]).size():return
+	if planned_first_goal==index:return
+	planned_first_goal=index;_refresh_briefing();first_goal_changed.emit(index)
 
 func _open_briefing()->void:
 	if not _has_operation_briefing():return
@@ -177,7 +217,7 @@ func open_loadout(roster:Dictionary,slot:int=1)->void:
 	_close_briefing();_refresh_mission_header()
 	current_support=""
 	local_slot=clampi(slot,1,MAX_PLAYERS);is_ready=false;all_ready=false;random_active=false
-	_roster=roster.duplicate(true)
+	_roster=roster.duplicate(true);planned_first_goal=int(_roster.get(1,{}).get("first_goal",-1))
 	_drawer.hide()
 	_notice.text="СНАРЯЖЕНИЕ · СТРАТАГЕМЫ · ПОДГОТОВКА ОТРЯДА · ГОТОВНОСТЬ."
 	_refresh_roster_cards();_refresh_balance();_refresh_ready_button()
@@ -200,6 +240,9 @@ func open_camp_loadout(roster:Dictionary,slot:int=1)->void:
 
 func set_roster(roster:Dictionary)->void:
 	_roster=roster.duplicate(true)
+	var prior_route:=planned_first_goal
+	if not camp_mode:planned_first_goal=int(_roster.get(1,{}).get("first_goal",-1))
+	if prior_route!=planned_first_goal and is_instance_valid(_briefing_overlay) and _briefing_overlay.visible:_refresh_briefing()
 	if not camp_mode and _roster.has(local_slot):
 		var accepted:Dictionary=_roster[local_slot]
 		is_ready=bool(accepted.get("ready",false))
@@ -460,7 +503,7 @@ func _build_briefing()->void:
 	# expanding the floating dossier at tiny canvas sizes.
 	_briefing_panel=Panel.new();_briefing_panel.name="BriefingDossier"
 	_briefing_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#20291b"),GOLD,3,5,0,0))
-	_briefing_overlay.add_child(_briefing_panel);_briefing_panel.size=Vector2(760,380)
+	_briefing_overlay.add_child(_briefing_panel);_briefing_panel.size=Vector2(1030,550)
 	_briefing_panel.resized.connect(_center_briefing)
 	var margin:=MarginContainer.new();_briefing_panel.add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -474,9 +517,18 @@ func _build_briefing()->void:
 	_briefing_name=_label("",23,CREAM);_briefing_name.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;contents.add_child(_briefing_name)
 	_briefing_conditions=_label("",16,MUTED);_briefing_conditions.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;contents.add_child(_briefing_conditions)
 	_briefing_counts=_label("",16,GOLD);contents.add_child(_briefing_counts)
-	_briefing_objectives=VBoxContainer.new();_briefing_objectives.add_theme_constant_override("separation",8);contents.add_child(_briefing_objectives)
-	var note:=_label("Основные цели можно выполнять в любом порядке. Побочные места обнаруживаются в операции.",16,MUTED)
-	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;contents.add_child(note)
+	var body:=HBoxContainer.new();body.add_theme_constant_override("separation",20);contents.add_child(body)
+	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	_briefing_chart=BRIEFING_CHART.new();_briefing_chart.name="BriefingChart";_briefing_chart.custom_minimum_size=Vector2(330,330)
+	_briefing_chart.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;_briefing_chart.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	body.add_child(_briefing_chart);_briefing_chart.goal_picked.connect(_select_first_goal)
+	var details:=VBoxContainer.new();details.add_theme_constant_override("separation",7);details.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_child(details)
+	_briefing_role=_label("",16,MUTED);_briefing_role.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;details.add_child(_briefing_role)
+	_briefing_objectives=VBoxContainer.new();_briefing_objectives.add_theme_constant_override("separation",6);details.add_child(_briefing_objectives)
+	_briefing_route=_label("",16,GOLD);_briefing_route.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;details.add_child(_briefing_route)
+	_briefing_auto=_button("АВТО · БЛИЖАЙШАЯ",14,Vector2(180,30));_briefing_auto.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;_briefing_auto.pressed.connect(func():_select_first_goal(-1));details.add_child(_briefing_auto)
+	var note:=_label("Дистанции по прямой, не длина пути. Порядок задач свободный; побочные места откроются в операции.",15,MUTED)
+	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;details.add_child(note)
 	_briefing_overlay.hide();_center_briefing()
 
 func _apply_fit()->void:

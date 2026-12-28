@@ -879,6 +879,7 @@ func _build_operation_screen() -> void:
 	_ui_layer.add_child(_loadout_screen)
 	_loadout_screen.loadout_changed.connect(_on_loadout_screen_changed)
 	_loadout_screen.ready_changed.connect(_on_operation_ready_changed)
+	_loadout_screen.first_goal_changed.connect(_on_first_goal_changed)
 	_loadout_screen.closed.connect(_on_operation_closed)
 	_loadout_screen.start_requested.connect(func():_on_operation_start_requested(_selected_operation))
 	_loadout_screen.random_requested.connect(func():
@@ -1074,6 +1075,15 @@ func _on_loadout_screen_changed(loadout: Array, stratagems: Array) -> void:
 	if has_node("/root/NetworkManager"):
 		get_node("/root/NetworkManager").report_loadout_ready(slot,false,_local_loadout,_local_stratagems,_loadout_screen.random_active,_loadout_screen.current_support)
 
+
+# No client-authored launch preference, no change to squad readiness.
+func _on_first_goal_changed(index:int)->void:
+	if _is_lan_client() or not _loadout_phase_started or _selected_operation<0 or _selected_operation>=_operation_options.size():return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if not is_instance_valid(nm):return
+	var option:Dictionary=_operation_options[_selected_operation]
+	if nm.set_operation_first_goal(index,int(option.seed),selected_difficulty):
+		nm.update_loadout_roster(_build_operation_roster())
 
 ## The player marked himself ready (or took it back).
 func _on_operation_ready_changed(ready: bool) -> void:

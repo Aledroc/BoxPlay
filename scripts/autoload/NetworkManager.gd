@@ -45,7 +45,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=62 # Independent archive cargo ownership in optional snapshot
+const LAN_PROTOCOL_VERSION:=63 # Shared initial operation briefing choice
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -118,6 +118,7 @@ const SQUAD_PREPARATION:=preload("res://scripts/squad_preparation.gd")
 var local_operation_support:=""
 var operation_profiles:Dictionary={}
 var operation_preparing:=false
+var operation_first_goal:=-1
 var operation_slot_layout:=false
 var operation_random_choices:Dictionary={}
 var operation_result:Dictionary={}
@@ -354,7 +355,7 @@ func disconnect_network() -> void:
 	is_lan_session = false
 	remote_peer_id = 0
 	players_info.clear()
-	local_operation_support="";operation_loadouts.clear();operation_stratagems.clear();operation_ready.clear();operation_profiles.clear();operation_random_choices.clear();operation_preparing=false;operation_slot_layout=false;operation_result.clear()
+	local_operation_support="";operation_loadouts.clear();operation_stratagems.clear();operation_ready.clear();operation_profiles.clear();operation_random_choices.clear();operation_preparing=false;operation_slot_layout=false;operation_first_goal=-1;operation_result.clear()
 	_auth_pending.clear();_auth_rejections.clear()
 	_late_join_pending.clear();_join_rejecting.clear();_late_join_client_nonce=0
 	_closing_network=false
@@ -703,7 +704,8 @@ func sync_operation_selection(index: int) -> void:
 
 ## The squad moves from the island map to the weapon pick.
 func open_loadout_phase(roster: Dictionary) -> void:
-	operation_preparing=true
+	operation_preparing=true;operation_first_goal=-1
+	if roster.has(1):roster[1]["first_goal"]=-1
 	operation_ready.clear();operation_random_choices.clear();operation_result.clear()
 	local_operation_support=""
 	for slot in operation_profiles:
@@ -720,8 +722,18 @@ func open_loadout_phase(roster: Dictionary) -> void:
 		loadout_phase_received.emit(roster)
 
 
+# A host-owned navigation preference, not a restriction on mission order.
+# The same roster envelope already reaches every preparation participant.
+func set_operation_first_goal(index:int,seed_value:int,difficulty:int)->bool:
+	if is_client() or not operation_preparing:return false
+	var summary:=MissionGenerator.generate_summary(seed_value,_clamp_difficulty(difficulty))
+	if index< -1 or index>=int(summary.station_count):return false
+	operation_first_goal=index
+	return true
+
 ## The roster changed (somebody became ready), everybody redraws the list.
 func update_loadout_roster(roster: Dictionary) -> void:
+	if roster.has(1):roster[1]["first_goal"]=operation_first_goal
 	if is_host() and get_connected_peer_count() > 0:
 		rpc_loadout_roster.rpc(roster)
 	else:
@@ -934,10 +946,15 @@ func start_operation(mission_seed: int, difficulty: int, loadouts: Dictionary) -
 		# Use the host's accepted frozen cards, never caller-supplied substitutions.
 		operation_preparing=false
 	else:
-		operation_slot_layout=false
+		operation_slot_layout=false;operation_first_goal=-1
 		operation_loadouts = loadouts.duplicate(true)
 	operation_result.clear()
 	_freeze_operation_support()
+	# Validate against the actual selected seed/difficulty at launch.
+	if operation_first_goal>=0:
+		var summary:=MissionGenerator.generate_summary(mission_seed,_clamp_difficulty(difficulty))
+		if operation_first_goal>=int(summary.station_count):operation_first_goal=-1
+	operation_profiles[1]["first_goal"]=operation_first_goal
 	if get_connected_peer_count() > 0:
 		rpc_start_operation.rpc(mission_seed,_clamp_difficulty(difficulty),operation_loadouts,operation_stratagems,operation_profiles,operation_slot_layout)
 	else:
@@ -958,13 +975,14 @@ func rpc_operation_selection(index: int) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func rpc_loadout_phase(roster: Dictionary) -> void:
-	operation_preparing=true
+	operation_preparing=true;operation_first_goal=int(roster.get(1,{}).get("first_goal",-1))
 	local_operation_support=""
 	loadout_phase_received.emit(roster)
 
 
 @rpc("authority", "call_local", "reliable")
 func rpc_loadout_roster(roster: Dictionary) -> void:
+	operation_first_goal=int(roster.get(1,{}).get("first_goal",-1))
 	loadout_roster_updated.emit(roster)
 
 
@@ -1012,6 +1030,7 @@ func rpc_start_operation(mission_seed:int,difficulty:int,loadouts:Dictionary,str
 	operation_loadouts=loadouts.duplicate(true)
 	operation_stratagems=stratagems.duplicate(true)
 	operation_profiles=profiles.duplicate(true)
+	operation_first_goal=int(operation_profiles.get(1,{}).get("first_goal",-1))
 	if has_node("/root/SaveData"):
 		var sd = get_node("/root/SaveData")
 		sd.mission_difficulty = _clamp_difficulty(difficulty)
@@ -1087,6 +1106,7 @@ func _launch_mission_scene(mission_seed:int,difficulty:int,loadouts:Dictionary,l
 	world_inst.difficulty_index = _clamp_difficulty(difficulty)
 	world_inst.local_loadout = get_local_loadout(loadouts)
 	world_inst.strict_operation_slots=operation_slot_layout
+	world_inst.preferred_first_station=int(operation_profiles.get(1,{}).get("first_goal",-1))
 	world_inst.local_stratagems = get_local_stratagems()
 
 	tree.root.add_child(world_inst)
@@ -1484,6 +1504,7 @@ func rpc_late_join_offer(nonce:int,seed_value:int,difficulty:int,roster:Dictiona
 	rpc_sync_roster(roster)
 	operation_preparing=false;operation_slot_layout=slot_layout;operation_result.clear()
 	operation_loadouts=items.duplicate(true);operation_stratagems=extras.duplicate(true);operation_profiles=profiles.duplicate(true)
+	operation_first_goal=int(operation_profiles.get(1,{}).get("first_goal",-1))
 	_last_client_mission_snapshot=0
 	var gm:=get_node_or_null("/root/GameManager")
 	if gm:
