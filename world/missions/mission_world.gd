@@ -276,6 +276,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 	if action=="capture_prepare":
 		_perform_capture_prepare(actor,_value)
 		return
+	if action=="dispatch_record":
+		_perform_dispatch_action(actor,_value)
+		return
 	if action=="ally_aid":
 		_request_ally_aid(actor)
 		return
@@ -1386,6 +1389,65 @@ func _request_capture_prepare(actor:PlayerEntity)->bool:
 		return true
 	return _perform_capture_prepare(actor,int(nearby.token))
 
+# Dispatch is physical, not a series of auto-triggered proximity markers.
+# Each slot is an independent action. The existing prop packet already
+# carries objective/variant identity, actual position and visibility.
+func _dispatch_action_options(task:MissionObjective)->Array[Dictionary]:
+	var options:Array[Dictionary]=[]
+	if not field_terminal_enabled() or phase!="station" or task==null or task.mode!="deliver" or task.done or task.failed or not bool(task.state.get("started",false)):return options
+	if _is_lan_client():
+		for node in _get_network_props():
+			if not is_instance_valid(node) or not node is Sprite2D or not node.visible or int(node.get_meta("mission_prop_objective",-1))!=task.index:continue
+			var slot:=int(node.get_meta("mission_prop_variant",0))-90
+			if slot==0:
+				if not bool(task.state.get("dispatch_terminal_started",false)):
+					options.append({"pos":node.global_position,"caption":"ОТКРЫТЬ ЖУРНАЛ ДОСТАВКИ","radius":42.,"slot":0,"token":task.index*4})
+			elif slot>=1 and slot<=3 and node.texture==MissionObjective.DISPATCH_TICKET_ART[slot-1]:
+				options.append({"pos":node.global_position,"caption":"ЗАБРАТЬ · "+MissionObjective.DISPATCH_TICKET_NAMES[slot-1],"radius":30.,"slot":slot,"token":task.index*4+slot})
+	else:
+		for slot in 4:
+			var option:=task.dispatch_action_offer(slot)
+			if not option.is_empty():
+				option["token"]=task.index*4+slot;options.append(option)
+	return options
+
+func _nearest_dispatch_action(actor:PlayerEntity,radius:float,local_range:=false)->Dictionary:
+	if not is_instance_valid(actor):return {}
+	var result:Dictionary={};var best:=radius
+	for task in objectives:
+		for option in _dispatch_action_options(task):
+			var d:=actor.global_position.distance_to(Vector2(option.pos))
+			if d>best or (local_range and d>float(option.radius)):continue
+			best=d;result={"offer":option,"distance":d,"token":int(option.token)}
+	return result
+
+func _perform_dispatch_action(actor:PlayerEntity,token:int)->bool:
+	if _is_lan_client() or not field_terminal_enabled() or phase!="station" or not _medical_search_eligible(actor) or token<0:return false
+	var index:=token>>2
+	if index>=objectives.size() or not objectives[index].perform_dispatch_action(token&3,actor):return false
+	_update_station_markers()
+	_publish_mission_state(objectives[index])
+	if is_instance_valid(_markers):_markers.queue_redraw()
+	return true
+
+func _request_dispatch_action(actor:PlayerEntity)->bool:
+	if not _medical_search_eligible(actor):return false
+	var nearby:=_nearest_dispatch_action(actor,42.,true)
+	if nearby.is_empty():return false
+	if _is_lan_client():
+		get_node("/root/NetworkManager").send_client_context_action("dispatch_record",int(nearby.token))
+		return true
+	return _perform_dispatch_action(actor,int(nearby.token))
+
+func dispatch_guidance(task:MissionObjective,actor:PlayerEntity)->Dictionary:
+	if not is_instance_valid(actor):return {}
+	var options:=_dispatch_action_options(task)
+	if options.is_empty():return {}
+	options.sort_custom(func(a,b):return Vector2(a.pos).distance_squared_to(actor.global_position)<Vector2(b.pos).distance_squared_to(actor.global_position))
+	var selected:Dictionary=options[0]
+	var slot:=int(selected.slot)
+	return {"target":Vector2(selected.pos),"title":"ЖУРНАЛ" if slot==0 else MissionObjective.DISPATCH_TICKET_NAMES[slot-1],"pins":options}
+
 # Same native matte field card as the mission HUD. Every prompt retains
 # its existing caption and interaction priority; measure the actual text
 # instead of leaving a wide invisible rectangle over other world labels.
@@ -1422,6 +1484,7 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	var archive:=_nearest_archive_action(actor,135.)
 	var rescue_prep:=_nearest_rescue_prepare(actor,135.)
 	var capture_prep:=_nearest_capture_prepare(actor,135.)
+	var dispatch_action:=_nearest_dispatch_action(actor,135.)
 	var caption:=""
 	var at:=Vector2.ZERO
 	var physical:=medical
@@ -1434,6 +1497,8 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 		physical_radius=float(rescue_prep.offer.radius)
 	if not capture_prep.is_empty() and (physical.is_empty() or float(capture_prep.distance)<float(physical.distance)):
 		physical=capture_prep;physical_radius=float(capture_prep.offer.radius)
+	if not dispatch_action.is_empty() and (physical.is_empty() or float(dispatch_action.distance)<float(physical.distance)):
+		physical=dispatch_action;physical_radius=float(dispatch_action.offer.radius)
 	var use_physical:bool=not physical.is_empty() and (nearest.is_empty() or (float(nearest.distance)>50. and float(physical.distance)<float(nearest.distance)))
 	if use_physical:
 		var offer:Dictionary=physical.offer
@@ -1599,7 +1664,7 @@ func _input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled();return
 	if _open_field_terminal(actor):
 		get_viewport().set_input_as_handled();return
-	if _request_medical_search(actor) or _request_archive_action(actor) or _request_rescue_prepare(actor) or _request_capture_prepare(actor):
+	if _request_medical_search(actor) or _request_archive_action(actor) or _request_rescue_prepare(actor) or _request_capture_prepare(actor) or _request_dispatch_action(actor):
 		get_viewport().set_input_as_handled();return
 	# Neutral survivor interaction has priority only for an unclaimed
 	# nearby NPC. It does not swallow another ordinary E action.
@@ -4241,7 +4306,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/depot_archive_closed.svg","res://assets/missions/depot_archive_open.svg","res://assets/missions/depot_archive_folio.svg","res://assets/missions/depot_receipt_idle.svg","res://assets/missions/depot_receipt_checked.svg",
 	"res://assets/missions/dispatch_ticket.svg","res://assets/missions/dispatch_desk_0.svg","res://assets/missions/dispatch_desk_1.svg","res://assets/missions/dispatch_desk_2.svg","res://assets/missions/dispatch_desk_3.svg",
 	"res://assets/missions/support_lantern_idle.svg","res://assets/missions/support_lantern_checked.svg","res://assets/missions/support_board_0.svg","res://assets/missions/support_board_1.svg","res://assets/missions/support_board_2.svg",
-	"res://assets/missions/side_field_diary.svg","res://assets/missions/route_marker_recording.svg"
+	"res://assets/missions/side_field_diary.svg","res://assets/missions/route_marker_recording.svg",
+	"res://assets/missions/dispatch_desk_open.svg","res://assets/missions/dispatch_ticket_medical.svg","res://assets/missions/dispatch_ticket_water.svg","res://assets/missions/dispatch_ticket_rations.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -4388,6 +4454,9 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 	if node is Sprite2D and data.size()>=11:
 		var station := data[1]
 		if data[0] in [80,81] and station>=0 and station<objectives.size() and objectives[station].mode=="rescue" and prop_kind in ["flag","samples"]:
+			node.set_meta("mission_prop_objective",station)
+			node.set_meta("mission_prop_variant",data[0])
+		if data[0]>=90 and data[0]<=93 and station>=0 and station<objectives.size() and objectives[station].mode=="deliver" and prop_kind in ["flag","radio","samples"]:
 			node.set_meta("mission_prop_objective",station)
 			node.set_meta("mission_prop_variant",data[0])
 		if station >= 0 and station < objectives.size() and ((prop_kind == "flag" and objectives[station].mode == "flag") or (prop_kind == "radio" and objectives[station].mode in ["boss","search","upload"])):
@@ -4985,9 +5054,12 @@ func _collect_objective_rings() -> Array[Vector4]:
 				else:_add_objective_ring(rings,obj.checkpoint,45.0,float(obj.state.get("support_hold",0.0))/6.0)
 				continue
 			if kind=="dispatch":
-				if field_terminal_enabled() and not bool(obj.state.get("dispatch_terminal_started",false)):
-					_add_objective_ring(rings,Vector2(obj.state.get("dispatch_base",obj.zone)),50.0)
-					continue
+				if field_terminal_enabled():
+					var options:=_dispatch_action_options(obj)
+					if not options.is_empty():
+						for option in options:_add_objective_ring(rings,Vector2(option.pos),float(option.radius))
+						continue
+					# With all real papers and journal read, only the terminal remains.
 				var points:Array=obj.state.get("dispatch_points",[])
 				var found:Array=obj.state.get("dispatch_found",[])
 				if int(obj.state.get("dispatch_count",0))<3:
@@ -5722,7 +5794,7 @@ func _aid_patient_needs(patient:PlayerEntity)->bool:
 func _aid_context_available(actor:PlayerEntity)->bool:
 	if not _aid_helper_available(actor):return false
 	if field_terminal_enabled() and not _nearest_field_terminal_offer(actor,50.).is_empty():return false
-	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,40.,true).is_empty() or not _nearest_rescue_prepare(actor,34.,true).is_empty() or not _nearest_capture_prepare(actor,42.,true).is_empty():return false
+	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,40.,true).is_empty() or not _nearest_rescue_prepare(actor,34.,true).is_empty() or not _nearest_capture_prepare(actor,42.,true).is_empty() or not _nearest_dispatch_action(actor,42.,true).is_empty():return false
 	if not _nearest_rescue_target(actor).is_empty() or _escort_near_obstacle(actor):return false
 	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor):return false
 	if is_instance_valid(JeepM151.nearest_for(actor)) or is_instance_valid(FurryMech.nearest_for(actor)) or is_instance_valid(_nearest_trophy_for(actor)):return false
@@ -6559,6 +6631,9 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 			if obj.mode=="deliver" and field_terminal_enabled():
 				var offer:Dictionary=obj.field_terminal_offer()
 				if not offer.is_empty():pos=Vector2(offer.pos)
+		if obj.mode=="deliver" and field_terminal_enabled():
+			var dispatch_route:=dispatch_guidance(obj,_get_local_player())
+			if not dispatch_route.is_empty():pos=Vector2(dispatch_route.target)
 		if obj.mode=="flag" and obj.stage<2:
 			var capture_route:=capture_guidance(obj,_get_local_player())
 			if not capture_route.is_empty():pos=Vector2(capture_route.target)
@@ -6622,6 +6697,9 @@ func _update_minimap(delta: float) -> void:
 			if not guide.is_empty():
 				pin.pos=guide.target
 				code=str(guide.title).replace("Спасение · ","").to_upper()
+		if obj.mode=="deliver":
+			var dispatch_route:=dispatch_guidance(obj,local_observer)
+			if not dispatch_route.is_empty():pin.pos=dispatch_route.target;code=str(dispatch_route.title)
 		if obj.mode=="flag":
 			var capture_route:=capture_guidance(obj,local_observer)
 			if not capture_route.is_empty():pin.pos=capture_route.target;code=str(capture_route.title)
@@ -6655,6 +6733,15 @@ func _update_minimap(delta: float) -> void:
 		for survivor in guide.waiting:
 			if survivor.global_position.distance_to(Vector2(guide.target))<10.:continue
 			obj_data.append({"pos":survivor.global_position,"codename":"ЖДЁТ","done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
+	for task in objectives:
+		if task.mode!="deliver" or task.done or task.failed:continue
+		var dispatch_route:=dispatch_guidance(task,local_observer)
+		if dispatch_route.is_empty():continue
+		for option in dispatch_route.pins:
+			if Vector2(option.pos).distance_to(Vector2(dispatch_route.target))<10.:continue
+			var slot:=int(option.slot)
+			var label:String="ЖУРНАЛ" if slot==0 else MissionObjective.DISPATCH_TICKET_NAMES[slot-1]
+			obj_data.append({"pos":option.pos,"codename":label,"done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	for pin in _archive_role_records():
 		if float(pin.progress)<1.:
 			obj_data.append({"pos":pin.pos,"codename":_archive_role_label(int(pin.task),int(pin.entry)),"done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})

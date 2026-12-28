@@ -1,59 +1,53 @@
 extends Node
-## Three fictional paper-only scenarios. No final-device activity.
+## Existing fictional supply receipts. Test independent physical E actions
+## before the original registry, and automatic processing away from desk.
 const SCENE:=preload("res://world/missions/mission_world.tscn")
+var failed:=0
 func _ready()->void:_run.call_deferred()
+func check(ok:bool,label:String)->void:
+	print("DISPATCH_PHYSICAL ",label," ok=",ok)
+	if not ok:failed+=1
+func press_e(w:MissionWorld)->void:
+	var e:=InputEventKey.new();e.keycode=KEY_E;e.physical_keycode=KEY_E;e.pressed=true;w._input(e)
 func _run()->void:
 	var picked:=-1
 	for seed_value in range(1,81):
-		var plan:=MissionGenerator.generate_summary(seed_value,2)
-		if plan.stations.any(func(st):return str(st.objective.mode)=="deliver"):picked=seed_value;break
-	if picked<0:print("DISPATCH_TERMINAL no deterministic fixture");get_tree().quit(1);return
-	var world:=SCENE.instantiate() as MissionWorld
-	world.mission_seed=picked;world.difficulty_index=2
-	add_child(world);await get_tree().process_frame;await get_tree().process_frame
-	world.set_process(false);world._end_intro();world.phase="station"
+		if MissionGenerator.generate_summary(seed_value,2).stations.any(func(st):return str(st.objective.mode)=="deliver"):picked=seed_value;break
+	if picked<0:get_tree().quit(1);return
+	var w:=SCENE.instantiate() as MissionWorld
+	w.mission_seed=picked;w.difficulty_index=2
+	add_child(w)
+	var until:=Time.get_ticks_msec()+60000
+	while w.phase!="station" and Time.get_ticks_msec()<until:await get_tree().process_frame
+	if w.phase!="station":get_tree().quit(1);return
+	w.set_process(false);w.set_physics_process(false)
 	var obj:MissionObjective
-	for task in world.objectives:
+	for task in w.objectives:
 		if task.mode=="deliver":obj=task;break
-	if obj==null:
-		print("DISPATCH_TERMINAL no objective");get_tree().quit(1);return
-	var p:=world._get_local_player()
+	if not is_instance_valid(obj):get_tree().quit(1);return
+	var p:=w._get_local_player();p.set_physics_process(false);p.input_locked=false
 	var desk:Vector2=obj.state.dispatch_base
-	var pre_mark:bool=Vector2(world._objective_map_data(obj.index,obj).pos).distance_to(desk)<.1
-	p.global_position=desk;world._tick_station(0.0);world._update_dispatch_prompt(p)
-	var direct_start:bool=obj.state.started and pre_mark and world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("[E]") and Vector2(world._objective_map_data(obj.index,obj).pos).distance_to(desk)<.1
-	world.camera.global_position=desk+Vector2(0,-12);world.camera.reset_physics_interpolation();world.camera.force_update_scroll()
-	if OS.get_cmdline_user_args().has("--capture"):
-		await get_tree().process_frame;await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-dispatch-desk.png")
 	var points:Array=obj.state.dispatch_points
-	p.global_position=points[0];obj.tick(2.0)
-	var gate:bool=obj.state.dispatch_count==0
-	p.global_position=obj.state.dispatch_base
-	var event:=InputEventKey.new();event.keycode=KEY_E;event.pressed=true;world._input(event)
-	var opened:=is_instance_valid(world._field_terminal) and world._field_terminal.visible
-	if not opened:print("DISPATCH_TERMINAL not opened from physical desk");get_tree().quit(1);return
-	var panel:Control=world._field_terminal
-	if OS.get_cmdline_user_args().has("--capture"):
-		await get_tree().process_frame;await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-dispatch-terminal.png")
-	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
-	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
-	var a:bool=direct_start and gate and opened and wrong and saved and not p.input_locked
-	for i in [2,0,1]:
-		p.global_position=points[i];obj.tick(.1)
-	p.global_position=obj.state.dispatch_base;obj.tick(2.0)
-	world._update_dispatch_prompt(p)
-	var b:bool=obj.stage==0 and obj.state.dispatch_count==3 and obj.state.dispatch_hold==0.0 and world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("ПОДТВЕРДИТЬ")
-	world._open_field_terminal(p)
-	var stamps:bool=panel.puzzle.kind=="stamps"
-	if not stamps:get_tree().quit(1);return
+	p.global_position=desk;w._tick_station(0.)
+	check(obj.state.started and w._dispatch_action_options(obj).size()==4 and obj.field_terminal_offer().is_empty(),"actual desk and all three receipts available independently")
+	check(not w._perform_dispatch_action(p,obj.index*4+3),"distant request rejected")
+	p.global_position=points[2];obj.tick(.2)
+	check(obj.state.dispatch_count==0,"merely approaching a receipt no longer collects it")
+	press_e(w)
+	check(obj.state.dispatch_count==1 and not obj.state.dispatch_terminal_started and not obj.state.dispatch_papers[2].visible and not p.input_locked,"solo E takes actual receipt before journal")
+	check(not w._perform_dispatch_action(p,obj.index*4+3),"duplicate receipt rejected")
+	p.global_position=desk;press_e(w)
+	check(obj.state.dispatch_terminal_started and not p.input_locked and obj.field_terminal_offer().is_empty(),"journal opens independently; no generic ledger popup")
+	for i in [0,1]:
+		p.global_position=points[i];press_e(w)
+	check(obj.state.dispatch_count==3 and obj.state.dispatch_desk.texture==MissionObjective.DISPATCH_DESK_ART[3] and obj.field_terminal_offer().get("key","")=="dispatch_registry","all three named receipts and real desk unlock original final registry")
+	p.global_position=desk;press_e(w)
+	var panel:Control=w._field_terminal
+	var opened:bool=is_instance_valid(panel) and panel.visible and panel.puzzle.kind=="stamps"
+	check(opened,"existing final registry opens through E")
+	if not opened:get_tree().quit(1);return
 	for v in panel.puzzle.scramble.duplicate():panel._stamp_press(int(v))
-	p.global_position+=Vector2(120,120);obj.tick(6.1)
-	var c:bool=obj.stage==1 and obj.state.dispatch_verified and not obj.done and not panel.visible and not p.input_locked
-	print("DISPATCH_TERMINAL entry_resume=",a," collect_then_gate=",b," verify_and_process=",c)
-	obj.cleanup();obj=null;world.queue_free();await get_tree().process_frame
-	get_tree().quit(0 if a and b and c else 1)
+	p.global_position=desk+Vector2(120,120);obj.tick(6.1)
+	check(obj.stage==1 and obj.state.dispatch_verified and not obj.done and not panel.visible and not p.input_locked,"processing completes away from desk, existing next stage")
+	print("DISPATCH_PHYSICAL_RESULT seed=",picked," failures=",failed)
+	get_tree().quit(0 if failed==0 else 1)

@@ -434,6 +434,8 @@ func _begin_stage() -> void:
 				desk.scale=Vector2.ONE*(80.0/desk.texture.get_width())
 				desk.offset.y=-desk.texture.get_height()*.28
 				mission.attach_dispatch_visual(desk)
+				desk.set_meta("mission_prop_objective",index)
+				desk.set_meta("mission_prop_variant",90)
 			state["dispatch_desk"]=desk
 			state["dispatch_base"]=base
 			var points:Array[Vector2]=[]
@@ -442,11 +444,14 @@ func _begin_stage() -> void:
 				var pos:=base
 				for k in 8:
 					var candidate:=base+Vector2.from_angle(float(i)*TAU/3.0+float(k)*PI/8.0)*100.0
-					if mission.is_spawn_pos_walkable(candidate):pos=candidate;break
+					if mission.is_spawn_pos_walkable(candidate) and points.all(func(p):return Vector2(p).distance_to(candidate)>=58.):pos=candidate;break
 				points.append(pos)
 				var paper:Sprite2D=mission.spawn_prop("samples",pos)
-				paper.texture=preload("res://assets/missions/dispatch_ticket.svg")
-				paper.scale=Vector2.ONE*(30.0/paper.texture.get_width())
+				paper.texture=DISPATCH_TICKET_ART[i] if mission.field_terminal_enabled() else preload("res://assets/missions/dispatch_ticket.svg")
+				paper.set_meta("mission_prop_objective",index)
+				paper.set_meta("mission_prop_variant",91+i)
+				if mission.field_terminal_enabled():paper.z_index=-6
+				paper.scale=Vector2.ONE*(37.0/paper.texture.get_width())
 				paper.offset.y=-paper.texture.get_height()*.3
 				papers.append(paper);_spawned.append(paper)
 			state["dispatch_points"]=points
@@ -604,9 +609,11 @@ func instruction() -> String:
 		return "1/2 · Подтвердите два лагерных сигнала в любом порядке · %d/2" % int(state.get("support_count",0)) if int(state.get("support_count",0))<2 else "1/2 · Подтвердите общий журнал у доски"
 	if mode=="deliver" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if not bool(state.get("dispatch_terminal_started",false)):return "1/2 · Подойдите к полевому столу [E] — сверка квитанций"
-			if int(state.get("dispatch_count",0))==3:return "1/2 · Реестр %dс · можно отойти"%maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.)))) if bool(state.get("dispatch_terminal_verified",false)) else "1/2 · Полевой стол [E] — согласуйте печати"
-			return "1/2 · Подойдите к квитанциям в любом порядке · %d/3"%int(state.get("dispatch_count",0))
+			var collected:=int(state.get("dispatch_count",0))
+			var opened:=bool(state.get("dispatch_terminal_started",false))
+			if not opened:return "1/2 · E — журнал стола и квитанции независимо · %d/3"%collected if collected<3 else "1/2 · E — откройте журнал стола"
+			if collected==3:return "1/2 · Реестр %dс · можно отойти"%maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.)))) if bool(state.get("dispatch_terminal_verified",false)) else "1/2 · Полевой стол [E] — подтвердите реестр"
+			return "1/2 · E — заберите квитанции в любом порядке · %d/3"%collected
 		return "1/2 · Подойдите к трём отмеченным квитанциям · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Подтвердите реестр у стола"
 	if mode=="demolition" and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
@@ -1381,13 +1388,71 @@ func _tick_support_relay(delta:float,duration:float)->void:
 
 
 const DISPATCH_DESK_ART:=[preload("res://assets/missions/dispatch_desk_0.svg"),preload("res://assets/missions/dispatch_desk_1.svg"),preload("res://assets/missions/dispatch_desk_2.svg"),preload("res://assets/missions/dispatch_desk_3.svg")]
+const DISPATCH_OPEN_ART:=preload("res://assets/missions/dispatch_desk_open.svg")
+const DISPATCH_TICKET_ART:=[preload("res://assets/missions/dispatch_ticket_medical.svg"),preload("res://assets/missions/dispatch_ticket_water.svg"),preload("res://assets/missions/dispatch_ticket_rations.svg")]
+const DISPATCH_TICKET_NAMES:=["МЕДПУНКТ","ВОДА","ПАЙКИ"]
+
+func dispatch_action_offer(slot:int)->Dictionary:
+	if mode!="deliver" or stage!=0 or done or failed or not bool(state.get("started",false)):return {}
+	if slot==0:
+		var desk:Variant=state.get("dispatch_desk")
+		if bool(state.get("dispatch_terminal_started",false)) or not is_instance_valid(desk) or not desk.visible:return {}
+		return {"pos":desk.global_position,"caption":"ОТКРЫТЬ ЖУРНАЛ ДОСТАВКИ","radius":42.,"slot":0}
+	var i:=slot-1
+	var papers:Array=state.get("dispatch_papers",[])
+	var found:Array=state.get("dispatch_found",[])
+	if i<0 or i>=3 or papers.size()!=3 or found.size()!=3 or bool(found[i]):return {}
+	var paper:Variant=papers[i]
+	if not is_instance_valid(paper) or not paper.visible:return {}
+	return {"pos":paper.global_position,"caption":"ЗАБРАТЬ · "+DISPATCH_TICKET_NAMES[i],"radius":30.,"slot":slot}
+
+func _refresh_dispatch_desk()->void:
+	var desk:Variant=state.get("dispatch_desk")
+	if not is_instance_valid(desk):return
+	var count:=int(state.get("dispatch_count",0))
+	desk.texture=DISPATCH_OPEN_ART if count==0 and bool(state.get("dispatch_terminal_started",false)) else DISPATCH_DESK_ART[clampi(count,0,3)]
+
+func _refresh_dispatch_checkpoint()->void:
+	var points:Array=state.get("dispatch_points",[])
+	var found:Array=state.get("dispatch_found",[])
+	for i in mini(points.size(),found.size()):
+		if not bool(found[i]):
+			checkpoint=points[i];return
+	checkpoint=state.get("dispatch_base",zone)
+
+func perform_dispatch_action(slot:int,actor:PlayerEntity)->bool:
+	var offer:=dispatch_action_offer(slot)
+	if offer.is_empty() or not is_instance_valid(actor) or actor.global_position.distance_to(Vector2(offer.pos))>float(offer.radius):return false
+	if slot==0:
+		state["dispatch_terminal_started"]=true
+		mission.notify_objective_message(self,"ЖУРНАЛ ОТКРЫТ · КВИТАНЦИИ МОЖНО СОБИРАТЬ НЕЗАВИСИМО")
+	else:
+		var i:=slot-1
+		state.dispatch_found[i]=true
+		state.dispatch_count=int(state.dispatch_count)+1
+		state.dispatch_papers[i].hide()
+		mission.notify_objective_message(self,"КВИТАНЦИЯ · "+DISPATCH_TICKET_NAMES[i]+" · %d/3"%int(state.dispatch_count))
+	_refresh_dispatch_desk()
+	_refresh_dispatch_checkpoint()
+	stage_time=float(route[0][3])*.2*float(state.dispatch_count)
+	return true
+
 
 # Three harmless fictional camp receipts can be collected in any order.
 # This record-keeping quest does not configure or control any weapon.
 func _tick_dispatch(delta:float,duration:float)->void:
 	var terminal:bool=mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled()
-	if terminal and not bool(state.get("dispatch_terminal_started",false)):
-		checkpoint=state.get("dispatch_base",zone)
+	if terminal:
+		_refresh_dispatch_checkpoint()
+		if int(state.get("dispatch_count",0))<3 or not bool(state.get("dispatch_terminal_started",false)) or not bool(state.get("dispatch_terminal_verified",false)):return
+		var processing:=minf(duration*.4,float(state.get("dispatch_hold",0.0))+delta)
+		state["dispatch_hold"]=processing
+		stage_time=duration*.6+processing
+		if processing<duration*.4:return
+		state["dispatch_verified"]=true
+		stage+=1
+		_begin_stage()
+		mission.notify_objective_message(self,"ЛАГЕРНЫЙ РЕЕСТР ПОДТВЕРЖДЕН")
 		return
 	var points:Array=state.get("dispatch_points",[])
 	var papers:Array=state.get("dispatch_papers",[])
@@ -1523,9 +1588,7 @@ func field_terminal_offer()->Dictionary:
 		if stage>=route.size() and int(state.get("packets",0))==3 and not bool(state.get("upload_terminal_verified",false)):
 			return {"key":"upload_stamp","kind":"timing","pos":zone,"title":"АРХИВ  /  КОНТРОЛЬНЫЕ ПЕЧАТИ"}
 	if mode=="deliver" and stage==0:
-		if not bool(state.get("dispatch_terminal_started",false)):
-			return {"key":"dispatch_labels","kind":"ledger","pos":state.get("dispatch_base",zone),"title":"ПОЛЕВОЙ СТОЛ  /  СВЕРКА КВИТАНЦИЙ"}
-		if int(state.get("dispatch_count",0))==3 and not bool(state.get("dispatch_terminal_verified",false)):
+		if bool(state.get("dispatch_terminal_started",false)) and int(state.get("dispatch_count",0))==3 and not bool(state.get("dispatch_terminal_verified",false)):
 			return {"key":"dispatch_registry","kind":"stamps","pos":state.get("dispatch_base",zone),"title":"ПОЛЕВОЙ СТОЛ  /  ПОДТВЕРЖДЕНИЕ ЗАПИСИ"}
 	if mode=="clear" and stage==0:
 		if not bool(state.get("survey_terminal_started",false)):
@@ -2317,7 +2380,7 @@ func status_text() -> String:
 		return "1/2 · %d/2" % int(state.get("support_count",0)) if int(state.get("support_count",0))<2 else "1/2 · Журнал %dс" % maxi(0,ceili(6.0-float(state.get("support_hold",0.0))))
 	if mode=="deliver" and not done and not failed and not route.is_empty() and stage<route.size():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if not bool(state.get("dispatch_terminal_started",false)):return "1/2 · Ввод [E]"
+			if not bool(state.get("dispatch_terminal_started",false)):return "1/2 · Журнал [E] · %d/3"%int(state.get("dispatch_count",0))
 			if int(state.get("dispatch_count",0))==3 and not bool(state.get("dispatch_terminal_verified",false)):return "1/2 · Реестр [E]"
 		return "1/2 · %d/3" % int(state.get("dispatch_count",0)) if int(state.get("dispatch_count",0))<3 else "1/2 · Реестр %dс" % maxi(0,ceili(float(route[0][3])*.4-float(state.get("dispatch_hold",0.0))))
 	if mode=="demolition" and not done and not failed and not route.is_empty() and stage<route.size():

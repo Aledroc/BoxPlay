@@ -248,6 +248,9 @@ func _objective(p:PlayerEntity)->void:
 func _objective_target(p:PlayerEntity)->Vector2:
  if mission.phase=="extraction":return mission.extraction_navigation_pos(p)
  var index:int=mission.station_index
+ if index>=0 and index<mission.objectives.size() and mission.objectives[index].mode=="deliver":
+  var guide:Dictionary=mission.dispatch_guidance(mission.objectives[index],p)
+  if not guide.is_empty():return Vector2(guide.target)
  if index>=0 and index<mission.objectives.size() and mission.objectives[index].mode=="flag":
   var guide:Dictionary=mission.capture_guidance(mission.objectives[index],p)
   if not guide.is_empty():return Vector2(guide.target)
@@ -273,6 +276,9 @@ func _navigation_title()->String:
   if task.mode=="search":
    var guide:Dictionary=mission.search_guidance(task,mission._get_local_player())
    if not guide.is_empty():return str(guide.title)
+  if task.mode=="deliver":
+   var guide:Dictionary=mission.dispatch_guidance(task,mission._get_local_player())
+   if not guide.is_empty():return "Доставка · "+str(guide.title).to_lower()
   if task.mode=="flag":
    var guide:Dictionary=mission.capture_guidance(task,mission._get_local_player())
    if not guide.is_empty():return "Пост · "+str(guide.title).to_lower()

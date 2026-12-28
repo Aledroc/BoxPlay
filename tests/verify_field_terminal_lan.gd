@@ -147,11 +147,10 @@ func _advance(n:int)->void:
 		var desk:Vector2=task.state.dispatch_base
 		local.global_position=desk;remote.global_position=world.landing_pos
 		world._tick_station(0.)
-		if not world._open_field_terminal(local):_check(false,"prepared dispatch");get_tree().quit(1);return
-		var panel:Control=world._field_terminal
-		for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
-		for pt in task.state.dispatch_points:
-			local.global_position=pt;task.tick(.1)
+		if not world._perform_dispatch_action(local,task.index*4):_check(false,"opened actual dispatch journal");get_tree().quit(1);return
+		for i in 3:
+			local.global_position=task.state.dispatch_points[i]
+			if not world._perform_dispatch_action(local,task.index*4+i+1):_check(false,"actual dispatch receipt");get_tree().quit(1);return
 		_check(int(task.state.dispatch_count)==3,"host completes preparatory receipts")
 		local.global_position=world.landing_pos;remote.global_position=desk
 		key="dispatch_registry"

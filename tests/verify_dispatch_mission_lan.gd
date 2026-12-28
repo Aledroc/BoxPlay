@@ -67,7 +67,7 @@ func _process(_delta:float)->void:
 			if path.begins_with("res://assets/missions/dispatch_desk_"):
 				desk=path.get_file()
 				visual=is_instance_valid(node.get_node_or_null("DispatchDeskVisual"))
-			if path.ends_with("dispatch_ticket.svg") and node.visible:papers+=1
+			if path.begins_with("res://assets/missions/dispatch_ticket") and node.visible:papers+=1
 		var records:Array=world.mission_state.get("tasks",[])
 		var exact:=false
 		if records.size()>target.index:
@@ -100,20 +100,22 @@ func advance(n:int)->void:
 			world._tick_station(0.0)
 			assert(target.state.get("started",false) and target.state.dispatch_count==0)
 		1:
-			client.global_position=points[2];target.tick(.1)
+			client.global_position=points[2];world._perform_dispatch_action(client,target.index*4+3)
 			assert(target.state.dispatch_count==1)
 		2:
-			client.global_position=points[2];target.tick(.1)
+			client.global_position=points[2];world._perform_dispatch_action(client,target.index*4+3)
 			assert(target.state.dispatch_count==1)
 		3:
-			host.global_position=points[0];target.tick(.1)
+			host.global_position=points[0];world._perform_dispatch_action(host,target.index*4+1)
 			assert(target.state.dispatch_count==2)
 		4:
-			client.global_position=points[1];target.tick(.1)
+			client.global_position=points[1];world._perform_dispatch_action(client,target.index*4+2)
 			assert(target.state.dispatch_count==3)
 		5:
-			host.global_position=target.zone;client.global_position=target.state.dispatch_base;target.tick(3.0)
-			client.global_position+=Vector2(120,120);target.tick(4.0)
+			host.global_position=target.zone;client.global_position=target.state.dispatch_base
+			assert(world._perform_dispatch_action(client,target.index*4))
+			assert(target.confirm_field_terminal("dispatch_registry"))
+			client.global_position+=Vector2(120,120);target.tick(3.0)
 			assert(is_equal_approx(float(target.state.dispatch_hold),3.0))
 		6:
 			client.global_position=target.state.dispatch_base;target.tick(3.1)
