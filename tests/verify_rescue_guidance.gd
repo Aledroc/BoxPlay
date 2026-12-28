@@ -25,11 +25,12 @@ func run()->void:
   if obj.mode=="rescue":task=obj;break
  if not task:get_tree().quit(1);return
  p.global_position=task.zone;w._tick_station(0.)
- p.global_position=task.checkpoint
- var opened:=w._open_field_terminal(p)
- if not opened:check(false,"real rescue roster opens");get_tree().quit(1);return
- var panel:Control=w._field_terminal
- for value in panel.puzzle.target:panel.cursor=int(value);panel.command("confirm")
+ var event:=InputEventKey.new();event.keycode=KEY_E;event.physical_keycode=KEY_E;event.pressed=true
+ for i in 2:
+  var option:=task.rescue_prep_offer(i)
+  if option.is_empty():check(false,"real rescue prep offer");get_tree().quit(1);return
+  p.global_position=Vector2(option.pos);w._input(event)
+ var opened:bool=task.state.rescue_terminal_started
  for enemy in w.enemies():enemy.queue_free()
  await get_tree().process_frame
  p.global_position+=Vector2(120,120);task.tick(28.1)
@@ -65,6 +66,7 @@ func run()->void:
  var receipt:=w.rescue_guidance(task,p)
  var pending:bool=task.state.rescue_receipt_pending and int(task.state.rescued)==int(task.params.count) and not task.done and bool(receipt.receipt)
  var entered:=w._open_field_terminal(p)
+ var panel:Control=w._field_terminal
  if entered:
   for i in panel.puzzle.target.size():panel._manifest_select(i,1)
   panel.command("confirm")

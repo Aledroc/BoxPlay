@@ -342,6 +342,8 @@ func _begin_stage() -> void:
 		state["rescue_terminal_started"]=false
 		state["rescue_terminal_received"]=false
 		state["rescue_receipt_pending"]=false
+		if mission.field_terminal_enabled():
+			_begin_rescue_preparation(prop)
 	if mode=="search" and stage<2:
 		state["search_terminal_running"]=false
 		state["search_terminal_elapsed"]=0.0
@@ -707,7 +709,7 @@ func instruction() -> String:
 		return "3/3 · Найдено %d/%d · сдано %d/%d · сектора на карте; донесите к маяку" % [found,count,delivered,count]
 	if mode == "rescue" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if stage==0 and not bool(state.get("rescue_terminal_started",false)):return "1/4 · E — табель поста спасения"
+			if stage==0 and not bool(state.get("rescue_terminal_started",false)):return "1/4 · E — журнал и путевая отметка · %d/2"%int(state.get("rescue_prep_count",0))
 			if stage==0:
 				var seconds:=maxi(0,ceili(float(route[0][3])-stage_time))
 				return "1/4 · Подготовка поста · %dс · можно отойти"%seconds if seconds>0 else "1/4 · Подготовка завершена · освободите пост"
@@ -1513,8 +1515,6 @@ func field_terminal_offer()->Dictionary:
 		if stage==2 and int(state.get("archive_step",0))==3 and not bool(state.get("commander_terminal_verified",false)):
 			return {"key":"commander_archive","kind":"sort","pos":zone,"title":"АРХИВ  /  ХРОНОЛОГИЯ ЗАПИСЕЙ"}
 	if mode=="rescue":
-		if stage==0 and not bool(state.get("rescue_terminal_started",false)):
-			return {"key":"rescue_roster","kind":"roster","pos":checkpoint,"title":"ПОСТ СПАСЕНИЯ  /  ТАБЕЛЬ"}
 		if bool(state.get("rescue_receipt_pending",false)) and not bool(state.get("rescue_terminal_received",false)):
 			# One row per real prisoner, in their original spawn/portrait order.
 			# Never substitute a generic puzzle or create a missing survivor.
@@ -1621,12 +1621,8 @@ func confirm_field_terminal(key:String)->bool:
 			state["commander_terminal_verified"]=true
 			mission.notify_objective_message(self,"ХРОНОЛОГИЯ АРХИВА ПОДТВЕРЖДЕНА")
 	elif mode=="rescue":
-		if key=="rescue_roster":
-			state["rescue_terminal_started"]=true
-			mission.notify_objective_message(self,"ТАБЕЛЬ ПРИНЯТ · ПОДГОТОВКА ПОСТА")
-		else:
-			state["rescue_terminal_received"]=true
-			mission.notify_objective_message(self,"РЕЕСТР СПАСЁННЫХ ПОДТВЕРЖДЁН")
+		state["rescue_terminal_received"]=true
+		mission.notify_objective_message(self,"РЕЕСТР СПАСЁННЫХ ПОДТВЕРЖДЁН")
 	elif mode=="escort":
 		if key=="escort_waybill":
 			state["escort_terminal_started"]=true
@@ -1772,6 +1768,70 @@ func _tick_commander_terminal_preparation(delta:float)->void:
 	_begin_stage()
 	mission.notify_objective_message(self,instruction())
 
+
+# Two actual items on reachable ground. Their checked textures are ordinary
+# replicated prop state, so clients need no extra periodic dictionary.
+const RESCUE_PREP_CAPTIONS:=["ПРОЧИТАТЬ ЖУРНАЛ СПАСЕНИЯ","ПОДТВЕРДИТЬ ПУТЕВУЮ ОТМЕТКУ"]
+const RESCUE_PREP_UNCHECKED:=[preload("res://assets/missions/depot_archive_closed.svg"),preload("res://assets/missions/route_marker_idle.svg")]
+const RESCUE_PREP_CHECKED:=[preload("res://assets/missions/depot_archive_open.svg"),preload("res://assets/missions/route_marker_checked.svg")]
+
+func _begin_rescue_preparation(original:Node2D)->void:
+	var empty:Array[Vector2]=[]
+	var base:Vector2=mission.rescue_spawn_point(checkpoint,checkpoint,empty)
+	var second:=base
+	# Stage props are created before navigation has baked. A clear
+	# sampled segment in the actual generated terrain is also valid.
+	for radius in [84.,64.,44.,26.,16.]:
+		for i in 12:
+			var candidate:=base+Vector2.from_angle(TAU*float(i)/12.)*float(radius)
+			var clear:bool=mission.is_spawn_pos_walkable(candidate,16.)
+			for k in range(1,8):
+				if clear and not mission.is_spawn_pos_walkable(base.lerp(candidate,float(k)/8.),12.):clear=false
+			if clear or mission.archive_relay_reachable(base,candidate):
+				second=candidate;break
+		if second!=base:break
+	var nodes:Array[Sprite2D]=[]
+	for i in 2:
+		var item:=original as Sprite2D if i==0 else mission.spawn_prop("samples",second) as Sprite2D
+		if not is_instance_valid(item):
+			item=mission.spawn_prop("samples",base if i==0 else second) as Sprite2D
+			_spawned.append(item)
+		elif i==1:_spawned.append(item)
+		item.global_position=base if i==0 else second
+		item.texture=RESCUE_PREP_UNCHECKED[i]
+		item.scale=Vector2.ONE*((57.0 if i==0 else 52.0)/item.texture.get_width())
+		item.offset.y=-item.texture.get_height()*.28
+		# Rare cramped fallback: both parts share one interaction point,
+		# but keep the art physically separated.
+		if second==base:item.offset.x=(-1. if i==0 else 1.)*item.texture.get_width()*.37
+		item.set_meta("mission_prop_objective",index)
+		item.set_meta("mission_prop_variant",80+i)
+		nodes.append(item)
+		if i==1:mission.attach_route_marker(item)
+		else:mission.attach_archive_seal(item)
+	state["rescue_prep_props"]=nodes
+	state["rescue_prep_count"]=0
+
+func rescue_prep_offer(i:int)->Dictionary:
+	if mode!="rescue" or done or failed or stage!=0 or not bool(state.get("started",false)) or bool(state.get("rescue_terminal_started",false)):return {}
+	var props:Array=state.get("rescue_prep_props",[])
+	if i<0 or i>=props.size():return {}
+	var node:Variant=props[i]
+	if not is_instance_valid(node) or node.texture!=RESCUE_PREP_UNCHECKED[i]:return {}
+	return {"pos":node.global_position,"caption":RESCUE_PREP_CAPTIONS[i],"radius":34.}
+
+func perform_rescue_prep(i:int,actor:PlayerEntity)->bool:
+	var offer:=rescue_prep_offer(i)
+	if offer.is_empty() or not is_instance_valid(actor) or actor.global_position.distance_to(Vector2(offer.pos))>float(offer.radius):return false
+	var item:Sprite2D=state.rescue_prep_props[i]
+	var width:=item.texture.get_width()*item.scale.x
+	item.texture=RESCUE_PREP_CHECKED[i]
+	item.scale=Vector2.ONE*(width/item.texture.get_width())
+	item.offset.y=-item.texture.get_height()*.28
+	state["rescue_prep_count"]=int(state.get("rescue_prep_count",0))+1
+	if int(state.rescue_prep_count)==2:state["rescue_terminal_started"]=true
+	mission.notify_objective_message(self,"ПОСТ ГОТОВ · ОБРАБОТКА, МОЖНО ОТОЙТИ" if bool(state.get("rescue_terminal_started",false)) else instruction())
+	return true
 
 func _tick_rescue_terminal_preparation(delta:float)->void:
 	if not bool(state.get("rescue_terminal_started",false)):return
@@ -2295,7 +2355,7 @@ func status_text() -> String:
 	if mode == "rescue" and not done and not failed and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage==0:
-				if not bool(state.get("rescue_terminal_started",false)):return "1/4 · Табель [E]"
+				if not bool(state.get("rescue_terminal_started",false)):return "1/4 · Пост %d/2 [E]"%int(state.get("rescue_prep_count",0))
 				var seconds:=maxi(0,ceili(float(route[0][3])-stage_time))
 				return "Пост %dс"%seconds if seconds>0 else "Пост занят"
 			if bool(state.get("rescue_receipt_pending",false)):return "Учёт принят" if bool(state.get("rescue_terminal_received",false)) else "Учёт [E]"

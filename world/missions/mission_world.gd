@@ -270,6 +270,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 	if action=="archive_record":
 		_perform_archive_action(actor,_value)
 		return
+	if action=="rescue_prepare":
+		_perform_rescue_prepare(actor,_value)
+		return
 	if action=="ally_aid":
 		_request_ally_aid(actor)
 		return
@@ -1286,6 +1289,52 @@ func _request_archive_action(actor:PlayerEntity)->bool:
 		return true
 	return _perform_archive_action(actor,int(nearby.token))
 
+# The two physical post components can be checked in either order. The
+# guest derives availability from the replicated actual prop texture.
+func _rescue_prepare_options(task:MissionObjective)->Array[Dictionary]:
+	var options:Array[Dictionary]=[]
+	if task==null or task.mode!="rescue" or task.done or task.failed or task.stage!=0 or not bool(task.state.get("started",false)):return options
+	if _is_lan_client():
+		for node in _get_network_props():
+			if not is_instance_valid(node) or not node is Sprite2D or not node.visible or int(node.get_meta("mission_prop_objective",-1))!=task.index:continue
+			var i:=int(node.get_meta("mission_prop_variant",0))-80
+			if i<0 or i>=2 or node.texture!=MissionObjective.RESCUE_PREP_UNCHECKED[i]:continue
+			options.append({"pos":node.global_position,"caption":MissionObjective.RESCUE_PREP_CAPTIONS[i],"radius":34.,"token":task.index*2+i})
+	else:
+		for i in 2:
+			var offer:=task.rescue_prep_offer(i)
+			if not offer.is_empty():
+				offer["token"]=task.index*2+i;options.append(offer)
+	return options
+
+func _nearest_rescue_prepare(actor:PlayerEntity,radius:float,local_range:=false)->Dictionary:
+	if not field_terminal_enabled() or phase!="station" or not is_instance_valid(actor):return {}
+	var result:Dictionary={};var best:=radius
+	for task in objectives:
+		for offer in _rescue_prepare_options(task):
+			var d:=actor.global_position.distance_to(Vector2(offer.pos))
+			if d>best or (local_range and d>float(offer.radius)):continue
+			best=d;result={"offer":offer,"distance":d,"token":int(offer.token)}
+	return result
+
+func _perform_rescue_prepare(actor:PlayerEntity,token:int)->bool:
+	if _is_lan_client() or not field_terminal_enabled() or phase!="station" or not _medical_search_eligible(actor) or token<0:return false
+	var j:=token>>1
+	if j>=objectives.size():return false
+	if not objectives[j].perform_rescue_prep(token&1,actor):return false
+	_publish_mission_state(objectives[j])
+	if is_instance_valid(_markers):_markers.queue_redraw()
+	return true
+
+func _request_rescue_prepare(actor:PlayerEntity)->bool:
+	if not _medical_search_eligible(actor):return false
+	var near:=_nearest_rescue_prepare(actor,34.,true)
+	if near.is_empty():return false
+	if _is_lan_client():
+		get_node("/root/NetworkManager").send_client_context_action("rescue_prepare",int(near.token))
+		return true
+	return _perform_rescue_prepare(actor,int(near.token))
+
 # Local-only readable interaction hint, separate from the ground rings.
 func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_dispatch_prompt):_dispatch_prompt.hide()
@@ -1294,6 +1343,7 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	var nearest:=_nearest_field_terminal_offer(actor,135.) if field_terminal_enabled() else {}
 	var medical:=_nearest_medical_search(actor,135.)
 	var archive:=_nearest_archive_action(actor,135.)
+	var rescue_prep:=_nearest_rescue_prepare(actor,135.)
 	var caption:=""
 	var at:=Vector2.ZERO
 	var physical:=medical
@@ -1301,6 +1351,9 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	if not archive.is_empty() and (physical.is_empty() or float(archive.distance)<float(physical.distance)):
 		physical=archive
 		physical_radius=float(archive.offer.radius)
+	if not rescue_prep.is_empty() and (physical.is_empty() or float(rescue_prep.distance)<float(physical.distance)):
+		physical=rescue_prep
+		physical_radius=float(rescue_prep.offer.radius)
 	var use_physical:bool=not physical.is_empty() and (nearest.is_empty() or (float(nearest.distance)>50. and float(physical.distance)<float(nearest.distance)))
 	if use_physical:
 		var offer:Dictionary=physical.offer
@@ -1470,7 +1523,7 @@ func _input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled();return
 	if _open_field_terminal(actor):
 		get_viewport().set_input_as_handled();return
-	if _request_medical_search(actor) or _request_archive_action(actor):
+	if _request_medical_search(actor) or _request_archive_action(actor) or _request_rescue_prepare(actor):
 		get_viewport().set_input_as_handled();return
 	# Neutral survivor interaction has priority only for an unclaimed
 	# nearby NPC. It does not swallow another ordinary E action.
@@ -4258,6 +4311,9 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 		objectives[warehouse_station].station_prop=node
 	if node is Sprite2D and data.size()>=11:
 		var station := data[1]
+		if data[0] in [80,81] and station>=0 and station<objectives.size() and objectives[station].mode=="rescue" and prop_kind in ["flag","samples"]:
+			node.set_meta("mission_prop_objective",station)
+			node.set_meta("mission_prop_variant",data[0])
 		if station >= 0 and station < objectives.size() and ((prop_kind == "flag" and objectives[station].mode == "flag") or (prop_kind == "radio" and objectives[station].mode in ["boss","search","upload"])):
 			objectives[station].station_prop = node
 		var spr:=node as Sprite2D;var art_index:=data[5]
@@ -4783,6 +4839,9 @@ func _collect_objective_rings() -> Array[Vector4]:
 			if station_index >= 0 and station_index < objectives.size() and objectives[station_index].state.get("started", false) and not objectives[station_index].done:
 				continue
 			_add_objective_ring(rings,Vector2(obj.state.get("dispatch_base",obj.zone)) if obj.mode=="deliver" and field_terminal_enabled() else obj.zone, STATION_TRIGGER)
+			continue
+		if obj.mode=="rescue" and obj.stage==0 and field_terminal_enabled() and not bool(obj.state.get("rescue_terminal_started",false)):
+			for option in _rescue_prepare_options(obj):_add_objective_ring(rings,Vector2(option.pos),float(option.radius))
 			continue
 		if obj.mode=="flag" and obj.stage<2:
 			if not bool(obj.state.get("capture_site_ready",false)):
@@ -5586,7 +5645,7 @@ func _aid_patient_needs(patient:PlayerEntity)->bool:
 func _aid_context_available(actor:PlayerEntity)->bool:
 	if not _aid_helper_available(actor):return false
 	if field_terminal_enabled() and not _nearest_field_terminal_offer(actor,50.).is_empty():return false
-	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,40.,true).is_empty():return false
+	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,40.,true).is_empty() or not _nearest_rescue_prepare(actor,34.,true).is_empty():return false
 	if not _nearest_rescue_target(actor).is_empty() or _escort_near_obstacle(actor):return false
 	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor):return false
 	if is_instance_valid(JeepM151.nearest_for(actor)) or is_instance_valid(FurryMech.nearest_for(actor)) or is_instance_valid(_nearest_trophy_for(actor)):return false
@@ -5738,6 +5797,12 @@ func rescue_guidance(task:MissionObjective,actor:PlayerEntity)->Dictionary:
 	if str(offer.get("key","")) in ["rescue_receipt","rescue_manifest"]:
 		return {"target":Vector2(offer.pos),"title":"Спасение · приёмка","waiting":[],"following":[],"owned":[],"receipt":true}
 	if not bool(task.state.get("started",false)):return {}
+	if task.stage==0 and field_terminal_enabled():
+		var prep:=_rescue_prepare_options(task)
+		if not prep.is_empty():
+			var observer:=actor.global_position if is_instance_valid(actor) else task.zone
+			prep.sort_custom(func(a,b):return Vector2(a.pos).distance_squared_to(observer)<Vector2(b.pos).distance_squared_to(observer))
+			return {"target":Vector2(prep[0].pos),"title":"Спасение · "+("журнал" if (int(prep[0].token)&1)==0 else "отметка"),"waiting":[],"following":[],"owned":[],"receipt":false}
 	var waiting:Array[Node2D]=[]
 	var followed:Array[Node2D]=[]
 	var owned:Array[Node2D]=[]
@@ -6424,9 +6489,10 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 			var commander: Node2D = obj.state.get("boss")
 			if is_instance_valid(commander):
 				pos = commander.global_position
-		elif obj.mode=="rescue" and bool(obj.state.get("cage_opened",false)):
+		elif obj.mode=="rescue":
 			var rescue:=rescue_guidance(obj,_get_local_player())
-			pos=Vector2(rescue.get("target",extract_pos))
+			if not rescue.is_empty():pos=Vector2(rescue.target)
+			elif bool(obj.state.get("cage_opened",false)):pos=extract_pos
 		if field_terminal_enabled():
 			var offer:Dictionary=obj.field_terminal_offer()
 			var carrying:=obj.cargo.any(func(item):return is_instance_valid(item.get("carrier")))

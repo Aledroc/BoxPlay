@@ -23,16 +23,18 @@ func _run()->void:
 	p.global_position=obj.zone;world._tick_station(0.0)
 	p.global_position=obj.checkpoint;obj.tick(2.0)
 	var gate:=obj.stage==0 and obj.stage_time==0.0
-	var opened:=world._open_field_terminal(p)
-	var panel:Control=world._field_terminal
-	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
-	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
-	var a:bool=gate and opened and wrong and saved and not p.input_locked
+	var first:=obj.rescue_prep_offer(0);var second:=obj.rescue_prep_offer(1)
+	var reachable:bool=not first.is_empty() and not second.is_empty() and world.archive_relay_reachable(Vector2(first.pos),Vector2(second.pos))
+	# Test reverse order and actual keyboard action. An old duplicate
+	# cannot silently complete the other physical item.
+	p.global_position=Vector2(second.pos)
+	var e:=InputEventKey.new();e.keycode=KEY_E;e.physical_keycode=KEY_E;e.pressed=true
+	world._input(e)
+	var half:bool=int(obj.state.rescue_prep_count)==1 and not obj.state.rescue_terminal_started
+	var stale:bool=not world._perform_rescue_prepare(p,obj.index*2+1)
+	obj.tick(2.)
+	p.global_position=Vector2(first.pos);world._input(e)
+	var a:bool=gate and reachable and half and stale and obj.stage_time==0. and obj.state.rescue_terminal_started and not p.input_locked
 	for enemy in world.enemies():enemy.queue_free()
 	await get_tree().process_frame
 	p.global_position+=Vector2(120,120);obj.tick(28.1)
@@ -48,6 +50,7 @@ func _run()->void:
 	p.global_position=world.extract_pos;obj.tick(.1)
 	var pending:bool=obj.state.rescue_receipt_pending and not obj.done and int(obj.state.rescued)>0
 	world._open_field_terminal(p)
+	var panel:Control=world._field_terminal
 	var all_returned:bool=panel.puzzle.kind=="rescue_manifest" and panel.puzzle.target.count(1)==int(obj.params.count)
 	for i in panel.puzzle.target.size():panel._manifest_select(i,1)
 	panel.command("confirm")

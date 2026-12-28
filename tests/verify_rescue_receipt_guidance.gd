@@ -38,20 +38,20 @@ func _run()->void:
 	var p:=w._get_local_player();p.set_physics_process(false)
 	w._hud.set_insertion_hud_alpha(1.);w._hud.command_surface.set_reveal(1.)
 	p.global_position=obj.zone;w._tick_station(0.)
-	p.global_position=obj.checkpoint;obj.tick(2.)
-	var gate:bool=obj.stage==0 and obj.stage_time==0. and status_matches(w,obj,"Табель [E]","табель поста спасения",obj.checkpoint)
-	if not w._open_field_terminal(p):get_tree().quit(1);return
-	var panel:Control=w._field_terminal
-	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
-	panel.leave_requested.emit();w._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
+	var first_offer:=obj.rescue_prep_offer(0);var second_offer:=obj.rescue_prep_offer(1)
+	p.global_position=Vector2(first_offer.pos);obj.tick(2.)
+	var gate:bool=obj.stage==0 and obj.stage_time==0. and status_matches(w,obj,"Пост 0/2 [E]","журнал и путевая отметка",Vector2(first_offer.pos))
+	await capture(w,p,"preparation",Vector2(first_offer.pos).lerp(Vector2(second_offer.pos),.5))
+	p.global_position=Vector2(first_offer.pos)
+	w._update_dispatch_prompt(p)
+	var caption:bool=w._dispatch_prompt.visible and w._dispatch_prompt.text.contains("ЖУРНАЛ СПАСЕНИЯ")
+	var event:=InputEventKey.new();event.keycode=KEY_E;event.physical_keycode=KEY_E;event.pressed=true
+	w._input(event)
+	var half:bool=int(obj.state.rescue_prep_count)==1 and obj.rescue_prep_offer(0).is_empty() and not obj.rescue_prep_offer(1).is_empty() and status_matches(w,obj,"Пост 1/2 [E]","1/2",Vector2(second_offer.pos))
+	p.global_position=Vector2(second_offer.pos);w._input(event)
 	p.global_position+=Vector2(120,120);obj.tick(4.)
 	var working:bool=is_equal_approx(obj.stage_time,4.) and status_matches(w,obj,"Пост 24с","можно отойти",obj.checkpoint)
-	var a:bool=gate and wrong and saved and working and not p.input_locked
+	var a:bool=gate and caption and half and working and not p.input_locked
 	for enemy in w.enemies():enemy.queue_free()
 	await get_tree().process_frame
 	obj.tick(24.1)
@@ -75,6 +75,7 @@ func _run()->void:
 	var b:bool=waiting and claimed and pending and not w._finished
 	await capture(w,p,"receipt",w.extract_pos)
 	if not w._open_field_terminal(p):get_tree().quit(1);return
+	var panel:Control=w._field_terminal
 	var actual:Array=panel.puzzle.target.duplicate()
 	var manifest_ok:bool=panel.puzzle.kind=="rescue_manifest" and actual.size()==records.size() and actual.count(1)==1 and actual[0]==1
 	var codec:=preload("res://world/missions/field_terminal_wire.gd")

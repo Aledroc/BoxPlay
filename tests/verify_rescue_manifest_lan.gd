@@ -1,7 +1,7 @@
 extends Node
 ## Real ENet peers, actual E release and arrival, one controlled non-arrival.
 ## Host validates the exact intake evidence; no simulated combat.
-const PORT:=18217
+const PORT:=18298
 var seed_value:=-1
 const LEVEL:=2
 var nm:Node
@@ -43,12 +43,6 @@ func publish(n:int)->void:
 	world._publish_mission_state(task);world._refresh_net_registry();world._broadcast_world_snapshot()
 func setup_rescue()->bool:
 	var p:=world._get_local_player()
-	p.global_position=task.zone;world._tick_station(0.)
-	p.global_position=task.checkpoint
-	press_e()
-	if not is_instance_valid(world._field_terminal) or not world._field_terminal.visible:return false
-	var panel:Control=world._field_terminal
-	for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
 	if not bool(task.state.get("rescue_terminal_started",false)):return false
 	for enemy in world.enemies():enemy.queue_free()
 	p.global_position=task.checkpoint+Vector2(120,120);task.tick(float(task.route[0][3])+.1)
@@ -90,6 +84,16 @@ func _process(_delta:float)->void:
 	if host:
 		var guest:=world._get_player_by_index(2)
 		if step==-1 and ack>=-1:
+			var p:=world._get_local_player()
+			p.global_position=task.zone;world._tick_station(0.)
+			var first:=task.rescue_prep_offer(0);var second:=task.rescue_prep_offer(1)
+			p.global_position=Vector2(second.pos)+Vector2(150.,150.);guest.global_position=Vector2(second.pos)
+			check(not world._perform_rescue_prepare(p,task.index*2+1),"reject distant preparation")
+			p.global_position=Vector2(first.pos);press_e()
+			check(int(task.state.rescue_prep_count)==1 and not task.state.rescue_terminal_started,"host checks journal only")
+			step=-3;publish(-2)
+		elif step==-3 and bool(task.state.get("rescue_terminal_started",false)):
+			check(int(task.state.rescue_prep_count)==2,"guest independently checks route marker")
 			prepared=setup_rescue()
 			check(prepared,"actual release/claim/arrival fixture, receipt pending")
 			if not prepared:get_tree().quit(1);return
@@ -116,8 +120,15 @@ func _process(_delta:float)->void:
 	if step<0 and now-last_send>=500:
 		last_send=now;nm.send_client_ping(Vector2(-10000.,-1.))
 	var seen:=int(world.mission_state.get("qa_manifest_step",-1))
-	if seen<=step:return
 	var p:=world._get_local_player()
+	if seen==-2 and not sent_bad:
+		var options:=world._rescue_prepare_options(task)
+		if options.size()!=1 or int(options[0].token)!=task.index*2+1:return
+		p.global_position=Vector2(options[0].pos);p.input_locked=false
+		check(options[0].caption.contains("ПУТЕВУЮ"),"guest sees actual unchecked route marker")
+		press_e();sent_bad=true
+		return
+	if seen<=step:return
 	if seen==0:
 		var offer:=world._available_field_terminal_offer(task)
 		if str(offer.get("key",""))!="rescue_manifest":return
