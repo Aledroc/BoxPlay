@@ -1,4 +1,6 @@
 extends Node
+const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
+const RESTORE:=preload("res://tests/restore_puzzle_driver.gd")
 ## One complete solo operation through the public start, real landing,
 ## fictional search/receipt stages, actual extraction and debrief.
 ## Controlled nav travel/accelerated objective ticks; no live combat claim.
@@ -32,6 +34,8 @@ func solve(w:MissionWorld,p:PlayerEntity,kind:String)->bool:
 	if panel.puzzle.kind!=kind:return false
 	var target:Array=panel.puzzle.target
 	match kind:
+		"restore":return RESTORE.solve(panel) and not p.input_locked
+		"audit":return AUDIT.solve(panel) and not p.input_locked
 		"missing":
 			for i in target.size():
 				if int(panel.puzzle.values[i])<0:panel.cursor=int(target[i]);panel.command("confirm")
@@ -55,14 +59,14 @@ func complete_diary(w:MissionWorld,p:PlayerEntity)->int:
 	if diary==null:return -1
 	w._tick_side_objectives(.5)
 	if not diary.ready or not visit(w,p,diary.zone,"optional weather desk"):return -1
-	if not solve(w,p,"sort"):return -1
+	if not solve(w,p,"restore"):return -1
 	w._tick_side_objectives(diary.HOLD+.1)
 	if diary.stage!=1 or not visit(w,p,diary.book_pos,"optional diary pickup"):return -1
 	w._tick_side_objectives(.1)
 	if diary.carrier!=p or not p.carrying_cargo:return -1
 	if not visit(w,p,diary.receiver_pos,"optional diary delivery"):return -1
 	w._tick_side_objectives(.1)
-	if diary.stage!=2 or p.carrying_cargo or not solve(w,p,"roster"):return -1
+	if diary.stage!=2 or p.carrying_cargo or not solve(w,p,"audit"):return -1
 	w._tick_side_objectives(diary.CLOSE_HOLD+.1)
 	if not diary.done or not is_equal_approx(diary.progress(),1.):return -1
 	print("OP_CYCLE optional diary accepted bonus=",diary.bonus_xp," stage=",diary.stage)
@@ -146,7 +150,7 @@ func _run()->void:
 	w._tick_station(0.);w._tick_station(0.)
 	var a:=check(landed and obj.state.started and w.players.size()==1 and (not with_diary or diary_bonus>0),"landing and proximity activation")
 	if not a:fail("phase A");return
-	if not visit(w,p,obj.checkpoint,"beacon terminal") or not solve(w,p,"missing"):fail("first terminal");return
+	if not visit(w,p,obj.checkpoint,"beacon terminal") or not solve(w,p,"restore"):fail("first terminal");return
 	w._tick_station(float(obj.route[0][3])+.1)
 	if obj.stage!=1 or not visit(w,p,obj.checkpoint,"sector terminal") or not solve(w,p,"grid"):fail("second terminal");return
 	w._tick_station(float(obj.route[1][3])+.1)

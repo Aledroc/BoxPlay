@@ -1,4 +1,5 @@
 extends Node
+const RESTORE:=preload("res://tests/restore_puzzle_driver.gd")
 ## Three end-to-end scenarios of ordinary fictional search documents.
 const SCENE:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -22,24 +23,21 @@ func _run()->void:
 	p.global_position=obj.zone;world._tick_station(0.0)
 	p.global_position=obj.checkpoint;obj.tick(2.0)
 	var wait_gate:=obj.stage==0 and obj.stage_time==0.0
-	var opened:=world._open_field_terminal(p)
+	var opened:=RESTORE.open_e(world)
 	var panel:Control=world._field_terminal
-	var target:Array=panel.puzzle.target
-	var values:Array=panel.puzzle.values
-	var first:=values.find(-1)
-	panel.cursor=(int(target[first])+1)%4;panel.command("confirm")
-	var wrong:bool=values[first]==-1
-	panel.cursor=int(target[first]);panel.command("confirm")
-	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=int(panel.puzzle.values[first])==int(target[first])
-	for i in values.size():
-		if int(values[i])<0:panel.cursor=int(target[i]);panel.command("confirm")
-	var a:bool=wait_gate and opened and wrong and saved and not panel.visible and not p.input_locked and world.search_guidance(obj,p).is_empty()
+	panel.command("confirm")
+	var wrong:bool=panel.visible and not bool(obj.state.get("search_terminal_running",false))
+	var partial:bool=RESTORE.partial(panel)
+	var retained:Array=panel.puzzle.values.duplicate()
+	world._close_field_terminal();RESTORE.open_e(world)
+	var saved:bool=panel.puzzle.values==retained
+	var restored:bool=RESTORE.solve(panel)
+	var a:bool=wait_gate and opened and wrong and partial and saved and restored and not panel.visible and not p.input_locked and world.search_guidance(obj,p).is_empty()
 	p.global_position+=Vector2(100,100)
 	obj.tick(18.1)
 	p.global_position=obj.checkpoint
 	var second_open:=world._open_field_terminal(p)
-	target=panel.puzzle.target;values=panel.puzzle.values
+	var target:Array=panel.puzzle.target;var values:Array=panel.puzzle.values
 	var grid:bool=panel.puzzle.kind=="grid"
 	panel._grid_select((int(target[0])+1)%25);panel.command("confirm")
 	var grid_wrong:bool=values[0]==-1

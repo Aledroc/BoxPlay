@@ -14,6 +14,7 @@ var _timing_phase:=0.0
 var _timing_manual:=false
 var _timing_position:=0.0
 var _arcade_graph:Control
+var _restore_graph:Control
 var _arcade_manual:=false
 var _title:Label
 var _instruction:Label
@@ -63,6 +64,12 @@ static func make_puzzle(seed_value:int,kind:String)->Dictionary:
 	rng.seed=seed_value
 	var target:Array[int]=[]
 	var values:Array[int]=[]
+	if kind=="restore":
+		var total:=0
+		for i in 12:
+			var dirt:=rng.randi_range(2,3)
+			values.append(dirt);target.append(0);total+=dirt
+		return {"kind":kind,"target":target,"values":values,"total":total,"grain":rng.randi(),"record":["ПОЛЕВАЯ ЗАПИСЬ","СВЕДЕНИЯ СОХРАНЕНЫ","ПЕРЕДАТЬ В КАРТОТЕКУ"],"solved":false}
 	if kind=="audit":
 		# Four fictional archive entries, deduce order from relations rather
 		# than copy a printed key. Every clue set has one unique permutation.
@@ -226,7 +233,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # Color and material are a view of the existing puzzle, never part of
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
-	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else "ПОДТВЕРДИТЬ [ENTER]"
 	_panel.paper_mode=_paper_mode
 	_panel.queue_redraw()
@@ -277,6 +284,9 @@ func _refresh(note:String="")->void:
 		_reference.text="ВВОД ЗАВЕРШЁН"
 		_entered.text="ПОДТВЕРДИТЕ ЗАПИСЬ"
 		_status.text="ENTER — повторить подтверждение"
+		return
+	if puzzle.get("kind")=="restore":
+		_refresh_restore(note)
 		return
 	if puzzle.get("kind")=="audit":
 		_refresh_audit(note)
@@ -959,6 +969,126 @@ func _command_pack(action:String)->void:
 			_refresh("НЕ ВСЕ ПАПКИ ЗАПОЛНЕНЫ ТОЧНО · ИСПРАВЬТЕ");return
 	_refresh()
 
+# Physical interaction with a fictional, dirt-stained paper record.
+# It is not a pattern to copy: only brush travel over dirty locations
+# removes the animated layers. Keyboard controls use the same local cells.
+class ArchiveRestoreCanvas extends Control:
+	signal brushed(index:int)
+	const ART:=preload("res://assets/missions/depot_archive_folio.svg")
+	var data:Dictionary={}
+	var selected:=0
+	var dragging:=false
+	var brush:=Vector2(-100,-100)
+	var previous:=Vector2.ZERO
+	var use_mouse:=false
+	func point_for(i:int)->Vector2:
+		return Vector2(size.x*(.14+.24*float(i%4)),68.+float(floori(float(i)/4.))*48.)
+	func _draw()->void:
+		if data.is_empty():return
+		var outline:=Color("#4a3825")
+		var paper:=Color("#f0deb1")
+		draw_rect(Rect2(Vector2(4,4),size-Vector2(8,8)),Color("#87633b"))
+		var page:=PackedVector2Array([Vector2(8,5),Vector2(size.x-25,5),Vector2(size.x-6,23),Vector2(size.x-6,size.y-7),Vector2(8,size.y-7)])
+		draw_colored_polygon(page,paper)
+		draw_polyline(PackedVector2Array([page[0],page[1],page[2],page[3],page[4],page[0]]),outline,2.,true)
+		draw_colored_polygon(PackedVector2Array([page[1],Vector2(size.x-25,23),page[2]]),Color("#cba979"))
+		draw_texture_rect(ART,Rect2(Vector2(19,12),Vector2(37,26)),false)
+		draw_string(VietnamTheme.FONT_BOLD,Vector2(65,30),"BL-68  /  АРХИВНАЯ ВЫПИСКА",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("#6b5134"))
+		draw_line(Vector2(20,40),Vector2(size.x-24,40),Color("#9a7951"),1.5,true)
+		var lines:Array=data.record
+		for row in 3:
+			var y:=68.+48.*float(row)
+			draw_rect(Rect2(19,y-17,size.x-38,35),Color("#d6bd8b"),false,1.)
+			draw_string(VietnamTheme.FONT_BOLD,Vector2(26,y+5),str(lines[row]),HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#4d4b30"))
+			draw_line(Vector2(26,y+11),Vector2(size.x-29,y+11),Color("#b79c72"),1.,true)
+		# Each patch has a stable jagged silhouette, lighter facets and
+		# falling opacity/size as its actual stored dirt amount decreases.
+		for i in data.values.size():
+			var strength:=int(data.values[i])
+			if strength<=0:continue
+			var rng:=RandomNumberGenerator.new();rng.seed=int(data.grain)+i*917
+			var centre:=point_for(i)
+			var fraction:=float(strength)/3.
+			var rx:=size.x*.137*(.48+.52*fraction)
+			var ry:=19.*(.60+.40*fraction)
+			var dirt:=PackedVector2Array()
+			for k in 12:
+				var a:=TAU*float(k)/12.
+				var jitter:=rng.randf_range(.83,1.08)
+				var edge:=centre+Vector2(cos(a)*rx,sin(a)*ry)*jitter
+				edge.x=clampf(edge.x,19.,size.x-19.)
+				dirt.append(edge)
+			draw_colored_polygon(dirt,Color(0.28,0.22,0.14,.42+.58*fraction))
+			for j in 4:
+				var offset:=Vector2(rng.randf_range(-rx*.72,rx*.72),rng.randf_range(-ry*.65,ry*.65))
+				offset.x=clampf(centre.x+offset.x,27.,size.x-27.)-centre.x
+				var r:=rng.randf_range(3.,7.)*(.6+.4*fraction)
+				draw_colored_polygon(PackedVector2Array([centre+offset+Vector2(-r,0),centre+offset+Vector2(0,-r*.55),centre+offset+Vector2(r,1),centre+offset+Vector2(0,r*.65)]),Color(0.48,0.36,0.22,.55*fraction))
+		var at:=brush if use_mouse else point_for(selected)
+		if Rect2(Vector2.ZERO,size).has_point(at):
+			draw_arc(at,25.,0.,TAU,36,Color("#f7d68b"),2.,true)
+			draw_arc(at,26.,0.,TAU,36,Color("#493c24"),1.,true)
+			if not use_mouse:draw_line(at-Vector2(4,0),at+Vector2(4,0),Color("#493c24"),1.5,true)
+	func _gui_input(event:InputEvent)->void:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			dragging=event.pressed;brush=event.position;previous=brush;use_mouse=true
+			queue_redraw();accept_event()
+		elif event is InputEventMouseMotion:
+			brush=event.position;use_mouse=true
+			if dragging and event.button_mask&MOUSE_BUTTON_MASK_LEFT:
+				var length:=previous.distance_to(brush)
+				if length>=2.:
+					var steps:=maxi(1,ceili(length/15.))
+					for k in range(1,steps+1):
+						var sample:=previous.lerp(brush,float(k)/float(steps))
+						for i in data.values.size():
+							if int(data.values[i])>0 and sample.distance_to(point_for(i))<30.:brushed.emit(i)
+					previous=brush
+			elif dragging:dragging=false
+			queue_redraw();accept_event()
+
+func _restore_remaining()->int:
+	var remaining:=0
+	for v in puzzle.values:remaining+=int(v)
+	return remaining
+
+func _update_restore_text(note:String="")->void:
+	var remaining:=_restore_remaining()
+	var pct:=roundi(100.*(1.-float(remaining)/float(puzzle.total)))
+	_entered.text="ПРОЧИТАНО %d%%"%pct
+	_status.text=("СТРАНИЦА ЧИТАЕМА · ENTER" if remaining==0 else "ЛКМ + движение · W/A/S/D — кисть · ПРОБЕЛ — очистить") if note.is_empty() else note
+
+func _restore_brush(index:int)->void:
+	if not visible or puzzle.kind!="restore" or bool(puzzle.solved) or index<0 or index>=puzzle.values.size():return
+	if int(puzzle.values[index])>0:puzzle.values[index]=int(puzzle.values[index])-1
+	_update_restore_text()
+	if is_instance_valid(_restore_graph):_restore_graph.queue_redraw()
+
+func _refresh_restore(note:String="")->void:
+	_instruction.text="Смахните грязь с документа, чтобы прочесть запись."
+	_reference.text="ВОССТАНОВЛЕНИЕ СТРАНИЦЫ"
+	var graph:=ArchiveRestoreCanvas.new()
+	graph.custom_minimum_size=Vector2(410,213)
+	graph.mouse_filter=Control.MOUSE_FILTER_STOP
+	graph.data=puzzle;graph.selected=cursor
+	graph.brushed.connect(_restore_brush)
+	_tiles.add_child(graph);_restore_graph=graph
+	_update_restore_text(note)
+
+func _command_restore(action:String)->void:
+	match action:
+		"left":cursor=maxi(0,cursor-1) if cursor%4>0 else cursor
+		"right":cursor=mini(11,cursor+1) if cursor%4<3 else cursor
+		"up":cursor=maxi(0,cursor-4) if cursor>=4 else cursor
+		"down":cursor=mini(11,cursor+4) if cursor<8 else cursor
+		"brush":_restore_brush(cursor)
+		"confirm":
+			if _restore_remaining()==0:
+				puzzle.solved=true;solved.emit();return
+			_update_restore_text("ОСТАЛИСЬ ЗАГРЯЗНЁННЫЕ ОБЛАСТИ · ПРОДОЛЖАЙТЕ");return
+	if is_instance_valid(_restore_graph):
+		_restore_graph.selected=cursor;_restore_graph.use_mouse=false;_restore_graph.queue_redraw()
+
 # Audit is a deduction puzzle. The order is judged against the printed
 # facts, not against a copyable reference pattern.
 static func audit_rule_count(order:Array,rules:Array)->int:
@@ -1037,6 +1167,9 @@ func command(action:String)->void:
 	if bool(puzzle.get("solved",false)):
 		if action=="confirm":solved.emit()
 		return
+	if puzzle.kind=="restore":
+		_command_restore(action)
+		return
 	if puzzle.kind=="audit":
 		_command_audit(action)
 		return
@@ -1109,5 +1242,6 @@ func _input(event:InputEvent)->void:
 		KEY_D,KEY_RIGHT:command("right")
 		KEY_W,KEY_UP:command("up")
 		KEY_S,KEY_DOWN:command("down")
-		KEY_ENTER,KEY_SPACE:command("confirm")
+		KEY_ENTER:command("confirm")
+		KEY_SPACE:command("brush" if puzzle.get("kind")=="restore" else "confirm")
 	get_viewport().set_input_as_handled()

@@ -1,4 +1,5 @@
 extends Node
+const RESTORE:=preload("res://tests/restore_puzzle_driver.gd")
 const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 ## Three actual side-task interactions; no changes to puzzle state or rules.
 const WORLD:=preload("res://world/missions/mission_world.tscn")
@@ -52,16 +53,11 @@ func _run()->void:
 	if not journal.ready:get_tree().quit(1);return
 	p.global_position=journal.zone
 	if not w._open_field_terminal(p):get_tree().quit(1);return
-	await _capture(w,p,"sort")
-	var sort_visual:bool=_view_ok(panel,"sort") and panel._header_art.texture==panel.FOLIO_ART
-	var values:Array=panel.puzzle.values
-	var target:Array=panel.puzzle.target
-	for i in values.size():
-		var j:=values.find(target[i])
-		panel._choose_sort_tile(i);panel._choose_sort_tile(j)
-	panel.command("confirm")
+	await _capture(w,p,"restore")
+	var sort_visual:bool=_view_ok(panel,"restore") and panel._header_art.texture==panel.FOLIO_ART
+	var restored:bool=RESTORE.solve(panel,true)
 	p.global_position+=Vector2(120,120);journal.tick(4.1)
-	var b:bool=sort_visual and journal.stage==1 and journal.book.visible and not p.input_locked
+	var b:bool=sort_visual and restored and journal.stage==1 and journal.book.visible and not p.input_locked
 	print("FOLIO journal_sort=",b)
 	if not b:get_tree().quit(1);return
 	p.global_position=journal.book_pos;journal.tick(.1)

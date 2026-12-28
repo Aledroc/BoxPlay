@@ -1,4 +1,5 @@
 extends Node
+const RESTORE:=preload("res://tests/restore_puzzle_driver.gd")
 ## Three targeted scenarios on the actual fictional archive mission.
 const SCENE:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -49,26 +50,23 @@ func _run()->void:
 	p.global_position=obj.dropoff;obj.tick(.1)
 	p.global_position=obj.zone
 	obj.tick(2.0)
-	var idle:bool=obj.state.progress==0.0 and not obj.state.reading and status_matches(world,obj,"Ввод [E]","порядок бортового журнала") and world._objective_map_data(obj.index,obj).pos==obj.zone
+	var idle:bool=obj.state.progress==0.0 and not obj.state.reading and status_matches(world,obj,"Ввод [E]","очистите бортовой журнал") and world._objective_map_data(obj.index,obj).pos==obj.zone
 	await capture(world,"01-enter",obj.zone)
-	var opened:=world._open_field_terminal(p)
+	var opened:=RESTORE.open_e(world)
 	var panel:Control=world._field_terminal
-	var a:bool=early and idle and opened and panel.puzzle.kind=="sort" and p.input_locked
+	var a:bool=early and idle and opened and panel.puzzle.kind=="restore" and p.input_locked
 	print("PLANE_PREP early=",early," idle=",idle," opened=",opened," kind=",panel.puzzle.kind," locked=",p.input_locked)
-	# Wrong solution and leaving keep the current order; select and swap
-	# through the actual terminal UI callbacks.
+	# A held mouse stroke actually removes parts of the dirty page.
+	await capture(world,"00-dirty-journal",obj.zone)
 	panel.command("confirm")
 	var wrong:bool=panel.visible and not obj.state.plane_terminal_started
-	var target:Array=panel.puzzle.target
-	var values:Array=panel.puzzle.values
-	for i in values.size():
-		var j:=values.find(target[i])
-		panel._choose_sort_tile(i);panel._choose_sort_tile(j)
+	var partial:bool=RESTORE.partial(panel,true)
 	var retained:Array=panel.puzzle.values.duplicate()
-	world._close_field_terminal();world._open_field_terminal(p)
+	world._close_field_terminal();RESTORE.open_e(world)
 	var resumed:bool=panel.puzzle.values==retained
-	panel.command("confirm")
-	var b:bool=wrong and resumed and not panel.visible and not p.input_locked and obj.state.plane_terminal_started
+	await capture(world,"00-restoring-journal",obj.zone)
+	var restore_done:bool=RESTORE.solve(panel,true)
+	var b:bool=wrong and partial and resumed and restore_done and not panel.visible and not p.input_locked and obj.state.plane_terminal_started
 	# The original processing time advances away from the screen, but the
 	# document isn't obtainable until the separate fictional verification.
 	p.global_position=obj.zone+Vector2(120,120)

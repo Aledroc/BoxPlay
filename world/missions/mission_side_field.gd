@@ -34,7 +34,7 @@ var state:Dictionary={}
 func field_terminal_offer()->Dictionary:
 	if not ready or done:return {}
 	if stage==0 and not bool(state.get("field_terminal_started",false)):
-		return {"key":"field_pages","kind":"sort","pos":zone,"title":"КАРТОТЕКА  /  ПОГОДНЫЕ ЗАПИСИ","stage":0}
+		return {"key":"field_pages","kind":"restore","pos":zone,"title":"КАРТОТЕКА  /  ОЧИСТКА ЖУРНАЛА","stage":0,"record":["ПОГОДНЫЙ ЖУРНАЛ · МУССОН","ПОЛЕВЫЕ НАБЛЮДЕНИЯ СОХРАНЕНЫ","ПЕРЕДАТЬ ЖУРНАЛ В КАРТОТЕКУ"]}
 	if stage==2 and not bool(state.get("field_terminal_received",false)):
 		return {"key":"field_receipt","kind":"audit","pos":receiver_pos,"title":"КАРТОТЕКА  /  РЕВИЗИЯ ЖУРНАЛА","stage":2}
 	return {}
@@ -167,7 +167,7 @@ func progress()->float:
 
 func status()->String:
 	match stage:
-		0:return "E · ПОГОДНЫЕ ЗАПИСИ" if world.field_terminal_enabled() and not bool(state.get("field_terminal_started",false)) else "ОСМОТР %d%%"%roundi(elapsed/HOLD*100.)
+		0:return "E · ОЧИСТИТЬ ЖУРНАЛ" if world.field_terminal_enabled() and not bool(state.get("field_terminal_started",false)) else "ОСМОТР %d%%"%roundi(elapsed/HOLD*100.)
 		1:return "ДОСТАВКА" if carrier_slot>0 else "ПОДБОР"
 		2:return "E · РЕВИЗИЯ ЖУРНАЛА" if world.field_terminal_enabled() and not bool(state.get("field_terminal_received",false)) else "ПРИЁМ %d%%"%roundi(elapsed/CLOSE_HOLD*100.)
 	return "ГОТОВО"

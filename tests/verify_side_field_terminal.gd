@@ -1,4 +1,5 @@
 extends Node
+const RESTORE:=preload("res://tests/restore_puzzle_driver.gd")
 const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 const WORLD:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -24,20 +25,16 @@ func _run()->void:
 	if not job.ready:get_tree().quit(1);return
 	p.global_position=job.zone;job.tick(4.1)
 	var gate:bool=is_zero_approx(job.elapsed) and not job.book.visible
-	if not world._open_field_terminal(p):get_tree().quit(1);return
+	if not RESTORE.open_e(world):get_tree().quit(1);return
 	var panel:Control=world._field_terminal
 	panel.command("confirm")
 	var wrong:bool=panel.visible and not bool(job.state.get("field_terminal_started",false))
-	var target:Array=panel.puzzle.target
-	var values:Array=panel.puzzle.values
-	for i in values.size():
-		var j:=values.find(target[i])
-		panel._choose_sort_tile(i);panel._choose_sort_tile(j)
+	var partial:bool=RESTORE.partial(panel)
 	var retained:Array=panel.puzzle.values.duplicate()
-	world._close_field_terminal();world._open_field_terminal(p)
+	world._close_field_terminal();RESTORE.open_e(world)
 	var saved:bool=panel.puzzle.values==retained
-	panel.command("confirm")
-	var a:bool=gate and wrong and saved and job.state.field_terminal_started and not p.input_locked
+	var restored:bool=RESTORE.solve(panel)
+	var a:bool=gate and wrong and partial and saved and restored and job.state.field_terminal_started and not p.input_locked
 	p.global_position+=Vector2(120,120);job.tick(4.1)
 	var revealed:bool=job.stage==1 and job.book.visible
 	p.global_position=job.book_pos;job.tick(.1)

@@ -657,7 +657,7 @@ func instruction() -> String:
 		if state.get("data_retrieved",false):
 			return "4/4 · Отнесите архив к маяку · G — положить" if carried else "4/4 · Подберите архив; затем доставьте его к маяку"
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if not bool(state.get("plane_terminal_started",false)):return "3/4 · Подойдите к самолёту [E] — порядок бортового журнала"
+			if not bool(state.get("plane_terminal_started",false)):return "3/4 · Подойдите к самолёту [E] — очистите бортовой журнал"
 			if bool(state.get("plane_terminal_read_complete",false)):return "3/4 · Чтение окончено · E — проведите ленту записи"
 			return "3/4 · Чтение · %dс · можно отойти, затем вернитесь к ленте"%_plane_read_seconds()
 		return "3/4 · Читается запись · оставайтесь в круге" if state.get("reading",false) else "3/4 · Чтение ждёт · вернитесь к самолёту"
@@ -693,7 +693,7 @@ func instruction() -> String:
 	if mode == "search" and not route.is_empty():
 		if stage<2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			var label:="Настройка маяка" if stage==0 else "Расшифровка секторов"
-			return "%d/3 · %s · %dс · можно отойти"%[stage+1,label,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("search_terminal_running",false)) else "%d/3 · E — %s"%[stage+1,label.to_lower()]
+			return "%d/3 · %s · %dс · можно отойти"%[stage+1,label,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("search_terminal_running",false)) else ("%d/3 · E — очистите поисковую запись"%[stage+1] if stage==0 else "%d/3 · E — %s"%[stage+1,label.to_lower()])
 		if stage == 0:
 			return "1/3 · Настройте поисковый маяк"
 		if stage == 1:
@@ -1464,7 +1464,7 @@ func field_terminal_offer()->Dictionary:
 		return {"key":"training_%d"%stage,"kind":"match" if stage==1 else "rotate","pos":state.get("training_terminal_pos",checkpoint),"title":"ЛАБОРАТОРИЯ-4  /  УЧЕБНАЯ ПАНЕЛЬ %d"%stage}
 	if mode=="blackbox_hack" and stage>=route.size() and not bool(state.get("data_retrieved",false)):
 		if not bool(state.get("plane_terminal_started",false)):
-			return {"key":"plane_start","kind":"sort","pos":zone,"title":"РАНЧ ХЭНД  /  БОРТОВОЙ ЖУРНАЛ"}
+			return {"key":"plane_start","kind":"restore","pos":zone,"title":"РАНЧ ХЭНД  /  ОЧИСТКА БОРТОВОГО ЖУРНАЛА","record":["БОРТОВОЙ ЖУРНАЛ · ЛОТОС","АРХИВНАЯ ЗАПИСЬ СОХРАНЕНА","ПЕРЕДАТЬ ЛИСТ НА ЧТЕНИЕ"]}
 		if bool(state.get("plane_terminal_read_complete",false)) and not bool(state.get("plane_terminal_verified",false)):
 			return {"key":"plane_record","kind":"arcade","pos":zone,"title":"ДЕЛЬТА-9  /  ЛЕНТА БОРТОВОЙ ЗАПИСИ"}
 	if mode=="artillery_battery" and stage==0:
@@ -1530,7 +1530,7 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"capture_register","kind":"echo","pos":zone,"title":"ЛОТОС-СЕВЕР  /  РЕГИСТРАЦИЯ ПОСТА"}
 	if mode=="search":
 		if stage<2 and not bool(state.get("search_terminal_running",false)):
-			return {"key":"search_%d"%stage,"kind":"missing" if stage==0 else "grid","pos":checkpoint,"title":"АРХИВ  /  ПОИСКОВЫЕ ОТМЕТКИ" if stage==0 else "АРХИВ  /  ПУТЕВЫЕ ЛИСТЫ"}
+			return {"key":"search_%d"%stage,"kind":"restore" if stage==0 else "grid","pos":checkpoint,"title":"АРХИВ  /  ОЧИСТКА ПОИСКОВОЙ ЗАПИСИ" if stage==0 else "АРХИВ  /  ПУТЕВЫЕ ЛИСТЫ","record":["ПОЛЕВАЯ ВЫПИСКА · ДЕЛЬТА-9","ОТМЕТКИ ПОИСКА СОХРАНЕНЫ","ДАЛЕЕ — РАСШИФРОВКА СЕКТОРОВ"]}
 		if stage>=route.size() and cargo.is_empty() and not bool(state.get("search_terminal_accepted",false)):
 			return {"key":"search_receipt","kind":"pack","pos":zone,"title":"АРХИВ  /  УЧЁТ НАХОДОК"}
 	return {}

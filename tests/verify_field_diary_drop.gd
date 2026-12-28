@@ -1,4 +1,5 @@
 extends Node
+const RESTORE:=preload("res://tests/restore_puzzle_driver.gd")
 const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 ## Real procedural weather notebook: ordinary cargo and archive receipt.
 const WORLD:=preload("res://world/missions/mission_world.tscn")
@@ -50,12 +51,8 @@ func _run()->void:
 	p.global_position=job.zone
 	if not w._open_field_terminal(p):get_tree().quit(1);return
 	var panel:Control=w._field_terminal
-	var target:Array=panel.puzzle.target
-	var values:Array=panel.puzzle.values
-	for i in values.size():
-		var j:=values.find(target[i])
-		panel._choose_sort_tile(i);panel._choose_sort_tile(j)
-	panel.command("confirm");job.tick(job.HOLD+.1)
+	if not RESTORE.solve(panel):get_tree().quit(1);return
+	job.tick(job.HOLD+.1)
 	if job.stage!=1:get_tree().quit(1);return
 	var source:Vector2=job.book_pos
 	var dry:=dry_near(w,source,job.receiver_pos)
