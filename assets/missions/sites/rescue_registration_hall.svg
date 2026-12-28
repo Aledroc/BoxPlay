@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="680" viewBox="0 -6 200 170">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Registration and reception shelter for the fictional survivor site. -->
+<path d="M5 116L76 73 195 130 127 164Z" fill="#624a2e" opacity=".52" stroke="none"/>
+<path d="M10 105L76 66 191 120 126 155Z" fill="#b69a63" stroke-width="3.2"/>
+<path d="M10 105L126 155 126 162 10 112Z M126 155L191 120 191 127 126 162Z" fill="#775d3c" stroke-width="2.7"/>
+<path d="M15 46L76 9 76 66 15 104Z" fill="#89905f" stroke-width="3.3"/>
+<path d="M76 9L189 64 189 120 76 66Z" fill="#a69e6e" stroke-width="3.3"/>
+<path d="M20 50L43 36 43 86 20 100Z M49 32L70 19 70 63 49 75Z M82 19L118 36 118 85 82 68Z M126 40L159 56 159 103 126 86Z" fill="#b8ac7a" stroke="none"/>
+<path d="M43 32L43 88M76 9L76 66M118 29L118 86M159 48L159 106" stroke="#52563a" stroke-width="2.5" fill="none"/>
+<!-- actual broad document counter with paperwork and open space -->
+<path d="M24 83L52 66 112 94 84 111 84 132 24 104Z" fill="#b09864" stroke-width="3"/>
+<path d="M84 111L112 94 112 115 84 132Z" fill="#6e603e" stroke-width="2.4"/>
+<path d="M24 83L84 111 112 94 112 100 84 117 24 89Z" fill="#c6a975" stroke-width="2.2"/>
+<path d="M35 83L49 75 70 85 57 93Z M75 101L85 95 100 102 89 109Z" fill="#e1cf9d" stroke-width="1.7"/>
+<path d="M41 83L56 90M46 80L61 87M80 101L91 106" stroke="#8c7a4d" stroke-width="1.2" fill="none"/>
+<path d="M125 94L145 82 177 97 156 110 156 134 125 119Z" fill="#9d925e" stroke-width="2.6"/>
+<path d="M156 110L177 97 177 121 156 134Z" fill="#67623f" stroke-width="2"/>
+<path d="M130 99L151 109 151 119 130 109Z" fill="#d2c68f" stroke-width="1.5"/>
+<!-- front entrance remains visibly large enough for a human -->
+<path d="M10 44L10 105 17 108 17 43Z M126 90L126 155 133 159 133 89Z M187 64L187 120 194 123 194 62Z" fill="#967b4b" stroke-width="3.5"/>
+<path d="M7 39L75 0 196 59 128 100Z" fill="#a3a976" stroke-width="4.3"/>
+<path d="M7 39L128 100 128 108 7 47Z M128 100L196 59 196 67 128 108Z" fill="#64734a" stroke-width="3.1"/>
+<path d="M13 39L77 5 88 11 25 45Z M47 57L111 22 123 28 59 63Z M80 74L144 39 157 45 93 81Z" fill="#c0c18a" stroke="none"/>
+<path d="M28 27L146 90M46 17L164 80M63 7L181 70" stroke="#64704a" stroke-width="2" fill="none"/>
+<path d="M101 117L113 123 113 141 101 135Z" fill="#d7cb99" stroke-width="1.8"/>
+<path d="M104 124L110 127M104 129L110 132" fill="none" stroke="#776744" stroke-width="1.4"/>
+</g></svg>

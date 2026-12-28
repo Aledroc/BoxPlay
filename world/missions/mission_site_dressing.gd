@@ -29,10 +29,10 @@ const ARCHIVE_PARTS:=[
 	{"role":"archive_bags","art":"site_sandbags.svg","at":Vector2(174,100),"width":86.,"foot":Vector2(62,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
 const RESCUE_PARTS:=[
-	{"role":"rescue_intake","art":"rescue_intake.svg","at":Vector2(-158,-100),"width":132.,"foot":Vector2(94,50),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"rescue_intake","art":"rescue_registration_hall.svg","at":Vector2(-197,-128),"width":200.,"foot":Vector2(137,73),"anchor":.80,"shadow_kind":"hut"},
 	{"role":"rescue_route","art":"rescue_route_board.svg","at":Vector2(154,-94),"width":72.,"foot":Vector2(46,27),"anchor":.82,"shadow_kind":"samples"},
 	{"role":"rescue_keys","art":"rescue_key_cabinet.svg","at":Vector2(154,108),"width":65.,"foot":Vector2(47,30),"anchor":.81,"shadow_kind":"samples"},
-	{"role":"rescue_rest","art":"rescue_rest_station.svg","at":Vector2(-125,148),"width":110.,"foot":Vector2(74,38),"anchor":.81,"shadow_kind":"hut"},
+	{"role":"rescue_rest","art":"rescue_recovery_hall.svg","at":Vector2(-168,193),"width":208.,"foot":Vector2(142,75),"anchor":.80,"shadow_kind":"hut"},
 	{"role":"rescue_bags","art":"site_sandbags.svg","at":Vector2(15,-184),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
 const RADIO_PARTS:=[
@@ -783,7 +783,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var valid:=true
 			for i in definitions.size():
 				var item:Dictionary=definitions[i].duplicate()
-				if compact and ((archive or radio) and i<2 or warehouse and i in [0,4]):
+				if compact and ((archive or radio) and i<2 or warehouse and i in [0,4] or rescue and i in [0,3]):
 					item.width=float(item.width)*.90
 					item.foot=Vector2(item.foot)*.90
 					item.at=Vector2(item.at)*.93
@@ -796,8 +796,8 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 					item.foot=Vector2(item.foot)*.82
 					item.at=Vector2(item.at)*.85
 				var placed:=false
-				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio or warehouse) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
-					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio or warehouse) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
+				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio or warehouse or rescue) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
+					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio or warehouse or rescue) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
 						var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(factor)).snapped(Vector2(.25,.25))
 						var foot:Vector2=item.foot
 						var reserve:=maxf(foot.length()*.5+14.,float(item.width)*.5+3.)
@@ -809,7 +809,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var actions:Array[Vector2]=[]
 			for part in parts.slice(0,action_count):
 				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+(35. if village else 25.))).snapped(Vector2(.25,.25))
-				if radio or (warehouse and str(part.role)=="warehouse_admin"):
+				if radio or (warehouse and str(part.role)=="warehouse_admin") or (rescue and str(part.role)=="rescue_intake"):
 					# An operator stands in front of the work bay, never
 					# appears to stand on its roof at the control note.
 					point=Vector2.INF

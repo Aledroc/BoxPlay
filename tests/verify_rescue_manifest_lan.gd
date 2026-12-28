@@ -48,7 +48,7 @@ func rescue_signature()->Array:
 		var found:=false
 		for node in world.current_room._props_root.get_children():
 			if node is Sprite2D and int(node.get_meta("mission_site_index",-1))==task.index and str(node.get_meta("mission_site_role",""))==role:
-				result.append([role,node.global_position,node.texture.resource_path]);found=true;break
+				result.append([role,node.global_position,node.texture.resource_path,node.scale]);found=true;break
 		if not found:return []
 	return result
 func publish(n:int)->void:

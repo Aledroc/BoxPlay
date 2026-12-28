@@ -19,6 +19,7 @@ func _run()->void:
     var site:Dictionary=plan.mission_sites.get(int(st.index),{})
     print("RESCUE_PLAN seed=",seed," level=",level," expanded=",not site.is_empty()," border=",site.get("border_count",0))
     if site.is_empty():continue
+    check(site.parts.any(func(part):return part.role=="rescue_intake" and float(part.width)>=180.) and site.parts.any(func(part):return part.role=="rescue_rest" and float(part.width)>=187.),"human-scale registration and recovery rooms")
     check(site.stage_points.size()==2 and site.rescue_prep_points.size()==2 and site.parts.size()>=4 and site.border_count>=2 and site.access_path.size()>=2,"holding and recovery compound with actual work positions")
     if seed_value<0:seed_value=seed;chosen_level=level
     found=true
