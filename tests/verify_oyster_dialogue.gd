@@ -42,6 +42,13 @@ func _ready()->void:
 	var room:=BlueOysterRoom.new()
 	add_child(room)
 	assert(room.npc_rigs.size()==4 and room.player_seats.size()==8)
+	assert(room.seat_measurements.size()==1)
+	for measurement in room.seat_measurements:
+		assert(float(measurement.pelvis_error)<1.,str(measurement.npc)+" seat contact")
+		for error in measurement.sole_errors:assert(float(error)<1.5,str(measurement.npc)+" sole contact")
+	for rig in room.npc_rigs:
+		for part in rig._parts.values():
+			assert(part.scale.is_equal_approx(Vector2.ONE/rig._art_density),"NPC art density in seated pose")
 	assert(room._door_reachable.size()>=105)
 	var actor:=Node2D.new()
 	add_child(actor)

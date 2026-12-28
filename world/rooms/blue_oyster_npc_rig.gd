@@ -20,6 +20,12 @@ func configure_social(skin:String)->bool:
 	_pose_initialized=false
 	_skin=skin;_skin_data=_social_index[skin]
 	_art_density=float(_skin_data.get("pixel_scale",2.))
+	# Social atlases use the same 2x art-pixel density as the hero rig.
+	# Pose updates restore this cached scale; without it, all body pieces
+	# doubled on the first update and swallowed their neighboring joints.
+	_inv_art_density=Vector2.ONE/_art_density
+	_body_width=float(_skin_data.get("body_width",80))
+	_ground_vec=_vec(_skin_data.get("ground",[0,0]))
 	_atlas=load(str(_skin_data["atlas"])) as Texture2D
 	if not _atlas:return false
 	_sprite_scale=_vec(_hero_layout["render_scale"])
