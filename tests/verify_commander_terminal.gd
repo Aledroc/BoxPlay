@@ -39,11 +39,19 @@ func _run()->void:
 		p.global_position=points[i];obj.tick(7.1)
 	var pending:bool=obj.stage==2 and obj.state.archive_step==3
 	p.global_position=obj.zone;world._open_field_terminal(p)
-	var values:Array=panel.puzzle.values;var target:Array=panel.puzzle.target
-	for i in values.size():
-		panel._choose_sort_tile(i);panel._choose_sort_tile(values.find(target[i]))
+	var source:Array=panel.puzzle.source.duplicate();var target:Array=panel.puzzle.target.duplicate()
+	var offer_ok:bool=panel.puzzle.kind=="chronicle" and source==obj.state.archive_record_ids and target==MissionObjective.CHRONICLE.chronological(source)
+	var wrong:Array=target.duplicate();wrong.reverse()
+	for id in wrong:panel._choose_chronicle(source.find(id))
+	panel.command("confirm")
+	var rejected:bool=panel.visible and not obj.state.commander_terminal_verified
+	for id in wrong:panel._choose_chronicle(source.find(id))
+	panel._choose_chronicle(source.find(target[0]))
+	world._close_field_terminal();world._open_field_terminal(p)
+	var retained_order:bool=panel.puzzle.values==[target[0]]
+	for id in target.slice(1):panel._choose_chronicle(source.find(id))
 	panel.command("confirm");obj.tick(.1)
-	var c:bool=pending and obj.stage==3 and obj.state.commander_terminal_verified and not panel.visible and not p.input_locked
+	var c:bool=offer_ok and rejected and retained_order and pending and obj.stage==3 and obj.state.commander_terminal_verified and not panel.visible and not p.input_locked
 	print("COMMANDER_TERMINAL entry_resume=",a," processing_and_document=",b," archive_and_registration=",c)
 	obj.cleanup();obj=null;world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)

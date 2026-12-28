@@ -1152,6 +1152,7 @@ func _terminal_map_caption(offer:Dictionary)->String:
 		"path","map":return "МАРШРУТ"
 		"survey_chart":return "ПЛАНШЕТ"
 		"search_bearings":return "СЕКТОРЫ"
+		"chronicle":return "ХРОНОЛОГИЯ"
 		"grid":return "СЕКТОРА"
 		"sort":return "ПОРЯДОК"
 		"lines":return "МОЗАИКА"
@@ -1195,12 +1196,14 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		var manifest:=str(offer.kind)=="rescue_manifest"
 		var survey:=str(offer.kind)=="survey_chart"
 		var bearings:=str(offer.kind)=="search_bearings"
+		var chronicle:=str(offer.kind)=="chronicle"
 		if survey:_field_terminal.configure_survey_chart(plan,Vector2(offer.pos))
-		if data.is_empty() or bool(data.get("solved",false)) or ((manifest or survey) and data.get("target",[])!=offer.get("target",[])) or (bearings and data.get("source",[])!=offer.get("target",[])):
+		if data.is_empty() or bool(data.get("solved",false)) or ((manifest or survey) and data.get("target",[])!=offer.get("target",[])) or ((bearings or chronicle) and data.get("source",[])!=offer.get("target",[])):
 			var terminal_index:int=obj.index if obj is MissionObjective else objectives.size()+side_jobs.find(obj)
 			if manifest:data=FIELD_TERMINAL_PANEL.make_rescue_manifest(offer.get("target",[]))
 			elif survey:data=FIELD_TERMINAL_PANEL.make_survey_chart(offer.get("target",[]))
 			elif bearings:data=FIELD_TERMINAL_PANEL.make_search_bearings(offer.get("target",[]))
+			elif chronicle:data=FIELD_TERMINAL_PANEL.make_chronicle(offer.get("target",[]))
 			else:data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,terminal_index,key]),str(offer.kind),str(offer.get("inspect_profile","")))
 			if offer.has("target") and data.kind=="match":data.target=offer.target.duplicate()
 			if offer.has("record") and data.kind=="restore":data.record=offer.record.duplicate()
@@ -1490,7 +1493,7 @@ func _confirm_field_terminal()->void:
 	var obj_index:int=_field_terminal_target_index(_field_terminal_obj)
 	var key:=_field_terminal_key
 	var evidence:Array=[]
-	if key in ["rescue_manifest","survey_chart","search_bearings"]:
+	if key in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle"]:
 		evidence=_field_terminal.puzzle.get("values",[]).duplicate()
 		if not _field_record_matches(_available_field_terminal_offer(_field_terminal_obj),evidence):
 			_close_field_terminal();return
@@ -1525,9 +1528,10 @@ func _field_terminal_target_by_index(idx:int)->Variant:
 	return null
 
 func _field_record_matches(offer:Dictionary,evidence:Array)->bool:
-	if str(offer.get("key","")) not in ["rescue_manifest","survey_chart","search_bearings"]:return false
+	if str(offer.get("key","")) not in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle"]:return false
 	var actual:Array=offer.get("target",[])
 	if str(offer.get("key",""))=="search_bearings":actual=MissionObjective.SEARCH_RECORD.answers(actual)
+	if str(offer.get("key",""))=="commander_chronicle":actual=MissionObjective.CHRONICLE.chronological(actual)
 	if actual.is_empty() or evidence.size()!=actual.size():return false
 	for i in evidence.size():
 		if not evidence[i] is int or int(evidence[i])!=int(actual[i]):return false
@@ -1541,7 +1545,7 @@ func _host_confirm_field_terminal(obj_index:int,key:String,actor:PlayerEntity,ev
 	if target is MissionObjective and (target.failed or phase!="station"):return
 	var offer:Dictionary=target.field_terminal_offer()
 	if offer.is_empty() or str(offer.get("key",""))!=key or actor.global_position.distance_to(Vector2(offer.pos))>60.:return
-	if key in ["rescue_manifest","survey_chart","search_bearings"] and not _field_record_matches(offer,evidence):return
+	if key in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle"] and not _field_record_matches(offer,evidence):return
 	if not target.confirm_field_terminal(key):return
 	_rpc_apply_field_terminal_confirm.rpc(obj_index,key)
 
@@ -6148,7 +6152,9 @@ func _update_plane_wreck_visuals()->void:
 		art.configure(bool(value&1),fraction,bool(value&2) and not obj.done and not obj.failed,bool(value&4))
 
 
-const ARCHIVE_ROLE_LABELS:=["ХРОНИКА","СВИДЕТЕЛЬСТВО","ПОДПИСЬ"]
+func _archive_role_label(task_idx:int,entry:int)->String:
+	var records:=MissionObjective.CHRONICLE.records(mission_seed,task_idx)
+	return MissionObjective.CHRONICLE.ENTRIES[int(records[entry])][0]
 
 func _archive_role_records()->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
@@ -6651,7 +6657,7 @@ func _update_minimap(delta: float) -> void:
 			obj_data.append({"pos":survivor.global_position,"codename":"ЖДЁТ","done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	for pin in _archive_role_records():
 		if float(pin.progress)<1.:
-			obj_data.append({"pos":pin.pos,"codename":ARCHIVE_ROLE_LABELS[int(pin.entry)],"done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
+			obj_data.append({"pos":pin.pos,"codename":_archive_role_label(int(pin.task),int(pin.entry)),"done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	for pin in _capture_role_pins():
 		obj_data.append({"pos":pin.pos,"codename":"ПЛОЩАДКА" if int(pin.role)==0 else "ПОЛОТНО","done":false,"active":true,"coop":true,"mod_revealed":false,"mod_badges":[]})
 	_refresh_side_intel()

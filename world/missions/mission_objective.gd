@@ -100,6 +100,7 @@ var drop_radius := 60.0
 var load_progress := 0.0
 const SHELL_LOAD_TIME := 3.0
 const SEARCH_SECTOR_RADIUS:=116.0
+const CHRONICLE:=preload("res://world/missions/commander_chronicle.gd")
 const SEARCH_RECORD:=preload("res://world/missions/search_sector_record.gd")
 const SEARCH_DISCOVERY_RADIUS:=130.0
 const SHELL_TEXTURE := preload("res://assets/missions/heavy_shell.svg")
@@ -579,6 +580,7 @@ func _begin_stage() -> void:
 			state["archive_points"] = points
 			state["archive_times"] = [0.0, 0.0, 0.0]
 			state["archive_step"] = 0
+			state["archive_record_ids"] = CHRONICLE.records(int(mission.mission_seed),index)
 			state["archive_hold"] = 0.0
 			checkpoint = points[0]
 		elif task[1] == "inventory":
@@ -1542,7 +1544,9 @@ func field_terminal_offer()->Dictionary:
 		if stage==0 and not bool(state.get("commander_terminal_started",false)):
 			return {"key":"commander_message","kind":"inspect","pos":checkpoint,"title":"АРХИВ  /  ОСМОТР НАЙДЕННЫХ ВЕЩЕЙ","inspect_profile":"archive"}
 		if stage==2 and int(state.get("archive_step",0))==3 and not bool(state.get("commander_terminal_verified",false)):
-			return {"key":"commander_archive","kind":"sort","pos":zone,"title":"АРХИВ  /  ХРОНОЛОГИЯ ЗАПИСЕЙ"}
+			var records:Array=state.get("archive_record_ids",[])
+			if CHRONICLE.chronological(records).is_empty():return {}
+			return {"key":"commander_chronicle","kind":"chronicle","pos":zone,"title":"АРХИВ  /  ХРОНОЛОГИЯ ЗАПИСЕЙ","target":records.duplicate()}
 	if mode=="rescue":
 		if bool(state.get("rescue_receipt_pending",false)) and not bool(state.get("rescue_terminal_received",false)):
 			# One row per real prisoner, in their original spawn/portrait order.
@@ -1730,7 +1734,7 @@ func apply_remote_field_terminal_confirm(key: String) -> bool:
 		"warehouse_stock": state["warehouse_terminal_started"] = true
 		"warehouse_tally": state["warehouse_terminal_reading"] = true
 		"commander_message": state["commander_terminal_started"] = true
-		"commander_archive": state["commander_terminal_verified"] = true
+		"commander_archive","commander_chronicle": state["commander_terminal_verified"] = true
 		"rescue_roster": state["rescue_terminal_started"] = true
 		"rescue_receipt","rescue_manifest": state["rescue_terminal_received"] = true
 		"escort_waybill": state["escort_terminal_started"] = true
@@ -2051,7 +2055,10 @@ func _tick_archive(delta: float, total: float) -> void:
 		stage_time+=value
 		if value>=per_entry:
 			confirmed+=1
-			if old<per_entry:mission.notify_objective_message(self,"ЗАПИСЬ ПОДТВЕРЖДЕНА · %d"%(i+1))
+			if old<per_entry:
+				var ids:Array=state.get("archive_record_ids",[])
+				var caption:String=CHRONICLE.ENTRIES[int(ids[i])][0] if ids.size()==3 else str(i+1)
+				mission.notify_objective_message(self,"ЗАПИСЬ ПРИНЯТА · "+caption)
 		elif next<0:next=i
 	state["archive_step"]=confirmed
 	state["archive_hold"]=float(times[next]) if next>=0 else 0.0

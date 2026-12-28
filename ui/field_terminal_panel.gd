@@ -49,6 +49,7 @@ const FIELD_ART:Dictionary={
 }
 var _paper_mode:=false
 const SURVEY_CHART:=preload("res://ui/survey_field_chart.gd")
+const CHRONICLE:=preload("res://world/missions/commander_chronicle.gd")
 const SEARCH_RECORD:=preload("res://world/missions/search_sector_record.gd")
 const SEARCH_DIAL:=preload("res://ui/search_bearing_dial.gd")
 var _bearing_dial:Control
@@ -94,6 +95,9 @@ class FieldRegisterSheet extends PanelContainer:
 		else:
 			draw_line(Vector2(7,6),Vector2(size.x-7,6),Color("#74805a"),1.,true)
 			draw_line(Vector2(7,size.y-6),Vector2(size.x-7,size.y-6),Color("#475137"),1.,true)
+
+static func make_chronicle(raw:Array)->Dictionary:
+	return {"kind":"chronicle","source":raw.duplicate(),"target":CHRONICLE.chronological(raw),"values":[],"solved":false}
 
 static func make_search_bearings(raw:Array)->Dictionary:
 	var actual:=SEARCH_RECORD.answers(raw)
@@ -319,7 +323,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
 	_instruction.visible=kind!="inspect"
-	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings","chronicle"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else ("ОСМОТРЕТЬ [ENTER]" if kind=="inspect" else "ПОДТВЕРДИТЬ [ENTER]")
 	_panel.paper_mode=_paper_mode;_panel.queue_redraw()
 	_screen.paper_mode=_paper_mode;_screen.queue_redraw()
@@ -367,6 +371,9 @@ func _refresh(note:String="")->void:
 		_reference.text="ВВОД ЗАВЕРШЁН"
 		_entered.text="ПОДТВЕРДИТЕ ЗАПИСЬ"
 		_status.text="ENTER — повторить подтверждение"
+		return
+	if puzzle.get("kind")=="chronicle":
+		_refresh_chronicle(note)
 		return
 	if puzzle.get("kind")=="search_bearings":
 		_refresh_search_bearings(note)
@@ -1544,6 +1551,52 @@ func _command_audit(action:String)->void:
 			_refresh("УСЛОВИЙ ВЫПОЛНЕНО %d / %d · ИСПРАВЬТЕ ПОРЯДОК"%[matches,puzzle.rules.size()]);return
 	_refresh()
 
+func _choose_chronicle(i:int)->void:
+	if not visible or puzzle.kind!="chronicle" or bool(puzzle.solved) or i<0 or i>=puzzle.source.size():return
+	cursor=i
+	var record:int=puzzle.source[i]
+	var chosen:Array=puzzle.values
+	if record in chosen:chosen.erase(record)
+	else:chosen.append(record)
+	_refresh()
+
+func _refresh_chronicle(note:String="")->void:
+	_instruction.text="Вложите найденные записи в порядке дат — от ранней к поздней."
+	_reference.text="ДЕЛЬТА-9 · АРХИВ 1968"
+	_reference.add_theme_font_size_override("font_size",19)
+	_entered.text="ПРИНЯТО К ПОДШИВКЕ   %d / 3"%puzzle.values.size()
+	_entered.add_theme_font_size_override("font_size",13)
+	var col:=VBoxContainer.new()
+	col.custom_minimum_size=Vector2(470,0);col.add_theme_constant_override("separation",5);_tiles.add_child(col)
+	for i in puzzle.source.size():
+		var id:int=puzzle.source[i]
+		var entry:Array=CHRONICLE.ENTRIES[id]
+		var rank:int=puzzle.values.find(id)
+		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",7);col.add_child(row)
+		var number:=Label.new();number.custom_minimum_size=Vector2(36,0);number.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;number.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		number.text="%02d"%(rank+1) if rank>=0 else "—"
+		number.add_theme_font_override("font",VietnamTheme.FONT_BOLD);number.add_theme_font_size_override("font_size",21);number.add_theme_color_override("font_color",Color("#39502d") if rank>=0 else Color("#8c7654"));row.add_child(number)
+		var card:=Button.new();card.custom_minimum_size=Vector2(410,70);card.size_flags_horizontal=Control.SIZE_EXPAND_FILL;card.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		card.text="%s  ·  %s\n%s"%[entry[1],entry[0],entry[2]]
+		# Wrap within a known compact width instead of expanding past the viewport.
+		card.icon=FOLIO_ART;card.expand_icon=true;card.add_theme_constant_override("icon_max_width",27)
+		VietnamTheme.apply_button(card,13);_paper_tile(card,cursor==i,rank>=0)
+		card.pressed.connect(_choose_chronicle.bind(i));row.add_child(card)
+	_status.text="ЛКМ — подшить / снять · W/S — выбор · D — подшить / снять" if note.is_empty() else note
+
+func _command_chronicle(action:String)->void:
+	match action:
+		"up","down":cursor=clampi(cursor+(1 if action=="down" else -1),0,puzzle.source.size()-1)
+		"right","left":
+			_choose_chronicle(cursor)
+			return
+		"confirm":
+			if puzzle.values==puzzle.target and not puzzle.target.is_empty():
+				puzzle.solved=true;solved.emit();return
+			_refresh("НЕ ВСЕ ЗАПИСИ ПОДШИТЫ" if puzzle.values.size()<puzzle.source.size() else "НАРУШЕН ПОРЯДОК ДАТ · СНИМИТЕ И ПОДШЕЙТЕ ЗАНОВО")
+			return
+	_refresh()
+
 func _choose_sort_tile(i:int)->void:
 	cursor=i
 	if swap_anchor<0:
@@ -1559,6 +1612,9 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty():return
 	if bool(puzzle.get("solved",false)):
 		if action=="confirm":solved.emit()
+		return
+	if puzzle.kind=="chronicle":
+		_command_chronicle(action)
 		return
 	if puzzle.kind=="search_bearings":
 		_command_search_bearings(action)
