@@ -379,7 +379,12 @@ func go_to_debrief() -> void:
 	_transition_to_scene("res://screens/screen_debrief.tscn")
 
 
+func _flush_world_progress()->void:
+	var sd:=get_node_or_null("/root/SaveData")
+	if sd:sd.flush_bestiary_updates()
+
 func delete_world() -> void:
+	_flush_world_progress()
 	if current_world != null and is_instance_valid(current_world):
 		if current_world.has_method("dispose"):
 			current_world.dispose()
@@ -388,6 +393,7 @@ func delete_world() -> void:
 
 
 func _cleanup_world_for_transition(will_change_scene: bool) -> void:
+	_flush_world_progress()
 	var tree := get_tree()
 	if tree:
 		tree.paused = false

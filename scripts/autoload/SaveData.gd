@@ -54,6 +54,11 @@ var high_scores: Array = []
 
 # Bestiary kill counts by monster_id (unlocked when count > 0)
 var bestiary_kills: Dictionary = {}
+# First discovery is durable immediately; common repeat kills share a
+# short bounded save window instead of rewriting the full profile per kill.
+const BESTIARY_FLUSH_SECONDS:=1.0
+var _bestiary_save_pending:=false
+var _bestiary_save_timer:Timer
 
 # Campaign / operations progress (rank, xp, trophies/samples, unlocks, upgrades)
 var progress: Dictionary = _default_progress()
@@ -97,15 +102,37 @@ var p2_key_prev_weapon: int = KEY_COMMA
 
 
 func _ready() -> void:
+	_bestiary_save_timer=Timer.new()
+	_bestiary_save_timer.name="BestiarySaveTimer"
+	_bestiary_save_timer.one_shot=true
+	_bestiary_save_timer.ignore_time_scale=true
+	_bestiary_save_timer.process_mode=Node.PROCESS_MODE_ALWAYS
+	_bestiary_save_timer.timeout.connect(flush_bestiary_updates)
+	add_child(_bestiary_save_timer)
 	load_data()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		save_data()
+		save_data(false)
+	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		flush_bestiary_updates()
 
+func _exit_tree()->void:
+	flush_bestiary_updates()
 
-func save_data() -> bool:
+func _schedule_bestiary_flush()->void:
+	if is_instance_valid(_bestiary_save_timer) and _bestiary_save_timer.is_inside_tree() and _bestiary_save_timer.is_stopped():
+		_bestiary_save_timer.start(BESTIARY_FLUSH_SECONDS)
+
+func flush_bestiary_updates()->bool:
+	if not _bestiary_save_pending:return true
+	if save_data(false):return true
+	# Keep the new counters in memory and retry if a transient write fails.
+	_schedule_bestiary_flush()
+	return false
+
+func save_data(notify_settings:bool=true) -> bool:
 	var config := SafeConfigStorage.load_config(SAVE_PATH)
 	if config == null:
 		config = ConfigFile.new()
@@ -180,12 +207,16 @@ func save_data() -> bool:
 	
 	var err := SafeConfigStorage.save_config(config, SAVE_PATH)
 	if err == OK:
-		settings_changed.emit()
+		_bestiary_save_pending=false
+		if is_instance_valid(_bestiary_save_timer):_bestiary_save_timer.stop()
+		if notify_settings:settings_changed.emit()
 		return true
 	return false
 
 
 func load_data() -> bool:
+	# A reload must not discard unsaved kill counters on a write failure.
+	if not flush_bestiary_updates():return false
 	var config := SafeConfigStorage.load_config(SAVE_PATH)
 	if config == null:
 		return false
@@ -375,7 +406,9 @@ func record_monster_kill(monster_id: String, auto_save: bool = true) -> bool:
 	bestiary_kills[monster_id] = next_kills
 	var is_new_unlock := prev_kills == 0
 	if auto_save:
-		save_data()
+		_bestiary_save_pending=true
+		if is_new_unlock:flush_bestiary_updates()
+		else:_schedule_bestiary_flush()
 	bestiary_updated.emit(monster_id, next_kills, is_new_unlock)
 	return is_new_unlock
 
@@ -398,8 +431,9 @@ func get_unlocked_bestiary_count() -> int:
 
 func reset_bestiary(auto_save: bool = false) -> void:
 	bestiary_kills.clear()
-	if auto_save:
-		save_data()
+	_bestiary_save_pending=auto_save
+	if is_instance_valid(_bestiary_save_timer):_bestiary_save_timer.stop()
+	if auto_save:flush_bestiary_updates()
 
 
 static func _default_progress() -> Dictionary:
