@@ -49,6 +49,14 @@ const WRECK_PARTS:=[
 	{"role":"torn_panel","art":"wreck_panel.svg","at":Vector2(-130,-88),"width":73.,"foot":Vector2(57,30),"anchor":.72,"shadow_kind":"samples"},
 	{"role":"scattered_skin","art":"wreck_panel.svg","at":Vector2(96,-119),"width":42.,"foot":Vector2(32,18),"anchor":.72,"shadow_kind":"samples","flip_h":true}
 ]
+const WAREHOUSE_PARTS:=[
+	{"role":"warehouse_admin","art":"warehouse_office.svg","at":Vector2(-164,-75),"width":112.,"foot":Vector2(79,44),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"lot_crates","art":"warehouse_crate_lot.svg","at":Vector2(-151,104),"width":91.,"foot":Vector2(71,43),"anchor":.80,"shadow_kind":"samples"},
+	{"role":"lot_bales","art":"warehouse_bale_lot.svg","at":Vector2(86,158),"width":89.,"foot":Vector2(68,39),"anchor":.80,"shadow_kind":"samples"},
+	{"role":"lot_canisters","art":"warehouse_canister_lot.svg","at":Vector2(176,-11),"width":77.,"foot":Vector2(58,38),"anchor":.82,"shadow_kind":"samples"},
+	{"role":"warehouse_hall","art":"warehouse_hall.svg","at":Vector2(25,-180),"width":173.,"foot":Vector2(123,57),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"warehouse_bags","art":"site_sandbags.svg","at":Vector2(178,111),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -82,6 +90,8 @@ static func populate(plan:Dictionary)->void:
 			placement=_radio_site(plan,station)
 		elif mode=="blackbox_hack":
 			placement=_archive_layout(plan,station,Vector2(station.pos),"wreck")
+		elif mode=="destroy":
+			placement=_warehouse_site(plan,station)
 		else:continue
 		if placement.is_empty():continue
 		var sid:=int(station.index)
@@ -90,7 +100,7 @@ static func populate(plan:Dictionary)->void:
 		if placement.expanded and mode!="blackbox_hack":
 			border=_compound_border(plan,station,placement,bounds)
 			placement.parts.append_array(border)
-		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"archive_points":placement.get("archive_points",[]),"rescue_prep_points":placement.get("rescue_prep_points",[]),"plane_record_points":placement.get("plane_record_points",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
+		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"archive_points":placement.get("archive_points",[]),"rescue_prep_points":placement.get("rescue_prep_points",[]),"plane_record_points":placement.get("plane_record_points",[]),"inventory_points":placement.get("inventory_points",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
 		var anchor:Vector2=placement.anchor
 		var expanded:bool=placement.expanded
 		if expanded:
@@ -156,7 +166,7 @@ static func _compound_border(plan:Dictionary,station:Dictionary,placement:Dictio
 	var edge:=Rect2(bounds.position+Vector2(bounds.size.x*.075,bounds.size.y*.09),Vector2(bounds.size.x*.85,bounds.size.y*.77))
 	var parts:Array=placement.parts
 	var path:PackedVector2Array=placement.access_path
-	var points:Array=placement.get("receipt_points",[])+placement.get("stage_points",[])+placement.get("archive_points",[])+placement.get("rescue_prep_points",[])+[placement.anchor,station.pos]
+	var points:Array=placement.get("receipt_points",[])+placement.get("stage_points",[])+placement.get("archive_points",[])+placement.get("rescue_prep_points",[])+placement.get("inventory_points",[])+[placement.anchor,station.pos]
 	# Long visual runs use the same authored ground axes as the courtyard.
 	# Interrupt at existing roads, current interactions and natural terrain.
 	for side in 4:
@@ -281,13 +291,25 @@ static func _radio_site(plan:Dictionary,station:Dictionary)->Dictionary:
 			if not nearby.is_empty():return nearby
 	return {}
 
+static func _warehouse_site(plan:Dictionary,station:Dictionary)->Dictionary:
+	var zone:Vector2=station.pos
+	var direct:=_archive_layout(plan,station,zone,"warehouse")
+	if not direct.is_empty():return direct
+	for radius in [95.,150.,200.]:
+		for step in 12:
+			var center:Vector2=(zone+Vector2.from_angle(float(step)*TAU/12.)*radius).snapped(Vector2(.25,.25))
+			var nearby:=_archive_layout(plan,station,center,"warehouse")
+			if not nearby.is_empty():return nearby
+	return {}
+
 static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,kind:String="boss")->Dictionary:
 	var zone:Vector2=station.pos
 	var rescue:=kind=="rescue"
 	var radio:=kind=="upload"
 	var wreck:=kind=="wreck"
-	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else ARCHIVE_PARTS))
-	var action_count:=3 if rescue or wreck else (2 if radio else 5)
+	var warehouse:=kind=="warehouse"
+	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else ARCHIVE_PARTS)))
+	var action_count:=3 if rescue or wreck else (2 if radio else (4 if warehouse else 5))
 	var required:=4 if rescue or radio or wreck else 5
 	if not _safe(plan,center,40.,station,false):return {}
 	var half:=Vector2.ZERO
@@ -322,7 +344,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			if not valid or actions.size()!=action_count:continue
 			var access:=_access_path(plan,station,center,parts)
 			if access.size()<2:continue
-			var candidate:Dictionary={"anchor":center,"parts":parts,"stage_points":([actions[0],actions[2]] if rescue else ([actions[0]] if wreck else actions.slice(0,2))),"archive_points":([] if rescue or radio or wreck else actions.slice(2,5)),"rescue_prep_points":(actions.slice(0,2) if rescue else []),"plane_record_points":(actions.slice(1,3) if wreck else []),"expanded":true,"access_path":access,"terrace_half":half}
+			var candidate:Dictionary={"anchor":center,"parts":parts,"stage_points":([actions[0],actions[2]] if rescue else ([actions[0]] if wreck or warehouse else actions.slice(0,2))),"archive_points":([] if rescue or radio or wreck or warehouse else actions.slice(2,5)),"rescue_prep_points":(actions.slice(0,2) if rescue else []),"plane_record_points":(actions.slice(1,3) if wreck else []),"inventory_points":(actions.slice(1,4) if warehouse else []),"expanded":true,"access_path":access,"terrace_half":half}
 			if wreck:return candidate
 			var border:=_compound_border(plan,station,candidate,_compound_bounds(center,parts))
 			valid_compounds+=1

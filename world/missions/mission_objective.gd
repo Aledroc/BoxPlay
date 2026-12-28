@@ -144,7 +144,7 @@ func start() -> void:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==2 and mission.is_spawn_pos_walkable(Vector2(points[i])):pt=Vector2(points[i])
-			if mode=="blackbox_hack" and i==0:
+			if mode in ["blackbox_hack","destroy"] and i==0:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==1 and mission.is_spawn_pos_walkable(Vector2(points[0])):pt=Vector2(points[0])
@@ -175,6 +175,22 @@ func _prespawn_main_objects() -> void:
 			var groups: Array = []
 			for i in count:
 				var spot := _spot(TAU * i / count, 235)
+				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+				if not site.is_empty():
+					# Fictional game targets must not overlap new visible architecture.
+					var found:=false
+					for radius in [235.,195.,280.,155.]:
+						for offset in 24:
+							var candidate:Vector2=zone+Vector2.from_angle(TAU*float(i)/float(count)+TAU*float(offset)/24.)*float(radius)
+							var clear:=true
+							for dx in [-26.,0.,26.]:
+								var point:Vector2=candidate+Vector2(float(dx),0.)
+								if not mission.is_spawn_pos_walkable(point,0.) or site.inventory_points.any(func(p):return point.distance_to(Vector2(p))<45.):clear=false;break
+								for previous in groups:
+									if previous.any(func(b):return is_instance_valid(b) and point.distance_to(b.global_position)<40.):clear=false;break
+								if not clear:break
+							if clear:spot=candidate;found=true;break
+						if found:break
 				var group: Array = []
 				for j in 3:
 					var b: Barrel = mission.spawn_barrel(spot + Vector2(float(j) * 26.0 - 26.0, 0.0))
@@ -2175,8 +2191,11 @@ func _ensure_inventory_points()->void:
 	if state.has("inventory_points"):return
 	var points:Array[Vector2]=[]
 	var tags:Array[Sprite2D]=[]
+	var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+	var authored:Array=site.get("inventory_points",[])
+	var valid:=authored.size()==3 and authored.all(func(point):return mission.is_spawn_pos_walkable(Vector2(point)))
 	for i in 3:
-		var p:=_spot((float(i)+0.5)*TAU/3.0,115.0)
+		var p:=Vector2(authored[i]) if valid else _spot((float(i)+0.5)*TAU/3.0,115.0)
 		points.append(p)
 		var tag:Sprite2D=mission.spawn_prop("samples",p)
 		tag.texture=preload("res://assets/missions/warehouse_tag_open.svg")

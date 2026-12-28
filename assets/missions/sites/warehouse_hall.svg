@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="492" viewBox="0 0 180 123">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Large permanent storage shed with corrugated roof and sliding doors. -->
+<path d="M7 86L66 48 173 87 111 122 7 96Z" fill="#6b5234" stroke-width="3"/>
+<path d="M7 86L66 48 173 87 111 112Z" fill="#b19a65" stroke-width="2.8"/>
+<path d="M13 44L111 82 111 112 13 77Z" fill="#927c50" stroke-width="3"/>
+<path d="M111 82L169 49 169 89 111 112Z" fill="#626745" stroke-width="3"/>
+<path d="M17 51L107 88M17 61L107 97M17 71L107 107M115 89L165 61M115 99L165 72" fill="none" stroke="#674f33" stroke-width="1.5"/>
+<path d="M24 50L83 74 83 103 24 83Z" fill="#393e2b" stroke-width="3"/>
+<path d="M27 54L53 64 53 90 27 81Z M56 66L79 75 79 99 56 92Z" fill="#82734a" stroke-width="2.3"/>
+<path d="M31 55L31 81M38 59L38 84M45 62L45 87M61 69L61 93M68 72L68 95M75 76L75 98" stroke="#56462d" stroke-width="1.4"/>
+<path d="M50 74L55 76 55 82 50 80Z M56 76L61 78 61 84 56 82Z" fill="#bfb17a" stroke-width="1.3"/>
+<path d="M90 78L104 83 104 94 90 89Z" fill="#bab079" stroke-width="1.7"/>
+<path d="M93 83L101 87" stroke="#766a43" stroke-width="1.2"/>
+<path d="M123 79L158 58 158 76 123 96Z" fill="#434a31" stroke-width="2.5"/>
+<path d="M126 81L155 65 155 72 126 90Z" fill="#929263" stroke-width="1.4"/>
+<!-- long corrugated loading roof, broad recognizable warehouse silhouette -->
+<path d="M4 42L64 4 177 46 111 86Z" fill="#8f9565" stroke-width="4"/>
+<path d="M4 42L111 86 111 93 4 49Z" fill="#55623f" stroke-width="3"/>
+<path d="M111 86L177 46 177 53 111 93Z" fill="#424c33" stroke-width="3"/>
+<path d="M64 4L111 86 177 46Z" fill="#747e50" stroke="none"/>
+<path d="M9 42L65 8 72 10 16 45Z" fill="#b4b67b" stroke="none"/>
+<path d="M23 31L129 75M39 21L146 64M51 12L159 55" stroke="#53603b" stroke-width="1.8" fill="none"/>
+<path d="M19 48L78 72 78 84 19 61Z" fill="#7e8a57" stroke-width="2.5"/>
+<path d="M19 61L78 84 78 89 19 67Z" fill="#4a5636" stroke-width="2.1"/>
+<path d="M19 66L24 68 24 87 19 84Z M74 87L79 89 79 105 74 103Z" fill="#957b4e" stroke-width="2"/>
+</g></svg>

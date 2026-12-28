@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="300" viewBox="0 0 85 75">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<path d="M5 53L30 39 79 59 54 74Z" fill="#655034" stroke-width="2.2"/>
+<path d="M5 49L30 35 79 55 54 69Z" fill="#a88c59" stroke-width="2.4"/>
+<!-- Inert fictional storage vessels; purely illustrative material labels. -->
+<path d="M11 22Q22 12 33 22L33 47Q22 56 11 47Z" fill="#7a8160" stroke-width="2.6"/>
+<ellipse cx="22" cy="22" rx="11" ry="6" fill="#b3b58a" stroke-width="2"/>
+<path d="M11 33Q22 40 33 33M11 43Q22 50 33 43" fill="none" stroke="#515b43" stroke-width="1.5"/>
+<path d="M15 27L18 29 18 44 15 42Z" fill="#a5a578" stroke="none"/>
+<path d="M34 14Q46 4 58 14L58 40Q46 49 34 40Z" fill="#747d59" stroke-width="2.6"/>
+<ellipse cx="46" cy="14" rx="12" ry="6" fill="#a9ac7b" stroke-width="2"/>
+<path d="M34 25Q46 32 58 25M34 35Q46 42 58 35" fill="none" stroke="#4b583e" stroke-width="1.5"/>
+<path d="M40 23L45 25 45 34 40 31Z" fill="#c1b67c" stroke-width="1.1"/>
+<path d="M46 39Q58 29 70 39L70 61Q58 70 46 61Z" fill="#8f9264" stroke-width="2.6"/>
+<ellipse cx="58" cy="39" rx="12" ry="6" fill="#b9b780" stroke-width="2"/>
+<path d="M46 49Q58 56 70 49M46 58Q58 65 70 58" fill="none" stroke="#59613e" stroke-width="1.5"/>
+<path d="M51 43L55 45 55 56 51 54Z" fill="#c3b77b" stroke-width="1.1"/>
+</g></svg>
