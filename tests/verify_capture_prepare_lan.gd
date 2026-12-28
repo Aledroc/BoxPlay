@@ -28,8 +28,22 @@ func check(ok:bool,msg:String)->void:
 func press_e()->void:
 	var e:=InputEventKey.new();e.keycode=KEY_E;e.physical_keycode=KEY_E;e.pressed=true
 	world._input(e)
+func site_signature()->Array:
+	var site:Dictionary=world.plan.get("mission_sites",{}).get(task.index,{})
+	if site.is_empty():return []
+	var result:Array=[Vector2(site.anchor),site.access_path,site.stage_points,world.current_room.elevation_at(site.anchor)]
+	var roles:Array=["apron","ground"]
+	for part in site.parts:roles.append(str(part.role))
+	for role in roles:
+		var found:=false
+		for node in world.current_room._props_root.get_children():
+			if node is Sprite2D and int(node.get_meta("mission_site_index",-1))==task.index and str(node.get_meta("mission_site_role",""))==role:
+				result.append([role,node.global_position,node.texture.resource_path]);found=true;break
+		if not found:return []
+	return result
 func publish(n:int)->void:
 	world.mission_state["qa_capture_prep"]=n
+	world.mission_state["qa_capture_site_signature"]=hash(site_signature())
 	world._publish_mission_state(task);world._refresh_net_registry();world._broadcast_world_snapshot()
 func visual_at(point:Vector2,suffix:String)->bool:
 	for node in world._get_network_props():
@@ -64,6 +78,8 @@ func _process(_delta:float)->void:
 		if step==-1 and ack>=-1:
 			p.global_position=task.zone;world._tick_station(0.)
 			var site:Vector2=task.state.capture_site
+			var sig:=site_signature()
+			check(sig.size()>=10 and Vector2(sig[2][0]).distance_to(site)<.1 and Vector2(sig[2][1]).distance_to(task.cargo[0].box.global_position)<.1,"host authored capture site matches actual journal and banner")
 			guest.global_position=site+Vector2(150,150)
 			p.global_position=task.cargo[0].box.global_position;task.tick(.1)
 			var guide:=world.capture_guidance(task,p)
@@ -104,6 +120,8 @@ func _process(_delta:float)->void:
 	if seen==0:
 		var offer:=world._capture_prepare_option(task)
 		if offer.is_empty():return
+		var sig:=site_signature()
+		check(sig.size()>=10 and hash(sig)==int(world.mission_state.get("qa_capture_site_signature",0)) and Vector2(sig[2][0]).distance_to(Vector2(offer.pos))<.2,"guest sees identical native capture site and actual journal")
 		var guide:=world.capture_guidance(task,p)
 		check(guide.title=="ЖУРНАЛ" and Vector2(guide.target).distance_to(Vector2(offer.pos))<.2,"guest sees actual journal route while host carries")
 		nm.send_client_context_action("capture_prepare",task.index)

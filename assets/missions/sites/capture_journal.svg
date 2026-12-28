@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="484" height="416" viewBox="0 0 121 104">
+<g stroke="#191b12" stroke-linejoin="round" stroke-linecap="round">
+<!-- timber field kiosk, wide low bench, half canvas rain screen -->
+<path d="M12 75L53 54 112 83 70 101 12 82Z" fill="#795b39" stroke-width="2.8"/>
+<path d="M12 75L53 54 112 83 70 96Z" fill="#b18c57" stroke-width="2.4"/>
+<path d="M24 77L62 57M36 83L74 63M49 89L86 69M60 94L99 75" stroke="#755536" stroke-width="1.6" fill="none"/>
+<path d="M51 18L57 15 57 59 51 63Z M105 44L111 41 111 88 105 91Z" fill="#7b6540" stroke-width="3"/>
+<path d="M54 32L106 58 106 75 54 50Z" fill="#777d55" stroke-width="2.5"/>
+<path d="M56 34L77 44 77 61 56 50Z" fill="#a0a16c" stroke="#56613b" stroke-width="1.2"/>
+<path d="M12 45L18 42 18 76 12 80Z M65 72L71 69 71 98 65 101Z" fill="#a0804e" stroke-width="2.8"/>
+<path d="M23 63L45 52 92 74 68 86Z" fill="#bda16c" stroke-width="2.6"/>
+<path d="M23 63L68 86 68 91 23 69Z M68 86L92 74 92 81 68 91Z" fill="#795a37" stroke-width="2.2"/>
+<path d="M27 69L27 79 32 82 32 72M83 84L83 91 88 88 88 81" stroke-width="2.4" fill="none"/>
+<!-- folded maps, brass lamp, register box -->
+<path d="M38 61L51 55 68 64 54 70Z" fill="#ded0a0" stroke-width="1.5"/>
+<path d="M43 61L55 67M49 58L61 65" stroke="#786849" stroke-width=".9"/>
+<path d="M76 71L82 68 89 71 83 75Z" fill="#968b57" stroke-width="1.5"/>
+<path d="M80 68L80 57 84 55 87 58 87 70" fill="#bc9d5b" stroke-width="1.8"/>
+<path d="M79 58L85 54 89 58 85 61Z" fill="#d2bd84" stroke-width="1.2"/>
+<!-- canvas roof same camera perspective as native camp structures -->
+<path d="M5 43L49 6 116 38 68 76Z" fill="#899163" stroke-width="3.6"/>
+<path d="M5 43L68 76 68 81 5 48Z" fill="#526041" stroke-width="2.6"/>
+<path d="M68 76L116 38 116 44 68 81Z" fill="#444d34" stroke-width="2.6"/>
+<path d="M49 6L68 76 116 38Z" fill="#777f54" stroke="none"/>
+<path d="M9 43L51 10 54 13 14 46Z" fill="#a9ac79" stroke="none"/>
+<path d="M27 29L89 59M42 16L103 46" fill="none" stroke="#505a3a" stroke-width="1.6"/>
+<path d="M39 37L52 26 62 32 49 43Z" fill="#c6bc89" stroke-width="1.5"/>
+<path d="M44 37L51 31M47 39L54 33" stroke="#736e4b" stroke-width="1"/>
+</g></svg>

@@ -140,6 +140,10 @@ func start() -> void:
 			if mode=="deliver" and i==0:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				if not site.is_empty() and mission.is_spawn_pos_walkable(Vector2(site.anchor)):pt=Vector2(site.anchor)
+			if mode=="flag" and i<2:
+				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+				var points:Array=site.get("stage_points",[])
+				if points.size()==2 and mission.is_spawn_pos_walkable(Vector2(points[i])):pt=Vector2(points[i])
 			_stage_points.append(pt)
 			if task[1] == "courier" or task[1] == "keys":
 				var item:=_make_cargo_box(pt)

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800" viewBox="0 0 250 200">
+<defs><radialGradient id="earth"><stop stop-color="#b39a64" stop-opacity=".85"/><stop offset=".62" stop-color="#9f8654" stop-opacity=".75"/><stop offset="1" stop-color="#867246" stop-opacity=".05"/></radialGradient></defs>
+<!-- irregular footprint of a well-used signal post: slopes and multiple worn trails -->
+<path d="M10 73L32 45 59 21 91 19 108 10 132 18 164 16 191 33 220 49 242 80 239 116 215 145 185 157 164 179 126 186 94 177 63 170 40 150 20 117 5 92Z" fill="url(#earth)"/>
+<path d="M19 113L42 136 62 144 84 151 113 155 139 151 169 143 191 126 219 110 236 91L227 123 207 145 184 154 164 168 126 177 95 166 62 159 39 143Z" fill="#715f3d" opacity=".30"/>
+<path d="M20 112L42 136 62 144 84 151 113 155 139 151 169 143 191 126 219 110" fill="none" stroke="#c1a06b" stroke-width="1.4" stroke-linecap="round" opacity=".46"/>
+<g fill="none" stroke-linecap="round">
+<path d="M23 96Q64 92 99 98T164 91Q189 81 224 76" stroke="#b09a68" stroke-width="13" opacity=".31"/>
+<path d="M91 22Q95 56 116 80T119 123L115 171" stroke="#b9a375" stroke-width="13" opacity=".24"/>
+<path d="M25 97Q69 90 107 97M142 94Q179 89 215 78M90 29Q102 58 113 71M119 122L113 165" stroke="#806a43" stroke-width="1.6" stroke-dasharray="14 5 2 7" opacity=".37"/>
+</g>
+<g fill="#74613f" opacity=".43"><path d="M43 65l5-3 6 3-5 4zM70 45l7-1 2 3-7 3zM168 50l5-2 2 4-6 2zM194 64l6-3 4 3-5 3zM53 121l5-2 3 4-6 3zM182 129l6-3 3 4-6 4zM137 153l6-1 1 4-6 1z"/></g>
+<g stroke="#c0a472" opacity=".3" stroke-width="2" stroke-linecap="round"><path d="M28 75l9-8M65 30l11-2M189 42l8 6M219 89l-4 9M65 135l10 5M162 142l9-4" fill="none"/></g>
+</svg>

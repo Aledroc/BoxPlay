@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="392" height="488" viewBox="0 0 98 122">
+<g stroke="#191b12" stroke-linejoin="round" stroke-linecap="round">
+<!-- raised timber signal platform, distinctive thin silhouette -->
+<path d="M17 104L47 89 88 109 58 122Z" fill="#5b4b30" opacity=".6" stroke="none"/>
+<path d="M18 63L24 60 24 108 18 111Z M46 47L52 44 52 93 46 96Z M79 62L85 59 85 108 79 111Z M55 80L61 77 61 119 55 121Z" fill="#8a6e43" stroke-width="2.7"/>
+<path d="M24 92L46 54M24 77L45 92M61 102L79 70M61 85L79 103" fill="none" stroke="#584329" stroke-width="3.5"/>
+<path d="M13 62L47 44 91 65 56 84Z" fill="#b0935d" stroke-width="3"/>
+<path d="M13 62L56 84 56 91 13 69Z" fill="#735437" stroke-width="2.4"/>
+<path d="M56 84L91 65 91 73 56 91Z" fill="#55412b" stroke-width="2.4"/>
+<path d="M25 66L58 49M36 72L68 55M47 78L79 60" fill="none" stroke="#82633d" stroke-width="1.3"/>
+<!-- timber rails and cloth side screen -->
+<path d="M15 61L15 34 47 17 47 44M47 17L86 36 86 62M55 82L55 54 86 36" fill="none" stroke="#594a31" stroke-width="3.4"/>
+<path d="M16 44L46 28 46 43 16 59Z" fill="#758053" stroke-width="2.3"/>
+<path d="M47 28L85 47 85 62 47 44Z" fill="#5b6542" stroke-width="2.3"/>
+<path d="M17 44L46 28 46 31 17 47Z" fill="#b2ae77" stroke="none"/>
+<path d="M55 54L55 69 85 53 85 39Z" fill="#96966a" stroke-width="2.2"/>
+<!-- short wooden ladder viewed from front -->
+<path d="M29 70L47 112 50 112 32 69Z M42 77L60 119 63 119 45 76Z" fill="#a17c49" stroke-width="2.2"/>
+<path d="M34 79L47 86M38 88L51 95M42 97L55 104M46 106L59 113" stroke="#7b5b39" stroke-width="3.5"/>
+<!-- round shielded signal lantern -->
+<path d="M47 18L47 9 51 6 54 9 54 21Z" fill="#524b33" stroke-width="2"/>
+<path d="M48 9L53 10 53 16 48 15Z" fill="#d8c187" stroke="#695a36" stroke-width="1.2"/>
+<path d="M45 8L50 3 57 7 52 11Z" fill="#a29c69" stroke-width="1.7"/>
+</g></svg>
