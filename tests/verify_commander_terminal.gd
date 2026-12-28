@@ -1,4 +1,5 @@
 extends Node
+const INSPECT:=preload("res://tests/inspect_puzzle_driver.gd")
 ## Three targeted fictional archive terminal scenarios, no final combat.
 const SCENE:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -21,19 +22,14 @@ func _run()->void:
 	p.global_position=obj.zone;world._tick_station(0.0)
 	p.global_position=obj.checkpoint;obj.tick(2.0)
 	var gate:=obj.stage==0 and obj.stage_time==0.0
-	var opened:=world._open_field_terminal(p)
+	var opened:=INSPECT.open_e(world)
 	var panel:Control=world._field_terminal
-	var target:Array=panel.puzzle.target
-	var values:Array=panel.puzzle.values
-	var first:=values.find(-1)
-	panel.cursor=(int(target[first])+1)%4;panel.command("confirm")
-	var wrong:bool=values[first]==-1
-	panel.cursor=int(target[first]);panel.command("confirm")
-	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=int(panel.puzzle.values[first])==int(target[first])
-	for i in values.size():
-		if int(values[i])<0:panel.cursor=int(target[i]);panel.command("confirm")
-	var a:bool=gate and opened and wrong and saved and not p.input_locked
+	var partial:bool=INSPECT.partial(panel) and not bool(obj.state.get("commander_terminal_started",false))
+	var retained:Array=panel.puzzle.values.duplicate()
+	world._close_field_terminal();INSPECT.open_e(world)
+	var saved:bool=panel.puzzle.values==retained
+	var inspected:bool=INSPECT.solve(panel)
+	var a:bool=gate and opened and partial and saved and inspected and not p.input_locked
 	p.global_position+=Vector2(120,120);obj.tick(18.1)
 	p.global_position=obj.cargo[0].box.global_position;obj.tick(.1)
 	p.global_position=obj.dropoff;obj.tick(.1)
@@ -43,7 +39,7 @@ func _run()->void:
 		p.global_position=points[i];obj.tick(7.1)
 	var pending:bool=obj.stage==2 and obj.state.archive_step==3
 	p.global_position=obj.zone;world._open_field_terminal(p)
-	values=panel.puzzle.values;target=panel.puzzle.target
+	var values:Array=panel.puzzle.values;var target:Array=panel.puzzle.target
 	for i in values.size():
 		panel._choose_sort_tile(i);panel._choose_sort_tile(values.find(target[i]))
 	panel.command("confirm");obj.tick(.1)

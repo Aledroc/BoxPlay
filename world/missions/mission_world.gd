@@ -1109,7 +1109,7 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		# permanently solved while the host still offers the task.
 		if data.is_empty() or bool(data.get("solved",false)):
 			var terminal_index:int=obj.index if obj is MissionObjective else objectives.size()+side_jobs.find(obj)
-			data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,terminal_index,key]),str(offer.kind))
+			data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,terminal_index,key]),str(offer.kind),str(offer.get("inspect_profile","")))
 			if offer.has("target") and data.kind=="match":data.target=offer.target.duplicate()
 			if offer.has("record") and data.kind=="restore":data.record=offer.record.duplicate()
 			saved[key]=data

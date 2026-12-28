@@ -15,6 +15,7 @@ var _timing_manual:=false
 var _timing_position:=0.0
 var _arcade_graph:Control
 var _restore_graph:Control
+var _inspect_graph:Control
 var _arcade_manual:=false
 var _title:Label
 var _instruction:Label
@@ -59,11 +60,31 @@ class FieldRegisterCabinet extends PanelContainer:
 			draw_circle(p,2.4,Color("#8d8558"))
 			draw_line(p-Vector2(1.3,1),p+Vector2(1.3,1),Color("#424933"),1.0,true)
 
-static func make_puzzle(seed_value:int,kind:String)->Dictionary:
+static func make_puzzle(seed_value:int,kind:String,profile:String="")->Dictionary:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=seed_value
 	var target:Array[int]=[]
 	var values:Array[int]=[]
+	if kind=="inspect":
+		# Distinct story materials are mixed with plausible distractors;
+		# object IDs are not screen locations or geometric codes.
+		match profile:
+			"patrol":target=[0,2,4]
+			"stock":target=[6,3,2]
+			_:target=[1,8,7]
+		var items:Array[int]=target.duplicate()
+		var pool:Array[int]=[]
+		for id in 9:
+			if id not in target:pool.append(id)
+		for i in 3:items.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
+		for i in range(5,0,-1):
+			var j:=rng.randi_range(0,i)
+			var temp:=items[i];items[i]=items[j];items[j]=temp
+		for i in range(2,0,-1):
+			var j:=rng.randi_range(0,i)
+			var temp:=target[i];target[i]=target[j];target[j]=temp
+		values=[-1,-1,-1]
+		return {"kind":kind,"target":target,"values":values,"items":items,"solved":false}
 	if kind=="restore":
 		var total:=0
 		for i in 12:
@@ -233,13 +254,14 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # Color and material are a view of the existing puzzle, never part of
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
+	_instruction.visible=kind!="inspect"
 	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore"]
-	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else "ПОДТВЕРДИТЬ [ENTER]"
+	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else ("ОСМОТРЕТЬ [ENTER]" if kind=="inspect" else "ПОДТВЕРДИТЬ [ENTER]")
 	_panel.paper_mode=_paper_mode
 	_panel.queue_redraw()
 	_header_art.visible=_paper_mode
 	_header_art.texture=ROUTE_ART if kind=="map" else FOLIO_ART
-	_header.text="BL-68  /  ПОЛЕВОЙ БЛАНК    ·    ЭКЗЕМПЛЯР 01" if _paper_mode else "BL-68  /  ПОЛЕВОЙ РЕГИСТР   ·   ПИТАНИЕ"
+	_header.text="BL-68  /  ПОЛЕВОЙ БЛАНК    ·    ЭКЗЕМПЛЯР 01" if _paper_mode else ("BL-68  /  ВЕЩЕСТВЕННЫЕ МАТЕРИАЛЫ" if kind=="inspect" else "BL-68  /  ПОЛЕВОЙ РЕГИСТР   ·   ПИТАНИЕ")
 	_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#654b2c") if _paper_mode else Color("#353d2c"),Color("#1a1b12") if _paper_mode else Color("#9a8b5e"),4,2,16,13))
 	var sheet_style:=VietnamTheme.flat_style(Color("#e1c892") if _paper_mode else Color("#17241b"),Color("#352a19") if _paper_mode else Color("#687653"),3 if _paper_mode else 2,0,14 if _paper_mode else 10,12 if _paper_mode else 9)
 	if _paper_mode:
@@ -284,6 +306,9 @@ func _refresh(note:String="")->void:
 		_reference.text="ВВОД ЗАВЕРШЁН"
 		_entered.text="ПОДТВЕРДИТЕ ЗАПИСЬ"
 		_status.text="ENTER — повторить подтверждение"
+		return
+	if puzzle.get("kind")=="inspect":
+		_refresh_inspect(note)
 		return
 	if puzzle.get("kind")=="restore":
 		_refresh_restore(note)
@@ -969,6 +994,153 @@ func _command_pack(action:String)->void:
 			_refresh("НЕ ВСЕ ПАПКИ ЗАПОЛНЕНЫ ТОЧНО · ИСПРАВЬТЕ");return
 	_refresh()
 
+# Close-up of an actual native isometric game table with approved prop
+# sprites. Read the clue, inspect the objects themselves, not glyphs.
+const INSPECT_CLUES: Array[String]=[
+	"Найдите закрытый журнал наблюдений в зелёном переплёте.",
+	"Найдите тёмную архивную папку с листом наверху.",
+	"Найдите светлый медицинский свёрток с зелёной стяжкой.",
+	"Найдите полевую сумку с ручкой и двумя пряжками.",
+	"Найдите предмет, который освещал стол ночью.",
+	"Найдите эмалированную кружку с боковой ручкой.",
+	"Найдите ведомость на планшете с зажимом.",
+	"Найдите путевой лист с зелёной линией.",
+	"Найдите раскрытый журнал с двумя страницами."
+]
+class FieldInspectionScene extends Control:
+	signal hovered(index:int)
+	signal picked(index:int)
+	const TABLE:=preload("res://assets/missions/field_inspection_table.svg")
+	const ITEMS: Array[Texture2D]=[
+		preload("res://assets/missions/side_field_diary.svg"),
+		preload("res://assets/missions/depot_archive_folio.svg"),
+		preload("res://assets/missions/field_aid_roll.svg"),
+		preload("res://assets/missions/field_supply_satchel.svg"),
+		preload("res://assets/lobby/blue_oyster_proposal/hurricane_lamp.svg"),
+		preload("res://assets/lobby/blue_oyster_proposal/enamel_mug.svg"),
+		preload("res://assets/missions/warehouse_manifest.svg"),
+		preload("res://assets/missions/breach_route_sheet.svg"),
+		preload("res://assets/lobby/blue_oyster_proposal/names_ledger.svg")]
+	const WIDTHS:=[70.,74.,63.,74.,40.,43.,73.,70.,76.]
+	# Contact points lie on the TABLE's top, ordered by screen-space
+	# depth; far and near props use the same isometric projection.
+	const POINTS:=[Vector2(197,68),Vector2(274,105),Vector2(350,142),Vector2(108,110),Vector2(185,147),Vector2(260,184)]
+	const DEPTH:=[0,1,3,2,4,5]
+	var data:Dictionary={}
+	var selected:=0
+	var crops:Array[Rect2]=[]
+	func _ready()->void:
+		clip_contents=true
+		for tex in ITEMS:
+			var crop:=Rect2(tex.get_image().get_used_rect())
+			crops.append(crop if crop.has_area() else Rect2(Vector2.ZERO,tex.get_size()))
+		resized.connect(queue_redraw)
+	func _table_rect()->Rect2:
+		var w:=minf(410.,size.x-150.)
+		return Rect2(4,4,w,w*float(TABLE.get_height())/float(TABLE.get_width()))
+	func _contact(index:int)->Vector2:
+		var tr:=_table_rect()
+		return tr.position+POINTS[index]*(tr.size.x/460.)
+	func object_rect(index:int)->Rect2:
+		var id:=int(data.items[index])
+		var w:float=WIDTHS[id]*_table_rect().size.x/460.
+		var h:=w*crops[id].size.y/crops[id].size.x
+		return Rect2(_contact(index)-Vector2(w*.5,h*.78),Vector2(w,h))
+	func item_at(point:Vector2)->int:
+		for i in range(DEPTH.size()-1,-1,-1):
+			var idx:int=DEPTH[i]
+			if object_rect(idx).grow(4.).has_point(point):return idx
+		return -1
+	func _draw()->void:
+		if data.is_empty() or crops.size()!=ITEMS.size():return
+		draw_rect(Rect2(Vector2.ZERO,size),Color("#25291f"))
+		draw_rect(Rect2(Vector2(2,2),size-Vector2(4,4)),Color("#80754b"),false,2.)
+		var table:=_table_rect()
+		draw_texture_rect(TABLE,table,false)
+		for idx in DEPTH:
+			var id:=int(data.items[idx])
+			var rect:=object_rect(idx)
+			var found:bool=id in data.values
+			var contact:=_contact(idx)
+			var diamond:=PackedVector2Array([contact-Vector2(rect.size.x*.53,0),contact-Vector2(0,rect.size.x*.24),contact+Vector2(rect.size.x*.53,0),contact+Vector2(0,rect.size.x*.24)])
+			if found or idx==selected:
+				draw_colored_polygon(diamond,Color(0.52,0.68,0.33,.68) if found else Color(0.94,0.78,0.37,.7))
+				draw_polyline(PackedVector2Array([diamond[0],diamond[1],diamond[2],diamond[3],diamond[0]]),Color("#242d1f"),2.,true)
+			draw_texture_rect_region(ITEMS[id],rect,crops[id])
+			if found:
+				var seal:=contact+Vector2(rect.size.x*.27,rect.size.x*.10)
+				draw_circle(seal,7.5,Color("#253b24"))
+				draw_circle(seal,6.0,Color("#9eb779"))
+				draw_polyline(PackedVector2Array([seal+Vector2(-3,0),seal+Vector2(-1,2),seal+Vector2(3,-3)]),Color("#283c25"),1.8,true)
+		# A separate loupe-like inspection window magnifies native sprite
+		# detail without moving its tabletop hitbox or perspective.
+		var side:=Rect2(size.x-140,17,126,size.y-32)
+		draw_rect(side,Color("#4b5136"))
+		draw_rect(side,Color("#ad985b"),false,2.)
+		draw_string(VietnamTheme.FONT_BOLD,side.position+Vector2(10,24),"ОСМОТР",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("#ead7a0"))
+		var id:=int(data.items[selected])
+		var maxsize:=Vector2(side.size.x-18,side.size.y-74)
+		var factor:=minf(maxsize.x/crops[id].size.x,maxsize.y/crops[id].size.y)
+		var view:=crops[id].size*factor
+		draw_texture_rect_region(ITEMS[id],Rect2(side.position+Vector2(side.size.x*.5,side.size.y*.49)-view*.5,view),crops[id])
+		var text:="ПРИНЯТО" if id in data.values else "К ВЫБОРУ"
+		draw_string(VietnamTheme.FONT_BOLD,side.position+Vector2(10,side.size.y-14),text,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("#d3dfa0") if id in data.values else Color("#ead7a0"))
+	func _gui_input(event:InputEvent)->void:
+		if event is InputEventMouseMotion:
+			var idx:=item_at(event.position)
+			if idx>=0 and idx!=selected:hovered.emit(idx)
+			accept_event()
+		elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			var idx:=item_at(event.position)
+			if idx>=0:picked.emit(idx)
+			accept_event()
+
+func _update_inspect_text(note:String="")->void:
+	var completed:bool=puzzle.values.count(-1)==0
+	var found:int=puzzle.target.size()-puzzle.values.count(-1)
+	_reference.text="МАТЕРИАЛЫ СОБРАНЫ" if completed else INSPECT_CLUES[int(puzzle.target[found])]
+	_entered.text="НАЙДЕНО %d / %d"%[found,puzzle.target.size()]
+	_confirm_button.text="ПОДТВЕРДИТЬ [ENTER]" if completed else "ОСМОТРЕТЬ [ENTER]"
+	_status.text=("ENTER — передать материалы" if completed else "ЛКМ — предмет · W/A/S/D — выбор · ENTER — осмотр") if note.is_empty() else note
+
+func _inspect_select(index:int)->void:
+	cursor=clampi(index,0,5)
+	if is_instance_valid(_inspect_graph):
+		_inspect_graph.selected=cursor
+		_inspect_graph.queue_redraw()
+
+func _inspect_pick(index:int)->void:
+	if not visible or puzzle.kind!="inspect" or bool(puzzle.solved):return
+	_inspect_select(index)
+	var slot:int=puzzle.values.find(-1)
+	if slot<0:return
+	var id:=int(puzzle.items[cursor])
+	if id!=int(puzzle.target[slot]):
+		_update_inspect_text("НЕ ТА ВЕЩЬ · ПРИСМОТРИТЕСЬ К ПОДСКАЗКЕ");return
+	puzzle.values[slot]=id
+	_update_inspect_text();_inspect_graph.queue_redraw()
+
+func _refresh_inspect(note:String="")->void:
+	_reference.add_theme_font_size_override("font_size",17)
+	_entered.add_theme_font_size_override("font_size",16)
+	var scene:=FieldInspectionScene.new()
+	scene.custom_minimum_size=Vector2(560,270);scene.mouse_filter=Control.MOUSE_FILTER_STOP
+	scene.data=puzzle;scene.selected=cursor
+	scene.hovered.connect(_inspect_select);scene.picked.connect(_inspect_pick)
+	_tiles.add_child(scene);_inspect_graph=scene
+	_update_inspect_text(note)
+
+func _command_inspect(action:String)->void:
+	match action:
+		"left":_inspect_select(maxi(0,cursor-1) if cursor%3>0 else cursor)
+		"right":_inspect_select(mini(5,cursor+1) if cursor%3<2 else cursor)
+		"up":_inspect_select(maxi(0,cursor-3) if cursor>=3 else cursor)
+		"down":_inspect_select(mini(5,cursor+3) if cursor<3 else cursor)
+		"confirm":
+			if puzzle.values==puzzle.target:
+				puzzle.solved=true;solved.emit();return
+			_inspect_pick(cursor)
+
 # Physical interaction with a fictional, dirt-stained paper record.
 # It is not a pattern to copy: only brush travel over dirty locations
 # removes the animated layers. Keyboard controls use the same local cells.
@@ -1166,6 +1338,9 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty():return
 	if bool(puzzle.get("solved",false)):
 		if action=="confirm":solved.emit()
+		return
+	if puzzle.kind=="inspect":
+		_command_inspect(action)
 		return
 	if puzzle.kind=="restore":
 		_command_restore(action)

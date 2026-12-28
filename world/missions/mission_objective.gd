@@ -768,7 +768,7 @@ func instruction() -> String:
 				if not recording:return "2/4 · E — распределите листы ведомости" if stage==1 else "1–2/4 · E — распределите листы ведомости, ведомость можно принести независимо"
 				if stage==0:return "1/4 · Партии 3/3 · подберите ведомость" if count>=3 else "1–2/4 · Подберите ведомость или проверьте партии · %d/3"%count
 				return "2/4 · Проверьте партии в любом порядке · %d/3"%count
-			if stage==2:return "3/4 · Учёт ведомости · %dс · можно отойти"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("warehouse_terminal_reading",false)) else "3/4 · E — сверка ведомости"
+			if stage==2:return "3/4 · Учёт ведомости · %dс · можно отойти"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("warehouse_terminal_reading",false)) else "3/4 · E — осмотрите учётные предметы"
 		if stage == 0:
 			for item in cargo:
 				if is_instance_valid(item.carrier):
@@ -781,7 +781,7 @@ func instruction() -> String:
 		return "4/4 · Завершите задачу склада"
 	if mode == "boss" and not route.is_empty():
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
-			if stage==0:return "1/4 · Обработка донесения · %dс · можно отойти"%maxi(0,ceili(float(route[0][3])-stage_time)) if bool(state.get("commander_terminal_started",false)) else "1/4 · E — восстановите найденное донесение"
+			if stage==0:return "1/4 · Обработка донесения · %dс · можно отойти"%maxi(0,ceili(float(route[0][3])-stage_time)) if bool(state.get("commander_terminal_started",false)) else "1/4 · E — осмотрите найденные материалы"
 			if stage==2 and int(state.get("archive_step",0))==3:return "3/4 · E — подтвердите хронологию записей"
 		if stage == 0:
 			return "1/4 · Изучите найденное сообщение у отметки"
@@ -1506,10 +1506,10 @@ func field_terminal_offer()->Dictionary:
 		if stage<2 and not bool(state.get("warehouse_terminal_started",false)):
 			return {"key":"warehouse_stock","kind":"pack","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  РАСКЛАДКА ВЕДОМОСТИ"}
 		if stage==2 and not bool(state.get("warehouse_terminal_reading",false)):
-			return {"key":"warehouse_register","kind":"match","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  СВЕРКА ВЕДОМОСТИ"}
+			return {"key":"warehouse_register","kind":"inspect","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  ОСМОТР ПРЕДМЕТОВ","inspect_profile":"stock"}
 	if mode=="boss":
 		if stage==0 and not bool(state.get("commander_terminal_started",false)):
-			return {"key":"commander_message","kind":"missing","pos":checkpoint,"title":"АРХИВ  /  НАЙДЕННОЕ ДОНЕСЕНИЕ"}
+			return {"key":"commander_message","kind":"inspect","pos":checkpoint,"title":"АРХИВ  /  ОСМОТР НАЙДЕННЫХ ВЕЩЕЙ","inspect_profile":"archive"}
 		if stage==2 and int(state.get("archive_step",0))==3 and not bool(state.get("commander_terminal_verified",false)):
 			return {"key":"commander_archive","kind":"sort","pos":zone,"title":"АРХИВ  /  ХРОНОЛОГИЯ ЗАПИСЕЙ"}
 	if mode=="rescue":
@@ -2321,7 +2321,7 @@ func status_text() -> String:
 				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
 				if carrying:return "Ведомость · затем E" if not bool(state.get("warehouse_terminal_started",false)) else "Ведомость · партии %d/3"%int(state.get("inventory_confirmed",0))
 				if not bool(state.get("warehouse_terminal_started",false)):return "Раскладка [E]"
-			if stage==2:return "Учёт %dс"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("warehouse_terminal_reading",false)) else "Сверка [E]"
+			if stage==2:return "Учёт %dс"%maxi(0,ceili(float(route[2][3])-stage_time)) if bool(state.get("warehouse_terminal_reading",false)) else "Осмотр [E]"
 		if stage == 0:
 			return "Ведомость · партии %d/3" % int(state.get("inventory_confirmed",0))
 		if stage == 1:

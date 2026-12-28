@@ -1,4 +1,5 @@
 extends Node
+const INSPECT:=preload("res://tests/inspect_puzzle_driver.gd")
 ## Three targeted fictional stock record scenarios.
 const SCENE:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -41,10 +42,9 @@ func _run()->void:
 	p.global_position=obj.zone;obj.tick(2.0)
 	var wait_gate:=obj.stage==2 and obj.stage_time==0.0
 	world._open_field_terminal(p)
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var inspected_final:bool=INSPECT.partial(panel) and INSPECT.solve(panel)
 	p.global_position+=Vector2(120,120);obj.tick(18.1)
-	var c:bool=wait_gate and obj.stage==3 and not obj.done and not panel.visible and not p.input_locked
+	var c:bool=inspected_final and wait_gate and obj.stage==3 and not obj.done and not panel.visible and not p.input_locked
 	print("WAREHOUSE_TERMINAL entry_resume=",a," inspect_and_deliver=",b," verify_and_process=",c)
 	obj.cleanup();obj=null;world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)

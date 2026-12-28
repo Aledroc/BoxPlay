@@ -1,4 +1,5 @@
 extends Node
+const INSPECT:=preload("res://tests/inspect_puzzle_driver.gd")
 ## Civilian paper inventory only; stop at transition into the later stage.
 const WORLD:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -69,15 +70,21 @@ func _run()->void:
 	var remaining:bool=obj.state.inventory_confirmed==2 and status_matches(w,obj,"2/3","партии",points[1])
 	p.global_position=points[1];obj.tick(5.1)
 	p.global_position=obj.zone;obj.tick(2.)
-	var wait_gate:bool=obj.stage==2 and obj.stage_time==0. and status_matches(w,obj,"Сверка [E]","сверка ведомости",obj.zone)
+	var wait_gate:bool=obj.stage==2 and obj.stage_time==0. and status_matches(w,obj,"Осмотр [E]","осмотрите учётные предметы",obj.zone)
 	var b:bool=paper_delivered and remaining and wait_gate
 	await capture(w,p,"registry",obj.zone)
-	if not w._open_field_terminal(p):get_tree().quit(1);return
-	for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
+	if not INSPECT.open_e(w):get_tree().quit(1);return
+	await capture(w,p,"stock-inspection",obj.zone)
+	var inspection_partial:bool=INSPECT.partial(panel,true) and not bool(obj.state.get("warehouse_terminal_reading",false))
+	var inspection_layout:Array=panel.puzzle.values.duplicate()
+	w._close_field_terminal();INSPECT.open_e(w)
+	var inspection_saved:bool=panel.puzzle.values==inspection_layout
+	await capture(w,p,"stock-inspection-progress",obj.zone)
+	var inspection_done:bool=INSPECT.solve(panel,true)
 	p.global_position=obj.zone+Vector2(120,120);obj.tick(4.)
 	var working:bool=obj.stage==2 and is_equal_approx(obj.stage_time,4.) and status_matches(w,obj,"Учёт 14с","можно отойти",obj.zone)
 	await capture(w,p,"processing",obj.zone)
 	obj.tick(14.1)
-	var c:bool=working and obj.stage==3 and not obj.done and not panel.visible and not p.input_locked
+	var c:bool=inspection_partial and inspection_saved and inspection_done and working and obj.stage==3 and not obj.done and not panel.visible and not p.input_locked
 	print("STOCK_GUIDANCE_RESULT seed=",seed_value," input_and_document=",a," inventory_and_registry=",b," processing=",c)
 	get_tree().quit(0 if a and b and c else 1)

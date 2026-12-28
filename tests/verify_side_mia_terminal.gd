@@ -1,4 +1,5 @@
 extends Node
+const INSPECT:=preload("res://tests/inspect_puzzle_driver.gd")
 const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 const WORLD:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -50,21 +51,18 @@ func _run()->void:
 	var event:=InputEventMouseButton.new();event.button_index=MOUSE_BUTTON_RIGHT;event.pressed=true
 	event.position=job.pin()/map.map_size*map.size
 	hud._on_map_gui_input(event);hud.toggle_tactical_map()
-	var selected:bool=hud.tracked_side_index==idx and await check_route(world,idx,job.trace,"ЗАПИСЬ")
+	var selected:bool=hud.tracked_side_index==idx and await check_route(world,idx,job.trace,"ОСМОТР")
 	var gate:bool=is_zero_approx(job.elapsed) and not job.scout.visible
-	if not world._open_field_terminal(p):get_tree().quit(1);return
+	if not INSPECT.open_e(world):get_tree().quit(1);return
 	var panel:Control=world._field_terminal
-	var target:Array=panel.puzzle.target
-	var blanks:Array=[]
-	for i in panel.puzzle.values.size():
-		if panel.puzzle.values[i]==-1:blanks.append(i)
-	panel.cursor=(int(target[blanks[0]])+1)%4;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[blanks[0]]==-1
-	panel.cursor=int(target[blanks[0]]);panel.command("confirm")
-	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[blanks[0]]==target[blanks[0]]
-	panel.cursor=int(target[blanks[1]]);panel.command("confirm")
-	var a:bool=gate and selected and wrong and saved and job.state.mia_terminal_started and not p.input_locked
+	await capture(world,"00-inspection",job.trace)
+	var partial:bool=INSPECT.partial(panel,true) and not bool(job.state.get("mia_terminal_started",false))
+	var retained:Array=panel.puzzle.values.duplicate()
+	world._close_field_terminal();INSPECT.open_e(world)
+	var saved:bool=panel.puzzle.values==retained
+	await capture(world,"00-inspection-progress",job.trace)
+	var inspection_done:bool=INSPECT.solve(panel,true)
+	var a:bool=gate and selected and partial and saved and inspection_done and job.state.mia_terminal_started and not p.input_locked
 	p.global_position+=Vector2(120,120);job.tick(3.1)
 	var found:bool=job.stage==1 and job.scout.visible and not job.done
 	p.global_position=job.scout.global_position

@@ -36,7 +36,7 @@ var state:Dictionary={}
 func field_terminal_offer()->Dictionary:
 	if not ready or done:return {}
 	if stage==0 and not bool(state.get("mia_terminal_started",false)):
-		return {"key":"mia_record","kind":"missing","pos":trace,"title":"ПОСТ СПАСЕНИЯ  /  ЗАПИСЬ ПАТРУЛЯ","stage":0}
+		return {"key":"mia_record","kind":"inspect","pos":trace,"title":"ПОСТ СПАСЕНИЯ  /  ОСМОТР ВЕЩЕЙ ПАТРУЛЯ","stage":0,"inspect_profile":"patrol"}
 	if stage==3 and not bool(state.get("mia_terminal_received",false)):
 		return {"key":"mia_receipt","kind":"audit","pos":meeting,"title":"ПОСТ СПАСЕНИЯ  /  РЕВИЗИЯ ТАБЕЛЯ","stage":3}
 	return {}
@@ -182,7 +182,7 @@ func progress()->float:
 
 func status()->String:
 	match stage:
-		0:return "E · ЗАПИСЬ ПАТРУЛЯ" if world.field_terminal_enabled() and not bool(state.get("mia_terminal_started",false)) else "СЛЕД %d%%"%roundi(elapsed/HOLD*100.)
+		0:return "E · ОСМОТР ВЕЩЕЙ ПАТРУЛЯ" if world.field_terminal_enabled() and not bool(state.get("mia_terminal_started",false)) else "СЛЕД %d%%"%roundi(elapsed/HOLD*100.)
 		1:return "E · ВЫЖИВШИЙ"
 		2:return "E · ВЫЖИВШИЙ" if follow_owner<=0 else "К ПУНКТУ · %d%%"%roundi(walk_ratio*100.)
 	return "ГОТОВО" if done else "E · ТАБЕЛЬ: РЕВИЗИЯ"
