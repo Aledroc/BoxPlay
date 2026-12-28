@@ -3,8 +3,7 @@ extends Node2D
 
 const SCORCH_MARK_TEX: Texture2D = preload("res://assets/effects/scorch_mark.png")
 const MAX_SCORCH_DECALS := 36
-
-static var _active_decals: Array[Node2D] = []
+const ACTIVE_SCORCH_GROUP := "active_scorch_decals"
 
 @export var mark_radius: float = 36.0
 @export var scorch_color: Color = Color(1.0, 1.0, 1.0, 1.0)
@@ -27,22 +26,27 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	_active_decals.erase(self)
+	pass
 
 
 func _register_decal() -> void:
-	var write_idx := 0
-	for i in range(_active_decals.size()):
-		var d := _active_decals[i]
+	add_to_group(ACTIVE_SCORCH_GROUP)
+	if not is_inside_tree():
+		return
+	var decals := get_tree().get_nodes_in_group(ACTIVE_SCORCH_GROUP)
+	var live_count := 0
+	for d in decals:
 		if is_instance_valid(d) and not d.is_queued_for_deletion():
-			_active_decals[write_idx] = d
-			write_idx += 1
-	_active_decals.resize(write_idx)
-	_active_decals.append(self)
-	while _active_decals.size() > MAX_SCORCH_DECALS:
-		var victim := _active_decals.pop_front() as Node2D
-		if is_instance_valid(victim) and victim != self:
-			victim.queue_free()
+			live_count += 1
+	if live_count <= MAX_SCORCH_DECALS:
+		return
+	var to_evict := live_count - MAX_SCORCH_DECALS
+	for d in decals:
+		if to_evict <= 0:
+			break
+		if d != self and is_instance_valid(d) and not d.is_queued_for_deletion():
+			d.queue_free()
+			to_evict -= 1
 
 
 func _setup_sprites() -> void:

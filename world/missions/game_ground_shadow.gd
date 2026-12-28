@@ -316,6 +316,7 @@ static func sample_art_light(tree:SceneTree,world:Vector2)->Dictionary:
 	var nearby:PointLight2D
 	var nearest:=INF
 	for candidate in _active_lights:
+		if not is_instance_valid(candidate):continue
 		var light:=candidate as PointLight2D
 		var toward:=light.global_position-world
 		if toward.length_squared()<64. or toward.length_squared()>420.*420.:continue
