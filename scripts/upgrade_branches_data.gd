@@ -572,6 +572,15 @@ const WEAPON_BRANCHES: Dictionary = {
 }
 
 const STRATAGEM_BRANCHES: Dictionary = {
+ "pack_repair":[
+  {"id":"a","title":"Резерв","role":"Конечный запас восстановления транспорта","visual_style":"Охристый комплект с отметкой запаса","accent_color":Color("c6a575"),"tiers":[
+   {"level":1,"title":"Четвёртая порция","desc":"4 вместо 3 игровых порций","cost":{"dogtag":2},"effects":{"pack_level":1}},
+   {"level":2,"title":"Расширенное восстановление","desc":"32% вместо 25% максимальных HP транспорта","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
+   {"level":3,"title":"Полевой резерв","desc":"Пустой ранец принимает одну порцию из конечного полевого подсумка, если остальные запасы полны","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]},
+  {"id":"b","title":"Механик","role":"Работа в паре","visual_style":"Знак повреждённой машины рядом с механиком","accent_color":Color("d4c28e"),"tiers":[
+   {"level":1,"title":"Быстрая помощь","desc":"−25% времени игрового обслуживания","cost":{"dogtag":2},"effects":{"pack_level":1}},
+   {"level":2,"title":"Диаграмма состояния","desc":"Отметка повреждённого транспорта в пределах 140 ед.","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
+   {"level":3,"title":"Экипажная экономия","desc":"Один раз за доставленный ранец совместная помощь возвращает порцию","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]}],
  "pack_supply":[
   {"id":"a","title":"Запасы","role":"Конечный запас отряда","visual_style":"Полевой ранец с полосатой карточкой остатка","accent_color":Color("c3bd79"),"tiers":[
    {"level":1,"title":"Дополнительная порция","desc":"4 вместо 3 порций","cost":{"dogtag":2},"effects":{"pack_level":1}},

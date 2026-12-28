@@ -1803,7 +1803,7 @@ func _input(event:InputEvent)->void:
 	if not is_instance_valid(actor) or actor.is_dead or actor.map_open or actor.airlift_active:return
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:
 		_close_field_terminal();get_viewport().set_input_as_handled();return
-	if is_instance_valid(field_packs) and (field_packs.sessions.has(actor.player_index) or event.shift_pressed):
+	if is_instance_valid(field_packs) and (field_packs.sessions.has(actor.player_index) or field_packs.repair_requests.has(actor.player_index) or event.shift_pressed):
 		var pack_action:Dictionary=field_packs.action_for(actor,event.shift_pressed)
 		if not pack_action.is_empty() and str(pack_action.action)!="none":
 			if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_pack",int(event.shift_pressed))
@@ -1832,6 +1832,14 @@ func _input(event:InputEvent)->void:
 	if _escort_near_obstacle(actor):
 		get_viewport().set_input_as_handled()
 		return
+	# A repair operative gets the contextual action before boarding. Ordinary
+	# E still exits/boards vehicles; Shift+E approves only an actual request.
+	if is_instance_valid(field_packs):
+		var repair_action:Dictionary=field_packs.action_for(actor)
+		if str(repair_action.get("action",""))=="repair" or (str(repair_action.get("action",""))=="take" and field_packs.packs[int(repair_action.id)].kind=="pack_repair"):
+			if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_pack",0)
+			else:field_packs.interact(actor)
+			get_viewport().set_input_as_handled();return
 	var vehicle:=FurryMech.nearest_for(actor)
 	var jeep:=JeepM151.nearest_for(actor)
 	if is_instance_valid(jeep) and (actor in jeep.riders or not is_instance_valid(vehicle) or (vehicle.driver!=actor and jeep.global_position.distance_to(actor.global_position)<=vehicle.global_position.distance_to(actor.global_position))):return
@@ -2473,6 +2481,7 @@ func get_mission_state()->Dictionary:
 	var state:=super.get_mission_state()
 	if is_instance_valid(field_packs) and not _is_lan_client() and not field_packs.packs.is_empty():
 		state["fp"]=field_packs.pack_state();state["fa"]=field_packs.session_state()
+		if not field_packs.repair_requests.is_empty():state["fr"]=field_packs.request_state()
 	# A single mask, no per-district coordinates or event history.
 	if not _is_lan_client() and not side_jobs.is_empty():
 		_refresh_side_intel()
@@ -3752,6 +3761,7 @@ func _on_field_stash_collected(_crate:SupplyPickup,actor:PlayerEntity,result:Dic
 	if int(result.get("reserve",0))>0:parts.append("запас +%d"%int(result.reserve))
 	if int(result.get("grenades",0))>0:parts.append("гранаты +%d"%int(result.grenades))
 	if int(result.get("medkits",0))>0:parts.append("аптечки +%d"%int(result.medkits))
+	if int(result.get("repair",0))>0:parts.append("Клёпка +1 порция")
 	if not parts.is_empty():_notify("ПОЛЕВЫЕ ПРИПАСЫ · %s · %s"%[actor.player_name," / ".join(parts)])
 
 
@@ -6684,7 +6694,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		if state.has("ftb"):_apply_side_terminal_mask(int(state.ftb))
 		_apply_side_rows()
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
-	if is_instance_valid(field_packs):field_packs.apply_state(state.get("fp",PackedFloat32Array()),state.get("fa",PackedFloat32Array()))
+	if is_instance_valid(field_packs):field_packs.apply_state(state.get("fp",PackedFloat32Array()),state.get("fa",PackedFloat32Array()),state.get("fr",PackedFloat32Array()))
 	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))
 	# A reliable admission can be followed by a snapshot after the flight
 	# has already ended. Do not leave an already alive new replica hidden

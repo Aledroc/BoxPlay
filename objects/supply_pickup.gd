@@ -101,6 +101,12 @@ func _collect_by(player: PlayerEntity) -> void:
 	var field_cache:=bool(get_meta("field_cache",false))
 	if field_cache:
 		result=player.apply_field_supply()
+		# A stocked operative may use a finite cache to refill the tier-three
+		# repair pack once. No double receipt alongside ordinary supplies.
+		if not bool(result.get("applied",false)):
+			var mission:Node=player
+			while is_instance_valid(mission) and not mission is MissionWorld:mission=mission.get_parent()
+			if is_instance_valid(mission) and is_instance_valid(mission.field_packs) and mission.field_packs.try_refill_repair(player):result={"applied":true,"repair":1,"message":"Клёпка +1"}
 		# A stocked operative must not waste a finite shared find.
 		if not bool(result.get("applied",false)):return
 	is_available = false

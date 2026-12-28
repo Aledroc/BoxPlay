@@ -1,11 +1,15 @@
 extends Node2D
 ## Pure fictional game inventory. One mutable record per delivered pack;
 ## owner=0 means on the ground. Only authority changes ownership or stock.
-const TYPES:Array[String]=["pack_supply","pack_medical"]
+const TYPES:Array[String]=["pack_supply","pack_medical","pack_repair"]
 const REACH:=46.
+const REPAIR_REACH:=67.
+const REPAIR_REQUEST_SECONDS:=8.
 var world:MissionWorld
 var packs:Dictionary={}
 var sessions:Dictionary={}
+var repair_requests:Dictionary={}
+var repair_hint:Label
 var art:Dictionary={}
 var next_id:=1
 var prompt:Label
@@ -19,21 +23,21 @@ func setup(w:MissionWorld)->void:
  prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;add_child(prompt);prompt.hide()
 
 func is_pack(id:String)->bool:return id in TYPES
-func _name(id:String)->String:return "ТЫЛОВИК" if id=="pack_supply" else "ШОВ"
+func _name(id:String)->String:return str({"pack_supply":"ТЫЛОВИК","pack_medical":"ШОВ","pack_repair":"КЛЁПКА"}.get(id,"РАНЕЦ"))
 func _owned(slot:int)->int:
  for uid in packs:
   if int(packs[uid].owner)==slot:return int(uid)
  return 0
 func _eligible(p:PlayerEntity)->bool:
  return not world._finished and world._rescue_claim_eligible(p) and not p.carrying_cargo and not p.is_diving and not p.is_stunned() and not p.is_healing and not p.stratagem_input_active and not p.stratagem_holding and not p.operation_grenade_selected and p.brush_clear_timer<=0. and not p.is_fitting_backwear() and not is_instance_valid(p.network_mech)
-func _context(p:PlayerEntity)->bool:
+func _context(p:PlayerEntity,allow_jeep:bool=false)->bool:
  if not _eligible(p):return false
  if world.field_terminal_enabled() and not world._nearest_field_terminal_offer(p,50.).is_empty():return false
  if not world._nearest_medical_search(p,36.).is_empty() or not world._nearest_archive_action(p,48.,true).is_empty() or not world._nearest_rescue_prepare(p,34.,true).is_empty() or not world._nearest_capture_prepare(p,42.,true).is_empty() or not world._nearest_dispatch_action(p,42.,true).is_empty():return false
  if world._medical_stock_eligible(p) and not world._nearest_medical_stock(p,36.).is_empty():return false
  if not world._nearest_rescue_target(p).is_empty() or world._escort_near_obstacle(p):return false
  if world.phase=="extraction" and world.extraction_state=="idle" and world._near_extraction_terminal(p):return false
- return not (is_instance_valid(JeepM151.nearest_for(p)) or is_instance_valid(FurryMech.nearest_for(p)) or is_instance_valid(world._nearest_trophy_for(p)))
+ return not ((not allow_jeep and is_instance_valid(JeepM151.nearest_for(p))) or is_instance_valid(FurryMech.nearest_for(p)) or is_instance_valid(world._nearest_trophy_for(p)))
 
 func deliver(kind:String,pos:Vector2,mods:Dictionary)->int:
  if world._is_lan_client() or not is_pack(kind) or not pos.is_finite():return 0
@@ -62,6 +66,7 @@ func _near_ground(p:PlayerEntity)->int:
 func _needs(p:PlayerEntity,kind:String,record:Dictionary)->bool:
  if not is_instance_valid(p) or p.is_dead or p.input_locked or p.airlift_active or p.is_healing or not p.visible:return false
  if kind=="pack_supply":return p.field_supply_available()
+ if kind=="pack_repair":return false
  return p.health<p.max_health-.01 or (str(record.branch)=="a" and int(record.level)>=3 and (p.is_burning() or p.is_poisoned()))
 
 func _target(p:PlayerEntity,record:Dictionary)->PlayerEntity:
@@ -74,19 +79,91 @@ func _target(p:PlayerEntity,record:Dictionary)->PlayerEntity:
  if is_instance_valid(best):return best
  return p if _needs(p,record.kind,record) else null
 
+# Vehicle service is an abstract game-HP transaction. Never touches ammo,
+# acceleration, steering, weapon handling, or real components.
+func _repairable(car:JeepM151,p:PlayerEntity)->bool:
+ return is_instance_valid(car) and not car.is_dead and not car.is_queued_for_deletion() and is_instance_valid(p) and not p in car.riders and car.health<car.max_health-.01 and car.velocity.length()<3. and car.global_position.distance_to(p.global_position)<=REPAIR_REACH
+func _near_repair(p:PlayerEntity)->JeepM151:
+ if not is_instance_valid(p):return null
+ var best:JeepM151;var distance:=REPAIR_REACH+1.
+ for car in get_tree().get_nodes_in_group("vehicles"):
+  if not car is JeepM151 or not _repairable(car,p):continue
+  var d:float=p.global_position.distance_to(car.global_position)
+  if d<distance:distance=d;best=car
+ return best
+func _driver_slot(car:JeepM151)->int:
+ return car.driver.player_index if is_instance_valid(car) and is_instance_valid(car.driver) and not car.driver.is_dead else 0
+func _request_for_driver(slot:int)->int:
+ for helper in repair_requests:
+  if int(repair_requests[helper].driver)==slot:return int(helper)
+ return 0
+func _repair_busy(car:JeepM151)->bool:
+ for s in sessions.values():
+  if s.get("vehicle")==car or (s.has("pos") and Vector2(s.pos).distance_to(car.global_position)<8.):return true
+ for r in repair_requests.values():
+  if r.get("vehicle")==car or Vector2(r.pos).distance_to(car.global_position)<8.:return true
+ return false
+func _repair_pose(p:PlayerEntity,point:Vector2,progress:float)->void:
+ if not is_instance_valid(p):return
+ var direction:=p.global_position.direction_to(point)
+ if direction.length_squared()<.01:direction=p.facing_direction
+ p.set_meta("ally_aid_active",true);p.set_meta("ally_aid_direction",direction);p.set_meta("ally_aid_progress",clampf(progress,0.,1.))
+func _can_service(p:PlayerEntity,car:JeepM151,id:int,driver:int)->bool:
+ if not _eligible(p) or not _repairable(car,p) or not packs.has(id) or _driver_slot(car)!=driver:return false
+ var r:Dictionary=packs[id]
+ return int(r.owner)==p.player_index and r.kind=="pack_repair" and int(r.charges)>0 and float(r.cooldown)<=0.
+func _begin_service(p:PlayerEntity,car:JeepM151,id:int,driver:int)->bool:
+ if not _can_service(p,car,id,driver) or p.is_aiding_ally():return false
+ var r:Dictionary=packs[id];var duration:=2.2 if driver>0 else 3.2
+ if r.branch=="b" and int(r.level)>=1:duration*=.75
+ if driver>0 and "crew_vehicle" in world.squad_support_ids:duration*=.85
+ sessions[p.player_index]={"id":id,"target":0,"vehicle":car,"driver":driver,"pos":car.global_position,"remaining":duration,"duration":duration,"origin":p.global_position,"hp":p.health}
+ _repair_pose(p,car.global_position,0.);return true
+func _approve_service(driver:PlayerEntity)->bool:
+ if world._is_lan_client() or not is_instance_valid(driver) or driver.is_dead or driver.map_open:return false
+ var slot:=_request_for_driver(driver.player_index)
+ if slot<=0:return false
+ var r:Dictionary=repair_requests[slot];repair_requests.erase(slot)
+ var helper:=world._get_player_by_index(slot);var car:JeepM151=r.get("vehicle")
+ if not is_instance_valid(car) or car.driver!=driver:return false
+ return _begin_service(helper,car,int(r.id),driver.player_index)
+func _ask_service(p:PlayerEntity,car:JeepM151,id:int)->bool:
+ if _repair_busy(car) or not _can_service(p,car,id,_driver_slot(car)):return false
+ var slot:=_driver_slot(car)
+ if slot==0:return _begin_service(p,car,id,0)
+ repair_requests[p.player_index]={"id":id,"vehicle":car,"driver":slot,"pos":car.global_position,"ttl":REPAIR_REQUEST_SECONDS}
+ world._notify("КЛЁПКА · ЗАПРОС ЭКИПАЖУ");return true
+func try_refill_repair(p:PlayerEntity)->bool:
+ if world._is_lan_client() or not is_instance_valid(p) or p.is_dead:return false
+ var id:=_owned(p.player_index)
+ if id<=0:return false
+ var r:Dictionary=packs[id]
+ if r.kind!="pack_repair" or r.branch!="a" or int(r.level)<3 or int(r.charges)!=0:return false
+ r.charges=1;world._notify("КЛЁПКА · +1 ПОРЦИЯ ИЗ ПОДСУМКА");return true
+
 func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
  if not is_instance_valid(p) or (packs.is_empty() and sessions.is_empty()):return {}
  var slot:=p.player_index
  if sessions.has(slot):return {"action":"cancel","pos":p.global_position,"caption":"[E] ОТМЕНА"}
  var held:=_owned(slot)
+ var request:=_request_for_driver(slot)
+ if drop and request>0:return {"action":"approve","pos":p.global_position}
+ if repair_requests.has(slot):return {"action":"cancel_request","pos":p.global_position,"caption":"ОЖИДАНИЕ · [E] ОТМЕНА"}
  if drop:return {"action":"drop","id":held} if held>0 and _eligible(p) else {}
- if not _context(p) or p.is_aiding_ally():return {}
+ var fixing:bool=held>0 and packs[held].kind=="pack_repair"
  var near:=_near_ground(p)
+ var near_repair:bool=near>0 and packs[near].kind=="pack_repair"
+ if not _context(p,fixing or near_repair) or p.is_aiding_ally():return {}
  if near>0:
   var rec:Dictionary=packs[near]
   return {"action":"take","id":near,"pos":rec.pos,"caption":"[E] %s · %d ПОРЦ."%[_name(rec.kind),rec.charges]}
  if held<=0:return {}
  var rec:Dictionary=packs[held]
+ if fixing:
+  var car:=_near_repair(p)
+  if is_instance_valid(car) and int(rec.charges)>0 and float(rec.cooldown)<=0. and not _repair_busy(car):
+   return {"action":"repair","id":held,"vehicle":car,"pos":car.global_position,"caption":"[E] КЛЁПКА · %d · %s"%[rec.charges,"ЗАПРОС" if _driver_slot(car)>0 else "ПОМОЩЬ"]}
+  return {"action":"none","pos":p.global_position,"caption":"КЛЁПКА · %d · [SHIFT+E] СНЯТЬ"%rec.charges}
  var target:=_target(p,rec)
  if int(rec.charges)<=0 or not is_instance_valid(target) or float(rec.cooldown)>0.:
   return {"action":"none","pos":p.global_position,"caption":"%s · %d · [SHIFT+E] СНЯТЬ"%[_name(rec.kind),rec.charges]}
@@ -97,6 +174,9 @@ func interact(p:PlayerEntity,drop:bool=false)->bool:
  var a:=action_for(p,drop)
  var slot:=p.player_index
  match str(a.get("action","")):
+  "approve":return _approve_service(p)
+  "cancel_request":repair_requests.erase(slot);return true
+  "repair":return _ask_service(p,a.vehicle,int(a.id))
   "cancel":_end(slot,false);return true
   "drop":drop_for(p);return true
   "take":
@@ -120,7 +200,9 @@ func interact(p:PlayerEntity,drop:bool=false)->bool:
 
 func drop_for(p:PlayerEntity)->void:
  if not is_instance_valid(p) or world._is_lan_client():return
- var slot:=p.player_index;_end(slot,false)
+ var slot:=p.player_index;_end(slot,false);repair_requests.erase(slot)
+ for helper in repair_requests.keys():
+  if int(repair_requests[helper].driver)==slot:repair_requests.erase(helper)
  var uid:=_owned(slot)
  if uid==0:return
  var rec:Dictionary=packs[uid];rec.owner=0;rec.pos=p.global_position
@@ -134,7 +216,15 @@ func _end(slot:int,complete:bool)->void:
  world._clear_ally_aid_pose(p)
  if not complete or world._is_lan_client() or not packs.has(int(s.id)):return
  var rec:Dictionary=packs[int(s.id)]
- if int(rec.owner)!=slot or int(rec.charges)<=0 or not _needs(q,rec.kind,rec):return
+ if int(rec.owner)!=slot or int(rec.charges)<=0:return
+ if rec.kind=="pack_repair":
+  var car:JeepM151=s.get("vehicle")
+  if not _can_service(p,car,int(s.id),int(s.driver)):return
+  car.health=minf(car.max_health,car.health+car.max_health*(.32 if rec.branch=="a" and int(rec.level)>=2 else .25));car._bar.queue_redraw()
+  rec.charges=int(rec.charges)-1
+  if int(s.driver)>0 and rec.branch=="b" and int(rec.level)>=3 and not bool(rec.rebated):rec.rebated=true;rec.charges=int(rec.charges)+1
+  rec.cooldown=.75;world._notify("КЛЁПКА · ТРАНСПОРТ · %d"%rec.charges);return
+ if not _needs(q,rec.kind,rec):return
  var used:=false
  if rec.kind=="pack_supply":used=bool(q.apply_field_supply().get("applied",false))
  else:
@@ -153,8 +243,19 @@ func _end(slot:int,complete:bool)->void:
 func tick(dt:float)->void:
  if not world._is_lan_client():
   for rec in packs.values():rec.cooldown=maxf(0.,float(rec.cooldown)-dt)
+  for slot in repair_requests.keys():
+   var r:Dictionary=repair_requests[slot];r.ttl=maxf(0.,float(r.ttl)-dt)
+   var p:=world._get_player_by_index(int(slot));var car:JeepM151=r.get("vehicle")
+   if float(r.ttl)<=0. or not _can_service(p,car,int(r.id),int(r.driver)):repair_requests.erase(slot)
   for slot in sessions.keys():
    var s:Dictionary=sessions[slot];var p:=world._get_player_by_index(int(slot));var q:=world._get_player_by_index(int(s.target))
+   if s.has("vehicle"):
+    var car:JeepM151=s.get("vehicle")
+    if not _can_service(p,car,int(s.id),int(s.driver)) or p.health<float(s.hp)-.01 or p.global_position.distance_to(Vector2(s.origin))>13. or car.global_position.distance_to(Vector2(s.pos))>8.:
+     _end(int(slot),false);continue
+    s.remaining=maxf(0.,float(s.remaining)-dt);_repair_pose(p,car.global_position,1.-float(s.remaining)/float(s.duration))
+    if float(s.remaining)<=0.:_end(int(slot),true)
+    continue
    if not _eligible(p) or not is_instance_valid(q) or not packs.has(int(s.id)) or int(packs[int(s.id)].owner)!=int(slot) or not _needs(q,packs[int(s.id)].kind,packs[int(s.id)]) or p.health<float(s.hp)-.01 or p.global_position.distance_to(Vector2(s.origin))>13. or p.global_position.distance_to(q.global_position)>REACH+5.:
     _end(int(slot),false);continue
    s.remaining=maxf(0.,float(s.remaining)-dt);world._update_ally_aid_pose(p,q,1.-float(s.remaining)/float(s.duration))
@@ -166,11 +267,14 @@ func _update_prompt()->void:
  prompt.hide()
  var p:=world._get_local_player()
  if not is_instance_valid(p):return
+ var request:=_request_for_driver(p.player_index)
+ if request>0 and not p.map_open and not p.is_dead:
+  prompt.text="[SHIFT+E] СОГЛАСОВАТЬ · [E] ВЫЙТИ";prompt.size=Vector2(280,20);prompt.global_position=p.global_position+Vector2(-140,-65);prompt.show();return
  var a:=action_for(p)
  if a.is_empty():return
  var caption:=str(a.get("caption",""))
  if sessions.has(p.player_index):
-  var s:Dictionary=sessions[p.player_index];caption="ПЕРЕДАЧА · %d%% · [E] ОТМЕНА"%roundi(100.*(1.-float(s.remaining)/float(s.duration)))
+  var s:Dictionary=sessions[p.player_index];caption=("ОБСЛУЖИВАНИЕ · %d%% · [E] ОТМЕНА" if s.has("pos") else "ПЕРЕДАЧА · %d%% · [E] ОТМЕНА")%roundi(100.*(1.-float(s.remaining)/float(s.duration)))
  prompt.text=caption;prompt.size=Vector2(280,20);prompt.global_position=Vector2(a.get("pos",p.global_position))+Vector2(-140,11 if str(a.action)=="none" else -65 if str(a.action)!="take" else -38);prompt.show()
 
 # Tier-three assistance is visible to nearby squadmates only. No hidden
@@ -178,7 +282,19 @@ func _update_prompt()->void:
 func _update_team_labels()->void:
  var local:=world._get_local_player()
  for label in team_labels.values():label.hide()
+ if is_instance_valid(repair_hint):repair_hint.hide()
  if not is_instance_valid(local) or local.is_dead or local.map_open:return
+ var rid:=_owned(local.player_index)
+ if rid>0 and packs[rid].kind=="pack_repair" and packs[rid].branch=="b" and int(packs[rid].level)>=2:
+  var nearest:JeepM151;var dist:=140.
+  for car in get_tree().get_nodes_in_group("vehicles"):
+   if not car is JeepM151 or car.is_dead or car.health>=car.max_health-.01:continue
+   var d:float=local.global_position.distance_to(car.global_position)
+   if d<dist:dist=d;nearest=car
+  if is_instance_valid(nearest):
+   if not is_instance_valid(repair_hint):
+    repair_hint=Label.new();repair_hint.z_index=9;repair_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE;repair_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;repair_hint.add_theme_font_override("font",VietnamTheme.FONT_BOLD);repair_hint.add_theme_font_size_override("font_size",10);repair_hint.add_theme_color_override("font_color",Color("#d9d4a0"));repair_hint.add_theme_color_override("font_outline_color",Color("#141b11"));repair_hint.add_theme_constant_override("outline_size",3);add_child(repair_hint)
+   repair_hint.text="ТРАНСПОРТ · %d%%"%roundi(nearest.health/maxf(1.,nearest.max_health)*100.);repair_hint.size=Vector2(130,16);repair_hint.global_position=nearest.global_position+Vector2(-65,-85);repair_hint.show()
  for uid in packs:
   var record:Dictionary=packs[uid]
   if int(record.owner)<=0 or int(record.level)<3:continue
@@ -223,10 +339,17 @@ func pack_state()->PackedFloat32Array:
 func session_state()->PackedFloat32Array:
  var wire:=PackedFloat32Array()
  for slot in sessions:
-  var r:Dictionary=sessions[slot];wire.append_array(PackedFloat32Array([slot,r.id,r.target,r.remaining,r.duration]))
+  var r:Dictionary=sessions[slot];var pos:Vector2=r.get("pos",Vector2.ZERO);wire.append_array(PackedFloat32Array([slot,r.id,r.target,r.remaining,r.duration,int(r.has("pos")),pos.x,pos.y]))
  return wire
-func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array)->void:
- if not world._is_lan_client() or wire.size()%9!=0 or poses.size()%5!=0:return
+func request_state()->PackedFloat32Array:
+ var wire:=PackedFloat32Array()
+ for slot in repair_requests:
+  var r:Dictionary=repair_requests[slot];wire.append_array(PackedFloat32Array([slot,r.id,r.driver,r.ttl,r.pos.x,r.pos.y]))
+ return wire
+func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array,requests:PackedFloat32Array=PackedFloat32Array())->void:
+ if not world._is_lan_client() or wire.size()%9!=0 or poses.size()%8!=0 or requests.size()%6!=0:return
+ repair_requests.clear()
+ for i in range(0,requests.size(),6):repair_requests[int(requests[i])]={"id":int(requests[i+1]),"driver":int(requests[i+2]),"ttl":requests[i+3],"pos":Vector2(requests[i+4],requests[i+5])}
  packs.clear()
  for i in range(0,wire.size(),9):
   var kind:=int(wire[i+1])
@@ -238,11 +361,14 @@ func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array)->void:
   if id>0 and old!=str(packs[id].kind):p.set_meta("operation_backwear",packs[id].kind);p.set_meta("operation_backwear_animate",false)
   elif id==0 and is_pack(old):p.set_meta("operation_backwear","");p.set_meta("operation_backwear_animate",false)
  var next:Dictionary={}
- for i in range(0,poses.size(),5):
+ for i in range(0,poses.size(),8):
   var slot:=int(poses[i]);var p:=world._get_player_by_index(slot);var q:=world._get_player_by_index(int(poses[i+2]))
-  if not is_instance_valid(p) or not is_instance_valid(q):continue
+  var repair:=bool(poses[i+5])
+  if not is_instance_valid(p) or (not repair and not is_instance_valid(q)):continue
   next[slot]={"id":int(poses[i+1]),"target":int(poses[i+2]),"remaining":poses[i+3],"duration":poses[i+4]}
-  world._update_ally_aid_pose(p,q,1.-poses[i+3]/maxf(.01,poses[i+4]))
+  if repair:
+   var pos:=Vector2(poses[i+6],poses[i+7]);next[slot].pos=pos;_repair_pose(p,pos,1.-poses[i+3]/maxf(.01,poses[i+4]))
+  else:world._update_ally_aid_pose(p,q,1.-poses[i+3]/maxf(.01,poses[i+4]))
  for slot in sessions:
   if not next.has(slot):world._clear_ally_aid_pose(world._get_player_by_index(int(slot)))
  sessions=next;_sync_art()

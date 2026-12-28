@@ -81,6 +81,9 @@ def uv(i, pitch=0., kind="radio"):
      if kind=='medical':
       z+=patch([(.36,.565),(.64,.565),(.64,.82),(.36,.82)],'#ded4ad',.85)
       z+=patch([(.46,.59),(.54,.59),(.54,.655),(.60,.655),(.60,.725),(.54,.725),(.54,.79),(.46,.79),(.46,.725),(.40,.725),(.40,.655),(.46,.655)],'#9b5541',.3)
+     elif kind=='repair':
+      z+=patch([(.36,.565),(.64,.565),(.64,.82),(.36,.82)],'#c6a575',.85)
+      z+=patch([(.40,.70),(.55,.59),(.59,.62),(.53,.67),(.60,.71),(.56,.76),(.49,.72),(.43,.78)],'#51473a',.6)
      elif kind=='supply':
       z+=patch([(.36,.56),(.64,.56),(.64,.72),(.36,.72)],'#b9ab75',.80)
       z+=ll([(.40,.60),(.59,.60)],1.2,'#5a6145')
@@ -146,6 +149,8 @@ def uv(i, pitch=0., kind="radio"):
   v=mark(A+B1,'#778563',1.45)+line([(e[0]-.7,e[1]-.25,e[2]) for e in vv[:min(4,len(vv))]],.82,'#d4c393')
   straps.append((mean_depth(vv),v))
  main=''.join(v for _,v in sorted(shapes,key=lambda it:it[0]))+roll
+ if kind=='repair':
+  for old,new in {'#74784e':'#8c704a','#a09b69':'#b29a6c','#566348':'#63583e','#999665':'#b09a6b','#73805a':'#91784d','#808962':'#a48b5d','#81926b':'#9f865c','#5d7358':'#756143'}.items():main=main.replace(old,new)
  if kind=='medical':
   for old,new in {'#74784e':'#8c7961','#a09b69':'#b0a182','#566348':'#625c4e','#999665':'#9e8d6f','#73805a':'#82755a','#808962':'#93836b','#81926b':'#9f8c71','#5d7358':'#75694f'}.items():main=main.replace(old,new)
  return main,''.join(v for _,v in sorted(straps,key=lambda it:it[0]))
