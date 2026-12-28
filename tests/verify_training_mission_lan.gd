@@ -36,7 +36,13 @@ func _process(_delta:float)->void:
 		push_error(role+" training LAN timeout")
 		get_tree().quit(1);return
 	if role=="host" and first==0 and network.get_connected_peer_count()==1 and network.players_info.size()==2:
-		first=1;network.start_operation(SEED,2,{1:["pistol"],2:["pistol"]})
+		var seed_value:=-1
+		for seed in range(1,81):
+			if not MissionGenerator.generate_summary(seed,2).stations.any(func(st):return st.objective.mode=="defuse"):continue
+			var plan:=MissionGenerator.generate(seed,2)
+			if plan.stations.any(func(st):return st.objective.mode=="defuse" and not plan.mission_sites.get(st.index,{}).is_empty()):seed_value=seed;break
+		if seed_value<0:get_tree().quit(1);return
+		first=1;network.start_operation(seed_value,2,{1:["pistol"],2:["pistol"]})
 	if not is_instance_valid(world):
 		world=get_tree().current_scene as MissionWorld
 		if not is_instance_valid(world):return
@@ -45,6 +51,9 @@ func _process(_delta:float)->void:
 			if obj.mode=="defuse":
 				target=obj;break
 		assert(target!=null)
+		var site:Dictionary=world.plan.mission_sites.get(target.index,{})
+		if site.is_empty() or site.stage_points.size()!=3:failures+=1
+		print("TRAINING_SITE_HASH ",hash([site.get("parts",[]),site.get("stage_points",[])]))
 		print(role," TRAINING_LAN_READY index=",target.index)
 	if role=="host":
 		if ack==step and step<6:
@@ -110,19 +119,28 @@ func advance(n:int)->void:
 			assert(target.stage==1 and not client.carrying_cargo)
 			host.global_position=target.zone
 		2:
-			client.global_position=target.state.training_points[0];target.tick(2.5)
-			client.global_position+=Vector2(120,120);target.tick(4.0)
-			assert(is_equal_approx(float(target.state.training_hold),2.5))
+			client.global_position=target.state.training_terminal_pos;target.tick(2.5)
+			assert(target.stage_time==0.0)
 		3:
-			client.global_position=target.state.training_points[0];target.tick(6.1)
-			client.global_position=target.state.training_points[1];target.tick(6.1)
+			host.global_position=target.state.training_terminal_pos
+			assert(world._open_field_terminal(host))
+			var panel:Control=world._field_terminal
+			for i in panel.puzzle.target.size():
+				panel.cursor=int(panel.puzzle.target[i]);panel.command("confirm")
+			host.global_position+=Vector2(120,120);target.tick(12.1)
 			assert(target.state.training_step==2)
 		4:
-			client.global_position=target.state.training_points[2];target.tick(6.1)
+			target.tick(6.1)
 			assert(target.stage==2 and target.state.training_step==0)
 		5:
-			for i in 3:
-				client.global_position=target.state.training_points[i];target.tick(6.1)
+			host.global_position=target.state.training_terminal_pos
+			assert(world._open_field_terminal(host))
+			var panel:Control=world._field_terminal
+			for i in panel.puzzle.values.size():
+				panel.cursor=i
+				while int(panel.puzzle.values[i])!=int(panel.puzzle.target[i]):panel.command("up")
+			panel.command("confirm")
+			host.global_position+=Vector2(120,120);target.tick(18.1)
 			assert(target.stage==3 and not target.done)
 		6:
 			target.tick(.1)

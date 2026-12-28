@@ -1151,6 +1151,8 @@ func _terminal_map_caption(offer:Dictionary)->String:
 	if str(offer.get("key",""))=="upload_note":return "КОНТРОЛЬНАЯ ЗАПИСЬ"
 	if str(offer.get("key",""))=="upload_stamp":return "КОНТРОЛЬНЫЕ ПЕЧАТИ"
 	match str(offer.get("kind","")):
+		"match":return "СИМВОЛЫ"
+		"rotate":return "ПОВОРОТЫ"
 		"restore":return "ОЧИСТКА"
 		"inspect":return "ОСМОТР"
 		"audit":return "РЕВИЗИЯ"
