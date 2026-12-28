@@ -27,8 +27,9 @@ func _run()->void:
 	if seed_value<0:get_tree().quit(1);return
 	var w:=WORLD.instantiate() as MissionWorld
 	w.mission_seed=seed_value;w.difficulty_index=2;add_child(w)
-	await get_tree().process_frame;await get_tree().physics_frame;await get_tree().physics_frame
-	w.set_process(false);w.set_physics_process(false);w._end_intro();w.phase="station"
+	var begin:=Time.get_ticks_msec()
+	while w.phase=="landing" and Time.get_ticks_msec()-begin<55000:await get_tree().process_frame
+	w.set_process(false);w.set_physics_process(false)
 	var obj:MissionObjective
 	for task in w.objectives:
 		if task.mode=="clear":obj=task;break
@@ -43,14 +44,43 @@ func _run()->void:
 	if not w._open_field_terminal(p):get_tree().quit(1);return
 	var panel:Control=w._field_terminal
 	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
+	var expected:Array=[]
+	for point in points:
+		var relative:Vector2=(Vector2(point)-obj.zone+Vector2.ONE*450.)/100.
+		expected.append(clampi(floori(relative.x),0,8)+9*clampi(floori(relative.y),0,8))
+	var actual:bool=panel.puzzle.kind=="survey_chart" and target==expected
+	panel._survey_select((int(expected[0])+1)%81);panel.command("confirm")
 	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
+	panel._survey_select(int(expected[0]));panel.command("confirm")
 	panel.leave_requested.emit();w._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
+	var saved:bool=panel.puzzle.values[0]==expected[0]
+	if OS.get_cmdline_user_args().has("--capture"):
+		for i in 5:await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/lotus-survey/chart.png")
+	var panel_fit:bool=Rect2(Vector2.ZERO,get_viewport().get_visible_rect().size).encloses(panel._panel.get_global_rect())
+	var vp:=SubViewport.new();vp.disable_3d=true;vp.size=Vector2i(800,600);add_child(vp)
+	var panel_script:=preload("res://ui/field_terminal_panel.gd")
+	var compact:Control=panel_script.new();vp.add_child(compact)
+	compact.configure_survey_chart(w.plan,obj.zone)
+	compact.open_panel(panel_script.make_survey_chart(expected),0,"КАРТОТЕКА  /  ПОЛЕВОЙ ПЛАНШЕТ")
+	for i in 5:await get_tree().process_frame
+	var compact_fit:bool=Rect2(Vector2.ZERO,Vector2(800,600)).encloses(compact._panel.get_global_rect())
+	print("SURVEY_LAYOUT full=",panel_fit," compact=",compact_fit," bounds=",compact._panel.get_global_rect())
+	actual=actual and panel_fit and compact_fit
+	vp.queue_free()
+	var codec:=preload("res://world/missions/field_terminal_wire.gd")
+	var offer:=obj.field_terminal_offer();var wire:=codec.pack_state({"fto":{obj.index:offer}})
+	actual=actual and wire.has("ftc") and codec.unpack_state(wire).fto[obj.index]==offer
+	# Mouse selects a real cell on the native rendered chart.
+	var click:=InputEventMouseButton.new();click.button_index=MOUSE_BUTTON_LEFT;click.pressed=true
+	click.position=panel._survey_chart.cell_center(int(expected[1]))
+	panel._survey_chart._gui_input(click);panel.command("confirm")
+	panel._survey_select(int(expected[2]));panel.command("confirm")
+	var confirm_gate:bool=panel.visible and not obj.state.survey_terminal_started
+	panel.command("confirm")
 	obj.tick(0.)
-	var a:bool=gate and wrong and saved and not p.input_locked and status_matches(w,obj,"0/3","в любом порядке",points[0])
+	var a:bool=gate and actual and confirm_gate and wrong and saved and not p.input_locked and status_matches(w,obj,"0/3","в любом порядке",points[0])
 	# Different local operatives independently mark two distinct positions.
 	for enemy in w.enemies():enemy.queue_free()
 	await get_tree().process_frame

@@ -1460,6 +1460,12 @@ func _tick_calibration(delta:float,duration:float)->void:
 
 # Only an original fictional board's processing animation. This is
 # independent of the legacy final objective and all weapon mechanics.
+# 9 × 9 relative squares. Only the coarse cells of the existing
+# three survey posts are transmitted, never a new destination.
+static func survey_chart_cell(point:Vector2,origin:Vector2)->int:
+	var grid:Vector2i=Vector2i(((point-origin+Vector2.ONE*450.)/100.).floor())
+	return clampi(grid.x,0,8)+clampi(grid.y,0,8)*9
+
 func field_terminal_offer()->Dictionary:
 	if done or failed or not bool(state.get("started",false)):return {}
 	if mode=="defuse" and stage in [1,2] and not bool(state.get("training_terminal_running",false)):
@@ -1501,7 +1507,10 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"dispatch_registry","kind":"stamps","pos":state.get("dispatch_base",zone),"title":"ПОЛЕВОЙ СТОЛ  /  ПОДТВЕРЖДЕНИЕ ЗАПИСИ"}
 	if mode=="clear" and stage==0:
 		if not bool(state.get("survey_terminal_started",false)):
-			return {"key":"survey_map","kind":"map","pos":zone,"title":"КАРТОТЕКА  /  ТРИ ПЛОЩАДКИ"}
+			var cells:Array=[]
+			for point in state.get("survey_points",[]):cells.append(survey_chart_cell(Vector2(point),zone))
+			if cells.size()!=3:return {}
+			return {"key":"survey_chart","kind":"survey_chart","pos":zone,"title":"КАРТОТЕКА  /  ПОЛЕВОЙ ПЛАНШЕТ","target":cells}
 		if int(state.get("survey_count",0))==3 and not bool(state.get("survey_terminal_verified",false)):
 			return {"key":"survey_register","kind":"stamps","pos":zone,"title":"КАРТОТЕКА  /  РЕЕСТР ПЛОЩАДОК"}
 	if mode=="destroy":
@@ -1600,7 +1609,7 @@ func confirm_field_terminal(key:String)->bool:
 			state["dispatch_terminal_verified"]=true
 			mission.notify_objective_message(self,"РЕЕСТР · ОБРАБОТКА")
 	elif mode=="clear":
-		if key=="survey_map":
+		if key=="survey_chart":
 			state["survey_terminal_started"]=true
 			mission.notify_objective_message(self,"ПЛОЩАДКИ ОТМЕЧЕНЫ · ПОДТВЕРДИТЕ ИХ")
 		else:
@@ -1698,7 +1707,7 @@ func apply_remote_field_terminal_confirm(key: String) -> bool:
 		"upload_seals": state["upload_terminal_verified"] = true
 		"dispatch_labels": state["dispatch_terminal_started"] = true
 		"dispatch_register": state["dispatch_terminal_verified"] = true
-		"survey_map": state["survey_terminal_started"] = true
+		"survey_map","survey_chart": state["survey_terminal_started"] = true
 		"survey_register": state["survey_terminal_verified"] = true
 		"warehouse_stock": state["warehouse_terminal_started"] = true
 		"warehouse_tally": state["warehouse_terminal_reading"] = true

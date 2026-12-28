@@ -3,10 +3,16 @@ extends Node
 const SCENE:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
 func _run()->void:
+	var seed_value:=-1
+	for seed in range(1,81):
+		if MissionGenerator.generate_summary(seed,2).stations.any(func(st):return st.objective.mode=="clear"):seed_value=seed;break
+	if seed_value<0:get_tree().quit(1);return
 	var world:=SCENE.instantiate() as MissionWorld
-	world.mission_seed=2;world.difficulty_index=2
-	add_child(world);await get_tree().process_frame;await get_tree().process_frame
-	world.set_process(false);world._end_intro();world.phase="station"
+	world.mission_seed=seed_value;world.difficulty_index=2
+	add_child(world)
+	var begin:=Time.get_ticks_msec()
+	while world.phase=="landing" and Time.get_ticks_msec()-begin<55000:await get_tree().process_frame
+	world.set_process(false);world.set_physics_process(false)
 	var obj:MissionObjective
 	for task in world.objectives:
 		if task.mode=="clear":obj=task;break
@@ -21,13 +27,20 @@ func _run()->void:
 	var opened:=world._open_field_terminal(p)
 	var panel:Control=world._field_terminal
 	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
+	var expected:Array=[]
+	for point in points:
+		var relative:Vector2=(Vector2(point)-obj.zone+Vector2.ONE*450.)/100.
+		expected.append(clampi(floori(relative.x),0,8)+9*clampi(floori(relative.y),0,8))
+	var actual:bool=panel.puzzle.kind=="survey_chart" and target==expected
+	panel._survey_select((int(expected[0])+1)%81);panel.command("confirm")
 	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
+	panel._survey_select(int(expected[0]));panel.command("confirm")
 	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
-	var a:bool=gate and opened and wrong and saved and not p.input_locked
+	var saved:bool=panel.puzzle.values[0]==expected[0]
+	for i in [1,2]:panel._survey_select(int(expected[i]));panel.command("confirm")
+	var confirm_gate:bool=panel.visible and not obj.state.survey_terminal_started
+	panel.command("confirm")
+	var a:bool=gate and actual and confirm_gate and opened and wrong and saved and not p.input_locked
 	for i in [2,0,1]:
 		for enemy in world.enemies():enemy.queue_free()
 		await get_tree().process_frame

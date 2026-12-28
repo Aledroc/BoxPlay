@@ -29,6 +29,11 @@ var _header:Label
 var _header_art:TextureRect
 var _confirm_button:Button
 var _paper_mode:=false
+const SURVEY_CHART:=preload("res://ui/survey_field_chart.gd")
+var _survey_chart:Control
+var _survey_plan:Dictionary={}
+var _survey_origin:=Vector2.ZERO
+var _survey_clue:Label
 const FOLIO_ART:=preload("res://assets/missions/depot_archive_folio.svg")
 const ROUTE_ART:=preload("res://assets/missions/breach_route_sheet.svg")
 const RESCUE_PORTRAITS:=[preload("res://assets/missions/captive0.svg"),preload("res://assets/missions/captive1.svg")]
@@ -60,6 +65,14 @@ class FieldRegisterCabinet extends PanelContainer:
 			draw_circle(p,3.8,edge)
 			draw_circle(p,2.4,Color("#8d8558"))
 			draw_line(p-Vector2(1.3,1),p+Vector2(1.3,1),Color("#424933"),1.0,true)
+
+static func make_survey_chart(actual:Array)->Dictionary:
+	var values:Array=[]
+	for _cell in actual:values.append(-1)
+	return {"kind":"survey_chart","target":actual.duplicate(),"values":values,"position":40,"solved":false}
+
+func configure_survey_chart(plan:Dictionary,origin:Vector2)->void:
+	_survey_plan=plan;_survey_origin=origin
 
 static func make_rescue_manifest(actual:Array)->Dictionary:
 	var values:Array=[]
@@ -261,12 +274,12 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
 	_instruction.visible=kind!="inspect"
-	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else ("ОСМОТРЕТЬ [ENTER]" if kind=="inspect" else "ПОДТВЕРДИТЬ [ENTER]")
 	_panel.paper_mode=_paper_mode
 	_panel.queue_redraw()
 	_header_art.visible=_paper_mode
-	_header_art.texture=ROUTE_ART if kind=="map" else FOLIO_ART
+	_header_art.texture=ROUTE_ART if kind in ["map","survey_chart"] else FOLIO_ART
 	_header.text="BL-68  /  ПОЛЕВОЙ БЛАНК    ·    ЭКЗЕМПЛЯР 01" if _paper_mode else ("BL-68  /  ВЕЩЕСТВЕННЫЕ МАТЕРИАЛЫ" if kind=="inspect" else "BL-68  /  ПОЛЕВОЙ РЕГИСТР   ·   ПИТАНИЕ")
 	_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#654b2c") if _paper_mode else Color("#353d2c"),Color("#1a1b12") if _paper_mode else Color("#9a8b5e"),4,2,16,13))
 	var sheet_style:=VietnamTheme.flat_style(Color("#e1c892") if _paper_mode else Color("#17241b"),Color("#352a19") if _paper_mode else Color("#687653"),3 if _paper_mode else 2,0,14 if _paper_mode else 10,12 if _paper_mode else 9)
@@ -312,6 +325,9 @@ func _refresh(note:String="")->void:
 		_reference.text="ВВОД ЗАВЕРШЁН"
 		_entered.text="ПОДТВЕРДИТЕ ЗАПИСЬ"
 		_status.text="ENTER — повторить подтверждение"
+		return
+	if puzzle.get("kind")=="survey_chart":
+		_refresh_survey_chart(note)
 		return
 	if puzzle.get("kind")=="rescue_manifest":
 		_refresh_rescue_manifest(note)
@@ -727,6 +743,58 @@ func _command_digits(action:String)->void:
 	_refresh()
 
 # An abstract fictional archive card with letter/number cell labels.
+# Plot the actual three local survey squares from the field notebook.
+# The clue uses signed relative offsets, not a row of copied shapes.
+static func survey_chart_clue(cell:int)->String:
+	var dx:=cell%9-4
+	var dy:=floori(float(cell)/9.)-4
+	if dx==0 and dy==0:return "НА ПЛОЩАДКЕ ПОСТА"
+	var parts:Array[String]=[]
+	if dx!=0:parts.append("%s %d"%["ВОСТОК" if dx>0 else "ЗАПАД",absi(dx)])
+	if dy!=0:parts.append("%s %d"%["ЮГ" if dy>0 else "СЕВЕР",absi(dy)])
+	return "  ·  ".join(parts)
+
+func _refresh_survey_chart(note:String="")->void:
+	_instruction.text="Отметьте три реальные площадки по полевым записям."
+	_reference.text="КАРТА УЧАСТКА  ·  1 КЛЕТКА = 100 ЕД."
+	_reference.add_theme_font_size_override("font_size",15)
+	_entered.text="СЕВЕР ↑   ·   ОТСЧЁТ ОТ ЗНАКА «ПОСТ»"
+	_entered.add_theme_font_size_override("font_size",12)
+	var col:=VBoxContainer.new();col.add_theme_constant_override("separation",4);_tiles.add_child(col)
+	_survey_clue=Label.new();_survey_clue.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_survey_clue.add_theme_font_override("font",VietnamTheme.FONT_BOLD);_survey_clue.add_theme_font_size_override("font_size",16);_survey_clue.add_theme_color_override("font_color",Color("#3b4c29"));col.add_child(_survey_clue)
+	_survey_chart=SURVEY_CHART.new();_survey_chart.size_flags_horizontal=Control.SIZE_SHRINK_CENTER;col.add_child(_survey_chart)
+	_survey_chart.configure(_survey_plan,_survey_origin)
+	_survey_chart.cell_selected.connect(_survey_select)
+	_survey_status(note)
+
+func _survey_status(note:String="")->void:
+	var next:int=puzzle.values.find(-1)
+	_survey_clue.text="ПЛОЩАДКА %d/3  ·  %s"%[next+1,survey_chart_clue(int(puzzle.target[next]))] if next>=0 else "ВСЕ ТРИ ПЛОЩАДКИ ОТМЕЧЕНЫ"
+	_survey_chart.set_marks(int(puzzle.position),puzzle.values)
+	_status.text=("ЛКМ или W/A/S/D — клетка  ·  ENTER — отметка" if next>=0 else "ENTER — подтвердить полевой планшет") if note.is_empty() else note
+
+func _survey_select(cell:int)->void:
+	if cell<0 or cell>=81:return
+	puzzle.position=cell
+	_survey_status()
+
+func _command_survey_chart(action:String)->void:
+	var at:int=puzzle.position
+	match action:
+		"left":_survey_select(at-1 if at%9>0 else at)
+		"right":_survey_select(at+1 if at%9<8 else at)
+		"up":_survey_select(at-9 if at>=9 else at)
+		"down":_survey_select(at+9 if at<72 else at)
+		"confirm":
+			var next:int=puzzle.values.find(-1)
+			if next<0:
+				if puzzle.values==puzzle.target:puzzle.solved=true;solved.emit()
+				return
+			if at!=int(puzzle.target[next]):
+				_survey_status("НЕ ТА КЛЕТКА · ОТСЧИТАЙТЕ ОТ ПОСТА");return
+			puzzle.values[next]=at
+			_survey_status("ПЛОЩАДКА %d ПРИНЯТА"%[next+1] if puzzle.values.find(-1)>=0 else "")
+
 func _grid_label(n:int)->String:
 	return ["А","Б","В","Г","Д"][floori(n/5.0)]+str(n%5+1)
 
@@ -1401,6 +1469,9 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty():return
 	if bool(puzzle.get("solved",false)):
 		if action=="confirm":solved.emit()
+		return
+	if puzzle.kind=="survey_chart":
+		_command_survey_chart(action)
 		return
 	if puzzle.kind=="rescue_manifest":
 		_command_rescue_manifest(action)
