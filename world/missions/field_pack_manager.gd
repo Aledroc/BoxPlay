@@ -1,10 +1,12 @@
 extends Node2D
 ## Pure fictional game inventory. One mutable record per delivered pack;
 ## owner=0 means on the ground. Only authority changes ownership or stock.
-const TYPES:Array[String]=["pack_supply","pack_medical","pack_repair"]
+const TYPES:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey"]
 const REACH:=46.
 const REPAIR_REACH:=67.
 const REPAIR_REQUEST_SECONDS:=8.
+const SURVEY_MANAGER=preload("res://world/missions/field_survey.gd")
+var survey:RefCounted
 var world:MissionWorld
 var packs:Dictionary={}
 var sessions:Dictionary={}
@@ -16,14 +18,14 @@ var prompt:Label
 var team_labels:Dictionary={}
 
 func setup(w:MissionWorld)->void:
- world=w;y_sort_enabled=true
+ world=w;y_sort_enabled=true;survey=SURVEY_MANAGER.new();survey.setup(self,w)
  prompt=Label.new();prompt.z_index=9;prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE
  prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD);prompt.add_theme_font_size_override("font_size",12)
  prompt.add_theme_color_override("font_color",Color("#d9d4a0"));prompt.add_theme_color_override("font_outline_color",Color("#141b11"));prompt.add_theme_constant_override("outline_size",4)
  prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;add_child(prompt);prompt.hide()
 
 func is_pack(id:String)->bool:return id in TYPES
-func _name(id:String)->String:return str({"pack_supply":"ТЫЛОВИК","pack_medical":"ШОВ","pack_repair":"КЛЁПКА"}.get(id,"РАНЕЦ"))
+func _name(id:String)->String:return str({"pack_supply":"ТЫЛОВИК","pack_medical":"ШОВ","pack_repair":"КЛЁПКА","pack_survey":"ФАРА"}.get(id,"РАНЕЦ"))
 func _owned(slot:int)->int:
  for uid in packs:
   if int(packs[uid].owner)==slot:return int(uid)
@@ -66,7 +68,7 @@ func _near_ground(p:PlayerEntity)->int:
 func _needs(p:PlayerEntity,kind:String,record:Dictionary)->bool:
  if not is_instance_valid(p) or p.is_dead or p.input_locked or p.airlift_active or p.is_healing or not p.visible:return false
  if kind=="pack_supply":return p.field_supply_available()
- if kind=="pack_repair":return false
+ if kind in ["pack_repair","pack_survey"]:return false
  return p.health<p.max_health-.01 or (str(record.branch)=="a" and int(record.level)>=3 and (p.is_burning() or p.is_poisoned()))
 
 func _target(p:PlayerEntity,record:Dictionary)->PlayerEntity:
@@ -150,6 +152,8 @@ func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
  if drop and request>0:return {"action":"approve","pos":p.global_position}
  if repair_requests.has(slot):return {"action":"cancel_request","pos":p.global_position,"caption":"ОЖИДАНИЕ · [E] ОТМЕНА"}
  if drop:return {"action":"drop","id":held} if held>0 and _eligible(p) else {}
+ var surveying:Dictionary=survey.action_for(p) if not survey.pending.is_empty() else {}
+ if not surveying.is_empty():return surveying
  var fixing:bool=held>0 and packs[held].kind=="pack_repair"
  var near:=_near_ground(p)
  var near_repair:bool=near>0 and packs[near].kind=="pack_repair"
@@ -164,6 +168,9 @@ func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
   if is_instance_valid(car) and int(rec.charges)>0 and float(rec.cooldown)<=0. and not _repair_busy(car):
    return {"action":"repair","id":held,"vehicle":car,"pos":car.global_position,"caption":"[E] КЛЁПКА · %d · %s"%[rec.charges,"ЗАПРОС" if _driver_slot(car)>0 else "ПОМОЩЬ"]}
   return {"action":"none","pos":p.global_position,"caption":"КЛЁПКА · %d · [SHIFT+E] СНЯТЬ"%rec.charges}
+ if rec.kind=="pack_survey":
+  if int(rec.charges)>0 and float(rec.cooldown)<=0.:return {"action":"survey_start","id":held,"pos":p.global_position,"caption":"[E] ФАРА · %d · ПОИСК"%rec.charges}
+  return {"action":"none","pos":p.global_position,"caption":"ФАРА · %d · [SHIFT+E] СНЯТЬ"%rec.charges}
  var target:=_target(p,rec)
  if int(rec.charges)<=0 or not is_instance_valid(target) or float(rec.cooldown)>0.:
   return {"action":"none","pos":p.global_position,"caption":"%s · %d · [SHIFT+E] СНЯТЬ"%[_name(rec.kind),rec.charges]}
@@ -174,6 +181,9 @@ func interact(p:PlayerEntity,drop:bool=false)->bool:
  var a:=action_for(p,drop)
  var slot:=p.player_index
  match str(a.get("action","")):
+  "survey_start":return survey.start(p,int(a.id))
+  "survey_confirm":return survey.begin_confirm(p,int(a.owner))
+  "survey_cancel":survey.cancel_owner(slot);return true
   "approve":return _approve_service(p)
   "cancel_request":repair_requests.erase(slot);return true
   "repair":return _ask_service(p,a.vehicle,int(a.id))
@@ -200,7 +210,7 @@ func interact(p:PlayerEntity,drop:bool=false)->bool:
 
 func drop_for(p:PlayerEntity)->void:
  if not is_instance_valid(p) or world._is_lan_client():return
- var slot:=p.player_index;_end(slot,false);repair_requests.erase(slot)
+ var slot:=p.player_index;_end(slot,false);survey.cancel_slot(slot);repair_requests.erase(slot)
  for helper in repair_requests.keys():
   if int(repair_requests[helper].driver)==slot:repair_requests.erase(helper)
  var uid:=_owned(slot)
@@ -214,6 +224,8 @@ func _end(slot:int,complete:bool)->void:
  var s:Dictionary=sessions[slot];sessions.erase(slot)
  var p:=world._get_player_by_index(slot);var q:=world._get_player_by_index(int(s.target))
  world._clear_ally_aid_pose(p)
+ if s.has("survey_owner"):
+  survey.end_confirm(slot,s,complete);return
  if not complete or world._is_lan_client() or not packs.has(int(s.id)):return
  var rec:Dictionary=packs[int(s.id)]
  if int(rec.owner)!=slot or int(rec.charges)<=0:return
@@ -249,6 +261,11 @@ func tick(dt:float)->void:
    if float(r.ttl)<=0. or not _can_service(p,car,int(r.id),int(r.driver)):repair_requests.erase(slot)
   for slot in sessions.keys():
    var s:Dictionary=sessions[slot];var p:=world._get_player_by_index(int(slot));var q:=world._get_player_by_index(int(s.target))
+   if s.has("survey_owner"):
+    if not survey.valid_confirm(p,s):_end(int(slot),false);continue
+    s.remaining=maxf(0.,float(s.remaining)-dt);_repair_pose(p,s.pos,1.-float(s.remaining)/float(s.duration))
+    if float(s.remaining)<=0.:_end(int(slot),true)
+    continue
    if s.has("vehicle"):
     var car:JeepM151=s.get("vehicle")
     if not _can_service(p,car,int(s.id),int(s.driver)) or p.health<float(s.hp)-.01 or p.global_position.distance_to(Vector2(s.origin))>13. or car.global_position.distance_to(Vector2(s.pos))>8.:
@@ -260,6 +277,7 @@ func tick(dt:float)->void:
     _end(int(slot),false);continue
    s.remaining=maxf(0.,float(s.remaining)-dt);world._update_ally_aid_pose(p,q,1.-float(s.remaining)/float(s.duration))
    if float(s.remaining)<=0.:_end(int(slot),true)
+ survey.tick(dt)
  _update_prompt()
  _update_team_labels()
 
@@ -274,7 +292,7 @@ func _update_prompt()->void:
  if a.is_empty():return
  var caption:=str(a.get("caption",""))
  if sessions.has(p.player_index):
-  var s:Dictionary=sessions[p.player_index];caption=("ОБСЛУЖИВАНИЕ · %d%% · [E] ОТМЕНА" if s.has("pos") else "ПЕРЕДАЧА · %d%% · [E] ОТМЕНА")%roundi(100.*(1.-float(s.remaining)/float(s.duration)))
+  var s:Dictionary=sessions[p.player_index];caption=("СВЕРКА · %d%% · [E] ОТМЕНА" if s.has("survey_owner") else "ОБСЛУЖИВАНИЕ · %d%% · [E] ОТМЕНА" if s.has("pos") else "ПЕРЕДАЧА · %d%% · [E] ОТМЕНА")%roundi(100.*(1.-float(s.remaining)/float(s.duration)))
  prompt.text=caption;prompt.size=Vector2(280,20);prompt.global_position=Vector2(a.get("pos",p.global_position))+Vector2(-140,11 if str(a.action)=="none" else -65 if str(a.action)!="take" else -38);prompt.show()
 
 # Tier-three assistance is visible to nearby squadmates only. No hidden
@@ -339,14 +357,14 @@ func pack_state()->PackedFloat32Array:
 func session_state()->PackedFloat32Array:
  var wire:=PackedFloat32Array()
  for slot in sessions:
-  var r:Dictionary=sessions[slot];var pos:Vector2=r.get("pos",Vector2.ZERO);wire.append_array(PackedFloat32Array([slot,r.id,r.target,r.remaining,r.duration,int(r.has("pos")),pos.x,pos.y]))
+  var r:Dictionary=sessions[slot];var pos:Vector2=r.get("pos",Vector2.ZERO);wire.append_array(PackedFloat32Array([slot,r.id,r.target,r.remaining,r.duration,2 if r.has("survey_owner") else int(r.has("pos")),pos.x,pos.y]))
  return wire
 func request_state()->PackedFloat32Array:
  var wire:=PackedFloat32Array()
  for slot in repair_requests:
   var r:Dictionary=repair_requests[slot];wire.append_array(PackedFloat32Array([slot,r.id,r.driver,r.ttl,r.pos.x,r.pos.y]))
  return wire
-func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array,requests:PackedFloat32Array=PackedFloat32Array())->void:
+func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array,requests:PackedFloat32Array=PackedFloat32Array(),surveys:PackedFloat32Array=PackedFloat32Array(),memories:PackedFloat32Array=PackedFloat32Array())->void:
  if not world._is_lan_client() or wire.size()%9!=0 or poses.size()%8!=0 or requests.size()%6!=0:return
  repair_requests.clear()
  for i in range(0,requests.size(),6):repair_requests[int(requests[i])]={"id":int(requests[i+1]),"driver":int(requests[i+2]),"ttl":requests[i+3],"pos":Vector2(requests[i+4],requests[i+5])}
@@ -363,12 +381,14 @@ func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array,requests:Packe
  var next:Dictionary={}
  for i in range(0,poses.size(),8):
   var slot:=int(poses[i]);var p:=world._get_player_by_index(slot);var q:=world._get_player_by_index(int(poses[i+2]))
-  var repair:=bool(poses[i+5])
+  var mode:=int(poses[i+5]);var repair:=mode>0
   if not is_instance_valid(p) or (not repair and not is_instance_valid(q)):continue
   next[slot]={"id":int(poses[i+1]),"target":int(poses[i+2]),"remaining":poses[i+3],"duration":poses[i+4]}
   if repair:
-   var pos:=Vector2(poses[i+6],poses[i+7]);next[slot].pos=pos;_repair_pose(p,pos,1.-poses[i+3]/maxf(.01,poses[i+4]))
+   var pos:=Vector2(poses[i+6],poses[i+7]);next[slot].pos=pos
+   if mode==2:next[slot].survey_owner=0
+   _repair_pose(p,pos,1.-poses[i+3]/maxf(.01,poses[i+4]))
   else:world._update_ally_aid_pose(p,q,1.-poses[i+3]/maxf(.01,poses[i+4]))
  for slot in sessions:
   if not next.has(slot):world._clear_ally_aid_pose(world._get_player_by_index(int(slot)))
- sessions=next;_sync_art()
+ sessions=next;_sync_art();survey.apply_state(surveys,memories)

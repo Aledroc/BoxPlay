@@ -1,8 +1,8 @@
 extends Sprite2D
 ## Single visual item, attached to the game's torso bone. No gameplay, HUD or input.
-const FAMILY:Dictionary={"prc25":true,"pack_supply":true,"pack_medical":true,"pack_repair":true}
+const FAMILY:Dictionary={"prc25":true,"pack_supply":true,"pack_medical":true,"pack_repair":true,"pack_survey":true}
 const PACK:Texture2D=preload("res://assets/stratagems/supply_flight/wear_radio_turnaround.svg")
-const PACKS:Dictionary={"prc25":PACK,"pack_supply":preload("res://assets/stratagems/supply_flight/wear_supply_turnaround.svg"),"pack_medical":preload("res://assets/stratagems/supply_flight/wear_medical_turnaround.svg"),"pack_repair":preload("res://assets/stratagems/supply_flight/wear_repair_turnaround.svg")}
+const PACKS:Dictionary={"prc25":PACK,"pack_supply":preload("res://assets/stratagems/supply_flight/wear_supply_turnaround.svg"),"pack_medical":preload("res://assets/stratagems/supply_flight/wear_medical_turnaround.svg"),"pack_repair":preload("res://assets/stratagems/supply_flight/wear_repair_turnaround.svg"),"pack_survey":preload("res://assets/stratagems/supply_flight/wear_survey_turnaround.svg")}
 static var frame_cache:Dictionary={}
 var current:String=""
 var rendered_direction:int=-1

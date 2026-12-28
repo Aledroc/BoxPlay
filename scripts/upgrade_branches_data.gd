@@ -572,6 +572,15 @@ const WEAPON_BRANCHES: Dictionary = {
 }
 
 const STRATAGEM_BRANCHES: Dictionary = {
+ "pack_survey":[
+  {"id":"a","title":"Поиск","role":"Разведка игровых находок","visual_style":"Холодный холст с полевым компасом","accent_color":Color("a5c3a7"),"tiers":[
+   {"level":1,"title":"Четвёртый сеанс","desc":"4 вместо 3 подтверждённых сеансов","cost":{"dogtag":2},"effects":{"pack_level":1}},
+   {"level":2,"title":"Дальняя ведомость","desc":"Диапазон поиска 1375 вместо 1100 игровых единиц","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
+   {"level":3,"title":"Записанный маршрут","desc":"После подтверждения курс планшета ставится на найденный объект; можно сменить вручную","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]},
+  {"id":"b","title":"Связь","role":"Проверка ориентиров вдвоём","visual_style":"Общий зелёный маркер ориентира","accent_color":Color("c7d7ac"),"tiers":[
+   {"level":1,"title":"Сверка","desc":"−25% времени подтверждения ориентира","cost":{"dogtag":2},"effects":{"pack_level":1}},
+   {"level":2,"title":"Полезный след","desc":"При наличии неизвестных трофеев приоритет ближайшему трофею перед побочкой","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
+   {"level":3,"title":"Общий маршрут","desc":"Подтверждённая отметка отряда держится 24 секунды","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]}],
  "pack_repair":[
   {"id":"a","title":"Резерв","role":"Конечный запас восстановления транспорта","visual_style":"Охристый комплект с отметкой запаса","accent_color":Color("c6a575"),"tiers":[
    {"level":1,"title":"Четвёртая порция","desc":"4 вместо 3 игровых порций","cost":{"dogtag":2},"effects":{"pack_level":1}},

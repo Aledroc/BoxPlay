@@ -2482,6 +2482,8 @@ func get_mission_state()->Dictionary:
 	if is_instance_valid(field_packs) and not _is_lan_client() and not field_packs.packs.is_empty():
 		state["fp"]=field_packs.pack_state();state["fa"]=field_packs.session_state()
 		if not field_packs.repair_requests.is_empty():state["fr"]=field_packs.request_state()
+		if not field_packs.survey.pending.is_empty():state["fs"]=field_packs.survey.pending_state()
+		if not field_packs.survey.memories.is_empty():state["fm"]=field_packs.survey.memory_state()
 	# A single mask, no per-district coordinates or event history.
 	if not _is_lan_client() and not side_jobs.is_empty():
 		_refresh_side_intel()
@@ -3903,7 +3905,9 @@ func _on_departing_authoritative_player(player:PlayerEntity)->void:
 		if is_instance_valid(obj):obj.put_down(player)
 	_put_down_side_cargo(player)
 	drop_player_trophies(player)
-	if is_instance_valid(field_packs):field_packs.drop_for(player)
+	if is_instance_valid(field_packs):
+		field_packs.drop_for(player)
+		field_packs.survey.memories.erase(player.player_index)
 	if not _finished:_notify("Боец %s покинул операцию"%player.player_name)
 
 
@@ -6694,7 +6698,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		if state.has("ftb"):_apply_side_terminal_mask(int(state.ftb))
 		_apply_side_rows()
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
-	if is_instance_valid(field_packs):field_packs.apply_state(state.get("fp",PackedFloat32Array()),state.get("fa",PackedFloat32Array()),state.get("fr",PackedFloat32Array()))
+	if is_instance_valid(field_packs):field_packs.apply_state(state.get("fp",PackedFloat32Array()),state.get("fa",PackedFloat32Array()),state.get("fr",PackedFloat32Array()),state.get("fs",PackedFloat32Array()),state.get("fm",PackedFloat32Array()))
 	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))
 	# A reliable admission can be followed by a snapshot after the flight
 	# has already ended. Do not leave an already alive new replica hidden
@@ -7137,6 +7141,7 @@ func _update_minimap(delta: float) -> void:
 			if bool(crate.get_meta("field_discovered",false)):t_list.append({"pos":crate.global_position,"type":"field_cache","discovered":true,"find_id":"cache:%d"%crate.get_instance_id()})
 		_hud.set_trophies(t_list)
 		_update_field_stash_prompt(_get_local_player())
+	if is_instance_valid(field_packs) and is_instance_valid(field_packs.survey):field_packs.survey.apply_map()
 	if _hud.has_method("update_teammate_indicators"):
 		var local_p := _get_local_player()
 		var mates: Array[Dictionary] = []
