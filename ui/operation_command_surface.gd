@@ -404,7 +404,7 @@ func _side_brief(p:PlayerEntity)->void:
  var color:=Color("#d0bd7c")
  _plate(box,color,.78)
  _text(Vector2(x+10,y+13),"ПЕРЕДЫШКА" if rest else ("ПОЛЕВОЙ РЕСУРС" if resource else "ПОБОЧНАЯ ЦЕЛЬ"),9,color,true,w-70.)
- var stock_caption:="%dс"%int(job.get("resource_count",0)) if rest else "ЗАПАС %d/3"%int(job.get("resource_count",0))
+ var stock_caption:="%dс"%int(job.get("resource_count",0)) if rest else "ЗАПАС %d/%d"%[int(job.get("resource_count",0)),int(job.get("resource_capacity",3))]
  _right(Vector2(x+w-9,y+13),stock_caption if resource else ("+%d XP"%int(job.get("reward",0)) if int(job.get("reward",0))>=0 else "? XP"),10,color,true)
  var yy:=y+29.
  for line in title_lines:

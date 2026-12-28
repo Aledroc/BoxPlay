@@ -105,6 +105,9 @@ func _process(_delta:float)->void:
 			step=3;publish(3)
 		elif step==3 and ack>=3:
 			var packs:=supplies()
+			world._update_minimap(1.);world._hud.set_tracked_side(cache_index)
+			var guide:Dictionary=world._hud.tracked_side()
+			check(guide.get("resource_available",false) and int(guide.get("resource_count",0))==2 and int(guide.get("resource_capacity",0))==2,"host sees selectable completed reserve 2/2")
 			check(packs.size()==2 and not guest.field_supply_available() and not p.field_supply_available(),"both recovered packs retained for fully stocked squad")
 			if packs.size()!=2:get_tree().quit(1);return
 			var right:SupplyPickup
@@ -160,10 +163,16 @@ func _process(_delta:float)->void:
 		press_e();nm.send_client_context_action("archive_record",cache_index*4+2)
 	elif seen==3:
 		if not cache.done or supplies().size()!=2:return
+		world._update_minimap(1.);world._hud.set_tracked_side(cache_index)
+		var guide:Dictionary=world._hud.tracked_side()
+		check(guide.get("resource_available",false) and int(guide.get("resource_count",0))==2 and int(guide.get("resource_capacity",0))==2,"guest sees selectable completed reserve 2/2")
 		check(cache.flags==7 and not cache.parcels[0].visible and not cache.parcels[1].visible and world._side_bonus()==cache.bonus_xp,"both parcels and reward synchronized")
 		check(supplies().all(func(crate):return crate.is_network_puppet and crate.get_node("VisualRoot/Sprite2D").texture.resource_path.ends_with("field_supply_satchel.svg")),"two visible finite host-owned stock replicas")
 	elif seen==4:
 		if supplies().size()!=1 or p.medkits!=PlayerEntity.MAX_MEDKITS:return
+		world._update_minimap(1.)
+		var guide:Dictionary=world._hud.tracked_side()
+		check(int(guide.get("resource_count",0))==1 and Vector2(guide.get("pos",Vector2.ZERO)).distance_to(cache.points[0])<3.,"guest selected route moves to last portion")
 		check(world._side_bonus()==cache.bonus_xp and supplies()[0].global_position.distance_to(cache.points[0])<3.,"depleted package removed remotely while other remains")
 	elif seen==5:
 		ground_pos=Vector2(world.mission_state.qa_ground_pos)

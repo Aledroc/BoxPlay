@@ -93,12 +93,16 @@ func _run()->void:
 	var record:PackedByteArray=job.pack()
 	job.unpack(record)
 	check(job.count()==1 and not job.parcels[1].visible and job.parcels[0].visible,"compact authoritative snapshot restores correct art")
+	world._hud.set_tracked_side(index)
 	p.global_position=job.points[0];press_e(world);world._apply_side_rows()
 	check(job.done and job.count()==2 and world._side_bonus()==job.bonus_xp and not world._finished and job.rings().is_empty(),"second parcel completes exactly once")
 	await physics_frames(5)
 	var both:=recovered(world,job)
 	check(both.size()==2 and both.all(func(c):return c.is_available and c.delete_on_pickup and c.temporary_lifetime==0.),"two finite useful packages, not consumed by a stocked player")
 	if both.size()!=2:get_tree().quit(1);return
+	world._update_minimap(1.)
+	var guide:Dictionary=world._hud.tracked_side()
+	check(guide.get("resource_available",false) and int(guide.get("resource_count",0))==2 and int(guide.get("resource_capacity",0))==2 and Vector2(guide.get("pos",Vector2.ZERO)).distance_to(job.points[0])<3.,"tracked completed cache retains two real portions and nearest point")
 	var right:SupplyPickup=first[0]
 	p.global_position=job.points[1]+Vector2(70,0);await physics_frames(5)
 	p.medkits=PlayerEntity.MAX_MEDKITS-1
@@ -107,6 +111,8 @@ func _run()->void:
 	world._update_minimap(1.)
 	check(p.medkits==before+1 and recovered(world,job).size()==1 and (not is_instance_valid(right) or not right.is_available),"backtracking with deficit consumes just one real satchel")
 	check(not world._perform_archive_action(p,index*4+2) and world._side_bonus()==job.bonus_xp and recovered(world,job).size()==1,"old parcel press cannot recreate supply or bonus")
+	guide=world._hud.tracked_side()
+	check(int(guide.get("resource_count",0))==1 and Vector2(guide.get("pos",Vector2.ZERO)).distance_to(job.points[0])<3.,"selected route follows only the unspent portion")
 	var left:SupplyPickup=recovered(world,job)[0]
 	p.global_position=left.global_position+Vector2(55,0);world._update_minimap(1.);world._update_dispatch_prompt(p)
 	check(world._hud.tactical_map.trophies.any(func(t):return str(t.type)=="field_cache" and Vector2(t.pos)==left.global_position),"remaining useful stash is marked on tablet")
@@ -114,6 +120,11 @@ func _run()->void:
 		world.camera.global_position=left.global_position+Vector2(20,-15);world.camera.reset_smoothing();world.camera.force_update_scroll()
 		for i in 8:await get_tree().process_frame
 		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-cache-site/recovered.png")
+	p.global_position=left.global_position
+	p.medkits=PlayerEntity.MAX_MEDKITS-1
+	await physics_frames(10)
+	world._update_minimap(1.)
+	check(recovered(world,job).is_empty() and world._hud.tracked_side().is_empty() and world._hud.tracked_side_index==-1 and world._side_bonus()==job.bonus_xp,"last consumed portion clears guidance, not XP")
 	world.queue_free();await get_tree().process_frame
 	print("PHYSICAL_CACHE_RESULT failures=",failures)
 	get_tree().quit(0 if failures==0 else 1)

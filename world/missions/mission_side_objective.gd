@@ -8,6 +8,7 @@ const PARCEL_ART:=preload("res://assets/missions/side_cache_parcel.svg")
 const OPEN_TIME:=4.0
 const OPEN_RADIUS:=48.0
 const PICK_RADIUS:=26.0
+const STOCK_CAPACITY:=2
 var id:=""
 var title:=""
 var bonus_xp:=0
@@ -21,6 +22,28 @@ var parcels:Array[Sprite2D]=[]
 var world:Node
 var state:Dictionary={}
 var site_index:=-1
+# Bits 3 and 4 of the existing flags byte identify the actual surviving
+# supplies. A client gets the count and route from the same authoritative
+# record as completion, without waiting for the separate pickup replica.
+var _replica_stock_mask:=0
+var stock_left:int:
+	get:
+		var mask:=_stock_mask()
+		return int(bool(mask&1))+int(bool(mask&2))
+
+func _stock_mask()->int:
+	if not done or not is_instance_valid(world):return 0
+	if world._is_lan_client():return _replica_stock_mask
+	var mask:=0
+	var prefix:="side_cache:%d:"%site_index
+	for crate in world._field_stashes:
+		if not is_instance_valid(crate) or crate.is_queued_for_deletion() or not crate.is_available or not crate.visible:continue
+		var key:=str(crate.get_meta("field_cache_site",""))
+		if key==prefix+"0":mask|=1
+		elif key==prefix+"1":mask|=2
+	return mask
+
+func stock_available()->bool:return stock_left>0
 
 # Physical chest and two independent parcels: no generic sorting screen.
 func field_terminal_offer()->Dictionary:return {}
@@ -116,7 +139,9 @@ func progress()->float:
 func benefit_description()->String:return "Две одноразовые порции припасов"
 
 func status()->String:
-	if done:return "ГОТОВО"
+	if done:
+		var remaining:=stock_left
+		return "ПРИПАСЫ %d/%d"%[remaining,STOCK_CAPACITY] if remaining>0 else "ГОТОВО"
 	if flags&1:return "ПАКЕТЫ %d/2"%count()
 	if world.field_terminal_enabled():return "ОТКРЫТИЕ %d%%"%roundi(elapsed/OPEN_TIME*100.) if bool(state.get("cache_terminal_started",false)) else "E · ОТКРЫТЬ СХРОН"
 	return "ОСМОТР %d%%"%roundi(elapsed/OPEN_TIME*100.)
@@ -133,7 +158,16 @@ func background_processing()->bool:
 func map_guidance(observer:Vector2)->Dictionary:
 	var target:=pin()
 	var caption:="СХРОН"
-	if flags&1 and not done:
+	if done:
+		var mask:=_stock_mask()
+		var best:=INF
+		for i in points.size():
+			if not mask&(1<<i):continue
+			var distance:=observer.distance_squared_to(points[i])
+			if distance<best:
+				best=distance;target=points[i]
+		if mask!=0:caption="ПРИПАСЫ %d/%d"%[int(bool(mask&1))+int(bool(mask&2)),STOCK_CAPACITY]
+	elif flags&1:
 		var best:=INF
 		for i in points.size():
 			if flags&(2<<i):continue
@@ -156,11 +190,12 @@ func ring_label(_point:Vector2)->String:return title if not flags&1 else "ПАК
 func wire_size()->int:return 2
 
 func pack()->PackedByteArray:
-	return PackedByteArray([flags|(128 if bool(state.get("cache_terminal_started",false)) else 0),roundi(clampf(elapsed/OPEN_TIME,0.,1.)*255.)])
+	return PackedByteArray([flags|(_stock_mask()<<3)|(128 if bool(state.get("cache_terminal_started",false)) else 0),roundi(clampf(elapsed/OPEN_TIME,0.,1.)*255.)])
 
 func unpack(record:PackedByteArray)->void:
 	if record.size()!=2:return
 	flags=record[0]&7;elapsed=float(record[1])*OPEN_TIME/255.
 	state["cache_terminal_started"]=bool(record[0]&128) or elapsed>0. or bool(flags&1)
 	done=flags&6==6
+	_replica_stock_mask=(record[0]>>3)&3 if done else 0
 	_update_art()
