@@ -1058,10 +1058,21 @@ func _fade_overlay(delta: float) -> void:
 	_overlay.color = _overlay.color.lerp(_target_tint, clampf(delta * 1.8, 0.0, 1.0))
 
 
-# First offline-only fictional training terminal. Existing multiplayer
-# paths and protocol remain unchanged until the owner reopens that work.
+# Field terminals are available to both local and remote operatives.
 func field_terminal_enabled()->bool:
 	return field_terminals_enabled
+
+# Clients do not run the authoritative objective tick. Counts, checkpoints
+# and intermediate flags may therefore differ from the host. Send the actual
+# available offer, including its world position, instead of guessing it.
+func _available_field_terminal_offer(target:Variant)->Dictionary:
+	if not is_instance_valid(target) or not target.has_method("field_terminal_offer"):return {}
+	if _is_lan_client():
+		var offers:Variant=mission_state.get("fto",null)
+		if offers is Dictionary:
+			var idx:=_field_terminal_target_index(target)
+			return offers.get(idx,{})
+	return target.field_terminal_offer()
 
 func _nearest_field_terminal_offer(actor:PlayerEntity,radius:float)->Dictionary:
 	var candidates:Array=[]
@@ -1071,7 +1082,7 @@ func _nearest_field_terminal_offer(actor:PlayerEntity,radius:float)->Dictionary:
 	var best:=radius
 	for obj in candidates:
 		if not obj.has_method("field_terminal_offer"):continue
-		var offer:Dictionary=obj.field_terminal_offer()
+		var offer:Dictionary=_available_field_terminal_offer(obj)
 		if offer.is_empty():continue
 		var distance:=actor.global_position.distance_to(Vector2(offer.pos))
 		if distance<=best:
@@ -1094,7 +1105,9 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		var saved:Dictionary=obj.state.get("field_terminal_puzzles",{})
 		var key:=str(offer.key)
 		var data:Dictionary=saved.get(key,{})
-		if data.is_empty():
+		# A rejected or superseded submission must not leave the local puzzle
+		# permanently solved while the host still offers the task.
+		if data.is_empty() or bool(data.get("solved",false)):
 			var terminal_index:int=obj.index if obj is MissionObjective else objectives.size()+side_jobs.find(obj)
 			data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,terminal_index,key]),str(offer.kind))
 			if offer.has("target") and data.kind=="match":data.target=offer.target.duplicate()
@@ -1173,7 +1186,7 @@ func _field_terminal_session_valid()->bool:
 	if not is_instance_valid(_field_terminal_obj) or _field_terminal_obj.done:return false
 	if _field_terminal_obj is MissionObjective and (_field_terminal_obj.failed or phase!="station"):return false
 	if _field_terminal_target_index(_field_terminal_obj)<0:return false
-	var offer:Dictionary=_field_terminal_obj.field_terminal_offer()
+	var offer:Dictionary=_available_field_terminal_offer(_field_terminal_obj)
 	return not offer.is_empty() and str(offer.get("key",""))==_field_terminal_key and _field_terminal_actor.global_position.distance_to(Vector2(offer.pos))<=60.
 
 func _confirm_field_terminal()->void:
@@ -1186,7 +1199,7 @@ func _confirm_field_terminal()->void:
 		if obj_index>=0:_rpc_request_confirm_field_terminal.rpc_id(1,obj_index,key)
 		_close_field_terminal()
 	elif _is_lan_host():
-		_host_confirm_field_terminal(obj_index,key)
+		_host_confirm_field_terminal(obj_index,key,_field_terminal_actor)
 		_close_field_terminal()
 	else:
 		_field_terminal_obj.confirm_field_terminal(key)
@@ -1195,7 +1208,10 @@ func _confirm_field_terminal()->void:
 @rpc("any_peer","reliable")
 func _rpc_request_confirm_field_terminal(obj_index:int,key:String)->void:
 	if not _is_lan_host():return
-	_host_confirm_field_terminal(obj_index,key)
+	var nm:=get_node("/root/NetworkManager")
+	var slot:int=nm.get_peer_slot(multiplayer.get_remote_sender_id())
+	if slot<2 or slot>MAX_PLAYERS:return
+	_host_confirm_field_terminal(obj_index,key,_get_player_by_index(slot))
 
 func _field_terminal_target_index(target:Variant)->int:
 	if target==null:return -1
@@ -1209,18 +1225,23 @@ func _field_terminal_target_by_index(idx:int)->Variant:
 	if side_idx>=0 and side_idx<side_jobs.size():return side_jobs[side_idx]
 	return null
 
-func _host_confirm_field_terminal(obj_index:int,key:String)->void:
-	if phase not in ["station","extraction"]:return
+func _host_confirm_field_terminal(obj_index:int,key:String,actor:PlayerEntity)->void:
+	if _finished or not field_terminal_enabled() or phase not in ["station","extraction"]:return
+	if not is_instance_valid(actor) or actor.is_queued_for_deletion() or actor.is_dead or actor.airlift_active or actor.carrying_cargo:return
 	var target:Variant=_field_terminal_target_by_index(obj_index)
-	if target==null or target.done:return
+	if target==null or target.done or not target.has_method("field_terminal_offer"):return
 	if target is MissionObjective and (target.failed or phase!="station"):return
-	if not target.has_method("confirm_field_terminal") or not target.confirm_field_terminal(key):return
+	var offer:Dictionary=target.field_terminal_offer()
+	if offer.is_empty() or str(offer.get("key",""))!=key or actor.global_position.distance_to(Vector2(offer.pos))>60.:return
+	if not target.confirm_field_terminal(key):return
 	_rpc_apply_field_terminal_confirm.rpc(obj_index,key)
 
 @rpc("authority","call_local","reliable")
 func _rpc_apply_field_terminal_confirm(obj_index:int,key:String)->void:
 	var target:Variant=_field_terminal_target_by_index(obj_index)
-	if target!=null and not target.done and not (target is MissionObjective and target.failed):
+	if _is_lan_client() and target!=null and not target.done and not (target is MissionObjective and target.failed):
+		var offers:Variant=mission_state.get("fto",null)
+		if offers is Dictionary and str(offers.get(obj_index,{}).get("key",""))==key:offers.erase(obj_index)
 		if target.has_method("apply_remote_field_terminal_confirm"):
 			target.apply_remote_field_terminal_confirm(key)
 		elif target.has_method("confirm_field_terminal"):
@@ -1959,6 +1980,17 @@ func get_mission_state()->Dictionary:
 		for obj in objectives:
 			fts.append(obj.field_terminal_snapshot() if obj!=null else {})
 		state["fts"]=fts
+	if not _is_lan_client() and field_terminal_enabled():
+		var terminal_offers:Dictionary={}
+		var candidates:Array=[]
+		if phase=="station":candidates.append_array(objectives)
+		if phase in ["station","extraction"]:candidates.append_array(side_jobs)
+		for target in candidates:
+			if not target.has_method("field_terminal_offer"):continue
+			var offer:Dictionary=target.field_terminal_offer()
+			if not offer.is_empty():terminal_offers[_field_terminal_target_index(target)]=offer
+		# An empty dictionary also authoritatively means there are no offers.
+		state["fto"]=terminal_offers
 	return state
 
 func _apply_confirmed_pings(raw:Variant)->void:

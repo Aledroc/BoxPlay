@@ -109,10 +109,11 @@ func ring_label(_point:Vector2)->String:return title if not flags&1 else "ПАК
 func wire_size()->int:return 2
 
 func pack()->PackedByteArray:
-	return PackedByteArray([flags,roundi(clampf(elapsed/OPEN_TIME,0.,1.)*255.)])
+	return PackedByteArray([flags|(128 if bool(state.get("cache_terminal_started",false)) else 0),roundi(clampf(elapsed/OPEN_TIME,0.,1.)*255.)])
 
 func unpack(record:PackedByteArray)->void:
 	if record.size()!=2:return
-	flags=record[0];elapsed=float(record[1])*OPEN_TIME/255.
+	flags=record[0]&7;elapsed=float(record[1])*OPEN_TIME/255.
+	state["cache_terminal_started"]=bool(record[0]&128) or elapsed>0. or bool(flags&1)
 	done=flags&6==6
 	_update_art()
