@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="432" viewBox="0 0 42 108">
+<g stroke="#191a12" stroke-linecap="round" stroke-linejoin="round">
+<!-- Low continuous woodwork on a straight vertical ground axis:
+     broad weathered rail cap, shadowed side, posts at the same x. -->
+<path d="M12 24L28 21 32 102 17 106Z" fill="#53452e" stroke="none" opacity=".39"/>
+<path d="M9 10L20 4 25 86 14 92Z" fill="#b39765" stroke-width="2.1"/>
+<path d="M20 4L29 8 29 89 25 86Z" fill="#79603b" stroke-width="2.1"/>
+<path d="M9 10L14 92 14 106 9 25Z" fill="#705132" stroke-width="2.3"/>
+<path d="M14 92L25 86 29 89 29 102 14 106Z" fill="#5b452d" stroke-width="2.1"/>
+<path d="M13 18L15 41 22 37 21 14Z M15 50L17 73 24 69 23 46Z M17 79L18 91 25 86 24 75Z" fill="#a68853" stroke="#675034" stroke-width="1.2"/>
+<path d="M7 8L14 5 14 25 7 29Z M9 43L16 40 16 62 9 65Z M11 78L18 75 18 98 11 102Z" fill="#a88a58" stroke-width="2.2"/>
+<path d="M7 6L13 3 19 5 13 9Z M9 41L15 38 21 40 15 44Z M11 76L17 73 23 75 17 79Z" fill="#c3a46b" stroke-width="1.5"/>
+<path d="M24 24L25 42M25 57L26 72" stroke="#59442c" stroke-width="1.2"/>
+</g></svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="432" viewBox="0 0 160 108">
+<g stroke="#181a12" stroke-linejoin="round" stroke-linecap="round">
+<!-- Permanent timber-and-tin supply building: floor foundation, doors, shutters. -->
+<path d="M7 70L70 36 153 77 89 107 7 80Z" fill="#6e5334" stroke-width="3"/>
+<path d="M7 70L70 36 153 77 89 99Z" fill="#b39761" stroke-width="3"/>
+<path d="M12 42L88 81 88 100 12 67Z" fill="#90774e" stroke-width="3"/>
+<path d="M88 81L148 48 148 79 88 100Z" fill="#5e6040" stroke-width="3"/>
+<path d="M14 49L84 84M14 58L84 93M103 82L143 60M103 90L143 70" fill="none" stroke="#594a32" stroke-width="1.5"/>
+<path d="M16 43L45 57 45 84 16 69Z" fill="#a28350" stroke-width="2.5"/>
+<path d="M24 53L40 61 40 81 24 73Z" fill="#3a3926" stroke-width="2.2"/>
+<path d="M48 60L83 77 83 98 48 82Z" fill="#746842" stroke-width="2.2"/>
+<path d="M52 66L79 79 79 90 52 77Z" fill="#c1a970" stroke-width="1.9"/>
+<path d="M66 73L66 84M53 71L79 84" stroke="#78623d" stroke-width="1.4"/>
+<path d="M105 74L138 56 138 77 105 94Z" fill="#444a31" stroke-width="2.5"/>
+<path d="M108 77L135 62 135 73 108 88Z" fill="#837f56" stroke-width="1.4"/>
+<!-- Corrugated roof and attached porch: unified silhouette. -->
+<path d="M4 40L66 3 154 46 89 84Z" fill="#8d9560" stroke-width="4"/>
+<path d="M4 40L89 84 89 91 4 47Z" fill="#546342" stroke-width="3"/>
+<path d="M89 84L154 46 154 53 89 91Z" fill="#454e35" stroke-width="3"/>
+<path d="M66 3L89 84 154 46Z" fill="#6f7a4e" stroke="none"/>
+<path d="M8 40L67 7 72 10 15 44Z" fill="#b1b57c" stroke="none"/>
+<path d="M24 28L109 71M38 20L123 62M50 12L137 53" fill="none" stroke="#4c5838" stroke-width="1.8"/>
+<path d="M17 44L79 77 79 89 17 59Z" fill="#788253" stroke-width="2.5"/>
+<path d="M17 59L79 89 79 94 17 64Z" fill="#4a5636" stroke-width="2"/>
+<path d="M17 62L22 64 22 82 17 79Z M76 92L81 94 81 101 76 99Z" fill="#9d8050" stroke-width="2"/>
+<!-- small medical insignia and yard number on the wall under the roof -->
+<path d="M49 85L60 90 60 96 49 91Z" fill="#d1c393" stroke-width="1.2"/>
+<path d="M53 87L53 91M51 88L55 90" stroke="#7f533c" stroke-width="1.4"/>
+</g></svg>

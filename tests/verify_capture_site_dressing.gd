@@ -17,10 +17,10 @@ func _run()->void:
    for station in plan.stations:
     if str(station.objective.mode)!="flag":continue
     var site:Dictionary=plan.mission_sites.get(int(station.index),{})
-    print("CAPTURE_PLAN seed=",seed," level=",level," expanded=",not site.is_empty())
+    print("CAPTURE_PLAN seed=",seed," level=",level," expanded=",not site.is_empty()," border=",site.get("border_count",0))
     if site.is_empty():continue
     var count:int=plan.props.filter(func(prop):return int(prop.get("site_index",-1))==int(station.index)).size()
-    check(site.stage_points.size()==2 and site.parts.size()>=4 and count==site.parts.size()+2 and site.access_path.size()>=2,"complete signal post with actual work positions")
+    check(site.stage_points.size()==2 and site.border_count>=2 and site.parts.size()>=6 and count==site.parts.size()+2 and site.access_path.size()>=2,"complete signal post with actual work positions")
     check(Vector2(site.anchor).distance_to(Vector2(station.pos))<=211. and site.stage_points[0].distance_to(site.stage_points[1])>=110.,"original flag pole and separate journal/banner")
     if seed_value<0:seed_value=seed;chosen_level=level
     found=true
@@ -58,7 +58,7 @@ func _run()->void:
   w.camera.global_position=Vector2(site.anchor).lerp(task.zone,.3)+Vector2(0,-25);w.camera.zoom=Vector2(.86,.86);w.camera.reset_smoothing();w.camera.force_update_scroll()
   w._markers.queue_redraw()
   for i in 12:await get_tree().process_frame
-  await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-capture/capture.png")
+  await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-compound/capture.png")
  p.global_position=points[1]
  check(w._perform_capture_prepare(p,task.index),"actual E opens journal")
  for foe in w.enemies():foe.queue_free()

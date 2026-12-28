@@ -41,9 +41,28 @@ func site_signature()->Array:
 				result.append([role,node.global_position,node.texture.resource_path]);found=true;break
 		if not found:return []
 	return result
+func world_compound_signature()->Array:
+	var result:Array=[]
+	var indices:Array=world.plan.get("mission_sites",{}).keys();indices.sort()
+	for idx in indices:
+		var site:Dictionary=world.plan.mission_sites[idx]
+		var item:Array=[idx,site.anchor,site.access_path,site.get("compound_bounds",Rect2()),site.get("border_count",0),world.current_room.elevation_at(site.anchor)]
+		var roles:Array=["apron","ground"]
+		for part in site.parts:roles.append(str(part.role))
+		for role in roles:
+			var found:=false
+			for node in world.current_room._props_root.get_children():
+				if node is Sprite2D and int(node.get_meta("mission_site_index",-1))==int(idx) and str(node.get_meta("mission_site_role",""))==role:
+					item.append([role,node.global_position,node.texture.resource_path]);found=true;break
+			if not found:return []
+		result.append(item)
+	var splat:Image=world.plan.get("noise_data",{}).get("splat")
+	result.append(hash(splat.get_data()) if splat!=null else 0)
+	return result
 func publish(n:int)->void:
 	world.mission_state["qa_capture_prep"]=n
 	world.mission_state["qa_capture_site_signature"]=hash(site_signature())
+	world.mission_state["qa_compound_world_signature"]=hash(world_compound_signature())
 	world._publish_mission_state(task);world._refresh_net_registry();world._broadcast_world_snapshot()
 func visual_at(point:Vector2,suffix:String)->bool:
 	for node in world._get_network_props():
@@ -122,6 +141,8 @@ func _process(_delta:float)->void:
 		if offer.is_empty():return
 		var sig:=site_signature()
 		check(sig.size()>=10 and hash(sig)==int(world.mission_state.get("qa_capture_site_signature",0)) and Vector2(sig[2][0]).distance_to(Vector2(offer.pos))<.2,"guest sees identical native capture site and actual journal")
+		var compounds:=world_compound_signature()
+		check(compounds.size()>=3 and hash(compounds)==int(world.mission_state.get("qa_compound_world_signature",0)),"guest sees both identical built compounds and terrain material")
 		var guide:=world.capture_guidance(task,p)
 		check(guide.title=="ЖУРНАЛ" and Vector2(guide.target).distance_to(Vector2(offer.pos))<.2,"guest sees actual journal route while host carries")
 		nm.send_client_context_action("capture_prepare",task.index)

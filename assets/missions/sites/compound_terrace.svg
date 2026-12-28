@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="800" viewBox="0 0 250 200">
+<defs><linearGradient id="top" x1="0" x2="0.8" y1="0" y2="1"><stop stop-color="#b39a69" stop-opacity=".48"/><stop offset="1" stop-color="#a08757" stop-opacity=".36"/></linearGradient><linearGradient id="face" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#aa8e5d" stop-opacity=".65"/><stop offset="1" stop-color="#745d3c" stop-opacity=".13"/></linearGradient></defs>
+<!-- A low rectangular-ish terrace built into the yard, broken earth at its
+     edges, no high-contrast oval overlay or painted ring. -->
+<path d="M25 42L47 28 90 23 121 28 163 22 208 32 228 49 230 114 218 143 191 157 151 164 112 158 78 166 48 151 28 129 19 96Z" fill="url(#top)"/>
+<path d="M26 124L48 147 78 157 112 151 151 158 191 151 218 137 230 112 224 145 197 167 151 174 114 168 79 174 46 163 25 144Z" fill="url(#face)"/>
+<path d="M26 124L48 147 78 157 112 151M151 158L191 151 218 137 230 112" fill="none" stroke="#bc9e6d" stroke-width="1.2" stroke-linejoin="round" opacity=".43"/>
+<g fill="#735e3e" opacity=".26"><path d="M36 138l6 5-1 11-5-5zM58 151l7 4 0 8-7-3zM88 159l11-2 2 9-9 2zM165 160l11-2 1 8-10 2zM198 153l9-5-1 8-8 5z"/></g>
+<g fill="#d2b37a" opacity=".23"><path d="M31 62l7-3 3 2-6 4zM72 40l8-2 4 3-8 3zM174 51l7-3 4 3-7 4zM206 86l7-3 3 4-5 4zM69 118l8-2 4 4-8 3z"/></g>
+</svg>

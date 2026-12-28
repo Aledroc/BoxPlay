@@ -3,18 +3,18 @@ extends RefCounted
 ## extra spawn or objective. Supply post is the first authored location.
 const ROOT:="res://assets/missions/sites/"
 const SUPPLY_PARTS:=[
-	{"role":"shelter","art":"supply_shelter.svg","at":Vector2(74,-130),"width":152.,"foot":Vector2(106,54),"anchor":.69,"shadow_kind":"hut"},
+	{"role":"shelter","art":"compound_supply_hall.svg","at":Vector2(74,-130),"width":152.,"foot":Vector2(106,54),"anchor":.69,"shadow_kind":"hut"},
 	{"role":"stores","art":"supply_crate_rack.svg","at":Vector2(-129,0),"width":92.,"foot":Vector2(70,36),"anchor":.75,"shadow_kind":"samples"},
 	{"role":"water","art":"supply_water_rack.svg","at":Vector2(68,118),"width":86.,"foot":Vector2(67,36),"anchor":.76,"shadow_kind":"samples"},
 	{"role":"sign","art":"supply_sign.svg","at":Vector2(-91,116),"width":43.,"foot":Vector2(10,9),"anchor":.88,"shadow_kind":"flag"}
 ]
 const OUTPOST_PARTS:=[
-	{"role":"lean_to","art":"site_lean_to.svg","at":Vector2(-165,149),"width":105.,"foot":Vector2(72,40),"anchor":.78,"shadow_kind":"hut"},
+	{"role":"lean_to","art":"compound_annex.svg","at":Vector2(-165,149),"width":105.,"foot":Vector2(72,40),"anchor":.78,"shadow_kind":"hut"},
 	{"role":"sandbags_north","art":"site_sandbags.svg","at":Vector2(-95,-155),"width":106.,"foot":Vector2(79,26),"anchor":.76,"shadow_kind":"sandbags"},
 	{"role":"sandbags_east","art":"site_sandbags.svg","at":Vector2(182,45),"width":106.,"foot":Vector2(79,26),"anchor":.76,"shadow_kind":"sandbags","flip_h":true}
 ]
 const CAPTURE_PARTS:=[
-	{"role":"journal_kiosk","art":"capture_journal.svg","at":Vector2(-165,-89),"width":122.,"foot":Vector2(88,45),"anchor":.78,"shadow_kind":"hut"},
+	{"role":"journal_kiosk","art":"compound_signal_hall.svg","at":Vector2(-165,-89),"width":122.,"foot":Vector2(88,45),"anchor":.78,"shadow_kind":"hut"},
 	{"role":"banner_store","art":"capture_flag_store.svg","at":Vector2(155,102),"width":79.,"foot":Vector2(58,30),"anchor":.79,"shadow_kind":"samples"},
 	{"role":"signal_platform","art":"capture_watch.svg","at":Vector2(117,-152),"width":84.,"foot":Vector2(53,42),"anchor":.86,"shadow_kind":"hut"},
 	{"role":"sandbags_post","art":"site_sandbags.svg","at":Vector2(-91,157),"width":88.,"foot":Vector2(63,24),"anchor":.76,"shadow_kind":"sandbags"},
@@ -48,16 +48,22 @@ static func populate(plan:Dictionary)->void:
 		else:continue
 		if placement.is_empty():continue
 		var sid:=int(station.index)
-		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"expanded":placement.expanded,"access_path":placement.access_path}
+		var bounds:=_compound_bounds(placement.anchor,placement.parts)
+		var border:Array=[]
+		if placement.expanded:
+			border=_compound_border(plan,station,placement,bounds)
+			placement.parts.append_array(border)
+		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
 		var anchor:Vector2=placement.anchor
 		var expanded:bool=placement.expanded
 		if expanded:
 			terraces.append({"pos":anchor,"half":placement.terrace_half,"height":.69 if mode=="flag" else .85,"site_index":sid})
 			roads.append(placement.access_path)
+			_paint_compound_soil(plan,bounds,sid)
 			# The outer, ground-level work yard visually ties all departments
 			# together; the stepped earth terrace is its smaller high point.
-			plan.props.append({"kind":"site_ground","tex":ROOT+"supply_yard_ground.svg","pos":anchor,"target_w":425. if mode=="flag" else 510.,"ground_stretch_y":1.22,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"apron","ground_art":true})
-		plan.props.append({"kind":"site_ground","tex":ROOT+("capture_ground.svg" if mode=="flag" else ("supply_terrace.svg" if expanded else "supply_yard_ground.svg")),"pos":anchor,"target_w":float(placement.terrace_half.x)*2. if expanded else 378.,"ground_stretch_y":(float(placement.terrace_half.y)*2.)/(float(placement.terrace_half.x)*2.*.8) if expanded else 1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
+			plan.props.append({"kind":"site_ground","tex":ROOT+"compound_yard.svg","pos":bounds.get_center(),"target_w":bounds.size.x,"ground_stretch_y":bounds.size.y/(bounds.size.x*.8),"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"apron","ground_art":true})
+		plan.props.append({"kind":"site_ground","tex":ROOT+("compound_terrace.svg" if expanded else "supply_yard_ground.svg"),"pos":anchor,"target_w":float(placement.terrace_half.x)*2. if expanded else 378.,"ground_stretch_y":(float(placement.terrace_half.y)*2.)/(float(placement.terrace_half.x)*2.*.8) if expanded else 1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
 		for part in placement.parts:
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
@@ -69,6 +75,137 @@ static func populate(plan:Dictionary)->void:
 	plan["mission_sites"]=sites
 	plan["site_trails"]=roads
 	plan["site_terraces"]=terraces
+
+# Wear is in the existing terrain material, not an opaque rectangular
+# overlay. Soft, noisy edge, deterministic seed and existing ground sources.
+static func _paint_compound_soil(plan:Dictionary,bounds:Rect2,sid:int)->void:
+	var splat:Image=plan.get("noise_data",{}).get("splat")
+	if splat==null:return
+	var sx:=float(splat.get_width())/float(plan.map_width)
+	var sy:=float(splat.get_height())/float(plan.map_height)
+	var center:=bounds.get_center()
+	var half:=bounds.size*.50
+	var wear:=FastNoiseLite.new();wear.seed=int(plan.seed)+sid*193;wear.frequency=.027;wear.fractal_octaves=2
+	for y in range(maxi(0,floori(bounds.position.y*sy)),mini(splat.get_height(),ceili(bounds.end.y*sy))):
+		for x in range(maxi(0,floori(bounds.position.x*sx)),mini(splat.get_width(),ceili(bounds.end.x*sx))):
+			var p:=Vector2(float(x)/sx,float(y)/sy)
+			var q:Vector2=(p-center)/half
+			# A softly squared work yard, with organic boundary and variations.
+			var d:=pow(pow(absf(q.x),3.)+pow(absf(q.y),3.),1./3.)
+			var noise:=wear.get_noise_2dv(p)
+			var amount:float=(1.-smoothstep(.65,1.02,d+noise*.14))*(.84+noise*.08)
+			if amount<.02:continue
+			if RiverGenerator.is_in_river_corridor(plan.rivers,p,12.):continue
+			if plan.ponds.any(func(pond):return p.distance_to(Vector2(pond.pos))<float(pond.get("radius",120.))+9.):continue
+			if plan.rice_paddies.any(func(district):return RicePaddyFields.contains_district(district,p,4.)):continue
+			var c:=splat.get_pixel(x,y)
+			splat.set_pixel(x,y,c.lerp(Color(.12,.67,.06,.15),clampf(amount,0.,1.)))
+
+# Sites are constructed courtyards, not scattered items. Use the actual
+# bounds of the authored buildings. The ground edging is purely a surface
+# detail; only placed timber modules have matching real collision.
+static func _compound_bounds(anchor:Vector2,parts:Array)->Rect2:
+	var bounds:=Rect2(anchor-Vector2(70,50),Vector2(140,100))
+	for part in parts:
+		var foot:Vector2=part.foot
+		bounds=bounds.merge(Rect2(Vector2(part.pos)-foot*.5,foot))
+	return bounds.grow(58.)
+
+static func _compound_border(plan:Dictionary,station:Dictionary,placement:Dictionary,bounds:Rect2)->Array:
+	var result:Array=[]
+	# Authored surface's actual retaining edge is inset inside its texture.
+	var edge:=Rect2(bounds.position+Vector2(bounds.size.x*.075,bounds.size.y*.09),Vector2(bounds.size.x*.85,bounds.size.y*.77))
+	var parts:Array=placement.parts
+	var path:PackedVector2Array=placement.access_path
+	var points:Array=placement.get("receipt_points",[])+placement.get("stage_points",[])+[placement.anchor,station.pos]
+	# Long visual runs use the same authored ground axes as the courtyard.
+	# Interrupt at existing roads, current interactions and natural terrain.
+	for side in 4:
+		var horizontal:=side%2==0
+		var distance:=edge.size.x if horizontal else edge.size.y
+		var count:=maxi(1,floori((distance-16.)/70.))
+		var run:Array=[]
+		for i in count:
+			var along:float=(float(i)+.5)*70.+(distance-float(count)*70.)*.5
+			var pos:=Vector2(edge.position.x+along,edge.position.y if side==0 else edge.end.y) if horizontal else Vector2(edge.end.x if side==1 else edge.position.x,edge.position.y+along)
+			pos=pos.snapped(Vector2(.25,.25))
+			var foot:=Vector2(65,13) if horizontal else Vector2(15,62)
+			var reserve:=foot.length()*.5+5.
+			var clear:=_safe(plan,pos,reserve,station,true)
+			for other in parts:
+				if Rect2(pos-foot*.5,foot).grow(10.).intersects(Rect2(Vector2(other.pos)-Vector2(other.foot)*.5,other.foot)):clear=false;break
+			for point in points:
+				if pos.distance_to(Vector2(point))<reserve+43.:clear=false;break
+			for j in range(path.size()-1):
+				if Geometry2D.get_closest_point_to_segment(pos,path[j],path[j+1]).distance_to(pos)<reserve+35.:clear=false;break
+			for other in result:
+				if Rect2(pos-foot*.5,foot).grow(4.).intersects(Rect2(Vector2(other.pos)-Vector2(other.foot)*.5,other.foot)):clear=false;break
+			if clear:
+				run.append({"role":"compound_border_%d_%d"%[side,i],"art":"compound_fence_h.svg" if horizontal else "compound_fence_v.svg","pos":pos,"width":76. if horizontal else 34.,"foot":foot,"anchor":.78 if horizontal else .65,"shadow_kind":"sandbags"})
+			else:
+				if run.size()>=2:result.append_array(run)
+				run=[]
+		if run.size()>=2:result.append_array(run)
+	# In a cramped procedural sector, use a short joined run of the same
+	# authored modules instead of insisting on full-width wall sections.
+	if result.size()<2:
+		result.append_array(_compact_border(plan,station,placement,edge,points,result))
+	# Find a real crossing of the courtyard edge on the existing tracks.
+	# Starting the access segment inside the yard is not an entrance.
+	var corners:=[edge.position,Vector2(edge.end.x,edge.position.y),edge.end,Vector2(edge.position.x,edge.end.y)]
+	var entrances:Array=[]
+	for track in plan.trails+[path]:
+		for i in range(track.size()-1):
+			for side in 4:
+				var hit:Variant=Geometry2D.segment_intersects_segment(track[i],track[i+1],corners[side],corners[(side+1)%4])
+				if hit==null:continue
+				entrances.append({"pos":Vector2(hit),"dir":Vector2(track[i]).direction_to(Vector2(track[i+1])),"score":Vector2(hit).distance_squared_to(Vector2(path[0]))})
+	entrances.sort_custom(func(a,b):return float(a.score)<float(b.score))
+	for crossing in entrances:
+		var enter:Vector2=crossing.pos
+		var dir:Vector2=crossing.dir
+		if dir.length_squared()<.1:continue
+		var entries:Array=[]
+		for side in [-1.,1.]:
+			var pos:Vector2=(enter+dir.orthogonal()*48.*float(side)).snapped(Vector2(.25,.25))
+			var foot:=Vector2(12,10)
+			var clear:=_safe(plan,pos,12.,station,false)
+			for other in parts+result:
+				if Rect2(pos-foot*.5,foot).grow(12.).intersects(Rect2(Vector2(other.pos)-Vector2(other.foot)*.5,other.foot)):clear=false;break
+			for point in points:
+				if pos.distance_to(Vector2(point))<42.:clear=false;break
+			if clear:entries.append({"role":"compound_entry_"+str(entries.size()),"art":"compound_entry.svg","pos":pos,"width":33.,"foot":foot,"anchor":.91,"shadow_kind":"flag"})
+		if entries.size()==2:
+			result.append_array(entries)
+			break
+	return result
+
+static func _compact_border(plan:Dictionary,station:Dictionary,placement:Dictionary,edge:Rect2,points:Array,existing:Array)->Array:
+	var parts:Array=placement.parts
+	var path:PackedVector2Array=placement.access_path
+	for side in 4:
+		var horizontal:=side%2==0
+		var distance:=edge.size.x if horizontal else edge.size.y
+		var foot:=Vector2(32,11) if horizontal else Vector2(10,33)
+		for inset in [0.,-23.,23.,-43.,43.]:
+			for i in maxi(1,floori((distance-45.)/45.)):
+				var along:=36.+float(i)*45.
+				var direction:=Vector2.RIGHT if horizontal else Vector2.DOWN
+				var center:=Vector2(edge.position.x+along,edge.position.y+float(inset) if side==0 else edge.end.y-float(inset)) if horizontal else Vector2(edge.end.x-float(inset) if side==1 else edge.position.x+float(inset),edge.position.y+along)
+				var pair:Array=[]
+				for j in 2:
+					var pos:Vector2=(center+direction*(float(j)-.5)*35.).snapped(Vector2(.25,.25))
+					var clear:=_safe(plan,pos,foot.length()*.5+3.,station,true)
+					for other in parts+existing:
+						if Rect2(pos-foot*.5,foot).grow(9.).intersects(Rect2(Vector2(other.pos)-Vector2(other.foot)*.5,other.foot)):clear=false;break
+					for point in points:
+						if pos.distance_to(Vector2(point))<foot.length()*.5+38.:clear=false;break
+					for k in range(path.size()-1):
+						if Geometry2D.get_closest_point_to_segment(pos,path[k],path[k+1]).distance_to(pos)<foot.length()*.5+35.:clear=false;break
+					if not clear:break
+					pair.append({"role":"compound_compact_%d_%d"%[side,j],"art":"compound_fence_h.svg" if horizontal else "compound_fence_v.svg","pos":pos,"width":38. if horizontal else 18.,"foot":foot,"anchor":.78 if horizontal else .65,"shadow_kind":"sandbags"})
+				if pair.size()==2:return pair
+	return []
 
 # The pole remains the real, original objective. Two physical work points
 # serve the existing journal and folded-banner interactions, not new tasks.
@@ -92,6 +229,8 @@ static func _capture_layout(plan:Dictionary,station:Dictionary,center:Vector2)->
 	for candidate in [Vector2(196,166),Vector2(175,144),Vector2(154,125),Vector2(130,105),Vector2(110,90),Vector2(92,78),Vector2(72,59),Vector2(60,48)]:
 		if _terrace_clear(plan,center,station,candidate):half=candidate;break
 	if half==Vector2.ZERO:return {}
+	var fallback:Dictionary={}
+	var valid_compounds:=0
 	for compact in [false,true]:
 		for step in 24:
 			var turn:=float(step)*TAU/24.
@@ -121,11 +260,20 @@ static func _capture_layout(plan:Dictionary,station:Dictionary,center:Vector2)->
 			if not valid or stage_points.size()!=2 or stage_points[0].distance_to(stage_points[1])<110.:continue
 			var access:=_access_path(plan,station,center,parts)
 			if access.size()<2:continue
-			return {"anchor":center,"parts":parts,"stage_points":stage_points,"expanded":true,"access_path":access,"terrace_half":half}
-	return {}
+			var candidate:Dictionary={"anchor":center,"parts":parts,"stage_points":stage_points,"expanded":true,"access_path":access,"terrace_half":half}
+			var border:=_compound_border(plan,station,candidate,_compound_bounds(center,parts))
+			valid_compounds+=1
+			if border.size()>=8:return candidate
+			if fallback.is_empty() or border.size()>int(fallback.get("border_score",-1)):
+				candidate["border_score"]=border.size();fallback=candidate
+			if valid_compounds>=8 and int(fallback.get("border_score",0))>=2:return fallback
+			if valid_compounds>=14:return fallback
+	return fallback
 
 static func _supply_site(plan:Dictionary,station:Dictionary,expanded:bool,compact_bags:=false)->Dictionary:
 	var zone:Vector2=station.pos
+	var fallback:Dictionary={}
+	var valid_compounds:=0
 	# Match the old westward checkpoint preference; allow nearby alternate
 	# places on the same station only when a whole yard cannot fit.
 	for radius in [310.,232.5,170.5,120.]:
@@ -163,8 +311,16 @@ static func _supply_site(plan:Dictionary,station:Dictionary,expanded:bool,compac
 					if receipts.size()!=3:continue
 					var access:=_access_path(plan,station,center,parts) if expanded else PackedVector2Array()
 					if expanded and access.size()<2:continue
-					return {"anchor":center,"parts":parts,"receipt_points":receipts,"expanded":expanded,"access_path":access,"terrace_half":terrace_half}
-	return {}
+					var candidate:Dictionary={"anchor":center,"parts":parts,"receipt_points":receipts,"expanded":expanded,"access_path":access,"terrace_half":terrace_half}
+					if not expanded:return candidate
+					var border:=_compound_border(plan,station,candidate,_compound_bounds(center,parts))
+					valid_compounds+=1
+					if border.size()>=10:return candidate
+					if fallback.is_empty() or border.size()>int(fallback.get("border_score",-1)):
+						candidate["border_score"]=border.size();fallback=candidate
+					if valid_compounds>=10 and int(fallback.get("border_score",0))>=2:return fallback
+					if valid_compounds>=20:return fallback
+	return fallback
 
 static func _overlap_part(pos:Vector2,foot:Vector2,parts:Array)->bool:
 	for other in parts:

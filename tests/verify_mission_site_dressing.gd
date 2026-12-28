@@ -30,7 +30,8 @@ func _run()->void:
 				art_count+=1
 				if prop.solid:solid_count+=1
 			var col_count:int=plan.chunk_colliders.filter(func(c):return int(c.get("site_index",-1))==index).size()
-			check(site.expanded and art_count==9 and solid_count==7 and col_count==7 and site.parts.size()==7,"complete outpost with shelter, sandbags and real collision records")
+			print("COMPOUND_BORDER ",site.border_count)
+			check(site.expanded and art_count==site.parts.size()+2 and solid_count==site.parts.size() and col_count==site.parts.size() and site.border_count>=2,"complete built courtyard and real collision records")
 			check(site.access_path.size()>=2 and Vector2(site.access_path[-1]).distance_to(site.anchor)<.1,"worn approach reaches real post")
 			check(site.parts.all(func(part):return Vector2(part.pos).distance_to(Vector2(site.anchor))>110.),"open inner receipt yard")
 		check(count>0,"actual populated site")
@@ -69,20 +70,20 @@ func _run()->void:
 		art_roles.append(str(node.get_meta("mission_site_role","")))
 		if node.get_meta("mission_site_role") in ["ground","apron"]:check(node.z_index<=-8 and node.texture!=null,"terraced and apron ground below marks and interactive sprites")
 		else:check(node.z_index==0 and node.texture!=null and node.texture.resource_path.ends_with(".svg"),"native prop and y sort "+str(node.get_meta("mission_site_role")))
-	check(art_roles.size()==9 and "sandbags_north" in art_roles and "sandbags_east" in art_roles and "lean_to" in art_roles,"actual nine native elements and two shelters")
+	check(art_roles.size()==placement.parts.size()+2 and "sandbags_north" in art_roles and "sandbags_east" in art_roles and "lean_to" in art_roles,"all native elements and two shelters")
 	for part in placement.parts:
 		check(not w.is_spawn_pos_walkable(part.pos,0.),"physical obstruction "+str(part.role))
 	var p:=w._get_local_player();p.set_physics_process(false)
 	p.global_position=base+Vector2(0,34)
 	w._tick_station(0.);w._hud.set_insertion_hud_alpha(1.);w._hud.command_surface.set_reveal(1.)
-	w._update_minimap(1.);w._update_dispatch_prompt(p)
+	w._update_hud(1.);w._update_minimap(1.);w._update_dispatch_prompt(p)
 	check(w._dispatch_prompt.visible and w._dispatch_prompt.text.begins_with("[E]"),"actual journal reachable and readable")
 	if "--capture" in OS.get_cmdline_user_args():
 		w.camera.global_position=base+Vector2(20,-25);w.camera.zoom=Vector2(.86,.86);w.camera.reset_smoothing();w.camera.force_update_scroll()
 		w._markers.queue_redraw()
 		for i in 12:await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/bl-outpost/capture.png")
+		get_viewport().get_texture().get_image().save_png("/tmp/bl-compound/supply.png")
 	check(w._perform_dispatch_action(p,task.index*4),"real original journal interaction")
 	for i in 3:
 		p.global_position=task.state.dispatch_points[i]

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="420" viewBox="0 0 115 105">
+<g stroke="#191a12" stroke-linejoin="round" stroke-linecap="round">
+<!-- Permanent tool shed with taller plank facade and small raised porch. -->
+<path d="M7 71L48 48 109 78 66 103 7 81Z" fill="#635036" stroke-width="2.8"/>
+<path d="M7 71L48 48 109 78 66 97Z" fill="#b79965" stroke-width="2.6"/>
+<path d="M12 37L66 65 66 95 12 68Z" fill="#a18553" stroke-width="3"/>
+<path d="M66 65L104 43 104 77 66 95Z" fill="#6c6842" stroke-width="3"/>
+<path d="M14 44L64 71M14 52L64 79M14 61L64 87M71 72L101 54M71 81L101 64" fill="none" stroke="#6b5032" stroke-width="1.4"/>
+<path d="M22 44L43 54 43 83 22 73Z" fill="#443d29" stroke-width="2.5"/>
+<path d="M25 47L40 55 40 77 25 70Z" fill="#8d7045" stroke-width="1.7"/>
+<path d="M28 52L37 56M28 58L37 62M28 65L37 69" fill="none" stroke="#5b452c" stroke-width="1.2"/>
+<path d="M48 60L61 66 61 78 48 71Z" fill="#3c4230" stroke-width="1.9"/>
+<path d="M50 63L59 67 59 73 50 69Z" fill="#afa574" stroke-width="1.4"/>
+<path d="M18 76L43 88 43 94 18 82Z" fill="#b19058" stroke-width="2.2"/>
+<path d="M4 36L47 4 111 36 66 70Z" fill="#888f5e" stroke-width="3.5"/>
+<path d="M4 36L66 70 66 76 4 43Z" fill="#52603d" stroke-width="2.7"/>
+<path d="M66 70L111 36 111 43 66 76Z" fill="#485035" stroke-width="2.5"/>
+<path d="M47 4L66 70 111 36Z" fill="#727c50" stroke="none"/>
+<path d="M8 36L48 8 54 11 14 40Z" fill="#b4b37b" stroke="none"/>
+<path d="M22 24L86 57M35 15L99 47" fill="none" stroke="#52603a" stroke-width="1.7"/>
+<path d="M72 84L83 79 83 88 72 94Z" fill="#bbab75" stroke-width="1.4"/>
+<path d="M75 85L80 82M75 88L80 85" fill="none" stroke="#775c3c" stroke-width="1.1"/>
+</g></svg>

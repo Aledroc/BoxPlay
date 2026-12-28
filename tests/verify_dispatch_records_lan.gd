@@ -33,7 +33,9 @@ func site_signature()->Array:
 	var site:Dictionary=world.plan.get("mission_sites",{}).get(task.index,{})
 	if site.is_empty():return []
 	var result:Array=[Vector2(site.anchor),site.access_path,world.current_room.elevation_at(site.anchor)]
-	for role in ["apron","ground","shelter","stores","water","sign","sandbags_north","sandbags_east","lean_to"]:
+	var roles:Array=["apron","ground"]
+	for part in site.parts:roles.append(str(part.role))
+	for role in roles:
 		var found:=false
 		for node in world.current_room._props_root.get_children():
 			if node is Sprite2D and int(node.get_meta("mission_site_index",-1))==task.index and str(node.get_meta("mission_site_role",""))==role:
@@ -79,7 +81,7 @@ func _process(_delta:float)->void:
 			world._tick_station(0.)
 			guest.global_position=Vector2(task.state.dispatch_points[0])+Vector2(200,200)
 			check(world._dispatch_action_options(task).size()==4 and task.field_terminal_offer().is_empty(),"desk and three receipts available")
-			check(site_signature().size()==12 and Vector2(site_signature()[0]).distance_to(task.state.dispatch_base)<.1,"host authored site surrounds actual desk")
+			check(site_signature().size()>12 and Vector2(site_signature()[0]).distance_to(task.state.dispatch_base)<.1,"host authored site surrounds actual desk")
 			step=0;publish(0)
 		elif step==0 and ack>=0:
 			check(task.state.dispatch_count==0,"distant guest request rejected")
@@ -125,7 +127,7 @@ func _process(_delta:float)->void:
 				print("DISPATCH_WAIT options=",world._dispatch_action_options(task)," props=",received," started=",task.state.get("started",false)," phase=",world.phase)
 			return
 		var signature:=site_signature()
-		check(signature.size()==12 and hash(signature)==int(world.mission_state.get("qa_site_signature",0)) and not option(0).is_empty() and Vector2(option(0).pos).distance_to(Vector2(signature[0]))<.3,"guest sees identical native site and actual desk")
+		check(signature.size()>12 and hash(signature)==int(world.mission_state.get("qa_site_signature",0)) and not option(0).is_empty() and Vector2(option(0).pos).distance_to(Vector2(signature[0]))<.3,"guest sees identical native site and actual desk")
 		nm.send_client_context_action("dispatch_record",task.index*4+1)
 		step=0;nm.send_client_ping(Vector2(-10000.,0.))
 	elif seen==1:

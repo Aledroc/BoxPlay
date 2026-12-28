@@ -1221,13 +1221,18 @@ func _build_sector_sprite() -> void:
 	add_child(_props_root)
 	for pts in _site_trails:
 		if pts.size()<2:continue
+		var track_base:=Line2D.new();track_base.name="SiteTrackEarth";track_base.points=pts;track_base.width=74.
+		track_base.default_color=Color("#92734b48")
+		track_base.joint_mode=Line2D.LINE_JOINT_ROUND
+		track_base.begin_cap_mode=Line2D.LINE_CAP_ROUND;track_base.end_cap_mode=Line2D.LINE_CAP_ROUND
+		track_base.z_index=-7;_props_root.add_child(track_base)
 		var approach:=Line2D.new();approach.name="SiteAccessTrack";approach.points=pts;approach.width=68.
 		approach.default_color=Color.WHITE if road_tex else Color("#8e7449")
 		if road_tex:
 			approach.texture=road_tex;approach.texture_mode=Line2D.LINE_TEXTURE_TILE
 		approach.joint_mode=Line2D.LINE_JOINT_ROUND
 		approach.begin_cap_mode=Line2D.LINE_CAP_ROUND;approach.end_cap_mode=Line2D.LINE_CAP_ROUND
-		approach.z_index=-7
+		approach.z_index=-6
 		if shared_road_mat:approach.material=shared_road_mat
 		_props_root.add_child(approach)
 	_canopy_entries.clear()
