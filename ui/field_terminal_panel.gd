@@ -21,14 +21,31 @@ var _status:Label
 var _reference:Label
 var _entered:Label
 var _panel:PanelContainer
+var _screen:PanelContainer
+var _header:Label
+var _header_art:TextureRect
+var _paper_mode:=false
+const FOLIO_ART:=preload("res://assets/missions/depot_archive_folio.svg")
+const ROUTE_ART:=preload("res://assets/missions/breach_route_sheet.svg")
 
 # Native faceted cabinet: dark contour and small inset metal highlights,
 # reserved outside the functional screen so no new panel obscures input.
 class FieldRegisterCabinet extends PanelContainer:
+	var paper_mode:=false
 	func _ready()->void:resized.connect(queue_redraw)
 	func _draw()->void:
 		if size.x<40 or size.y<40:return
 		var edge:=Color("#1a2118")
+		if paper_mode:
+			# A front-on folio follows the ochre paper and ink of the
+			# existing illustrated field archive. No fake electronic lamp.
+			edge=Color("#15160f")
+			draw_rect(Rect2(Vector2(2,2),size-Vector2(4,4)),edge,false,3)
+			draw_line(Vector2(7,6),Vector2(size.x-7,6),Color("#c79b61"),3,true)
+			draw_line(Vector2(6,7),Vector2(6,size.y-7),Color("#9a7247"),3,true)
+			draw_line(Vector2(8,size.y-6),Vector2(size.x-7,size.y-6),Color("#382a1b"),4,true)
+			draw_line(Vector2(size.x-6,7),Vector2(size.x-6,size.y-6),Color("#382a1b"),4,true)
+			return
 		draw_rect(Rect2(Vector2(1.5,1.5),size-Vector2(3,3)),edge,false,3)
 		draw_line(Vector2(9,4),Vector2(size.x-9,4),Color("#c1ad70"),1.5,true)
 		draw_line(Vector2(4,9),Vector2(4,size.y-9),Color("#a99b6b"),1.5,true)
@@ -125,15 +142,21 @@ func _ready()->void:
 	var col:=VBoxContainer.new()
 	col.add_theme_constant_override("separation",10)
 	_panel.add_child(col)
-	var top:=Label.new();top.text="BL-68   /   ПОЛЕВОЙ РЕГИСТР                       ● ПИТАНИЕ";VietnamTheme.apply_label(top,false);top.add_theme_font_size_override("font_size",12);top.add_theme_color_override("font_color",Color("#c1b384"));col.add_child(top)
+	var header_row:=HBoxContainer.new();header_row.add_theme_constant_override("separation",8);col.add_child(header_row)
+	_header_art=TextureRect.new();_header_art.custom_minimum_size=Vector2(48,34);_header_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_header_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;_header_art.mouse_filter=Control.MOUSE_FILTER_IGNORE;header_row.add_child(_header_art);_header_art.hide()
+	_header=Label.new();_header.text="BL-68  /  ПОЛЕВОЙ РЕГИСТР   ·   ПИТАНИЕ";VietnamTheme.apply_label(_header,false);_header.add_theme_font_size_override("font_size",12);_header.add_theme_color_override("font_color",Color("#c1b384"));_header.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_header.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;header_row.add_child(_header)
 	_title=Label.new();_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;VietnamTheme.apply_label(_title,true);_title.add_theme_font_size_override("font_size",19);col.add_child(_title)
-	var screen:=PanelContainer.new();screen.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#17241b"),Color("#687653"),2,0,10,9));col.add_child(screen)
-	var display:=VBoxContainer.new();display.add_theme_constant_override("separation",8);screen.add_child(display)
+	_screen=PanelContainer.new();_screen.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#17241b"),Color("#687653"),2,0,10,9));col.add_child(_screen)
+	var display:=VBoxContainer.new();display.add_theme_constant_override("separation",8);_screen.add_child(display)
 	_instruction=Label.new();_instruction.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;VietnamTheme.apply_label(_instruction,false);_instruction.add_theme_font_size_override("font_size",14);display.add_child(_instruction)
 	_reference=Label.new();_reference.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_reference.add_theme_font_size_override("font_size",22);_reference.add_theme_color_override("font_color",Color("#c6d6a1"));display.add_child(_reference)
 	_entered=Label.new();_entered.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_entered.add_theme_font_size_override("font_size",18);_entered.add_theme_color_override("font_color",Color("#bdc58e"));display.add_child(_entered)
 	_tiles=HBoxContainer.new();_tiles.alignment=BoxContainer.ALIGNMENT_CENTER;_tiles.add_theme_constant_override("separation",8);display.add_child(_tiles)
 	_status=Label.new();_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_status.add_theme_font_size_override("font_size",14);_status.add_theme_color_override("font_color",Color("#d2b778"));display.add_child(_status)
+	for lbl in [_instruction,_reference,_entered,_status]:
+		lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		lbl.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var buttons:=HBoxContainer.new();buttons.alignment=BoxContainer.ALIGNMENT_CENTER;col.add_child(buttons)
 	var confirm:=Button.new();confirm.text="ПОДТВЕРДИТЬ [ENTER]";VietnamTheme.apply_button(confirm,14);buttons.add_child(confirm);confirm.pressed.connect(func():command("confirm"))
 	var close:=Button.new();close.text="ВЫЙТИ [ESC]";VietnamTheme.apply_button(close,14);buttons.add_child(close);close.pressed.connect(func():leave_requested.emit())
@@ -146,8 +169,52 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 	_timing_phase=0.0;_timing_position=0.0;_timing_manual=false
 	_arcade_manual=false
 	_title.text=title if not title.is_empty() else "ЛАБОРАТОРИЯ-4  /  УЧЕБНАЯ ПАНЕЛЬ %d"%(stage)
+	_apply_material(str(data.get("kind","")))
 	_refresh()
 	show()
+
+# Color and material are a view of the existing puzzle, never part of
+# its saved state. Printed record tasks now visibly belong to a folio.
+func _apply_material(kind:String)->void:
+	_paper_mode=kind in ["ledger","roster","map","sort"]
+	_panel.paper_mode=_paper_mode
+	_panel.queue_redraw()
+	_header_art.visible=_paper_mode
+	_header_art.texture=ROUTE_ART if kind=="map" else FOLIO_ART
+	_header.text="BL-68  /  ПОЛЕВОЙ БЛАНК    ·    ЭКЗЕМПЛЯР 01" if _paper_mode else "BL-68  /  ПОЛЕВОЙ РЕГИСТР   ·   ПИТАНИЕ"
+	_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#654b2c") if _paper_mode else Color("#353d2c"),Color("#1a1b12") if _paper_mode else Color("#9a8b5e"),4,2,16,13))
+	var sheet_style:=VietnamTheme.flat_style(Color("#e1c892") if _paper_mode else Color("#17241b"),Color("#352a19") if _paper_mode else Color("#687653"),3 if _paper_mode else 2,0,14 if _paper_mode else 10,12 if _paper_mode else 9)
+	if _paper_mode:
+		sheet_style.border_width_bottom=6
+		sheet_style.shadow_color=Color("#352a19")
+		sheet_style.shadow_size=3
+	_screen.add_theme_stylebox_override("panel",sheet_style)
+	for item in [_instruction,_reference,_entered,_status]:
+		item.add_theme_font_override("font",VietnamTheme.FONT_BOLD if item==_reference or item==_entered else VietnamTheme.FONT_REGULAR)
+		item.add_theme_constant_override("outline_size",0)
+		item.add_theme_color_override("font_shadow_color",Color.TRANSPARENT)
+		item.add_theme_color_override("font_color",Color("#352b1b") if _paper_mode else Color("#c6d6a1"))
+	_instruction.add_theme_color_override("font_color",Color("#352b1b") if _paper_mode else VietnamTheme.COL_CREAM)
+	_reference.add_theme_font_size_override("font_size",17 if kind in ["map","roster","ledger"] else 22)
+	_entered.add_theme_font_size_override("font_size",16 if kind in ["map","roster","ledger"] else 18)
+	_reference.add_theme_color_override("font_color",Color("#3b4c29") if _paper_mode else Color("#c6d6a1"))
+	_entered.add_theme_color_override("font_color",Color("#554024") if _paper_mode else Color("#bdc58e"))
+	_status.add_theme_color_override("font_color",Color("#6c432b") if _paper_mode else Color("#d2b778"))
+
+func _paper_tile(button:Button,selected:bool,held:bool=false)->void:
+	if not _paper_mode:return
+	var fill:=Color("#b9b27a") if selected else Color("#f0deb1")
+	var edge:=Color("#3b492a") if selected else Color("#5d4a2d")
+	if held:fill=Color("#ad8050");edge=Color("#53351f")
+	var normal:=VietnamTheme.flat_style(fill,edge,2,1,10,5);normal.border_width_bottom=4
+	button.add_theme_stylebox_override("normal",normal)
+	button.add_theme_stylebox_override("hover",VietnamTheme.flat_style(fill.lightened(.08),Color("#455535"),3,1,10,5))
+	button.add_theme_stylebox_override("pressed",VietnamTheme.flat_style(fill.darkened(.10),edge,3,1,10,5))
+	button.add_theme_stylebox_override("focus",VietnamTheme.flat_style(fill,Color("#455535"),3,1,10,5))
+	button.add_theme_color_override("font_color",Color("#302c1c"))
+	for state in ["font_hover_color","font_pressed_color","font_focus_color"]:
+		button.add_theme_color_override(state,Color("#302c1c"))
+	button.add_theme_constant_override("outline_size",0)
 
 func _refresh(note:String="")->void:
 	for child in _tiles.get_children():
@@ -199,7 +266,7 @@ func _refresh(note:String="")->void:
 		for i in 3:ref.append("%s → %s"%[GLYPHS[i],glyphs[int(puzzle.legend[i])]])
 	else:
 		for value in target:ref.append(String(glyphs[int(value)]))
-	_reference.text="ОБРАЗЕЦ   "+"    ".join(ref)
+	_reference.text=("ОБРАЗЕЦ\n" if ledger else "ОБРАЗЕЦ   ")+"    ".join(ref)
 	var entered:Array[String]=[]
 	for i in values.size():
 		if ledger:
@@ -210,6 +277,7 @@ func _refresh(note:String="")->void:
 		for i in values.size():
 			var b:=Button.new();b.custom_minimum_size=Vector2(70,54);b.text=String(glyphs[int(values[i])]);VietnamTheme.apply_button(b,23);_tiles.add_child(b)
 			if i==cursor or i==swap_anchor:b.add_theme_color_override("font_color",Color("#ffe496"))
+			_paper_tile(b,i==cursor,i==swap_anchor)
 			b.pressed.connect(func():_choose_sort_tile(i))
 	elif rotate:
 		for i in values.size():
@@ -220,6 +288,7 @@ func _refresh(note:String="")->void:
 		for i in glyphs.size():
 			var b:=Button.new();b.custom_minimum_size=Vector2(110 if roster or mapping else 70,54);b.text=String(glyphs[i]);VietnamTheme.apply_button(b,15 if mapping else (18 if roster else 23));_tiles.add_child(b)
 			if i==cursor:b.add_theme_color_override("font_color",Color("#ffe496"))
+			_paper_tile(b,i==cursor)
 			b.pressed.connect(func():cursor=i;command("confirm"))
 	var confirmed:=0
 	for i in target.size():
