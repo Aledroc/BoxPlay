@@ -13,7 +13,7 @@ func capture(w:MissionWorld,p:PlayerEntity,filename:String,point:Vector2)->void:
 	if not OS.get_cmdline_user_args().has("--capture"):return
 	var saved:=p.global_position
 	p.global_position=point+Vector2(12.,20.)
-	w._update_dispatch_prompt(p)
+	w._update_dispatch_prompt(p);w._update_minimap(1.);w._update_station_markers()
 	w.camera.global_position=point;w.camera.reset_smoothing();w.camera.force_update_scroll()
 	w._hud.command_surface.queue_redraw()
 	for i in 4:await get_tree().process_frame
@@ -27,8 +27,9 @@ func _run()->void:
 	if seed_value<0:get_tree().quit(1);return
 	var w:=WORLD.instantiate() as MissionWorld
 	w.mission_seed=seed_value;w.difficulty_index=2;add_child(w)
-	await get_tree().process_frame;await get_tree().physics_frame;await get_tree().physics_frame
-	w.set_process(false);w.set_physics_process(false);w._end_intro();w.phase="station"
+	var begin:=Time.get_ticks_msec()
+	while w.phase=="landing" and Time.get_ticks_msec()-begin<55000:await get_tree().process_frame
+	w.set_process(false);w.set_physics_process(false)
 	var obj:MissionObjective
 	for task in w.objectives:
 		if task.mode=="flag":obj=task;break
@@ -38,27 +39,30 @@ func _run()->void:
 	p.global_position=obj.zone;w._tick_station(0.)
 	var site:Vector2=obj.state.capture_site
 	p.global_position=site;obj.tick(2.)
-	var gate:bool=obj.state.capture_site_time==0. and status_matches(w,obj,"Табель [E]","табель поста",site)
+	var gate:bool=obj.state.capture_site_time==0. and status_matches(w,obj,"Журнал [E]","журнал поста",site)
 	p.global_position=obj.cargo[0].box.global_position;obj.tick(.1)
-	var carry:bool=p.carrying_cargo and status_matches(w,obj,"Полотно","несите полотно",obj.dropoff)
+	var carry:bool=p.carrying_cargo and status_matches(w,obj,"Полотно","Полотно в пути",obj.dropoff)
 	obj.put_down(p)
 	p.global_position=site
-	if not w._open_field_terminal(p):get_tree().quit(1);return
-	var panel:Control=w._field_terminal
-	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
-	panel.leave_requested.emit();w._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
+	w._update_dispatch_prompt(p)
+	var caption:bool=w._dispatch_prompt.visible and w._dispatch_prompt.text.contains("ОТКРЫТЬ ЖУРНАЛ ПОСТА")
+	await capture(w,p,"post-idle",site)
+	var compass:bool=true
+	if DisplayServer.get_name()!="headless":
+		compass=str(w._hud.command_surface._last_layout.get("navigation_title","")).contains("журнал")
+	p.global_position=site
+	var event:=InputEventKey.new();event.keycode=KEY_E;event.physical_keycode=KEY_E;event.pressed=true
+	w._input(event)
+	var opened:bool=obj.state.capture_terminal_started and not p.input_locked and obj.capture_prepare_offer().is_empty()
+	var recording:bool=obj.state.capture_site_marker.texture.resource_path.ends_with("route_marker_recording.svg")
+	await capture(w,p,"post-recording",site)
 	p.global_position=site+Vector2(120,120);obj.tick(4.)
 	var box:Vector2=obj.cargo[0].box.global_position
 	var pickup:bool=status_matches(w,obj,"Полотно","можно отойти",box)
-	var a:bool=gate and carry and wrong and saved and pickup and not p.input_locked
+	var a:bool=gate and carry and caption and compass and opened and recording and pickup and not p.input_locked
 	await capture(w,p,"cloth",box)
 	p.global_position=box;obj.tick(.1)
-	var toward_mast:bool=p.carrying_cargo and status_matches(w,obj,"Полотно","несите полотно",obj.dropoff)
+	var toward_mast:bool=p.carrying_cargo and status_matches(w,obj,"Полотно","Полотно в пути",obj.dropoff)
 	p.global_position=obj.dropoff;obj.tick(.1)
 	p.global_position=site+Vector2(120,120);obj.tick(2.)
 	var seconds:=maxi(0,ceili(float(obj.route[0][3])-float(obj.state.capture_site_time)))
@@ -72,8 +76,9 @@ func _run()->void:
 	var final_gate:bool=obj.state.progress==0. and not obj.state.raising and status_matches(w,obj,"Регистрация [E]","зарегистрируйте пост",obj.zone)
 	await capture(w,p,"registration",obj.zone)
 	if not w._open_field_terminal(p):get_tree().quit(1);return
+	var panel:Control=w._field_terminal
 	var values:Array=panel.puzzle.values
-	target=panel.puzzle.target
+	var target:Array=panel.puzzle.target
 	var echo:bool=panel.puzzle.kind=="echo" and bool(panel.puzzle.preview)
 	panel.command("confirm")
 	panel._echo_press((int(target[0])+1)%4)

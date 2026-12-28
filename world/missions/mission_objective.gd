@@ -802,8 +802,8 @@ func instruction() -> String:
 				var ready:=bool(state.get("capture_site_ready",false))
 				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
 				var seconds:=_capture_site_seconds()
-				if carrying:return "1/4 · Донесите полотно к мачте · затем табель [E]" if not recording else "2/4 · Донесите полотно к мачте · G — положить"
-				if not recording:return "1/4 · E — табель поста" if bool(state.get("capture_delivered",false)) else "1/4 · E — табель поста; полотно можно доставить отдельно"
+				if carrying:return "1/4 · Полотно в пути · E — журнал поста" if not recording else "2/4 · Полотно в пути · несите к мачте (G — положить)"
+				if not recording:return "1/4 · E — открыть журнал поста" if bool(state.get("capture_delivered",false)) else "1/4 · E — журнал поста; полотно можно доставить отдельно"
 				if ready:return "2/4 · Площадка готова · подберите свёрнутый флаг"
 				if seconds==0:return "1/4 · Освободите площадку" if bool(state.get("capture_delivered",false)) else "1/4 · Подберите полотно; освободите площадку"
 				return "1/4 · Площадка %dс · можно отойти"%seconds if bool(state.get("capture_delivered",false)) else "1/4 · Площадка %dс · можно отойти за полотном"%seconds
@@ -1268,6 +1268,23 @@ func _tick_plane_records(delta:float)->void:
 func _capture_site_seconds()->int:
 	return maxi(0,ceili(float(route[0][3])-float(state.get("capture_site_time",0.0))))
 
+# Opening the actual paper log at the existing route board is the
+# initial action. The carried item remains entirely independent.
+func capture_prepare_offer()->Dictionary:
+	if mode!="flag" or done or failed or stage>=2 or not bool(state.get("started",false)) or bool(state.get("capture_terminal_started",false)):return {}
+	var marker:Variant=state.get("capture_site_marker")
+	if not is_instance_valid(marker) or not marker.visible:return {}
+	return {"pos":marker.global_position,"caption":"ОТКРЫТЬ ЖУРНАЛ ПОСТА","radius":42.}
+
+func perform_capture_prepare(actor:PlayerEntity)->bool:
+	var offer:=capture_prepare_offer()
+	if offer.is_empty() or not is_instance_valid(actor) or actor.global_position.distance_to(Vector2(offer.pos))>float(offer.radius):return false
+	state["capture_terminal_started"]=true
+	var marker:Sprite2D=state.capture_site_marker
+	marker.texture=preload("res://assets/missions/route_marker_recording.svg")
+	mission.notify_objective_message(self,"ЖУРНАЛ ОТКРЫТ · ПОДГОТОВКА ПОСТА, МОЖНО ОТОЙТИ")
+	return true
+
 func _tick_capture_preparation(delta:float)->void:
 	var base:Vector2=state.get("capture_site",checkpoint)
 	var duration:=float(route[0][3])
@@ -1542,8 +1559,6 @@ func field_terminal_offer()->Dictionary:
 			var jeep:Node2D=state.get("jeep")
 			if is_instance_valid(jeep):return {"key":"escort_receipt","kind":"ledger","pos":jeep.global_position,"title":"ЛОТОС-СЕВЕР  /  ПРИЁМКА ГРУЗА"}
 	if mode=="flag":
-		if stage<2 and not bool(state.get("capture_terminal_started",false)):
-			return {"key":"capture_roster","kind":"roster","pos":state.get("capture_site",checkpoint),"title":"ЛОТОС-СЕВЕР  /  ТАБЕЛЬ ПОСТА"}
 		if stage>=route.size() and int(state.get("phase",1))==1 and not bool(state.get("capture_terminal_verified",false)):
 			return {"key":"capture_register","kind":"echo","pos":zone,"title":"ЛОТОС-СЕВЕР  /  РЕГИСТРАЦИЯ ПОСТА"}
 	if mode=="search":
@@ -1640,12 +1655,8 @@ func confirm_field_terminal(key:String)->bool:
 			state["escort_terminal_received"]=true
 			mission.notify_objective_message(self,"ГРУЗ ВНЕСЁН В ВЕДОМОСТЬ")
 	elif mode=="flag":
-		if key=="capture_roster":
-			state["capture_terminal_started"]=true
-			mission.notify_objective_message(self,"ТАБЕЛЬ ПРИНЯТ · ПОДГОТОВКА ПОСТА")
-		else:
-			state["capture_terminal_verified"]=true
-			mission.notify_objective_message(self,"ПОСТ ЗАРЕГИСТРИРОВАН")
+		state["capture_terminal_verified"]=true
+		mission.notify_objective_message(self,"ПОСТ ЗАРЕГИСТРИРОВАН")
 	elif mode=="search":
 		if key=="search_receipt":
 			state["search_terminal_accepted"]=true
@@ -2423,8 +2434,8 @@ func status_text() -> String:
 			if stage<2:
 				var carrying:=cargo.any(func(item):return is_instance_valid(item.get("carrier")))
 				var seconds:=_capture_site_seconds()
-				if carrying:return "Полотно · затем E" if not bool(state.get("capture_terminal_started",false)) else "Полотно · к мачте"
-				if not bool(state.get("capture_terminal_started",false)):return "Табель [E]"
+				if carrying:return "Полотно · журнал [E]" if not bool(state.get("capture_terminal_started",false)) else "Полотно · к мачте"
+				if not bool(state.get("capture_terminal_started",false)):return "Журнал [E]"
 				if bool(state.get("capture_site_ready",false)):return "Полотно · пост готов"
 				if seconds==0:return "Площадка занята" if bool(state.get("capture_delivered",false)) else "Полотно · площадка"
 				return "Площадка %dс"%seconds if bool(state.get("capture_delivered",false)) else "Полотно · %dс"%seconds

@@ -273,6 +273,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 	if action=="rescue_prepare":
 		_perform_rescue_prepare(actor,_value)
 		return
+	if action=="capture_prepare":
+		_perform_capture_prepare(actor,_value)
+		return
 	if action=="ally_aid":
 		_request_ally_aid(actor)
 		return
@@ -1339,6 +1342,44 @@ func _request_rescue_prepare(actor:PlayerEntity)->bool:
 		return true
 	return _perform_rescue_prepare(actor,int(near.token))
 
+# Only one main task is active at a time; the existing authoritative
+# role-0 packet already carries the actual post position on the guest.
+func _capture_prepare_option(task:MissionObjective)->Dictionary:
+	if not field_terminal_enabled() or phase!="station" or task==null or task.mode!="flag" or task.done or task.failed or task.stage>=2 or not bool(task.state.get("started",false)) or bool(task.state.get("capture_terminal_started",false)):return {}
+	if _is_lan_client():
+		for pin in _capture_role_pins():
+			if int(pin.role)==0:return {"pos":Vector2(pin.pos),"caption":"ОТКРЫТЬ ЖУРНАЛ ПОСТА","radius":42.}
+		return {}
+	return task.capture_prepare_offer()
+
+func _nearest_capture_prepare(actor:PlayerEntity,radius:float,local_range:=false)->Dictionary:
+	if not is_instance_valid(actor):return {}
+	var best:=radius;var result:Dictionary={}
+	for task in objectives:
+		var offer:=_capture_prepare_option(task)
+		if offer.is_empty():continue
+		var distance:=actor.global_position.distance_to(Vector2(offer.pos))
+		if distance>best or (local_range and distance>float(offer.radius)):continue
+		best=distance;result={"offer":offer,"distance":distance,"token":task.index}
+	return result
+
+func _perform_capture_prepare(actor:PlayerEntity,index:int)->bool:
+	if _is_lan_client() or not field_terminal_enabled() or phase!="station" or not _medical_search_eligible(actor) or index<0 or index>=objectives.size():return false
+	var task:=objectives[index]
+	if not task.perform_capture_prepare(actor):return false
+	_publish_mission_state(task)
+	if is_instance_valid(_markers):_markers.queue_redraw()
+	return true
+
+func _request_capture_prepare(actor:PlayerEntity)->bool:
+	if not _medical_search_eligible(actor):return false
+	var nearby:=_nearest_capture_prepare(actor,42.,true)
+	if nearby.is_empty():return false
+	if _is_lan_client():
+		get_node("/root/NetworkManager").send_client_context_action("capture_prepare",int(nearby.token))
+		return true
+	return _perform_capture_prepare(actor,int(nearby.token))
+
 # Same native matte field card as the mission HUD. Every prompt retains
 # its existing caption and interaction priority; measure the actual text
 # instead of leaving a wide invisible rectangle over other world labels.
@@ -1374,6 +1415,7 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	var medical:=_nearest_medical_search(actor,135.)
 	var archive:=_nearest_archive_action(actor,135.)
 	var rescue_prep:=_nearest_rescue_prepare(actor,135.)
+	var capture_prep:=_nearest_capture_prepare(actor,135.)
 	var caption:=""
 	var at:=Vector2.ZERO
 	var physical:=medical
@@ -1384,6 +1426,8 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	if not rescue_prep.is_empty() and (physical.is_empty() or float(rescue_prep.distance)<float(physical.distance)):
 		physical=rescue_prep
 		physical_radius=float(rescue_prep.offer.radius)
+	if not capture_prep.is_empty() and (physical.is_empty() or float(capture_prep.distance)<float(physical.distance)):
+		physical=capture_prep;physical_radius=float(capture_prep.offer.radius)
 	var use_physical:bool=not physical.is_empty() and (nearest.is_empty() or (float(nearest.distance)>50. and float(physical.distance)<float(nearest.distance)))
 	if use_physical:
 		var offer:Dictionary=physical.offer
@@ -1547,7 +1591,7 @@ func _input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled();return
 	if _open_field_terminal(actor):
 		get_viewport().set_input_as_handled();return
-	if _request_medical_search(actor) or _request_archive_action(actor) or _request_rescue_prepare(actor):
+	if _request_medical_search(actor) or _request_archive_action(actor) or _request_rescue_prepare(actor) or _request_capture_prepare(actor):
 		get_viewport().set_input_as_handled();return
 	# Neutral survivor interaction has priority only for an unclaimed
 	# nearby NPC. It does not swallow another ordinary E action.
@@ -4189,7 +4233,7 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/depot_archive_closed.svg","res://assets/missions/depot_archive_open.svg","res://assets/missions/depot_archive_folio.svg","res://assets/missions/depot_receipt_idle.svg","res://assets/missions/depot_receipt_checked.svg",
 	"res://assets/missions/dispatch_ticket.svg","res://assets/missions/dispatch_desk_0.svg","res://assets/missions/dispatch_desk_1.svg","res://assets/missions/dispatch_desk_2.svg","res://assets/missions/dispatch_desk_3.svg",
 	"res://assets/missions/support_lantern_idle.svg","res://assets/missions/support_lantern_checked.svg","res://assets/missions/support_board_0.svg","res://assets/missions/support_board_1.svg","res://assets/missions/support_board_2.svg",
-	"res://assets/missions/side_field_diary.svg"
+	"res://assets/missions/side_field_diary.svg","res://assets/missions/route_marker_recording.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -4346,7 +4390,7 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 			if not spr.texture or spr.texture.resource_path!=path:spr.texture=load(path) as Texture2D
 			if path.ends_with("sector_post_idle.svg") or path.ends_with("sector_post_checked.svg"):attach_sector_signal(spr)
 			if path.begins_with("res://assets/missions/training_board_"):attach_training_visual(spr)
-			if path.ends_with("route_marker_idle.svg") or path.ends_with("route_marker_checked.svg"):attach_route_marker(spr)
+			if path.ends_with("route_marker_idle.svg") or path.ends_with("route_marker_checked.svg") or path.ends_with("route_marker_recording.svg"):attach_route_marker(spr)
 			if path.ends_with("depot_archive_closed.svg") or path.ends_with("depot_archive_open.svg") or path.begins_with("res://assets/missions/depot_receipt_"):attach_archive_seal(spr)
 			if path.begins_with("res://assets/missions/dispatch_desk_"):attach_dispatch_visual(spr)
 			if path.begins_with("res://assets/missions/support_lantern_") or path.begins_with("res://assets/missions/support_board_"):attach_support_visual(spr)
@@ -4869,7 +4913,8 @@ func _collect_objective_rings() -> Array[Vector4]:
 			continue
 		if obj.mode=="flag" and obj.stage<2:
 			if not bool(obj.state.get("capture_site_ready",false)):
-				_add_objective_ring(rings,obj.state.get("capture_site",obj.checkpoint),78.,float(obj.state.get("capture_site_time",0.0))/float(obj.route[0][3]))
+				var radius:=42. if field_terminal_enabled() and not bool(obj.state.get("capture_terminal_started",false)) else 78.
+				_add_objective_ring(rings,obj.state.get("capture_site",obj.checkpoint),radius,float(obj.state.get("capture_site_time",0.0))/float(obj.route[0][3]))
 			if not bool(obj.state.get("capture_delivered",false)):
 				_add_objective_ring(rings,obj.dropoff,obj.drop_radius)
 				for item in obj.cargo:
@@ -5669,7 +5714,7 @@ func _aid_patient_needs(patient:PlayerEntity)->bool:
 func _aid_context_available(actor:PlayerEntity)->bool:
 	if not _aid_helper_available(actor):return false
 	if field_terminal_enabled() and not _nearest_field_terminal_offer(actor,50.).is_empty():return false
-	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,40.,true).is_empty() or not _nearest_rescue_prepare(actor,34.,true).is_empty():return false
+	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,40.,true).is_empty() or not _nearest_rescue_prepare(actor,34.,true).is_empty() or not _nearest_capture_prepare(actor,42.,true).is_empty():return false
 	if not _nearest_rescue_target(actor).is_empty() or _escort_near_obstacle(actor):return false
 	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor):return false
 	if is_instance_valid(JeepM151.nearest_for(actor)) or is_instance_valid(FurryMech.nearest_for(actor)) or is_instance_valid(_nearest_trophy_for(actor)):return false
@@ -6468,6 +6513,23 @@ func _update_search_prompt(actor:PlayerEntity)->void:
 	_place_field_action_prompt(_search_prompt,caption,point,-47.)
 
 
+func capture_guidance(task:MissionObjective,actor:PlayerEntity)->Dictionary:
+	if not field_terminal_enabled() or phase!="station" or task==null or task.mode!="flag" or task.stage>=2 or task.done or task.failed or not bool(task.state.get("started",false)):return {}
+	var site:Dictionary={};var cloth:Dictionary={}
+	for pin in _capture_role_pins():
+		if int(pin.role)==0:site=pin
+		elif int(pin.role)==1:cloth=pin
+	var own:=is_instance_valid(actor) and actor.carrying_cargo and is_instance_valid(actor.cargo_texture) and actor.cargo_texture.resource_path.ends_with("capture_folded.svg")
+	if own:return {"target":task.zone,"title":"МАЧТА"}
+	if not site.is_empty() and not bool(task.state.get("capture_terminal_started",false)):return {"target":Vector2(site.pos),"title":"ЖУРНАЛ"}
+	if not cloth.is_empty():
+		var other:=false
+		for p in get_alive_players():
+			if p!=actor and p.carrying_cargo and is_instance_valid(p.cargo_texture) and p.cargo_texture.resource_path.ends_with("capture_folded.svg"):other=true;break
+		if not other or site.is_empty():return {"target":Vector2(cloth.pos),"title":"ПОЛОТНО" if not other else "МАЧТА"}
+	if not site.is_empty():return {"target":Vector2(site.pos),"title":"ПЛОЩАДКА"}
+	return {}
+
 func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 	var pos := _station_entry_position(obj)
 	if obj.state.get("started", false):
@@ -6487,8 +6549,10 @@ func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 			if obj.mode=="deliver" and field_terminal_enabled():
 				var offer:Dictionary=obj.field_terminal_offer()
 				if not offer.is_empty():pos=Vector2(offer.pos)
-		if obj.mode=="flag" and obj.stage<2 and obj.cargo.is_empty():
-			pos=Vector2(obj.state.get("capture_site",obj.checkpoint))
+		if obj.mode=="flag" and obj.stage<2:
+			var capture_route:=capture_guidance(obj,_get_local_player())
+			if not capture_route.is_empty():pos=Vector2(capture_route.target)
+			elif obj.cargo.is_empty():pos=Vector2(obj.state.get("capture_site",obj.checkpoint))
 		if obj.mode == "escort":
 			if obj.stage>=obj.route.size():
 				var jp:Node2D=obj.state.get("jeep")
@@ -6548,6 +6612,9 @@ func _update_minimap(delta: float) -> void:
 			if not guide.is_empty():
 				pin.pos=guide.target
 				code=str(guide.title).replace("Спасение · ","").to_upper()
+		if obj.mode=="flag":
+			var capture_route:=capture_guidance(obj,local_observer)
+			if not capture_route.is_empty():pin.pos=capture_route.target;code=str(capture_route.title)
 		# This is a replacement of the existing pin, never a new mark.
 		var offer:=_navigation_terminal_offer(obj,local_observer)
 		if not offer.is_empty():
