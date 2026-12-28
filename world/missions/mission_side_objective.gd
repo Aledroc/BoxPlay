@@ -21,15 +21,34 @@ var parcels:Array[Sprite2D]=[]
 var world:Node
 var state:Dictionary={}
 
-func field_terminal_offer()->Dictionary:
-	if done or flags&1 or bool(state.get("cache_terminal_started",false)):return {}
-	return {"key":"cache_labels","kind":"pack","pos":zone,"title":"РАНЧ ХЭНД  /  ВЕДОМОСТЬ СХРОНА","stage":0}
+# Physical chest and two independent parcels: no generic sorting screen.
+func field_terminal_offer()->Dictionary:return {}
 
-func confirm_field_terminal(key:String)->bool:
-	if key!="cache_labels" or field_terminal_offer().is_empty():return false
-	state["cache_terminal_started"]=true
-	world._notify("ВЕДОМОСТЬ СХРОНА РАЗЛОЖЕНА · ОТКРЫТИЕ")
+func physical_offer(index:int)->Dictionary:
+	if done or not world.field_terminal_enabled():return {}
+	if index==0 and not flags&1 and not bool(state.get("cache_terminal_started",false)):
+		return {"pos":zone,"radius":OPEN_RADIUS,"caption":"ОТКРЫТЬ СХРОН"}
+	if index>=1 and index<=2 and flags&1 and not flags&(2<<(index-1)):
+		return {"pos":points[index-1],"radius":PICK_RADIUS,"caption":"ЗАБРАТЬ ПАКЕТ %d/2"%(index)}
+	return {}
+
+func perform_physical(index:int,actor:PlayerEntity)->bool:
+	if world._is_lan_client() or not is_instance_valid(actor):return false
+	var offer:=physical_offer(index)
+	if offer.is_empty() or actor.global_position.distance_to(Vector2(offer.pos))>float(offer.radius):return false
+	if index==0:
+		state["cache_terminal_started"]=true
+		world._notify("СХРОН · ОТКРЫВАЕТСЯ")
+	else:
+		flags|=2<<(index-1)
+		_finish_if_collected()
+	_update_art()
 	return true
+
+func _finish_if_collected()->void:
+	if done or flags&6!=6:return
+	done=true
+	world._notify("ПОБОЧНАЯ ЦЕЛЬ: снабжение найдено · +%d XP при эвакуации"%bonus_xp)
 
 static func supports(kind:String)->bool:
 	return kind=="side_cache"
@@ -61,14 +80,12 @@ func tick(delta:float)->void:
 			if elapsed>=OPEN_TIME:
 				flags|=1
 				world._notify("ПОБОЧНАЯ ЦЕЛЬ: найдены два пакета снабжения")
-	else:
+	elif not world.field_terminal_enabled():
 		for i in points.size():
 			var bit:=2<<i
 			if not flags&bit and world._any_player_near_pos(points[i],PICK_RADIUS):
 				flags|=bit
-		if flags&6==6:
-			done=true
-			world._notify("ПОБОЧНАЯ ЦЕЛЬ: снабжение найдено · +%d XP при эвакуации"%bonus_xp)
+		_finish_if_collected()
 	_update_art()
 
 func _update_art()->void:
@@ -85,8 +102,8 @@ func progress()->float:
 
 func status()->String:
 	if done:return "ГОТОВО"
-	if flags&1:return "%d/2"%count()
-	if world.field_terminal_enabled():return "ОТКРЫТИЕ %d%%"%roundi(elapsed/OPEN_TIME*100.) if bool(state.get("cache_terminal_started",false)) else "E · РАЗЛОЖИТЬ ВЕДОМОСТЬ"
+	if flags&1:return "ПАКЕТЫ %d/2"%count()
+	if world.field_terminal_enabled():return "ОТКРЫТИЕ %d%%"%roundi(elapsed/OPEN_TIME*100.) if bool(state.get("cache_terminal_started",false)) else "E · ОТКРЫТЬ СХРОН"
 	return "ОСМОТР %d%%"%roundi(elapsed/OPEN_TIME*100.)
 
 func pin()->Vector2:
@@ -94,6 +111,21 @@ func pin()->Vector2:
 		for i in points.size():
 			if not flags&(2<<i):return points[i]
 	return zone
+
+func background_processing()->bool:
+	return world.field_terminal_enabled() and bool(state.get("cache_terminal_started",false)) and not flags&1 and not done
+
+func map_guidance(observer:Vector2)->Dictionary:
+	var target:=pin()
+	var caption:="СХРОН"
+	if flags&1 and not done:
+		var best:=INF
+		for i in points.size():
+			if flags&(2<<i):continue
+			var distance:=observer.distance_squared_to(points[i])
+			if distance<best:
+				best=distance;target=points[i];caption="ПАКЕТ %d/2"%(i+1)
+	return {"pos":target,"codename":caption}
 
 func rings()->Array[Vector4]:
 	var result:Array[Vector4]=[]

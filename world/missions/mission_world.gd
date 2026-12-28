@@ -1319,7 +1319,7 @@ func _nearest_archive_action(actor:PlayerEntity,radius:float,local_range:=false)
 	var result:Dictionary={};var best:=radius
 	for j in side_jobs.size():
 		var job:Variant=side_jobs[j]
-		if job.id!="side_jammer" or job.done:continue
+		if job.id not in ["side_jammer","side_cache"] or job.done:continue
 		for i in 4:
 			var option:Dictionary=job.physical_offer(i)
 			if option.is_empty():continue
@@ -1333,14 +1333,14 @@ func _perform_archive_action(actor:PlayerEntity,token:int)->bool:
 	var job_index:=token>>2
 	if job_index>=side_jobs.size():return false
 	var job:Variant=side_jobs[job_index]
-	if job.id!="side_jammer" or not job.perform_physical(token&3,actor):return false
+	if job.id not in ["side_jammer","side_cache"] or not job.perform_physical(token&3,actor):return false
 	_apply_side_rows()
 	if is_instance_valid(_markers):_markers.queue_redraw()
 	return true
 
 func _request_archive_action(actor:PlayerEntity)->bool:
 	if not _medical_search_eligible(actor):return false
-	var nearby:=_nearest_archive_action(actor,40.,true)
+	var nearby:=_nearest_archive_action(actor,48.,true)
 	if nearby.is_empty():return false
 	if _is_lan_client():
 		get_node("/root/NetworkManager").send_client_context_action("archive_record",int(nearby.token))
@@ -5853,7 +5853,7 @@ func _aid_patient_needs(patient:PlayerEntity)->bool:
 func _aid_context_available(actor:PlayerEntity)->bool:
 	if not _aid_helper_available(actor):return false
 	if field_terminal_enabled() and not _nearest_field_terminal_offer(actor,50.).is_empty():return false
-	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,40.,true).is_empty() or not _nearest_rescue_prepare(actor,34.,true).is_empty() or not _nearest_capture_prepare(actor,42.,true).is_empty() or not _nearest_dispatch_action(actor,42.,true).is_empty():return false
+	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,48.,true).is_empty() or not _nearest_rescue_prepare(actor,34.,true).is_empty() or not _nearest_capture_prepare(actor,42.,true).is_empty() or not _nearest_dispatch_action(actor,42.,true).is_empty():return false
 	if _medical_stock_eligible(actor) and not _nearest_medical_stock(actor,36.).is_empty():return false
 	if not _nearest_rescue_target(actor).is_empty() or _escort_near_obstacle(actor):return false
 	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor):return false

@@ -1,6 +1,15 @@
 extends Node
+## Real physical cache actions, independent pickups and native map guidance.
 const WORLD:=preload("res://world/missions/mission_world.tscn")
+var failures:=0
 func _ready()->void:_run.call_deferred()
+func check(ok:bool,label:String)->void:
+	print("PHYSICAL_CACHE ",label," ok=",ok)
+	if not ok:failures+=1
+func press_e(world:MissionWorld)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_E;event.pressed=true
+	world._input(event)
 func _run()->void:
 	var seed_value:=-1
 	for seed in [3,13,22,777,7,9,1,2]:
@@ -10,47 +19,46 @@ func _run()->void:
 	if seed_value<0:get_tree().quit(1);return
 	var world:=WORLD.instantiate() as MissionWorld
 	world.mission_seed=seed_value;world.difficulty_index=2
-	add_child(world);await get_tree().process_frame;await get_tree().process_frame
-	world.set_process(false);world._end_intro();world.phase="station"
+	add_child(world)
+	var limit:=Time.get_ticks_msec()+30000
+	while world.phase!="station" and Time.get_ticks_msec()<limit:await get_tree().process_frame
+	if world.phase!="station":get_tree().quit(1);return
+	world.set_process(false);world.set_physics_process(false)
 	var job:RefCounted
-	for j in world.side_jobs:
-		if j.id=="side_cache":job=j;break
+	var index:=-1
+	for j in world.side_jobs.size():
+		if world.side_jobs[j].id=="side_cache":job=world.side_jobs[j];index=j;break
 	if job==null:get_tree().quit(1);return
-	var p:=world._get_local_player()
+	var p:=world._get_local_player();p.set_physics_process(false)
+	p.global_position=job.zone+Vector2(200,190);job.tick(4.1)
+	check(not world._perform_archive_action(p,index*4) and job.flags==0,"distant request rejected")
 	p.global_position=job.zone;job.tick(4.1)
-	var gate:bool=is_zero_approx(job.elapsed) and not bool(job.flags&1)
-	if not world._open_field_terminal(p):get_tree().quit(1);return
-	var panel:Control=world._field_terminal
-	var target:Array=panel.puzzle.target
-	var pack:bool=panel.puzzle.kind=="pack" and target.size()==6
-	# All six sheets in one folder must fail, without blocking edits.
-	for i in target.size():panel._pack_select(i);panel._pack_assign(0)
-	panel.command("confirm")
-	var wrong:bool=panel.visible and not bool(job.state.get("cache_terminal_started",false)) and panel._pack_loads()[0]>panel.puzzle.capacity[0]
-	# Keep a partial count through real terminal exit and return.
-	panel._pack_select(0)
-	if panel.puzzle.values[0]!=target[0]:panel._pack_assign(int(target[0]))
-	var retained:Array=panel.puzzle.values.duplicate()
-	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values==retained
-	# Set the remainder and verify exact-capacity submission.
-	for i in target.size():
-		if panel.puzzle.values[i]==target[i]:continue
-		panel._pack_select(i);panel._pack_assign(int(target[i]))
-	if OS.get_cmdline_user_args().has("--capture"):
-		world.camera.global_position=p.global_position;world.camera.reset_smoothing();world.camera.force_update_scroll();p.reset_physics_interpolation()
-		for i in 6:await get_tree().process_frame
-		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-pack/cache.png")
-	panel.command("confirm")
-	var a:bool=pack and gate and wrong and saved and job.state.cache_terminal_started and not p.input_locked
-	p.global_position+=Vector2(120,120);job.tick(2.0)
-	var working:bool=job.chest.texture.resource_path.ends_with("side_cache_half.svg")
+	check(is_zero_approx(job.elapsed) and job.field_terminal_offer().is_empty(),"walking by neither opens nor shows generic puzzle")
+	world._update_dispatch_prompt(p)
+	check(world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("[E] ОТКРЫТЬ СХРОН"),"native readable chest action")
+	press_e(world)
+	check(bool(job.state.get("cache_terminal_started",false)) and not p.input_locked and not world._perform_archive_action(p,index*4),"physical E starts once")
+	p.global_position=job.zone+Vector2(170,170);job.tick(2.0)
+	check(job.chest.texture==job.CHEST_ART[1] and job.background_processing(),"opening half art and automatic processing while away")
 	job.tick(2.1)
-	var b:bool=working and bool(job.flags&1) and job.parcels[0].visible and job.parcels[1].visible
-	p.global_position=job.points[1];job.tick(.1);job.tick(.1)
-	var single:bool=job.count()==1 and not job.done
-	p.global_position=job.points[0];job.tick(.1)
-	var c:bool=single and job.done and world._side_bonus()>=job.bonus_xp and world.phase=="station" and not world._finished
-	print("SIDE_CACHE_TERMINAL entry_resume=",a," automatic_open=",b," independent_parcels=",c)
+	check(job.flags==1 and job.parcels[0].visible and job.parcels[1].visible and not job.background_processing(),"both parcels physically revealed")
+	p.global_position=job.points[1];job.tick(.1)
+	check(job.count()==0 and job.map_guidance(p.global_position).pos==job.points[1],"no proximity grant, nearest remaining parcel")
+	world._refresh_side_intel();world._update_minimap(1.);world._update_dispatch_prompt(p)
+	check(world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("[E] ЗАБРАТЬ ПАКЕТ"),"native parcel action")
+	if "--capture" in OS.get_cmdline_user_args():
+		world.camera.global_position=job.zone+Vector2(0,20);world.camera.reset_smoothing();world.camera.force_update_scroll()
+		world._markers.queue_redraw()
+		for i in 6:await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/bl-cache/capture.png")
+	press_e(world)
+	check(job.count()==1 and not job.done and not job.parcels[1].visible and job.parcels[0].visible and not world._perform_archive_action(p,index*4+2),"right first, duplicate rejected")
+	var record:PackedByteArray=job.pack()
+	job.unpack(record)
+	check(job.count()==1 and not job.parcels[1].visible and job.parcels[0].visible,"compact authoritative snapshot restores correct art")
+	p.global_position=job.points[0];press_e(world);world._apply_side_rows()
+	check(job.done and job.count()==2 and world._side_bonus()==job.bonus_xp and not world._finished and job.rings().is_empty(),"second parcel completes exactly once")
 	world.queue_free();await get_tree().process_frame
-	get_tree().quit(0 if a and b and c else 1)
+	print("PHYSICAL_CACHE_RESULT failures=",failures)
+	get_tree().quit(0 if failures==0 else 1)

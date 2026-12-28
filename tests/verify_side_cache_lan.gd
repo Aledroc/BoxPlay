@@ -1,115 +1,119 @@
 extends Node
-## Actual two-process ENet, optional supply quest and ordinary map ping QA acknowledgement.
-const PORT:=17985
-const SEED:=3
-var role:="host"
-var network:Node
+## Real ENet peers independently open and claim actual optional cache parcels.
+const PORT:=18356
+var host:=true
+var nm:Node
 var world:MissionWorld
-var target:RefCounted
-var job_index:=-1
-var first:=0
+var cache:RefCounted
+var cache_index:=-1
+var launched:=false
+var begin:=0
 var step:=-1
 var ack:=-2
+var last_send:=0
 var failures:=0
-var samples:=0
-var expected:Dictionary={}
-var received_at:=0
-var started_at:=0
-var last_ready:=0
-var final_at:=0
+var finish_at:=0
+var last_status:=0
 func _ready()->void:
-	for arg in OS.get_cmdline_user_args():
-		if arg=="--client":role="client"
-	network=get_node("/root/NetworkManager")
-	get_tree().current_scene=null
-	network.client_ping_requested.connect(func(_peer,target_pos):
-		if target_pos.x==-10000.:ack=maxi(ack,roundi(target_pos.y)))
-	network.world_event_received.connect(func(id,payload):
-		if id=="qa_cache_expected":
-			expected=payload.duplicate(true);received_at=Time.get_ticks_msec())
-	started_at=Time.get_ticks_msec()
-	if role=="host":assert(network.host_game(PORT)==OK)
-	else:assert(network.join_game("127.0.0.1",PORT)==OK)
-
+	process_mode=Node.PROCESS_MODE_ALWAYS
+	host="--client" not in OS.get_cmdline_user_args()
+	get_tree().current_scene=null;begin=Time.get_ticks_msec()
+	nm=get_node("/root/NetworkManager")
+	nm.client_ping_requested.connect(func(_peer,pos):
+		if pos.x==-10000.:ack=maxi(ack,roundi(pos.y)))
+	var result:int=nm.host_game(PORT) if host else nm.join_game("127.0.0.1",PORT)
+	print("CACHE_LAN connect host=",host," result=",result)
+	if result!=OK:get_tree().quit(1)
+func check(ok:bool,msg:String)->void:
+	print("CACHE_LAN ","HOST" if host else "CLIENT"," ",msg," ok=",ok)
+	if not ok:failures+=1
+func publish(n:int)->void:
+	world.mission_state["qa_cache_physical"]=n
+	world._refresh_side_intel();world._publish_mission_state(null)
+	world._refresh_net_registry();world._broadcast_world_snapshot()
+func press_e()->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_E;event.pressed=true
+	world._input(event)
 func _process(_delta:float)->void:
 	var now:=Time.get_ticks_msec()
-	if now-started_at>110000:
-		push_error(role+" cache LAN timeout");get_tree().quit(1);return
-	if role=="host" and first==0 and network.get_connected_peer_count()==1 and network.players_info.size()==2:
-		first=1;network.start_operation(SEED,2,{1:["pistol"],2:["pistol"]})
+	if now-begin>130000:push_error("CACHE_LAN timeout host="+str(host)+" step="+str(step)+" ack="+str(ack));get_tree().quit(1);return
+	if finish_at>0:
+		if now>=finish_at:get_tree().quit(0 if failures==0 else 1)
+		return
+	if now-last_status>15000 and not is_instance_valid(world):
+		last_status=now
+		print("CACHE_LAN settling host=",host," peers=",nm.get_connected_peer_count()," roster=",nm.players_info.size()," active=",launched)
+	if host and not launched and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
+		launched=true
+		var seed_value:=-1
+		for seed in [3,13,22,777,7,9,1,2]:
+			if "side_cache" in MissionGenerator.generate_summary(seed,2).side_types:seed_value=seed;break
+		if seed_value<0:push_error("No cache seed found");get_tree().quit(1);return
+		print("CACHE_LAN launching seed=",seed_value)
+		nm.start_operation(seed_value,2,{})
 	if not is_instance_valid(world):
-		world=get_tree().current_scene as MissionWorld
-		if not is_instance_valid(world):return
-		world.set_process(false);world._end_intro();world.phase="station"
+		var candidate:=get_tree().current_scene as MissionWorld
+		if not is_instance_valid(candidate):return
+		world=candidate;world.set_process(false);world.set_physics_process(false)
+		world._end_intro();world.phase="station"
+		for p in world.players:
+			p.set_physics_process(false)
+			if p.airlift_active:p.finish_airlift()
+			p.input_locked=false
 		for i in world.side_jobs.size():
-			var job=world.side_jobs[i]
-			if job.id=="side_cache":target=job;job_index=i;break
-		assert(target!=null)
-		if role=="host" and network.client_ping_requested.is_connected(world._on_client_ping_requested):
-			network.client_ping_requested.disconnect(world._on_client_ping_requested)
-		print(role," SIDE_CACHE_LAN_READY")
-	if role=="host":
-		if ack==step and step<6:
-			step+=1;advance(step)
-		elif ack==6:
-			if final_at==0:final_at=now
-			elif now-final_at>700:
-				print("HOST_SIDE_CACHE_RESULT samples=7 failures=",failures)
-				get_tree().quit(1 if failures else 0)
-	else:
-		if samples==0 and expected.is_empty() and now-last_ready>700:
-			last_ready=now;network.send_client_ping(Vector2(-10000.,-1.))
-		if expected.is_empty() or now-received_at<1150:return
-		var art:String=target.chest.texture.resource_path.get_file()
-		var visible_count:int=int(target.parcels[0].visible)+int(target.parcels[1].visible)
-		var packet:PackedByteArray=world.mission_state.get("opt",PackedByteArray())
-		var row:Dictionary=world._hud.optional_rows[job_index]
-		var total_size:=0
-		for job in world.side_jobs:total_size+=int(job.wire_size())
-		var ok:bool=packet.size()==total_size and target.flags==int(expected.flags) and absf(float(target.elapsed)-float(expected.elapsed))<.021 and target.done==bool(expected.done) and visible_count==int(expected.visible_count) and art==str(expected.art) and row.done==target.done and target.rings().size()==int(expected.rings) and Vector2(target.pin()).distance_to(expected.pin)<.1
-		var received_sample:=int(expected.sample)
-		print("CLIENT_SIDE_CACHE sample=",received_sample," flags=",target.flags," elapsed=",target.elapsed," art=",art," visible=",visible_count," row=",row.status.text," ok=",ok)
-		if not ok:failures+=1
-		samples+=1;expected={}
-		network.send_client_ping(Vector2(-10000.,float(received_sample)))
-		if received_sample==6:
-			print("CLIENT_SIDE_CACHE_RESULT samples=",samples," failures=",failures)
-			await get_tree().create_timer(.7).timeout
-			get_tree().quit(0 if samples==7 and failures==0 else 1)
-
-func advance(n:int)->void:
-	var host:=world.players[0] as PlayerEntity
-	var client:=world.players[1] as PlayerEntity
-	var far:Vector2=target.zone+Vector2(220,180)
-	for enemy in world.enemies():
-		if is_instance_valid(enemy):enemy.queue_free()
-	await get_tree().process_frame
-	host.global_position=far;client.global_position=far
-	match n:
-		0:world._tick_side_objectives(1.)
-		1:
-			client.global_position=target.zone;world._tick_side_objectives(2.)
-			assert(target.elapsed==2.)
-		2:
-			world._tick_side_objectives(5.)
-			assert(target.elapsed==2.)
-		3:
-			client.global_position=target.zone;world._tick_side_objectives(2.)
-			assert(target.flags==1)
-		4:
-			client.global_position=target.points[1];world._tick_side_objectives(.1)
-			assert(target.flags==5)
-		5:
-			host.global_position=target.points[0];world._tick_side_objectives(.1)
-			assert(target.done and target.flags==7)
-		6:
-			world._tick_side_objectives(8.)
-			world._evacuated_slots.clear();world._evacuated_slots.append(client.player_index)
-			world.build_mission_summary(true,false)
-			var result:=world.network_mission_result()
-			var good:bool=int(result.xp_by_slot[client.player_index].side_bonus)==120 and int(result.xp_by_slot[host.player_index].side_bonus)==0
-			print("HOST_SIDE_CACHE reward host=",result.xp_by_slot[host.player_index].side_bonus," client=",result.xp_by_slot[client.player_index].side_bonus," ok=",good)
-			if not good:failures+=1
-	world._apply_side_rows();world._publish_mission_state(null)
-	network.send_world_event("qa_cache_expected",{"sample":n,"flags":target.flags,"elapsed":target.elapsed,"done":target.done,"visible_count":int(target.parcels[0].visible)+int(target.parcels[1].visible),"art":target.chest.texture.resource_path.get_file(),"rings":target.rings().size(),"pin":target.pin()})
-	print("HOST_SIDE_CACHE sample=",n," flags=",target.flags," elapsed=",target.elapsed)
+			if world.side_jobs[i].id=="side_cache":cache=world.side_jobs[i];cache_index=i;break
+		if not is_instance_valid(cache):push_error("Missing cache for seed="+str(world.mission_seed));get_tree().quit(1);return
+		if host and nm.client_ping_requested.is_connected(world._on_client_ping_requested):nm.client_ping_requested.disconnect(world._on_client_ping_requested)
+		world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
+		print("CACHE_LAN ready host=",host)
+	var p:=world._get_local_player()
+	if host:
+		var guest:=world._get_player_by_index(2)
+		if step==-1 and ack>=-1:
+			p.global_position=cache.zone+Vector2(0,125);guest.global_position=cache.zone+Vector2(190,190)
+			step=0;publish(0)
+		elif step==0 and ack>=0:
+			check(not bool(cache.state.get("cache_terminal_started",false)),"far guest rejected")
+			guest.global_position=cache.zone;step=1;publish(1)
+		elif step==1 and ack>=1 and bool(cache.state.get("cache_terminal_started",false)):
+			guest.global_position=cache.points[1];p.global_position=cache.points[0]
+			cache.tick(4.1)
+			check(cache.flags==1 and cache.parcels[0].visible and cache.parcels[1].visible,"actual opening completed while independent players away")
+			step=2;publish(2)
+		elif step==2 and ack>=2 and cache.count()==1:
+			check(cache.flags==5 and not cache.done,"guest claimed only right parcel")
+			check(world._perform_archive_action(p,cache_index*4+1) and cache.done and world._side_bonus()==cache.bonus_xp,"host independently claims left, shared reward once")
+			step=3;publish(3)
+		elif step==3 and ack>=3:
+			print("CACHE_LAN_RESULT host failures=",failures);finish_at=now+4000
+		if now-last_send>=200:
+			last_send=now;world._publish_mission_state(null);world._broadcast_world_snapshot()
+		return
+	if step<0 and now-last_send>=500:
+		last_send=now;nm.send_client_ping(Vector2(-10000.,-1.))
+	var seen:=int(world.mission_state.get("qa_cache_physical",-1))
+	if now-last_status>8000:
+		last_status=now
+		print("CACHE_LAN client phase=",seen," ack=",step," flags=",cache.flags," p=",p.global_position," zone=",cache.zone," parcels=",cache.points)
+	if seen<=step:return
+	if seen==0:
+		if p.global_position.distance_to(cache.zone)<150.:return
+		nm.send_client_context_action("archive_record",cache_index*4)
+		check(cache.flags==0 and cache.field_terminal_offer().is_empty(),"guest sees closed physical cache")
+	elif seen==1:
+		if p.global_position.distance_to(cache.zone)>5.:return
+		press_e()
+		check(not p.input_locked and not is_instance_valid(world._field_terminal),"E opens without generic panel")
+	elif seen==2:
+		if cache.flags!=1:return
+		# Controlled test positions match the host; local interpolation is not being tested.
+		p.global_position=cache.points[1]
+		check(cache.parcels[0].visible and cache.parcels[1].visible and cache.map_guidance(p.global_position).pos==cache.points[1],"guest sees both and correct personal pin")
+		press_e();nm.send_client_context_action("archive_record",cache_index*4+2)
+	elif seen==3:
+		if not cache.done:return
+		check(cache.flags==7 and not cache.parcels[0].visible and not cache.parcels[1].visible and world._side_bonus()==cache.bonus_xp,"both parcels and reward synchronized")
+	step=seen;nm.send_client_ping(Vector2(-10000.,float(seen)))
+	if seen==3:
+		print("CACHE_LAN_RESULT client failures=",failures);finish_at=now+400

@@ -68,7 +68,7 @@ func _process(_delta:float)->void:
 		for obj in world.objectives:
 			if obj.mode=="deliver":task=obj
 		if cache==null or task==null:get_tree().quit(1);return
-		cache_idx=world._field_terminal_target_index(cache);task_idx=task.index
+		cache_idx=world.side_jobs.find(cache);task_idx=task.index
 		if host and nm.client_ping_requested.is_connected(world._on_client_ping_requested):nm.client_ping_requested.disconnect(world._on_client_ping_requested)
 		print("TERMINAL_LAN_READY host=",host," seed=",world.mission_seed," cache=",cache_idx," dispatch=",task_idx)
 	if host:
@@ -99,34 +99,33 @@ func _process(_delta:float)->void:
 	if n<=step:return
 	var target:Variant=cache if n<2 else task
 	var offer:=world._available_field_terminal_offer(target)
-	if offer.is_empty() or str(offer.key)!=str(expected.key):return
+	if n>=2 and (offer.is_empty() or str(offer.key)!=str(expected.key)):return
 	if local.global_position.distance_to(Vector2(expected.pos))>5.:return
 	step=n
 	if n==0:
 		_check(local.global_position.distance_to(cache.zone)>60.,"guest far from cache")
-		world._rpc_request_confirm_field_terminal.rpc_id(1,cache_idx,"cache_labels")
+		nm.send_client_context_action("archive_record",cache_idx*4)
 		await get_tree().create_timer(.6).timeout
 		_check(not bool(cache.state.get("cache_terminal_started",false)),"far submission not applied")
+	elif n==1:
+		local.input_locked=false;world._update_dispatch_prompt(local)
+		_e()
+		_check(not local.input_locked and not is_instance_valid(world._field_terminal),"E opens physical cache without panel")
 	else:
 		local.input_locked=false;world._update_dispatch_prompt(local)
 		_e()
 		var panel:Control=world._field_terminal
-		var ok:bool=is_instance_valid(panel) and panel.visible and local.input_locked and panel.puzzle.kind==("pack" if n==1 else "stamps")
+		var ok:bool=is_instance_valid(panel) and panel.visible and local.input_locked and panel.puzzle.kind=="stamps"
 		_check(ok,"E opens "+str(offer.key))
 		if not ok:get_tree().quit(1);return
-		if n==1:
-			for i in panel.puzzle.target.size():
-				panel._pack_select(i);panel._pack_assign(int(panel.puzzle.target[i]))
-			panel.command("confirm")
-		else:
-			if "--capture" in OS.get_cmdline_user_args():
-				busy=true
-				world.camera.global_position=local.global_position;world.camera.reset_smoothing();world.camera.force_update_scroll()
-				for i in 5:await get_tree().process_frame
-				await RenderingServer.frame_post_draw
-				get_viewport().get_texture().get_image().save_png("/tmp/lotus-terminal-lan/client-stamps.png")
-				busy=false
-			for i in panel.puzzle.scramble.duplicate():panel._stamp_press(int(i))
+		if "--capture" in OS.get_cmdline_user_args():
+			busy=true
+			world.camera.global_position=local.global_position;world.camera.reset_smoothing();world.camera.force_update_scroll()
+			for i in 5:await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/lotus-terminal-lan/client-stamps.png")
+			busy=false
+		for i in panel.puzzle.scramble.duplicate():panel._stamp_press(int(i))
 		_check(not panel.visible and not local.input_locked,"guest regains control")
 	nm.send_client_ping(Vector2(-10000.,float(n)))
 
@@ -134,7 +133,7 @@ func _advance(n:int)->void:
 	var local:=world._get_player_by_index(1)
 	var remote:=world._get_player_by_index(2)
 	local.global_position=world.landing_pos
-	var key:="cache_labels"
+	var key:="physical_cache"
 	if n==0:
 		remote.global_position=cache.zone+Vector2(120.,120.)
 	elif n==1:
