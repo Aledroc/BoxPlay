@@ -50,11 +50,11 @@ const WRECK_PARTS:=[
 	{"role":"scattered_skin","art":"wreck_panel.svg","at":Vector2(96,-119),"width":42.,"foot":Vector2(32,18),"anchor":.72,"shadow_kind":"samples","flip_h":true}
 ]
 const WAREHOUSE_PARTS:=[
-	{"role":"warehouse_admin","art":"warehouse_office.svg","at":Vector2(-164,-75),"width":112.,"foot":Vector2(79,44),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"warehouse_admin","art":"warehouse_receiving_office.svg","at":Vector2(-193,-90),"width":168.,"foot":Vector2(113,64),"anchor":.79,"shadow_kind":"hut"},
 	{"role":"lot_crates","art":"warehouse_crate_lot.svg","at":Vector2(-151,104),"width":91.,"foot":Vector2(71,43),"anchor":.80,"shadow_kind":"samples"},
 	{"role":"lot_bales","art":"warehouse_bale_lot.svg","at":Vector2(86,158),"width":89.,"foot":Vector2(68,39),"anchor":.80,"shadow_kind":"samples"},
 	{"role":"lot_canisters","art":"warehouse_canister_lot.svg","at":Vector2(176,-11),"width":77.,"foot":Vector2(58,38),"anchor":.82,"shadow_kind":"samples"},
-	{"role":"warehouse_hall","art":"warehouse_hall.svg","at":Vector2(25,-180),"width":173.,"foot":Vector2(123,57),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"warehouse_hall","art":"warehouse_loading_hall.svg","at":Vector2(48,-225),"width":245.,"foot":Vector2(166,84),"anchor":.77,"shadow_kind":"hut"},
 	{"role":"warehouse_bags","art":"site_sandbags.svg","at":Vector2(178,111),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
 # Human-scale homes; a village is inhabited architecture, not a
@@ -783,7 +783,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var valid:=true
 			for i in definitions.size():
 				var item:Dictionary=definitions[i].duplicate()
-				if (archive or radio) and compact and i<2:
+				if compact and ((archive or radio) and i<2 or warehouse and i in [0,4]):
 					item.width=float(item.width)*.90
 					item.foot=Vector2(item.foot)*.90
 					item.at=Vector2(item.at)*.93
@@ -796,8 +796,8 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 					item.foot=Vector2(item.foot)*.82
 					item.at=Vector2(item.at)*.85
 				var placed:=false
-				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
-					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
+				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio or warehouse) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
+					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio or warehouse) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
 						var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(factor)).snapped(Vector2(.25,.25))
 						var foot:Vector2=item.foot
 						var reserve:=maxf(foot.length()*.5+14.,float(item.width)*.5+3.)
@@ -809,7 +809,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var actions:Array[Vector2]=[]
 			for part in parts.slice(0,action_count):
 				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+(35. if village else 25.))).snapped(Vector2(.25,.25))
-				if radio:
+				if radio or (warehouse and str(part.role)=="warehouse_admin"):
 					# An operator stands in front of the work bay, never
 					# appears to stand on its roof at the control note.
 					point=Vector2.INF

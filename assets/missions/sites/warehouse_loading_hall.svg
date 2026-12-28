@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="760" viewBox="0 -16 250 190">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Permanent elongated materials warehouse, two full-height loading
+     openings, attached loading apron, and a raised corrugated roof. -->
+<path d="M5 123L86 74 244 142 154 173Z" fill="#624a2e" opacity=".58" stroke="none"/>
+<path d="M10 114L86 66 238 133 151 161Z" fill="#b39760" stroke-width="3.1"/>
+<path d="M10 114L151 161 151 169 10 122Z M151 161L238 133 238 141 151 169Z" fill="#745938" stroke-width="3"/>
+<path d="M17 53L151 111 151 157 17 105Z" fill="#9b8757" stroke-width="4"/>
+<path d="M151 111L231 65 231 130 151 157Z" fill="#70734c" stroke-width="4"/>
+<path d="M24 60L51 72 51 115 24 104Z M118 98L145 110 145 153 118 143Z" fill="#b9a06d" stroke="none"/>
+<path d="M158 116L184 101 184 142 158 153Z M204 88L225 74 225 128 204 136Z" fill="#838958" stroke="none"/>
+<path d="M17 64L151 122M17 76L151 134M17 88L151 146M151 122L231 76M151 134L231 89M151 146L231 102" fill="none" stroke="#67563a" stroke-width="1.8"/>
+<path d="M17 53L17 105M151 111L151 157M231 65L231 130M82 81L82 130" stroke="#50482f" stroke-width="5.1" fill="none"/>
+<!-- two broad doors and a separate sheltered receiving ramp -->
+<path d="M31 61L72 78 72 126 31 109Z M91 87L132 104 132 151 91 134Z" fill="#363b2b" stroke-width="3.8"/>
+<path d="M35 67L68 81 68 120 35 106Z M95 93L128 107 128 145 95 131Z" fill="#4a5436" stroke-width="2.1"/>
+<path d="M35 67L51 74 51 113 35 106Z M55 76L68 81 68 120 55 115Z M95 93L111 100 111 138 95 131Z M115 102L128 107 128 145 115 140Z" fill="#8d8a57" stroke-width="1.7"/>
+<path d="M39 74L47 77M39 84L47 87M39 94L47 97M59 83L65 86M59 94L65 97M99 100L107 103M99 110L107 113M119 110L125 113M119 120L125 123" stroke="#555739" fill="none" stroke-width="1.5"/>
+<path d="M25 108L75 128 65 144 15 124Z M85 133L135 153 126 167 78 150Z" fill="#b79b63" stroke-width="2.8"/>
+<path d="M18 121L67 142M22 116L70 136M82 147L129 165M86 142L132 160" fill="none" stroke="#816741" stroke-width="1.6"/>
+<path d="M169 112L192 99 192 119 169 132Z M199 95L219 83 219 103 199 115Z" fill="#404a32" stroke-width="2.5"/>
+<path d="M181 106L181 126M169 122L192 109M209 89L209 109M199 105L219 93" fill="none" stroke="#bdad76" stroke-width="1.6"/>
+<!-- two-section corrugated roof, deliberately broad rather than hut-like -->
+<path d="M17 53L84 26 151 111Z" fill="#a2a170" stroke-width="3.6"/>
+<path d="M24 52L84 33 141 101Z" fill="#7e8a58" stroke="none"/>
+<path d="M38 43L38 71M62 36L62 80M84 26L84 89M107 53L107 96" stroke="#56603e" stroke-width="2" fill="none"/>
+<path d="M7 51L84 18 174 -9 97 24Z" fill="#778450" stroke-width="4"/>
+<path d="M84 18L174 -9 244 63 151 117Z" fill="#a6ad77" stroke-width="4.3"/>
+<path d="M84 18L98 35 186 4 174 -9Z" fill="#c6c88c" stroke="none"/>
+<path d="M111 51L124 68 212 32 199 19Z M137 89L151 108 239 62 226 49Z" fill="#919d66" stroke="none"/>
+<path d="M101 12L168 108M119 7L185 98M137 1L202 88M155 -4L219 78M173 -9L236 67" stroke="#65734a" stroke-width="2.2" fill="none"/>
+<path d="M7 51L84 18 151 117 151 124 83 26 7 59Z M151 117L244 63 244 71 151 124Z" fill="#586943" stroke-width="3.1"/>
+<path d="M153 118L241 67M15 52L83 22" stroke="#c3c78c" stroke-width="1.7" fill="none"/>
+<!-- inventory placard at the front -->
+<path d="M76 104L87 109 87 121 76 116Z" fill="#d2c28e" stroke-width="1.6"/>
+<path d="M79 109L84 111M79 113L84 115" stroke="#655d3e" stroke-width="1.25" fill="none"/>
+</g></svg>
