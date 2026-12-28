@@ -565,6 +565,9 @@ func _begin_stage() -> void:
 			var points:Array[Vector2]=[_spot(6.0*PI/4.0,310.0),_spot(4.0*PI/4.0,310.0),zone]
 			if points[0].distance_to(points[1])<120.0 or points[0].distance_to(zone)<120.0:points[0]=_spot(0.0,310.0)
 			if points[1].distance_to(zone)<120.0 or points[1].distance_to(points[0])<120.0:points[1]=_spot(PI,240.0)
+			var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+			var authored:Array=site.get("survey_points",[])
+			if authored.size()==3 and authored.all(func(point):return mission.is_spawn_pos_walkable(Vector2(point))):points.assign(authored)
 			var posts:Array[Sprite2D]=[]
 			for i in 3:
 				var node:Sprite2D=station_prop as Sprite2D if i==2 else mission.spawn_prop("samples",points[i])

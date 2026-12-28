@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="456" viewBox="0 0 140 114">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Abandoned stilt house with woven wall panels and weathered thatch. -->
+<path d="M7 84L52 58 132 90 84 113Z" fill="#604b30" opacity=".62" stroke="none"/>
+<path d="M13 68L57 43 125 76 81 99Z" fill="#b3975c" stroke-width="2.8"/>
+<path d="M13 68L81 99 81 106 13 76Z" fill="#795b34" stroke-width="2.5"/>
+<path d="M81 99L125 76 125 83 81 106Z" fill="#57422a" stroke-width="2.5"/>
+<path d="M15 42L81 72 81 99 15 69Z" fill="#a38a50" stroke-width="3"/>
+<path d="M81 72L121 49 121 77 81 99Z" fill="#766746" stroke-width="3"/>
+<g fill="none" stroke="#75582f" stroke-width="1.25"><path d="M18 49L78 76M18 56L78 83M18 63L78 90M26 48L26 74M39 54L39 80M52 60L52 85M65 66L65 91M86 78L117 59M86 85L117 66M86 92L117 73"/></g>
+<path d="M26 44L47 54 47 83 26 73Z" fill="#373826" stroke-width="2.5"/>
+<path d="M52 57L72 66 72 76 52 67Z" fill="#505638" stroke-width="1.9"/>
+<path d="M56 59L67 65M61 61L61 71" stroke="#b09a63" stroke-width="1.2"/>
+<path d="M4 40L51 6 136 45 81 80Z" fill="#a5935a" stroke-width="3.8"/>
+<path d="M4 40L81 80 81 86 4 47Z" fill="#7b663a" stroke-width="2.6"/>
+<path d="M81 80L136 45 136 51 81 86Z" fill="#615332" stroke-width="2.6"/>
+<path d="M51 6L81 80 136 45Z" fill="#89804f" stroke="none"/>
+<path d="M10 40L52 10 58 12 16 43Z" fill="#c1ab72" stroke="none"/>
+<g fill="none" stroke="#71603a" stroke-width="1.6"><path d="M22 28L98 69M35 17L115 58M45 10L128 49M15 42l2-4M28 49l2-4M40 56l2-4M53 63l2-4M67 71l2-4"/></g>
+<!-- broken step, tilted shutter, no artificial roof destruction simulation -->
+<path d="M20 78L50 92 45 99 20 86Z" fill="#a48852" stroke-width="2"/>
+<path d="M25 81L43 90M25 86L41 94" stroke="#684e30" stroke-width="1.2"/>
+<path d="M94 69L111 59 111 80 94 90Z" fill="#968454" stroke-width="2"/>
+<path d="M97 71L108 65M97 77L108 71M97 83L108 76" stroke="#6b5433" stroke-width="1.4"/>
+</g></svg>

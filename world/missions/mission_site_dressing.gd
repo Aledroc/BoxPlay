@@ -57,6 +57,12 @@ const WAREHOUSE_PARTS:=[
 	{"role":"warehouse_hall","art":"warehouse_hall.svg","at":Vector2(25,-180),"width":173.,"foot":Vector2(123,57),"anchor":.80,"shadow_kind":"hut"},
 	{"role":"warehouse_bags","art":"site_sandbags.svg","at":Vector2(178,111),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
+const VILLAGE_PARTS:=[
+	{"role":"village_house","art":"village_abandoned_house.svg","at":Vector2(-253,-40),"width":132.,"foot":Vector2(94,52),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"village_well","art":"village_well.svg","at":Vector2(186,187),"width":83.,"foot":Vector2(58,38),"anchor":.78,"shadow_kind":"samples"},
+	{"role":"village_common","art":"village_common_shelter.svg","at":Vector2(98,-118),"width":108.,"foot":Vector2(78,42),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"village_baskets","art":"village_baskets.svg","at":Vector2(-79,120),"width":69.,"foot":Vector2(50,27),"anchor":.80,"shadow_kind":"samples"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -92,26 +98,34 @@ static func populate(plan:Dictionary)->void:
 			placement=_archive_layout(plan,station,Vector2(station.pos),"wreck")
 		elif mode=="destroy":
 			placement=_warehouse_site(plan,station)
+		elif mode=="clear":
+			placement=_archive_layout(plan,station,Vector2(station.pos),"village")
 		else:continue
 		if placement.is_empty():continue
 		var sid:=int(station.index)
 		var bounds:=_compound_bounds(placement.anchor,placement.parts)
 		var border:Array=[]
-		if placement.expanded and mode!="blackbox_hack":
+		if placement.expanded and mode not in ["blackbox_hack","clear"]:
 			border=_compound_border(plan,station,placement,bounds)
 			placement.parts.append_array(border)
-		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"archive_points":placement.get("archive_points",[]),"rescue_prep_points":placement.get("rescue_prep_points",[]),"plane_record_points":placement.get("plane_record_points",[]),"inventory_points":placement.get("inventory_points",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
+		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"archive_points":placement.get("archive_points",[]),"rescue_prep_points":placement.get("rescue_prep_points",[]),"plane_record_points":placement.get("plane_record_points",[]),"inventory_points":placement.get("inventory_points",[]),"survey_points":placement.get("survey_points",[]),"sector_paths":placement.get("sector_paths",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
 		var anchor:Vector2=placement.anchor
 		var expanded:bool=placement.expanded
 		if expanded:
-			terraces.append({"pos":anchor,"half":placement.terrace_half,"height":.34 if mode=="blackbox_hack" else (.69 if mode=="flag" else .85),"site_index":sid})
+			terraces.append({"pos":anchor,"half":placement.terrace_half,"height":.34 if mode=="blackbox_hack" else (.45 if mode=="clear" else (.69 if mode=="flag" else .85)),"site_index":sid})
 			roads.append(placement.access_path)
-			if mode!="blackbox_hack":_paint_compound_soil(plan,bounds,sid)
+			if mode=="clear":
+				roads.append_array(placement.get("sector_paths",[]))
+				for part in placement.parts:
+					var footprint:=Rect2(Vector2(part.pos)-Vector2(78,65),Vector2(156,130))
+					_paint_compound_soil(plan,footprint,sid)
+					plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":part.pos,"target_w":156.,"ground_stretch_y":1.05,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"village_ground_"+str(part.role),"ground_art":true})
+			elif mode!="blackbox_hack":_paint_compound_soil(plan,bounds,sid)
 			else:_paint_compound_soil(plan,bounds,sid,true)
 			# The outer, ground-level work yard visually ties all departments
 			# together; the stepped earth terrace is its smaller high point.
-			plan.props.append({"kind":"site_ground","tex":ROOT+("wreck_scar.svg" if mode=="blackbox_hack" else "compound_yard.svg"),"pos":bounds.get_center(),"target_w":bounds.size.x,"ground_stretch_y":bounds.size.y/(bounds.size.x*.8),"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"apron","ground_art":true})
-		plan.props.append({"kind":"site_ground","tex":ROOT+("wreck_ground_debris.svg" if mode=="blackbox_hack" else ("compound_terrace.svg" if expanded else "supply_yard_ground.svg")),"pos":anchor,"target_w":float(placement.terrace_half.x)*2. if expanded else 378.,"ground_stretch_y":(float(placement.terrace_half.y)*2.)/(float(placement.terrace_half.x)*2.*.8) if expanded else 1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
+			plan.props.append({"kind":"site_ground","tex":ROOT+("village_dirt.svg" if mode=="clear" else ("wreck_scar.svg" if mode=="blackbox_hack" else "compound_yard.svg")),"pos":anchor if mode=="clear" else bounds.get_center(),"target_w":176. if mode=="clear" else bounds.size.x,"ground_stretch_y":1. if mode=="clear" else bounds.size.y/(bounds.size.x*.8),"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"apron","ground_art":true})
+		plan.props.append({"kind":"site_ground","tex":ROOT+("village_dirt.svg" if mode=="clear" else ("wreck_ground_debris.svg" if mode=="blackbox_hack" else ("compound_terrace.svg" if expanded else "supply_yard_ground.svg"))),"pos":anchor,"target_w":float(placement.terrace_half.x)*2. if expanded else 378.,"ground_stretch_y":(float(placement.terrace_half.y)*2.)/(float(placement.terrace_half.x)*2.*.8) if expanded else 1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
 		for part in placement.parts:
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
@@ -308,9 +322,10 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 	var radio:=kind=="upload"
 	var wreck:=kind=="wreck"
 	var warehouse:=kind=="warehouse"
-	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else ARCHIVE_PARTS)))
-	var action_count:=3 if rescue or wreck else (2 if radio else (4 if warehouse else 5))
-	var required:=4 if rescue or radio or wreck else 5
+	var village:=kind=="village"
+	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else (VILLAGE_PARTS if village else ARCHIVE_PARTS))))
+	var action_count:=3 if rescue or wreck else (2 if radio or village else (4 if warehouse else 5))
+	var required:=3 if village else (4 if rescue or radio or wreck else 5)
 	if not _safe(plan,center,40.,station,false):return {}
 	var half:=Vector2.ZERO
 	for candidate in [Vector2(205,170),Vector2(175,144),Vector2(154,125),Vector2(124,100),Vector2(97,80),Vector2(75,61)]:
@@ -338,14 +353,25 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			if not valid or parts.size()<required:continue
 			var actions:Array[Vector2]=[]
 			for part in parts.slice(0,action_count):
-				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+25.)).snapped(Vector2(.25,.25))
-				if point.distance_to(zone)<(84. if wreck else (57. if rescue else 42.)) or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+19.) or actions.any(func(p):return point.distance_to(p)<(94. if wreck else 66.)):valid=false;break
+				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+(35. if village else 25.))).snapped(Vector2(.25,.25))
+				if point.distance_to(zone)<(120. if village else (84. if wreck else (57. if rescue else 42.))) or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+19.) or actions.any(func(p):return point.distance_to(p)<(120. if village else (94. if wreck else 66.))):valid=false;break
 				actions.append(point)
 			if not valid or actions.size()!=action_count:continue
 			var access:=_access_path(plan,station,center,parts)
 			if access.size()<2:continue
 			var candidate:Dictionary={"anchor":center,"parts":parts,"stage_points":([actions[0],actions[2]] if rescue else ([actions[0]] if wreck or warehouse else actions.slice(0,2))),"archive_points":([] if rescue or radio or wreck or warehouse else actions.slice(2,5)),"rescue_prep_points":(actions.slice(0,2) if rescue else []),"plane_record_points":(actions.slice(1,3) if wreck else []),"inventory_points":(actions.slice(1,4) if warehouse else []),"expanded":true,"access_path":access,"terrace_half":half}
 			if wreck:return candidate
+			if village:
+				var extra_paths:Array[PackedVector2Array]=[]
+				for point in actions:
+					var sector_path:=_access_path(plan,station,point,parts)
+					if sector_path.size()>=2:extra_paths.append(sector_path)
+				if extra_paths.size()!=2:continue
+				candidate["stage_points"]=[]
+				candidate["archive_points"]=[]
+				candidate["survey_points"]=[actions[0],actions[1],zone]
+				candidate["sector_paths"]=extra_paths
+				return candidate
 			var border:=_compound_border(plan,station,candidate,_compound_bounds(center,parts))
 			valid_compounds+=1
 			if border.size()>=8:return candidate

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="480" viewBox="0 0 150 120">
+<defs><radialGradient id="soil"><stop stop-color="#a18b57" stop-opacity=".48"/><stop offset=".67" stop-color="#92784c" stop-opacity=".34"/><stop offset="1" stop-color="#82714a" stop-opacity="0"/></radialGradient></defs>
+<path d="M4 44L19 26 42 21 55 12 79 17 101 15 127 26 146 48 143 76 128 94 101 103 80 109 58 102 37 105 16 88 6 69Z" fill="url(#soil)"/>
+<path d="M13 57Q41 52 67 65T135 71" stroke="#8b7248" stroke-width="12" stroke-linecap="round" opacity=".18" fill="none"/>
+<g fill="#b9a170" opacity=".24"><path d="M27 39l7-3 4 3-7 4zM72 25l9-2 2 4-8 2zM112 49l6-3 4 4-7 4zM34 82l8-2 4 3-8 4zM106 93l8-4 3 4-8 4z"/></g>
+</svg>

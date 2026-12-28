@@ -29,8 +29,23 @@ func check(ok:bool,msg:String)->void:
 func press_e()->void:
 	var e:=InputEventKey.new();e.keycode=KEY_E;e.physical_keycode=KEY_E;e.pressed=true
 	world._input(e)
+func village_signature()->Array:
+	var site:Dictionary=world.plan.get("mission_sites",{}).get(task.index,{})
+	if site.is_empty():return []
+	var result:Array=[site.anchor,site.access_path,site.sector_paths,site.survey_points,world.current_room.elevation_at(site.anchor)]
+	var roles:Array=["apron","ground"]
+	for part in site.parts:
+		roles.append(str(part.role));roles.append("village_ground_"+str(part.role))
+	for role in roles:
+		var found:=false
+		for node in world.current_room._props_root.get_children():
+			if node is Sprite2D and int(node.get_meta("mission_site_index",-1))==task.index and str(node.get_meta("mission_site_role",""))==role:
+				result.append([role,node.global_position,node.texture.resource_path]);found=true;break
+		if not found:return []
+	return result
 func publish(n:int)->void:
 	world.mission_state["qa_survey_chart"]=n
+	world.mission_state["qa_village_sig"]=hash(village_signature())
 	world._publish_mission_state(task);world._refresh_net_registry();world._broadcast_world_snapshot()
 func _process(_delta:float)->void:
 	var now:=Time.get_ticks_msec()
@@ -61,6 +76,8 @@ func _process(_delta:float)->void:
 			var p:=world._get_local_player()
 			p.global_position=task.zone;world._tick_station(0.)
 			guest.global_position=task.zone
+			var sig:=village_signature()
+			check(sig.size()>=12 and sig[3]==task.state.survey_points,"host survey chart uses the actual village landmarks")
 			for point in task.state.survey_points:
 				var relative:Vector2=(Vector2(point)-task.zone+Vector2.ONE*450.)/100.
 				actual.append(clampi(floori(relative.x),0,8)+9*clampi(floori(relative.y),0,8))
@@ -88,6 +105,8 @@ func _process(_delta:float)->void:
 		var offer:=world._available_field_terminal_offer(task)
 		if str(offer.get("key",""))!="survey_chart":return
 		actual=offer.target
+		var sig:=village_signature()
+		check(sig.size()>=12 and hash(sig)==int(world.mission_state.get("qa_village_sig",0)),"guest sees identical village, tracks and actual survey locations")
 		p.global_position=Vector2(offer.pos);p.input_locked=false;press_e()
 		var panel:Control=world._field_terminal
 		var ok:bool=is_instance_valid(panel) and panel.visible and panel.puzzle.kind=="survey_chart" and panel.puzzle.target==actual and actual.size()==3 and panel._survey_chart.configured
