@@ -5,8 +5,10 @@ func _ready()->void:_run.call_deferred()
 func _world(seed_value:int,level:int)->MissionWorld:
 	var w:=load("res://world/missions/mission_world.tscn").instantiate() as MissionWorld
 	w.mission_seed=seed_value;w.difficulty_index=level;add_child(w)
-	await get_tree().process_frame;await get_tree().physics_frame;await get_tree().physics_frame
-	w.set_process(false);w.set_physics_process(false);w._end_intro();w.phase="station"
+	var start:=Time.get_ticks_msec()
+	while w.phase=="landing" and Time.get_ticks_msec()-start<55000:await get_tree().process_frame
+	await get_tree().physics_frame;await get_tree().physics_frame
+	w.set_process(false);w.set_physics_process(false)
 	var p:=w._get_local_player();p.set_physics_process(false)
 	if p.airlift_active:p.finish_airlift()
 	p.input_locked=false
@@ -53,18 +55,27 @@ func _run()->void:
 	var w:=await _world(seed_value,level)
 	var p:=w._get_local_player()
 	var initial:=not w.reserve_extraction_available()
-	var post_done:=_post(w)
-	w._refresh_reserve_extraction()
-	var no_early:=not w.reserve_extraction_available()
-	# Exercise the conservative rescue guard in a controlled resolved fixture.
+	# A rescue-associated mission must report primary-only immediately,
+	# not promise a reserve that will be suppressed at extraction.
 	var mode:=w.objectives[0].mode
 	w.objectives[0].mode="rescue"
+	var post_done:=_post(w)
+	var post
+	for job in w.side_jobs:
+		if job.id=="side_waypost":post=job
+	var report_ok:bool=post.reserve_report==2 and post.status()=="ТОЛЬКО ОСНОВНАЯ" and post.pack().size()==2
+	var saved:PackedByteArray=post.pack();post.unpack(PackedByteArray([0,0]));post.unpack(saved)
+	report_ok=report_ok and post.done and post.reserve_report==2
+	w._refresh_reserve_extraction()
+	var no_early:=not w.reserve_extraction_available()
 	_resolve(w)
 	var rescue_guard:=not w.reserve_extraction_available()
+	# Controlled removal of the exclusion confirms opening revalidates the
+	# route rather than blindly trusting the earlier report.
 	w.objectives[0].mode=mode
 	w._refresh_reserve_extraction();w._update_minimap(1.)
-	var a:bool=initial and post_done and no_early and rescue_guard
-	print("RESERVE gated=",a," post=",post_done," initial=",initial," before_main=",no_early," rescue_guard=",rescue_guard)
+	var a:bool=initial and post_done and no_early and rescue_guard and report_ok and post.reserve_report==1
+	print("RESERVE gated=",a," rescue_report=",report_ok," post=",post_done," initial=",initial," before_main=",no_early," rescue_guard=",rescue_guard)
 	var primary:=w.extract_pos
 	var reserve:=w.landing_pos
 	var mapped:=w._hud.tactical_map.objective_data.any(func(record):return bool(record.get("reserve_evac",false)) and Vector2(record.pos)==reserve)
@@ -78,7 +89,7 @@ func _run()->void:
 		get_viewport().get_texture().get_image().save_png("/tmp/lotus-alt/choices.png")
 		w._hud.toggle_tactical_map()
 	_call(w,w._console_at_pad(primary))
-	var b:bool=open and mapped and nearest and w.extraction_state=="holding" and w.extract_pos==primary and not w.reserve_extraction_available()
+	var b:bool=open and mapped and nearest and w.extraction_state=="holding" and w.extract_pos==primary and not w.reserve_extraction_available() and w.reserve_route_report()==2
 	print("RESERVE primary=",b," open=",open," mapped=",mapped," nearest=",nearest," primary=",primary," reserve=",reserve)
 	w.queue_free();await get_tree().process_frame;await get_tree().physics_frame
 	w=await _world(seed_value,level)

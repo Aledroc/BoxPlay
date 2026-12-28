@@ -1,7 +1,8 @@
 extends Node
 ## Real ENet peers; existing objective completion is a controlled fixture.
-## The waypost, guest E input, helicopter, boarding and debrief are real.
-const PORT:=18174
+## Actual briefing choice B, full insertion, waypost, guest E input, helicopter, boarding and debrief.
+const PORT:=18176
+const SCREEN:=preload("res://ui/loadout_screen.tscn")
 const SEED:=22
 const LEVEL:=4
 var host:=true
@@ -10,6 +11,13 @@ var sd:Node
 var world:MissionWorld
 var begin:=0
 var launched:=false
+var prep_started:=false
+var selected_verified:=false
+var screen:LoadoutScreen
+var alt:=Vector2.ZERO
+var original:=Vector2.ZERO
+var original_extract:=Vector2.ZERO
+var roster:Dictionary={1:{"name":"ХОСТ","ready":false},2:{"name":"ГОСТЬ","ready":false}}
 var step:=-1
 var ack:=-2
 var failures:=0
@@ -32,6 +40,16 @@ func _ready()->void:
 	nm.client_ping_requested.connect(func(_peer,pos):
 		if pos.x==-10000.:ack=maxi(ack,roundi(pos.y)))
 	nm.match_ended_received.connect(func(_reason,_a,_b,_c,_d,_e):end_events+=1)
+	var plan:=MissionGenerator.generate(SEED,LEVEL)
+	if plan.landing_sites.size()!=2 or not "side_waypost" in plan.side_types:get_tree().quit(1);return
+	original=plan.landing_pos;alt=plan.landing_sites[1];original_extract=plan.extract_pos
+	screen=SCREEN.instantiate() as LoadoutScreen;add_child(screen)
+	screen.set_mission_info({"seed":SEED,"difficulty":LEVEL,"name":plan.name})
+	nm.loadout_phase_received.connect(func(r):
+		screen.open_loadout(r,1 if host else 2);screen._briefing_button.pressed.emit())
+	nm.loadout_roster_updated.connect(func(r):screen.set_roster(r))
+	screen.landing_site_changed.connect(func(index):
+		if host and nm.set_operation_landing_site(index,SEED,LEVEL):nm.update_loadout_roster(roster))
 	if host:assert(nm.host_game(PORT)==OK)
 	else:assert(nm.join_game("127.0.0.1",PORT)==OK)
 
@@ -60,8 +78,9 @@ func _post_complete()->bool:
 	p.global_position=post.radio_pos
 	post.tick(4.)
 	if post.done:return false
+	p.global_position=post.zone+Vector2(-160,120)
 	post.tick(6.1)
-	return post.done and not p.input_locked
+	return post.done and not p.input_locked and post.reserve_report==1
 
 func _shot(name:String)->void:
 	if "--capture" not in OS.get_cmdline_user_args():return
@@ -73,7 +92,7 @@ func _shot(name:String)->void:
 
 func _process(_delta:float)->void:
 	var now:=Time.get_ticks_msec()
-	if now-begin>120000:push_error("RESERVE_LAN timeout host="+str(host)+" step="+str(step)+" ack="+str(ack));get_tree().quit(1);return
+	if now-begin>160000:push_error("RESERVE_LAN timeout host="+str(host)+" step="+str(step)+" ack="+str(ack));get_tree().quit(1);return
 	if busy:return
 	var scene:=get_tree().current_scene
 	if scene is ScreenDebrief:
@@ -85,14 +104,28 @@ func _process(_delta:float)->void:
 		var valid:bool=bool(summary.get("success",false)) and slots.has(1) and slots.has(2) and slots.size()==2 and amount>0 and sd.get_xp()-before_xp==amount and (host or end_events==1)
 		_check(valid,"shared debrief and one XP grant, slots="+str(slots)+" gain="+str(sd.get_xp()-before_xp))
 		print("RESERVE_LAN_RESULT host=",host," failures=",failures)
-		await get_tree().create_timer(1.).timeout
+		await get_tree().create_timer(6. if host else .25).timeout
 		get_tree().quit(0 if failures==0 else 1);return
-	if host and not launched and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
+	if host and not prep_started and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
+		prep_started=true;nm.open_loadout_phase(roster)
+	if screen.visible and screen._briefing_overlay.visible and not selected_verified:
+		if host:
+			screen._briefing_landing.pressed.emit()
+			if nm.operation_landing_site!=1:return
+		if screen.planned_landing_site!=1:return
+		selected_verified=true
+		_check(screen._briefing_chart.insertion==alt and screen._briefing_note.text.contains("Путевой пост может открыть резерв"),"briefing B, conditional note")
+		screen._briefing_close.pressed.emit()
+		nm.report_loadout_ready(1 if host else 2,true,screen.get_weapon_loadout(),screen.current_stratagems)
+		screen.hide()
+	if host and selected_verified and not launched and nm.all_operation_ready():
 		launched=true;nm.start_operation(SEED,LEVEL,{})
 	if not is_instance_valid(world):
-		world=scene as MissionWorld
-		if not is_instance_valid(world):return
-		world.set_process(false);world.set_physics_process(false);world._end_intro();world.phase="station"
+		var candidate:=scene as MissionWorld
+		if not is_instance_valid(candidate) or candidate.phase!="station":return
+		world=candidate
+		_check(selected_verified and world.landing_pos==alt and world.extract_pos==original_extract and world.landing_pos!=original,"actual arrival at B, primary unchanged")
+		world.set_process(false);world.set_physics_process(false)
 		for p in world.players:
 			p.set_physics_process(false)
 			if p.airlift_active:p.finish_airlift()
@@ -115,32 +148,38 @@ func _process(_delta:float)->void:
 		elif step==0 and ack>=0:
 			var done:=_post_complete()
 			world._refresh_reserve_extraction()
-			var early:=not world.reserve_extraction_available()
+			var early:=not world.reserve_extraction_available() and not _mark()
+			_check(done and early and post.status()=="РЕЗЕРВ ПОСЛЕ ЦЕЛЕЙ" and post.pack().size()==2,"actual post recorded away, route reported but reserve hidden")
+			step=1;_publish(1)
+		elif step==1 and ack>=1:
 			if world.objectives.any(func(obj):return obj.mode=="rescue"):
 				_check(false,"fixture must be non-rescue");get_tree().quit(1);return
 			for obj in world.objectives:obj.done=true
 			world._complete_station()
 			actor.global_position=world._console_at_pad(primary)
 			guest.global_position=world._console_at_pad(reserve)
-			_check(done and early and world.reserve_extraction_available() and _mark() and world.extract_pos==primary,"actual waypost and resolved main objectives open two sites")
-			step=1;_publish(1)
-		elif step==1 and bool(world.mission_state.get("force_call_extraction",false)):
+			_check(world.reserve_extraction_available() and _mark() and world.extract_pos==primary,"actual waypost and resolved main objectives open two sites")
+			step=2;_publish(2)
+		elif step==2 and bool(world.mission_state.get("force_call_extraction",false)):
 			var selected:=world._reserve_extract_selected and world.extract_pos==reserve and world.extraction_state=="idle"
 			var locked:=not world._request_extraction_at(actor)
 			world._tick_extraction(0.)
 			_check(selected and locked and world.extraction_state=="holding" and not _mark() and world.extract_pos==reserve,"guest E selects reserve; second primary request rejected in same tick")
-			step=2;_publish(2)
-		elif step==2 and ack>=2:
+			step=3;_publish(3)
+		elif step==3 and ack>=3:
 			actor.global_position=reserve+Vector2(-20,0);guest.global_position=reserve+Vector2(20,0)
 			world.extraction_timer=.01;world._tick_extraction(.02)
 			for i in 60:
 				if world.extraction_heli_touchdown():break
 				world._tick_extraction(.05)
 			_check(world.extraction_heli_touchdown() and world._heli.position.distance_to(reserve)<1. and sd.get_xp()==before_xp,"actual landing at reserve, no early rewards")
-			step=3;_publish(3)
-		elif step==3 and ack>=3:
-			world._tick_extraction(.05);step=4
-		if step>=0 and step<4 and now-last_send>200:last_send=now;world._broadcast_world_snapshot()
+			step=4;_publish(4)
+		elif step==4 and ack>=4:
+			world._tick_extraction(.05);step=5
+		if step<5 and now-last_send>200:
+			last_send=now
+			if step<0:world._publish_mission_state(null)
+			world._broadcast_world_snapshot()
 		return
 	var n:=int(world.mission_state.get("qa_reserve_step",-1))
 	if n<=step:return
@@ -149,18 +188,20 @@ func _process(_delta:float)->void:
 	if n==0:
 		_check(not world.reserve_extraction_available() and not _mark(),"initial reserve hidden on client")
 	elif n==1:
+		_check(post.done and post.reserve_report==1 and post.status()=="РЕЗЕРВ ПОСЛЕ ЦЕЛЕЙ" and not world.reserve_extraction_available() and not _mark(),"authoritative report before main goals, no early marker")
+	elif n==2:
 		var choices:=world.reserve_extraction_available() and _mark() and world.extract_pos==primary and Vector2(world._hud.tactical_map.extract_pos)==primary
-		_check(choices,"both terminal choices visible on client")
+		_check(choices and post.status()=="РЕЗЕРВ ОТКРЫТ","both terminal choices visible on client")
 		actor.global_position=world._console_at_pad(reserve);actor.input_locked=false
 		world._update_extraction_terminal(actor)
 		world._hud.toggle_tactical_map();await _shot("client-choices");world._hud.toggle_tactical_map()
 		var e:=InputEventKey.new();e.keycode=KEY_E;e.physical_keycode=KEY_E;e.pressed=true
 		world._input(e)
-	elif n==2:
+	elif n==3:
 		var ring:PackedFloat32Array=world.mission_state.get("rings",PackedFloat32Array())
 		var same_ring:=ring.size()==4 and Vector2(ring[0],ring[1]).distance_to(reserve)<1.
 		_check(world._reserve_extract_selected and world.extract_pos==reserve and world.extraction_state=="holding" and not _mark() and same_ring and Vector2(world._hud.tactical_map.extract_pos)==reserve,"confirmed choice and single synced ring")
-	elif n==3:
+	elif n==4:
 		world._tick_client_extraction_visual(1.)
 		_check(world.extraction_heli_touchdown() and is_instance_valid(world._heli) and world._heli.position.distance_to(reserve)<1. and sd.get_xp()==before_xp,"client sees landed transport at selected reserve")
 		world.camera.global_position=reserve;world.camera.reset_smoothing();world.camera.force_update_scroll()

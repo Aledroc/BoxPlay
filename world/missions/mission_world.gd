@@ -2908,6 +2908,23 @@ func _apply_reserve_snapshot(choice:int)->void:
 	else:
 		_discard_reserve_terminal()
 
+# The waypost reports the surveyed return route even before the primary
+# goals are resolved. It never opens the console or a map pin early.
+# 0 = navigation not yet ready, 1 = candidate confirmed, 2 = unavailable.
+func reserve_route_report()->int:
+	if _is_lan_client():return 0
+	if phase=="extraction" and (extraction_state!="idle" or bool(mission_state.get("force_call_extraction",false))):return 2
+	for obj in objectives:
+		if obj.mode=="rescue":return 2
+	if landing_pos.distance_to(extract_pos)<600.:return 2
+	if not is_instance_valid(current_room) or not is_instance_valid(current_room.nav_region):return 0
+	var nav:=current_room.nav_region.get_navigation_map()
+	if NavigationServer2D.map_get_iteration_id(nav)<=0:return 0
+	var console:=_console_at_pad(landing_pos)
+	if not rescue_point_walkable(landing_pos) or not rescue_point_walkable(console):return 2
+	if not archive_relay_reachable(extract_pos,console) or not archive_relay_reachable(console,landing_pos):return 2
+	return 1
+
 func _refresh_reserve_extraction()->void:
 	if _is_lan_client() or phase!="extraction" or extraction_state!="idle" or bool(mission_state.get("force_call_extraction",false)) or _reserve_extract_selected:return
 	if _reserve_extract_checked:return
@@ -2915,15 +2932,16 @@ func _refresh_reserve_extraction()->void:
 	# Do not redirect an operation whose civilians reference the main pad.
 	for obj in objectives:
 		if obj.mode=="rescue" or (not obj.is_done() and not obj.is_failed()):return
-	if not side_jobs.any(func(job):return job.id=="side_waypost" and job.done):return
-	if not is_instance_valid(current_room) or not is_instance_valid(current_room.nav_region):return
-	var nav:=current_room.nav_region.get_navigation_map()
-	if NavigationServer2D.map_get_iteration_id(nav)<=0:return
+	var post
+	for job in side_jobs:
+		if job.id=="side_waypost" and job.done:post=job;break
+	if post==null:return
+	# Revalidate at opening time, even if the earlier report was positive.
+	var report:=reserve_route_report()
+	if report==0:return
 	_reserve_extract_checked=true
-	if landing_pos.distance_to(extract_pos)<600.:return
-	var console:=_console_at_pad(landing_pos)
-	if not rescue_point_walkable(landing_pos) or not rescue_point_walkable(console):return
-	if not archive_relay_reachable(extract_pos,console) or not archive_relay_reachable(console,landing_pos):return
+	post.reserve_report=report
+	if report!=1:return
 	_ensure_reserve_terminal()
 	_notify("ПУТЕВОЙ ПОСТ: РЕЗЕРВНАЯ ПЛОЩАДКА ОТКРЫТА НА КАРТЕ")
 

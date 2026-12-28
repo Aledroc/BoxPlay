@@ -23,6 +23,8 @@ var lamp:Sprite2D
 var elapsed:=0.0
 var stage:=0
 var done:=false
+# Stored in the spare upper bits of the existing stage byte.
+var reserve_report:=0
 var state:Dictionary={}
 
 func setup(owner:Node,entry:Dictionary)->void:
@@ -59,7 +61,10 @@ func confirm_field_terminal(key:String)->bool:
 	stage=1;world._notify("ПУТЕВОЙ ПОСТ: карта готова. Подойдите к радиостолу, чтобы начать запись.");_update_art();return true
 
 func tick(delta:float)->void:
-	if done or world._is_lan_client():return
+	if world._is_lan_client():return
+	if done:
+		if reserve_report==0:_survey_return_route()
+		return
 	if stage==0:
 		if not world.field_terminal_enabled() and world._any_player_near_pos(map_pos,RADIUS):confirm_field_terminal("waypost_route")
 		return
@@ -71,7 +76,16 @@ func tick(delta:float)->void:
 		stage=2;done=true
 		var found:int=world.count_waypost_findings(zone)
 		world._notify("ПУТЕВОЙ ПОСТ: находок на карте — %d · +%d XP"%[found,bonus_xp] if found>0 else "ПУТЕВОЙ ПОСТ: маршрут записан · +%d XP при эвакуации"%bonus_xp)
+		_survey_return_route()
 	_update_art()
+
+func _survey_return_route()->void:
+	if not done or reserve_report!=0:return
+	reserve_report=world.reserve_route_report()
+	if reserve_report==1:
+		world._notify("МАРШРУТ ПРОВЕРЕН: РЕЗЕРВ У МЕСТА ВЫСАДКИ ПОСЛЕ ОСНОВНЫХ ЦЕЛЕЙ")
+	elif reserve_report==2:
+		world._notify("МАРШРУТ ПРОВЕРЕН: ДОСТУПНА ТОЛЬКО ОСНОВНАЯ ЭВАКУАЦИЯ")
 
 func _update_art()->void:
 	if not is_instance_valid(lamp):return
@@ -83,7 +97,15 @@ func _update_art()->void:
 func progress()->float:
 	return 0. if stage==0 else .30+.70*elapsed/WAIT
 func status()->String:
-	if done:return "ГОТОВО"
+	if done:
+		if reserve_report==2:return "ТОЛЬКО ОСНОВНАЯ"
+		if reserve_report==1:
+			if world.phase=="extraction":
+				if world._reserve_extract_selected:return "РЕЗЕРВ ВЫБРАН"
+				if world.reserve_extraction_available():return "РЕЗЕРВ ОТКРЫТ"
+				if world.extraction_state!="idle" or bool(world.mission_state.get("force_call_extraction",false)):return "МАРШРУТ ЗАПИСАН"
+			return "РЕЗЕРВ ПОСЛЕ ЦЕЛЕЙ"
+		return "МАРШРУТ ЗАПИСАН"
 	if stage==0:return "E · СВЕРИТЬ КАРТУ" if world.field_terminal_enabled() else "СВЕРИТЬ КАРТУ"
 	return "ЗАПИСЬ %d%% · МОЖНО УЙТИ"%roundi(elapsed/WAIT*100.) if background_processing() else "ПОДОЙТИ К РАДИО"
 func background_processing()->bool:return stage==1 and elapsed>0. and not done
@@ -98,7 +120,9 @@ func rings()->Array[Vector4]:
 func wire_size()->int:return 2
 func pack()->PackedByteArray:
 	# Once started, even the first sub-frame must decode as active.
-	return PackedByteArray([stage,maxi(1,roundi(elapsed/WAIT*255.)) if elapsed>0. else 0])
+	return PackedByteArray([stage|(reserve_report<<2) if done else stage,maxi(1,roundi(elapsed/WAIT*255.)) if elapsed>0. else 0])
 func unpack(b:PackedByteArray)->void:
 	if b.size()!=2:return
-	stage=clampi(b[0],0,2);done=stage==2;elapsed=WAIT if done else float(b[1])*WAIT/255.;_update_art()
+	stage=clampi(b[0]&3,0,2);done=stage==2
+	reserve_report=clampi((b[0]>>2)&3,0,2) if done else 0
+	elapsed=WAIT if done else float(b[1])*WAIT/255.;_update_art()

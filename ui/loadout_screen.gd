@@ -108,6 +108,7 @@ var _briefing_role:Label
 var planned_first_goal:=-1
 var planned_landing_site:=0
 var _briefing_landing:Button
+var _briefing_note:Label
 
 func _ready()->void:
 	process_mode=Node.PROCESS_MODE_ALWAYS
@@ -166,6 +167,9 @@ func _refresh_briefing()->void:
 	_briefing_name.text=str(summary.get("name",_mission.get("name","ОПЕРАЦИЯ"))).to_upper()
 	_briefing_conditions.text="%s   /   %s   /   %s"%[MapNoise.TITLES[MapNoise.dominant_for(seed_value)].to_upper(),"НОЧЬ" if bool(summary.get("is_night",false)) else "ДЕНЬ",str(_mission.get("difficulty_title",MissionTypes.difficulty_by_index(difficulty).get("title",""))).to_upper()]
 	_briefing_counts.text="%d ГЛАВНЫХ  /  %d ПОБОЧНЫХ"%[int(summary.get("station_count",0)),int(summary.get("side_objective_count",0))]
+	_briefing_note.text="Дистанции по прямой. Порядок задач свободный. Побочные места откроются в операции."
+	if "side_waypost" in summary.get("side_types",[]):
+		_briefing_note.text="Дистанции по прямой. Порядок свободный. Путевой пост может открыть резерв у места высадки."
 	for child in _briefing_objectives.get_children():_briefing_objectives.remove_child(child);child.queue_free()
 	var stations:Array=summary.get("stations",[])
 	planned_landing_site=clampi(planned_landing_site,0,_briefing_chart.landing_sites.size()-1)
@@ -545,8 +549,8 @@ func _build_briefing()->void:
 	_briefing_objectives=VBoxContainer.new();_briefing_objectives.add_theme_constant_override("separation",6);details.add_child(_briefing_objectives)
 	_briefing_route=_label("",16,GOLD);_briefing_route.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;details.add_child(_briefing_route)
 	_briefing_auto=_button("АВТО · БЛИЖАЙШАЯ",14,Vector2(180,30));_briefing_auto.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;_briefing_auto.pressed.connect(func():_select_first_goal(-1));details.add_child(_briefing_auto)
-	var note:=_label("Дистанции по прямой, не длина пути. Порядок задач свободный; побочные места откроются в операции.",15,MUTED)
-	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;details.add_child(note)
+	_briefing_note=_label("",15,MUTED)
+	_briefing_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;details.add_child(_briefing_note)
 	_briefing_overlay.hide();_center_briefing()
 
 func _apply_fit()->void:
