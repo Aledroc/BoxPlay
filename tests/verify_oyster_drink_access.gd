@@ -50,7 +50,7 @@ func _run()->void:
 	if hub._tavern.visible:hub._tavern._close()
 	await frames(4)
 	var world_gag:Node2D=hub._active_gags.get(actor.get_instance_id())
-	var ordinary:bool=first_mug and is_instance_valid(world_gag) and world_gag.kind=="salt_lager" and actor.get_meta("oyster_gag","")=="salt_lager" and not hub.is_blackout_active() and hub.WORLD_GAG.DURATIONS.size()==13
+	var ordinary:bool=first_mug and is_instance_valid(world_gag) and world_gag.kind=="salt_lager" and actor.get_meta("oyster_gag","")=="salt_lager" and not hub.is_blackout_active() and hub.WORLD_GAG.DURATIONS.size()==13 and world_gag.ART.get_width()==1152 and is_instance_valid(world_gag._behind) and world_gag._behind.z_index+world_gag.z_index==-8
 	if OS.get_cmdline_user_args().has("--capture") and ordinary:
 		world_gag.age=1.45;actor.set_meta("oyster_gag_age",1.45);world_gag.queue_redraw()
 		await frames(2);await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-oyster-gag.png")
@@ -80,7 +80,8 @@ func _run()->void:
 	while (not hub.is_blackout_active() or hub._blackout_age<2.0) and Time.get_ticks_msec()-start<18000:await get_tree().process_frame
 	var rig:Node2D=actor.visual_root.get("_body_rig")
 	print("DRINK_DETAIL before age=",hub._blackout_age," locked=",actor.input_locked," dead=",actor.is_dead," hp=",actor.health," seat=",actor.get_meta("lobby_bar_seat",-1)," age_meta=",actor.get_meta("oyster_collapse_age",-1.)," angle=",rig._bones["torso"].rotation," social=",actor.get_meta("lobby_social_zone",false)," third=",third," group=",group_ok)
-	var laid:bool=hub.is_blackout_active() and actor.input_locked and not actor.is_dead and actor.health==health_before and int(actor.get_meta("lobby_bar_seat",-1))<0 and float(actor.get_meta("oyster_collapse_age",-1.))>=1.8 and absf(float(rig._bones["torso"].rotation))>1.0
+	var collapse_gag:Node2D=hub._active_gags.get(actor.get_instance_id())
+	var laid:bool=is_instance_valid(collapse_gag) and collapse_gag.kind=="black_tide" and not collapse_gag._pose_owned and hub.is_blackout_active() and actor.input_locked and not actor.is_dead and actor.health==health_before and int(actor.get_meta("lobby_bar_seat",-1))<0 and float(actor.get_meta("oyster_collapse_age",-1.))>=1.8 and absf(float(rig._bones["torso"].rotation))>1.0
 	if OS.get_cmdline_user_args().has("--capture") and laid:
 		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-oyster-collapse.png")
 	start=Time.get_ticks_msec()
@@ -117,26 +118,40 @@ func _run()->void:
 	if int(actor.get_meta("lobby_bar_seat",-1))>=0:lobby.request_blue_oyster_seat()
 	await frames(4)
 	if hub.is_seat_picker_open():hub._seat_picker.hide()
-	var safe:Vector2=lobby._bar_room.find_entry_slot(actor,lobby.players)
+	var room=lobby._bar_room
+	var safe:Vector2=room.find_entry_slot(actor,lobby.players)
+	# For the catalogue choose a real door-connected, clear central aisle
+	# (not a fabricated background or a zoomed-in preview stage).
+	var wanted:Vector2=room.iso(146.,145.)
+	var nearest:=INF
+	for cell in room._door_reachable:
+		var point:Vector2=Vector2(cell)*room.WALK_CELL
+		var distance:=point.distance_squared_to(wanted)
+		if distance<nearest and room.is_clear_local(point,18.) and room._arrival_clear(point,actor,lobby.players):
+			safe=room.global_position+point;nearest=distance
 	if safe.is_finite():actor.accept_lobby_portal_position(safe)
 	await frames(7)
 	var catalogue_ok:=true
-	var visual_ids:=["lotus_tea","ginger_spark","rain_bitter","lime_tonic","citrus_grogg","rice_frost"]
+	var visual_ids:=["lotus_tea","pier_rum","ginger_spark","rain_bitter","tin_coffee","lime_tonic","salt_lager","smoked_plum","citrus_grogg","night_vermouth","rice_frost","sober_lager"]
 	for d in OysterLoreData.DRINKS:
 		var id:=str(d.id)
 		if id=="black_tide":continue
 		hub._start_gag(actor,id,false)
 		var gag:Node2D=hub._active_gags.get(actor.get_instance_id())
 		if not is_instance_valid(gag):catalogue_ok=false;continue
-		gag.age=minf(1.6,gag.duration*.5);actor.set_meta("oyster_gag_age",gag.age);gag.queue_redraw()
+		gag.age=minf(.82,gag.duration*.5) if id in ["lime_tonic","citrus_grogg","night_vermouth"] else (.1+1./1.5 if id=="pier_rum" else minf(1.6,gag.duration*.5))
+		actor.set_meta("oyster_gag_age",gag.age);gag.queue_redraw()
 		await frames(2)
 		catalogue_ok=catalogue_ok and actor.get_meta("oyster_gag","")==id and actor.health==health_before and not actor.is_dead
+		catalogue_ok=catalogue_ok and is_instance_valid(gag._behind) and gag._behind.z_index+gag.z_index==-8
 		if id=="lime_tonic":catalogue_ok=catalogue_ok and rig.scale.x<.6
 		if id=="citrus_grogg":catalogue_ok=catalogue_ok and rig.scale.x>1.4
 		if id=="rice_frost":catalogue_ok=catalogue_ok and actor.input_locked and hub.is_world_gag_locked()
 		print("CATALOG ",id," rig scale=",rig.scale," social=",actor.get_meta("lobby_social_zone",false)," ok=",catalogue_ok)
 		if OS.get_cmdline_user_args().has("--capture") and id in visual_ids:
-			await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-gag-"+id+".png")
+			await RenderingServer.frame_post_draw
+			var screen:=get_viewport().get_texture().get_image()
+			screen.save_png("/tmp/lotus-gag-"+id+".png")
 		hub._clear_gag(actor)
 		await frames(1)
 		catalogue_ok=catalogue_ok and not actor.has_meta("oyster_gag") and rig.scale.is_equal_approx(Vector2.ONE)

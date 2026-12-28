@@ -325,6 +325,11 @@ func _tick_blackout(delta:float)->void:
 	if not _stumble_prepared:
 		_stumble_prepared=true;_stumble_start=actor.global_position;_stumble_target=_stumble_start
 		if int(actor.get_meta("lobby_bar_seat",-1))<0 and not _lobby._is_lan_client():_choose_stumble_floor(actor)
+		# Local collapse keeps its own pose; the same authored world stars
+		# used for remote gags now accompany the actual local fall.
+		var stars:=WORLD_GAG.new()
+		stars.setup(actor,"black_tide",false)
+		_active_gags[actor.get_instance_id()]=stars
 	_blackout_age+=delta
 	if _blackout_age<.94 and _stumble_target.distance_squared_to(_stumble_start)>1.:
 		var f:=smoothstep(0.,.86,_blackout_age)
@@ -365,6 +370,7 @@ func _finish_blackout()->void:
 	var actor:=_blackout_actor
 	_blackout_age=-1.;_blackout_actor=null
 	if is_instance_valid(actor):
+		_clear_gag(actor)
 		actor.remove_meta("oyster_collapse_age");actor.remove_meta("oyster_collapse_side")
 		if is_instance_valid(actor.visual_root) and actor.visual_root.has_method("reset_life_pose"):actor.visual_root.reset_life_pose()
 		actor.input_locked=int(actor.get_meta("lobby_bar_seat",-1))>=0
