@@ -210,6 +210,7 @@ func _build_ui() -> void:
 
 	_title_lbl = Label.new()
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	VietnamTheme.apply_label(_title_lbl, true)
 	_title_lbl.add_theme_font_size_override("font_size", 18)
 	top.add_child(_title_lbl)
@@ -233,6 +234,7 @@ func _build_ui() -> void:
 	top.add_child(_close_btn)
 
 	_speaker_lbl = Label.new()
+	_speaker_lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	VietnamTheme.apply_label(_speaker_lbl, false)
 	_speaker_lbl.add_theme_font_override("font", VietnamTheme.FONT_BOLD)
 	_speaker_lbl.add_theme_color_override("font_color", VietnamTheme.COL_GOLD)
@@ -241,12 +243,12 @@ func _build_ui() -> void:
 
 	_text_lbl = RichTextLabel.new()
 	_text_lbl.bbcode_enabled=true
-	_text_lbl.scroll_active=false
-	_text_lbl.fit_content=true
+	_text_lbl.scroll_active=true
+	_text_lbl.fit_content=false
 	_text_lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_text_lbl.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	_text_lbl.custom_minimum_size.y=50
-	_text_lbl.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_text_lbl.mouse_filter=Control.MOUSE_FILTER_PASS
 	_text_lbl.add_theme_font_override("normal_font",VietnamTheme.FONT_REGULAR)
 	_text_lbl.add_theme_font_override("bold_font",VietnamTheme.FONT_DISPLAY)
 	_text_lbl.add_theme_color_override("default_color",VietnamTheme.COL_CREAM)
@@ -280,6 +282,7 @@ func _build_ui() -> void:
 		_drink_box.add_child(btn)
 
 	_hint_lbl = Label.new()
+	_hint_lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	VietnamTheme.apply_label(_hint_lbl, false)
 	_hint_lbl.add_theme_color_override("font_color", Color(0.85, 0.80, 0.68, 0.82))
@@ -340,10 +343,10 @@ func _fit_drink_menu()->void:
 	# Reserve a proper selection area. The old dialogue-height container
 	# forced its third row beyond the bottom of smaller game windows.
 	var choosing:=mode=="drinks"
-	_panel.anchor_top=.43 if choosing else .66
+	_panel.anchor_top=.43 if choosing else (.55 if size.x<945. else .62)
 	_panel.anchor_bottom=.94 if choosing else .93
 	_panel.offset_top=0.;_panel.offset_bottom=0.
-	_drink_box.columns=3 if size.x<945. else 4
+	_drink_box.columns=3 if size.x<770. else 4
 	if choosing:_drink_scroll.scroll_vertical=0
 
 func _append_line(raw:Variant)->void:

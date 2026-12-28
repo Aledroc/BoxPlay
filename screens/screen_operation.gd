@@ -411,6 +411,7 @@ func _build_operation_phase() -> void:
 	info_vb.add_child(_op_name_label)
 
 	_op_stations_label = _mk_label("", 12, VietnamTheme.COL_CREAM)
+	_op_stations_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_vb.add_child(_op_stations_label)
 
 	_op_modifiers_label = _mk_label("", 12, VietnamTheme.COL_CREAM)
@@ -426,8 +427,8 @@ func _build_operation_phase() -> void:
 	_sector_preview=TextureRect.new();_sector_preview.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_sector_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_sector_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_sector_preview.mouse_filter=Control.MOUSE_FILTER_IGNORE;preview_root.add_child(_sector_preview)
-	var caption_strip:=ColorRect.new();caption_strip.color=Color("#151b12dc");caption_strip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE);caption_strip.offset_top=-24;caption_strip.mouse_filter=Control.MOUSE_FILTER_IGNORE;preview_root.add_child(caption_strip)
-	_sector_caption=_mk_label("РАЗВЕДКА РАЙОНА",11,VietnamTheme.COL_CREAM);_sector_caption.set_anchors_preset(Control.PRESET_FULL_RECT);_sector_caption.offset_left=7;caption_strip.add_child(_sector_caption)
+	var caption_strip:=ColorRect.new();caption_strip.color=Color("#151b12dc");caption_strip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE);caption_strip.offset_top=-32;caption_strip.mouse_filter=Control.MOUSE_FILTER_IGNORE;preview_root.add_child(caption_strip)
+	_sector_caption=_mk_label("РАЗВЕДКА РАЙОНА",11,VietnamTheme.COL_CREAM);_sector_caption.set_anchors_preset(Control.PRESET_FULL_RECT);_sector_caption.offset_left=7;_sector_caption.offset_right=-7;_sector_caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;caption_strip.add_child(_sector_caption)
 	var briefing_scroll:=ScrollContainer.new()
 	briefing_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	briefing_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL

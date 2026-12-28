@@ -79,15 +79,24 @@ func _text(pos:Vector2,value:String,n:int=13,color:Color=CREAM,bold:bool=false,w
 func _right(pos:Vector2,value:String,n:int=13,c:Color=CREAM,bold:bool=false)->void:
  var f:Font=B if bold else F
  _text(pos-Vector2(f.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x,0),value,n,c,bold)
-func _wrap(value:String,max_width:float,n:int,max_lines:int=2)->Array[String]:
- var out:Array[String]=[];var line:=""
- for word in value.split(" ",false):
-  var candidate:=(line+" "+word).strip_edges()
-  if F.get_string_size(candidate,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>max_width and not line.is_empty():
-   out.append(line);line=word
-   if out.size()>=max_lines:break
-  else:line=candidate
- if out.size()<max_lines and not line.is_empty():out.append(line)
+func _wrap(value:String,max_width:float,n:int,font:Font=F)->Array[String]:
+ # Measure the exact face we draw. Never discard an instruction at a line cap.
+ var out:Array[String]=[]
+ for paragraph in value.split("\n"):
+  var line:=""
+  for word in paragraph.split(" ",false):
+   var candidate:=(line+" "+word).strip_edges()
+   if font.get_string_size(candidate,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x<=max_width:
+    line=candidate
+    continue
+   if not line.is_empty():out.append(line);line=""
+   # Long unbroken strings still need to fit without losing characters.
+   for i in word.length():
+    var glyph:=word.substr(i,1)
+    if not line.is_empty() and font.get_string_size(line+glyph,HORIZONTAL_ALIGNMENT_LEFT,-1,n).x>max_width:
+     out.append(line);line=""
+    line+=glyph
+  if not line.is_empty():out.append(line)
  return out
 func _diamond(center:Vector2,r:float,c:Color,filled:bool=false)->void:
  var pts:=PackedVector2Array([center+Vector2(0,-r),center+Vector2(r,0),center+Vector2(0,r),center+Vector2(-r,0)])
@@ -208,28 +217,36 @@ func _objective(p:PlayerEntity)->void:
     var guide:Dictionary=mission.search_guidance(task,p)
     if not guide.is_empty() and bool(guide.carrying):
      desc=desc.split("· сектора")[0].strip_edges()+" · к маяку; G — положить"
- var lines:=_wrap(desc,w-28.,12,4)
+ var lines:=_wrap(desc,w-28.,12)
+ var title_width:=w-85. if map_open or extraction_timer>=0. else w-38.
+ var title_lines:=_wrap(title.to_upper(),title_width,16,B)
+ var title_extra:=maxi(0,title_lines.size()-1)*19.
  var frac:float=source.progress_bar.value/100. if is_instance_valid(source.progress_bar) else 0.
  var progress:=frac>.001 and frac<.999 and not extraction
- var height:=57.+maxi(lines.size(),1)*15.+(12. if progress else 0.)
+ # The full objective title is shown below; the header is a short category,
+ # not a second, truncated copy of that title.
+ var header:="ОП. "+str(mission.mission_name).to_upper() if map_open else ("ПРИКАЗ · ЭВАКУАЦИЯ" if extraction else ("ЗАДАЧА · "+codename.to_upper() if codename!=title and not codename.is_empty() and codename!="-" else "ЗАДАЧА"))
+ var task_timer:float=mission.current_task_timer() if not extraction else -1.
+ var header_width:=w-70. if task_timer>0. else w-18.
+ var header_lines:=_wrap(header,header_width,11,B)
+ var header_extra:=maxi(0,header_lines.size()-1)*13.
+ var height:=57.+header_extra+title_extra+maxi(lines.size(),1)*15.+(12. if progress else 0.)
  if map_open:height+=minf(source.station_rows.size(),4)*17.+12.
  var box:=Rect2(x,y,w,height)
  _plate(box,GOLD,.74)
- var header:="ОП. "+str(mission.mission_name).to_upper() if map_open else ("ПРИКАЗ · ЭВАКУАЦИЯ" if extraction else "ЗАДАЧА · "+codename.to_upper())
- var task_timer:float=mission.current_task_timer() if not extraction else -1.
- _text(Vector2(x+10,y+15),header,11,MUTED,true,w-70 if task_timer>0. else w-18)
+ for i in header_lines.size():_text(Vector2(x+10,y+15.+i*13.),header_lines[i],11,MUTED,true,header_width)
  if task_timer>0.:
   var total:=ceili(task_timer)
   _right(Vector2(x+w-9,y+19),"%02d:%02d"%[total/60,total%60],20,CREAM,true)
   _last_layout["task_timer"]=Rect2(x+w-69,y+2,61.,22.)
- _line(Vector2(x+10,y+25),Vector2(x+w-10,y+25),Color(GOLD,.3))
- _diamond(Vector2(x+17,y+40),6.,GOLD)
- _text(Vector2(x+29,y+45),title.to_upper(),16,CREAM,true,w-85. if map_open or extraction_timer>=0. else w-38.)
+ _line(Vector2(x+10,y+25+header_extra),Vector2(x+w-10,y+25+header_extra),Color(GOLD,.3))
+ _diamond(Vector2(x+17,y+40+header_extra),6.,GOLD)
+ for i in title_lines.size():_text(Vector2(x+29,y+45.+header_extra+i*19.),title_lines[i],16,CREAM,true,title_width)
  if extraction_timer>=0.:
   var total:=maxi(0,ceili(extraction_timer))
-  _right(Vector2(x+w-10,y+44),"%02d:%02d"%[total/60,total%60],15,MUTED if mission.extraction_state=="holding" and not mission.extraction_hold_has_squad() else GOLD,true)
- elif map_open:_right(Vector2(x+w-10,y+44),station_count,12,GOLD,true)
- var yy:=y+61.
+  _right(Vector2(x+w-10,y+44+header_extra),"%02d:%02d"%[total/60,total%60],15,MUTED if mission.extraction_state=="holding" and not mission.extraction_hold_has_squad() else GOLD,true)
+ elif map_open:_right(Vector2(x+w-10,y+44+header_extra),station_count,12,GOLD,true)
+ var yy:=y+61.+header_extra+title_extra
  for line in lines:
   _text(Vector2(x+12,yy),line,12,CREAM,false,w-22.);yy+=15.
  if progress:
@@ -245,6 +262,8 @@ func _objective(p:PlayerEntity)->void:
    if not row.status.text.is_empty():_right(Vector2(x+w-10,yy),_fit(row.status.text,62,F,10),10,GREEN if done else MUTED)
    yy+=17.
  _last_layout["objective"]=box
+ _last_layout["objective_lines"]=lines
+ _last_layout["objective_title_lines"]=title_lines
 func _objective_target(p:PlayerEntity)->Vector2:
  if mission.phase=="extraction":return mission.extraction_navigation_pos(p)
  var index:int=mission.station_index
@@ -310,7 +329,10 @@ func _side_brief(p:PlayerEntity)->void:
  var resource:=bool(job.get("resource_available",false))
  var rest:=resource and str(job.get("resource_kind","stock"))=="rest"
  var benefit:="В привале: пауза новых волн" if rest else (str(job.get("benefit","")) if not resource else "")
- var extra:=14. if not benefit.is_empty() else 0.
+ var title_lines:=_wrap(str(job.get("title",job.codename)).to_upper(),w-20.,13,B)
+ var status_lines:=_wrap(str(job.get("status","")),w-20.,11,F)
+ var benefit_lines:=_wrap(benefit,w-20.,10,F)
+ var extra:=maxi(0,title_lines.size()-1)*16.+maxi(0,status_lines.size()-1)*14.+benefit_lines.size()*14.
  # At low resolutions the map already communicates selected route status.
  if map_open and y+62.+extra>source._tactical_panel.position.y-8.:return
  var box:=Rect2(x,y,w,62.+extra)
@@ -319,9 +341,13 @@ func _side_brief(p:PlayerEntity)->void:
  _text(Vector2(x+10,y+13),"ПЕРЕДЫШКА" if rest else ("ПОЛЕВОЙ РЕСУРС" if resource else "ПОБОЧНАЯ ЦЕЛЬ"),9,color,true,w-70.)
  var stock_caption:="%dс"%int(job.get("resource_count",0)) if rest else "ЗАПАС %d/3"%int(job.get("resource_count",0))
  _right(Vector2(x+w-9,y+13),stock_caption if resource else ("+%d XP"%int(job.get("reward",0)) if int(job.get("reward",0))>=0 else "? XP"),10,color,true)
- _text(Vector2(x+10,y+29),str(job.get("title",job.codename)).to_upper(),13,CREAM,true,w-20.)
- _text(Vector2(x+10,y+44),str(job.get("status","")),11,CREAM,false,w-20.)
- if not benefit.is_empty():_text(Vector2(x+10,y+58),benefit,10,color,false,w-20.)
+ var yy:=y+29.
+ for line in title_lines:
+  _text(Vector2(x+10,yy),line,13,CREAM,true,w-20.);yy+=16.
+ for line in status_lines:
+  _text(Vector2(x+10,yy-1.),line,11,CREAM,false,w-20.);yy+=14.
+ for line in benefit_lines:
+  _text(Vector2(x+10,yy-1.),line,10,color,false,w-20.);yy+=14.
  _bar(Rect2(x+10,y+52+extra,w-20.,4.),float(job.get("resource_count",0))/maxf(1.,float(job.get("resource_capacity",3))) if resource else float(job.get("progress",0.)),color)
  _last_layout["side_brief"]=box
 
@@ -521,9 +547,19 @@ func _condition(p:PlayerEntity)->void:
  var x:=size.x*.5
  if not words.is_empty():
   var str_words:="  ·  ".join(words)
-  var width:=minf(270.,F.get_string_size(str_words,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+18.)
-  _plate(Rect2(x-width*.5,size.y-38.,width,24.),RED,.63)
-  _text(Vector2(x-width*.5+9,size.y-22),str_words,12,CREAM,true,width-18.)
+  var left:=Rect2(_last_layout.get("squad",Rect2())).end.x+10.
+  var right:=size.x-14.
+  var width:=minf(minf(340.,right-left),B.get_string_size(str_words,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+20.)
+  var lines:=_wrap(str_words,width-20.,12,B)
+  var height:=9.+15.*lines.size()
+  var center:=clampf(x,left+width*.5,right-width*.5)
+  var slot_visible:=p.operation_slots_enabled and (_slot_ttl>0. or p.operation_grenade_selected)
+  var bottom:=size.y-(88. if p.operation_grenade_selected and slot_visible else (69. if slot_visible else 18.))
+  var box:=Rect2(center-width*.5,bottom-height,width,height)
+  _plate(box,RED,.63)
+  for i in lines.size():_text(box.position+Vector2(10,15.+i*15.),lines[i],12,CREAM,true,width-20.)
+  _last_layout["condition"]=box
+  _last_layout["condition_lines"]=lines
  if p.stamina<p.max_stamina*.98 and not p.is_dead:
   _bar(Rect2(x-66.,size.y-12.,132.,4.),p.stamina/maxf(1.,p.max_stamina),GOLD)
 
@@ -548,12 +584,14 @@ func _alerts()->void:
  if _last_layout.has("objective"):right=Rect2(_last_layout.objective).position.x-8.
  var avail:=maxf(145.,right-left)
  var w:=minf(minf(size.x*.43,avail),maxf(145.,B.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+34.))
- var lines:=_wrap(value,w-30.,12,3)
+ var lines:=_wrap(value,w-30.,12,B)
  var center:=clampf(size.x*.5,left+w*.5,right-w*.5) if right-left>=w else size.x*.5
  var box:=Rect2(center-w*.5,92. if is_instance_valid(source._modifier_banner) and source._modifier_banner.visible else 68.,w,9.+15.*maxi(1,lines.size()))
  _plate(box,color,.70)
  _diamond(box.position+Vector2(10,12),4.,color,true)
- for i in lines.size():_text(box.position+Vector2(20,16.+15.*i),lines[i],12,CREAM,true,w-23.)
+ for i in lines.size():_text(box.position+Vector2(20,16.+15.*i),lines[i],12,CREAM,true,w-30.)
+ _last_layout["alerts"]=box
+ _last_layout["alert_lines"]=lines
 
 func _draw()->void:
  if not is_instance_valid(mission) or not is_instance_valid(source):return
