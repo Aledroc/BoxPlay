@@ -129,6 +129,10 @@ var _heli_target: Vector2 = Vector2.ZERO
 var extraction_state: String = "idle"
 var _extract_terminal:Node2D
 var _extract_terminal_prompt:Label
+var _reserve_extract_terminal:Node2D
+var _reserve_extract_prompt:Label
+var _reserve_extract_checked:=false
+var _reserve_extract_selected:=false
 const EXTRACT_TERMINAL_RADIUS:=44.
 var extraction_timer: float = 0.0
 var extraction_hold_duration: float = 120.0
@@ -1261,7 +1265,7 @@ func _input(event:InputEvent)->void:
 		return
 	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor) and not actor.input_locked:
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("extract")
-		else:mission_state["force_call_extraction"]=true
+		else:_request_extraction_at(actor)
 		get_viewport().set_input_as_handled()
 		return
 	if _escort_near_obstacle(actor):
@@ -2492,7 +2496,7 @@ func extraction_heli_touchdown()->bool:
 
 func extraction_order_text()->String:
 	match extraction_state:
-		"idle":return "Терминал эвакуации · нажмите E рядом"
+		"idle":return "Основная или резервная · E у терминала" if reserve_extraction_available() else "Терминал эвакуации · нажмите E рядом"
 		"holding":return "Удерживайте площадку" if extraction_hold_has_squad() else "Вернитесь в зону · отсчёт приостановлен"
 		"landed":return "Вертолёт на земле · к посадке" if extraction_heli_touchdown() else "Вертолёт снижается · ожидайте"
 		"departed":return "Вертолёт покидает сектор"
@@ -2607,34 +2611,98 @@ func _complete_station() -> void:
 	_open_extraction()
 
 
+func _console_at_pad(pad:Vector2)->Vector2:
+	# Keep both consoles on the rim, clear of the ordinary helicopter arrival.
+	return pad+Vector2(0.,112. if pad.y<180. else -112.)
+
 func _extraction_console_position()->Vector2:
-	# The clearing is generated around extract_pos. A position on its upper
-	# rim leaves the actual helicopter arrival area unobstructed.
-	var offset:=Vector2(0.,-112.)
-	if extract_pos.y<180.:offset=Vector2(0.,112.)
-	return extract_pos+offset
+	return _console_at_pad(extract_pos)
+
+func _create_extraction_console(point:Vector2,node_name:String,prompt_text:String)->Node2D:
+	var root:=Node2D.new();root.name=node_name;root.position=point;root.z_index=2
+	add_child(root)
+	var tex:=preload("res://assets/missions/extraction_console.svg")
+	var spr:=Sprite2D.new();spr.texture=tex;spr.scale=Vector2.ONE*(60./tex.get_width());spr.offset.y=-tex.get_height()*.5
+	root.add_child(spr);GameGroundShadow.attach(root,spr,"radio",-2)
+	var prompt:=Label.new();prompt.name="CallPrompt";prompt.text=prompt_text;prompt.position=Vector2(-110.,-86.)
+	prompt.size=Vector2(220.,24.);prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	prompt.add_theme_font_size_override("font_size",12);prompt.add_theme_color_override("font_color",Color("#f3d9a3"));prompt.add_theme_color_override("font_outline_color",Color("#181910"));prompt.add_theme_constant_override("outline_size",4)
+	prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;root.add_child(prompt);prompt.hide()
+	return root
 
 func _ensure_extraction_terminal()->void:
 	if is_instance_valid(_extract_terminal):return
-	_extract_terminal=Node2D.new();_extract_terminal.name="ExtractionConsole";_extract_terminal.position=_extraction_console_position();_extract_terminal.z_index=2
-	add_child(_extract_terminal)
-	var tex:=preload("res://assets/missions/extraction_console.svg")
-	var spr:=Sprite2D.new();spr.texture=tex;spr.scale=Vector2.ONE*(60./tex.get_width());spr.offset.y=-tex.get_height()*.5
-	_extract_terminal.add_child(spr);GameGroundShadow.attach(_extract_terminal,spr,"radio",-2)
-	_extract_terminal_prompt=Label.new();_extract_terminal_prompt.text="[E] ВЫЗВАТЬ ВЕРТОЛЁТ";_extract_terminal_prompt.position=Vector2(-110.,-86.)
-	_extract_terminal_prompt.size=Vector2(220.,24.);_extract_terminal_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	_extract_terminal_prompt.add_theme_font_size_override("font_size",12);_extract_terminal_prompt.add_theme_color_override("font_color",Color("#f3d9a3"));_extract_terminal_prompt.add_theme_color_override("font_outline_color",Color("#181910"));_extract_terminal_prompt.add_theme_constant_override("outline_size",4)
-	_extract_terminal_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_extract_terminal.add_child(_extract_terminal_prompt);_extract_terminal_prompt.hide()
+	_extract_terminal=_create_extraction_console(_extraction_console_position(),"ExtractionConsole","[E] ВЫЗВАТЬ ВЕРТОЛЁТ")
+	_extract_terminal_prompt=_extract_terminal.get_node("CallPrompt") as Label
+
+func reserve_extraction_available()->bool:
+	return phase=="extraction" and extraction_state=="idle" and not bool(mission_state.get("force_call_extraction",false)) and _side_intel_enabled() and players.size()==1 and is_instance_valid(_reserve_extract_terminal)
+
+func _refresh_reserve_extraction()->void:
+	if phase!="extraction" or extraction_state!="idle" or bool(mission_state.get("force_call_extraction",false)) or _reserve_extract_selected:return
+	if not _side_intel_enabled() or players.size()!=1:
+		if is_instance_valid(_reserve_extract_terminal):
+			_reserve_extract_terminal.queue_free();_reserve_extract_terminal=null;_reserve_extract_prompt=null
+		return
+	if _reserve_extract_checked:return
+	# Do not redirect any operation where civilian delivery references the
+	# original extraction. Neither LAN nor objective state is rewritten.
+	for obj in objectives:
+		if obj.mode=="rescue" or (not obj.is_done() and not obj.is_failed()):return
+	if not side_jobs.any(func(job):return job.id=="side_waypost" and job.done):return
+	if not is_instance_valid(current_room) or not is_instance_valid(current_room.nav_region):return
+	var nav:=current_room.nav_region.get_navigation_map()
+	if NavigationServer2D.map_get_iteration_id(nav)<=0:return
+	_reserve_extract_checked=true
+	if landing_pos.distance_to(extract_pos)<600.:return
+	var console:=_console_at_pad(landing_pos)
+	if not rescue_point_walkable(landing_pos) or not rescue_point_walkable(console):return
+	if not archive_relay_reachable(extract_pos,console) or not archive_relay_reachable(console,landing_pos):return
+	_reserve_extract_terminal=_create_extraction_console(console,"ReserveExtractionConsole","[E] РЕЗЕРВНАЯ ЭВАКУАЦИЯ")
+	_reserve_extract_prompt=_reserve_extract_terminal.get_node("CallPrompt") as Label
+	_notify("ПУТЕВОЙ ПОСТ: РЕЗЕРВНАЯ ПЛОЩАДКА ОТКРЫТА НА КАРТЕ")
+
+func _near_reserve_terminal(actor:PlayerEntity)->bool:
+	return reserve_extraction_available() and is_instance_valid(actor) and not actor.is_dead and actor.global_position.distance_to(_console_at_pad(landing_pos))<=EXTRACT_TERMINAL_RADIUS
 
 func _near_extraction_terminal(actor:PlayerEntity)->bool:
-	return is_instance_valid(actor) and not actor.is_dead and actor.global_position.distance_to(_extraction_console_position())<=EXTRACT_TERMINAL_RADIUS
+	return is_instance_valid(actor) and not actor.is_dead and (actor.global_position.distance_to(_extraction_console_position())<=EXTRACT_TERMINAL_RADIUS or _near_reserve_terminal(actor))
+
+func extraction_navigation_pos(actor:PlayerEntity)->Vector2:
+	if extraction_state!="idle":return extract_pos
+	var primary:=_extraction_console_position()
+	var reserve:=_console_at_pad(landing_pos)
+	if reserve_extraction_available() and is_instance_valid(actor) and actor.global_position.distance_squared_to(reserve)<actor.global_position.distance_squared_to(primary):return reserve
+	return primary
+
+func _request_extraction_at(actor:PlayerEntity)->bool:
+	if phase!="extraction" or extraction_state!="idle" or bool(mission_state.get("force_call_extraction",false)) or not _near_extraction_terminal(actor):return false
+	if _near_reserve_terminal(actor):
+		# Commit the selected site before the ordinary holding state starts.
+		# All existing arrival, boarding and report logic then uses one site.
+		if is_instance_valid(_extract_terminal):_extract_terminal.queue_free();_extract_terminal.hide()
+		_extract_terminal=_reserve_extract_terminal;_extract_terminal_prompt=_reserve_extract_prompt
+		_reserve_extract_terminal=null;_reserve_extract_prompt=null
+		_reserve_extract_selected=true;extract_pos=landing_pos;_heli_target=extract_pos
+		_notify("РЕЗЕРВНАЯ ПЛОЩАДКА ВЫБРАНА")
+	elif is_instance_valid(_reserve_extract_terminal):
+		_reserve_extract_terminal.queue_free();_reserve_extract_terminal.hide()
+		_reserve_extract_terminal=null;_reserve_extract_prompt=null
+	mission_state["force_call_extraction"]=true
+	return true
 
 func _update_extraction_terminal(actor:PlayerEntity)->void:
 	if phase!="extraction":
 		if is_instance_valid(_extract_terminal):_extract_terminal.hide()
+		if is_instance_valid(_reserve_extract_terminal):_reserve_extract_terminal.hide()
 		return
 	_ensure_extraction_terminal();_extract_terminal.show()
-	_extract_terminal_prompt.visible=extraction_state=="idle" and _near_extraction_terminal(actor) and not actor.map_open and not actor.input_locked
+	_refresh_reserve_extraction()
+	var ready:=extraction_state=="idle" and not bool(mission_state.get("force_call_extraction",false)) and is_instance_valid(actor) and not actor.is_dead and not actor.map_open and not actor.input_locked
+	_extract_terminal_prompt.visible=ready and actor.global_position.distance_to(_extraction_console_position())<=EXTRACT_TERMINAL_RADIUS
+	if is_instance_valid(_reserve_extract_terminal):
+		_reserve_extract_terminal.visible=reserve_extraction_available()
+		_reserve_extract_prompt.visible=ready and _near_reserve_terminal(actor)
 
 func _open_extraction() -> void:
 	if is_instance_valid(_heli):
@@ -2646,6 +2714,7 @@ func _open_extraction() -> void:
 	_extraction_wave_timer = 0.0
 	_extraction_hold_interrupted=false
 	_ensure_extraction_terminal()
+	_refresh_reserve_extraction()
 	var resolved_with_failures:=objectives.any(func(obj):return obj.is_failed())
 	_notify("ОСТАЛЬНЫЕ ЗАДАНИЯ ЗАКРЫТЫ — ТЕРМИНАЛ ЭВАКУАЦИИ [E]" if resolved_with_failures else "ЭВАКУАЦИЯ · ПОДОЙДИТЕ К ТЕРМИНАЛУ [E]")
 
@@ -6127,6 +6196,8 @@ func _update_minimap(delta: float) -> void:
 			guide=job.map_guidance(local_observer.global_position)
 		obj_data.append({"pos":guide.pos,"codename":guide.codename,"done":job.done,"active":not job.done,"optional":true,"side_index":i,"title":job.title,"status":job.status(),"reward":job.bonus_xp,"progress":job.progress(),"mod_revealed":false,"mod_badges":[]})
 	_apply_side_rows()
+	if reserve_extraction_available():
+		obj_data.append({"pos":landing_pos,"codename":"РЕЗЕРВ","reserve_evac":true,"done":false,"active":true})
 	if phase=="extraction" and extraction_state!="idle" and _hud.tracked_side_index>=0:_hud.set_tracked_side(-1)
 	var e_pos: Array[Vector2] = []
 	for e in enemies():

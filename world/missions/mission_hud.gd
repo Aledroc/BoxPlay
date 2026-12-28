@@ -290,7 +290,12 @@ class MissionMinimap extends Control:
 			var draw_p := Vector2(clampf(op.x, 8.0, w - 8.0), clampf(op.y, 8.0, h - 8.0)) if is_local_radar else op
 			var col := Color(ZoneArt.MAP_DONE,.74) if done else (ZoneArt.MAP_ACTIVE if active else ZoneArt.MAP_IDLE)
 			var r := (7.0 if show_labels else 5.6) if active else (5.8 if show_labels else 4.4)
-			if bool(obj.get("optional_area",false)):
+			if bool(obj.get("reserve_evac",false)):
+				col=ZoneArt.MAP_EVAC
+				draw_arc(draw_p,r+2.,0.,TAU,24,Color(ZoneArt.INK,.9),3.2,true)
+				draw_arc(draw_p,r+2.,0.,TAU,24,col,1.8,true)
+				draw_circle(draw_p,r*.5,col)
+			elif bool(obj.get("optional_area",false)):
 				# Approximate field reconnaissance area, not precise POI.
 				col=ZoneArt.MAP_OPTIONAL
 				var rr:=maxf(10.,float(obj.get("area_radius",420.))*minf(w/map_size.x,h/map_size.y))

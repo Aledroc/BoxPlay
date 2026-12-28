@@ -246,7 +246,7 @@ func _objective(p:PlayerEntity)->void:
    yy+=17.
  _last_layout["objective"]=box
 func _objective_target(p:PlayerEntity)->Vector2:
- if mission.phase=="extraction":return mission._extraction_console_position() if mission.extraction_state=="idle" else mission.extract_pos
+ if mission.phase=="extraction":return mission.extraction_navigation_pos(p)
  var index:int=mission.station_index
  if is_instance_valid(source.tactical_map):
   var data:Array=source.tactical_map.objective_data
@@ -255,6 +255,7 @@ func _objective_target(p:PlayerEntity)->Vector2:
  return p.global_position
 func _navigation_title()->String:
  if mission.phase=="extraction":
+  if mission.reserve_extraction_available() and mission.extraction_navigation_pos(mission._get_local_player())==mission._console_at_pad(mission.landing_pos):return "Резервная эвакуация"
   return "Терминал эвакуации" if mission.extraction_state=="idle" else "Вертолёт"
  var i:int=mission.station_index
  if mission.phase=="station" and i>=0 and i<mission.objectives.size():
