@@ -258,6 +258,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 	if action=="rescue_claim":
 		_claim_nearest_rescue(actor)
 		return
+	if action=="medical_search":
+		_perform_medical_search(actor,_value)
+		return
 	if action=="ally_aid":
 		_request_ally_aid(actor)
 		return
@@ -1184,15 +1187,64 @@ func brush_prompt_obscured(brush_rect:Rect2)->bool:
 	return is_instance_valid(_dispatch_prompt) and _dispatch_prompt.visible and _dispatch_prompt.text.begins_with("[E]") and _dispatch_prompt.get_global_rect().grow(8.).intersects(brush_rect)
 
 
+# No new terminal for the infirmary: the two physical objects each
+# provide a distinct, host-authoritative E action (reveal / take).
+func _nearest_medical_search(actor:PlayerEntity,radius:float)->Dictionary:
+	if not is_instance_valid(actor):return {}
+	var result:Dictionary={};var best:=radius
+	for j in side_jobs.size():
+		var job:Variant=side_jobs[j]
+		if job.id!="side_medical_camp" or job.done:continue
+		for i in 2:
+			var option:Dictionary=job.search_offer(i)
+			if option.is_empty():continue
+			var distance:=actor.global_position.distance_to(Vector2(option.pos))
+			if distance>best:continue
+			best=distance;result={"job":j,"offer":option,"distance":distance,"token":j*4+i*2+int(option.step)}
+	return result
+
+func _medical_search_eligible(actor:PlayerEntity)->bool:
+	return not _finished and _rescue_claim_eligible(actor) and not actor.carrying_cargo and not actor.stratagem_input_active and not actor.stratagem_holding and not actor.is_fitting_backwear() and not actor.is_aiding_ally() and not actor.is_diving and not actor.is_stunned() and not is_instance_valid(actor.network_mech)
+
+func _perform_medical_search(actor:PlayerEntity,token:int)->bool:
+	if _is_lan_client() or not _medical_search_eligible(actor) or token<0:return false
+	# A delayed/repeated press must never advance a different cot or step.
+	var job_index:=token>>2
+	if job_index>=side_jobs.size():return false
+	var job:Variant=side_jobs[job_index]
+	if job.id!="side_medical_camp":return false
+	var index:=(token>>1)&1;var expected_step:=token&1
+	if not job.perform_search(index,expected_step,actor):return false
+	_apply_side_rows()
+	if is_instance_valid(_markers):_markers.queue_redraw()
+	return true
+
+func _request_medical_search(actor:PlayerEntity)->bool:
+	if not _medical_search_eligible(actor):return false
+	var nearby:=_nearest_medical_search(actor,36.)
+	if nearby.is_empty():return false
+	if _is_lan_client():
+		get_node("/root/NetworkManager").send_client_context_action("medical_search",int(nearby.token))
+		return true
+	return _perform_medical_search(actor,int(nearby.token))
+
 # Local-only readable interaction hint, separate from the ground rings.
 func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_dispatch_prompt):_dispatch_prompt.hide()
-	if not field_terminal_enabled() or phase not in ["station","extraction"] or not is_instance_valid(actor) or actor.is_dead or actor.airlift_active or actor.map_open:return
+	if phase not in ["station","extraction"] or not is_instance_valid(actor) or actor.is_dead or actor.airlift_active or actor.map_open:return
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:return
-	var nearest:=_nearest_field_terminal_offer(actor,135.)
+	var nearest:=_nearest_field_terminal_offer(actor,135.) if field_terminal_enabled() else {}
+	var medical:=_nearest_medical_search(actor,135.)
 	var caption:=""
 	var at:=Vector2.ZERO
-	if not nearest.is_empty():
+	var use_medical:bool=not medical.is_empty() and (nearest.is_empty() or (float(nearest.distance)>50. and float(medical.distance)<float(nearest.distance)))
+	if use_medical:
+		var offer:Dictionary=medical.offer
+		at=Vector2(offer.pos)
+		var ready:bool=float(medical.distance)<=36. and _medical_search_eligible(actor)
+		caption=("[E] " if ready else "ПОДОЙДИТЕ · ")+str(offer.caption)
+		if actor.carrying_cargo:caption="СНАЧАЛА ПОЛОЖИТЕ ГРУЗ"
+	elif not nearest.is_empty():
 		var offer:Dictionary=nearest.offer
 		at=Vector2(offer.pos)
 		var title:=str(offer.title).get_slice("/",1).strip_edges()
@@ -1339,6 +1391,8 @@ func _input(event:InputEvent)->void:
 		else:_request_ally_aid(actor)
 		get_viewport().set_input_as_handled();return
 	if _open_field_terminal(actor):
+		get_viewport().set_input_as_handled();return
+	if _request_medical_search(actor):
 		get_viewport().set_input_as_handled();return
 	# Neutral survivor interaction has priority only for an unclaimed
 	# nearby NPC. It does not swallow another ordinary E action.
@@ -5423,6 +5477,7 @@ func _aid_patient_needs(patient:PlayerEntity)->bool:
 func _aid_context_available(actor:PlayerEntity)->bool:
 	if not _aid_helper_available(actor):return false
 	if field_terminal_enabled() and not _nearest_field_terminal_offer(actor,50.).is_empty():return false
+	if not _nearest_medical_search(actor,36.).is_empty():return false
 	if not _nearest_rescue_target(actor).is_empty() or _escort_near_obstacle(actor):return false
 	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor):return false
 	if is_instance_valid(JeepM151.nearest_for(actor)) or is_instance_valid(FurryMech.nearest_for(actor)) or is_instance_valid(_nearest_trophy_for(actor)):return false

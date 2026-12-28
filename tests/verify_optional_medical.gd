@@ -8,6 +8,8 @@ func frames(n:int=4)->void:
 func check(ok:bool,label:String)->void:
 	print("MEDICAL_CAMP ",label," ok=",ok)
 	if not ok:failures+=1
+func press_e()->void:
+	var e:=InputEventKey.new();e.keycode=KEY_E;e.pressed=true;world._input(e)
 func _ready()->void:_run.call_deferred()
 func _run()->void:
 	world=load("res://world/missions/mission_world.tscn").instantiate();world.mission_seed=22;world.difficulty_index=4;add_child(world)
@@ -20,17 +22,37 @@ func _run()->void:
 	if not is_instance_valid(camp):check(false,"generated");get_tree().quit(1);return
 	var summary:=MissionGenerator.generate_summary(22,4)
 	var routes:=true
-	for p in camp.points+[camp.desk_pos]:routes=routes and world.is_spawn_pos_walkable(p,8.)
+	for p in [camp.search_position(0),camp.search_position(1),camp.desk_pos]:routes=routes and world.is_spawn_pos_walkable(p,8.)
 	check(summary.side_objective_count==world.side_jobs.size() and routes and world._side_bonus()==0,"generated, accessible, optional")
 	var player:=world._get_local_player();world.set_process(false);world.set_physics_process(false);player.set_physics_process(false)
 	player.global_position=camp.zone+Vector2(46,125.)
+	world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
 	world.camera.global_position=camp.zone+Vector2(0,20);world.camera.reset_physics_interpolation();world.camera.force_update_scroll();await frames(4)
 	if OS.get_cmdline_user_args().has("--capture"):
 		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-medical-before.png")
 	camp.tick(8.);var not_near:bool=camp.count()==0
-	player.global_position=camp.points[0];camp.tick(2.6);var first:bool=camp.count()==1 and camp.cots[0].texture==camp.CHECKED
-	player.global_position=camp.points[1];camp.tick(2.6)
-	var both:bool=camp.count()==2 and camp.stage==1 and not camp.done
+	# Walking through the bed cannot gain progress. E deliberately reveals
+	# the record; another nearby E collects it. A duplicate old action
+	# cannot skip the exposed state.
+	player.global_position=camp.search_position(0);camp.tick(8.)
+	var passive:bool=camp.search_step(0)==0 and not camp.found_papers[0].visible
+	press_e()
+	var revealed:bool=camp.search_step(0)==1 and camp.found_papers[0].visible and camp.count()==0
+	var token:=world.side_jobs.find(camp)*4
+	var stale:bool=not world._perform_medical_search(player,token)
+	press_e()
+	var first:bool=camp.count()==1 and not camp.found_papers[0].visible and camp.filed_papers[0].visible
+	player.global_position=camp.search_position(1);press_e()
+	var pending_paper:bool=camp.search_step(1)==1 and camp.found_papers[1].visible and camp.count()==1
+	var saved_search:PackedByteArray=camp.pack()
+	camp.unpack(PackedByteArray([0,0,0,0]));camp.unpack(saved_search)
+	var restored:bool=camp.search_step(0)==2 and camp.search_step(1)==1 and camp.filed_papers[0].visible and camp.found_papers[1].visible
+	world._refresh_side_intel();world._update_minimap(1.);world._update_dispatch_prompt(player);world._markers.queue_redraw()
+	var prompt:bool=world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("ВЗЯТЬ ЛИСТ")
+	if OS.get_cmdline_user_args().has("--capture"):
+		await frames(3);await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-medical-search.png")
+	press_e()
+	var both:bool=camp.count()==2 and camp.stage==1 and not camp.done and camp.filed_papers[1].visible
 	player.global_position=camp.desk_pos;camp.tick(10.)
 	var blocked:bool=not camp.done and camp.final_elapsed==0.
 	var opened:bool=world._open_field_terminal(player)
@@ -44,7 +66,7 @@ func _run()->void:
 	var unlocked:bool=audit_wrong and audit_solved and not player.input_locked and not panel.visible and bool(camp.state.record_sorted)
 	camp.tick(1.0);var waited:bool=not camp.done
 	camp.tick(2.1)
-	check(not_near and first and both and blocked and unlocked and waited and camp.done and world._side_bonus()==camp.bonus_xp,"two inspections, real panel solved, wait, award once")
+	check(not_near and passive and revealed and stale and first and pending_paper and restored and prompt and both and blocked and unlocked and waited and camp.done and world._side_bonus()==camp.bonus_xp,"explicit E search, take, restore, real panel and award once")
 	if OS.get_cmdline_user_args().has("--capture"):
 		player.global_position=camp.zone+Vector2(46,125.);world._markers.queue_redraw();await frames(2);await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-medical-after.png")
 	var record:PackedByteArray=camp.pack();camp.unpack(PackedByteArray([0,0,0,0]));var pending:bool=not camp.done and world._side_bonus()==0
