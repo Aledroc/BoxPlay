@@ -193,6 +193,7 @@ var _trophy_ground_ready:=false
 var _field_stashes:Array[SupplyPickup]=[]
 var _field_stashes_spawned:=false
 var _field_stashes_ready:=false
+var _crew_logistics_delivered:=false
 var _field_stash_prompt:Label
 var _aid_sessions:Dictionary={}
 var _aid_prompt:Label
@@ -2432,9 +2433,9 @@ func _append_confirmed_ping(world_pos:Vector2,kind:String,player_index:int)->Dic
 		"pos": world_pos,
 		"kind": kind,
 		"player_index": player_index,
-		"ttl": 8.0,
+		"ttl": 14.0 if kind=="ground" and "link_route" in squad_support_ids and get_alive_players().size()>=2 else 8.0,
 	}
-	# Keep the existing eight-second lifetime and allow consecutive clicks,
+	# Bound the replicated set, including longer shared route marks.
 	# while bounding the replicated set even if a mouse is held/repeated.
 	var owned:Array[int]=[]
 	for i in active_pings.size():
@@ -3625,8 +3626,28 @@ func _spawn_field_stashes_after_terrain()->void:
 		if not is_inside_tree() or _finished:return
 		_populate_field_stashes(desired)
 		if _field_stashes.size()>=desired:break
+	if "crew_logistics" in squad_support_ids:_spawn_crew_logistics_cache()
 	_field_stashes_ready=true
 
+
+# Exactly one finite, host-owned satchel near the landing zone. The
+# normal supply code handles eligibility and inventory; late join sees it.
+func _spawn_crew_logistics_cache()->bool:
+	if _is_lan_client() or _crew_logistics_delivered:return false
+	for radius in [68.,94.,126.,156.,196.]:
+		for i in 12:
+			var point:=landing_pos+Vector2.from_angle(TAU*float(i)/12.)*float(radius)
+			if not is_spawn_pos_walkable(point,16.) or not archive_relay_reachable(landing_pos,point):continue
+			if _field_stashes.any(func(c):return is_instance_valid(c) and c.global_position.distance_to(point)<45.):continue
+			var crate:=spawn_supply(point)
+			if not is_instance_valid(crate):continue
+			_crew_logistics_delivered=true
+			crate.set_meta("field_cache",true);crate.set_meta("field_cache_site","crew_logistics");crate.set_meta("field_discovered",true)
+			crate.set_delete_counter(0.)
+			_replace_field_cache_visual(crate);crate.picked_up.connect(_on_field_stash_collected);_register_field_stash(crate)
+			_net_registry_dirty=true
+			return true
+	return false
 
 func _populate_field_stashes(desired:int)->void:
 	var sites:Array=plan.get("trophy_sites",[]).duplicate()
@@ -6061,6 +6082,11 @@ func _nearest_ally_patient(actor:PlayerEntity)->PlayerEntity:
 	return best if is_instance_valid(best) and _aid_context_available(actor) else null
 
 
+func _squad_ally_aid_duration()->float:
+	var multiplier:=.8 if "medic" in squad_support_ids else 1.
+	if "buddy_med" in squad_support_ids:multiplier*=.85
+	return ALLY_AID_DURATION*maxf(.65,multiplier)
+
 func _request_ally_aid(actor:PlayerEntity)->bool:
 	if _is_lan_client() or not is_instance_valid(actor) or actor.is_dead:return false
 	var slot:=actor.player_index
@@ -6069,7 +6095,7 @@ func _request_ally_aid(actor:PlayerEntity)->bool:
 		return false
 	var patient:=_nearest_ally_patient(actor)
 	if not is_instance_valid(patient):return false
-	var duration:=ALLY_AID_DURATION*(.8 if "medic" in squad_support_ids else 1.)
+	var duration:=_squad_ally_aid_duration()
 	_aid_sessions[slot]={"helper":actor,"target":patient,"remaining":duration,"duration":duration,"origin":actor.global_position,"health":actor.health}
 	_update_ally_aid_pose(actor,patient,0.)
 	if _is_lan_host():get_node("/root/NetworkManager").send_world_event("ally_aid_state",{"slot":slot,"patient":patient.player_index,"active":true})
@@ -6113,7 +6139,7 @@ func _apply_ally_aid_visual_event(data:Dictionary)->void:
 	if not is_instance_valid(helper) or not is_instance_valid(patient) or helper==patient or _aid_sessions.has(slot):return
 	# Existing reliable event carries presentation only. The client never
 	# spends resources or modifies HP; normal snapshots show the result.
-	var duration:=ALLY_AID_DURATION*(.8 if "medic" in squad_support_ids else 1.)
+	var duration:=_squad_ally_aid_duration()
 	_aid_sessions[slot]={"helper":helper,"target":patient,"remaining":duration,"duration":duration}
 	_update_ally_aid_pose(helper,patient,0.)
 

@@ -839,7 +839,7 @@ func _refresh_preview()->void:
 		var owner:=_support_owner(id)
 		_drawer_name.text=str(def.name);_drawer_icon.texture=SQUAD_PREPARATION.icon(id)
 		_drawer_stats.text=str(def.detail)
-		_drawer_detail.text="Эффект действует на каждого бойца до конца операции. Выбрать повторно нельзя. Без карточки вылет разрешён."
+		_drawer_detail.text="Общий эффект отряда до конца операции. Повторный выбор исключён. Без карточки вылет разрешён."
 		_drawer_notice.text="УЖЕ ВЫБРАЛ: "+owner if not owner.is_empty() else "ДОСТУПНО" if not id.is_empty() else "БЕЗ ДОПОЛНИТЕЛЬНОЙ ПОДГОТОВКИ"
 		var unlocked:=SQUAD_PREPARATION.unlocked_at_rank(id,_rank())
 		if not unlocked:_drawer_notice.text="🔒 РАНГ %d"%SQUAD_PREPARATION.required_rank(id)
