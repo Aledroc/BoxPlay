@@ -40,7 +40,17 @@ func _run()->void:
 	var vehicle:=CharacterBody2D.new();vehicle.collision_mask=1;vehicle.collision_layer=1;var shape:=CollisionShape2D.new();var circle:=CircleShape2D.new();circle.radius=12.;shape.shape=circle;vehicle.add_child(shape);vehicle.position=rpos+axis*(width*.7+26.);add_child(vehicle);await frames()
 	var vehicle_blocked:=vehicle.test_move(vehicle.global_transform,-axis*(width*.7+26.));vehicle.queue_free()
 	check(dry and was_dry and all_exempt and hit==null and actor.global_position.distance_to(rpos)<2. and in_deep and is_equal_approx(deep,.25) and vehicle_blocked and is_instance_valid(solid),"river crossed by infantry at 25 percent speed, vehicle remains blocked")
+	# Holding sprint while wading must neither spend stamina nor play a run
+	# pose; normal sprint eligibility returns on land.
+	actor.player_index=1;actor.stamina=60.;actor.stamina_regen_delay_timer=0.
+	Input.action_press("p1_move_right");Input.action_press("p1_sprint")
+	actor._update_stamina_and_dive(.1)
+	var wade_sprint_ok:=not actor.is_sprinting and actor.stamina>=60.
 	actor.global_position=plan.landing_pos;await frames()
+	actor._update_stamina_and_dive(.1)
+	var land_sprint_ok:=actor.is_sprinting
+	Input.action_release("p1_move_right");Input.action_release("p1_sprint")
+	check(wade_sprint_ok and land_sprint_ok,"sprint reserve not wasted in deep water; resumes on dry land")
 	var returned:=is_equal_approx(actor.terrain_mobility_mult(),1.) and not actor.has_meta("in_deep_water")
 	var ford_ok:=false
 	for river in plan.rivers:

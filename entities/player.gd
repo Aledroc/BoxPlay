@@ -25,6 +25,8 @@ const MAX_STAMINA: float = 100.0
 const STAMINA_SPRINT_DRAIN_PER_SEC: float = 100.0 / 6.0
 const STAMINA_REGEN_DELAY: float = 1.5
 const STAMINA_REGEN_PER_SEC: float = 30.0
+# Recover one quarter of the reserve before starting another run.
+const STAMINA_SPRINT_START_FRACTION: float = 0.25
 
 const BOB_FRONT = preload("res://assets/sprites/characters/player_bob/DefineSprite_710_GIJOE_Body_Front.png")
 const BOB_SIDE  = preload("res://assets/sprites/characters/player_bob/DefineSprite_711_GIJOE_Body_Side.png")
@@ -578,6 +580,14 @@ func local_game_cursor_point()->Variant:
 	return _game_throw_point if _game_throw_point is Vector2 else get_global_mouse_position()
 
 
+# Identical eligibility for the authoritative movement and local LAN prediction.
+# Continuing a run may spend the last reserve; a new run needs useful stamina.
+func _can_sprint(move_dir:Vector2,run:bool)->bool:
+	if not run or move_dir.length_squared()<.0001 or is_dead or is_diving or is_crouching or is_stunned() or input_locked or map_open or stratagem_input_active or is_fitting_backwear() or airlift_active:return false
+	if brush_clear_timer>0. or carrying_cargo or speed_multiplier<.85 or bool(get_meta("in_deep_water",false)) or int(get_meta("lobby_bar_seat",-1))>=0 or is_instance_valid(network_mech):return false
+	if active_weapon!=null and active_weapon.weapon_category==WeaponData.CAT_HEAVY:return false
+	return stamina>0.0 if is_sprinting else stamina>=max_stamina*STAMINA_SPRINT_START_FRACTION
+
 func _update_stamina_and_dive(delta: float) -> void:
 	if is_diving:
 		dive_timer = maxf(0.0, dive_timer - delta)
@@ -592,10 +602,8 @@ func _update_stamina_and_dive(delta: float) -> void:
 	if not is_stunned() and not input_locked and not map_open and not stratagem_input_active and not is_fitting_backwear():
 		if is_remote_controlled or (input_manager and player_index==1):
 			move_dir=remote_move_vec if is_remote_controlled else input_manager.get_p1_move_vector()
-			var heavy:bool=active_weapon!=null and active_weapon.weapon_category==WeaponData.CAT_HEAVY
-			var carrying_heavy:bool=carrying_cargo or speed_multiplier<.85
 			var sprint_key:bool=remote_run if is_remote_controlled else input_manager.is_p1_sprinting()
-			want_sprint=brush_clear_timer<=0.0 and sprint_key and move_dir!=Vector2.ZERO and not is_crouching and stamina>0.0 and not heavy and not carrying_heavy
+			want_sprint=_can_sprint(move_dir,sprint_key)
 
 	if want_sprint:
 		is_sprinting = true
@@ -1445,7 +1453,7 @@ func set_prediction_input(move_v:Vector2,aim_v:Vector2,seq:int,run:bool=false)->
 	if _prediction_aim.length_squared()>.001:
 		current_aim_direction=_prediction_aim.normalized()
 		facing_direction=current_aim_direction
-	is_sprinting=run and not is_crouching and stamina>0. and brush_clear_timer<=0. and not carrying_cargo and (active_weapon==null or active_weapon.weapon_category!=WeaponData.CAT_HEAVY)
+	is_sprinting=_can_sprint(_prediction_move,run)
 
 # Immediate cosmetic response. No local shot, ammo consumption or damage;
 # the host's confirmed shot later consumes the matching visual receipt.
@@ -1568,7 +1576,11 @@ func apply_network_state(
 		velocity=vel
 		facing_direction=Vector2.from_angle(facing_ang)
 		current_aim_direction=facing_direction
-	if weapon_state.has("stamina"):stamina=float(weapon_state.stamina)
+	if weapon_state.has("stamina"):
+		stamina=float(weapon_state.stamina)
+		# A held run input cannot override the host's recovery state at low stamina.
+		if is_local_network_player and (stamina<=0. or (stamina<max_stamina*STAMINA_SPRINT_START_FRACTION and not bool(weapon_state.get("run",is_sprinting)))):
+			is_sprinting=false
 	if weapon_state.has("medkits") and medkits!=int(weapon_state.medkits):
 		medkits=int(weapon_state.medkits);medkits_changed.emit(medkits,MAX_MEDKITS)
 	if weapon_state.get("trophies") is PackedInt32Array and weapon_state.trophies.size()==3:

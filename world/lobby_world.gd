@@ -2091,7 +2091,7 @@ func _on_lobby_snapshot_received(raw_snap: Variant) -> void:
 			false,
 			str(pd["wid"]),
 			WeaponBase.INFINITE_AMMO,
-			WeaponBase.INFINITE_AMMO,changed_space or changed_seat,{"ack":int(pd.get("ack",0)),"stamina":float(pd.get("stamina",pl.stamina))}
+			WeaponBase.INFINITE_AMMO,changed_space or changed_seat,{"ack":int(pd.get("ack",0)),"stamina":float(pd.get("stamina",pl.stamina)),"run":bool(pd.get("run",false))}
 		)
 		if is_instance_valid(pl.active_weapon):_set_training_inventory_count(pl.active_weapon)
 		pl.is_crouching=bool(pd.get("crouch",false))
