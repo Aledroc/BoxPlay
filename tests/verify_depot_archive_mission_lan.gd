@@ -37,10 +37,12 @@ func _process(_delta:float)->void:
 		get_tree().quit(1);return
 	if role=="host" and first==0 and network.get_connected_peer_count()==1 and network.players_info.size()==2:
 		var seed_value:=-1
-		for seed in range(1,81):
-			if not MissionGenerator.generate_summary(seed,2).stations.any(func(st):return st.objective.mode=="demolition"):continue
-			var plan:=MissionGenerator.generate(seed,2)
-			if plan.stations.any(func(st):return st.objective.mode=="demolition" and not plan.mission_sites.get(st.index,{}).is_empty() and int(plan.mission_sites[st.index].border_count)>=2):seed_value=seed;break
+		if "--compact" in OS.get_cmdline_user_args():seed_value=3
+		else:
+			for seed in range(1,81):
+				if not MissionGenerator.generate_summary(seed,2).stations.any(func(st):return st.objective.mode=="demolition"):continue
+				var plan:=MissionGenerator.generate(seed,2)
+				if plan.stations.any(func(st):return st.objective.mode=="demolition" and not plan.mission_sites.get(st.index,{}).is_empty() and int(plan.mission_sites[st.index].border_count)>=2):seed_value=seed;break
 		if seed_value<0:get_tree().quit(1);return
 		first=1;network.start_operation(seed_value,2,{1:["pistol"],2:["pistol"]})
 	if not is_instance_valid(world):

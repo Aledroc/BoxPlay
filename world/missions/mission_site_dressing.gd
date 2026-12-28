@@ -146,7 +146,7 @@ static func populate(plan:Dictionary)->void:
 		elif mode=="breach":
 			placement=_road_route_layout(plan,station)
 		elif mode=="demolition":
-			placement=_archive_layout(plan,station,Vector2(station.pos),"depot")
+			placement=_depot_site(plan,station)
 		elif mode=="artillery_battery":
 			placement=_archive_layout(plan,station,Vector2(station.pos),"support")
 		else:continue
@@ -495,6 +495,21 @@ static func _road_route_layout(plan:Dictionary,station:Dictionary)->Dictionary:
 		return {"anchor":zone,"parts":parts,"stage_points":actions,"sector_paths":paths,"expanded":true,"access_path":access,"terrace_half":half}
 	return {}
 
+# Some generated stations are beside dense, reserved terrain. Keep both
+# archive interactions in a nearby viable yard rather than returning an
+# empty field. The smaller variant still contains both actual departments.
+static func _depot_site(plan:Dictionary,station:Dictionary)->Dictionary:
+	var zone:Vector2=station.pos
+	var direct:=_archive_layout(plan,station,zone,"depot")
+	if not direct.is_empty():return direct
+	for radius in [95.,150.]:
+		for step in 8:
+			var center:Vector2=(zone+Vector2.from_angle(float(step)*TAU/8.)*radius).snapped(Vector2(.25,.25))
+			if not _safe(plan,center,40.,station,false):continue
+			var nearby:=_archive_layout(plan,station,center,"depot_compact")
+			if not nearby.is_empty():return nearby
+	return _archive_layout(plan,station,zone,"depot_compact")
+
 static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,kind:String="boss")->Dictionary:
 	var zone:Vector2=station.pos
 	var rescue:=kind=="rescue"
@@ -503,11 +518,12 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 	var warehouse:=kind=="warehouse"
 	var village:=kind=="village"
 	var training:=kind=="training"
-	var depot:=kind=="depot"
+	var depot:=kind in ["depot","depot_compact"]
+	var depot_compact:=kind=="depot_compact"
 	var support:=kind=="support"
-	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else (VILLAGE_PARTS if village else (TRAINING_PARTS if training else (DEPOT_PARTS if depot else (SUPPORT_RELAY_PARTS if support else ARCHIVE_PARTS)))))))
+	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else (VILLAGE_PARTS if village else (TRAINING_PARTS if training else ((DEPOT_PARTS.slice(0,2) if depot_compact else DEPOT_PARTS) if depot else (SUPPORT_RELAY_PARTS if support else ARCHIVE_PARTS)))))))
 	var action_count:=3 if rescue or wreck or training or support else (2 if radio or village or depot else (4 if warehouse else 5))
-	var required:=3 if village or training or depot or support else (4 if rescue or radio or wreck else 5)
+	var required:=2 if depot_compact else (3 if village or training or depot or support else (4 if rescue or radio or wreck else 5))
 	if not _safe(plan,center,40.,station,false):return {}
 	var half:=Vector2.ZERO
 	for candidate in [Vector2(205,170),Vector2(175,144),Vector2(154,125),Vector2(124,100),Vector2(97,80),Vector2(75,61)]:
@@ -522,6 +538,10 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var valid:=true
 			for i in definitions.size():
 				var item:Dictionary=definitions[i].duplicate()
+				if depot_compact:
+					item.width=float(item.width)*.82
+					item.foot=Vector2(item.foot)*.82
+					item.at=Vector2(item.at)*.85
 				var placed:=false
 				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.]):
 					for factor in ([1.,1.16,.90,1.26] if compact or i>=required else [1.]):
@@ -546,6 +566,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			if depot:
 				candidate["stage_points"]=[actions[0],actions[0],actions[1]]
 				candidate["archive_points"]=[]
+				if depot_compact:return candidate
 			if support:
 				candidate["stage_points"]=[actions[0]]
 				candidate["support_points"]=actions.slice(1,3)

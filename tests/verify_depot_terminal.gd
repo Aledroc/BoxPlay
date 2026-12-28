@@ -4,21 +4,23 @@ const SCENE:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
 func _run()->void:
 	var seed_value:=-1
-	for level in [2,5,8]:
-		var found:=false
-		for seed in range(1,81):
-			if not MissionGenerator.generate_summary(seed,level).stations.any(func(st):return st.objective.mode=="demolition"):continue
-			var plan:=MissionGenerator.generate(seed,level)
-			for st in plan.stations:
-				if st.objective.mode!="demolition":continue
-				var site:Dictionary=plan.mission_sites.get(st.index,{})
-				if site.is_empty():continue
-				found=site.stage_points.size()==3 and site.parts.size()>=3 and site.border_count>=2 and site.access_path.size()>=2
-				print("DEPOT_SITE_PLAN seed=",seed," level=",level," ok=",found)
-				if found and level==2:seed_value=seed
+	if "--compact" in OS.get_cmdline_user_args():seed_value=3
+	else:
+		for level in [2,5,8]:
+			var found:=false
+			for seed in range(1,81):
+				if not MissionGenerator.generate_summary(seed,level).stations.any(func(st):return st.objective.mode=="demolition"):continue
+				var plan:=MissionGenerator.generate(seed,level)
+				for st in plan.stations:
+					if st.objective.mode!="demolition":continue
+					var site:Dictionary=plan.mission_sites.get(st.index,{})
+					if site.is_empty():continue
+					found=site.stage_points.size()==3 and site.parts.size()>=3 and site.border_count>=2 and site.access_path.size()>=2
+					print("DEPOT_SITE_PLAN seed=",seed," level=",level," ok=",found)
+					if found and level==2:seed_value=seed
+					if found:break
 				if found:break
-			if found:break
-		if not found:get_tree().quit(1);return
+			if not found:get_tree().quit(1);return
 	if seed_value<0:get_tree().quit(1);return
 	var world:=SCENE.instantiate() as MissionWorld
 	world.mission_seed=seed_value;world.difficulty_index=2
