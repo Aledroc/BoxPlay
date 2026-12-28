@@ -140,7 +140,7 @@ func start() -> void:
 			if mode=="deliver" and i==0:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				if not site.is_empty() and mission.is_spawn_pos_walkable(Vector2(site.anchor)):pt=Vector2(site.anchor)
-			if mode=="flag" and i<2:
+			if mode in ["flag","boss"] and i<2:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==2 and mission.is_spawn_pos_walkable(Vector2(points[i])):pt=Vector2(points[i])
@@ -592,8 +592,12 @@ func _begin_stage() -> void:
 			checkpoint=points[0]
 		elif task[1] == "archive":
 			var points: Array[Vector2] = []
-			for i in 3:
-				points.append(_spot(float(i) * TAU / 3.0, 70.0))
+			var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+			var authored:Array=site.get("archive_points",[])
+			if authored.size()==3 and authored.all(func(point):return mission.is_spawn_pos_walkable(Vector2(point))):
+				points.assign(authored)
+			else:
+				for i in 3:points.append(_spot(float(i) * TAU / 3.0, 70.0))
 			state["archive_points"] = points
 			state["archive_times"] = [0.0, 0.0, 0.0]
 			state["archive_step"] = 0

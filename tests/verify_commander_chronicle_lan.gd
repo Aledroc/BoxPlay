@@ -30,8 +30,22 @@ func check(ok:bool,msg:String)->void:
 func press_e()->void:
 	var e:=InputEventKey.new();e.keycode=KEY_E;e.physical_keycode=KEY_E;e.pressed=true
 	world._input(e)
+func archive_signature()->Array:
+	var site:Dictionary=world.plan.get("mission_sites",{}).get(task.index,{})
+	if site.is_empty():return []
+	var result:Array=[site.anchor,site.access_path,site.stage_points,site.archive_points,world.current_room.elevation_at(site.anchor)]
+	var roles:Array=["apron","ground"]
+	for part in site.parts:roles.append(str(part.role))
+	for role in roles:
+		var found:=false
+		for node in world.current_room._props_root.get_children():
+			if node is Sprite2D and int(node.get_meta("mission_site_index",-1))==task.index and str(node.get_meta("mission_site_role",""))==role:
+				result.append([role,node.global_position,node.texture.resource_path]);found=true;break
+		if not found:return []
+	return result
 func publish(n:int)->void:
 	world.mission_state["qa_chronicle"]=n
+	world.mission_state["qa_archive_site_signature"]=hash(archive_signature())
 	world._publish_mission_state(task);world._refresh_net_registry();world._broadcast_world_snapshot()
 func _process(_delta:float)->void:
 	var now:=Time.get_ticks_msec()
@@ -68,6 +82,8 @@ func _process(_delta:float)->void:
 			p.global_position=task.cargo[0].box.global_position;task.tick(.1)
 			p.global_position=task.dropoff;task.tick(.1)
 			var points:Array=task.state.archive_points
+			var sig:=archive_signature()
+			check(sig.size()>=12 and points==sig[3],"host uses three authored record positions")
 			for i in [2,0,1]:
 				p.global_position=points[i];task.tick(float(task.route[2][3])/3.+.01)
 			guest.global_position=task.zone
@@ -95,6 +111,8 @@ func _process(_delta:float)->void:
 		var offer:=world._available_field_terminal_offer(task)
 		if str(offer.get("key",""))!="commander_chronicle":return
 		raw=offer.target
+		var sig:=archive_signature()
+		check(sig.size()>=12 and hash(sig)==int(world.mission_state.get("qa_archive_site_signature",0)),"guest sees identical archive buildings and actual record anchors")
 		p.global_position=Vector2(offer.pos);p.input_locked=false;press_e()
 		var panel:Control=world._field_terminal
 		var ok:bool=is_instance_valid(panel) and panel.visible and panel.puzzle.kind=="chronicle" and panel.puzzle.source==raw and raw.size()==3

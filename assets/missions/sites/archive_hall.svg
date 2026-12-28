@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="520" viewBox="0 0 160 130">
+<g stroke="#191b12" stroke-linejoin="round" stroke-linecap="round">
+<!-- Permanent archive hall with raised timber foundation, shuttered office,
+     attached covered entry and distinct pale corrugated roof. -->
+<path d="M8 91L65 56 154 99 95 129 8 103Z" fill="#6e5231" stroke-width="3"/>
+<path d="M8 91L65 56 154 99 95 121Z" fill="#af945e" stroke-width="3"/>
+<path d="M13 47L95 88 95 121 13 83Z" fill="#a28a58" stroke-width="3"/>
+<path d="M95 88L149 56 149 101 95 121Z" fill="#676b43" stroke-width="3"/>
+<path d="M16 57L91 94M16 67L91 103M16 76L91 113M100 96L144 70M100 105L144 81M100 113L144 93" fill="none" stroke="#6b5334" stroke-width="1.5"/>
+<path d="M27 58L50 69 50 101 27 89Z" fill="#3c4230" stroke-width="2.7"/>
+<path d="M30 63L47 71 47 94 30 85Z" fill="#787a51" stroke-width="2"/>
+<path d="M31 68L46 75M31 77L46 84" stroke="#514b32" stroke-width="1.3"/>
+<path d="M56 77L86 92 86 104 56 90Z" fill="#b5ac75" stroke-width="2"/>
+<path d="M60 81L83 93 83 99 60 88Z" fill="#4a5236" stroke-width="1.6"/>
+<path d="M69 85L69 96" stroke="#b09a60" stroke-width="1.3"/>
+<path d="M106 84L139 64 139 81 106 101Z" fill="#454c32" stroke-width="2.4"/>
+<path d="M109 87L136 70 136 78 109 94Z" fill="#a29c68" stroke-width="1.6"/>
+<path d="M19 93L52 109 52 117 19 101Z" fill="#b2945d" stroke-width="2.4"/>
+<path d="M23 101L48 113M30 96L55 108" fill="none" stroke="#795b37" stroke-width="1.4"/>
+<!-- ridge with longer office room and attached rain eave -->
+<path d="M4 45L61 5 156 49 95 92Z" fill="#92996a" stroke-width="4"/>
+<path d="M4 45L95 92 95 99 4 52Z" fill="#535f40" stroke-width="3"/>
+<path d="M95 92L156 49 156 56 95 99Z" fill="#414b33" stroke-width="3"/>
+<path d="M61 5L95 92 156 49Z" fill="#758052" stroke="none"/>
+<path d="M9 45L63 9 69 12 16 48Z" fill="#b9bb85" stroke="none"/>
+<path d="M24 32L113 79M40 20L131 66M52 11L143 55" stroke="#53613c" stroke-width="1.8" fill="none"/>
+<path d="M18 54L56 73 56 87 18 67Z" fill="#7e8a56" stroke-width="2.5"/>
+<path d="M18 67L56 87 56 93 18 73Z" fill="#4c5738" stroke-width="2"/>
+<path d="M19 72L24 74 24 99 19 97Z M52 91L57 94 57 113 52 111Z" fill="#a68b55" stroke-width="2.2"/>
+<!-- small archive plate over the entrance -->
+<path d="M29 70L47 79 47 86 29 77Z" fill="#c6bc85" stroke-width="1.5"/>
+<path d="M32 73L43 79M32 76L42 82" stroke="#7d6e45" stroke-width="1"/>
+</g></svg>

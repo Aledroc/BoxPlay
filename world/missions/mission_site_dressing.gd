@@ -20,6 +20,14 @@ const CAPTURE_PARTS:=[
 	{"role":"sandbags_post","art":"site_sandbags.svg","at":Vector2(-91,157),"width":88.,"foot":Vector2(63,24),"anchor":.76,"shadow_kind":"sandbags"},
 	{"role":"sandbags_signal","art":"site_sandbags.svg","at":Vector2(186,-25),"width":82.,"foot":Vector2(59,24),"anchor":.76,"shadow_kind":"sandbags","flip_h":true}
 ]
+const ARCHIVE_PARTS:=[
+	{"role":"archive_hall","art":"archive_hall.svg","at":Vector2(-20,-164),"width":152.,"foot":Vector2(103,51),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"journal_chest","art":"archive_dispatch_chest.svg","at":Vector2(-151,112),"width":76.,"foot":Vector2(56,29),"anchor":.78,"shadow_kind":"samples"},
+	{"role":"map_record","art":"archive_map_table.svg","at":Vector2(-158,-26),"width":83.,"foot":Vector2(66,33),"anchor":.79,"shadow_kind":"samples"},
+	{"role":"file_record","art":"archive_file_rack.svg","at":Vector2(158,-35),"width":74.,"foot":Vector2(53,34),"anchor":.82,"shadow_kind":"samples"},
+	{"role":"cabinet_record","art":"archive_record_cabinet.svg","at":Vector2(82,146),"width":75.,"foot":Vector2(57,32),"anchor":.80,"shadow_kind":"samples"},
+	{"role":"archive_bags","art":"site_sandbags.svg","at":Vector2(174,100),"width":86.,"foot":Vector2(62,24),"anchor":.76,"shadow_kind":"sandbags"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -45,6 +53,8 @@ static func populate(plan:Dictionary)->void:
 			if placement.is_empty():placement=_supply_site(plan,station,false)
 		elif mode=="flag":
 			placement=_capture_site(plan,station)
+		elif mode=="boss":
+			placement=_archive_site(plan,station)
 		else:continue
 		if placement.is_empty():continue
 		var sid:=int(station.index)
@@ -53,7 +63,7 @@ static func populate(plan:Dictionary)->void:
 		if placement.expanded:
 			border=_compound_border(plan,station,placement,bounds)
 			placement.parts.append_array(border)
-		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
+		sites[sid]={"mode":mode,"anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.get("receipt_points",[]),"stage_points":placement.get("stage_points",[]),"archive_points":placement.get("archive_points",[]),"expanded":placement.expanded,"access_path":placement.access_path,"compound_bounds":bounds,"border_count":border.size()}
 		var anchor:Vector2=placement.anchor
 		var expanded:bool=placement.expanded
 		if expanded:
@@ -117,7 +127,7 @@ static func _compound_border(plan:Dictionary,station:Dictionary,placement:Dictio
 	var edge:=Rect2(bounds.position+Vector2(bounds.size.x*.075,bounds.size.y*.09),Vector2(bounds.size.x*.85,bounds.size.y*.77))
 	var parts:Array=placement.parts
 	var path:PackedVector2Array=placement.access_path
-	var points:Array=placement.get("receipt_points",[])+placement.get("stage_points",[])+[placement.anchor,station.pos]
+	var points:Array=placement.get("receipt_points",[])+placement.get("stage_points",[])+placement.get("archive_points",[])+[placement.anchor,station.pos]
 	# Long visual runs use the same authored ground axes as the courtyard.
 	# Interrupt at existing roads, current interactions and natural terrain.
 	for side in 4:
@@ -206,6 +216,64 @@ static func _compact_border(plan:Dictionary,station:Dictionary,placement:Diction
 					pair.append({"role":"compound_compact_%d_%d"%[side,j],"art":"compound_fence_h.svg" if horizontal else "compound_fence_v.svg","pos":pos,"width":38. if horizontal else 18.,"foot":foot,"anchor":.78 if horizontal else .65,"shadow_kind":"sandbags"})
 				if pair.size()==2:return pair
 	return []
+
+# The archive has an actual office, separate incoming-journal shelf and
+# three record stations. The existing final registry remains at its zone.
+static func _archive_site(plan:Dictionary,station:Dictionary)->Dictionary:
+	var zone:Vector2=station.pos
+	var direct:=_archive_layout(plan,station,zone)
+	if not direct.is_empty():return direct
+	for radius in [95.,150.,210.]:
+		for step in 12:
+			var center:Vector2=(zone+Vector2.from_angle(float(step)*TAU/12.)*radius).snapped(Vector2(.25,.25))
+			var nearby:=_archive_layout(plan,station,center)
+			if not nearby.is_empty():return nearby
+	return {}
+
+static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2)->Dictionary:
+	var zone:Vector2=station.pos
+	if not _safe(plan,center,40.,station,false):return {}
+	var half:=Vector2.ZERO
+	for candidate in [Vector2(205,170),Vector2(175,144),Vector2(154,125),Vector2(124,100),Vector2(97,80),Vector2(75,61)]:
+		if _terrace_clear(plan,center,station,candidate):half=candidate;break
+	if half==Vector2.ZERO:return {}
+	var fallback:Dictionary={}
+	var valid_compounds:=0
+	for compact in [false,true]:
+		for step in 24:
+			var turn:=float(step)*TAU/24.
+			var parts:Array=[]
+			var valid:=true
+			for i in ARCHIVE_PARTS.size():
+				var item:Dictionary=ARCHIVE_PARTS[i].duplicate()
+				var placed:=false
+				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=5 else [0.]):
+					for factor in ([1.,1.16,.90,1.26] if compact or i>=5 else [1.]):
+						var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(factor)).snapped(Vector2(.25,.25))
+						var foot:Vector2=item.foot
+						var reserve:=maxf(foot.length()*.5+14.,float(item.width)*.5+3.)
+						if pos.distance_to(center)<reserve+52. or pos.distance_to(zone)<reserve+44. or not _safe(plan,pos,reserve,station,true) or _overlap_part(pos,foot,parts):continue
+						item["pos"]=pos;parts.append(item);placed=true;break
+					if placed:break
+				if not placed and i<5:valid=false;break
+			if not valid or parts.size()<5:continue
+			var actions:Array[Vector2]=[]
+			for part in parts.slice(0,5):
+				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+25.)).snapped(Vector2(.25,.25))
+				if point.distance_to(zone)<42. or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+19.) or actions.any(func(p):return point.distance_to(p)<66.):valid=false;break
+				actions.append(point)
+			if not valid or actions.size()!=5:continue
+			var access:=_access_path(plan,station,center,parts)
+			if access.size()<2:continue
+			var candidate:Dictionary={"anchor":center,"parts":parts,"stage_points":actions.slice(0,2),"archive_points":actions.slice(2,5),"expanded":true,"access_path":access,"terrace_half":half}
+			var border:=_compound_border(plan,station,candidate,_compound_bounds(center,parts))
+			valid_compounds+=1
+			if border.size()>=8:return candidate
+			if fallback.is_empty() or border.size()>int(fallback.get("border_score",-1)):
+				candidate["border_score"]=border.size();fallback=candidate
+			if valid_compounds>=8 and int(fallback.get("border_score",0))>=2:return fallback
+			if valid_compounds>=14:return fallback
+	return fallback
 
 # The pole remains the real, original objective. Two physical work points
 # serve the existing journal and folded-banner interactions, not new tasks.
