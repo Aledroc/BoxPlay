@@ -13,7 +13,7 @@ func _run()->void:
 				if st.objective.mode!="escort":continue
 				var site:Dictionary=plan.mission_sites.get(st.index,{})
 				if site.is_empty():continue
-				found=site.stage_points.size()==1 and site.parts.size()==2 and site.border_count==0 and site.access_path.size()>=2 and site.escort_check!=Vector2.INF
+				found=site.stage_points.size()==1 and site.parts.size()==2 and float(site.parts[0].width)>=225. and float(site.parts[1].width)>=147. and site.border_count==0 and site.access_path.size()>=2 and site.escort_check!=Vector2.INF
 				print("ESCORT_SITE_PLAN seed=",seed," level=",level," ok=",found)
 				if found and level==1:seed_value=seed
 				if found:break

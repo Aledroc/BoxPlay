@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="760" viewBox="0 -6 260 190">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Large roadside loading canopy. An open vehicle-width frontage, high
+     posts, raised loading deck and material stacks explain its function. -->
+<path d="M5 132L91 79 255 148 169 184Z" fill="#60492e" opacity=".58" stroke="none"/>
+<path d="M10 121L91 73 249 139 168 175Z" fill="#b39761" stroke-width="3.1"/>
+<path d="M10 121L168 175 168 183 10 129Z M168 175L249 139 249 147 168 183Z" fill="#79613e" stroke-width="3"/>
+<path d="M17 53L91 10 91 73 17 120Z" fill="#8a9362" stroke-width="3.2"/>
+<path d="M91 10L244 77 244 140 91 73Z" fill="#9e9c69" stroke-width="3.2"/>
+<path d="M22 56L50 40 50 99 22 116Z M58 36L85 20 85 69 58 86Z M98 20L138 37 138 94 98 77Z M146 41L185 58 185 115 146 98Z M193 62L238 81 238 135 193 116Z" fill="#aba976" stroke="none"/>
+<path d="M50 38L50 99M91 11L91 73M138 32L138 95M185 54L185 116" stroke="#525c3d" stroke-width="2.6" fill="none"/>
+<!-- visible crate pallets on the deck; no arbitrary tiny houses -->
+<path d="M28 97L57 80 93 96 64 114 64 132 28 115Z" fill="#ad8c52" stroke-width="2.9"/>
+<path d="M64 114L93 96 93 114 64 132Z" fill="#775a34" stroke-width="2.5"/>
+<path d="M36 103L57 113M70 116L86 106M70 123L86 113" stroke="#d1ac6b" stroke-width="1.7" fill="none"/>
+<path d="M94 111L116 98 141 109 118 123 118 143 94 131Z" fill="#b89a5c" stroke-width="2.7"/>
+<path d="M118 123L141 109 141 129 118 143Z" fill="#786039" stroke-width="2.2"/>
+<path d="M152 119L177 104 213 120 188 135 188 153 152 137Z" fill="#8d9560" stroke-width="2.8"/>
+<path d="M188 135L213 120 213 138 188 153Z" fill="#53603e" stroke-width="2.3"/>
+<!-- loading deck front step and clean frontage -->
+<path d="M52 136L117 158 104 170 39 148Z M39 148L104 170 104 176 39 154Z" fill="#bda16b" stroke-width="2.6"/>
+<path d="M43 149L100 170M48 143L107 164" fill="none" stroke="#80643f" stroke-width="1.6"/>
+<path d="M13 50L13 121 20 124 20 49Z M168 105L168 175 176 178 176 104Z M242 77L242 139 249 142 249 76Z" fill="#967b4b" stroke-width="3.5"/>
+<path d="M8 47L91 0 257 75 174 124Z" fill="#9fa672" stroke-width="4.3"/>
+<path d="M8 47L174 124 174 132 8 55Z M174 124L257 75 257 83 174 132Z" fill="#64734a" stroke-width="3.1"/>
+<path d="M14 47L93 5 107 11 28 53Z M59 68L138 25 152 31 73 74Z M104 89L183 46 197 52 118 95Z" fill="#c1c58b" stroke="none"/>
+<path d="M32 34L199 111M54 21L221 98M76 8L243 85" stroke="#64704a" stroke-width="2.1" fill="none"/>
+</g></svg>
