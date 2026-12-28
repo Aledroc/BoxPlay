@@ -19,7 +19,7 @@ func _run()->void:
 				if entry.id!="side_waypost":continue
 				var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
 				if site.is_empty():continue
-				found=site.parcel_points.size()==4 and site.parts.size()==4
+				found=site.parts.any(func(part):return part.role=="waypost_shelter" and float(part.width)>=140.) and site.parcel_points.size()==4 and site.parts.size()==4
 				print("WAYPOST_SITE_PLAN seed=",seed," level=",level," ok=",found)
 				if found and level==4:seed_value=seed
 				if found:break
@@ -48,7 +48,7 @@ func _run()->void:
 	var player:=world._get_local_player();world.set_process(false);world.set_physics_process(false);player.set_physics_process(false)
 	world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
 	player.global_position=post.map_pos+Vector2(0,20.)
-	world.camera.zoom=Vector2(1.02,1.02);world.camera.global_position=post.zone+Vector2(0,-15);world.camera.reset_physics_interpolation();world.camera.force_update_scroll();await frames(4)
+	world.camera.zoom=Vector2(.86,.86);world.camera.global_position=post.zone+Vector2(0,-65);world.camera.reset_physics_interpolation();world.camera.force_update_scroll();await frames(4)
 	if OS.get_cmdline_user_args().has("--capture"):
 		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-waypost/capture.png")
 	player.global_position=post.radio_pos;post.tick(20.)

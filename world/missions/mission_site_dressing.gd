@@ -119,7 +119,7 @@ const SIDE_FIELD_PARTS:=[
 	{"role":"field_receiver_hut","art":"field_receiving_house_large.svg","at":Vector2(166,151),"width":170.,"foot":Vector2(115,63),"anchor":.83,"shadow_kind":"hut"}
 ]
 const SIDE_INFECTED_PARTS:=[
-	{"role":"infected_weathered_hut","art":"camp_weathered_hut.svg","at":Vector2(-126,-111),"width":111.,"foot":Vector2(74,44),"anchor":.83,"shadow_kind":"hut"},
+	{"role":"infected_weathered_hut","art":"camp_abandoned_long_hut.svg","at":Vector2(-157,-131),"width":184.,"foot":Vector2(121,69),"anchor":.83,"shadow_kind":"hut"},
 	{"role":"infected_bench","art":"camp_broken_bench.svg","at":Vector2(116,-58),"width":86.,"foot":Vector2(62,31),"anchor":.83,"shadow_kind":"samples"},
 	{"role":"infected_store","art":"camp_empty_store.svg","at":Vector2(88,135),"width":70.,"foot":Vector2(46,27),"anchor":.84,"shadow_kind":"samples"}
 ]
@@ -133,7 +133,7 @@ const SIDE_MEDICAL_PARTS:=[
 const SIDE_WAYPOST_PARTS:=[
 	{"role":"waypost_map_lectern","art":"res://assets/missions/waypost/chart_lectern.svg","at":Vector2(-125,-58),"width":79.,"foot":Vector2(60,22),"anchor":.83,"shadow_kind":"samples"},
 	{"role":"waypost_radio_bench","art":"res://assets/missions/waypost/recording_bench.svg","at":Vector2(130,61),"width":58.,"foot":Vector2(42,21),"anchor":.83,"shadow_kind":"samples"},
-	{"role":"waypost_shelter","art":"res://assets/missions/waypost/nipa_shelter.svg","at":Vector2(13,-146),"width":112.,"foot":Vector2(62,34),"anchor":.82,"shadow_kind":"hut"},
+	{"role":"waypost_shelter","art":"res://assets/missions/waypost/nipa_reading_shelter_large.svg","at":Vector2(13,-176),"width":156.,"foot":Vector2(87,48),"anchor":.82,"shadow_kind":"hut"},
 	{"role":"waypost_notice","art":"res://assets/missions/waypost/notice_board.svg","at":Vector2(-105,112),"width":64.,"foot":Vector2(42,16),"anchor":.87,"shadow_kind":"samples"}
 ]
 const TERRACE_HALF:=Vector2(230,185)
@@ -237,7 +237,7 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 		if kind not in ["side_cache","side_jammer","side_mia","side_sam","side_infected_camp","side_medical_camp","side_waypost"]:continue
 		var definitions:Array=SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else (SIDE_FIELD_PARTS if kind=="side_sam" else (SIDE_INFECTED_PARTS if kind=="side_infected_camp" else (SIDE_MEDICAL_PARTS if kind=="side_medical_camp" else SIDE_WAYPOST_PARTS)))))
 		var placement:=_medical_ward_layout(plan,entry) if kind=="side_medical_camp" else _side_site_layout(plan,entry,definitions)
-		if placement.is_empty() and kind in ["side_medical_camp","side_cache","side_jammer","side_mia","side_sam"]:placement=_side_site_layout(plan,entry,definitions,true)
+		if placement.is_empty() and kind in ["side_medical_camp","side_cache","side_jammer","side_mia","side_sam","side_infected_camp","side_waypost"]:placement=_side_site_layout(plan,entry,definitions,true)
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
 		sites[int(entry.index)]=placement
@@ -272,8 +272,9 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 		for part in placement.parts:
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
-			_paint_compound_soil(plan,Rect2(p-Vector2(59,45),Vector2(118,90)),sid)
-			plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if kind=="side_infected_camp" else "village_dirt.svg"),"pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else ("transcript_ground_" if kind=="side_jammer" else ("mia_ground_" if kind=="side_mia" else ("field_ground_" if kind=="side_sam" else ("infected_ground_" if kind=="side_infected_camp" else ("medical_ground_" if kind=="side_medical_camp" else "waypost_ground_"))))))+str(part.role),"ground_art":true})
+			var ground_w:=maxf(118.,float(part.width)+24.) if str(part.shadow_kind)=="hut" else 118.
+			_paint_compound_soil(plan,Rect2(p-Vector2(ground_w*.5,ground_w*.38),Vector2(ground_w,ground_w*.76)),sid)
+			plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if kind=="side_infected_camp" else "village_dirt.svg"),"pos":p,"target_w":ground_w,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else ("transcript_ground_" if kind=="side_jammer" else ("mia_ground_" if kind=="side_mia" else ("field_ground_" if kind=="side_sam" else ("infected_ground_" if kind=="side_infected_camp" else ("medical_ground_" if kind=="side_medical_camp" else "waypost_ground_"))))))+str(part.role),"ground_art":true})
 			plan.props.append({"kind":part.shadow_kind,"tex":str(part.art) if str(part.art).begins_with("res://") else ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot})
 			var col:Dictionary={"kind":"site_structure","type":"rect","pos":p,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":part.role}
 			plan.chunk_colliders.append(col)
@@ -347,7 +348,7 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		for definition in definitions:
 			var item:Dictionary=definition.duplicate()
 			if compact:
-				var scale:=.90 if str(item.role) in ["cache_lean_to","transcript_shed","mia_rest_shelter","field_weather_shelter","field_receiver_hut"] else .80
+				var scale:=.90 if str(item.role) in ["cache_lean_to","transcript_shed","mia_rest_shelter","field_weather_shelter","field_receiver_hut","infected_weathered_hut","waypost_shelter"] else .80
 				item.width=float(item.width)*scale
 				item.foot=Vector2(item.foot)*scale
 				item.at=Vector2(item.at)*.85
@@ -364,7 +365,7 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		for part in parts:
 			var pos:Vector2=part.pos
 			var point:Vector2=(pos+pos.direction_to(zone)*(Vector2(part.foot).length()*.5+26.)).snapped(Vector2(.25,.25))
-			if str(part.role) in ["cache_lean_to","transcript_shed","field_weather_shelter"]:
+			if str(part.role) in ["cache_lean_to","transcript_shed","field_weather_shelter","waypost_shelter"]:
 				point=Vector2.INF
 				var gap:=float(part.width)*.5+30.
 				for direction in [Vector2(-.42,.91),Vector2(.16,.99),Vector2(-.75,.65),Vector2(.75,.65),Vector2(-1,0),Vector2(1,0)]:

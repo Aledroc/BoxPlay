@@ -13,7 +13,7 @@ func _run()->void:
 				if entry.id!="side_infected_camp":continue
 				var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
 				if site.is_empty():continue
-				found=site.parcel_points.size()==3 and site.parts.size()==3
+				found=site.parts.any(func(part):return part.role=="infected_weathered_hut" and float(part.width)>=165.) and site.parcel_points.size()==3 and site.parts.size()==3
 				print("INFECTED_SITE_PLAN seed=",seed," level=",level," ok=",found)
 				if found and level==4:seed_value=seed
 				if found:break
