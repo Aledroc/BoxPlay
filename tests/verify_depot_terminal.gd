@@ -4,21 +4,51 @@ const SCENE:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
 func _run()->void:
 	var seed_value:=-1
-	for seed in [1,2,3,7,9,13,22,31,55,404,9876,777,4242]:
-		for st in MissionGenerator.generate(seed,2).get("stations",[]):
-			if str(st.get("objective",{}).get("mode",""))=="demolition":seed_value=seed;break
-		if seed_value>=0:break
+	for level in [2,5,8]:
+		var found:=false
+		for seed in range(1,81):
+			if not MissionGenerator.generate_summary(seed,level).stations.any(func(st):return st.objective.mode=="demolition"):continue
+			var plan:=MissionGenerator.generate(seed,level)
+			for st in plan.stations:
+				if st.objective.mode!="demolition":continue
+				var site:Dictionary=plan.mission_sites.get(st.index,{})
+				if site.is_empty():continue
+				found=site.stage_points.size()==3 and site.parts.size()>=3 and site.border_count>=2 and site.access_path.size()>=2
+				print("DEPOT_SITE_PLAN seed=",seed," level=",level," ok=",found)
+				if found and level==2:seed_value=seed
+				if found:break
+			if found:break
+		if not found:get_tree().quit(1);return
 	if seed_value<0:get_tree().quit(1);return
 	var world:=SCENE.instantiate() as MissionWorld
 	world.mission_seed=seed_value;world.difficulty_index=2
-	add_child(world);await get_tree().process_frame;await get_tree().process_frame
-	world.set_process(false);world._end_intro();world.phase="station"
+	add_child(world)
+	var deadline:=Time.get_ticks_msec()+30000
+	while world.phase!="station" and Time.get_ticks_msec()<deadline:await get_tree().process_frame
+	if world.phase!="station":get_tree().quit(1);return
+	world.set_process(false);world.set_physics_process(false)
 	var obj:MissionObjective
 	for task in world.objectives:
 		if task.mode=="demolition":obj=task;break
 	if obj==null:get_tree().quit(1);return
-	var p:=world._get_local_player()
+	var p:=world._get_local_player();p.set_physics_process(false)
 	p.global_position=obj.zone;world._tick_station(0.0)
+	var site:Dictionary=world.plan.mission_sites.get(obj.index,{})
+	var nav:RID=world.current_room.nav_region.get_navigation_map()
+	var route_ok:bool=not site.is_empty() and obj._stage_points==site.stage_points and obj.state.receipt_pos==site.stage_points[2] and site.parts.all(func(part):return not world.is_spawn_pos_walkable(part.pos,0.))
+	for point in site.get("stage_points",[]):
+		var path:=NavigationServer2D.map_get_path(nav,world.landing_pos,point,true)
+		route_ok=route_ok and world.is_spawn_pos_walkable(point) and path.size()>1 and Vector2(path[-1]).distance_to(point)<3.
+	print("DEPOT_SITE_ROUTE ok=",route_ok)
+	if not route_ok:get_tree().quit(1);return
+	world.station_index=obj.index;world._hud.clear_messages();world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.);world._update_hud(1.);world._update_minimap(1.)
+	if OS.get_cmdline_user_args().has("--capture"):
+		world.camera.zoom=Vector2(.86,.86)
+		p.global_position=obj.checkpoint+Vector2(12,30)
+		world.camera.global_position=Vector2(site.compound_bounds.get_center())+Vector2(0,-25);world.camera.reset_smoothing();world.camera.force_update_scroll()
+		world._markers.queue_redraw()
+		for i in 12:await get_tree().process_frame
+		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-depot/capture.png")
 	p.global_position=obj.checkpoint;obj.tick(7.0)
 	var gate:=is_zero_approx(obj.stage_time)
 	var opened:=world._open_field_terminal(p)

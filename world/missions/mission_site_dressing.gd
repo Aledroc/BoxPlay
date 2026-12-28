@@ -81,6 +81,12 @@ const ROUTE_PARTS:=[
 	{"role":"route_milestone","art":"breach_stone_waypoint.svg","at":Vector2(191,109),"width":86.,"foot":Vector2(60,37),"anchor":.83,"shadow_kind":"samples"},
 	{"role":"route_office","art":"breach_route_office.svg","at":Vector2(45,-217),"width":132.,"foot":Vector2(94,49),"anchor":.82,"shadow_kind":"hut"}
 ]
+const DEPOT_PARTS:=[
+	{"role":"depot_archive_annex","art":"depot_archive_annex.svg","at":Vector2(-168,-112),"width":124.,"foot":Vector2(87,48),"anchor":.82,"shadow_kind":"hut"},
+	{"role":"depot_receiving_booth","art":"depot_receiving_booth.svg","at":Vector2(151,115),"width":108.,"foot":Vector2(74,38),"anchor":.84,"shadow_kind":"hut"},
+	{"role":"depot_records_hall","art":"depot_records_hall.svg","at":Vector2(112,-180),"width":156.,"foot":Vector2(111,55),"anchor":.82,"shadow_kind":"hut"},
+	{"role":"depot_papers","art":"archive_file_rack.svg","at":Vector2(-146,133),"width":75.,"foot":Vector2(55,30),"anchor":.80,"shadow_kind":"samples"}
+]
 const NEST_FOREST_PARTS:=[
 	{"role":"nest_stump","art":"nest_split_stump.svg","at":Vector2(-168,-58),"width":88.,"foot":Vector2(62,41),"anchor":.81,"shadow_kind":"hut"},
 	{"role":"nest_log","art":"nest_fallen_trunk.svg","at":Vector2(156,-132),"width":110.,"foot":Vector2(82,38),"anchor":.81,"shadow_kind":"samples"},
@@ -133,6 +139,8 @@ static func populate(plan:Dictionary)->void:
 			placement=_archive_layout(plan,station,Vector2(station.pos),"training")
 		elif mode=="breach":
 			placement=_road_route_layout(plan,station)
+		elif mode=="demolition":
+			placement=_archive_layout(plan,station,Vector2(station.pos),"depot")
 		else:continue
 		if placement.is_empty():continue
 		var sid:=int(station.index)
@@ -487,9 +495,10 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 	var warehouse:=kind=="warehouse"
 	var village:=kind=="village"
 	var training:=kind=="training"
-	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else (VILLAGE_PARTS if village else (TRAINING_PARTS if training else ARCHIVE_PARTS)))))
-	var action_count:=3 if rescue or wreck or training else (2 if radio or village else (4 if warehouse else 5))
-	var required:=3 if village or training else (4 if rescue or radio or wreck else 5)
+	var depot:=kind=="depot"
+	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else (VILLAGE_PARTS if village else (TRAINING_PARTS if training else (DEPOT_PARTS if depot else ARCHIVE_PARTS))))))
+	var action_count:=3 if rescue or wreck or training else (2 if radio or village or depot else (4 if warehouse else 5))
+	var required:=3 if village or training or depot else (4 if rescue or radio or wreck else 5)
 	if not _safe(plan,center,40.,station,false):return {}
 	var half:=Vector2.ZERO
 	for candidate in [Vector2(205,170),Vector2(175,144),Vector2(154,125),Vector2(124,100),Vector2(97,80),Vector2(75,61)]:
@@ -525,6 +534,9 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			if access.size()<2:continue
 			var candidate:Dictionary={"anchor":center,"parts":parts,"stage_points":([actions[0],actions[2]] if rescue else ([actions[0]] if wreck or warehouse else actions.slice(0,2))),"archive_points":([] if rescue or radio or wreck or warehouse else actions.slice(2,5)),"rescue_prep_points":(actions.slice(0,2) if rescue else []),"plane_record_points":(actions.slice(1,3) if wreck else []),"inventory_points":(actions.slice(1,4) if warehouse else []),"expanded":true,"access_path":access,"terrace_half":half}
 			if wreck:return candidate
+			if depot:
+				candidate["stage_points"]=[actions[0],actions[0],actions[1]]
+				candidate["archive_points"]=[]
 			if training:
 				candidate["stage_points"]=actions
 				candidate["archive_points"]=[]
