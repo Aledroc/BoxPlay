@@ -58,7 +58,10 @@ func _run()->void:
 	click.position=Vector2(initial.pos)/map.map_size*map.size
 	hud._on_map_gui_input(click)
 	var selected:bool=hud.tracked_side_index==pick and hud.tracked_side().get("optional_area",false)
-	var a:bool=known>=1 and w._side_intel_is_known(post_index) and honest and selected
+	var chart:bool=map.relief!=null and map.relief.get_size()==Vector2(144,144) and map.map_rivers.size()==w.plan.rivers.size() and map.water_bodies.size()==w.plan.water_bodies.size() and map.map_trails.size()==w.plan.trails.size() and hud._map_overview.render_target_update_mode==SubViewport.UPDATE_DISABLED
+	var chart_bytes:PackedByteArray=map.relief.get_image().get_data() if chart else PackedByteArray()
+	var a:bool=known>=1 and w._side_intel_is_known(post_index) and honest and selected and chart
+	print("FIELD_CHART valid=",chart," rivers=",map.map_rivers.size()," ponds=",map.water_bodies.size()," routes=",map.map_trails.size())
 	print("INTEL initial known=",known," unknown=",unknown.size()," honest=",honest," track=",selected)
 	await shot(w,"unknown")
 	hud.toggle_tactical_map()
@@ -71,7 +74,9 @@ func _run()->void:
 	var revealed:=rec(w,pick)
 	var exact:bool=w._side_intel_is_known(pick) and not revealed.get("optional_area",false) and int(revealed.reward)==target.bonus_xp and str(revealed.title)==target.title and Vector2(revealed.pos).distance_to(target.pin())<.1
 	p.global_position=origin;refresh(w)
-	var b:bool=exact and w._side_intel_is_known(pick) and hud.tracked_side_index==pick and not hud.tracked_side().get("optional_area",false)
+	var stable:bool=chart and map.relief.get_image().get_data()==chart_bytes and hud._map_overview.render_target_update_mode==SubViewport.UPDATE_DISABLED
+	var b:bool=exact and w._side_intel_is_known(pick) and hud.tracked_side_index==pick and not hud.tracked_side().get("optional_area",false) and stable
+	print("FIELD_CHART static relief=",stable)
 	print("INTEL approach disclosed=",exact," persisted=",b)
 	# Enter the real optional waypost paper mini-game and record the map.
 	# Capture undiscovered count after reaching the post but before solving,

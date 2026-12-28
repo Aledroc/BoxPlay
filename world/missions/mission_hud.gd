@@ -87,7 +87,10 @@ class MissionMinimap extends Control:
 	var trenches: Array = []
 	var obstacles: Array = []
 	var chunk_grid: Array = []
-	var overview: SubViewport
+	var relief: ImageTexture
+	var map_rivers: Array = []
+	var map_trails: Array = []
+	var map_massifs: Array = []
 	var sector_tex_path: String = ""
 	var biome: String = "jungle"
 	var show_labels: bool = false
@@ -105,6 +108,7 @@ class MissionMinimap extends Control:
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip_contents = true
+		texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 
 	static func _get_chunk_tex(path: String) -> Texture2D:
 		if path.is_empty():
@@ -135,8 +139,6 @@ class MissionMinimap extends Control:
 			ex_open: bool,
 			e_pos: Array[Vector2]) -> void:
 		map_size = m_size if m_size.x > 0.0 and m_size.y > 0.0 else Vector2(3600.0, 3600.0)
-		if overview:
-			overview.canvas_transform = Transform2D.IDENTITY.scaled(Vector2(overview.size) / map_size)
 		player_positions = p_pos
 		objective_data = objs
 		extract_pos = ex_pos
@@ -161,6 +163,82 @@ class MissionMinimap extends Control:
 		draw_string_outline(VietnamTheme.FONT_BOLD,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,2,Color("#151b12"))
 		draw_string(VietnamTheme.FONT_BOLD,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,col)
 
+	# A field chart, not a live satellite view. Use only the generated relief
+	# and large geographic features; sprite animations and lighting cannot
+	# leak onto the chart. The existing objective overlay is independent.
+	func set_field_chart(height:Image,rivers:Array,trails:Array,massifs:Array)->void:
+		map_rivers=rivers
+		map_trails=trails
+		map_massifs=massifs
+		relief=null
+		if height!=null and not height.is_empty():
+			var low:Image=height.duplicate()
+			low.resize(48,48,Image.INTERPOLATE_BILINEAR)
+			low.resize(144,144,Image.INTERPOLATE_BILINEAR)
+			var img:=Image.create(144,144,false,Image.FORMAT_RGB8)
+			var base:=Color("#4c5036")
+			match biome:
+				"rice_paddy":base=Color("#53543a")
+				"swamp":base=Color("#454f3d")
+				"rocks":base=Color("#565345")
+			for y in 144:
+				for x in 144:
+					var v:=low.get_pixel(x,y).r
+					var band:=floorf(v*7.)
+					var lower:=floorf(low.get_pixel(maxi(0,x-1),y).r*7.)
+					var upper:=floorf(low.get_pixel(x,maxi(0,y-1)).r*7.)
+					var col:=base.lerp(Color("#837c55"),clampf((band-1.)/6.,0.,1.)*.45)
+					if band!=lower or band!=upper:col=col.darkened(.085)
+					img.set_pixel(x,y,col)
+			relief=ImageTexture.create_from_image(img)
+		queue_redraw()
+
+	func _chart_points(points:PackedVector2Array,center:Vector2,half:float,offset:=Vector2.ZERO)->PackedVector2Array:
+		var result:=PackedVector2Array()
+		for p in points:result.append(_world_to_map(p+offset,center,half))
+		return result
+
+	func _draw_field_terrain(center:Vector2,half:float,scale_x:float)->void:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("#4c5036"))
+		if relief:
+			var origin:=_world_to_map(Vector2.ZERO,center,half)
+			var finish:=_world_to_map(map_size,center,half)
+			draw_texture_rect(relief,Rect2(origin,finish-origin),false)
+		# Only contiguous wooded districts, no individual trees or rocks.
+		for district in map_massifs:
+			var poly:PackedVector2Array=district.get("poly",PackedVector2Array())
+			if poly.size()<3:continue
+			var mapped:=_chart_points(poly,center,half)
+			draw_colored_polygon(mapped,Color("#293b2a").lerp(Color(0.22,0.27,0.17,0.6),.5))
+		for route in map_trails:
+			if route.size()<2:continue
+			var line:=_chart_points(route,center,half)
+			draw_polyline(line,Color("#343726"),2.7,true)
+			draw_polyline(line,Color("#7b7350"),1.15,true)
+		var water:=Color("#344e50")
+		var shore:=Color("#263b38")
+		for body in water_bodies:
+			var points:PackedVector2Array=body.get("pts",PackedVector2Array())
+			if points.size()<3:continue
+			var mapped:=_chart_points(points,center,half,Vector2(body.get("pos",Vector2.ZERO)))
+			draw_colored_polygon(mapped,water)
+			mapped.append(mapped[0])
+			draw_polyline(mapped,shore,1.15,true)
+		for river in map_rivers:
+			var points:PackedVector2Array=river.get("points",PackedVector2Array())
+			if points.size()<2:continue
+			var line:=_chart_points(points,center,half)
+			var width:=maxf(2.4,float(river.get("width",90.))*scale_x)
+			draw_polyline(line,shore,width+1.6,true)
+			draw_polyline(line,water,width,true)
+			# Known crossings mark actual walkable connections, not decoration.
+			for crossing in river.get("crossings",[]):
+				if not crossing.get("is_bridge",false) or not crossing.has("bridge_entry") or not crossing.has("bridge_exit"):continue
+				var a:=_world_to_map(crossing.bridge_entry,center,half)
+				var b:=_world_to_map(crossing.bridge_exit,center,half)
+				draw_line(a,b,Color("#292d23"),3.6,true)
+				draw_line(a,b,Color("#a99a6e"),1.65,true)
+
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
@@ -172,79 +250,9 @@ class MissionMinimap extends Control:
 		var sx := (minf(w, h) * 0.5) / view_half if is_local_radar else (w / map_size.x)
 		var sy := sx if is_local_radar else (h / map_size.y)
 
-		if not overview:
-			# Warm olive-jungle base palette matching the comic-ink lobby style
-			var base_col := Color(0.26, 0.36, 0.19, 0.96)
-			draw_rect(Rect2(Vector2.ZERO, size), base_col, true)
-
-			# Draw the sector painting using the exact same 3x3 mirror-tiling as the world.
-			if not sector_tex_path.is_empty():
-				var tex := _get_chunk_tex(sector_tex_path)
-				if tex != null:
-					const SECTOR_TILES: int = 3
-					var tile_w: float = map_size.x / float(SECTOR_TILES)
-					var tile_h: float = map_size.y / float(SECTOR_TILES)
-					var view_rect := Rect2(Vector2.ZERO, size)
-					for ty in range(SECTOR_TILES):
-						for tx in range(SECTOR_TILES):
-							var world_tl := Vector2(float(tx) * tile_w, float(ty) * tile_h)
-							var world_br := Vector2(float(tx + 1) * tile_w, float(ty + 1) * tile_h)
-							var p0 := _world_to_map(world_tl, view_center, view_half)
-							var p1 := _world_to_map(world_br, view_center, view_half)
-							var draw_r := Rect2(p0, p1 - p0)
-							if not view_rect.intersects(draw_r):
-								continue
-							var center := (p0 + p1) * 0.5
-							var sz := p1 - p0
-							var flip_h := (tx % 2 == 1)
-							var flip_v := (ty % 2 == 1)
-							draw_set_transform(center, 0.0, Vector2(-1.0 if flip_h else 1.0, -1.0 if flip_v else 1.0))
-							draw_texture_rect(tex, Rect2(-sz * 0.5, sz), false, Color.WHITE)
-					draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			else:
-				# Procedural Helldivers-1 tactical radar rendering (trails, water, trenches, cover)
-				var trail_col := Color(0.36, 0.30, 0.20, 0.78)
-				for dp in dirt_patches:
-					var dpos: Vector2 = dp.get("pos", Vector2.ZERO)
-					var dpts: PackedVector2Array = dp.get("pts", PackedVector2Array())
-					if dpts.size() >= 3:
-						var dm := PackedVector2Array()
-						for p in dpts:
-							dm.append(_world_to_map(dpos + p, view_center, view_half))
-						draw_colored_polygon(dm, trail_col)
-				var water_col := Color(0.14, 0.42, 0.50, 0.94)
-				for wb in water_bodies:
-					var wp: Vector2 = wb.get("pos", Vector2.ZERO)
-					var wpts: PackedVector2Array = wb.get("pts", PackedVector2Array())
-					if wpts.size() >= 3:
-						var water_m := PackedVector2Array()
-						for p in wpts:
-							water_m.append(_world_to_map(wp + p, view_center, view_half))
-						draw_colored_polygon(water_m, water_col)
-				for tr in trenches:
-					var tp: Vector2 = tr.get("pos", Vector2.ZERO)
-					var tpts: PackedVector2Array = tr.get("pts", PackedVector2Array())
-					if tpts.size() >= 3:
-						var mapped := PackedVector2Array()
-						for p in tpts:
-							mapped.append(_world_to_map(tp + p, view_center, view_half))
-						draw_colored_polygon(mapped, Color(0.14, 0.10, 0.06, 0.92))
-				for ob in obstacles:
-					var op_pos: Vector2 = ob.get("pos", Vector2.ZERO)
-					var orad := float(ob.get("radius", 40.0))
-					var mp := _world_to_map(op_pos, view_center, view_half)
-					var kind := str(ob.get("kind", "jungle"))
-					var col := Color(0.24, 0.46, 0.18, 0.92)
-					if kind == "log":
-						col = Color(0.38, 0.24, 0.12, 0.92)
-					elif kind == "rock" or kind == "ruin":
-						col = Color(0.42, 0.44, 0.40, 0.92)
-					draw_circle(mp, maxf(2.0, orad * sx), col)
-
-		# Tactical 6x6 sector grid lines & warm military frame
-		if overview:
-			draw_texture_rect(overview.get_texture(), Rect2(Vector2.ZERO, size), false, Color(0.82, 0.84, 0.86))
-		var grid_col := Color(0.18, 0.14, 0.08, 0.24)
+		_draw_field_terrain(view_center,view_half,sx)
+		# Subtle survey grid, not a second high-contrast layer.
+		var grid_col := Color(0.16, 0.15, 0.10, 0.18)
 		for g in range(1, MissionGenerator.GRID_COLS):
 			var gx := w * float(g) / float(MissionGenerator.GRID_COLS)
 			var gy := h * float(g) / float(MissionGenerator.GRID_ROWS)
@@ -457,7 +465,6 @@ const SQUAD_PREPARATION:=preload("res://scripts/squad_preparation.gd")
 var _tactical_panel: Control = null
 var _minimap_corner: Control = null
 var _map_overview:SubViewport
-var _map_refresh_left:=0.0
 var _operation_header:VBoxContainer
 var _map_layout_queued:=false
 var _comms_jammed: bool = false
@@ -804,18 +811,15 @@ func _build_minimap() -> void:
 	tactical_map = MissionMinimap.new()
 	minimap = tactical_map # Compatibility for ping and trophy consumers.
 	_map_overview = SubViewport.new()
-	_map_overview.size = Vector2i(640,640)
+	# Disabled compatibility handle; the field chart never renders the game scene.
+	_map_overview.size = Vector2i(2,2)
 	_map_overview.disable_3d = true
-	_map_overview.world_2d = get_viewport().world_2d
 	_map_overview.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_map_overview)
-	tactical_map.overview = _map_overview
 	frame.visibility_changed.connect(func():
-		_map_refresh_left=0.
 		_stations_list.visible=frame.visible
 		operation_label.visible=frame.visible
 		difficulty_label.visible=frame.visible
-		_map_overview.render_target_update_mode=SubViewport.UPDATE_ONCE if frame.visible else SubViewport.UPDATE_DISABLED
 		_queue_operation_layout()
 		map_visibility_changed.emit(frame.visible)
 	)
@@ -890,9 +894,10 @@ func _layout_operation_chrome()->void:
 	_tactical_panel.position=Vector2(view.x-_tactical_panel.size.x-12.,view.y-_tactical_panel.size.y-bottom_margin)
 
 
-func set_map_terrain(biome: String, water: Array, trenches: Array, obstacles: Array, patches: Array = [], l_pos: Vector2 = Vector2.ZERO, chunk_grid: Array = [], sector_tex: String = "") -> void:
+func set_map_terrain(biome: String, water: Array, trenches: Array, obstacles: Array, patches: Array = [], l_pos: Vector2 = Vector2.ZERO, chunk_grid: Array = [], sector_tex: String = "", chart:Dictionary={}) -> void:
 	if tactical_map != null and is_instance_valid(tactical_map):
 		tactical_map.set_terrain(biome, water, trenches, obstacles, patches, l_pos, chunk_grid, sector_tex)
+		tactical_map.set_field_chart(chart.get("height",null),chart.get("rivers",[]),chart.get("trails",[]),chart.get("massifs",[]))
 
 
 func is_comms_jammed() -> bool:
@@ -1540,11 +1545,6 @@ func _layout_stratagem_panel() -> void:
 
 
 func _process(delta: float) -> void:
-	if is_instance_valid(_tactical_panel) and _tactical_panel.visible and is_instance_valid(_map_overview):
-		_map_refresh_left-=delta
-		if _map_refresh_left<=0.:
-			_map_refresh_left=.22
-			_map_overview.render_target_update_mode=SubViewport.UPDATE_ONCE
 	if _modifier_banner_ttl > 0.0:
 		_modifier_banner_ttl -= delta
 		if _modifier_banner != null:
