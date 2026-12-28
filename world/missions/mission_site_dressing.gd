@@ -82,7 +82,7 @@ const TRAINING_PARTS:=[
 const ROUTE_PARTS:=[
 	{"role":"route_sign","art":"breach_waypost.svg","at":Vector2(-218,-72),"width":58.,"foot":Vector2(22,20),"anchor":.91,"shadow_kind":"flag"},
 	{"role":"route_milestone","art":"breach_stone_waypoint.svg","at":Vector2(191,109),"width":86.,"foot":Vector2(60,37),"anchor":.83,"shadow_kind":"samples"},
-	{"role":"route_office","art":"breach_route_office.svg","at":Vector2(45,-217),"width":132.,"foot":Vector2(94,49),"anchor":.82,"shadow_kind":"hut"}
+	{"role":"route_office","art":"breach_route_station.svg","at":Vector2(55,-267),"width":220.,"foot":Vector2(151,80),"anchor":.76,"shadow_kind":"hut"}
 ]
 const DEPOT_PARTS:=[
 	{"role":"depot_archive_annex","art":"depot_archive_annex.svg","at":Vector2(-168,-112),"width":124.,"foot":Vector2(87,48),"anchor":.82,"shadow_kind":"hut"},
@@ -712,20 +712,28 @@ static func _road_route_layout(plan:Dictionary,station:Dictionary)->Dictionary:
 	var half:=Vector2(95,75)
 	if not _terrace_clear(plan,zone,station,half):half=Vector2(60,48)
 	if not _terrace_clear(plan,zone,station,half):return {}
-	for layout in 12:
+	for layout in 24:
 		var parts:Array=[]
 		var actions:Array[Vector2]=[]
 		for definition in ROUTE_PARTS:
 			var item:Dictionary=definition.duplicate()
+			if layout>=12 and str(item.role)=="route_office":
+				item.width=float(item.width)*.90;item.foot=Vector2(item.foot)*.90
 			var placed:=false
 			for turn in [0.,PI/6.,-PI/6.,PI/3.,-PI/3.,PI/2.,-PI/2.,PI]:
-				for factor in [1.,1.24,.90,1.42]:
+				for factor in ([1.,1.24,.90,1.42,1.60,.82] if layout>=12 else [1.,1.24,.90,1.42]):
 					var pos:Vector2=(zone+Vector2(item.at).rotated(float(layout)*TAU/12.+float(turn))*float(factor)).snapped(Vector2(.25,.25))
 					var foot:Vector2=item.foot
 					var reserve:=maxf(foot.length()*.5+14.,float(item.width)*.5+3.)
 					if Rect2(zone-Vector2(115,28),Vector2(230,56)).grow(reserve).has_point(pos) or not _safe(plan,pos,reserve,station,true) or _overlap_part(pos,foot,parts):continue
 					var point:Vector2=(pos+pos.direction_to(zone)*(foot.length()*.5+28.)).snapped(Vector2(.25,.25))
-					if Rect2(zone-Vector2(128,38),Vector2(256,76)).has_point(point) or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+22.) or actions.any(func(p):return point.distance_to(p)<100. or pos.distance_to(p)<reserve+18.):continue
+					if str(item.role)=="route_office":
+						point=Vector2.INF
+						for dir in [Vector2(-.42,.91),Vector2(.16,.99),Vector2(-.75,.65),Vector2(.75,.65),Vector2(-1,0),Vector2(1,0)]:
+							var trial:Vector2=(pos+dir.normalized()*maxf(foot.length()*.5+30.,float(item.width)*.5+22.)).snapped(Vector2(.25,.25))
+							if not _safe(plan,trial,28.,station,false) or Rect2(zone-Vector2(128,38),Vector2(256,76)).has_point(trial) or parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+22.) or actions.any(func(p):return trial.distance_to(p)<100.):continue
+							point=trial;break
+					if not point.is_finite() or Rect2(zone-Vector2(128,38),Vector2(256,76)).has_point(point) or not _safe(plan,point,28.,station,false) or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+22.) or actions.any(func(p):return point.distance_to(p)<100. or pos.distance_to(p)<reserve+18.):continue
 					item["pos"]=pos;parts.append(item);actions.append(point);placed=true;break
 				if placed:break
 			if not placed:break

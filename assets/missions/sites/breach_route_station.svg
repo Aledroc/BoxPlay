@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="760" viewBox="0 -22 220 190">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Road office and attached shaded registration veranda share one
+     foundation. The route markers themselves stay beside the road. -->
+<path d="M5 122L97 67 216 122 126 167Z" fill="#624a2e" opacity=".58" stroke="none"/>
+<path d="M9 112L97 60 210 113 122 158Z" fill="#b39761" stroke-width="3.1"/>
+<path d="M9 112L122 158 122 165 9 119Z M122 158L210 113 210 120 122 165Z" fill="#76603d" stroke-width="2.7"/>
+<path d="M16 43L105 85 105 137 16 95Z" fill="#a28d5a" stroke-width="4"/>
+<path d="M105 85L190 34 190 88 105 137Z" fill="#788056" stroke-width="4"/>
+<path d="M22 49L45 60 45 100 22 89Z M79 76L100 87 100 132 79 121Z M111 89L137 74 137 116 111 132Z M160 61L184 46 184 86 160 101Z" fill="#b5a36d" stroke="none"/>
+<path d="M16 55L105 97M16 67L105 109M16 79L105 121M16 91L105 133M105 97L190 46M105 109L190 58M105 121L190 70M105 133L190 82" stroke="#68583a" stroke-width="1.7" fill="none"/>
+<path d="M16 43L16 95M105 85L105 137M190 34L190 88M66 66L66 123" stroke="#50492f" stroke-width="5" fill="none"/>
+<path d="M32 51L63 65 63 113 32 99Z" fill="#303729" stroke-width="3.7"/>
+<path d="M36 57L59 68 59 106 36 96Z" fill="#424b35" stroke-width="2.1"/>
+<path d="M76 78L98 88 98 105 76 95Z M122 91L148 76 148 96 122 111Z" fill="#404a32" stroke-width="2.6"/>
+<path d="M87 83L87 100M76 89L98 99M135 84L135 103M122 101L148 86" stroke="#bdad76" stroke-width="1.7" fill="none"/>
+<!-- Proper pitched corrugated roof of enclosed office. -->
+<path d="M16 43L61 16 105 85Z" fill="#9ea071" stroke-width="3.6"/>
+<path d="M22 42L61 23 97 76Z" fill="#858b5f" stroke="none"/>
+<path d="M33 35L33 59M46 27L46 66M61 17L61 72M79 43L79 77" stroke="#4f5c3c" stroke-width="2.1" fill="none"/>
+<path d="M6 41L61 9 145 -15 90 18Z" fill="#818a5c" stroke-width="3.8"/>
+<path d="M61 9L145 -15 201 29 105 90Z" fill="#afb47c" stroke-width="4.3"/>
+<path d="M61 9L74 23 158 -5 145 -15Z" fill="#cdd09a" stroke="none"/>
+<path d="M83 47L95 62 180 19 168 8Z" fill="#9ea96d" stroke="none"/>
+<path d="M78 4L121 81M94 -1L137 71M111 -6L154 61M128 -11L171 51M145 -15L188 41" stroke="#64704a" stroke-width="2.1" fill="none"/>
+<path d="M6 41L61 9 105 90 105 97 60 17 6 49Z M105 90L201 29 201 37 105 97Z" fill="#68764a" stroke-width="3"/>
+<path d="M109 91L197 33M13 42L60 13" stroke="#c7cb8d" stroke-width="1.6" fill="none"/>
+<!-- integrated covered public counter at the front/side -->
+<path d="M77 119L139 88 202 117 139 148Z" fill="#c2a66d" stroke-width="2.8"/>
+<path d="M77 119L139 148 139 154 77 125Z M139 148L202 117 202 123 139 154Z" fill="#80643f" stroke-width="2.4"/>
+<path d="M83 98L106 84 150 104 126 118 126 136 83 116Z" fill="#b29761" stroke-width="2.6"/>
+<path d="M126 118L150 104 150 122 126 136Z" fill="#715d38" stroke-width="2.2"/>
+<path d="M93 99L106 91 135 104 121 112Z" fill="#ded09b" stroke-width="1.6"/>
+<path d="M99 100L120 109M108 97L126 105" stroke="#8c7a4d" stroke-width="1.2" fill="none"/>
+<path d="M76 79L76 122 82 125 82 78Z M142 110L142 148 148 151 148 109Z M198 78L198 118 204 121 204 77Z" fill="#92794a" stroke-width="2.8"/>
+<path d="M72 73L138 37 212 70 145 106Z" fill="#929c65" stroke-width="3.5"/>
+<path d="M72 73L145 106 145 113 72 80Z M145 106L212 70 212 77 145 113Z" fill="#617049" stroke-width="2.5"/>
+<path d="M80 73L139 42 150 47 91 78Z" fill="#c3c88a" stroke="none"/>
+<path d="M95 60L168 94M112 51L185 85M129 42L202 76" stroke="#68764a" stroke-width="1.8" fill="none"/>
+<path d="M27 104L64 121 59 130 22 113Z" fill="#af945e" stroke-width="2.4"/>
+<path d="M28 112L58 126" stroke="#755b38" stroke-width="1.4" fill="none"/>
+</g></svg>
