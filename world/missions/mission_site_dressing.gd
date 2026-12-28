@@ -112,11 +112,11 @@ const SIDE_TRANSCRIPT_PARTS:=[
 ]
 const SIDE_MIA_PARTS:=[
 	{"role":"mia_abandoned_kit","art":"mia_abandoned_kit.svg","at":Vector2(-123,-90),"width":82.,"foot":Vector2(59,33),"anchor":.82,"shadow_kind":"samples"},
-	{"role":"mia_rest_shelter","art":"mia_rest_shelter.svg","at":Vector2(-24,135),"width":99.,"foot":Vector2(66,39),"anchor":.83,"shadow_kind":"hut"}
+	{"role":"mia_rest_shelter","art":"mia_patrol_rest_station.svg","at":Vector2(-24,158),"width":158.,"foot":Vector2(103,59),"anchor":.83,"shadow_kind":"hut"}
 ]
 const SIDE_FIELD_PARTS:=[
-	{"role":"field_weather_shelter","art":"field_weather_shelter.svg","at":Vector2(-118,-96),"width":97.,"foot":Vector2(64,39),"anchor":.83,"shadow_kind":"hut"},
-	{"role":"field_receiver_hut","art":"field_receiver_hut.svg","at":Vector2(138,135),"width":104.,"foot":Vector2(70,40),"anchor":.83,"shadow_kind":"hut"}
+	{"role":"field_weather_shelter","art":"field_weather_station_large.svg","at":Vector2(-150,-115),"width":150.,"foot":Vector2(102,58),"anchor":.83,"shadow_kind":"hut"},
+	{"role":"field_receiver_hut","art":"field_receiving_house_large.svg","at":Vector2(166,151),"width":170.,"foot":Vector2(115,63),"anchor":.83,"shadow_kind":"hut"}
 ]
 const SIDE_INFECTED_PARTS:=[
 	{"role":"infected_weathered_hut","art":"camp_weathered_hut.svg","at":Vector2(-126,-111),"width":111.,"foot":Vector2(74,44),"anchor":.83,"shadow_kind":"hut"},
@@ -237,7 +237,7 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 		if kind not in ["side_cache","side_jammer","side_mia","side_sam","side_infected_camp","side_medical_camp","side_waypost"]:continue
 		var definitions:Array=SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else (SIDE_FIELD_PARTS if kind=="side_sam" else (SIDE_INFECTED_PARTS if kind=="side_infected_camp" else (SIDE_MEDICAL_PARTS if kind=="side_medical_camp" else SIDE_WAYPOST_PARTS)))))
 		var placement:=_medical_ward_layout(plan,entry) if kind=="side_medical_camp" else _side_site_layout(plan,entry,definitions)
-		if placement.is_empty() and kind in ["side_medical_camp","side_cache","side_jammer"]:placement=_side_site_layout(plan,entry,definitions,true)
+		if placement.is_empty() and kind in ["side_medical_camp","side_cache","side_jammer","side_mia","side_sam"]:placement=_side_site_layout(plan,entry,definitions,true)
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
 		sites[int(entry.index)]=placement
@@ -347,7 +347,7 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		for definition in definitions:
 			var item:Dictionary=definition.duplicate()
 			if compact:
-				var scale:=.90 if str(item.role) in ["cache_lean_to","transcript_shed"] else .80
+				var scale:=.90 if str(item.role) in ["cache_lean_to","transcript_shed","mia_rest_shelter","field_weather_shelter","field_receiver_hut"] else .80
 				item.width=float(item.width)*scale
 				item.foot=Vector2(item.foot)*scale
 				item.at=Vector2(item.at)*.85
@@ -364,7 +364,7 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		for part in parts:
 			var pos:Vector2=part.pos
 			var point:Vector2=(pos+pos.direction_to(zone)*(Vector2(part.foot).length()*.5+26.)).snapped(Vector2(.25,.25))
-			if str(part.role) in ["cache_lean_to","transcript_shed"]:
+			if str(part.role) in ["cache_lean_to","transcript_shed","field_weather_shelter"]:
 				point=Vector2.INF
 				var gap:=float(part.width)*.5+30.
 				for direction in [Vector2(-.42,.91),Vector2(.16,.99),Vector2(-.75,.65),Vector2(.75,.65),Vector2(-1,0),Vector2(1,0)]:
@@ -400,7 +400,8 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 				if not point.is_finite():break
 			if str(part.role)=="field_receiver_hut":
 				point=Vector2.INF
-				for offset in [Vector2(70,0),Vector2(-70,0),Vector2(58,30),Vector2(-58,30),Vector2(0,68)]:
+				var side_gap:=float(part.width)*.5+34.
+				for offset in [Vector2(side_gap,0),Vector2(-side_gap,0),Vector2(side_gap*.86,40),Vector2(-side_gap*.86,40),Vector2(0,side_gap)]:
 					var trial:Vector2=(pos+offset).snapped(Vector2(.25,.25))
 					if _safe(plan,trial,20.,entry,false) and trial.distance_to(zone)>=85. and not parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+18.) and not points.any(func(p):return trial.distance_to(p)<60.):
 						point=trial;break
@@ -409,7 +410,8 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 			# shelter, never appear to be planted on its roof.
 			if str(part.role)=="mia_rest_shelter":
 				point=Vector2.INF
-				for offset in [Vector2(70,0),Vector2(-70,0),Vector2(58,30),Vector2(-58,30),Vector2(0,68)]:
+				var side_gap:=float(part.width)*.5+34.
+				for offset in [Vector2(side_gap,0),Vector2(-side_gap,0),Vector2(side_gap*.86,40),Vector2(-side_gap*.86,40),Vector2(0,side_gap)]:
 					var trial:Vector2=(pos+offset).snapped(Vector2(.25,.25))
 					if not _safe(plan,trial,20.,entry,false) or trial.distance_to(zone)<44. or parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+18.) or points.any(func(p):return trial.distance_to(p)<60.):continue
 					var clear_walk:=true

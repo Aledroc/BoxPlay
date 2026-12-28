@@ -21,7 +21,7 @@ func _run()->void:
 				if entry.id!="side_sam":continue
 				var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
 				if site.is_empty():continue
-				found=site.parcel_points.size()==2 and site.parts.size()==2
+				found=site.parts.any(func(part):return part.role=="field_weather_shelter" and float(part.width)>=135.) and site.parts.any(func(part):return part.role=="field_receiver_hut" and float(part.width)>=153.) and site.parcel_points.size()==2 and site.parts.size()==2
 				print("FIELD_SITE_PLAN seed=",seed," level=",level," ok=",found)
 				if found and level==2:seed_value=seed
 				if found:break
