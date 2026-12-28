@@ -111,6 +111,10 @@ const SIDE_MIA_PARTS:=[
 	{"role":"mia_abandoned_kit","art":"mia_abandoned_kit.svg","at":Vector2(-123,-90),"width":82.,"foot":Vector2(59,33),"anchor":.82,"shadow_kind":"samples"},
 	{"role":"mia_rest_shelter","art":"mia_rest_shelter.svg","at":Vector2(-24,135),"width":99.,"foot":Vector2(66,39),"anchor":.83,"shadow_kind":"hut"}
 ]
+const SIDE_FIELD_PARTS:=[
+	{"role":"field_weather_shelter","art":"field_weather_shelter.svg","at":Vector2(-118,-96),"width":97.,"foot":Vector2(64,39),"anchor":.83,"shadow_kind":"hut"},
+	{"role":"field_receiver_hut","art":"field_receiver_hut.svg","at":Vector2(138,135),"width":104.,"foot":Vector2(70,40),"anchor":.83,"shadow_kind":"hut"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -207,8 +211,8 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 	var sites:Dictionary={}
 	for entry in plan.side_objectives:
 		var kind:=str(entry.id)
-		if kind not in ["side_cache","side_jammer","side_mia"]:continue
-		var placement:=_side_site_layout(plan,entry,SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else SIDE_MIA_PARTS))
+		if kind not in ["side_cache","side_jammer","side_mia","side_sam"]:continue
+		var placement:=_side_site_layout(plan,entry,SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else SIDE_FIELD_PARTS)))
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
 		sites[int(entry.index)]=placement
@@ -217,7 +221,7 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
 			_paint_compound_soil(plan,Rect2(p-Vector2(59,45),Vector2(118,90)),sid)
-			plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else ("transcript_ground_" if kind=="side_jammer" else "mia_ground_"))+str(part.role),"ground_art":true})
+			plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else ("transcript_ground_" if kind=="side_jammer" else ("mia_ground_" if kind=="side_mia" else "field_ground_")))+str(part.role),"ground_art":true})
 			plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot})
 			var col:Dictionary={"kind":"site_structure","type":"rect","pos":p,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":part.role}
 			plan.chunk_colliders.append(col)
@@ -241,6 +245,13 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		for part in parts:
 			var pos:Vector2=part.pos
 			var point:Vector2=(pos+pos.direction_to(zone)*(Vector2(part.foot).length()*.5+26.)).snapped(Vector2(.25,.25))
+			if str(part.role)=="field_receiver_hut":
+				point=Vector2.INF
+				for offset in [Vector2(70,0),Vector2(-70,0),Vector2(58,30),Vector2(-58,30),Vector2(0,68)]:
+					var trial:Vector2=(pos+offset).snapped(Vector2(.25,.25))
+					if _safe(plan,trial,20.,entry,false) and trial.distance_to(zone)>=85. and not parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+18.) and not points.any(func(p):return trial.distance_to(p)<60.):
+						point=trial;break
+				if not point.is_finite():break
 			# The tall meeting sign must sit on visible ground beside the
 			# shelter, never appear to be planted on its roof.
 			if str(part.role)=="mia_rest_shelter":

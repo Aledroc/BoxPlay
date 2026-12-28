@@ -43,8 +43,10 @@ func _process(_delta:float)->void:
 	if host and not launched and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
 		launched=true
 		var seed_value:=-1
-		for seed in [3,13,22,777,7,9,1,2]:
-			if "side_sam" in MissionGenerator.generate_summary(seed,2).side_types:seed_value=seed;break
+		for seed in range(1,81):
+			if not "side_sam" in MissionGenerator.generate_summary(seed,2).side_types:continue
+			var plan:=MissionGenerator.generate(seed,2)
+			if plan.side_objectives.any(func(entry):return entry.id=="side_sam" and not plan.mission_side_sites.get(entry.index,{}).is_empty()):seed_value=seed;break
 		if seed_value<0:get_tree().quit(1);return
 		print("DIARY_LAN launching ",seed_value)
 		nm.start_operation(seed_value,2,{})
@@ -62,6 +64,12 @@ func _process(_delta:float)->void:
 		if not is_instance_valid(diary):get_tree().quit(1);return
 		if host and nm.client_ping_requested.is_connected(w._on_client_ping_requested):nm.client_ping_requested.disconnect(w._on_client_ping_requested)
 		w._hud.set_insertion_hud_alpha(1.);w._hud.command_surface.set_reveal(1.)
+		var entry:Dictionary={}
+		for candidate_entry in w.plan.side_objectives:
+			if candidate_entry.id=="side_sam" and Vector2(candidate_entry.pos).distance_to(diary.zone)<100.:entry=candidate_entry;break
+		var site:Dictionary=w.plan.mission_side_sites.get(entry.get("index",-1),{})
+		check(not site.is_empty() and site.parcel_points.size()==2,"actual weather and receiving landmarks")
+		print("FIELD_SITE_HASH ",hash([site.get("parts",[]),site.get("parcel_points",[])]))
 		print("DIARY_LAN world ready host=",host)
 	var p:=w._get_local_player()
 	if host:

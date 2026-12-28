@@ -78,6 +78,10 @@ func setup(owner:Node,entry:Dictionary)->void:
 	world=owner
 	id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp);zone=Vector2(entry.pos)
 	receiver_pos=zone+Vector2(105.,55.);book_pos=zone+Vector2(-20.,25.)
+	var site:Dictionary=world.plan.get("mission_side_sites",{}).get(int(entry.index),{})
+	var authored:Array=site.get("parcel_points",[])
+	if authored.size()==2 and authored.all(func(point):return world.is_spawn_pos_walkable(Vector2(point))):
+		book_pos=Vector2(authored[0]);receiver_pos=Vector2(authored[1])
 	post=_sprite(POST,zone,.28);desk=_sprite(RECEIVER,receiver_pos,.30);book=_sprite(DIARY,book_pos,31./DIARY.get_width())
 	book.offset.y=-DIARY.get_height()*.28
 	_update_art()
