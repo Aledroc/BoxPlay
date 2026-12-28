@@ -76,8 +76,8 @@ func _process(_delta:float)->void:
 		for candidate_entry in world.plan.side_objectives:
 			if candidate_entry.id=="side_medical_camp" and Vector2(candidate_entry.pos)==camp.zone:entry=candidate_entry;break
 		var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
-		_check(site.has("ward_center") and camp.points==site.parcel_points.slice(0,2) and camp.desk_pos==site.parcel_points[2],"authored infirmary cots and archive")
-		print("MEDICAL_SITE_HASH ",hash([site.get("parts",[]),site.get("parcel_points",[])]))
+		_check(site.has("reception_center") and camp.points==site.parcel_points.slice(0,2) and camp.desk_pos==site.parcel_points[2],"authored infirmary cots and archive")
+		print("MEDICAL_SITE_HASH ",hash([site.get("parts",[]),site.get("parcel_points",[]),site.get("ward_center"),site.get("reception_center"),site.get("reception_path")]))
 		print("MEDICAL_LAN_READY host=",host," camp=",camp_index)
 	if host:
 		if ack==step and step<7:

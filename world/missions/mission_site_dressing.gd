@@ -251,6 +251,16 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 				var a:Vector2=wall_points[j];var b:Vector2=wall_points[j+1]
 				var col:Dictionary={"kind":"site_ward_wall","type":"rect","pos":(a+b)*.5,"rot":(b-a).angle(),"size":Vector2(a.distance_to(b),5.),"radius":a.distance_to(b)*.5,"a":a,"b":b,"site_index":sid,"site_role":"medical_canvas_wall_"+str(j)}
 				plan.chunk_colliders.append(col);plan.obstacles.append(col)
+			if placement.has("reception_center"):
+				var reception:Vector2=placement.reception_center
+				_paint_compound_soil(plan,Rect2(center,Vector2.ZERO).expand(reception).grow(125.),sid)
+				plan.props.append({"kind":"site_ground","tex":ROOT+"medical_reception_floor.svg","pos":reception,"target_w":190.,"ground_stretch_y":1.,"ground_z":-6,"solid":false,"shadow":false,"site_index":sid,"site_role":"medical_reception_floor","ground_art":true})
+				var back:=[reception+Vector2(-88,10),reception+Vector2(-27,-28),reception+Vector2(89,24)]
+				for j in 2:
+					var a:Vector2=back[j];var b:Vector2=back[j+1]
+					var col:Dictionary={"kind":"site_ward_wall","type":"rect","pos":(a+b)*.5,"rot":(b-a).angle(),"size":Vector2(a.distance_to(b),5.),"radius":a.distance_to(b)*.5,"a":a,"b":b,"site_index":sid,"site_role":"medical_reception_wall_"+str(j)}
+					plan.chunk_colliders.append(col);plan.obstacles.append(col)
+				if placement.get("reception_path",PackedVector2Array()).size()>=2:roads.append(placement.reception_path)
 		if kind in ["side_infected_camp","side_medical_camp","side_waypost"]:
 			# The native foliage scatter respects physical ground art as
 			# a small prop exclusion. Keep each broad growth visible and
@@ -287,23 +297,43 @@ static func _medical_ward_layout(plan:Dictionary,entry:Dictionary)->Dictionary:
 		for point in points:
 			if not _safe(plan,point,28.,entry,false) or not _safe(plan,point+Vector2(0,26),23.,entry,false):safe=false;break
 		if not safe:continue
-		# Three small material stations flank the ward, behind its open aisle.
 		var parts:Array=[]
-		var parts_defs=[
-			{"role":"medical_awning","art":"medical_canvas_awning.svg","at":Vector2(-110,-56),"width":88.,"foot":Vector2(48,23),"anchor":.83,"shadow_kind":"hut"},
-			{"role":"medical_supply_rack","art":"medical_supply_rack.svg","at":Vector2(108,-47),"width":64.,"foot":Vector2(38,23),"anchor":.85,"shadow_kind":"samples"},
-			{"role":"medical_archive_hut","art":"medical_archive_hut.svg","at":Vector2(8,-93),"width":86.,"foot":Vector2(50,27),"anchor":.83,"shadow_kind":"hut"}
-		]
-		for item in parts_defs:
-			var pos:Vector2=center+Vector2(item.at)
-			var foot:Vector2=item.foot
-			if not _safe(plan,pos,maxf(foot.length()*.5+12.,float(item.width)*.5+3.),entry,true) or _overlap_part(pos,foot,parts) or points.any(func(p):return p.distance_to(pos)<foot.length()*.5+28. or (p+Vector2(0,26)).distance_to(pos)<foot.length()*.5+22.):break
-			item["pos"]=pos;parts.append(item)
-		var placement:Dictionary={"anchor":zone,"ward_center":center,"parts":parts,"parcel_points":points,"access_path":_access_path(plan,entry,center+Vector2(30,75),parts)}
-		if parts.size()==3:return placement
-		# Keep the connected ward even if a decorative outbuilding
-		# cannot fit. Never split the two functional cots just for scenery.
-		if backup.is_empty() or parts.size()>backup.parts.size():backup=placement
+		var entrance:=center+Vector2(30,88)
+		var base:Dictionary={"anchor":zone,"ward_center":center,"parts":parts,"parcel_points":points,"access_path":_access_path(plan,entry,entrance,parts)}
+		if backup.is_empty():backup=base
+		# Reception is a second human-scale department, never an isolated
+		# prop shed. Connect both public entrances with a safe shared yard.
+		for offset in [Vector2(-225,0),Vector2(225,0),Vector2(-230,45),Vector2(230,45),Vector2(-228,95),Vector2(228,95),Vector2(-165,125),Vector2(165,125),Vector2(-115,160),Vector2(115,160),Vector2(0,195),Vector2(-245,-32),Vector2(245,-32),Vector2(0,135)]:
+			var reception:Vector2=(center+offset).snapped(Vector2(.25,.25))
+			var desk:=reception+Vector2(13,25)
+			var exit:=reception+Vector2(24,90)
+			var ward_bounds:=Rect2(center-Vector2(123,48),Vector2(246,125))
+			var reception_bounds:=Rect2(reception-Vector2(89,29),Vector2(178,108))
+			if ward_bounds.grow(8.).intersects(reception_bounds):continue
+			var clear:=true
+			for pt in [reception+Vector2(-78.,10.),reception+Vector2(-27.,-28.),reception+Vector2(76.,22.),desk,exit]:
+				if not _safe(plan,pt,22.,entry,false):clear=false;break
+			if not clear:continue
+			var route:=PackedVector2Array()
+			for bend in [0.,36.,-36.,70.,-70.]:
+				var middle:=entrance.lerp(exit,.5)+entrance.direction_to(exit).orthogonal()*float(bend)
+				var path:=PackedVector2Array([entrance,middle,exit])
+				clear=true
+				for j in 2:
+					var count:=maxi(1,ceili(path[j].distance_to(path[j+1])/18.))
+					for k in count+1:
+						var at:=path[j].lerp(path[j+1],float(k)/count)
+						if not _safe(plan,at,18.,entry,false) or (k>0 and (ward_bounds.grow(4.).has_point(at) or reception_bounds.grow(4.).has_point(at))):clear=false;break
+					if not clear:break
+				if clear:route=path;break
+			if route.size()<2:continue
+			# One supply stack is genuinely useful scenery, not a third
+			# building. No prop is required when the clinical rooms fit.
+			for pos in [reception+Vector2(-98,5),reception+Vector2(98,5),reception+Vector2(-75,65)]:
+				if ward_bounds.grow(35.).has_point(pos) or reception_bounds.grow(16.).has_point(pos) or not _safe(plan,pos,34.,entry,true):continue
+				parts.append({"role":"medical_supply_rack","art":"medical_supply_rack.svg","pos":pos,"width":72.,"foot":Vector2(42,25),"anchor":.85,"shadow_kind":"samples"});break
+			points[2]=desk
+			return {"anchor":zone,"ward_center":center,"reception_center":reception,"parts":parts,"parcel_points":points,"access_path":base.access_path,"reception_path":route}
 	return backup
 
 static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array,compact:=false)->Dictionary:

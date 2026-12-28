@@ -25,7 +25,7 @@ func _run()->void:
 					if entry.id!="side_medical_camp":continue
 					var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
 					if site.is_empty():continue
-					found=site.parcel_points.size()==3 and site.parts.size()==3
+					found=site.parcel_points.size()==3 and site.has("reception_center")
 					print("MEDICAL_SITE_PLAN seed=",seed," level=",level," ok=",found)
 					if found and level==4:seed_value=seed
 					if found:break
@@ -45,19 +45,20 @@ func _run()->void:
 		if candidate.id=="side_medical_camp" and Vector2(candidate.pos)==camp.zone:entry=candidate;break
 	var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
 	var nav:RID=world.current_room.nav_region.get_navigation_map()
-	var routes:bool=site.has("ward_center") and camp.points==site.parcel_points.slice(0,2) and camp.desk_pos==site.parcel_points[2] and site.parts.all(func(part):return not world.is_spawn_pos_walkable(part.pos,0.))
+	var routes:bool=site.has("reception_center") and camp.points==site.parcel_points.slice(0,2) and camp.desk_pos==site.parcel_points[2] and site.parts.all(func(part):return not world.is_spawn_pos_walkable(part.pos,0.))
 	for p in [camp.search_position(0),camp.search_position(1),camp.desk_pos]:
 		var path:=NavigationServer2D.map_get_path(nav,world.landing_pos,p,true)
 		var valid:bool=world.is_spawn_pos_walkable(p,8.) and path.size()>1 and Vector2(path[-1]).distance_to(p)<3.
 		print("MEDICAL_WARD_ROUTE pos=",p," valid=",valid," path=",path.size())
 		routes=routes and valid
 	if not routes:print("MEDICAL_SITE_ROUTE failed");get_tree().quit(1);return
-	check(summary.side_objective_count==world.side_jobs.size() and routes and world._side_bonus()==0,"generated, accessible, optional")
+	var transfer:=NavigationServer2D.map_get_path(nav,camp.search_position(0),camp.desk_pos,true)
+	check(summary.side_objective_count==world.side_jobs.size() and routes and world._side_bonus()==0 and world.current_room._site_trails.has(site.reception_path) and transfer.size()>1 and Vector2(transfer[-1]).distance_to(camp.desk_pos)<3.,"generated two departments, accessible, optional")
 	check(not camp.stock_available() and camp.stock_left==0 and camp.aid_rolls.all(func(roll):return not roll.visible),"no stock before actual restoration")
 	var player:=world._get_local_player();world.set_process(false);world.set_physics_process(false);player.set_physics_process(false)
 	player.global_position=camp.search_position(0)+Vector2(12.,18.)
 	world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
-	world.camera.zoom=Vector2(.94,.94);world.camera.global_position=Vector2(site.ward_center)+Vector2(0,-25);world.camera.reset_physics_interpolation();world.camera.force_update_scroll()
+	world.camera.zoom=Vector2(.90,.90);world.camera.global_position=Vector2(site.ward_center).lerp(Vector2(site.reception_center),.5)+Vector2(0,-25);world.camera.reset_physics_interpolation();world.camera.force_update_scroll()
 	var roof:Sprite2D
 	for node in world.get_children():
 		if node.has_meta("medical_ward_roof"):roof=node;break
@@ -94,6 +95,11 @@ func _run()->void:
 	press_e()
 	var both:bool=camp.count()==2 and camp.stage==1 and not camp.done and camp.filed_papers[1].visible
 	player.global_position=camp.desk_pos;camp.tick(10.)
+	var reception_roof:Sprite2D
+	for node in world.get_children():
+		if node.has_meta("medical_reception_roof"):reception_roof=node;break
+	await get_tree().create_timer(.35).timeout
+	check(is_instance_valid(reception_roof) and reception_roof.modulate.a<.05,"reception opens for its own actual visitor")
 	var blocked:bool=not camp.done and camp.final_elapsed==0.
 	var opened:bool=world._open_field_terminal(player)
 	if not opened:check(false,"terminal opened");get_tree().quit(1);return

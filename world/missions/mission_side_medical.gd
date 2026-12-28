@@ -64,6 +64,11 @@ func setup(owner:Node,entry:Dictionary)->void:
 			roof.mission=world
 			roof.set_process(true)
 			roof.set_meta("medical_ward_roof",true)
+		if site.has("reception_center"):
+			var reception:=_sprite(load("res://assets/missions/sites/medical_reception_roof.svg"),Vector2(site.reception_center),190.,"hut",14)
+			reception.set_script(preload("res://world/missions/medical_ward_roof.gd"))
+			reception.mission=world;reception.fade_radius=132.
+			reception.set_process(true);reception.set_meta("medical_reception_roof",true)
 	for i in points.size():
 		var p:=points[i]
 		cots.append(_sprite(CHECKED,p,71.))
