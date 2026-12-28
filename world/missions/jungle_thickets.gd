@@ -225,12 +225,15 @@ func _process(delta:float)->void:
 	# Keep occlusion updates above independent of the interface. Only the
 	# contextual label is suppressed while the local interface owns input.
 	_prompt.hide()
-	if not is_instance_valid(actor) or actor.map_open or actor.input_locked or actor.airlift_active:return
-	var near:=_nearest_gate(actor,CLEAR_REACH+18.)
+	# Presentation only: do not advertise a low-priority action during
+	# movement or another focused interaction, or outside its real reach.
+	if not is_instance_valid(actor) or not actor.can_request_brush_clear() or actor.airlift_active:return
+	if actor.carrying_cargo or actor.is_sprinting or actor.is_game_focus_held() or actor.is_healing or actor.is_fitting_backwear() or actor.stratagem_holding or actor.operation_grenade_selected or is_instance_valid(actor.network_mech):return
+	var near:=_nearest_gate(actor,CLEAR_REACH)
 	if near.is_empty():return
 	_prompt.text="V · Расчистить заросли" if bool(near.solid) else "V · Срезать куст"
 	_prompt.size=_prompt.get_combined_minimum_size()
 	_prompt.position=Vector2(near.point)+Vector2(-_prompt.size.x*.5,-45.)
 	var world:=get_parent().get_parent() if is_instance_valid(get_parent()) else null
-	if is_instance_valid(world) and world.has_method("brush_prompt_obscured") and world.brush_prompt_obscured(_prompt.get_global_rect()):return
+	if is_instance_valid(world) and world.has_method("brush_prompt_obscured") and world.brush_prompt_obscured(_prompt.get_global_rect(),actor):return
 	_prompt.show()

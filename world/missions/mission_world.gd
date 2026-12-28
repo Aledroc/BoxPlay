@@ -1226,11 +1226,18 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		return true
 	return false
 
-# Display-only priority: do not cover a currently available objective input
-# with the optional foliage label; neither interaction nor range is changed.
-func brush_prompt_obscured(brush_rect:Rect2)->bool:
+# Display-only priority: actionable mission interactions win even when
+# their labels do not physically overlap. Non-action hints only win if
+# the labels would collide. The V action itself is unchanged.
+func brush_prompt_obscured(brush_rect:Rect2,actor:PlayerEntity=null)->bool:
 	if _finished or (is_instance_valid(hud) and hud.is_paused):return true
-	return is_instance_valid(_dispatch_prompt) and _dispatch_prompt.visible and _dispatch_prompt.text.begins_with("[E]") and _dispatch_prompt.get_global_rect().grow(8.).intersects(brush_rect)
+	if is_instance_valid(_field_terminal) and _field_terminal.visible:return true
+	for label in [_dispatch_prompt,_rescue_prompt,_search_prompt,_aid_prompt,_field_stash_prompt]:
+		if not is_instance_valid(label) or not label.is_visible_in_tree():continue
+		if label.text.begins_with("[E]") or label.get_global_rect().grow(12.).intersects(brush_rect):return true
+	for label in [_extract_terminal_prompt,_reserve_extract_prompt]:
+		if is_instance_valid(label) and label.is_visible_in_tree():return true
+	return is_instance_valid(actor) and is_instance_valid(_nearest_trophy_for(actor))
 
 
 # No new terminal for the infirmary: the two physical objects each
