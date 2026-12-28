@@ -6,6 +6,7 @@ const SEED:=431
 const DIFFICULTY:=9
 func _ready()->void:run.call_deferred()
 func run()->void:
+	get_window().size=Vector2i(800,600)
 	var lobby:=LOBBY.instantiate() as LobbyWorld;add_child(lobby);await get_tree().process_frame
 	get_tree().current_scene=null
 	var summary:=MissionGenerator.generate_summary(SEED,DIFFICULTY)
@@ -17,10 +18,15 @@ func run()->void:
 	if not screen.visible:get_tree().quit(1);return
 	screen._briefing_button.pressed.emit();await get_tree().process_frame
 	var picked:int=summary.station_count-1
+	var fallback:bool=screen._briefing_chart.landing_sites.size()==1 and screen._briefing_landing.disabled
+	for i in 12:await get_tree().process_frame
+	fallback=fallback and Rect2(Vector2.ZERO,get_viewport().get_visible_rect().size).encloses(screen._briefing_panel.get_global_rect()) and screen._briefing_panel.get_global_rect().grow(1.).encloses(screen._briefing_landing.get_global_rect())
+	screen._select_landing_site(1)
+	fallback=fallback and screen.planned_landing_site==0
 	var click:=InputEventMouseButton.new();click.button_index=MOUSE_BUTTON_LEFT;click.pressed=true;click.position=screen._briefing_chart.goal_screen(picked)
 	screen._briefing_chart._gui_input(click)
 	var nm:=get_node("/root/NetworkManager")
-	var a:bool=nm.operation_first_goal==picked and screen.planned_first_goal==picked
+	var a:bool=fallback and nm.operation_landing_site==0 and nm.operation_first_goal==picked and screen.planned_first_goal==picked
 	screen._briefing_close.pressed.emit()
 	screen._on_ready_pressed();await get_tree().process_frame
 	lobby._on_operation_start_requested(0)

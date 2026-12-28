@@ -3,6 +3,7 @@ extends Control
 ## only extra marks are the known landing point, main goal numbers, and
 ## a straight-line planning bearing; it is not a fabricated terrain map.
 signal goal_picked(index:int)
+signal landing_picked(index:int)
 const MAP_INK:=Color("#1a2117")
 const MAP_GOLD:=Color("#e4c78b")
 const MAP_EVAC:=Color("#bad0ab")
@@ -10,6 +11,8 @@ var chart:Control
 var ink:Control
 var world_size:=Vector2.ONE*4800.
 var insertion:=Vector2.ZERO
+var landing_sites:Array[Vector2]=[]
+var landing_index:=0
 var evacuation:=Vector2.ZERO
 var goals:Array[Vector2]=[]
 var picked:=-1
@@ -27,7 +30,9 @@ func _ready()->void:
 		if is_instance_valid(ink):ink.queue_redraw())
 
 func configure(plan:Dictionary)->void:
-	insertion=Vector2(plan.landing_pos);evacuation=Vector2(plan.extract_pos)
+	landing_sites.clear()
+	for p in plan.get("landing_sites",[plan.landing_pos]):landing_sites.append(Vector2(p))
+	landing_index=0;insertion=landing_sites[0];evacuation=Vector2(plan.extract_pos)
 	world_size=Vector2(float(plan.map_width),float(plan.map_height))
 	goals.clear()
 	for station in plan.stations:goals.append(Vector2(station.pos))
@@ -43,6 +48,14 @@ func set_choice(index:int)->void:
 	for i in goals.size():objectives.append({"pos":goals[i],"codename":"","active":i==picked})
 	chart.set_data(world_size,empty,objectives,evacuation,true,empty)
 	ink.queue_redraw()
+
+func set_landing(index:int)->void:
+	landing_index=clampi(index,0,landing_sites.size()-1)
+	insertion=landing_sites[landing_index]
+	if is_instance_valid(ink):ink.queue_redraw()
+
+func landing_screen(index:int)->Vector2:
+	return _point(landing_sites[index]) if index>=0 and index<landing_sites.size() else Vector2.INF
 
 func goal_screen(index:int)->Vector2:
 	return _point(goals[index]) if index>=0 and index<goals.size() else Vector2.INF
@@ -78,7 +91,13 @@ func _draw_marks()->void:
 	ink.draw_arc(start,8.,0.,TAU,24,MAP_INK,3.8,true)
 	ink.draw_arc(start,8.,0.,TAU,24,MAP_GOLD,1.8,true)
 	ink.draw_circle(start,3.1,MAP_GOLD)
-	_tag(start,"ВЫС",MAP_GOLD)
+	_tag(start,"ВЫС "+("А" if landing_index==0 else "Б"),MAP_GOLD)
+	for i in landing_sites.size():
+		if i==landing_index:continue
+		var point:=landing_screen(i)
+		ink.draw_arc(point,7.,0.,TAU,24,MAP_INK,3.8,true)
+		ink.draw_arc(point,7.,0.,TAU,24,MAP_EVAC,1.8,true)
+		_tag(point,"ВЫС "+("А" if i==0 else "Б"),MAP_EVAC)
 	_tag(_point(evacuation),"ЭВАК",MAP_EVAC)
 	for i in goals.size():_tag(_point(goals[i]),str(i+1),MAP_GOLD if i==picked else Color("#ddd3adee"))
 
@@ -86,6 +105,9 @@ func _gui_input(event:InputEvent)->void:
 	if not selection_enabled or not configured:return
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 		var best:=-1;var distance:=20.
+		for i in landing_sites.size():
+			if event.position.distance_to(landing_screen(i))<14.:
+				landing_picked.emit(i);accept_event();return
 		for i in goals.size():
 			var d:float=event.position.distance_to(goal_screen(i))
 			if d<distance:best=i;distance=d

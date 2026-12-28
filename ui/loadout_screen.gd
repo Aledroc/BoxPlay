@@ -9,6 +9,7 @@ signal closed
 signal start_requested
 signal random_requested
 signal first_goal_changed(index:int)
+signal landing_site_changed(index:int)
 
 const BRIEFING_CHART:=preload("res://ui/operation_briefing_chart.gd")
 const SQUAD_PREPARATION:=preload("res://scripts/squad_preparation.gd")
@@ -105,6 +106,8 @@ var _briefing_route:Label
 var _briefing_auto:Button
 var _briefing_role:Label
 var planned_first_goal:=-1
+var planned_landing_site:=0
+var _briefing_landing:Button
 
 func _ready()->void:
 	process_mode=Node.PROCESS_MODE_ALWAYS
@@ -165,13 +168,17 @@ func _refresh_briefing()->void:
 	_briefing_counts.text="%d ГЛАВНЫХ  /  %d ПОБОЧНЫХ"%[int(summary.get("station_count",0)),int(summary.get("side_objective_count",0))]
 	for child in _briefing_objectives.get_children():_briefing_objectives.remove_child(child);child.queue_free()
 	var stations:Array=summary.get("stations",[])
-	var start:Vector2=summary.landing_pos
+	planned_landing_site=clampi(planned_landing_site,0,_briefing_chart.landing_sites.size()-1)
+	_briefing_chart.set_landing(planned_landing_site)
+	var start:Vector2=_briefing_chart.insertion
+	_briefing_landing.text="ВЫСАДКА "+("А" if planned_landing_site==0 else "Б")+("  ·  СМЕНИТЬ" if _briefing_chart.landing_sites.size()>1 and local_slot==1 else ("  ·  ВЫБРАНА" if _briefing_chart.landing_sites.size()>1 else "  ·  ЕДИНСТВЕННАЯ"))
+	_briefing_landing.disabled=local_slot!=1 or _briefing_chart.landing_sites.size()<2
 	var evacuation:Vector2=summary.extract_pos
 	if planned_first_goal>=stations.size():planned_first_goal=-1
 	_briefing_chart.selection_enabled=local_slot==1
 	_briefing_chart.set_choice(planned_first_goal)
 	_briefing_auto.disabled=local_slot!=1
-	_briefing_role.text="ХОСТ: выберите первую цель на карте или в списке." if local_slot==1 else "МАРШРУТ НАЗНАЧАЕТ ХОСТ"
+	_briefing_role.text="ХОСТ: выберите площадку и первую цель." if local_slot==1 else "МАРШРУТ НАЗНАЧАЕТ ХОСТ"
 	for i in stations.size():
 		var station:Dictionary=stations[i]
 		var distance:=roundi(start.distance_to(Vector2(station.pos)))
@@ -192,6 +199,11 @@ func _refresh_briefing()->void:
 
 func _briefing_row_input(event:InputEvent,index:int)->void:
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:_select_first_goal(index)
+
+func _select_landing_site(index:int)->void:
+	if not _has_operation_briefing() or local_slot!=1 or index<0 or index>=_briefing_chart.landing_sites.size():return
+	if planned_landing_site==index:return
+	planned_landing_site=index;_refresh_briefing();landing_site_changed.emit(index)
 
 func _select_first_goal(index:int)->void:
 	if not _has_operation_briefing() or local_slot!=1 or index< -1 or index>=_briefing_summary.get("stations",[]).size():return
@@ -217,7 +229,7 @@ func open_loadout(roster:Dictionary,slot:int=1)->void:
 	_close_briefing();_refresh_mission_header()
 	current_support=""
 	local_slot=clampi(slot,1,MAX_PLAYERS);is_ready=false;all_ready=false;random_active=false
-	_roster=roster.duplicate(true);planned_first_goal=int(_roster.get(1,{}).get("first_goal",-1))
+	_roster=roster.duplicate(true);planned_first_goal=int(_roster.get(1,{}).get("first_goal",-1));planned_landing_site=int(_roster.get(1,{}).get("landing_site",0))
 	_drawer.hide()
 	_notice.text="СНАРЯЖЕНИЕ · СТРАТАГЕМЫ · ПОДГОТОВКА ОТРЯДА · ГОТОВНОСТЬ."
 	_refresh_roster_cards();_refresh_balance();_refresh_ready_button()
@@ -241,8 +253,11 @@ func open_camp_loadout(roster:Dictionary,slot:int=1)->void:
 func set_roster(roster:Dictionary)->void:
 	_roster=roster.duplicate(true)
 	var prior_route:=planned_first_goal
-	if not camp_mode:planned_first_goal=int(_roster.get(1,{}).get("first_goal",-1))
-	if prior_route!=planned_first_goal and is_instance_valid(_briefing_overlay) and _briefing_overlay.visible:_refresh_briefing()
+	var prior_pad:=planned_landing_site
+	if not camp_mode:
+		planned_first_goal=int(_roster.get(1,{}).get("first_goal",-1))
+		planned_landing_site=int(_roster.get(1,{}).get("landing_site",0))
+	if (prior_route!=planned_first_goal or prior_pad!=planned_landing_site) and is_instance_valid(_briefing_overlay) and _briefing_overlay.visible:_refresh_briefing()
 	if not camp_mode and _roster.has(local_slot):
 		var accepted:Dictionary=_roster[local_slot]
 		is_ready=bool(accepted.get("ready",false))
@@ -521,9 +536,12 @@ func _build_briefing()->void:
 	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	_briefing_chart=BRIEFING_CHART.new();_briefing_chart.name="BriefingChart";_briefing_chart.custom_minimum_size=Vector2(330,330)
 	_briefing_chart.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;_briefing_chart.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
-	body.add_child(_briefing_chart);_briefing_chart.goal_picked.connect(_select_first_goal)
+	body.add_child(_briefing_chart);_briefing_chart.goal_picked.connect(_select_first_goal);_briefing_chart.landing_picked.connect(_select_landing_site)
 	var details:=VBoxContainer.new();details.add_theme_constant_override("separation",7);details.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.add_child(details)
 	_briefing_role=_label("",16,MUTED);_briefing_role.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;details.add_child(_briefing_role)
+	_briefing_landing=_button("ВЫСАДКА А",14,Vector2(180,30));_briefing_landing.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	_briefing_landing.pressed.connect(func():_select_landing_site((planned_landing_site+1)%maxi(1,_briefing_chart.landing_sites.size())))
+	details.add_child(_briefing_landing)
 	_briefing_objectives=VBoxContainer.new();_briefing_objectives.add_theme_constant_override("separation",6);details.add_child(_briefing_objectives)
 	_briefing_route=_label("",16,GOLD);_briefing_route.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;details.add_child(_briefing_route)
 	_briefing_auto=_button("АВТО · БЛИЖАЙШАЯ",14,Vector2(180,30));_briefing_auto.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN;_briefing_auto.pressed.connect(func():_select_first_goal(-1));details.add_child(_briefing_auto)

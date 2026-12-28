@@ -880,6 +880,7 @@ func _build_operation_screen() -> void:
 	_loadout_screen.loadout_changed.connect(_on_loadout_screen_changed)
 	_loadout_screen.ready_changed.connect(_on_operation_ready_changed)
 	_loadout_screen.first_goal_changed.connect(_on_first_goal_changed)
+	_loadout_screen.landing_site_changed.connect(_on_landing_site_changed)
 	_loadout_screen.closed.connect(_on_operation_closed)
 	_loadout_screen.start_requested.connect(func():_on_operation_start_requested(_selected_operation))
 	_loadout_screen.random_requested.connect(func():
@@ -1083,6 +1084,14 @@ func _on_first_goal_changed(index:int)->void:
 	if not is_instance_valid(nm):return
 	var option:Dictionary=_operation_options[_selected_operation]
 	if nm.set_operation_first_goal(index,int(option.seed),selected_difficulty):
+		nm.update_loadout_roster(_build_operation_roster())
+
+func _on_landing_site_changed(index:int)->void:
+	if _is_lan_client() or not _loadout_phase_started or _selected_operation<0 or _selected_operation>=_operation_options.size():return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if not is_instance_valid(nm):return
+	var option:Dictionary=_operation_options[_selected_operation]
+	if nm.set_operation_landing_site(index,int(option.seed),selected_difficulty):
 		nm.update_loadout_roster(_build_operation_roster())
 
 ## The player marked himself ready (or took it back).

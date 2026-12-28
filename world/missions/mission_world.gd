@@ -100,6 +100,8 @@ var phase: String = "landing"
 var station_index: int = -1
 # Only a suggested first approach. The first actual started goal clears
 # the preference and existing focus logic takes over.
+var preferred_landing_site:=0
+var _landing_site_fallback:=false
 var preferred_first_station: int = -1
 var _preferred_focus_pending:=false
 
@@ -396,11 +398,11 @@ func _ready() -> void:
 		squad_support_ids=SQUAD_PREPARATION.active_from_profiles(jeep_network.operation_profiles)
 	else:squad_support_ids.clear()
 	plan = MissionGenerator.generate(mission_seed, difficulty_index)
+	var selected_pad:=MissionGenerator.choose_landing(plan,preferred_landing_site)
+	plan["landing_pos"]=selected_pad;plan["landing_x"]=selected_pad.x
 	if preferred_first_station<0 or preferred_first_station>=plan.stations.size():preferred_first_station=-1
 	_preferred_focus_pending=preferred_first_station>=0 and not late_join_loading
 	GameManager.last_operation_biome = MapNoise.dominant_for(mission_seed)
-	spawn_director = SpawnDirectorScript.new()
-	spawn_director.setup(plan, difficulty_index)
 	mission_name = str(plan.get("name", "ОПЕРАЦИЯ"))
 	var lp = plan.get("landing_pos", null)
 	if lp is Vector2:
@@ -414,6 +416,16 @@ func _ready() -> void:
 			current_room.configure_from_plan(plan)
 		add_child(current_room)
 		move_child(current_room, 0)
+		if preferred_landing_site!=0:
+			var primary:=MissionGenerator.choose_landing(plan,0)
+			var points:Array[Vector2]=[primary,landing_pos]
+			for offset in INTRO_FEET:points.append(landing_pos+offset)
+			if primary==landing_pos or not current_room.insertion_component_contains(points):
+				_landing_site_fallback=true;preferred_landing_site=0
+				landing_pos=primary;plan["landing_pos"]=primary;plan["landing_x"]=primary.x
+				current_room.landing_pos=primary;current_room._build_pads()
+	spawn_director = SpawnDirectorScript.new()
+	spawn_director.setup(plan, difficulty_index)
 	super._ready()
 	setup_world(null, 1)
 	_build_mission_scene()
@@ -2572,7 +2584,7 @@ func _tick_landing(delta: float) -> void:
 		_airlift_audio.present_intro(self,_intro_elapsed,approach*(1.-depart),audio_center,_intro_host_mask if client else _intro_done_mask,_intro_slots,_intro_spots)
 	if not client and _intro_elapsed>=_intro_ends_at():
 		_end_intro();phase="station";station_index=preferred_first_station if _preferred_focus_pending else 0
-		_notify("ВЫСАДКА ЗАВЕРШЕНА — ОТКРОЙТЕ КАРТУ [TAB]")
+		_notify("ПЛОЩАДКА Б НЕДОСТУПНА · ВЫСАДКА НА А [TAB]" if _landing_site_fallback else "ВЫСАДКА ЗАВЕРШЕНА — ОТКРОЙТЕ КАРТУ [TAB]")
 
 func _end_intro()->void:
 	_intro_weight=0.

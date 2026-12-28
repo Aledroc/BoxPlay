@@ -686,7 +686,58 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 		for wall in hill.walls:
 			chunk_colliders.append(wall)
 			obstacles.append(wall)
+	# Reserve the same two sites regardless of the eventual lobby choice.
+	# This is a read-only survey of the finished terrain, not another RNG draw.
+	plan_dict["landing_sites"] = survey_landing_sites(plan_dict)
 	return plan_dict
+
+
+## An alternative clearing must be on the existing trail network, dry,
+## away from all mission sites and clear of the actual generated geometry.
+## Some maps intentionally offer only the original landing.
+static func survey_landing_sites(plan:Dictionary)->Array[Vector2]:
+	var sites:Array[Vector2]=[Vector2(plan.landing_pos)]
+	var best:=Vector2.ZERO
+	var best_score:=0.
+	for trail in plan.trails:
+		for point in trail:
+			var p:=Vector2(point).snapped(Vector2(.25,.25))
+			if not _landing_survey_clear(plan,p):continue
+			var distance:=p.distance_to(Vector2(plan.landing_pos))
+			if distance>best_score:best_score=distance;best=p
+	if best_score>0.:sites.append(best)
+	return sites
+
+
+static func _landing_survey_clear(plan:Dictionary,p:Vector2)->bool:
+	const CLEAR:=150.
+	if not Rect2(Vector2.ONE*300.,Vector2(float(plan.map_width),float(plan.map_height))-Vector2.ONE*600.).has_point(p):return false
+	if p.distance_to(Vector2(plan.landing_pos))<650. or p.distance_to(Vector2(plan.extract_pos))<650.:return false
+	for group in [plan.stations,plan.side_objectives]:
+		for st in group:
+			if p.distance_to(Vector2(st.pos))<430.:return false
+	for site in plan.get("trophy_sites",[]):
+		if p.distance_to(Vector2(site.pos))<300.:return false
+	if RiverGenerator.is_in_river_corridor(plan.rivers,p,CLEAR):return false
+	for pond in plan.ponds:
+		if p.distance_to(Vector2(pond.pos))<float(pond.get("radius",120.))+CLEAR:return false
+	for col in plan.chunk_colliders:
+		var r:=float(col.get("radius",0.))
+		if col.has("size"):r=maxf(r,Vector2(col.size).length()*.5)
+		if col.has("a") and col.has("b"):
+			if Geometry2D.get_closest_point_to_segment(p,col.a,col.b).distance_to(p)<CLEAR+20.:return false
+		elif p.distance_to(Vector2(col.pos))<r+CLEAR:return false
+	for group in [plan.jungle_massifs,plan.marsh_districts,plan.rocky_districts,plan.shore_margins,plan.plateaus]:
+		for district in group:
+			if district.has("poly") and JungleMassifs.point_distance(p,PackedVector2Array(district.poly))<=CLEAR:return false
+	for district in plan.rice_paddies:
+		if RicePaddyFields.contains_district(district,p,CLEAR):return false
+	return true
+
+
+static func choose_landing(plan:Dictionary,index:int)->Vector2:
+	var sites:Array=plan.get("landing_sites",[plan.landing_pos])
+	return Vector2(sites[index]) if index>=0 and index<sites.size() else Vector2(sites[0])
 
 
 static func trophy_counts_for_difficulty(difficulty_index: int) -> Dictionary:

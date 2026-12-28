@@ -286,7 +286,10 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_last_shadow_phase=-1.
 	_plateaus = plan.get("plateaus", [])
 	_index_ground()
-	_clearings = [landing_pos, extract_pos]
+	# Always reserve both surveyed clearings so a choice cannot change
+	# scattered scenery, collision footprints or the navigation layout.
+	_clearings = Array(plan.get("landing_sites",[landing_pos])).duplicate()
+	_clearings.append(extract_pos)
 	for hill in _plateaus:
 		_clearings.append(hill.pos)
 	for st in plan.get("stations", []):
@@ -297,6 +300,45 @@ func configure_from_plan(plan: Dictionary) -> void:
 	if is_node_ready():
 		_rebuild_all_from_plan()
 
+
+# The baked navigation polygon exists before the first physics tick.
+# Certify a connected component through shared edges, not just a local
+# dry patch. No second nav bake or navigation-server synchronization.
+func insertion_component_contains(points:Array[Vector2])->bool:
+	if not is_instance_valid(nav_region) or not nav_region.navigation_polygon:return false
+	var mesh:=nav_region.navigation_polygon
+	var vertices:=mesh.vertices
+	var edge_owner:Dictionary={}
+	var links:Dictionary={}
+	var locations:Array[int]=[]
+	for point in points:locations.append(-1)
+	for i in mesh.get_polygon_count():
+		var indices:=mesh.get_polygon(i)
+		var outline:=PackedVector2Array()
+		for j in indices.size():
+			var a:=indices[j];var b:=indices[(j+1)%indices.size()]
+			outline.append(vertices[a])
+			var edge:=Vector2i(mini(a,b),maxi(a,b))
+			if edge_owner.has(edge):
+				var peer:int=edge_owner[edge]
+				if not links.has(i):links[i]=[]
+				if not links.has(peer):links[peer]=[]
+				links[i].append(peer);links[peer].append(i)
+			else:edge_owner[edge]=i
+		for j in points.size():
+			if locations[j]<0 and Geometry2D.is_point_in_polygon(points[j],outline):locations[j]=i
+	if -1 in locations:return false
+	var visited:Dictionary={locations[0]:true}
+	var queue:Array[int]=[locations[0]]
+	var cursor:=0
+	while cursor<queue.size():
+		var id:=queue[cursor];cursor+=1
+		for neighbor in links.get(id,[]):
+			if visited.has(neighbor):continue
+			visited[neighbor]=true;queue.append(neighbor)
+	for id in locations:
+		if not visited.has(id):return false
+	return true
 
 func _rebuild_all_from_plan() -> void:
 	_reaction_grid.clear();_reaction_entries.clear()
