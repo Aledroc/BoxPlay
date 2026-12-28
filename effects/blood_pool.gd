@@ -2,6 +2,8 @@ class_name BloodPoolEffect
 extends Node2D
 
 const LIMIT:=16
+const RETIRING_LIMIT:=4
+const BUDGET_FADE_SECONDS:=.36
 const SIM_STEPS:=32
 # Below the far shoe (-5), above the painted terrain (-8/-10).
 const GROUND_Z:=-6
@@ -19,6 +21,7 @@ var fed_by_stream:=false
 var release_delay:=0.
 var elapsed:=0.
 var is_fading:=false
+var _budget_retiring:=false
 const RELIEF:=preload("res://world/missions/surface_relief.gd")
 const STEP:=3.
 const NEIGHBORS:=[Vector2i.RIGHT,Vector2i.LEFT,Vector2i.UP,Vector2i.DOWN,Vector2i(1,1),Vector2i(-1,1),Vector2i(1,-1),Vector2i(-1,-1)]
@@ -57,13 +60,17 @@ func _ready()->void:
 	z_as_relative=false
 	z_index=GROUND_Z
 	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if not _claim_budget():
+		# No new allocation or abruptly erased field when the fade reserve
+		# is full. This is a purely decorative effect, not actor damage.
+		_budget_retiring=true
+		set_process(false)
+		queue_free()
+		return
 	_sources.append(self)
 	add_to_group("spreading_pools")
 	# Stable phase spreads texture uploads across frames under crowd load.
 	_upload_phase=float(absi(get_instance_id())%13)/13.0*.10
-	var pools:=get_tree().get_nodes_in_group("spreading_pools")
-	for i in maxi(0,pools.size()-LIMIT):
-		if not pools[i].is_queued_for_deletion():pools[i].queue_free()
 	_room=get_tree().get_first_node_in_group("footstep_surface_provider")
 	_layer=Sprite2D.new()
 	# Texture growth changes its local origin in whole cells. The transform
@@ -78,6 +85,57 @@ func _ready()->void:
 	_layer.centered=false
 	add_child(_layer)
 	modulate=blood_color
+
+func _claim_budget()->bool:
+	var count:=0
+	var oldest:BloodPoolEffect
+	var settled:BloodPoolEffect
+	var invisible:BloodPoolEffect
+	for candidate in get_tree().get_nodes_in_group("spreading_pools"):
+		var pool:=candidate as BloodPoolEffect
+		if not is_instance_valid(pool) or pool.is_queued_for_deletion():continue
+		count+=1
+		if oldest==null:oldest=pool
+		if settled==null and not pool.is_processing():settled=pool
+		if invisible==null and pool._tex==null and pool._retired_layers.is_empty():invisible=pool
+	if count<LIMIT:return true
+	# Prefer a never-presented visual (nothing to blink), then a settled
+	# pool, then the oldest still flowing pool.
+	if is_instance_valid(invisible):
+		invisible.remove_from_group("spreading_pools")
+		invisible.set_process(false)
+		invisible.queue_free()
+		return true
+	if get_tree().get_node_count_in_group("budget_fading_blood_pools")>=RETIRING_LIMIT:return false
+	var victim:=settled if is_instance_valid(settled) else oldest
+	if not is_instance_valid(victim):return false
+	victim._retire_for_budget()
+	return true
+
+func _retire_for_budget()->void:
+	if _budget_retiring:return
+	_budget_retiring=true
+	is_fading=true
+	remove_from_group("spreading_pools")
+	add_to_group("budget_fading_blood_pools")
+	set_process(false)
+	if _fade:_fade.kill()
+	# Keep the already uploaded snapshot; release the large CPU-side
+	# liquid grids and stop flow shader animation during its short fade.
+	if is_instance_valid(_layer):_layer.set_instance_shader_parameter("moving_surface",false)
+	for layer in _retired_layers:
+		if is_instance_valid(layer):layer.set_instance_shader_parameter("moving_surface",false)
+	_depth.clear();_stain.clear();_heights.clear();_fresh.clear()
+	_goal.clear();_flux.clear();_velocity.clear()
+	_image=null;_flow_map=null
+	_fade=create_tween()
+	_fade.tween_property(self,"modulate:a",0.,BUDGET_FADE_SECONDS)
+	_fade.tween_callback(queue_free)
+
+func can_receive_deposit()->bool:
+	if _budget_retiring or is_queued_for_deletion():return false
+	if is_instance_valid(_leader):return _leader.can_receive_deposit()
+	return true
 
 func _exit_tree()->void:
 	for source in _sources:
@@ -95,7 +153,7 @@ func _height(cell:Vector2i)->float:
 	return h
 
 func deposit(world:Vector2,amount:float)->void:
-	if amount<=0.:return
+	if amount<=0. or not can_receive_deposit():return
 	if is_instance_valid(_leader):
 		_leader.deposit(world,amount)
 		return

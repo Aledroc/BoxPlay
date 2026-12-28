@@ -21,6 +21,7 @@ var _phase:=0.
 var _time:=0.
 var _next:=0.
 var _pool:BloodPoolEffect
+var _pool_retry_at:=0.
 var _fluid:Array[Dictionary]=[]
 var _path:=PackedVector2Array()
 var _width:=0.
@@ -47,12 +48,18 @@ func _ready()->void:
 			excess-=1
 
 func _land(p:Vector2,amount:float)->void:
-	if not is_instance_valid(_pool) or _pool.is_queued_for_deletion() or _pool.global_position.distance_to(p)>83.:
+	if not is_instance_valid(_pool) or not _pool.can_receive_deposit() or _pool.global_position.distance_to(p)>83.:
+		if _time<_pool_retry_at:return
 		_pool=BloodPoolEffect.new()
 		_pool.fed_by_stream=true
 		_pool.grow_duration=duration+1.6
 		get_parent().add_child(_pool)
 		_pool.global_position=p
+		if not _pool.can_receive_deposit():
+			# Avoid constructing a rejected node for each fluid sample
+			# while the small retirement reserve is full.
+			_pool_retry_at=_time+.12
+			return
 	_pool.deposit(p,amount)
 
 func _process(delta:float)->void:
