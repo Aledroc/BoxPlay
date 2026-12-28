@@ -230,7 +230,9 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 	for entry in plan.side_objectives:
 		var kind:=str(entry.id)
 		if kind not in ["side_cache","side_jammer","side_mia","side_sam","side_infected_camp","side_medical_camp","side_waypost"]:continue
-		var placement:=_side_site_layout(plan,entry,SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else (SIDE_FIELD_PARTS if kind=="side_sam" else (SIDE_INFECTED_PARTS if kind=="side_infected_camp" else (SIDE_MEDICAL_PARTS if kind=="side_medical_camp" else SIDE_WAYPOST_PARTS))))))
+		var definitions:Array=SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else (SIDE_FIELD_PARTS if kind=="side_sam" else (SIDE_INFECTED_PARTS if kind=="side_infected_camp" else (SIDE_MEDICAL_PARTS if kind=="side_medical_camp" else SIDE_WAYPOST_PARTS)))))
+		var placement:=_side_site_layout(plan,entry,definitions)
+		if placement.is_empty() and kind=="side_medical_camp":placement=_side_site_layout(plan,entry,definitions,true)
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
 		sites[int(entry.index)]=placement
@@ -253,7 +255,7 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 			plan.obstacles.append(col)
 	plan["mission_side_sites"]=sites
 
-static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array)->Dictionary:
+static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array,compact:=false)->Dictionary:
 	var zone:Vector2=entry.pos
 	if not _safe(plan,zone,20.,entry,false):return {}
 	for step in 24:
@@ -262,10 +264,19 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		var points:Array[Vector2]=[]
 		for definition in definitions:
 			var item:Dictionary=definition.duplicate()
-			var pos:Vector2=(zone+Vector2(item.at).rotated(turn)).snapped(Vector2(.25,.25))
+			if compact:
+				item.width=float(item.width)*.80
+				item.foot=Vector2(item.foot)*.80
+				item.at=Vector2(item.at)*.85
 			var foot:Vector2=item.foot
-			if not _safe(plan,pos,maxf(foot.length()*.5+12.,float(item.width)*.5+3.),entry,true) or _overlap_part(pos,foot,parts):break
-			item["pos"]=pos;parts.append(item)
+			var placed:=false
+			for turn_offset in ([0.,PI/6.,-PI/6.,PI/3.,-PI/3.,PI/2.,-PI/2.] if compact else [0.]):
+				for factor in ([1.,1.16,.85] if compact else [1.]):
+					var pos:Vector2=(zone+Vector2(item.at).rotated(turn+float(turn_offset))*float(factor)).snapped(Vector2(.25,.25))
+					if not _safe(plan,pos,maxf(foot.length()*.5+12.,float(item.width)*.5+3.),entry,true) or _overlap_part(pos,foot,parts):continue
+					item["pos"]=pos;parts.append(item);placed=true;break
+				if placed:break
+			if not placed:break
 		if parts.size()!=definitions.size():continue
 		for part in parts:
 			var pos:Vector2=part.pos
@@ -280,7 +291,7 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 			if str(entry.id)=="side_medical_camp":
 				point=Vector2.INF
 				var side_gap:=float(part.width)*.5+43.
-				for offset in [Vector2(side_gap,14),Vector2(-side_gap,14),Vector2(side_gap,35),Vector2(-side_gap,35)]:
+				for offset in ([Vector2(side_gap,14),Vector2(-side_gap,14),Vector2(side_gap,35),Vector2(-side_gap,35),Vector2(0,side_gap+12)] if compact else [Vector2(side_gap,14),Vector2(-side_gap,14),Vector2(side_gap,35),Vector2(-side_gap,35)]):
 					var trial:Vector2=(pos+offset).snapped(Vector2(.25,.25))
 					var approach:=trial+Vector2(0,26.)
 					if not _safe(plan,trial,25.,entry,false) or not _safe(plan,approach,25.,entry,false) or trial.distance_to(zone)<45. or trial.distance_to(zone)>245. or parts.any(func(p):return trial.distance_to(Vector2(p.pos))<float(p.width)*.5+35. or approach.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+22.) or points.any(func(p):return trial.distance_to(p)<82.):continue

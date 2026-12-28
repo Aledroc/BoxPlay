@@ -13,22 +13,25 @@ func press_e()->void:
 func _ready()->void:_run.call_deferred()
 func _run()->void:
 	var seed_value:=-1
-	for level in [4,5,8]:
-		var found:=false
-		for seed in range(1,81):
-			if not "side_medical_camp" in MissionGenerator.generate_summary(seed,level).side_types:continue
-			var plan:=MissionGenerator.generate(seed,level)
-			for entry in plan.side_objectives:
-				if entry.id!="side_medical_camp":continue
-				var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
-				if site.is_empty():continue
-				found=site.parcel_points.size()==3 and site.parts.size()==3
-				print("MEDICAL_SITE_PLAN seed=",seed," level=",level," ok=",found)
-				if found and level==4:seed_value=seed
+	var level_value:=4
+	if "--compact" in OS.get_cmdline_user_args():seed_value=431;level_value=10
+	else:
+		for level in [4,5,8]:
+			var found:=false
+			for seed in range(1,81):
+				if not "side_medical_camp" in MissionGenerator.generate_summary(seed,level).side_types:continue
+				var plan:=MissionGenerator.generate(seed,level)
+				for entry in plan.side_objectives:
+					if entry.id!="side_medical_camp":continue
+					var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
+					if site.is_empty():continue
+					found=site.parcel_points.size()==3 and site.parts.size()==3
+					print("MEDICAL_SITE_PLAN seed=",seed," level=",level," ok=",found)
+					if found and level==4:seed_value=seed
+					if found:break
 				if found:break
-			if found:break
-		if not found:get_tree().quit(1);return
-	world=load("res://world/missions/mission_world.tscn").instantiate();world.mission_seed=seed_value;world.difficulty_index=4;add_child(world)
+			if not found:get_tree().quit(1);return
+	world=load("res://world/missions/mission_world.tscn").instantiate();world.mission_seed=seed_value;world.difficulty_index=level_value;add_child(world)
 	var start:=Time.get_ticks_msec()
 	while world.phase=="landing" and Time.get_ticks_msec()-start<60000:await get_tree().process_frame
 	await frames(12)
@@ -36,7 +39,7 @@ func _run()->void:
 	for job in world.side_jobs:
 		if job.id=="side_medical_camp":camp=job;break
 	if not is_instance_valid(camp):check(false,"generated");get_tree().quit(1);return
-	var summary:=MissionGenerator.generate_summary(seed_value,4)
+	var summary:=MissionGenerator.generate_summary(seed_value,level_value)
 	var entry:Dictionary={}
 	for candidate in world.plan.side_objectives:
 		if candidate.id=="side_medical_camp" and Vector2(candidate.pos)==camp.zone:entry=candidate;break

@@ -50,12 +50,15 @@ func _process(_delta:float)->void:
 	if busy:return
 	if host and not launched and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
 		var seed_value:=-1
-		for seed in range(1,81):
-			if not "side_medical_camp" in MissionGenerator.generate_summary(seed,LEVEL).side_types:continue
-			var plan:=MissionGenerator.generate(seed,LEVEL)
-			if plan.side_objectives.any(func(entry):return entry.id=="side_medical_camp" and not plan.mission_side_sites.get(entry.index,{}).is_empty()):seed_value=seed;break
+		var level_value:=LEVEL
+		if "--compact" in OS.get_cmdline_user_args():seed_value=431;level_value=10
+		else:
+			for seed in range(1,81):
+				if not "side_medical_camp" in MissionGenerator.generate_summary(seed,LEVEL).side_types:continue
+				var plan:=MissionGenerator.generate(seed,LEVEL)
+				if plan.side_objectives.any(func(entry):return entry.id=="side_medical_camp" and not plan.mission_side_sites.get(entry.index,{}).is_empty()):seed_value=seed;break
 		if seed_value<0:get_tree().quit(1);return
-		launched=true;nm.start_operation(seed_value,LEVEL,{})
+		launched=true;nm.start_operation(seed_value,level_value,{})
 	if not is_instance_valid(world):
 		world=get_tree().current_scene as MissionWorld
 		if not is_instance_valid(world):return
