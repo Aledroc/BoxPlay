@@ -140,7 +140,7 @@ func start() -> void:
 			if mode=="deliver" and i==0:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				if not site.is_empty() and mission.is_spawn_pos_walkable(Vector2(site.anchor)):pt=Vector2(site.anchor)
-			if mode in ["flag","boss"] and i<2:
+			if mode in ["flag","boss","rescue"] and i<2:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==2 and mission.is_spawn_pos_walkable(Vector2(points[i])):pt=Vector2(points[i])
@@ -1889,17 +1889,22 @@ func _begin_rescue_preparation(original:Node2D)->void:
 	var empty:Array[Vector2]=[]
 	var base:Vector2=mission.rescue_spawn_point(checkpoint,checkpoint,empty)
 	var second:=base
-	# Stage props are created before navigation has baked. A clear
-	# sampled segment in the actual generated terrain is also valid.
-	for radius in [84.,64.,44.,26.,16.]:
-		for i in 12:
-			var candidate:=base+Vector2.from_angle(TAU*float(i)/12.)*float(radius)
-			var clear:bool=mission.is_spawn_pos_walkable(candidate,16.)
-			for k in range(1,8):
-				if clear and not mission.is_spawn_pos_walkable(base.lerp(candidate,float(k)/8.),12.):clear=false
-			if clear or mission.archive_relay_reachable(base,candidate):
-				second=candidate;break
-		if second!=base:break
+	var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+	var points:Array=site.get("rescue_prep_points",[])
+	if points.size()==2 and points.all(func(point):return mission.is_spawn_pos_walkable(Vector2(point))):
+		base=Vector2(points[0]);second=Vector2(points[1])
+	else:
+		# Stage props are created before navigation has baked. A clear
+		# sampled segment in the actual generated terrain is also valid.
+		for radius in [84.,64.,44.,26.,16.]:
+			for i in 12:
+				var candidate:=base+Vector2.from_angle(TAU*float(i)/12.)*float(radius)
+				var clear:bool=mission.is_spawn_pos_walkable(candidate,16.)
+				for k in range(1,8):
+					if clear and not mission.is_spawn_pos_walkable(base.lerp(candidate,float(k)/8.),12.):clear=false
+				if clear or mission.archive_relay_reachable(base,candidate):
+					second=candidate;break
+			if second!=base:break
 	var nodes:Array[Sprite2D]=[]
 	for i in 2:
 		var item:=original as Sprite2D if i==0 else mission.spawn_prop("samples",second) as Sprite2D

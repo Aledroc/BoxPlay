@@ -38,8 +38,22 @@ func check(ok:bool,msg:String)->void:
 func press_e()->void:
 	var e:=InputEventKey.new();e.keycode=KEY_E;e.physical_keycode=KEY_E;e.pressed=true
 	world._input(e)
+func rescue_signature()->Array:
+	var site:Dictionary=world.plan.get("mission_sites",{}).get(task.index,{})
+	if site.is_empty():return []
+	var result:Array=[site.anchor,site.access_path,site.stage_points,site.rescue_prep_points,world.current_room.elevation_at(site.anchor)]
+	var roles:Array=["apron","ground"]
+	for part in site.parts:roles.append(str(part.role))
+	for role in roles:
+		var found:=false
+		for node in world.current_room._props_root.get_children():
+			if node is Sprite2D and int(node.get_meta("mission_site_index",-1))==task.index and str(node.get_meta("mission_site_role",""))==role:
+				result.append([role,node.global_position,node.texture.resource_path]);found=true;break
+		if not found:return []
+	return result
 func publish(n:int)->void:
 	world.mission_state["qa_manifest_step"]=n
+	world.mission_state["qa_rescue_site_signature"]=hash(rescue_signature())
 	world._publish_mission_state(task);world._refresh_net_registry();world._broadcast_world_snapshot()
 func setup_rescue()->bool:
 	var p:=world._get_local_player()
@@ -87,6 +101,8 @@ func _process(_delta:float)->void:
 			var p:=world._get_local_player()
 			p.global_position=task.zone;world._tick_station(0.)
 			var first:=task.rescue_prep_offer(0);var second:=task.rescue_prep_offer(1)
+			var sig:=rescue_signature()
+			check(sig.size()>=12 and Vector2(sig[3][0]).distance_to(Vector2(first.pos))<.1 and Vector2(sig[3][1]).distance_to(Vector2(second.pos))<.1,"host authored journal and route positions")
 			p.global_position=Vector2(second.pos)+Vector2(150.,150.);guest.global_position=Vector2(second.pos)
 			check(not world._perform_rescue_prepare(p,task.index*2+1),"reject distant preparation")
 			p.global_position=Vector2(first.pos);press_e()
@@ -126,6 +142,8 @@ func _process(_delta:float)->void:
 		if options.size()!=1 or int(options[0].token)!=task.index*2+1:return
 		p.global_position=Vector2(options[0].pos);p.input_locked=false
 		check(options[0].caption.contains("ПУТЕВУЮ"),"guest sees actual unchecked route marker")
+		var sig:=rescue_signature()
+		check(sig.size()>=12 and hash(sig)==int(world.mission_state.get("qa_rescue_site_signature",0)) and Vector2(sig[3][1]).distance_to(Vector2(options[0].pos))<.3,"guest sees identical rescue compound and actual route marker")
 		press_e();sent_bad=true
 		return
 	if seen<=step:return
