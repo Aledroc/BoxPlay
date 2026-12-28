@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="680" viewBox="0 0 210 170">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- A full-sized paper classroom with two work rows and board. -->
+<path d="M5 116L78 72 204 130 131 166Z" fill="#624a2e" opacity=".55" stroke="none"/>
+<path d="M10 105L78 65 199 120 130 158Z" fill="#b89c65" stroke-width="3.1"/>
+<path d="M10 105L130 158 130 165 10 112Z M130 158L199 120 199 127 130 165Z" fill="#765e3e" stroke-width="2.7"/>
+<path d="M15 48L78 11 78 65 15 104Z" fill="#8e9763" stroke-width="3"/>
+<path d="M78 11L196 65 196 119 78 65Z" fill="#a09e6a" stroke-width="3"/>
+<path d="M20 52L46 36 46 86 20 100Z M52 32L72 21 72 62 52 75Z M84 21L119 37 119 84 84 69Z M126 41L160 56 160 103 126 86Z" fill="#b2b47c" stroke="none"/>
+<path d="M45 32L45 88M78 11L78 65M119 29L119 86M160 49L160 105" stroke="#625c3f" stroke-width="2.2" fill="none"/>
+<!-- paper-symbol classroom; abstract, fictional marks only -->
+<path d="M92 37L153 65 153 89 92 61Z" fill="#65744c" stroke-width="2.7"/>
+<path d="M98 41L147 64 147 83 98 60Z" fill="#d4c38c" stroke-width="1.8"/>
+<path d="M104 49L111 52 108 57Z M119 55L125 58 125 64 119 61Z M133 66L139 64 143 71 137 74Z" fill="#788451" stroke="#53613c" stroke-width="1.3"/>
+<!-- two work benches and paper sheets on the raised deck -->
+<path d="M22 85L44 72 90 94 68 108 68 119 22 98Z" fill="#ba9c67" stroke-width="2.5"/>
+<path d="M68 108L90 94 90 105 68 119Z" fill="#775d3a" stroke-width="2.2"/>
+<path d="M31 83L45 75 62 83 48 91Z M57 95L70 87 85 94 72 102Z" fill="#ded09b" stroke-width="1.8"/>
+<path d="M109 113L131 100 177 122 155 136 155 147 109 126Z" fill="#ba9c67" stroke-width="2.5"/>
+<path d="M155 136L177 122 177 133 155 147Z" fill="#775d3a" stroke-width="2.2"/>
+<path d="M118 111L132 103 149 111 135 119Z M145 124L158 116 171 122 158 130Z" fill="#ded09b" stroke-width="1.8"/>
+<!-- spare paper and teaching material near the rear wall -->
+<path d="M102 79L112 73 128 81 118 87 118 105 102 98Z" fill="#7e8d5f" stroke-width="2.4"/>
+<path d="M118 87L128 81 128 99 118 105Z" fill="#4a583b" stroke-width="2"/>
+<path d="M106 78L115 74 120 77 111 82Z" fill="#b8bd83" stroke-width="1.5"/>
+<path d="M141 88L153 81 168 88 156 96 156 105 141 98Z" fill="#b6a879" stroke-width="2"/>
+<path d="M145 90L159 96M145 94L157 99" stroke="#7f7045" stroke-width="1.5" fill="none"/>
+<!-- high canvas roof and supporting pillars -->
+<path d="M11 45L11 105 17 108 17 44Z M130 90L130 158 137 161 137 89Z M194 65L194 120 201 123 201 63Z" fill="#967c4c" stroke-width="3.5"/>
+<path d="M8 41L77 1 204 60 132 103Z" fill="#9da76f" stroke-width="4.3"/>
+<path d="M8 41L132 103 132 111 8 49Z M132 103L204 60 204 68 132 111Z" fill="#617049" stroke-width="3.1"/>
+<path d="M14 41L79 6 91 12 27 47Z M50 60L113 24 125 30 62 66Z M84 77L146 40 160 46 97 83Z" fill="#c1c58b" stroke="none"/>
+<path d="M29 29L151 91M47 19L169 81M64 9L188 71" stroke="#65754a" stroke-width="2" fill="none"/>
+<path d="M109 113L121 119 121 135 109 129Z" fill="#e0cf9d" stroke-width="1.7"/>
+<path d="M112 119L117 122 115 126ZM116 128L119 129" fill="#758251" stroke="#5d6543" stroke-width="1.2"/>
+</g></svg>

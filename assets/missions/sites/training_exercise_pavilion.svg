@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="600" viewBox="0 0 170 150">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Independent paper exercise station, fictional geometry practice. -->
+<path d="M6 105L64 70 164 118 106 149Z" fill="#60492e" opacity=".54" stroke="none"/>
+<path d="M10 96L64 65 160 110 106 141Z" fill="#b79b63" stroke-width="3"/>
+<path d="M10 96L106 141 106 147 10 103Z M106 141L160 110 160 116 106 147Z" fill="#78603d" stroke-width="2.5"/>
+<path d="M14 41L64 12 64 65 14 95Z" fill="#8f8d5e" stroke-width="3"/>
+<path d="M64 12L157 54 157 109 64 65Z" fill="#a5a16c" stroke-width="3"/>
+<path d="M20 43L58 21 58 61 20 85Z M70 21L110 40 110 82 70 63Z M117 44L151 60 151 102 117 87Z" fill="#b5ac78" stroke="none"/>
+<path d="M39 27L39 79M64 12L64 65M110 34L110 87" stroke="#58603e" stroke-width="2.2" fill="none"/>
+<!-- exercise board and paper sheets, not a second floating terminal -->
+<path d="M39 38L84 59 84 89 39 68Z" fill="#6e704b" stroke-width="3"/>
+<path d="M44 43L79 59 79 82 44 66Z" fill="#d0be83" stroke-width="2"/>
+<path d="M49 51L54 54 51 59Z M59 56L64 58 64 63 59 61Z M69 65L74 67 72 73Z" fill="#788451" stroke="#55623d" stroke-width="1.5"/>
+<path d="M47 64L57 69M66 73L76 77" fill="none" stroke="#82784f" stroke-width="1.6"/>
+<path d="M25 80L55 63 106 87 76 105 76 125 25 101Z" fill="#b09763" stroke-width="2.8"/>
+<path d="M76 105L106 87 106 107 76 125Z" fill="#706040" stroke-width="2.3"/>
+<path d="M25 80L76 105 106 87 106 93 76 111 25 86Z" fill="#c6a975" stroke-width="2"/>
+<path d="M35 81L54 70 92 87 73 99Z" fill="#d9ca94" stroke-width="1.7"/>
+<path d="M44 81L51 78 57 81 53 85Z M64 85L69 82 75 85 70 89Z M76 92L81 89 85 91" fill="none" stroke="#79835c" stroke-width="1.4"/>
+<path d="M112 98L131 87 149 96 130 107 130 125 112 116Z" fill="#959563" stroke-width="2.3"/>
+<path d="M130 107L149 96 149 114 130 125Z" fill="#60603c" stroke-width="2"/>
+<!-- high roof with a clear front approach -->
+<path d="M10 39L10 96 16 99 16 38Z M106 79L106 141 113 144 113 79Z M155 53L155 110 161 113 161 52Z" fill="#947a4c" stroke-width="3.4"/>
+<path d="M6 36L64 3 168 50 108 84Z" fill="#939c67" stroke-width="4"/>
+<path d="M6 36L108 84 108 91 6 43Z M108 84L168 50 168 57 108 91Z" fill="#65724a" stroke-width="3"/>
+<path d="M13 36L65 8 75 13 24 42Z M42 50L94 21 105 26 54 56Z" fill="#bec38a" stroke="none"/>
+<path d="M24 25L125 74M39 16L140 65M54 7L155 56" stroke="#5d6d43" stroke-width="1.8" fill="none"/>
+</g></svg>

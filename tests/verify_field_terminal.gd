@@ -13,7 +13,7 @@ func _run()->void:
 				if st.objective.mode!="defuse":continue
 				var site:Dictionary=plan.mission_sites.get(st.index,{})
 				if site.is_empty():continue
-				found=site.stage_points.size()==3 and site.parts.size()==3 and site.border_count==0 and site.access_path.size()>=2
+				found=site.stage_points.size()==3 and site.parts.size()==3 and float(site.parts[1].width)>=194. and float(site.parts[2].width)>=149. and site.border_count==0 and site.access_path.size()>=2
 				print("TRAINING_SITE_PLAN seed=",seed," level=",level," ok=",found)
 				if found and level==2:seed_value=seed
 				if found:break

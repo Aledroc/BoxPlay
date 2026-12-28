@@ -76,8 +76,8 @@ const ESCORT_PARTS:=[
 ]
 const TRAINING_PARTS:=[
 	{"role":"training_cards","art":"training_card_cabinet.svg","at":Vector2(-172,-62),"width":62.,"foot":Vector2(42,30),"anchor":.87,"shadow_kind":"samples"},
-	{"role":"training_class","art":"training_class_shelter.svg","at":Vector2(153,-135),"width":130.,"foot":Vector2(90,47),"anchor":.83,"shadow_kind":"hut"},
-	{"role":"training_benches","art":"training_paper_benches.svg","at":Vector2(30,182),"width":97.,"foot":Vector2(72,34),"anchor":.82,"shadow_kind":"samples"}
+	{"role":"training_class","art":"training_field_classroom.svg","at":Vector2(189,-172),"width":216.,"foot":Vector2(148,78),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"training_benches","art":"training_exercise_pavilion.svg","at":Vector2(40,215),"width":166.,"foot":Vector2(113,64),"anchor":.80,"shadow_kind":"hut"}
 ]
 const ROUTE_PARTS:=[
 	{"role":"route_sign","art":"breach_waypost.svg","at":Vector2(-218,-72),"width":58.,"foot":Vector2(22,20),"anchor":.91,"shadow_kind":"flag"},
@@ -816,7 +816,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var valid:=true
 			for i in definitions.size():
 				var item:Dictionary=definitions[i].duplicate()
-				if compact and ((archive or radio) and i<2 or warehouse and i in [0,4] or rescue and i in [0,3]):
+				if compact and ((archive or radio) and i<2 or warehouse and i in [0,4] or rescue and i in [0,3] or training and i in [1,2]):
 					item.width=float(item.width)*.90
 					item.foot=Vector2(item.foot)*.90
 					item.at=Vector2(item.at)*.93
@@ -829,8 +829,8 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 					item.foot=Vector2(item.foot)*.82
 					item.at=Vector2(item.at)*.85
 				var placed:=false
-				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio or warehouse or rescue) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
-					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio or warehouse or rescue) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
+				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio or warehouse or rescue or training) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
+					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio or warehouse or rescue or training) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
 						var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(factor)).snapped(Vector2(.25,.25))
 						var foot:Vector2=item.foot
 						var reserve:=maxf(foot.length()*.5+14.,float(item.width)*.5+3.)
@@ -842,7 +842,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var actions:Array[Vector2]=[]
 			for part in parts.slice(0,action_count):
 				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+(35. if village else 25.))).snapped(Vector2(.25,.25))
-				if radio or (warehouse and str(part.role)=="warehouse_admin") or (rescue and str(part.role)=="rescue_intake"):
+				if radio or (warehouse and str(part.role)=="warehouse_admin") or (rescue and str(part.role)=="rescue_intake") or (training and str(part.role) in ["training_class","training_benches"]):
 					# An operator stands in front of the work bay, never
 					# appears to stand on its roof at the control note.
 					point=Vector2.INF
