@@ -4061,6 +4061,9 @@ func is_spawn_pos_walkable(pos: Vector2, pad: float = 24.0) -> bool:
 	for ob in obstacles:
 		if ob is Dictionary and ob.has("pos") and ob.has("radius"):
 			var ob_pos: Vector2 = ob["pos"]
+			if ob.get("kind") == "site_ward_wall":
+				if Geometry2D.get_closest_point_to_segment(pos,ob.a,ob.b).distance_to(pos)<=pad+2.5:return false
+				continue
 			if ob.get("kind") == "cliff":
 				if Geometry2D.get_closest_point_to_segment(pos,ob.a,ob.b).distance_squared_to(pos) <= cliff_pad_sq:
 					return false

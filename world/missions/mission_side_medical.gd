@@ -56,7 +56,14 @@ func setup(owner:Node,entry:Dictionary)->void:
 		_sprite(_atlas(Rect2(1108,763,286,279)),zone+Vector2(-104,-33),49.,"ammo")
 		_sprite(SIGN,zone+Vector2(45,-1),31.,"samples")
 		points.assign([zone+Vector2(-78.,23.),zone+Vector2(78.,23.)])
-	else:points.assign(authored.slice(0,2))
+	else:
+		points.assign(authored.slice(0,2))
+		if site.has("ward_center"):
+			var roof:=_sprite(load("res://assets/missions/sites/medical_ward_roof.svg"),Vector2(site.ward_center),260.,"hut",14)
+			roof.set_script(preload("res://world/missions/medical_ward_roof.gd"))
+			roof.mission=world
+			roof.set_process(true)
+			roof.set_meta("medical_ward_roof",true)
 	for i in points.size():
 		var p:=points[i]
 		cots.append(_sprite(CHECKED,p,71.))

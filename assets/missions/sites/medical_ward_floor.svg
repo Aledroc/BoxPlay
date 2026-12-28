@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="760" viewBox="0 0 260 190">
+<g stroke="#191d14" stroke-linejoin="round" stroke-linecap="round">
+<!-- Raised board floor, worn timber in the native isometric axes. -->
+<path d="M5 99L93 50 254 118 166 171 5 108Z" fill="#604a30" opacity=".58" stroke="none"/>
+<path d="M8 96L94 48 250 116 165 166 8 103Z" fill="#81633f" stroke-width="2.7"/>
+<path d="M8 96L94 48 250 116 165 159Z" fill="#a38b5d" stroke-width="2.8"/>
+<path d="M8 96L165 159 165 166 8 103Z" fill="#705438" stroke-width="2.3"/>
+<path d="M165 159L250 116 250 123 165 166Z" fill="#654e33" stroke-width="2.3"/>
+<g fill="none" stroke="#766143" stroke-width="1.25">
+<path d="M18 90L177 153M30 84L188 147M42 77L200 141M54 70L212 135M66 64L225 129M78 57L238 123"/>
+<path d="M41 109L52 103M75 122L87 116M126 143L138 137M116 92L128 86M146 104L158 98M184 121L196 114M67 71L79 65"/>
+</g>
+<path d="M30 89L82 60 119 76 68 104Z M104 122L155 96 205 119 154 144Z" fill="#c2aa76" opacity=".32" stroke="none"/>
+<!-- canvas back panels and half roof; near side intentionally cut away -->
+<path d="M8 96L8 49 94 3 94 48Z" fill="#787d50" stroke-width="3"/>
+<path d="M94 3L250 72 250 116 94 48Z" fill="#8a8759" stroke-width="3"/>
+<path d="M14 54L39 40 39 78 14 92Z M46 36L88 13 88 47 46 72Z" fill="#95936a" stroke="none"/>
+<path d="M101 12L144 31 144 66 101 47Z M151 33L196 54 196 89 151 70Z M203 57L244 75 244 110 203 93Z" fill="#a29c69" stroke="none"/>
+<path d="M8 49L94 3 250 72 250 82 94 13 8 59Z" fill="#b8aa78" stroke-width="3"/>
+<path d="M8 49L94 3 250 72 236 77 94 17 20 57Z" fill="#c9bb8a" stroke-width="2"/>
+<path d="M94 4L94 48M42 30L42 77M148 28L148 71M200 50L200 94" stroke="#544e34" stroke-width="2.5" fill="none"/>
+<path d="M31 49L51 38 51 59 31 70Z" fill="#e1cf9d" stroke-width="1.4"/>
+<path d="M38 49L43 46 43 51 47 49 47 54 43 56 43 61 38 64 38 59 35 61 35 56 38 54Z" fill="#a65343" stroke="none"/>
+<path d="M8 96L8 49M94 48L94 3M250 116L250 72" stroke="#403e2b" stroke-width="3.3" fill="none"/>
+<!-- Rolled-back canvas roof, supported from the rear ridge. The
+     open front deliberately exposes the usable ward in top-down play. -->
+<path d="M8 49L94 3 250 72 234 90 94 23 19 65Z" fill="#b9ac7b" stroke-width="2.7"/>
+<path d="M13 49L94 7 246 73 238 78 94 16 21 56Z" fill="#d0bf8b" stroke="none"/>
+<path d="M19 65L94 23 234 90 231 95 94 29 18 70Z" fill="#84794f" stroke-width="1.8"/>
+<path d="M47 29L58 43M94 3L94 23M133 21L132 41M175 40L173 61M215 57L213 80" fill="none" stroke="#84774d" stroke-width="1.8"/>
+<path d="M155 35L177 45 172 52 151 42Z" fill="#a69c70" stroke="#8c8054" stroke-width="1.2"/>
+<!-- wash basin and folded linen on the rear ledge -->
+<path d="M104 61L116 55 133 62 121 69Z" fill="#928d68" stroke-width="1.8"/>
+<path d="M108 60L116 57 128 62 121 65Z" fill="#6d7565" stroke-width="1.25"/>
+<path d="M17 79L25 75 37 81 29 86Z" fill="#c6bd90" stroke-width="1.2"/>
+<!-- front entrance plank and torn canvas tiebacks -->
+<path d="M132 147L162 159 187 146 187 151 162 169 132 154Z" fill="#b59b68" stroke-width="2.1"/>
+<path d="M137 153L161 163M149 147L174 157" stroke="#806747" stroke-width="1.5" fill="none"/>
+<path d="M12 63L15 91 8 96 8 57Z M245 86L242 111 250 116 250 78Z" fill="#b2a778" stroke-width="1.2"/>
+</g></svg>

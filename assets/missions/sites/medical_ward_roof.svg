@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="760" viewBox="0 0 260 190">
+<g stroke="#191d14" stroke-linejoin="round" stroke-linecap="round">
+<!-- Canvas ridge tent, long axis matches the board floor exactly. -->
+<path d="M8 48L52 2L208 65L165 111Z" fill="#b9ac7b" stroke-width="3.3"/>
+<path d="M52 2L94 3 250 72 208 65Z" fill="#a29c69" stroke-width="3.3"/>
+<path d="M8 48L52 2 94 3 48 28Z" fill="#d0bc88" stroke-width="2.1"/>
+<path d="M165 111L208 65 250 72 250 87 208 81 165 123Z" fill="#9a8856" stroke-width="2.7"/>
+<path d="M8 48L165 111 165 123 8 60Z" fill="#8d7e51" stroke-width="2.5"/>
+<path d="M15 47L53 8 80 19 39 57Z M94 24L118 35 77 73 55 64Z M138 44L162 54 121 92 99 83Z" fill="#caba88" opacity=".8" stroke="none"/>
+<path d="M53 4L208 66M82 15L41 61M112 27L71 73M143 40L103 86M175 52L134 99M94 3L250 72" fill="none" stroke="#84774d" stroke-width="1.8"/>
+<path d="M102 39L123 48 111 62 91 53Z" fill="#c2b485" stroke="#84774d" stroke-width="1.4"/>
+<path d="M111 45L115 47 112 51 117 53 114 57 109 55 106 59 102 57 105 53 100 51 103 47 107 49Z" fill="#a65343" stroke="none"/>
+<path d="M13 57L13 95 8 96 8 60Z M245 86L242 111 250 116 250 87Z" fill="#ada071" stroke-width="1.8"/>
+<path d="M165 123L168 155 163 159 161 123Z" fill="#8b794c" stroke-width="2"/>
+</g></svg>

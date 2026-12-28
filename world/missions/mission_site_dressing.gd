@@ -231,12 +231,22 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 		var kind:=str(entry.id)
 		if kind not in ["side_cache","side_jammer","side_mia","side_sam","side_infected_camp","side_medical_camp","side_waypost"]:continue
 		var definitions:Array=SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else (SIDE_FIELD_PARTS if kind=="side_sam" else (SIDE_INFECTED_PARTS if kind=="side_infected_camp" else (SIDE_MEDICAL_PARTS if kind=="side_medical_camp" else SIDE_WAYPOST_PARTS)))))
-		var placement:=_side_site_layout(plan,entry,definitions)
+		var placement:=_medical_ward_layout(plan,entry) if kind=="side_medical_camp" else _side_site_layout(plan,entry,definitions)
 		if placement.is_empty() and kind=="side_medical_camp":placement=_side_site_layout(plan,entry,definitions,true)
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
 		sites[int(entry.index)]=placement
 		if placement.access_path.size()>=2:roads.append(placement.access_path)
+		if placement.has("ward_center"):
+			var center:Vector2=placement.ward_center
+			_paint_compound_soil(plan,Rect2(center-Vector2(145,90),Vector2(290,180)),sid)
+			plan.props.append({"kind":"site_ground","tex":ROOT+"medical_ward_floor.svg","pos":center,"target_w":260.,"ground_stretch_y":1.,"ground_z":-6,"solid":false,"shadow":false,"site_index":sid,"site_role":"medical_ward_floor","ground_art":true})
+			# Rear canvas only; the entire front and side approach stay open.
+			var wall_points:=[center+Vector2(-122,1),center+Vector2(-36,-47),center+Vector2(120,21)]
+			for j in 2:
+				var a:Vector2=wall_points[j];var b:Vector2=wall_points[j+1]
+				var col:Dictionary={"kind":"site_ward_wall","type":"rect","pos":(a+b)*.5,"rot":(b-a).angle(),"size":Vector2(a.distance_to(b),5.),"radius":a.distance_to(b)*.5,"a":a,"b":b,"site_index":sid,"site_role":"medical_canvas_wall_"+str(j)}
+				plan.chunk_colliders.append(col);plan.obstacles.append(col)
 		if kind in ["side_infected_camp","side_medical_camp","side_waypost"]:
 			# The native foliage scatter respects physical ground art as
 			# a small prop exclusion. Keep each broad growth visible and
@@ -254,6 +264,43 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 			plan.chunk_colliders.append(col)
 			plan.obstacles.append(col)
 	plan["mission_side_sites"]=sites
+
+# A single fixed-perspective ward, not three unrelated objects.
+# The two usable cots and reception desk share one boarded floor.
+static func _medical_ward_layout(plan:Dictionary,entry:Dictionary)->Dictionary:
+	var zone:Vector2=entry.pos
+	var offsets:Array[Vector2]=[Vector2.ZERO]
+	for radius in [38.,76.,114.,152.,190.,235.]:
+		for step in 16:offsets.append(Vector2.from_angle(float(step)*TAU/16.)*radius)
+	var backup:Dictionary={}
+	for shift in offsets:
+		var center:Vector2=(zone+shift).snapped(Vector2(.25,.25))
+		var points:Array[Vector2]=[center+Vector2(-55.,-6.),center+Vector2(32.,29.),center+Vector2(80.,35.)]
+		var safe:=true
+		for pt in [center+Vector2(-108.,4.),center+Vector2(-30.,-42.),center+Vector2(100.,39.),center+Vector2(35.,70.),center]:
+			if not _safe(plan,pt,18.,entry,false):safe=false;break
+		if not safe:continue
+		for point in points:
+			if not _safe(plan,point,28.,entry,false) or not _safe(plan,point+Vector2(0,26),23.,entry,false):safe=false;break
+		if not safe:continue
+		# Three small material stations flank the ward, behind its open aisle.
+		var parts:Array=[]
+		var parts_defs=[
+			{"role":"medical_awning","art":"medical_canvas_awning.svg","at":Vector2(-110,-56),"width":88.,"foot":Vector2(48,23),"anchor":.83,"shadow_kind":"hut"},
+			{"role":"medical_supply_rack","art":"medical_supply_rack.svg","at":Vector2(108,-47),"width":64.,"foot":Vector2(38,23),"anchor":.85,"shadow_kind":"samples"},
+			{"role":"medical_archive_hut","art":"medical_archive_hut.svg","at":Vector2(8,-93),"width":86.,"foot":Vector2(50,27),"anchor":.83,"shadow_kind":"hut"}
+		]
+		for item in parts_defs:
+			var pos:Vector2=center+Vector2(item.at)
+			var foot:Vector2=item.foot
+			if not _safe(plan,pos,maxf(foot.length()*.5+12.,float(item.width)*.5+3.),entry,true) or _overlap_part(pos,foot,parts) or points.any(func(p):return p.distance_to(pos)<foot.length()*.5+28. or (p+Vector2(0,26)).distance_to(pos)<foot.length()*.5+22.):break
+			item["pos"]=pos;parts.append(item)
+		var placement:Dictionary={"anchor":zone,"ward_center":center,"parts":parts,"parcel_points":points,"access_path":_access_path(plan,entry,center+Vector2(30,75),parts)}
+		if parts.size()==3:return placement
+		# Keep the connected ward even if a decorative outbuilding
+		# cannot fit. Never split the two functional cots just for scenery.
+		if backup.is_empty() or parts.size()>backup.parts.size():backup=placement
+	return backup
 
 static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array,compact:=false)->Dictionary:
 	var zone:Vector2=entry.pos

@@ -21,6 +21,9 @@ func _ready()->void:
 				var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
 				count+=1
 				if site.is_empty():missing+=1
+				if str(entry.id)=="side_medical_camp":
+					print("MEDICAL_WARD ",site.has("ward_center"))
+					if not site.has("ward_center") and not site.is_empty():missing+=1
 				print("SIDE_SITE_COVERAGE seed=",pair[0]," level=",pair[1]," mode=",entry.id," present=",not site.is_empty()," parts=",site.get("parts",[]).size())
 
 	print("SITE_COVERAGE_RESULT count=",count," missing=",missing)

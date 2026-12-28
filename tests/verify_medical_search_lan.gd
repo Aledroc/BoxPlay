@@ -2,7 +2,7 @@ extends Node
 ## Three end-to-end ENet cases: reject a distant action, independent
 ## physical searches with duplicate protection, and final shared receipt.
 const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
-const PORT:=18339
+const PORT:=18340
 const LEVEL:=4
 var host:=true
 var nm:Node
@@ -76,7 +76,7 @@ func _process(_delta:float)->void:
 		for candidate_entry in world.plan.side_objectives:
 			if candidate_entry.id=="side_medical_camp" and Vector2(candidate_entry.pos)==camp.zone:entry=candidate_entry;break
 		var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
-		_check(not site.is_empty() and camp.points==site.parcel_points.slice(0,2) and camp.desk_pos==site.parcel_points[2],"authored infirmary cots and archive")
+		_check(site.has("ward_center") and camp.points==site.parcel_points.slice(0,2) and camp.desk_pos==site.parcel_points[2],"authored infirmary cots and archive")
 		print("MEDICAL_SITE_HASH ",hash([site.get("parts",[]),site.get("parcel_points",[])]))
 		print("MEDICAL_LAN_READY host=",host," camp=",camp_index)
 	if host:
@@ -122,7 +122,13 @@ func _process(_delta:float)->void:
 				busy=false
 			_press_e()
 		3:
-			if not _near(camp.desk_pos) or camp.stage!=1 or str(world._available_field_terminal_offer(camp).get("key",""))!="medical_records":return
+			if camp.stage!=1 or str(world._available_field_terminal_offer(camp).get("key",""))!="medical_records":return
+			# Nearby ward furnishings are less than the normal client
+			# teleport reconciliation threshold apart. In the actual game
+			# the player walks locally; this fixture disables player physics.
+			if not _near(camp.desk_pos) and local.global_position.distance_to(camp.desk_pos)<64.:
+				local.global_position=camp.desk_pos;local.reset_physics_interpolation()
+			if not _near(camp.desk_pos):return
 			_check(camp.count()==2 and not camp.found_papers[0].visible and not camp.found_papers[1].visible and camp.filed_papers[0].visible and camp.filed_papers[1].visible and world._side_bonus()==0,"two collected documents arrive at archive, still no reward")
 			_press_e()
 			if not is_instance_valid(world._field_terminal) or not world._field_terminal.visible:_check(false,"receipt E");get_tree().quit(1);return
