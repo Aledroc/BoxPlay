@@ -596,8 +596,11 @@ func _begin_stage() -> void:
 				checkpoint_prop=null
 			var points:Array[Vector2]=[]
 			var marks:Array[Sprite2D]=[]
+			var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+			var authored:Array=site.get("trace_points",[])
 			for i in 3:
 				var p:=_spot((float(i)*2.0+1.0)*TAU/6.0,135.0+float(i)*25.0)
+				if authored.size()==3 and mission.is_spawn_pos_walkable(Vector2(authored[i])):p=Vector2(authored[i])
 				points.append(p)
 				var mark:Sprite2D=mission.spawn_prop("samples",p)
 				mark.texture=preload("res://assets/missions/spore_trace.svg")

@@ -1,6 +1,6 @@
 extends Node
 ## Confirm fictional trail marker render, client sample receipt, and controlled virtual final state.
-const PORT:=17977
+const PORT:=17978
 const SEED:=7
 var role:="host"
 var network:Node
@@ -36,7 +36,13 @@ func _process(_delta:float)->void:
 		push_error(role+" nests LAN timeout")
 		get_tree().quit(1);return
 	if role=="host" and first==0 and network.get_connected_peer_count()==1 and network.players_info.size()==2:
-		first=1;network.start_operation(SEED,4,{1:["pistol"],2:["pistol"]})
+		var seed_value:=-1
+		for seed in range(1,81):
+			if not MissionGenerator.generate_summary(seed,4).stations.any(func(st):return st.objective.mode=="nests"):continue
+			var plan:=MissionGenerator.generate(seed,4)
+			if plan.stations.any(func(st):return st.objective.mode=="nests" and not plan.mission_sites.get(st.index,{}).is_empty()):seed_value=seed;break
+		if seed_value<0:get_tree().quit(1);return
+		first=1;network.start_operation(seed_value,4,{1:["pistol"],2:["pistol"]})
 	if not is_instance_valid(world):
 		world=get_tree().current_scene as MissionWorld
 		if not is_instance_valid(world):return
@@ -45,6 +51,9 @@ func _process(_delta:float)->void:
 			if obj.mode=="nests":
 				target=obj;break
 		assert(target!=null)
+		var site:Dictionary=world.plan.mission_sites.get(target.index,{})
+		if site.is_empty() or site.trace_points.size()!=3:failures+=1
+		print("NEST_FOREST_HASH ",hash([site.get("parts",[]),site.get("trace_points",[]),site.get("access_path",[])]))
 		print(role," NESTS_LAN_READY index=",target.index)
 	if role=="host":
 		if ack==step and step<6:
@@ -101,6 +110,14 @@ func advance(n:int)->void:
 			assert(target.state.get("started",false))
 			client.global_position=points[2];target.tick(.1)
 			assert(target.state.traces==0)
+			host.global_position=target.zone
+			assert(world._open_field_terminal(host))
+			var panel:Control=world._field_terminal
+			for i in panel.puzzle.values.size():
+				panel.cursor=i
+				while int(panel.puzzle.values[i])!=int(panel.puzzle.target[i]):panel.command("up")
+			panel.command("confirm")
+			assert(target.state.trace_terminal_started)
 		1:
 			client.global_position=points[0];target.tick(.1)
 			assert(target.state.traces==1)
@@ -117,6 +134,17 @@ func advance(n:int)->void:
 			client.global_position=target.dropoff;target.tick(.1)
 			await clear_enemies()
 			host.global_position=target.checkpoint;target.tick(float(target.route[2][3])+.1)
+			await clear_enemies()
+			target.tick(.1)
+			assert(target.stage==2 and target.state.trace_analysis_ready)
+			assert(world._open_field_terminal(host))
+			var panel:Control=world._field_terminal
+			for v in panel.puzzle.target:
+				var center:float=(float(v)+1.)/5.
+				while absf(panel._timing_position-center)>.026:
+					panel.command("right" if panel._timing_position<center else "left")
+				panel.command("confirm")
+			target.tick(.1)
 			assert(target.stage==3 and not client.carrying_cargo)
 		6:
 			# Controlled fictional state: no shooting, damage or strike calls.
