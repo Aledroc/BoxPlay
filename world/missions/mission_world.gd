@@ -614,6 +614,31 @@ func _put_down_side_cargo(player:PlayerEntity)->void:
 	for job in side_jobs:
 		if job.has_method("put_down"):job.put_down(player)
 
+# Per-side-task bits for accepted terminal stages. An authoritative
+# snapshot must be sufficient even if the client missed the confirmation
+# event or entered while the stage is already processing.
+const SIDE_TERMINAL_KEYS:Dictionary={
+	"side_sam":["field_terminal_started","field_terminal_received"],
+	"side_mia":["mia_terminal_started","mia_terminal_received"],
+	"side_jammer":["transcript_terminal_started","transcript_terminal_received"],
+	"side_medical_camp":["record_sorted"]
+}
+
+func _side_terminal_mask()->int:
+	var mask:=0
+	for i in side_jobs.size():
+		var job:Variant=side_jobs[i]
+		var keys:Array=SIDE_TERMINAL_KEYS.get(str(job.id),[])
+		for k in keys.size():
+			if bool(job.state.get(keys[k],false)):mask|=1<<(i*2+k)
+	return mask
+
+func _apply_side_terminal_mask(mask:int)->void:
+	for i in side_jobs.size():
+		var job:Variant=side_jobs[i]
+		var keys:Array=SIDE_TERMINAL_KEYS.get(str(job.id),[])
+		for k in keys.size():job.state[keys[k]]=bool(mask&(1<<(i*2+k)))
+
 func _side_bonus()->int:
 	var total:=0
 	for job in side_jobs:
@@ -1992,6 +2017,7 @@ func get_mission_state()->Dictionary:
 			if not offer.is_empty():terminal_offers[_field_terminal_target_index(target)]=offer
 		# An empty dictionary also authoritatively means there are no offers.
 		state["fto"]=terminal_offers
+		if not side_jobs.is_empty():state["ftb"]=_side_terminal_mask()
 	return state
 
 func _apply_confirmed_pings(raw:Variant)->void:
@@ -5936,6 +5962,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		for job in side_jobs:
 			var next:int=offset+int(job.wire_size())
 			job.unpack(optional_packet.slice(offset,next));offset=next
+		if state.has("ftb"):_apply_side_terminal_mask(int(state.ftb))
 		_apply_side_rows()
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
 	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))

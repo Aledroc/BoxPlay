@@ -177,7 +177,7 @@ func progress()->float:
 	match stage:
 		0:return .25*elapsed/HOLD
 		1:return .25+.25*elapsed/HOLD
-		2:return .5+.5*walk_ratio
+		2:return .5+(.45 if world.field_terminal_enabled() else .5)*walk_ratio
 	return 1.0 if done else .97
 
 func status()->String:
@@ -185,7 +185,7 @@ func status()->String:
 		0:return "E · ОСМОТР ВЕЩЕЙ ПАТРУЛЯ" if world.field_terminal_enabled() and not bool(state.get("mia_terminal_started",false)) else "СЛЕД %d%%"%roundi(elapsed/HOLD*100.)
 		1:return "E · ВЫЖИВШИЙ"
 		2:return "E · ВЫЖИВШИЙ" if follow_owner<=0 else "К ПУНКТУ · %d%%"%roundi(walk_ratio*100.)
-	return "ГОТОВО" if done else "E · ТАБЕЛЬ: РЕВИЗИЯ"
+	return "ГОТОВО" if done else ("ПРИЁМ ТАБЕЛЯ" if bool(state.get("mia_terminal_received",false)) else "E · ТАБЕЛЬ: РЕВИЗИЯ")
 
 # Navigation leads to the next action, not the current position of a
 # survivor who is already following. Retain the survivor's own scene ring.
@@ -208,7 +208,7 @@ func ring_label(point:Vector2)->String:
 		0:return "СЛЕД ПАТРУЛЯ"
 		1:return "E · ВЫЖИВШИЙ"
 		2:return "ПУНКТ ВСТРЕЧИ" if point.distance_to(meeting)<1. else ("E · ВЫЖИВШИЙ" if follow_owner<=0 else "СОПРОВОЖДЕНИЕ")
-		3:return "E · ТАБЕЛЬ: РЕВИЗИЯ"
+		3:return "ПРИЁМ ТАБЕЛЯ" if bool(state.get("mia_terminal_received",false)) else "E · ТАБЕЛЬ: РЕВИЗИЯ"
 	return ""
 
 func rings()->Array[Vector4]:
@@ -229,7 +229,9 @@ func wire_size()->int:return PACK_SIZE
 
 func pack()->PackedByteArray:
 	var b:=PackedByteArray();b.resize(PACK_SIZE)
-	b[0]=stage|(clampi(follow_owner,0,4)<<2)|(32 if follow_running else 0)|(128 if ready else 0)
+	# Stage three is arrival, not completion when a receipt is still
+	# required. Bit six was unused; old packets without it still decode.
+	b[0]=stage|(clampi(follow_owner,0,4)<<2)|(32 if follow_running else 0)|(64 if stage==3 and not done else 0)|(128 if ready else 0)
 	b[1]=roundi(clampf(walk_ratio if stage>=2 else elapsed/HOLD,0.,1.)*255.)
 	for i in 4:
 		var p:Vector2=[trace,found_at,meeting,scout.global_position][i]
@@ -238,7 +240,7 @@ func pack()->PackedByteArray:
 
 func unpack(b:PackedByteArray)->void:
 	if b.size()!=PACK_SIZE:return
-	stage=b[0]&3;ready=bool(b[0]&128);done=stage==3
+	stage=b[0]&3;ready=bool(b[0]&128);done=stage==3 and not bool(b[0]&64)
 	follow_owner=clampi((b[0]>>2)&7,0,4);follow_running=bool(b[0]&32)
 	scout.set_meta("rescue_owner_slot",follow_owner);scout.set_meta("rescue_running",follow_running)
 	if stage<2:elapsed=float(b[1])*HOLD/255.
