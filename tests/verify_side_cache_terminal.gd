@@ -12,10 +12,21 @@ func press_e(world:MissionWorld)->void:
 	world._input(event)
 func _run()->void:
 	var seed_value:=-1
-	for seed in [3,13,22,777,7,9,1,2]:
-		for entry in MissionGenerator.generate(seed,2).side_objectives:
-			if entry.id=="side_cache":seed_value=seed;break
-		if seed_value>=0:break
+	for level in [2,5,8]:
+		var found:=false
+		for seed in range(1,81):
+			if not "side_cache" in MissionGenerator.generate_summary(seed,level).side_types:continue
+			var plan:=MissionGenerator.generate(seed,level)
+			for entry in plan.side_objectives:
+				if entry.id!="side_cache":continue
+				var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
+				if site.is_empty():continue
+				found=site.parcel_points.size()==2 and site.parts.size()==2
+				print("CACHE_SITE_PLAN seed=",seed," level=",level," ok=",found)
+				if found and level==2:seed_value=seed
+				if found:break
+			if found:break
+		if not found:get_tree().quit(1);return
 	if seed_value<0:get_tree().quit(1);return
 	var world:=WORLD.instantiate() as MissionWorld
 	world.mission_seed=seed_value;world.difficulty_index=2
@@ -30,6 +41,18 @@ func _run()->void:
 		if world.side_jobs[j].id=="side_cache":job=world.side_jobs[j];index=j;break
 	if job==null:get_tree().quit(1);return
 	var p:=world._get_local_player();p.set_physics_process(false)
+	var entry:Dictionary={}
+	for candidate in world.plan.side_objectives:
+		if candidate.id=="side_cache" and Vector2(candidate.pos)==job.zone:entry=candidate;break
+	var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
+	var nav:RID=world.current_room.nav_region.get_navigation_map()
+	var route_ok:bool=not site.is_empty() and job.points==site.parcel_points and site.parts.all(func(part):return not world.is_spawn_pos_walkable(part.pos,0.))
+	for point in [job.zone]+job.points:
+		var path:=NavigationServer2D.map_get_path(nav,world.landing_pos,point,true)
+		route_ok=route_ok and world.is_spawn_pos_walkable(point) and path.size()>1 and Vector2(path[-1]).distance_to(point)<3.
+	check(route_ok,"shelter, crates and actual parcel positions reachable")
+	if not route_ok:get_tree().quit(1);return
+	world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
 	p.global_position=job.zone+Vector2(200,190);job.tick(4.1)
 	check(not world._perform_archive_action(p,index*4) and job.flags==0,"distant request rejected")
 	p.global_position=job.zone;job.tick(4.1)
@@ -47,11 +70,12 @@ func _run()->void:
 	world._refresh_side_intel();world._update_minimap(1.);world._update_dispatch_prompt(p)
 	check(world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("[E] ЗАБРАТЬ ПАКЕТ"),"native parcel action")
 	if "--capture" in OS.get_cmdline_user_args():
-		world.camera.global_position=job.zone+Vector2(0,20);world.camera.reset_smoothing();world.camera.force_update_scroll()
+		world.camera.zoom=Vector2(1.08,1.08);world.camera.global_position=job.zone+Vector2(0,-25);world.camera.reset_smoothing();world.camera.force_update_scroll()
 		world._markers.queue_redraw()
 		for i in 6:await get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/bl-cache/capture.png")
+		check(world._hud.command_surface._last_layout.has("side_brief"),"nearby side brief renders without type error")
+		get_viewport().get_texture().get_image().save_png("/tmp/bl-cache-site/capture.png")
 	press_e(world)
 	check(job.count()==1 and not job.done and not job.parcels[1].visible and job.parcels[0].visible and not world._perform_archive_action(p,index*4+2),"right first, duplicate rejected")
 	var record:PackedByteArray=job.pack()

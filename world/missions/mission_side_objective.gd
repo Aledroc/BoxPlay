@@ -58,6 +58,9 @@ func setup(owner:Node,entry:Dictionary)->void:
 	id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp)
 	zone=Vector2(entry.pos)
 	points=[zone+Vector2(-53.,32.),zone+Vector2(53.,32.)]
+	var site:Dictionary=world.plan.get("mission_side_sites",{}).get(int(entry.index),{})
+	var authored:Array=site.get("parcel_points",[])
+	if authored.size()==2 and authored.all(func(point):return world.is_spawn_pos_walkable(Vector2(point))):points.assign(authored)
 	chest=_sprite(CHEST_ART[0],zone,0.30)
 	for point in points:parcels.append(_sprite(PARCEL_ART,point,0.19))
 	_update_art()

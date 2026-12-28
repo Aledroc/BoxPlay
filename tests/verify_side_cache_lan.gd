@@ -47,8 +47,10 @@ func _process(_delta:float)->void:
 	if host and not launched and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
 		launched=true
 		var seed_value:=-1
-		for seed in [3,13,22,777,7,9,1,2]:
-			if "side_cache" in MissionGenerator.generate_summary(seed,2).side_types:seed_value=seed;break
+		for seed in range(1,81):
+			if not "side_cache" in MissionGenerator.generate_summary(seed,2).side_types:continue
+			var plan:=MissionGenerator.generate(seed,2)
+			if plan.side_objectives.any(func(entry):return entry.id=="side_cache" and not plan.mission_side_sites.get(entry.index,{}).is_empty()):seed_value=seed;break
 		if seed_value<0:push_error("No cache seed found");get_tree().quit(1);return
 		print("CACHE_LAN launching seed=",seed_value)
 		nm.start_operation(seed_value,2,{})
@@ -66,6 +68,12 @@ func _process(_delta:float)->void:
 		if not is_instance_valid(cache):push_error("Missing cache for seed="+str(world.mission_seed));get_tree().quit(1);return
 		if host and nm.client_ping_requested.is_connected(world._on_client_ping_requested):nm.client_ping_requested.disconnect(world._on_client_ping_requested)
 		world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
+		var entry:Dictionary={}
+		for candidate_entry in world.plan.side_objectives:
+			if candidate_entry.id=="side_cache" and Vector2(candidate_entry.pos)==cache.zone:entry=candidate_entry;break
+		var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
+		check(not site.is_empty() and cache.points==site.parcel_points,"real parcel locations beside physical shelter")
+		print("CACHE_SITE_HASH ",hash([site.get("parts",[]),site.get("parcel_points",[])]))
 		print("CACHE_LAN ready host=",host)
 	var p:=world._get_local_player()
 	if host:

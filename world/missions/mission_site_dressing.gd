@@ -98,6 +98,10 @@ const NEST_FOREST_PARTS:=[
 	{"role":"nest_log","art":"nest_fallen_trunk.svg","at":Vector2(156,-132),"width":110.,"foot":Vector2(82,38),"anchor":.81,"shadow_kind":"samples"},
 	{"role":"nest_rocks","art":"nest_moss_stones.svg","at":Vector2(28,186),"width":82.,"foot":Vector2(59,38),"anchor":.79,"shadow_kind":"samples"}
 ]
+const SIDE_CACHE_PARTS:=[
+	{"role":"cache_lean_to","art":"cache_bamboo_lean_to.svg","at":Vector2(-118,-86),"width":91.,"foot":Vector2(62,34),"anchor":.82,"shadow_kind":"hut"},
+	{"role":"cache_crates","art":"cache_crates_tarp.svg","at":Vector2(110,69),"width":70.,"foot":Vector2(52,30),"anchor":.81,"shadow_kind":"samples"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -184,8 +188,54 @@ static func populate(plan:Dictionary)->void:
 			plan.chunk_colliders.append(col)
 			plan.obstacles.append(col)
 	plan["mission_sites"]=sites
+	_populate_side_cache(plan,roads)
 	plan["site_trails"]=roads
 	plan["site_terraces"]=terraces
+
+# Optional objectives are modest landmarks rather than additional main
+# compounds. The actual chest remains at its original side-objective point.
+static func _populate_side_cache(plan:Dictionary,roads:Array[PackedVector2Array])->void:
+	var sites:Dictionary={}
+	for entry in plan.side_objectives:
+		if str(entry.id)!="side_cache":continue
+		var placement:=_side_cache_layout(plan,entry)
+		if placement.is_empty():continue
+		var sid:=1000+int(entry.index)
+		sites[int(entry.index)]=placement
+		if placement.access_path.size()>=2:roads.append(placement.access_path)
+		for part in placement.parts:
+			var p:Vector2=part.pos
+			var foot:Vector2=part.foot
+			_paint_compound_soil(plan,Rect2(p-Vector2(59,45),Vector2(118,90)),sid)
+			plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"cache_ground_"+str(part.role),"ground_art":true})
+			plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot})
+			var col:Dictionary={"kind":"site_structure","type":"rect","pos":p,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":part.role}
+			plan.chunk_colliders.append(col)
+			plan.obstacles.append(col)
+	plan["mission_side_sites"]=sites
+
+static func _side_cache_layout(plan:Dictionary,entry:Dictionary)->Dictionary:
+	var zone:Vector2=entry.pos
+	if not _safe(plan,zone,20.,entry,false):return {}
+	for step in 24:
+		var turn:=float(step)*TAU/24.
+		var parts:Array=[]
+		var points:Array[Vector2]=[]
+		for definition in SIDE_CACHE_PARTS:
+			var item:Dictionary=definition.duplicate()
+			var pos:Vector2=(zone+Vector2(item.at).rotated(turn)).snapped(Vector2(.25,.25))
+			var foot:Vector2=item.foot
+			if not _safe(plan,pos,maxf(foot.length()*.5+12.,float(item.width)*.5+3.),entry,true) or _overlap_part(pos,foot,parts):break
+			item["pos"]=pos;parts.append(item)
+		if parts.size()!=2:continue
+		for part in parts:
+			var pos:Vector2=part.pos
+			var point:Vector2=(pos+pos.direction_to(zone)*(Vector2(part.foot).length()*.5+26.)).snapped(Vector2(.25,.25))
+			if not _safe(plan,point,20.,entry,false) or point.distance_to(zone)<44. or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+18.) or points.any(func(p):return point.distance_to(p)<60.):break
+			points.append(point)
+		if points.size()!=2:continue
+		return {"anchor":zone,"parts":parts,"parcel_points":points,"access_path":_access_path(plan,entry,zone,parts)}
+	return {}
 
 # Wear is in the existing terrain material, not an opaque rectangular
 # overlay. Soft, noisy edge, deterministic seed and existing ground sources.
@@ -775,7 +825,8 @@ static func _safe(plan:Dictionary,pos:Vector2,pad:float,station:Dictionary,solid
 	if pos.distance_to(Vector2(plan.extract_pos))<pad+130.:return false
 	for group in [plan.stations,plan.side_objectives]:
 		for entry in group:
-			if group==plan.stations and int(entry.index)==int(station.index):continue
+			if group==plan.stations and not bool(station.get("optional",false)) and int(entry.index)==int(station.index):continue
+			if group==plan.side_objectives and bool(station.get("optional",false)) and int(entry.index)==int(station.index):continue
 			if pos.distance_to(Vector2(entry.pos))<pad+112.:return false
 	for trophy in plan.get("trophy_sites",[]):
 		if pos.distance_to(Vector2(trophy.pos))<pad+45.:return false

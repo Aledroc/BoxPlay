@@ -375,7 +375,8 @@ func _side_brief(p:PlayerEntity)->void:
  var benefit:="В привале: пауза новых волн" if rest else (str(job.get("benefit","")) if not resource else "")
  var title_lines:=_wrap(str(job.get("title",job.codename)).to_upper(),w-20.,13,B)
  var status_lines:=_wrap(str(job.get("status","")),w-20.,11,F)
- var benefit_lines:=_wrap(benefit,w-20.,10,F) if map_open else []
+ var benefit_lines:Array[String]=[]
+ if map_open:benefit_lines=_wrap(benefit,w-20.,10,F)
  if not map_open and status_lines.size()>2:
   status_lines=status_lines.slice(0,2)
   status_lines[1]=_fit(status_lines[1]+"…",w-20.,F,11)
