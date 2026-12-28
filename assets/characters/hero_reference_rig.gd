@@ -203,7 +203,7 @@ func _solve_reference_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,n
 	# near/far depth so the boots retain their own projected lanes.
 	var lane_sign:=signf(rest_ankle.x-center)
 	var foot_width:=float((_parts[foot] as Sprite2D).texture.get_width())/_art_density
-	var lane_min:=minf(absf(rest_ankle.x-center),maxf(5.,foot_width*.34))
+	var lane_min:=minf(absf(rest_ankle.x-center)+2.5*maxf(_strength,_crouch),maxf(5.,foot_width*.42))
 	if absf(forward.x)<.45:
 		step_x=clampf(step_x,-absf(rest_ankle.x-center)*.63,absf(rest_ankle.x-center)*.63)
 	if lane_sign!=0 and (narrow+step_x-center)*lane_sign<lane_min:step_x=center+lane_sign*lane_min-narrow
@@ -234,9 +234,14 @@ func _solve_reference_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,n
 	var z:=-2 if near else -5
 	if depth_mix>.55:
 		z=-2 if depth_y>=0.0 else -5
-	_pose_joint(thigh,a_rot,z+2,Vector2(0,depth_y*.35*depth_mix))
-	_pose_joint(shin,b_rot,z+1,Vector2(0,depth_y*.325*depth_mix))
-	_pose_joint(foot,-torso.rotation-a_rot-b_rot+toe*(1.0-.82*depth_mix),z,Vector2(0,depth_y*.325*depth_mix))
+	# The gait target is already temporally blended, and is solved against
+	# the actual smoothed torso. Interpolating each IK joint a second time
+	# breaks that endpoint constraint when the bend changes side or the
+	# actor crouches across an octant; the ankle can swing into the torso.
+	# Apply this coherent chain together instead of blending angles alone.
+	super._pose_joint(thigh,a_rot,z+2,Vector2(0,depth_y*.35*depth_mix))
+	super._pose_joint(shin,b_rot,z+1,Vector2(0,depth_y*.325*depth_mix))
+	super._pose_joint(foot,-torso.rotation-a_rot-b_rot+toe*(1.0-.82*depth_mix),z,Vector2(0,depth_y*.325*depth_mix))
 	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
 	_foot_swing[limb]=sample.z>.5
 
