@@ -1080,15 +1080,17 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 			return
 	var target_len:=10.5 if radio else 8.0 if armed_beacon else 30.0
 	if not radio and not armed_beacon:
-		if wid in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite"]:
+		if wid in ["grenade","m26","m18_smoke","m34_wp"]:
+			target_len=7.0
+		elif wid in ["pistol","m1911","sw_model_10","flare_gun","mine","claymore","dynamite"]:
 			target_len=16.0
 		elif wid in ["m60","m67_recoilless","rocket","railgun","m72_law","flamethrower_m2a1"]:
 			target_len=35.0
 		elif wid in ["uzi","m3_grease_gun","tunnel_rat","xm177"]:
 			target_len=23.0
-		if not art_layout.is_empty():target_len=minf(target_len,21./maxf(.1,float(art_layout.aspect)))
+		if not art_layout.is_empty():target_len=minf(target_len,(9. if wid in ["grenade","m26","m18_smoke","m34_wp"] else 21.)/maxf(.1,float(art_layout.aspect)))
 	var max_dim := maxf(float(tex.get_width()), 1.0)
-	var sc := clampf(target_len / max_dim, 0.035, 1.0)
+	var sc := clampf(target_len / max_dim, 0.001, 1.0)
 	_weapon_sprite.scale = Vector2(sc, sc)
 	_weapon_sprite.position = _body_rig.hand_anchor(facing)+facing*(1.0 if radio or armed_beacon else target_len*.20) if _body_rig and _body_rig.is_configured() else Vector2(0,-14)+facing*10
 	_weapon_sprite.rotation = 0.0 if radio or armed_beacon else facing.angle()

@@ -485,6 +485,7 @@ func _build_ui()->void:
 	var board:=Panel.new();board.set_anchors_preset(Control.PRESET_FULL_RECT);board.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	board.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#192117"),Color("#746d4f"),2,3,0,0));_content.add_child(board)
 	var margin:=MarginContainer.new();_margin=margin;margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.minimum_size_changed.connect(_apply_fit.call_deferred)
 	margin.add_theme_constant_override("margin_left",18);margin.add_theme_constant_override("margin_right",18)
 	margin.add_theme_constant_override("margin_top",14);margin.add_theme_constant_override("margin_bottom",14);_content.add_child(margin)
 	var root:=VBoxContainer.new();root.add_theme_constant_override("separation",10);margin.add_child(root)
@@ -499,7 +500,7 @@ func _build_ui()->void:
 	_briefing_button.size_flags_horizontal=Control.SIZE_SHRINK_END
 	_briefing_button.pressed.connect(_open_briefing);balance.add_child(_briefing_button);_briefing_button.hide()
 	var bar:=ColorRect.new();bar.custom_minimum_size.y=3;bar.color=GOLD.darkened(.3);root.add_child(bar)
-	var cards:=HBoxContainer.new();cards.add_theme_constant_override("separation",10);cards.size_flags_vertical=Control.SIZE_EXPAND_FILL;root.add_child(cards)
+	var cards:=HBoxContainer.new();cards.add_theme_constant_override("separation",10);cards.size_flags_vertical=Control.SIZE_SHRINK_BEGIN;root.add_child(cards)
 	for i in MAX_PLAYERS:_build_card(cards,i+1)
 	var footer:=HBoxContainer.new();footer.custom_minimum_size.y=42;root.add_child(footer)
 	var back:=_button("НАЗАД [ESC]",14,Vector2(145,38));back.pressed.connect(close);footer.add_child(back)
@@ -580,7 +581,7 @@ func _apply_fit()->void:
 	var need:=BASE_SIZE
 	if is_instance_valid(_margin):
 		var minimum:=_margin.get_combined_minimum_size()
-		need=Vector2(maxf(need.x,minimum.x),maxf(need.y,minimum.y))
+		need=Vector2(maxf(need.x,minimum.x),maxf(570.,minimum.y+6.))
 	_content.size=need
 	var s:=minf(MAX_BOARD_SCALE,minf(safe_size.x/need.x,safe_size.y/need.y))
 	_content.scale=Vector2.ONE*s;_content.position=(size-need*s)*.5
@@ -642,7 +643,7 @@ func _build_card(parent:HBoxContainer,slot:int)->void:
 		st.button.pressed.connect(_open_stratagem.bind(i))
 		var dup:=_label("",9,GOLD);dup.visible=false;dup.clip_text=true;st.stack.add_child(dup);st["dup"]=dup
 		strats.append(st)
-	var spacer:=Control.new();spacer.size_flags_vertical=Control.SIZE_EXPAND_FILL;v.add_child(spacer)
+	var spacer:=Control.new();spacer.custom_minimum_size.y=6.;v.add_child(spacer)
 	var confirm:=_button("ГОТОВ",16,Vector2(230,40));confirm.pressed.connect(_on_ready_pressed);v.add_child(confirm)
 	_cards.append({"panel":card,"name":name,"rank":rank,"status":status,"presets":preset_buttons,"save":save,"preset_note":preset_note,"random":random_button,"weapons":[main,secondary,gren],"stratagems":strats,"machete":machete,"support":prep,"confirm":confirm})
 

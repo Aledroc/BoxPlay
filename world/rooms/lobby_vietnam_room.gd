@@ -205,7 +205,9 @@ func _build_camp_scene() -> void:
 		return
 	var ground := Node2D.new()
 	ground.name = "CampGround"
-	ground.z_index = -3
+	# The far boot is drawn at -5 inside the actor (+1): -4 in world space.
+	# Keep the opaque terrain below every articulated layer and ground cast.
+	ground.z_index = -12
 	add_child(ground)
 	move_child(ground, 0)
 

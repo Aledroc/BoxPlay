@@ -93,6 +93,7 @@ func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 	super._pose_joint(p,smooth_rot,z,smooth_pos-Vector2(_bases[p]))
 
 func held_visual_base_length()->float:
+	if _weapon_mode in ["grenade","m26","m18_smoke","m34_wp"]:return 7.
 	if _weapon_mode in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite"]:return 16.
 	if _weapon_mode in ["m60","m67_recoilless","rocket","railgun","m72_law","flamethrower_m2a1"]:return 35.
 	if _weapon_mode in ["uzi","m3_grease_gun","tunnel_rat","xm177"]:return 23.
@@ -103,7 +104,10 @@ func held_visual_is_compact()->bool:
 func held_visual_length()->float:
 	# A tall illustrated inventory prop must not cover an entire person.
 	# This is only the on-screen art envelope; item data is unchanged.
-	return minf(held_visual_base_length(),21./maxf(.1,_held_art_aspect))
+	return minf(held_visual_base_length(),_held_visual_max_height()/maxf(.1,_held_art_aspect))
+
+func _held_visual_max_height()->float:
+	return 9. if _weapon_mode in ["grenade","m26","m18_smoke","m34_wp"] else 21.
 
 
 func held_visual_pose()->Dictionary:
@@ -171,7 +175,7 @@ func _finish_held_visual()->void:
 		if absf(wrapf(candidate_angle-_held_axis.angle(),-PI,PI))<.45:
 			_held_axis=Vector2.from_angle(candidate_angle)
 			var nominal:=held_visual_length()
-			_held_length=clampf(actual_diff.length()/local_diff.length(),nominal*.86,minf(nominal*1.12,21./maxf(.1,_held_art_aspect)))
+			_held_length=clampf(actual_diff.length()/local_diff.length(),nominal*.86,minf(nominal*1.12,_held_visual_max_height()/maxf(.1,_held_art_aspect)))
 	_held_sprite_center=primary-_held_contact_offset(_held_near)
 	_held_sprite_angle=_held_axis.angle()
 	_held_grip_error=secondary.distance_to(_held_sprite_center+_held_contact_offset(other))
