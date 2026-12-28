@@ -12,7 +12,23 @@ func press_e()->void:
 	var e:=InputEventKey.new();e.keycode=KEY_E;e.pressed=true;world._input(e)
 func _ready()->void:_run.call_deferred()
 func _run()->void:
-	world=load("res://world/missions/mission_world.tscn").instantiate();world.mission_seed=22;world.difficulty_index=4;add_child(world)
+	var seed_value:=-1
+	for level in [4,5,8]:
+		var found:=false
+		for seed in range(1,81):
+			if not "side_medical_camp" in MissionGenerator.generate_summary(seed,level).side_types:continue
+			var plan:=MissionGenerator.generate(seed,level)
+			for entry in plan.side_objectives:
+				if entry.id!="side_medical_camp":continue
+				var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
+				if site.is_empty():continue
+				found=site.parcel_points.size()==3 and site.parts.size()==3
+				print("MEDICAL_SITE_PLAN seed=",seed," level=",level," ok=",found)
+				if found and level==4:seed_value=seed
+				if found:break
+			if found:break
+		if not found:get_tree().quit(1);return
+	world=load("res://world/missions/mission_world.tscn").instantiate();world.mission_seed=seed_value;world.difficulty_index=4;add_child(world)
 	var start:=Time.get_ticks_msec()
 	while world.phase=="landing" and Time.get_ticks_msec()-start<60000:await get_tree().process_frame
 	await frames(12)
@@ -20,17 +36,25 @@ func _run()->void:
 	for job in world.side_jobs:
 		if job.id=="side_medical_camp":camp=job;break
 	if not is_instance_valid(camp):check(false,"generated");get_tree().quit(1);return
-	var summary:=MissionGenerator.generate_summary(22,4)
-	var routes:=true
-	for p in [camp.search_position(0),camp.search_position(1),camp.desk_pos]:routes=routes and world.is_spawn_pos_walkable(p,8.)
+	var summary:=MissionGenerator.generate_summary(seed_value,4)
+	var entry:Dictionary={}
+	for candidate in world.plan.side_objectives:
+		if candidate.id=="side_medical_camp" and Vector2(candidate.pos)==camp.zone:entry=candidate;break
+	var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
+	var nav:RID=world.current_room.nav_region.get_navigation_map()
+	var routes:bool=not site.is_empty() and camp.points==site.parcel_points.slice(0,2) and camp.desk_pos==site.parcel_points[2] and site.parts.all(func(part):return not world.is_spawn_pos_walkable(part.pos,0.))
+	for p in [camp.search_position(0),camp.search_position(1),camp.desk_pos]:
+		var path:=NavigationServer2D.map_get_path(nav,world.landing_pos,p,true)
+		routes=routes and world.is_spawn_pos_walkable(p,8.) and path.size()>1 and Vector2(path[-1]).distance_to(p)<3.
+	if not routes:print("MEDICAL_SITE_ROUTE failed");get_tree().quit(1);return
 	check(summary.side_objective_count==world.side_jobs.size() and routes and world._side_bonus()==0,"generated, accessible, optional")
 	check(not camp.stock_available() and camp.stock_left==0 and camp.aid_rolls.all(func(roll):return not roll.visible),"no stock before actual restoration")
 	var player:=world._get_local_player();world.set_process(false);world.set_physics_process(false);player.set_physics_process(false)
-	player.global_position=camp.zone+Vector2(46,125.)
+	player.global_position=camp.search_position(0)+Vector2(12.,18.)
 	world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
-	world.camera.global_position=camp.zone+Vector2(0,20);world.camera.reset_physics_interpolation();world.camera.force_update_scroll();await frames(4)
+	world.camera.zoom=Vector2(.94,.94);world.camera.global_position=camp.zone+Vector2(0,-25);world.camera.reset_physics_interpolation();world.camera.force_update_scroll();await frames(4)
 	if OS.get_cmdline_user_args().has("--capture"):
-		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-medical-before.png")
+		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-medical-site/capture.png")
 	camp.tick(8.);var not_near:bool=camp.count()==0
 	# Walking through the bed cannot gain progress. E deliberately reveals
 	# the record; another nearby E collects it. A duplicate old action
@@ -84,7 +108,7 @@ func _run()->void:
 	player.global_position=camp.desk_pos+Vector2(12.,18.);world._update_dispatch_prompt(player)
 	check(world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("[E] АПТЕЧКА"),"local E and remaining stock visible")
 	if OS.get_cmdline_user_args().has("--capture"):
-		world.camera.global_position=camp.zone+Vector2(0,20);world.camera.reset_smoothing();world.camera.force_update_scroll()
+		world.camera.zoom=Vector2(.94,.94);world.camera.global_position=camp.zone+Vector2(0,-25);world.camera.reset_smoothing();world.camera.force_update_scroll()
 		world._markers.queue_redraw();await frames(2);await RenderingServer.frame_post_draw
 		var dest:=OS.get_environment("BL_CROWD_CAPTURE")
 		get_viewport().get_texture().get_image().save_png(dest if not dest.is_empty() else "/tmp/lotus-medical-after.png")

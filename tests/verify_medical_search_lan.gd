@@ -49,7 +49,13 @@ func _process(_delta:float)->void:
 	if now-begin>120000:push_error("MEDICAL_LAN timeout host="+str(host)+" step="+str(step)+" expected="+str(expected));get_tree().quit(1);return
 	if busy:return
 	if host and not launched and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
-		launched=true;nm.start_operation(22,LEVEL,{})
+		var seed_value:=-1
+		for seed in range(1,81):
+			if not "side_medical_camp" in MissionGenerator.generate_summary(seed,LEVEL).side_types:continue
+			var plan:=MissionGenerator.generate(seed,LEVEL)
+			if plan.side_objectives.any(func(entry):return entry.id=="side_medical_camp" and not plan.mission_side_sites.get(entry.index,{}).is_empty()):seed_value=seed;break
+		if seed_value<0:get_tree().quit(1);return
+		launched=true;nm.start_operation(seed_value,LEVEL,{})
 	if not is_instance_valid(world):
 		world=get_tree().current_scene as MissionWorld
 		if not is_instance_valid(world):return
@@ -63,6 +69,12 @@ func _process(_delta:float)->void:
 			if world.side_jobs[i].id=="side_medical_camp":camp=world.side_jobs[i];camp_index=i;break
 		if camp==null:get_tree().quit(1);return
 		if host and nm.client_ping_requested.is_connected(world._on_client_ping_requested):nm.client_ping_requested.disconnect(world._on_client_ping_requested)
+		var entry:Dictionary={}
+		for candidate_entry in world.plan.side_objectives:
+			if candidate_entry.id=="side_medical_camp" and Vector2(candidate_entry.pos)==camp.zone:entry=candidate_entry;break
+		var site:Dictionary=world.plan.mission_side_sites.get(entry.get("index",-1),{})
+		_check(not site.is_empty() and camp.points==site.parcel_points.slice(0,2) and camp.desk_pos==site.parcel_points[2],"authored infirmary cots and archive")
+		print("MEDICAL_SITE_HASH ",hash([site.get("parts",[]),site.get("parcel_points",[])]))
 		print("MEDICAL_LAN_READY host=",host," camp=",camp_index)
 	if host:
 		if ack==step and step<7:

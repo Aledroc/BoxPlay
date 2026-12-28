@@ -45,20 +45,25 @@ var state:Dictionary={}
 
 func setup(owner:Node,entry:Dictionary)->void:
 	world=owner;id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp);zone=Vector2(entry.pos)
-	var dirt:=Sprite2D.new();dirt.texture=EARTH;dirt.position=zone+Vector2(0,12);dirt.scale=Vector2.ONE*(285./EARTH.get_width());dirt.modulate.a=.36;world.add_child(dirt)
-	_sprite(_atlas(Rect2(718,89,349,296)),zone+Vector2(-13,-57),159.,"tent_hq")
-	_sprite(_atlas(Rect2(386,797,316,218)),zone+Vector2(-13,-1),89.,"platform",0)
-	_sprite(_atlas(Rect2(55,775,276,256)),zone+Vector2(98,-50),67.,"crates")
-	_sprite(_atlas(Rect2(1108,763,286,279)),zone+Vector2(-104,-33),49.,"ammo")
-	_sprite(SIGN,zone+Vector2(45,-1),31.,"samples")
-	points.assign([zone+Vector2(-78.,23.),zone+Vector2(78.,23.)])
+	var site:Dictionary=world.plan.get("mission_side_sites",{}).get(int(entry.index),{})
+	var authored:Array=site.get("parcel_points",[])
+	var has_site:bool=authored.size()==3 and authored.all(func(point):return world.is_spawn_pos_walkable(Vector2(point)))
+	if not has_site:
+		var dirt:=Sprite2D.new();dirt.texture=EARTH;dirt.position=zone+Vector2(0,12);dirt.scale=Vector2.ONE*(285./EARTH.get_width());dirt.modulate.a=.36;world.add_child(dirt)
+		_sprite(_atlas(Rect2(718,89,349,296)),zone+Vector2(-13,-57),159.,"tent_hq")
+		_sprite(_atlas(Rect2(386,797,316,218)),zone+Vector2(-13,-1),89.,"platform",0)
+		_sprite(_atlas(Rect2(55,775,276,256)),zone+Vector2(98,-50),67.,"crates")
+		_sprite(_atlas(Rect2(1108,763,286,279)),zone+Vector2(-104,-33),49.,"ammo")
+		_sprite(SIGN,zone+Vector2(45,-1),31.,"samples")
+		points.assign([zone+Vector2(-78.,23.),zone+Vector2(78.,23.)])
+	else:points.assign(authored.slice(0,2))
 	for i in points.size():
 		var p:=points[i]
 		cots.append(_sprite(CHECKED,p,71.))
 		# The actual document takes the same iso axes as the bed. The
 		# original checked mattress has no paper baked into it.
 		found_papers.append(_sprite(CARD if i==0 else REGISTER,p+Vector2(4.,-7.),24. if i==0 else 31.,"samples",3))
-	desk_pos=zone+Vector2(0,74.);desk=_sprite(DESK,desk_pos,52.)
+	desk_pos=Vector2(authored[2]) if has_site else zone+Vector2(0,74.);desk=_sprite(DESK,desk_pos,52.)
 	for i in points.size():
 		filed_papers.append(_sprite(CARD if i==0 else REGISTER,desk_pos+Vector2(-9.+i*17.,-7.),21. if i==0 else 27.,"samples",3))
 	# Existing archive chest surface; actual remaining native rolled kits,

@@ -120,6 +120,11 @@ const SIDE_INFECTED_PARTS:=[
 	{"role":"infected_bench","art":"camp_broken_bench.svg","at":Vector2(116,-58),"width":86.,"foot":Vector2(62,31),"anchor":.83,"shadow_kind":"samples"},
 	{"role":"infected_store","art":"camp_empty_store.svg","at":Vector2(88,135),"width":70.,"foot":Vector2(46,27),"anchor":.84,"shadow_kind":"samples"}
 ]
+const SIDE_MEDICAL_PARTS:=[
+	{"role":"medical_awning","art":"medical_canvas_awning.svg","at":Vector2(-139,-115),"width":122.,"foot":Vector2(82,42),"anchor":.83,"shadow_kind":"hut"},
+	{"role":"medical_supply_rack","art":"medical_supply_rack.svg","at":Vector2(139,-74),"width":76.,"foot":Vector2(52,30),"anchor":.85,"shadow_kind":"samples"},
+	{"role":"medical_archive_hut","art":"medical_archive_hut.svg","at":Vector2(36,176),"width":108.,"foot":Vector2(72,40),"anchor":.83,"shadow_kind":"hut"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -216,24 +221,24 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 	var sites:Dictionary={}
 	for entry in plan.side_objectives:
 		var kind:=str(entry.id)
-		if kind not in ["side_cache","side_jammer","side_mia","side_sam","side_infected_camp"]:continue
-		var placement:=_side_site_layout(plan,entry,SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else (SIDE_FIELD_PARTS if kind=="side_sam" else SIDE_INFECTED_PARTS))))
+		if kind not in ["side_cache","side_jammer","side_mia","side_sam","side_infected_camp","side_medical_camp"]:continue
+		var placement:=_side_site_layout(plan,entry,SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else (SIDE_FIELD_PARTS if kind=="side_sam" else (SIDE_INFECTED_PARTS if kind=="side_infected_camp" else SIDE_MEDICAL_PARTS)))))
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
 		sites[int(entry.index)]=placement
 		if placement.access_path.size()>=2:roads.append(placement.access_path)
-		if kind=="side_infected_camp":
+		if kind in ["side_infected_camp","side_medical_camp"]:
 			# The native foliage scatter respects physical ground art as
 			# a small prop exclusion. Keep each broad growth visible and
 			# its surrounding ground accessible without a new straight road.
 			for i in placement.parcel_points.size():
 				var point:Vector2=placement.parcel_points[i]
-				plan.props.append({"kind":"site_ground","tex":ROOT+"nest_forest_floor.svg","pos":point,"target_w":132.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"infected_growth_ground_"+str(i),"ground_art":true})
+				plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if kind=="side_infected_camp" else "village_dirt.svg"),"pos":point,"target_w":132.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("infected_growth_ground_" if kind=="side_infected_camp" else "medical_record_ground_")+str(i),"ground_art":true})
 		for part in placement.parts:
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
 			_paint_compound_soil(plan,Rect2(p-Vector2(59,45),Vector2(118,90)),sid)
-			plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if kind=="side_infected_camp" else "village_dirt.svg"),"pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else ("transcript_ground_" if kind=="side_jammer" else ("mia_ground_" if kind=="side_mia" else ("field_ground_" if kind=="side_sam" else "infected_ground_"))))+str(part.role),"ground_art":true})
+			plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if kind=="side_infected_camp" else "village_dirt.svg"),"pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else ("transcript_ground_" if kind=="side_jammer" else ("mia_ground_" if kind=="side_mia" else ("field_ground_" if kind=="side_sam" else ("infected_ground_" if kind=="side_infected_camp" else "medical_ground_")))))+str(part.role),"ground_art":true})
 			plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot})
 			var col:Dictionary={"kind":"site_structure","type":"rect","pos":p,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":part.role}
 			plan.chunk_colliders.append(col)
@@ -257,6 +262,15 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		for part in parts:
 			var pos:Vector2=part.pos
 			var point:Vector2=(pos+pos.direction_to(zone)*(Vector2(part.foot).length()*.5+26.)).snapped(Vector2(.25,.25))
+			if str(entry.id)=="side_medical_camp":
+				point=Vector2.INF
+				var side_gap:=float(part.width)*.5+43.
+				for offset in [Vector2(side_gap,14),Vector2(-side_gap,14),Vector2(side_gap,35),Vector2(-side_gap,35)]:
+					var trial:Vector2=(pos+offset).snapped(Vector2(.25,.25))
+					var approach:=trial+Vector2(0,26.)
+					if not _safe(plan,trial,25.,entry,false) or not _safe(plan,approach,25.,entry,false) or trial.distance_to(zone)<45. or trial.distance_to(zone)>245. or parts.any(func(p):return trial.distance_to(Vector2(p.pos))<float(p.width)*.5+35. or approach.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+22.) or points.any(func(p):return trial.distance_to(p)<82.):continue
+					point=trial;break
+				if not point.is_finite():break
 			# The original growth sprites are broad. Place them beside a
 			# furnishing on visible ground, not apparently on its surface.
 			if str(entry.id)=="side_infected_camp":
