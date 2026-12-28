@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="636" height="510" viewBox="0 0 106 85">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<path d="M5 64L40 44 101 69 67 84Z" fill="#60492b" opacity=".53" stroke="none"/>
+<path d="M10 61L42 44 99 68 67 83Z" fill="#a88d58" stroke-width="2.5"/>
+<path d="M13 25L19 22 19 65 13 68Z M64 48L70 45 70 77 64 80Z M93 32L99 29 99 68 93 71Z" fill="#967947" stroke-width="2.3"/>
+<path d="M18 45L43 32 65 43 40 56 40 67 18 57Z" fill="#a08a52" stroke-width="2.4"/>
+<path d="M23 47L37 53M23 53L37 59M46 51L61 43" fill="none" stroke="#705a33" stroke-width="1.5"/>
+<!-- Raised covered storage deck and tied spare boxes. -->
+<path d="M70 56L84 48 94 52 80 61 80 72 70 68Z" fill="#9d8855" stroke-width="1.8"/>
+<path d="M80 61L94 52 94 63 80 72Z" fill="#625739" stroke-width="1.6"/>
+<path d="M76 58L86 52M80 65L94 57" fill="none" stroke="#76633e" stroke-width="1.2"/>
+<path d="M11 61L67 83 67 85 11 65Z" fill="#7a613a" stroke-width="1.5"/>
+<path d="M5 25L38 4 104 31 69 54Z" fill="#a18e58" stroke-width="3.3"/>
+<path d="M5 25L69 54 69 59 5 31Z M69 54L104 31 104 36 69 59Z" fill="#6c5a35" stroke-width="2.5"/>
+<path d="M38 4L69 54 104 31Z" fill="#858054" stroke="none"/>
+<path d="M12 25L38 8 45 11 19 28Z" fill="#c6ad70" stroke="none"/>
+<path d="M22 17L85 44M34 9L98 34M38 4L69 54" fill="none" stroke="#786237" stroke-width="1.6"/>
+<path d="M14 28L16 34M26 34L29 40M44 42L47 48M61 49L64 55" stroke="#b09a60" stroke-width="1.5"/>
+</g></svg>

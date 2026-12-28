@@ -16,7 +16,7 @@ func _run()->void:
 				if entry.id!="side_jammer":continue
 				var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
 				if site.is_empty():continue
-				found=site.parcel_points.size()==3 and site.parts.size()==3
+				found=site.parts.any(func(part):return part.role=="transcript_shed" and float(part.width)>=156.) and site.parcel_points.size()==3 and site.parts.size()==3
 				print("TRANSCRIPT_SITE_PLAN seed=",seed," level=",level," ok=",found)
 				if found and level==2:seed_value=seed
 				if found:break

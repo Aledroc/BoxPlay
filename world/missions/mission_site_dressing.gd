@@ -102,11 +102,11 @@ const NEST_FOREST_PARTS:=[
 	{"role":"nest_rocks","art":"nest_moss_stones.svg","at":Vector2(28,186),"width":82.,"foot":Vector2(59,38),"anchor":.79,"shadow_kind":"samples"}
 ]
 const SIDE_CACHE_PARTS:=[
-	{"role":"cache_lean_to","art":"cache_bamboo_lean_to.svg","at":Vector2(-118,-86),"width":91.,"foot":Vector2(62,34),"anchor":.82,"shadow_kind":"hut"},
+	{"role":"cache_lean_to","art":"cache_covered_store.svg","at":Vector2(-153,-110),"width":154.,"foot":Vector2(103,59),"anchor":.82,"shadow_kind":"hut"},
 	{"role":"cache_crates","art":"cache_crates_tarp.svg","at":Vector2(110,69),"width":70.,"foot":Vector2(52,30),"anchor":.81,"shadow_kind":"samples"}
 ]
 const SIDE_TRANSCRIPT_PARTS:=[
-	{"role":"transcript_shed","art":"transcript_radio_shed.svg","at":Vector2(-126,-111),"width":97.,"foot":Vector2(64,39),"anchor":.82,"shadow_kind":"hut"},
+	{"role":"transcript_shed","art":"transcript_record_house.svg","at":Vector2(-156,-131),"width":174.,"foot":Vector2(114,66),"anchor":.82,"shadow_kind":"hut"},
 	{"role":"transcript_crate","art":"transcript_record_crate.svg","at":Vector2(118,-45),"width":63.,"foot":Vector2(48,28),"anchor":.81,"shadow_kind":"samples"},
 	{"role":"transcript_stand","art":"transcript_paper_stand.svg","at":Vector2(24,128),"width":71.,"foot":Vector2(48,29),"anchor":.85,"shadow_kind":"samples"}
 ]
@@ -237,7 +237,7 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 		if kind not in ["side_cache","side_jammer","side_mia","side_sam","side_infected_camp","side_medical_camp","side_waypost"]:continue
 		var definitions:Array=SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else (SIDE_FIELD_PARTS if kind=="side_sam" else (SIDE_INFECTED_PARTS if kind=="side_infected_camp" else (SIDE_MEDICAL_PARTS if kind=="side_medical_camp" else SIDE_WAYPOST_PARTS)))))
 		var placement:=_medical_ward_layout(plan,entry) if kind=="side_medical_camp" else _side_site_layout(plan,entry,definitions)
-		if placement.is_empty() and kind=="side_medical_camp":placement=_side_site_layout(plan,entry,definitions,true)
+		if placement.is_empty() and kind in ["side_medical_camp","side_cache","side_jammer"]:placement=_side_site_layout(plan,entry,definitions,true)
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
 		sites[int(entry.index)]=placement
@@ -347,8 +347,9 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		for definition in definitions:
 			var item:Dictionary=definition.duplicate()
 			if compact:
-				item.width=float(item.width)*.80
-				item.foot=Vector2(item.foot)*.80
+				var scale:=.90 if str(item.role) in ["cache_lean_to","transcript_shed"] else .80
+				item.width=float(item.width)*scale
+				item.foot=Vector2(item.foot)*scale
 				item.at=Vector2(item.at)*.85
 			var foot:Vector2=item.foot
 			var placed:=false
@@ -363,6 +364,14 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		for part in parts:
 			var pos:Vector2=part.pos
 			var point:Vector2=(pos+pos.direction_to(zone)*(Vector2(part.foot).length()*.5+26.)).snapped(Vector2(.25,.25))
+			if str(part.role) in ["cache_lean_to","transcript_shed"]:
+				point=Vector2.INF
+				var gap:=float(part.width)*.5+30.
+				for direction in [Vector2(-.42,.91),Vector2(.16,.99),Vector2(-.75,.65),Vector2(.75,.65),Vector2(-1,0),Vector2(1,0)]:
+					var trial:Vector2=(pos+direction.normalized()*gap).snapped(Vector2(.25,.25))
+					if _safe(plan,trial,20.,entry,false) and trial.distance_to(zone)>=44. and not parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+22.) and not points.any(func(p):return trial.distance_to(p)<60.):
+						point=trial;break
+				if not point.is_finite():break
 			if str(part.role) in ["waypost_map_lectern","waypost_radio_bench"]:
 				point=Vector2.INF
 				for offset in [Vector2(0,58),Vector2(55,30),Vector2(-55,30),Vector2(65,0),Vector2(-65,0)]:
