@@ -125,6 +125,14 @@ const SIDE_MEDICAL_PARTS:=[
 	{"role":"medical_supply_rack","art":"medical_supply_rack.svg","at":Vector2(139,-74),"width":76.,"foot":Vector2(52,30),"anchor":.85,"shadow_kind":"samples"},
 	{"role":"medical_archive_hut","art":"medical_archive_hut.svg","at":Vector2(36,176),"width":108.,"foot":Vector2(72,40),"anchor":.83,"shadow_kind":"hut"}
 ]
+# Retain the existing authored native waypost sprites, but place them
+# during map generation so their physical footprints participate in navigation.
+const SIDE_WAYPOST_PARTS:=[
+	{"role":"waypost_map_lectern","art":"res://assets/missions/waypost/chart_lectern.svg","at":Vector2(-125,-58),"width":79.,"foot":Vector2(60,22),"anchor":.83,"shadow_kind":"samples"},
+	{"role":"waypost_radio_bench","art":"res://assets/missions/waypost/recording_bench.svg","at":Vector2(130,61),"width":58.,"foot":Vector2(42,21),"anchor":.83,"shadow_kind":"samples"},
+	{"role":"waypost_shelter","art":"res://assets/missions/waypost/nipa_shelter.svg","at":Vector2(13,-146),"width":112.,"foot":Vector2(62,34),"anchor":.82,"shadow_kind":"hut"},
+	{"role":"waypost_notice","art":"res://assets/missions/waypost/notice_board.svg","at":Vector2(-105,112),"width":64.,"foot":Vector2(42,16),"anchor":.87,"shadow_kind":"samples"}
+]
 const TERRACE_HALF:=Vector2(230,185)
 
 # A continuous game-elevation profile, with a walkable slope. Height feeds
@@ -205,7 +213,7 @@ static func populate(plan:Dictionary)->void:
 		for part in placement.parts:
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
-			plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot,"flip_h":part.get("flip_h",false)})
+			plan.props.append({"kind":part.shadow_kind,"tex":str(part.art) if str(part.art).begins_with("res://") else ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot,"flip_h":part.get("flip_h",false)})
 			# Physical footprint is centered on the authored ground anchor.
 			var col:Dictionary={"kind":"site_structure","type":"rect","pos":p,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":part.role}
 			plan.chunk_colliders.append(col)
@@ -221,25 +229,25 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 	var sites:Dictionary={}
 	for entry in plan.side_objectives:
 		var kind:=str(entry.id)
-		if kind not in ["side_cache","side_jammer","side_mia","side_sam","side_infected_camp","side_medical_camp"]:continue
-		var placement:=_side_site_layout(plan,entry,SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else (SIDE_FIELD_PARTS if kind=="side_sam" else (SIDE_INFECTED_PARTS if kind=="side_infected_camp" else SIDE_MEDICAL_PARTS)))))
+		if kind not in ["side_cache","side_jammer","side_mia","side_sam","side_infected_camp","side_medical_camp","side_waypost"]:continue
+		var placement:=_side_site_layout(plan,entry,SIDE_CACHE_PARTS if kind=="side_cache" else (SIDE_TRANSCRIPT_PARTS if kind=="side_jammer" else (SIDE_MIA_PARTS if kind=="side_mia" else (SIDE_FIELD_PARTS if kind=="side_sam" else (SIDE_INFECTED_PARTS if kind=="side_infected_camp" else (SIDE_MEDICAL_PARTS if kind=="side_medical_camp" else SIDE_WAYPOST_PARTS))))))
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
 		sites[int(entry.index)]=placement
 		if placement.access_path.size()>=2:roads.append(placement.access_path)
-		if kind in ["side_infected_camp","side_medical_camp"]:
+		if kind in ["side_infected_camp","side_medical_camp","side_waypost"]:
 			# The native foliage scatter respects physical ground art as
 			# a small prop exclusion. Keep each broad growth visible and
 			# its surrounding ground accessible without a new straight road.
 			for i in placement.parcel_points.size():
 				var point:Vector2=placement.parcel_points[i]
-				plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if kind=="side_infected_camp" else "village_dirt.svg"),"pos":point,"target_w":132.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("infected_growth_ground_" if kind=="side_infected_camp" else "medical_record_ground_")+str(i),"ground_art":true})
+				plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if kind=="side_infected_camp" else "village_dirt.svg"),"pos":point,"target_w":132.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("infected_growth_ground_" if kind=="side_infected_camp" else ("medical_record_ground_" if kind=="side_medical_camp" else "waypost_action_ground_"))+str(i),"ground_art":true})
 		for part in placement.parts:
 			var p:Vector2=part.pos
 			var foot:Vector2=part.foot
 			_paint_compound_soil(plan,Rect2(p-Vector2(59,45),Vector2(118,90)),sid)
-			plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if kind=="side_infected_camp" else "village_dirt.svg"),"pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else ("transcript_ground_" if kind=="side_jammer" else ("mia_ground_" if kind=="side_mia" else ("field_ground_" if kind=="side_sam" else ("infected_ground_" if kind=="side_infected_camp" else "medical_ground_")))))+str(part.role),"ground_art":true})
-			plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot})
+			plan.props.append({"kind":"site_ground","tex":ROOT+("nest_forest_floor.svg" if kind=="side_infected_camp" else "village_dirt.svg"),"pos":p,"target_w":118.,"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":("cache_ground_" if kind=="side_cache" else ("transcript_ground_" if kind=="side_jammer" else ("mia_ground_" if kind=="side_mia" else ("field_ground_" if kind=="side_sam" else ("infected_ground_" if kind=="side_infected_camp" else ("medical_ground_" if kind=="side_medical_camp" else "waypost_ground_"))))))+str(part.role),"ground_art":true})
+			plan.props.append({"kind":part.shadow_kind,"tex":str(part.art) if str(part.art).begins_with("res://") else ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot})
 			var col:Dictionary={"kind":"site_structure","type":"rect","pos":p,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":part.role}
 			plan.chunk_colliders.append(col)
 			plan.obstacles.append(col)
@@ -262,6 +270,13 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 		for part in parts:
 			var pos:Vector2=part.pos
 			var point:Vector2=(pos+pos.direction_to(zone)*(Vector2(part.foot).length()*.5+26.)).snapped(Vector2(.25,.25))
+			if str(part.role) in ["waypost_map_lectern","waypost_radio_bench"]:
+				point=Vector2.INF
+				for offset in [Vector2(0,58),Vector2(55,30),Vector2(-55,30),Vector2(65,0),Vector2(-65,0)]:
+					var trial:Vector2=(pos+offset).snapped(Vector2(.25,.25))
+					if _safe(plan,trial,20.,entry,false) and trial.distance_to(zone)>=44. and not parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+22.) and not points.any(func(p):return trial.distance_to(p)<60.):
+						point=trial;break
+				if not point.is_finite():break
 			if str(entry.id)=="side_medical_camp":
 				point=Vector2.INF
 				var side_gap:=float(part.width)*.5+43.

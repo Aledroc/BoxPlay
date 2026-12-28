@@ -29,16 +29,26 @@ var state:Dictionary={}
 
 func setup(owner:Node,entry:Dictionary)->void:
 	world=owner;id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp);zone=Vector2(entry.pos)
-	var dirt:=Sprite2D.new();dirt.texture=EARTH;dirt.position=zone+Vector2(0,5);dirt.scale=Vector2.ONE*(278./EARTH.get_width());dirt.modulate.a=.43;dirt.z_index=-1;world.add_child(dirt)
-	# Independent civilian evacuation artwork, native earth palette and perspective.
-	_prop(SHELTER,zone+Vector2(-87,-14),90.,"shelter",Vector2(48,26))
-	_prop(BOARD,zone+Vector2(14,-31),64.,"board",Vector2(42,16))
-	_prop(BUNDLES,zone+Vector2(77,-41),74.,"reed_bundles",Vector2(78,14))
-	_prop(LECTERN,zone+Vector2(-16,46),79.,"map_table",Vector2(60,22))
-	_prop(BENCH,zone+Vector2(91,29),58.,"radio",Vector2(42,21))
-	_prop(LUGGAGE,zone+Vector2(-108,56),49.,"luggage",Vector2(34,20))
-	lamp=_prop(LAMP_IDLE,zone+Vector2(135,44),30.,"samples")
-	map_pos=zone+Vector2(-16,83);radio_pos=zone+Vector2(91,66)
+	var site:Dictionary=world.plan.get("mission_side_sites",{}).get(int(entry.index),{})
+	var authored:Array=site.get("parcel_points",[])
+	var has_site:bool=authored.size()==4 and authored.all(func(point):return world.is_spawn_pos_walkable(Vector2(point)))
+	if not has_site:
+		var dirt:=Sprite2D.new();dirt.texture=EARTH;dirt.position=zone+Vector2(0,5);dirt.scale=Vector2.ONE*(278./EARTH.get_width());dirt.modulate.a=.43;dirt.z_index=-1;world.add_child(dirt)
+		# Independent civilian evacuation artwork, native earth palette and perspective.
+		_prop(SHELTER,zone+Vector2(-87,-14),90.,"shelter",Vector2(48,26))
+		_prop(BOARD,zone+Vector2(14,-31),64.,"board",Vector2(42,16))
+		_prop(BUNDLES,zone+Vector2(77,-41),74.,"reed_bundles",Vector2(78,14))
+		_prop(LECTERN,zone+Vector2(-16,46),79.,"map_table",Vector2(60,22))
+		_prop(BENCH,zone+Vector2(91,29),58.,"radio",Vector2(42,21))
+		_prop(LUGGAGE,zone+Vector2(-108,56),49.,"luggage",Vector2(34,20))
+		lamp=_prop(LAMP_IDLE,zone+Vector2(135,44),30.,"samples")
+		map_pos=zone+Vector2(-16,83);radio_pos=zone+Vector2(91,66)
+	else:
+		map_pos=Vector2(authored[0]);radio_pos=Vector2(authored[1])
+		var lamp_pos:=radio_pos
+		for offset in [Vector2(30,18),Vector2(-30,18),Vector2(0,35)]:
+			if world.is_spawn_pos_walkable(radio_pos+offset,8.):lamp_pos=radio_pos+offset;break
+		lamp=_prop(LAMP_IDLE,lamp_pos,30.,"samples")
 	_update_art()
 
 func _prop(tex:Texture2D,foot:Vector2,width:float,kind:String,footprint:=Vector2.ZERO)->Sprite2D:
