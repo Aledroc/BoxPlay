@@ -689,14 +689,16 @@ func _sync_visuals(delta: float) -> void:
 		_body_rig.set_attack_stage(stage,charge)
 		var reference_hero:bool=_body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
 		var beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
-		if reference_hero:
+		var held_rig:bool=_body_rig.has_method("uses_held_pose") and _body_rig.uses_held_pose()
+		if held_rig:
+			_body_rig.set_held_presentation(parent is PlayerEntity and parent.is_game_focus_held(),float(parent.confirmed_shot_pose)/.12 if parent is PlayerEntity else 0.)
 			_body_rig.set_reference_item_mode(not social and not radio and not beacon and throwing<=0. and not brushing and not aiding)
 			if is_instance_valid(weapon) and not social and not radio and not beacon and throwing<=0. and not brushing and not aiding:
 				var art:=_get_weapon_sprite_tex(str(weapon.weapon_id))
 				var layout:=_held_art_layout(art,_body_rig.held_visual_is_compact())
 				_body_rig.set_held_art_layout(float(layout.aspect),Vector2(layout.near),Vector2(layout.far))
 		var armed:bool=_active_skin not in ENEMY_SKINS
-		if reference_hero:armed=weapon!=null or radio or beacon
+		if held_rig:armed=weapon!=null or radio or beacon
 		if brushing or suspended or social or aiding:armed=false
 		var pose_tint:Color=char_sprite.modulate
 		if _body_rig.has_method("uses_enemy_reference_pose") and _body_rig.uses_enemy_reference_pose():
@@ -1042,7 +1044,7 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 		_weapon_sprite.visible = false
 		_hide_weapon_branch_overlay()
 		return
-	var reference_pose:bool=not radio and not armed_beacon and _body_rig and _body_rig.has_method("uses_reference_pose") and _body_rig.uses_reference_pose()
+	var reference_pose:bool=not radio and not armed_beacon and _body_rig and _body_rig.has_method("uses_held_pose") and _body_rig.uses_held_pose()
 	var pose:Dictionary=_body_rig.held_visual_pose() if reference_pose else {}
 	var art_layout:Dictionary={}
 	if not radio and not armed_beacon:
@@ -1054,8 +1056,6 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 	if reference_pose:
 		if bool(pose.visible):
 			_weapon_sprite.position=pose.position
-			if parent is PlayerEntity and parent.confirmed_shot_pose>0.:
-				_weapon_sprite.position-=Vector2.from_angle(float(pose.angle))*2.2*(parent.confirmed_shot_pose/.12)
 			_weapon_sprite.rotation=float(pose.angle)
 			_weapon_sprite.scale=Vector2.ONE*float(pose.length)/maxf(1.,float(tex.get_width()))
 			_weapon_sprite.flip_v=bool(pose.flip_v)

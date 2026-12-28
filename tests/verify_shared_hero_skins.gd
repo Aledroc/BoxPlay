@@ -16,15 +16,17 @@ func _ready()->void:
 	for p in rig.ORDER:bones[p]=rig._bones[p].get_instance_id()
 	var shared_layout:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/skeletons/hero_shared_layout.json"))
 	var atlases:Dictionary={}
-	for sid in rig.REFERENCE_SKINS:
-		actor.skin_id=sid;vis._sync_visuals(.05)
-		check(rig.uses_reference_pose() and rig.part_count()==15 and rig._skin_data.layout_id==shared_layout.layout_id,"live hero opted into shared 15-part layout: "+sid)
+	for sid in rig.REFERENCE_SKINS+["chief","deadpool"]:
+		actor.skin_id=sid;actor.stamina=actor.max_stamina;vis._sync_visuals(.05)
+		var shared:bool=sid in rig.REFERENCE_SKINS
+		check(rig.uses_held_pose() and rig.part_count()==15 and (not shared or rig._skin_data.get("layout_id","")==shared_layout.layout_id),"live hero uses full 15-part presentation: "+sid)
 		check(rig._skeleton.get_instance_id()==skeleton_id,"same Skeleton2D instance: "+sid)
 		for p in rig.ORDER:
 			check(rig._bones[p].get_instance_id()==bones[p],"same anatomical bone: "+sid+"/"+p)
-		for d in shared_layout.directions:
-			for p in shared_layout.directions[d]:
-				check(rig._skin_data.directions[d][p].joint==shared_layout.directions[d][p],"fixed anatomical layout "+sid+"/"+d+"/"+p)
+		if shared:
+			for d in shared_layout.directions:
+				for p in shared_layout.directions[d]:
+					check(rig._skin_data.directions[d][p].joint==shared_layout.directions[d][p],"fixed anatomical layout "+sid+"/"+d+"/"+p)
 		Input.action_press("p1_move_up");await wait_frames(16)
 		check(rig._direction==6 and rig._locomotion_mode=="walk","live back gait: "+sid)
 		var rear:Rect2=rig.get_part("head").texture.region
@@ -50,7 +52,7 @@ func _ready()->void:
 	for sid in atlases:distinct[atlases[sid]]=true
 	check(distinct.size()==atlases.size(),"each skin has independent texture atlas")
 	actor.skin_id="chief";vis._sync_visuals(.05)
-	check(not rig.uses_reference_pose() and rig._skeleton.get_instance_id()==skeleton_id,"unmigrated hero stays on legacy art")
+	check(not rig.uses_reference_pose() and rig.uses_held_pose() and rig._skeleton.get_instance_id()==skeleton_id,"older hero retains native atlas plus shared held presentation")
 	for e in failures:push_error(e)
 	if failures.is_empty():print("PASS: all live opted-in independently authored skins reuse the same 15 anatomical bones, front/back art, run/crouch/stop, held sprite and exact pivots")
 	get_tree().quit(0 if failures.is_empty() else 1)

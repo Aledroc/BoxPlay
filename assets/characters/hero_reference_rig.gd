@@ -1,7 +1,7 @@
 extends "res://assets/characters/rig_visual.gd"
 
-# Shared hero skeleton for individually authored skins. Unmigrated heroes
-# and each enemy use their existing base rigs until their art is ready.
+# Shared presentation solver on the native 15-part heroes. Older artwork
+# retains its own anatomical layout and rendering dimensions.
 const REFERENCE_SKINS:=["boxhead","boykisser","gordon","mando","bambo","bond","leon","rambo","swat","gijoe","kratos","robocop"]
 const HERO_LAYOUT_PATH:="res://assets/characters/skeletons/hero_shared_layout.json"
 static var _hero_layout:Dictionary={}
@@ -22,6 +22,10 @@ var _held_near:="left"
 var _held_facing:=Vector2.DOWN
 var _held_length:=30.0
 var _held_grip_error:=0.0
+var _held_solving:=false
+var _pose_focus:=0.0
+var _focus_requested:=false
+var _held_visual_pulse:=0.0
 # Image-space contact markers on the existing illustration; these are
 # visual rig attachments only and do not describe the depicted object.
 var _held_art_aspect:=.45
@@ -32,10 +36,18 @@ func reset_life_pose()->void:
 	clear_oyster_gag()
 	super.reset_life_pose()
 	_pose_initialized=false;_held_visible=false;_held_grip_error=0.
+	_focus_requested=false;_pose_focus=0.;_held_visual_pulse=0.
 
 
 func uses_reference_pose()->bool:
 	return _uses_shared_layout
+
+func uses_held_pose()->bool:
+	return is_configured()
+
+func set_held_presentation(focused:bool,pulse:float)->void:
+	_focus_requested=focused
+	_held_visual_pulse=clampf(pulse,0.,1.)
 
 func set_reference_item_mode(allow_held_visual:bool)->void:
 	_allow_held_visual=allow_held_visual
@@ -71,7 +83,7 @@ func _set_direction(direction:int)->void:
 		b.rotation=previous[key][1]
 
 func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
-	if _insertion_keyed or not _uses_shared_layout or not _bases.has(p):
+	if _insertion_keyed or _held_solving or not _bases.has(p):
 		super._pose_joint(p,angle,z,shift)
 		return
 	var b:=_bones[p] as Bone2D
@@ -96,15 +108,37 @@ func held_visual_length()->float:
 
 func held_visual_pose()->Dictionary:
 	return {"visible":_held_visible,"position":(get_parent() as Node2D).to_local(_held_sprite_center),"angle":_held_sprite_angle,"length":_held_length,"z":-1 if _held_facing.y<-.50 else 3,"flip_v":_held_axis.x<0.,"grip_error":_held_grip_error}
+func _visual_wrist(limb:String,running:float)->float:
+	var side:=-1. if limb=="left" else 1.
+	return side*(.06+.10*running-.04*_pose_focus)
+
 func _prepare_held_visual(forward:Vector2,torso_height:float,running:float,dt:float)->void:
-	if absf(forward.x)>.16:_hold_side=signf(forward.x)
-	var axis:=Vector2(_hold_side,forward.y*.28+.15+running*.25-_crouch*.10).normalized()
-	_held_axis=Vector2.from_angle(lerp_angle(_held_axis.angle(),axis.angle(),1.-exp(-18.*dt)))
+	var previous_side:=_hold_side
+	# Hold the same projection near vertical views; use the correct side
+	# only when the eight-direction art actually turns sideways.
+	if absf(forward.x)>.38:_hold_side=signf(forward.x)
+	var axis:=Vector2(_hold_side,forward.y*.30+.12+running*.32-_pose_focus*.13-_crouch*.10).normalized()
+	_held_axis=axis if previous_side!=_hold_side or not _pose_initialized else Vector2.from_angle(lerp_angle(_held_axis.angle(),axis.angle(),1.-exp(-18.*dt)))
 	_held_facing=forward
 	_held_length=held_visual_length()
 	_held_near="left" if _hold_side>0. else "right"
 	var torso:=_bones["torso"] as Bone2D
-	_held_center_world=torso.to_global(Vector2(_hold_side*8.0,torso_height*(.47-.06*running-.055*_crouch)))
+	# Keep the pictured object against the body; sprinting lowers it and
+	# focus draws it upward. The visual pulse moves both contacts together.
+	var local_center:=Vector2(_hold_side*lerpf(5.,9.,_pose_focus)*(1.-running*.25),torso_height*(.47+.10*running-.10*_pose_focus-.055*_crouch))
+	local_center-=Vector2(_hold_side*3.0,0.)*_held_visual_pulse
+	# Constrain the rendered art centre to the overlap of the two screen-
+	# space arm reach disks. This uses native bone lengths, also for the
+	# two older skins that have a wider torso. No limb stretching.
+	for pass_index in 4:
+		for limb in ["left","right"]:
+			var local_offset:=torso.to_local(torso.global_position+_held_contact_offset(limb))
+			var palm_offset:=Vector2(_hands.get("hand_"+limb,Vector2(0,6)))*.60
+			var reach:=_len("forearm_"+limb)+_len("hand_"+limb)-.12
+			var centre:=Vector2(_bases["upper_arm_"+limb])-local_offset+palm_offset.rotated(_visual_wrist(limb,running))
+			local_center=centre+(local_center-centre).limit_length(maxf(.1,reach))
+	_held_center_world=torso.to_global(local_center)
+
 func set_held_art_layout(aspect:float,near_uv:Vector2,far_uv:Vector2)->void:
 	_held_art_aspect=clampf(aspect,.1,8.)
 	_held_near_uv=near_uv.clamp(Vector2.ZERO,Vector2.ONE)
@@ -115,10 +149,10 @@ func _held_contact_offset(limb:String)->Vector2:
 	var mirror:=-1. if _held_axis.x<0. else 1.
 	return _held_axis*((uv.x-.5)*_held_length)+_held_axis.rotated(PI*.5)*((uv.y-.5)*_held_length*_held_art_aspect*mirror)
 
-func _grip_target(limb:String)->Vector2:
+func _grip_target(limb:String,wrist:float)->Vector2:
 	var torso:=_bones["torso"] as Bone2D
 	var world_pos:=_held_center_world+_held_contact_offset(limb)
-	return torso.to_local(world_pos)-Vector2(0,4.)
+	return torso.to_local(world_pos)-(Vector2(_hands.get("hand_"+limb,Vector2(0,6)))*.60).rotated(wrist)
 
 func _palm_world(limb:String)->Vector2:
 	var b:=_bones["hand_"+limb] as Bone2D
@@ -127,6 +161,17 @@ func _finish_held_visual()->void:
 	var primary:=_palm_world(_held_near)
 	var other:="right" if _held_near=="left" else "left"
 	var secondary:=_palm_world(other)
+	var mirror:=-1. if _held_axis.x<0. else 1.
+	var local_diff:=(_held_far_uv-_held_near_uv)*Vector2(1.,_held_art_aspect*mirror)
+	var actual_diff:=secondary-primary
+	if local_diff.length_squared()>.002 and actual_diff.length_squared()>.04:
+		var candidate_angle:=actual_diff.angle()-local_diff.angle()
+		# Fit the visual only if hands are on their expected sides. Avoid
+		# flipping the prop through the chest during a direction change.
+		if absf(wrapf(candidate_angle-_held_axis.angle(),-PI,PI))<.45:
+			_held_axis=Vector2.from_angle(candidate_angle)
+			var nominal:=held_visual_length()
+			_held_length=clampf(actual_diff.length()/local_diff.length(),nominal*.86,minf(nominal*1.12,21./maxf(.1,_held_art_aspect)))
 	_held_sprite_center=primary-_held_contact_offset(_held_near)
 	_held_sprite_angle=_held_axis.angle()
 	_held_grip_error=secondary.distance_to(_held_sprite_center+_held_contact_offset(other))
@@ -176,7 +221,7 @@ func _solve_reference_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,n
 	# Keep the shin and thigh artwork rigid, slightly overlap the joints
 	# in their projected depth axis, and keep both feet in their own lane.
 	var leg_side:=-1.0 if limb=="left" else 1.0
-	var depth_y:=clampf(sample.x*forward.y*.62-sample.y*.90,-14.0,9.0)
+	var depth_y:=clampf(sample.x*forward.y*lerpf(.62,.85,_run_blend)-sample.y*.90,-lerpf(14.,21.,_run_blend),lerpf(9.,14.,_run_blend))
 	var straight_thigh:=leg_side*.020*_strength+forward.x*.035*sample.x/maxf(a+b,1.0)
 	var straight_shin:=-straight_thigh*.72
 	a_rot=lerp_angle(a_rot,straight_thigh,depth_mix)
@@ -210,17 +255,20 @@ func _solve_reference_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:
 	var fore_layer:=z
 	var upper_layer:=z+1
 	if hold and _held_facing.y>=-.50:
-		hand_layer=6 # hands in front of the separate game sprite
-		fore_layer=4 if near else 2
+		hand_layer=5 # above the handled art, below the head
+		fore_layer=4 if near else 3
+		upper_layer=3 if near else 1
 	elif hold:
 		# Looking at the actor's back: the hands and held prop are on the
 		# opposite face of the body. Never draw the fist through its back.
-		upper_layer=1
-		fore_layer=0
+		upper_layer=3 if near else 1
+		fore_layer=1
 		hand_layer=0
+	_held_solving=hold
 	_pose_joint(upper,a_rot,upper_layer,Vector2(0,depth_y*.28*depth_mix))
 	_pose_joint(fore,b_rot,fore_layer,Vector2(0,depth_y*.42*depth_mix))
 	_pose_joint(hand,-a_rot-b_rot+wrist,hand_layer,Vector2(0,depth_y*.30*depth_mix))
+	_held_solving=false
 func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
 	_update_normal_pose(direction,facing,velocity,attacking,armed,delta,tint)
 	# Overlay the landing compression before held-art positioning. Do not
@@ -229,9 +277,6 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 		_apply_ground_contact(facing)
 
 func _update_normal_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
-	if not _uses_shared_layout:
-		super.update_pose(direction,facing,velocity,attacking,armed,delta,tint)
-		return
 	if not is_configured():
 		return
 	visible=true
@@ -239,6 +284,7 @@ func _update_normal_pose(direction:int,facing:Vector2,velocity:Vector2,attacking
 	_set_direction(direction)
 	var dt:=minf(delta,.05)
 	_pose_dt=dt
+	_pose_focus=move_toward(_pose_focus,1. if _focus_requested else 0.,dt*6.0)
 	_pose_initialized=true
 	var speed:=velocity.length()
 	_crawl_blend=move_toward(_crawl_blend,1.0 if _crawl else 0.0,dt*4.4)
@@ -295,14 +341,14 @@ func _update_normal_pose(direction:int,facing:Vector2,velocity:Vector2,attacking
 	_run_blend=move_toward(_run_blend,1.0 if wants_run else 0.0,dt*5.0)
 	var running:=_run_blend
 	_locomotion_mode="crouch" if _crouch>.5 else "run" if running>.5 else "walk" if moving else "stop" if _settling else "idle"
-	var duty:=lerpf(lerpf(.64,.48,running),.73,_crouch)
-	var max_stride:=span*lerpf(lerpf(.40,.51,running),.20,_crouch)
+	var duty:=lerpf(lerpf(.64,.42,running),.73,_crouch)
+	var max_stride:=span*lerpf(lerpf(.40,.60,running),.20,_crouch)
 	var stride_world:=maxf(max_stride*_sprite_scale.x,1)
 	var natural_rate:=lerpf(1.25,2.60,clampf(_motion_speed/128.0,0.0,1.0))
 	if _skin=="tank":natural_rate*=.78
 	elif _skin=="runner":natural_rate*=1.14
-	var rate:=lerpf(lerpf(natural_rate,3.10,running),1.52,_crouch)
-	var amp:=minf(max_stride,_motion_speed*duty/maxf(2*rate*_sprite_scale.x,.01))*_strength
+	var rate:=lerpf(lerpf(natural_rate,2.72,running),1.52,_crouch)
+	var amp:=minf(max_stride,_motion_speed*duty/maxf(2*rate*_sprite_scale.x,.01)*lerpf(1.,1.30,running))*_strength
 	if moving:
 		_phase=fposmod(_phase+dt*rate,1)
 	var beat:=sin(_phase*TAU)
@@ -310,11 +356,12 @@ func _update_normal_pose(direction:int,facing:Vector2,velocity:Vector2,attacking
 	var near:="left" if side>0 else "right"
 	var far:="right" if near=="left" else "left"
 	var support:=Vector2(beat*body_w*.018*_strength,span*lerpf(.015,.039,running)*_strength-absf(beat)*span*lerpf(.010,.019,running)*_strength)
-	support.x+=_gait_direction.x*torso_h*.075*running
+	support.x+=_gait_direction.x*torso_h*.10*running
+	support.y-=span*.065*running*pow(absf(beat),1.2)
 	support.y+=torso_h*.30*_crouch
 	_art_pose_active=moving or _settling or armed or _attack_blend>.01 or _crawl_blend>.01 or _crouch>.01 or _radio_pose>.01 or _throw_pose>.01
 	var pull:=sin(_crawl_phase*TAU)
-	var torso_angle:=beat*.008*_strength+_crouch*side*.08+_gait_direction.x*.19*running
+	var torso_angle:=beat*.008*_strength+_crouch*side*.08+_gait_direction.x*.25*running
 	if not armed:
 		torso_angle+=side*.18*cast_charge-side*.19*cast_release
 		support+=Vector2(forward.x*torso_h*.12*cast_release,-torso_h*.045*cast_charge)
@@ -344,8 +391,8 @@ func _update_normal_pose(direction:int,facing:Vector2,velocity:Vector2,attacking
 	var samples:Dictionary={}
 	for l in ["left","right"]:
 		var ph:=fposmod(_phase+(.5 if l=="right" else 0),1)
-		var lift_height:=span*lerpf(lerpf(.095,.17,running),.06,_crouch)*_strength
-		var sample:=GAIT.sample(ph,amp,lerpf(lift_height,span*.19*_strength,depth_mix),duty)
+		var lift_height:=span*lerpf(lerpf(.095,.26,running),.06,_crouch)*_strength
+		var sample:=GAIT.sample(ph,amp,lerpf(lift_height,span*lerpf(.12,.29,running)*_strength,depth_mix),duty)
 		samples[l]=sample
 		var toe:=0.0
 		if ph>duty*.82 and ph<duty:
@@ -375,9 +422,11 @@ func _update_normal_pose(direction:int,facing:Vector2,velocity:Vector2,attacking
 		var bend:=side
 		var wrist:=0.0
 		if _held_visible:
-			target=_grip_target(l)
-			bend=1.0 if l==_held_near else -1.0
-			wrist=_held_axis.angle()*.18
+			wrist=_visual_wrist(l,running)
+			target=_grip_target(l,wrist)
+			# Outward/downward elbow offsets depend on the arm's
+			# anatomical screen-side, not which prop end is nearer.
+			bend=1.0 if l=="left" else -1.0
 		elif _crawl_blend>.01:
 			# Arms alternately extend to plant, then pull the body over their hands.
 			var p:=fposmod(_crawl_phase+(.5 if l=="right" else 0.0),1.0)
