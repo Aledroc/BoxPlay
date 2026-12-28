@@ -532,37 +532,46 @@ func _setup_side_objectives()->void:
 			"side_waypost":job=SIDE_WAYPOST.new()
 			_:continue
 		job.setup(self,entry);side_jobs.append(job)
-	# Always provide a known nearby destination and a known survey post.
-	if _side_intel_enabled():
-		var closest:=-1
-		var distance:=INF
-		for i in side_jobs.size():
-			var job=side_jobs[i]
-			var point:Vector2=job.zone
-			_side_intel_areas[i]=(point/SIDE_INTEL_GRID).floor()*SIDE_INTEL_GRID+Vector2.ONE*SIDE_INTEL_GRID*.5
-			if job.id=="side_waypost":_side_intel_known[i]=true
-			var d:=point.distance_squared_to(landing_pos)
-			if d<distance:distance=d;closest=i
-		if closest>=0:_side_intel_known[closest]=true
+	# Identical initial chart on every peer; only the host subsequently
+	# reveals new districts for the whole squad.
+	var closest:=-1
+	var distance:=INF
+	for i in side_jobs.size():
+		var job=side_jobs[i]
+		var point:Vector2=job.zone
+		_side_intel_areas[i]=(point/SIDE_INTEL_GRID).floor()*SIDE_INTEL_GRID+Vector2.ONE*SIDE_INTEL_GRID*.5
+		if job.id=="side_waypost":_side_intel_known[i]=true
+		var d:=point.distance_squared_to(landing_pos)
+		if d<distance:distance=d;closest=i
+	if closest>=0:_side_intel_known[closest]=true
 	for i in side_jobs.size():
 		var job=side_jobs[i]
 		var known:=_side_intel_is_known(i)
 		rows.append({"title":job.title if known else _side_intel_title(i),"desc":"Необязательно · +%d XP при эвакуации"%job.bonus_xp if known else "Разведданные неточны · осмотрите район"})
 	if is_instance_valid(_hud):_hud.set_optional_stations(rows)
 
-# Preserve the old precise presentation for a LAN session. Local discovery
-# does not require new replicated state or a change to objective progression.
-func _side_intel_enabled()->bool:
-	return not _is_lan_host() and not _is_lan_client()
-
+# Discovery is squad-owned. All peers have the deterministic approximate
+# chart; only a host/offline mission can turn a district into exact intel.
 func _side_intel_title(index:int)->String:
 	return "РАЙОН %02d" % (index+1)
 
 func _side_intel_is_known(index:int)->bool:
-	return not _side_intel_enabled() or bool(_side_intel_known.get(index,false))
+	return bool(_side_intel_known.get(index,false))
+
+func _side_intel_mask()->int:
+	var mask:=0
+	for i in side_jobs.size():
+		if _side_intel_is_known(i):mask|=1<<i
+	return mask
+
+func _apply_side_intel_mask(mask:int)->void:
+	# A fresh scene receives the complete current set, not just deltas.
+	_side_intel_known.clear()
+	for i in side_jobs.size():
+		if mask&(1<<i):_side_intel_known[i]=true
 
 func _refresh_side_intel()->void:
-	if not _side_intel_enabled() or phase=="landing":return
+	if _is_lan_client() or phase=="landing":return
 	var radius:=SIDE_INTEL_DISCOVERY+(100. if "survey" in squad_support_ids else 0.)
 	var observers:=get_alive_players()
 	for i in side_jobs.size():
@@ -573,6 +582,7 @@ func _refresh_side_intel()->void:
 			_side_intel_known[i]=true
 			continue
 		for actor in observers:
+			if actor.airlift_active:continue
 			if actor.global_position.distance_to(Vector2(job.zone))<=radius or actor.global_position.distance_to(Vector2(job.pin()))<=radius:
 				_side_intel_known[i]=true
 				break
@@ -1904,6 +1914,10 @@ const PING_KINDS:Array[String]=["ground","enemy","trophy"]
 
 func get_mission_state()->Dictionary:
 	var state:=super.get_mission_state()
+	# A single mask, no per-district coordinates or event history.
+	if not _is_lan_client() and not side_jobs.is_empty():
+		_refresh_side_intel()
+		state["si"]=_side_intel_mask()
 	# Capture the live scene clock, not the HUD's 0.4-second cached sample.
 	# Late join and every normal snapshot therefore use current time.
 	state["day_elapsed"]=_day_elapsed
@@ -2636,11 +2650,11 @@ func _ensure_extraction_terminal()->void:
 	_extract_terminal_prompt=_extract_terminal.get_node("CallPrompt") as Label
 
 func reserve_extraction_available()->bool:
-	return phase=="extraction" and extraction_state=="idle" and not bool(mission_state.get("force_call_extraction",false)) and _side_intel_enabled() and players.size()==1 and is_instance_valid(_reserve_extract_terminal)
+	return phase=="extraction" and extraction_state=="idle" and not bool(mission_state.get("force_call_extraction",false)) and not _is_lan_active() and players.size()==1 and is_instance_valid(_reserve_extract_terminal)
 
 func _refresh_reserve_extraction()->void:
 	if phase!="extraction" or extraction_state!="idle" or bool(mission_state.get("force_call_extraction",false)) or _reserve_extract_selected:return
-	if not _side_intel_enabled() or players.size()!=1:
+	if _is_lan_active() or players.size()!=1:
 		if is_instance_valid(_reserve_extract_terminal):
 			_reserve_extract_terminal.queue_free();_reserve_extract_terminal=null;_reserve_extract_prompt=null
 		return
@@ -5840,6 +5854,9 @@ func _publish_mission_state(obj: MissionObjective) -> void:
 func _on_mission_state_received(state: Dictionary) -> void:
 	if _is_lan_host():
 		return
+	# Missing field is the old host presentation (all known). Modern hosts
+	# always include the full mask while there are optional districts.
+	if not side_jobs.is_empty():_apply_side_intel_mask(int(state.get("si",(1<<side_jobs.size())-1)))
 	var optional_packet:PackedByteArray=state.get("opt",PackedByteArray())
 	var expected_size:=0
 	for job in side_jobs:expected_size+=int(job.wire_size())
