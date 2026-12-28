@@ -1,6 +1,7 @@
 extends Node
 const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 const RESTORE:=preload("res://tests/restore_puzzle_driver.gd")
+const BEARING:=preload("res://tests/search_bearing_driver.gd")
 ## One complete solo operation through the public start, real landing,
 ## fictional search/receipt stages, actual extraction and debrief.
 ## Controlled nav travel/accelerated objective ticks; no live combat claim.
@@ -39,8 +40,7 @@ func solve(w:MissionWorld,p:PlayerEntity,kind:String)->bool:
 		"missing":
 			for i in target.size():
 				if int(panel.puzzle.values[i])<0:panel.cursor=int(target[i]);panel.command("confirm")
-		"grid":
-			for v in target:panel._grid_select(int(v));panel.command("confirm")
+		"search_bearings":return BEARING.solve(panel)
 		"ledger","roster":
 			for v in target:panel.cursor=int(v);panel.command("confirm")
 		"pack":
@@ -152,7 +152,7 @@ func _run()->void:
 	if not a:fail("phase A");return
 	if not visit(w,p,obj.checkpoint,"beacon terminal") or not solve(w,p,"restore"):fail("first terminal");return
 	w._tick_station(float(obj.route[0][3])+.1)
-	if obj.stage!=1 or not visit(w,p,obj.checkpoint,"sector terminal") or not solve(w,p,"grid"):fail("second terminal");return
+	if obj.stage!=1 or not visit(w,p,obj.checkpoint,"sector terminal") or not solve(w,p,"search_bearings"):fail("second terminal");return
 	w._tick_station(float(obj.route[1][3])+.1)
 	if obj.stage!=2 or obj.cargo.is_empty():fail("search stage");return
 	var boxes:=obj.cargo.duplicate()

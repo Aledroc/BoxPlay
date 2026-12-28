@@ -211,7 +211,7 @@ func _advance(n:int)->void:
 			local.global_position=task.checkpoint
 			if not world._open_field_terminal(local):_check(false,"second terminal");get_tree().quit(1);return
 			var panel:Control=world._field_terminal
-			for v in panel.puzzle.target:panel._grid_select(int(v));panel.command("confirm")
+			if not preload("res://tests/search_bearing_driver.gd").solve(panel):_check(false,"search bearings solved");get_tree().quit(1);return
 			task.tick(float(task.route[1][3])+.1)
 			if task.cargo.is_empty():_check(false,"generated search cargo");get_tree().quit(1);return
 			remote.global_position=task.cargo[0].box.global_position;task.tick(.1);task.tick(.1)

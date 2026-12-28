@@ -32,6 +32,7 @@ var _confirm_button:Button
 const PAPER_TONE:=Color("#d6c49c")
 const FIELD_ART:Dictionary={
 	"survey_chart":preload("res://assets/missions/breach_route_sheet.svg"),
+	"search_bearings":preload("res://assets/missions/breach_route_sheet.svg"),
 	"map":preload("res://assets/missions/breach_route_sheet.svg"),
 	"grid":preload("res://assets/missions/breach_route_sheet.svg"),
 	"path":preload("res://assets/missions/route_marker_idle.svg"),
@@ -48,6 +49,9 @@ const FIELD_ART:Dictionary={
 }
 var _paper_mode:=false
 const SURVEY_CHART:=preload("res://ui/survey_field_chart.gd")
+const SEARCH_RECORD:=preload("res://world/missions/search_sector_record.gd")
+const SEARCH_DIAL:=preload("res://ui/search_bearing_dial.gd")
+var _bearing_dial:Control
 var _survey_chart:Control
 var _survey_plan:Dictionary={}
 var _survey_origin:=Vector2.ZERO
@@ -90,6 +94,12 @@ class FieldRegisterSheet extends PanelContainer:
 		else:
 			draw_line(Vector2(7,6),Vector2(size.x-7,6),Color("#74805a"),1.,true)
 			draw_line(Vector2(7,size.y-6),Vector2(size.x-7,size.y-6),Color("#475137"),1.,true)
+
+static func make_search_bearings(raw:Array)->Dictionary:
+	var actual:=SEARCH_RECORD.answers(raw)
+	var values:Array=[]
+	for _cell in actual:values.append(-1)
+	return {"kind":"search_bearings","source":raw.duplicate(),"target":actual,"values":values,"direction":0,"band":0,"solved":false}
 
 static func make_survey_chart(actual:Array)->Dictionary:
 	var values:Array=[]
@@ -309,7 +319,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
 	_instruction.visible=kind!="inspect"
-	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else ("ОСМОТРЕТЬ [ENTER]" if kind=="inspect" else "ПОДТВЕРДИТЬ [ENTER]")
 	_panel.paper_mode=_paper_mode;_panel.queue_redraw()
 	_screen.paper_mode=_paper_mode;_screen.queue_redraw()
@@ -357,6 +367,9 @@ func _refresh(note:String="")->void:
 		_reference.text="ВВОД ЗАВЕРШЁН"
 		_entered.text="ПОДТВЕРДИТЕ ЗАПИСЬ"
 		_status.text="ENTER — повторить подтверждение"
+		return
+	if puzzle.get("kind")=="search_bearings":
+		_refresh_search_bearings(note)
 		return
 	if puzzle.get("kind")=="survey_chart":
 		_refresh_survey_chart(note)
@@ -826,6 +839,50 @@ func _command_survey_chart(action:String)->void:
 				_survey_status("НЕ ТА КЛЕТКА · ОТСЧИТАЙТЕ ОТ ПОСТА");return
 			puzzle.values[next]=at
 			_survey_status("ПЛОЩАДКА %d ПРИНЯТА"%[next+1] if puzzle.values.find(-1)>=0 else "")
+
+# Approximate journal readings are decoded on a compass and distance
+# scale. The wire contains only rounded offsets of actual search areas.
+func _refresh_search_bearings(note:String="")->void:
+	var next:int=puzzle.values.find(-1)
+	_instruction.text="Определите направление от маяка и примерный диапазон."
+	_reference.text="ЗАПИСЬ %d/%d  ·  %s"%[next+1,puzzle.target.size(),SEARCH_RECORD.clue(puzzle.source,next)] if next>=0 else "ВСЕ ПОИСКОВЫЕ ЗАПИСИ РАСШИФРОВАНЫ"
+	_reference.add_theme_font_size_override("font_size",15)
+	_entered.text="ПРИНЯТО %d / %d  ·  НЕ ТОЧНЫЕ КООРДИНАТЫ"%[puzzle.values.size()-puzzle.values.count(-1),puzzle.values.size()]
+	_entered.add_theme_font_size_override("font_size",12)
+	var row:=HBoxContainer.new();row.add_theme_constant_override("separation",10);_tiles.add_child(row)
+	_bearing_dial=SEARCH_DIAL.new();row.add_child(_bearing_dial);_bearing_dial.selected=int(puzzle.direction)
+	_bearing_dial.direction_selected.connect(_bearing_direction)
+	var right:=VBoxContainer.new();right.custom_minimum_size=Vector2(148,0);right.add_theme_constant_override("separation",3);row.add_child(right)
+	var title:=Label.new();title.text="ДИАПАЗОН · ЕД.";title.add_theme_font_override("font",VietnamTheme.FONT_BOLD);title.add_theme_font_size_override("font_size",13);title.add_theme_color_override("font_color",Color("#3b4c29"));right.add_child(title)
+	for i in SEARCH_RECORD.RANGES.size():
+		var b:=Button.new();b.text=SEARCH_RECORD.RANGES[i];b.custom_minimum_size=Vector2(142,33);VietnamTheme.apply_button(b,14);_paper_tile(b,i==int(puzzle.band));right.add_child(b)
+		b.pressed.connect(_bearing_band.bind(i))
+	var reading:=Label.new();reading.text=SEARCH_RECORD.DIRECTION_NAMES[int(puzzle.direction)]
+	reading.add_theme_font_override("font",VietnamTheme.FONT_BOLD);reading.add_theme_font_size_override("font_size",12);reading.add_theme_color_override("font_color",Color("#3b4c29"));right.add_child(reading)
+	_status.text=("ЛКМ или A/D — компас · W/S — диапазон · ENTER" if next>=0 else "ENTER — передать записи на обработку") if note.is_empty() else note
+
+func _bearing_direction(i:int)->void:
+	if i<0 or i>8:return
+	puzzle.direction=i;_refresh()
+
+func _bearing_band(i:int)->void:
+	if i<0 or i>=SEARCH_RECORD.RANGES.size():return
+	puzzle.band=i;_refresh()
+
+func _command_search_bearings(action:String)->void:
+	match action:
+		"left","right":_bearing_direction(posmod(int(puzzle.direction)+(1 if action=="right" else -1),9))
+		"up","down":_bearing_band(posmod(int(puzzle.band)+(1 if action=="down" else -1),5))
+		"confirm":
+			var next:int=puzzle.values.find(-1)
+			if next<0:
+				if puzzle.values==puzzle.target:puzzle.solved=true;solved.emit()
+				return
+			var answer:int=int(puzzle.direction)*5+int(puzzle.band)
+			if answer!=int(puzzle.target[next]):
+				_refresh("НЕ СОВПАЛО · ПРОВЕРЬТЕ НАПРАВЛЕНИЕ И ДИАПАЗОН");return
+			puzzle.values[next]=answer
+			_refresh()
 
 func _grid_label(n:int)->String:
 	return ["А","Б","В","Г","Д"][floori(n/5.0)]+str(n%5+1)
@@ -1502,6 +1559,9 @@ func command(action:String)->void:
 	if not visible or puzzle.is_empty():return
 	if bool(puzzle.get("solved",false)):
 		if action=="confirm":solved.emit()
+		return
+	if puzzle.kind=="search_bearings":
+		_command_search_bearings(action)
 		return
 	if puzzle.kind=="survey_chart":
 		_command_survey_chart(action)

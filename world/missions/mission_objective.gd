@@ -100,6 +100,7 @@ var drop_radius := 60.0
 var load_progress := 0.0
 const SHELL_LOAD_TIME := 3.0
 const SEARCH_SECTOR_RADIUS:=116.0
+const SEARCH_RECORD:=preload("res://world/missions/search_sector_record.gd")
 const SEARCH_DISCOVERY_RADIUS:=130.0
 const SHELL_TEXTURE := preload("res://assets/missions/heavy_shell.svg")
 var station_prop: Node2D
@@ -347,6 +348,7 @@ func _begin_stage() -> void:
 	if mode=="search" and stage<2:
 		state["search_terminal_running"]=false
 		state["search_terminal_elapsed"]=0.0
+		if stage==1 and mission.field_terminal_enabled():_prepare_search_record()
 	if mode=="breach" and stage==0:
 		# Two independent fictional paper waypoints; the original courier
 		# and final game state are unchanged.
@@ -695,6 +697,7 @@ func instruction() -> String:
 	if mode == "search" and not route.is_empty():
 		if stage<2 and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			var label:="Настройка маяка" if stage==0 else "Расшифровка секторов"
+			if stage==1 and state.get("search_bearing_records",[]).is_empty():return "2/3 · Уточняются поисковые секторы"
 			return "%d/3 · %s · %dс · можно отойти"%[stage+1,label,maxi(0,ceili(float(route[stage][3])-stage_time))] if bool(state.get("search_terminal_running",false)) else ("%d/3 · E — очистите поисковую запись"%[stage+1] if stage==0 else "%d/3 · E — %s"%[stage+1,label.to_lower()])
 		if stage == 0:
 			return "1/3 · Настройте поисковый маяк"
@@ -1562,8 +1565,12 @@ func field_terminal_offer()->Dictionary:
 		if stage>=route.size() and int(state.get("phase",1))==1 and not bool(state.get("capture_terminal_verified",false)):
 			return {"key":"capture_register","kind":"echo","pos":zone,"title":"ЛОТОС-СЕВЕР  /  РЕГИСТРАЦИЯ ПОСТА"}
 	if mode=="search":
-		if stage<2 and not bool(state.get("search_terminal_running",false)):
-			return {"key":"search_%d"%stage,"kind":"restore" if stage==0 else "grid","pos":checkpoint,"title":"АРХИВ  /  ОЧИСТКА ПОИСКОВОЙ ЗАПИСИ" if stage==0 else "АРХИВ  /  ПУТЕВЫЕ ЛИСТЫ","record":["ПОЛЕВАЯ ВЫПИСКА · ДЕЛЬТА-9","ОТМЕТКИ ПОИСКА СОХРАНЕНЫ","ДАЛЕЕ — РАСШИФРОВКА СЕКТОРОВ"]}
+		if stage==0 and not bool(state.get("search_terminal_running",false)):
+			return {"key":"search_0","kind":"restore","pos":checkpoint,"title":"АРХИВ  /  ОЧИСТКА ПОИСКОВОЙ ЗАПИСИ","record":["ПОЛЕВАЯ ВЫПИСКА · ДЕЛЬТА-9","ОТМЕТКИ ПОИСКА СОХРАНЕНЫ","ДАЛЕЕ — РАСШИФРОВКА СЕКТОРОВ"]}
+		if stage==1 and not bool(state.get("search_terminal_running",false)):
+			var records:Array=state.get("search_bearing_records",[])
+			if records.is_empty():return {}
+			return {"key":"search_bearings","kind":"search_bearings","pos":checkpoint,"title":"АРХИВ  /  НАПРАВЛЕНИЯ ПОИСКА","target":records}
 		if stage>=route.size() and cargo.is_empty() and not bool(state.get("search_terminal_accepted",false)):
 			return {"key":"search_receipt","kind":"pack","pos":zone,"title":"АРХИВ  /  УЧЁТ НАХОДОК"}
 	return {}
@@ -1865,6 +1872,11 @@ func _tick_rescue_terminal_preparation(delta:float)->void:
 
 
 func _tick_search_terminal(delta:float)->void:
+	if stage==1 and state.get("search_bearing_records",[]).is_empty():
+		# The nav mesh may still be baking in a very early scenario.
+		# Do not invent a record or reveal an unverified hidden position.
+		_prepare_search_record()
+		return
 	if not bool(state.get("search_terminal_running",false)):return
 	var duration:=float(route[stage][3])
 	var old:=float(state.get("search_terminal_elapsed",0.0))
@@ -1873,6 +1885,16 @@ func _tick_search_terminal(delta:float)->void:
 	stage_time=value
 	if old<duration*.5 and value>=duration*.5:_spawn_wave(4)
 	if value<duration:return
+	if stage==1 and _search_record_needs_recheck():
+		var previous:Array=state.get("search_bearing_records",[]).duplicate()
+		if not _prepare_search_record(true):return
+		if state.get("search_bearing_records",[])!=previous:
+			# Physical obstruction changed the real coarse record while
+			# processing. Ask for the corrected record, never stale clues.
+			state["search_terminal_running"]=false
+			state["search_terminal_elapsed"]=0.0;stage_time=0.
+			mission.notify_objective_message(self,"СЕКТОР УТОЧНЁН · E — ОБНОВИТЕ ПУТЕВЫЕ ЗАПИСИ")
+			return
 	stage+=1
 	_begin_stage()
 	mission.notify_objective_message(self,instruction())
@@ -3231,12 +3253,54 @@ func _start_search() -> void:
 		_main_cargo_boxes.clear()
 	else:
 		for point in _search_cache_positions():_add_cargo(point,zone)
+	var boxes:Array[Sprite2D]=[]
+	for item in cargo:boxes.append(item.box)
+	var centers:Array=state.get("search_record_centers",[])
+	if centers.size()!=cargo.size():centers=_place_search_boxes(boxes)
+	for slot in cargo.size():
+		var item:=cargo[slot]
+		item["revealed"]=false
+		item["sector_index"]=slot
+		item["sector_center"]=Vector2(centers[slot])
+		item.box.hide()
+	_spawn_wave(2)
+
+
+# Place the hidden objects with the same original walkable/nav checks
+# before printing their approximate journal. Keep them out of active cargo.
+func _prepare_search_record(refresh:=false)->bool:
+	if not refresh and not state.get("search_bearing_records",[]).is_empty():return true
+	if not is_instance_valid(mission.current_room) or not is_instance_valid(mission.current_room.nav_region):return false
+	var nav:RID=mission.current_room.nav_region.get_navigation_map()
+	if NavigationServer2D.map_get_iteration_id(nav)<=0:return false
+	var boxes:Array[Sprite2D]=[]
+	var seeds:=_search_cache_positions()
+	for i in seeds.size():
+		var box:Sprite2D
+		if i<_main_cargo_boxes.size() and is_instance_valid(_main_cargo_boxes[i]):box=_main_cargo_boxes[i]
+		else:
+			box=_make_cargo_box(seeds[i])
+			if i<_main_cargo_boxes.size():_main_cargo_boxes[i]=box
+			else:_main_cargo_boxes.append(box)
+		box.hide();boxes.append(box)
+	var centers:=_place_search_boxes(boxes)
+	state["search_record_centers"]=centers
+	state["search_bearing_records"]=SEARCH_RECORD.encode(centers,zone)
+	return not centers.is_empty()
+
+func _search_record_needs_recheck()->bool:
+	for box in _main_cargo_boxes:
+		if not is_instance_valid(box) or not mission.is_spawn_pos_walkable(box.global_position) or not mission.archive_relay_reachable(zone,box.global_position):return true
+	return false
+
+func _place_search_boxes(boxes:Array[Sprite2D])->Array[Vector2]:
 	# Terrain props have now registered their actual collision bodies.
 	# Validate hidden positions again before the clue becomes visible.
 	var assigned:Array[Vector2]=[]
-	for slot in cargo.size():
-		var item:=cargo[slot]
-		var point:Vector2=item.box.global_position
+	var centers:Array[Vector2]=[]
+	for slot in boxes.size():
+		var box:Sprite2D=boxes[slot]
+		var point:Vector2=box.global_position
 		var candidate:=point
 		var found:bool=mission.is_spawn_pos_walkable(candidate) and mission.archive_relay_reachable(zone,candidate) and not assigned.any(func(p):return p.distance_to(candidate)<90.)
 		if not found:
@@ -3260,14 +3324,11 @@ func _start_search() -> void:
 		if found:point=candidate
 		elif mission.rescue_point_walkable(zone):point=zone
 		assigned.append(point)
-		item.box.global_position=point
-		item.box.set_meta("mission_prop_objective",index)
-		item["revealed"]=false
-		item["sector_index"]=slot
-		item["sector_center"]=_search_sector_center(point,slot)
-		if is_instance_valid(item.box):item.box.hide()
-	_spawn_wave(2)
-
+		box.global_position=point
+		box.set_meta("mission_prop_objective",index)
+		centers.append(_search_sector_center(point,slot))
+		box.hide()
+	return centers
 
 func _tick_search(_delta: float) -> void:
 	_tick_cargo()

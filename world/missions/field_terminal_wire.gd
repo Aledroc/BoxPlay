@@ -47,6 +47,7 @@ const CATALOG: Array[Dictionary]=[
 	{"key":"waypost_route","kind":"map","title":"ПУТЕВОЙ ПОСТ / ЗАПИСЬ ГРАЖДАНСКОГО МАРШРУТА"},
 	{"key":"rescue_manifest","kind":"rescue_manifest","title":"ПОСТ СПАСЕНИЯ  /  ВЕДОМОСТЬ ВОЗВРАТА"},
 	{"key":"survey_chart","kind":"survey_chart","title":"КАРТОТЕКА  /  ПОЛЕВОЙ ПЛАНШЕТ"},
+	{"key":"search_bearings","kind":"search_bearings","title":"АРХИВ  /  НАПРАВЛЕНИЯ ПОИСКА"},
 ]
 
 static func _catalog_index(key:String)->int:

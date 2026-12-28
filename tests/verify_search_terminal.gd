@@ -1,5 +1,6 @@
 extends Node
 const RESTORE:=preload("res://tests/restore_puzzle_driver.gd")
+const BEARING:=preload("res://tests/search_bearing_driver.gd")
 ## Three end-to-end scenarios of ordinary fictional search documents.
 const SCENE:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -10,10 +11,15 @@ func shot(world:MissionWorld,actor:PlayerEntity,name:String)->void:
 	await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/search-"+name+".png")
 
 func _run()->void:
+	var seed_value:=-1
+	for seed in range(1,81):
+		if MissionGenerator.generate_summary(seed,2).stations.any(func(st):return st.objective.mode=="search"):seed_value=seed;break
+	if seed_value<0:get_tree().quit(1);return
 	var world:=SCENE.instantiate() as MissionWorld
-	world.mission_seed=777;world.difficulty_index=2
-	add_child(world);await get_tree().process_frame;await get_tree().process_frame
-	world.set_process(false);world.set_physics_process(false);world._end_intro();world.phase="station"
+	world.mission_seed=seed_value;world.difficulty_index=2;add_child(world)
+	var begin:=Time.get_ticks_msec()
+	while world.phase=="landing" and Time.get_ticks_msec()-begin<55000:await get_tree().process_frame
+	world.set_process(false);world.set_physics_process(false)
 	var obj:MissionObjective
 	for task in world.objectives:
 		if task.mode=="search":obj=task;break
@@ -37,23 +43,43 @@ func _run()->void:
 	obj.tick(18.1)
 	p.global_position=obj.checkpoint
 	var second_open:=world._open_field_terminal(p)
-	var target:Array=panel.puzzle.target;var values:Array=panel.puzzle.values
-	var grid:bool=panel.puzzle.kind=="grid"
-	panel._grid_select((int(target[0])+1)%25);panel.command("confirm")
-	var grid_wrong:bool=values[0]==-1
-	for v in target:
-		panel._grid_select(int(v));panel.command("confirm")
+	if not second_open:get_tree().quit(1);return
+	var record:Array=obj.state.search_bearing_records.duplicate()
+	var hidden:bool=obj.cargo.is_empty() and obj.state.search_record_centers.size()==int(obj.params.count)
+	for box in obj._main_cargo_boxes:hidden=hidden and is_instance_valid(box) and not box.visible
+	var actual:bool=panel.puzzle.kind=="search_bearings" and panel.puzzle.source==record and record.size()==int(obj.params.count)*2
+	var correct:=BEARING.answer(record,0)
+	panel._bearing_direction((int(correct/5)+1)%9);panel._bearing_band(correct%5);panel.command("confirm")
+	var wrong_sector:bool=panel.puzzle.values[0]==-1
+	var first_mark:bool=BEARING.mark(panel,0)
+	world._close_field_terminal();world._open_field_terminal(p)
+	var saved_sector:bool=panel.puzzle.values[0]==correct
+	var solved_sectors:=BEARING.solve(panel)
+	# A deliberately invalid hidden point stands for a changed obstruction.
+	# The actual resolved coarse record must be updated before entering search.
+	obj._main_cargo_boxes[0].global_position=Vector2(-1000.,-1000.)
 	p.global_position+=Vector2(100,100);obj.tick(18.1)
-	var b:bool=second_open and grid and grid_wrong and obj.stage==2 and obj.cargo.size()==int(obj.params.count) and obj.state.found==0 and not p.input_locked
+	var reissued:bool=obj.stage==1 and not obj.state.search_terminal_running and obj.field_terminal_offer().get("target",[])!=record
+	if not reissued:
+		print("SEARCH_RECHECK failed stage=",obj.stage," running=",obj.state.search_terminal_running)
+		get_tree().quit(1);return
+	record=obj.state.search_bearing_records.duplicate()
+	p.global_position=obj.checkpoint
+	var reopened:=world._open_field_terminal(p)
+	var resolved:bool=reopened and panel.puzzle.source==record and BEARING.solve(panel)
+	p.global_position+=Vector2(100,100);obj.tick(18.1)
+	var b:bool=second_open and actual and hidden and wrong_sector and first_mark and saved_sector and solved_sectors and reissued and resolved and obj.stage==2 and obj.cargo.size()==int(obj.params.count) and obj.state.found==0 and not p.input_locked
 	var boxes:=obj.cargo.duplicate()
 	var guide:=world.search_guidance(obj,p)
 	var exact_hidden:=true
 	var distinct:=true
+	var actual_centers:Array=[]
 	var rings:=world._collect_objective_rings()
 	for i in boxes.size():
 		var item:Dictionary=boxes[i]
 		var point:Vector2=item.box.global_position
 		var sector:Vector2=item.sector_center
+		actual_centers.append(sector)
 		distinct=distinct and world.is_spawn_pos_walkable(point) and world.archive_relay_reachable(obj.zone,point) and point.distance_to(sector)>1. and point.distance_to(sector)<MissionObjective.SEARCH_SECTOR_RADIUS
 		for j in i:
 			distinct=distinct and point.distance_to(boxes[j].box.global_position)>70.
@@ -63,7 +89,7 @@ func _run()->void:
 			if Vector2(ring.x,ring.y).distance_to(sector)<1. and is_equal_approx(ring.z,MissionObjective.SEARCH_SECTOR_RADIUS):coarse=true
 		print("SEARCH_SITE ",i," actual=",point," sector=",sector," offset=",point.distance_to(sector)," walkable=",world.is_spawn_pos_walkable(point)," coarse=",coarse," neighbor_dist=",point.distance_to(boxes[0].box.global_position))
 		distinct=distinct and coarse
-	b=b and guide.area and guide.pins.size()==boxes.size() and exact_hidden and distinct and is_equal_approx(obj.progress_ratio(),.30)
+	b=b and MissionObjective.SEARCH_RECORD.encode(actual_centers,obj.zone)==record and guide.area and guide.pins.size()==boxes.size() and exact_hidden and distinct and is_equal_approx(obj.progress_ratio(),.30)
 	world._hud.set_insertion_hud_alpha(1.);world._update_minimap(1.);world._update_station_markers()
 	world._hud.toggle_tactical_map()
 	await shot(world,p,"sectors")
