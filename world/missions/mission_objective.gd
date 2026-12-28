@@ -148,7 +148,7 @@ func start() -> void:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==1 and mission.is_spawn_pos_walkable(Vector2(points[0])):pt=Vector2(points[0])
-			if mode=="defuse":
+			if mode in ["defuse","breach"]:
 				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
 				var points:Array=site.get("stage_points",[])
 				if points.size()==3 and mission.is_spawn_pos_walkable(Vector2(points[i])):pt=Vector2(points[i])

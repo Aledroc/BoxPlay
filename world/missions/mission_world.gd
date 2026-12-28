@@ -5237,10 +5237,12 @@ func _collect_objective_rings() -> Array[Vector4]:
 						_add_objective_ring(rings,n.global_position,22)
 			"breach", "defuse":
 				for n in obj._spawned:
-					if obj.mode=="defuse" and n in obj.state.get("training_boards",[]):continue
-					if obj.mode=="breach" and n in obj.state.get("route_markers",[]):continue
-					if is_instance_valid(n) and n is Node2D and n.visible:
-						_add_objective_ring(rings, n.global_position, 22)
+					if not is_instance_valid(n) or not n is Node2D or not n.visible:continue
+					# Only look up sprites in the typed marker arrays.
+					if n is Sprite2D:
+						if obj.mode=="defuse" and n in obj.state.get("training_boards",[]):continue
+						if obj.mode=="breach" and n in obj.state.get("route_markers",[]):continue
+					_add_objective_ring(rings, n.global_position, 22)
 			"escort", "boss":
 				var unit: Node2D = st.get("jeep" if obj.mode == "escort" else "boss")
 				if is_instance_valid(unit):
