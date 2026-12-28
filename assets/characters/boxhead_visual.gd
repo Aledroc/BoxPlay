@@ -458,8 +458,13 @@ func _update_queen_motion(delta:float)->void:
 	if amount>0 and parent:
 		_queen_cast_dir=(Vector2(parent.get("acid_cast_target"))-parent.global_position).normalized()
 	var side:=1.0 if _queen_cast_dir.x>=0 else -1.0
-	char_sprite.rotation=side*(-charge*.045+release*.08)
-	char_sprite.position=Vector2(side*(-charge*1.8+release*2.7),-charge*.7)
+	if not _ground_emerge_active:
+		char_sprite.rotation=side*(-charge*.045+release*.08)
+		char_sprite.position=Vector2(side*(-charge*1.8+release*2.7),-charge*.7)
+	else:
+		var actor:=parent as CreatureBase
+		var p:=actor.ground_emerge_progress() if actor else 1.
+		char_sprite.rotation=sin(p*PI*2.)*.045*sin(p*PI)
 	if not _queen_cast_fx:
 		_queen_cast_fx=QueenAcidCast.new()
 		_queen_cast_fx.z_index=8
@@ -821,6 +826,7 @@ func end_ground_emergence()->void:
 	if not _ground_emerge_active:return
 	_ground_emerge_active=false
 	if is_instance_valid(_illustration_light):_illustration_light.set_shader_parameter("ground_reveal",0.)
+	if is_instance_valid(_queen_motion):_queen_motion.set_shader_parameter("ground_reveal",0.)
 	if is_instance_valid(_body_rig):
 		_body_rig.position=_ground_rig_origin
 		_body_rig._refresh_hit_zones()
@@ -844,7 +850,11 @@ func _apply_ground_emergence(actor:CreatureBase,allow_fx:bool)->void:
 				top=minf(top,head.to_global(corner).y)
 			top-=_body_rig.global_position.y-to_global(_ground_rig_origin).y
 			height=clampf(ground_world.y-top+8.,29.,115.)
+	if not rig_ok and is_instance_valid(char_sprite):
+		height=maxf(height,-char_sprite.offset.y*absf(char_sprite.global_scale.y)+12.)
 	var rise:=smoothstep(.13,.91,p)
+	if actor.emerge_source=="nest":rise=smoothstep(.23,.94,p)
+	elif actor.emerge_source=="water":rise=smoothstep(.07,.82,p)
 	var displacement:=(1.-rise)*height/maxf(.05,absf(global_scale.y))
 	if rig_ok:_body_rig.position=_ground_rig_origin+Vector2(0,displacement)
 	if is_instance_valid(char_sprite):
@@ -852,6 +862,9 @@ func _apply_ground_emergence(actor:CreatureBase,allow_fx:bool)->void:
 		if not char_sprite.material:char_sprite.material=_illustration_light
 	_illustration_light.set_shader_parameter("ground_reveal",1.)
 	_illustration_light.set_shader_parameter("ground_reveal_line",ground_world.y+1.)
+	if is_instance_valid(_queen_motion):
+		_queen_motion.set_shader_parameter("ground_reveal",1.)
+		_queen_motion.set_shader_parameter("ground_reveal_line",ground_world.y+1.)
 	if _actor_sky_shadow:_actor_sky_shadow.hide();GameGroundShadow.hide_actor_local_cast(_actor_sky_shadow)
 	if _ground_shadow:_ground_shadow.hide()
 	if _actor_light_occluder:_actor_light_occluder.visible=false
@@ -870,11 +883,11 @@ func _apply_ground_emergence(actor:CreatureBase,allow_fx:bool)->void:
 			if room.has_method("footstep_surface_at"):surface=str(room.footstep_surface_at(actor.global_position))
 	var fx:=GROUND_EMERGENCE_FX.new();fx.name="DisturbedSoil";fx.z_index=-1
 	actor.get_parent().add_child(fx);fx.global_position=ground_world;fx.actor=actor
-	fx.setup(biome,actor.global_position,clampf(height/45.,.8,1.65),actor.emerge_total,p)
+	fx.setup(biome,actor.global_position,clampf(height/45.,.8,1.65),actor.emerge_total,p,actor.emerge_source)
 	if p<.70:
 		var listener:=CreatureBase._action_sound_listener(actor,actor.global_position,250.)
 		var sm:=get_node_or_null("/root/SoundManager")
-		if listener and sm:sm.play_sound_positional("footsteps/gravel_2.ogg" if surface=="gravel" else "brush/leaves_0.ogg",listener.global_position,actor.global_position,250.,.55)
+		if listener and sm:sm.play_sound_positional("footsteps/water_2.ogg" if actor.emerge_source=="water" else ("footsteps/gravel_2.ogg" if surface=="gravel" or actor.emerge_source=="nest" else "brush/leaves_0.ogg"),listener.global_position,actor.global_position,250.,.55)
 
 
 func _update_seated_contacts(points:Array)->void:

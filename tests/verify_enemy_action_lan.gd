@@ -42,10 +42,14 @@ func _process(_delta:float)->void:
    for i in KINDS.size():
     var z:=load("res://entities/"+KINDS[i]+".tscn").instantiate() as CreatureBase;mission.entities.add_child(z)
     z.global_position=center+Vector2(float(i%3)*78.,float(i/3)*72.);z.facing_direction=Vector2.RIGHT;z.is_emerging=false;z.set_physics_process(false);actors.append(z)
-   mission._refresh_net_registry()
+   for z in actors:
+    z.start_emerge("nest" if z is QueenEntity else ("water" if z is SwamperEntity else "ground"))
+    z.emerge_timer=z.emerge_total*.62
+   mission._refresh_net_registry(true)
    for z in actors:ids.append(int(z.get_meta("net_id")))
    mission.mission_state["qa_action_ids"]=ids;mission.mission_state["qa_action_center"]=center+Vector2(78.,72.);mission.mission_state["qa_action_phase"]=1;step=2
   elif step==2 and ack>=1:
+   for z in actors:z._finish_emerge()
    var dummy:=Node2D.new();mission.entities.add_child(dummy);dummy.global_position=target.global_position
    (actors[0] as ZombieEntity).perform_attack(dummy);(actors[1] as ZombieEntity).perform_attack(dummy)
    (actors[2] as Devil)._start_attack_windup(Vector2.LEFT,false,target);(actors[2] as Devil).windup_timer=.18
@@ -71,6 +75,11 @@ func _process(_delta:float)->void:
   if phase==1 and step==1 and target_ids.size()==KINDS.size():
    for id in target_ids:
     if not is_instance_valid(mission._net_enemies.get(id)):return
+   for id in target_ids:
+    if not mission._net_enemies[id].is_ground_emerging():return
+   var sw:CreatureBase=mission._net_enemies[target_ids[5]]
+   var queen:CreatureBase=mission._net_enemies[target_ids[8]]
+   check(sw.emerge_source=="water" and queen.emerge_source=="nest" and queen.acid_charge_remaining==0. and not sw.submerged,"nine replicated births, special sources separate from combat")
    step=2
    if capture and DisplayServer.get_name()!="headless":
     var camera:=get_viewport().get_camera_2d()
@@ -86,6 +95,7 @@ func _process(_delta:float)->void:
    for i in [2,3,4,6,7]:
     if not z[i].visual_root._body_rig._attack_stage.is_empty():stages+=1
    print("CLIENT_ACTION count=",count," actual_rig_stages=",stages)
+   check(z.all(func(a):return not a.is_ground_emerging()),"all birth states clear before action")
    check(count==9 and stages==5,"nine remote action cues and five active rig poses")
    check(z.all(func(a):return not a.is_physics_processing()),"client never runs local creature AI")
    if capture and DisplayServer.get_name()!="headless":
@@ -96,11 +106,21 @@ func _process(_delta:float)->void:
    nm.send_client_weapon_action("qa_enemy_action",2)
   elif step==3 and phase==3:
    step=4
-   for i in 4:await get_tree().process_frame
-   var cleared:=true
-   for id in target_ids:
-    var z:CreatureBase=mission._net_enemies[id]
-    if z.visual_root._attack_anim_timer>0. or not z.visual_root._body_rig._attack_stage.is_empty():cleared=false
+   # A software GL peer can miss one LOD update between snapshots.
+   # Allow a bounded presentation interval, not an instant frame promise.
+   var cleared:=false
+   var deadline:=Time.get_ticks_msec()+600
+   while Time.get_ticks_msec()<deadline:
+    await get_tree().process_frame
+    cleared=true
+    for id in target_ids:
+     var z:CreatureBase=mission._net_enemies[id]
+     if z.is_ground_emerging() or z.visual_root._attack_anim_timer>0. or not z.visual_root._body_rig._attack_stage.is_empty():cleared=false
+    if cleared:break
+   if not cleared:
+    for id in target_ids:
+     var z:CreatureBase=mission._net_enemies[id]
+     print("ACTION_CLEAR ",z.monster_id," attack=",z.visual_root._attack_anim_timer," stage=",z.visual_root._body_rig._attack_stage," birth=",z.is_emerging)
    check(cleared,"action cancellation/exhaustion clears old poses")
    print("CLIENT_ACTION_RESULT failures=",errors);nm.send_client_weapon_action("qa_enemy_action",3)
    await get_tree().create_timer(.6).timeout;get_tree().quit(0 if baseline or errors==0 else 1)

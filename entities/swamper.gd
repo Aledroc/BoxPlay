@@ -24,6 +24,7 @@ var _character_sprite: CanvasItem = null
 func _init() -> void:
 	super._init()
 	monster_id = "swamper"
+	emerge_duration=1.48
 	armor_class = 0
 	head_armor_class = 1 # retain the specialist game armor grade
 	back_armor_class = 3

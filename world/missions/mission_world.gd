@@ -3809,10 +3809,15 @@ func _seed_enemy_limbs(actor:CreatureBase)->void:
 func _maybe_start_ground_emerge(actor:CreatureBase,pos:Vector2,new_birth:bool)->void:
 	if not new_birth or not is_instance_valid(actor):return
 	if not is_spawn_pos_walkable(pos,12.):return
+	var source:="nest" if actor is QueenEntity else "ground"
 	if is_instance_valid(current_room):
-		if current_room.has_method("footstep_surface_at") and str(current_room.footstep_surface_at(pos)) in ["water","wood"]:return
+		var surface:=str(current_room.footstep_surface_at(pos)) if current_room.has_method("footstep_surface_at") else "grass"
+		if surface=="water" and actor is SwamperEntity:
+			# Walkable flooded ground only, never deep river or pond.
+			actor.start_emerge("water");return
+		if surface in ["water","wood"]:return
 		if current_room.has_method("is_ground_mark_surface") and not current_room.is_ground_mark_surface(pos,6.):return
-	actor.start_emerge("ground")
+	actor.start_emerge(source)
 
 
 func spawn_zombie(pos: Vector2, variant: String = "normal",new_birth:bool=true) -> ZombieEntity:
@@ -3887,7 +3892,7 @@ func spawn_spitter(pos: Vector2,new_birth:bool=true) -> SpitterEntity:
 	return s
 
 
-func spawn_swamper(pos: Vector2) -> SwamperEntity:
+func spawn_swamper(pos: Vector2,new_birth:bool=true) -> SwamperEntity:
 	var s := SWAMPER_SCENE.instantiate() as SwamperEntity
 	if not s:
 		return null
@@ -3896,6 +3901,7 @@ func spawn_swamper(pos: Vector2) -> SwamperEntity:
 	s.reset_physics_interpolation()
 	_seed_enemy_limbs(s)
 	s.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	_maybe_start_ground_emerge(s,pos,new_birth)
 	return s
 
 
@@ -3925,7 +3931,7 @@ func spawn_tank(pos: Vector2,new_birth:bool=true) -> TankEntity:
 	return t
 
 
-func spawn_queen(pos: Vector2) -> QueenEntity:
+func spawn_queen(pos: Vector2,new_birth:bool=true) -> QueenEntity:
 	var q := QUEEN_SCENE.instantiate() as QueenEntity
 	if not q:
 		return null
@@ -3933,6 +3939,7 @@ func spawn_queen(pos: Vector2) -> QueenEntity:
 	entities.add_child(q)
 	q.reset_physics_interpolation()
 	q.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	_maybe_start_ground_emerge(q,pos,new_birth)
 	return q
 
 
@@ -3947,13 +3954,13 @@ func spawn_monster(pos: Vector2, m_id: String, force_elite: int = -1,new_birth:b
 		"spitter":
 			spawned = spawn_spitter(pos,new_birth)
 		"swamper":
-			spawned = spawn_swamper(pos)
+			spawned = spawn_swamper(pos,new_birth)
 		"bomber":
 			spawned = spawn_bomber(pos,new_birth)
 		"tank":
 			spawned = spawn_tank(pos,new_birth)
 		"queen":
-			spawned = spawn_queen(pos)
+			spawned = spawn_queen(pos,new_birth)
 		"devil":
 			spawned = spawn_devil(pos,new_birth)
 		"brute":

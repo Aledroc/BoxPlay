@@ -48,6 +48,7 @@ var _character_sprite: CanvasItem = null
 func _init() -> void:
 	super._init()
 	monster_id = "queen"
+	emerge_duration=2.15
 	armor_class = 4
 	head_armor_class = 1 # retain the specialist game armor grade
 	back_armor_class = 2
@@ -114,12 +115,26 @@ func spawn_minions(count: int = SPAWN_BATCH_SIZE, ignore_cap: bool = false) -> A
 	if parent_node == null or to_spawn <= 0:
 		return spawned
 	for i in range(to_spawn):
-		var minion := RUNNER_SCENE.instantiate() as Node2D
-		if not minion:
-			continue
-		parent_node.add_child(minion)
 		var angle := TAU * float(i) / maxf(1.0, float(to_spawn))
-		minion.global_position = global_position + Vector2.from_angle(angle) * MINION_SPAWN_RADIUS
+		var point:=global_position+Vector2.from_angle(angle)*MINION_SPAWN_RADIUS
+		var mission:Node=parent_node
+		while is_instance_valid(mission) and not mission.has_method("_maybe_start_ground_emerge"):mission=mission.get_parent()
+		if is_instance_valid(mission):
+			point=Vector2.INF
+			for r in [MINION_SPAWN_RADIUS,82.,110.]:
+				for offset in [0.,PI/4.,-PI/4.,PI/2.,-PI/2.,PI]:
+					var trial:=global_position+Vector2.from_angle(angle+float(offset))*float(r)
+					if mission.is_spawn_pos_walkable(trial,12.) and (not is_instance_valid(mission.current_room) or mission.current_room.is_ground_mark_surface(trial,6.)) and not spawned.any(func(other):return other.global_position.distance_to(trial)<30.):
+						point=trial;break
+				if point.is_finite():break
+			if not point.is_finite():continue
+		var minion := RUNNER_SCENE.instantiate() as CreatureBase
+		if not minion:continue
+		minion.position=parent_node.to_local(point) if parent_node is Node2D else point
+		parent_node.add_child(minion)
+		minion.reset_physics_interpolation()
+		if is_instance_valid(mission):mission._maybe_start_ground_emerge(minion,point,true)
+		else:minion.start_emerge("ground")
 		active_minions.append(minion)
 		spawned.append(minion)
 		minion_spawned.emit(self, minion)
@@ -185,7 +200,7 @@ func _find_nearest_living_player() -> Node2D:
 
 
 func tick_queen_abilities(delta: float) -> void:
-	if is_dead:
+	if is_dead or is_emerging:
 		return
 	if spawn_cooldown_timer > 0.0:
 		spawn_cooldown_timer = maxf(0.0, spawn_cooldown_timer - delta)

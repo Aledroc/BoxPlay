@@ -543,7 +543,7 @@ func _spawn_localized_blood(pos:Vector2,dir:Vector2,amount:float,severed:bool)->
 	splat.global_position=pos
 
 func is_ground_emerging()->bool:
-	return is_emerging and emerge_source=="ground"
+	return is_emerging and emerge_source in ["ground","water","nest"]
 
 func ground_emerge_progress()->float:
 	return clampf(1.-emerge_timer/maxf(.001,emerge_total),0.,1.) if is_ground_emerging() else 1.
@@ -584,13 +584,13 @@ func _finish_emerge()->void:
 
 # Only a confirmed presentation pose sets this state on a replica. A
 # normal streamed-in enemy never plays a new birth sequence.
-func apply_replica_ground_emerge(fraction:float)->void:
+func apply_replica_ground_emerge(fraction:float,source:String="ground")->void:
 	if not bool(get_meta("network_visual_puppet",false)) or is_dead:return
 	if fraction<=0.:
 		if is_ground_emerging():_finish_emerge()
 		return
 	if not is_ground_emerging():
-		emerge_source="ground";emerge_total=emerge_duration;is_emerging=true
+		emerge_source=source;emerge_total=emerge_duration;is_emerging=true
 		emerge_timer=clampf(fraction,0.,1.)*emerge_total
 		if collision_shape:
 			_emerge_shape_was_disabled=collision_shape.disabled;_emerge_shape_saved=true

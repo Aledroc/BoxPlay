@@ -196,5 +196,9 @@ func apply_ground_emerge_pose(progress:float,facing:Vector2)->void:
 		var phase:=smoothstep(.29 if front else .35,.74 if front else .81,t)
 		var reach_up:=Vector2(sign*.40+facing.x*.16,-.80 if front else -.64)
 		var brace:=Vector2(sign*.20+facing.x*.22,.82)
+		if _skin=="swamper":
+			# A wider, asymmetric swimming sweep before the planted stance.
+			reach_up=Vector2(sign*.88+facing.x*.12,-.46 if front else -.25)
+			brace=Vector2(sign*.65+facing.x*.12,.72)
 		var goal:=shoulder+Vector2(sign*.08,.92).lerp(reach_up.lerp(brace,phase),weight)*reach
 		_solve_arm(limb,goal,sign,front,-sign*.10*weight)

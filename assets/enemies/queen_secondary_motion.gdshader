@@ -15,6 +15,8 @@ uniform float local_strength=0.0;
 uniform float injury=0.;
 uniform float queen_heat=0.;
 uniform float scorch=0.;
+uniform float ground_reveal=0.;
+uniform float ground_reveal_line=0.;
 varying vec4 sprite_tint;
 uniform sampler2D beam_texture;
 uniform vec3 beam_uv_x=vec3(0.0);
@@ -75,5 +77,6 @@ void fragment() {
 			if(injury>.58 && n>.56 && abs(b.x+.026*sin(b.y*55.))<.021)paint.rgb=vec3(.81,.69,.49);
 		}
 	}
+	if(ground_reveal>.5){paint.a*=1.-smoothstep(ground_reveal_line-.65,ground_reveal_line+.65,world_point.y);}
 	COLOR=paint;
 }

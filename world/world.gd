@@ -1079,8 +1079,11 @@ func _append_enemy_action_pose(packet:PackedByteArray,id:int,node:CreatureBase)-
 	var attack:=clampi(ceili(float(visual.get("_attack_anim_timer"))*100.),0,255)
 	var special:=0
 	var cast_release:=0
-	if node.is_ground_emerging() and not node is QueenEntity:
-		attack=0
+	if node.is_ground_emerging():
+		# 255 is reserved for a birth, normal attack animations are <1s.
+		# The two other bytes carry reveal kind and remaining fraction.
+		attack=255
+		special=2 if node.emerge_source=="water" else (3 if node.emerge_source=="nest" else 1)
 		cast_release=_enemy_pose_fraction(node.emerge_timer,node.emerge_total)
 	elif node is Devil and node.is_attacking:special=_enemy_pose_fraction(node.windup_timer,node.attack_windup_duration)
 	elif node is ScreamerEntity and node.scream_state=="screaming":special=_enemy_pose_fraction(node.scream_timer,node.scream_duration)
@@ -1120,9 +1123,17 @@ func _read_enemy_action_poses(raw:Variant)->Dictionary:
 func _apply_enemy_action_pose(node:CreatureBase,pose:Vector3i)->void:
 	if not node.get_meta("network_visual_puppet",false) or not is_instance_valid(node.visual_root):return
 	var visual=node.visual_root
-	# Same seven-byte pose record, no new RPC or snapshot fields. The
-	# final byte is queen cast release, otherwise ground reveal fraction.
-	if not node is QueenEntity and not node is SwamperEntity:node.apply_replica_ground_emerge(float(pose.z)/255.)
+	# Reserved birth marker keeps Queen cast and Swamper concealment
+	# distinct; no increase in snapshot size or duplicate gameplay events.
+	if pose.x==255 and pose.y in [1,2,3]:
+		node.apply_replica_ground_emerge(float(pose.z)/255.,["","ground","water","nest"][pose.y])
+		visual._attack_anim_timer=0.
+		if node is SwamperEntity:node.submerged=false
+		if node is QueenEntity:
+			node.acid_charge_remaining=0.
+			visual._queen_cast_release=0.
+		return
+	node.apply_replica_ground_emerge(0.)
 	var active:=pose.y>0 and not node.is_dead
 	var fraction:=float(pose.y)/255.
 	visual._attack_anim_timer=float(pose.x)*.01 if not node.is_dead else 0.
