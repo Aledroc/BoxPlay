@@ -284,7 +284,8 @@ class MissionMinimap extends Control:
 			var done:=bool(obj.get("done",false))
 			var failed:=bool(obj.get("failed",false))
 			var active:=bool(obj.get("active",false))
-			if is_local_radar and (done or failed):
+			var resource_ready:=bool(obj.get("resource_available",false))
+			if is_local_radar and ((done and not resource_ready) or failed):
 				if op.x < 0.0 or op.x > w or op.y < 0.0 or op.y > h:
 					continue
 			var draw_p := Vector2(clampf(op.x, 8.0, w - 8.0), clampf(op.y, 8.0, h - 8.0)) if is_local_radar else op
@@ -325,10 +326,13 @@ class MissionMinimap extends Control:
 				col=ZoneArt.MAP_COOP
 				draw_rect(Rect2(draw_p-Vector2.ONE*r,Vector2.ONE*r*2.),col,false,1.8,true)
 			elif bool(obj.get("optional",false)):
-				col=Color(ZoneArt.MAP_OPTIONAL,.64 if done else .94)
+				col=Color(ZoneArt.MAP_OPTIONAL,.64 if done and not resource_ready else .94)
 				draw_arc(draw_p,r,0.,TAU,16,col,1.8,true)
-				if done:draw_line(draw_p+Vector2(-2,0),draw_p+Vector2(2,0),col,1.6,true)
-				elif int(obj.get("side_index",-1))==tracked_side_index and tracked_side_index>=0:
+				if resource_ready:
+					draw_line(draw_p+Vector2(-3,0),draw_p+Vector2(3,0),col,1.6,true)
+					draw_line(draw_p+Vector2(0,-3),draw_p+Vector2(0,3),col,1.6,true)
+				elif done:draw_line(draw_p+Vector2(-2,0),draw_p+Vector2(2,0),col,1.6,true)
+				if (not done or resource_ready) and int(obj.get("side_index",-1))==tracked_side_index and tracked_side_index>=0:
 					for corner in 4:
 						var d:=Vector2.from_angle(PI*.25+float(corner)*PI*.5)
 						var p:=draw_p+d*(r+4.)
@@ -577,11 +581,12 @@ func set_optional_stations(rows:Array)->void:
 		optional_rows[i]=row
 		set_optional_state(i,false,"ОСМОТР",0.)
 
-func set_optional_intel(index:int,title:String,reward:int)->void:
+func set_optional_intel(index:int,title:String,reward:int,benefit:String="")->void:
 	if not optional_rows.has(index):return
 	var row:Dictionary=optional_rows[index]
 	row.title.text="+ "+title
 	row.desc="Необязательно · +%d XP при эвакуации"%reward if reward>=0 else "Разведданные неточны · осмотрите район"
+	if reward>=0 and not benefit.is_empty():row.desc+=" · "+benefit
 
 func set_optional_state(index:int,done:bool,status:String,fraction:float)->void:
 	if not optional_rows.has(index):return
@@ -854,7 +859,7 @@ func _on_map_gui_input(event:InputEvent)->void:
 		var selected:=-1
 		var distance:=15.
 		for obj in tactical_map.objective_data:
-			if not bool(obj.get("optional",false)) or bool(obj.get("done",false)):continue
+			if not bool(obj.get("optional",false)) or (bool(obj.get("done",false)) and not bool(obj.get("resource_available",false))):continue
 			var point:Vector2=Vector2(obj.pos)/tactical_map.map_size*tactical_map.size
 			var d:float=point.distance_to(event.position)
 			if d<distance:distance=d;selected=int(obj.get("side_index",-1))
@@ -878,7 +883,7 @@ func set_tracked_side(index:int)->void:
 func tracked_side()->Dictionary:
 	if tracked_side_index<0 or not is_instance_valid(tactical_map):return {}
 	for obj in tactical_map.objective_data:
-		if int(obj.get("side_index",-1))==tracked_side_index and not bool(obj.get("done",false)):return obj
+		if int(obj.get("side_index",-1))==tracked_side_index and (not bool(obj.get("done",false)) or bool(obj.get("resource_available",false))):return obj
 	return {}
 
 func _queue_operation_layout()->void:

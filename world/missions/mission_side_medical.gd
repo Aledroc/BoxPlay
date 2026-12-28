@@ -18,6 +18,13 @@ const RECORD_NAMES:=["КАРТОЧКУ ПАЦИЕНТА","ЛИСТ ЭВАКУА�
 const SEARCH_TITLES:=["ОСМОТРЕТЬ ПЕРВУЮ КОЙКУ","ОСМОТРЕТЬ ВТОРУЮ КОЙКУ"]
 const FINAL_HOLD:=3.0
 const RADIUS:=36.
+# Finite optional gameplay reward. Reuses the existing personal medkit
+# item and the original healing rules; no new healing/cooldown mechanics.
+const AID_ROLL:=preload("res://assets/missions/field_aid_roll.svg")
+const STOCK_CAPACITY:=3
+var stock_left:=0
+var aid_rolls:Array[Sprite2D]=[]
+
 var world:Node
 var id:=""
 var title:=""
@@ -54,6 +61,10 @@ func setup(owner:Node,entry:Dictionary)->void:
 	desk_pos=zone+Vector2(0,74.);desk=_sprite(DESK,desk_pos,52.)
 	for i in points.size():
 		filed_papers.append(_sprite(CARD if i==0 else REGISTER,desk_pos+Vector2(-9.+i*17.,-7.),21. if i==0 else 27.,"samples",3))
+	# Existing archive chest surface; actual remaining native rolled kits,
+	# not an unrelated floating icon or a new object blocking the route.
+	for i in STOCK_CAPACITY:
+		aid_rolls.append(_sprite(AID_ROLL,desk_pos+Vector2(-12.+float(i)*12.,-4.+float(i)*6.),14.,"samples",3))
 	_update_art()
 
 func _atlas(region:Rect2)->AtlasTexture:
@@ -87,7 +98,8 @@ func tick(delta:float)->void:
 		if terminal or world._any_player_near_pos(desk_pos,RADIUS):
 			final_elapsed=minf(FINAL_HOLD,final_elapsed+delta)
 			if final_elapsed>=FINAL_HOLD:
-				stage=2;done=true;world._notify("ЛАЗАРЕТ: список спасённых восстановлен · +%d XP при эвакуации"%bonus_xp)
+				stage=2;done=true;stock_left=STOCK_CAPACITY
+				world._notify("ЛАЗАРЕТ: записи восстановлены · 3 АПТЕЧКИ НА ОТРЯД · +%d XP при эвакуации"%bonus_xp)
 	_update_art()
 func search_step(index:int)->int:
 	if index<0 or index>=elapsed.size():return -1
@@ -119,6 +131,27 @@ func perform_search(index:int,expected_step:int,actor:PlayerEntity)->bool:
 	_update_art()
 	return true
 
+func stock_available()->bool:return done and stage==2 and stock_left>0
+func benefit_description()->String:return "Открывает запас: 3 аптечки"
+
+func stock_offer()->Dictionary:
+	if not stock_available() or not is_instance_valid(desk):return {}
+	return {"pos":desk_pos,"radius":RADIUS,"caption":"АПТЕЧКА · ОСТАЛОСЬ %d/%d"%[stock_left,STOCK_CAPACITY],"stock":stock_left}
+
+# The exact remaining count is the nonce; repeated network presses with
+# the previous count cannot consume another kit. No stock at full capacity.
+func take_stock(expected:int,actor:PlayerEntity)->bool:
+	if world._is_lan_client() or not is_instance_valid(actor) or actor.is_dead or actor.medkits>=PlayerEntity.MAX_MEDKITS:return false
+	var offer:=stock_offer()
+	if offer.is_empty() or expected!=stock_left or actor.global_position.distance_to(desk_pos)>RADIUS:return false
+	var before:=actor.medkits
+	actor.refill_medkits(1)
+	if actor.medkits!=before+1:return false
+	stock_left-=1
+	_update_art()
+	world._notify("ЛАЗАРЕТ: +1 АПТЕЧКА · ЗАПАС %d/%d"%[stock_left,STOCK_CAPACITY])
+	return true
+
 func _update_art()->void:
 	if cots.size()!=2:return
 	for i in cots.size():
@@ -126,11 +159,12 @@ func _update_art()->void:
 		found_papers[i].visible=search_step(i)==1
 		filed_papers[i].visible=search_step(i)==2 and not done
 	desk.texture=OPEN_DESK if done else DESK
+	for i in aid_rolls.size():aid_rolls[i].visible=stock_available() and i<stock_left
 
 func progress()->float:
 	return .7*(elapsed[0]+elapsed[1])/(2.*HOLD)+.3*final_elapsed/FINAL_HOLD
 func status()->String:
-	if done:return "ГОТОВО"
+	if done:return "АПТЕЧКИ %d/%d"%[stock_left,STOCK_CAPACITY] if stock_available() else "ГОТОВО · ЗАПАС ПУСТ"
 	if stage==0:return "%d/2 ЗАПИСЕЙ · %s"%[count(),"ПОДБОР" if elapsed.any(func(v):return v>0. and v<HOLD) else "ОСМОТР"]
 	return "E · РЕВИЗИЯ СПИСКА" if world.field_terminal_enabled() and not bool(state.get("record_sorted",false)) else "СВЕРКА %d%%"%roundi(final_elapsed/FINAL_HOLD*100.)
 func pin()->Vector2:
@@ -140,12 +174,14 @@ func pin()->Vector2:
 	return desk_pos
 func map_label()->String:return "ЛАЗАРЕТ"
 func ring_label(point:Vector2)->String:
+	if stock_available():return "АПТЕЧКИ %d/%d"%[stock_left,STOCK_CAPACITY]
 	if stage!=0:return "АРХИВ"
 	for i in points.size():
 		if search_position(i).distance_to(point)<1.:return "КОЙКА %d"%(i+1) if search_step(i)==0 else ("КАРТОЧКА" if i==0 else "ЛИСТ")
 	return "ЗАПИСЬ"
 
 func map_guidance(observer:Vector2)->Dictionary:
+	if stock_available():return {"pos":desk_pos,"codename":"АПТЕЧКИ %d/%d"%[stock_left,STOCK_CAPACITY]}
 	if done or stage!=0:return {"pos":desk_pos,"codename":map_label()}
 	var nearest:=-1;var distance:=INF
 	for i in points.size():
@@ -158,7 +194,9 @@ func map_guidance(observer:Vector2)->Dictionary:
 	return {"pos":search_position(nearest),"codename":ring_label(search_position(nearest)) if observer.distance_to(zone)<270. else map_label()}
 func rings()->Array[Vector4]:
 	var result:Array[Vector4]=[]
-	if done:return result
+	if done:
+		if stock_available():result.append(Vector4(desk_pos.x,desk_pos.y,RADIUS,0.))
+		return result
 	if stage==0:
 		for i in points.size():
 			if elapsed[i]<HOLD:result.append(Vector4(search_position(i).x,search_position(i).y,RADIUS,elapsed[i]/HOLD))
@@ -166,9 +204,10 @@ func rings()->Array[Vector4]:
 	return result
 func wire_size()->int:return 4
 func pack()->PackedByteArray:
-	return PackedByteArray([stage,roundi(elapsed[0]/HOLD*255.),roundi(elapsed[1]/HOLD*255.),roundi(final_elapsed/FINAL_HOLD*255.)])
+	return PackedByteArray([stage|(clampi(stock_left,0,STOCK_CAPACITY)<<2),roundi(elapsed[0]/HOLD*255.),roundi(elapsed[1]/HOLD*255.),roundi(final_elapsed/FINAL_HOLD*255.)])
 func unpack(b:PackedByteArray)->void:
 	if b.size()!=4:return
-	stage=clampi(b[0],0,2);done=stage==2
+	stage=clampi(b[0]&3,0,2);done=stage==2
+	stock_left=clampi((b[0]>>2)&3,0,STOCK_CAPACITY) if done else 0
 	for i in 2:elapsed[i]=float(b[i+1])*HOLD/255.
 	final_elapsed=float(b[3])*FINAL_HOLD/255.;_update_art()

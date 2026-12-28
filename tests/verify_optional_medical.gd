@@ -24,6 +24,7 @@ func _run()->void:
 	var routes:=true
 	for p in [camp.search_position(0),camp.search_position(1),camp.desk_pos]:routes=routes and world.is_spawn_pos_walkable(p,8.)
 	check(summary.side_objective_count==world.side_jobs.size() and routes and world._side_bonus()==0,"generated, accessible, optional")
+	check(not camp.stock_available() and camp.stock_left==0 and camp.aid_rolls.all(func(roll):return not roll.visible),"no stock before actual restoration")
 	var player:=world._get_local_player();world.set_process(false);world.set_physics_process(false);player.set_physics_process(false)
 	player.global_position=camp.zone+Vector2(46,125.)
 	world._hud.set_insertion_hud_alpha(1.);world._hud.command_surface.set_reveal(1.)
@@ -67,8 +68,37 @@ func _run()->void:
 	camp.tick(1.0);var waited:bool=not camp.done
 	camp.tick(2.1)
 	check(not_near and passive and revealed and stale and first and pending_paper and restored and prompt and both and blocked and unlocked and waited and camp.done and world._side_bonus()==camp.bonus_xp,"explicit E search, take, restore, real panel and award once")
+	var idx:=world.side_jobs.find(camp)
+	player.global_position=camp.desk_pos+Vector2(12.,18.)
+	player.medkits=PlayerEntity.MAX_MEDKITS
+	check(camp.stock_left==3 and camp.stock_available() and camp.aid_rolls.all(func(roll):return roll.visible),"finite stash appears only on actual completed archive")
+	world._refresh_side_intel();world._update_minimap(1.)
+	world._hud.set_tracked_side(idx);world._update_dispatch_prompt(player)
+	check(world._hud.tracked_side().get("resource_available",false) and int(world._hud.tracked_side().get("resource_count",0))==3,"completed real resource remains selectable on map")
+	check(world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("АПТЕЧКИ ПОЛНЫ") and not world._perform_medical_stock(player,idx*4+3),"full inventory never wastes stock")
+	player.medkits=PlayerEntity.MAX_MEDKITS-2
+	player.health=player.max_health*.6
+	var before_hp:=player.health
+	player.global_position=camp.zone+Vector2(250.,250.)
+	check(not world._perform_medical_stock(player,idx*4+3) and camp.stock_left==3,"distant request rejected")
+	player.global_position=camp.desk_pos+Vector2(12.,18.);world._update_dispatch_prompt(player)
+	check(world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("[E] АПТЕЧКА"),"local E and remaining stock visible")
 	if OS.get_cmdline_user_args().has("--capture"):
-		player.global_position=camp.zone+Vector2(46,125.);world._markers.queue_redraw();await frames(2);await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-medical-after.png")
+		world.camera.global_position=camp.zone+Vector2(0,20);world.camera.reset_smoothing();world.camera.force_update_scroll()
+		world._markers.queue_redraw();await frames(2);await RenderingServer.frame_post_draw
+		var dest:=OS.get_environment("BL_CROWD_CAPTURE")
+		get_viewport().get_texture().get_image().save_png(dest if not dest.is_empty() else "/tmp/lotus-medical-after.png")
+	press_e()
+	check(camp.stock_left==2 and player.medkits==PlayerEntity.MAX_MEDKITS-1 and is_equal_approx(player.health,before_hp) and not camp.aid_rolls[2].visible,"one actual E gives one standard medkit, no direct healing")
+	check(not world._perform_medical_stock(player,idx*4+3) and camp.stock_left==2,"stale request rejected even with free inventory slot")
+	var stock_record:PackedByteArray=camp.pack()
+	camp.unpack(PackedByteArray([0,0,0,0]));camp.unpack(stock_record)
+	check(camp.stock_left==2 and camp.aid_rolls[0].visible and camp.aid_rolls[1].visible and not camp.aid_rolls[2].visible,"packed shared stock restores exact remainder")
+	press_e()
+	var helper:=world._spawn_player_for_slot(2);helper.set_physics_process(false);helper.input_locked=false;helper.medkits=PlayerEntity.MAX_MEDKITS-1;helper.global_position=camp.desk_pos
+	check(world._perform_medical_stock(helper,idx*4+1),"second operative receives last shared kit")
+	world._update_minimap(1.)
+	check(camp.stock_left==0 and camp.done and not camp.stock_available() and not camp.aid_rolls.any(func(roll):return roll.visible) and world._hud.tracked_side_index==-1 and world._side_bonus()==camp.bonus_xp,"depleted stock stays exhausted, removes route, reward not duplicated")
 	var record:PackedByteArray=camp.pack();camp.unpack(PackedByteArray([0,0,0,0]));var pending:bool=not camp.done and world._side_bonus()==0
 	for obj in world.objectives:obj.done=true
 	world._complete_station();var free_exit:=world.phase=="extraction"

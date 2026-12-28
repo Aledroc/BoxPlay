@@ -2,7 +2,7 @@ extends Node
 ## Three end-to-end ENet cases: reject a distant action, independent
 ## physical searches with duplicate protection, and final shared receipt.
 const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
-const PORT:=18190
+const PORT:=18339
 const LEVEL:=4
 var host:=true
 var nm:Node
@@ -65,14 +65,15 @@ func _process(_delta:float)->void:
 		if host and nm.client_ping_requested.is_connected(world._on_client_ping_requested):nm.client_ping_requested.disconnect(world._on_client_ping_requested)
 		print("MEDICAL_LAN_READY host=",host," camp=",camp_index)
 	if host:
-		if ack==step and step<4:
+		if ack==step and step<7:
 			if step==1 and camp.search_step(1)!=1:return
 			if step==2 and camp.search_step(1)!=2:return
 			if step==3 and not bool(camp.state.get("record_sorted",false)):return
+			if step==6 and camp.stock_left!=1:return
 			step+=1;_advance(step)
-		elif ack==4 and step==4:
+		elif ack==7 and step==7:
 			if finish_at==0:finish_at=now
-			elif now-finish_at>800:
+			elif now-finish_at>4000:
 				print("MEDICAL_LAN_HOST_RESULT failures=",failures);get_tree().quit(0 if failures==0 else 1);return
 		if step>=0 and now-last_send>=200:
 			last_send=now;world._publish_mission_state(null);world._broadcast_world_snapshot()
@@ -113,10 +114,26 @@ func _process(_delta:float)->void:
 			var solved:bool=AUDIT.solve(world._field_terminal)
 			_check(solved and not local.input_locked,"guest solves final archive")
 		4:
-			if not camp.done:return
-			_check(world._side_bonus()==camp.bonus_xp and camp.desk.texture==camp.OPEN_DESK and not camp.filed_papers[0].visible and not camp.filed_papers[1].visible,"shared completion and exact reward")
+			if not camp.done or camp.stock_left!=3 or local.medkits!=PlayerEntity.MAX_MEDKITS:return
+			_check(world._side_bonus()==camp.bonus_xp and camp.desk.texture==camp.OPEN_DESK and not camp.filed_papers[0].visible and not camp.filed_papers[1].visible and camp.aid_rolls.all(func(roll):return roll.visible),"shared completion, three genuine supplies and exact reward")
+			# Send directly to test host authority even with full inventory.
+			nm.send_client_context_action("medical_stock",camp_index*4+3)
+		5:
+			if camp.stock_left!=2 or local.medkits!=PlayerEntity.MAX_MEDKITS-1 or _near(camp.desk_pos):return
+			_check(not camp.aid_rolls[2].visible,"host consumption is visible to guest")
+			nm.send_client_context_action("medical_stock",camp_index*4+2)
+		6:
+			if camp.stock_left!=2 or local.medkits!=PlayerEntity.MAX_MEDKITS-1 or not _near(camp.desk_pos):return
+			world._refresh_side_intel();world._update_minimap(1.);world._hud.set_tracked_side(camp_index);world._update_dispatch_prompt(local)
+			_check(world._hud.tracked_side().get("resource_available",false) and world._dispatch_prompt.visible and world._dispatch_prompt.text.contains("[E] АПТЕЧКА"),"guest sees actual reserve route, remaining stock and E")
+			_press_e()
+			nm.send_client_context_action("medical_stock",camp_index*4+2)
+		7:
+			if camp.stock_left!=0 or local.medkits!=PlayerEntity.MAX_MEDKITS:return
+			world._update_minimap(1.)
+			_check(camp.done and not camp.aid_rolls.any(func(roll):return roll.visible) and world._hud.tracked_side_index==-1 and world._side_bonus()==camp.bonus_xp,"guest received exactly one, reserve exhausted and route cleared")
 	_ack(n)
-	if n==4:
+	if n==7:
 		print("MEDICAL_LAN_CLIENT_RESULT failures=",failures)
 		busy=true;await get_tree().create_timer(.7).timeout
 		get_tree().quit(0 if failures==0 else 1)
@@ -140,7 +157,22 @@ func _advance(n:int)->void:
 			_check(camp.stage==1 and camp.count()==2 and world._side_bonus()==0,"host collects other record and opens archive")
 		4:
 			camp.tick(camp.FINAL_HOLD+.1)
-			_check(camp.done and world._side_bonus()==camp.bonus_xp,"host completes after accepted receipt")
+			remote.medkits=PlayerEntity.MAX_MEDKITS
+			remote.global_position=camp.desk_pos
+			_check(camp.done and world._side_bonus()==camp.bonus_xp and camp.stock_left==3,"host completes after accepted receipt; finite resource available")
+		5:
+			_check(camp.stock_left==3,"host rejects full guest inventory without stock loss")
+			local.medkits=PlayerEntity.MAX_MEDKITS-2;local.global_position=camp.desk_pos
+			_press_e()
+			_check(camp.stock_left==2 and local.medkits==PlayerEntity.MAX_MEDKITS-1,"host gets one standard kit")
+			remote.medkits=PlayerEntity.MAX_MEDKITS-1;remote.global_position=camp.desk_pos+Vector2(150,150)
+		6:
+			_check(camp.stock_left==2 and remote.medkits==PlayerEntity.MAX_MEDKITS-1,"host rejects distant stock action")
+			remote.global_position=camp.desk_pos
+		7:
+			_check(camp.stock_left==1 and remote.medkits==PlayerEntity.MAX_MEDKITS,"guest real E accepted once, count shared")
+			local.global_position=camp.desk_pos;_press_e()
+			_check(camp.stock_left==0 and local.medkits==PlayerEntity.MAX_MEDKITS and world._side_bonus()==camp.bonus_xp,"host takes last; XP unchanged")
 	world._refresh_side_intel();world._apply_side_rows()
 	world._publish_mission_state(null);world._broadcast_world_snapshot()
 	nm.send_world_event("qa_medical_expected",{"step":n})
