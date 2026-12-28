@@ -10,6 +10,15 @@ func press_e(world:MissionWorld)->void:
 	var event:=InputEventKey.new()
 	event.keycode=KEY_E;event.pressed=true
 	world._input(event)
+func fill(actor:PlayerEntity)->void:
+	for item in actor.weapons+actor.operation_slots.values()+[actor.operation_grenade]:
+		if is_instance_valid(item):item.refill_operation_supply()
+	actor.medkits=PlayerEntity.MAX_MEDKITS
+func recovered(world:MissionWorld,job:RefCounted)->Array:
+	return world._field_stashes.filter(func(crate):return is_instance_valid(crate) and not crate.is_queued_for_deletion() and str(crate.get_meta("field_cache_site","")).begins_with("side_cache:%d:"%job.site_index))
+func physics_frames(n:int)->void:
+	for i in n:await get_tree().physics_frame
+	await get_tree().process_frame
 func _run()->void:
 	var seed_value:=-1
 	for level in [2,5,8]:
@@ -40,7 +49,7 @@ func _run()->void:
 	for j in world.side_jobs.size():
 		if world.side_jobs[j].id=="side_cache":job=world.side_jobs[j];index=j;break
 	if job==null:get_tree().quit(1);return
-	var p:=world._get_local_player();p.set_physics_process(false)
+	var p:=world._get_local_player();p.set_physics_process(false);fill(p)
 	var entry:Dictionary={}
 	for candidate in world.plan.side_objectives:
 		if candidate.id=="side_cache" and Vector2(candidate.pos)==job.zone:entry=candidate;break
@@ -78,11 +87,33 @@ func _run()->void:
 		get_viewport().get_texture().get_image().save_png("/tmp/bl-cache-site/capture.png")
 	press_e(world)
 	check(job.count()==1 and not job.done and not job.parcels[1].visible and job.parcels[0].visible and not world._perform_archive_action(p,index*4+2),"right first, duplicate rejected")
+	await physics_frames(5)
+	var first:=recovered(world,job)
+	check(not p.field_supply_available() and first.size()==1 and first[0].is_available and first[0].global_position==job.points[1],"recovered parcel remains at full inventory")
 	var record:PackedByteArray=job.pack()
 	job.unpack(record)
 	check(job.count()==1 and not job.parcels[1].visible and job.parcels[0].visible,"compact authoritative snapshot restores correct art")
 	p.global_position=job.points[0];press_e(world);world._apply_side_rows()
 	check(job.done and job.count()==2 and world._side_bonus()==job.bonus_xp and not world._finished and job.rings().is_empty(),"second parcel completes exactly once")
+	await physics_frames(5)
+	var both:=recovered(world,job)
+	check(both.size()==2 and both.all(func(c):return c.is_available and c.delete_on_pickup and c.temporary_lifetime==0.),"two finite useful packages, not consumed by a stocked player")
+	if both.size()!=2:get_tree().quit(1);return
+	var right:SupplyPickup=first[0]
+	p.global_position=job.points[1]+Vector2(70,0);await physics_frames(5)
+	p.medkits=PlayerEntity.MAX_MEDKITS-1
+	var before:=p.medkits
+	p.global_position=job.points[1];await physics_frames(10)
+	world._update_minimap(1.)
+	check(p.medkits==before+1 and recovered(world,job).size()==1 and (not is_instance_valid(right) or not right.is_available),"backtracking with deficit consumes just one real satchel")
+	check(not world._perform_archive_action(p,index*4+2) and world._side_bonus()==job.bonus_xp and recovered(world,job).size()==1,"old parcel press cannot recreate supply or bonus")
+	var left:SupplyPickup=recovered(world,job)[0]
+	p.global_position=left.global_position+Vector2(55,0);world._update_minimap(1.);world._update_dispatch_prompt(p)
+	check(world._hud.tactical_map.trophies.any(func(t):return str(t.type)=="field_cache" and Vector2(t.pos)==left.global_position),"remaining useful stash is marked on tablet")
+	if "--capture" in OS.get_cmdline_user_args():
+		world.camera.global_position=left.global_position+Vector2(20,-15);world.camera.reset_smoothing();world.camera.force_update_scroll()
+		for i in 8:await get_tree().process_frame
+		await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-cache-site/recovered.png")
 	world.queue_free();await get_tree().process_frame
 	print("PHYSICAL_CACHE_RESULT failures=",failures)
 	get_tree().quit(0 if failures==0 else 1)

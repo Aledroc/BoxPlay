@@ -3552,6 +3552,26 @@ func _populate_field_stashes(desired:int)->void:
 		_register_field_stash(crate)
 
 
+# The existing side cache marks two discovered parcels. Each yields one
+# real ordinary field cache, in its original confirmed accessible location.
+# The same snapshot pickup type and finite inventory mechanism are reused.
+func _unlock_side_cache_supply(site_index:int,parcel_index:int,pos:Vector2)->bool:
+	if _is_lan_client() or site_index<0 or parcel_index not in [0,1]:return false
+	var key:="side_cache:%d:%d"%[site_index,parcel_index]
+	if _field_stashes.any(func(c):return is_instance_valid(c) and str(c.get_meta("field_cache_site",""))==key):return true
+	var crate:=spawn_supply(pos)
+	if not is_instance_valid(crate):return false
+	crate.set_meta("field_cache",true)
+	crate.set_meta("field_cache_site",key)
+	crate.set_meta("field_discovered",true)
+	crate.set_delete_counter(0.)
+	_replace_field_cache_visual(crate)
+	crate.picked_up.connect(_on_field_stash_collected)
+	_register_field_stash(crate)
+	_net_registry_dirty=true
+	return true
+
+
 func _replace_field_cache_visual(crate:SupplyPickup)->void:
 	var art:=crate.get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
 	var root:=crate.get_node_or_null("VisualRoot") as Node2D

@@ -20,6 +20,7 @@ var chest:Sprite2D
 var parcels:Array[Sprite2D]=[]
 var world:Node
 var state:Dictionary={}
+var site_index:=-1
 
 # Physical chest and two independent parcels: no generic sorting screen.
 func field_terminal_offer()->Dictionary:return {}
@@ -40,9 +41,18 @@ func perform_physical(index:int,actor:PlayerEntity)->bool:
 		state["cache_terminal_started"]=true
 		world._notify("СХРОН · ОТКРЫВАЕТСЯ")
 	else:
-		flags|=2<<(index-1)
+		if not _recover_parcel(index-1):return false
 		_finish_if_collected()
 	_update_art()
+	return true
+
+# Finding a package completes the existing record. The real finite
+# contents remain on that exact accessible point until a player needs them.
+func _recover_parcel(index:int)->bool:
+	if index<0 or index>=points.size() or flags&(2<<index):return false
+	if not world._unlock_side_cache_supply(site_index,index,points[index]):return false
+	flags|=2<<index
+	world._notify("ПАКЕТ %d/2 · ПОЛЕВЫЕ ПРИПАСЫ НА МЕСТЕ"%(index+1))
 	return true
 
 func _finish_if_collected()->void:
@@ -56,7 +66,7 @@ static func supports(kind:String)->bool:
 func setup(owner:Node,entry:Dictionary)->void:
 	world=owner
 	id=str(entry.id);title=str(entry.title);bonus_xp=int(entry.bonus_xp)
-	zone=Vector2(entry.pos)
+	zone=Vector2(entry.pos);site_index=int(entry.index)
 	points=[zone+Vector2(-53.,32.),zone+Vector2(53.,32.)]
 	var site:Dictionary=world.plan.get("mission_side_sites",{}).get(int(entry.index),{})
 	var authored:Array=site.get("parcel_points",[])

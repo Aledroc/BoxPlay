@@ -30,11 +30,17 @@ func check(ok:bool,msg:String)->void:
 func publish(n:int)->void:
 	world.mission_state["qa_cache_physical"]=n
 	world._refresh_side_intel();world._publish_mission_state(null)
-	world._refresh_net_registry();world._broadcast_world_snapshot()
+	world._refresh_net_registry(true);world._broadcast_world_snapshot()
 func press_e()->void:
 	var event:=InputEventKey.new()
 	event.keycode=KEY_E;event.pressed=true
 	world._input(event)
+func fill(actor:PlayerEntity)->void:
+	for item in actor.weapons+actor.operation_slots.values()+[actor.operation_grenade]:
+		if is_instance_valid(item):item.refill_operation_supply()
+	actor.medkits=PlayerEntity.MAX_MEDKITS
+func supplies()->Array:
+	return world._field_stashes.filter(func(crate):return is_instance_valid(crate) and not crate.is_queued_for_deletion() and crate.is_available and cache.points.any(func(point):return Vector2(point).distance_to(crate.global_position)<3.))
 func _process(_delta:float)->void:
 	var now:=Time.get_ticks_msec()
 	if now-begin>130000:push_error("CACHE_LAN timeout host="+str(host)+" step="+str(step)+" ack="+str(ack));get_tree().quit(1);return
@@ -79,6 +85,7 @@ func _process(_delta:float)->void:
 	if host:
 		var guest:=world._get_player_by_index(2)
 		if step==-1 and ack>=-1:
+			fill(p);fill(guest)
 			p.global_position=cache.zone+Vector2(0,125);guest.global_position=cache.zone+Vector2(190,190)
 			step=0;publish(0)
 		elif step==0 and ack>=0:
@@ -94,7 +101,19 @@ func _process(_delta:float)->void:
 			check(world._perform_archive_action(p,cache_index*4+1) and cache.done and world._side_bonus()==cache.bonus_xp,"host independently claims left, shared reward once")
 			step=3;publish(3)
 		elif step==3 and ack>=3:
-			print("CACHE_LAN_RESULT host failures=",failures);finish_at=now+4000
+			var packs:=supplies()
+			check(packs.size()==2 and not guest.field_supply_available() and not p.field_supply_available(),"both recovered packs retained for fully stocked squad")
+			if packs.size()!=2:get_tree().quit(1);return
+			var right:SupplyPickup
+			for c in packs:
+				if c.global_position.distance_to(cache.points[1])<3.:right=c;break
+			if not is_instance_valid(right):get_tree().quit(1);return
+			guest.medkits=PlayerEntity.MAX_MEDKITS-1
+			right._collect_by(guest);right._collect_by(guest)
+			check(guest.medkits==PlayerEntity.MAX_MEDKITS and supplies().size()==1 and world._side_bonus()==cache.bonus_xp,"authoritative guest inventory consumes one package, no duplicates")
+			step=4;publish(4)
+		elif step==4 and ack>=4:
+			print("CACHE_LAN_RESULT host failures=",failures);finish_at=now+2000
 		if now-last_send>=200:
 			last_send=now;world._publish_mission_state(null);world._broadcast_world_snapshot()
 		return
@@ -120,8 +139,12 @@ func _process(_delta:float)->void:
 		check(cache.parcels[0].visible and cache.parcels[1].visible and cache.map_guidance(p.global_position).pos==cache.points[1],"guest sees both and correct personal pin")
 		press_e();nm.send_client_context_action("archive_record",cache_index*4+2)
 	elif seen==3:
-		if not cache.done:return
+		if not cache.done or supplies().size()!=2:return
 		check(cache.flags==7 and not cache.parcels[0].visible and not cache.parcels[1].visible and world._side_bonus()==cache.bonus_xp,"both parcels and reward synchronized")
+		check(supplies().all(func(crate):return crate.is_network_puppet and crate.get_node("VisualRoot/Sprite2D").texture.resource_path.ends_with("field_supply_satchel.svg")),"two visible finite host-owned stock replicas")
+	elif seen==4:
+		if supplies().size()!=1 or p.medkits!=PlayerEntity.MAX_MEDKITS:return
+		check(world._side_bonus()==cache.bonus_xp and supplies()[0].global_position.distance_to(cache.points[0])<3.,"depleted package removed remotely while other remains")
 	step=seen;nm.send_client_ping(Vector2(-10000.,float(seen)))
-	if seen==3:
+	if seen==4:
 		print("CACHE_LAN_RESULT client failures=",failures);finish_at=now+400
