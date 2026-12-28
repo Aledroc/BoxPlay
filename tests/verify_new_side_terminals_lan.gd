@@ -120,21 +120,18 @@ func _process(_delta:float)->void:
 	var local:=world._get_local_player()
 	match n:
 		0:
-			if not diary.ready or not _offer(diary,"field_pages") or not _near(diary.zone):return
-			var opened:bool=RESTORE.open_e(world)
-			if not opened:_check(false,"diary E");get_tree().quit(1);return
-			var panel:Control=world._field_terminal
-			var restored_text:bool=panel.puzzle.record[0]=="ПОГОДНЫЙ ЖУРНАЛ · МУССОН" and panel.puzzle.record.size()==3
-			var partial:bool=RESTORE.partial(panel)
-			var solved:bool=RESTORE.solve(panel)
-			_check(restored_text and partial and solved and not local.input_locked,"guest restores actual diary contents through E")
+			if not diary.ready or diary.physical_offer(0).is_empty() or not _near(diary.zone):return
+			var event:=InputEventKey.new()
+			event.keycode=KEY_E;event.pressed=true
+			world._input(event)
+			_check(not local.input_locked and not is_instance_valid(world._field_terminal),"guest searches actual diary post through E")
 		1:
 			if diary.stage!=0 or not world._available_field_terminal_offer(diary).is_empty() or not world.mission_state.has("ftb"):return
 			if not _processing_cache(diary,"field_terminal_started","ОСМОТР",diary_idx):return
 			_check(is_zero_approx(diary.elapsed),"zero-progress processing is authoritative")
 		2:
 			if diary.stage!=1 or not mia.ready or not _offer(mia,"mia_record") or not _near(mia.trace):return
-			_check(diary.book.visible and not diary.done and diary.status()=="ПОДБОР","guest sees diary available to carry")
+			_check(diary.book.visible and not diary.done and diary.status()=="E · ПОДОБРАТЬ ЖУРНАЛ","guest sees diary available to carry")
 			var opened:bool=INSPECT.open_e(world)
 			if not opened:_check(false,"patrol E");get_tree().quit(1);return
 			var panel:Control=world._field_terminal

@@ -1,6 +1,4 @@
 extends Node
-const RESTORE:=preload("res://tests/restore_puzzle_driver.gd")
-const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
 ## Real procedural weather notebook: ordinary cargo and archive receipt.
 const WORLD:=preload("res://world/missions/mission_world.tscn")
 func _ready()->void:_run.call_deferred()
@@ -49,20 +47,18 @@ func _run()->void:
 	job.tick(.5)
 	if not job.ready:get_tree().quit(1);return
 	p.global_position=job.zone
-	if not w._open_field_terminal(p):get_tree().quit(1);return
-	var panel:Control=w._field_terminal
-	if not RESTORE.solve(panel):get_tree().quit(1);return
+	if not job.perform_physical(0,p):get_tree().quit(1);return
 	job.tick(job.HOLD+.1)
 	if job.stage!=1:get_tree().quit(1);return
 	var source:Vector2=job.book_pos
 	var dry:=dry_near(w,source,job.receiver_pos)
 	if not dry.is_finite():get_tree().quit(1);return
-	p.global_position=source;job.tick(.1)
+	p.global_position=source;job.perform_physical(1,p)
 	p.global_position=dry;job.tick(.1)
 	job.put_down(p);job.tick(.1)
 	var released:bool=not p.carrying_cargo and job.book.visible and job.carrier_slot==0 and job.book_pos.distance_to(dry)<1.
 	p.global_position=dry+Vector2(45,0);job.tick(.1)
-	p.global_position=job.book_pos;job.tick(.1)
+	p.global_position=job.book_pos;job.perform_physical(1,p)
 	var a:bool=released and job.carrier==p and p.carrying_cargo
 	var shore:=shoreline(w,dry)
 	if shore.is_empty():
@@ -75,7 +71,7 @@ func _run()->void:
 	print("DIARY_WATER seed=",seed_value," previous=",dry," wet=",wet," drop=",point," wet_distance=",point.distance_to(wet)," expected=",shore.bank," ok=",b)
 	var peer:=w._spawn_player_for_slot(2);peer.set_physics_process(false)
 	p.global_position=w.landing_pos
-	peer.global_position=point;job.tick(.1)
+	peer.global_position=point;job.perform_physical(1,peer)
 	var moved:=dry_near(w,point,job.receiver_pos)
 	if not moved.is_finite():get_tree().quit(1);return
 	peer.global_position=moved;job.tick(.1)
@@ -89,13 +85,11 @@ func _run()->void:
 	var after:Vector2=job.book_pos
 	var recovered:bool=carried and job.carrier_slot==0 and job.book.visible and after.distance_to(expected)<1. and after.distance_to(wet)<=180. and w.mission_cargo_ground_valid(after)
 	print("DIARY_LOST_CARRIER previous=",moved," observed=",wet," drop=",after," expected=",expected," ok=",recovered)
-	p.global_position=after;job.tick(.1)
+	p.global_position=after;job.perform_physical(1,p)
 	var picked:bool=job.carrier==p and p.carrying_cargo
-	p.global_position=job.receiver_pos;job.tick(.1)
+	p.global_position=job.receiver_pos;job.perform_physical(2,p)
 	var delivered:bool=job.stage==2 and not p.carrying_cargo and job.book.visible
-	if delivered and w._open_field_terminal(p):
-		if not AUDIT.solve(panel):get_tree().quit(1);return
-		job.tick(job.CLOSE_HOLD+.1)
+	if delivered:job.tick(job.CLOSE_HOLD+.1)
 	w._evacuated_slots.clear()
 	var no_evac:=w.build_mission_summary(true,false)
 	w._evacuated_slots.append(p.player_index)

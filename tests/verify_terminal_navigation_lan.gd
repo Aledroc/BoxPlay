@@ -104,11 +104,11 @@ func _process(_delta:float)->void:
 			last_layout=now
 			for i in world.side_jobs.size():
 				var job:RefCounted=world.side_jobs[i]
-				if job.id in ["side_sam","side_mia"] and not job.ready:job.tick(.5)
+				if job.id=="side_mia" and not job.ready:job.tick(.5)
 			world._refresh_side_intel()
 			for i in world.side_jobs.size():
 				var job:RefCounted=world.side_jobs[i]
-				if job.id in ["side_sam","side_mia"] and job.ready and not world._side_intel_is_known(i):
+				if job.id=="side_mia" and job.ready and not world._side_intel_is_known(i):
 					side=job;side_idx=i;break
 			if side==null:return
 		if ack==step and step<7:
@@ -130,7 +130,7 @@ func _process(_delta:float)->void:
 	if n<=step:return
 	side_idx=int(expected.side_idx);side=world.side_jobs[side_idx]
 	var local:=world._get_local_player()
-	var key:="field_pages" if side.id=="side_sam" else "mia_record"
+	var key:="mia_record"
 	match n:
 		0:
 			if not side.ready or not _offer(side,key) or world._side_intel_is_known(side_idx):return
@@ -140,11 +140,11 @@ func _process(_delta:float)->void:
 			var offer:=world._available_field_terminal_offer(side)
 			if offer.is_empty() or not world._side_intel_is_known(side_idx) or not _near(Vector2(offer.pos)):return
 			_refresh();var row:=_side_record();world._hud.set_tracked_side(side_idx);world._update_dispatch_prompt(local)
-			var caption:="ОЧИСТКА" if side.id=="side_sam" else "ОСМОТР"
+			var caption:="ОСМОТР"
 			_check(bool(row.get("terminal_ready",false)) and row.terminal_caption==caption and Vector2(row.pos).distance_to(Vector2(offer.pos))<.3 and world._dispatch_prompt.visible and world._dispatch_prompt.text.begins_with("[E]"),"known district points to actual offered action")
 			if not RESTORE.open_e(world):_check(false,"optional E");get_tree().quit(1);return
 			var panel:Control=world._field_terminal
-			var solved:bool=RESTORE.solve(panel) if side.id=="side_sam" else INSPECT.solve(panel)
+			var solved:bool=INSPECT.solve(panel)
 			_check(solved and not local.input_locked,"guest solves optional terminal")
 		2:
 			if not world._available_field_terminal_offer(side).is_empty():return

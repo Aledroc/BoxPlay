@@ -1250,7 +1250,10 @@ func _nearest_medical_search(actor:PlayerEntity,radius:float)->Dictionary:
 	return result
 
 func _medical_search_eligible(actor:PlayerEntity)->bool:
-	return not _finished and _rescue_claim_eligible(actor) and not actor.carrying_cargo and not actor.stratagem_input_active and not actor.stratagem_holding and not actor.is_fitting_backwear() and not actor.is_aiding_ally() and not actor.is_diving and not actor.is_stunned() and not is_instance_valid(actor.network_mech)
+	return _archive_actor_eligible(actor) and not actor.carrying_cargo
+
+func _archive_actor_eligible(actor:PlayerEntity)->bool:
+	return not _finished and _rescue_claim_eligible(actor) and not actor.stratagem_input_active and not actor.stratagem_holding and not actor.is_fitting_backwear() and not actor.is_aiding_ally() and not actor.is_diving and not actor.is_stunned() and not is_instance_valid(actor.network_mech)
 
 func _perform_medical_search(actor:PlayerEntity,token:int)->bool:
 	if _is_lan_client() or not _medical_search_eligible(actor) or token<0:return false
@@ -1315,31 +1318,42 @@ func _request_medical_stock(actor:PlayerEntity)->bool:
 # Separate field-record action: the desk starts discovery, then each
 # actual record may be carried by a different grounded operative.
 func _nearest_archive_action(actor:PlayerEntity,radius:float,local_range:=false)->Dictionary:
-	if not is_instance_valid(actor) or actor.carrying_cargo:return {}
+	if not is_instance_valid(actor):return {}
 	var result:Dictionary={};var best:=radius
 	for j in side_jobs.size():
 		var job:Variant=side_jobs[j]
-		if job.id not in ["side_jammer","side_cache"] or job.done:continue
+		if job.id not in ["side_jammer","side_cache","side_sam"] or job.done:continue
 		for i in 4:
 			var option:Dictionary=job.physical_offer(i)
 			if option.is_empty():continue
+			var cargo_slot:=int(option.get("cargo_slot",0))
+			if cargo_slot>0:
+				if not actor.carrying_cargo or actor.player_index!=cargo_slot:continue
+			elif actor.carrying_cargo:continue
 			var d:=actor.global_position.distance_to(Vector2(option.pos))
 			if d>best or (local_range and d>float(option.radius)):continue
 			best=d;result={"job":j,"offer":option,"distance":d,"token":j*4+i}
 	return result
 
 func _perform_archive_action(actor:PlayerEntity,token:int)->bool:
-	if _is_lan_client() or not _medical_search_eligible(actor) or token<0:return false
+	if _is_lan_client() or not _archive_actor_eligible(actor) or token<0:return false
 	var job_index:=token>>2
 	if job_index>=side_jobs.size():return false
 	var job:Variant=side_jobs[job_index]
-	if job.id not in ["side_jammer","side_cache"] or not job.perform_physical(token&3,actor):return false
+	if job.id not in ["side_jammer","side_cache","side_sam"]:return false
+	var option:Dictionary=job.physical_offer(token&3)
+	if option.is_empty():return false
+	var cargo_slot:=int(option.get("cargo_slot",0))
+	if cargo_slot>0:
+		if not actor.carrying_cargo or actor.player_index!=cargo_slot:return false
+	elif actor.carrying_cargo:return false
+	if not job.perform_physical(token&3,actor):return false
 	_apply_side_rows()
 	if is_instance_valid(_markers):_markers.queue_redraw()
 	return true
 
 func _request_archive_action(actor:PlayerEntity)->bool:
-	if not _medical_search_eligible(actor):return false
+	if not _archive_actor_eligible(actor):return false
 	var nearby:=_nearest_archive_action(actor,48.,true)
 	if nearby.is_empty():return false
 	if _is_lan_client():
@@ -1544,16 +1558,20 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 		physical=dispatch_action;physical_radius=float(dispatch_action.offer.radius)
 	if not medical_stock.is_empty() and (physical.is_empty() or float(medical_stock.distance)<float(physical.distance)):
 		physical=medical_stock;physical_radius=float(medical_stock.offer.radius)
-	var use_physical:bool=not physical.is_empty() and (nearest.is_empty() or (float(nearest.distance)>50. and float(physical.distance)<float(nearest.distance)))
+	var diary_handoff:=actor.carrying_cargo and not archive.is_empty() and int(archive.offer.get("cargo_slot",0))==actor.player_index
+	if diary_handoff:
+		physical=archive;physical_radius=float(archive.offer.radius)
+	var use_physical:bool=not physical.is_empty() and (diary_handoff or nearest.is_empty() or (float(nearest.distance)>50. and float(physical.distance)<float(nearest.distance)))
 	if use_physical:
 		var offer:Dictionary=physical.offer
 		at=Vector2(offer.pos)
 		var stock_action:=bool(physical.get("stock_action",false))
-		var ready:bool=float(physical.distance)<=physical_radius and (_medical_stock_eligible(actor) if stock_action else _medical_search_eligible(actor))
+		var handoff:=int(offer.get("cargo_slot",0))==actor.player_index and actor.carrying_cargo
+		var ready:bool=float(physical.distance)<=physical_radius and (_archive_actor_eligible(actor) if handoff else (_medical_stock_eligible(actor) if stock_action else _medical_search_eligible(actor)))
 		caption=("[E] " if ready else "ПОДОЙДИТЕ · ")+str(offer.caption)
 		if stock_action and float(physical.distance)<=physical_radius and actor.medkits>=PlayerEntity.MAX_MEDKITS:
 			caption="АПТЕЧКИ ПОЛНЫ · ЗАПАС %d/3"%int(offer.stock)
-		if actor.carrying_cargo:caption="СНАЧАЛА ПОЛОЖИТЕ ГРУЗ"
+		if actor.carrying_cargo and not handoff:caption="СНАЧАЛА ПОЛОЖИТЕ ГРУЗ"
 	elif not nearest.is_empty():
 		var offer:Dictionary=nearest.offer
 		at=Vector2(offer.pos)

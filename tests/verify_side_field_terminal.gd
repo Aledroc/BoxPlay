@@ -1,66 +1,69 @@
 extends Node
-const RESTORE:=preload("res://tests/restore_puzzle_driver.gd")
-const AUDIT:=preload("res://tests/audit_puzzle_driver.gd")
+## Full physical diary task in actual procedural terrain, no abstract terminal.
 const WORLD:=preload("res://world/missions/mission_world.tscn")
+var failures:=0
 func _ready()->void:_run.call_deferred()
+func check(ok:bool,label:String)->void:
+	print("PHYSICAL_DIARY ",label," ok=",ok)
+	if not ok:failures+=1
+func press_e(w:MissionWorld)->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_E;event.pressed=true
+	w._input(event)
 func _run()->void:
 	var seed_value:=-1
 	for seed in [3,13,22,777,7,9,1,2]:
-		for entry in MissionGenerator.generate(seed,2).side_objectives:
-			if entry.id=="side_sam":seed_value=seed;break
-		if seed_value>=0:break
+		if "side_sam" in MissionGenerator.generate_summary(seed,2).side_types:seed_value=seed;break
 	if seed_value<0:get_tree().quit(1);return
-	var world:=WORLD.instantiate() as MissionWorld
-	world.mission_seed=seed_value;world.difficulty_index=2
-	add_child(world);await get_tree().process_frame;await get_tree().process_frame
-	world.set_process(false);world._end_intro();world.phase="station"
-	await get_tree().create_timer(.25).timeout
-	await get_tree().physics_frame;await get_tree().physics_frame
+	var w:=WORLD.instantiate() as MissionWorld
+	w.mission_seed=seed_value;w.difficulty_index=2
+	add_child(w)
+	var limit:=Time.get_ticks_msec()+30000
+	while w.phase!="station" and Time.get_ticks_msec()<limit:await get_tree().process_frame
+	if w.phase!="station":get_tree().quit(1);return
+	w.set_process(false);w.set_physics_process(false)
 	var job:RefCounted
-	for j in world.side_jobs:
-		if j.id=="side_sam":job=j;break
+	var index:=-1
+	for j in w.side_jobs.size():
+		if w.side_jobs[j].id=="side_sam":job=w.side_jobs[j];index=j;break
 	if job==null:get_tree().quit(1);return
-	var p:=world._get_local_player()
+	var p:=w._get_local_player();p.set_physics_process(false)
 	job.tick(.5)
 	if not job.ready:get_tree().quit(1);return
+	p.global_position=job.zone+Vector2(190,190)
+	check(not w._perform_archive_action(p,index*4) and job.field_terminal_offer().is_empty(),"distant request rejected, no generic panel")
 	p.global_position=job.zone;job.tick(4.1)
-	var gate:bool=is_zero_approx(job.elapsed) and not job.book.visible
-	if not RESTORE.open_e(world):get_tree().quit(1);return
-	var panel:Control=world._field_terminal
-	panel.command("confirm")
-	var wrong:bool=panel.visible and not bool(job.state.get("field_terminal_started",false))
-	var partial:bool=RESTORE.partial(panel)
-	var retained:Array=panel.puzzle.values.duplicate()
-	world._close_field_terminal();RESTORE.open_e(world)
-	var saved:bool=panel.puzzle.values==retained
-	var restored:bool=RESTORE.solve(panel)
-	var a:bool=gate and wrong and partial and saved and restored and job.state.field_terminal_started and not p.input_locked
-	p.global_position+=Vector2(120,120);job.tick(4.1)
-	var revealed:bool=job.stage==1 and job.book.visible
+	check(is_zero_approx(job.elapsed) and not job.book.visible,"walk-by does not search")
+	w._update_dispatch_prompt(p)
+	check(w._dispatch_prompt.visible and w._dispatch_prompt.text.contains("[E] ОСМОТРЕТЬ"),"real post readable")
+	press_e(w)
+	check(job.state.field_terminal_started and not p.input_locked and not w._perform_archive_action(p,index*4),"explicit search begins once")
+	p.global_position=job.zone+Vector2(130,130);job.tick(4.1)
+	check(job.stage==1 and job.book.visible,"search finishes while away")
 	p.global_position=job.book_pos;job.tick(.1)
-	var carried:=p.carrying_cargo
-	job.put_down(p)
-	var dropped:bool=not p.carrying_cargo and job.book.visible
-	var drop:Vector2=job.book_pos
-	p.global_position=drop+Vector2(80,0);job.tick(.1)
-	p.global_position=drop;job.tick(.1)
-	var picked:=p.carrying_cargo
-	p.global_position=job.receiver_pos;job.tick(.1)
-	var b:bool=revealed and carried and dropped and picked and job.stage==2 and not p.carrying_cargo
-	if not b:get_tree().quit(1);return
-	job.tick(2.1)
-	var pending:bool=job.stage==2 and is_zero_approx(job.elapsed)
-	if not world._open_field_terminal(p):get_tree().quit(1);return
-	var audit_unique:bool=AUDIT.unique_solution(panel).size()==4
-	panel.command("confirm")
-	var audit_wrong:bool=panel.visible and not bool(job.state.get("field_terminal_received",false))
-	panel.command("right")
-	var audit_partial:Array=panel.puzzle.values.duplicate()
-	world._close_field_terminal();world._open_field_terminal(p)
-	var audit_retained:bool=panel.puzzle.values==audit_partial
-	var audit_solved:bool=AUDIT.solve(panel)
-	p.global_position+=Vector2(120,120);world._tick_side_objectives(2.1)
-	var c:bool=audit_unique and audit_wrong and audit_retained and audit_solved and pending and job.done and world._side_bonus()>=job.bonus_xp and job.desk.texture==job.RECEIVED and not p.input_locked and not world._finished
-	print("SIDE_FIELD_TERMINAL entry_resume=",a," delivery_drop_and_pick=",b," receipt_process=",c)
-	world.queue_free();await get_tree().process_frame
-	get_tree().quit(0 if a and b and c else 1)
+	check(not p.carrying_cargo and job.book.visible,"no proximity pickup")
+	press_e(w)
+	check(job.carrier==p and p.carrying_cargo and p.cargo_texture==job.DIARY and not job.book.visible,"actual held book")
+	job.put_down(p);job.tick(.1)
+	check(not p.carrying_cargo and job.book.visible,"manual drop not immediately reclaimed")
+	p.global_position=job.book_pos;press_e(w)
+	check(job.carrier==p and p.carrying_cargo,"explicit re-pick")
+	p.global_position=job.receiver_pos+Vector2(0,34);job.tick(.1)
+	check(job.stage==1 and p.carrying_cargo and not w._perform_archive_action(p,index*4+1),"arrival does not auto-hand-in")
+	w._refresh_side_intel();w._update_minimap(1.);w._update_dispatch_prompt(p)
+	check(w._dispatch_prompt.visible and w._dispatch_prompt.text.contains("[E] ПЕРЕДАТЬ ЖУРНАЛ"),"actual handoff prompt permits carrying")
+	if "--capture" in OS.get_cmdline_user_args():
+		w.camera.global_position=job.receiver_pos+Vector2(0,20);w.camera.reset_smoothing();w.camera.force_update_scroll()
+		w._markers.queue_redraw()
+		for i in 6:await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/bl-diary/capture.png")
+	press_e(w)
+	check(job.stage==2 and not p.carrying_cargo and job.book.visible and job.background_processing() and not job.done and not w._perform_archive_action(p,index*4+2),"explicit single handoff and autonomous receipt")
+	p.global_position+=Vector2(150,150);job.tick(2.1);w._apply_side_rows()
+	check(job.done and job.desk.texture==job.RECEIVED and w._side_bonus()==job.bonus_xp and not w._finished,"archive accepted exactly once and retains book")
+	var record:PackedByteArray=job.pack();job.unpack(record)
+	check(job.done and job.book.visible and job.desk.texture==job.RECEIVED and job.rings().is_empty(),"compact art restore")
+	print("PHYSICAL_DIARY_RESULT seed=",seed_value," failures=",failures)
+	w.queue_free();await get_tree().process_frame
+	get_tree().quit(0 if failures==0 else 1)

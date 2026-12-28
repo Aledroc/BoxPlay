@@ -1,162 +1,114 @@
 extends Node
-## Peaceful field diary handoff and a separate real disconnect case.
-const PORT:=17988
-const SEED:=3
-var role:="host"
-var disconnect_case:=false
-var network:Node
-var world:MissionWorld
-var target:RefCounted
-var job_index:=-1
-var first:=0
+## Real two-process ENet, physical notebook with owner-checked delivery.
+const PORT:=18364
+var host:=true
+var nm:Node
+var w:MissionWorld
+var diary:RefCounted
+var index:=-1
+var launched:=false
+var begin:=0
 var step:=-1
 var ack:=-2
+var last_send:=0
 var failures:=0
-var samples:=0
-var expected:Dictionary={}
-var received_at:=0
-var started_at:=0
-var last_ready:=0
-var final_at:=0
-var disconnect_started:=0
+var finish_at:=0
 func _ready()->void:
-	for arg in OS.get_cmdline_user_args():
-		if arg=="--client":role="client"
-		if arg=="--disconnect":disconnect_case=true
-	network=get_node("/root/NetworkManager")
-	get_tree().current_scene=null
-	network.client_ping_requested.connect(func(_peer,target_pos):
-		if target_pos.x==-10000.:ack=maxi(ack,roundi(target_pos.y)))
-	network.world_event_received.connect(func(id,payload):
-		if id=="qa_field_expected":expected=payload.duplicate(true);received_at=Time.get_ticks_msec())
-	started_at=Time.get_ticks_msec()
-	var port:=PORT+int(disconnect_case)
-	if role=="host":assert(network.host_game(port)==OK)
-	else:assert(network.join_game("127.0.0.1",port)==OK)
-
+	process_mode=Node.PROCESS_MODE_ALWAYS
+	host="--client" not in OS.get_cmdline_user_args()
+	get_tree().current_scene=null;begin=Time.get_ticks_msec()
+	nm=get_node("/root/NetworkManager")
+	nm.client_ping_requested.connect(func(_peer,pos):
+		if pos.x==-10000.:ack=maxi(ack,roundi(pos.y)))
+	var result:int=nm.host_game(PORT) if host else nm.join_game("127.0.0.1",PORT)
+	print("DIARY_LAN connect host=",host," result=",result)
+	if result!=OK:get_tree().quit(1)
+func check(ok:bool,msg:String)->void:
+	print("DIARY_LAN ","HOST" if host else "CLIENT"," ",msg," ok=",ok)
+	if not ok:failures+=1
+func publish(n:int)->void:
+	w.mission_state["qa_physical_diary"]=n
+	w._refresh_side_intel();w._publish_mission_state(null)
+	w._refresh_net_registry();w._broadcast_world_snapshot()
+func press_e()->void:
+	var event:=InputEventKey.new()
+	event.keycode=KEY_E;event.pressed=true
+	w._input(event)
 func _process(_delta:float)->void:
 	var now:=Time.get_ticks_msec()
-	if now-started_at>110000:
-		push_error(role+" field LAN timeout");get_tree().quit(1);return
-	if role=="host" and first==0 and network.get_connected_peer_count()==1 and network.players_info.size()==2:
-		first=1;network.start_operation(SEED,2,{1:["pistol"],2:["pistol"]})
-	if not is_instance_valid(world):
-		world=get_tree().current_scene as MissionWorld
-		if not is_instance_valid(world):return
-		world.set_process(false);world._end_intro();world.phase="station"
-		for i in world.side_jobs.size():
-			var job=world.side_jobs[i]
-			if job.id=="side_sam":target=job;job_index=i;break
-		assert(target!=null)
-		if role=="host" and network.client_ping_requested.is_connected(world._on_client_ping_requested):
-			network.client_ping_requested.disconnect(world._on_client_ping_requested)
-		print(role," SIDE_FIELD_LAN_READY index=",job_index)
-	if role=="host":
-		if disconnect_case and step==3:
-			if disconnect_started==0:disconnect_started=now
-			if network.get_connected_peer_count()==0 and target.carrier_slot==0 and target.book.visible:
-				complete_after_disconnect();return
-			if now-disconnect_started>22000:
-				push_error("actual disconnect did not release diary");get_tree().quit(1)
-			return
-		if ack==step and step<6:
-			step+=1;advance(step)
-		elif ack==6:
-			if final_at==0:final_at=now
-			elif now-final_at>700:
-				print("HOST_SIDE_FIELD_RESULT samples=7 failures=",failures)
-				get_tree().quit(1 if failures else 0)
-	else:
-		if samples==0 and expected.is_empty() and now-last_ready>700:
-			last_ready=now;network.send_client_ping(Vector2(-10000.,-1.))
-		if expected.is_empty() or now-received_at<1450:return
-		var packet:PackedByteArray=world.mission_state.get("opt",PackedByteArray())
-		var row:Dictionary=world._hud.optional_rows[job_index]
-		var total_size:=0
-		for job in world.side_jobs:total_size+=int(job.wire_size())
-		var pin:Vector2=target.pin()
-		var carried_ok:=true
-		if target.carrier_slot>0:
-			var carrier:=world._get_player_by_index(target.carrier_slot)
-			carried_ok=is_instance_valid(carrier) and carrier.carrying_cargo and not carrier.carrying_shell and carrier.cargo_texture!=null and carrier.cargo_texture.resource_path.ends_with("side_field_diary.svg")
-		var ok:bool=packet.size()==total_size and target.ready and target.stage==int(expected.stage) and target.carrier_slot==int(expected.carrier) and target.done==bool(expected.done) and row.done==target.done and target.rings().size()==int(expected.rings) and pin.distance_to(expected.pin)<.3 and absf(float(target.progress())-float(expected.progress))<.004 and target.book.visible==bool(expected.visible) and target.desk.texture.resource_path.get_file()==str(expected.art) and carried_ok
-		var received_sample:=int(expected.sample)
-		print("CLIENT_SIDE_FIELD sample=",received_sample," stage=",target.stage," carrier=",target.carrier_slot," book=",target.book.visible," held_art=",carried_ok," ok=",ok)
-		if not ok:failures+=1
-		samples+=1;expected={}
-		network.send_client_ping(Vector2(-10000.,float(received_sample)))
-		if received_sample==3:
-			if disconnect_case:
-				print("CLIENT_SIDE_FIELD_DISCONNECT carrying=",carried_ok," failures=",failures)
-				await get_tree().create_timer(.25).timeout
-				network.disconnect_network()
-				get_tree().quit(0 if failures==0 else 1);return
-			var event:=InputEventKey.new();event.keycode=KEY_G;event.pressed=true
-			var local:=world._get_local_player()
-			assert(local.carrying_cargo and local.cargo_texture.resource_path.ends_with("side_field_diary.svg"))
-			world._unhandled_input(event)
-		if received_sample==6:
-			print("CLIENT_SIDE_FIELD_RESULT samples=",samples," failures=",failures)
-			await get_tree().create_timer(.7).timeout
-			get_tree().quit(0 if samples==7 and failures==0 else 1)
-
-func complete_after_disconnect()->void:
-	var host:=world.players[0] as PlayerEntity
-	var drop:Vector2=target.book_pos
-	print("HOST_SIDE_FIELD_DISCONNECTED peers=",network.get_connected_peer_count()," dropped=",drop," visible=",target.book.visible)
-	host.global_position=drop;world._tick_side_objectives(.1)
-	var recovered:bool=target.carrier==host and host.carrying_cargo
-	host.global_position=target.receiver_pos;world._tick_side_objectives(.1)
-	world._tick_side_objectives(2.1)
-	var completed:bool=target.done and not host.carrying_cargo
-	world._evacuated_slots.clear();world._evacuated_slots.append(host.player_index)
-	var summary:=world.build_mission_summary(true,false)
-	var good:bool=recovered and completed and int(summary.xp_breakdown.side_bonus)==200
-	print("HOST_SIDE_FIELD_DISCONNECT_RESULT recovered=",recovered," completed=",completed," xp=",summary.xp_breakdown.side_bonus," ok=",good)
-	get_tree().quit(0 if good else 1)
-
-func advance(n:int)->void:
-	var host:=world.players[0] as PlayerEntity
-	var client:=world.players[1] as PlayerEntity
-	var far:Vector2=target.zone+Vector2(220,180)
-	for enemy in world.enemies():
-		if is_instance_valid(enemy):enemy.queue_free()
-	await get_tree().process_frame
-	if n!=4:
-		host.global_position=far;client.global_position=far
-	match n:
-		0:
-			await get_tree().create_timer(.3).timeout
-			world._tick_side_objectives(.5)
-			assert(target.ready)
-		1:
-			client.global_position=target.zone;world._tick_side_objectives(2.)
-			client.global_position=far;world._tick_side_objectives(4.)
-			assert(target.stage==0 and target.elapsed==2.)
-		2:
-			host.global_position=target.zone;world._tick_side_objectives(2.)
-			assert(target.stage==1 and target.book.visible)
-		3:
-			client.global_position=target.book_pos;world._tick_side_objectives(.1)
-			assert(target.carrier==client and client.carrying_cargo)
-		4:
-			await get_tree().create_timer(.45).timeout
-			assert(target.carrier_slot==0 and target.book.visible and not client.carrying_cargo)
-			host.global_position=target.book_pos;world._tick_side_objectives(.1)
-			assert(target.carrier==host and host.carrying_cargo)
-		5:
-			host.global_position=target.receiver_pos;world._tick_side_objectives(.1)
-			assert(target.stage==2 and target.book.visible and not host.carrying_cargo)
-			world._tick_side_objectives(1.)
-		6:
-			client.global_position=target.receiver_pos;world._tick_side_objectives(1.)
-			assert(target.done and target.stage==3)
-			world._evacuated_slots.clear();world._evacuated_slots.append(client.player_index)
-			world.build_mission_summary(true,false)
-			var result:=world.network_mission_result()
-			var good:bool=int(result.xp_by_slot[client.player_index].side_bonus)==200 and int(result.xp_by_slot[host.player_index].side_bonus)==0
-			print("HOST_SIDE_FIELD reward host=",result.xp_by_slot[host.player_index].side_bonus," client=",result.xp_by_slot[client.player_index].side_bonus," ok=",good)
-			if not good:failures+=1
-	world._apply_side_rows();world._publish_mission_state(null)
-	network.send_world_event("qa_field_expected",{"sample":n,"stage":target.stage,"done":target.done,"visible":target.book.visible,"art":target.desk.texture.resource_path.get_file(),"carrier":target.carrier_slot,"rings":target.rings().size(),"pin":target.pin(),"progress":target.progress()})
-	print("HOST_SIDE_FIELD sample=",n," stage=",target.stage," carrier=",target.carrier_slot," progress=",target.progress())
+	if now-begin>130000:push_error("DIARY_LAN timeout host="+str(host)+" step="+str(step)+" ack="+str(ack));get_tree().quit(1);return
+	if finish_at>0:
+		if now>=finish_at:get_tree().quit(0 if failures==0 else 1)
+		return
+	if host and not launched and nm.get_connected_peer_count()==1 and nm.players_info.size()==2:
+		launched=true
+		var seed_value:=-1
+		for seed in [3,13,22,777,7,9,1,2]:
+			if "side_sam" in MissionGenerator.generate_summary(seed,2).side_types:seed_value=seed;break
+		if seed_value<0:get_tree().quit(1);return
+		print("DIARY_LAN launching ",seed_value)
+		nm.start_operation(seed_value,2,{})
+	if not is_instance_valid(w):
+		var candidate:=get_tree().current_scene as MissionWorld
+		if not is_instance_valid(candidate):return
+		w=candidate;w.set_process(false);w.set_physics_process(false)
+		w._end_intro();w.phase="station"
+		for p in w.players:
+			p.set_physics_process(false)
+			if p.airlift_active:p.finish_airlift()
+			p.input_locked=false
+		for i in w.side_jobs.size():
+			if w.side_jobs[i].id=="side_sam":diary=w.side_jobs[i];index=i;break
+		if not is_instance_valid(diary):get_tree().quit(1);return
+		if host and nm.client_ping_requested.is_connected(w._on_client_ping_requested):nm.client_ping_requested.disconnect(w._on_client_ping_requested)
+		w._hud.set_insertion_hud_alpha(1.);w._hud.command_surface.set_reveal(1.)
+		print("DIARY_LAN world ready host=",host)
+	var p:=w._get_local_player()
+	if host:
+		var guest:=w._get_player_by_index(2)
+		if not diary.ready:
+			diary.tick(.5)
+			if not diary.ready:return
+		if step==-1 and ack>=-1:
+			p.global_position=diary.zone
+			guest.global_position=diary.zone+Vector2(190,190)
+			check(w._perform_archive_action(p,index*4),"host searches physical post")
+			diary.tick(4.1)
+			guest.global_position=diary.book_pos
+			step=0;publish(0)
+		elif step==0 and ack>=0 and diary.carrier_slot==2:
+			p.global_position=diary.receiver_pos;guest.global_position=diary.receiver_pos
+			check(not w._perform_archive_action(p,index*4+2),"non-owner cannot submit guest's actual diary")
+			step=1;publish(1)
+		elif step==1 and ack>=1 and diary.stage==2:
+			check(diary.carrier_slot==0 and not guest.carrying_cargo and diary.book.visible and not diary.done,"guest hands actual object to archive")
+			guest.global_position=diary.receiver_pos+Vector2(170,170)
+			diary.tick(2.1)
+			check(diary.done and w._side_bonus()==diary.bonus_xp and not w._perform_archive_action(guest,index*4+2),"one completion while away")
+			step=2;publish(2)
+		elif step==2 and ack>=2:
+			print("DIARY_LAN_RESULT host failures=",failures);finish_at=now+4000
+		if now-last_send>=200:
+			last_send=now;w._publish_mission_state(null);w._broadcast_world_snapshot()
+		return
+	if step<0 and now-last_send>=500:
+		last_send=now;nm.send_client_ping(Vector2(-10000.,-1.))
+	var seen:=int(w.mission_state.get("qa_physical_diary",-1))
+	if seen<=step:return
+	if seen==0:
+		if diary.stage!=1 or not diary.book.visible:return
+		p.global_position=diary.book_pos
+		check(not p.carrying_cargo and diary.field_terminal_offer().is_empty(),"client sees physical object, no panel")
+		press_e()
+	elif seen==1:
+		if diary.carrier_slot!=2 or not p.carrying_cargo or p.cargo_texture!=diary.DIARY:return
+		p.global_position=diary.receiver_pos
+		w._update_dispatch_prompt(p)
+		check(w._dispatch_prompt.visible and w._dispatch_prompt.text.contains("[E] ПЕРЕДАТЬ ЖУРНАЛ"),"guest actual held art and owner-only handoff prompt")
+		press_e();nm.send_client_context_action("archive_record",index*4+2)
+	elif seen==2:
+		if not diary.done or p.carrying_cargo:return
+		check(diary.stage==3 and diary.desk.texture==diary.RECEIVED and diary.book.visible and w._side_bonus()==diary.bonus_xp,"guest sees accepted archive and one bonus")
+	step=seen;nm.send_client_ping(Vector2(-10000.,float(seen)))
+	if seen==2:
+		print("DIARY_LAN_RESULT client failures=",failures);finish_at=now+400

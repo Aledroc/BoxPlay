@@ -31,24 +31,48 @@ var ignore_player:PlayerEntity
 var layout_retry:=0.0
 var state:Dictionary={}
 
-func field_terminal_offer()->Dictionary:
-	if not ready or done:return {}
-	if stage==0 and not bool(state.get("field_terminal_started",false)):
-		return {"key":"field_pages","kind":"restore","pos":zone,"title":"КАРТОТЕКА  /  ОЧИСТКА ЖУРНАЛА","stage":0,"record":["ПОГОДНЫЙ ЖУРНАЛ · МУССОН","ПОЛЕВЫЕ НАБЛЮДЕНИЯ СОХРАНЕНЫ","ПЕРЕДАТЬ ЖУРНАЛ В КАРТОТЕКУ"]}
-	if stage==2 and not bool(state.get("field_terminal_received",false)):
-		return {"key":"field_receipt","kind":"audit","pos":receiver_pos,"title":"КАРТОТЕКА  /  РЕВИЗИЯ ЖУРНАЛА","stage":2}
+# The weather notebook is actual cargo, not a generic terminal puzzle.
+# Each intent has a stable token; a repeated press cannot advance a different stage.
+func field_terminal_offer()->Dictionary:return {}
+
+func physical_offer(index:int)->Dictionary:
+	if not ready or done or not world.field_terminal_enabled():return {}
+	if index==0 and stage==0 and not bool(state.get("field_terminal_started",false)):
+		return {"pos":zone,"radius":42.,"caption":"ОСМОТРЕТЬ ПОГОДНЫЙ ПОСТ"}
+	if index==1 and stage==1 and carrier_slot==0:
+		return {"pos":book_pos,"radius":32.,"caption":"ПОДОБРАТЬ ЖУРНАЛ"}
+	if index==2 and stage==1 and carrier_slot>0:
+		return {"pos":receiver_pos,"radius":42.,"caption":"ПЕРЕДАТЬ ЖУРНАЛ","cargo_slot":carrier_slot}
 	return {}
 
-func confirm_field_terminal(key:String)->bool:
-	var offer:=field_terminal_offer()
-	if offer.is_empty() or key!=str(offer.key):return false
-	if key=="field_pages":
+func perform_physical(index:int,actor:PlayerEntity)->bool:
+	if world._is_lan_client() or not is_instance_valid(actor):return false
+	var offer:=physical_offer(index)
+	if offer.is_empty() or actor.global_position.distance_to(Vector2(offer.pos))>float(offer.radius):return false
+	if index==2:
+		if carrier!=actor or carrier_slot!=actor.player_index or not actor.carrying_cargo or actor.cargo_texture!=DIARY:return false
+		_deliver(true)
+	elif actor.carrying_cargo:return false
+	elif index==0:
 		state["field_terminal_started"]=true
-		world._notify("ПОГОДНЫЕ ЗАПИСИ · ОБРАБОТКА")
-	else:
-		state["field_terminal_received"]=true
-		world._notify("ЖУРНАЛ ПРИНЯТ · ОБРАБОТКА")
+		world._notify("ПОГОДНЫЙ ПОСТ · ОСМОТР")
+	elif index==1:
+		_pick_up(actor)
+	else:return false
+	_update_art()
 	return true
+
+func _pick_up(player:PlayerEntity)->void:
+	ignore_player=null
+	carrier=player;carrier_slot=player.player_index
+	_observe_carrier_position()
+	world.set_carrying(player,true);player.carrying_shell=false;player.cargo_texture=DIARY
+
+func _deliver(physical:bool)->void:
+	world.set_carrying(carrier,false);carrier=null;carrier_slot=0
+	book_pos=receiver_pos+Vector2(-9.,4.);stage=2;elapsed=0.
+	if physical:state["field_terminal_received"]=true
+	world._notify("ПОЛЕВОЙ ЖУРНАЛ: записи переданы · ПРИЁМКА" if physical else "ПОЛЕВОЙ ЖУРНАЛ: записи доставлены, подтвердите приём")
 
 func setup(owner:Node,entry:Dictionary)->void:
 	world=owner
@@ -128,19 +152,17 @@ func tick(delta:float)->void:
 					_restore_ground_position(_carrier_last_position)
 					carrier_slot=0;carrier=null
 			if not is_instance_valid(carrier):
-				for player in alive:
-					if player==ignore_player and player.global_position.distance_to(book_pos)>32.:ignore_player=null
-					if player.carrying_cargo or player==ignore_player or player.global_position.distance_to(book_pos)>32.:continue
-					carrier=player;carrier_slot=player.player_index
-					_observe_carrier_position()
-					world.set_carrying(player,true);player.carrying_shell=false;player.cargo_texture=DIARY
-					break
+				if not world.field_terminal_enabled():
+					for player in alive:
+						if player==ignore_player and player.global_position.distance_to(book_pos)>32.:ignore_player=null
+						if player.carrying_cargo or player==ignore_player or player.global_position.distance_to(book_pos)>32.:continue
+						_pick_up(player)
+						break
 			else:
 				_observe_carrier_position()
-				if carrier.global_position.distance_to(receiver_pos)<=42.:
-					world.set_carrying(carrier,false);carrier=null;carrier_slot=0
-					book_pos=receiver_pos+Vector2(-9.,4.);stage=2;elapsed=0.
-					world._notify("ПОЛЕВОЙ ЖУРНАЛ: записи доставлены, подтвердите приём")
+				if not world.field_terminal_enabled() and carrier.global_position.distance_to(receiver_pos)<=42.:
+					_deliver(false)
+
 		2:
 			var terminal:bool=world.field_terminal_enabled()
 			if terminal and not bool(state.get("field_terminal_received",false)):return
@@ -167,10 +189,17 @@ func progress()->float:
 
 func status()->String:
 	match stage:
-		0:return "E · ОЧИСТИТЬ ЖУРНАЛ" if world.field_terminal_enabled() and not bool(state.get("field_terminal_started",false)) else "ОСМОТР %d%%"%roundi(elapsed/HOLD*100.)
-		1:return "ДОСТАВКА" if carrier_slot>0 else "ПОДБОР"
-		2:return "E · РЕВИЗИЯ ЖУРНАЛА" if world.field_terminal_enabled() and not bool(state.get("field_terminal_received",false)) else "ПРИЁМ %d%%"%roundi(elapsed/CLOSE_HOLD*100.)
+		0:return "E · ОСМОТРЕТЬ ПОСТ" if world.field_terminal_enabled() and not bool(state.get("field_terminal_started",false)) else "ОСМОТР %d%%"%roundi(elapsed/HOLD*100.)
+		1:return ("ДОСТАВКА · E У СТОЛА" if world.field_terminal_enabled() else "ДОСТАВКА") if carrier_slot>0 else ("E · ПОДОБРАТЬ ЖУРНАЛ" if world.field_terminal_enabled() else "ПОДБОР")
+		2:return "ПРИЁМ %d%%"%roundi(elapsed/CLOSE_HOLD*100.)
 	return "ГОТОВО"
+
+func background_processing()->bool:
+	return world.field_terminal_enabled() and not done and ((stage==0 and bool(state.get("field_terminal_started",false))) or stage==2)
+
+func map_guidance(_observer:Vector2)->Dictionary:
+	var label:="ПОГОДНЫЙ ПОСТ" if stage==0 else "ЖУРНАЛ" if stage==1 and carrier_slot==0 else "АРХИВ"
+	return {"pos":pin(),"codename":label if not done else "ПОЛЕВОЙ ЖУРНАЛ","delivery_active":stage==1 and carrier_slot>0}
 
 func pin()->Vector2:
 	if stage==0:return zone

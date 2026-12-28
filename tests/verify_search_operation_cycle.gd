@@ -59,14 +59,14 @@ func complete_diary(w:MissionWorld,p:PlayerEntity)->int:
 	if diary==null:return -1
 	w._tick_side_objectives(.5)
 	if not diary.ready or not visit(w,p,diary.zone,"optional weather desk"):return -1
-	if not solve(w,p,"restore"):return -1
+	if not diary.perform_physical(0,p):return -1
 	w._tick_side_objectives(diary.HOLD+.1)
 	if diary.stage!=1 or not visit(w,p,diary.book_pos,"optional diary pickup"):return -1
-	w._tick_side_objectives(.1)
+	if not diary.perform_physical(1,p):return -1
 	if diary.carrier!=p or not p.carrying_cargo:return -1
 	if not visit(w,p,diary.receiver_pos,"optional diary delivery"):return -1
-	w._tick_side_objectives(.1)
-	if diary.stage!=2 or p.carrying_cargo or not solve(w,p,"audit"):return -1
+	if not diary.perform_physical(2,p):return -1
+	if diary.stage!=2 or p.carrying_cargo:return -1
 	w._tick_side_objectives(diary.CLOSE_HOLD+.1)
 	if not diary.done or not is_equal_approx(diary.progress(),1.):return -1
 	print("OP_CYCLE optional diary accepted bonus=",diary.bonus_xp," stage=",diary.stage)

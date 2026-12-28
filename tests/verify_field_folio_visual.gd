@@ -52,21 +52,22 @@ func _run()->void:
 	journal.tick(.5)
 	if not journal.ready:get_tree().quit(1);return
 	p.global_position=journal.zone
-	if not w._open_field_terminal(p):get_tree().quit(1);return
-	await _capture(w,p,"restore")
-	var sort_visual:bool=_view_ok(panel,"restore") and panel._header_art.texture==panel.FOLIO_ART
-	var restored:bool=RESTORE.solve(panel,true)
+	w._update_dispatch_prompt(p)
+	var post_hint:bool=w._dispatch_prompt.visible and w._dispatch_prompt.text.contains("[E] ОСМОТРЕТЬ")
+	await _capture(w,p,"diary-post")
+	var searched:bool=journal.perform_physical(0,p)
 	p.global_position+=Vector2(120,120);journal.tick(4.1)
-	var b:bool=sort_visual and restored and journal.stage==1 and journal.book.visible and not p.input_locked
-	print("FOLIO journal_sort=",b)
+	var b:bool=post_hint and searched and journal.stage==1 and journal.book.visible and not p.input_locked
+	print("FOLIO journal_search=",b)
 	if not b:get_tree().quit(1);return
-	p.global_position=journal.book_pos;journal.tick(.1)
-	p.global_position=journal.receiver_pos;journal.tick(.1)
-	if not w._open_field_terminal(p):get_tree().quit(1);return
-	await _capture(w,p,"receipt")
-	var roster_visual:=_view_ok(panel,"audit")
-	var audit_solved:bool=AUDIT.solve(panel,true)
+	p.global_position=journal.book_pos
+	if not journal.perform_physical(1,p):get_tree().quit(1);return
+	p.global_position=journal.receiver_pos
+	w._update_dispatch_prompt(p)
+	var handoff_visual:bool=w._dispatch_prompt.visible and w._dispatch_prompt.text.contains("[E] ПЕРЕДАТЬ")
+	await _capture(w,p,"diary-handoff")
+	var delivered:bool=journal.perform_physical(2,p)
 	p.global_position+=Vector2(120,120);journal.tick(2.1)
-	var c:bool=roster_visual and audit_solved and journal.done and not p.input_locked and w._side_bonus()>=post.bonus_xp+journal.bonus_xp
-	print("FIELD_FOLIO_RESULT seed=",seed_value," map=",a," sort=",b," receipt=",c)
+	var c:bool=handoff_visual and delivered and journal.done and not p.input_locked and w._side_bonus()>=post.bonus_xp+journal.bonus_xp
+	print("FIELD_FOLIO_RESULT seed=",seed_value," map=",a," search=",b," receipt=",c)
 	get_tree().quit(0 if a and b and c else 1)
