@@ -356,16 +356,33 @@ func _tracked_optional()->Dictionary:
    if bool(entry.get("delivery_active",false)):return entry
  return source.tracked_side()
 
+# Use the same observed map record for the local brief and auto-course.
+# No selection is written: leaving the area restores the normal route.
+func _nearby_optional(p:PlayerEntity)->Dictionary:
+ if not is_instance_valid(p) or p.is_dead or p.airlift_active or not is_instance_valid(source.tactical_map):return {}
+ var nearest:=180.
+ var job:Dictionary={}
+ for obj in source.tactical_map.objective_data:
+  if not bool(obj.get("optional",false)) or (bool(obj.get("done",false)) and not bool(obj.get("resource_available",false))):continue
+  var d:float=p.global_position.distance_to(Vector2(obj.pos))
+  if d<nearest:nearest=d;job=obj
+ return job
+
+func _course_optional(p:PlayerEntity)->Dictionary:
+ var selected:=_tracked_optional()
+ if not selected.is_empty():
+  return {} if bool(selected.get("background_processing",false)) else selected
+ # During evac, manual optional selection remains possible while idle,
+ # but an incidental nearby task must never divert the route.
+ if mission.phase!="station" or p.carrying_cargo or _near_task(p):return {}
+ var job:=_nearby_optional(p)
+ return {} if bool(job.get("background_processing",false)) else job
+
 func _side_brief(p:PlayerEntity)->void:
  if mission.phase not in ["station","extraction"] or (mission.phase=="extraction" and mission.extraction_state!="idle"):return
  var job:=_tracked_optional()
  var map_open:bool=source._tactical_panel.visible
- if job.is_empty() and not p.is_dead:
-  var nearest:=180.
-  for obj in source.tactical_map.objective_data:
-   if not bool(obj.get("optional",false)) or (bool(obj.get("done",false)) and not bool(obj.get("resource_available",false))):continue
-   var d:float=p.global_position.distance_to(Vector2(obj.pos))
-   if d<nearest:nearest=d;job=obj
+ if job.is_empty():job=_nearby_optional(p)
  if job.is_empty():return
  if not map_open and _last_layout.has("objective") and _tracked_optional().is_empty():return
  var w:=minf(238.,size.x*.30);var x:=size.x-w-14.
@@ -413,10 +430,7 @@ func _bearing(p:PlayerEntity)->void:
  var x:=size.x*.5;var top:=14.;var w:=minf(280.,size.x*.31)
  var r:=Rect2(x-w*.5,top,w,38)
  _plate(r,GOLD,.58)
- var tracked:=_tracked_optional()
- # Retain the selected side-task briefing, but route to the next main
- # objective while an autonomous recording runs.
- if bool(tracked.get("background_processing",false)):tracked={}
+ var tracked:=_course_optional(p)
  var title:=_navigation_title() if tracked.is_empty() else ("Терминал · "+str(tracked.get("terminal_caption","")).capitalize() if bool(tracked.get("terminal_ready",false)) else str(tracked.codename).capitalize())
  var route_color:=GOLD if tracked.is_empty() else Color("#d0bd7c")
  var target:Vector2=(Vector2(tracked.pos) if not tracked.is_empty() else _objective_target(p))-p.global_position
@@ -426,7 +440,7 @@ func _bearing(p:PlayerEntity)->void:
  var has_route:bool=not tracked.is_empty() or mission.phase=="extraction" or (mission.phase=="station" and mission.station_index>=0 and mission.station_index<mission.objectives.size())
  var heading:="%s %03d°"%[bearing_record.cardinal,int(bearing_record.degree)] if not reached else "НА МЕСТЕ"
  if not has_route:heading="ОЖИДАНИЕ"
- _text(Vector2(r.position.x+9,top+12),"КУРС",10,MUTED,true,w*.36)
+ _text(Vector2(r.position.x+9,top+12),"КУРС · ПОБОЧ." if not tracked.is_empty() else "КУРС",10,MUTED,true,w*.36)
  _right(Vector2(r.end.x-9,top+12),heading,11,route_color,true)
  # A map-aligned dial with a two-dimensional arrow, readable independent
  # of player aim/facing direction. Up on screen is north on the map.
@@ -447,6 +461,7 @@ func _bearing(p:PlayerEntity)->void:
  var distance:="%d ед."%roundi(target.length()) if has_route else "—"
  _text(Vector2(r.position.x+9,top+31),title,12,CREAM,true,w-90.)
  _right(Vector2(r.end.x-9,top+31),distance,12,route_color,true)
+ _last_layout["navigation_side_index"]=int(tracked.get("side_index",-1))
  _last_layout["navigation_title"]=title
  _last_layout["navigation_distance"]=roundi(target.length())
  _last_layout["navigation_bearing"]=int(bearing_record.degree)
