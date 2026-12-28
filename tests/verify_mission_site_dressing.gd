@@ -31,6 +31,7 @@ func _run()->void:
 				if prop.solid:solid_count+=1
 			var col_count:int=plan.chunk_colliders.filter(func(c):return int(c.get("site_index",-1))==index).size()
 			print("COMPOUND_BORDER ",site.border_count)
+			check(site.parts.any(func(part):return part.role=="shelter" and float(part.width)>=200.) and site.parts.any(func(part):return part.role=="lean_to" and float(part.width)>=145.),"full-sized warehouse and receiving office")
 			check(site.expanded and art_count==site.parts.size()+2 and solid_count==site.parts.size() and col_count==site.parts.size() and site.border_count>=2,"complete built courtyard and real collision records")
 			check(site.access_path.size()>=2 and Vector2(site.access_path[-1]).distance_to(site.anchor)<.1,"worn approach reaches real post")
 			check(site.parts.all(func(part):return Vector2(part.pos).distance_to(Vector2(site.anchor))>110.),"open inner receipt yard")

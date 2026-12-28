@@ -3,13 +3,13 @@ extends RefCounted
 ## extra spawn or objective. Supply post is the first authored location.
 const ROOT:="res://assets/missions/sites/"
 const SUPPLY_PARTS:=[
-	{"role":"shelter","art":"compound_supply_hall.svg","at":Vector2(74,-130),"width":152.,"foot":Vector2(106,54),"anchor":.69,"shadow_kind":"hut"},
-	{"role":"stores","art":"supply_crate_rack.svg","at":Vector2(-129,0),"width":92.,"foot":Vector2(70,36),"anchor":.75,"shadow_kind":"samples"},
-	{"role":"water","art":"supply_water_rack.svg","at":Vector2(68,118),"width":86.,"foot":Vector2(67,36),"anchor":.76,"shadow_kind":"samples"},
-	{"role":"sign","art":"supply_sign.svg","at":Vector2(-91,116),"width":43.,"foot":Vector2(10,9),"anchor":.88,"shadow_kind":"flag"}
+	{"role":"shelter","art":"compound_logistics_hall.svg","at":Vector2(85,-179),"width":228.,"foot":Vector2(156,80),"anchor":.72,"shadow_kind":"hut"},
+	{"role":"stores","art":"supply_crate_rack.svg","at":Vector2(-164,-12),"width":92.,"foot":Vector2(70,36),"anchor":.75,"shadow_kind":"samples"},
+	{"role":"water","art":"supply_water_rack.svg","at":Vector2(72,145),"width":86.,"foot":Vector2(67,36),"anchor":.76,"shadow_kind":"samples"},
+	{"role":"sign","art":"supply_sign.svg","at":Vector2(-109,137),"width":43.,"foot":Vector2(10,9),"anchor":.88,"shadow_kind":"flag"}
 ]
 const OUTPOST_PARTS:=[
-	{"role":"lean_to","art":"compound_annex.svg","at":Vector2(-165,149),"width":105.,"foot":Vector2(72,40),"anchor":.78,"shadow_kind":"hut"},
+	{"role":"lean_to","art":"compound_supply_office.svg","at":Vector2(-195,174),"width":165.,"foot":Vector2(113,64),"anchor":.72,"shadow_kind":"hut"},
 	{"role":"sandbags_north","art":"site_sandbags.svg","at":Vector2(-95,-155),"width":106.,"foot":Vector2(79,26),"anchor":.76,"shadow_kind":"sandbags"},
 	{"role":"sandbags_east","art":"site_sandbags.svg","at":Vector2(182,45),"width":106.,"foot":Vector2(79,26),"anchor":.76,"shadow_kind":"sandbags","flip_h":true}
 ]
@@ -159,6 +159,7 @@ static func populate(plan:Dictionary)->void:
 			placement=_supply_site(plan,station,true)
 			if placement.is_empty():placement=_supply_site(plan,station,true,true)
 			if placement.is_empty():placement=_supply_site(plan,station,false)
+			if placement.is_empty():placement=_supply_site(plan,station,false,true)
 		elif mode=="flag":
 			placement=_capture_site(plan,station)
 		elif mode=="boss":
@@ -921,7 +922,7 @@ static func _supply_site(plan:Dictionary,station:Dictionary,expanded:bool,compac
 	var valid_compounds:=0
 	# Match the old westward checkpoint preference; allow nearby alternate
 	# places on the same station only when a whole yard cannot fit.
-	for radius in [310.,232.5,170.5,120.]:
+	for radius in [310.,365.,265.,232.5,170.5,120.]:
 		for step in 24:
 			var off:=ceilf(step/2.0)*(1. if step%2 else -1.)*TAU/24.
 			var center:Vector2=(zone+Vector2.from_angle(PI+off)*float(radius)).snapped(Vector2(.25,.25))
@@ -938,13 +939,17 @@ static func _supply_site(plan:Dictionary,station:Dictionary,expanded:bool,compac
 					var item:Dictionary=definition.duplicate()
 					if compact_bags and str(item.role).begins_with("sandbags"):
 						item.width=88.;item.foot=Vector2(63,24)
+					if compact_bags and str(item.role) in ["shelter","lean_to"]:
+						item.width=float(item.width)*.90
+						item.foot=Vector2(item.foot)*.90
+					if compact_bags:item.at=Vector2(item.at)*.93
 					var width:float=float(item.width)
 					var foot:Vector2=item.foot
 					var extra:bool=definition in OUTPOST_PARTS
 					var reserve:=maxf(foot.length()*.5+(15. if extra else 22.),width*.5+5.)
 					var placed:=false
-					for deviation in ([0.,PI/6.,-PI/6.,PI/3.,-PI/3.,PI/2.,-PI/2.,TAU/3.,-TAU/3.,5.*PI/6.,-5.*PI/6.,PI] if extra else [0.]):
-						for scale_factor in ([1.,.88,.75,1.10] if extra else [1.]):
+					for deviation in ([0.,PI/6.,-PI/6.,PI/3.,-PI/3.,PI/2.,-PI/2.,TAU/3.,-TAU/3.,5.*PI/6.,-5.*PI/6.,PI] if extra else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/3.,-PI/3.] if compact_bags else [0.])):
+						for scale_factor in ([1.,.88,.75,1.10] if extra else ([1.,.92,1.10,1.20] if compact_bags else [1.])):
 							var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(scale_factor)).snapped(Vector2(.25,.25))
 							if pos.distance_to(zone)<reserve+(26. if extra else 44.) or not _safe(plan,pos,reserve,station,true) or _overlap_part(pos,foot,parts):continue
 							item["pos"]=pos;parts.append(item);placed=true;break
@@ -1015,12 +1020,19 @@ static func _physical_receipts(plan:Dictionary,station:Dictionary,center:Vector2
 			if str(entry.role)==role:part=entry;break
 		if part.is_empty():return []
 		var at:=Vector2(part.pos)
-		var point:Vector2=(at+at.direction_to(center)*(Vector2(part.foot).length()*.5+29.)).snapped(Vector2(.25,.25))
-		if point.distance_to(center)<48. or not _safe(plan,point,28.,station,false):return []
-		for existing in result:
-			if point.distance_to(existing)<58.:return []
-		for structure in parts:
-			if point.distance_to(Vector2(structure.pos))<Vector2(structure.foot).length()*.5+25.:return []
+		var inward:=at.direction_to(center)
+		var distance:=Vector2(part.foot).length()*.5+29.
+		var point:=Vector2.INF
+		var directions:Array[Vector2]=[inward,inward.rotated(PI/6.),inward.rotated(-PI/6.),inward.rotated(PI/3.),inward.rotated(-PI/3.)]
+		# The MED receipt belongs to the loading doorway when possible.
+		if role=="shelter":directions.push_front(Vector2(-.42,.91).normalized())
+		for dir in directions:
+			var trial:Vector2=(at+dir*distance).snapped(Vector2(.25,.25))
+			if trial.distance_to(center)<48. or not _safe(plan,trial,28.,station,false):continue
+			if result.any(func(existing):return trial.distance_to(existing)<58.):continue
+			if parts.any(func(structure):return trial.distance_to(Vector2(structure.pos))<Vector2(structure.foot).length()*.5+25.):continue
+			point=trial;break
+		if not point.is_finite():return []
 		result.append(point)
 	return result
 

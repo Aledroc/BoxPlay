@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="760" viewBox="0 -32 240 190">
+<g stroke="#191b13" stroke-linejoin="round" stroke-linecap="round">
+<!-- Fixed loading platform and full-height corrugated store. -->
+<path d="M5 111L116 50 235 108 126 158Z" fill="#60492e" opacity=".55" stroke="none"/>
+<path d="M11 103L116 44 227 98 121 150Z" fill="#b29462" stroke-width="3.1"/>
+<path d="M11 103L121 150 121 157 11 111Z" fill="#79613e" stroke-width="3"/>
+<path d="M121 150L227 98 227 106 121 157Z" fill="#604d33" stroke-width="3"/>
+<!-- Taller walls, proper loading portal and braces. -->
+<path d="M17 37L119 86 119 141 17 92Z" fill="#8b8055" stroke-width="4"/>
+<path d="M119 86L220 32 220 86 119 141Z" fill="#676c48" stroke-width="4"/>
+<path d="M23 45L51 58 51 108 23 95Z M90 78L115 90 115 138 90 126Z" fill="#b3a16a" stroke="none"/>
+<path d="M124 91L157 73 157 119 124 137Z M176 64L216 43 216 85 176 106Z" fill="#858758" stroke="none"/>
+<path d="M17 49L119 98M17 61L119 110M17 73L119 122M119 98L220 44M119 110L220 56M119 122L220 68M119 134L220 80" fill="none" stroke="#5d593e" stroke-width="1.7"/>
+<path d="M17 37L17 92M119 86L119 141M220 32L220 86M159 65L159 119" stroke="#4b4630" stroke-width="5.2" fill="none"/>
+<!-- Wide double opening stretches from floor to eaves, not a toy door. -->
+<path d="M38 52L91 77 91 127 38 102Z" fill="#303628" stroke-width="4"/>
+<path d="M43 58L87 79 87 121 43 100Z" fill="#252c20" stroke-width="2.1"/>
+<path d="M43 58L57 65 57 107 43 100Z M77 75L87 79 87 121 77 117Z" fill="#8e9461" stroke-width="2"/>
+<path d="M47 64L53 67M47 75L53 78M47 87L53 90M80 83L84 85M80 95L84 97M80 107L84 109" stroke="#535a3b" fill="none" stroke-width="1.5"/>
+<path d="M133 92L151 82 151 100 133 110Z M181 65L203 53 203 71 181 83Z" fill="#3c4430" stroke-width="2.8"/>
+<path d="M142 87L142 105M133 101L151 91M192 59L192 77M181 74L203 62" fill="none" stroke="#b6ae73" stroke-width="1.6"/>
+<!-- Crate-sized loading ramp attached to the portal. -->
+<path d="M32 100L92 128 78 145 22 119Z" fill="#b99b62" stroke-width="2.8"/>
+<path d="M22 119L78 145 78 151 22 125Z" fill="#80623e" stroke-width="2"/>
+<path d="M32 107L87 132M28 112L82 138M35 116L39 109M55 126L59 119M74 135L78 128" stroke="#806747" stroke-width="1.5" fill="none"/>
+<!-- Corrugated roof with a genuine shallow gable. -->
+<path d="M17 37L68 16 119 86Z" fill="#9a9b69" stroke-width="3.5"/>
+<path d="M24 37L68 22 109 78Z" fill="#7e8558" stroke="none"/>
+<path d="M34 33L34 54M48 27L48 60M68 17L68 68M85 40L85 74" stroke="#545c3e" stroke-width="2.3" fill="none"/>
+<path d="M9 35L68 9 170 -25 110 0Z" fill="#777d53" stroke-width="3.8"/>
+<path d="M68 9L170 -25 231 29 119 91Z" fill="#a9ad75" stroke-width="4.3"/>
+<path d="M68 9L80 23 181 -15 170 -25Z" fill="#c4c58a" stroke="none"/>
+<path d="M93 40L104 55 206 13 193 2Z" fill="#939c67" stroke="none"/>
+<path d="M84 4L135 82M100 -1L152 73M117 -7L169 64M134 -13L186 55M151 -19L203 46M168 -24L220 37" fill="none" stroke="#626b46" stroke-width="2.2"/>
+<path d="M9 35L68 9 119 91 119 98 67 18 9 43Z" fill="#657142" stroke-width="3"/>
+<path d="M119 91L231 29 231 37 119 98Z" fill="#4d593b" stroke-width="3"/>
+<path d="M121 92L228 32M16 36L67 13" stroke="#c4c48a" stroke-width="1.6" fill="none"/>
+<!-- painted fictitious inventory sign -->
+<path d="M99 100L113 107 113 122 99 115Z" fill="#d2c28e" stroke-width="1.6"/>
+<path d="M106 104L106 116M101 108L111 112" fill="none" stroke="#a65343" stroke-width="2.1"/>
+</g></svg>
