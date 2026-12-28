@@ -91,8 +91,8 @@ const DEPOT_PARTS:=[
 	{"role":"depot_papers","art":"archive_file_rack.svg","at":Vector2(-146,133),"width":75.,"foot":Vector2(55,30),"anchor":.80,"shadow_kind":"samples"}
 ]
 const SUPPORT_RELAY_PARTS:=[
-	{"role":"support_journal_hall","art":"support_journal_hall.svg","at":Vector2(-30,-181),"width":142.,"foot":Vector2(98,52),"anchor":.82,"shadow_kind":"hut"},
-	{"role":"support_lantern_shelter","art":"support_left_lantern_shelter.svg","at":Vector2(-169,70),"width":81.,"foot":Vector2(50,34),"anchor":.85,"shadow_kind":"hut"},
+	{"role":"support_journal_hall","art":"support_journal_room_large.svg","at":Vector2(-30,-181),"width":210.,"foot":Vector2(145,77),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"support_lantern_shelter","art":"support_lantern_pavilion_large.svg","at":Vector2(-169,70),"width":166.,"foot":Vector2(112,60),"anchor":.79,"shadow_kind":"hut"},
 	{"role":"support_notice_stand","art":"support_right_notice_stand.svg","at":Vector2(170,111),"width":74.,"foot":Vector2(50,29),"anchor":.86,"shadow_kind":"samples"},
 	{"role":"support_record_rack","art":"archive_file_rack.svg","at":Vector2(163,-111),"width":72.,"foot":Vector2(52,30),"anchor":.80,"shadow_kind":"samples"}
 ]
@@ -816,7 +816,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var valid:=true
 			for i in definitions.size():
 				var item:Dictionary=definitions[i].duplicate()
-				if compact and ((archive or radio) and i<2 or warehouse and i in [0,4] or rescue and i in [0,3] or training and i in [1,2] or depot and not depot_compact and i<3):
+				if compact and ((archive or radio) and i<2 or warehouse and i in [0,4] or rescue and i in [0,3] or training and i in [1,2] or support and i in [0,1] or depot and not depot_compact and i<3):
 					item.width=float(item.width)*.90
 					item.foot=Vector2(item.foot)*.90
 					item.at=Vector2(item.at)*.93
@@ -829,8 +829,8 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 					item.foot=Vector2(item.foot)*.88
 					item.at=Vector2(item.at)*.85
 				var placed:=false
-				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio or warehouse or rescue or training or depot) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
-					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio or warehouse or rescue or training or depot) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
+				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio or warehouse or rescue or training or depot or support) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
+					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio or warehouse or rescue or training or depot or support) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
 						var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(factor)).snapped(Vector2(.25,.25))
 						var foot:Vector2=item.foot
 						var reserve:=maxf(foot.length()*.5+14.,float(item.width)*.5+3.)
@@ -842,7 +842,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var actions:Array[Vector2]=[]
 			for part in parts.slice(0,action_count):
 				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+(35. if village else 25.))).snapped(Vector2(.25,.25))
-				if radio or (warehouse and str(part.role)=="warehouse_admin") or (rescue and str(part.role)=="rescue_intake") or (training and str(part.role) in ["training_class","training_benches"]) or depot:
+				if radio or (warehouse and str(part.role)=="warehouse_admin") or (rescue and str(part.role)=="rescue_intake") or (training and str(part.role) in ["training_class","training_benches"]) or depot or (support and str(part.role) in ["support_journal_hall","support_lantern_shelter"]):
 					# An operator stands in front of the work bay, never
 					# appears to stand on its roof at the control note.
 					point=Vector2.INF

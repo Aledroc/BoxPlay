@@ -13,7 +13,7 @@ func _run()->void:
 				if st.objective.mode!="artillery_battery":continue
 				var site:Dictionary=plan.mission_sites.get(st.index,{})
 				if site.is_empty():continue
-				found=site.stage_points.size()==1 and site.support_points.size()==2 and site.parts.size()>=3 and site.border_count>=2 and site.access_path.size()>=2
+				found=site.parts.any(func(part):return part.role=="support_journal_hall" and float(part.width)>=189.) and site.parts.any(func(part):return part.role=="support_lantern_shelter" and float(part.width)>=149.) and site.stage_points.size()==1 and site.support_points.size()==2 and site.parts.size()>=3 and site.border_count>=2 and site.access_path.size()>=2
 				print("SUPPORT_SITE_PLAN seed=",seed," level=",level," ok=",found)
 				if found and level==4:seed_value=seed
 				if found:break
