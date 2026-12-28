@@ -1339,6 +1339,32 @@ func _request_rescue_prepare(actor:PlayerEntity)->bool:
 		return true
 	return _perform_rescue_prepare(actor,int(near.token))
 
+# Same native matte field card as the mission HUD. Every prompt retains
+# its existing caption and interaction priority; measure the actual text
+# instead of leaving a wide invisible rectangle over other world labels.
+func _make_field_action_prompt(prompt_name:String)->Label:
+	var label:=Label.new();label.name=prompt_name;label.z_index=9
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+	label.add_theme_font_size_override("font_size",12)
+	label.add_theme_color_override("font_color",VietnamTheme.COL_CREAM)
+	label.add_theme_color_override("font_outline_color",VietnamTheme.COL_DARK)
+	label.add_theme_constant_override("outline_size",1)
+	var style:=VietnamTheme.flat_style(Color(0.13,0.18,0.105,.94),VietnamTheme.COL_DARK,1,1,6,2)
+	style.border_width_bottom=2;style.shadow_size=1;style.shadow_color=Color(0,0,0,.40)
+	label.add_theme_stylebox_override("normal",style)
+	add_child(label)
+	return label
+
+func _place_field_action_prompt(label:Label,caption:String,at:Vector2,offset_y:float)->void:
+	if label.text!=caption:
+		label.text=caption
+		label.add_theme_color_override("font_color",VietnamTheme.COL_GOLD if caption.begins_with("[E]") else VietnamTheme.COL_CREAM)
+		var width:=VietnamTheme.FONT_BOLD.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
+		label.size=Vector2(ceilf(width)+16.,22.)
+	label.global_position=at+Vector2(-label.size.x*.5,offset_y);label.show()
+
 # Local-only readable interaction hint, separate from the ground rings.
 func _update_dispatch_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_dispatch_prompt):_dispatch_prompt.hide()
@@ -1383,14 +1409,8 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 			if objectives.any(func(other):return other!=task and bool(other.state.get("started",false)) and not other.done and not other.failed):continue
 			at=base;caption="ПОЛЕВОЙ СТОЛ · ПОДОЙДИТЕ";break
 	if caption.is_empty():return
-	if not is_instance_valid(_dispatch_prompt):
-		_dispatch_prompt=Label.new();_dispatch_prompt.name="DispatchDeskPrompt";_dispatch_prompt.z_index=9
-		_dispatch_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_dispatch_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		_dispatch_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
-		_dispatch_prompt.add_theme_font_size_override("font_size",12);_dispatch_prompt.add_theme_color_override("font_color",Color("#e9d8a1"));_dispatch_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_dispatch_prompt.add_theme_constant_override("outline_size",4)
-		add_child(_dispatch_prompt)
-	_dispatch_prompt.text=caption
-	_dispatch_prompt.size=Vector2(260.,22.);_dispatch_prompt.global_position=at+Vector2(-130.,-61.);_dispatch_prompt.show()
+	if not is_instance_valid(_dispatch_prompt):_dispatch_prompt=_make_field_action_prompt("DispatchDeskPrompt")
+	_place_field_action_prompt(_dispatch_prompt,caption,at,-61.)
 
 
 func _close_field_terminal()->void:
@@ -5869,15 +5889,8 @@ func _update_rescue_prompt(actor:PlayerEntity)->void:
 				target=task.zone;caption="ОТКРЫТИЕ · %d%%"%roundi(clampf(float(task.state.get("open_progress",0.)),0.,1.)*100.) if actor.global_position.distance_to(task.zone)<43. else "ПОДОЙДИТЕ К КЛЕТКЕ"
 				break
 	if caption.is_empty():return
-	if not is_instance_valid(_rescue_prompt):
-		_rescue_prompt=Label.new();_rescue_prompt.name="RescueActionPrompt";_rescue_prompt.z_index=9
-		_rescue_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_rescue_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		_rescue_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
-		_rescue_prompt.add_theme_font_size_override("font_size",12);_rescue_prompt.add_theme_color_override("font_color",Color("#e9d8a1"))
-		_rescue_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_rescue_prompt.add_theme_constant_override("outline_size",4)
-		add_child(_rescue_prompt)
-	_rescue_prompt.text=caption;_rescue_prompt.size=Vector2(224.,22.)
-	_rescue_prompt.global_position=target+Vector2(-112.,-57.);_rescue_prompt.show()
+	if not is_instance_valid(_rescue_prompt):_rescue_prompt=_make_field_action_prompt("RescueActionPrompt")
+	_place_field_action_prompt(_rescue_prompt,caption,target,-57.)
 
 func _claim_nearest_rescue(actor:PlayerEntity)->bool:
 	if _is_lan_client():return false
@@ -6451,15 +6464,8 @@ func _update_search_prompt(actor:PlayerEntity)->void:
 		if bool(guide.area):caption="СЕКТОР · ОСМОТРИТЕ МЕСТНОСТЬ"
 		elif point.distance_to(obj.zone)>10.:caption="ПОДОЙДИТЕ · ВЗЯТЬ ПАКЕТ"
 	if caption.is_empty():return
-	if not is_instance_valid(_search_prompt):
-		_search_prompt=Label.new();_search_prompt.name="SearchActionPrompt";_search_prompt.z_index=9
-		_search_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_search_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		_search_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
-		_search_prompt.add_theme_font_size_override("font_size",12);_search_prompt.add_theme_color_override("font_color",Color("#e9d8a1"))
-		_search_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_search_prompt.add_theme_constant_override("outline_size",4)
-		add_child(_search_prompt)
-	_search_prompt.text=caption;_search_prompt.size=Vector2(245.,22.)
-	_search_prompt.global_position=point+Vector2(-122.,-47.);_search_prompt.show()
+	if not is_instance_valid(_search_prompt):_search_prompt=_make_field_action_prompt("SearchActionPrompt")
+	_place_field_action_prompt(_search_prompt,caption,point,-47.)
 
 
 func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:

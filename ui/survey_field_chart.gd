@@ -55,7 +55,7 @@ func _draw_grid()->void:
 	if not configured or size.x<2. or size.y<2.:return
 	var unit:=size/float(GRID)
 	var ink:=Color("#1a2117")
-	var line_col:=Color("#d6c58e",.38)
+	var line_col:=Color("#b8ba89",.28)
 	var gold:=Color("#e9cd8d")
 	for i in range(1,GRID):
 		overlay.draw_line(Vector2(unit.x*i,0),Vector2(unit.x*i,size.y),line_col,1.)
@@ -75,13 +75,20 @@ func _draw_grid()->void:
 		var labels:Array[String]=[]
 		for j in marks.size():
 			if int(marks[j])==cell:labels.append(str(j+1))
-		overlay.draw_circle(point,9.,ink)
-		overlay.draw_arc(point,9.,0.,TAU,24,Color("#9eb889"),1.8,true)
+		var r:=10.
+		var diamond:=PackedVector2Array([point+Vector2(0,-r),point+Vector2(r,0),point+Vector2(0,r),point+Vector2(-r,0)])
+		overlay.draw_colored_polygon(diamond,ink)
+		diamond.append(diamond[0])
+		overlay.draw_polyline(diamond,Color("#a9bb89"),1.8,true)
 		_label("/".join(labels),point,Color("#d8e6ae"),11)
 	var cursor_rect:=Rect2(cell_center(selected)-unit*.5+Vector2.ONE*2.,unit-Vector2.ONE*4.)
 	overlay.draw_rect(cursor_rect,Color(gold,.15))
-	overlay.draw_rect(cursor_rect,ink,false,3.)
-	overlay.draw_rect(cursor_rect,gold,false,1.6)
+	for i in 4:
+		var corner:=cursor_rect.position+Vector2(cursor_rect.size.x if i&1 else 0.,cursor_rect.size.y if i&2 else 0.)
+		var h:=Vector2(-1. if i&1 else 1.,0.)
+		var v:=Vector2(0.,-1. if i&2 else 1.)
+		overlay.draw_polyline(PackedVector2Array([corner+h*8.,corner,corner+v*8.]),ink,3.8,true)
+		overlay.draw_polyline(PackedVector2Array([corner+h*8.,corner,corner+v*8.]),gold,1.6,true)
 	# Compass and printed east/south axes are fixed to actual world north.
 	_label("С",Vector2(size.x-14.,14.),gold,11)
 

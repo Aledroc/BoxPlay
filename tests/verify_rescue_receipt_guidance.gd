@@ -44,7 +44,7 @@ func _run()->void:
 	await capture(w,p,"preparation",Vector2(first_offer.pos).lerp(Vector2(second_offer.pos),.5))
 	p.global_position=Vector2(first_offer.pos)
 	w._update_dispatch_prompt(p)
-	var caption:bool=w._dispatch_prompt.visible and w._dispatch_prompt.text.contains("ЖУРНАЛ СПАСЕНИЯ")
+	var caption:bool=w._dispatch_prompt.visible and w._dispatch_prompt.text.contains("ЖУРНАЛ СПАСЕНИЯ") and w._dispatch_prompt.get_theme_stylebox("normal").bg_color.a>.9 and w._dispatch_prompt.size.x<260.
 	var event:=InputEventKey.new();event.keycode=KEY_E;event.physical_keycode=KEY_E;event.pressed=true
 	w._input(event)
 	var half:bool=int(obj.state.rescue_prep_count)==1 and obj.rescue_prep_offer(0).is_empty() and not obj.rescue_prep_offer(1).is_empty() and status_matches(w,obj,"Пост 1/2 [E]","1/2",Vector2(second_offer.pos))

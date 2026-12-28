@@ -55,6 +55,11 @@ func _run()->void:
 	var gate:bool=is_zero_approx(job.elapsed) and not job.scout.visible
 	if not INSPECT.open_e(world):get_tree().quit(1);return
 	var panel:Control=world._field_terminal
+	await frames()
+	var scene:Control=panel._inspect_graph
+	var table_fit:bool=Rect2(Vector2.ZERO,scene.size).encloses(scene._table_rect())
+	var panel_fit:bool=Rect2(Vector2.ZERO,get_viewport().get_visible_rect().size).encloses(panel._panel.get_global_rect())
+	print("MIA_STYLE table_fit=",table_fit," panel_fit=",panel_fit)
 	await capture(world,"00-inspection",job.trace)
 	var partial:bool=INSPECT.partial(panel,true) and not bool(job.state.get("mia_terminal_started",false))
 	var retained:Array=panel.puzzle.values.duplicate()
@@ -62,7 +67,7 @@ func _run()->void:
 	var saved:bool=panel.puzzle.values==retained
 	await capture(world,"00-inspection-progress",job.trace)
 	var inspection_done:bool=INSPECT.solve(panel,true)
-	var a:bool=gate and selected and partial and saved and inspection_done and job.state.mia_terminal_started and not p.input_locked
+	var a:bool=table_fit and panel_fit and gate and selected and partial and saved and inspection_done and job.state.mia_terminal_started and not p.input_locked
 	p.global_position+=Vector2(120,120);job.tick(3.1)
 	var found:bool=job.stage==1 and job.scout.visible and not job.done
 	p.global_position=job.scout.global_position

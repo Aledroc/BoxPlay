@@ -17,7 +17,7 @@ func _view_ok(panel:Control,kind:String)->bool:
 	var rect:Rect2=panel._panel.get_global_rect()
 	var viewport_rect:=get_viewport().get_visible_rect()
 	var style:StyleBoxFlat=panel._screen.get_theme_stylebox("panel")
-	return panel.visible and panel.puzzle.kind==kind and panel._paper_mode and panel._header_art.visible and panel._header_art.texture!=null and style.bg_color==Color("#e1c892") and viewport_rect.encloses(rect) and panel._tiles.get_child_count()>0
+	return panel.visible and panel.puzzle.kind==kind and panel._paper_mode and panel._header_art.visible and panel._header_art.texture!=null and style.bg_color==panel.PAPER_TONE and viewport_rect.encloses(rect) and panel._tiles.get_child_count()>0
 
 func _run()->void:
 	var seed_value:=-1

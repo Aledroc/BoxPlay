@@ -27,7 +27,25 @@ var _panel:PanelContainer
 var _screen:PanelContainer
 var _header:Label
 var _header_art:TextureRect
+var _material_tag:Label
 var _confirm_button:Button
+const PAPER_TONE:=Color("#d6c49c")
+const FIELD_ART:Dictionary={
+	"survey_chart":preload("res://assets/missions/breach_route_sheet.svg"),
+	"map":preload("res://assets/missions/breach_route_sheet.svg"),
+	"grid":preload("res://assets/missions/breach_route_sheet.svg"),
+	"path":preload("res://assets/missions/route_marker_idle.svg"),
+	"inspect":preload("res://assets/missions/field_inspection_table.svg"),
+	"ledger":preload("res://assets/missions/warehouse_manifest.svg"),
+	"stamps":preload("res://assets/missions/depot_receipt_checked.svg"),
+	"audit":preload("res://assets/missions/side_field_diary.svg"),
+	"arcade":preload("res://assets/missions/blackbox_record.svg"),
+	"timing":preload("res://assets/missions/dispatch_ticket.svg"),
+	"lines":preload("res://assets/missions/training_board_0.svg"),
+	"shape":preload("res://assets/missions/training_board_0.svg"),
+	"match":preload("res://assets/missions/training_board_0.svg"),
+	"rotate":preload("res://assets/missions/training_board_0.svg")
+}
 var _paper_mode:=false
 const SURVEY_CHART:=preload("res://ui/survey_field_chart.gd")
 var _survey_chart:Control
@@ -38,33 +56,40 @@ const FOLIO_ART:=preload("res://assets/missions/depot_archive_folio.svg")
 const ROUTE_ART:=preload("res://assets/missions/breach_route_sheet.svg")
 const RESCUE_PORTRAITS:=[preload("res://assets/missions/captive0.svg"),preload("res://assets/missions/captive1.svg")]
 
-# Native faceted cabinet: dark contour and small inset metal highlights,
-# reserved outside the functional screen so no new panel obscures input.
+# Matte native field card, the same ink edge/olive face as the
+# operation and Oyster menus. No invented industrial fittings.
 class FieldRegisterCabinet extends PanelContainer:
 	var paper_mode:=false
 	func _ready()->void:resized.connect(queue_redraw)
 	func _draw()->void:
 		if size.x<40 or size.y<40:return
-		var edge:=Color("#1a2118")
+		var edge:=Color("#14190f")
+		var khaki:=Color("#7d855b")
+		draw_rect(Rect2(Vector2(2,2),size-Vector2(4,4)),edge,false,2.)
+		draw_line(Vector2(6,5),Vector2(size.x-6,5),khaki,1.5,true)
+		draw_line(Vector2(6,size.y-5),Vector2(size.x-6,size.y-5),Color("#182014"),2.,true)
+		# Two restrained shaped edge facets follow the actual game UI.
+		for x in [8.,size.x-8.]:
+			var d:=-1. if x>size.x*.5 else 1.
+			draw_colored_polygon(PackedVector2Array([Vector2(x,7),Vector2(x+d*20,7),Vector2(x,12)]),Color("#596542"))
+
+class FieldRegisterSheet extends PanelContainer:
+	var paper_mode:=false
+	func _ready()->void:resized.connect(queue_redraw)
+	func _draw()->void:
+		if size.x<40 or size.y<40:return
 		if paper_mode:
-			# A front-on folio follows the ochre paper and ink of the
-			# existing illustrated field archive. No fake electronic lamp.
-			edge=Color("#15160f")
-			draw_rect(Rect2(Vector2(2,2),size-Vector2(4,4)),edge,false,3)
-			draw_line(Vector2(7,6),Vector2(size.x-7,6),Color("#c79b61"),3,true)
-			draw_line(Vector2(6,7),Vector2(6,size.y-7),Color("#9a7247"),3,true)
-			draw_line(Vector2(8,size.y-6),Vector2(size.x-7,size.y-6),Color("#382a1b"),4,true)
-			draw_line(Vector2(size.x-6,7),Vector2(size.x-6,size.y-6),Color("#382a1b"),4,true)
-			return
-		draw_rect(Rect2(Vector2(1.5,1.5),size-Vector2(3,3)),edge,false,3)
-		draw_line(Vector2(9,4),Vector2(size.x-9,4),Color("#c1ad70"),1.5,true)
-		draw_line(Vector2(4,9),Vector2(4,size.y-9),Color("#a99b6b"),1.5,true)
-		draw_line(Vector2(9,size.y-4),Vector2(size.x-9,size.y-4),Color("#4b5039"),2.0,true)
-		draw_line(Vector2(size.x-4,9),Vector2(size.x-4,size.y-9),Color("#4b5039"),2.0,true)
-		for p in [Vector2(7,7),Vector2(size.x-7,7),Vector2(7,size.y-7),size-Vector2(7,7)]:
-			draw_circle(p,3.8,edge)
-			draw_circle(p,2.4,Color("#8d8558"))
-			draw_line(p-Vector2(1.3,1),p+Vector2(1.3,1),Color("#424933"),1.0,true)
+			# Printed margin and layered page edge, kept outside interaction
+			# content. The document remains matte, not a bright yellow block.
+			var ochre:=Color("#ac9367")
+			draw_line(Vector2(7,8),Vector2(7,size.y-9),ochre,1.2,true)
+			draw_line(Vector2(size.x-7,8),Vector2(size.x-7,size.y-9),ochre,1.2,true)
+			draw_line(Vector2(7,size.y-7),Vector2(size.x-8,size.y-7),Color("#9c8258"),1.3,true)
+			draw_colored_polygon(PackedVector2Array([Vector2(size.x-18,3),Vector2(size.x-3,3),Vector2(size.x-3,18)]),Color("#a99166"))
+			draw_line(Vector2(size.x-18,3),Vector2(size.x-3,18),Color("#69563b"),1.2,true)
+		else:
+			draw_line(Vector2(7,6),Vector2(size.x-7,6),Color("#74805a"),1.,true)
+			draw_line(Vector2(7,size.y-6),Vector2(size.x-7,size.y-6),Color("#475137"),1.,true)
 
 static func make_survey_chart(actual:Array)->Dictionary:
 	var values:Array=[]
@@ -229,34 +254,41 @@ static func make_puzzle(seed_value:int,kind:String,profile:String="")->Dictionar
 func _ready()->void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_STOP
+	var shade:=ColorRect.new();shade.name="FieldFocusShade";shade.color=Color(0.018,0.03,0.022,.18)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);shade.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(shade)
 	var center:=CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	_panel=FieldRegisterCabinet.new()
-	_panel.custom_minimum_size=Vector2(420,0)
-	_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#353d2c"),Color("#9a8b5e"),4,2,16,13))
-	center.add_child(_panel)
-	var col:=VBoxContainer.new()
-	col.add_theme_constant_override("separation",10)
-	_panel.add_child(col)
-	var header_row:=HBoxContainer.new();header_row.add_theme_constant_override("separation",8);col.add_child(header_row)
-	_header_art=TextureRect.new();_header_art.custom_minimum_size=Vector2(48,34);_header_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_header_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;_header_art.mouse_filter=Control.MOUSE_FILTER_IGNORE;header_row.add_child(_header_art);_header_art.hide()
-	_header=Label.new();_header.text="BL-68  /  ПОЛЕВОЙ РЕГИСТР   ·   ПИТАНИЕ";VietnamTheme.apply_label(_header,false);_header.add_theme_font_size_override("font_size",12);_header.add_theme_color_override("font_color",Color("#c1b384"));_header.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_header.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;header_row.add_child(_header)
-	_title=Label.new();_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;VietnamTheme.apply_label(_title,true);_title.add_theme_font_size_override("font_size",19);col.add_child(_title)
-	_screen=PanelContainer.new();_screen.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#17241b"),Color("#687653"),2,0,10,9));col.add_child(_screen)
-	var display:=VBoxContainer.new();display.add_theme_constant_override("separation",8);_screen.add_child(display)
+	_panel=FieldRegisterCabinet.new();_panel.custom_minimum_size=Vector2(420,0)
+	_panel.add_theme_stylebox_override("panel",VietnamTheme.panel_stylebox(13,10));center.add_child(_panel)
+	var col:=VBoxContainer.new();col.add_theme_constant_override("separation",7);_panel.add_child(col)
+	var header_row:=HBoxContainer.new();header_row.add_theme_constant_override("separation",9);col.add_child(header_row)
+	var art_frame:=PanelContainer.new();art_frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	art_frame.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#20291b"),Color("#14190f"),2,1,3,3));header_row.add_child(art_frame)
+	_header_art=TextureRect.new();_header_art.custom_minimum_size=Vector2(48,38);_header_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_header_art.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;_header_art.mouse_filter=Control.MOUSE_FILTER_IGNORE;art_frame.add_child(_header_art)
+	var titles:=VBoxContainer.new();titles.size_flags_horizontal=Control.SIZE_EXPAND_FILL;titles.add_theme_constant_override("separation",0);header_row.add_child(titles)
+	_header=Label.new();VietnamTheme.apply_label(_header,false);_header.add_theme_font_size_override("font_size",12);_header.add_theme_color_override("font_color",Color("#c1b384"));_header.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;titles.add_child(_header)
+	_title=Label.new();_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT;VietnamTheme.apply_label(_title,true);_title.add_theme_font_size_override("font_size",20);_title.custom_minimum_size.x=170;_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;titles.add_child(_title)
+	var tag:=PanelContainer.new();tag.size_flags_vertical=Control.SIZE_SHRINK_BEGIN;tag.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	tag.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#3d4a2d"),Color("#151a10"),1,1,6,3));header_row.add_child(tag)
+	_material_tag=Label.new();VietnamTheme.apply_label(_material_tag,true);_material_tag.add_theme_font_size_override("font_size",12);_material_tag.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;tag.add_child(_material_tag)
+	_screen=FieldRegisterSheet.new();_screen.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#17241b"),Color("#687653"),2,0,10,9));col.add_child(_screen)
+	var display:=VBoxContainer.new();display.add_theme_constant_override("separation",7);_screen.add_child(display)
 	_instruction=Label.new();_instruction.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;VietnamTheme.apply_label(_instruction,false);_instruction.add_theme_font_size_override("font_size",14);display.add_child(_instruction)
 	_reference=Label.new();_reference.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_reference.add_theme_font_size_override("font_size",22);_reference.add_theme_color_override("font_color",Color("#c6d6a1"));display.add_child(_reference)
 	_entered=Label.new();_entered.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_entered.add_theme_font_size_override("font_size",18);_entered.add_theme_color_override("font_color",Color("#bdc58e"));display.add_child(_entered)
 	_tiles=HBoxContainer.new();_tiles.alignment=BoxContainer.ALIGNMENT_CENTER;_tiles.add_theme_constant_override("separation",8);display.add_child(_tiles)
-	_status=Label.new();_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_status.add_theme_font_size_override("font_size",14);_status.add_theme_color_override("font_color",Color("#d2b778"));display.add_child(_status)
+	# Controls / feedback are on the olive field interface, not printed
+	# over the document or rendered in the physical miniature.
+	_status=Label.new();_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_status.add_theme_font_size_override("font_size",13);VietnamTheme.apply_label(_status,false);col.add_child(_status)
 	for lbl in [_instruction,_reference,_entered,_status]:
 		lbl.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		lbl.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var buttons:=HBoxContainer.new();buttons.alignment=BoxContainer.ALIGNMENT_CENTER;col.add_child(buttons)
-	_confirm_button=Button.new();_confirm_button.text="ПОДТВЕРДИТЬ [ENTER]";VietnamTheme.apply_button(_confirm_button,14);buttons.add_child(_confirm_button);_confirm_button.pressed.connect(func():command("confirm"))
-	var close:=Button.new();close.text="ВЫЙТИ [ESC]";VietnamTheme.apply_button(close,14);buttons.add_child(close);close.pressed.connect(func():leave_requested.emit())
+	var buttons:=HBoxContainer.new();buttons.add_theme_constant_override("separation",7);col.add_child(buttons)
+	_confirm_button=Button.new();_confirm_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_confirm_button.text="ПОДТВЕРДИТЬ [ENTER]";VietnamTheme.apply_button(_confirm_button,14);buttons.add_child(_confirm_button);_confirm_button.pressed.connect(func():command("confirm"))
+	var close:=Button.new();close.text="ВЫЙТИ [ESC]";VietnamTheme.apply_button(close,14)
+	close.add_theme_stylebox_override("normal",VietnamTheme.flat_style(Color("#273122"),Color("#151a10"),2,1,12,5))
+	buttons.add_child(close);close.pressed.connect(func():leave_requested.emit())
 	hide()
 
 func open_panel(data:Dictionary,stage:int,title:String="")->void:
@@ -265,7 +297,10 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 	swap_anchor=-1
 	_timing_phase=0.0;_timing_position=0.0;_timing_manual=false
 	_arcade_manual=false
-	_title.text=title if not title.is_empty() else "ЛАБОРАТОРИЯ-4  /  УЧЕБНАЯ ПАНЕЛЬ %d"%(stage)
+	var source:=title if not title.is_empty() else "ЛАБОРАТОРИЯ-4  /  УЧЕБНАЯ ПАНЕЛЬ %d"%(stage)
+	var parts:=source.split("/",false,1)
+	_header.text=("BL-68  ·  "+parts[0].strip_edges()) if parts.size()>1 else "BL-68  ·  ПОЛЕВОЙ РЕГИСТР"
+	_title.text=parts[1].strip_edges() if parts.size()>1 else source
 	_apply_material(str(data.get("kind","")))
 	_refresh()
 	show()
@@ -276,17 +311,14 @@ func _apply_material(kind:String)->void:
 	_instruction.visible=kind!="inspect"
 	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else ("ОСМОТРЕТЬ [ENTER]" if kind=="inspect" else "ПОДТВЕРДИТЬ [ENTER]")
-	_panel.paper_mode=_paper_mode
-	_panel.queue_redraw()
-	_header_art.visible=_paper_mode
-	_header_art.texture=ROUTE_ART if kind in ["map","survey_chart"] else FOLIO_ART
-	_header.text="BL-68  /  ПОЛЕВОЙ БЛАНК    ·    ЭКЗЕМПЛЯР 01" if _paper_mode else ("BL-68  /  ВЕЩЕСТВЕННЫЕ МАТЕРИАЛЫ" if kind=="inspect" else "BL-68  /  ПОЛЕВОЙ РЕГИСТР   ·   ПИТАНИЕ")
-	_panel.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#654b2c") if _paper_mode else Color("#353d2c"),Color("#1a1b12") if _paper_mode else Color("#9a8b5e"),4,2,16,13))
-	var sheet_style:=VietnamTheme.flat_style(Color("#e1c892") if _paper_mode else Color("#17241b"),Color("#352a19") if _paper_mode else Color("#687653"),3 if _paper_mode else 2,0,14 if _paper_mode else 10,12 if _paper_mode else 9)
-	if _paper_mode:
-		sheet_style.border_width_bottom=6
-		sheet_style.shadow_color=Color("#352a19")
-		sheet_style.shadow_size=3
+	_panel.paper_mode=_paper_mode;_panel.queue_redraw()
+	_screen.paper_mode=_paper_mode;_screen.queue_redraw()
+	_header_art.visible=true;_header_art.texture=FIELD_ART.get(kind,FOLIO_ART)
+	_material_tag.text="БЛАНК" if _paper_mode else ("ОСМОТР" if kind=="inspect" else "РЕГИСТР")
+	var sheet_style:=VietnamTheme.flat_style(PAPER_TONE if _paper_mode else Color("#17241b"),Color("#4f4930") if _paper_mode else Color("#687653"),2,1,13 if _paper_mode else 10,10 if _paper_mode else 8)
+	sheet_style.border_width_bottom=4
+	sheet_style.shadow_color=Color("#151b12")
+	sheet_style.shadow_size=2
 	_screen.add_theme_stylebox_override("panel",sheet_style)
 	for item in [_instruction,_reference,_entered,_status]:
 		item.add_theme_font_override("font",VietnamTheme.FONT_BOLD if item==_reference or item==_entered else VietnamTheme.FONT_REGULAR)
@@ -298,12 +330,12 @@ func _apply_material(kind:String)->void:
 	_entered.add_theme_font_size_override("font_size",16 if kind in ["map","roster","ledger"] else 18)
 	_reference.add_theme_color_override("font_color",Color("#3b4c29") if _paper_mode else Color("#c6d6a1"))
 	_entered.add_theme_color_override("font_color",Color("#554024") if _paper_mode else Color("#bdc58e"))
-	_status.add_theme_color_override("font_color",Color("#6c432b") if _paper_mode else Color("#d2b778"))
+	_status.add_theme_color_override("font_color",VietnamTheme.COL_CREAM)
 
 func _paper_tile(button:Button,selected:bool,held:bool=false)->void:
 	if not _paper_mode:return
-	var fill:=Color("#b9b27a") if selected else Color("#f0deb1")
-	var edge:=Color("#3b492a") if selected else Color("#5d4a2d")
+	var fill:=Color("#acb07b") if selected else Color("#ecdcad")
+	var edge:=Color("#425532") if selected else Color("#62563a")
 	if held:fill=Color("#ad8050");edge=Color("#53351f")
 	var normal:=VietnamTheme.flat_style(fill,edge,2,1,10,5);normal.border_width_bottom=4
 	button.add_theme_stylebox_override("normal",normal)
@@ -1167,8 +1199,9 @@ class FieldInspectionScene extends Control:
 			crops.append(crop if crop.has_area() else Rect2(Vector2.ZERO,tex.get_size()))
 		resized.connect(queue_redraw)
 	func _table_rect()->Rect2:
-		var w:=minf(410.,size.x-150.)
-		return Rect2(4,4,w,w*float(TABLE.get_height())/float(TABLE.get_width()))
+		var aspect:=float(TABLE.get_height())/float(TABLE.get_width())
+		var w:=minf(410.,minf(size.x-150.,(size.y-12.)/aspect))
+		return Rect2(Vector2(4.+(size.x-150.-w)*.5,6.),Vector2(w,w*aspect))
 	func _contact(index:int)->Vector2:
 		var tr:=_table_rect()
 		return tr.position+POINTS[index]*(tr.size.x/460.)
@@ -1255,7 +1288,7 @@ func _refresh_inspect(note:String="")->void:
 	_reference.add_theme_font_size_override("font_size",17)
 	_entered.add_theme_font_size_override("font_size",16)
 	var scene:=FieldInspectionScene.new()
-	scene.custom_minimum_size=Vector2(560,270);scene.mouse_filter=Control.MOUSE_FILTER_STOP
+	scene.custom_minimum_size=Vector2(560,300);scene.mouse_filter=Control.MOUSE_FILTER_STOP
 	scene.data=puzzle;scene.selected=cursor
 	scene.hovered.connect(_inspect_select);scene.picked.connect(_inspect_pick)
 	_tiles.add_child(scene);_inspect_graph=scene
