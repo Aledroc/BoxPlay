@@ -23,6 +23,7 @@ var particles: Array[Dictionary] = []
 var _landed:=0
 var _jets:PackedFloat32Array=[]
 const PrintLayer:=preload("res://effects/blood_print.gd")
+const GroundMarks:=preload("res://effects/blood_ground_marks.gd")
 var victim:Node2D
 var floor_point:=Vector2.INF
 var elapsed: float = 0.0
@@ -236,10 +237,11 @@ func _land(p:Dictionary)->void:
 	var landing:Vector2=floor_point+p.start_vel*p.lifetime*.45
 	if _landed>=(10 if intense_splat else 4) or p.size<2.8:return
 	_landed+=1
-	var spot:=BloodSpotDecal.new()
-	spot.spot_size=p.size*.56
-	spot.spot_color=Color("631513cd")
-	get_parent().add_child(spot)
-	spot.global_position=landing
-	spot.scale=Vector2(.23,.18)
-	spot.create_tween().tween_property(spot,"scale",Vector2(1.24,.64),.19).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var parent:=get_parent()
+	if not is_instance_valid(parent) or parent.is_queued_for_deletion():return
+	var batch=parent.get_node_or_null("BloodGroundMarks")
+	if not is_instance_valid(batch):
+		batch=GroundMarks.new()
+		batch.name="BloodGroundMarks"
+		parent.add_child(batch)
+	batch.add_mark(landing,float(p.size)*.56,Color("631513cd"))
