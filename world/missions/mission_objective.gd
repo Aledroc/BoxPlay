@@ -137,6 +137,9 @@ func start() -> void:
 		for i in route.size():
 			var task: Array = route[i]
 			var pt := zone if task[2] == -1 else _spot(float(task[2]) * PI / 4, 310)
+			if mode=="deliver" and i==0:
+				var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+				if not site.is_empty() and mission.is_spawn_pos_walkable(Vector2(site.anchor)):pt=Vector2(site.anchor)
 			_stage_points.append(pt)
 			if task[1] == "courier" or task[1] == "keys":
 				var item:=_make_cargo_box(pt)
@@ -440,11 +443,16 @@ func _begin_stage() -> void:
 			state["dispatch_base"]=base
 			var points:Array[Vector2]=[]
 			var papers:Array[Sprite2D]=[]
+			var site:Dictionary=mission.plan.get("mission_sites",{}).get(index,{})
+			var site_points:Array=site.get("receipt_points",[]) if Vector2(site.get("anchor",Vector2.INF)).distance_to(base)<1. else []
 			for i in 3:
 				var pos:=base
-				for k in 8:
-					var candidate:=base+Vector2.from_angle(float(i)*TAU/3.0+float(k)*PI/8.0)*100.0
-					if mission.is_spawn_pos_walkable(candidate) and points.all(func(p):return Vector2(p).distance_to(candidate)>=58.):pos=candidate;break
+				if i<site_points.size() and mission.is_spawn_pos_walkable(Vector2(site_points[i])) and points.all(func(p):return Vector2(p).distance_to(Vector2(site_points[i]))>=58.):
+					pos=Vector2(site_points[i])
+				else:
+					for k in 8:
+						var candidate:=base+Vector2.from_angle(float(i)*TAU/3.0+float(k)*PI/8.0)*100.0
+						if mission.is_spawn_pos_walkable(candidate) and points.all(func(p):return Vector2(p).distance_to(candidate)>=58.):pos=candidate;break
 				points.append(pos)
 				var paper:Sprite2D=mission.spawn_prop("samples",pos)
 				paper.texture=DISPATCH_TICKET_ART[i] if mission.field_terminal_enabled() else preload("res://assets/missions/dispatch_ticket.svg")

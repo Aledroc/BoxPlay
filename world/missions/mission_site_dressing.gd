@@ -1,0 +1,110 @@
+extends RefCounted
+## Deterministic native stage architecture. No mission RNG draw, no
+## extra spawn or objective. Supply post is the first authored location.
+const ROOT:="res://assets/missions/sites/"
+const SUPPLY_PARTS:=[
+	{"role":"shelter","art":"supply_shelter.svg","at":Vector2(74,-130),"width":152.,"foot":Vector2(106,54),"anchor":.69,"shadow_kind":"hut"},
+	{"role":"stores","art":"supply_crate_rack.svg","at":Vector2(-129,0),"width":92.,"foot":Vector2(70,36),"anchor":.75,"shadow_kind":"samples"},
+	{"role":"water","art":"supply_water_rack.svg","at":Vector2(68,118),"width":86.,"foot":Vector2(67,36),"anchor":.76,"shadow_kind":"samples"},
+	{"role":"sign","art":"supply_sign.svg","at":Vector2(-91,116),"width":43.,"foot":Vector2(10,9),"anchor":.88,"shadow_kind":"flag"}
+]
+
+static func populate(plan:Dictionary)->void:
+	var sites:Dictionary={}
+	for station in plan.stations:
+		if str(station.objective.get("mode",""))!="deliver":continue
+		var placement:=_supply_site(plan,station)
+		if placement.is_empty():continue
+		var sid:=int(station.index)
+		sites[sid]={"mode":"deliver","anchor":placement.anchor,"parts":placement.parts,"receipt_points":placement.receipt_points}
+		var anchor:Vector2=placement.anchor
+		plan.props.append({"kind":"site_ground","tex":ROOT+"supply_yard_ground.svg","pos":anchor,"target_w":378.,"ground_stretch_y":1.20,"solid":false,"shadow":false,"site_index":sid,"site_role":"ground","ground_art":true})
+		for part in placement.parts:
+			var p:Vector2=part.pos
+			var foot:Vector2=part.foot
+			plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":p,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":part.role,"site_anchor_y":part.anchor,"site_foot":foot})
+			# Physical footprint is centered on the authored ground anchor.
+			var col:Dictionary={"kind":"site_structure","type":"rect","pos":p,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":part.role}
+			plan.chunk_colliders.append(col)
+			plan.obstacles.append(col)
+	plan["mission_sites"]=sites
+
+static func _supply_site(plan:Dictionary,station:Dictionary)->Dictionary:
+	var zone:Vector2=station.pos
+	# Match the old westward checkpoint preference; allow nearby alternate
+	# places on the same station only when a whole yard cannot fit.
+	for radius in [310.,232.5,170.5,120.]:
+		for step in 24:
+			var off:=ceilf(step/2.0)*(1. if step%2 else -1.)*TAU/24.
+			var center:Vector2=(zone+Vector2.from_angle(PI+off)*float(radius)).snapped(Vector2(.25,.25))
+			if not _safe(plan,center,113.,station,false):continue
+			for turn in [0.,TAU/3.,-TAU/3.]:
+				var parts:Array=[]
+				var valid:=true
+				for definition in SUPPLY_PARTS:
+					var item:Dictionary=definition.duplicate()
+					var pos:Vector2=(center+Vector2(item.at).rotated(turn)).snapped(Vector2(.25,.25))
+					var width:float=float(item.width)
+					var foot:Vector2=item.foot
+					var reserve:=maxf(foot.length()*.5+22.,width*.5+8.)
+					if pos.distance_to(zone)<reserve+44. or not _safe(plan,pos,reserve,station,true):
+						valid=false;break
+					item["pos"]=pos;parts.append(item)
+				if valid:
+					var receipts:=_physical_receipts(plan,station,center,parts)
+					if receipts.size()==3:return {"anchor":center,"parts":parts,"receipt_points":receipts}
+	return {}
+
+# Receipts belong to their actual physical departments: shelter/med,
+# water rack, and ration crates. They stay outside solid footprints.
+static func _physical_receipts(plan:Dictionary,station:Dictionary,center:Vector2,parts:Array)->Array[Vector2]:
+	var result:Array[Vector2]=[]
+	for role in ["shelter","water","stores"]:
+		var part:Dictionary={}
+		for entry in parts:
+			if str(entry.role)==role:part=entry;break
+		if part.is_empty():return []
+		var at:=Vector2(part.pos)
+		var point:Vector2=(at+at.direction_to(center)*(Vector2(part.foot).length()*.5+29.)).snapped(Vector2(.25,.25))
+		if point.distance_to(center)<48. or not _safe(plan,point,28.,station,false):return []
+		for existing in result:
+			if point.distance_to(existing)<58.:return []
+		for structure in parts:
+			if point.distance_to(Vector2(structure.pos))<Vector2(structure.foot).length()*.5+25.:return []
+		result.append(point)
+	return result
+
+static func _safe(plan:Dictionary,pos:Vector2,pad:float,station:Dictionary,solid:bool)->bool:
+	var margin:=pad+65.
+	if not Rect2(Vector2.ONE*margin,Vector2(float(plan.map_width),float(plan.map_height))-Vector2.ONE*margin*2.).has_point(pos):return false
+	for landing in plan.get("landing_sites",[plan.landing_pos]):
+		if pos.distance_to(Vector2(landing))<pad+120.:return false
+	if pos.distance_to(Vector2(plan.extract_pos))<pad+130.:return false
+	for group in [plan.stations,plan.side_objectives]:
+		for entry in group:
+			if group==plan.stations and int(entry.index)==int(station.index):continue
+			if pos.distance_to(Vector2(entry.pos))<pad+112.:return false
+	for trophy in plan.get("trophy_sites",[]):
+		if pos.distance_to(Vector2(trophy.pos))<pad+45.:return false
+	if RiverGenerator.is_in_river_corridor(plan.rivers,pos,pad):return false
+	for pond in plan.ponds:
+		if pos.distance_to(Vector2(pond.pos))<pad+float(pond.get("radius",120.)):return false
+	for col in plan.chunk_colliders:
+		if col.has("a") and col.has("b"):
+			if Geometry2D.get_closest_point_to_segment(pos,col.a,col.b).distance_to(pos)<pad+20.:return false
+		elif col.has("pos"):
+			var r:=float(col.get("radius",0.))
+			if col.has("size"):r=maxf(r,Vector2(col.size).length()*.5)
+			if pos.distance_to(Vector2(col.pos))<pad+r:return false
+	for group in [plan.jungle_massifs,plan.marsh_districts,plan.rocky_districts,plan.shore_margins,plan.plateaus]:
+		for district in group:
+			if district.has("poly") and JungleMassifs.point_distance(pos,PackedVector2Array(district.poly))<=pad:return false
+	for district in plan.rice_paddies:
+		if RicePaddyFields.contains_district(district,pos,pad):return false
+	# The yard's earth may meet a trail, but physical structures must not
+	# block existing through routes. Leave the entire inner receipt area open.
+	if solid:
+		for trail in plan.trails:
+			for i in range(trail.size()-1):
+				if Geometry2D.get_closest_point_to_segment(pos,trail[i],trail[i+1]).distance_to(pos)<pad+19.:return false
+	return true

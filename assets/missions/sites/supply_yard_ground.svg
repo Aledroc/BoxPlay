@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="620" viewBox="0 0 240 155">
+<defs>
+<radialGradient id="earth" cx="50%" cy="48%" r="52%">
+<stop offset="0" stop-color="#b39a60" stop-opacity=".33"/>
+<stop offset=".54" stop-color="#a28b57" stop-opacity=".27"/>
+<stop offset=".79" stop-color="#8f7649" stop-opacity=".18"/>
+<stop offset="1" stop-color="#847044" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<!-- A softly worn connected yard, not a geometric objective overlay. -->
+<path d="M5 72Q7 46 36 40Q56 24 83 21Q107 9 128 18Q155 11 180 29Q217 34 228 58Q240 79 219 101Q216 126 186 132Q163 143 143 133Q119 151 94 137Q65 147 47 128Q15 125 15 104Q0 91 5 72Z" fill="url(#earth)"/>
+<!-- Fine worn traces where people passed between stores and the desk. -->
+<path d="M38 81Q58 75 82 75T125 67Q157 55 179 41M64 126Q82 108 115 96T167 89L205 100" stroke="#76613c" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="14 5 7 6" opacity=".22" fill="none"/>
+<path d="M36 67L58 57M78 41L91 36M159 32L184 44M199 87L209 78M137 125L151 117M76 119L65 115" stroke="#c7ad74" stroke-width="1.4" stroke-linecap="round" opacity=".22" fill="none"/>
+<g fill="#6d603f" opacity=".24"><path d="M38 91l8-5 5 3-7 5zM72 54l5-3 6 3-5 4zM154 86l7-3 4 3-6 4zM179 103l8-4 4 4-5 4zM100 121l5-3 4 3-7 3zM129 37l4-3 5 3-6 3z"/></g>
+<g fill="#cbb17c" opacity=".24"><path d="M54 74l4-2 2 3-4 2zM181 66l5-2 2 2-4 3zM138 102l4-2 5 2-4 3zM91 96l4-2 4 3-7 2z"/></g>
+</svg>

@@ -297,6 +297,8 @@ func configure_from_plan(plan: Dictionary) -> void:
 			var spos = st.get("pos", null)
 			if spos is Vector2:
 				_clearings.append(spos)
+	for site in plan.get("mission_sites",{}).values():
+		_clearings.append(Vector2(site.anchor))
 	if is_node_ready():
 		_rebuild_all_from_plan()
 
@@ -1278,7 +1280,12 @@ func _build_sector_sprite() -> void:
 		spr.rotation = rot
 		spr.flip_h=bool(pr.get("flip_h",false))
 		spr.modulate = Color.WHITE
-		spr.z_index = 15 if is_palm else 0
+		spr.z_index = 15 if is_palm else (-6 if bool(pr.get("ground_art",false)) else 0)
+		if bool(pr.get("ground_art",false)):spr.scale.y*=float(pr.get("ground_stretch_y",1.))
+		if pr.has("site_index"):
+			spr.set_meta("mission_site_index",int(pr.site_index))
+			spr.set_meta("mission_site_role",str(pr.site_role))
+			if pr.has("site_anchor_y"):spr.offset.y=tex.get_height()*(.5-float(pr.site_anchor_y))
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		if palm_mat != null:
 			spr.material = palm_mat

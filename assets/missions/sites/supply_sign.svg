@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="336" viewBox="0 0 65 84">
+<g stroke="#14170f" stroke-linejoin="round" stroke-linecap="round">
+<path d="M26 17L33 13 33 75 26 79 21 76 21 16Z" fill="#987040" stroke-width="3"/>
+<path d="M24 19L27 17 27 76 24 77Z" fill="#cfaa6b" stroke="none"/>
+<path d="M8 23L16 18 56 38 56 54 47 59 8 39Z" fill="#777b50" stroke-width="3"/>
+<path d="M8 23L47 44 47 59 8 39Z" fill="#b8ae76" stroke-width="2.7"/>
+<path d="M47 44L56 38 56 54 47 59Z" fill="#4a5234" stroke-width="2.7"/>
+<!-- painted hand-drawn stores symbol and direction, no UI text -->
+<path d="M15 30L25 35 25 42 15 37Z" fill="#6d7149" stroke="#4b5235" stroke-width="1.4"/>
+<path d="M15 30L20 27 30 32 25 35Z" fill="#e1cf94" stroke="#626744" stroke-width="1.2"/>
+<path d="M25 35L30 32 30 39 25 42Z" fill="#4f5839" stroke="#4b5235" stroke-width="1.2"/>
+<path d="M33 40L42 45 37 45 42 45 40 40" fill="none" stroke="#6d714a" stroke-width="2"/>
+<path d="M9 24L45 43" stroke="#e2d29a" fill="none" stroke-width="1.6"/>
+</g></svg>

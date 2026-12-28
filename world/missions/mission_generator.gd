@@ -689,6 +689,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	# Reserve the same two sites regardless of the eventual lobby choice.
 	# This is a read-only survey of the finished terrain, not another RNG draw.
 	plan_dict["landing_sites"] = survey_landing_sites(plan_dict)
+	preload("res://world/missions/mission_site_dressing.gd").populate(plan_dict)
 	return plan_dict
 
 

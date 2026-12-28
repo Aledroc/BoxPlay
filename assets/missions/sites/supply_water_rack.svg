@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="364" viewBox="0 0 100 91">
+<g stroke="#15170f" stroke-linejoin="round" stroke-linecap="round">
+<path d="M8 59L39 43 92 70 61 85 8 68Z" fill="#9c7950" stroke-width="3"/>
+<path d="M8 59L61 83 92 70 92 77 61 89 8 66Z" fill="#5b472e" stroke-width="2.6"/>
+<!-- weathered blue-grey water barrel; strong oval rim and facets -->
+<path d="M11 27Q10 19 28 17Q45 18 46 27L46 58Q43 66 28 68Q13 66 11 58Z" fill="#547078" stroke-width="3"/>
+<path d="M30 30L45 27 45 58 30 66Z" fill="#30484a" stroke="none"/>
+<path d="M14 30L21 33 21 62 14 57Z" fill="#77928d" stroke="none"/>
+<ellipse cx="28.4" cy="27" rx="17.1" ry="8.7" fill="#879b93" stroke-width="2.9"/>
+<ellipse cx="28.4" cy="26.4" rx="13.5" ry="5.6" fill="#53696b" stroke="#283c3d" stroke-width="1.6"/>
+<path d="M12 38Q28 46 46 38M12 53Q28 61 46 53" fill="none" stroke="#233d3d" stroke-width="3"/>
+<path d="M15 38L25 41M15 53L25 56" stroke="#91aaa0" fill="none" stroke-width="1.5"/>
+<!-- stacked jerry cans, caps and grip -->
+<path d="M49 40L63 32 77 39 77 66 63 75 49 66Z" fill="#87935e" stroke-width="3"/>
+<path d="M49 40L63 47 77 39 63 32Z" fill="#b4b982" stroke-width="2.7"/>
+<path d="M63 47L77 39 77 66 63 75Z" fill="#455437" stroke-width="2.2"/>
+<path d="M56 38L61 35 69 39 65 42Z" fill="#2b3424" stroke-width="1.5"/>
+<path d="M52 48L59 52 59 66 52 62Z" fill="#6b794c" stroke-width="1.3"/>
+<path d="M72 50L83 44 94 50 94 70 83 78 72 71Z" fill="#7b8058" stroke-width="2.7"/>
+<path d="M72 50L83 57 94 50 83 44Z" fill="#c0b27d" stroke-width="2.2"/>
+<path d="M83 57L94 50 94 70 83 78Z" fill="#494c34" stroke-width="2"/>
+<path d="M78 50L82 48 88 51 84 53Z" fill="#32392a" stroke-width="1.2"/>
+<path d="M35 23L39 25 36 27 32 25Z" fill="#c4b786" stroke-width="1.2"/>
+</g></svg>

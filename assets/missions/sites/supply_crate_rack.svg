@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="416" height="360" viewBox="0 0 104 90">
+<g stroke="#14170f" stroke-linejoin="round" stroke-linecap="round">
+<path d="M7 55L47 36 96 60 56 82 7 64Z" fill="#947146" stroke-width="3"/>
+<path d="M7 55L56 79 96 60 96 67 56 85 7 63Z" fill="#5b452c" stroke-width="2.6"/>
+<path d="M15 59L55 40M28 66L68 47M40 72L80 53" fill="none" stroke="#c5a06a" stroke-width="2"/>
+<!-- two different actual crate shapes -->
+<path d="M10 34L35 22 63 36 38 49Z" fill="#c6a06a" stroke-width="3"/>
+<path d="M10 34L38 49 38 70 10 54Z" fill="#9c784a" stroke-width="3"/>
+<path d="M38 49L63 36 63 57 38 70Z" fill="#5f5032" stroke-width="3"/>
+<path d="M16 37L16 57M31 45L31 65M41 54L59 45" stroke="#533f29" stroke-width="1.7" fill="none"/>
+<path d="M50 35L67 26 94 40 77 48Z" fill="#a9aa75" stroke-width="3"/>
+<path d="M50 35L77 48 77 68 50 54Z" fill="#777d4e" stroke-width="3"/>
+<path d="M77 48L94 40 94 59 77 68Z" fill="#404b32" stroke-width="3"/>
+<path d="M54 43L63 47 63 52 54 48Z" fill="#ceb77c" stroke-width="1.3"/>
+<path d="M82 49L90 45 90 54 82 58Z" fill="#343a28" stroke-width="1.3"/>
+<!-- small satchel stacked with tied straps -->
+<path d="M22 22L37 13 54 21 55 31 40 40 22 32Z" fill="#9a8660" stroke-width="2.6"/>
+<path d="M22 22L40 30 55 21 37 13Z" fill="#c3a97a" stroke-width="2.3"/>
+<path d="M40 30L55 21 55 31 40 40Z" fill="#6e5f40" stroke-width="2"/>
+<path d="M29 18L47 26 47 34M34 16L51 24" fill="none" stroke="#5f5237" stroke-width="2"/>
+<path d="M12 35L35 47M53 36L75 46" stroke="#ddbf84" stroke-width="1.6" fill="none"/>
+</g></svg>

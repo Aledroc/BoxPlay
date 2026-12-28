@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="560" viewBox="0 0 160 140">
+<g stroke="#15170f" stroke-linejoin="round" stroke-linecap="round">
+<!-- raised timber rack, stacked sacks and a canvas shelter -->
+<path d="M17 86L77 57 143 90 83 126 17 94Z" fill="#80603b" stroke-width="3.5"/>
+<path d="M17 86L83 119 83 126 17 94Z" fill="#8d6940" stroke-width="2.8"/>
+<path d="M83 119L143 90 143 97 83 126Z" fill="#4a3927" stroke-width="2.8"/>
+<path d="M17 86L77 57 143 90 83 119Z" fill="#b18c52" stroke-width="3"/>
+<path d="M29 92L89 63M42 98L102 70M55 105L115 76M68 112L128 83" fill="none" stroke="#755536" stroke-width="1.6"/>
+<path d="M20 86L83 117" stroke="#d7b574" fill="none" stroke-width="2"/>
+<!-- back posts and dark canvas windbreak -->
+<path d="M73 23L80 20 80 67 73 70Z" fill="#6c5130" stroke-width="3"/>
+<path d="M137 49L145 45 145 96 138 99Z" fill="#50422b" stroke-width="3"/>
+<path d="M79 28L138 57 138 89 79 60Z" fill="#545737" stroke-width="3"/>
+<path d="M83 33L111 45 111 74 83 60Z" fill="#696c44" stroke="#353d29" stroke-width="1.8"/>
+<path d="M111 45L137 58 137 87 111 74Z" fill="#40462e" stroke="#343a27" stroke-width="1.8"/>
+<!-- crates and sack faces below the eaves -->
+<path d="M31 74L49 65 74 78 56 88Z" fill="#c7a36a" stroke-width="2.4"/>
+<path d="M31 74L56 88 56 102 31 88Z" fill="#99754a" stroke-width="2.4"/>
+<path d="M56 88L74 78 74 92 56 102Z" fill="#645035" stroke-width="2.4"/>
+<path d="M37 78L37 91M49 85L49 97M60 89L70 84" stroke="#4b3927" fill="none" stroke-width="1.4"/>
+<path d="M40 81L49 86 49 94 40 89Z" fill="#d4c394" stroke="#665335" stroke-width="1.1"/>
+<path d="M44 83L44 90M41 85L47 88" stroke="#9e5341" stroke-width="1.6" fill="none"/>
+<path d="M72 71L88 64 105 73 89 82Z" fill="#b29a66" stroke-width="2.4"/>
+<path d="M72 71L89 82 89 97 72 87Z" fill="#9c8050" stroke-width="2.4"/>
+<path d="M89 82L105 73 105 88 89 97Z" fill="#66563b" stroke-width="2.4"/>
+<path d="M98 92L108 85 120 86 130 91 127 101 115 108 104 105 97 100Z" fill="#b2a57a" stroke-width="2.6"/>
+<path d="M101 94L110 90 125 93 123 99 114 103 104 101Z" fill="#d0bc83" stroke="none"/>
+<path d="M113 88L117 103M105 105L114 108" stroke="#6f6347" fill="none" stroke-width="1.3"/>
+<!-- front posts -->
+<path d="M15 47L23 43 23 92 15 97Z" fill="#ba925a" stroke-width="3"/>
+<path d="M16 50L19 49 19 93 16 95Z" fill="#d6b273" stroke="none"/>
+<path d="M78 77L87 73 87 125 79 130Z" fill="#855f36" stroke-width="3"/>
+<path d="M80 80L83 79 83 125 80 127Z" fill="#d6ad70" stroke="none"/>
+<!-- canvas roof, actual angled ridge and stitched panels -->
+<path d="M7 48L42 11 78 15 153 53 116 49 84 85Z" fill="#6e7348" stroke-width="4"/>
+<path d="M7 48L42 11 116 49 84 85Z" fill="#9da16a" stroke-width="3.3"/>
+<path d="M42 11L78 15 153 53 116 49Z" fill="#626642" stroke-width="3"/>
+<path d="M10 48L84 85 84 91 7 53Z" fill="#626843" stroke-width="2.8"/>
+<path d="M84 85L116 49 153 53 149 58 118 54 84 91Z" fill="#45492f" stroke-width="2.8"/>
+<path d="M42 14L114 50" stroke="#c6bd83" stroke-width="2.6" fill="none"/>
+<path d="M20 35L97 73M31 23L108 61" stroke="#777b51" stroke-width="1.5" fill="none"/>
+<path d="M19 48L83 81M52 16L142 52" stroke="#d3cb91" stroke-width="1.5" fill="none"/>
+<path d="M57 37L74 45 66 53 51 46Z" fill="#737950" stroke="#5d6543" stroke-width="1.2"/>
+<!-- cloth guy loops, not hanging across approach -->
+<path d="M13 57L18 60M79 91L84 95" stroke="#d6c38c" stroke-width="1.8"/>
+</g></svg>
