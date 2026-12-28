@@ -67,8 +67,8 @@ const VILLAGE_PARTS:=[
 	{"role":"village_baskets","art":"village_baskets.svg","at":Vector2(-175,187),"width":69.,"foot":Vector2(50,27),"anchor":.80,"shadow_kind":"samples"}
 ]
 const SEARCH_PARTS:=[
-	{"role":"search_office","art":"search_relay_house.svg","at":Vector2(-126,-82),"width":132.,"foot":Vector2(92,47),"anchor":.81,"shadow_kind":"hut"},
-	{"role":"search_map","art":"search_map_board.svg","at":Vector2(132,66),"width":65.,"foot":Vector2(44,23),"anchor":.88,"shadow_kind":"samples"}
+	{"role":"search_office","art":"search_survey_house.svg","at":Vector2(-180,-112),"width":200.,"foot":Vector2(137,74),"anchor":.72,"shadow_kind":"hut"},
+	{"role":"search_map","art":"search_cartography_pavilion.svg","at":Vector2(182,104),"width":166.,"foot":Vector2(113,64),"anchor":.80,"shadow_kind":"hut"}
 ]
 const ESCORT_PARTS:=[
 	{"role":"escort_loading","art":"escort_loading_bay.svg","at":Vector2(-172,-123),"width":152.,"foot":Vector2(105,54),"anchor":.81,"shadow_kind":"hut"},
@@ -601,22 +601,35 @@ static func _search_layout(plan:Dictionary,station:Dictionary)->Dictionary:
 	var half:=Vector2(115,82)
 	if not _terrace_clear(plan,zone,station,half):half=Vector2(75,61)
 	if not _terrace_clear(plan,zone,station,half):return {}
-	for step in 24:
-		var turn:=float(step)*TAU/24.
-		var parts:Array=[]
-		for definition in SEARCH_PARTS:
-			var item:Dictionary=definition.duplicate()
-			var pos:Vector2=(zone+Vector2(item.at).rotated(turn)).snapped(Vector2(.25,.25))
-			var foot:Vector2=item.foot
-			if not _safe(plan,pos,maxf(foot.length()*.5+14.,float(item.width)*.5+3.),station,true) or _overlap_part(pos,foot,parts):break
-			item["pos"]=pos;parts.append(item)
-		if parts.size()!=2:continue
-		var board:Vector2=parts[1].pos
-		var point:Vector2=(board+board.direction_to(zone)*56.).snapped(Vector2(.25,.25))
-		if not _safe(plan,point,28.,station,false):continue
-		var access:=_access_path(plan,station,zone,parts)
-		if access.size()<2:continue
-		return {"anchor":zone,"parts":parts,"stage_points":[zone,point],"expanded":true,"access_path":access,"terrace_half":half}
+	for compact in [false,true]:
+		for step in 24:
+			var turn:=float(step)*TAU/24.
+			var parts:Array=[]
+			for definition in SEARCH_PARTS:
+				var item:Dictionary=definition.duplicate()
+				if compact:
+					item.width=float(item.width)*.90;item.foot=Vector2(item.foot)*.90
+				var foot:Vector2=item.foot
+				var placed:=false
+				for off in ([0.,PI/6.,-PI/6.,PI/3.,-PI/3.,PI/2.,-PI/2.] if compact else [0.]):
+					for factor in ([1.,.92,1.14,1.30] if compact else [1.]):
+						var pos:Vector2=(zone+Vector2(item.at).rotated(turn+float(off))*float(factor)).snapped(Vector2(.25,.25))
+						if not _safe(plan,pos,maxf(foot.length()*.5+14.,float(item.width)*.5+3.),station,true) or _overlap_part(pos,foot,parts) or pos.distance_to(zone)<foot.length()*.5+42.:continue
+						item["pos"]=pos;parts.append(item);placed=true;break
+					if placed:break
+				if not placed:break
+			if parts.size()!=2:continue
+			var board:Dictionary=parts[1]
+			var point:=Vector2.INF
+			var reach:=maxf(Vector2(board.foot).length()*.5+28.,float(board.width)*.5+24.)
+			for dir in [Vector2(-.42,.91),Vector2(.16,.99),Vector2(-.75,.65),Vector2(.75,.65),Vector2(-1,0),Vector2(1,0)]:
+				var trial:Vector2=(Vector2(board.pos)+dir.normalized()*reach).snapped(Vector2(.25,.25))
+				if not _safe(plan,trial,28.,station,false) or parts.any(func(p):return trial.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+23.):continue
+				point=trial;break
+			if not point.is_finite():continue
+			var access:=_access_path(plan,station,zone,parts)
+			if access.size()<2:continue
+			return {"anchor":zone,"parts":parts,"stage_points":[zone,point],"expanded":true,"access_path":access,"terrace_half":half}
 	return {}
 
 # Distinct natural infected habitats, never buildings or fences.

@@ -21,7 +21,7 @@ func _run()->void:
 				if station.objective.mode!="search":continue
 				var site:Dictionary=plan.mission_sites.get(station.index,{})
 				if site.is_empty():continue
-				found=site.parts.size()==2 and site.stage_points.size()==2 and site.border_count==0 and site.access_path.size()>=2
+				found=site.parts.size()==2 and float(site.parts[0].width)>=180. and float(site.parts[1].width)>=149. and site.stage_points.size()==2 and site.border_count==0 and site.access_path.size()>=2
 				print("SEARCH_RELAY_PLAN seed=",seed," level=",level," ok=",found)
 				if found and level==2:seed_value=seed
 				if found:break
