@@ -205,6 +205,7 @@ func set_menu_open(open: bool, world: Node = null) -> void:
 				if _arrays_equal(input_buffer, combo):
 					armed_stratagem_id = id
 					input_buffer.clear()
+					_input_cue("Stratagem.InputReady.wav")
 					stratagem_armed.emit(id)
 					state_changed.emit()
 					return
@@ -236,6 +237,7 @@ func push_direction(dir: String, world: Node = null) -> String:
 
 	if not any_prefix:
 		input_buffer.clear()
+		_input_cue("Stratagem.InputError.wav")
 		combo_failed.emit()
 		state_changed.emit()
 		return "mismatch"
@@ -244,12 +246,21 @@ func push_direction(dir: String, world: Node = null) -> String:
 		armed_stratagem_id = exact_id
 		input_buffer.clear()
 		menu_open = false
+		_input_cue("Stratagem.InputReady.wav")
 		stratagem_armed.emit(exact_id)
 		state_changed.emit()
 		return "armed"
 
+	_input_cue("Stratagem.Input.wav",float({"U":1.10,"D":0.87,"L":0.96,"R":1.03}.get(dir,1.0)))
 	state_changed.emit()
 	return "prefix"
+
+
+# Local radio switch feedback; never replicated as a world sound.
+func _input_cue(cue:String,pitch:float=1.0)->void:
+	if not is_inside_tree():return
+	var sm:=get_node_or_null("/root/SoundManager")
+	if sm!=null:sm.play_sound(cue,.69,0.,pitch)
 
 
 func cancel_armed() -> void:
