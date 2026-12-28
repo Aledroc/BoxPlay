@@ -39,6 +39,9 @@ var _fresh:Array[Vector2i]=[]
 var _ticks:=0
 var _steps_left:=SIM_STEPS
 var _clock:=0.
+var _upload_elapsed:=0.
+var _upload_interval:=.06
+var _upload_phase:=0.
 var _dirty:=false
 var _fade:Tween
 # Two visual samples per cell, keyed in world space so resizing and
@@ -51,6 +54,8 @@ func _ready()->void:
 	z_index=-1
 	_sources.append(self)
 	add_to_group("spreading_pools")
+	# Stable phase spreads texture uploads across frames under crowd load.
+	_upload_phase=float(absi(get_instance_id())%13)/13.0*.10
 	var pools:=get_tree().get_nodes_in_group("spreading_pools")
 	for i in maxi(0,pools.size()-LIMIT):
 		if not pools[i].is_queued_for_deletion():pools[i].queue_free()
@@ -185,6 +190,7 @@ func _step()->void:
 func _render()->void:
 	if _depth.is_empty() or not _dirty:return
 	_dirty=false
+	_upload_elapsed=0.
 	var size:=_bounds.size+Vector2i(4,4)
 	var resize:=not _image or _image.get_size()!=size
 	if resize:
@@ -246,22 +252,31 @@ func _process(delta:float)->void:
 			old.queue_free()
 	_clock+=delta
 	var interval:=maxf(.06,grow_duration/float(SIM_STEPS))
+	_upload_elapsed+=delta
+	var crowded:=get_tree().get_node_count_in_group("spreading_pools")>=8
+	# CPU flow still takes precisely the old steps. Coalesce only two
+	# visual texture uploads at a time; the shader interpolates between them.
+	_upload_interval=maxf(interval,.14) if crowded else interval
 	if _clock<interval:
-		_layer.set_instance_shader_parameter("blend_step",_clock/interval)
+		_layer.set_instance_shader_parameter("blend_step",minf(1.,_upload_elapsed/_upload_interval))
 		return
 	for n in mini(2,int(_clock/interval)):
 		_clock-=interval
 		if _steps_left>0:_step()
 	_join_neighbors()
 	if _dirty:
-		var cam := get_viewport().get_camera_2d() if is_inside_tree() else null
-		var cam_near := not is_instance_valid(cam) or global_position.distance_squared_to(cam.global_position) <= 1100.0 * 1100.0
-		_layer.visible = cam_near
-		if cam_near:
+		var vp:=get_viewport() if is_inside_tree() else null
+		var cam:=vp.get_camera_2d() if vp else null
+		var cam_near:=not is_instance_valid(cam) or vp.get_visible_rect().grow(200.).has_point(get_global_transform_with_canvas().origin)
+		# Do not hide a settled pool forever if the camera was away.
+		_layer.visible=cam_near
+		var limit:=_upload_interval+(_upload_phase if crowded else 0.)
+		if cam_near and (_tex==null or _upload_elapsed>=limit):
 			_render()
-	_layer.set_instance_shader_parameter("blend_step",minf(1.,_clock/interval))
+	_layer.set_instance_shader_parameter("blend_step",minf(1.,_upload_elapsed/_upload_interval))
 	if _steps_left<=0 and not pending:
 		if _dirty:_render()
+		_layer.show() # renderer handles settled world-space viewport culling
 		_layer.set_instance_shader_parameter("blend_step",1.)
 		set_process(false)
 		_fade=create_tween()

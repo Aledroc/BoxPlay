@@ -101,6 +101,8 @@ var _ground_fx_started:=false
 var _ground_rig_origin:=Vector2.ZERO
 var _ground_frame_origin:=Vector2.ZERO
 var _silhouette_timer:=0.0
+var _idle_shadow_key:=""
+var _shadow_phase_initialized:=false
 var _queen_motion: ShaderMaterial
 var _queen_spring_pos:float=0.0
 var _queen_spring_vel:float=0.0
@@ -274,6 +276,7 @@ func _apply_skin() -> void:
 		_body_rig.configure(_active_skin,char_sprite.scale,char_sprite.offset)
 	_last_base_anim = ""
 	_last_full_anim = ""
+	_idle_shadow_key=""
 	if _active_skin == "zombie":
 		_apply_zombie_variant_visuals(false, Vector2.DOWN, 0.0)
 	else:
@@ -751,7 +754,20 @@ func _sync_visuals(delta: float) -> void:
 			GameGroundShadow.update_actor_cast(_actor_sky_shadow,ground,shadow_width,height,crawl)
 		_silhouette_timer-=delta
 		var shape_due:=_silhouette_timer<=0. or not _actor_sky_shadow.has_meta("pose_silhouette")
-		if shape_due:_silhouette_timer=.12 if parent is PlayerEntity else .20
+		# A truly stationary infected retains exactly the same projected
+		# silhouette. Do not merge 15 alpha contours five times a second.
+		# Movement, changed direction/limbs or an active pose invalidates it.
+		var static_pose:bool=parent is CreatureBase and not parent is PlayerEntity and rig_ok and not moving and not parent.is_ground_emerging() and not crawl and _attack_anim_timer<=0. and str(_body_rig.get("_locomotion_mode"))=="idle" and float(_body_rig.get("_attack_blend"))<.01 and str(_body_rig.get("_attack_stage")).is_empty()
+		if static_pose:
+			var key:="%s:%d:%d"%[_active_skin,dir8,parent.limb_mask]
+			if key==_idle_shadow_key and _actor_sky_shadow.has_meta("pose_silhouette"):shape_due=false
+			else:shape_due=true;_idle_shadow_key=key
+		else:_idle_shadow_key=""
+		if shape_due:
+			_silhouette_timer=.12 if parent is PlayerEntity else .20
+			if not _shadow_phase_initialized and not parent is PlayerEntity:
+				_shadow_phase_initialized=true
+				_silhouette_timer+=float(absi(get_instance_id())%13)/13.0*.20
 		if rig_ok:
 			var parts:Array=_body_rig.illustration_sprites()
 			if is_instance_valid(_backwear_board):parts.append_array(_backwear_board.fitted_art())

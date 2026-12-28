@@ -79,7 +79,7 @@ func _ready() -> void:
 	check(fire.get_phase() == "extinguished", "phase at age=25.0 should be extinguished")
 
 	# 2. Test bounded fire spread in MissionStripRoom
-	var room := MissionStripRoom.new()
+	var room := preload("res://world/missions/mission_strip_room.tscn").instantiate() as MissionStripRoom
 	add_child(room)
 	# Populate synthetic reactive grid around (500, 500) and far away at (1200, 1200)
 	var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)

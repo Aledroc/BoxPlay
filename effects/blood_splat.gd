@@ -191,7 +191,10 @@ func _process(delta: float) -> void:
 			if p.alpha>0. and leave_decal:_land(p)
 			p.alpha = 0.0
 
-	queue_redraw()
+	var vp:=get_viewport()
+	var cam:=vp.get_camera_2d() if vp else null
+	visible=not is_instance_valid(cam) or vp.get_visible_rect().grow(180.).has_point(get_global_transform_with_canvas().origin)
+	if visible:queue_redraw()
 
 	if all_dead or elapsed >= lifetime:
 		queue_free()

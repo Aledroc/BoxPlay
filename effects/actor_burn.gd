@@ -3,12 +3,27 @@ extends Node2D
 const FLAME := preload("res://effects/stylized_flame.gdshader")
 const SMOKE := preload("res://effects/volumetric_smoke.gdshader")
 const REDRAW_INTERVAL := 1.0 / 15.0
-const MAX_DRAW_DIST_SQ := 750.0 * 750.0
+const CROWD_FLAME:=preload("res://effects/crowd_actor_flame.gdshader")
+const PRESENTATION_MARGIN:=70.0
+const BUDGET_INTERVAL_MS:=220
 const MAX_FULL_BURNS := 8
 const ACTIVE_BURNS_GROUP := "active_actor_burns"
 static var _cam_cache_frame: int = -1
 static var _cached_cam_valid: bool = false
 static var _cached_cam_pos: Vector2 = Vector2.ZERO
+static var _cached_view_rect:Rect2
+static var _cached_view_id:int=-1
+static var _budget_view_id:int=-1
+static var _budget_until:int=0
+static var _selected:Dictionary={}
+static var _crowd_mat:ShaderMaterial
+var _cheap:ColorRect
+var _fire_rect:ColorRect
+var _smoke_rect:ColorRect
+var _full_active:=false
+var _demoted_at:=0
+var _preview_mode:=false
+var _cheap_warmed:=false
 var replica_left := 0.
 var age := 0.
 var seed_offset := 0.
@@ -80,14 +95,30 @@ func _layer(shader:Shader, dims:Vector2, base_y:float, shift:=0.) -> ShaderMater
 
 func _ready() -> void:
 	set_physics_process(false)
-	add_to_group(ACTIVE_BURNS_GROUP)
-	var active_count := get_tree().get_nodes_in_group(ACTIVE_BURNS_GROUP).size()
-	_redraw_timer = float(absi(get_instance_id()) % 17) / 17.0 * REDRAW_INTERVAL
-	if get_parent().get("monster_id")=="queen":scale=Vector2.ONE*2.2
+	_preview_mode=not get_parent() is CreatureBase
+	if not _preview_mode:add_to_group(ACTIVE_BURNS_GROUP)
+	_redraw_timer=float(absi(get_instance_id())%17)/17.0*REDRAW_INTERVAL
+	if not _preview_mode and get_parent().get("monster_id")=="queen":scale=Vector2.ONE*2.2
+	if _preview_mode:
+		_create_full()
+		show_moment(0.)
+		return
+	if not _crowd_mat:
+		_crowd_mat=ShaderMaterial.new();_crowd_mat.shader=CROWD_FLAME
+	_cheap=ColorRect.new();_cheap.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_cheap.size=Vector2(29,47);_cheap.position=Vector2(-14.5,-56.)
+	_cheap.material=_crowd_mat;add_child(_cheap)
+	_cheap.set_instance_shader_parameter("fire_seed",seed_offset)
+	_cheap.set_instance_shader_parameter("strength",0.)
+
+func _create_full()->void:
+	if is_instance_valid(_fire_rect):return
 	_smoke=_layer(SMOKE,Vector2(25,41),-14.)
+	_smoke_rect=get_child(-1) as ColorRect
 	_smoke.set_shader_parameter("smoke_seed",seed_offset)
 	_smoke.set_shader_parameter("warm_glow",.75)
 	_fire=_layer(FLAME,Vector2(19,23),-10.,4. if sin(seed_offset)>0 else -5.)
+	_fire_rect=get_child(-1) as ColorRect
 	_fire.set_shader_parameter("fire_seed",seed_offset)
 	_fire.set_shader_parameter("aspect_shape",.89)
 	_fire.set_shader_parameter("turbulence",1.14)
@@ -104,19 +135,68 @@ func _ready() -> void:
 				if rig.PARENTS[next]==key or rig.PARENTS[key]==next:
 					_arrival[next]=_arrival[key]+.23
 					pending.append(next)
-		var crowded := active_count > MAX_FULL_BURNS
-		var sources := ["torso"] if crowded else [_origin,"torso","upper_arm_left","thigh_right"]
-		for key in sources:
+		for key in [_origin,"torso","upper_arm_left","thigh_right"]:
 			var art:Sprite2D=rig.get_part(key)
 			if not art or art in _anchors:continue
 			_anchors.append(art)
 			var layer:=_overlay(art,key!="torso",false)
 			layer.set_meta("delay",_arrival[key])
-			if not crowded:
-				var jet:=_layer(FLAME,Vector2(15,21) if key=="torso" else Vector2(10,14),0.)
-				jet.set_shader_parameter("fire_seed",seed_offset+_jets.size()*1.7)
-				_jets.append(get_child(-1) as ColorRect)
-	show_moment(0.)
+			var jet:=_layer(FLAME,Vector2(15,21) if key=="torso" else Vector2(10,14),0.)
+			jet.set_shader_parameter("fire_seed",seed_offset+_jets.size()*1.7)
+			_jets.append(get_child(-1) as ColorRect)
+	_full_active=true
+
+func _set_full(on:bool)->void:
+	if not on and not is_instance_valid(_fire_rect):return
+	if on:
+		_create_full()
+		_full_active=true
+		_smoke_rect.show();_fire_rect.show()
+		for cloth in _cloth:
+			if is_instance_valid(cloth):cloth.show()
+		return
+	if _full_active:
+		_full_active=false;_demoted_at=Time.get_ticks_msec();queue_redraw()
+	if is_instance_valid(_fire_rect):_fire_rect.hide();_smoke_rect.hide()
+	for jet in _jets:
+		if is_instance_valid(jet):jet.hide()
+	for cloth in _cloth:
+		if is_instance_valid(cloth):cloth.hide()
+	# Off-body cloth parents require explicit visibility. Free demoted
+	# expensive resources after a short grace period to avoid churn.
+	if is_instance_valid(_fire_rect) and Time.get_ticks_msec()-_demoted_at>1000:
+		_fire_rect.queue_free();_smoke_rect.queue_free()
+		_fire_rect=null;_smoke_rect=null;_fire=null;_smoke=null
+		for jet in _jets:jet.queue_free()
+		for cloth in _cloth:cloth.queue_free()
+		_jets.clear();_cloth.clear();_anchors.clear();_arrival.clear()
+
+func _refresh_camera()->void:
+	var frame:=Engine.get_process_frames()
+	var vp:=get_viewport()
+	var vid:=vp.get_instance_id()
+	if frame==_cam_cache_frame and vid==_cached_view_id:return
+	_cam_cache_frame=frame;_cached_view_id=vid
+	var cam:=vp.get_camera_2d()
+	_cached_cam_valid=is_instance_valid(cam)
+	_cached_cam_pos=cam.global_position if _cached_cam_valid else Vector2.ZERO
+	_cached_view_rect=vp.get_visible_rect().grow(PRESENTATION_MARGIN)
+
+func _is_on_camera()->bool:
+	return not _cached_cam_valid or _cached_view_rect.has_point(get_global_transform_with_canvas().origin)
+
+func _select_full_budget()->void:
+	var now:=Time.get_ticks_msec()
+	if _budget_view_id==_cached_view_id and now<_budget_until:return
+	_budget_view_id=_cached_view_id;_budget_until=now+BUDGET_INTERVAL_MS
+	_selected.clear()
+	var candidates:Array=[]
+	for fire in get_tree().get_nodes_in_group(ACTIVE_BURNS_GROUP):
+		if not is_instance_valid(fire) or fire.is_queued_for_deletion() or fire.get_viewport()!=get_viewport():continue
+		if fire._is_on_camera() and not fire.get_parent().is_dead:
+			candidates.append(fire)
+	candidates.sort_custom(func(a,b):return a.global_position.distance_squared_to(_cached_cam_pos)<b.global_position.distance_squared_to(_cached_cam_pos))
+	for i in mini(MAX_FULL_BURNS,candidates.size()):_selected[candidates[i].get_instance_id()]=true
 
 func _process(delta:float) -> void:
 	var actor=get_parent()
@@ -132,23 +212,32 @@ func show_moment(t:float, delta:float=-1.) -> void:
 	if t<0.:
 		visible=false
 		return
-	if delta >= 0.:
-		var frame := Engine.get_process_frames() if is_inside_tree() else -1
-		if frame >= 0 and frame != _cam_cache_frame:
-			_cam_cache_frame = frame
-			var cam := get_viewport().get_camera_2d()
-			_cached_cam_valid = is_instance_valid(cam)
-			_cached_cam_pos = cam.global_position if _cached_cam_valid else Vector2.ZERO
-		if _cached_cam_valid and global_position.distance_squared_to(_cached_cam_pos) > MAX_DRAW_DIST_SQ:
-			visible=false
+	if delta>=0. and not _preview_mode:
+		_refresh_camera()
+		_select_full_budget()
+		if not _is_on_camera():
+			visible=false;_set_full(false)
 			return
 		visible=true
-		_redraw_timer -= delta
-		if _redraw_timer > 0.:
+		var full:=_selected.has(get_instance_id())
+		_cheap.visible=not full
+		if not full:
+			_set_full(false)
+			if not _cheap_warmed:
+				_cheap.set_instance_shader_parameter("strength",smoothstep(0.,.28,t))
+				_cheap_warmed=t>=.28
 			return
-		_redraw_timer = REDRAW_INTERVAL
+		if not _full_active:
+			_set_full(true)
+			_redraw_timer=0.
+		_redraw_timer-=delta
+		if _redraw_timer>0.:return
+		_redraw_timer=REDRAW_INTERVAL
 	else:
 		visible=true
+		if not _preview_mode:
+			_create_full()
+			_cheap.hide()
 	for layer in _cloth:
 		if layer!=_preview:
 			var art:=layer.get_parent() as Sprite2D
@@ -174,8 +263,8 @@ func show_moment(t:float, delta:float=-1.) -> void:
 		smoke_base+=point*power
 		weight+=power
 	if not _jets.is_empty():
-		(get_child(0) as ColorRect).position=smoke_base/maxf(.001,weight)-Vector2(12.5,41.)
-		(get_child(1) as ColorRect).hide()
+		_smoke_rect.position=smoke_base/maxf(.001,weight)-Vector2(12.5,41.)
+		_fire_rect.hide()
 	_fire.set_shader_parameter("flame_time",t)
 	_fire.set_shader_parameter("flame_intensity",.82*smoothstep(0.,.18,t))
 	_fire.set_shader_parameter("wind_lean",wind)
@@ -186,7 +275,7 @@ func show_moment(t:float, delta:float=-1.) -> void:
 		queue_redraw()
 
 func _draw() -> void:
-	if not _jets.is_empty():return
+	if not _full_active or not _jets.is_empty():return
 	for i in 2:
 		var u:=fposmod(age*.97+i*.38+seed_offset,1.)
 		var p:=Vector2(sin(age*4.+i*2.)*5.+u*4.,-14.-u*21.)

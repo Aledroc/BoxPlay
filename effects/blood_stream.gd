@@ -100,9 +100,13 @@ func _process(delta:float)->void:
 	_redraw_timer-=delta
 	if _redraw_timer<=0.:
 		_redraw_timer=REDRAW_INTERVAL
-		var cam:=get_viewport().get_camera_2d() if is_inside_tree() else null
-		if not is_instance_valid(cam) or cut.distance_squared_to(cam.global_position)<=MAX_DRAW_DIST_SQ:
-			queue_redraw()
+		var vp:=get_viewport()
+		var cam:=vp.get_camera_2d() if vp else null
+		var draw_near:=not is_instance_valid(cam) or vp.get_visible_rect().grow(120.).has_point(get_global_transform_with_canvas()*cut)
+		# Suppress stale offscreen ribbon draw commands, but fluid continues
+		# to deposit wherever its trajectory lands.
+		visible=draw_near
+		if draw_near:queue_redraw()
 
 # Paint a connected silhouette, varying the banks independently. Facets
 # travel away from the cut with the liquid instead of flickering in place.

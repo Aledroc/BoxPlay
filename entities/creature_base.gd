@@ -46,10 +46,11 @@ static func _is_network_client(ctx: Node) -> bool:
 
 static func _get_burn_grid(tree: SceneTree) -> Dictionary:
 	var frame := Engine.get_physics_frames()
-	var enemies := tree.get_nodes_in_group("enemies")
-	if frame != _burn_grid_frame or enemies.size() != _burn_grid_enemy_count:
+	var count := tree.get_node_count_in_group("enemies")
+	if frame != _burn_grid_frame or count != _burn_grid_enemy_count:
 		_burn_grid_frame = frame
-		_burn_grid_enemy_count = enemies.size()
+		_burn_grid_enemy_count = count
+		var enemies := tree.get_nodes_in_group("enemies")
 		_burn_grid.clear()
 		for e in enemies:
 			if e is CreatureBase and not e.is_dead and not e.is_burning():
@@ -69,11 +70,12 @@ static func get_cached_living_players(tree: SceneTree) -> Array:
 		return []
 	var phys_frame := Engine.get_physics_frames()
 	var scene_id := tree.current_scene.get_instance_id() if is_instance_valid(tree.current_scene) else 0
-	var players_group := tree.get_nodes_in_group("players")
-	if phys_frame != _cached_living_players_frame or scene_id != _cached_living_players_scene_id or players_group.size() != _cached_living_players_group_count:
+	var count := tree.get_node_count_in_group("players")
+	if phys_frame != _cached_living_players_frame or scene_id != _cached_living_players_scene_id or count != _cached_living_players_group_count:
 		_cached_living_players_frame = phys_frame
 		_cached_living_players_scene_id = scene_id
-		_cached_living_players_group_count = players_group.size()
+		_cached_living_players_group_count = count
+		var players_group := tree.get_nodes_in_group("players")
 		_cached_living_players.clear()
 		for p in players_group:
 			if is_instance_valid(p) and p is Node2D and not bool(p.get("is_dead")):
@@ -459,7 +461,7 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 		if resolved=="head" and severed and state.has("head"):state["burst"]=1
 		rig.record_hit(state,part,hit_position,deep,amount/maxf(1.,max_health))
 		var art:Sprite2D=rig.get_part(part)
-		if not severed and art and art.texture and art.is_visible_in_tree() and is_inside_tree() and get_tree().get_nodes_in_group("blood_streams").size() < 12:
+		if not severed and art and art.texture and art.is_visible_in_tree() and is_inside_tree() and get_tree().get_node_count_in_group("blood_streams") < 12:
 			var stream:=preload("res://effects/blood_stream.gd").new()
 			var rect:=art.get_rect()
 			var pos:=art.to_local(hit_position).clamp(rect.position,rect.end)
@@ -633,6 +635,7 @@ func apply_status(status_id: StringName, duration: float = -1.0, attacker: Node 
 	if status_id == DamageSystem.STATUS_STUN:
 		stun_timer = maxf(stun_timer, dur)
 	if status_id==DamageSystem.STATUS_BURN and is_in_group("enemies") and prev.is_empty():
+		_burn_trail_timer=float(absi(get_instance_id())%7)/60.0
 		preload("res://effects/actor_burn.gd").attach(self,0.,ignition_part)
 	status_applied.emit(status_id, dur)
 
