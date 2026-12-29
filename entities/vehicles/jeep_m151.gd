@@ -74,6 +74,41 @@ const RadioCatalog=preload("res://effects/field_music_catalog.gd")
 var radio:=preload("res://effects/field_radio_audio.gd").new()
 var _radio_change_ms:=-1000
 var _radio_hint:=Label.new()
+# Medical transport is a fictional inventory/seat variant; base vehicle
+# artwork and controls remain intact. Reserved seat 3 cannot be boarded.
+const MEDICAL_SEAT_ART=preload("res://assets/vehicles/medical_seat_views.svg")
+const MEDICAL_BADGE=preload("res://assets/vehicles/medical_hood_badge.svg")
+var medical_variant:=false
+var medical_level:=0
+var medical_branch:="a"
+var medical_charges:=0
+var medical_patient:=0 # visual row 1/2 for actual occupied civilian seat
+var medical_owner_slot:=0
+var medical_request_slot:=0
+var medical_loading:=-1
+var medical_patient_hp:=0
+var _medical_badge:Sprite2D
+func configure_medical(mods:Dictionary)->void:
+	medical_variant=true;medical_level=clampi(int(mods.get("pack_level",0)),0,3);medical_branch=str(mods.get("branch_id","a"))
+	medical_charges=3+int(medical_branch=="a" and medical_level>=1)
+	if is_inside_tree():_update_medical_art()
+func first_free_seat()->int:
+	for j in (3 if medical_variant else riders.size()):
+		if not is_instance_valid(riders[j]):return j
+	return -1
+func medical_drive_factor()->float:
+	if not medical_variant:return 1.
+	return lerpf(.85 if medical_branch=="b" and medical_level>=1 else .70,1.,clampf(health/maxf(1.,max_health),0.,1.))
+func _update_medical_art()->void:
+	if not medical_variant or not is_instance_valid(_art._front) or _art.turn_cell<0:return
+	if not is_instance_valid(_medical_badge):
+		_medical_badge=Sprite2D.new();_medical_badge.texture=MEDICAL_BADGE;_medical_badge.name="MedicalBadge";_art._front.add_child(_medical_badge)
+	_medical_badge.position=_art.project_art_point(Vector2(24,0),40.)*2.
+	var direction:=Vector2.from_angle(float(_art.turn_cell)*TAU/float(_art.TURN_VIEWS))
+	_medical_badge.rotation=Vector2(direction.x,direction.y*.5).angle()
+	_medical_badge.scale=Vector2(.44,.26)
+	_occupant.queue_redraw()
+
 
 func radio_action(player:PlayerEntity,next_track:bool)->bool:
 	if replica or is_dead or player!=driver or not is_instance_valid(player) or player.is_dead or player.map_open:return false
@@ -180,7 +215,8 @@ func _ready() -> void:
 	_radio_hint.add_theme_color_override("font_outline_color",Color("#101410"))
 	_radio_hint.add_theme_constant_override("outline_size",4)
 	_radio_hint.hide()
-	if branch_id.is_empty() and not replica and UpgradeManager.get_level("jeep_m151", "stratagem") > 0:
+	if medical_variant:_update_medical_art()
+	if not medical_variant and branch_id.is_empty() and not replica and UpgradeManager.get_level("jeep_m151", "stratagem") > 0:
 		apply_branch_mods(UpgradeManager.get_stratagem_modifiers("jeep_m151"))
 
 
@@ -264,7 +300,7 @@ static func nearest_for(player: PlayerEntity) -> JeepM151:
 		if player in car.riders:
 			return car
 		var d := player.global_position.distance_to(car.global_position)
-		if d <= car.interact_radius and d < distance and null in car.riders:
+		if d <= car.interact_radius and d < distance and car.first_free_seat()>=0:
 			best = car
 			distance = d
 	return best
@@ -278,11 +314,11 @@ func toggle_seat(player: PlayerEntity) -> void:
 
 
 func enter(player: PlayerEntity) -> bool:
-	if is_dead or not is_instance_valid(player) or player.is_dead or null not in riders:
+	if is_dead or not is_instance_valid(player) or player.is_dead or first_free_seat()<0:
 		return false
 	if player.input_locked or player.map_open or player.carrying_cargo or player.is_diving:
 		return false
-	_seat(player, riders.find(null))
+	_seat(player, first_free_seat())
 	return true
 
 
@@ -393,6 +429,7 @@ func _promote() -> void:
 
 
 func _sync_riders() -> void:
+	if medical_variant:_update_medical_art()
 	for player in riders:
 		if is_instance_valid(player):
 			player.global_position = global_position
@@ -496,7 +533,7 @@ func _sample_surface()->void:
 func _drive(controls: Vector2, delta: float) -> void:
 	_sample_surface()
 	_drive_feel.speed=_current_speed
-	velocity=_drive_feel.drive(controls,delta,max_speed,accel,turn_speed,rotation,velocity)
+	velocity=_drive_feel.drive(controls,delta,max_speed*medical_drive_factor(),accel,turn_speed,rotation,velocity)
 	_current_speed=_drive_feel.speed;_steering=_drive_feel.steering
 	rotation+=_drive_feel.yaw_rate*delta
 	var forward:=Vector2.from_angle(rotation)
@@ -587,7 +624,9 @@ func die() -> void:
 	_empty()
 	destroyed.emit(self, global_position)
 	if is_inside_tree():
-		ExplosionHelper.detonate(self, global_position, 220.0, 110.0, self, 1, 0, true)
+		# The civilian transport has no extra delayed game blast. Its
+		# destruction still uses the normal wreck effect and release path.
+		ExplosionHelper.detonate(self, global_position, 220.0, 110.0, self, 0 if medical_variant else 1, 0, true)
 	queue_free()
 
 
@@ -595,8 +634,10 @@ func network_state() -> Array:
 	var slots := PackedInt32Array()
 	for p in riders:
 		slots.append(p.player_index if is_instance_valid(p) else 0)
-	return [get_instance_id(), global_position, rotation, _art.rolling_distance, health, slots, velocity,
+	var data:Array=[get_instance_id(), global_position, rotation, _art.rolling_distance, health, slots, velocity,
 		_art.signed_odometer, _art.body_pose,headlights_on,_trace.surface_code(_effect_surface),_wear.snapshot(),_art.wheel_offsets,radio.track_id,radio.age]
+	if medical_variant:data.append(PackedInt32Array([medical_level,int(medical_branch=="b"),medical_charges,medical_patient,medical_owner_slot,medical_request_slot,medical_loading,medical_patient_hp]))
+	return data
 
 
 func apply_replica(data: Array, world: Node) -> void:
@@ -604,6 +645,8 @@ func apply_replica(data: Array, world: Node) -> void:
 		return
 	_network_target = data[1]
 	if data.size()>14:radio.sync(str(data[13]),float(data[14]))
+	if data.size()>15 and data[15] is PackedInt32Array and data[15].size()==8:
+		var med:PackedInt32Array=data[15];medical_variant=true;medical_level=med[0];medical_branch="b" if med[1] else "a";medical_charges=med[2];medical_patient=med[3];medical_owner_slot=med[4];medical_request_slot=med[5];medical_loading=med[6];medical_patient_hp=med[7]
 	var snap:=not _received or global_position.distance_to(_network_target)>160.
 	_network_heading=float(data[2]);_snapshot_age=0.
 	if snap:
@@ -672,6 +715,12 @@ func _draw_limb(rig: Node, part: String, start: Vector2, end: Vector2, width: fl
 
 
 func _draw_rider(i: int, center: Vector2) -> void:
+	if medical_variant and i==3:
+		var row:=clampi(medical_patient,0,2)
+		var heading_cell:=posmod(roundi(float(_art.turn_cell)*8./float(_art.TURN_VIEWS)),8)
+		var cell:=Rect2(Vector2(heading_cell,row)*64.,Vector2(64.,64.))
+		_occupant.draw_texture_rect_region(MEDICAL_SEAT_ART,Rect2(center-Vector2(20.,26.25),Vector2(40.,40.)),cell)
+		return
 	var actor := riders[i]
 	if not is_instance_valid(actor) or not is_instance_valid(actor.visual_root):
 		return

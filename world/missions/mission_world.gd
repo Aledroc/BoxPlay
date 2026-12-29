@@ -209,6 +209,8 @@ const CROSSING_MANAGER=preload("res://world/missions/field_crossing_manager.gd")
 var field_crossings:Node2D
 const SIGNAL_MIST_MANAGER=preload("res://world/missions/field_signal_mist_manager.gd")
 var field_signal_mists:Node2D
+const MEDICAL_TRANSPORT_MANAGER=preload("res://world/missions/field_medical_transport.gd")
+var field_medical_transport:Node2D
 var shared_focus_ready:=0.
 var shared_focus_cooldown:=0.
 const ALLY_AID_DURATION:=1.5
@@ -278,6 +280,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 			nm.send_world_event("hazard_layout",{"layout":hazards.base_layout()})
 		return
 	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
+	if action=="field_medical_transport":
+		if is_instance_valid(field_medical_transport):field_medical_transport.interact(actor,_value==1)
+		return
 	if action=="rescue_claim":
 		_claim_nearest_rescue(actor)
 		return
@@ -530,6 +535,7 @@ func _build_mission_scene() -> void:
 	field_relays=RELAY_MANAGER.new();field_relays.name="FieldRelays";add_child(field_relays);field_relays.setup(self)
 	field_crossings=CROSSING_MANAGER.new();field_crossings.name="FieldCrossings";add_child(field_crossings);field_crossings.setup(self)
 	field_signal_mists=SIGNAL_MIST_MANAGER.new();field_signal_mists.name="FieldSignalMists";add_child(field_signal_mists);field_signal_mists.setup(self)
+	field_medical_transport=MEDICAL_TRANSPORT_MANAGER.new();field_medical_transport.name="FieldMedicalTransport";add_child(field_medical_transport);field_medical_transport.setup(self)
 	stratagem_controller = StratagemController.new()
 	stratagem_controller.name = "StratagemController"
 	if _is_lan_active():stratagem_controller.configure(local_stratagems,get_node("/root/NetworkManager").get_operation_upgrade_levels(_get_local_player().player_index),true,get_node("/root/NetworkManager").get_operation_pack_branches(_get_local_player().player_index))
@@ -1112,6 +1118,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(field_relays):field_relays.tick(delta)
 	if is_instance_valid(field_crossings):field_crossings.tick(delta)
 	if is_instance_valid(field_signal_mists):field_signal_mists.tick(delta)
+	if is_instance_valid(field_medical_transport):field_medical_transport.tick(delta)
 	if not _is_lan_client():
 		shared_focus_ready=maxf(0.,shared_focus_ready-delta);shared_focus_cooldown=maxf(0.,shared_focus_cooldown-delta)
 	_tick_quick_radio(delta)
@@ -1850,6 +1857,13 @@ func _input(event:InputEvent)->void:
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_relay",int(event.shift_pressed))
 		else:field_relays.interact(actor,event.shift_pressed)
 		get_viewport().set_input_as_handled();return
+	if is_instance_valid(field_medical_transport) and (event.alt_pressed or event.shift_pressed):
+		var med_car:JeepM151=field_medical_transport.nearby(actor)
+		var repair_priority:bool=event.shift_pressed and is_instance_valid(field_packs) and (field_packs.sessions.has(actor.player_index) or field_packs._request_for_driver(actor.player_index)>0)
+		if is_instance_valid(med_car) and not repair_priority and (event.alt_pressed or not field_medical_transport.action_for(actor).is_empty()):
+			if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_medical_transport",int(event.alt_pressed))
+			else:field_medical_transport.interact(actor,event.alt_pressed)
+			get_viewport().set_input_as_handled();return
 	if event.shift_pressed and is_instance_valid(field_devices) and not field_devices.action_for(actor,true).is_empty() and not field_packs.sessions.has(actor.player_index) and not field_packs.repair_requests.has(actor.player_index):
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_device",1)
 		else:field_devices.interact(actor,true)
@@ -1893,6 +1907,8 @@ func _input(event:InputEvent)->void:
 			get_viewport().set_input_as_handled();return
 	var vehicle:=FurryMech.nearest_for(actor)
 	var jeep:=JeepM151.nearest_for(actor)
+	if event.shift_pressed and is_instance_valid(jeep) and jeep.medical_variant:
+		get_viewport().set_input_as_handled();return
 	if is_instance_valid(jeep) and (actor in jeep.riders or not is_instance_valid(vehicle) or (vehicle.driver!=actor and jeep.global_position.distance_to(actor.global_position)<=vehicle.global_position.distance_to(actor.global_position))):return
 	if is_instance_valid(vehicle):
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("mech")
@@ -2863,6 +2879,16 @@ func spawn_equipment_drop(equip_id: String, pos: Vector2,mods:Dictionary={},call
 				nearest.set_meta("speed_mult", 0.9)
 			_notify("СНАРЯЖЕНИЕ: %s" % equip_name)
 			return nearest
+		"transport_evacuator":
+			var medical:=JeepM151.new()
+			var safe:Vector2=field_medical_transport.placement_near(pos)
+			if not safe.is_finite():
+				medical.free();_notify("САНИТАРНЫЙ ТРАНСПОРТ · НЕТ ДОСТУПНОЙ ПЛОЩАДКИ");return null
+			medical.configure_medical(mods);medical.position=safe
+			var container:Node=entities if is_instance_valid(entities) else self
+			container.add_child(medical);field_medical_transport.register_car(medical)
+			_notify("САНИТАРНЫЙ ТРАНСПОРТ · E ПОСАДКА / SHIFT+E ВЫЖИВШИЙ / ALT+E ПОМОЩЬ")
+			return medical
 		"jeep_m151":
 			var jeep := JeepM151.new()
 			jeep.position = pos
@@ -4010,6 +4036,7 @@ func _on_departing_authoritative_player(player:PlayerEntity)->void:
 		if is_instance_valid(obj):obj.put_down(player)
 	_put_down_side_cargo(player)
 	drop_player_trophies(player)
+	if is_instance_valid(field_medical_transport):field_medical_transport.release_for_player(player)
 	if is_instance_valid(field_packs):
 		field_packs.drop_for(player)
 		field_packs.survey.memories.erase(player.player_index)
@@ -4031,6 +4058,7 @@ func _on_player_died(dead_player:CreatureBase)->void:
 	for obj in objectives:obj.put_down(dp)
 	_put_down_side_cargo(dp)
 	drop_player_trophies(dp)
+	if is_instance_valid(field_medical_transport):field_medical_transport.release_for_player(dp)
 	if is_instance_valid(field_packs):field_packs.drop_for(dp)
 	if is_instance_valid(hud):hud.set_player_health(dp.player_index,0.,dp.max_health)
 	_update_spectator_state()
@@ -6402,7 +6430,7 @@ func rescue_guidance(task:MissionObjective,actor:PlayerEntity)->Dictionary:
 	var owned:Array[Node2D]=[]
 	if _is_lan_client():
 		for node in _get_network_props():
-			if not is_instance_valid(node) or not node is Node2D or not node.visible or node.is_queued_for_deletion():continue
+			if not is_instance_valid(node) or not node is Node2D or node.is_queued_for_deletion():continue
 			if node.get_meta("mission_prop_kind","")!="prisoner" or int(node.get_meta("mission_prop_objective",-1))!=task.index:continue
 			var owner_slot:=int(node.get_meta("rescue_owner_slot",0))
 			if owner_slot<=0:waiting.append(node)
@@ -6485,6 +6513,9 @@ func _claim_nearest_rescue(actor:PlayerEntity)->bool:
 # existing terrain navigation is unchanged; the follower cannot snap
 # through a wall or run when the responsible operative is unavailable.
 func rescue_follow_owner(record:Dictionary,from:Vector2,owner:PlayerEntity,delta:float,target:Vector2,stop_range:float,subject:Node2D=null)->Vector2:
+	if is_instance_valid(field_medical_transport) and is_instance_valid(owner) and is_instance_valid(subject) and subject.has_meta("medical_transport_car"):
+		var carried:Vector2=field_medical_transport.transport_position(subject,owner)
+		if carried.is_finite():record["running"]=false;record["follow_speed"]=0.;return carried
 	if not is_instance_valid(owner) or owner.input_locked or owner.airlift_active or owner.is_dead:
 		record["running"]=false;record["follow_speed"]=0.;record["nav_refresh"]=0.;return from
 	var distance:=from.distance_to(target)

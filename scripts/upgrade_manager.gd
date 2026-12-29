@@ -290,6 +290,7 @@ const EXTRA_WEAPON_TREES:Dictionary={
 }
 const EXTRA_STRATAGEM_TREES:Dictionary={
 	"field_stretcher":[["Перенос","Темп",{"pack_level":1}],["Подготовка","Время",{"pack_level":1}],["Передача","Отряд",{"pack_level":1}]],
+	"transport_evacuator":[["Помощь","Запас",{"pack_level":1}],["Место","Пассажир",{"pack_level":1}],["Экипаж","Посадка",{"pack_level":1}]],
 	"support_smoke":[["Срок","Туман",{"pack_level":1}],["Кромка","Видимость",{"pack_level":1}],["Сигнал","Связь",{"pack_level":1}]],
 	"field_crossing":[["Время","Срок",{"pack_level":1}],["Запас","Проходы",{"pack_level":1}],["Перенос","Повтор",{"pack_level":1}]],
 	"field_relay":[["Сеанс","Запас",{"pack_level":1}],["Сверка","Время",{"pack_level":1}],["Курс","Отряд",{"pack_level":1}]],

@@ -130,7 +130,7 @@ var use_operation_upgrade_levels:=false
 var operation_pack_branches:Dictionary={}
 
 func _armory_modifiers(id:String)->Dictionary:
-	return UpgradeManager.get_stratagem_modifiers(id,UpgradeManager.level_from_profile(operation_upgrade_levels,id,"stratagem") if use_operation_upgrade_levels else -1,str(operation_pack_branches.get(id,"a")) if use_operation_upgrade_levels and id in ["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay","field_crossing","support_smoke"] else "")
+	return UpgradeManager.get_stratagem_modifiers(id,UpgradeManager.level_from_profile(operation_upgrade_levels,id,"stratagem") if use_operation_upgrade_levels else -1,str(operation_pack_branches.get(id,"a")) if use_operation_upgrade_levels and id in ["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay","field_crossing","support_smoke","transport_evacuator"] else "")
 
 func configure(extra_slots:Array[String]=[],upgrade_levels:Dictionary={},use_profile:bool=false,pack_branches:Dictionary={})->void:
 	operation_upgrade_levels=upgrade_levels.duplicate(true);use_operation_upgrade_levels=use_profile;operation_pack_branches=pack_branches.duplicate(true)
@@ -409,7 +409,7 @@ func _execute_stratagem(beacon: Dictionary, world: Node) -> void:
 	var is_strike := category == "strike"
 	var is_equipment := category == "equipment"
 
-	if world != null and id!="support_smoke" and (id == "resupply" or id == "reinforce" or is_turret or is_equipment):
+	if world != null and id not in ["support_smoke","transport_evacuator"] and (id == "resupply" or id == "reinforce" or is_turret or is_equipment):
 		_apply_drop_damage(pos, world)
 
 	if world!=null and world.has_method("execute_operation_stratagem"):

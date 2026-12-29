@@ -3630,7 +3630,7 @@ func _tick_rescue(delta: float) -> void:
 			mission.notify_objective_message(self, "ПЛЕННЫЙ ПОГИБ!")
 			continue
 		# Extraction check
-		if int(p.get("owner",0))>0 and pnode.global_position.distance_to(extract_pos) <= 140.0:
+		if int(p.get("owner",0))>0 and not pnode.has_meta("medical_transport_car") and pnode.global_position.distance_to(extract_pos) <= 140.0:
 			p["rescued"] = true
 			pnode.queue_free()
 			rescued_count += 1
