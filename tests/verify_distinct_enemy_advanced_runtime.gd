@@ -54,7 +54,7 @@ func _ready()->void:
 				check(is_equal_approx(before-z.health,5.),"Tank ordinary damage source keeps established armor behavior")
 				z.start_charge(Vector2.RIGHT);z.visual_root._sync_visuals(.05)
 				check(z.is_charging and rig._attack_stage=="charge" and rig._attack_blend>.1,"actual charge-specific pose")
-				check(absf((rig._bones["torso"] as Bone2D).rotation)>.06,"actual Tank braces torso in charge")
+				check(absf((rig._bones["torso"] as Node2D).rotation)>.06,"actual Tank braces torso in charge")
 		z.queue_free();await get_tree().process_frame
 		# Fresh actual actor for a surviving limb wound, so the bomber fuse or
 		# tank charge from the previous test cannot falsify the crawl result.

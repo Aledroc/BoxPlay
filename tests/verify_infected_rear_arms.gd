@@ -20,7 +20,7 @@ func _ready()->void:
 			check(rig._direction==6 and rig._strength>.4,"actual upward pursuit "+id)
 			var torso:Vector2=rig._bones["torso"].global_position
 			for side in ["left","right"]:
-				var shoulder:Bone2D=rig._bones["upper_arm_"+side];var elbow:Bone2D=rig._bones["forearm_"+side];var wrist:Bone2D=rig._bones["hand_"+side]
+				var shoulder:Node2D=rig._bones["upper_arm_"+side];var elbow:Node2D=rig._bones["forearm_"+side];var wrist:Node2D=rig._bones["hand_"+side]
 				check(elbow.get_parent()==shoulder and wrist.get_parent()==elbow,"continuous independent joints "+id+" "+side)
 				for p in ["upper_arm_","forearm_","hand_"]:
 					var art:Sprite2D=rig.get_part(p+side)

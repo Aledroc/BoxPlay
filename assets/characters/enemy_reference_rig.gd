@@ -147,7 +147,7 @@ func _set_direction(direction:int)->void:
 		_prev_offsets.clear()
 		_prev_rotations.clear()
 		for key in _bones:
-			var b:=_bones[key] as Bone2D
+			var b:=_bones[key] as Node2D
 			_prev_offsets[key]=b.position-_bases.get(key,b.position)
 			_prev_rotations[key]=b.rotation
 	super._set_direction(direction)
@@ -156,7 +156,7 @@ func _set_direction(direction:int)->void:
 		else:paint_trauma()
 	if has_prev:
 		for key in _prev_offsets:
-			var b:=_bones[key] as Bone2D
+			var b:=_bones[key] as Node2D
 			b.position=_bases[key]+_prev_offsets[key]
 			b.rotation=_prev_rotations[key]
 
@@ -167,7 +167,7 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	var thigh:="thigh_"+limb;var shin:="shin_"+limb;var foot:="foot_"+limb
 	var a:=_len(shin);var b:=_len(foot)
 	var hip:Vector2=_bases[thigh]
-	var torso:=_bones["torso"] as Bone2D
+	var torso:=_bones["torso"] as Node2D
 	var rest_a:Vector2=_bases[shin];var rest_b:Vector2=_bases[foot]
 	var offset_a:=rest_a.angle()-PI*.5;var offset_b:=rest_b.angle()-PI*.5
 	var rest_ankle:=hip+rest_a+rest_b
@@ -193,7 +193,7 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	_pose_joint(thigh,a_rot,z+2,Vector2(0,dy*.35*depth_mix))
 	_pose_joint(shin,b_rot,z+1,Vector2(0,dy*.325*depth_mix))
 	_pose_joint(foot,-torso.rotation-a_rot-b_rot+toe*(1.-depth_mix*.82),z,Vector2(0,dy*.325*depth_mix))
-	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
+	_foot_contacts[limb]=(_bones[foot] as Node2D).global_position
 	_foot_swing[limb]=sample.z>.5
 
 # Direct rear-facing infected: the camera sees BOTH shoulders. The generic

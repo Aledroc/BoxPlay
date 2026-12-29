@@ -5,7 +5,7 @@ func snapshot(rig:Node,out:Array)->void:
 	var data:Array=[str(rig.ground_anchor()),str(rig.shadow_width())]
 	for name in rig.ORDER:
 		var art:Sprite2D=rig.get_part(name)
-		var bone:Bone2D=rig._bones[name]
+		var bone:Node2D=rig._bones[name]
 		var tex:=art.texture as AtlasTexture
 		data.append([name,str(bone.transform),str(art.global_transform),art.z_index,art.visible,bone.visible,str(art.get_rect()),tex.atlas.resource_path if tex else "",str(tex.region) if tex else ""])
 	out.append(data)

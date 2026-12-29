@@ -74,11 +74,11 @@ func _set_direction(direction:int)->void:
 	var previous:Dictionary={}
 	if _direction>=0:
 		for key in _bones:
-			var b:=_bones[key] as Bone2D
+			var b:=_bones[key] as Node2D
 			previous[key]=[b.position,b.rotation]
 	super._set_direction(direction)
 	for key in previous:
-		var b:=_bones[key] as Bone2D
+		var b:=_bones[key] as Node2D
 		b.position=previous[key][0]
 		b.rotation=previous[key][1]
 
@@ -86,7 +86,7 @@ func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 	if _insertion_keyed or _held_solving or not _bases.has(p):
 		super._pose_joint(p,angle,z,shift)
 		return
-	var b:=_bones[p] as Bone2D
+	var b:=_bones[p] as Node2D
 	var blend:=1.0-exp(-24.0*_pose_dt) if _pose_initialized else 1.0
 	var smooth_pos:=b.position.lerp(Vector2(_bases[p])+shift,blend)
 	var smooth_rot:=lerp_angle(b.rotation,angle,blend)
@@ -126,7 +126,7 @@ func _prepare_held_visual(forward:Vector2,torso_height:float,running:float,dt:fl
 	_held_facing=forward
 	_held_length=held_visual_length()
 	_held_near="left" if _hold_side>0. else "right"
-	var torso:=_bones["torso"] as Bone2D
+	var torso:=_bones["torso"] as Node2D
 	# Keep the pictured object against the body; sprinting lowers it and
 	# focus draws it upward. The visual pulse moves both contacts together.
 	var local_center:=Vector2(_hold_side*lerpf(5.,9.,_pose_focus)*(1.-running*.25),torso_height*(.47+.10*running-.10*_pose_focus-.055*_crouch))
@@ -154,12 +154,12 @@ func _held_contact_offset(limb:String)->Vector2:
 	return _held_axis*((uv.x-.5)*_held_length)+_held_axis.rotated(PI*.5)*((uv.y-.5)*_held_length*_held_art_aspect*mirror)
 
 func _grip_target(limb:String,wrist:float)->Vector2:
-	var torso:=_bones["torso"] as Bone2D
+	var torso:=_bones["torso"] as Node2D
 	var world_pos:=_held_center_world+_held_contact_offset(limb)
 	return torso.to_local(world_pos)-(Vector2(_hands.get("hand_"+limb,Vector2(0,6)))*.60).rotated(wrist)
 
 func _palm_world(limb:String)->Vector2:
-	var b:=_bones["hand_"+limb] as Bone2D
+	var b:=_bones["hand_"+limb] as Node2D
 	return b.to_global(Vector2(_hands.get("hand_"+limb,Vector2(0,6)))*.60)
 func _finish_held_visual()->void:
 	var primary:=_palm_world(_held_near)
@@ -187,7 +187,7 @@ func _solve_reference_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,n
 	var a:=_len(shin)
 	var b:=_len(foot)
 	var hip:Vector2=_bases[thigh]
-	var torso:=_bones["torso"] as Bone2D
+	var torso:=_bones["torso"] as Node2D
 	var rest_a:Vector2=_bases[shin]
 	var rest_b:Vector2=_bases[foot]
 	var offset_a:=rest_a.angle()-PI*.5
@@ -246,7 +246,7 @@ func _solve_reference_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,n
 	super._pose_joint(thigh,a_rot,z+2,Vector2(0,depth_y*.35*depth_mix))
 	super._pose_joint(shin,b_rot,z+1,Vector2(0,depth_y*.325*depth_mix))
 	super._pose_joint(foot,-torso.rotation-a_rot-b_rot+toe*(1.0-.82*depth_mix),z,Vector2(0,depth_y*.325*depth_mix))
-	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
+	_foot_contacts[limb]=(_bones[foot] as Node2D).global_position
 	_foot_swing[limb]=sample.z>.5
 
 func _solve_reference_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0,depth_mix:float=0.,depth_y:float=0.,hold:bool=false)->void:
@@ -414,9 +414,9 @@ func _update_normal_pose(direction:int,facing:Vector2,velocity:Vector2,attacking
 		_solve_reference_leg(l,gait_forward,sample,toe,l==near,depth_mix)
 		if _crawl_blend>.01:
 			var drag:=sin(_crawl_phase*TAU+(PI if l=="right" else 0.0))
-			var th:=_bones["thigh_"+l] as Bone2D
-			var sh:=_bones["shin_"+l] as Bone2D
-			var ft:=_bones["foot_"+l] as Bone2D
+			var th:=_bones["thigh_"+l] as Node2D
+			var sh:=_bones["shin_"+l] as Node2D
+			var ft:=_bones["foot_"+l] as Node2D
 			var leg_depth:=-2 if l==near else -5
 			_pose_joint("thigh_"+l,lerpf(th.rotation,-side*(.14+drag*.13),_crawl_blend),leg_depth+2)
 			_pose_joint("shin_"+l,lerpf(sh.rotation,side*(.17+.28*maxf(0,drag)),_crawl_blend),leg_depth+1)
@@ -446,7 +446,7 @@ func _update_normal_pose(direction:int,facing:Vector2,velocity:Vector2,attacking
 			var p:=fposmod(_crawl_phase+(.5 if l=="right" else 0.0),1.0)
 			var pull_x:=lerpf(.88,.16,smoothstep(.0,.6,p)) if p<.6 else lerpf(.16,.88,smoothstep(.6,1.0,p))
 			var lift:=sin(clampf((p-.6)/.4,0,1)*PI)*.22
-			var torso_bone:=_bones["torso"] as Bone2D
+			var torso_bone:=_bones["torso"] as Node2D
 			var shoulder_world:=torso_bone.transform*shoulder
 			var ground_target:=Vector2(shoulder_world.x+forward.x*arm_len*(pull_x*.85+.12),ground_y-arm_len*(.10+lift))
 			var crawl_target:=torso_bone.transform.affine_inverse()*ground_target
@@ -466,8 +466,8 @@ func _update_normal_pose(direction:int,facing:Vector2,velocity:Vector2,attacking
 			target=shoulder+Vector2(forward.x*.58,.42+forward.y*.15)*arm_len
 			wrist=forward.angle()*.32
 		elif armed and l==far and (running<.5 or attacking) and _weapon_mode not in ["pistol","m1911","sw_model_10","flare_gun","grenade","m26","m18_smoke","m34_wp","mine","claymore","dynamite","barrel","fake_wall",""]:
-			var main_hand:=_bones["hand_"+near] as Bone2D
-			var torso:=_bones["torso"] as Bone2D
+			var main_hand:=_bones["hand_"+near] as Node2D
+			var torso:=_bones["torso"] as Node2D
 			target=torso.to_local(main_hand.global_position+forward*body_w*_sprite_scale.x*.35)
 			bend=-side
 		elif _attack_blend>.01 and not armed:
@@ -536,7 +536,7 @@ func apply_airlift_pose(facing:Vector2)->void:
 				if front:
 					target=shoulder+Vector2(-side*(.07-.02*extend),-.77+.12*extend)*reach
 				else:
-					var root_bone:=_bones["torso"] as Bone2D
+					var root_bone:=_bones["torso"] as Node2D
 					var high:=root_bone.to_local(_palm_world(near))
 					var separation:=Vector2(side*.34,.57+.07*take)*reach
 					var palm_offset:=Vector2(_hands.get("hand_"+str(limb),Vector2(0,6)))*.60
@@ -548,7 +548,7 @@ func apply_airlift_pose(facing:Vector2)->void:
 				# through the cabin to achieve the foreground glove effect.
 				for piece in ["upper_arm_","forearm_","hand_"]:
 					var name_key:String=piece+limb
-					var bone:=_bones[name_key] as Bone2D
+					var bone:=_bones[name_key] as Node2D
 					var layer:int={"upper_arm_":8,"forearm_":9,"hand_":11}[piece]
 					_pose_joint(name_key,bone.rotation,layer+(1 if front else 0))
 		else:
@@ -625,7 +625,7 @@ func _apply_ground_contact(facing:Vector2)->void:
 	var side:=1. if facing.x>=0. else -1.
 	var near:="left" if side>0. else "right"
 	var leg_len:=_len("shin_left")+_len("foot_left")
-	var torso:Bone2D=_bones["torso"]
+	var torso:Node2D=_bones["torso"]
 	_insertion_keyed=true
 	_pose_joint("torso",side*.16*weight,2,Vector2(side*.055,.43)*weight*leg_len)
 	_pose_joint("head",-side*.12*weight,6)
@@ -725,17 +725,17 @@ func apply_oyster_gag(kind:String,t:float,duration:float,seated:bool,facing:Vect
 	position=Vector2(0.,-jump*w if not seated else 0.)
 	modulate=tint.lerp(Color.WHITE,1.-w);modulate.a=alpha
 	_insertion_keyed=true
-	var torso:Bone2D=_bones["torso"]
-	var head:Bone2D=_bones["head"]
+	var torso:Node2D=_bones["torso"]
+	var head:Node2D=_bones["head"]
 	torso.rotation+=tilt*w;head.rotation+=head_angle*w-tilt*w*.5
 	# Opposite arms, with independent elbow angles; set rotation offsets after
 	# the shared rig's normal posture, preserving joint lengths and layer order.
 	for limb in ["left","right"]:
-		var left:bool=limb=="left";var upper:Bone2D=_bones["upper_arm_"+limb];var fore:Bone2D=_bones["forearm_"+limb]
+		var left:bool=limb=="left";var upper:Node2D=_bones["upper_arm_"+limb];var fore:Node2D=_bones["forearm_"+limb]
 		upper.rotation=lerp_angle(upper.rotation,(a if left else b)*side,w)
 		fore.rotation=lerp_angle(fore.rotation,(e if left else -e)*side,w)
 		if not seated and absf(step)>.0001:
-			var thigh:Bone2D=_bones["thigh_"+limb];var shin:Bone2D=_bones["shin_"+limb];var foot:Bone2D=_bones["foot_"+limb]
+			var thigh:Node2D=_bones["thigh_"+limb];var shin:Node2D=_bones["shin_"+limb];var foot:Node2D=_bones["foot_"+limb]
 			var s:=step*(1. if left else -1.)*w
 			thigh.rotation+=s;shin.rotation-=s*.66;foot.rotation-=s*.34
 	_insertion_keyed=false
