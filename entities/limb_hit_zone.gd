@@ -23,7 +23,7 @@ func configure(target: Node2D, part: String) -> void:
 	collision_mask = 0
 	disable_mode=CollisionObject2D.DISABLE_MODE_REMOVE
 	monitoring = false
-	monitorable = true
+	monitorable = false # Direct physics queries use the exact layer and shape, not area overlap notifications.
 	shape_node = CollisionShape2D.new()
 	shape_node.shape = RectangleShape2D.new()
 	add_child(shape_node)

@@ -1,0 +1,62 @@
+name: Black Lotus R218 query-only limb areas
+on:
+  push:
+    branches:
+      - qa/black-lotus-r218-query-only-limb-areas
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 12
+      - name: Install official Godot and software GL
+        run: |
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Prepare identical baseline
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" 3711ad0289e17c2fce5f846cfb559ef6344787c9
+          cp tests/profile_mission_components.gd tests/profile_mission_components.tscn tests/verify_query_only_limb_space.gd tests/verify_query_only_limb_space.tscn "$RUNNER_TEMP/base/tests/"
+      - name: Audit runtime monitoring and collision layer usage
+        run: |
+          git grep -nE 'area_entered|area_exited|get_overlapping_areas|has_overlapping_areas|set_collision_mask_value|collision_mask|monitorable|monitoring' -- '*.gd' '*.tscn' | grep -v '^tests/' || true
+      - name: Import both projects
+        run: |
+          for project in "$RUNNER_TEMP/base" "$GITHUB_WORKSPACE"; do
+            "$GODOT" --headless --path "$project" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+            "$GODOT" --headless --path "$project" --import > "$RUNNER_TEMP/import2.log" 2>&1
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          done
+      - name: Exact point shape and ray queries with exclusions
+        run: |
+          for mode in baseline candidate; do
+            if [ "$mode" = baseline ]; then project="$RUNNER_TEMP/base"; flag="--baseline"; else project="$GITHUB_WORKSPACE"; flag="--candidate"; fi
+            status=0
+            timeout 90 "$GODOT" --headless --path "$project" --audio-driver Dummy --max-fps 0 res://tests/verify_query_only_limb_space.tscn -- "$flag" > "$RUNNER_TEMP/receivers-$mode.log" 2>&1 || status=$?
+            cat "$RUNNER_TEMP/receivers-$mode.log"
+            if [ "$status" -ne 0 ]; then exit "$status"; fi
+            grep -E 'QUERY_ONLY_EXACT .*failures=0' "$RUNNER_TEMP/receivers-$mode.log"
+            if grep -E '^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/receivers-$mode.log"; then exit 1; fi
+          done
+          grep '^QUERY_ONLY_EXACT ' "$RUNNER_TEMP/receivers-baseline.log" > "$RUNNER_TEMP/q-base.txt"
+          grep '^QUERY_ONLY_EXACT ' "$RUNNER_TEMP/receivers-candidate.log" > "$RUNNER_TEMP/q-candidate.txt"
+          if diff -u "$RUNNER_TEMP/q-base.txt" "$RUNNER_TEMP/q-candidate.txt"; then echo "QUERY_ONLY_DIGEST_MATCH"; else echo "QUERY_ONLY_DIGEST_MISMATCH (diagnostic performance only; do not ship)"; fi
+      - name: Same 200-actor mission for equal physics ticks and effect batches
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          failed=0
+          for mode in baseline candidate; do
+            if [ "$mode" = baseline ]; then project="$RUNNER_TEMP/base"; else project="$GITHUB_WORKSPACE"; fi
+            echo "=== $mode ==="
+            timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$project" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --max-fps 0 res://tests/profile_mission_components.tscn -- --full --batched-crowd-materials > "$RUNNER_TEMP/$mode.log" 2>&1 || failed=1
+            cat "$RUNNER_TEMP/$mode.log"
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/$mode.log" | grep -v 'RendererDummy.*leaked at exit'; then failed=1; fi
+          done
+          exit "$failed"
