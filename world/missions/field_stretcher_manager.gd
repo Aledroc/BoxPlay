@@ -225,7 +225,9 @@ func _sync_art(targets:Array=[])->void:
   if not keep.has(ident) and is_instance_valid(hidden_portraits[ident]):hidden_portraits[ident].show()
  hidden_portraits=keep
 func _update_prompt()->void:
- var p:=world._get_local_player();var a:=action_for(p)
+ var p:=world._get_local_player()
+ if is_instance_valid(world.field_relays) and not world.field_relays.action_for(p).is_empty():prompt.hide();return
+ var a:=action_for(p)
  prompt.visible=not a.is_empty()
  if a.is_empty():return
  prompt.text=a.caption;prompt.size=Vector2(260,18);prompt.global_position=Vector2(records[a.id].pos)+Vector2(-130,36)

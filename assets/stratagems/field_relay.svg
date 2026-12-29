@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><g stroke="#181c13" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#4a563c" d="M22 64l43-22 43 20v38l-43 22-43-20z"/>
+<path fill="#b0a177" d="M22 64l43-22 43 20-43 22z"/>
+<path fill="#65744e" d="M22 64l43 20v38l-43-20z"/>
+<path fill="#4b6249" d="M65 84l43-22v38l-43 22z"/>
+<path fill="#313b2e" d="M31 77l25 12v18l-25-12z"/>
+<path fill="#9eaa82" stroke-width="1.5" d="M35 82l17 8v3l-17-8zm0 7 17 8v3l-17-8z"/>
+<path fill="#9f9e71" d="M73 87l26-13v21l-26 13z"/>
+<path fill="#2f463a" stroke-width="2.2" d="M77 88l17-9v12l-17 9z"/>
+<path fill="#bdc69b" stroke-width="1.5" d="M79 90l5-3 3 2 5-6"/>
+<path fill="#7a8058" d="M35 55l31-15 26 13v13L64 80 35 66z"/>
+<path fill="#c1b48a" d="M35 55l31-15 26 13-28 15z"/>
+<path fill="#596b4b" d="M42 57l23-12 21 9-22 12z"/>
+<!-- Stylized game radio and two route record tabs. -->
+<path fill="none" stroke="#252d22" stroke-width="5" d="M44 52L39 12m41 35 10-29"/>
+<path fill="none" stroke="#b1b38c" stroke-width="1.8" d="M43 50l-5-37m41 33 10-28"/>
+<path fill="#d0be8a" stroke-width="2" d="M45 51l14-7 12 6-14 7zm19 10 14-7 8 4-14 7z"/>
+<path fill="#a2c2a0" stroke-width="1.8" d="M79 101l8-4v4l-8 4z"/>
+</g></svg>

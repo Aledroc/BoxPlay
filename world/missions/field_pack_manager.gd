@@ -119,6 +119,7 @@ func _begin_service(p:PlayerEntity,car:JeepM151,id:int,driver:int)->bool:
  var r:Dictionary=packs[id];var duration:=2.2 if driver>0 else 3.2
  if r.branch=="b" and int(r.level)>=1:duration*=.75
  if driver>0 and "crew_vehicle" in world.squad_support_ids:duration*=.85
+ if driver>0:duration*=world.take_shared_focus(p,world._get_player_by_index(driver))
  sessions[p.player_index]={"id":id,"target":0,"vehicle":car,"driver":driver,"pos":car.global_position,"remaining":duration,"duration":duration,"origin":p.global_position,"hp":p.health}
  _repair_pose(p,car.global_position,0.);return true
 func _approve_service(driver:PlayerEntity)->bool:
@@ -204,6 +205,7 @@ func interact(p:PlayerEntity,drop:bool=false)->bool:
    if branch=="a" and lvl>=2:duration*=.8
    if branch=="b" and lvl>=1 and ally:duration*=.75
    if branch=="b" and lvl>=2 and rec.kind=="pack_medical" and ally:duration*=.85
+   if ally:duration*=world.take_shared_focus(p,q)
    sessions[slot]={"id":int(a.id),"target":q.player_index,"remaining":duration,"duration":duration,"origin":p.global_position,"hp":p.health}
    world._update_ally_aid_pose(p,q,0.);return true
  return false
@@ -235,7 +237,9 @@ func _end(slot:int,complete:bool)->void:
   car.health=minf(car.max_health,car.health+car.max_health*(.32 if rec.branch=="a" and int(rec.level)>=2 else .25));car._bar.queue_redraw()
   rec.charges=int(rec.charges)-1
   if int(s.driver)>0 and rec.branch=="b" and int(rec.level)>=3 and not bool(rec.rebated):rec.rebated=true;rec.charges=int(rec.charges)+1
-  rec.cooldown=.75;world._notify("КЛЁПКА · ТРАНСПОРТ · %d"%rec.charges);return
+  rec.cooldown=.75;world._notify("КЛЁПКА · ТРАНСПОРТ · %d"%rec.charges)
+  if int(s.driver)>0:world.grant_shared_focus(p,world._get_player_by_index(int(s.driver)))
+  return
  if not _needs(q,rec.kind,rec):return
  var used:=false
  if rec.kind=="pack_supply":used=bool(q.apply_field_supply().get("applied",false))
@@ -251,6 +255,7 @@ func _end(slot:int,complete:bool)->void:
  if rec.kind=="pack_supply" and p!=q and rec.branch=="b" and int(rec.level)>=3 and not bool(rec.rebated):rec.rebated=true;rec.charges=int(rec.charges)+1
  rec.cooldown=.35 if rec.branch=="b" and int(rec.level)>=2 else .75
  world._notify("%s · %s → %s · %d"%[_name(rec.kind),p.player_name,q.player_name,rec.charges])
+ if p!=q:world.grant_shared_focus(p,q)
 
 func tick(dt:float)->void:
  if not world._is_lan_client():
@@ -290,6 +295,7 @@ func _update_prompt()->void:
   prompt.text="[SHIFT+E] СОГЛАСОВАТЬ · [E] ВЫЙТИ";prompt.size=Vector2(280,20);prompt.global_position=p.global_position+Vector2(-140,-65);prompt.show();return
  var a:=action_for(p)
  if a.is_empty():return
+ if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_relays) and not world.field_relays.action_for(p).is_empty():return
  if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_stretchers) and not world.field_stretchers.action_for(p).is_empty():return
  if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_devices) and not world.field_devices.action_for(p).is_empty():return
  var caption:=str(a.get("caption",""))

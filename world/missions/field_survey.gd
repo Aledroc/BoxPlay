@@ -100,6 +100,7 @@ func begin_confirm(p:PlayerEntity,owner:int)->bool:
  var record:Dictionary=manager.packs[int(r.id)]
  var duration:=2.0 if p.player_index==owner else 1.25
  if record.branch=="b" and int(record.level)>=1:duration*=.75
+ if p.player_index!=owner:duration*=world.take_shared_focus(p,world._get_player_by_index(owner))
  r.checker=p.player_index
  manager.sessions[p.player_index]={"id":int(r.id),"target":0,"survey_owner":owner,"pos":r.pos,"origin":p.global_position,"hp":p.health,"remaining":duration,"duration":duration}
  manager._repair_pose(p,r.pos,0.);return true
@@ -127,6 +128,7 @@ func end_confirm(slot:int,s:Dictionary,complete:bool)->void:
   serial+=1;memories[owner]={"serial":serial,"kind":str(r.kind),"index":int(r.index),"pos":r.target_pos}
  pending.erase(owner)
  world._notify("ФАРА · ОРИЕНТИР ПОДТВЕРЖДЁН · %d СЕАНС."%rec.charges)
+ if slot!=owner:world.grant_shared_focus(p,world._get_player_by_index(owner))
 func cancel_owner(owner:int)->void:
  if not pending.has(owner):return
  var checker:=int(pending[owner].checker);pending.erase(owner)
