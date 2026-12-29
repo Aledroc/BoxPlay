@@ -128,6 +128,35 @@ func _direction_texture(old:AtlasTexture)->AtlasTexture:
 		_appearance_regions[key]=tex
 	return tex
 
+# Retain the original AtlasTexture, rect, pivot, collision, and all wound
+# coordinates. Only the vertex shader omits the fully transparent border.
+static var _render_clip_cache:Dictionary={}
+const CLIP_CACHE_LIMIT:=8192
+static func render_clip_rect(art:Sprite2D)->Vector4:
+	if not art.texture or art.flip_h or art.flip_v:return Vector4.ZERO
+	var tex:=art.texture
+	var id:=tex.get_instance_id()
+	var bounds:Rect2
+	if _render_clip_cache.has(id):
+		bounds=_render_clip_cache[id]
+	else:
+		var size:=Vector2(tex.get_size())
+		var full:=Rect2(Vector2.ZERO,size)
+		# Filter radius guard: never clip the antialiased painted edge.
+		var used:Rect2=GameGroundShadow.footprint(tex).rect
+		bounds=used.grow(2.).intersection(full)
+		if not bounds.has_area() or bounds.get_area()>=full.get_area()*.90:bounds=Rect2()
+		if _render_clip_cache.size()>=CLIP_CACHE_LIMIT:_render_clip_cache.clear()
+		_render_clip_cache[id]=bounds
+	if not bounds.has_area():return Vector4.ZERO
+	var origin:=art.get_rect().position
+	var a:=origin+bounds.position
+	var last:=origin+bounds.end
+	return Vector4(a.x,a.y,last.x,last.y)
+func _sync_render_clip(art:Sprite2D)->void:
+	var rect:=render_clip_rect(art)
+	if art.get_instance_shader_parameter("art_clip_rect")!=rect:art.set_instance_shader_parameter("art_clip_rect",rect)
+
 func _apply_appearance()->void:
 	if not _uses_enemy_reference or not is_configured():return
 	_selected_appearance_atlas=_appearance_atlas()
@@ -136,10 +165,14 @@ func _apply_appearance()->void:
 		if not old:continue
 		var tex:=_direction_texture(old)
 		if tex!=old:art.texture=tex
+		_sync_render_clip(art)
 
 func _set_direction(direction:int)->void:
 	if not _uses_enemy_reference:
+		var changed:=direction!=_direction
 		super._set_direction(direction)
+		if changed:
+			for art:Sprite2D in _parts.values():art.set_instance_shader_parameter("art_clip_rect",Vector4.ZERO)
 		return
 	if direction==_direction:return
 	var has_prev:=_direction>=0
@@ -151,6 +184,7 @@ func _set_direction(direction:int)->void:
 			_prev_offsets[key]=b.position-_bases.get(key,b.position)
 			_prev_rotations[key]=b.rotation
 	super._set_direction(direction)
+	for art:Sprite2D in _parts.values():_sync_render_clip(art)
 	if not trauma.is_empty():
 		if has_prev:paint_trauma(trauma,true)
 		else:paint_trauma()

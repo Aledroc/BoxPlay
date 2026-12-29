@@ -35,12 +35,19 @@ instance uniform int surface_slot = -1;
 instance uniform vec2 anatomy = vec2(0.0);
 instance uniform float heat = 0.0;
 instance uniform float jaw_cut = 0.0;
+// Crop only transparent border of certain rigid actor quads, retaining logical pixels.
+instance uniform vec4 art_clip_rect = vec4(0.0);
 varying vec2 local_pixel;
 varying vec2 world_point;
 void vertex(){
  actor_field = vec4(art_center,art_half_extent);
  if(crowd_field_enabled) {
   actor_field=texelFetch(crowd_fields,ivec2(crowd_field_slot,0),0);
+ }
+ if(art_clip_rect.z>art_clip_rect.x && art_clip_rect.w>art_clip_rect.y && airlift_strength==0.0){
+  vec2 clipped=clamp(VERTEX,art_clip_rect.xy,art_clip_rect.zw);
+  UV+=(clipped-VERTEX)*TEXTURE_PIXEL_SIZE;
+  VERTEX=clipped;
  }
  local_pixel=VERTEX;
  world_point = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
