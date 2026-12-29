@@ -1,0 +1,2194 @@
+{
+  "CLICK.wav": {
+    "source": "edited/CLICK.wav",
+    "sha256_source": "f39628c8c1f911a310338b356bea9c6ea0d0a56084ba786d74af28a2685e4ee2",
+    "before": {
+      "seconds": 0.12,
+      "peak_db": -3.5,
+      "rms_db": -18.85
+    },
+    "after": {
+      "seconds": 0.0913,
+      "peak_db": -8.23,
+      "rms_db": -28.17
+    },
+    "gain_db": 3.44,
+    "sha256": "0a59a6dc6cd73df32de79994e605b521644af186db1fef753c909f00910c63d7",
+    "file": "edited/r227/CLICK.ogg",
+    "components": [
+      {
+        "source": "edited/Weapon.Empty.Click.wav",
+        "sha256": "48781aa1a8189e6219be3229847d680aa0653a9dce035df4d7363d246bf881f8",
+        "offset": 0,
+        "gain": 0.6,
+        "seconds": 0.075,
+        "filter": "highpass=f=340,lowpass=f=5500"
+      },
+      {
+        "source": "edited/bar/card2.ogg",
+        "sha256": "0facd7a56bd22c8bdfc12a3af91ea919748bf163826f9ff787f9b8b5077437fd",
+        "offset": 0.012,
+        "gain": 0.23,
+        "seconds": 0.09,
+        "filter": "highpass=f=340"
+      }
+    ]
+  },
+  "Creature.Crawl.wav": {
+    "source": "edited/Creature.Crawl.wav",
+    "sha256_source": "61be55d0f0dd1197e406a03e552c1865a780209b0092dd03c491941241107642",
+    "before": {
+      "seconds": 0.359,
+      "peak_db": -3.51,
+      "rms_db": -16.66
+    },
+    "after": {
+      "seconds": 0.2453,
+      "peak_db": -14.39,
+      "rms_db": -31.8
+    },
+    "gain_db": 3.0,
+    "sha256": "dc9aafdfa5a5e5a3328c69772e5765a5a45e18f572f7393d00f5cf26f0c1c01a",
+    "file": "edited/r227/Creature.Crawl.ogg",
+    "components": [
+      {
+        "source": "brush/leaves_1.ogg",
+        "sha256": "fda59e02e31f4f98f800fa274f5214d54b23126f64588bdf6f978abbd5bb26bf",
+        "offset": 0,
+        "gain": 0.62,
+        "seconds": 0.24,
+        "filter": "lowpass=f=1900"
+      },
+      {
+        "source": "footsteps/gravel_1.ogg",
+        "sha256": "e316640a3c9f5c0091fb196cd5b8765f4f61737047476249d1fed9c67ba7969b",
+        "offset": 0.025,
+        "gain": 0.35,
+        "seconds": 0.22,
+        "filter": "lowpass=f=1250"
+      }
+    ]
+  },
+  "Creature.Footstep.Dry.wav": {
+    "source": "edited/Creature.Footstep.Dry.wav",
+    "sha256_source": "7a4b3e9ea59981360a585fdb7aae621cd6b9a8440a721e6354251bedbbd563ac",
+    "before": {
+      "seconds": 0.1556,
+      "peak_db": -2.52,
+      "rms_db": -12.88
+    },
+    "after": {
+      "seconds": 0.2347,
+      "peak_db": -7.69,
+      "rms_db": -24.05
+    },
+    "gain_db": 2.72,
+    "sha256": "6843ba157a6497ee594d227470e42f84694b364d0967449f89c1037e7bfb31c0",
+    "file": "edited/r227/Creature.Footstep.Dry.ogg",
+    "components": [
+      {
+        "source": "footsteps/gravel_2.ogg",
+        "sha256": "b731a27c750e5f67e77cf1f7eb186ad4e7585ff4825c2a8c053fa14909b47ed7",
+        "offset": 0,
+        "gain": 0.85,
+        "seconds": 0.23,
+        "filter": "lowpass=f=2900"
+      }
+    ]
+  },
+  "Creature.Footstep.Wet.wav": {
+    "source": "edited/Creature.Footstep.Wet.wav",
+    "sha256_source": "66ecea40d39367c305fa4a14b26732d93fb0193b3ed0e5d1631b5aeb75548283",
+    "before": {
+      "seconds": 0.1867,
+      "peak_db": -2.2,
+      "rms_db": -14.37
+    },
+    "after": {
+      "seconds": 0.2613,
+      "peak_db": -7.42,
+      "rms_db": -25.58
+    },
+    "gain_db": -2.73,
+    "sha256": "2fd0a35a43a4cbbd1a370b1b6d729914f2ff0e272db18d8a7c02346d227bb4d6",
+    "file": "edited/r227/Creature.Footstep.Wet.ogg",
+    "components": [
+      {
+        "source": "footsteps/water_2.ogg",
+        "sha256": "1373a3361aa2f7c4496c2b0a14703dfe3894665e8946a777e847e812eec384fb",
+        "offset": 0,
+        "gain": 0.83,
+        "seconds": 0.25,
+        "filter": "lowpass=f=3700"
+      }
+    ]
+  },
+  "Creature.HitFloor.wav": {
+    "source": "edited/Creature.HitFloor.wav",
+    "sha256_source": "604c87bad918f570d42bec0ea2a1b73bee1296536d4909f905c85bd26c7c78ff",
+    "before": {
+      "seconds": 0.4066,
+      "peak_db": -2.52,
+      "rms_db": -17.74
+    },
+    "after": {
+      "seconds": 0.2533,
+      "peak_db": -7.01,
+      "rms_db": -26.46
+    },
+    "gain_db": 0.37,
+    "sha256": "be49eaae6c72b596d6ed3e7d4276fbed0c7c82e40c5041d939e2fffb99cc3a04",
+    "file": "edited/r227/Creature.HitFloor.ogg",
+    "components": [
+      {
+        "source": "footsteps/gravel_3.ogg",
+        "sha256": "662728121ff87de8c204164e183d09b62e8451e341b7b371710070bf3f41100f",
+        "offset": 0,
+        "gain": 0.78,
+        "seconds": 0.26,
+        "filter": "lowpass=f=1700"
+      },
+      {
+        "source": "edited/bar/impact.ogg",
+        "sha256": "07af5fc7b5001bf93dbfddc8e4d5446c0c1bb1d92a94c437e67c23953cfec67a",
+        "offset": 0.014,
+        "gain": 0.4,
+        "seconds": 0.25,
+        "filter": "lowpass=f=1150"
+      }
+    ]
+  },
+  "Creature.Limb.Lost.wav": {
+    "source": "edited/Creature.Limb.Lost.wav",
+    "sha256_source": "ab6d3416f1085d01a821b9c5d331de44d9083f1cc9ca398e8b571fb2a079a32c",
+    "before": {
+      "seconds": 0.4235,
+      "peak_db": -2.23,
+      "rms_db": -17.01
+    },
+    "after": {
+      "seconds": 0.208,
+      "peak_db": -6.79,
+      "rms_db": -24.29
+    },
+    "gain_db": 1.85,
+    "sha256": "01f0b478664e308cbeac50b7ba7c97517613f13381d1300235d3bf4ceb3f2c7f",
+    "file": "edited/r227/Creature.Limb.Lost.ogg",
+    "components": [
+      {
+        "source": "footsteps/water_4.ogg",
+        "sha256": "8d691f9cc07d77e716f502125d466739b3d972922875a8c2265eb2e5b603cdb0",
+        "offset": 0,
+        "gain": 0.7,
+        "seconds": 0.19,
+        "filter": "highpass=f=150,lowpass=f=2200"
+      },
+      {
+        "source": "edited/bar/impact.ogg",
+        "sha256": "07af5fc7b5001bf93dbfddc8e4d5446c0c1bb1d92a94c437e67c23953cfec67a",
+        "offset": 0.025,
+        "gain": 0.32,
+        "seconds": 0.14,
+        "filter": "lowpass=f=1250"
+      }
+    ]
+  },
+  "Creature.Player.Scream.1.wav": {
+    "source": "edited/Creature.Player.Scream.1.wav",
+    "sha256_source": "e10f7d286842e870fbaa385e06284e68068cb67a1eebf7640393fd5856e5fc3a",
+    "before": {
+      "seconds": 0.5328,
+      "peak_db": -2.26,
+      "rms_db": -19.01
+    },
+    "after": {
+      "seconds": 0.5333,
+      "peak_db": -7.23,
+      "rms_db": -23.99
+    },
+    "gain_db": -4.99,
+    "sha256": "bd1ab328e2a68e819bb83d5bcec6c1e3afb9a00bcc39aa8625b5b292fd9a3d4d",
+    "file": "edited/r227/Creature.Player.Scream.1.ogg",
+    "components": []
+  },
+  "Creature.Player.Scream.2.wav": {
+    "source": "edited/Creature.Player.Scream.2.wav",
+    "sha256_source": "6a330e06e6a81deb066bda46201f8376cf7fb69b2e15ca9204272bf6124010c3",
+    "before": {
+      "seconds": 0.286,
+      "peak_db": -2.74,
+      "rms_db": -16.15
+    },
+    "after": {
+      "seconds": 0.304,
+      "peak_db": -10.54,
+      "rms_db": -24.17
+    },
+    "gain_db": -7.85,
+    "sha256": "4d9307d64dc639203c6d441648b2f030b9f2c0732ea9356bc9d4c6be6f410a8a",
+    "file": "edited/r227/Creature.Player.Scream.2.ogg",
+    "components": []
+  },
+  "Effect.Explosion.wav": {
+    "source": "edited/Effect.Explosion.wav",
+    "sha256_source": "872d29e58890f81a6ea7e1cb40992df63d8ed7cc9f0339b6003f85d7f01a6065",
+    "before": {
+      "seconds": 1.08,
+      "peak_db": -3.6,
+      "rms_db": -17.87
+    },
+    "after": {
+      "seconds": 1.08,
+      "peak_db": -4.53,
+      "rms_db": -18.94
+    },
+    "gain_db": -1.11,
+    "sha256": "0039da53b11d26fc1f6632153181845a26340b529525765d5651d6388687cda5",
+    "file": "edited/r227/Effect.Explosion.ogg",
+    "components": []
+  },
+  "Field.Echo.Beep.wav": {
+    "source": "Field.Echo.Beep.wav",
+    "sha256_source": "07f323e2fb0d93acdf442e0124f14cec72780c115161380569e9a0de3c32e8c5",
+    "before": {
+      "seconds": 0.11,
+      "peak_db": -9.88,
+      "rms_db": -14.07
+    },
+    "after": {
+      "seconds": 0.1173,
+      "peak_db": -17.36,
+      "rms_db": -22.21
+    },
+    "gain_db": -7.91,
+    "sha256": "233db57e8d60d5dd3da865f97e5eca368d53af4c6bd2f92a6a192612d0f973ad",
+    "file": "edited/r227/Field.Echo.Beep.ogg",
+    "components": []
+  },
+  "Object.Barrel.Place.wav": {
+    "source": "edited/Object.Barrel.Place.wav",
+    "sha256_source": "90ef2438ef5a9853e9c5762593ffadee3f28f48f8246688e183e34040b7e47e8",
+    "before": {
+      "seconds": 0.3889,
+      "peak_db": -2.7,
+      "rms_db": -14.39
+    },
+    "after": {
+      "seconds": 0.304,
+      "peak_db": -7.04,
+      "rms_db": -25.82
+    },
+    "gain_db": 3.0,
+    "sha256": "a20acbc4514ac85d488559c0f30b1b5395a1f1850c475551822fd75332a46ee3",
+    "file": "edited/r227/Object.Barrel.Place.ogg",
+    "components": [
+      {
+        "source": "edited/bar/impact.ogg",
+        "sha256": "07af5fc7b5001bf93dbfddc8e4d5446c0c1bb1d92a94c437e67c23953cfec67a",
+        "offset": 0,
+        "gain": 0.75,
+        "seconds": 0.3,
+        "filter": "highpass=f=60"
+      },
+      {
+        "source": "footsteps/gravel_0.ogg",
+        "sha256": "3eebc7455623f8758d1f4fe538af2cf41371222f25da9a5f8d89a429a2efe7f6",
+        "offset": 0.025,
+        "gain": 0.45,
+        "seconds": 0.26,
+        "filter": "lowpass=f=1800"
+      }
+    ]
+  },
+  "Object.Mine.Detonate.wav": {
+    "source": "edited/Object.Mine.Detonate.wav",
+    "sha256_source": "8455486b6c83fe6046b221d39d21c325bfe5df72efd4d7082c57117f5441ae67",
+    "before": {
+      "seconds": 0.67,
+      "peak_db": -4.44,
+      "rms_db": -17.64
+    },
+    "after": {
+      "seconds": 0.6594,
+      "peak_db": -5.65,
+      "rms_db": -18.92
+    },
+    "gain_db": -1.33,
+    "sha256": "d5657c0e4552218f85940ba6dabd94628eadd3727246015bbc8bbe98be92ee88",
+    "file": "edited/r227/Object.Mine.Detonate.ogg",
+    "components": []
+  },
+  "Object.Pickup.wav": {
+    "source": "edited/Object.Pickup.wav",
+    "sha256_source": "fe5d034fc2c3fdb0c629ed35bc10a087c55481c71e460b73ea3950d5b54e9854",
+    "before": {
+      "seconds": 0.149,
+      "peak_db": -3.46,
+      "rms_db": -21.05
+    },
+    "after": {
+      "seconds": 0.2043,
+      "peak_db": -7.76,
+      "rms_db": -27.58
+    },
+    "gain_db": 3.0,
+    "sha256": "02f708a6f73a6385a54be4561c062e13edd97c821a1bdae9c8e17a83f004691d",
+    "file": "edited/r227/Object.Pickup.ogg",
+    "components": [
+      {
+        "source": "edited/Weapon.Reload.sidearm.Start.wav",
+        "sha256": "0c31516406a17c68b2e629843d6e1ac0010a658ce25b61038e1529f833060a66",
+        "offset": 0,
+        "gain": 0.61,
+        "seconds": 0.2,
+        "filter": "highpass=f=180,lowpass=f=5000"
+      },
+      {
+        "source": "edited/bar/card1.ogg",
+        "sha256": "1d36f7975e89a71426f9eccadbdabc48062c1a645c88a130dc52a9a56a2ce540",
+        "offset": 0.025,
+        "gain": 0.36,
+        "seconds": 0.19,
+        "filter": "highpass=f=220"
+      }
+    ]
+  },
+  "Shot.Grenade.Bounce.wav": {
+    "source": "edited/Shot.Grenade.Bounce.wav",
+    "sha256_source": "9fc1fe35446b9d6fa5533a852886158cd324e06577307041b84e663a92d6b25f",
+    "before": {
+      "seconds": 0.12,
+      "peak_db": -2.88,
+      "rms_db": -19.97
+    },
+    "after": {
+      "seconds": 0.1973,
+      "peak_db": -10.26,
+      "rms_db": -25.74
+    },
+    "gain_db": 3.0,
+    "sha256": "9dd1c8a140fd90ea221bf29887559e47c0f43fa51dc423b750d8246b84d23563",
+    "file": "edited/r227/Shot.Grenade.Bounce.ogg",
+    "components": [
+      {
+        "source": "edited/bar/clink.ogg",
+        "sha256": "ff08233a482eb9ac4f21ba5e31911567a31d8b85446c6a25038b388f8af535a7",
+        "offset": 0,
+        "gain": 0.58,
+        "seconds": 0.18,
+        "filter": "highpass=f=240,lowpass=f=4500"
+      },
+      {
+        "source": "footsteps/gravel_1.ogg",
+        "sha256": "e316640a3c9f5c0091fb196cd5b8765f4f61737047476249d1fed9c67ba7969b",
+        "offset": 0.012,
+        "gain": 0.44,
+        "seconds": 0.17,
+        "filter": "highpass=f=160"
+      }
+    ]
+  },
+  "Shot.HitWall.1.wav": {
+    "source": "edited/Shot.HitWall.1.wav",
+    "sha256_source": "90aaff192c44d4ce87fdd1038dce7197f18a75a4ff6a3c6ab5e46e24fcae85ff",
+    "before": {
+      "seconds": 0.1263,
+      "peak_db": -3.0,
+      "rms_db": -19.78
+    },
+    "after": {
+      "seconds": 0.192,
+      "peak_db": -7.75,
+      "rms_db": -24.53
+    },
+    "gain_db": 3.0,
+    "sha256": "293ca174d0f31502cbb73a709cb2dab8647945fa123d869d850fe1a43f149b0e",
+    "file": "edited/r227/Shot.HitWall.1.ogg",
+    "components": [
+      {
+        "source": "footsteps/gravel_2.ogg",
+        "sha256": "b731a27c750e5f67e77cf1f7eb186ad4e7585ff4825c2a8c053fa14909b47ed7",
+        "offset": 0,
+        "gain": 0.78,
+        "seconds": 0.19,
+        "filter": "highpass=f=450,lowpass=f=5200"
+      },
+      {
+        "source": "edited/bar/impact.ogg",
+        "sha256": "07af5fc7b5001bf93dbfddc8e4d5446c0c1bb1d92a94c437e67c23953cfec67a",
+        "offset": 0.006,
+        "gain": 0.25,
+        "seconds": 0.13,
+        "filter": "highpass=f=350"
+      }
+    ]
+  },
+  "Shot.HitWall.2.wav": {
+    "source": "edited/Shot.HitWall.2.wav",
+    "sha256_source": "8f4f9e46b01174c1bf50360b614f337ab745296813469b60b9abec9ee5c65cb3",
+    "before": {
+      "seconds": 0.12,
+      "peak_db": -2.93,
+      "rms_db": -16.63
+    },
+    "after": {
+      "seconds": 0.1813,
+      "peak_db": -5.42,
+      "rms_db": -23.89
+    },
+    "gain_db": 3.0,
+    "sha256": "99adddb8dfd6d7d058520627b9aecfcd3d079a082b2931372b8e0350ae34fc41",
+    "file": "edited/r227/Shot.HitWall.2.ogg",
+    "components": [
+      {
+        "source": "footsteps/gravel_4.ogg",
+        "sha256": "fb9d89e2d13e58756f61576792264ff23ae78242d9f566f2f062489fc08685bb",
+        "offset": 0,
+        "gain": 0.75,
+        "seconds": 0.18,
+        "filter": "highpass=f=320,lowpass=f=4400"
+      },
+      {
+        "source": "edited/bar/clink.ogg",
+        "sha256": "ff08233a482eb9ac4f21ba5e31911567a31d8b85446c6a25038b388f8af535a7",
+        "offset": 0.008,
+        "gain": 0.21,
+        "seconds": 0.1,
+        "filter": "lowpass=f=4200"
+      }
+    ]
+  },
+  "Shot.HitWall.3.wav": {
+    "source": "edited/Shot.HitWall.3.wav",
+    "sha256_source": "54a1bd9edebbc8393e760e9428eb74fdfa026ff6386a5318ef10c0da1ef79e5c",
+    "before": {
+      "seconds": 0.1585,
+      "peak_db": -3.2,
+      "rms_db": -21.0
+    },
+    "after": {
+      "seconds": 0.1493,
+      "peak_db": -8.66,
+      "rms_db": -26.27
+    },
+    "gain_db": 3.0,
+    "sha256": "ac059fa98b13ee4a0d2ae4bb63690d5087f58a8adeb697b422791d5808703c89",
+    "file": "edited/r227/Shot.HitWall.3.ogg",
+    "components": [
+      {
+        "source": "footsteps/gravel_0.ogg",
+        "sha256": "3eebc7455623f8758d1f4fe538af2cf41371222f25da9a5f8d89a429a2efe7f6",
+        "offset": 0,
+        "gain": 0.72,
+        "seconds": 0.16,
+        "filter": "highpass=f=750,lowpass=f=5600"
+      },
+      {
+        "source": "edited/bar/impact.ogg",
+        "sha256": "07af5fc7b5001bf93dbfddc8e4d5446c0c1bb1d92a94c437e67c23953cfec67a",
+        "offset": 0.014,
+        "gain": 0.3,
+        "seconds": 0.12,
+        "filter": "highpass=f=550"
+      }
+    ]
+  },
+  "Shot.Rocket.Fire.wav": {
+    "source": "edited/Shot.Rocket.Fire.wav",
+    "sha256_source": "40035e86262eecfca0c6efbc3c8705ddb4e2f5d53efa14d1f9916eb59f5526a2",
+    "before": {
+      "seconds": 0.57,
+      "peak_db": -3.62,
+      "rms_db": -18.81
+    },
+    "after": {
+      "seconds": 0.5813,
+      "peak_db": -6.8,
+      "rms_db": -22.06
+    },
+    "gain_db": -3.15,
+    "sha256": "6a12f448acaa2c5cbaf19aa9d1574e2a327063a03e84da5fd1d68eb5ec6b16ec",
+    "file": "edited/r227/Shot.Rocket.Fire.ogg",
+    "components": []
+  },
+  "Stratagem.Arrival.wav": {
+    "source": "edited/Stratagem.Arrival.wav",
+    "sha256_source": "d6544b9af5093a45d977385f0ffaa290c49d9b1a82a43226d2923d53f0d8c701",
+    "before": {
+      "seconds": 1.2941,
+      "peak_db": -3.7,
+      "rms_db": -28.27
+    },
+    "after": {
+      "seconds": 1.2941,
+      "peak_db": -4.96,
+      "rms_db": -29.66
+    },
+    "gain_db": -1.3,
+    "sha256": "8ded7c7a17bd4dfc4c4c45d701a083273ac2d76b7276bf016506bdf92a961ac6",
+    "file": "edited/r227/Stratagem.Arrival.ogg",
+    "components": []
+  },
+  "Stratagem.Beacon.wav": {
+    "source": "edited/Stratagem.Beacon.wav",
+    "sha256_source": "a5feea7c28a896e48133b6db7cdda28cb111369b4774c7114be337d9ec3c4406",
+    "before": {
+      "seconds": 0.12,
+      "peak_db": -3.08,
+      "rms_db": -21.75
+    },
+    "after": {
+      "seconds": 0.1593,
+      "peak_db": -14.65,
+      "rms_db": -27.41
+    },
+    "gain_db": 3.0,
+    "sha256": "2adced303d0931785698bba4f5a691dc9883e233ad9dec13577c5eadbea7b8dd",
+    "file": "edited/r227/Stratagem.Beacon.ogg",
+    "components": [
+      {
+        "source": "edited/Stratagem.InputReady.wav",
+        "sha256": "371ea080a389f5e292c2f1e56d8d9a7092302c51dc8e86edc10558fda1cfba16",
+        "offset": 0,
+        "gain": 0.58,
+        "seconds": 0.2,
+        "filter": "lowpass=f=3500"
+      },
+      {
+        "source": "edited/bar/clink.ogg",
+        "sha256": "ff08233a482eb9ac4f21ba5e31911567a31d8b85446c6a25038b388f8af535a7",
+        "offset": 0.06,
+        "gain": 0.22,
+        "seconds": 0.11,
+        "filter": "highpass=f=420"
+      }
+    ]
+  },
+  "Stratagem.Drop.Air.wav": {
+    "source": "edited/Stratagem.Drop.Air.wav",
+    "sha256_source": "8da4ae0d69c8d4c16d33c5ba423838681ae899e115ed9926e785ef2663b726e8",
+    "before": {
+      "seconds": 0.9473,
+      "peak_db": -2.62,
+      "rms_db": -26.47
+    },
+    "after": {
+      "seconds": 0.9653,
+      "peak_db": -4.86,
+      "rms_db": -28.95
+    },
+    "gain_db": -2.38,
+    "sha256": "e99207afaddb1d376fa787ab76d28304588a5a90cebd58d60ae9cfa24514792f",
+    "file": "edited/r227/Stratagem.Drop.Air.ogg",
+    "components": []
+  },
+  "Stratagem.Drop.Heavy.wav": {
+    "source": "edited/Stratagem.Drop.Heavy.wav",
+    "sha256_source": "40bcb8f9fdee37a167ee6013219176efb601ffbb815b4e6eebfeeef8f7661c42",
+    "before": {
+      "seconds": 0.8572,
+      "peak_db": -0.89,
+      "rms_db": -18.02
+    },
+    "after": {
+      "seconds": 0.4,
+      "peak_db": -7.47,
+      "rms_db": -23.81
+    },
+    "gain_db": 3.0,
+    "sha256": "fd8a224cf3f74a2f66c581076981f8098a1801d85d2329394c659fc5287d1b27",
+    "file": "edited/r227/Stratagem.Drop.Heavy.ogg",
+    "components": [
+      {
+        "source": "edited/bar/impact.ogg",
+        "sha256": "07af5fc7b5001bf93dbfddc8e4d5446c0c1bb1d92a94c437e67c23953cfec67a",
+        "offset": 0,
+        "gain": 0.76,
+        "seconds": 0.3,
+        "filter": "lowpass=f=900"
+      },
+      {
+        "source": "footsteps/gravel_3.ogg",
+        "sha256": "662728121ff87de8c204164e183d09b62e8451e341b7b371710070bf3f41100f",
+        "offset": 0.055,
+        "gain": 0.46,
+        "seconds": 0.32,
+        "filter": "lowpass=f=2100"
+      },
+      {
+        "source": "edited/Object.Barrel.Place.wav",
+        "sha256": "90ef2438ef5a9853e9c5762593ffadee3f28f48f8246688e183e34040b7e47e8",
+        "offset": 0.12,
+        "gain": 0.2,
+        "seconds": 0.26,
+        "filter": "lowpass=f=1100"
+      }
+    ]
+  },
+  "Stratagem.Input.wav": {
+    "source": "edited/Stratagem.Input.wav",
+    "sha256_source": "93b2c36cbf9134a00cd31b782aa8dc931ec50f5fc764fafa51a48417e1532b57",
+    "before": {
+      "seconds": 0.065,
+      "peak_db": -11.11,
+      "rms_db": -28.87
+    },
+    "after": {
+      "seconds": 0.08,
+      "peak_db": -12.2,
+      "rms_db": -27.5
+    },
+    "gain_db": 4.0,
+    "sha256": "36afd8ad5e9c5ac015edd5a6d34a8d281ab6bdf35de973ea371332977300ca69",
+    "file": "edited/r227/Stratagem.Input.ogg",
+    "components": []
+  },
+  "Stratagem.InputError.wav": {
+    "source": "edited/Stratagem.InputError.wav",
+    "sha256_source": "0750550e41bcb0b9647ab6611187cddf54d2e41cb0a9f1646d32bed731eb997f",
+    "before": {
+      "seconds": 0.16,
+      "peak_db": -7.66,
+      "rms_db": -24.88
+    },
+    "after": {
+      "seconds": 0.1493,
+      "peak_db": -8.24,
+      "rms_db": -22.69
+    },
+    "gain_db": 2.49,
+    "sha256": "d3d10c8db58f0cd25d5ad5b7f53870263e2c0e84fa15261a80bd022ca0ec10ab",
+    "file": "edited/r227/Stratagem.InputError.ogg",
+    "components": []
+  },
+  "Stratagem.InputReady.wav": {
+    "source": "edited/Stratagem.InputReady.wav",
+    "sha256_source": "371ea080a389f5e292c2f1e56d8d9a7092302c51dc8e86edc10558fda1cfba16",
+    "before": {
+      "seconds": 0.15,
+      "peak_db": -9.12,
+      "rms_db": -24.67
+    },
+    "after": {
+      "seconds": 0.1394,
+      "peak_db": -7.96,
+      "rms_db": -23.73
+    },
+    "gain_db": 1.12,
+    "sha256": "15ecd4eaa97ee23149f2cf1f7c339a88188a334c3261d4561bc965a1d2f86cb6",
+    "file": "edited/r227/Stratagem.InputReady.ogg",
+    "components": []
+  },
+  "Stratagem.Radio.wav": {
+    "source": "edited/Stratagem.Radio.wav",
+    "sha256_source": "ffcd1746ed816758065156b773c5a2d5dc7cf24c06509f679cf2a9df28423dd4",
+    "before": {
+      "seconds": 0.22,
+      "peak_db": -3.16,
+      "rms_db": -12.96
+    },
+    "after": {
+      "seconds": 0.224,
+      "peak_db": -11.54,
+      "rms_db": -21.89
+    },
+    "gain_db": -9.0,
+    "sha256": "2d98d08a50b9d296197a9cb23e5f2374763b0fe26f5c4498b3c3183a1368b483",
+    "file": "edited/r227/Stratagem.Radio.ogg",
+    "components": []
+  },
+  "Weapon.Empty.Click.wav": {
+    "source": "edited/Weapon.Empty.Click.wav",
+    "sha256_source": "48781aa1a8189e6219be3229847d680aa0653a9dce035df4d7363d246bf881f8",
+    "before": {
+      "seconds": 0.145,
+      "peak_db": -6.01,
+      "rms_db": -27.74
+    },
+    "after": {
+      "seconds": 0.1343,
+      "peak_db": -4.68,
+      "rms_db": -26.4
+    },
+    "gain_db": 1.01,
+    "sha256": "8b38c693fb970c72399f09fdc1818bd7d66af01a1be9dc5a0eccdb922dc1f899",
+    "file": "edited/r227/Weapon.Empty.Click.ogg",
+    "components": []
+  },
+  "Weapon.Mine.Place.wav": {
+    "source": "edited/Weapon.Mine.Place.wav",
+    "sha256_source": "8023d52a353349f8e0089423b442d4270fad470fb02aaae1102a290c8f569136",
+    "before": {
+      "seconds": 0.2941,
+      "peak_db": -2.63,
+      "rms_db": -14.57
+    },
+    "after": {
+      "seconds": 0.2987,
+      "peak_db": -9.3,
+      "rms_db": -21.98
+    },
+    "gain_db": -7.41,
+    "sha256": "33816ed28cc4937a03a63202eeb59219eb2bbde68ec97d34f2426db251524fce",
+    "file": "edited/r227/Weapon.Mine.Place.ogg",
+    "components": []
+  },
+  "Weapon.Pistol.Fire.wav": {
+    "source": "edited/Weapon.Pistol.Fire.wav",
+    "sha256_source": "601e2ba4f07cf4e68a867e1418506e9de25e368637ef5fe8bb3a6fc74ec57588",
+    "before": {
+      "seconds": 0.72,
+      "peak_db": -1.18,
+      "rms_db": -22.4
+    },
+    "after": {
+      "seconds": 0.7093,
+      "peak_db": -3.38,
+      "rms_db": -24.06
+    },
+    "gain_db": -1.82,
+    "sha256": "f88fec3de998d6be28b3d11efbc95858275c46963d4f273d3a397b8a82c80cf9",
+    "file": "edited/r227/Weapon.Pistol.Fire.ogg",
+    "components": []
+  },
+  "Weapon.Railgun.Fire.wav": {
+    "source": "edited/Weapon.Railgun.Fire.wav",
+    "sha256_source": "1d997c3afbb0177abaaa451b8062fd4b6d27e65af7f2f7988dd75ef89bda9006",
+    "before": {
+      "seconds": 0.57,
+      "peak_db": -5.44,
+      "rms_db": -19.74
+    },
+    "after": {
+      "seconds": 0.5813,
+      "peak_db": -3.67,
+      "rms_db": -18.08
+    },
+    "gain_db": 1.77,
+    "sha256": "a08504ca539327d6231329508ba4ff66237233baa5dcccaf0ca234751a1e0741",
+    "file": "edited/r227/Weapon.Railgun.Fire.ogg",
+    "components": []
+  },
+  "Weapon.Reload.Finish.wav": {
+    "source": "edited/Weapon.Reload.Finish.wav",
+    "sha256_source": "0d66202a1500779943d072294f81228645e5710fd952e19c49e6b198a0d43e79",
+    "before": {
+      "seconds": 0.275,
+      "peak_db": -2.61,
+      "rms_db": -24.8
+    },
+    "after": {
+      "seconds": 0.2933,
+      "peak_db": -5.05,
+      "rms_db": -27.44
+    },
+    "gain_db": -2.39,
+    "sha256": "6055daeb1f34d221db45ff2827a2b4cef3c987b2d46f518a14cfe6e0578aef93",
+    "file": "edited/r227/Weapon.Reload.Finish.ogg",
+    "components": []
+  },
+  "Weapon.Reload.Start.wav": {
+    "source": "edited/Weapon.Reload.Start.wav",
+    "sha256_source": "e6532030c954ab797deef6e4950a3c8cea2f83fb481415426b6fa691905b7182",
+    "before": {
+      "seconds": 0.415,
+      "peak_db": -6.77,
+      "rms_db": -28.21
+    },
+    "after": {
+      "seconds": 0.432,
+      "peak_db": -5.1,
+      "rms_db": -26.56
+    },
+    "gain_db": 1.77,
+    "sha256": "a76644ac30cad715b0dd694e753622b6d9d71cad1e9a4a47ab3f0f138745aaf2",
+    "file": "edited/r227/Weapon.Reload.Start.ogg",
+    "components": []
+  },
+  "Weapon.Reload.heavy.Finish.wav": {
+    "source": "edited/Weapon.Reload.heavy.Finish.wav",
+    "sha256_source": "c30e8ad04c80fc0cc65c5d574b3ec597ee84128183b9d637fa874734f1593d52",
+    "before": {
+      "seconds": 0.335,
+      "peak_db": -5.91,
+      "rms_db": -25.08
+    },
+    "after": {
+      "seconds": 0.3244,
+      "peak_db": -5.07,
+      "rms_db": -23.94
+    },
+    "gain_db": 1.7,
+    "sha256": "1129d053cc25cc17db91e1a0d3944cd07f8a66735854eae3ec89ddf8e44fbfda",
+    "file": "edited/r227/Weapon.Reload.heavy.Finish.ogg",
+    "components": []
+  },
+  "Weapon.Reload.heavy.Start.wav": {
+    "source": "edited/Weapon.Reload.heavy.Start.wav",
+    "sha256_source": "2757ef21fbc4c0a40f7615de03ec6f7a6496d0f1fb2d41bd2bc7f6d554913115",
+    "before": {
+      "seconds": 0.605,
+      "peak_db": -6.32,
+      "rms_db": -23.81
+    },
+    "after": {
+      "seconds": 0.624,
+      "peak_db": -4.96,
+      "rms_db": -22.51
+    },
+    "gain_db": 1.32,
+    "sha256": "09eb687a7fa0d10b772a058bc8d207b5dcb157c4aad4c24e72ee9528289a6250",
+    "file": "edited/r227/Weapon.Reload.heavy.Start.ogg",
+    "components": []
+  },
+  "Weapon.Reload.rifle.Finish.wav": {
+    "source": "edited/Weapon.Reload.rifle.Finish.wav",
+    "sha256_source": "a8fe116f69abcb89e3962671006f067b00d2364778ebd90208409b57717e8711",
+    "before": {
+      "seconds": 0.255,
+      "peak_db": -3.66,
+      "rms_db": -26.26
+    },
+    "after": {
+      "seconds": 0.2444,
+      "peak_db": -5.06,
+      "rms_db": -27.36
+    },
+    "gain_db": -1.34,
+    "sha256": "7391d7690d7ae13cefbb4b11bb79e96ac37502af3394a4265f96e02303a34e41",
+    "file": "edited/r227/Weapon.Reload.rifle.Finish.ogg",
+    "components": []
+  },
+  "Weapon.Reload.rifle.Start.wav": {
+    "source": "edited/Weapon.Reload.rifle.Start.wav",
+    "sha256_source": "029f2b978affac1d727fa7e11a1a1931b14280a92831a6ab991a66b669f19ffd",
+    "before": {
+      "seconds": 0.365,
+      "peak_db": -5.19,
+      "rms_db": -29.26
+    },
+    "after": {
+      "seconds": 0.3543,
+      "peak_db": -5.08,
+      "rms_db": -28.93
+    },
+    "gain_db": 0.19,
+    "sha256": "49f93cbcf4f52c46eda78de47482ec135d59b84634da47be48970c3ad7bd312e",
+    "file": "edited/r227/Weapon.Reload.rifle.Start.ogg",
+    "components": []
+  },
+  "Weapon.Reload.sidearm.Finish.wav": {
+    "source": "edited/Weapon.Reload.sidearm.Finish.wav",
+    "sha256_source": "3b061b1226262f3a02dc48d01e9fb84766280b99ec6be8bc7aa762e7e4392a6d",
+    "before": {
+      "seconds": 0.325,
+      "peak_db": -4.3,
+      "rms_db": -27.8
+    },
+    "after": {
+      "seconds": 0.3143,
+      "peak_db": -4.76,
+      "rms_db": -28.24
+    },
+    "gain_db": -0.7,
+    "sha256": "9a28a5cbdee0032a2b0e113dad12a2d2ca832f3f3e30fd8eaea8295fe8fc1f72",
+    "file": "edited/r227/Weapon.Reload.sidearm.Finish.ogg",
+    "components": []
+  },
+  "Weapon.Reload.sidearm.Start.wav": {
+    "source": "edited/Weapon.Reload.sidearm.Start.wav",
+    "sha256_source": "0c31516406a17c68b2e629843d6e1ac0010a658ce25b61038e1529f833060a66",
+    "before": {
+      "seconds": 0.285,
+      "peak_db": -6.77,
+      "rms_db": -27.3
+    },
+    "after": {
+      "seconds": 0.304,
+      "peak_db": -4.88,
+      "rms_db": -25.73
+    },
+    "gain_db": 1.77,
+    "sha256": "a7d7b6c45255231ad1bc8b60183d0376c2367a3b3d6dd3afe37f93a23d8849ef",
+    "file": "edited/r227/Weapon.Reload.sidearm.Start.ogg",
+    "components": []
+  },
+  "Weapon.Reload.throwable.Finish.wav": {
+    "source": "edited/Weapon.Reload.throwable.Finish.wav",
+    "sha256_source": "fd46f60b2f31b39f1b5464b4b63c76f2926f97519bf2d95216b2c06d15c340dd",
+    "before": {
+      "seconds": 0.285,
+      "peak_db": -4.99,
+      "rms_db": -28.09
+    },
+    "after": {
+      "seconds": 0.2743,
+      "peak_db": -4.89,
+      "rms_db": -27.86
+    },
+    "gain_db": -0.01,
+    "sha256": "16e0377d16de8d37fc3ecee4528342992e05e72a626dc2690bdb35ba6a5c4c03",
+    "file": "edited/r227/Weapon.Reload.throwable.Finish.ogg",
+    "components": []
+  },
+  "Weapon.Reload.throwable.Start.wav": {
+    "source": "edited/Weapon.Reload.throwable.Start.wav",
+    "sha256_source": "0dc521cd6efeacb004c36737e162c1817152dfc9953863d4efaf66cafd0763a1",
+    "before": {
+      "seconds": 0.275,
+      "peak_db": -5.72,
+      "rms_db": -26.57
+    },
+    "after": {
+      "seconds": 0.2644,
+      "peak_db": -4.81,
+      "rms_db": -25.6
+    },
+    "gain_db": 0.72,
+    "sha256": "e7002a03f02737cdf9bea5de15f17330ee91d0ce07393b2a6277915d0ef72f27",
+    "file": "edited/r227/Weapon.Reload.throwable.Start.ogg",
+    "components": []
+  },
+  "Weapon.Rocket.Fire.wav": {
+    "source": "edited/Weapon.Rocket.Fire.wav",
+    "sha256_source": "4bac42085807ab675be22ec0c2d4490957b52a3dc6243285d92b0c1fd2a20f0a",
+    "before": {
+      "seconds": 0.64,
+      "peak_db": -3.45,
+      "rms_db": -18.14
+    },
+    "after": {
+      "seconds": 0.656,
+      "peak_db": -3.43,
+      "rms_db": -18.06
+    },
+    "gain_db": 0.18,
+    "sha256": "997553f860b869bfb6c8f41aa9eb19b258a76743d5476bc33a23d2e52eb955f8",
+    "file": "edited/r227/Weapon.Rocket.Fire.ogg",
+    "components": []
+  },
+  "Weapon.ShotGun.Fire.wav": {
+    "source": "edited/Weapon.ShotGun.Fire.wav",
+    "sha256_source": "40f9613d4afe1cfc434381ec776330ea93e718d8d14799895d71d55a51a77610",
+    "before": {
+      "seconds": 0.85,
+      "peak_db": -1.27,
+      "rms_db": -18.6
+    },
+    "after": {
+      "seconds": 0.8393,
+      "peak_db": -2.87,
+      "rms_db": -20.16
+    },
+    "gain_db": -1.73,
+    "sha256": "3540c2e3392e1b58a8c449a8df1d0f49342ba8a1275568dd92ab5af954f324a6",
+    "file": "edited/r227/Weapon.ShotGun.Fire.ogg",
+    "components": []
+  },
+  "Weapon.UZI.Fire.wav": {
+    "source": "edited/Weapon.UZI.Fire.wav",
+    "sha256_source": "42463ede3f8fa6c6b3f0dcd38f9854281b69d1a6a2c416111f773f7170436db7",
+    "before": {
+      "seconds": 0.28,
+      "peak_db": -2.75,
+      "rms_db": -23.34
+    },
+    "after": {
+      "seconds": 0.2693,
+      "peak_db": -3.03,
+      "rms_db": -23.78
+    },
+    "gain_db": -0.25,
+    "sha256": "8714c7ecabf2f1cd5f7299109e1d24aabcfc603e63ef856ac03446f2026f3942",
+    "file": "edited/r227/Weapon.UZI.Fire.ogg",
+    "components": []
+  },
+  "Weapon.ak47.Fire.wav": {
+    "source": "edited/Weapon.ak47.Fire.wav",
+    "sha256_source": "4a5414079a25321a780172f5bf3fdf7b103eac22baee50b94f17a54f7fa7060f",
+    "before": {
+      "seconds": 0.49,
+      "peak_db": -1.01,
+      "rms_db": -14.19
+    },
+    "after": {
+      "seconds": 0.4793,
+      "peak_db": -4.7,
+      "rms_db": -17.86
+    },
+    "gain_db": -3.79,
+    "sha256": "c9b31cf2f976874db2fa066c4bbe32cfc67af7160f40494bec8c7a465f33d2d4",
+    "file": "edited/r227/Weapon.ak47.Fire.ogg",
+    "components": []
+  },
+  "Weapon.blooper_m79.Fire.wav": {
+    "source": "edited/Weapon.blooper_m79.Fire.wav",
+    "sha256_source": "2b5e588817f2f9cf032ba36a4beedea803c0e2b206ccf7c19f4565421f0fa3af",
+    "before": {
+      "seconds": 0.42,
+      "peak_db": -4.05,
+      "rms_db": -17.19
+    },
+    "after": {
+      "seconds": 0.4093,
+      "peak_db": -4.89,
+      "rms_db": -17.87
+    },
+    "gain_db": -0.81,
+    "sha256": "0f01dd3d2ce8bf5a5bb86e8fbc0fd18d7a20e4db3d3a3bf4651c13cce16ba887",
+    "file": "edited/r227/Weapon.blooper_m79.Fire.ogg",
+    "components": []
+  },
+  "Weapon.claymore.Fire.wav": {
+    "source": "edited/Weapon.claymore.Fire.wav",
+    "sha256_source": "f7a9c86fd3968f2da5bc4d2ef6c4addda0ad814a087a8be22e42029a58a7714a",
+    "before": {
+      "seconds": 0.27,
+      "peak_db": -3.74,
+      "rms_db": -23.29
+    },
+    "after": {
+      "seconds": 0.2594,
+      "peak_db": -2.41,
+      "rms_db": -22.33
+    },
+    "gain_db": 0.74,
+    "sha256": "e75771795853e886b08054595b9ce9a5d50204b4eae4c2f0d7c486b8cfb23c2b",
+    "file": "edited/r227/Weapon.claymore.Fire.ogg",
+    "components": []
+  },
+  "Weapon.crossbow.Fire.wav": {
+    "source": "edited/Weapon.crossbow.Fire.wav",
+    "sha256_source": "00c874350ab90e10702cbef14b1e787615e1a11641ee8796d395ddcec990f877",
+    "before": {
+      "seconds": 0.37,
+      "peak_db": -2.54,
+      "rms_db": -25.78
+    },
+    "after": {
+      "seconds": 0.3893,
+      "peak_db": -3.16,
+      "rms_db": -26.41
+    },
+    "gain_db": -0.46,
+    "sha256": "5cb60c2672229ee5a7f8f9d7924f6f4364af5d7cc5a49fa2f4ff5e66e855b4ba",
+    "file": "edited/r227/Weapon.crossbow.Fire.ogg",
+    "components": []
+  },
+  "Weapon.dynamite.Fire.wav": {
+    "source": "edited/Weapon.dynamite.Fire.wav",
+    "sha256_source": "c8ddc54b726faf15fb39c5aaed02b436ba304f3221d805c58a3222fbff3a35fd",
+    "before": {
+      "seconds": 0.32,
+      "peak_db": -5.58,
+      "rms_db": -20.84
+    },
+    "after": {
+      "seconds": 0.336,
+      "peak_db": -2.48,
+      "rms_db": -18.53
+    },
+    "gain_db": 2.58,
+    "sha256": "2d918b801a05d69a026eaa92fc42ee489060431ef9c84a2dadb7c8e9fedcece5",
+    "file": "edited/r227/Weapon.dynamite.Fire.ogg",
+    "components": []
+  },
+  "Weapon.flamethrower_m2a1.Fire.wav": {
+    "source": "edited/Weapon.flamethrower_m2a1.Fire.wav",
+    "sha256_source": "de99c66285d2189c75ad779bc7660da6caa3cc5c8f25b9964a085f5389473398",
+    "before": {
+      "seconds": 0.31,
+      "peak_db": -4.78,
+      "rms_db": -15.55
+    },
+    "after": {
+      "seconds": 0.3253,
+      "peak_db": -7.24,
+      "rms_db": -18.22
+    },
+    "gain_db": -2.43,
+    "sha256": "1cbd2495abf4679776f05c08fceb1dfa4f1c7f0b2ed6ab2c4202e8a412bda3d1",
+    "file": "edited/r227/Weapon.flamethrower_m2a1.Fire.ogg",
+    "components": []
+  },
+  "Weapon.flare_gun.Fire.wav": {
+    "source": "edited/Weapon.flare_gun.Fire.wav",
+    "sha256_source": "9737ed08d3e5abe29e4d46e9864b2f7f62d59731457d28f00d19e98e8281e90e",
+    "before": {
+      "seconds": 0.44,
+      "peak_db": -6.32,
+      "rms_db": -20.67
+    },
+    "after": {
+      "seconds": 0.4293,
+      "peak_db": -3.42,
+      "rms_db": -17.9
+    },
+    "gain_db": 2.67,
+    "sha256": "c61efa6ea8d74cb6da140f643e39bd61a5a794a2b5bd54275f9f0535e6f4f83c",
+    "file": "edited/r227/Weapon.flare_gun.Fire.ogg",
+    "components": []
+  },
+  "Weapon.ithaca_37.Fire.wav": {
+    "source": "edited/Weapon.ithaca_37.Fire.wav",
+    "sha256_source": "6cb34104cf438c0a72fd07b02833ac4c0df70cc71fa68d43cf0a73230accf0d6",
+    "before": {
+      "seconds": 0.8,
+      "peak_db": -2.69,
+      "rms_db": -16.82
+    },
+    "after": {
+      "seconds": 0.816,
+      "peak_db": -3.68,
+      "rms_db": -18.0
+    },
+    "gain_db": -1.16,
+    "sha256": "0b4b723286e1f30699d6a490716910736cbdaae05522ba0bd974790d99e83b03",
+    "file": "edited/r227/Weapon.ithaca_37.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m14.Fire.wav": {
+    "source": "edited/Weapon.m14.Fire.wav",
+    "sha256_source": "8c1fdbe39952ad35eef83f8705d2cdd3d4ad0341eab223de989c9b0d2a6d3605",
+    "before": {
+      "seconds": 0.64,
+      "peak_db": -1.12,
+      "rms_db": -19.68
+    },
+    "after": {
+      "seconds": 0.6293,
+      "peak_db": -3.39,
+      "rms_db": -21.5
+    },
+    "gain_db": -1.88,
+    "sha256": "3239b6423ac0cdf242b9a250854dc780bd76eaecce09ebd9fa8c556f7cc1dacc",
+    "file": "edited/r227/Weapon.m14.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m16a1.Fire.wav": {
+    "source": "edited/Weapon.m16a1.Fire.wav",
+    "sha256_source": "2199c6dc61989e748ab61a2aee95e86b2b1e620f15122f7d35c9bdf93a98840e",
+    "before": {
+      "seconds": 0.34,
+      "peak_db": -1.43,
+      "rms_db": -22.08
+    },
+    "after": {
+      "seconds": 0.3293,
+      "peak_db": -3.12,
+      "rms_db": -23.87
+    },
+    "gain_db": -1.57,
+    "sha256": "368d1531edb441bb7c0739373a353588023a00f261d1d1663a9759957cb82905",
+    "file": "edited/r227/Weapon.m16a1.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m18_smoke.Fire.wav": {
+    "source": "edited/Weapon.m18_smoke.Fire.wav",
+    "sha256_source": "8a3ff2ecee7e00ea6f3e74cfd66495c99dceceb259608492e658b9081c836648",
+    "before": {
+      "seconds": 0.35,
+      "peak_db": -5.4,
+      "rms_db": -22.13
+    },
+    "after": {
+      "seconds": 0.368,
+      "peak_db": -3.0,
+      "rms_db": -19.93
+    },
+    "gain_db": 2.4,
+    "sha256": "77fb88cb246d6bfc07dec7f4916076a34f5210025efaa8fdefb29f211e2441d6",
+    "file": "edited/r227/Weapon.m18_smoke.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m1911.Fire.wav": {
+    "source": "edited/Weapon.m1911.Fire.wav",
+    "sha256_source": "28d840f9388b72a13d4ab7512afcc324a3c597f8a22034b656e43983782ad1a0",
+    "before": {
+      "seconds": 0.89,
+      "peak_db": -0.99,
+      "rms_db": -14.62
+    },
+    "after": {
+      "seconds": 0.8793,
+      "peak_db": -3.82,
+      "rms_db": -17.66
+    },
+    "gain_db": -3.35,
+    "sha256": "78b51aa2d69f96379cee90e55fe842cd6212d7ad7aacb592fdf3ab17551ee5bc",
+    "file": "edited/r227/Weapon.m1911.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m1_carbine.Fire.wav": {
+    "source": "edited/Weapon.m1_carbine.Fire.wav",
+    "sha256_source": "77ee5453fb0bd8689a5c9b88095f11f4d35ba884a616af6b64e7d2e2a2fe0030",
+    "before": {
+      "seconds": 0.34,
+      "peak_db": -1.68,
+      "rms_db": -14.36
+    },
+    "after": {
+      "seconds": 0.3293,
+      "peak_db": -4.84,
+      "rms_db": -17.79
+    },
+    "gain_db": -3.61,
+    "sha256": "270f3bd84a5334345742a8c5e7b4ca5fdb26d29d84e83db30f201c46a2cd7524",
+    "file": "edited/r227/Weapon.m1_carbine.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m21.Fire.wav": {
+    "source": "edited/Weapon.m21.Fire.wav",
+    "sha256_source": "1cd55b237237323a0ea8e5c709556b8013d79ff1244a6261032dcd6137747596",
+    "before": {
+      "seconds": 0.87,
+      "peak_db": -0.92,
+      "rms_db": -20.16
+    },
+    "after": {
+      "seconds": 0.8594,
+      "peak_db": -3.12,
+      "rms_db": -22.14
+    },
+    "gain_db": -2.08,
+    "sha256": "bf410e010618f45301433f2c00b139d01000b1b25d6df6fdd30465c8e2b8318d",
+    "file": "edited/r227/Weapon.m21.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m26.Fire.wav": {
+    "source": "edited/Weapon.m26.Fire.wav",
+    "sha256_source": "3fb4e35048982debf318e693875fe5dc8344ed0418a7aadbdb949066ae55a6e4",
+    "before": {
+      "seconds": 0.29,
+      "peak_db": -5.36,
+      "rms_db": -26.91
+    },
+    "after": {
+      "seconds": 0.304,
+      "peak_db": -3.13,
+      "rms_db": -24.72
+    },
+    "gain_db": 2.36,
+    "sha256": "d5dd22a4126df0212664a5b9519c062caacef6c54d547962edad78164ed4a25f",
+    "file": "edited/r227/Weapon.m26.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m34_wp.Fire.wav": {
+    "source": "edited/Weapon.m34_wp.Fire.wav",
+    "sha256_source": "5e3f104849421840179c122e9fa15dfe475310a1d5d50aa5280868caee39f99c",
+    "before": {
+      "seconds": 0.31,
+      "peak_db": -6.13,
+      "rms_db": -25.64
+    },
+    "after": {
+      "seconds": 0.2994,
+      "peak_db": -3.09,
+      "rms_db": -22.47
+    },
+    "gain_db": 3.0,
+    "sha256": "114dc6ddafd0483a5c30d65d9c69db83c742be3a1555266ff34da5c04476c9ec",
+    "file": "edited/r227/Weapon.m34_wp.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m3_grease_gun.Fire.wav": {
+    "source": "edited/Weapon.m3_grease_gun.Fire.wav",
+    "sha256_source": "72040091528ba68fb098995d5970be0cd666af7d796ed881ef92dfa13f64b1fa",
+    "before": {
+      "seconds": 0.38,
+      "peak_db": -0.57,
+      "rms_db": -11.14
+    },
+    "after": {
+      "seconds": 0.3693,
+      "peak_db": -7.13,
+      "rms_db": -17.81
+    },
+    "gain_db": -6.84,
+    "sha256": "9e955b0bea8c8d74101dc6fbae843a4646ec126425428cda6d858598a6a14386",
+    "file": "edited/r227/Weapon.m3_grease_gun.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m60.Fire.wav": {
+    "source": "edited/Weapon.m60.Fire.wav",
+    "sha256_source": "71796fad2e5d6f4dfb701149a240ba49a9cc58de8b6dc19cb004199e024118f3",
+    "before": {
+      "seconds": 0.46,
+      "peak_db": 0.0,
+      "rms_db": -15.42
+    },
+    "after": {
+      "seconds": 0.4747,
+      "peak_db": -2.47,
+      "rms_db": -18.62
+    },
+    "gain_db": -3.0,
+    "sha256": "28f61bf45eade74d3abfee286f9be44379db5f2e31f5512fa28581d7f568745e",
+    "file": "edited/r227/Weapon.m60.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m67_recoilless.Fire.wav": {
+    "source": "edited/Weapon.m67_recoilless.Fire.wav",
+    "sha256_source": "58fe110d8ab364976ae73e99ef4ad49446015b77a235551c8bb35a3c92195ef0",
+    "before": {
+      "seconds": 0.54,
+      "peak_db": -4.24,
+      "rms_db": -16.51
+    },
+    "after": {
+      "seconds": 0.5293,
+      "peak_db": -5.48,
+      "rms_db": -17.85
+    },
+    "gain_db": -1.46,
+    "sha256": "48fc68e888d51e58175aff2ae53b172ff947a86412ba4423e3eb151cd7f7688d",
+    "file": "edited/r227/Weapon.m67_recoilless.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m72_law.Fire.wav": {
+    "source": "edited/Weapon.m72_law.Fire.wav",
+    "sha256_source": "b9305964cc785764f9f784161e3f31249fae6b6efcea8a6402e1c58715e68223",
+    "before": {
+      "seconds": 0.64,
+      "peak_db": -2.95,
+      "rms_db": -17.1
+    },
+    "after": {
+      "seconds": 0.6293,
+      "peak_db": -3.71,
+      "rms_db": -17.87
+    },
+    "gain_db": -0.86,
+    "sha256": "4088803e558e405f965d53d19537fc9e6b217102cc0392394a202d4a37230ea2",
+    "file": "edited/r227/Weapon.m72_law.Fire.ogg",
+    "components": []
+  },
+  "Weapon.m79_thumper.Fire.wav": {
+    "source": "edited/Weapon.m79_thumper.Fire.wav",
+    "sha256_source": "3a32adc53de60bdc78bd297fa79a6b499e0355e420c30418ed8cb27d46090e16",
+    "before": {
+      "seconds": 0.36,
+      "peak_db": -4.02,
+      "rms_db": -16.82
+    },
+    "after": {
+      "seconds": 0.3493,
+      "peak_db": -5.02,
+      "rms_db": -17.81
+    },
+    "gain_db": -1.12,
+    "sha256": "05ab93a82affb26f45a608419dcf115d509777b29ae33dbf3e0ccb78539ba6ba",
+    "file": "edited/r227/Weapon.m79_thumper.Fire.ogg",
+    "components": []
+  },
+  "Weapon.sw_model_10.Fire.wav": {
+    "source": "edited/Weapon.sw_model_10.Fire.wav",
+    "sha256_source": "358a1f1c2220e59836ef143ccf7f06c96c0283b11416afddbfec1f19a8e8a0d7",
+    "before": {
+      "seconds": 0.76,
+      "peak_db": -0.09,
+      "rms_db": -12.25
+    },
+    "after": {
+      "seconds": 0.7733,
+      "peak_db": -4.4,
+      "rms_db": -17.81
+    },
+    "gain_db": -5.75,
+    "sha256": "ccec1b93de3b00725d27fdf82895d4c0955d16bcb01cf78c511ccbb10d8a19eb",
+    "file": "edited/r227/Weapon.sw_model_10.Fire.ogg",
+    "components": []
+  },
+  "Weapon.tunnel_rat.Fire.wav": {
+    "source": "edited/Weapon.tunnel_rat.Fire.wav",
+    "sha256_source": "1a1370fbd8336377b4d81f1fb5a8c9eb325084e62796274f49127a9b25435260",
+    "before": {
+      "seconds": 0.47,
+      "peak_db": -2.27,
+      "rms_db": -17.27
+    },
+    "after": {
+      "seconds": 0.4594,
+      "peak_db": -2.75,
+      "rms_db": -17.81
+    },
+    "gain_db": -0.73,
+    "sha256": "7fef08b7eab00591709f04859b2194cf210a049f24831e433888d0d8deebac4d",
+    "file": "edited/r227/Weapon.tunnel_rat.Fire.ogg",
+    "components": []
+  },
+  "Weapon.xm177.Fire.wav": {
+    "source": "edited/Weapon.xm177.Fire.wav",
+    "sha256_source": "c7e51fd7f1de3ceec8965e4fb89fea80edf1d69fa72a7f5fa3e16a4e06ceb17f",
+    "before": {
+      "seconds": 0.29,
+      "peak_db": -1.95,
+      "rms_db": -22.41
+    },
+    "after": {
+      "seconds": 0.304,
+      "peak_db": -3.17,
+      "rms_db": -24.13
+    },
+    "gain_db": -1.05,
+    "sha256": "80edd8b2f989e80984a1b5386f45a68d626cb54ab3585c135d6b7ed173b97cc4",
+    "file": "edited/r227/Weapon.xm177.Fire.ogg",
+    "components": []
+  },
+  "World.End.wav": {
+    "source": "World.End.wav",
+    "sha256_source": "d65e7e1568b2d49204c7e4990ea457ef679e361394798027af5f1864f6ce1c89",
+    "before": {
+      "seconds": 2.3077,
+      "peak_db": -3.97,
+      "rms_db": -27.63
+    },
+    "after": {
+      "seconds": 2.3077,
+      "peak_db": -2.48,
+      "rms_db": -26.16
+    },
+    "gain_db": 1.47,
+    "sha256": "563759993360796371957d1eaa3de217a68786cbe8ade4aab8cd8f5eb454e09f",
+    "file": "edited/r227/World.End.ogg",
+    "components": []
+  },
+  "airlift/rope_slide.ogg": {
+    "source": "airlift/rope_slide.ogg",
+    "sha256_source": "7ae753d07cacf0167b93621310fdc8c59771c5c6837dcd3be5a525697be30b1e",
+    "before": {
+      "seconds": 1.267,
+      "peak_db": -1.67,
+      "rms_db": -17.57
+    },
+    "after": {
+      "seconds": 1.267,
+      "peak_db": -6.31,
+      "rms_db": -21.96
+    },
+    "gain_db": -4.43,
+    "sha256": "e3aec39b644f3796df067380e1817fc46918ad1d23ee88df0aa11807ed78ef5e",
+    "file": "edited/r227/airlift/rope_slide.ogg",
+    "components": []
+  },
+  "bar/card1.ogg": {
+    "source": "edited/bar/card1.ogg",
+    "sha256_source": "1d36f7975e89a71426f9eccadbdabc48062c1a645c88a130dc52a9a56a2ce540",
+    "before": {
+      "seconds": 0.2933,
+      "peak_db": -3.96,
+      "rms_db": -26.86
+    },
+    "after": {
+      "seconds": 0.2827,
+      "peak_db": -6.61,
+      "rms_db": -29.5
+    },
+    "gain_db": -3.04,
+    "sha256": "751bbfdcdbc6aa76c39a95b1dcf82d3eddd5152f4aa0a977d109e72ec0a9ebf1",
+    "file": "edited/r227/bar/card1.ogg",
+    "components": []
+  },
+  "bar/card2.ogg": {
+    "source": "edited/bar/card2.ogg",
+    "sha256_source": "0facd7a56bd22c8bdfc12a3af91ea919748bf163826f9ff787f9b8b5077437fd",
+    "before": {
+      "seconds": 0.4107,
+      "peak_db": -5.58,
+      "rms_db": -32.95
+    },
+    "after": {
+      "seconds": 0.4,
+      "peak_db": -6.84,
+      "rms_db": -34.27
+    },
+    "gain_db": -1.42,
+    "sha256": "b13353f3006a597e4462639f00669eae85ea7e1077fbc899b498146cf403a699",
+    "file": "edited/r227/bar/card2.ogg",
+    "components": []
+  },
+  "bar/clink.ogg": {
+    "source": "edited/bar/clink.ogg",
+    "sha256_source": "ff08233a482eb9ac4f21ba5e31911567a31d8b85446c6a25038b388f8af535a7",
+    "before": {
+      "seconds": 0.1893,
+      "peak_db": -8.5,
+      "rms_db": -26.08
+    },
+    "after": {
+      "seconds": 0.208,
+      "peak_db": -7.07,
+      "rms_db": -25.02
+    },
+    "gain_db": 1.5,
+    "sha256": "b42df65d2a38886c37230626e43000f4d7e08eb32603672f82314fb498487f5d",
+    "file": "edited/r227/bar/clink.ogg",
+    "components": []
+  },
+  "bar/crowd.ogg": {
+    "source": "edited/bar/crowd.ogg",
+    "sha256_source": "0ce947555a501d2aa2b2a9e2f9c5c23345a516f8096d1a24ba7e592f2375e599",
+    "before": {
+      "seconds": 1.24,
+      "peak_db": -7.41,
+      "rms_db": -27.05
+    },
+    "after": {
+      "seconds": 1.24,
+      "peak_db": -6.96,
+      "rms_db": -26.68
+    },
+    "gain_db": 0.41,
+    "sha256": "98e1170838c843779c4cd54a6ee4b3d1dd9de785824375c4d150982300bc0b07",
+    "file": "edited/r227/bar/crowd.ogg",
+    "components": []
+  },
+  "bar/deal1.ogg": {
+    "source": "edited/bar/deal1.ogg",
+    "sha256_source": "e3e2de190aeb74d086d035985b42b18e6e28591162074fe8fcbef954eefd2169",
+    "before": {
+      "seconds": 0.2593,
+      "peak_db": -4.94,
+      "rms_db": -27.06
+    },
+    "after": {
+      "seconds": 0.272,
+      "peak_db": -7.13,
+      "rms_db": -29.36
+    },
+    "gain_db": -2.06,
+    "sha256": "56e421aea9bbdfb6308788d461adec44f6cc138faf9911fad27860202bf0505a",
+    "file": "edited/r227/bar/deal1.ogg",
+    "components": []
+  },
+  "bar/deal2.ogg": {
+    "source": "edited/bar/deal2.ogg",
+    "sha256_source": "37b0fd2b2436284087e9bdfcce35a1ba09fc36f28edb2fbc5c480d12495d2e9a",
+    "before": {
+      "seconds": 0.24,
+      "peak_db": -4.99,
+      "rms_db": -26.06
+    },
+    "after": {
+      "seconds": 0.2293,
+      "peak_db": -6.79,
+      "rms_db": -27.96
+    },
+    "gain_db": -2.01,
+    "sha256": "0c8e4cbd7f7f53581dc8f8b2eb42372d1d6e90cb348f9b0dfd5d3a88270438e3",
+    "file": "edited/r227/bar/deal2.ogg",
+    "components": []
+  },
+  "bar/impact.ogg": {
+    "source": "edited/bar/impact.ogg",
+    "sha256_source": "07af5fc7b5001bf93dbfddc8e4d5446c0c1bb1d92a94c437e67c23953cfec67a",
+    "before": {
+      "seconds": 0.2893,
+      "peak_db": -10.76,
+      "rms_db": -27.44
+    },
+    "after": {
+      "seconds": 0.304,
+      "peak_db": -7.27,
+      "rms_db": -24.22
+    },
+    "gain_db": 3.54,
+    "sha256": "3aab622a982ce2fc39a053ec426b138c2be8533890a08ef95d1d66d3e665b35b",
+    "file": "edited/r227/bar/impact.ogg",
+    "components": []
+  },
+  "bar/pour.ogg": {
+    "source": "edited/bar/pour.ogg",
+    "sha256_source": "5e0daa1f3019c714788eee84b596e715f0ec43e6318f32ed51941f8a4151add1",
+    "before": {
+      "seconds": 1.08,
+      "peak_db": -7.14,
+      "rms_db": -30.12
+    },
+    "after": {
+      "seconds": 1.08,
+      "peak_db": -7.07,
+      "rms_db": -29.92
+    },
+    "gain_db": 0.14,
+    "sha256": "1426863ffa2c1fafe4d94e8b9df8e1924e873703e1536edbb6794bf8387936fd",
+    "file": "edited/r227/bar/pour.ogg",
+    "components": []
+  },
+  "bar/sip1.ogg": {
+    "source": "edited/bar/sip1.ogg",
+    "sha256_source": "d4f77343ba5c606f58f5ed3428639c324f6be0520f42da0f01934dab23303b6a",
+    "before": {
+      "seconds": 0.7193,
+      "peak_db": -7.91,
+      "rms_db": -25.53
+    },
+    "after": {
+      "seconds": 0.7307,
+      "peak_db": -7.27,
+      "rms_db": -24.69
+    },
+    "gain_db": 0.91,
+    "sha256": "735694167c7930b8728798ebc8157838260e92b41accc37874d231e92a267ae4",
+    "file": "edited/r227/bar/sip1.ogg",
+    "components": []
+  },
+  "bar/sip2.ogg": {
+    "source": "edited/bar/sip2.ogg",
+    "sha256_source": "f52e5f11e09514ff3f492540906f49728ddc6a1e4a4c31bdf814f5681965f56e",
+    "before": {
+      "seconds": 0.5493,
+      "peak_db": -8.3,
+      "rms_db": -29.43
+    },
+    "after": {
+      "seconds": 0.5387,
+      "peak_db": -6.93,
+      "rms_db": -27.98
+    },
+    "gain_db": 1.3,
+    "sha256": "4c772faf995ecdef4d77a87e2f6c0604176fa8f3402cd2e850309aad537f1a33",
+    "file": "edited/r227/bar/sip2.ogg",
+    "components": []
+  },
+  "bar/strain.ogg": {
+    "source": "edited/bar/strain.ogg",
+    "sha256_source": "1c519497e1bed729e4f72499a0848094d1c225e242bdd4e9522fc8a8013002bd",
+    "before": {
+      "seconds": 0.5173,
+      "peak_db": -8.3,
+      "rms_db": -25.46
+    },
+    "after": {
+      "seconds": 0.5067,
+      "peak_db": -7.11,
+      "rms_db": -24.1
+    },
+    "gain_db": 1.3,
+    "sha256": "3dc188805e48c2310bee9548f44c0114a7231991509f8a225d6d03dc0badca81",
+    "file": "edited/r227/bar/strain.ogg",
+    "components": []
+  },
+  "brush/leaves_0.ogg": {
+    "source": "brush/leaves_0.ogg",
+    "sha256_source": "7dd5687d4f9f91147b4c2101bd73655d9d306812d80f5e7a37dbeed5209c73b0",
+    "before": {
+      "seconds": 0.3871,
+      "peak_db": -14.17,
+      "rms_db": -37.99
+    },
+    "after": {
+      "seconds": 0.3765,
+      "peak_db": -10.18,
+      "rms_db": -33.84
+    },
+    "gain_db": 4.0,
+    "sha256": "3e9fbf3a9312a6d588c53c0d639d5a9f096857ab4d06fd730c875d05e029f468",
+    "file": "edited/r227/brush/leaves_0.ogg",
+    "components": []
+  },
+  "brush/leaves_1.ogg": {
+    "source": "brush/leaves_1.ogg",
+    "sha256_source": "fda59e02e31f4f98f800fa274f5214d54b23126f64588bdf6f978abbd5bb26bf",
+    "before": {
+      "seconds": 0.5007,
+      "peak_db": -9.14,
+      "rms_db": -33.78
+    },
+    "after": {
+      "seconds": 0.49,
+      "peak_db": -7.9,
+      "rms_db": -32.51
+    },
+    "gain_db": 1.14,
+    "sha256": "1be150e783d9bc60621b8ee3b5811defc498cd1a29b1c85658b18e580328adbf",
+    "file": "edited/r227/brush/leaves_1.ogg",
+    "components": []
+  },
+  "brush/leaves_2.ogg": {
+    "source": "brush/leaves_2.ogg",
+    "sha256_source": "5cb352307370deaccdca1e9e9e0b7c5fd01a76b7b2a03c7c54c1b71b52c07c09",
+    "before": {
+      "seconds": 0.5171,
+      "peak_db": -16.23,
+      "rms_db": -30.5
+    },
+    "after": {
+      "seconds": 0.5065,
+      "peak_db": -12.23,
+      "rms_db": -26.42
+    },
+    "gain_db": 4.0,
+    "sha256": "1ec0b6baaeb123a5d4e7d43ef9dcac86d57dec80888520aa111876defb03ef65",
+    "file": "edited/r227/brush/leaves_2.ogg",
+    "components": []
+  },
+  "brush/swing.ogg": {
+    "source": "brush/swing.ogg",
+    "sha256_source": "eb1796964160eb5402833894b2877c22b405e40453e59532ea92ad10197ea83b",
+    "before": {
+      "seconds": 0.3913,
+      "peak_db": -8.39,
+      "rms_db": -23.41
+    },
+    "after": {
+      "seconds": 0.4107,
+      "peak_db": -10.19,
+      "rms_db": -25.19
+    },
+    "gain_db": -1.59,
+    "sha256": "884230ae0978e697331b3ab118c64f38f4ada35d620ff49470543fdceb2d0c4b",
+    "file": "edited/r227/brush/swing.ogg",
+    "components": []
+  },
+  "footsteps/grass_0.ogg": {
+    "source": "footsteps/grass_0.ogg",
+    "sha256_source": "b31a3c62c80028e00195ea8084265b7cd947637137c54b73956345b4c6604437",
+    "before": {
+      "seconds": 0.2434,
+      "peak_db": -9.95,
+      "rms_db": -25.56
+    },
+    "after": {
+      "seconds": 0.2613,
+      "peak_db": -9.17,
+      "rms_db": -25.23
+    },
+    "gain_db": 0.57,
+    "sha256": "22d393bb29932cc58cc8b036d52bff86d1b032c33ecf2f9f7f789d561b91de23",
+    "file": "edited/r227/footsteps/grass_0.ogg",
+    "components": []
+  },
+  "footsteps/grass_1.ogg": {
+    "source": "footsteps/grass_1.ogg",
+    "sha256_source": "ecab31b0d0cb019cfc41752148d8d3f1015213c1208ff4b307d1a03a60c268ed",
+    "before": {
+      "seconds": 0.2434,
+      "peak_db": -10.2,
+      "rms_db": -25.61
+    },
+    "after": {
+      "seconds": 0.2613,
+      "peak_db": -8.67,
+      "rms_db": -25.27
+    },
+    "gain_db": 0.62,
+    "sha256": "a6d06ca7fe2e179009512933fe3ee1f7b15044af1a7d8782a40218da1313695b",
+    "file": "edited/r227/footsteps/grass_1.ogg",
+    "components": []
+  },
+  "footsteps/grass_2.ogg": {
+    "source": "footsteps/grass_2.ogg",
+    "sha256_source": "cae7f5c92650c3a14abb941df76ddc4d1f3ab9ceb59fdcb6df8821f4fedbfc97",
+    "before": {
+      "seconds": 0.2434,
+      "peak_db": -9.91,
+      "rms_db": -25.39
+    },
+    "after": {
+      "seconds": 0.2327,
+      "peak_db": -9.03,
+      "rms_db": -24.65
+    },
+    "gain_db": 0.4,
+    "sha256": "e9aea1acdc6b0aed98c6ab9fb54c2d9841ab57dc815dbf5c2a7547ece86e7128",
+    "file": "edited/r227/footsteps/grass_2.ogg",
+    "components": []
+  },
+  "footsteps/grass_3.ogg": {
+    "source": "footsteps/grass_3.ogg",
+    "sha256_source": "057cef4f78e66b158396e61e2b09a468021948f9f073efb04db16fbc27c7f4aa",
+    "before": {
+      "seconds": 0.2434,
+      "peak_db": -9.48,
+      "rms_db": -25.38
+    },
+    "after": {
+      "seconds": 0.2613,
+      "peak_db": -9.07,
+      "rms_db": -25.22
+    },
+    "gain_db": 0.39,
+    "sha256": "d9f1f8a11c28a2d55ff94b47e39645548e2dfecdd1df45c2c83a056285508cb9",
+    "file": "edited/r227/footsteps/grass_3.ogg",
+    "components": []
+  },
+  "footsteps/grass_4.ogg": {
+    "source": "footsteps/grass_4.ogg",
+    "sha256_source": "bc9faac090fa8d89f6f0e8b1b4aa41a475c9ab1120e91f321647a080c86e1982",
+    "before": {
+      "seconds": 0.2434,
+      "peak_db": -10.66,
+      "rms_db": -25.58
+    },
+    "after": {
+      "seconds": 0.2613,
+      "peak_db": -10.02,
+      "rms_db": -25.32
+    },
+    "gain_db": 0.59,
+    "sha256": "9920c7e9d7bf097bd6112462e629958cafc0b3dbc82e3fc501df37dec3a196c7",
+    "file": "edited/r227/footsteps/grass_4.ogg",
+    "components": []
+  },
+  "footsteps/gravel_0.ogg": {
+    "source": "footsteps/gravel_0.ogg",
+    "sha256_source": "3eebc7455623f8758d1f4fe538af2cf41371222f25da9a5f8d89a429a2efe7f6",
+    "before": {
+      "seconds": 0.1857,
+      "peak_db": -4.39,
+      "rms_db": -23.32
+    },
+    "after": {
+      "seconds": 0.192,
+      "peak_db": -7.67,
+      "rms_db": -26.91
+    },
+    "gain_db": -3.61,
+    "sha256": "f524b0fb524ab4d379a3991701d8d1c14064f7bbbc12ad0e31439f2301e284a9",
+    "file": "edited/r227/footsteps/gravel_0.ogg",
+    "components": []
+  },
+  "footsteps/gravel_1.ogg": {
+    "source": "footsteps/gravel_1.ogg",
+    "sha256_source": "e316640a3c9f5c0091fb196cd5b8765f4f61737047476249d1fed9c67ba7969b",
+    "before": {
+      "seconds": 0.1036,
+      "peak_db": -8.62,
+      "rms_db": -22.01
+    },
+    "after": {
+      "seconds": 0.1067,
+      "peak_db": -11.42,
+      "rms_db": -24.97
+    },
+    "gain_db": -2.95,
+    "sha256": "814b3c7d704754faddef4296e08e59f2ddff2699bcca0026e8b36dea37f97700",
+    "file": "edited/r227/footsteps/gravel_1.ogg",
+    "components": []
+  },
+  "footsteps/gravel_2.ogg": {
+    "source": "footsteps/gravel_2.ogg",
+    "sha256_source": "b731a27c750e5f67e77cf1f7eb186ad4e7585ff4825c2a8c053fa14909b47ed7",
+    "before": {
+      "seconds": 0.2482,
+      "peak_db": -8.46,
+      "rms_db": -25.36
+    },
+    "after": {
+      "seconds": 0.2375,
+      "peak_db": -8.2,
+      "rms_db": -24.81
+    },
+    "gain_db": 0.36,
+    "sha256": "a0c029a422a130760d0eacf8fea39af0a75bf01ca8025dfbb5fbbb691b82e3c5",
+    "file": "edited/r227/footsteps/gravel_2.ogg",
+    "components": []
+  },
+  "footsteps/gravel_3.ogg": {
+    "source": "footsteps/gravel_3.ogg",
+    "sha256_source": "662728121ff87de8c204164e183d09b62e8451e341b7b371710070bf3f41100f",
+    "before": {
+      "seconds": 0.155,
+      "peak_db": -3.42,
+      "rms_db": -22.27
+    },
+    "after": {
+      "seconds": 0.176,
+      "peak_db": -7.85,
+      "rms_db": -27.39
+    },
+    "gain_db": -4.58,
+    "sha256": "4216937cf97d63ce9c9c45cb6fb6fee6ab21de9e0f5f7f99d0dc0f112e4e6586",
+    "file": "edited/r227/footsteps/gravel_3.ogg",
+    "components": []
+  },
+  "footsteps/gravel_4.ogg": {
+    "source": "footsteps/gravel_4.ogg",
+    "sha256_source": "fb9d89e2d13e58756f61576792264ff23ae78242d9f566f2f062489fc08685bb",
+    "before": {
+      "seconds": 0.241,
+      "peak_db": -5.58,
+      "rms_db": -25.5
+    },
+    "after": {
+      "seconds": 0.2613,
+      "peak_db": -8.1,
+      "rms_db": -28.27
+    },
+    "gain_db": -2.42,
+    "sha256": "21416010bc9ca9ffbb337b5c10d6927dbe479630dcef3746da4bcc25dba40eca",
+    "file": "edited/r227/footsteps/gravel_4.ogg",
+    "components": []
+  },
+  "footsteps/water_0.ogg": {
+    "source": "footsteps/water_0.ogg",
+    "sha256_source": "4e9eb2193b71ed388aca24b04bb35aa02f0803d2c1ba27659df07640398f9bb3",
+    "before": {
+      "seconds": 0.2679,
+      "peak_db": -2.69,
+      "rms_db": -21.32
+    },
+    "after": {
+      "seconds": 0.2827,
+      "peak_db": -8.26,
+      "rms_db": -27.03
+    },
+    "gain_db": -4.85,
+    "sha256": "38d7e22c7e5fd4bc4db856458823eda6ff0c0908f65f69c923e1a653ed602c07",
+    "file": "edited/r227/footsteps/water_0.ogg",
+    "components": []
+  },
+  "footsteps/water_1.ogg": {
+    "source": "footsteps/water_1.ogg",
+    "sha256_source": "b5ab6e3f4b04e84562421759cef6f06f6dadc08e74652dd2739020f174ce112e",
+    "before": {
+      "seconds": 0.2679,
+      "peak_db": -3.16,
+      "rms_db": -21.21
+    },
+    "after": {
+      "seconds": 0.2572,
+      "peak_db": -8.26,
+      "rms_db": -25.88
+    },
+    "gain_db": -4.19,
+    "sha256": "b0339a4b53c163b1ec0c7da61f09947e10e93e6d331d7ac2d0ad8ff323899c37",
+    "file": "edited/r227/footsteps/water_1.ogg",
+    "components": []
+  },
+  "footsteps/water_2.ogg": {
+    "source": "footsteps/water_2.ogg",
+    "sha256_source": "1373a3361aa2f7c4496c2b0a14703dfe3894665e8946a777e847e812eec384fb",
+    "before": {
+      "seconds": 0.2617,
+      "peak_db": -2.4,
+      "rms_db": -19.64
+    },
+    "after": {
+      "seconds": 0.2827,
+      "peak_db": -7.61,
+      "rms_db": -25.9
+    },
+    "gain_db": -5.6,
+    "sha256": "7ebd14132884659c715167bafb1b4408844eb0b8a55d18322b19db30614607e4",
+    "file": "edited/r227/footsteps/water_2.ogg",
+    "components": []
+  },
+  "footsteps/water_3.ogg": {
+    "source": "footsteps/water_3.ogg",
+    "sha256_source": "ceb5bdf1cd8730b15297dd727e1fd47e5106a9002b763e515323acab223979e3",
+    "before": {
+      "seconds": 0.2305,
+      "peak_db": -1.99,
+      "rms_db": -20.34
+    },
+    "after": {
+      "seconds": 0.24,
+      "peak_db": -7.88,
+      "rms_db": -27.07
+    },
+    "gain_db": -6.01,
+    "sha256": "9eddf9d4171a7c94ee3d4063e100fcdc1866539b0d0aa0b92542e49984d85966",
+    "file": "edited/r227/footsteps/water_3.ogg",
+    "components": []
+  },
+  "footsteps/water_4.ogg": {
+    "source": "footsteps/water_4.ogg",
+    "sha256_source": "8d691f9cc07d77e716f502125d466739b3d972922875a8c2265eb2e5b603cdb0",
+    "before": {
+      "seconds": 0.2403,
+      "peak_db": -2.76,
+      "rms_db": -20.44
+    },
+    "after": {
+      "seconds": 0.2613,
+      "peak_db": -8.24,
+      "rms_db": -26.56
+    },
+    "gain_db": -5.24,
+    "sha256": "0793073fb2e8ef7826830abff41b9cd444091a62e83a746d78ddef7ff153dba1",
+    "file": "edited/r227/footsteps/water_4.ogg",
+    "components": []
+  },
+  "footsteps/wood_0.ogg": {
+    "source": "footsteps/wood_0.ogg",
+    "sha256_source": "fbeadd1af5ccc0fb63011c49457d36738bdeae060b2fa304e098a7e241c9fd2a",
+    "before": {
+      "seconds": 0.2842,
+      "peak_db": -9.33,
+      "rms_db": -25.37
+    },
+    "after": {
+      "seconds": 0.304,
+      "peak_db": -9.0,
+      "rms_db": -25.19
+    },
+    "gain_db": 0.75,
+    "sha256": "507e92f2f2f2b00def2b96080eec0d22cfaaec8346d2efd8b3323a5415ed0a1c",
+    "file": "edited/r227/footsteps/wood_0.ogg",
+    "components": []
+  },
+  "footsteps/wood_1.ogg": {
+    "source": "footsteps/wood_1.ogg",
+    "sha256_source": "61995ecb862070c91c22bea273657b7e10f4cf5d1736244bb81f106a0cbd17d1",
+    "before": {
+      "seconds": 0.2842,
+      "peak_db": -9.22,
+      "rms_db": -25.2
+    },
+    "after": {
+      "seconds": 0.288,
+      "peak_db": -9.49,
+      "rms_db": -25.06
+    },
+    "gain_db": 0.59,
+    "sha256": "245526e84d748afe45e2584e0fbc28f922664642df8c8d690eb035de21a23d4b",
+    "file": "edited/r227/footsteps/wood_1.ogg",
+    "components": []
+  },
+  "footsteps/wood_2.ogg": {
+    "source": "footsteps/wood_2.ogg",
+    "sha256_source": "e237206d02b0b6984ac26c9f953a97452f793d03c578f9b3b7440767ca2308ea",
+    "before": {
+      "seconds": 0.2842,
+      "peak_db": -9.31,
+      "rms_db": -25.4
+    },
+    "after": {
+      "seconds": 0.304,
+      "peak_db": -9.15,
+      "rms_db": -25.36
+    },
+    "gain_db": 0.77,
+    "sha256": "d5ebb512c97c5f4117d9056a0733ad574eea0a2c9fb6ebd3fbe1d8e28fdf0fd2",
+    "file": "edited/r227/footsteps/wood_2.ogg",
+    "components": []
+  },
+  "footsteps/wood_3.ogg": {
+    "source": "footsteps/wood_3.ogg",
+    "sha256_source": "98767c4914a43a0b0c21468dc500e03f6aec442d91a19e7a63206bf5c91ef1db",
+    "before": {
+      "seconds": 0.2842,
+      "peak_db": -8.99,
+      "rms_db": -24.99
+    },
+    "after": {
+      "seconds": 0.288,
+      "peak_db": -9.39,
+      "rms_db": -24.99
+    },
+    "gain_db": 0.39,
+    "sha256": "8d9fa0c633b2105e3923db7183401e47a61c0fefecfba9315de1b7bcae94863f",
+    "file": "edited/r227/footsteps/wood_3.ogg",
+    "components": []
+  },
+  "footsteps/wood_4.ogg": {
+    "source": "footsteps/wood_4.ogg",
+    "sha256_source": "c05cc38f3f02ea356dce261fd377a81a1c2e03c006ec22dc9dc9e03862ddd234",
+    "before": {
+      "seconds": 0.2842,
+      "peak_db": -9.43,
+      "rms_db": -25.62
+    },
+    "after": {
+      "seconds": 0.304,
+      "peak_db": -8.89,
+      "rms_db": -25.36
+    },
+    "gain_db": 1.0,
+    "sha256": "ecf4de9bb544472076132e1e824d1b08451a4ad61a7cb58c4da6d3a118f0a41a",
+    "file": "edited/r227/footsteps/wood_4.ogg",
+    "components": []
+  },
+  "mission/departure.wav": {
+    "source": "mission/departure.wav",
+    "sha256_source": "f9b53abcb1a5ff6db0c6bee1b6be7a6a451d1c486f2b00f70b0ff949b7b64cca",
+    "before": {
+      "seconds": 2.3,
+      "peak_db": -2.77,
+      "rms_db": -19.58
+    },
+    "after": {
+      "seconds": 2.3,
+      "peak_db": -7.9,
+      "rms_db": -24.8
+    },
+    "gain_db": -5.23,
+    "sha256": "51caf50d9c2f78afdccecc6d534930bd136117f64c004ddef5237d2c888ff747",
+    "file": "edited/r227/mission/departure.ogg",
+    "components": []
+  },
+  "mission/task_complete.wav": {
+    "source": "mission/task_complete.wav",
+    "sha256_source": "b13f634572915de7f5ce922f966bc9a3c8e1fe1c6f5eeaf1cfb8ccd574d1d8d0",
+    "before": {
+      "seconds": 0.1406,
+      "peak_db": -3.14,
+      "rms_db": -24.26
+    },
+    "after": {
+      "seconds": 0.13,
+      "peak_db": -8.05,
+      "rms_db": -28.98
+    },
+    "gain_db": -4.86,
+    "sha256": "be0e23e0d9d74a3e525275c53bb8e6aa1369534307bd49aa471736f2d578b6d6",
+    "file": "edited/r227/mission/task_complete.ogg",
+    "components": []
+  },
+  "mission/task_failure.wav": {
+    "source": "mission/task_failure.wav",
+    "sha256_source": "3dd4e6b0d9f9272a9e5d48e35c13c689eaf219c0774d42407ee711fc71dff474",
+    "before": {
+      "seconds": 0.291,
+      "peak_db": -2.83,
+      "rms_db": -19.96
+    },
+    "after": {
+      "seconds": 0.2803,
+      "peak_db": -7.64,
+      "rms_db": -24.89
+    },
+    "gain_db": -5.17,
+    "sha256": "e7c756c21881b1e60808088489379b101b70a3932085c67dbcd880f79bd6fbca",
+    "file": "edited/r227/mission/task_failure.ogg",
+    "components": []
+  },
+  "mission/task_open.wav": {
+    "source": "mission/task_open.wav",
+    "sha256_source": "61e97362888582523ba50b56c333fbf2183062d7d747751d4fa886672c6a244c",
+    "before": {
+      "seconds": 0.32,
+      "peak_db": -3.35,
+      "rms_db": -13.01
+    },
+    "after": {
+      "seconds": 0.3093,
+      "peak_db": -12.94,
+      "rms_db": -22.69
+    },
+    "gain_db": -9.96,
+    "sha256": "ae6dd787ee5e89589d71326a71c9659444b0397f1461a01b4547ab92021d74f8",
+    "file": "edited/r227/mission/task_open.ogg",
+    "components": []
+  },
+  "mission/task_progress.wav": {
+    "source": "mission/task_progress.wav",
+    "sha256_source": "77858a4f4dbc846be0945f63a386f6e575de456103cc62fa55d4e24b83c6f9a2",
+    "before": {
+      "seconds": 0.1217,
+      "peak_db": -3.31,
+      "rms_db": -19.84
+    },
+    "after": {
+      "seconds": 0.1333,
+      "peak_db": -7.8,
+      "rms_db": -24.97
+    },
+    "gain_db": -4.69,
+    "sha256": "c4949f521aabee7b78d8eefab137144ff5ba63de465146d339d33d5d6e29b553",
+    "file": "edited/r227/mission/task_progress.ogg",
+    "components": []
+  }
+}
