@@ -308,27 +308,29 @@ func _apply_zombie_variant_visuals(moving: bool, facing: Vector2, delta: float) 
 		return
 	match _zombie_variant:
 		"runner":
-			scale = Vector2(0.90, 1.05)
+			if scale!=Vector2(0.90,1.05):scale=Vector2(0.90,1.05)
 			char_sprite.modulate = Color(1.15, 0.92, 0.58, 1.0)
 			char_sprite.speed_scale = 1.6
 			var lean_dir := 1.0 if facing.x >= 0.0 else -1.0
 			var target_skew := (0.14 * lean_dir) if moving else 0.0
-			char_sprite.skew = lerpf(char_sprite.skew, target_skew, minf(1.0, delta * 12.0)) if delta > 0.0 else target_skew
+			var skew_value:=lerpf(char_sprite.skew, target_skew, minf(1.0, delta * 12.0)) if delta > 0.0 else target_skew
+			if char_sprite.skew!=skew_value:char_sprite.skew=skew_value
 		"brute":
-			scale = Vector2(1.35, 1.15)
+			if scale!=Vector2(1.35,1.15):scale=Vector2(1.35,1.15)
 			char_sprite.modulate = Color(0.58, 0.68, 0.56, 1.0)
 			char_sprite.speed_scale = 0.85
 			if moving:
 				_sway_time += delta * 5.0
-				char_sprite.skew = sin(_sway_time) * 0.06
+				var sway:=sin(_sway_time)*0.06
+				if char_sprite.skew!=sway:char_sprite.skew=sway
 			else:
 				_sway_time = 0.0
-				char_sprite.skew = 0.0
+				if char_sprite.skew!=0.0:char_sprite.skew=0.0
 		_:
-			scale = Vector2.ONE
+			if scale!=Vector2.ONE:scale=Vector2.ONE
 			char_sprite.modulate = Color.WHITE
 			char_sprite.speed_scale = 1.0
-			char_sprite.skew = 0.0
+			if char_sprite.skew!=0.0:char_sprite.skew=0.0
 
 
 func _on_parent_attack(_target: Node2D, _damage: float) -> void:
@@ -603,9 +605,11 @@ func _sync_visuals(delta: float) -> void:
 			_zombie_variant = p_variant
 
 	# Keep VisualRoot upright and keep Shadow grounded even during waddle bounce
-	rotation = 0.0
-	if shadow_sprite:
-		shadow_sprite.position.y = -position.y
+	# Godot Node2D setters submit transforms and notify descendants even
+	# when the value is identical. Compare the actual live state first.
+	if rotation!=0.0:rotation=0.0
+	if shadow_sprite and shadow_sprite.position.y!=-position.y:
+		shadow_sprite.position.y=-position.y
 
 	var facing: Vector2 = parent.facing_direction if "facing_direction" in parent else Vector2.DOWN
 	var social:=parent is PlayerEntity and (bool(parent.get_meta("lobby_social_zone",false)) or parent.has_meta("oyster_collapse_age") or parent.has_meta("oyster_gag"))
@@ -660,7 +664,7 @@ func _sync_visuals(delta: float) -> void:
 			_weapon_sprite.visible = false
 		_hide_weapon_branch_overlay()
 		if _active_skin == "zombie":
-			char_sprite.skew = 0.0
+			if char_sprite.skew!=0.0:char_sprite.skew=0.0
 			char_sprite.speed_scale = 1.0
 		if not _death_started:
 			_death_started = true
@@ -705,8 +709,10 @@ func _sync_visuals(delta: float) -> void:
 		shadow_sprite.visible=false
 	if _ground_shadow and not rig_ok:
 		var width:float=42.0
-		_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
-		_ground_shadow.position=Vector2(0,-position.y)
+		var shadow_scale:=Vector2(width/144.0,width*.37/56.0)
+		var shadow_position:=Vector2(0,-position.y)
+		if _ground_shadow.scale!=shadow_scale:_ground_shadow.scale=shadow_scale
+		if _ground_shadow.position!=shadow_position:_ground_shadow.position=shadow_position
 	var fitting:=false
 	if rig_ok:
 		var weapon=parent.get("active_weapon") if "active_weapon" in parent else null
@@ -795,9 +801,11 @@ func _sync_visuals(delta: float) -> void:
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
 			var width:float=_body_rig.shadow_width()
-			_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
-			_ground_shadow.position=_body_rig.ground_anchor()-(position if suspended else Vector2(0,position.y))
-			if ejecting:_ground_shadow.position=_body_rig.ground_anchor()+Vector2(0,parent.jeep_eject_height)
+			var shadow_scale:=Vector2(width/144.0,width*.37/56.0)
+			if _ground_shadow.scale!=shadow_scale:_ground_shadow.scale=shadow_scale
+			var shadow_position:Vector2=_body_rig.ground_anchor()-(position if suspended else Vector2(0,position.y))
+			if ejecting:shadow_position=_body_rig.ground_anchor()+Vector2(0,parent.jeep_eject_height)
+			if _ground_shadow.position!=shadow_position:_ground_shadow.position=shadow_position
 	if _actor_sky_shadow and _ground_shadow:
 		var submerged:bool=_active_skin=="swamper" and bool(parent.get("submerged"))
 		_actor_sky_shadow.visible=not submerged and not _very_far_lod
