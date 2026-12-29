@@ -1,6 +1,139 @@
 extends Node
 ## Opt-in export smoke. Only launched from the normal lobby with both
 ## the headless CI environment and the explicit user argument.
+
+# Every remastered cue must survive the actual PCK export, not just editor import.
+const REMASTERED_CUES: Array[String] = [
+	"CLICK.wav",
+	"Creature.Crawl.wav",
+	"Creature.Footstep.Dry.wav",
+	"Creature.Footstep.Wet.wav",
+	"Creature.HitFloor.wav",
+	"Creature.Limb.Lost.wav",
+	"Creature.Player.Scream.1.wav",
+	"Creature.Player.Scream.2.wav",
+	"Effect.Explosion.wav",
+	"Field.Echo.Beep.wav",
+	"Object.Barrel.Place.wav",
+	"Object.Mine.Detonate.wav",
+	"Object.Pickup.wav",
+	"Shot.Grenade.Bounce.wav",
+	"Shot.HitWall.1.wav",
+	"Shot.HitWall.2.wav",
+	"Shot.HitWall.3.wav",
+	"Shot.Rocket.Fire.wav",
+	"Stratagem.Arrival.wav",
+	"Stratagem.Beacon.wav",
+	"Stratagem.Drop.Air.wav",
+	"Stratagem.Drop.Heavy.wav",
+	"Stratagem.Input.wav",
+	"Stratagem.InputError.wav",
+	"Stratagem.InputReady.wav",
+	"Stratagem.Radio.wav",
+	"Weapon.Empty.Click.wav",
+	"Weapon.Mine.Place.wav",
+	"Weapon.Pistol.Fire.wav",
+	"Weapon.Railgun.Fire.wav",
+	"Weapon.Reload.Finish.wav",
+	"Weapon.Reload.Start.wav",
+	"Weapon.Reload.heavy.Finish.wav",
+	"Weapon.Reload.heavy.Start.wav",
+	"Weapon.Reload.rifle.Finish.wav",
+	"Weapon.Reload.rifle.Start.wav",
+	"Weapon.Reload.sidearm.Finish.wav",
+	"Weapon.Reload.sidearm.Start.wav",
+	"Weapon.Reload.throwable.Finish.wav",
+	"Weapon.Reload.throwable.Start.wav",
+	"Weapon.Rocket.Fire.wav",
+	"Weapon.ShotGun.Fire.wav",
+	"Weapon.UZI.Fire.wav",
+	"Weapon.ak47.Fire.wav",
+	"Weapon.blooper_m79.Fire.wav",
+	"Weapon.claymore.Fire.wav",
+	"Weapon.crossbow.Fire.wav",
+	"Weapon.dynamite.Fire.wav",
+	"Weapon.flamethrower_m2a1.Fire.wav",
+	"Weapon.flare_gun.Fire.wav",
+	"Weapon.ithaca_37.Fire.wav",
+	"Weapon.m14.Fire.wav",
+	"Weapon.m16a1.Fire.wav",
+	"Weapon.m18_smoke.Fire.wav",
+	"Weapon.m1911.Fire.wav",
+	"Weapon.m1_carbine.Fire.wav",
+	"Weapon.m21.Fire.wav",
+	"Weapon.m26.Fire.wav",
+	"Weapon.m34_wp.Fire.wav",
+	"Weapon.m3_grease_gun.Fire.wav",
+	"Weapon.m60.Fire.wav",
+	"Weapon.m67_recoilless.Fire.wav",
+	"Weapon.m72_law.Fire.wav",
+	"Weapon.m79_thumper.Fire.wav",
+	"Weapon.sw_model_10.Fire.wav",
+	"Weapon.tunnel_rat.Fire.wav",
+	"Weapon.xm177.Fire.wav",
+	"World.End.wav",
+	"airlift/rope_slide.ogg",
+	"bar/card1.ogg",
+	"bar/card2.ogg",
+	"bar/clink.ogg",
+	"bar/crowd.ogg",
+	"bar/deal1.ogg",
+	"bar/deal2.ogg",
+	"bar/impact.ogg",
+	"bar/pour.ogg",
+	"bar/sip1.ogg",
+	"bar/sip2.ogg",
+	"bar/strain.ogg",
+	"brush/leaves_0.ogg",
+	"brush/leaves_1.ogg",
+	"brush/leaves_2.ogg",
+	"brush/swing.ogg",
+	"footsteps/grass_0.ogg",
+	"footsteps/grass_1.ogg",
+	"footsteps/grass_2.ogg",
+	"footsteps/grass_3.ogg",
+	"footsteps/grass_4.ogg",
+	"footsteps/gravel_0.ogg",
+	"footsteps/gravel_1.ogg",
+	"footsteps/gravel_2.ogg",
+	"footsteps/gravel_3.ogg",
+	"footsteps/gravel_4.ogg",
+	"footsteps/water_0.ogg",
+	"footsteps/water_1.ogg",
+	"footsteps/water_2.ogg",
+	"footsteps/water_3.ogg",
+	"footsteps/water_4.ogg",
+	"footsteps/wood_0.ogg",
+	"footsteps/wood_1.ogg",
+	"footsteps/wood_2.ogg",
+	"footsteps/wood_3.ogg",
+	"footsteps/wood_4.ogg",
+	"mission/departure.wav",
+	"mission/task_complete.wav",
+	"mission/task_failure.wav",
+	"mission/task_open.wav",
+	"mission/task_progress.wav",
+]
+
+func _check_export_sound()->bool:
+	var sm:=get_node_or_null("/root/SoundManager")
+	if not is_instance_valid(sm):return false
+	for id in REMASTERED_CUES:
+		var stream:AudioStream=sm.get_sound_stream(id)
+		if not stream is AudioStreamOggVorbis or not stream.resource_path.begins_with("res://assets/sounds/edited/r227/") or stream.get_length()<=.035:
+			_fail("missing exported remastered sound: "+id)
+			return false
+	var infected:AudioStream=sm.get_sound_stream("Creature.Zombie.Attack.wav")
+	if not infected or not infected.resource_path.contains("Creature.Infected.walker"):
+		_fail("missing exported R226 voice")
+		return false
+	var transport:=AudioServer.get_bus_index("Transport")
+	if transport<0 or AudioServer.get_bus_send(transport)!="SFX" or sm._spatial_pool.size()!=24:
+		_fail("exported mixer routing")
+		return false
+	print("RELEASE_SMOKE_AUDIO_PASS clips=", REMASTERED_CUES.size())
+	return true
+
 func _frames(count: int) -> void:
 	for i in count:
 		await get_tree().process_frame
@@ -14,6 +147,7 @@ func run(lobby: Node) -> void:
 	if not is_instance_valid(lobby) or get_tree().current_scene != lobby or lobby.players.is_empty() or not is_instance_valid(lobby._loadout_screen):
 		_fail("lobby did not initialize")
 		return
+	if not _check_export_sound():return
 	print("RELEASE_SMOKE_LOBBY_PASS")
 	if "--mission" not in OS.get_cmdline_user_args():
 		get_tree().quit()
