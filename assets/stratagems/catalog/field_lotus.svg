@@ -1,3 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-<path d="M13 5H115L123 13V115L115 123H13L5 115V13Z" fill="#294754" stroke="#1b211a" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/><path d="M15 13H113L115 15V112L112 115H15L13 112V15Z" fill="none" stroke="#548ba0" stroke-width="2.2"/><path d="M13 12H36L28 17H16Z M115 116H95L103 110H115Z" fill="#80bbd6"/><path d="M36 83 64 69 92 83V100H36Z" fill="#ae9359" stroke="#1b211a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><path d="M64 85 44 70 35 46 53 53 64 22 75 53 93 46 84 70Z" fill="#e8cc8d" stroke="#1b211a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><path d="M64 31 74 61 64 77 54 61Z" fill="#f3dfaa" stroke="#1b211a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><path d="M13 5H115L123 13V115L115 123H13L5 115V13Z" fill="#294754" stroke="#1b211a" stroke-width="8" stroke-linejoin="round" /><path d="M15 13H113L115 15V112L112 115H15L13 112V15Z" fill="none" stroke="#548ba0" stroke-width="2.2" /><path d="M13 12H36L28 17H16Z M115 116H95L103 110H115Z" fill="#80bbd6" /><g transform="translate(2.5078 -16.0829) scale(0.953368)"><g stroke="#181c15" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
+ <path d="M18 82 62 59 111 82 108 105 63 121 18 105Z" fill="#3e4531" />
+ <path d="M18 82 62 59 111 82 63 101Z" fill="#9c9365" />
+ <path d="M18 82 63 101 63 121 18 105Z" fill="#646b47" />
+ <path d="M63 101 111 82 108 105 63 121Z" fill="#4b5539" />
+ <path d="M27 86 37 90 37 106 27 102Z M91 91 101 87 101 102 91 106Z" fill="#b9aa78" stroke-width="2" />
+ <path d="M22 104 62 119M67 118 105 104" fill="none" stroke="#c5af79" stroke-width="1.5" />
+ <path d="M30 74 61 47 97 70 92 83 63 101 34 85Z" fill="#50583d" />
+ <path d="M30 74 61 47 97 70 63 87Z" fill="#a18c58" />
+ <path d="M37 73 61 51 90 70 63 82Z" fill="#272f24" stroke-width="2" />
+ <path d="M63 80 46 72 43 61 55 65 61 49 69 64 82 58 79 72Z" fill="#b79355" stroke-width="2.3" />
+ <path d="M63 80 55 65 61 49 69 64Z" fill="#dec28a" stroke-width="1.7" />
+ <path d="M45 73 63 80 80 72M61 54 63 69" fill="none" stroke="#f2d89e" stroke-width="1.4" />
+ <path d="M34 83 44 87 43 91 35 88Z M83 84 92 79 91 84 83 89Z" fill="#d3bf8a" stroke-width="1.4" />
+ <path d="M30 95 39 99 M53 108 57 110 M75 108 80 106" stroke="#353a2d" stroke-width="1.7" />
+ <path d="M27 69l7-4M91 66l5 4M43 57l5-3" fill="none" stroke="#dac68f" stroke-width="1.4" />
+</g></g></svg>

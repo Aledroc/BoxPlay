@@ -1,3 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-<g stroke="#191d14" stroke-width="4" stroke-linejoin="round"><path fill="#626f4a" d="M37 39 61 24 91 39 96 81 72 105 38 86 31 52Z"/><path fill="#b9ae79" d="M37 39 61 24 91 39 69 55 31 52Z"/><path fill="#3c4c39" d="M69 55 91 39 96 81 72 105Z"/><path fill="#8b9160" d="M40 56 63 64 66 92 42 79Z"/><path fill="#202c28" d="M48 59 59 64 59 79 48 73Z"/><path fill="#d9b866" d="M50 63 56 66 56 72 50 69Z" stroke-width="1"/><path fill="#a5824e" d="M42 35 58 26 74 34 61 43Z"/><path fill="#474e36" d="M75 58 87 49 90 76 77 91Z"/><path d="M77 64 86 58 M79 71 87 65 M80 78 88 72" fill="none" stroke="#c3b57f" stroke-width="2.4"/></g>
-</svg>
+<!-- A fictional game signal object; decorative faceted case. -->
+<g stroke="#191e16" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round">
+ <path d="M35 42 57 27 82 33 97 52 89 86 68 104 38 87 30 63Z" fill="#69734d"/>
+ <path d="M35 42 57 27 82 33 97 52 68 64 30 63Z" fill="#c0af78"/>
+ <path d="M68 64 97 52 89 86 68 104Z" fill="#42513c"/>
+ <path d="M30 63 68 64 68 104 38 87Z" fill="#777e50"/>
+ <path d="M36 65 64 67 64 88 43 84Z" fill="#30392b" stroke-width="2.8"/>
+ <path d="M43 69 59 71 59 82 45 80Z" fill="#858e5f" stroke-width="1.6"/>
+ <path d="M45 73l11 1m-10 3 10 1" stroke="#222b21" stroke-width="1.8"/>
+ <path d="M64 37 78 34 88 42 76 48 62 45Z" fill="#33392b" stroke-width="2.5"/>
+ <path d="M68 38 77 36 84 42 76 45 66 43Z" fill="#e2af55" stroke-width="1.6"/>
+ <path d="M75 69l15-8-3 15-12 8z" fill="#394637" stroke-width="2.3"/>
+ <path d="M78 71l9-5m-10 9 9-5m-10 9 9-5" stroke="#a8a176" stroke-width="1.5"/>
+ <path d="M41 49l16-10m-9 12 9-6" stroke="#e1d09d" stroke-width="1.5"/>
+ <path d="M43 89l12 6m17 3 7-5" stroke="#b8a774" stroke-width="1.6"/>
+ <path d="M31 62l7-3m29 6 3-3" fill="none" stroke="#e4cf95" stroke-width="1.6"/>
+</g></svg>

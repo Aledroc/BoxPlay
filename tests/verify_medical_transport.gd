@@ -52,6 +52,12 @@ func run()->void:
  var r:Dictionary=m.records.values()[0];var car:JeepM151=r.car;car.set_physics_process(false)
  a.hp=30.
  press(w,true);m.tick(1.7)
+ var atlas:=JeepM151.MEDICAL_SEAT_ART.get_image();var all_cells:=true
+ for row in 3:
+  for oct in 8:
+   var rect:=atlas.get_region(Rect2i(oct*64,row*64,64,64)).get_used_rect()
+   all_cells=all_cells and rect.has_area() and rect.position.x>=1 and rect.position.y>=1 and rect.end.x<=63 and rect.end.y<=63
+ check(all_cells,"all twenty-four native medical-seat views fit the actual atlas cells")
  var loaded:bool=car.medical_patient>0 and not n.visible and n.has_meta("medical_transport_car") and int(a.owner)==1 and car.medical_charges==4
  check(thrown and int(ctrl.uses_left["transport_evacuator"])==1 and loaded and car.medical_variant and car.first_free_seat()==0 and StratagemData.required_rank("transport_evacuator")==11,"real call, rank, reserved patient slot and actual rescue record")
  if not loaded:print("MED_TRANS_DIAG ",m.action_for(p)," pos ",p.global_position," car ",car.global_position," npc ",n.global_position," aowner=",a.owner," pending=",r.pending);get_tree().quit(1);return

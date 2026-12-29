@@ -453,7 +453,7 @@ static func category_color(id: String) -> Color:
 const FIELD_EQUIPMENT_IDS:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay","field_crossing","support_smoke","transport_evacuator"]
 
 static func get_icon_path(id: String) -> String:
-	if id in FIELD_EQUIPMENT_IDS:
+	if id in FIELD_EQUIPMENT_IDS or id=="resupply":
 		return ICON_DIR + "catalog/" + id + ".svg"
 	return ICON_DIR + id + (".svg" if id == "artillery_105" else ".png")
 

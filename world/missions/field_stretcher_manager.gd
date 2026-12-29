@@ -3,6 +3,7 @@ extends Node2D
 # a survivor, grants XP, modifies HP, or overrides the mission outcome.
 const EMPTY_PATH="res://assets/stratagems/field_stretcher.svg"
 const PATIENT_PATH="res://assets/stratagems/field_stretcher_patient.svg"
+const PATIENT_1_PATH="res://assets/stratagems/field_stretcher_patient_1.svg"
 const REACH=56.
 var world:MissionWorld
 var records:Dictionary={}
@@ -211,7 +212,10 @@ func _sync_art(targets:Array=[])->void:
   var occupied:bool=not t.is_empty() and is_instance_valid(t.node)
   root.global_position=t.node.global_position if occupied else Vector2(r.pos)
   root.visible=int(r.mode)!=3 and (int(r.mode)!=2 or occupied and t.node.visible)
-  var path:=PATIENT_PATH if occupied else EMPTY_PATH
+  var path:=EMPTY_PATH
+  if occupied:
+   var walker:Node=t.node.get_node_or_null("RescueWalkerVisual")
+   path=PATIENT_1_PATH if is_instance_valid(walker) and int(walker.get("variant"))==1 else PATIENT_PATH
   if not sprite.texture or sprite.texture.resource_path!=path:sprite.texture=load(path)
   sprite.flip_h=float(r.face)<0.
   if occupied:

@@ -6,6 +6,15 @@ const FieldArt = preload("res://assets/stratagems/visuals/field_art.gd")
 ## gameplay, weapon instances, damage or timers are created by this catalogue.
 const LOOP_SECONDS:=4.8
 const FIELD_ACTION_PREVIEWS:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey","pack_screen","field_lotus","field_stasis","field_stretcher","transport_evacuator"]
+const NATIVE_PACK_IDS:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey","pack_screen"]
+const PACK_RIG=preload("res://assets/characters/hero_reference_rig.gd")
+const PACK_WEAR=preload("res://assets/stratagems/supply_flight/back_carry.gd")
+var _native_stage:Node2D
+var _native_owner:Node2D
+var _native_partner:Node2D
+var _native_wear:Sprite2D
+var _native_item:=""
+
 const GROUND:=preload("res://assets/missions/vn_lobby_style/lobby_jungle_ground.jpg")
 const PLANT:=preload("res://assets/missions/foliage/approved_palm.png")
 const CRATE:=preload("res://assets/stratagems/visuals/supply_crate.svg")
@@ -60,6 +69,7 @@ func select_item(id:String)->void:
 func _refresh_activity()->void:
 	var active:=is_visible_in_tree() and not item_id.is_empty()
 	set_process(active)
+	_refresh_native_pack(active)
 	if active and item_id=="agent_orange":
 		if not _mist:_mist=FieldArt.mist_layer(self,3.2)
 		_mist.hide()
@@ -137,7 +147,44 @@ func _process(delta:float)->void:
 	if _redraw_timer >= 0.033:
 		_redraw_timer = 0.0
 		if _field_light!=null:_field_light.call("show_moment",elapsed)
+		_update_native_pack_pose(.033)
 		queue_redraw()
+
+# The catalogue uses actual live hero body parts and the same two-layer
+# eight-direction backpack atlas as the game, not a floating icon.
+func _refresh_native_pack(active:bool)->void:
+	if not active or item_id not in NATIVE_PACK_IDS:
+		if is_instance_valid(_native_stage):_native_stage.hide()
+		return
+	if not is_instance_valid(_native_stage):
+		_native_stage=Node2D.new();_native_stage.name="NativeFieldActors";_native_stage.z_index=12;add_child(_native_stage)
+		_native_owner=PACK_RIG.new();_native_owner.name="Owner";_native_stage.add_child(_native_owner)
+		_native_partner=PACK_RIG.new();_native_partner.name="Partner";_native_stage.add_child(_native_partner)
+		_native_owner.configure("gijoe",Vector2.ONE,Vector2.ZERO)
+		_native_partner.configure("boxhead",Vector2.ONE,Vector2.ZERO)
+		_native_owner.set_reference_item_mode(false);_native_partner.set_reference_item_mode(false)
+		_native_wear=PACK_WEAR.new();_native_wear.attach(_native_owner)
+	if _native_item!=item_id:
+		_native_item=item_id;_native_wear.equip(item_id,7)
+	_native_stage.show();_update_native_pack_pose(.033)
+
+func _update_native_pack_pose(delta:float)->void:
+	if not is_instance_valid(_native_stage) or not _native_stage.visible or item_id not in NATIVE_PACK_IDS:return
+	var h:=maxf(90.,size.y-28.)
+	var step:=smoothstep(.75,2.0,elapsed)
+	var moment:=smoothstep(2.,3.8,elapsed)
+	var pair_close:=item_id in ["pack_supply","pack_medical"]
+	var own_at:=Vector2(size.x*lerpf(.18,.44 if pair_close else .37,step),h*.80)
+	var ally_at:=Vector2(size.x*(.575 if pair_close else .67),h*(.65 if pair_close else .80))
+	var rig_scale:=minf(2.35,h/82.)
+	_native_owner.position=own_at;_native_owner.scale=Vector2.ONE*rig_scale
+	_native_partner.position=ally_at;_native_partner.scale=Vector2.ONE*rig_scale
+	var f:=own_at.direction_to(ally_at) if pair_close and elapsed>=2.0 else Vector2(1,-1).normalized()
+	_native_owner.update_pose(7,f,f*70. if elapsed>.75 and elapsed<2.0 else Vector2.ZERO,false,false,delta,Color.WHITE)
+	if elapsed>2.0 and item_id in ["pack_supply","pack_medical","pack_repair"]:_native_owner.apply_field_aid_pose(f,moment)
+	_native_wear.face(7);_native_wear.visible=elapsed>=.65
+	_native_partner.update_pose(3,-f,Vector2.ZERO,false,false,delta,Color.WHITE)
+	_native_partner.visible=item_id!="pack_repair"
 
 func _icon(tex:Texture2D,center:Vector2,extent:Vector2,tint:=Color.WHITE)->void:
 	if not tex:return
@@ -229,9 +276,9 @@ func _field_action_preview(h:float)->String:
 	if item_id=="pack_repair" or item_id=="transport_evacuator":
 		var vehicle:=FieldArt.cargo_texture("jeep_m151") if item_id=="pack_repair" else _head
 		_icon(vehicle,b-Vector2(0,20),Vector2(size.x*.40,h*.65))
-		_actor(HERO_FRAMES,"walk_2" if moving else "stand_2",a,actor_height)
+		if item_id!="pack_repair":_actor(HERO_FRAMES,"walk_2" if moving else "stand_2",a,actor_height)
 		if item_id=="pack_repair":
-			_icon(_head,a-Vector2(9,actor_height*.36),Vector2(31,35))
+			if elapsed<.65:_icon(_head,a+Vector2(7,-7),Vector2(35,38))
 			_demo_meter(b-Vector2(0,h*.53),lerpf(.38,.63,effect),c)
 			label="КЛЁПКА / ПОДХОД" if moving else "КЛЁПКА / ВОССТАНОВЛЕНИЕ HP · БЕЗ ЗАПРОСА"
 		else:
@@ -263,11 +310,12 @@ func _field_action_preview(h:float)->String:
 			_actor(INFECTED_FRAMES,"stand_6" if elapsed>2.0 else "walk_6",z,actor_height*.73)
 		label="КОЛЮЧИЙ ЛОТОС / ВРЕМЕННАЯ ОСТАНОВКА"
 	else:
-		_actor(HERO_FRAMES,"stand_6",b,actor_height)
-		_actor(HERO_FRAMES,"walk_2" if moving else "stand_2",a,actor_height)
-		_icon(_head,a-Vector2(11,actor_height*.35),Vector2(34,40))
+		if item_id not in NATIVE_PACK_IDS:
+			_actor(HERO_FRAMES,"stand_6",b,actor_height)
+			_actor(HERO_FRAMES,"walk_2" if moving else "stand_2",a,actor_height)
+		if elapsed<.65:_icon(_head,a+Vector2(7,-7),Vector2(35,39))
 		if item_id=="pack_supply":
-			_icon(CRATE,(a+b)*.5-Vector2(0,22),Vector2(31,27),Color(1,1,1,clampf(phase*(1.-effect),.0,1.)))
+			_icon(CRATE,a.lerp(b,effect)-Vector2(0,22+sin(effect*PI)*7.),Vector2(24,22),Color(1,1,1,clampf(phase*(1.-effect),.0,1.)))
 			_demo_meter(b-Vector2(0,actor_height*.94),lerpf(.20,.75,effect),c)
 			label="ТЫЛОВИК / ПЕРЕДАЧА ПРИПАСОВ"
 		elif item_id=="pack_medical":
