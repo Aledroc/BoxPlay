@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
 <!-- Black Lotus: fictional "Echo" game prop, painted silhouette only. -->
-<g stroke="#191d16" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(19.2 19.2) scale(.70)" stroke="#191d16" stroke-linecap="round" stroke-linejoin="round">
  <path d="M47 13 65 7 82 14 88 26 84 36 94 48 94 86 83 105 63 119 43 112 31 98 28 61 34 44 43 35 40 24Z" fill="#626b47" stroke-width="4"/>
  <path d="M43 35 62 29 84 36 94 48 76 60 49 55 34 44Z" fill="#a9a16c" stroke-width="2.8"/>
  <path d="M34 44 49 55 50 91 43 105 31 98 28 61Z" fill="#788056" stroke-width="2.6"/>
