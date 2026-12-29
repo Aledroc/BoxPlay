@@ -83,6 +83,7 @@ var _foot_swing: Dictionary = {}
 var _full_limb_parts:Dictionary={}
 var _display_forward:=Vector2.DOWN
 var _is_damageable:bool=false
+var _compact_pose_art:bool=false
 var _inv_art_density:Vector2=Vector2.ONE
 var _body_width:float=80.0
 var _ground_vec:Vector2=Vector2.ZERO
@@ -201,6 +202,7 @@ func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 		return false
 	_build_bones()
 	if _needs_legacy_layers():_ensure_legacy_layers()
+	_compact_pose_art=_is_damageable and _hidden_parts.is_empty() and _joint_sockets.is_empty()
 	if not _cape:
 		_cape=Sprite2D.new()
 		_cape.texture=load("res://assets/characters/skeletons/gijoe_cape.svg") as Texture2D
@@ -246,9 +248,9 @@ func _brush_hand_target(shoulder:Vector2,rest:Vector2,arm_len:float,near:bool,si
 	return rest.lerp(target,envelope)
 
 func ground_anchor()->Vector2:
-	return (_vec(_skin_data.get("ground",[0,0]))+_sprite_offset+_crawl_shadow_offset)*_sprite_scale
+	return ((Vector2.ZERO if _skin_data.is_empty() else _ground_vec)+_sprite_offset+_crawl_shadow_offset)*_sprite_scale
 func shadow_width()->float:
-	return float(_skin_data.get("body_width",80))*_sprite_scale.x*lerpf(1.3,1.8,_crawl_blend)
+	return (80.0 if _skin_data.is_empty() else _body_width)*_sprite_scale.x*lerpf(1.3,1.8,_crawl_blend)
 func _direction_texture(tex:AtlasTexture)->AtlasTexture:
 	return tex
 
@@ -332,7 +334,17 @@ func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 		return
 	var b:=_bones[p] as Bone2D
 	var art:=_parts[p] as Sprite2D
-	b.position=_bases[p]+shift
+	# Complete infected parts do not have legacy patches or sockets.
+	# Avoid reassigning identical transforms/depth to their canvas nodes.
+	# Read the actual current properties rather than shadowing their state.
+	var point:Vector2=Vector2(_bases[p])+shift
+	if _compact_pose_art:
+		if b.position!=point:b.position=point
+		if b.rotation!=angle:b.rotation=angle
+		if art.z_index!=z:art.z_index=z
+		if art.scale!=_inv_art_density:art.scale=_inv_art_density
+		return
+	b.position=point
 	b.rotation=angle
 	art.z_index=z
 	art.scale=_inv_art_density
