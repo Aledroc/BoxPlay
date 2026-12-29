@@ -26,6 +26,7 @@ static var _appearance_regions:Dictionary={}
 var appearance_variant:=0
 var appearance_biome:=0
 var _visual_biome:=-1
+var _has_actor_appearance:=false
 const BIOME_APPEARANCES:=["","jungle","rice_paddy","swamp","rocks"]
 static func biome_code(name:String)->int:
 	match name:
@@ -51,10 +52,13 @@ func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 	var ok:=super.configure(skin,sprite_scale,sprite_offset)
 	_visual_identity=-1
 	set_gait_identity(0,"normal")
+	_has_actor_appearance=false
 	return ok
 
 func set_gait_identity(identity:int,variant:String="normal",biome:int=0)->void:
-	if not _uses_enemy_reference or (identity==_visual_identity and variant==_visual_variant and biome==_visual_biome):return
+	if not _uses_enemy_reference:return
+	_has_actor_appearance=true
+	if identity==_visual_identity and variant==_visual_variant and biome==_visual_biome:return
 	_visual_identity=identity;_visual_variant=variant;_visual_biome=biome;_idle_posed=false
 	# Three bounded, stable motion identities per type. Network actors use
 	# the shared scene registry ID; local actors use their own local ID.
@@ -81,6 +85,20 @@ func set_gait_identity(identity:int,variant:String="normal",biome:int=0)->void:
 	_visual_crawl.x*=1.+bias*.075
 	_visual_crawl.z*=1.-bias*.07
 	_visual_asymmetry=bias*.12
+
+# A dead network actor may arrive before its first living pose. Resolve its
+# authoritative identity once; a previously rendered actor keeps its exact
+# living atlas even when its attack/animation state is discarded on death.
+func update_death_pose(delta:float,facing:Vector2)->void:
+	if _uses_enemy_reference and _death_progress<=0.0:
+		if not _has_actor_appearance:
+			var visual:=get_parent()
+			var actor:=visual.get_parent() if is_instance_valid(visual) else null
+			if is_instance_valid(actor):
+				var variant:=str(actor.get("zombie_variant")) if "zombie_variant" in actor else "normal"
+				set_gait_identity(int(actor.get_meta("gait_visual_id",actor.get_meta("net_id",actor.get_instance_id()))),variant,int(actor.get_meta("appearance_biome",0)))
+		_apply_appearance()
+	super.update_death_pose(delta,facing)
 
 func _apply_appearance()->void:
 	if not _uses_enemy_reference or not is_configured():return
