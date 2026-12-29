@@ -527,43 +527,63 @@ static func _actor_foundation(target:Polygon2D,source:Polygon2D)->void:
 		projected.color=Color(.075,.095,.052,1.)
 		target.add_child(projected)
 		target.color.a=0.
+		# The outline remains available to local light and tests; only the
+		# transparent source itself stops submitting a draw, not its child.
+		target.self_modulate.a=0.
 		target.set_meta("actor_foundation",true)
 	var sc:Vector2=source.get_meta("cast_scale")
 	var anchor:Vector2=source.get_meta("shadow_ground_anchor")
-	var shape:=source.polygon
-	if Geometry2D.triangulate_polygon(shape).is_empty():
-		shape=Geometry2D.convex_hull(shape)
-		if shape.size()>3 and shape[0]==shape[-1]:shape.remove_at(shape.size()-1)
-	var bottom:=-INF;var top:=INF
-	for q in shape:bottom=maxf(bottom,q.y);top=minf(top,q.y)
-	var band:=maxf(.08,(bottom-top)*.34)
-	var feet:=PackedVector2Array()
-	for q in shape:
-		if q.y>=bottom-band*.7:feet.append(q)
-	if feet.is_empty():return
-	var left:=feet[0];var right:=feet[0]
-	for foot in feet:
-		if foot.x<left.x:left=foot
-		if foot.x>right.x:right=foot
-	# One straight line through the visible left and right support points.
-	# The resulting transform is affine, so the contour cannot self-twist.
-	var slope:=(right.y-left.y)/maxf(.001,right.x-left.x)
-	var intercept:=left.y-slope*left.x
+	var original_shape:=source.polygon
+	var supports:Array=projected.get_meta("actor_supports",[])
+	if not projected.has_meta("actor_source_shape") or projected.get_meta("actor_source_shape")!=original_shape:
+		var shape:=original_shape
+		if Geometry2D.triangulate_polygon(shape).is_empty():
+			shape=Geometry2D.convex_hull(shape)
+			if shape.size()>3 and shape[0]==shape[-1]:shape.remove_at(shape.size()-1)
+		var bottom:=-INF;var top:=INF
+		for q in shape:bottom=maxf(bottom,q.y);top=minf(top,q.y)
+		var band:=maxf(.08,(bottom-top)*.34)
+		var feet:=PackedVector2Array()
+		for q in shape:
+			if q.y>=bottom-band*.7:feet.append(q)
+		if feet.is_empty():return
+		var left:=feet[0];var right:=feet[0]
+		for foot in feet:
+			if foot.x<left.x:left=foot
+			if foot.x>right.x:right=foot
+		var new_slope:=(right.y-left.y)/maxf(.001,right.x-left.x)
+		var new_intercept:=left.y-new_slope*left.x
+		var points:Array=[]
+		for i in shape.size():
+			var q:=shape[i]
+			if q.is_equal_approx(left) or q.is_equal_approx(right):points.append([q,i])
+		supports=[new_slope,new_intercept,points]
+		projected.set_meta("actor_source_shape",original_shape)
+		projected.set_meta("actor_supports",supports)
+		# Only a newly posed contour needs a new Polygon2D mesh.
+		# Light motion is an affine mapping of that exact contour.
+		projected.polygon=shape
+	if supports.is_empty():return
+	var slope:float=supports[0]
+	var intercept:float=supports[1]
 	var rail:=Vector2(sc.x,slope*sc.y)
 	var ray:=_ground_ray(-target.transform.y)
 	var normal:=rail.orthogonal().normalized()
 	if absf(ray.dot(normal))<ray.length()*.22:
 		ray=(ray+normal*ray.length()*.25*(1. if ray.dot(normal)>=0. else -1.)).normalized()*ray.length()
-	var inv:=target.transform.affine_inverse();var out:=PackedVector2Array();var pairs:Array=[]
-
-	for q in shape:
+	# In world-relative coordinates:
+	# joined = anchor + (q.x, q.x*slope+intercept)*sc + ray*(q.x*slope+intercept-q.y).
+	# Its basis is independent of q. Transform the persistent mesh rather
+	# than creating vertices and triangulating again solely for new light.
+	var projection:=Transform2D(rail+ray*slope,-ray,anchor+Vector2(0.,intercept)*sc+ray*intercept)
+	projected.transform=target.transform.affine_inverse()*projection
+	var pairs:Array=[]
+	for item in supports[2]:
+		var q:Vector2=item[0]
 		var support:=q.x*slope+intercept
 		var original:=anchor+q*sc
-		var height:=support-q.y
-		var joined:=anchor+Vector2(q.x,support)*sc+ray*height
-		out.append(inv*joined)
-		if q.is_equal_approx(left) or q.is_equal_approx(right):pairs.append([original,joined,out.size()-1])
-	projected.polygon=out
+		var joined:=anchor+Vector2(q.x,support)*sc+ray*(support-q.y)
+		pairs.append([original,joined,item[1]])
 	projected.set_meta("foundation_support_pairs",pairs)
 # Original displayed art plus its actual world transform. For the posed
 # character use a single original visible outline rendered to a small alpha
