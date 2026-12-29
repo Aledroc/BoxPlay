@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<g stroke="#181d18" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#464f3d" d="M25 92l39-19 39 19v13l-39 17-39-17z"/>
+<path fill="#98a388" d="M25 92l39-19 39 19-39 18z"/>
+<path fill="#536859" d="M25 92l39 18v12l-39-17z"/>
+<path fill="#62765f" d="M64 110l39-18v13l-39 17z"/>
+<path fill="#b0b28a" stroke-width="1.5" d="M29 97l15 7v4l-15-7zm70 0-15 7v4l15-7z"/>
+<path fill="#596b59" d="M42 84V40l22-19 23 19v44L64 99z"/>
+<path fill="#aab38e" d="M42 40l22-19 23 19-23 13z"/>
+<path fill="#4a6256" d="M42 40l22 13v46L42 84z"/>
+<path fill="#839788" d="M64 53l23-13v44L64 99z"/>
+<!-- Fantastical suspended blue crystal and engraved glyph. -->
+<path fill="#4b8f91" d="M64 31L49 48l15 31 16-31z"/>
+<path fill="#a4d5c9" d="M64 31L49 48l15 10z"/>
+<path fill="#6fb8b1" d="M64 31l16 17-16 10z"/>
+<path fill="#326e75" d="M64 58l16-10-16 31z"/>
+<path fill="#729e93" stroke-width="2" d="M50 72l9 6v8l-9-5zm29 0-9 6v8l9-5z"/>
+<path fill="#c1d9bc" stroke-width="1.4" d="M63 81l5 4-5 6-5-6z"/>
+</g></svg>

@@ -68,7 +68,7 @@ static func cargo_texture(id:String) -> Texture2D:
 		"reinforce":
 			var frames := load("res://assets/characters/boxhead_frames.tres") as SpriteFrames
 			return frames.get_frame_texture("handgun_stand_2",0)
-		"pack_supply","pack_medical","pack_repair","pack_survey","field_lantern","field_lure":return StratagemData.load_icon(id)
+		"pack_supply","pack_medical","pack_repair","pack_survey","field_lantern","field_lure","field_lotus","field_stasis":return StratagemData.load_icon(id)
 		"barricade_sandbags": return WALL
 		"furry_mech": return load("res://assets/vehicles/boykisser_mech.png")
 		"jeep_m151":

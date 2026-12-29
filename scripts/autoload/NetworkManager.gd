@@ -47,7 +47,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=132 # Shared field devices
+const LAN_PROTOCOL_VERSION:=133 # Shared fantasy field wards
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -777,7 +777,7 @@ func _sanitize_operation_profile(raw:Dictionary)->Dictionary:
 	var pack_branches:Dictionary={}
 	var raw_branches:Variant=raw.get("pack_branches",{})
 	if raw_branches is Dictionary:
-		for id in ["pack_supply","pack_medical","pack_repair","pack_survey","field_lantern","field_lure"]:
+		for id in ["pack_supply","pack_medical","pack_repair","pack_survey","field_lantern","field_lure","field_lotus","field_stasis"]:
 			var branch:=str(raw_branches.get(id,"a"))
 			if branch in ["a","b"] and StratagemData.unlocked_at_rank(id,rank):pack_branches[id]=branch
 	return {"pack_branches":pack_branches,"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false,"support":SQUAD_PREPARATION.sanitize_at_rank(raw.get("support",""),rank)}

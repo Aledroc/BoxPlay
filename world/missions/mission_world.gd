@@ -1810,6 +1810,10 @@ func _input(event:InputEvent)->void:
 	if not is_instance_valid(actor) or actor.is_dead or actor.map_open or actor.airlift_active:return
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:
 		_close_field_terminal();get_viewport().set_input_as_handled();return
+	if event.shift_pressed and is_instance_valid(field_devices) and not field_devices.action_for(actor,true).is_empty() and not field_packs.sessions.has(actor.player_index) and not field_packs.repair_requests.has(actor.player_index):
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_device",1)
+		else:field_devices.interact(actor,true)
+		get_viewport().set_input_as_handled();return
 	if is_instance_valid(field_packs) and (field_packs.sessions.has(actor.player_index) or field_packs.repair_requests.has(actor.player_index) or event.shift_pressed):
 		var pack_action:Dictionary=field_packs.action_for(actor,event.shift_pressed)
 		if not pack_action.is_empty() and str(pack_action.action)!="none":

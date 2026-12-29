@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<g stroke="#191d15" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#383f30" d="M22 84l43-22 41 21v20l-41 19-43-19z"/>
+<path fill="#a49b70" d="M22 84l43-22 41 21-41 21z"/>
+<path fill="#69704f" d="M22 84l43 20v18l-43-19z"/>
+<path fill="#5b6545" d="M65 104l41-21v20l-41 19z"/>
+<path fill="#d2c19a" stroke-width="2" d="M30 90l12 6v7l-12-5zm66 1-13 6v7l13-6z"/>
+<!-- Imaginary carved lotus emblem, not a depiction of ordnance. -->
+<path fill="#8f6741" d="M65 93l-20-4-15-16 7-25 16 15 11-27 12 27 16-15 7 25-16 16z"/>
+<path fill="#caa36b" d="M65 93l-17-12-11-33 16 15z"/>
+<path fill="#dcc18a" d="M65 93L52 64l12-28 12 28z"/>
+<path fill="#ad8150" d="M65 93l11-29 16-16-9 33z"/>
+<path fill="#e1c89b" stroke-width="2" d="M65 50l-5 15 5 10 5-10z"/>
+<path fill="#bf9960" d="M30 73l20 8 15 12-20-4z"/>
+<path fill="#946d47" d="M99 73l-21 8-13 12 18-4z"/>
+<path fill="#e5c181" stroke-width="1.5" d="M58 90l7-7 7 7-7 5z"/>
+</g></svg>

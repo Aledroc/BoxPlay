@@ -1,6 +1,7 @@
 extends Node2D
 ## Shared, finite field props. The mission authority owns every transaction.
-const TYPES=["field_lantern","field_lure"]
+const TYPES=["field_lantern","field_lure","field_lotus","field_stasis"]
+const WARD_VISUAL=preload("res://world/missions/field_ward_visual.gd")
 const REACH=44.
 const MAX_DEVICES=12
 var world:MissionWorld
@@ -29,14 +30,20 @@ func _label(size:int)->Label:
  l.hide()
  return l
 func is_device(kind:String)->bool:return kind in TYPES
-func _name(kind:String)->String:return "ДЕЖУРНЫЙ СВЕТ" if kind=="field_lantern" else "ПОГРЕМУШКА"
+func _name(kind:String)->String:return str({"field_lantern":"ДЕЖУРНЫЙ СВЕТ","field_lure":"ПОГРЕМУШКА","field_lotus":"КОЛЮЧИЙ ЛОТОС","field_stasis":"ПОРОГ"}.get(kind,kind))
+func _ward(r:Dictionary)->bool:return r.kind in ["field_lotus","field_stasis"]
+func _empty(r:Dictionary)->bool:return float(r.remaining)<=0. or (_ward(r) and int(r.reserve)<=0)
 func _tier(r:Dictionary,b:String,n:int)->bool:return r.branch==b and int(r.level)>=n
-func _duration(r:Dictionary)->float:return (75. if r.kind=="field_lantern" else 24.)*(1.4 if _tier(r,"a",1) else 1.)
-func _radius(r:Dictionary)->float:return (190. if r.kind=="field_lantern" else 150.)*(1.25 if _tier(r,"a",2) else 1.)
+func _duration(r:Dictionary)->float:
+ if _ward(r):return 90.*(1.35 if (r.kind=="field_lotus" and _tier(r,"a",2)) or (r.kind=="field_stasis" and _tier(r,"a",3)) else 1.)
+ return (75. if r.kind=="field_lantern" else 24.)*(1.4 if _tier(r,"a",1) else 1.)
+func _radius(r:Dictionary)->float:
+ if _ward(r):return 55. if r.kind=="field_lotus" else 78.
+ return (190. if r.kind=="field_lantern" else 150.)*(1.25 if _tier(r,"a",2) else 1.)
 func deliver(kind:String,pos:Vector2,mods:Dictionary)->int:
  if world._is_lan_client() or not is_device(kind) or not pos.is_finite():return 0
  for id in devices.keys():
-  if float(devices[id].remaining)<=0.:devices.erase(id)
+  if _empty(devices[id]):devices.erase(id)
  if devices.size()>=MAX_DEVICES:return 0
  if not world.is_spawn_pos_walkable(pos,12.):
   for i in 12:
@@ -46,6 +53,8 @@ func deliver(kind:String,pos:Vector2,mods:Dictionary)->int:
  var r:Dictionary={"kind":kind,"pos":pos,"branch":str(mods.get("branch_id","a")),"level":clampi(int(mods.get("pack_level",0)),0,3),"remaining":0.,"active":false,"carrier":0,"operator":0,"warmup":0.,"reserve":0,"hp":0.,"origin":pos}
  r.remaining=_duration(r)
  if kind=="field_lure" and _tier(r,"a",3):r.reserve=1
+ if _ward(r):
+  r.reserve=(3 if kind=="field_lotus" else 5)+int(_tier(r,"a",1));r.seen={};r.started=false
  devices[id]=r
  _sync_art()
  return id
@@ -57,7 +66,7 @@ func _near(p:PlayerEntity)->int:
  for id in devices:
   var r:Dictionary=devices[id]
   if int(r.carrier)==p.player_index:return int(id)
-  if int(r.carrier)!=0:continue
+  if int(r.carrier)!=0 or _empty(r):continue
   var d:=p.global_position.distance_to(Vector2(r.pos))
   if d<dist:dist=d;best=int(id)
  return best
@@ -68,15 +77,16 @@ func action_for(p:PlayerEntity,shift:bool=false)->Dictionary:
  var r:Dictionary=devices[id]
  if int(r.carrier)==p.player_index:
   return {"id":id,"action":"place","caption":"[E] ПОСТАВИТЬ"}
- if float(r.remaining)<=0.:return {}
+ if _empty(r):return {}
  if shift:
   if r.kind=="field_lantern" and _tier(r,"b",2) and not r.active and int(r.operator)==0:
    return {"id":id,"action":"carry","caption":"[SHIFT+E] ПЕРЕНЕСТИ"}
   return {}
  if int(r.operator)>0:
   if int(r.operator)==p.player_index:return {"id":id,"action":"cancel","caption":"[E] ПРЕРВАТЬ"}
+  if _ward(r) and float(r.warmup)>.15:return {"id":id,"action":"confirm","caption":"[E] ПОДТВЕРДИТЬ НАПАРНИКУ"}
   return {}
- return {"id":id,"action":"off" if r.active else "on","caption":"[E] ПОГАСИТЬ" if r.active else "[E] ВКЛЮЧИТЬ"}
+ return {"id":id,"action":"off" if r.active else "on","caption":("[E] ОТКЛЮЧИТЬ" if _ward(r) else "[E] ПОГАСИТЬ") if r.active else "[E] ВКЛЮЧИТЬ"}
 func interact(p:PlayerEntity,shift:bool=false)->bool:
  if world._is_lan_client():return false
  var a:=action_for(p,shift)
@@ -91,9 +101,13 @@ func interact(p:PlayerEntity,shift:bool=false)->bool:
    r.active=false
   "cancel":
    r.operator=0;r.warmup=0.
+  "confirm":
+   var operator:=world._get_player_by_index(int(r.operator))
+   if not _eligible(operator) or operator.health<float(r.hp)-.01 or operator.global_position.distance_to(Vector2(r.origin))>13. or operator.global_position.distance_to(Vector2(r.pos))>REACH:return false
+   r.warmup=minf(float(r.warmup),.15)
   "on":
    r.operator=p.player_index;r.hp=p.health;r.origin=p.global_position
-   r.warmup=.45 if ((r.kind=="field_lantern" and _tier(r,"b",1)) or (r.kind=="field_lure" and _tier(r,"b",2))) else 1.2
+   r.warmup=.45 if ((r.kind=="field_lantern" and _tier(r,"b",1)) or (r.kind=="field_lure" and _tier(r,"b",2)) or (r.kind=="field_lotus" and _tier(r,"b",1)) or (r.kind=="field_stasis" and _tier(r,"b",2))) else 1.2
  _sync_art()
  return true
 
@@ -113,17 +127,25 @@ func tick(dt:float)->void:
      r.warmup=maxf(0.,float(r.warmup)-dt)
      if float(r.warmup)<=0.:
       r.operator=0;r.active=true
+      if _ward(r):r.started=true
       p.play_action_sound("CLICK.wav",240.,.5)
       continue
-   if r.active:
+   # A control ward has a finite mission lifetime after its first start.
+   var expires_while_off:bool=_ward(r) and bool(r.get("started",false)) and not (r.kind=="field_lotus" and _tier(r,"b",3))
+   if r.active or (expires_while_off and not _empty(r)):
     r.remaining=maxf(0.,float(r.remaining)-dt)
     if float(r.remaining)<=0.:
      r.active=false
-     if int(r.reserve)>0:r.reserve=0;r.remaining=_duration(r)
+     if r.kind=="field_lure" and int(r.reserve)>0:r.reserve=0;r.remaining=_duration(r)
+     elif _ward(r):_expire_ward(r)
   scan_timer-=dt
   if scan_timer<=0.:
    scan_timer=.5
-   _update_lures()
+   var scan_needed:bool=devices.values().any(func(r):return bool(r.active) and (r.kind=="field_lure" or _ward(r))) or not lure_members.is_empty()
+   if scan_needed:
+    var actors:Array=get_tree().get_nodes_in_group("zombies")
+    _update_lures(actors)
+    _update_wards(actors)
  _sync_art()
  _update_prompt()
  audio_timer-=dt
@@ -135,31 +157,65 @@ func tick(dt:float)->void:
     if r.kind=="field_lure" and r.active and local.global_position.distance_to(Vector2(r.pos))<240.:
      get_node("/root/SoundManager").play_sound_positional("CLICK.wav",local.global_position,Vector2(r.pos),240.,.55)
 
-# Only ordinary virtual characters participate; no spawning or damage changes.
-func _update_lures()->void:
+# Only ordinary virtual game characters participate in lure behavior.
+# Cache prior members, release them without scanning the world when off.
+var lure_members:Dictionary={}
+func _update_lures(actors:Array)->void:
+ for id in lure_members.keys():
+  if not devices.has(id) or not bool(devices[id].active):
+   _release_lure(id)
  for id in devices:
   var r:Dictionary=devices[id]
-  if r.kind!="field_lure" or not art.has(id):continue
+  if r.kind!="field_lure" or not art.has(id) or not r.active:continue
   var root:Node2D=art[id]
-  root.set_meta("operation_lure_active",r.active)
+  root.set_meta("operation_lure_active",true)
   var members:Array=[]
-  for z in get_tree().get_nodes_in_group("zombies"):
+  for z in actors:
    if not z is ZombieEntity or z.get_script()!=preload("res://entities/zombie.gd") or z.zombie_variant!="normal" or z.is_dead or z.is_patrolling:continue
    if z.has_meta("operation_lure_target") and not is_instance_valid(z.get_meta("operation_lure_target")):z.remove_meta("operation_lure_target")
-   if z.global_position.distance_to(Vector2(r.pos))>_radius(r):continue
+   if z.global_position.distance_squared_to(Vector2(r.pos))>_radius(r)*_radius(r):continue
    if z.has_meta("operation_lure_target") and z.get_meta("operation_lure_target")==root:members.push_front(z)
    elif not z.has_meta("operation_lure_target"):members.append(z)
-  if r.active:
-   for z in members.slice(0,6):
-    if not z.has_meta("operation_lure_target") or z.get_meta("operation_lure_target")!=root:z.set_meta("operation_lure_target",root);z.path_refresh_timer=0.
-  for z in get_tree().get_nodes_in_group("zombies"):
-   if z is ZombieEntity and z.has_meta("operation_lure_target") and z.get_meta("operation_lure_target")==root and (not r.active or not z in members.slice(0,6)):
-    z.remove_meta("operation_lure_target");z.path_refresh_timer=0.
+  members=members.slice(0,6)
+  for z in lure_members.get(id,[]):
+   if is_instance_valid(z) and not z in members and z.has_meta("operation_lure_target") and z.get_meta("operation_lure_target")==root:z.remove_meta("operation_lure_target");z.path_refresh_timer=0.
+  for z in members:
+   if not z.has_meta("operation_lure_target") or z.get_meta("operation_lure_target")!=root:z.set_meta("operation_lure_target",root);z.path_refresh_timer=0.
+  lure_members[id]=members
+func _release_lure(id:int)->void:
+ var root:Variant=art.get(id)
+ for z in lure_members.get(id,[]):
+  if is_instance_valid(z) and z.has_meta("operation_lure_target") and (not is_instance_valid(z.get_meta("operation_lure_target")) or z.get_meta("operation_lure_target")==root):
+   z.remove_meta("operation_lure_target");z.path_refresh_timer=0.
+ lure_members.erase(id)
+
+# Fantasy ward tokens apply existing non-damaging game statuses only.
+# Each individual NPC can receive at most one token from this prop.
+func _update_wards(actors:Array)->void:
+ for id in devices:
+  var r:Dictionary=devices[id]
+  if not _ward(r) or not r.active or _empty(r):continue
+  var status:StringName=DamageSystem.STATUS_STUN if r.kind=="field_lotus" else DamageSystem.STATUS_SLOW
+  for z in actors:
+   if not z is ZombieEntity or z.is_dead or z.is_ground_emerging() or z.monster_id in ["queen","tank"]:continue
+   if r.seen.has(z.get_instance_id()) or z.has_status(status) or z.global_position.distance_squared_to(Vector2(r.pos))>_radius(r)*_radius(r):continue
+   z.apply_status(status,1.8 if r.kind=="field_lotus" else (5. if _tier(r,"a",2) else 3.5))
+   if not z.has_status(status):continue
+   r.seen[z.get_instance_id()]=true
+   r.reserve=int(r.reserve)-1
+   if int(r.reserve)<=0:
+    _expire_ward(r)
+    break
+func _expire_ward(r:Dictionary)->void:
+ var was_available:bool=int(r.reserve)>0 or bool(r.active)
+ r.reserve=0;r.remaining=0.;r.active=false;r.operator=0;r.warmup=0.
+ if was_available and r.kind=="field_stasis" and _tier(r,"b",3):world._notify("ПОРОГ · РЕСУРС ИСЧЕРПАН")
 
 func _sync_art()->void:
  for id in art.keys():
   if not devices.has(id):
    art[id].set_meta("operation_lure_active",false)
+   _release_lure(int(id))
    art[id].queue_free();art.erase(id)
  for id in devices:
   var r:Dictionary=devices[id]
@@ -168,15 +224,20 @@ func _sync_art()->void:
    var s:=Sprite2D.new();s.name="Prop";s.texture=StratagemData.load_icon(r.kind);s.scale=Vector2.ONE*.32;s.position.y=-15.;root.add_child(s)
    GameGroundShadow.attach(root,s,"supplies",-2)
    var indicator:=Polygon2D.new();indicator.name="Indicator";indicator.polygon=PackedVector2Array([Vector2(-2,0),Vector2(0,-2),Vector2(2,0),Vector2(0,2)]);indicator.position=Vector2(1,-22);root.add_child(indicator)
-   var caption:=_label(10);caption.name="Status";caption.position=Vector2(-70,-50);caption.size=Vector2(140,16);root.add_child(caption)
+   var caption:=_label(10);caption.name="Status";caption.z_index=9;caption.position=Vector2(-70,18 if _ward(r) else -50);caption.size=Vector2(140,16);root.add_child(caption)
+   if _ward(r):
+    var glyph:=WARD_VISUAL.new();glyph.name="WardGround";glyph.z_index=-3;root.add_child(glyph)
    art[id]=root
   var root:Node2D=art[id]
   root.global_position=Vector2(r.pos)
   root.set_meta("operation_lure_active",r.kind=="field_lure" and r.active)
   root.get_node("Prop").position.y=-32. if int(r.carrier)>0 else -15.
   var indicator:Polygon2D=root.get_node("Indicator")
-  indicator.color=Color("#e5c777") if r.active else Color("#675e48")
-  if r.active and float(r.remaining)<10. and (_tier(r,"a",3) or _tier(r,"b",3)):indicator.color=Color("#d27743")
+  indicator.color=(Color("#90c5b7") if r.kind=="field_stasis" else Color("#e5c777")) if r.active else Color("#675e48")
+  if _ward(r):
+   var glyph:Node2D=root.get_node("WardGround");glyph.configure(r.kind,_radius(r),int(r.reserve),bool(r.active),_tier(r,"b",2) if r.kind=="field_lotus" else _tier(r,"b",1))
+   if _empty(r):indicator.color=Color("#4c5043")
+  if r.active and (float(r.remaining)<10. or (_ward(r) and int(r.reserve)==1)) and (_tier(r,"a",3) or _tier(r,"b",3)):indicator.color=Color("#d27743")
   var light:=root.get_node_or_null("WarmLight") as LocalLight
   if r.kind=="field_lantern" and r.active:
    if not is_instance_valid(light):
@@ -184,12 +245,14 @@ func _sync_art()->void:
     if is_instance_valid(light):light.name="WarmLight";light.position.y=-20.
   elif is_instance_valid(light):light.free()
   var local:=world._get_local_player()
-  var status:Label=root.get_node("Status");status.hide()
-  if is_instance_valid(local) and not local.map_open and local.global_position.distance_to(Vector2(r.pos))< (180. if _tier(r,"b",3) or (r.kind=="field_lure" and _tier(r,"b",1)) else 65.):
+  var status:Label=root.get_node("Status")
+  var status_visible:bool=is_instance_valid(local) and not local.map_open and local.global_position.distance_to(Vector2(r.pos))< (180. if _tier(r,"b",3) or (r.kind in ["field_lure","field_stasis"] and _tier(r,"b",1)) or (r.kind=="field_lotus" and _tier(r,"b",2)) else 65.)
+  status.visible=status_visible
+  if status_visible:
    status.text="%s · %dс"%[_name(r.kind),ceili(float(r.remaining))]
+   if _ward(r):status.text="%s · %s · %d"%[_name(r.kind),"АКТИВЕН" if r.active else ("ПУСТ" if _empty(r) else "ГОТОВ"),int(r.reserve)]
    if int(r.operator)>0:status.text="ЗАПУСК…"
-   if r.active and float(r.remaining)<10. and (_tier(r,"a",3) or _tier(r,"b",3)):status.text="ЗАРЯД НА ИСХОДЕ · %dс"%ceili(float(r.remaining))
-   status.show()
+   if r.active and (float(r.remaining)<10. or (_ward(r) and int(r.reserve)==1)) and (_tier(r,"a",3) or _tier(r,"b",3)):status.text="ЗАРЯД НА ИСХОДЕ · %d"% (int(r.reserve) if _ward(r) else ceili(float(r.remaining)))
 func _update_prompt()->void:
  prompt.hide()
  var p:=world._get_local_player()
@@ -199,7 +262,7 @@ func _update_prompt()->void:
  prompt.text=str(a.caption)
  if not action_for(p,true).is_empty() and a.action!="place":prompt.text+=" / SHIFT+E ПЕРЕНЕСТИ"
  prompt.size=Vector2(250,18)
- prompt.global_position=Vector2(r.pos)+Vector2(-125,8)
+ prompt.global_position=Vector2(r.pos)+Vector2(-125,34 if _ward(r) else 8)
  prompt.show()
 func state()->PackedFloat32Array:
  var wire:=PackedFloat32Array()
