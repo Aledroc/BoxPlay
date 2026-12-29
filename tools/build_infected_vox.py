@@ -20,7 +20,7 @@ existing_json=json.loads((args.project/'assets/sounds/SOURCES.json').read_text()
 for name in ['Creature.Zombie.Attack.wav','Creature.Zombie.Hit.wav','Creature.HitFloor.wav','Creature.Player.Scream.1.wav','Creature.Player.Scream.2.wav']:
  p=args.project/'assets/sounds/edited'/name
  meta=existing_json.get(name,{})
- if p.exists() and meta.get('license')=='CC0-1.0':inputs.append((p,meta['source_url'],'CC0-1.0, existing project effect',hashlib.sha1(p.read_bytes()).hexdigest()))
+ if not any('commons.wikimedia.org' in item[1] for item in inputs) and p.exists() and meta.get('license')=='CC0-1.0':inputs.append((p,meta['source_url'],'CC0-1.0, existing project effect',hashlib.sha1(p.read_bytes()).hexdigest()))
 if not inputs:raise SystemExit('No authorized clips available')
 def run(*a,**kw):return subprocess.check_output(a,stderr=subprocess.DEVNULL,**kw)
 def decoded(p):
@@ -98,6 +98,9 @@ def output(family,role,variant,custom=None):
   a=a[start:start+wanted]
  else:start=0
  if len(a)<SR*.12:raise SystemExit('empty cue')
+ peak=max(abs(v) for v in a)
+ gain=min(.16*32767/max(1.,rms(a)),.86*32767/max(1,peak))
+ a=array.array('h',(max(-32767,min(32767,round(v*gain))) for v in a))
  with tempfile.NamedTemporaryFile(suffix='.raw') as raw:
   raw.write(a.tobytes());raw.flush()
   real_duration=len(a)/(SR*rate)
