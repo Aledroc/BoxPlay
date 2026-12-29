@@ -3124,6 +3124,7 @@ func _add_cargo(point: Vector2, destination: Vector2) -> void:
 # Drop both ordinary and discovered quest cargo at its latest accessible
 # carrying point. Preserve the existing sprite, identity and delivery count.
 func _release_cargo(item:Dictionary,desired:Vector2)->void:
+	if item.has("courier_slot") and is_instance_valid(mission.field_packs):mission.field_packs.courier.clear_item(int(item.courier_slot),item)
 	var box:Sprite2D=item.box
 	var last_safe:Vector2=item.get("last_cargo_pos",box.global_position)
 	var point:Vector2=mission.mission_cargo_drop_position(desired,last_safe)
@@ -3135,7 +3136,7 @@ func _release_cargo(item:Dictionary,desired:Vector2)->void:
 
 func put_down(player: PlayerEntity) -> void:
 	for item in cargo:
-		if item.carrier == player:
+		if item.carrier == player and not item.has("courier_slot"):
 			_release_cargo(item,player.global_position)
 			item.ignore_until_exit = player
 			mission.set_carrying(player, false)
@@ -3154,19 +3155,24 @@ func _tick_cargo(delta := 0.0) -> void:
 				box.hide()
 				continue
 			item["revealed"]=true
+			box.set_meta("courier_candidate",true)
 			state["found"]=int(state.get("found",0))+1
 			box.show()
 			mission.notify_objective_message(self,"ТАЙНИК НАЙДЕН · %d/%d" % [state["found"],params.count])
+		var courier_id:=int(item.get("courier_slot",0))
+		if courier_id>0 and (not is_instance_valid(item.carrier) or not is_instance_valid(mission.field_packs) or not mission.field_packs.courier.owns_item(courier_id,item,item.carrier)):
+			_release_cargo(item,Vector2(item.get("last_carrier_pos",box.global_position)))
+			continue
 		if not is_instance_valid(item.carrier) or item.carrier not in players:
 			# If the carrier disappeared, restore the same box at the last
 			# observed location, with its previously confirmed dry fallback.
 			if not box.visible and item.has("last_cargo_pos"):
 				var last_carrier:Vector2=item.get("last_carrier_pos",item.last_cargo_pos)
 				if is_instance_valid(item.carrier):last_carrier=item.carrier.global_position
-				if is_instance_valid(item.carrier):mission.set_carrying(item.carrier,false)
+				if is_instance_valid(item.carrier) and courier_id==0:mission.set_carrying(item.carrier,false)
 				_release_cargo(item,last_carrier)
 				item.erase("ignore_until_exit")
-			elif is_instance_valid(item.carrier):mission.set_carrying(item.carrier,false)
+			elif is_instance_valid(item.carrier) and courier_id==0:mission.set_carrying(item.carrier,false)
 			load_progress = 0.0
 			item.carrier = null
 			box.visible = true
@@ -3194,7 +3200,8 @@ func _tick_cargo(delta := 0.0) -> void:
 		var last:Vector2=item.get("last_cargo_pos",box.global_position)
 		if carrier.global_position.distance_squared_to(last)>=64.0 and mission.mission_cargo_ground_valid(carrier.global_position):
 			item["last_cargo_pos"]=carrier.global_position
-		if carrier.global_position.distance_to(dropoff) > drop_radius:
+		var receive_radius:=drop_radius+float(mission.field_packs.courier.delivery_bonus(courier_id)) if courier_id>0 else drop_radius
+		if carrier.global_position.distance_to(dropoff) > receive_radius:
 			load_progress = 0.0
 			continue
 		if shell:
@@ -3202,7 +3209,9 @@ func _tick_cargo(delta := 0.0) -> void:
 			if load_progress < 0.99999:
 				continue
 			load_progress = 0.0
-		mission.set_carrying(carrier, false)
+		if courier_id>0:mission.field_packs.courier.clear_item(courier_id,item)
+		else:mission.set_carrying(carrier, false)
+		box.set_meta("courier_candidate",false)
 		if mode in ["demolition", "upload", "blackbox_hack", "search"]:
 			var slot := int(state.get("planted", state.get("delivered", 0)))
 			var receiver:Node2D=state.get("relay_prop",station_prop) if mode=="blackbox_hack" and state.get("data_retrieved",false) else station_prop

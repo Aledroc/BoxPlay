@@ -4686,7 +4686,7 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	if kind.begins_with("strat_strike:") and node is StrikeEffect:return node.network_visual_state()
 	if not kind.begins_with("mission_prop:"):return super._net_object_extra(node,kind)
 	var prop_kind:=kind.trim_prefix("mission_prop:")
-	var flags:=int(node.is_visible_in_tree())|int(bool(node.get_meta("escort_active",false)))*2
+	var flags:=int(node.is_visible_in_tree())|int(bool(node.get_meta("escort_active",false)))*2|int(bool(node.get_meta("courier_candidate",false)))*4
 	var data:=PackedInt32Array([int(node.get_meta("mission_prop_variant",0)),int(node.get_meta("mission_prop_objective",-1)),flags,node.z_index,roundi(node.global_rotation*1000.)])
 	if prop_kind=="jeep":
 		data.append(int(node.get("heading")));data.append(int(node.call("visual_phase")))
@@ -4791,6 +4791,7 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 		node.set_meta("mission_prop_objective",data[1])
 	var shown:=bool(data[2]&1)
 	if node.visible!=shown:node.visible=shown
+	if prop_kind=="samples":node.set_meta("courier_candidate",bool(data[2]&4))
 	if node.z_index!=data[3]:node.z_index=clampi(data[3],-8,20)
 	if prop_kind=="jeep" and data.size()>=7:
 		node.call("apply_network_frame",pos,data[5],data[6])

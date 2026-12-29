@@ -4,7 +4,7 @@ No external drawings; retain the exact eight illustrated body/strap projections.
 """
 from softpack import fitted_uv, R, B, O
 import math
-for kind in ('supply','medical','repair','survey'):
+for kind in ('supply','medical','repair','survey','courier'):
     rows=[]
     for i in range(8):
         a,b=fitted_uv(i,kind)

@@ -1,12 +1,14 @@
 extends Node2D
 ## Pure fictional game inventory. One mutable record per delivered pack;
 ## owner=0 means on the ground. Only authority changes ownership or stock.
-const TYPES:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey"]
+const TYPES:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier"]
 const REACH:=46.
 const REPAIR_REACH:=67.
 const REPAIR_REQUEST_SECONDS:=8.
 const SURVEY_MANAGER=preload("res://world/missions/field_survey.gd")
 var survey:RefCounted
+const COURIER_MANAGER=preload("res://world/missions/field_courier.gd")
+var courier:RefCounted
 var world:MissionWorld
 var packs:Dictionary={}
 var sessions:Dictionary={}
@@ -18,22 +20,22 @@ var prompt:Label
 var team_labels:Dictionary={}
 
 func setup(w:MissionWorld)->void:
- world=w;y_sort_enabled=true;survey=SURVEY_MANAGER.new();survey.setup(self,w)
+ world=w;y_sort_enabled=true;survey=SURVEY_MANAGER.new();survey.setup(self,w);courier=COURIER_MANAGER.new();courier.setup(self,w)
  prompt=Label.new();prompt.z_index=9;prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE
  prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD);prompt.add_theme_font_size_override("font_size",12)
  prompt.add_theme_color_override("font_color",Color("#d9d4a0"));prompt.add_theme_color_override("font_outline_color",Color("#141b11"));prompt.add_theme_constant_override("outline_size",4)
  prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;add_child(prompt);prompt.hide()
 
 func is_pack(id:String)->bool:return id in TYPES
-func _name(id:String)->String:return str({"pack_supply":"ТЫЛОВИК","pack_medical":"ШОВ","pack_repair":"КЛЁПКА","pack_survey":"ФАРА"}.get(id,"РАНЕЦ"))
+func _name(id:String)->String:return str({"pack_supply":"ТЫЛОВИК","pack_medical":"ШОВ","pack_repair":"КЛЁПКА","pack_survey":"ФАРА","pack_courier":"СВЯЗКА"}.get(id,"РАНЕЦ"))
 func _owned(slot:int)->int:
  for uid in packs:
   if int(packs[uid].owner)==slot:return int(uid)
  return 0
-func _eligible(p:PlayerEntity)->bool:
- return not world._finished and world._rescue_claim_eligible(p) and not p.carrying_cargo and not p.is_diving and not p.is_stunned() and not p.is_healing and not p.stratagem_input_active and not p.stratagem_holding and not p.operation_grenade_selected and p.brush_clear_timer<=0. and not p.is_fitting_backwear() and not is_instance_valid(p.network_mech)
-func _context(p:PlayerEntity,allow_jeep:bool=false)->bool:
- if not _eligible(p):return false
+func _eligible(p:PlayerEntity,allow_cargo:bool=false)->bool:
+ return not world._finished and world._rescue_claim_eligible(p) and (allow_cargo or not p.carrying_cargo) and not p.is_diving and not p.is_stunned() and not p.is_healing and not p.stratagem_input_active and not p.stratagem_holding and not p.operation_grenade_selected and p.brush_clear_timer<=0. and not p.is_fitting_backwear() and not is_instance_valid(p.network_mech)
+func _context(p:PlayerEntity,allow_jeep:bool=false,allow_cargo:bool=false)->bool:
+ if not _eligible(p,allow_cargo):return false
  if world.field_terminal_enabled() and not world._nearest_field_terminal_offer(p,50.).is_empty():return false
  if not world._nearest_medical_search(p,36.).is_empty() or not world._nearest_archive_action(p,48.,true).is_empty() or not world._nearest_rescue_prepare(p,34.,true).is_empty() or not world._nearest_capture_prepare(p,42.,true).is_empty() or not world._nearest_dispatch_action(p,42.,true).is_empty():return false
  if world._medical_stock_eligible(p) and not world._nearest_medical_stock(p,36.).is_empty():return false
@@ -53,7 +55,7 @@ func deliver(kind:String,pos:Vector2,mods:Dictionary)->int:
   if int(packs[uid].owner)==0 and int(packs[uid].charges)==0:packs.erase(uid)
  var uid:=next_id;next_id+=1
  var branch:=str(mods.get("branch_id","a"));var level:=clampi(int(mods.get("pack_level",0)),0,3)
- packs[uid]={"kind":kind,"owner":0,"pos":pos,"charges":3+int(branch=="a" and level>=1),"level":level,"branch":branch,"cooldown":0.,"rebated":false}
+ packs[uid]={"kind":kind,"owner":0,"pos":pos,"charges":1 if kind=="pack_courier" else 3+int(branch=="a" and level>=1),"level":level,"branch":branch,"cooldown":0.,"rebated":false}
  _sync_art();return uid
 
 func _near_ground(p:PlayerEntity)->int:
@@ -68,7 +70,7 @@ func _near_ground(p:PlayerEntity)->int:
 func _needs(p:PlayerEntity,kind:String,record:Dictionary)->bool:
  if not is_instance_valid(p) or p.is_dead or p.input_locked or p.airlift_active or p.is_healing or not p.visible:return false
  if kind=="pack_supply":return p.field_supply_available()
- if kind in ["pack_repair","pack_survey"]:return false
+ if kind in ["pack_repair","pack_survey","pack_courier"]:return false
  return p.health<p.max_health-.01 or (str(record.branch)=="a" and int(record.level)>=3 and (p.is_burning() or p.is_poisoned()))
 
 func _target(p:PlayerEntity,record:Dictionary)->PlayerEntity:
@@ -151,6 +153,9 @@ func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
  var held:=_owned(slot)
  var request:=_request_for_driver(slot)
  if drop and request>0:return {"action":"approve","pos":p.global_position}
+ if held>0 and packs[held].kind=="pack_courier" and (drop or p.carrying_cargo or int(packs[held].charges)==0):
+  var courier_action:Dictionary=courier.action_for(p,held,drop)
+  if not courier_action.is_empty():return courier_action
  if repair_requests.has(slot):return {"action":"cancel_request","pos":p.global_position,"caption":"ОЖИДАНИЕ · [E] ОТМЕНА"}
  if drop:return {"action":"drop","id":held} if held>0 and _eligible(p) else {}
  var surveying:Dictionary=survey.action_for(p) if not survey.pending.is_empty() else {}
@@ -161,7 +166,7 @@ func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
  if not _context(p,fixing or near_repair) or p.is_aiding_ally():return {}
  if near>0:
   var rec:Dictionary=packs[near]
-  return {"action":"take","id":near,"pos":rec.pos,"caption":"[E] %s · %d ПОРЦ."%[_name(rec.kind),rec.charges]}
+  return {"action":"take","id":near,"pos":rec.pos,"caption":("[E] СВЯЗКА · РАНЕЦ" if rec.kind=="pack_courier" else "[E] %s · %d ПОРЦ."%[_name(rec.kind),rec.charges])}
  if held<=0:return {}
  var rec:Dictionary=packs[held]
  if fixing:
@@ -169,6 +174,7 @@ func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
   if is_instance_valid(car) and int(rec.charges)>0 and float(rec.cooldown)<=0. and not _repair_busy(car):
    return {"action":"repair","id":held,"vehicle":car,"pos":car.global_position,"caption":"[E] КЛЁПКА · %d · %s"%[rec.charges,"ЗАПРОС" if _driver_slot(car)>0 else "ПОМОЩЬ"]}
   return {"action":"none","pos":p.global_position,"caption":"КЛЁПКА · %d · [SHIFT+E] СНЯТЬ"%rec.charges}
+ if rec.kind=="pack_courier":return courier.action_for(p,held)
  if rec.kind=="pack_survey":
   if int(rec.charges)>0 and float(rec.cooldown)<=0.:return {"action":"survey_start","id":held,"pos":p.global_position,"caption":"[E] ФАРА · %d · ПОИСК"%rec.charges}
   return {"action":"none","pos":p.global_position,"caption":"ФАРА · %d · [SHIFT+E] СНЯТЬ"%rec.charges}
@@ -182,6 +188,9 @@ func interact(p:PlayerEntity,drop:bool=false)->bool:
  var a:=action_for(p,drop)
  var slot:=p.player_index
  match str(a.get("action","")):
+  "courier_load":return courier.load_document(p,int(a.id))
+  "courier_transfer":return courier.begin_transfer(p,int(a.id),int(a.target))
+  "courier_confirm_drop":return courier.confirm_drop(p)
   "survey_start":return survey.start(p,int(a.id))
   "survey_confirm":return survey.begin_confirm(p,int(a.owner))
   "survey_cancel":survey.cancel_owner(slot);return true
@@ -217,6 +226,7 @@ func drop_for(p:PlayerEntity)->void:
   if int(repair_requests[helper].driver)==slot:repair_requests.erase(helper)
  var uid:=_owned(slot)
  if uid==0:return
+ if packs[uid].kind=="pack_courier":courier.release_for(p,uid)
  var rec:Dictionary=packs[uid];rec.owner=0;rec.pos=p.global_position
  if is_pack(str(p.get_meta("operation_backwear",""))):world._equip_operation_backwear(p,"")
  _sync_art()
@@ -226,6 +236,8 @@ func _end(slot:int,complete:bool)->void:
  var s:Dictionary=sessions[slot];sessions.erase(slot)
  var p:=world._get_player_by_index(slot);var q:=world._get_player_by_index(int(s.target))
  world._clear_ally_aid_pose(p)
+ if s.has("courier_transfer"):
+  courier.finish_transfer(p,q,s,complete);return
  if s.has("survey_owner"):
   survey.end_confirm(slot,s,complete);return
  if not complete or world._is_lan_client() or not packs.has(int(s.id)):return
@@ -266,6 +278,11 @@ func tick(dt:float)->void:
    if float(r.ttl)<=0. or not _can_service(p,car,int(r.id),int(r.driver)):repair_requests.erase(slot)
   for slot in sessions.keys():
    var s:Dictionary=sessions[slot];var p:=world._get_player_by_index(int(slot));var q:=world._get_player_by_index(int(s.target))
+   if s.has("courier_transfer"):
+    if not courier.valid_transfer(p,q,s):_end(int(slot),false);continue
+    s.remaining=maxf(0.,float(s.remaining)-dt);world._update_ally_aid_pose(p,q,1.-float(s.remaining)/float(s.duration))
+    if float(s.remaining)<=0.:_end(int(slot),true)
+    continue
    if s.has("survey_owner"):
     if not survey.valid_confirm(p,s):_end(int(slot),false);continue
     s.remaining=maxf(0.,float(s.remaining)-dt);_repair_pose(p,s.pos,1.-float(s.remaining)/float(s.duration))
@@ -283,6 +300,7 @@ func tick(dt:float)->void:
    s.remaining=maxf(0.,float(s.remaining)-dt);world._update_ally_aid_pose(p,q,1.-float(s.remaining)/float(s.duration))
    if float(s.remaining)<=0.:_end(int(slot),true)
  survey.tick(dt)
+ courier.tick(dt)
  _update_prompt()
  _update_team_labels()
 
@@ -311,6 +329,7 @@ func _update_team_labels()->void:
  if is_instance_valid(repair_hint):repair_hint.hide()
  if not is_instance_valid(local) or local.is_dead or local.map_open:return
  var rid:=_owned(local.player_index)
+ if rid>0 and packs[rid].kind=="pack_courier":courier.team_hint(local)
  if rid>0 and packs[rid].kind=="pack_repair" and packs[rid].branch=="b" and int(packs[rid].level)>=2:
   var nearest:JeepM151;var dist:=140.
   for car in get_tree().get_nodes_in_group("vehicles"):
@@ -399,4 +418,4 @@ func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array,requests:Packe
   else:world._update_ally_aid_pose(p,q,1.-poses[i+3]/maxf(.01,poses[i+4]))
  for slot in sessions:
   if not next.has(slot):world._clear_ally_aid_pose(world._get_player_by_index(int(slot)))
- sessions=next;_sync_art();survey.apply_state(surveys,memories)
+ sessions=next;_sync_art();survey.apply_state(surveys,memories);courier.sync_speed()
