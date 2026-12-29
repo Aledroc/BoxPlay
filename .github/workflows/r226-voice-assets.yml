@@ -1,0 +1,28 @@
+name: R226 prepare short infected voices
+on:
+  push:
+    branches: [qa/r226-infected-voice-assets]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire explicitly public domain human vocal recordings and cut game clips
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+          mkdir -p "$RUNNER_TEMP/vox-source" "$RUNNER_TEMP/vox-output"
+          cd "$RUNNER_TEMP/vox-source"
+          curl -fsSL --max-time 25 -A 'BlackLotusAssetReview/1.0 (public domain field recording)' 'https://upload.wikimedia.org/wikipedia/commons/7/71/Monster_growls.ogg' -o monster_growls.ogg || rm -f monster_growls.ogg
+          curl -fsSL --max-time 25 -A 'BlackLotusAssetReview/1.0 (public domain field recording)' 'https://upload.wikimedia.org/wikipedia/commons/3/36/Monster_growls_2.ogg' -o monster_growls_2.ogg || rm -f monster_growls_2.ogg
+          python3 "$GITHUB_WORKSPACE/tools/build_infected_vox.py" --source-dir "$RUNNER_TEMP/vox-source" --project "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/vox-output"
+          cd "$RUNNER_TEMP/vox-output"
+          for file in *.ogg VOX_SOURCES.json vox_preview.mp3; do
+            echo "VOX_FILE_START $file"
+            base64 -w 2048 "$file" | sed "s/^/VOX_DATA $file /"
+            echo "VOX_FILE_END $file"
+          done
