@@ -39,6 +39,7 @@ const FIELD_ART:Dictionary={
 	"inspect":preload("res://assets/missions/field_inspection_table.svg"),
 	"ledger":preload("res://assets/missions/warehouse_manifest.svg"),
 	"escort_intake":preload("res://assets/missions/escort_cargo.png"),
+	"escort_route_chart":preload("res://assets/missions/breach_route_sheet.svg"),
 	"stamps":preload("res://assets/missions/depot_receipt_checked.svg"),
 	"audit":preload("res://assets/missions/side_field_diary.svg"),
 	"arcade":preload("res://assets/missions/blackbox_record.svg"),
@@ -49,6 +50,7 @@ const FIELD_ART:Dictionary={
 	"rotate":preload("res://assets/missions/training_board_0.svg")
 }
 var _paper_mode:=false
+const ESCORT_CHART:=preload("res://ui/escort_route_chart.gd")
 const SURVEY_CHART:=preload("res://ui/survey_field_chart.gd")
 const CHRONICLE:=preload("res://world/missions/commander_chronicle.gd")
 const SEARCH_RECORD:=preload("res://world/missions/search_sector_record.gd")
@@ -113,6 +115,9 @@ static func make_survey_chart(actual:Array)->Dictionary:
 
 func configure_survey_chart(plan:Dictionary,origin:Vector2)->void:
 	_survey_plan=plan;_survey_origin=origin
+
+static func make_escort_route_chart(road:PackedVector2Array,actual:Array)->Dictionary:
+	return {"kind":"escort_route_chart","road":road.duplicate(),"target":actual.duplicate(),"values":[actual[0]],"solved":false}
 
 static func make_escort_intake(actual:Array)->Dictionary:
 	return {"kind":"escort_intake","target":actual.duplicate(),"values":[0],"solved":false}
@@ -327,7 +332,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
 	_instruction.visible=kind!="inspect"
-	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings","chronicle","escort_intake"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings","chronicle","escort_intake","escort_route_chart"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else ("ОСМОТРЕТЬ [ENTER]" if kind=="inspect" else "ПОДТВЕРДИТЬ [ENTER]")
 	_panel.paper_mode=_paper_mode;_panel.queue_redraw()
 	_screen.paper_mode=_paper_mode;_screen.queue_redraw()
@@ -384,6 +389,9 @@ func _refresh(note:String="")->void:
 		return
 	if puzzle.get("kind")=="survey_chart":
 		_refresh_survey_chart(note)
+		return
+	if puzzle.get("kind")=="escort_route_chart":
+		_refresh_escort_route_chart(note)
 		return
 	if puzzle.get("kind")=="escort_intake":
 		_refresh_escort_intake(note)
@@ -1174,6 +1182,45 @@ func _command_pack(action:String)->void:
 			_refresh("НЕ ВСЕ ПАПКИ ЗАПОЛНЕНЫ ТОЧНО · ИСПРАВЬТЕ");return
 	_refresh()
 
+# Real game waypoints instead of a random sequence of geometric symbols.
+func _mark_escort_endpoint(index:int)->void:
+	if not visible or puzzle.kind!="escort_route_chart" or bool(puzzle.solved):return
+	var marks:Array=puzzle.values
+	if index==0:
+		marks.resize(1);marks.append(0)
+	elif index==1 and marks.size()==2:
+		marks.append(1)
+	elif index==1 and marks.size()==1:
+		_refresh("СНАЧАЛА ОТМЕТЬТЕ ОТПРАВЛЕНИЕ");return
+	_refresh()
+
+func _refresh_escort_route_chart(note:String="")->void:
+	_instruction.text="Отметьте отправление и точку приёмки на путевом листе."
+	_reference.text="МАРШРУТ КОЛОННЫ · СЕВЕР ВВЕРХ"
+	_reference.add_theme_font_size_override("font_size",17)
+	_entered.text="ПОДТВЕРЖДЕНО %d / 2"%(puzzle.values.size()-1)
+	_entered.add_theme_font_size_override("font_size",13)
+	var col:=VBoxContainer.new();col.add_theme_constant_override("separation",5);_tiles.add_child(col)
+	var chart:=ESCORT_CHART.new();col.add_child(chart)
+	chart.configure(puzzle.road,puzzle.values.slice(1));chart.endpoint_selected.connect(_mark_escort_endpoint)
+	var row:=HBoxContainer.new();row.add_theme_constant_override("separation",5);col.add_child(row)
+	for index in 2:
+		var button:=Button.new()
+		button.text="А · ОТПРАВЛЕНИЕ" if index==0 else "Б · ПРИЁМКА"
+		button.custom_minimum_size=Vector2(172,33);button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		VietnamTheme.apply_button(button,13);_paper_tile(button,index in puzzle.values.slice(1))
+		button.pressed.connect(_mark_escort_endpoint.bind(index));row.add_child(button)
+	_status.text="ЛКМ по точкам или A/D · ENTER — подписать" if note.is_empty() else note
+
+func _command_escort_route_chart(action:String)->void:
+	match action:
+		"left","up":_mark_escort_endpoint(0)
+		"right","down":_mark_escort_endpoint(1)
+		"confirm":
+			if puzzle.values==puzzle.target:
+				puzzle.solved=true;solved.emit()
+			else:_refresh("ОТМЕТЬТЕ ОБЕ ТОЧКИ МАРШРУТА")
+
 # The same cargo artwork used during actual unloading, one lot per
 # physically loaded package. The player records the count and stamps.
 func _change_escort_intake(amount:int)->void:
@@ -1670,6 +1717,9 @@ func command(action:String)->void:
 		return
 	if puzzle.kind=="survey_chart":
 		_command_survey_chart(action)
+		return
+	if puzzle.kind=="escort_route_chart":
+		_command_escort_route_chart(action)
 		return
 	if puzzle.kind=="escort_intake":
 		_command_escort_intake(action)

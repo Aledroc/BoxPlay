@@ -15,21 +15,24 @@ func _ready()->void:
 		if offer.key=="search_bearings":offer["target"]=[130,126,126,129,128,128]
 		if offer.key=="commander_chronicle":offer["target"]=[3,0,5]
 		if offer.key=="escort_intake":offer["target"]=[1]
+		if offer.key=="escort_route_chart":
+			offer["road"]=PackedVector2Array([Vector2(123,456),Vector2(400,500),Vector2(900,1500)])
+			offer["target"]=[hash(offer.road),0,1]
 		offers[i]=offer
 	# A modified future metadata value, unknown key and non-byte dynamic
 	# value must all survive without trying to apply the static catalog.
 	var changed:Dictionary=CODEC.CATALOG[0].duplicate(true)
 	changed["pos"]=Vector2(101.125,103.75);changed["title"]="ИЗМЕНЁННОЕ НАЗВАНИЕ"
-	offers[45]=changed
-	offers[46]={"key":"future_record","kind":"new_game","pos":Vector2(500.25,250.125),"title":"БУДУЩАЯ ЗАПИСЬ","other":[1,2]}
+	offers[46]=changed
+	offers[47]={"key":"future_record","kind":"new_game","pos":Vector2(500.25,250.125),"title":"БУДУЩАЯ ЗАПИСЬ","other":[1,2]}
 	var dynamic:Dictionary=CODEC.CATALOG[1].duplicate(true)
 	dynamic["pos"]=Vector2(101,202);dynamic["target"]=[256]
-	offers[47]=dynamic
+	offers[48]=dynamic
 	var ms:Dictionary={"fto":offers,"ftb":13,"phase":"station"}
 	var packed:Dictionary=CODEC.pack_state(ms)
 	var decoded:Variant=CODEC.unpack_state(packed)
-	var checked:bool=CODEC.CATALOG.size()==45 and packed.has("ftc") and packed.get("fto",{}).size()==3 and decoded is Dictionary and decoded==ms
-	var old:Dictionary=CODEC.pack_state({"fto":{46:offers[46]}})
+	var checked:bool=CODEC.CATALOG.size()==46 and packed.has("ftc") and packed.get("fto",{}).size()==4 and decoded is Dictionary and decoded==ms
+	var old:Dictionary=CODEC.pack_state({"fto":{47:offers[47]}})
 	checked=checked and not old.has("ftc") and CODEC.unpack_state(old)==old
 	var truncated:Dictionary=packed.duplicate(true);truncated.ftc.resize(5)
 	var invalid:Dictionary=packed.duplicate(true);invalid.ftc[0]=255

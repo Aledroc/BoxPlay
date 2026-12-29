@@ -61,14 +61,15 @@ func _run()->void:
 	var gate:bool=obj.state.escort_check_time==0.0
 	var opened:=world._open_field_terminal(p)
 	var panel:Control=world._field_terminal
-	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
+	var actual_road:PackedVector2Array=obj.state.waypoints
+	var actual:bool=panel.puzzle.kind=="escort_route_chart" and panel.puzzle.road==actual_road and panel.puzzle.target==[hash(actual_road),0,1] and actual_road[-1]==obj.state.target_pos
+	panel.command("right");panel.command("confirm")
+	var wrong:bool=panel.visible and panel.puzzle.values==[hash(actual_road)] and not obj.state.escort_terminal_started
+	panel.command("left")
 	world._close_field_terminal();world._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
-	var a:bool=gate and opened and wrong and saved and not p.input_locked
+	var saved:bool=panel.puzzle.values==[hash(actual_road),0]
+	panel.command("right");panel.command("confirm")
+	var a:bool=gate and opened and actual and wrong and saved and not p.input_locked
 	var duration:=float(obj.route[1][3])
 	p.global_position=obj.cargo[0].box.global_position;obj.tick(.1)
 	p.global_position=obj.dropoff;obj.tick(.1)

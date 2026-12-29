@@ -1682,7 +1682,9 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"rescue_manifest","kind":"rescue_manifest","pos":mission.extract_pos,"title":"ПОСТ СПАСЕНИЯ  /  ВЕДОМОСТЬ ВОЗВРАТА","target":disposition}
 	if mode=="escort":
 		if stage<2 and not bool(state.get("escort_terminal_started",false)):
-			return {"key":"escort_waybill","kind":"map","pos":state.get("escort_check_pos",zone),"title":"ЛОТОС-СЕВЕР  /  ПУТЕВОЙ ЛИСТ"}
+			var waypoints:PackedVector2Array=state.get("waypoints",PackedVector2Array())
+			if waypoints.size()>=2:
+				return {"key":"escort_route_chart","kind":"escort_route_chart","pos":state.get("escort_check_pos",zone),"title":"ЛОТОС-СЕВЕР  /  ПУТЕВОЙ ЛИСТ","road":waypoints,"target":[hash(waypoints),0,1]}
 		if stage>=route.size() and bool(state.get("unloading",false)) and float(state.get("unload_progress",0.0))>=1.0 and not bool(state.get("escort_terminal_received",false)):
 			var jeep:Node2D=state.get("jeep")
 			var lots:=int(state.get("escort_loaded_lots",0))
@@ -1782,7 +1784,7 @@ func confirm_field_terminal(key:String)->bool:
 		state["rescue_terminal_received"]=true
 		mission.notify_objective_message(self,"РЕЕСТР СПАСЁННЫХ ПОДТВЕРЖДЁН")
 	elif mode=="escort":
-		if key=="escort_waybill":
+		if key in ["escort_waybill","escort_route_chart"]:
 			state["escort_terminal_started"]=true
 			mission.notify_objective_message(self,"ПУТЕВОЙ ЛИСТ · ОБРАБОТКА")
 		else:
@@ -1860,7 +1862,7 @@ func apply_remote_field_terminal_confirm(key: String) -> bool:
 		"commander_archive","commander_chronicle": state["commander_terminal_verified"] = true
 		"rescue_roster": state["rescue_terminal_started"] = true
 		"rescue_receipt","rescue_manifest": state["rescue_terminal_received"] = true
-		"escort_waybill": state["escort_terminal_started"] = true
+		"escort_waybill","escort_route_chart": state["escort_terminal_started"] = true
 		"escort_receipt","escort_intake": state["escort_terminal_received"] = true
 		"capture_roster": state["capture_terminal_started"] = true
 		"capture_register": state["capture_terminal_verified"] = true

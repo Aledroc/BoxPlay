@@ -46,13 +46,13 @@ func _run()->void:
 	p.global_position=pos
 	if not w._open_field_terminal(p):get_tree().quit(1);return
 	var panel:Control=w._field_terminal
-	var target:Array=panel.puzzle.target
-	panel.cursor=(int(target[0])+1)%3;panel.command("confirm")
-	var wrong:bool=panel.puzzle.values[0]==-1
-	panel.cursor=int(target[0]);panel.command("confirm")
+	var route:PackedVector2Array=obj.state.waypoints
+	panel.command("right");panel.command("confirm")
+	var wrong:bool=panel.visible and panel.puzzle.values==[hash(route)]
+	panel.command("left")
 	panel.leave_requested.emit();w._open_field_terminal(p)
-	var saved:bool=panel.puzzle.values[0]==target[0]
-	for i in [1,2]:panel.cursor=int(target[i]);panel.command("confirm")
+	var saved:bool=panel.puzzle.values==[hash(route),0]
+	panel.command("right");panel.command("confirm")
 	p.global_position=pos+Vector2(120,120);obj.tick(4.)
 	var box:Vector2=obj.cargo[0].box.global_position
 	var pickup:bool=status_matches(w,obj,"Груз","можно отойти",box)
@@ -76,7 +76,7 @@ func _run()->void:
 	var pending:bool=obj.state.unloading and obj.state.unload_progress==1.0 and not obj.done and status_matches(w,obj,"Приёмка [E]","приёмку груза",jeep.global_position)
 	await capture(w,p,"receipt",jeep.global_position)
 	if not w._open_field_terminal(p):get_tree().quit(1);return
-	for v in panel.puzzle.target:panel.cursor=int(v);panel.command("confirm")
+	panel.command("right");panel.command("confirm")
 	obj.tick(.1)
 	var c:bool=pending and obj.done and obj.state.escort_terminal_received and not panel.visible and not p.input_locked
 	print("ESCORT_GUIDANCE_RESULT seed=",seed_value," input_and_cargo=",a," processing_and_route=",b," receipt=",c)
