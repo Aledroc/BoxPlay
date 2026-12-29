@@ -1,7 +1,7 @@
 extends Node2D
 # Optional evacuation trolley on an existing rescue route. Never creates
 # a survivor, grants XP, modifies HP, or overrides the mission outcome.
-const EMPTY_PATH="res://assets/stratagems/field_stretcher.svg"
+const EMPTY_PATH="res://assets/stratagems/field_stretcher_base.svg"
 const PATIENT_PATH="res://assets/stratagems/field_stretcher_patient_body.svg"
 const PATIENT_1_PATH="res://assets/stratagems/field_stretcher_patient_body_1.svg"
 const FRONT_PATH="res://assets/stratagems/field_stretcher_foreground.svg"
@@ -224,7 +224,7 @@ func _sync_art(targets:Array=[])->void:
   root.global_position=t.node.global_position if occupied else Vector2(r.pos)
   root.visible=int(r.mode)!=3 and (int(r.mode)!=2 or occupied and t.node.visible)
   var patient:Sprite2D=root.get_node("Patient");var front:Sprite2D=root.get_node("FrontRail")
-  patient.visible=occupied;front.visible=occupied
+  patient.visible=occupied;front.visible=true
   if occupied:
    var walker:Node=t.node.get_node_or_null("RescueWalkerVisual")
    var path:=PATIENT_1_PATH if is_instance_valid(walker) and int(walker.get("variant"))==1 else PATIENT_PATH

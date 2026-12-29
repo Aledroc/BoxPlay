@@ -1227,7 +1227,7 @@ func _mark_escort_endpoint(index:int)->void:
 	_refresh()
 
 func _refresh_escort_route_chart(note:String="")->void:
-	_instruction.text="Отметьте отправление и точку приёмки на путевом листе."
+	_instruction.text="Отметьте отправление и приёмку."
 	_reference.text="МАРШРУТ КОЛОННЫ · СЕВЕР ВВЕРХ"
 	_reference.add_theme_font_size_override("font_size",17)
 	_entered.text="ПОДТВЕРЖДЕНО %d / 2"%(puzzle.values.size()-1)
@@ -1261,7 +1261,7 @@ func _change_escort_intake(amount:int)->void:
 	_refresh()
 
 func _refresh_escort_intake(note:String="")->void:
-	_instruction.text="Запишите число разгруженных партий и подпишите бланк."
+	_instruction.text="Укажите число партий и подпишите бланк."
 	_reference.text="КОЛОННА ПРИБЫЛА · ГРУЗ РАЗГРУЖЕН"
 	_reference.add_theme_font_size_override("font_size",17)
 	_entered.text="ПОЛЕВАЯ КВИТАНЦИЯ  /  ЛОТОС-СЕВЕР"
@@ -1280,7 +1280,7 @@ func _refresh_escort_intake(note:String="")->void:
 	var controls:=HBoxContainer.new();controls.add_theme_constant_override("separation",5);col.add_child(controls)
 	for direction in [-1,0,1]:
 		if direction==0:
-			var count:=_manifest_label("В БЛАНКЕ: %d"%int(puzzle.values[0]),16,Color("#3a301f"));count.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;controls.add_child(count)
+			var count:=_manifest_label("УЧТЕНО: %d"%int(puzzle.values[0]),16,Color("#3a301f"));count.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;controls.add_child(count)
 			continue
 		var button:=Button.new();button.text="−" if direction<0 else "+";button.custom_minimum_size=Vector2(34,31)
 		VietnamTheme.apply_button(button,16);_paper_tile(button,false);button.pressed.connect(_change_escort_intake.bind(direction));controls.add_child(button)

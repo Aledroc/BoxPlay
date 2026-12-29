@@ -50,7 +50,7 @@ func run()->void:
  var layered:Node2D=m.art[id]
  var base:Sprite2D=layered.get_node("Cart");var body:Sprite2D=layered.get_node("Patient");var rail:Sprite2D=layered.get_node("FrontRail")
  var original_face:float=r.face;r.face=-1.;m._sync_art(m._targets())
- check(layered.get_parent()==w.entities and layered.z_index==0 and base.z_index==body.z_index and body.z_index==rail.z_index and base.get_index()<body.get_index() and body.get_index()<rail.get_index() and base.flip_h and body.flip_h and rail.flip_h,"three surfaces in the same scene-depth item; near rail always last, even flipped")
+ check(layered.get_parent()==w.entities and layered.z_index==0 and base.z_index==body.z_index and body.z_index==rail.z_index and base.texture.resource_path.ends_with("field_stretcher_base.svg") and rail.visible and base.get_index()<body.get_index() and body.get_index()<rail.get_index() and base.flip_h and body.flip_h and rail.flip_h,"three surfaces in the same scene-depth item; near rail always last, even flipped")
  r.face=original_face;walker.variant=old_variant;m._sync_art(m._targets())
  var q:=w._spawn_player_for_slot(2);q.set_physics_process(false);w._equip_operation_actor(q,p);q.input_locked=false;q.global_position=n.global_position+Vector2(16,0)
  var joined:bool=m.interact(q);m.tick(.1);var pair:Dictionary=m.motion(n,p)
