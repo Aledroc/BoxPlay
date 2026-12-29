@@ -71,6 +71,7 @@ var message_box: VBoxContainer = null
 var station_rows: Dictionary = {}
 var optional_rows:Dictionary={}
 var tracked_side_index:int=-1
+var tracked_main_index:int=-1
 var tracked_find_id:=""
 
 class MissionMinimap extends Control:
@@ -81,6 +82,7 @@ class MissionMinimap extends Control:
 	var local_slot:int=0
 	var objective_data: Array[Dictionary] = []
 	var tracked_side_index:int=-1
+	var tracked_main_index:int=-1
 	var tracked_find_id:=""
 	var extract_pos: Vector2 = Vector2.ZERO
 	var landing_pos: Vector2 = Vector2.ZERO
@@ -413,6 +415,13 @@ class MissionMinimap extends Control:
 				draw_polyline(perimeter,Color(ZoneArt.INK,.9),3.0,true)
 				draw_polyline(perimeter,col,1.5,true)
 				if active:draw_circle(draw_p,2.0,col)
+			if not done and not failed and tracked_main_index>=0 and int(obj.get("main_index",-1))==tracked_main_index:
+				for corner in 4:
+					var d:=Vector2.from_angle(PI*.25+float(corner)*PI*.5)
+					var p:=draw_p+d*(r+4.)
+					var points:=PackedVector2Array([p-d*3.+d.orthogonal()*3.,p,p-d*3.-d.orthogonal()*3.])
+					draw_polyline(points,Color(ZoneArt.INK,.94),3.2,true)
+					draw_polyline(points,ZoneArt.MAP_ACTIVE,1.2,true)
 			# A tiny printed register glyph sits INSIDE the already-existing
 			# marker. It changes only while an actual terminal awaits input.
 			var terminal_ready:bool=bool(obj.get("terminal_ready",false)) and not done and not failed
@@ -920,7 +929,7 @@ func _build_minimap() -> void:
 	tactical_map.mouse_filter=Control.MOUSE_FILTER_STOP
 	tactical_map.gui_input.connect(_on_map_gui_input)
 	content.add_child(tactical_map)
-	var legend:=_mk_label("ЛКМ метка · ПКМ цель · TAB",10,Color("c3c6b5"))
+	var legend:=_mk_label("ЛКМ метка · ПКМ маршрут · TAB",10,Color("c3c6b5"))
 	legend.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(legend)
 
@@ -929,12 +938,18 @@ func _on_map_gui_input(event:InputEvent)->void:
 	if not is_instance_valid(_tactical_panel) or not _tactical_panel.visible:return
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_RIGHT:
 		var selected:=-1
+		var main:=-1
 		var distance:=15.
 		for obj in tactical_map.objective_data:
-			if not bool(obj.get("optional",false)) or (bool(obj.get("done",false)) and not bool(obj.get("resource_available",false))):continue
+			var main_id:=int(obj.get("main_index",-1))
+			var side_id:=int(obj.get("side_index",-1))
+			var done:=bool(obj.get("done",false))
+			if bool(obj.get("failed",false)):continue
+			if main_id<0 and (side_id<0 or not bool(obj.get("optional",false))):continue
+			if done and (main_id>=0 or not bool(obj.get("resource_available",false))):continue
 			var point:Vector2=Vector2(obj.pos)/tactical_map.map_size*tactical_map.size
 			var d:float=point.distance_to(event.position)
-			if d<distance:distance=d;selected=int(obj.get("side_index",-1))
+			if d<distance:distance=d;selected=side_id;main=main_id
 		var find_id:=""
 		for tr in tactical_map.trophies:
 			var id:=str(tr.get("find_id",""))
@@ -942,9 +957,10 @@ func _on_map_gui_input(event:InputEvent)->void:
 			var point:Vector2=Vector2(tr.pos)/tactical_map.map_size*tactical_map.size
 			var d:float=point.distance_to(event.position)
 			if d<minf(distance,10.):
-				distance=d;find_id=id;selected=-1
+				distance=d;find_id=id;selected=-1;main=-1
 		if not find_id.is_empty():
 			set_tracked_find("" if find_id==tracked_find_id else find_id)
+		elif main>=0:set_tracked_main(-1 if main==tracked_main_index else main)
 		else:set_tracked_side(-1 if selected==tracked_side_index else selected)
 		tactical_map.accept_event()
 		return
@@ -956,9 +972,11 @@ func _on_map_gui_input(event:InputEvent)->void:
 
 
 func set_tracked_side(index:int)->void:
+	tracked_main_index=-1
 	tracked_find_id=""
 	tracked_side_index=index
 	if is_instance_valid(tactical_map):
+		tactical_map.tracked_main_index=-1
 		tactical_map.tracked_find_id=""
 		tactical_map.tracked_side_index=index
 		tactical_map.queue_redraw()
@@ -971,6 +989,20 @@ func set_tracked_find(id:String)->void:
 		tactical_map.tracked_find_id=id
 		tactical_map.queue_redraw()
 	if is_instance_valid(command_surface):command_surface.queue_redraw()
+
+func set_tracked_main(index:int)->void:
+	set_tracked_side(-1)
+	tracked_main_index=index
+	if is_instance_valid(tactical_map):
+		tactical_map.tracked_main_index=index
+		tactical_map.queue_redraw()
+	if is_instance_valid(command_surface):command_surface.queue_redraw()
+
+func tracked_main()->Dictionary:
+	if tracked_main_index<0 or not is_instance_valid(tactical_map):return {}
+	for obj in tactical_map.objective_data:
+		if int(obj.get("main_index",-1))==tracked_main_index and not bool(obj.get("done",false)) and not bool(obj.get("failed",false)):return obj
+	return {}
 
 func tracked_find()->Dictionary:
 	if tracked_find_id.is_empty() or not is_instance_valid(tactical_map):return {}
@@ -1059,6 +1091,7 @@ func update_minimap(
 	if tactical_map != null and is_instance_valid(tactical_map):
 		tactical_map.set_data(m_size, p_pos, objs, ex_pos, ex_open, e_pos, slots, viewer_slot)
 		if tracked_side_index>=0 and tracked_side().is_empty():set_tracked_side(-1)
+		if tracked_main_index>=0 and (ex_open or tracked_main().is_empty()):set_tracked_main(-1)
 
 
 func set_squad_preparation(active:Array)->void:

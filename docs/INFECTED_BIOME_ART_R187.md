@@ -1,4 +1,4 @@
-# R187 — Heavy infected native vector art candidate
+# R187 — Heavy infected native vector art
 Bomber (carrier), Tank and Devil each gain four independently drawn native
 biome atlases. Bomber retains a fictional purple carrier vessel, now with new
 outer shapes and face-specific straps; Tank retains heavy body proportion and
@@ -16,5 +16,5 @@ Vector source is reproducible with Inkscape and packed losslessly to WebP.
 Checks: verify_heavy_biome_art (all three species, 96 direction/biome poses,
 actual atlas regions/cache and byte identity) and verify_infected_gait_profiles
 (all existing profiles). Both pass. Composites of Godot texture transforms
-reviewed, not physical GPU screenshots. Candidate stays outside main until
-owner approves the illustrated controls.
+reviewed, not physical GPU screenshots. Owner approved the illustrated controls
+on 29 December 2026; integrated into main.

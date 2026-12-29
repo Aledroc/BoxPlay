@@ -7414,6 +7414,7 @@ func _update_minimap(delta: float) -> void:
 			pin.pos=Vector2(offer.pos);search_area=false
 		obj_data.append({
 			"pos": pin.pos,
+			"main_index": i if phase=="station" else -1,
 			"codename": code,
 			"terminal_ready":not offer.is_empty(),
 			"terminal_caption":_terminal_map_caption(offer),

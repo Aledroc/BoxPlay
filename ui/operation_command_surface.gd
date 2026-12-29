@@ -375,7 +375,7 @@ func _course_optional(p:PlayerEntity)->Dictionary:
   return {} if bool(selected.get("background_processing",false)) else selected
  # During evac, manual optional selection remains possible while idle,
  # but an incidental nearby task must never divert the route.
- if mission.phase!="station" or p.carrying_cargo or _near_task(p):return {}
+ if mission.phase!="station" or p.carrying_cargo or _near_task(p) or not source.tracked_main().is_empty():return {}
  var job:=_nearby_optional(p)
  return {} if bool(job.get("background_processing",false)) else job
 
@@ -428,11 +428,18 @@ func route_bearing(target:Vector2)->Dictionary:
  var cardinals:=["С","СВ","В","ЮВ","Ю","ЮЗ","З","СЗ"]
  return {"reached":false,"degree":degree,"cardinal":cardinals[posmod(roundi(float(degree)/45.),8)],"direction":dir}
 
+func _course_record(p:PlayerEntity)->Dictionary:
+ var tracked:=_course_optional(p)
+ if tracked.is_empty() and mission.phase=="station" and not p.carrying_cargo:
+  tracked=source.tracked_main()
+ return tracked
+
 func _bearing(p:PlayerEntity)->void:
  var x:=size.x*.5;var top:=14.;var w:=minf(280.,size.x*.31)
  var r:=Rect2(x-w*.5,top,w,38)
  _plate(r,GOLD,.58)
- var tracked:=_course_optional(p)
+ var tracked:=_course_record(p)
+ var main_selected:=int(tracked.get("main_index",-1))>=0
  var title:=_navigation_title() if tracked.is_empty() else ("Терминал · "+str(tracked.get("terminal_caption","")).capitalize() if bool(tracked.get("terminal_ready",false)) else str(tracked.codename).capitalize())
  var route_color:=GOLD if tracked.is_empty() else Color("#d0bd7c")
  var target:Vector2=(Vector2(tracked.pos) if not tracked.is_empty() else _objective_target(p))-p.global_position
@@ -442,7 +449,7 @@ func _bearing(p:PlayerEntity)->void:
  var has_route:bool=not tracked.is_empty() or mission.phase=="extraction" or (mission.phase=="station" and mission.station_index>=0 and mission.station_index<mission.objectives.size())
  var heading:="%s %03d°"%[bearing_record.cardinal,int(bearing_record.degree)] if not reached else "НА МЕСТЕ"
  if not has_route:heading="ОЖИДАНИЕ"
- _text(Vector2(r.position.x+9,top+12),"КУРС · НАХ." if bool(tracked.get("finding",false)) else ("КУРС · ПОБОЧ." if not tracked.is_empty() else "КУРС"),10,MUTED,true,w*.36)
+ _text(Vector2(r.position.x+9,top+12),"КУРС · НАХ." if bool(tracked.get("finding",false)) else ("КУРС · ОСН." if main_selected else ("КУРС · ПОБОЧ." if not tracked.is_empty() else "КУРС")),10,MUTED,true,w*.36)
  _right(Vector2(r.end.x-9,top+12),heading,11,route_color,true)
  # A map-aligned dial with a two-dimensional arrow, readable independent
  # of player aim/facing direction. Up on screen is north on the map.
@@ -464,6 +471,7 @@ func _bearing(p:PlayerEntity)->void:
  _text(Vector2(r.position.x+9,top+31),title,12,CREAM,true,w-90.)
  _right(Vector2(r.end.x-9,top+31),distance,12,route_color,true)
  _last_layout["navigation_side_index"]=int(tracked.get("side_index",-1))
+ _last_layout["navigation_main_index"]=int(tracked.get("main_index",-1))
  _last_layout["navigation_title"]=title
  _last_layout["navigation_distance"]=roundi(target.length())
  _last_layout["navigation_bearing"]=int(bearing_record.degree)

@@ -1,4 +1,4 @@
-# R186 — Native organic mutant art candidate
+# R186 — Native organic mutant art
 New hand-authored vector geometry for Spitter and Swamper, each four biomes.
 Spitter retains the long purple tongue and distinct abdomen. Wet lobes,
 dry stone-like fungus plates, different rags and scalp growths vary by biome.
@@ -11,4 +11,4 @@ and spawn biome unchanged. Original appearance remains one third of encounters.
 
 Three targeted tests: verify_spitter_biome_art, verify_swamper_biome_art,
 verify_infected_gait_profiles. All pass, including 64 native composites.
-User preview delivered; candidate stays in local draft until visual approval.
+Owner approved the illustrated controls on 29 December 2026; integrated into main.
