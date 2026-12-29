@@ -295,6 +295,7 @@ static func clear(root:Node)->void:
 static func illustration_material(matte:float=0.)->ShaderMaterial:
 	var mat:=ShaderMaterial.new();mat.shader=ILLUSTRATION_LIGHT
 	mat.set_shader_parameter("matte_strength",matte)
+	preload("res://assets/characters/painted_surface_cache.gd").bind_material(mat)
 	return mat
 
 # Sample the alpha of existing, already rendered light art. This is purely

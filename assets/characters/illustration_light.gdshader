@@ -30,8 +30,8 @@ float beam_at(vec2 p){
 }
 instance uniform vec4 wound_rect = vec4(0.0);
 instance uniform vec4 wound = vec4(0.0);
-instance uniform vec4 wound_extra_1 = vec4(0.0);
-instance uniform vec4 wound_extra_2 = vec4(0.0);
+uniform sampler2DArray surface_pages : filter_nearest, repeat_disable;
+instance uniform int surface_slot = -1;
 instance uniform vec2 anatomy = vec2(0.0);
 instance uniform float heat = 0.0;
 instance uniform float jaw_cut = 0.0;
@@ -53,17 +53,8 @@ void vertex(){
  world_point=(MODEL_MATRIX*vec4(VERTEX,0.0,1.0)).xy;
 }
 vec3 render_surface_mark(vec3 rgb,vec4 mark,vec2 p,float chip,float ink){
-  if(mark.z>0.0 && !(jaw_cut!=0.0 && mark.y>=.70)){
-   vec2 d=abs(p-mark.xy)*wound_rect.zw/min(wound_rect.z,wound_rect.w);
-   float r=max(max(d.x,d.y),.72*d.x+.78*d.y)+chip*.065;
-   float edge=.13+.072*mark.z;
-   if(r<edge) rgb=vec3(.115,.055,.044);
-   if(r<edge*.81) rgb=vec3(.51,.135,.095);
-   if(r<edge*.62) rgb=mark.z>1.5 && chip>.46?vec3(.91,.51,.34):vec3(.225,.053,.05);
-   if(r<edge*.37) rgb=vec3(.075,.04,.034);
-  }
   // Exposed bone follows each moving sprite, including detached segments.
-  bool deep=mark.z>1.5;
+  bool deep=false;
   if(anatomy.x>0. && (deep || mark.w>=3.)){
    bool rear=anatomy.y>=5.;
    float side=cos(anatomy.y*.785398);
@@ -118,8 +109,12 @@ void fragment(){
  paint.rgb*=1.0+ink*clamp(side,-0.52,0.39);
  if(wound_rect.z>0.0 && paint.a>0.0){
   vec2 p=(local_pixel-wound_rect.xy)/wound_rect.zw;
-  vec2 cell=floor(vec2(p.x+.62*p.y,p.y-.37*p.x)*vec2(9.,12.));
-  float chip=fract(dot(cell,vec2(.371,.693))+cell.x*cell.y*.117);
+  vec2 cell=vec2(0.0);
+  float chip=0.0;
+  if(wound.w>0.0 || jaw_cut!=0.0){
+   cell=floor(vec2(p.x+.62*p.y,p.y-.37*p.x)*vec2(9.,12.));
+   chip=fract(dot(cell,vec2(.371,.693))+cell.x*cell.y*.117);
+  }
   if(wound.w>0.){
    vec2 q=p*vec2(4.,5.)+vec2(wound.w-floor(wound.w),0.);
    float field=.25*sin(2.4*q.x+q.y)+.22*cos(2.7*q.y-q.x)+.16*sin(4.2*(q.x+q.y))+.23*chip+.29*p.y;
@@ -136,14 +131,16 @@ void fragment(){
     }
    }
   }
-  // Render the persistent union in shallow-first / deep-last order.
-  // Existing deep surface artwork cannot be erased by a later shallow mark.
-  if(wound.z<=1.5)paint.rgb=render_surface_mark(paint.rgb,wound,p,chip,ink);
-  if(wound_extra_1.z>0.0 && wound_extra_1.z<=1.5)paint.rgb=render_surface_mark(paint.rgb,wound_extra_1,p,chip,ink);
-  if(wound_extra_2.z>0.0 && wound_extra_2.z<=1.5)paint.rgb=render_surface_mark(paint.rgb,wound_extra_2,p,chip,ink);
-  if(wound.z>1.5)paint.rgb=render_surface_mark(paint.rgb,wound,p,chip,ink);
-  if(wound_extra_1.z>1.5)paint.rgb=render_surface_mark(paint.rgb,wound_extra_1,p,chip,ink);
-  if(wound_extra_2.z>1.5)paint.rgb=render_surface_mark(paint.rgb,wound_extra_2,p,chip,ink);
+  // Existing scorch rendering is independent. Local surface marks are
+  // already painted pixels, so one texture lookup replaces all wound math.
+  if(wound.w>=3.0)paint.rgb=render_surface_mark(paint.rgb,vec4(0.0,0.0,0.0,wound.w),p,chip,ink);
+  if(surface_slot>=0){
+   int tile=surface_slot%64;
+   ivec2 origin=ivec2(tile%8,tile/8)*48;
+   ivec2 cell_pos=clamp(ivec2(p*48.0),ivec2(0),ivec2(47));
+   vec4 baked=texelFetch(surface_pages,ivec3(origin+cell_pos,surface_slot/64),0);
+   if(baked.a>0.0)paint.rgb=baked.rgb;
+  }
   if(jaw_cut!=0.0){
    float cut=p.y-.79+chip*.045-max(0.,abs(p.x-.5-jaw_cut*.13)-.10)*1.25;
    if(cut>0.) paint.rgb=cut<.05?vec3(.57,.18,.12):vec3(.12,.07,.05);

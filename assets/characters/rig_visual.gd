@@ -755,12 +755,13 @@ func detach_limb(limb:String,dir:Vector2)->void:
 		copy.texture=art.texture
 		if art.get_instance_shader_parameter("wound")!=null:
 			copy.material=art.material
-			for param in ["wound_rect","wound","wound_extra_1","wound_extra_2","jaw_cut","anatomy"]:
+			for param in ["wound_rect","wound","jaw_cut","anatomy"]:
 				copy.set_instance_shader_parameter(param,art.get_instance_shader_parameter(param))
 		copy.centered=false
 		copy.offset=art.offset
 		copy.z_index=(names.size()-limb_index)*2
 		loose.add_child(copy)
+		preload("res://assets/characters/painted_surface_cache.gd").transfer(art,copy)
 		copy.global_transform=art.global_transform
 		copy.show()
 		if actor.is_in_group("enemies"):

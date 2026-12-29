@@ -179,44 +179,15 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			var art:=get_part(part_name)
 			if art:art.z_index=4
 
-# Three compact, stable normalized surface marks per part. A repeated
-# mark deepens in place; a distinct location never replaces an old one.
-const SURFACE_MARK_LIMIT:=3
-const SURFACE_MARK_MERGE_RADIUS:=.19
+# Persistent baked surface per segment; old marks are pixels, not
+# a list. Only a new change stamps the local mask.
+const SURFACE_CACHE:=preload("res://assets/characters/painted_surface_cache.gd")
 var trauma:Dictionary={}
-
-static func _surface_key(part:String,index:int)->String:
-	return part if index==0 else part+"@"+str(index)
-
 static func _decode_surface(code:int,burn:float=0.)->Vector4:
 	return Vector4((code&255)/255.,((code>>8)&255)/255.,code>>16,burn)
 
 static func _encode_surface(uv:Vector2,depth:int)->int:
 	return roundi(uv.x*255.)|(roundi(uv.y*255.)<<8)|(depth<<16)
-
-static func _store_surface(state:Dictionary,part:String,uv:Vector2,deep:bool)->void:
-	var nearest:=-1
-	var distance:=INF
-	var empty:=-1
-	uv=uv.clamp(Vector2(.18,.18),Vector2(.82,.82))
-	for i in SURFACE_MARK_LIMIT:
-		var key:=_surface_key(part,i)
-		if not state.has(key):
-			if empty<0:empty=i
-			continue
-		var mark:=_decode_surface(int(state[key]))
-		var gap:=uv.distance_squared_to(Vector2(mark.x,mark.y))
-		if gap<distance:
-			distance=gap;nearest=i
-	# If all slots are occupied, retain their coordinates and only deepen the
-	# nearest existing mark. Bounded rendering and no disappearing old marks.
-	if nearest>=0 and (distance<=SURFACE_MARK_MERGE_RADIUS*SURFACE_MARK_MERGE_RADIUS or empty<0):
-		var key:=_surface_key(part,nearest)
-		var old:=int(state[key])
-		state[key]=(old&65535)|(maxi(old>>16,2)<<16)
-	elif empty>=0:
-		state[_surface_key(part,empty)]=_encode_surface(uv,2 if deep else 1)
-
 
 func paint_trauma(previous:Dictionary={})->void:
 	var burn:=int(trauma.get("burn",0))
@@ -237,11 +208,12 @@ func paint_trauma(previous:Dictionary={})->void:
 			art.set_instance_shader_parameter("anatomy",Vector2(ANATOMY_BY_ORDER[i],_direction))
 		if full or code!=int(previous.get(key,0)):
 			art.set_instance_shader_parameter("wound",_decode_surface(code,burn+float(i%5)*.17 if burn>0 else 0.))
-		for j in range(1,SURFACE_MARK_LIMIT):
-			var mark_key:=_surface_key(key,j)
-			var mark:=int(trauma.get(mark_key,0))
-			if full or mark!=int(previous.get(mark_key,0)):
-				art.set_instance_shader_parameter("wound_extra_"+str(j),_decode_surface(mark))
+		var mask_key:=key+"@mask"
+		var mask:PackedByteArray=trauma.get(mask_key,PackedByteArray())
+		# assign() is a no-op if the pixel field has not changed, including
+		# when the direction changes and the source atlas region is replaced.
+		if full or mask!=previous.get(mask_key,PackedByteArray()):
+			SURFACE_CACHE.assign(art,mask)
 		if full or (key=="head" and trauma.has("jaw")!=previous.has("jaw")):
 			art.set_instance_shader_parameter("jaw_cut",jaw)
 
@@ -252,7 +224,22 @@ func record_hit(state:Dictionary,part:String,point:Vector2,deep:bool,force:float
 	var uv:=(art.to_local(point)-rect.position)/rect.size
 	if part=="head" and _direction<5 and uv.y>=.70 and uv.y<=1.05 and force>=.10:
 		state["jaw"]=1
-	_store_surface(state,part,uv,deep)
+	uv=uv.clamp(Vector2(.18,.18),Vector2(.82,.82))
+	var mask_key:=part+"@mask"
+	var before:PackedByteArray=state.get(mask_key,PackedByteArray())
+	var aspect:=rect.size/minf(rect.size.x,rect.size.y)
+	var index:=ORDER.find(part)
+	if index<0:return
+	var x:=clampi(floori(uv.x*SURFACE_CACHE.SIZE),0,SURFACE_CACHE.SIZE-1)
+	var y:=clampi(floori(uv.y*SURFACE_CACHE.SIZE),0,SURFACE_CACHE.SIZE-1)
+	if before.size()==SURFACE_CACHE.STRIDE and before[(y*SURFACE_CACHE.SIZE+x)*4+3]>0:deep=true
+	var baked:=SURFACE_CACHE.stamp(before,uv,deep,aspect,int(ANATOMY_BY_ORDER[index]),_direction)
+	if baked!=before:state[mask_key]=baked
+	# Retain the compact legacy summary for existing other presentation code;
+	# it is not the source of the visible mask and never moves an old pixel.
+	var old:=int(state.get(part,0))
+	if old==0:state[part]=_encode_surface(uv,2 if deep else 1)
+	elif deep:state[part]=(old&65535)|(2<<16)
 
 func apply_trauma(state:Dictionary,animate:bool,dir:Vector2)->void:
 	if state==trauma:return
