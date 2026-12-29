@@ -29,7 +29,7 @@ func run()->void:
 	ck(f._river_gain>.3 and not f._river.stream_paused and f._listener.is_current() and f._listener.global_position==actor.global_position,"walk near real river opens local spatial stream")
 	at.set_rain_enabled(false);at.set_wind_gust_override(0.)
 	for i in 12:f._process(.25)
-	var quiet:=f._wind.volume_db
+	var quiet:float=f._wind.volume_db
 	ck(f._rain.stream_paused,"dry weather is not false rain")
 	at.set_rain_enabled(true);at.set_wind_gust_override(1.)
 	for i in 12:f._process(.25)
