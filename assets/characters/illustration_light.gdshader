@@ -123,11 +123,15 @@ void fragment(){
     vec3 coal=ash>.31?vec3(.105,.081,.078):vec3(.25,.19,.15);
     if(chip>.74) coal+=vec3(.11,.105,.10);
     paint.rgb=mix(paint.rgb,coal,ink);
-    float crack=abs(fract(q.x+.52*q.y+.16*sin(q.y*4.)+.06*chip)-.5);
-    float pulse=.65+.35*sin(TIME*5.+cell.x*5.+cell.y);
-    if(heat>0. && chip>.22 && (crack<.085 || ash<.07)){
-     vec3 glow=mix(vec3(.86,.17,.025),vec3(1.,.79,.24),pulse*step(crack,.047));
-     paint.rgb=mix(paint.rgb,glow,heat*ink*(.65+.35*pulse));
+    // Only live, eligible embers need the expensive crack/pulse terms.
+    // Cold scorch color and every existing animated ember stay identical.
+    if(heat>0. && chip>.22){
+     float crack=abs(fract(q.x+.52*q.y+.16*sin(q.y*4.)+.06*chip)-.5);
+     if(crack<.085 || ash<.07){
+      float pulse=.65+.35*sin(TIME*5.+cell.x*5.+cell.y);
+      vec3 glow=mix(vec3(.86,.17,.025),vec3(1.,.79,.24),pulse*step(crack,.047));
+      paint.rgb=mix(paint.rgb,glow,heat*ink*(.65+.35*pulse));
+     }
     }
    }
   }

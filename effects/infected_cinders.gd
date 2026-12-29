@@ -6,13 +6,23 @@ const ACTIVE_CINDERS_GROUP:="active_infected_cinders"
 var left:=0.
 var tick:=0.
 var cursor:=0
+var _last_heat:=-1.
 var motes:Array[Dictionary]=[]
 
 func _ready()->void:
 	_register_cinder()
 
 func _exit_tree()->void:
-	pass
+	# A budget eviction may arrive before the six-second fade reaches zero.
+	# The permanent char stays, but the removed emitter must not leave its
+	# animated heat uniform running on every limb forever.
+	var rig:=get_parent()
+	if not is_instance_valid(rig) or rig.is_queued_for_deletion():return
+	if rig.get("_cinders")!=self:return
+	for key in rig.ORDER:
+		var art:Sprite2D=rig.get_part(key)
+		if is_instance_valid(art) and float(art.get_instance_shader_parameter("heat"))>0.:
+			art.set_instance_shader_parameter("heat",0.)
 
 func _register_cinder()->void:
 	add_to_group(ACTIVE_CINDERS_GROUP)
@@ -47,8 +57,10 @@ func _process(delta:float)->void:
 		tick=.085
 		should_redraw=true
 		var strength:=minf(left/2.,1.)
-		for key in rig.ORDER:
-			rig.get_part(key).set_instance_shader_parameter("heat",strength)
+		if strength!=_last_heat:
+			_last_heat=strength
+			for key in rig.ORDER:
+				rig.get_part(key).set_instance_shader_parameter("heat",strength)
 		var art:Sprite2D=rig.get_part(SOURCES[cursor%SOURCES.size()])
 		cursor+=1
 		if left>0. and art.is_visible_in_tree() and art.texture:
