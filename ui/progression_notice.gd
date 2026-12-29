@@ -27,10 +27,10 @@ func _ready()->void:
 	v.mouse_filter=Control.MOUSE_FILTER_IGNORE;v.add_theme_constant_override("separation",7);_card.add_child(v)
 	_header=Label.new();_header.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	VietnamTheme.apply_label(_header,true);_header.add_theme_font_size_override("font_size",19)
-	_header.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v.add_child(_header)
+	_header.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;v.add_child(_header)
 	_body=Label.new();_body.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	VietnamTheme.apply_label(_body);_body.add_theme_font_size_override("font_size",14)
-	_body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;v.add_child(_body)
+	_body.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;v.add_child(_body)
 	_card.hide();set_process(false)
 	var sd:=get_node_or_null("/root/SaveData")
 	if sd:
@@ -67,7 +67,13 @@ func _next()->void:
 	if queue.is_empty():
 		_current={};_card.hide();set_process(false);return
 	_current=queue.pop_front();_header.text=str(_current.title);_body.text=str(_current.body)
-	_card.reset_size();_card.show();_time=4.5;_card.modulate.a=1.;set_process(true)
+	_card.size=Vector2(340.,48.+20.*float(_body.text.count("\n")+1))
+	_card.show();_time=4.5;_card.modulate.a=1.;set_process(true)
+	_fit_card.call_deferred()
+
+func _fit_card()->void:
+	if _current.is_empty():return
+	_card.size=Vector2(340.,maxf(48.+20.*float(_body.text.count("\n")+1),_card.get_combined_minimum_size().y))
 
 func _process(delta:float)->void:
 	_time=maxf(0.,_time-delta)

@@ -36,6 +36,8 @@ func run()->void:
 	var idle_count:int=notice.queue.size()
 	sd.add_xp(0,false)
 	ck(notice.queue.size()==idle_count,"no duplicate notice for unchanged rank")
+	for i in 3:await get_tree().process_frame
+	ck(notice._card.size.y<=145. and notice._card.size.x<=345.,"notification remains compact without covering gameplay")
 	if OS.get_cmdline_user_args().has("--capture"):
 		await RenderingServer.frame_post_draw
 		var pic:=get_viewport().get_texture().get_image()
