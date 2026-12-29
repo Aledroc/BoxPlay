@@ -87,6 +87,13 @@ var _body_width:float=80.0
 var _ground_vec:Vector2=Vector2.ZERO
 var _torso_h:float=0.0
 var _bone_lengths:Dictionary={}
+# Presentation-only locomotion signature. Human and resident rigs keep
+# neutral defaults; infected rigs set authored profiles once per actor.
+var _visual_gait:=Vector4(1.,1.,1.,0.) # cadence, stride, transfer lift, lean
+var _visual_pose:=Vector4.ZERO # sway, arm reach, elbow width, head tilt
+var _visual_crawl:=Vector4(1.,0.,1.,1.) # cadence, contact duty, lift, reach
+var _visual_asymmetry:=0.
+
 
 func _vec(v:Array)->Vector2:
 	return Vector2(float(v[0]),float(v[1]))
@@ -394,6 +401,7 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	if _crawl and (speed>3.0 or (single_support and speed>.5) or (_crawl_support_mode=="body" and speed>.15)):
 		var rate:=clampf(speed*.072,.65,2.1)
 		if _crawl_support_mode=="body":rate=clampf(speed*.12,.25,.65)
+		elif _crawl_support_mode=="both":rate*=_visual_crawl.x
 		_crawl_phase=fposmod(_crawl_phase+dt*rate,1.0)
 	elif _crawl and single_support:
 		# Stop after the support hand finishes its recovery, not mid-air.
@@ -453,25 +461,29 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	var running:=_run_blend
 	_locomotion_mode="crouch" if _crouch>.5 else "run" if running>.5 else "walk" if moving else "stop" if _settling else "idle"
 	var duty:=lerpf(lerpf(.64,.48,running),.73,_crouch)
-	var max_stride:=span*lerpf(lerpf(.31,.43,running),.20,_crouch)
+	var max_stride:=span*lerpf(lerpf(.31,.43,running),.20,_crouch)*_visual_gait.y
 	var stride_world:=maxf(max_stride*_sprite_scale.x,1)
 	var natural_rate:=lerpf(1.02,2.25,clampf(_motion_speed/128.0,0.0,1.0))
 	if _skin=="tank":natural_rate*=.78
 	elif _skin=="runner":natural_rate*=1.14
-	var rate:=lerpf(lerpf(natural_rate,2.75,running),1.52,_crouch)
+	var rate:=lerpf(lerpf(natural_rate,2.75,running),1.52,_crouch)*_visual_gait.x
 	var amp:=minf(max_stride,_motion_speed*duty/maxf(2*rate*_sprite_scale.x,.01))*_strength
 	if moving:
 		_phase=fposmod(_phase+dt*rate,1)
 	var beat:=sin(_phase*TAU)
+	var style_weight:=_strength*(1.-_crawl_blend)*(1.-_attack_blend)
 	var side:=1.0 if forward.x>=-.01 else -1.0
 	var near:="left" if side>0 else "right"
 	var far:="right" if near=="left" else "left"
 	var support:=Vector2(beat*body_w*.018*_strength,span*lerpf(.042,.065,running)*_strength-absf(beat)*span*lerpf(.014,.028,running)*_strength)
 	support.x+=_gait_direction.x*torso_h*.075*running
 	support.y+=torso_h*.30*_crouch
+	support.x+=beat*body_w*_visual_pose.x*.07*style_weight
+	support.y+=sin(_phase*TAU+PI*.5)*span*_visual_pose.x*.018*style_weight
 	_art_pose_active=moving or _settling or armed or _attack_blend>.01 or _crawl_blend>.01 or _crouch>.01 or _radio_pose>.01 or _throw_pose>.01
 	var pull:=lerpf(sin(_crawl_phase*TAU),sin(_crawl_support_phase*TAU),_single_crawl_blend)
 	var torso_angle:=beat*.012*_strength+_crouch*side*.08+_gait_direction.x*.10*running
+	torso_angle+=(_gait_direction.x*_visual_gait.w+beat*_visual_pose.x*.035)*style_weight
 	if not armed:
 		torso_angle+=side*.18*cast_charge-side*.19*cast_release
 		support+=Vector2(forward.x*torso_h*.12*cast_release,-torso_h*.045*cast_charge)
@@ -494,7 +506,7 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	crawl_shift.y+=mean_arm*.07*_body_crawl_blend
 	_pose_joint("torso",lerpf(torso_angle,crawl_angle,_crawl_blend),2,support.lerp(crawl_shift,_crawl_blend))
 	_pose_joint("pelvis",0,1)
-	_pose_joint("head",-beat*.012*_strength+-crawl_angle*.86*_crawl_blend-side*.20*cast_charge+side*.08*cast_release,5)
+	_pose_joint("head",-beat*.012*_strength+-crawl_angle*.86*_crawl_blend-side*.20*cast_charge+side*.08*cast_release+(_visual_pose.w*sin(_phase*TAU+.65)-_gait_direction.x*_visual_gait.w*.36)*style_weight+_visual_asymmetry*.13*(1.-_attack_blend)*(1.-_crawl_blend),5)
 	var gait_forward:=_gait_direction if moving or _strength>.01 else forward
 	if not moving and not _settling and _crawl_blend<.01 and not armed and _attack_blend<.01 and _radio_pose<.01 and _crouch<.01 and _throw_pose<.01:
 		if _idle_posed:
@@ -504,6 +516,10 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			var arm_z:=4 if l==near else -1
 			for name in LEG_PARTS:_pose_joint(name+l,0.0,leg_z)
 			for name in ARM_PARTS:_pose_joint(name+l,0.0,arm_z)
+			if _is_damageable:
+				var idle_sign:=-1. if l=="left" else 1.
+				_pose_joint("upper_arm_"+l,idle_sign*(_visual_pose.z*.30+_visual_asymmetry*.14),arm_z)
+				_pose_joint("forearm_"+l,side*_visual_pose.y*.18,arm_z)
 		_idle_posed=true
 		return
 	_idle_posed=false
@@ -511,7 +527,8 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	var sample_right:=Vector3.ZERO
 	for l in LIMB_SIDES:
 		var ph:=fposmod(_phase+(.5 if l=="right" else 0),1)
-		var sample:=GAIT.sample(ph,amp,span*lerpf(lerpf(.13,.21,running),.075,_crouch)*_strength,duty)
+		var asym:=1.+_visual_asymmetry*(-1. if l=="left" else 1.)*style_weight
+		var sample:=GAIT.sample(ph,amp*asym,span*lerpf(lerpf(.13,.21,running),.075,_crouch)*_strength*_visual_gait.z*asym,duty)
 		if l=="left":sample_left=sample
 		else:sample_right=sample
 		var toe:=0.0
@@ -539,6 +556,8 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 		target.y-=absf(gait_forward.y)*maxf(0.0,swing)*arm_len*.105
 		if _is_damageable and _attack_blend<.05:
 			target=target.lerp(shoulder+Vector2(forward.x*.28,.83+forward.y*.09)*arm_len,.28)
+			var asym_arm:=1.+_visual_asymmetry*sign
+			target+=Vector2(forward.x*_visual_pose.y*asym_arm+sign*_visual_pose.z,-_visual_pose.y*.36*asym_arm)*arm_len*style_weight
 		var bend:=side
 		var wrist:=0.0
 		if _crawl_blend>.01:
@@ -549,10 +568,11 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			# One arm spends more of its own cycle in contact, pulls the torso
 			# forward, then lifts/reaches again. The missing branch never takes
 			# a turn or occludes its visible counterpart.
-			var contact_duty:=lerpf(.60,.72,solo_mix)
-			var reach_front:=lerpf(.88,.97,solo_mix);var reach_back:=lerpf(.16,.09,solo_mix)
+			var paired_style:=1.-solo_mix if _crawl_support_mode=="both" else 0.
+			var contact_duty:=clampf(lerpf(.60,.72,solo_mix)+_visual_crawl.y*paired_style,.46,.78)
+			var reach_front:=lerpf(.88,.97,solo_mix)*lerpf(1.,_visual_crawl.w,paired_style);var reach_back:=lerpf(.16,.09,solo_mix)
 			var pull_x:=lerpf(reach_front,reach_back,smoothstep(0.,contact_duty,p)) if p<contact_duty else lerpf(reach_back,reach_front,smoothstep(contact_duty,1.,p))
-			var lift:=sin(clampf((p-contact_duty)/maxf(1.-contact_duty,.01),0.,1.)*PI)*lerpf(.22,.33,solo_mix)
+			var lift:=sin(clampf((p-contact_duty)/maxf(1.-contact_duty,.01),0.,1.)*PI)*lerpf(.22,.33,solo_mix)*lerpf(1.,_visual_crawl.z,paired_style)
 			var clearance:=lerpf(.10,.045,solo_mix)
 			var torso_bone:=_bones["torso"] as Bone2D
 			var shoulder_world:=torso_bone.transform*shoulder

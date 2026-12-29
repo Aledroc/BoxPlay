@@ -116,6 +116,8 @@ var _queen_spring_vel:float=0.0
 var _queen_spring_secondary:float=0.0
 var _queen_secondary_vel:float=0.0
 var _queen_time:float=0.0
+var _queen_gait_phase:=0.
+var _queen_gait_strength:=0.
 var _queen_cast_fx:QueenAcidCast
 var _queen_cast_release:=0.0
 var _queen_cast_dir:=Vector2.RIGHT
@@ -466,8 +468,13 @@ func _update_queen_motion(delta:float)->void:
 		_queen_cast_dir=(Vector2(parent.get("acid_cast_target"))-parent.global_position).normalized()
 	var side:=1.0 if _queen_cast_dir.x>=0 else -1.0
 	if not _ground_emerge_active:
-		char_sprite.rotation=side*(-charge*.045+release*.08)
-		char_sprite.position=Vector2(side*(-charge*1.8+release*2.7),-charge*.7)
+		var walking:bool=parent is CreatureBase and not parent.is_dead and parent.velocity.length()>4.
+		_queen_gait_strength=move_toward(_queen_gait_strength,1. if walking else 0.,dt*3.)
+		if walking:_queen_gait_phase=fposmod(_queen_gait_phase+dt*TAU*clampf(parent.velocity.length()/85.,.35,1.5),TAU)
+		var walk_weight:=_queen_gait_strength*(1.-maxf(charge,release))
+		var sway:=sin(_queen_gait_phase)*walk_weight
+		char_sprite.rotation=side*(-charge*.045+release*.08)+sway*.026
+		char_sprite.position=Vector2(side*(-charge*1.8+release*2.7)+sway*.8,-charge*.7-absf(sway)*.9)
 	else:
 		var actor:=parent as CreatureBase
 		var p:=actor.ground_emerge_progress() if actor else 1.
@@ -740,6 +747,7 @@ func _sync_visuals(delta: float) -> void:
 			# The newly authored materials already carry each infected's
 			# identity. Keep only the temporary gameplay state color cues.
 			pose_tint=Color.WHITE
+			_body_rig.set_gait_identity(int(parent.get_meta("gait_visual_id",parent.get_meta("net_id",parent.get_instance_id()))),_zombie_variant)
 			match _active_skin:
 				"zombie":pose_tint=char_sprite.modulate # preserve legacy normal/runner/brute variant cues
 				"devil":

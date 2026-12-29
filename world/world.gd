@@ -1959,6 +1959,8 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
 		return null
 	if node is ZombieEntity and kind in ["zombie","runner","brute"]:
 		(node as ZombieEntity).zombie_variant = kind
+	# Same cosmetic identity on host and replica without new snapshot fields.
+	node.set_meta("gait_visual_id",id)
 	entities.add_child(node)
 	node.global_position = pos
 	node.set_meta("network_visual_puppet",true)

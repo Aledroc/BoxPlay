@@ -4,7 +4,22 @@ extends "res://assets/characters/rig_visual.gd"
 # eight independently painted infected retain their own part geometry,
 # rig anchors, gait profiles and existing damage masks.
 const REFERENCE_ENEMIES:=["zombie","runner","devil","screamer","spitter","swamper","bomber","tank"]
-const GAIT_PROFILES:={"runner":Vector2(.94,1.10),"devil":Vector2(.94,.82),"screamer":Vector2(.89,.84),"spitter":Vector2(.84,.72),"swamper":Vector2(.82,.58),"bomber":Vector2(.95,.85),"tank":Vector2(.82,.56)}
+# Cadence/stride/lift/lean, sway/reach/width/head, crawl tempo/duty/lift/reach.
+# Only presentation parameters, never CharacterBody velocity or status.
+const GAIT_PROFILES:Dictionary={
+	"zombie":[Vector4(.91,1.00,.78,.045),Vector4(.85,.08,.035,.055),Vector4(.92,.04,.86,.98)],
+	"runner":[Vector4(1.13,.91,1.20,.135),Vector4(.30,.21,.01,.025),Vector4(1.16,-.045,1.18,1.06)],
+	"devil":[Vector4(.87,1.05,.72,.075),Vector4(.28,.29,.035,.025),Vector4(.94,.06,.70,1.10)],
+	"screamer":[Vector4(.97,.90,.96,.025),Vector4(1.02,.16,.13,.075),Vector4(1.02,.00,1.02,.96)],
+	"spitter":[Vector4(.92,1.10,1.06,.105),Vector4(.58,.13,.09,.062),Vector4(1.04,-.015,1.13,1.03)],
+	"swamper":[Vector4(.78,.89,.53,.035),Vector4(.79,.11,.17,.036),Vector4(.78,.095,.64,.90)],
+	"bomber":[Vector4(.79,.79,.60,.040),Vector4(1.12,-.045,.16,.032),Vector4(.82,.09,.74,.91)],
+	"tank":[Vector4(.76,1.04,.84,.065),Vector4(.76,.035,.10,.018),Vector4(.72,.12,.65,1.04)],
+}
+var _visual_identity:=-1
+var _visual_variant:=""
+var gait_variant:=0
+
 const REAR_ARM_PARTS:Array[String]=["upper_arm_left","forearm_left","hand_left","upper_arm_right","forearm_right","hand_right"]
 const ANATOMY_BY_ORDER:Array[float]=[2.0,0.0,3.0,1.0,1.0,0.0,1.0,1.0,0.0,1.0,1.0,0.0,1.0,1.0,0.0]
 var _uses_enemy_reference:=false
@@ -17,7 +32,30 @@ func uses_enemy_reference_pose()->bool:
 
 func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 	_uses_enemy_reference=skin in REFERENCE_ENEMIES
-	return super.configure(skin,sprite_scale,sprite_offset)
+	var ok:=super.configure(skin,sprite_scale,sprite_offset)
+	_visual_identity=-1
+	set_gait_identity(0,"normal")
+	return ok
+
+func set_gait_identity(identity:int,variant:String="normal")->void:
+	if not _uses_enemy_reference or (identity==_visual_identity and variant==_visual_variant):return
+	_visual_identity=identity;_visual_variant=variant;_idle_posed=false
+	# Three bounded, stable motion identities per type. Network actors use
+	# the shared scene registry ID; local actors use their own local ID.
+	gait_variant=posmod(identity,3)
+	var key:=_skin
+	if _skin=="zombie" and variant=="runner":key="runner"
+	elif _skin=="zombie" and variant=="brute":key="tank"
+	var profile:Array=GAIT_PROFILES[key]
+	_visual_gait=profile[0];_visual_pose=profile[1];_visual_crawl=profile[2]
+	var bias:=float(gait_variant-1)
+	_visual_gait.x*=1.+bias*.065
+	_visual_gait.z*=1.-bias*.085
+	_visual_pose.x*=1.+bias*.20
+	_visual_pose.y+=bias*.035
+	_visual_crawl.x*=1.+bias*.075
+	_visual_crawl.z*=1.-bias*.07
+	_visual_asymmetry=bias*.12
 
 func _set_direction(direction:int)->void:
 	if not _uses_enemy_reference:
@@ -44,8 +82,6 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	if not _uses_enemy_reference:
 		super._solve_leg(limb,forward,sample,toe,near)
 		return
-	var gait:Vector2=GAIT_PROFILES.get(_skin,Vector2.ONE)
-	sample=Vector3(sample.x*gait.x,sample.y*gait.y,sample.z)
 	var thigh:="thigh_"+limb;var shin:="shin_"+limb;var foot:="foot_"+limb
 	var a:=_len(shin);var b:=_len(foot)
 	var hip:Vector2=_bases[thigh]
