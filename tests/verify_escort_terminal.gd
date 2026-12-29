@@ -80,13 +80,21 @@ func _run()->void:
 	var jeep:Node2D=obj.state.jeep
 	p.global_position=jeep.global_position
 	obj._begin_escort_unload()
-	obj.tick(8.1)
+	obj.tick(7.9)
+	var premature:bool=obj.field_terminal_offer().is_empty()
+	obj.tick(.2)
 	var pending:bool=obj.state.unloading and obj.state.unload_progress==1.0 and not obj.done
-	world._open_field_terminal(p)
-	for v in panel.puzzle.target:
-		panel.cursor=int(v);panel.command("confirm")
+	var offer:=obj.field_terminal_offer()
+	var opened_intake:=world._open_field_terminal(p)
+	var authentic:bool=offer.get("key","")=="escort_intake" and offer.target==[1] and obj.state.escort_loaded_lots==1 and panel.puzzle.kind=="escort_intake"
+	panel.command("confirm")
+	var wrong_count:bool=panel.visible and not obj.state.escort_terminal_received
+	panel.command("right")
+	world._close_field_terminal();world._open_field_terminal(p)
+	var count_saved:bool=panel.puzzle.values==[1]
+	panel.command("confirm")
 	obj.tick(.1)
-	var c:bool=pending and obj.done and obj.state.escort_terminal_received and not panel.visible and not p.input_locked
+	var c:bool=premature and pending and opened_intake and authentic and wrong_count and count_saved and obj.done and obj.state.escort_terminal_received and not panel.visible and not p.input_locked
 	print("ESCORT_TERMINAL open_resume=",a," automatic_paper_and_cargo=",b," arrival_fixture_unload_and_receipt=",c)
 	obj.cleanup();obj=null;world.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if a and b and c else 1)

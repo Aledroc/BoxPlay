@@ -38,6 +38,7 @@ const FIELD_ART:Dictionary={
 	"path":preload("res://assets/missions/route_marker_idle.svg"),
 	"inspect":preload("res://assets/missions/field_inspection_table.svg"),
 	"ledger":preload("res://assets/missions/warehouse_manifest.svg"),
+	"escort_intake":preload("res://assets/missions/escort_cargo.png"),
 	"stamps":preload("res://assets/missions/depot_receipt_checked.svg"),
 	"audit":preload("res://assets/missions/side_field_diary.svg"),
 	"arcade":preload("res://assets/missions/blackbox_record.svg"),
@@ -112,6 +113,9 @@ static func make_survey_chart(actual:Array)->Dictionary:
 
 func configure_survey_chart(plan:Dictionary,origin:Vector2)->void:
 	_survey_plan=plan;_survey_origin=origin
+
+static func make_escort_intake(actual:Array)->Dictionary:
+	return {"kind":"escort_intake","target":actual.duplicate(),"values":[0],"solved":false}
 
 static func make_rescue_manifest(actual:Array)->Dictionary:
 	var values:Array=[]
@@ -323,7 +327,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
 	_instruction.visible=kind!="inspect"
-	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings","chronicle"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings","chronicle","escort_intake"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else ("ОСМОТРЕТЬ [ENTER]" if kind=="inspect" else "ПОДТВЕРДИТЬ [ENTER]")
 	_panel.paper_mode=_paper_mode;_panel.queue_redraw()
 	_screen.paper_mode=_paper_mode;_screen.queue_redraw()
@@ -380,6 +384,9 @@ func _refresh(note:String="")->void:
 		return
 	if puzzle.get("kind")=="survey_chart":
 		_refresh_survey_chart(note)
+		return
+	if puzzle.get("kind")=="escort_intake":
+		_refresh_escort_intake(note)
 		return
 	if puzzle.get("kind")=="rescue_manifest":
 		_refresh_rescue_manifest(note)
@@ -1167,6 +1174,48 @@ func _command_pack(action:String)->void:
 			_refresh("НЕ ВСЕ ПАПКИ ЗАПОЛНЕНЫ ТОЧНО · ИСПРАВЬТЕ");return
 	_refresh()
 
+# The same cargo artwork used during actual unloading, one lot per
+# physically loaded package. The player records the count and stamps.
+func _change_escort_intake(amount:int)->void:
+	if not visible or puzzle.kind!="escort_intake" or bool(puzzle.solved):return
+	puzzle.values[0]=clampi(int(puzzle.values[0])+amount,0,int(puzzle.target[0])+1)
+	_refresh()
+
+func _refresh_escort_intake(note:String="")->void:
+	_instruction.text="Запишите число разгруженных партий и подпишите бланк."
+	_reference.text="КОЛОННА ПРИБЫЛА · ГРУЗ РАЗГРУЖЕН"
+	_reference.add_theme_font_size_override("font_size",17)
+	_entered.text="ПОЛЕВАЯ КВИТАНЦИЯ  /  ЛОТОС-СЕВЕР"
+	_entered.add_theme_font_size_override("font_size",13)
+	var card:=PanelContainer.new()
+	card.custom_minimum_size.x=344
+	card.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#f1dfb2"),Color("#675338"),2,1,8,7))
+	_tiles.add_child(card)
+	var row:=HBoxContainer.new();row.add_theme_constant_override("separation",10);card.add_child(row)
+	var picture:=TextureRect.new();picture.texture=FIELD_ART["escort_intake"];picture.custom_minimum_size=Vector2(88,88)
+	picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.mouse_filter=Control.MOUSE_FILTER_IGNORE;row.add_child(picture)
+	var col:=VBoxContainer.new();col.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(col)
+	col.add_child(_manifest_label("ПАРТИЯ СНАБЖЕНИЯ",15,Color("#3a301f")))
+	col.add_child(_manifest_label("РАЗГРУЖЕНО: %d"%int(puzzle.target[0]),14,Color("#45633a")))
+	var controls:=HBoxContainer.new();controls.add_theme_constant_override("separation",5);col.add_child(controls)
+	for direction in [-1,0,1]:
+		if direction==0:
+			var count:=_manifest_label("В БЛАНКЕ: %d"%int(puzzle.values[0]),16,Color("#3a301f"));count.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;controls.add_child(count)
+			continue
+		var button:=Button.new();button.text="−" if direction<0 else "+";button.custom_minimum_size=Vector2(34,31)
+		VietnamTheme.apply_button(button,16);_paper_tile(button,false);button.pressed.connect(_change_escort_intake.bind(direction));controls.add_child(button)
+	_status.text="A/D или −/+ — количество · ENTER — подпись" if note.is_empty() else note
+
+func _command_escort_intake(action:String)->void:
+	match action:
+		"left","down":_change_escort_intake(-1)
+		"right","up":_change_escort_intake(1)
+		"confirm":
+			if puzzle.values==puzzle.target:
+				puzzle.solved=true;solved.emit()
+			else:_refresh("КОЛИЧЕСТВО НЕ СОВПАЛО С РАЗГРУЗКОЙ")
+
 # Actual civilian intake register. Every portrait is the same variant
 # used in the mission and every source status comes from the host.
 func _manifest_select(index:int,disposition:int)->void:
@@ -1621,6 +1670,9 @@ func command(action:String)->void:
 		return
 	if puzzle.kind=="survey_chart":
 		_command_survey_chart(action)
+		return
+	if puzzle.kind=="escort_intake":
+		_command_escort_intake(action)
 		return
 	if puzzle.kind=="rescue_manifest":
 		_command_rescue_manifest(action)

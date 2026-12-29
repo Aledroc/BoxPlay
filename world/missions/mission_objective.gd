@@ -1151,6 +1151,7 @@ func _begin_escort_check()->void:
 	state["escort_check_time"]=0.0
 	state["escort_check_ready"]=false
 	state["escort_cargo_ready"]=false
+	state["escort_loaded_lots"]=0
 	state["escort_terminal_started"]=false
 	state["escort_terminal_received"]=false
 
@@ -1684,7 +1685,9 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"escort_waybill","kind":"map","pos":state.get("escort_check_pos",zone),"title":"ЛОТОС-СЕВЕР  /  ПУТЕВОЙ ЛИСТ"}
 		if stage>=route.size() and bool(state.get("unloading",false)) and float(state.get("unload_progress",0.0))>=1.0 and not bool(state.get("escort_terminal_received",false)):
 			var jeep:Node2D=state.get("jeep")
-			if is_instance_valid(jeep):return {"key":"escort_receipt","kind":"ledger","pos":jeep.global_position,"title":"ЛОТОС-СЕВЕР  /  ПРИЁМКА ГРУЗА"}
+			var lots:=int(state.get("escort_loaded_lots",0))
+			if is_instance_valid(jeep) and bool(state.get("escort_cargo_ready",false)) and lots>0:
+				return {"key":"escort_intake","kind":"escort_intake","pos":jeep.global_position,"title":"ЛОТОС-СЕВЕР  /  ПРИЁМКА ГРУЗА","target":[lots]}
 	if mode=="flag":
 		if stage>=route.size() and int(state.get("phase",1))==1 and not bool(state.get("capture_terminal_verified",false)):
 			return {"key":"capture_register","kind":"echo","pos":zone,"title":"ЛОТОС-СЕВЕР  /  РЕГИСТРАЦИЯ ПОСТА"}
@@ -1858,7 +1861,7 @@ func apply_remote_field_terminal_confirm(key: String) -> bool:
 		"rescue_roster": state["rescue_terminal_started"] = true
 		"rescue_receipt","rescue_manifest": state["rescue_terminal_received"] = true
 		"escort_waybill": state["escort_terminal_started"] = true
-		"escort_receipt": state["escort_terminal_received"] = true
+		"escort_receipt","escort_intake": state["escort_terminal_received"] = true
 		"capture_roster": state["capture_terminal_started"] = true
 		"capture_register": state["capture_terminal_verified"] = true
 		"search_receipt": state["search_terminal_accepted"] = true
@@ -3212,6 +3215,8 @@ func _tick_cargo(delta := 0.0) -> void:
 		if courier_id>0:mission.field_packs.courier.clear_item(courier_id,item)
 		else:mission.set_carrying(carrier, false)
 		box.set_meta("courier_candidate",false)
+		if mode=="escort" and stage<2:
+			state["escort_loaded_lots"]=int(state.get("escort_loaded_lots",0))+1
 		if mode in ["demolition", "upload", "blackbox_hack", "search"]:
 			var slot := int(state.get("planted", state.get("delivered", 0)))
 			var receiver:Node2D=state.get("relay_prop",station_prop) if mode=="blackbox_hack" and state.get("data_retrieved",false) else station_prop

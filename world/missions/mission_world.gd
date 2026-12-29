@@ -1272,7 +1272,7 @@ func _navigation_terminal_offer(target:Variant,actor:PlayerEntity)->Dictionary:
 
 func _terminal_map_caption(offer:Dictionary)->String:
 	if offer.is_empty():return ""
-	if str(offer.get("key","")) in ["search_receipt","rescue_receipt","rescue_manifest"]:return "ПРИЁМКА"
+	if str(offer.get("key","")) in ["search_receipt","rescue_receipt","rescue_manifest","escort_intake"]:return "ПРИЁМКА"
 	if str(offer.get("key",""))=="upload_note":return "КОНТРОЛЬНАЯ ЗАПИСЬ"
 	if str(offer.get("key",""))=="upload_stamp":return "КОНТРОЛЬНЫЕ ПЕЧАТИ"
 	match str(offer.get("kind","")):
@@ -1333,13 +1333,15 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		var survey:=str(offer.kind)=="survey_chart"
 		var bearings:=str(offer.kind)=="search_bearings"
 		var chronicle:=str(offer.kind)=="chronicle"
+		var intake:=str(offer.kind)=="escort_intake"
 		if survey:_field_terminal.configure_survey_chart(plan,Vector2(offer.pos))
-		if data.is_empty() or bool(data.get("solved",false)) or ((manifest or survey) and data.get("target",[])!=offer.get("target",[])) or ((bearings or chronicle) and data.get("source",[])!=offer.get("target",[])):
+		if data.is_empty() or bool(data.get("solved",false)) or ((manifest or survey or intake) and data.get("target",[])!=offer.get("target",[])) or ((bearings or chronicle) and data.get("source",[])!=offer.get("target",[])):
 			var terminal_index:int=obj.index if obj is MissionObjective else objectives.size()+side_jobs.find(obj)
 			if manifest:data=FIELD_TERMINAL_PANEL.make_rescue_manifest(offer.get("target",[]))
 			elif survey:data=FIELD_TERMINAL_PANEL.make_survey_chart(offer.get("target",[]))
 			elif bearings:data=FIELD_TERMINAL_PANEL.make_search_bearings(offer.get("target",[]))
 			elif chronicle:data=FIELD_TERMINAL_PANEL.make_chronicle(offer.get("target",[]))
+			elif intake:data=FIELD_TERMINAL_PANEL.make_escort_intake(offer.get("target",[]))
 			else:data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,terminal_index,key]),str(offer.kind),str(offer.get("inspect_profile","")))
 			if offer.has("target") and data.kind=="match":data.target=offer.target.duplicate()
 			if offer.has("record") and data.kind=="restore":data.record=offer.record.duplicate()
@@ -1760,7 +1762,7 @@ func _confirm_field_terminal()->void:
 	var obj_index:int=_field_terminal_target_index(_field_terminal_obj)
 	var key:=_field_terminal_key
 	var evidence:Array=[]
-	if key in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle"]:
+	if key in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle","escort_intake"]:
 		evidence=_field_terminal.puzzle.get("values",[]).duplicate()
 		if not _field_record_matches(_available_field_terminal_offer(_field_terminal_obj),evidence):
 			_close_field_terminal();return
@@ -1795,7 +1797,7 @@ func _field_terminal_target_by_index(idx:int)->Variant:
 	return null
 
 func _field_record_matches(offer:Dictionary,evidence:Array)->bool:
-	if str(offer.get("key","")) not in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle"]:return false
+	if str(offer.get("key","")) not in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle","escort_intake"]:return false
 	var actual:Array=offer.get("target",[])
 	if str(offer.get("key",""))=="search_bearings":actual=MissionObjective.SEARCH_RECORD.answers(actual)
 	if str(offer.get("key",""))=="commander_chronicle":actual=MissionObjective.CHRONICLE.chronological(actual)
@@ -1812,7 +1814,7 @@ func _host_confirm_field_terminal(obj_index:int,key:String,actor:PlayerEntity,ev
 	if target is MissionObjective and (target.failed or phase!="station"):return
 	var offer:Dictionary=target.field_terminal_offer()
 	if offer.is_empty() or str(offer.get("key",""))!=key or actor.global_position.distance_to(Vector2(offer.pos))>60.:return
-	if key in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle"] and not _field_record_matches(offer,evidence):return
+	if key in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle","escort_intake"] and not _field_record_matches(offer,evidence):return
 	if not target.confirm_field_terminal(key):return
 	_rpc_apply_field_terminal_confirm.rpc(obj_index,key)
 
