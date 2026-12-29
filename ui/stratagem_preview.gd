@@ -385,11 +385,11 @@ func _drop(at:Vector2)->String:
 	var u := clampf(1.-elapsed/2.1,0.,1.)
 	var p := at+Vector2(16*sin(5*u),-u*at.y*.54)
 	var vehicle := item_id in ["jeep_m151","furry_mech"]
-	var w := 104. if vehicle else 72.
+	var w := 104. if vehicle else (137. if item_id=="barricade_sandbags" else 72.)
 	var rig_width := minf(w*1.35,at.y*(.43 if item_id=="reinforce" else .52))
 	_icon(GameGroundShadow.CONTACT,at+Vector2(0,0 if item_id=="reinforce" else 13),Vector2(w,19),Color(1,1,1,1.-u*.7))
 	if u>0:
-		FieldArt.rig(self,p-Vector2(0,33 if item_id=="reinforce" else w*.22),rig_width,u)
+		FieldArt.rig(self,p-Vector2(0,33 if item_id=="reinforce" else (32 if item_id=="barricade_sandbags" else w*.22)),rig_width,u)
 	else:
 		_smoke(at+Vector2(21,8),(elapsed-2.1)*1.8,Color("d4ba8a"))
 		_smoke(at-Vector2(26,-8),(elapsed-2.1)*1.8,Color("d4ba8a"))
@@ -412,7 +412,7 @@ func _drop(at:Vector2)->String:
 	elif item_id=="barricade_sandbags":
 		for i in 2:
 			_actor(INFECTED_FRAMES,"attack_3" if u==0 else "walk_3",at+Vector2(i*39-19,-20-u*40),76.)
-		_icon(WALL,p,Vector2(137,59))
+		draw_texture_rect(WALL,FieldArt.barricade_rect(p,137./114.),false)
 	else:
 		_icon(CRATE,p,Vector2(w,60))
 		if _head and u==0:

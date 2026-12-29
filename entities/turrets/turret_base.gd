@@ -651,7 +651,7 @@ func _draw() -> void:
 	if is_barricade:
 		draw_texture_rect(GameGroundShadow.CONTACT,Rect2(-57,11,114,15),false)
 		if _barricade_art:
-			draw_texture_rect(_barricade_art,Rect2(-57,-20,114,39),false)
+			draw_texture_rect(_barricade_art,FieldArt.barricade_rect(),false)
 		if has_branch:
 			draw_rect(Rect2(-50, 13, 100, 3.0), Color(accent.r, accent.g, accent.b, 0.78))
 		if turret_id == "barricade_sandbags" and branch_id == "b":
@@ -660,7 +660,7 @@ func _draw() -> void:
 			var pts := PackedVector2Array()
 			for i in range(11):
 				var wx: float = -50.0 + float(i) * 10.0
-				var wy: float = -18.0 + (-5.0 if i % 2 == 0 else 2.0)
+				var wy: float = -29.0 + (-5.0 if i % 2 == 0 else 2.0)
 				pts.append(Vector2(wx, wy))
 				draw_line(Vector2(wx, wy), Vector2(wx - 2.5, wy - 5.5), wire_col, 1.5, true)
 				draw_line(Vector2(wx, wy), Vector2(wx + 2.5, wy - 5.5), wire_col, 1.5, true)
@@ -708,7 +708,7 @@ func _draw() -> void:
 	if max_hp > 0.0:
 		var hp_ratio: float = clampf(hp / max_hp, 0.0, 1.0)
 		var bar_w := 40.0 if not is_barricade else 70.0
-		var bar_y := -26.0
+		var bar_y := -45.0 if is_barricade else -26.0
 		draw_rect(Rect2(-bar_w * 0.5, bar_y, bar_w, 4.0), Color(0.1, 0.1, 0.1, 0.8))
 		draw_rect(Rect2(-bar_w * 0.5, bar_y, bar_w * hp_ratio, 4.0), Color(0.3, 0.9, 0.35))
 

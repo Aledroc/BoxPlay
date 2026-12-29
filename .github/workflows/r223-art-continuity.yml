@@ -1,0 +1,44 @@
+name: R223 native art continuity
+on:
+  push:
+    branches: [qa/r223-art-continuity]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          GODOT="$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          chmod +x "$GODOT"
+          echo "GODOT=$GODOT" >> "$GITHUB_ENV"
+      - name: Import project, then run focused scenarios
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          status=0
+          for name in r223_visual signal_decoy barricade_runtime; do
+            log="$RUNNER_TEMP/$name.log"
+            timeout 180 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 "res://tests/verify_$name.tscn" > "$log" 2>&1 || status=1
+            cat "$log"
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
+          done
+          grep -q '^BARRICADE_RESULT failures=0$' "$RUNNER_TEMP/barricade_runtime.log" || status=1
+          grep -q '^R223_ART_RESULT failures=0
+          exit "$status"
+ "$RUNNER_TEMP/r223_visual.log" || status=1
+          grep -q '^ECHO_RESULT failures=0
+          exit "$status"
+ "$RUNNER_TEMP/signal_decoy.log" || status=1
+          exit "$status"

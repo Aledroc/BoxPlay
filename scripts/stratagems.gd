@@ -110,13 +110,18 @@ class BeaconVisual extends Node2D:
 		elif delivery_id not in ["flare","extraction"] and remaining<1.85:
 			var u := clampf(remaining/1.85,0.,1.)
 			var heavy := delivery_id in ["jeep_m151","furry_mech","transport_evacuator"]
-			var w := 120. if heavy else (82. if delivery_id in ["reinforce","barricade_sandbags"] else 48.)
+			var w := 120. if heavy else (114. if delivery_id=="barricade_sandbags" else (82. if delivery_id=="reinforce" else 48.))
 			var cargo := Vector2(sin(u*6.)*16.,-u*330.-w*.26)
-			FieldArt.rig(self,cargo-Vector2(0,w*(.04 if heavy else .15)),w*1.35,u)
-			if FieldArt.HEADS.has(delivery_id):
+			if delivery_id=="barricade_sandbags":
+				cargo=FieldArt.barricade_drop_offset(u)
+				FieldArt.rig(self,cargo+Vector2(0,FieldArt.WALL_RECT.position.y+7.),w*1.35,u)
+				draw_texture_rect(FieldArt.WALL,FieldArt.barricade_rect(cargo),false)
+			elif FieldArt.HEADS.has(delivery_id):
+				FieldArt.rig(self,cargo-Vector2(0,w*(.04 if heavy else .15)),w*1.35,u)
 				draw_texture_rect(FieldArt.BASE,Rect2(cargo-Vector2(26,23),Vector2(52,46)),false)
 				draw_texture_rect(FieldArt.HEADS[delivery_id],Rect2(cargo-Vector2(18,20),Vector2(49,25)),false)
 			else:
+				FieldArt.rig(self,cargo-Vector2(0,w*(.04 if heavy else .15)),w*1.35,u)
 				var dims := payload.get_size()*w/payload.get_width()
 				draw_texture_rect(payload,Rect2(cargo-dims*.5,dims),false)
 		var seconds:=str(ceili(maxf(remaining,0.0)))+"с"
