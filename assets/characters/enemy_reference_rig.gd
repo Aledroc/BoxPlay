@@ -19,6 +19,11 @@ const GAIT_PROFILES:Dictionary={
 var _visual_identity:=-1
 var _visual_variant:=""
 var gait_variant:=0
+# Stable appearance selected from the same replicated identity. Shared
+# atlases and region wrappers, never a texture copy for each actor.
+static var _appearance_atlases:Dictionary={}
+static var _appearance_regions:Dictionary={}
+var appearance_variant:=0
 
 const REAR_ARM_PARTS:Array[String]=["upper_arm_left","forearm_left","hand_left","upper_arm_right","forearm_right","hand_right"]
 const ANATOMY_BY_ORDER:Array[float]=[2.0,0.0,3.0,1.0,1.0,0.0,1.0,1.0,0.0,1.0,1.0,0.0,1.0,1.0,0.0]
@@ -32,6 +37,7 @@ func uses_enemy_reference_pose()->bool:
 
 func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 	_uses_enemy_reference=skin in REFERENCE_ENEMIES
+	appearance_variant=0
 	var ok:=super.configure(skin,sprite_scale,sprite_offset)
 	_visual_identity=-1
 	set_gait_identity(0,"normal")
@@ -43,6 +49,10 @@ func set_gait_identity(identity:int,variant:String="normal")->void:
 	# Three bounded, stable motion identities per type. Network actors use
 	# the shared scene registry ID; local actors use their own local ID.
 	gait_variant=posmod(identity,3)
+	var next_appearance:=posmod(identity,3)
+	if next_appearance!=appearance_variant:
+		appearance_variant=next_appearance
+		_apply_appearance()
 	var key:=_skin
 	if _skin=="zombie" and variant=="runner":key="runner"
 	elif _skin=="zombie" and variant=="brute":key="tank"
@@ -56,6 +66,29 @@ func set_gait_identity(identity:int,variant:String="normal")->void:
 	_visual_crawl.x*=1.+bias*.075
 	_visual_crawl.z*=1.-bias*.07
 	_visual_asymmetry=bias*.12
+
+func _apply_appearance()->void:
+	if not _uses_enemy_reference or not is_configured():return
+	var atlas:Texture2D=_atlas
+	if appearance_variant>0:
+		var path:="res://assets/characters/skeletons/variants/%s_%d.webp"%[_skin,appearance_variant]
+		if not _appearance_atlases.has(path):
+			_appearance_atlases[path]=load(path) as Texture2D if ResourceLoader.exists(path) else _atlas
+		atlas=_appearance_atlases[path] as Texture2D
+		if not atlas:atlas=_atlas
+	for art:Sprite2D in _parts.values()+_hidden_parts.values():
+		var old:=art.texture as AtlasTexture
+		if not old or old.atlas==atlas:continue
+		var key:="%s:%d:%s:%s"%[_skin,appearance_variant,str(old.region),str(old.margin)]
+		var tex:=_appearance_regions.get(key) as AtlasTexture
+		if not tex:
+			tex=AtlasTexture.new()
+			tex.atlas=atlas
+			tex.region=old.region
+			tex.margin=old.margin
+			tex.filter_clip=old.filter_clip
+			_appearance_regions[key]=tex
+		art.texture=tex
 
 func _set_direction(direction:int)->void:
 	if not _uses_enemy_reference:
@@ -71,6 +104,7 @@ func _set_direction(direction:int)->void:
 			_prev_offsets[key]=b.position-_bases.get(key,b.position)
 			_prev_rotations[key]=b.rotation
 	super._set_direction(direction)
+	_apply_appearance()
 	if not trauma.is_empty():paint_trauma()
 	if has_prev:
 		for key in _prev_offsets:
