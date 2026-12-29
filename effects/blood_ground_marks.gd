@@ -82,26 +82,49 @@ func _append_shape(points:PackedVector2Array,indices:PackedInt32Array,colors:Pac
 		colors.append(tone)
 	for k in triangles:indices.append(offset+k)
 
-func _draw()->void:
+# Emit the unchanged mesh for one mark. Stable geometry is computed once;
+# old marks have no growth/fade calculations while their hold is active.
+func _append_mark(m:Dictionary,alpha:float,points:PackedVector2Array,indices:PackedInt32Array,colors:PackedColorArray)->void:
+	var grow:=1.-pow(1.-clampf((_clock-float(m.born))/GROW_SECONDS,0.,1.),2.)
+	var stretch:=Vector2(.23,.18).lerp(Vector2(1.24,.64),grow)
+	var center:Vector2=m.pos
+	var rim:PackedVector2Array=m.rim
+	var triangles:PackedInt32Array=m.triangles
+	var a:=float(m.alpha)*alpha
+	_append_shape(points,indices,colors,rim,triangles,center,stretch,Color(.16,.046,.032,a))
+	_append_shape(points,indices,colors,rim,triangles,center,stretch*Vector2(.78,.68),Color(.56,.092,.057,a))
+	if float(m.size)>1.8:
+		var start:=rim[1]*.54
+		var finish:=rim[2]*.49
+		var normal:=(finish-start).normalized().orthogonal()*.17
+		var quad:=PackedVector2Array([start+normal,finish+normal,finish-normal,start-normal])
+		_append_shape(points,indices,colors,quad,PackedInt32Array([0,1,2,0,2,3]),center,stretch,Color(.93,.46,.25,.78*alpha))
+
+func _build_mesh()->Array:
 	var points:=PackedVector2Array()
 	var colors:=PackedColorArray()
 	var indices:=PackedInt32Array()
 	for m in _marks:
-		var alpha:=mark_opacity(m,_clock)
-		if alpha<=0.:continue
-		var grow:=1.-pow(1.-clampf((_clock-float(m.born))/GROW_SECONDS,0.,1.),2.)
-		var stretch:=Vector2(.23,.18).lerp(Vector2(1.24,.64),grow)
-		var center:Vector2=m.pos
-		var rim:PackedVector2Array=m.rim
-		var triangles:PackedInt32Array=m.triangles
-		var a:=float(m.alpha)*alpha
-		_append_shape(points,indices,colors,rim,triangles,center,stretch,Color(.16,.046,.032,a))
-		_append_shape(points,indices,colors,rim,triangles,center,stretch*Vector2(.78,.68),Color(.56,.092,.057,a))
-		if float(m.size)>1.8:
-			var start:=rim[1]*.54
-			var finish:=rim[2]*.49
-			var normal:=(finish-start).normalized().orthogonal()*.17
-			var quad:=PackedVector2Array([start+normal,finish+normal,finish-normal,start-normal])
-			_append_shape(points,indices,colors,quad,PackedInt32Array([0,1,2,0,2,3]),center,stretch,Color(.93,.46,.25,.78*alpha))
-	if not indices.is_empty():
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indices,points,colors)
+		var age:=_clock-float(m.born)
+		if age>=GROW_SECONDS and age<HOLD_SECONDS and float(m.retire_at)<0.:
+			# Preserve the original painter order, including overlapping spots.
+			if not m.has("still_mesh"):
+				var pts:=PackedVector2Array()
+				var cols:=PackedColorArray()
+				var inds:=PackedInt32Array()
+				_append_mark(m,1.,pts,inds,cols)
+				m.still_mesh=[pts,inds,cols]
+			var cached:Array=m.still_mesh
+			var offset:=points.size()
+			points.append_array(cached[0])
+			colors.append_array(cached[2])
+			for k:int in cached[1]:indices.append(offset+k)
+		else:
+			var alpha:=mark_opacity(m,_clock)
+			if alpha>0.:_append_mark(m,alpha,points,indices,colors)
+	return [points,indices,colors]
+
+func _draw()->void:
+	var mesh:=_build_mesh()
+	if not mesh[1].is_empty():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),mesh[1],mesh[0],mesh[2])
