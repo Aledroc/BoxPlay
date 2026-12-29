@@ -2,8 +2,9 @@ extends Node2D
 # Optional evacuation trolley on an existing rescue route. Never creates
 # a survivor, grants XP, modifies HP, or overrides the mission outcome.
 const EMPTY_PATH="res://assets/stratagems/field_stretcher.svg"
-const PATIENT_PATH="res://assets/stratagems/field_stretcher_patient.svg"
-const PATIENT_1_PATH="res://assets/stratagems/field_stretcher_patient_1.svg"
+const PATIENT_PATH="res://assets/stratagems/field_stretcher_patient_body.svg"
+const PATIENT_1_PATH="res://assets/stratagems/field_stretcher_patient_body_1.svg"
+const FRONT_PATH="res://assets/stratagems/field_stretcher_foreground.svg"
 const REACH=56.
 var world:MissionWorld
 var records:Dictionary={}
@@ -196,6 +197,11 @@ func _sync_roles()->void:
     v= (.93 if paired else .78) + (.07 if _tier(r,"a",1) else 0.)
   if v<1.:p.set_meta("operation_stretcher_speed",v)
   elif p.has_meta("operation_stretcher_speed"):p.remove_meta("operation_stretcher_speed")
+func _exit_tree()->void:
+ for root in art.values():
+  if is_instance_valid(root) and not root.is_queued_for_deletion():root.queue_free()
+ art.clear()
+
 func _sync_art(targets:Array=[])->void:
  for id in art.keys():
   if not records.has(id):
@@ -205,19 +211,25 @@ func _sync_art(targets:Array=[])->void:
  for id in records:
   var r:Dictionary=records[id]
   if not art.has(id):
-   var root:=Node2D.new();root.name="FieldStretcher_%d"%id;root.z_index=3;add_child(root)
+   # All three surfaces share a single depth-sorted item in Entities.
+   # Order inside the cart is explicit, never determined by another
+   # actor's limb z-index or the facing flip.
+   var root:=Node2D.new();root.name="FieldStretcher_%d"%id;root.z_index=0;world.entities.add_child(root)
    var sprite:=Sprite2D.new();sprite.name="Cart";sprite.texture=load(EMPTY_PATH);sprite.scale=Vector2.ONE*.44;sprite.position.y=-13.;root.add_child(sprite);GameGroundShadow.attach(root,sprite,"supplies",-2)
+   var patient:=Sprite2D.new();patient.name="Patient";patient.scale=sprite.scale;patient.position=sprite.position;patient.hide();root.add_child(patient)
+   var front:=Sprite2D.new();front.name="FrontRail";front.texture=load(FRONT_PATH);front.scale=sprite.scale;front.position=sprite.position;root.add_child(front)
    var caption:=_label(10);caption.name="Status";caption.z_index=9;caption.position=Vector2(-85,20);caption.size=Vector2(170,16);root.add_child(caption);art[id]=root
   var root:Node2D=art[id];var sprite:Sprite2D=root.get_node("Cart");var t:=_target(r,targets) if int(r.mode)==2 else {}
   var occupied:bool=not t.is_empty() and is_instance_valid(t.node)
   root.global_position=t.node.global_position if occupied else Vector2(r.pos)
   root.visible=int(r.mode)!=3 and (int(r.mode)!=2 or occupied and t.node.visible)
-  var path:=EMPTY_PATH
+  var patient:Sprite2D=root.get_node("Patient");var front:Sprite2D=root.get_node("FrontRail")
+  patient.visible=occupied;front.visible=occupied
   if occupied:
    var walker:Node=t.node.get_node_or_null("RescueWalkerVisual")
-   path=PATIENT_1_PATH if is_instance_valid(walker) and int(walker.get("variant"))==1 else PATIENT_PATH
-  if not sprite.texture or sprite.texture.resource_path!=path:sprite.texture=load(path)
-  sprite.flip_h=float(r.face)<0.
+   var path:=PATIENT_1_PATH if is_instance_valid(walker) and int(walker.get("variant"))==1 else PATIENT_PATH
+   if not patient.texture or patient.texture.resource_path!=path:patient.texture=load(path)
+  sprite.flip_h=float(r.face)<0.;patient.flip_h=sprite.flip_h;front.flip_h=sprite.flip_h
   if occupied:
    var n:Node2D=t.node
    var portrait:=n.get_node_or_null("Portrait") as Sprite2D

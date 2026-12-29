@@ -43,11 +43,15 @@ func run()->void:
  var id:int=m.records.keys()[0];var r:Dictionary=m.records[id];p.global_position=n.global_position
  press(w);m.tick(1.5)
  var motion:Dictionary=m.motion(n,p)
- check(int(a.owner)==p.player_index and int(r.mode)==2 and not n.get_node("Portrait").visible and m.art[id].get_node("Cart").texture.resource_path.ends_with("field_stretcher_patient.svg") and is_equal_approx(float(motion.get("speed",0.)),88.*1.12) and p.cargo_speed_factor()<1.,"ordinary E claim, real passenger, finite trolley and solo movement")
+ check(int(a.owner)==p.player_index and int(r.mode)==2 and not n.get_node("Portrait").visible and m.art[id].get_node("Patient").texture.resource_path.ends_with("field_stretcher_patient_body.svg") and is_equal_approx(float(motion.get("speed",0.)),88.*1.12) and p.cargo_speed_factor()<1.,"ordinary E claim, real passenger, finite trolley and solo movement")
  var walker:=n.get_node_or_null("RescueWalkerVisual")
  var old_variant:int=int(walker.variant);walker.variant=1;m._sync_art(m._targets())
- check(m.art[id].get_node("Cart").texture.resource_path.ends_with("field_stretcher_patient_1.svg") and not n.get_node("Portrait").visible,"actual occupied cart uses the real NPC variant art")
- walker.variant=old_variant;m._sync_art(m._targets())
+ check(m.art[id].get_node("Patient").texture.resource_path.ends_with("field_stretcher_patient_body_1.svg") and not n.get_node("Portrait").visible,"actual occupied cart uses the real NPC variant art")
+ var layered:Node2D=m.art[id]
+ var base:Sprite2D=layered.get_node("Cart");var body:Sprite2D=layered.get_node("Patient");var rail:Sprite2D=layered.get_node("FrontRail")
+ var original_face:float=r.face;r.face=-1.;m._sync_art(m._targets())
+ check(layered.get_parent()==w.entities and layered.z_index==0 and base.z_index==body.z_index and body.z_index==rail.z_index and base.get_index()<body.get_index() and body.get_index()<rail.get_index() and base.flip_h and body.flip_h and rail.flip_h,"three surfaces in the same scene-depth item; near rail always last, even flipped")
+ r.face=original_face;walker.variant=old_variant;m._sync_art(m._targets())
  var q:=w._spawn_player_for_slot(2);q.set_physics_process(false);w._equip_operation_actor(q,p);q.input_locked=false;q.global_position=n.global_position+Vector2(16,0)
  var joined:bool=m.interact(q);m.tick(.1);var pair:Dictionary=m.motion(n,p)
  w.squad_support_ids.append("recovery_team")
@@ -65,6 +69,7 @@ func run()->void:
   q.global_position=n.global_position+Vector2(16,0)
   obj.tick(.1);m.tick(.1)
  var followed:bool=n.global_position.distance_to(before)>4. and w.rescue_point_walkable(n.global_position)
+ print("CART_PAIR_DIAG joined=",joined," pair=",pair," boost=",boosted," followed=",followed," before=",before," target=",target," current=",n.global_position," nav_count=",path.size()," valid=",w.rescue_point_walkable(n.global_position))
  check(joined and bool(pair.get("paired",false)) and is_equal_approx(float(boosted.get("speed",0.)),float(pair.get("speed",0.))*1.1) and followed and int(SquadPreparation.required_rank("recovery_team"))==8,"paired acceleration, real navigation and ranked boost")
  if OS.get_cmdline_user_args().has("--capture") and DisplayServer.get_name()!="headless":
   # Frame the actual loaded passenger and two participants.

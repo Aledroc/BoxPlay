@@ -84,7 +84,7 @@ func _process(_dt:float)->void:
    uid=int(m.records.keys()[0])
    var found:Dictionary=m._target(m.records[uid],m._targets())
    if found.is_empty():return
-   check(m.art.has(uid) and not found.node.get_node("Portrait").visible and m.art[uid].get_node("Cart").texture.resource_path.ends_with("field_stretcher_patient.svg"),"actual NPC replica replaced by loaded trolley")
+   check(m.art.has(uid) and not found.node.get_node("Portrait").visible and m.art[uid].get_node("Patient").texture.resource_path.ends_with("field_stretcher_patient_body.svg") and m.art[uid].get_node("FrontRail").get_index()>m.art[uid].get_node("Patient").get_index(),"actual NPC replica replaced by loaded trolley")
    nm.send_client_weapon_action("field_stretcher",0);nm.send_client_weapon_action("qa_cart",1);step=2
   elif step==2 and stage==2 and int(m.records[uid].helper)==2:
    check(w._get_player_by_index(2).cargo_speed_factor()<1.,"guest sees its paired movement role")
