@@ -1,0 +1,34 @@
+name: Black Lotus focused hotfix checks
+on:
+  push:
+    branches:
+      - qa/black-lotus-1414-hotfix
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Godot 4.8
+        run: |
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Import resources and verify
+        run: |
+          "$GODOT" --headless --path . --import > "$RUNNER_TEMP/first-import.log" 2>&1 || true
+          "$GODOT" --headless --path . --import > "$RUNNER_TEMP/verified-import.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/verified-import.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+      - name: Three targeted game checks
+        run: |
+          failed=0
+          for scene in verify_corpse_appearance verify_camp_item_scene verify_signal_decoy; do
+            echo "=== $scene ==="
+            timeout 150 "$GODOT" --headless --path . "res://tests/$scene.tscn" > "$RUNNER_TEMP/$scene.log" 2>&1 || failed=1
+            cat "$RUNNER_TEMP/$scene.log"
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/$scene.log" | grep -v 'RendererDummy.*leaked at exit'; then failed=1; fi
+          done
+          exit "$failed"
