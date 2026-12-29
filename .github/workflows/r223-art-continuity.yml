@@ -35,10 +35,6 @@ jobs:
             if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
           done
           grep -q '^BARRICADE_RESULT failures=0$' "$RUNNER_TEMP/barricade_runtime.log" || status=1
-          grep -q '^R223_ART_RESULT failures=0
-          exit "$status"
- "$RUNNER_TEMP/r223_visual.log" || status=1
-          grep -q '^ECHO_RESULT failures=0
-          exit "$status"
- "$RUNNER_TEMP/signal_decoy.log" || status=1
+          grep -q '^R223_ART_RESULT failures=0$' "$RUNNER_TEMP/r223_visual.log" || status=1
+          grep -q '^ECHO_RESULT failures=0$' "$RUNNER_TEMP/signal_decoy.log" || status=1
           exit "$status"
