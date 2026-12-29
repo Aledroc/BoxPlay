@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE_SHA: 8108f2420048abad57e0a51bbdad9fba86fb5df5
+  SOURCE_SHA: 0fc891333718fa2a2b88767b741b60085bb097c9
   VERSION: v1.4.15
 jobs:
   build:
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 8108f2420048abad57e0a51bbdad9fba86fb5df5
+          ref: 0fc891333718fa2a2b88767b741b60085bb097c9
           fetch-depth: 1
       - name: Install verified official Godot 4.8 and native export templates
         shell: bash
@@ -74,9 +74,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/smoke-linux" "$RUNNER_TEMP/bl-home/Documents"
           cp "$OUT/BlackLotus.x86_64" "$RUNNER_TEMP/smoke-linux/"
           cd "$RUNNER_TEMP/smoke-linux"
-          HOME="$RUNNER_TEMP/bl-home" XDG_DATA_HOME="$RUNNER_TEMP/bl-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/bl-home/config" XDG_CACHE_HOME="$RUNNER_TEMP/bl-home/cache" timeout 180 ./BlackLotus.x86_64 --headless --audio-driver Dummy --fixed-fps 60 --quit-after 600 --log-file "$RUNNER_TEMP/linux-smoke.log" res://world/missions/mission_world.tscn
+          BLACK_LOTUS_RELEASE_SMOKE=1 HOME="$RUNNER_TEMP/bl-home" XDG_DATA_HOME="$RUNNER_TEMP/bl-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/bl-home/config" XDG_CACHE_HOME="$RUNNER_TEMP/bl-home/cache" timeout 180 ./BlackLotus.x86_64 --headless --audio-driver Dummy --fixed-fps 60 --log-file "$RUNNER_TEMP/linux-smoke.log" -- --release-smoke --mission
           cat "$RUNNER_TEMP/linux-smoke.log"
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/linux-smoke.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          grep -F "RELEASE_SMOKE_MISSION_PASS" "$RUNNER_TEMP/linux-smoke.log"
           echo "NATIVE_LINUX_MISSION_PASS"
       - name: Prepare release archive and checksums
         shell: bash
@@ -122,10 +123,11 @@ jobs:
           $version = (Get-Item $exe).VersionInfo.ProductVersion
           Write-Host "WINDOWS_PRODUCT_VERSION=$version"
           if ($version -notmatch '^1\.4\.15(\.0)?$') { throw "Windows product version is not 1.4.15" }
+          $env:BLACK_LOTUS_RELEASE_SMOKE = '1'
           foreach ($case in @('lobby', 'mission')) {
             $log = Join-Path $dir "$case.log"
-            $gameArgs = @('--headless','--audio-driver','Dummy','--fixed-fps','60','--quit-after','600','--log-file',$log)
-            if ($case -eq 'mission') { $gameArgs += 'res://world/missions/mission_world.tscn' }
+            $gameArgs = @('--headless','--audio-driver','Dummy','--fixed-fps','60','--log-file',$log,'--','--release-smoke')
+            if ($case -eq 'mission') { $gameArgs += '--mission' }
             $proc = Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList $gameArgs -PassThru
             if (-not $proc.WaitForExit(180000)) { Stop-Process -Id $proc.Id -Force; throw "$case timed out" }
             if ($proc.ExitCode -ne 0) { throw "$case native exit $($proc.ExitCode)" }
@@ -133,6 +135,7 @@ jobs:
             Get-Content $log
             $errors = Get-Content $log | Where-Object { $_ -match '^ERROR:|^SCRIPT ERROR:|Parse Error:' -and $_ -notmatch 'RendererDummy.*leaked at exit' }
             if ($errors) { $errors; throw "$case has game errors" }
+            if (-not (Select-String -Path $log -SimpleMatch "RELEASE_SMOKE_$($case.ToUpper())_PASS" -Quiet)) { throw "$case completion marker missing" }
             Write-Host "NATIVE_WINDOWS_$($case.ToUpper())_PASS"
           }
   publish:
@@ -170,7 +173,7 @@ jobs:
           
           Нормализованный стресс-тест R217, 200 видимых движущихся горящих и кровоточащих заражённых: медиана времени кадра −22,9%, тяжёлые кадры −23%, обработка CPU −32,1% при одинаковых 960 физических тиках и 64 пакетах эффектов. Более поздний R221 отдельно уменьшил время фиксированного теста с двумя источниками света на 6,35%. Это облачные измерения llvmpipe, а не новый замер FPS на RTX.
           
-          [Подробный отчёт и методика измерений](https://github.com/Aledroc/BoxPlay/blob/8108f2420048abad57e0a51bbdad9fba86fb5df5/docs/CROWD_EFFECTS_PERFORMANCE.md).
+          [Подробный отчёт и методика измерений](https://github.com/Aledroc/BoxPlay/blob/0fc891333718fa2a2b88767b741b60085bb097c9/docs/CROWD_EFFECTS_PERFORMANCE.md).
           
           Windows x64 и Linux x86_64. Сохранения остаются в существующей папке. Проведены проверки запуска экспортированных бинарников в CI без графического драйвера; реальный графический запуск Windows на пользовательском ПК не проверен.
           
