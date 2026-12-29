@@ -23,8 +23,9 @@ def canvas():return Image.new('RGBA',(700,560))
 palm=art('approved_palm');bush=art('approved_bush');fern=art('approved_fern');bamboo=art('approved_bamboo');stone=art('approved_stone');crag=art('rocky_crag');boulder=art('rocky_boulder');slab=art('rocky_slab')
 # Two-palm cluster with actual original painted roots/canopy; behind and front different heights.
 c=canvas();put(c,mirror(size(palm,280)),275,467);put(c,size(palm,365),421,484);finish(c,'palm_fan',289,296)
-# Bent palm trunk and crown drawn from native tree, additional young palm low at foot.
-c=canvas();put(c,lean(size(palm,388),112),340,484);put(c,mirror(size(fern,83)),280,490);finish(c,'palm_leaning',289,296)
+# Upright rooted palm with a young, native palm below its crown. Never shear
+# the original trunk or foliage. Keep the existing variant key for map saves.
+c=canvas();put(c,mirror(size(palm,365)),345,480);put(c,size(palm,148),240,492);finish(c,'palm_leaning',289,296)
 # Wide and narrow dense shrub groups, assembled from already authored native species.
 c=canvas();put(c,size(art('jungle_bush_taro'),222),254,385);put(c,mirror(size(bush,200)),413,410);put(c,size(art('jungle_bush_taro'),135),360,431);finish(c,'bush_twinleaf',272,233)
 c=canvas();put(c,size(art('jungle_bush_branching'),245),344,397);put(c,mirror(size(art('jungle_bush_pandanus'),175)),262,423);put(c,size(bush,125),448,429);finish(c,'bush_needleleaf',272,233)
