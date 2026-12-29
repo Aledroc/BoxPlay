@@ -77,6 +77,8 @@ class MissionMinimap extends Control:
 	const ZoneArt = preload("res://ui/objective_zone_visual.gd")
 	var map_size: Vector2 = Vector2(3600.0, 3600.0)
 	var player_positions: Array[Vector2] = []
+	var player_slots: Array[int] = []
+	var local_slot:int=0
 	var objective_data: Array[Dictionary] = []
 	var tracked_side_index:int=-1
 	var tracked_find_id:=""
@@ -147,9 +149,11 @@ class MissionMinimap extends Control:
 			objs: Array[Dictionary],
 			ex_pos: Vector2,
 			ex_open: bool,
-			e_pos: Array[Vector2]) -> void:
+			e_pos: Array[Vector2], slots:Array[int]=[], viewer_slot:int=0) -> void:
 		map_size = m_size if m_size.x > 0.0 and m_size.y > 0.0 else Vector2(3600.0, 3600.0)
 		player_positions = p_pos
+		player_slots=slots.duplicate()
+		local_slot=viewer_slot
 		objective_data = objs
 		extract_pos = ex_pos
 		extraction_open = ex_open
@@ -161,6 +165,34 @@ class MissionMinimap extends Control:
 			var rel := (world_pos - view_center) / maxf(view_half, 1.0)
 			return size * 0.5 + rel * (minf(size.x, size.y) * 0.5)
 		return Vector2(world_pos.x * (size.x / map_size.x), world_pos.y * (size.y / map_size.y))
+
+
+	# Stable squad slots are not inferred from the filtered alive-player list.
+	# Nearby icons share a compact label, including players sitting in one jeep.
+	func _player_marker_groups(center:Vector2,half:float)->Array[Dictionary]:
+		var groups:Array[Dictionary]=[]
+		for i in player_positions.size():
+			var point:=_world_to_map(player_positions[i],center,half)
+			var slot:int=player_slots[i] if i<player_slots.size() else 0
+			var own:bool=slot>0 and slot==local_slot
+			var target:Dictionary={}
+			for group in groups:
+				if Vector2(group.pos).distance_to(point)<13.:
+					target=group;break
+			if target.is_empty():
+				target={"pos":point,"slots":PackedInt32Array(),"local":false}
+				groups.append(target)
+			if slot>0 and not target.slots.has(slot):
+				var members:PackedInt32Array=target.slots
+				members.append(slot);members.sort();target.slots=members
+			if own:target.local=true;target.pos=point
+		return groups
+
+	func _viewer_center()->Vector2:
+		if local_slot>0 and player_slots.has(local_slot):
+			var idx:=player_slots.find(local_slot)
+			if idx>=0 and idx<player_positions.size():return player_positions[idx]
+		return player_positions[0] if not player_positions.is_empty() else map_size*.5
 
 	func _map_label(anchor:Vector2,text:String,font_size:int,col:Color,dy:float=3.)->void:
 		if text.is_empty():return
@@ -255,7 +287,7 @@ class MissionMinimap extends Control:
 		if w <= 2.0 or h <= 2.0:
 			return
 
-		var view_center := player_positions[0] if not player_positions.is_empty() else (map_size * 0.5)
+		var view_center := _viewer_center()
 		var view_half := local_view_radius
 		var sx := (minf(w, h) * 0.5) / view_half if is_local_radar else (w / map_size.x)
 		var sy := sx if is_local_radar else (h / map_size.y)
@@ -440,12 +472,20 @@ class MissionMinimap extends Control:
 					draw_polyline(angle_points,Color(ZoneArt.INK,.94),3.2,true)
 					draw_polyline(angle_points,ZoneArt.MAP_ACTIVE,1.2,true)
 
-		# Players
-		for pp in player_positions:
-			var pl := _world_to_map(pp, view_center, view_half)
+		# Players: local operative is cream, team is soft green. Stable slot
+		# numbers agree with the squad list and remain when a teammate dies.
+		for group in _player_marker_groups(view_center,view_half):
+			var pl:Vector2=group.pos
+			var own:bool=group.local
+			var col:=Color("#f0e7cb") if own else Color("#a5c280")
+			if group.slots.is_empty():col=Color.WHITE
 			draw_circle(pl, 5.0 if show_labels else 4.0, Color(0.05, 0.06, 0.07, 1.0))
-			draw_circle(pl, 2.8, Color.WHITE)
-			draw_arc(pl, 6.5 if show_labels else 5.2, 0.0, TAU, 12, Color.WHITE, 1.3)
+			draw_circle(pl, 2.8, col)
+			draw_arc(pl, 6.5 if show_labels else 5.2, 0.0, TAU, 12, col, 1.3)
+			if show_labels and not group.slots.is_empty():
+				var tags:PackedStringArray=[]
+				for slot in group.slots:tags.append(str(slot))
+				_map_label(pl,"/".join(tags)+(" · ВЫ" if own else ""),11,col,-4.)
 
 		# Pings (F8)
 		for pg in pings:
@@ -1015,9 +1055,9 @@ func update_minimap(
 		objs: Array[Dictionary],
 		ex_pos: Vector2,
 		ex_open: bool,
-		e_pos: Array[Vector2]) -> void:
+		e_pos: Array[Vector2], slots:Array[int]=[], viewer_slot:int=0) -> void:
 	if tactical_map != null and is_instance_valid(tactical_map):
-		tactical_map.set_data(m_size, p_pos, objs, ex_pos, ex_open, e_pos)
+		tactical_map.set_data(m_size, p_pos, objs, ex_pos, ex_open, e_pos, slots, viewer_slot)
 		if tracked_side_index>=0 and tracked_side().is_empty():set_tracked_side(-1)
 
 

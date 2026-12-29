@@ -7374,9 +7374,11 @@ func _update_minimap(delta: float) -> void:
 	if not _hud or not is_instance_valid(_hud):
 		return
 	var p_pos: Array[Vector2] = []
+	var player_slots:Array[int]=[]
 	var ground_scouts:Array[Vector2]=[]
 	for p in get_alive_players():
 		p_pos.append(p.global_position)
+		player_slots.append(p.player_index)
 		if not p.airlift_active:ground_scouts.append(p.global_position)
 	var obj_data: Array[Dictionary] = []
 	var local_observer:=_get_local_player()
@@ -7489,7 +7491,9 @@ func _update_minimap(delta: float) -> void:
 		obj_data,
 		extract_pos,
 		phase == "extraction",
-		e_pos
+		e_pos,
+		player_slots,
+		local_observer.player_index if is_instance_valid(local_observer) else 0
 	)
 	if _hud.has_method("set_trophies"):
 		var t_list: Array = []
