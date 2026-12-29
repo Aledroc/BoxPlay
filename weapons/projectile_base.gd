@@ -90,7 +90,7 @@ func _physics_process(delta: float) -> void:
 			if is_instance_valid(pierced) and pierced is CollisionObject2D:
 				excluded.append((pierced as CollisionObject2D).get_rid())
 		query.exclude=excluded
-		var hit := space.intersect_ray(query)
+		var hit := _game_body_ray(space,query,excluded)
 		if _uses_precise_game_hits():
 			# The broad body circle exists for pathfinding/movement. A bullet
 			# must reach the visible articulated art, not stop at empty space
@@ -101,13 +101,13 @@ func _physics_process(delta: float) -> void:
 				if not _is_precise_game_target(broad):break
 				excluded.append((broad as CollisionObject2D).get_rid())
 				query.exclude=excluded
-				hit=space.intersect_ray(query)
+				hit=_game_body_ray(space,query,excluded)
 			# Bounded worst-case fallback for overlapping crowds: never strand
 			# a projectile against an ignored movement body. Preserve walls
 			# and players while exact limb areas are tested below.
 			if not hit.is_empty() and _is_precise_game_target(hit.get("collider")):
 				query.collision_mask=collision_mask&~4
-				hit=space.intersect_ray(query)
+				hit=_game_body_ray(space,query,excluded)
 			var q := _zone_query
 			q.from = global_position
 			q.to = global_position + step_vec
@@ -171,6 +171,22 @@ func _physics_process(delta: float) -> void:
 	if current_lifetime >= lifetime:
 		_expire()
 
+
+# The low sandbag wall still blocks bodies. A localized game projectile
+# passes above it, including on replicas, without consuming penetration.
+# Once a wall is met, exclude every sandbag RID for this swept segment.
+func _game_body_ray(space:PhysicsDirectSpaceState2D,query:PhysicsRayQueryParameters2D,excluded:Array[RID])->Dictionary:
+	var hit:=space.intersect_ray(query)
+	if not hit.is_empty() and _passes_low_barricade(hit.get("collider")):
+		for node in get_tree().get_nodes_in_group("barricades"):
+			if is_instance_valid(node) and node is CollisionObject2D:
+				excluded.append(node.get_rid())
+		query.exclude=excluded
+		hit=space.intersect_ray(query)
+	return hit
+
+func _passes_low_barricade(body:Variant)->bool:
+	return localized_hits and is_instance_valid(body) and body is Node and body.is_in_group("barricades")
 
 func _uses_precise_game_hits()->bool:
 	return localized_hits and not bool(get_meta("is_visual_only",false))
@@ -257,7 +273,7 @@ func _get_enemy_lag_comp_radius(enemy: Node2D) -> float:
 func _on_body_entered(body: Node2D) -> void:
 	if has_hit or not is_instance_valid(body):
 		return
-	if body == source_owner or body == _get_game_launch_host() or _pierced_targets.has(body):
+	if body == source_owner or body == _get_game_launch_host() or _pierced_targets.has(body) or _passes_low_barricade(body):
 		return
 	if get_meta("is_visual_only", false):
 		has_hit = true

@@ -323,6 +323,13 @@ func _trigger_claymore_blast() -> void:
 	_spawn_blast_visual(global_position + blast_dir * 55.0, 110.0)
 
 
+# The collision footprint is wider than an infected's attack range.
+# Use the nearest point of the actual rectangle, not its center.
+func barricade_contact_point(from:Vector2)->Vector2:
+	var local:=to_local(from)
+	return to_global(Vector2(clampf(local.x,-55.,55.),clampf(local.y,-13.,13.)))
+
+
 func take_damage(amount: float, attacker: Node = null, _knockback: Vector2 = Vector2.ZERO) -> void:
 	if visual_replica or is_destroyed or amount <= 0.0:
 		return

@@ -185,6 +185,14 @@ func _physics_process(delta: float) -> void:
 		for i in range(get_slide_collision_count()):
 			var col := get_slide_collision(i)
 			var collider := col.get_collider()
+			if collider is Node2D and collider.is_in_group("barricades") and not bool(collider.get("is_destroyed")):
+				var contact:Vector2=collider.barricade_contact_point(global_position)
+				var wall_dir:Vector2=(contact-global_position).normalized()
+				if not wall_dir.is_zero_approx():
+					_start_attack_windup(wall_dir,false,collider)
+					velocity=Vector2.ZERO
+					started_object_clear=true
+					break
 			if collider and collider is Node and ((collider as Node).is_in_group("fake_walls") or (collider as Node).is_in_group("barrels")):
 				var obj_dir := ((collider as Node2D).global_position - global_position).normalized()
 				if obj_dir != Vector2.ZERO:
