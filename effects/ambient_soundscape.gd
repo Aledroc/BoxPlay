@@ -30,6 +30,7 @@ var _layers: Dictionary = {}
 var _biome: String = "jungle"
 var _dark: float = 0.0
 var _camp: bool = false
+var _threat: float = 0.0
 
 func configure(biome: String, camp: bool = false) -> void:
 	_biome = biome.to_lower()
@@ -58,6 +59,9 @@ func set_local_biome(biome:String)->void:
 func set_darkness(value: float) -> void:
 	_dark = clampf(value,0.0,1.0)
 
+func set_local_threat(value:float)->void:
+	_threat=clampf(value,0.,1.)
+
 func _mix_key()->String:
 	if _camp:return "camp"
 	if _biome.contains("rice"):return "rice_paddy"
@@ -76,6 +80,9 @@ func _process(delta: float) -> void:
 		var layer:=_layers.get(SOURCES[i]) as AudioStreamPlayer
 		if not is_instance_valid(layer):continue
 		var target:=lerpf(float(day[i]),float(night[i]),_dark)*master
+		# Nearby real infected suppress the wildlife, not the entire environment.
+		var retreat:float=[.82,.48,.72,.36,.33][i]
+		target*=lerpf(1.,retreat,_threat)
 		if master<=0.:
 			# Global SFX mute must stop independent ambient voices immediately.
 			layer.volume_db=-80.

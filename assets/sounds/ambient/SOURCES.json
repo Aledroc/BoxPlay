@@ -58,5 +58,29 @@
     "url": "https://upload.wikimedia.org/wikipedia/commons/3/32/Fire_Crackle.wav",
     "modification": "Converted to 24kHz stereo Vorbis, mild highpass/lowpass and limiting. Not generated audio.",
     "description": "Campfire crackle, own recording."
+  },
+  {
+    "file": "weather_wind.ogg",
+    "creator": "Black Lotus project",
+    "license": "Original project sound effect",
+    "source": "tools/build_weather_audio.py",
+    "modification": "Periodic original non-musical synthesis; 24kHz Ogg Vorbis, bounded peaks, circular loop seam",
+    "description": "Original noise-based stereo wind gust bed"
+  },
+  {
+    "file": "weather_rain.ogg",
+    "creator": "Black Lotus project",
+    "license": "Original project sound effect",
+    "source": "tools/build_weather_audio.py",
+    "modification": "Periodic original non-musical synthesis; 24kHz Ogg Vorbis, bounded peaks, circular loop seam",
+    "description": "Original stereo rain patter and water-droplet texture"
+  },
+  {
+    "file": "river_current.ogg",
+    "creator": "Black Lotus project",
+    "license": "Original project sound effect",
+    "source": "tools/build_weather_audio.py",
+    "modification": "Periodic original non-musical synthesis; 24kHz Ogg Vorbis, bounded peaks, circular loop seam",
+    "description": "Original mono rushing-water ambience for spatial river banks"
   }
 ]
