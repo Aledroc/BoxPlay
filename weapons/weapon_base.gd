@@ -83,6 +83,7 @@ var _last_fire_attempt_tick: int = -1
 var _semi_trigger_consumed:=false
 
 @export var projectile_scene: PackedScene = null
+var _game_action_scene_path: String = ""
 
 
 func _init() -> void:
@@ -470,14 +471,28 @@ func apply_weapon_data(data: Dictionary) -> void:
 	is_silent = bool(data.get("silent", false))
 	move_speed_mult = float(data.get("move_speed_mult", 1.0))
 	if projectile_scene == null:
-		projectile_scene = preload("res://weapons/bullet.tscn")
+		set_game_action_scene("res://weapons/bullet.tscn")
 	data_applied = true
 	_base_captured = false
 	_capture_base_stats()
 	ammo_changed.emit(ammo, max_ammo)
 
 
+# Game scene resources must be resolved at runtime. A cyclic editor
+# preload can leave a PackedScene object that cannot instantiate.
+func set_game_action_scene(path:String)->void:
+	_game_action_scene_path=path
+	projectile_scene=load(path) as PackedScene
+
+func _ensure_game_action_scene()->bool:
+	if projectile_scene and projectile_scene.can_instantiate():return true
+	var path:=projectile_scene.resource_path if projectile_scene and not projectile_scene.resource_path.is_empty() else _game_action_scene_path
+	if path.is_empty():return false
+	projectile_scene=ResourceLoader.load(path,"PackedScene",ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	return projectile_scene!=null and projectile_scene.can_instantiate()
+
 func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
+	if not _ensure_game_action_scene():return false
 	if projectile_scene:
 		var count: int = maxi(1, pellets)
 		var base_dir: Vector2 = direction.normalized()

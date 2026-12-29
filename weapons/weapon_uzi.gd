@@ -18,11 +18,11 @@ func _init() -> void:
 	ammo = 270
 	spread_angle = deg_to_rad(max_inaccuracy_deg)
 	range_px = 8.0 * CELL_SIZE_PX # AS2 mRange = 8 cells (256 px)
-	projectile_scene = preload("res://weapons/bullet.tscn")
+	set_game_action_scene("res://weapons/bullet.tscn")
 
 
 func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
-	if not projectile_scene:
+	if not _ensure_game_action_scene():
 		return false
 
 	var mult:float=weapon_owner.get_spread_multiplier() if is_instance_valid(weapon_owner) and weapon_owner.has_method("get_spread_multiplier") else 1.0
