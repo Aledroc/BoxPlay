@@ -16,10 +16,12 @@ func run()->void:
  add_child(z);z.set_physics_process(false);z.visual_root.set_process(false)
  var rig:Node=z.visual_root.get("_body_rig")
  var ok:=true
+ var compact:=true
  for skin in ["runner","zombie","screamer","spitter","swamper","bomber","tank","devil"]:
   if not rig.configure(skin,z.visual_root.char_sprite.scale,z.visual_root.char_sprite.offset):
    ok=false;continue
   rig.reset_life_pose()
+  compact=compact and rig._hidden_parts.is_empty() and rig._joint_sockets.is_empty() and rig.part_count()==15 and rig.illustration_sprites().size()==16
   rig.set_gait_identity(17,"normal",2)
   var state:Dictionary={"burn":2,"jaw":1}
   rig.record_hit(state,"forearm_left",rig.get_part("forearm_left").to_global(rig.get_part("forearm_left").get_rect().get_center()),true,1.)
@@ -49,5 +51,14 @@ func run()->void:
   rig.update_death_pose(.25,Vector2.RIGHT)
   ok=ok and (rig.get_part("head").texture as AtlasTexture).atlas.resource_path==atlas_path
  ck(ok,"eight infected skins, repeated eight angles, stable painted state, jaw and corpse atlas")
+ ck(compact,"all eight infected use 15 painted parts without 27 permanently hidden legacy sprites")
+ var legacy_ok:bool=rig.configure("gijoe",z.visual_root.char_sprite.scale,z.visual_root.char_sprite.offset)
+ legacy_ok=legacy_ok and rig._hidden_parts.size()==15 and rig._joint_sockets.size()==12
+ for name in rig.ORDER:
+  var bone:Node=rig._bones[name]
+  var first:Node=rig._joint_sockets.get(name,rig._hidden_parts[name])
+  legacy_ok=legacy_ok and bone.get_child(0)==first
+  legacy_ok=legacy_ok and rig._hidden_parts[name].get_index()<rig._parts[name].get_index()
+ ck(legacy_ok,"fallback legacy skin restores original layer order")
  print("REBIND_RESULT failures=",failures)
  get_tree().quit(1 if failures else 0)
