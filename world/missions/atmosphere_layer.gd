@@ -21,6 +21,8 @@ var fog_observer := Vector2.ZERO
 var _night_layer: CanvasModulate = null
 var darkness: float = 0.0
 var _soundscape: AmbientSoundscape
+const FIELD_ACOUSTICS=preload("res://world/missions/field_acoustics.gd")
+var _field_acoustics:Node2D
 var _firefly_lights:Array[LocalLight]=[]
 var _firefly_origins:Array[Vector2]=[]
 var _firefly_time:float=0.0
@@ -186,6 +188,8 @@ func configure(ponds: Array, biome: String, map_w: float, map_h: float, _seed_va
 	_wind_fx.name = "BiomeWindFx"
 	add_child(_wind_fx)
 	_wind_fx.configure(biome, map_w, map_h, _seed_val, rain_enabled, is_fog_enabled())
+	_field_acoustics=FIELD_ACOUSTICS.new();_field_acoustics.name="FieldAcoustics";add_child(_field_acoustics)
+	_field_acoustics.configure(self,_soundscape,_seed_val)
 
 func _configure_firefly_habitats(ponds:Array,map_w:float,map_h:float,seed_value:int)->void:
 	var rng:=RandomNumberGenerator.new();rng.seed=seed_value^0x7F12
