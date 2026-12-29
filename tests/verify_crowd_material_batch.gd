@@ -73,11 +73,22 @@ func run()->void:
 	check(torso0.material==actors[0].visual_root._illustration_light and torso0.get_instance_shader_parameter("wound")==Vector4(.45,.5,1.,0.),"local light restores private material and wound unchanged")
 	var lit:=await snapshot()
 	pixel_signature("local_light",lit)
-	# Charred paint and stored marks, with time-varying heat disabled.
-	torso0.set_instance_shader_parameter("wound",Vector4(.45,.5,1.,2.))
-	torso0.set_instance_shader_parameter("wound_rect",Vector4(torso0.get_rect().position.x,torso0.get_rect().position.y,torso0.get_rect().size.x,torso0.get_rect().size.y))
-	torso0.set_instance_shader_parameter("heat",0.)
-	pixel_signature("local_charred",await snapshot())
+	# Native baked char parameters on all body parts, no transient heat.
+	var burned_rig=actors[0].visual_root._body_rig
+	burned_rig.trauma={"burn":4}
+	burned_rig.paint_trauma()
+	var charred:=await snapshot()
+	pixel_signature("local_charred",charred)
+	var lit_region:=lit.get_region(Rect2i(490,280,175,135))
+	var char_region:=charred.get_region(Rect2i(490,280,175,135))
+	var delta_count:=0
+	for y in range(lit_region.get_height()):
+		for x in range(lit_region.get_width()):
+			if lit_region.get_pixel(x,y)!=char_region.get_pixel(x,y):delta_count+=1
+	print("CHARRED_CHANGED ",delta_count)
+	check(delta_count>0,"visible charred test genuinely changes painted pixels")
+	burned_rig.trauma={}
+	burned_rig.paint_trauma()
 	torso0.set_instance_shader_parameter("wound",Vector4(.45,.5,1.,0.))
 	lamp.enabled=false;GameGroundShadow._light_frame=-1
 	paint(actors[0],true)
