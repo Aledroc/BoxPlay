@@ -71,12 +71,7 @@ static func cargo_texture(id:String) -> Texture2D:
 		"pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay","field_crossing","support_smoke","transport_evacuator":return StratagemData.load_field_art(id)
 		"barricade_sandbags": return WALL
 		"furry_mech": return load("res://assets/vehicles/boykisser_mech.png")
-		"jeep_m151":
-			var atlas := AtlasTexture.new()
-			atlas.atlas = load("res://assets/missions/jeep.svg")
-			var cell := atlas.atlas.get_size()/Vector2(8,8)
-			atlas.region = Rect2(Vector2(0,cell.y),cell)
-			return atlas
+		"jeep_m151":return preload("res://assets/vehicles/jeep_delivery.svg")
 	return CRATE
 
 static var blasts: Array[Texture2D] = []

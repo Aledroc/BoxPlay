@@ -1,4 +1,5 @@
 extends Node
+const FIELD_ART=preload("res://assets/stratagems/visuals/field_art.gd")
 const PREP=preload("res://scripts/squad_preparation.gd")
 var failures:=0
 func ck(ok:bool,msg:String)->void:
@@ -50,6 +51,25 @@ func run()->void:
    var rows:Array=[];ck(visit_sprites(view._native_stage,0,rows,Rect2(Vector2(-1,-1),view.size-Vector2(-1,27))),"all visible native pose pieces fit preview "+id)
    if not output_dir.is_empty():captures.append({"id":id,"rows":rows})
   if id=="field_stasis":ck(view._head.get_width()==320 and StratagemData.load_icon(id).get_width()==128 and StratagemData.get_lore(id).contains("контакте"),"separate native wire sprite and catalogue icon")
+ # Compare the complete cargo to the old single-layer atlas. The newly
+ # opaque pixels prove the missing rear cabin / chassis are restored.
+ var jeep:=FIELD_ART.cargo_texture("jeep_m151")
+ var medical:=FIELD_ART.cargo_texture("transport_evacuator")
+ var front:Image=load("res://assets/missions/jeep.svg").get_image().get_region(Rect2i(0,288,288,288))
+ var full:=jeep.get_image()
+ var extra:=0
+ for y in range(288):
+  for x in range(288):
+   if front.get_pixel(x,y).a<.2 and full.get_pixel(x,y).a>.8:extra+=1
+ ck(extra>2000 and jeep.resource_path.ends_with("jeep_delivery.svg") and medical.get_width()==288 and StratagemPreview.MEDICAL_OCCUPIED.get_width()==288,"whole vehicle payload retains native chassis and cabin")
+ # Minimum card size: same scene and footer dimensions as other cards.
+ view.size=Vector2(300,170)
+ for id in StratagemPreview.FIELD_ACTION_PREVIEWS:
+  view.select_item(id)
+  view.elapsed=3.1;view._update_native_pack_pose(.033);view.queue_redraw();await get_tree().process_frame
+  if id in StratagemPreview.NATIVE_PACK_IDS:
+   ck(visit_sprites(view._native_stage,0,[],Rect2(Vector2(-1,-1),view.size-Vector2(-1,27))),"compact card fits "+id)
+ view.size=Vector2(420,230)
  view.select_item("resupply")
  for t in [.1,1.3,2.4,3.3,4.2]:
   view.elapsed=t;view.queue_redraw();await get_tree().process_frame

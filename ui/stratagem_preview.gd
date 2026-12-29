@@ -5,6 +5,7 @@ const FieldArt = preload("res://assets/stratagems/visuals/field_art.gd")
 ## A small, silent, local presentation loop. No mission nodes, input, network,
 ## gameplay, weapon instances, damage or timers are created by this catalogue.
 const LOOP_SECONDS:=4.8
+const FIELD_DROP_SECONDS:=1.45
 const FIELD_ACTION_PREVIEWS:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey","pack_screen","field_lotus","field_stasis","field_stretcher","transport_evacuator"]
 const NATIVE_PACK_IDS:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey","pack_screen"]
 const PACK_RIG=preload("res://assets/characters/hero_reference_rig.gd")
@@ -14,6 +15,7 @@ var _native_owner:Node2D
 var _native_partner:Node2D
 var _native_wear:Sprite2D
 var _native_item:=""
+const MEDICAL_OCCUPIED:=preload("res://assets/vehicles/medical_delivery_patient.svg")
 
 const GROUND:=preload("res://assets/missions/vn_lobby_style/lobby_jungle_ground.jpg")
 const PLANT:=preload("res://assets/missions/foliage/approved_palm.png")
@@ -171,18 +173,18 @@ func _refresh_native_pack(active:bool)->void:
 func _update_native_pack_pose(delta:float)->void:
 	if not is_instance_valid(_native_stage) or not _native_stage.visible or item_id not in NATIVE_PACK_IDS:return
 	var h:=maxf(90.,size.y-28.)
-	var step:=smoothstep(.75,2.0,elapsed)
-	var moment:=smoothstep(2.,3.8,elapsed)
+	var moment:=smoothstep(2.55,4.35,elapsed)
+	var pos:=_field_positions(h)
+	var own_at:=pos[0]
+	var ally_at:=pos[1]
 	var pair_close:=item_id in ["pack_supply","pack_medical"]
-	var own_at:=Vector2(size.x*lerpf(.18,.44 if pair_close else .37,step),h*.80)
-	var ally_at:=Vector2(size.x*(.575 if pair_close else .67),h*(.65 if pair_close else .80))
-	var rig_scale:=minf(2.35,h/82.)
+	var rig_scale:=minf(1.72,h/108.)
 	_native_owner.position=own_at;_native_owner.scale=Vector2.ONE*rig_scale
 	_native_partner.position=ally_at;_native_partner.scale=Vector2.ONE*rig_scale
 	var f:=own_at.direction_to(ally_at) if pair_close and elapsed>=2.0 else Vector2(1,-1).normalized()
-	_native_owner.update_pose(7,f,f*70. if elapsed>.75 and elapsed<2.0 else Vector2.ZERO,false,false,delta,Color.WHITE)
-	if elapsed>2.0 and item_id in ["pack_supply","pack_medical","pack_repair"]:_native_owner.apply_field_aid_pose(f,moment)
-	_native_wear.face(7);_native_wear.visible=elapsed>=.65
+	_native_owner.update_pose(7,f,f*70. if elapsed>FIELD_DROP_SECONDS and elapsed<2.55 else Vector2.ZERO,false,false,delta,Color.WHITE)
+	if elapsed>2.55 and item_id in ["pack_supply","pack_medical","pack_repair"]:_native_owner.apply_field_aid_pose(f,moment)
+	_native_wear.face(7);_native_wear.visible=elapsed>=2.05
 	_native_partner.update_pose(3,-f,Vector2.ZERO,false,false,delta,Color.WHITE)
 	_native_partner.visible=item_id!="pack_repair"
 
@@ -242,7 +244,7 @@ func _draw()->void:
 	if item_id not in FIELD_ACTION_PREVIEWS and item_id!="resupply":_actor(HERO_FRAMES,"handgun_stand_2",hero,110.)
 	var label := ""
 	if item_id in FIELD_ACTION_PREVIEWS:
-		label = _field_action_preview(h)
+		label = _field_delivery_preview(h) if t<FIELD_DROP_SECONDS else _field_action_preview(h)
 	elif category=="strike":
 		label = _strike(focus)
 	elif category=="turret" and item_id!="barricade_sandbags":
@@ -255,7 +257,9 @@ func _draw()->void:
 	else:
 		label = _drop(Vector2(focus.x,h*.77))
 	draw_rect(Rect2(0,h,size.x,28),Color("202b28"))
-	draw_string(VietnamTheme.FONT_REGULAR,Vector2(9,size.y-10),label,HORIZONTAL_ALIGNMENT_LEFT,size.x-18,12,Color("#eee1be"))
+	var font_size:=12
+	while font_size>9 and VietnamTheme.FONT_REGULAR.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>size.x-18:font_size-=1
+	draw_string(VietnamTheme.FONT_REGULAR,Vector2(9,size.y-10),label,HORIZONTAL_ALIGNMENT_LEFT,size.x-18,font_size,Color("#eee1be"))
 	draw_rect(Rect2(0,size.y-2.,size.x*t/LOOP_SECONDS,2),cue)
 
 # Local catalogue illustration, never an actual mission or simulated combat.
@@ -264,62 +268,101 @@ func _demo_meter(at:Vector2,value:float,color:Color)->void:
 	draw_rect(Rect2(at-Vector2(22,-1),Vector2(44*clampf(value,0.,1.),4)),color)
 	draw_rect(Rect2(at-Vector2(23,0),Vector2(46,6)),Color("#a8a17c"),false,1.)
 
+# Same small field, actor scale, parachute and landing smoke as the existing
+# delivery previews. New support cards show delivery before their use.
+func _field_positions(h:float)->Array[Vector2]:
+	var step:=smoothstep(FIELD_DROP_SECONDS,2.55,elapsed)
+	var close:=item_id in ["pack_supply","pack_medical"]
+	var own_x:=lerpf(.18,.43 if close else .34,step)
+	if item_id in NATIVE_PACK_IDS:
+		own_x=lerpf(.18,.28,smoothstep(FIELD_DROP_SECONDS,2.05,elapsed)) if elapsed<2.05 else lerpf(.28,.43 if close else .34,smoothstep(2.05,2.55,elapsed))
+	return [Vector2(size.x*own_x,h*.80),Vector2(size.x*(.57 if close else .67),h*(.65 if close else .80))]
+
+func _field_delivery_preview(h:float)->String:
+	var at:=Vector2(size.x*(.29 if item_id in NATIVE_PACK_IDS else .67 if item_id=="transport_evacuator" else .53),h*.76)
+	var u:=1.-clampf(elapsed/FIELD_DROP_SECONDS,0.,1.)
+	var heavy:=item_id=="transport_evacuator"
+	var w:=104. if heavy else 65.
+	var p:=at+Vector2(12.*sin(u*5.),-u*h*.54)
+	_icon(GameGroundShadow.CONTACT,at+Vector2(0,10),Vector2(w,19),Color(1,1,1,1.-u*.7))
+	FieldArt.rig(self,p-Vector2(0,w*.22),minf(w*1.35,h*.55),u)
+	_icon(_head,p,Vector2(132,106) if heavy else Vector2(w,60))
+	if item_id not in NATIVE_PACK_IDS:
+		_actor(HERO_FRAMES,"handgun_stand_2",Vector2(size.x*.16,h*.8),110.)
+	else:
+		var positions:=_field_positions(h)
+		_icon(GameGroundShadow.CONTACT,positions[0],Vector2(34,12))
+		if item_id!="pack_repair":_icon(GameGroundShadow.CONTACT,positions[1],Vector2(34,12))
+	return "СБРОС  /  "+str(StratagemData.get_stratagem(item_id).name).to_upper()
+
 func _field_action_preview(h:float)->String:
-	var phase:=smoothstep(.75,2.0,elapsed)
-	var effect:=smoothstep(2.0,3.8,elapsed)
-	var actor_height:=minf(108.,h*.69)
-	var a:=Vector2(size.x*lerpf(.18,.37,phase),h*.80)
-	var b:=Vector2(size.x*.67,h*.80)
+	var phase:=smoothstep(FIELD_DROP_SECONDS,2.55,elapsed)
+	var effect:=smoothstep(2.55,4.35,elapsed)
+	var actor_height:=minf(110.,h*.76)
+	var pos:=_field_positions(h)
+	var a:=pos[0]
+	var b:=pos[1]
 	var c:=Color("#adbe82")
-	var moving:=elapsed<2.0
+	var moving:=elapsed<2.55
 	var label:=""
+	if elapsed<FIELD_DROP_SECONDS+.4:
+		_smoke(Vector2(size.x*.53,h*.76),(elapsed-FIELD_DROP_SECONDS)*2.5,Color("d4ba8a"))
+	if item_id in NATIVE_PACK_IDS:
+		if elapsed<2.05:_icon(_head,Vector2(size.x*.29,h*.76),Vector2(45,42))
+		_icon(GameGroundShadow.CONTACT,a,Vector2(34,12))
+		if item_id!="pack_repair":_icon(GameGroundShadow.CONTACT,b,Vector2(34,12))
 	if item_id=="pack_repair" or item_id=="transport_evacuator":
-		var vehicle:=FieldArt.cargo_texture("jeep_m151") if item_id=="pack_repair" else _head
-		_icon(vehicle,b-Vector2(0,20),Vector2(size.x*.40,h*.65))
+		var vehicle:=FieldArt.cargo_texture("jeep_m151") if item_id=="pack_repair" else (MEDICAL_OCCUPIED if effect>.55 else _head)
+		_icon(vehicle,b-Vector2(0,20),Vector2(132,106))
 		if item_id!="pack_repair":_actor(HERO_FRAMES,"walk_2" if moving else "stand_2",a,actor_height)
 		if item_id=="pack_repair":
-			if elapsed<.65:_icon(_head,a+Vector2(7,-7),Vector2(35,38))
 			_demo_meter(b-Vector2(0,h*.53),lerpf(.38,.63,effect),c)
-			label="КЛЁПКА / ПОДХОД" if moving else "КЛЁПКА / ВОССТАНОВЛЕНИЕ HP · БЕЗ ЗАПРОСА"
+			label="КЛЁПКА / ПОДХОД" if moving else "КЛЁПКА / ВОССТАНОВЛЕНИЕ HP"
 		else:
-			_actor(HERO_FRAMES,"walk_2",b-Vector2(35*(1.-effect),-7),actor_height*.75)
-			_demo_meter(b-Vector2(0,h*.53),effect,c)
-			label="САНИТАРНЫЙ ТРАНСПОРТ / ПОСАДКА СПАСАЕМОГО"
+			if effect<=.55:
+				var civilian:=preload("res://assets/missions/rescue_walk_atlas.svg")
+				var point:=b-Vector2(56.*(1.-effect),20)
+				draw_texture_rect_region(civilian,Rect2(point-Vector2(21,28),Vector2(42,56)),Rect2(0,0,144,192))
+			label="САНИТАРНЫЙ ТРАНСПОРТ / ПОСАДКА" if effect<=.55 else "САНИТАРНЫЙ ТРАНСПОРТ / ПАССАЖИР В САЛОНЕ"
 	elif item_id=="field_stretcher":
-		var d:=Vector2(effect*size.x*.21,0)
-		_actor(HERO_FRAMES,"walk_2" if effect>0. else "stand_2",a+d,actor_height)
-		_actor(HERO_FRAMES,"walk_2" if effect>0. else "stand_6",b+d,actor_height)
-		_icon(preload("res://assets/stratagems/field_stretcher_patient.svg"),(a+b)*.5+d-Vector2(0,15),Vector2(size.x*.30,64))
-		label="НОСИЛКИ / ДВА БОЙЦА НЕСУТ СПАСАЕМОГО"
+		var center:=Vector2(size.x*.51+effect*size.x*.10,h*.70)
+		var shift:=Vector2(52,-24)
+		var far:=center+shift
+		var near:=center-shift
+		var walking:=effect>.04
+		_actor(HERO_FRAMES,"walk_2" if walking else "stand_6",far,actor_height)
+		_icon(preload("res://assets/stratagems/field_stretcher_patient.svg"),center-Vector2(0,15),Vector2(112,90))
+		_actor(HERO_FRAMES,"walk_2" if walking else "stand_2",near,actor_height)
+		label="НОСИЛКИ / ЭВАКУАЦИОННАЯ ПАРА"
 	elif item_id=="field_stasis":
 		var center:=Vector2(size.x*.65,h*.73)
-		var deployed:=smoothstep(.65,1.8,elapsed)
+		var deployed:=smoothstep(FIELD_DROP_SECONDS,2.55,elapsed)
 		var z:=Vector2(size.x*.72,h*.33).lerp(center+Vector2(12,-5),phase)+Vector2(0,12.*effect)
-		_actor(INFECTED_FRAMES,"walk_4",z,actor_height*.76,true,3.0 if elapsed>2.0 else 8.0)
+		_actor(INFECTED_FRAMES,"walk_4",z,actor_height*.76,true,3.0 if elapsed>2.55 else 8.0)
 		_icon(_head,center-Vector2(0,8),Vector2(lerpf(75.,minf(140.,size.x*.44),deployed),48))
-		_actor(HERO_FRAMES,"walk_2" if elapsed<1.6 else "stand_2",Vector2(size.x*lerpf(.18,.28,deployed),h*.80),actor_height*.83)
+		_actor(HERO_FRAMES,"walk_2" if elapsed<2.55 else "stand_2",Vector2(size.x*lerpf(.18,.28,deployed),h*.80),actor_height*.83)
 		_actor(HERO_FRAMES,"stand_2",Vector2(size.x*.18,h*.49),actor_height*.74)
-		if elapsed>2.0:_demo_meter(z-Vector2(0,actor_height*.72),1.-effect*.12,Color("#c2af70"))
-		label="ПОРОГ / РАЗВЁРТЫВАНИЕ" if elapsed<1.8 else "ПОРОГ / КОНТАКТ · ЗАМЕДЛЕНИЕ И УРОН"
+		if elapsed>2.55:_demo_meter(z-Vector2(0,actor_height*.72),1.-effect*.12,Color("#c2af70"))
+		label="ПОРОГ / РАЗВЁРТЫВАНИЕ" if elapsed<2.55 else "ПОРОГ / КОНТАКТ · ЗАМЕДЛЕНИЕ И УРОН"
 	elif item_id=="field_lotus":
 		_actor(HERO_FRAMES,"stand_2",a,actor_height)
 		_icon(_head,b-Vector2(0,10),Vector2(55,52))
-		if elapsed>1.8:_ring(b,40.,Color(.73,.80,.54,.8-effect*.3))
+		if elapsed>2.55:_ring(b,40.,Color(.73,.80,.54,.8-effect*.3))
 		for i in 2:
 			var z:=Vector2(size.x*.89,h*.31+i*h*.25).lerp(b+Vector2(18+i*19,-24+i*24),phase)
-			_actor(INFECTED_FRAMES,"stand_6" if elapsed>2.0 else "walk_6",z,actor_height*.73)
+			_actor(INFECTED_FRAMES,"stand_6" if elapsed>2.55 else "walk_6",z,actor_height*.73)
 		label="КОЛЮЧИЙ ЛОТОС / ВРЕМЕННАЯ ОСТАНОВКА"
 	else:
 		if item_id not in NATIVE_PACK_IDS:
 			_actor(HERO_FRAMES,"stand_6",b,actor_height)
 			_actor(HERO_FRAMES,"walk_2" if moving else "stand_2",a,actor_height)
-		if elapsed<.65:_icon(_head,a+Vector2(7,-7),Vector2(35,39))
+
 		if item_id=="pack_supply":
 			_icon(CRATE,a.lerp(b,effect)-Vector2(0,22+sin(effect*PI)*7.),Vector2(24,22),Color(1,1,1,clampf(phase*(1.-effect),.0,1.)))
-			_demo_meter(b-Vector2(0,actor_height*.94),lerpf(.20,.75,effect),c)
+			_demo_meter(b-Vector2(0,actor_height*.78),lerpf(.20,.75,effect),c)
 			label="ТЫЛОВИК / ПЕРЕДАЧА ПРИПАСОВ"
 		elif item_id=="pack_medical":
-			_demo_meter(b-Vector2(0,actor_height*.94),lerpf(.28,1.,effect),c)
+			_demo_meter(b-Vector2(0,actor_height*.78),lerpf(.28,1.,effect),c)
 			if effect>.05:draw_string(VietnamTheme.FONT_BOLD,b-Vector2(8,actor_height*.62+effect*20),"+",HORIZONTAL_ALIGNMENT_LEFT,-1,22,c)
 			label="ШОВ / ВОССТАНОВЛЕНИЕ HP ТОВАРИЩА"
 		elif item_id=="pack_screen":
@@ -331,7 +374,7 @@ func _field_action_preview(h:float)->String:
 				_ring((a+b)*.5-Vector2(0,55),18.+22.*effect,Color(.80,.75,.49,.8))
 			label="ФАРА / ОБСЛЕДОВАНИЕ ДВУХ СЕКТОРОВ"
 			if effect>.15:
-				var map_rect:=Rect2(size.x*.35,7.,size.x*.44,h*.35)
+				var map_rect:=Rect2(size.x*.35,7.,size.x*.44,h*.28)
 				draw_rect(map_rect,Color("#26312b"));draw_rect(map_rect,Color("#a8a17c"),false,1.)
 				for j in 5:
 					var point:=map_rect.position+Vector2(map_rect.size.x*(.12+.18*j),map_rect.size.y*(.25+.35*(j%2)))

@@ -109,7 +109,7 @@ class BeaconVisual extends Node2D:
 				FieldArt.fly(self,delivery_id,Vector2.ZERO,-remaining,2.1)
 		elif delivery_id not in ["flare","extraction"] and remaining<1.85:
 			var u := clampf(remaining/1.85,0.,1.)
-			var heavy := delivery_id in ["jeep_m151","furry_mech"]
+			var heavy := delivery_id in ["jeep_m151","furry_mech","transport_evacuator"]
 			var w := 120. if heavy else (82. if delivery_id in ["reinforce","barricade_sandbags"] else 48.)
 			var cargo := Vector2(sin(u*6.)*16.,-u*330.-w*.26)
 			FieldArt.rig(self,cargo-Vector2(0,w*(.04 if heavy else .15)),w*1.35,u)

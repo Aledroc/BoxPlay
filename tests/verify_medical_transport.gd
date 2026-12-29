@@ -46,7 +46,13 @@ func run()->void:
  if not origin.is_finite():check(false,"dry vehicle delivery site");get_tree().quit(1);return
  n.global_position=safe_patient;p.global_position=safe_patient
  var ctrl:=w.stratagem_controller;ctrl.configure(["transport_evacuator"],{"transport_evacuator":3},true,{"transport_evacuator":"a"})
- ctrl.armed_stratagem_id="transport_evacuator";var thrown:=ctrl.throw_beacon(origin,p,w);ctrl.tick(5.1,w)
+ ctrl.armed_stratagem_id="transport_evacuator";var thrown:=ctrl.throw_beacon(origin,p,w)
+ var payload_ok:=false
+ if thrown and not ctrl.active_beacons.is_empty():
+  var visual:Node=ctrl.active_beacons[0].visual
+  payload_ok=is_instance_valid(visual) and visual.payload.resource_path.ends_with("transport_evacuator.svg") and visual.payload.get_width()==288
+ check(payload_ok,"actual delivery visual uses complete medical cargo")
+ ctrl.tick(5.1,w)
  var m:=w.field_medical_transport
  if m.records.is_empty():check(false,"real controller delivery");get_tree().quit(1);return
  var r:Dictionary=m.records.values()[0];var car:JeepM151=r.car;car.set_physics_process(false)
