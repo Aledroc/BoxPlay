@@ -1,6 +1,6 @@
 extends WeaponBase
-## Entirely fictional, non-damaging utility item. Never creates a combat
-## projectile: the existing G-card hands a virtual point to a field effect.
+## Entirely fictional game item. The existing G-card hands a virtual point
+## to a field effect that resolves a final arcade burst.
 func _init()->void:
  weapon_id="signal_decoy";weapon_name="Шумовая граната «Эхо»";weapon_category="grenade"
  damage=0.;damage_type="utility";is_auto=false;max_ammo=3;ammo=3;range_px=280.

@@ -5,6 +5,8 @@ const SIGNAL_ART=preload("res://assets/utility/signal_decoy.svg")
 const SIGNAL_ROOT=preload("res://world/missions/signal_decoy_visual.gd")
 const SIGNAL_SECONDS:=8.0
 const SIGNAL_AREA:=320.0
+# Arcade presentation and a single virtual HP event when the timer ends.
+const SIGNAL_BURST_AREA:=96.0
 var signal_beeps:Dictionary={}
 const WARD_VISUAL=preload("res://world/missions/field_ward_visual.gd")
 const REACH=44.
@@ -93,7 +95,7 @@ func launch_signal_decoy(pos:Vector2,slot:int,time_mult:float)->int:
    if world.is_spawn_pos_walkable(candidate,12.):pos=candidate;safe=true;break
   if not safe:return 0
  var id:=serial;serial+=1
- devices[id]={"kind":"signal_decoy","pos":pos,"branch":"a","level":0,"remaining":SIGNAL_SECONDS*clampf(time_mult,1.,1.5),"active":false,"carrier":slot,"operator":0,"warmup":.32,"reserve":0,"hp":0.,"origin":pos}
+ devices[id]={"kind":"signal_decoy","pos":pos,"branch":"a","level":0,"remaining":SIGNAL_SECONDS*clampf(time_mult,1.,1.5),"active":false,"carrier":slot,"source_slot":slot,"operator":0,"warmup":.32,"reserve":0,"hp":0.,"origin":pos}
  _sync_art();return id
 
 func _eligible(p:PlayerEntity)->bool:
@@ -161,7 +163,7 @@ func tick(dt:float)->void:
     elif r.active:
      r.remaining=maxf(0.,float(r.remaining)-dt)
      if float(r.remaining)<=0.:
-      r.active=false;_release_lure(id);devices.erase(id);signal_beeps.erase(id)
+      r.active=false;_release_lure(id);_signal_game_burst(r);devices.erase(id);signal_beeps.erase(id)
     continue
    if int(r.carrier)>0:
     var carrier:=world._get_player_by_index(int(r.carrier))
@@ -305,9 +307,30 @@ func _expire_ward(r:Dictionary)->void:
  r.reserve=0;r.remaining=0.;r.active=false;r.operator=0;r.warmup=0.
  if was_available and r.kind=="field_stasis" and _tier(r,"b",3):world._notify("ПОРОГ · РЕСУРС ИСЧЕРПАН")
 
+# Game-only burst. The mission host applies the virtual health event once;
+# the existing disappearing marker replicates the visual and sound.
+func _signal_game_burst(r:Dictionary)->void:
+ var owner:=world._get_player_by_index(int(r.get("source_slot",0)))
+ var center:Vector2=r.pos
+ for z in get_tree().get_nodes_in_group("zombies"):
+  if not z is ZombieEntity or z.is_dead or z.is_ground_emerging():continue
+  if z.monster_id=="queen" or ("submerged" in z and z.submerged):continue
+  if z.global_position.distance_squared_to(center)>SIGNAL_BURST_AREA*SIGNAL_BURST_AREA:continue
+  z.take_damage(minf(120.,z.max_health*.85),owner,Vector2.ZERO)
+
+func _show_signal_burst(at:Vector2)->void:
+ var fx:=ExplosionFX.new()
+ fx.name="SignalDecoyBurst"
+ fx.spawn_scorch=false
+ fx.position=to_local(at)
+ add_child(fx)
+ var local:=world._get_local_player()
+ if is_instance_valid(local):get_node("/root/SoundManager").play_sound_positional("Effect.Explosion.wav",local.global_position,at,320.,.85)
+
 func _sync_art()->void:
  for id in art.keys():
   if not devices.has(id):
+   if bool(art[id].get_meta("operation_signal_decoy",false)) and bool(art[id].get_meta("operation_lure_active",false)):_show_signal_burst(art[id].global_position)
    art[id].set_meta("operation_lure_active",false)
    _release_lure(int(id))
    art[id].queue_free();art.erase(id)

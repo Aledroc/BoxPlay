@@ -50,6 +50,7 @@ func run()->void:
   if "submerged" in z:z.submerged=false
   z.set_physics_process(false);actors.append(z)
  var far:=w.spawn_zombie(at+Vector2(500,0),"normal",false);far.set_physics_process(false)
+ var far_hp:=far.health
  m.tick(.4)
  var root:Node2D=m.art[id];var hps:Dictionary={}
  for z in actors:
@@ -62,5 +63,5 @@ func run()->void:
  for i in 6:m.tick(.1)
  ck(beep_count>late_start and late_start>early,"positional beep cadence reaches final rapid stage")
  for i in 10:m.tick(.1)
- ck(not m.devices.has(id) and not m.art.has(id) and actors.all(func(z):return not z.has_signal_decoy() and is_equal_approx(z.health,float(hps[z]))),"expiry releases all and original HP unchanged")
+ ck(not m.devices.has(id) and not m.art.has(id) and is_instance_valid(m.get_node_or_null("SignalDecoyBurst")) and actors.all(func(z):return not z.has_signal_decoy() and z.health<float(hps[z])) and is_equal_approx(far.health,far_hp),"expiry releases lure and plays one visible arcade burst; nearby infected lose game HP, distant actor unaffected")
  sd.progress=old;print("ECHO_RESULT failures=",failures);get_tree().quit(1 if failures else 0)

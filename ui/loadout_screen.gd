@@ -892,8 +892,8 @@ func _refresh_preview()->void:
 			if CATEGORY_IDS[_drawer_slot]=="grenade":
 				_drawer_stats.text="НА ВЫСАДКУ · %d ШТ.
 ПОПОЛНЕНИЕ · ПО ОДНОЙ ИЗ ПОДСУМКА"%w.max_ammo
-				if id=="signal_decoy":_drawer_detail.text="Звуковая приманка · без урона
-Стягивает живых заражённых в игровой зоне, писк учащается.
+				if id=="signal_decoy":_drawer_detail.text="Звуковая приманка · финальный взрыв
+Стягивает заражённых; после учащающегося писка поражает ближайших.
 "+("Доступно" if available else _weapon_lock_text(id))
 			w.free()
 		else:_drawer_stats.text="Данные отсутствуют";_drawer_detail.text=""
