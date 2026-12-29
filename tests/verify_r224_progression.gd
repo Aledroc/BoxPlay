@@ -38,7 +38,9 @@ func run()->void:
 	ck(notice.queue.size()==idle_count,"no duplicate notice for unchanged rank")
 	if OS.get_cmdline_user_args().has("--capture"):
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/r224-notice.png")
+		var pic:=get_viewport().get_texture().get_image()
+		pic.resize(960,roundi(float(pic.get_height())*960./float(pic.get_width())))
+		pic.save_jpg("/tmp/r224-notice.jpg",.70)
 	notice.queue.clear();notice._current={};notice._next()
 	sd.progress.samples={"dogtag":100,"intel":100,"blackbox":100}
 	var purchase:=UpgradeManager.purchase_upgrade("m16a1",false,"weapon")

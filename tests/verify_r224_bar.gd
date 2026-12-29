@@ -23,7 +23,9 @@ func run()->void:
 	ck(sd.consume_oyster_beer("black_tide",false)<0 and sd.get_oyster_mugs_used()==used,"direct locked action cannot consume or apply effect")
 	if OS.get_cmdline_user_args().has("--capture"):
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("/tmp/r224-bar.png")
+		var pic:=get_viewport().get_texture().get_image()
+		pic.resize(960,roundi(float(pic.get_height())*960./float(pic.get_width())))
+		pic.save_jpg("/tmp/r224-bar.jpg",.70)
 	ck(sd.consume_oyster_beer("black_tide",false,true)>0,"confirmed squad order can be shared without changing personal rank")
 	sd.consume_oyster_beer("sober_lager",false)
 	ck(sd.get_oyster_mugs_used()==0,"sober option always available")

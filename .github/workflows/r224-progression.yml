@@ -42,8 +42,7 @@ jobs:
           grep -q '^R224_RESULT failures=0$' "$RUNNER_TEMP/r224_progression.log" || status=1
           grep -q '^R224_BAR_RESULT failures=0$' "$RUNNER_TEMP/r224_bar.log" || status=1
           for name in notice bar; do
-            if test -s "/tmp/r224-$name.png"; then
-              convert "/tmp/r224-$name.png" -resize '960x720>' -quality 76 "/tmp/r224-$name.jpg"
+            if test -s "/tmp/r224-$name.jpg"; then
               echo "R224_PREVIEW_START $name"
               base64 -w 2048 "/tmp/r224-$name.jpg" | sed "s/^/R224_PREVIEW_DATA $name /"
               echo "R224_PREVIEW_END $name"
