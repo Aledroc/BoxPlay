@@ -33,6 +33,7 @@ var _threat_target:=0.
 var _river_gain:=0.
 var _river_target:=Vector2.INF
 var _biome:="jungle"
+var _muted:=false
 
 func configure(at:Node2D,sc:AmbientSoundscape,seed_value:int)->void:
 	atmosphere=at;soundscape=sc;room=at.get_parent() as Node2D
@@ -123,7 +124,7 @@ func _refresh_context()->void:
 func _loop(voice:Node,target:float,delta:float,enabled:bool)->void:
 	if not is_instance_valid(voice) or not voice.stream:return
 	if not enabled:
-		voice.volume_db=-80.;voice.stream_paused=true;return
+		voice.volume_db=-80.;voice.stream_paused=true;voice.stop();return
 	var current:=0. if voice.stream_paused else db_to_linear(voice.volume_db)
 	var next:=lerpf(current,target,1.-exp(-delta*2.7))
 	if target<.0005 and next<.0005:
@@ -175,10 +176,14 @@ func _process(delta:float)->void:
 	var sm:=get_node_or_null("/root/SoundManager")
 	var enabled:bool=is_instance_valid(sm) and sm.sound_active and sm.sfx_volume>0.
 	if not enabled:
-		_loop(_wind,0.,delta,false);_loop(_rain,0.,delta,false);_loop(_river,0.,delta,false)
-		_wildlife.stop();_infected.stop();_refresh=0.
-		if is_instance_valid(soundscape):soundscape.set_local_threat(0.)
+		if not _muted:
+			_loop(_wind,0.,delta,false);_loop(_rain,0.,delta,false);_loop(_river,0.,delta,false)
+			_wildlife.volume_db=-80.;_infected.volume_db=-80.
+			_wildlife.stop();_infected.stop();_refresh=0.
+			if is_instance_valid(soundscape):soundscape.set_local_threat(0.)
+		_muted=true
 		return
+	_muted=false
 	_refresh-=delta
 	if _refresh<=0.:
 		_refresh=UPDATE_INTERVAL;_refresh_context()

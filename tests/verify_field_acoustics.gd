@@ -52,7 +52,11 @@ func run()->void:
 	for i in 12:f._process(.25)
 	ck(f._nearest_enemy==null and f._threat<.1 and pool==6 and f.get_child_count()==pool,"far infected quiet, wildlife returns, six fixed local nodes including listener")
 	sm.sound_active=false;f._process(.01)
-	ck(f._wind.stream_paused and f._rain.stream_paused and f._river.stream_paused and not f._infected.playing and not f._wildlife.playing,"mute stops all independent voices immediately")
+	var quiet_voices:=true
+	for voice in [f._wind,f._rain,f._river,f._infected,f._wildlife]:
+		print("R225_MUTE ",voice.name," playing=",voice.playing," db=",voice.volume_db)
+		quiet_voices=quiet_voices and not voice.playing and voice.volume_db<=-79.
+	ck(quiet_voices,"mute stops all independent voices immediately")
 	sm.sound_active=true;f._process(.5)
 	ck(not f._wind.stream_paused and not f._rain.stream_paused,"unmute restores weather")
 	print("R225_RESULT failures=",failures)
