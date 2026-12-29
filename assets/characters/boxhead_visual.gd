@@ -363,6 +363,8 @@ func _on_animation_finished() -> void:
 		if not reference_pose and not get_parent() is PlayerEntity:set_process(false)
 
 
+const PERF_HOTSPOT=preload("res://tests/perf_hotspots.gd")
+
 func _process(delta: float) -> void:
 	if _attack_anim_timer > 0.0:
 		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
@@ -412,8 +414,10 @@ func _process(delta: float) -> void:
 		elif _offscreen_pose_delta > 0.0:
 			delta = minf(delta + _offscreen_pose_delta, 0.12)
 	_offscreen_pose_delta = 0.0
+	var started:=PERF_HOTSPOT.begin()
 	_sync_visuals(delta)
 	_update_queen_motion(delta)
+	PERF_HOTSPOT.finish("actor_visual_total",started)
 
 
 func _on_queen_charge_started(queen:Node2D,target:Vector2)->void:
@@ -763,7 +767,9 @@ func _sync_visuals(delta: float) -> void:
 					if bool(parent.get("fuse_active")) and int(floor(float(parent.get("fuse_timer"))*14.))%2==0:pose_tint=Color(1.12,.92,.57)
 				"tank":
 					if bool(parent.get("is_charging")):pose_tint=Color(1.10,.82,.65)
+		var pose_start:=PERF_HOTSPOT.begin()
 		_body_rig.update_pose(dir8,facing,vel,(_attack_anim_timer>0.0 or brushing) and not social,armed,delta,pose_tint)
+		PERF_HOTSPOT.finish("rig_pose",pose_start)
 		if seat_dir>=0 and reference_hero:
 			var seated_measurement:=LOBBY_SEATED_VISUAL.apply(_body_rig,parent,seat_dir,float(parent.get_meta("lobby_bar_seat_height",11.952)),float(parent.get_meta("lobby_bar_footrest",0.)))
 			_update_seated_contacts([] if float(parent.get_meta("lobby_bar_footrest",0.))>0. else seated_measurement.sole_contacts)

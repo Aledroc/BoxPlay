@@ -300,7 +300,15 @@ static func illustration_material(matte:float=0.)->ShaderMaterial:
 
 # Sample the alpha of existing, already rendered light art. This is purely
 # the decorative light field; it does not inspect game aiming or collision.
+const PERF_HOTSPOT=preload("res://tests/perf_hotspots.gd")
+
 static func sample_art_light(tree:SceneTree,world:Vector2)->Dictionary:
+	var started:=PERF_HOTSPOT.begin()
+	var result:=_sample_art_light_profile_impl(tree,world)
+	PERF_HOTSPOT.finish("light_sampling",started)
+	return result
+
+static func _sample_art_light_profile_impl(tree:SceneTree,world:Vector2)->Dictionary:
 	var frame:=Engine.get_process_frames()
 	if frame!=_light_frame:
 		_light_frame=frame
@@ -511,6 +519,11 @@ static func _update_alpha_foundation(target:Polygon2D,source:Polygon2D)->void:
 # Joint the lower part of the posed silhouette to its actual feet/ground
 # points. Use a single antialiased fill, without borders or contact blobs.
 static func _actor_foundation(target:Polygon2D,source:Polygon2D)->void:
+	var started:=PERF_HOTSPOT.begin()
+	_actor_foundation_profile_impl(target,source)
+	PERF_HOTSPOT.finish("shadow_foundation",started)
+
+static func _actor_foundation_profile_impl(target:Polygon2D,source:Polygon2D)->void:
 	if not source.has_meta("pose_silhouette"):return
 	var projected:=target.get_node_or_null("ActorFoundation") as Polygon2D
 	if not is_instance_valid(projected):
@@ -720,6 +733,11 @@ static func _update_static_art(cast:Polygon2D)->void:
 	_local_cast(cast,sample)
 
 static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool=false)->void:
+	var started:=PERF_HOTSPOT.begin()
+	_update_actor_art_light_profile_impl(cast,rig,parts,mat,height,width,ground,update_shape,crowd_eligible)
+	PERF_HOTSPOT.finish("actor_lighting_total",started)
+
+static func _update_actor_art_light_profile_impl(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool)->void:
 	if not is_instance_valid(cast):return
 	var root:=cast.get_parent() as Node2D
 	var center:=root.to_global(ground-Vector2(0,height*.50))
@@ -739,6 +757,7 @@ static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:Sha
 	var ground_sample:=sample_art_light(cast.get_tree(),root.to_global(ground))
 	if float(ground_sample.strength)>float(sample.strength):sample=ground_sample
 	if update_shape and is_instance_valid(rig):
+		var contour_start:=PERF_HOTSPOT.begin()
 		# Compose the actual alpha outlines of visible art parts into one
 		# projected silhouette. No hitboxes or navigation geometry are used.
 		var merged:Array[PackedVector2Array]=[]
@@ -768,6 +787,7 @@ static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:Sha
 			var contour:=merged[0] if merged.size()==1 else Geometry2D.convex_hull(all_points)
 			if contour.size()>3 and contour[0]==contour[-1]:contour.remove_at(contour.size()-1)
 			if contour.size()>=3:cast.polygon=contour;cast.set_meta("pose_silhouette",true);_update_cast(cast,_sky)
+		PERF_HOTSPOT.finish("silhouette_union",contour_start)
 	_local_cast(cast,sample)
 
 # Legacy frame animation (including the existing custom animated boss art)
