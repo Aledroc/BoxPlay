@@ -24,6 +24,7 @@ var gait_variant:=0
 static var _appearance_atlases:Dictionary={}
 static var _appearance_regions:Dictionary={}
 var appearance_variant:=0
+var _selected_appearance_atlas:Texture2D
 var appearance_biome:=0
 var _visual_biome:=-1
 var _has_actor_appearance:=false
@@ -48,7 +49,7 @@ func uses_enemy_reference_pose()->bool:
 
 func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 	_uses_enemy_reference=skin in REFERENCE_ENEMIES
-	appearance_variant=0;appearance_biome=0;_visual_biome=-1
+	appearance_variant=0;appearance_biome=0;_visual_biome=-1;_selected_appearance_atlas=null
 	var ok:=super.configure(skin,sprite_scale,sprite_offset)
 	_visual_identity=-1
 	set_gait_identity(0,"normal")
@@ -100,8 +101,7 @@ func update_death_pose(delta:float,facing:Vector2)->void:
 		_apply_appearance()
 	super.update_death_pose(delta,facing)
 
-func _apply_appearance()->void:
-	if not _uses_enemy_reference or not is_configured():return
+func _appearance_atlas()->Texture2D:
 	var atlas:Texture2D=_atlas
 	if appearance_variant>0:
 		var path:="res://assets/characters/skeletons/variants/%s_%s.webp"%[_skin,BIOME_APPEARANCES[appearance_biome]]
@@ -109,19 +109,33 @@ func _apply_appearance()->void:
 			_appearance_atlases[path]=load(path) as Texture2D if ResourceLoader.exists(path) else _atlas
 		atlas=_appearance_atlases[path] as Texture2D
 		if not atlas:atlas=_atlas
+	return atlas
+
+# Choose the visible atlas before assigning the sprite texture. Previously
+# every turn assigned the original texture then rebound the variant.
+func _direction_texture(old:AtlasTexture)->AtlasTexture:
+	if not old or not _uses_enemy_reference:return old
+	var atlas:=_selected_appearance_atlas if is_instance_valid(_selected_appearance_atlas) else _atlas
+	if not atlas or old.atlas==atlas:return old
+	var key:="%s:%d:%d:%s:%s"%[_skin,appearance_variant,appearance_biome,str(old.region),str(old.margin)]
+	var tex:=_appearance_regions.get(key) as AtlasTexture
+	if not tex:
+		tex=AtlasTexture.new()
+		tex.atlas=atlas
+		tex.region=old.region
+		tex.margin=old.margin
+		tex.filter_clip=old.filter_clip
+		_appearance_regions[key]=tex
+	return tex
+
+func _apply_appearance()->void:
+	if not _uses_enemy_reference or not is_configured():return
+	_selected_appearance_atlas=_appearance_atlas()
 	for art:Sprite2D in _parts.values()+_hidden_parts.values():
 		var old:=art.texture as AtlasTexture
-		if not old or old.atlas==atlas:continue
-		var key:="%s:%d:%d:%s:%s"%[_skin,appearance_variant,appearance_biome,str(old.region),str(old.margin)]
-		var tex:=_appearance_regions.get(key) as AtlasTexture
-		if not tex:
-			tex=AtlasTexture.new()
-			tex.atlas=atlas
-			tex.region=old.region
-			tex.margin=old.margin
-			tex.filter_clip=old.filter_clip
-			_appearance_regions[key]=tex
-		art.texture=tex
+		if not old:continue
+		var tex:=_direction_texture(old)
+		if tex!=old:art.texture=tex
 
 func _set_direction(direction:int)->void:
 	if not _uses_enemy_reference:
@@ -137,8 +151,9 @@ func _set_direction(direction:int)->void:
 			_prev_offsets[key]=b.position-_bases.get(key,b.position)
 			_prev_rotations[key]=b.rotation
 	super._set_direction(direction)
-	_apply_appearance()
-	if not trauma.is_empty():paint_trauma()
+	if not trauma.is_empty():
+		if has_prev:paint_trauma(trauma,true)
+		else:paint_trauma()
 	if has_prev:
 		for key in _prev_offsets:
 			var b:=_bones[key] as Bone2D
@@ -222,7 +237,7 @@ static func _decode_surface(code:int,burn:float=0.)->Vector4:
 static func _encode_surface(uv:Vector2,depth:int)->int:
 	return roundi(uv.x*255.)|(roundi(uv.y*255.)<<8)|(depth<<16)
 
-func paint_trauma(previous:Dictionary={})->void:
+func paint_trauma(previous:Dictionary={},geometry_only:bool=false)->void:
 	var burn:=int(trauma.get("burn",0))
 	var has_jaw:=trauma.has("jaw") and _direction<5
 	var full:=previous.is_empty() or int(previous.get("burn",0))!=burn
@@ -235,19 +250,19 @@ func paint_trauma(previous:Dictionary={})->void:
 		if not art or not art.texture:continue
 		var code:=int(trauma.get(key,0))
 		var jaw:=jaw_val if key=="head" else 0.0
-		if full:
+		if full or geometry_only:
 			var rect:=art.get_rect()
 			art.set_instance_shader_parameter("wound_rect",Vector4(rect.position.x,rect.position.y,rect.size.x,rect.size.y))
 			art.set_instance_shader_parameter("anatomy",Vector2(ANATOMY_BY_ORDER[i],_direction))
-		if full or code!=int(previous.get(key,0)):
+		if not geometry_only and (full or code!=int(previous.get(key,0))):
 			art.set_instance_shader_parameter("wound",_decode_surface(code,burn+float(i%5)*.17 if burn>0 else 0.))
 		var mask_key:=key+"@mask"
 		var mask:PackedByteArray=trauma.get(mask_key,PackedByteArray())
 		# assign() is a no-op if the pixel field has not changed, including
 		# when the direction changes and the source atlas region is replaced.
-		if full or mask!=previous.get(mask_key,PackedByteArray()):
+		if not geometry_only and (full or mask!=previous.get(mask_key,PackedByteArray())):
 			SURFACE_CACHE.assign(art,mask)
-		if full or (key=="head" and trauma.has("jaw")!=previous.has("jaw")):
+		if full or (key=="head" and (geometry_only or trauma.has("jaw")!=previous.has("jaw"))):
 			art.set_instance_shader_parameter("jaw_cut",jaw)
 
 func record_hit(state:Dictionary,part:String,point:Vector2,deep:bool,force:float)->void:
