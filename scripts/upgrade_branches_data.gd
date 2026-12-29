@@ -585,13 +585,13 @@ const STRATAGEM_BRANCHES: Dictionary = {
  "pack_courier":[{"id":"a","title":"Груз","role":"Перенос реального игрового документа","visual_style":"Песочный холст с ведомостью","accent_color":Color("cbbb9d"),"tiers":[{"level":1,"title":"Распределение веса","desc":"Штраф заполненного ранца 6% вместо 15%","cost":{"dogtag":2},"effects":{"pack_level":1}},{"level":2,"title":"Подтверждённое снятие","desc":"Два Shift+E в течение 2,5 с защищают загруженный ранец от случайного снятия","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},{"level":3,"title":"Приёмка","desc":"Дополнительный игровой радиус приёмки документа +12 ед.","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]},{"id":"b","title":"Передача","role":"Перенос реального игрового документа","visual_style":"Песочный холст с ведомостью","accent_color":Color("cbbb9d"),"tiers":[{"level":1,"title":"Быстрая передача","desc":"0,9 вместо 1,2 с","cost":{"dogtag":2},"effects":{"pack_level":1}},{"level":2,"title":"Свободные руки","desc":"Подсказка ближайшего свободного напарника до 140 ед.","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},{"level":3,"title":"Следующая передача","desc":"Пауза 0,35 вместо 0,75 с","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]}],
  "pack_survey":[
   {"id":"a","title":"Поиск","role":"Разведка игровых находок","visual_style":"Холодный холст с полевым компасом","accent_color":Color("a5c3a7"),"tiers":[
-   {"level":1,"title":"Четвёртый сеанс","desc":"4 вместо 3 подтверждённых сеансов","cost":{"dogtag":2},"effects":{"pack_level":1}},
-   {"level":2,"title":"Дальняя ведомость","desc":"Диапазон поиска 1375 вместо 1100 игровых единиц","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
-   {"level":3,"title":"Записанный маршрут","desc":"После подтверждения курс планшета ставится на найденный объект; можно сменить вручную","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]},
-  {"id":"b","title":"Связь","role":"Проверка ориентиров вдвоём","visual_style":"Общий зелёный маркер ориентира","accent_color":Color("c7d7ac"),"tiers":[
-   {"level":1,"title":"Сверка","desc":"−25% времени подтверждения ориентира","cost":{"dogtag":2},"effects":{"pack_level":1}},
-   {"level":2,"title":"Полезный след","desc":"При наличии неизвестных трофеев приоритет ближайшему трофею перед побочкой","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
-   {"level":3,"title":"Общий маршрут","desc":"Подтверждённая отметка отряда держится 24 секунды","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]}],
+   {"level":1,"title":"Четвёртый сеанс","desc":"4 вместо 3 обследований","cost":{"dogtag":2},"effects":{"pack_level":1}},
+   {"level":2,"title":"Дальняя ведомость","desc":"Радиус собственного обследования 1050 вместо 800 игровых единиц","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
+   {"level":3,"title":"Записанный маршрут","desc":"После обследования курс планшета ставится на ближайшую новую находку; можно сменить вручную","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]},
+  {"id":"b","title":"Связь","role":"Второй сектор обследования","visual_style":"Общий зелёный маркер ориентира","accent_color":Color("c7d7ac"),"tiers":[
+   {"level":1,"title":"Быстрый обзор","desc":"3,6 вместо 4,8 с обследования","cost":{"dogtag":2},"effects":{"pack_level":1}},
+   {"level":2,"title":"Второй сектор","desc":"Радиус сектора напарника 900 вместо 650 игровых единиц","cost":{"dogtag":4,"intel":1},"effects":{"pack_level":1}},
+   {"level":3,"title":"Общая карта","desc":"Сектор напарника открывает до 3 вместо 2 новых объектов","cost":{"dogtag":6,"intel":2,"blackbox":1},"effects":{"pack_level":1}}]}],
  "pack_repair":[
   {"id":"a","title":"Резерв","role":"Конечный запас восстановления транспорта","visual_style":"Охристый комплект с отметкой запаса","accent_color":Color("c6a575"),"tiers":[
    {"level":1,"title":"Четвёртая порция","desc":"4 вместо 3 игровых порций","cost":{"dogtag":2},"effects":{"pack_level":1}},

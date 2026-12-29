@@ -1,9 +1,6 @@
 extends RefCounted
 ## Fictional survey of the generated map's optional objectives and finds.
-## Unconfirmed wire data contains an intermediate landmark, NOT the find.
-const APPROACH:=32.
-const MAX_LINK:=300.
-const TTL:=30.
+## Pending wire contains the scanner origin and optional teammate, never undiscovered finds.
 const MARKER:=preload("res://assets/stratagems/visuals/survey_marker.svg")
 var manager:Node2D
 var world:MissionWorld
@@ -12,137 +9,132 @@ var memories:Dictionary={}
 var seen_serial:=0
 var serial:=0
 var visual:Dictionary={}
-var had_local_marker:=false
 func setup(m:Node2D,w:MissionWorld)->void:manager=m;world=w
 func _is_survey(id:int,slot:int)->bool:
  return manager.packs.has(id) and manager.packs[id].kind=="pack_survey" and int(manager.packs[id].owner)==slot and int(manager.packs[id].charges)>0
-func _radius(kind:String)->float:
- return (MissionWorld.SIDE_INTEL_DISCOVERY+(100. if "survey" in world.squad_support_ids else 0.)) if kind=="side" else (420. if "survey" in world.squad_support_ids else 300.)
+# One scan reveals actual still-unexplored map records, not a ping.
+# A distinct position of a consenting teammate extends the surveyed area.
+const COOP_MIN:=180.
+const COOP_MAX:=1100.
 func _target_unknown(r:Dictionary)->bool:
  if r.kind=="side":
   var i:=int(r.index)
   return i>=0 and i<world.side_jobs.size() and not world._side_intel_is_known(i) and not world.side_jobs[i].done
  var t:TrophyPickup=r.get("node")
  return is_instance_valid(t) and not t.is_queued_for_deletion() and not t.is_collected and not t.map_discovered and not world.is_trophy_surveyed(t.global_position)
-func _available_target(p:PlayerEntity,kind:String,at:Vector2,record:Dictionary)->bool:
- var radius:=_radius(kind)
- var distance:=p.global_position.distance_to(at)
- var reach:=1375. if record.branch=="a" and int(record.level)>=2 else 1100.
- if distance<radius+150. or distance>reach:return false
- for other in world.get_alive_players():
-  if other.airlift_active:continue
-  if other.global_position.distance_to(at)<=radius+15.:return false
- for r in pending.values():
-  if r.kind==kind and Vector2(r.target_pos).distance_to(at)<2.:return false
- return true
-func _mark_for(p:PlayerEntity,candidate:Dictionary)->Vector2:
- var from:=p.global_position;var at:=Vector2(candidate.target_pos)
- var direction:=from.direction_to(at);var radius:=_radius(candidate.kind)
- for distance in [116.,92.,145.,80.]:
-  for offset in [0.,.26,-.26,.55,-.55]:
-   var point:Vector2=from+direction.rotated(float(offset))*float(distance)
-   if point.distance_to(at)<=radius+25.:continue
-   if candidate.kind=="side" and point.distance_to(Vector2(world.side_jobs[int(candidate.index)].zone))<=radius+25.:continue
-   if not world.is_spawn_pos_walkable(point,8.) or not world.archive_relay_reachable(from,point):continue
-   return point
- return Vector2.INF
-func start(p:PlayerEntity,id:int)->bool:
- if world._is_lan_client() or not manager._context(p) or not _is_survey(id,p.player_index) or pending.has(p.player_index):return false
- var record:Dictionary=manager.packs[id]
- if float(record.cooldown)>0. or not world._trophy_drop_nav_available():return false
- world._refresh_side_intel()
- var candidates:Array[Dictionary]=[]
- var prefer_finds:bool=record.branch=="b" and int(record.level)>=2
+func _scan_radius(rec:Dictionary,partner:bool=false)->float:
+ if partner:return 900. if rec.branch=="b" and int(rec.level)>=2 else 650.
+ return 1050. if rec.branch=="a" and int(rec.level)>=2 else 800.
+func _candidates(at:Vector2,radius:float)->Array[Dictionary]:
+ var rows:Array[Dictionary]=[]
  for i in world.side_jobs.size():
-  var job=world.side_jobs[i]
-  if world._side_intel_is_known(i) or job.done:continue
-  var at:=Vector2(job.pin())
-  if not _available_target(p,"side",at,record):continue
-  candidates.append({"kind":"side","index":i,"target_pos":at,"score":p.global_position.distance_to(at)+(1600. if prefer_finds else 0.)})
+  var job=world.side_jobs[i];var point:=Vector2(job.pin());var d:=at.distance_to(point)
+  if d>radius:continue
+  var row:Dictionary={"kind":"side","index":i,"target_pos":point,"score":d,"key":"side:%d"%i}
+  if _target_unknown(row):rows.append(row)
  for t in world._trophies:
-  if not is_instance_valid(t) or t.is_collected or t.map_discovered or t.is_queued_for_deletion() or world.is_trophy_surveyed(t.global_position):continue
-  if not _available_target(p,"trophy",t.global_position,record):continue
-  candidates.append({"kind":"trophy","node":t,"target_pos":t.global_position,"index":-1,"score":p.global_position.distance_to(t.global_position)+(0. if prefer_finds else 1600.)})
- candidates.sort_custom(func(a,b):return float(a.score)<float(b.score))
- for i in mini(candidates.size(),6):
-  var r:Dictionary=candidates[i];var point:=_mark_for(p,r)
-  if not point.is_finite():continue
-  r.id=id;r.pos=point;r.origin=p.global_position;r.ttl=TTL;r.wait=1. if world.get_alive_players().size()==1 else 8.;r.checker=0
-  pending[p.player_index]=r
-  world._notify("ФАРА · СВЕРЬТЕ ПОЛЕВОЙ ОРИЕНТИР")
-  return true
- # Invalid/unreachable findings never consume a charge; short feedback cooldown.
- record.cooldown=1.2;world._notify("ФАРА · НЕТ ДОСТУПНОГО НОВОГО ОРИЕНТИРА");return false
-func _ready_to_confirm(p:PlayerEntity,owner:int,r:Dictionary)->bool:
- if not is_instance_valid(p) or not manager._context(p) or p.is_aiding_ally() or int(r.checker)>0:return false
- if p.global_position.distance_to(Vector2(r.pos))>APPROACH:return false
- var sender:=world._get_player_by_index(owner)
- if not is_instance_valid(sender) or sender.is_dead or sender.airlift_active or sender.global_position.distance_to(Vector2(r.pos))>MAX_LINK:return false
- if p.player_index==owner and float(r.wait)>0. and world.get_alive_players().size()>1:return false
- return _is_survey(int(r.id),owner)
+  if not is_instance_valid(t):continue
+  var d:=at.distance_to(t.global_position)
+  if d>radius:continue
+  var row:Dictionary={"kind":"trophy","node":t,"index":-1,"target_pos":t.global_position,"score":d,"key":"trophy:"+str(t.trophy_id)}
+  if _target_unknown(row):rows.append(row)
+ rows.sort_custom(func(a,b):return float(a.score)<float(b.score))
+ return rows
+func _partner_eligible(p:PlayerEntity,owner:int,r:Dictionary)->bool:
+ if not is_instance_valid(p) or p.player_index==owner or int(r.checker)>0 or not manager._context(p) or p.is_aiding_ally():return false
+ var d:=p.global_position.distance_to(Vector2(r.origin))
+ return d>=COOP_MIN and d<=COOP_MAX
+func start(p:PlayerEntity,id:int)->bool:
+ if world._is_lan_client() or not manager._context(p) or p.is_aiding_ally() or not _is_survey(id,p.player_index) or pending.has(p.player_index):return false
+ var rec:Dictionary=manager.packs[id]
+ if float(rec.cooldown)>0. or not world._trophy_drop_nav_available():return false
+ world._refresh_side_intel()
+ var origin:=p.global_position;var own:=_candidates(origin,_scan_radius(rec))
+ var possible:=not own.is_empty()
+ if not possible:
+  for ally in world.get_alive_players():
+   if ally==p or ally.airlift_active:continue
+   var d:=ally.global_position.distance_to(origin)
+   if d>=COOP_MIN and d<=COOP_MAX and not _candidates(ally.global_position,_scan_radius(rec,true)).is_empty():possible=true;break
+ if not possible:
+  rec.cooldown=1.2;world._notify("ФАРА · НЕТ НОВЫХ НАХОДОК В РАЙОНЕ");return false
+ var duration:=3.6 if rec.branch=="b" and int(rec.level)>=1 else 4.8
+ pending[p.player_index]={"id":id,"pos":origin,"origin":origin,"ttl":duration+.5,"wait":0.,"checker":0}
+ manager.sessions[p.player_index]={"id":id,"target":0,"survey_owner":p.player_index,"pos":origin,"origin":origin,"hp":p.health,"remaining":duration,"duration":duration}
+ manager._repair_pose(p,origin,0.)
+ world._notify("ФАРА · ОБЗОР РАЙОНА · НАПАРНИК МОЖЕТ ДОБАВИТЬ СВОЙ СЕКТОР")
+ return true
 func action_for(p:PlayerEntity)->Dictionary:
  if not is_instance_valid(p):return {}
- var slot:=p.player_index
- if not manager._context(p) or p.is_aiding_ally():return {}
  for owner in pending:
   var r:Dictionary=pending[owner]
-  if _ready_to_confirm(p,int(owner),r):return {"action":"survey_confirm","owner":int(owner),"pos":r.pos,"caption":"[E] СВЕРИТЬ ОРИЕНТИР"}
- if pending.has(slot):
-  var r:Dictionary=pending[slot]
-  if int(r.checker)>0:return {"action":"none","pos":p.global_position,"caption":"ФАРА · НАПАРНИК СВЕРЯЕТ"}
-  if p.global_position.distance_to(Vector2(r.origin))<26.:return {"action":"survey_cancel","pos":p.global_position,"caption":"ФАРА · К ОРИЕНТИРУ %d · [E] ОТМЕНА"%roundi(p.global_position.distance_to(Vector2(r.pos)))}
-  return {"action":"none","pos":p.global_position,"caption":"ФАРА · ОРИЕНТИР %d"%roundi(p.global_position.distance_to(Vector2(r.pos)))}
+  if _partner_eligible(p,int(owner),r):return {"action":"survey_confirm","owner":int(owner),"pos":p.global_position,"caption":"[E] ФАРА · ДОБАВИТЬ СВОЙ СЕКТОР"}
  return {}
 func begin_confirm(p:PlayerEntity,owner:int)->bool:
  if world._is_lan_client() or not pending.has(owner):return false
  var r:Dictionary=pending[owner]
- if not _ready_to_confirm(p,owner,r) or not _target_unknown(r):return false
- var record:Dictionary=manager.packs[int(r.id)]
- var duration:=2.0 if p.player_index==owner else 1.25
- if record.branch=="b" and int(record.level)>=1:duration*=.75
- if p.player_index!=owner:duration*=world.take_shared_focus(p,world._get_player_by_index(owner))
- r.checker=p.player_index
- manager.sessions[p.player_index]={"id":int(r.id),"target":0,"survey_owner":owner,"pos":r.pos,"origin":p.global_position,"hp":p.health,"remaining":duration,"duration":duration}
- manager._repair_pose(p,r.pos,0.);return true
+ if not _partner_eligible(p,owner,r) or not _is_survey(int(r.id),owner):return false
+ var rec:Dictionary=manager.packs[int(r.id)]
+ var own:=_candidates(Vector2(r.origin),_scan_radius(rec))
+ var keys:Dictionary={}
+ for row in own.slice(0,3):keys[row.key]=true
+ var extra:=_candidates(p.global_position,_scan_radius(rec,true))
+ if not extra.any(func(row):return not keys.has(row.key)):
+  world._notify("ФАРА · ЭТОТ СЕКТОР УЖЕ ПОКРЫТ");return false
+ r.checker=p.player_index;r.assist_origin=p.global_position
+ world._notify("ФАРА · ВТОРОЙ СЕКТОР ДОБАВЛЕН")
+ return true
 func valid_confirm(p:PlayerEntity,s:Dictionary)->bool:
  var owner:=int(s.survey_owner)
- if not pending.has(owner) or not manager._eligible(p):return false
- var r:Dictionary=pending[owner];var sender:=world._get_player_by_index(owner)
- return int(r.checker)==p.player_index and _is_survey(int(r.id),owner) and _target_unknown(r) and is_instance_valid(sender) and not sender.is_dead and sender.global_position.distance_to(Vector2(r.pos))<=MAX_LINK and p.global_position.distance_to(Vector2(r.pos))<=APPROACH+5. and p.global_position.distance_to(Vector2(s.origin))<=13. and p.health>=float(s.hp)-.01
+ if not pending.has(owner) or not manager._eligible(p) or p.player_index!=owner:return false
+ var r:Dictionary=pending[owner]
+ return _is_survey(int(r.id),owner) and p.global_position.distance_to(Vector2(s.origin))<=13. and p.health>=float(s.hp)-.01
+func _reveal(row:Dictionary)->bool:
+ if not _target_unknown(row):return false
+ if row.kind=="side":world._side_intel_known[int(row.index)]=true
+ else:
+  var trophy:TrophyPickup=row.node;trophy.map_discovered=true
+ return true
 func end_confirm(slot:int,s:Dictionary,complete:bool)->void:
  if world._is_lan_client():return
  var owner:=int(s.survey_owner)
  if not pending.has(owner):return
- var r:Dictionary=pending[owner]
- var p:=world._get_player_by_index(slot)
- if not complete or not valid_confirm(p,s):r.checker=0;return
+ var r:Dictionary=pending[owner];var p:=world._get_player_by_index(slot)
+ if not complete or not valid_confirm(p,s):pending.erase(owner);return
  var rec:Dictionary=manager.packs[int(r.id)]
- if not _target_unknown(r):pending.erase(owner);return
- if r.kind=="side":world._side_intel_known[int(r.index)]=true;world._apply_side_rows()
- else:
-  var t:TrophyPickup=r.node;t.map_discovered=true
- rec.charges=int(rec.charges)-1;rec.cooldown=.75
- var ping:=world._append_confirmed_ping(r.target_pos,"ground" if r.kind=="side" else "trophy",owner)
- if rec.branch=="b" and int(rec.level)>=3 and not ping.is_empty():ping.ttl=24.
- if rec.branch=="a" and int(rec.level)>=3:
-  serial+=1;memories[owner]={"serial":serial,"kind":str(r.kind),"index":int(r.index),"pos":r.target_pos}
+ var own:=_candidates(Vector2(r.origin),_scan_radius(rec));var revealed:Array[Dictionary]=[]
+ for row in own:
+  if revealed.size()>=3:break
+  if _reveal(row):revealed.append(row)
+ var helper:=world._get_player_by_index(int(r.checker));var extra_count:=0
+ if is_instance_valid(helper) and manager._eligible(helper) and r.has("assist_origin") and helper.global_position.distance_to(Vector2(r.origin))<=COOP_MAX and helper.global_position.distance_to(Vector2(r.assist_origin))<=120.:
+  var extra:=_candidates(Vector2(r.assist_origin),_scan_radius(rec,true))
+  var limit:=3 if rec.branch=="b" and int(rec.level)>=3 else 2
+  for row in extra:
+   if extra_count>=limit:break
+   if _reveal(row):revealed.append(row);extra_count+=1
  pending.erase(owner)
- world._notify("ФАРА · ОРИЕНТИР ПОДТВЕРЖДЁН · %d СЕАНС."%rec.charges)
- if slot!=owner:world.grant_shared_focus(p,world._get_player_by_index(owner),"survey")
+ if revealed.is_empty():rec.cooldown=1.2;world._notify("ФАРА · НЕТ НОВЫХ ДАННЫХ · ЗАПАС СОХРАНЁН");return
+ rec.charges=int(rec.charges)-1;rec.cooldown=.75
+ world._apply_side_rows()
+ if rec.branch=="a" and int(rec.level)>=3:
+  var nearest:Dictionary=revealed[0];serial+=1;memories[owner]={"serial":serial,"kind":str(nearest.kind),"index":int(nearest.index),"pos":nearest.target_pos}
+ if extra_count>0:world.grant_shared_focus(p,helper,"survey")
+ world._notify("ФАРА · ОТКРЫТО %d · ИЗ НИХ НАПАРНИКОМ %d · %d СЕАНС."%[revealed.size(),extra_count,rec.charges])
 func cancel_owner(owner:int)->void:
  if not pending.has(owner):return
- var checker:=int(pending[owner].checker);pending.erase(owner)
- if checker>0 and manager.sessions.has(checker):manager._end(checker,false)
+ pending.erase(owner)
+ if manager.sessions.has(owner):manager._end(owner,false)
 func cancel_slot(slot:int)->void:
  cancel_owner(slot)
  for owner in pending.keys():
-  if int(pending[owner].checker)==slot:pending[owner].checker=0
+  if int(pending[owner].checker)==slot:pending[owner].checker=0;pending[owner].erase("assist_origin")
 func tick(dt:float)->void:
  if not world._is_lan_client():
   for owner in pending.keys():
-   var r:Dictionary=pending[owner];r.ttl=maxf(0.,float(r.ttl)-dt);r.wait=maxf(0.,float(r.wait)-dt)
+   var r:Dictionary=pending[owner];r.ttl=maxf(0.,float(r.ttl)-dt)
    var p:=world._get_player_by_index(int(owner))
-   if float(r.ttl)<=0. or not is_instance_valid(p) or p.is_dead or not _is_survey(int(r.id),int(owner)) or not _target_unknown(r) or p.global_position.distance_to(Vector2(r.pos))>MAX_LINK:cancel_owner(int(owner))
+   if float(r.ttl)<=0. or not is_instance_valid(p) or p.is_dead or not _is_survey(int(r.id),int(owner)):cancel_owner(int(owner))
  _sync_visual()
 func _visible_to(p:PlayerEntity,owner:int,r:Dictionary)->bool:
  return is_instance_valid(p) and not p.is_dead and (p.player_index==owner or p.global_position.distance_to(Vector2(r.pos))<=200.)
@@ -158,22 +150,15 @@ func _sync_visual()->void:
   if not visual.has(owner):
    var node:=Node2D.new();node.name="SurveyLandmark_%d"%owner;manager.add_child(node)
    var spr:=Sprite2D.new();spr.texture=MARKER;spr.scale=Vector2.ONE*.28;spr.position.y=-13.;spr.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;node.add_child(spr);GameGroundShadow.attach(node,spr,"supplies",-2)
-   var label:=Label.new();label.name="Caption";label.text="ОРИЕНТИР";label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.size=Vector2(90,16);label.position=Vector2(-45,-41);label.z_index=9;label.mouse_filter=Control.MOUSE_FILTER_IGNORE;label.add_theme_font_override("font",VietnamTheme.FONT_BOLD);label.add_theme_font_size_override("font_size",10);label.add_theme_color_override("font_color",Color("#d9d4a0"));label.add_theme_color_override("font_outline_color",Color("#141b11"));label.add_theme_constant_override("outline_size",3);node.add_child(label);visual[owner]=node
+   var label:=Label.new();label.name="Caption";label.text="ОБЗОР РАЙОНА";label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.size=Vector2(90,16);label.position=Vector2(-45,-41);label.z_index=9;label.mouse_filter=Control.MOUSE_FILTER_IGNORE;label.add_theme_font_override("font",VietnamTheme.FONT_BOLD);label.add_theme_font_size_override("font_size",10);label.add_theme_color_override("font_color",Color("#d9d4a0"));label.add_theme_color_override("font_outline_color",Color("#141b11"));label.add_theme_constant_override("outline_size",3);node.add_child(label);visual[owner]=node
   visual[owner].global_position=Vector2(r.pos)
   var label:Label=visual[owner].get_node_or_null("Caption")
-  if is_instance_valid(label):label.visible=int(r.checker)==0
-# Only an approximate local landmark is added to the tablet; exact
-# coordinates appear through the existing confirmed discovery and ping.
+  if is_instance_valid(label):label.visible=true;label.text="ДВА СЕКТОРА" if int(r.checker)>0 else "ОБЗОР РАЙОНА"
+# No synthetic map ping: permanent discoveries are published by the world.
+# A3 may select the nearest newly discovered objective or find.
 func apply_map()->void:
  var p:=world._get_local_player()
  if not is_instance_valid(p) or not is_instance_valid(world._hud):return
- var local:Array=world.active_pings.duplicate()
- var count:=0
- for owner in pending:
-  var r:Dictionary=pending[owner]
-  if _visible_to(p,int(owner),r):local.append({"pos":r.pos,"kind":"ground","player_index":int(owner),"ttl":r.ttl});count+=1
- if count>0 or had_local_marker:world._hud.set_pings(local)
- had_local_marker=count>0
  var memory:Dictionary=memories.get(p.player_index,{})
  if memory.is_empty() or int(memory.serial)<=seen_serial:return
  if memory.kind=="side":

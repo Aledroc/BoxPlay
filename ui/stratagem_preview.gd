@@ -271,7 +271,13 @@ func _field_action_preview(h:float)->String:
 		else:
 			if phase>.8:
 				_ring((a+b)*.5-Vector2(0,55),18.+22.*effect,Color(.80,.75,.49,.8))
-			label="ФАРА / ДВА БОЙЦА СВЕРЯЮТ ОРИЕНТИР"
+			label="ФАРА / ОБСЛЕДОВАНИЕ ДВУХ СЕКТОРОВ"
+			if effect>.15:
+				var map_rect:=Rect2(size.x*.35,7.,size.x*.44,h*.35)
+				draw_rect(map_rect,Color("#26312b"));draw_rect(map_rect,Color("#a8a17c"),false,1.)
+				for j in 5:
+					var point:=map_rect.position+Vector2(map_rect.size.x*(.12+.18*j),map_rect.size.y*(.25+.35*(j%2)))
+					if effect>(j+1)*.14:draw_circle(point,4.,Color("#e1c276"))
 	return label
 
 func _drop(at:Vector2)->String:

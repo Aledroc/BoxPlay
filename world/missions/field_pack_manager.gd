@@ -160,8 +160,6 @@ func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
   if not courier_action.is_empty():return courier_action
  if repair_requests.has(slot):return {"action":"cancel_request","pos":p.global_position,"caption":"ОЖИДАНИЕ · [E] ОТМЕНА"}
  if drop:return {"action":"drop","id":held} if held>0 and _eligible(p) else {}
- var surveying:Dictionary=survey.action_for(p) if not survey.pending.is_empty() else {}
- if not surveying.is_empty():return surveying
  var fixing:bool=held>0 and packs[held].kind=="pack_repair"
  var near:=_near_ground(p)
  var near_repair:bool=near>0 and packs[near].kind=="pack_repair"
@@ -171,6 +169,8 @@ func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
   return {"action":"take","id":near,"pos":rec.pos,"caption":("[E] СВЯЗКА · РАНЕЦ" if rec.kind=="pack_courier" else "[E] ЗАСЛОН · %d"%rec.charges if rec.kind=="pack_screen" else "[E] %s · %d ПОРЦ."%[_name(rec.kind),rec.charges])}
  var screen_action:Dictionary=screen.action_for(p,held)
  if not screen_action.is_empty():return screen_action
+ var surveying:Dictionary=survey.action_for(p) if not survey.pending.is_empty() else {}
+ if not surveying.is_empty():return surveying
  if held<=0:return {}
  var rec:Dictionary=packs[held]
  if fixing:
@@ -180,7 +180,7 @@ func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
   return {"action":"none","pos":p.global_position,"caption":"КЛЁПКА · %d · [SHIFT+E] СНЯТЬ"%rec.charges}
  if rec.kind=="pack_courier":return courier.action_for(p,held)
  if rec.kind=="pack_survey":
-  if int(rec.charges)>0 and float(rec.cooldown)<=0.:return {"action":"survey_start","id":held,"pos":p.global_position,"caption":"[E] ФАРА · %d · ПОИСК"%rec.charges}
+  if int(rec.charges)>0 and float(rec.cooldown)<=0.:return {"action":"survey_start","id":held,"pos":p.global_position,"caption":"[E] ФАРА · %d · ОБСЛЕДОВАТЬ РАЙОН"%rec.charges}
   return {"action":"none","pos":p.global_position,"caption":"ФАРА · %d · [SHIFT+E] СНЯТЬ"%rec.charges}
  var target:=_target(p,rec)
  if int(rec.charges)<=0 or not is_instance_valid(target) or float(rec.cooldown)>0.:
@@ -333,7 +333,7 @@ func _update_prompt()->void:
  if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_devices) and not world.field_devices.action_for(p).is_empty():return
  var caption:=str(a.get("caption",""))
  if sessions.has(p.player_index):
-  var s:Dictionary=sessions[p.player_index];caption=("СВЕРКА · %d%% · [E] ОТМЕНА" if s.has("survey_owner") else "ОБСЛУЖИВАНИЕ · %d%% · [E] ОТМЕНА" if s.has("pos") else "ПЕРЕДАЧА · %d%% · [E] ОТМЕНА")%roundi(100.*(1.-float(s.remaining)/float(s.duration)))
+  var s:Dictionary=sessions[p.player_index];caption=("ОБЗОР · %d%% · [E] ОТМЕНА" if s.has("survey_owner") else "ОБСЛУЖИВАНИЕ · %d%% · [E] ОТМЕНА" if s.has("pos") else "ПЕРЕДАЧА · %d%% · [E] ОТМЕНА")%roundi(100.*(1.-float(s.remaining)/float(s.duration)))
  prompt.text=caption;prompt.size=Vector2(280,20);prompt.global_position=Vector2(a.get("pos",p.global_position))+Vector2(-140,11 if str(a.action)=="none" else -65 if str(a.action)!="take" else -38);prompt.show()
 
 # Tier-three assistance is visible to nearby squadmates only. No hidden
