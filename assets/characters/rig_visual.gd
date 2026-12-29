@@ -755,7 +755,7 @@ func detach_limb(limb:String,dir:Vector2)->void:
 		copy.texture=art.texture
 		if art.get_instance_shader_parameter("wound")!=null:
 			copy.material=art.material
-			for param in ["wound_rect","wound","jaw_cut","anatomy"]:
+			for param in ["wound_rect","wound","wound_extra_1","wound_extra_2","jaw_cut","anatomy"]:
 				copy.set_instance_shader_parameter(param,art.get_instance_shader_parameter(param))
 		copy.centered=false
 		copy.offset=art.offset
