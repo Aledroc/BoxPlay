@@ -61,7 +61,7 @@ func set_gait_identity(identity:int,variant:String="normal",biome:int=0)->void:
 	gait_variant=posmod(identity,3)
 	# Only owner-approved native-redrawn assets are selected. Unapproved
 	# recolors from R176 no longer enter play; the original is always available.
-	var next_appearance:=int(_skin in ["runner","zombie"] and posmod(identity,3)!=0)
+	var next_appearance:=int(_skin=="runner" and posmod(identity,3)!=0)
 	var next_biome:=clampi(biome,0,4)
 	if next_biome==0:next_biome=1+posmod(floori(float(identity)/3.),4)
 	if next_appearance==0:next_biome=0
