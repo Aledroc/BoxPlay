@@ -8,19 +8,19 @@ func run()->void:
  print("REBIND contour test start cores=",OS.get_processor_count())
  var contour_worker=load("res://world/missions/actor_contour_batch.gd")
  var jobs:Array=[]
- var expected:Array=[]
+ var expected_contours:Array=[]
  for n in range(32):
   var a:=PackedVector2Array([Vector2(0,0),Vector2(3,0),Vector2(3,3),Vector2(0,3)])
   var x:=1.0 if n%2==0 else 4.0
   var b:=PackedVector2Array([Vector2(x,1),Vector2(x+2,1),Vector2(x+2,4),Vector2(x,4)])
   var all:=a.duplicate();all.append_array(b)
   jobs.append([[a,b],all])
-  expected.append(contour_worker.combine([a,b],all))
+  expected_contours.append(contour_worker.combine([a,b],all))
  var batch=contour_worker.new()
  print("REBIND contour inputs prepared=",jobs.size())
  var results:Array=batch.run(jobs,mini(4,maxi(1,ceili(float(OS.get_processor_count())*.5))))
  print("REBIND contour outputs=",results.size())
- ck(results==expected,"parallel geometry union equals original sequential contours (joined and disconnected)")
+ ck(results==expected_contours,"parallel geometry union equals original sequential contours (joined and disconnected)")
  var visual_script=load("res://assets/characters/boxhead_visual.gd")
  var cadence_ok:=true
  for elapsed in range(1,13):
