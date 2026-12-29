@@ -1,0 +1,188 @@
+name: Black Lotus v1.4.16 release
+on:
+  push:
+    branches:
+      - qa/black-lotus-release-v1-4-16
+permissions:
+  contents: read
+env:
+  SOURCE_SHA: 955559388730182befda9b645b476ab78aac4e6e
+  VERSION: v1.4.16
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 955559388730182befda9b645b476ab78aac4e6e
+          fetch-depth: 1
+      - name: Install verified official Godot 4.8 and native export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          GODOT="$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          chmod +x "$GODOT"
+          "$GODOT" --version
+          echo "GODOT=$GODOT" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/templates.tpz" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz"
+          echo "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  $RUNNER_TEMP/templates.tpz" | sha256sum -c
+          templates="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$templates"
+          unzip -j "$RUNNER_TEMP/templates.tpz" 'templates/windows_release_x86_64.exe' 'templates/linux_release.x86_64' 'templates/version.txt' -d "$templates"
+          chmod +x "$templates/linux_release.x86_64"
+          ls -lh "$templates"
+          rm "$RUNNER_TEMP/templates.tpz"
+      - name: Verify exact source and import
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          grep -q '^config/version="1.4.16"$' project.godot
+          grep -q '^application/file_version="1.4.16"$' export_presets.cfg
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          echo "SOURCE_IMPORT_PASS $SOURCE_SHA"
+      - name: Export Windows and Linux with embedded data
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/release"
+          mkdir -p "$OUT"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --export-release "Windows Desktop" "$OUT/BlackLotus-v1.4.16-Windows.exe" > "$RUNNER_TEMP/windows-export.log" 2>&1 || { tail -100 "$RUNNER_TEMP/windows-export.log"; exit 1; }
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --export-release "Linux" "$OUT/BlackLotus.x86_64" > "$RUNNER_TEMP/linux-export.log" 2>&1 || { tail -100 "$RUNNER_TEMP/linux-export.log"; exit 1; }
+          for log in "$RUNNER_TEMP/windows-export.log" "$RUNNER_TEMP/linux-export.log"; do
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+            tail -8 "$log"
+          done
+          test -s "$OUT/BlackLotus-v1.4.16-Windows.exe"
+          test -s "$OUT/BlackLotus.x86_64"
+          chmod +x "$OUT/BlackLotus.x86_64"
+          file "$OUT/BlackLotus-v1.4.16-Windows.exe" "$OUT/BlackLotus.x86_64"
+          file "$OUT/BlackLotus-v1.4.16-Windows.exe" | grep -q 'PE32+'
+          file "$OUT/BlackLotus.x86_64" | grep -q 'ELF 64-bit'
+          ls -lh "$OUT"
+      - name: Native exported Linux mission smoke from isolated directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/smoke-linux" "$RUNNER_TEMP/bl-home/Documents"
+          cp "$OUT/BlackLotus.x86_64" "$RUNNER_TEMP/smoke-linux/"
+          cd "$RUNNER_TEMP/smoke-linux"
+          BLACK_LOTUS_RELEASE_SMOKE=1 HOME="$RUNNER_TEMP/bl-home" XDG_DATA_HOME="$RUNNER_TEMP/bl-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/bl-home/config" XDG_CACHE_HOME="$RUNNER_TEMP/bl-home/cache" timeout 180 ./BlackLotus.x86_64 --headless --audio-driver Dummy --fixed-fps 60 --log-file "$RUNNER_TEMP/linux-smoke.log" -- --release-smoke --mission
+          cat "$RUNNER_TEMP/linux-smoke.log"
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/linux-smoke.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          grep -F "RELEASE_SMOKE_MISSION_PASS" "$RUNNER_TEMP/linux-smoke.log"
+          grep -F "RELEASE_SMOKE_AUDIO_PASS clips=109" "$RUNNER_TEMP/linux-smoke.log"
+          echo "NATIVE_LINUX_MISSION_PASS"
+      - name: Prepare release archive and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$OUT"
+          tar -czf BlackLotus-v1.4.16-Linux-x86_64.tar.gz BlackLotus.x86_64
+          tar -tzf BlackLotus-v1.4.16-Linux-x86_64.tar.gz | grep -Fx BlackLotus.x86_64
+          sha256sum BlackLotus-v1.4.16-Linux-x86_64.tar.gz BlackLotus-v1.4.16-Windows.exe > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bl-v1.4.16-win
+          path: ${{ runner.temp }}/release/BlackLotus-v1.4.16-Windows.exe
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bl-v1.4.16-linux
+          path: |
+            ${{ runner.temp }}/release/BlackLotus-v1.4.16-Linux-x86_64.tar.gz
+            ${{ runner.temp }}/release/SHA256SUMS.txt
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+  windows-smoke:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bl-v1.4.16-win
+          path: ${{ runner.temp }}/smoke-win
+      - name: Native Windows exported lobby and mission smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'smoke-win'
+          $exe = Join-Path $dir 'BlackLotus-v1.4.16-Windows.exe'
+          $version = (Get-Item $exe).VersionInfo.ProductVersion
+          Write-Host "WINDOWS_PRODUCT_VERSION=$version"
+          if ($version -notmatch '^1\.4\.16(\.0)?$') { throw "Windows product version is not 1.4.16" }
+          $env:BLACK_LOTUS_RELEASE_SMOKE = '1'
+          foreach ($case in @('lobby', 'mission')) {
+            $log = Join-Path $dir "$case.log"
+            $gameArgs = @('--headless','--audio-driver','Dummy','--fixed-fps','60','--log-file',$log,'--','--release-smoke')
+            if ($case -eq 'mission') { $gameArgs += '--mission' }
+            $proc = Start-Process -FilePath $exe -WorkingDirectory $dir -ArgumentList $gameArgs -PassThru
+            if (-not $proc.WaitForExit(180000)) { Stop-Process -Id $proc.Id -Force; throw "$case timed out" }
+            if ($proc.ExitCode -ne 0) { throw "$case native exit $($proc.ExitCode)" }
+            if (-not (Test-Path $log)) { throw "$case log missing" }
+            Get-Content $log
+            $errors = Get-Content $log | Where-Object { $_ -match '^ERROR:|^SCRIPT ERROR:|Parse Error:' -and $_ -notmatch 'RendererDummy.*leaked at exit' }
+            if ($errors) { $errors; throw "$case has game errors" }
+            if (-not (Select-String -Path $log -SimpleMatch "RELEASE_SMOKE_$($case.ToUpper())_PASS" -Quiet)) { throw "$case completion marker missing" }
+            if (-not (Select-String -Path $log -SimpleMatch "RELEASE_SMOKE_AUDIO_PASS clips=109" -Quiet)) { throw "$case missing exported audio catalogue" }
+            Write-Host "NATIVE_WINDOWS_$($case.ToUpper())_PASS"
+          }
+  publish:
+    needs: [build, windows-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bl-v1.4.16-*
+          path: ${{ runner.temp }}/publish
+          merge-multiple: true
+      - name: Upload draft, verify exact published bytes, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/publish"
+          sha256sum -c SHA256SUMS.txt
+          if gh release view "$VERSION" --json isDraft >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite"
+            exit 1
+          fi
+          cat > notes.md <<'NOTES'
+          ## Black Lotus 1.4.16 — звуковая атмосфера и прогрессия
+
+          - Пересведены 109 игровых эффектов, включая 14 новых фоли-композиций из существующих записей: оружие, перезарядка, шаги, попадания, интерфейс, стратагемы, бар.
+          - 40 коротких актёрских звуков для 10 типов заражённых; раздельные атаки, реакции на ранения и локальные предупреждения. Без постоянного хора стонов.
+          - Новые звуки ветра, дождя, воды и локальной фауны. Пространственное звучание, 9 звуковых групп, отдельные ограниченные пулы; более естественный мотор джипа и исправленная громкость радио.
+          - 25 рангов прогрессии: постепенное открытие оружия, стратагем, усилений и напитков, уведомления о новых возможностях; сохранение ранее открытых предметов.
+          - Исправлены взаимодействие заражённых с баррикадами, стрельба поверх низких игровых препятствий, перемещение и атаки главного заражённого. Перерисованы баррикада и «Эхо».
+          
+          [Документ звукового дизайна](https://github.com/Aledroc/BoxPlay/blob/955559388730182befda9b645b476ab78aac4e6e/docs/FIELD_SOUND_DESIGN_R227.md) · [Прогрессия](https://github.com/Aledroc/BoxPlay/blob/955559388730182befda9b645b476ab78aac4e6e/docs/PROGRESSION_R224.md)
+
+          Windows x64 и Linux x86_64. Сохранения остаются в существующей папке. Проведены три проверки экспортированных бинарников в CI, в том числе наличие всех 109 новых звуков в встроенных ресурсах. Реальный графический запуск и звучание на пользовательском ПК ещё не проверены.
+
+          NOTES
+          gh release create "$VERSION" --target "$SOURCE_SHA" --title "Black Lotus 1.4.16" --notes-file notes.md --draft BlackLotus-v1.4.16-Windows.exe BlackLotus-v1.4.16-Linux-x86_64.tar.gz SHA256SUMS.txt
+          mkdir -p "$RUNNER_TEMP/release-verify"
+          gh release download "$VERSION" --dir "$RUNNER_TEMP/release-verify" --pattern 'BlackLotus-*' --pattern 'SHA256SUMS.txt'
+          (cd "$RUNNER_TEMP/release-verify" && sha256sum -c SHA256SUMS.txt)
+          gh release edit "$VERSION" --draft=false --latest
+          gh release view "$VERSION" --json url,tagName,isDraft,targetCommitish,assets
+          echo "RELEASE_PUBLISHED $VERSION $SOURCE_SHA"
