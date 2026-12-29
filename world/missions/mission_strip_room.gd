@@ -136,6 +136,19 @@ func _register_reactive(p:Vector2,e:Dictionary)->void:
 	else:
 		_reaction_grid[cell]=[e]
 
+# Reaction states are permanent until the room is rebuilt. Keep their IDs
+# for network snapshots, but retire already changed entries from spatial
+# queries. Compact in registration order after each query, never during it.
+func _compact_reaction_cell(cell:Vector2i)->void:
+	var bucket:Array=_reaction_grid.get(cell,[])
+	var write:=0
+	for entry in bucket:
+		if bool(entry.get("damaged",false)):continue
+		bucket[write]=entry
+		write+=1
+	if write==0:_reaction_grid.erase(cell)
+	else:bucket.resize(write)
+
 func react_vegetation(world_pos:Vector2,radius:float,reaction:String,allow_spread:bool=true)->void:
 	var nm:=get_node_or_null("/root/NetworkManager")
 	if nm and nm.is_client():return
@@ -146,15 +159,18 @@ func react_vegetation(world_pos:Vector2,radius:float,reaction:String,allow_sprea
 	var ignited_any:=false
 	for x in range(lo.x,hi.x+1):
 		for y in range(lo.y,hi.y+1):
-			for e in _reaction_grid.get(Vector2i(x,y),[]):
+			var cell:=Vector2i(x,y)
+			var changed:=false
+			for e in _reaction_grid.get(cell,[]):
 				if bool(e.get("damaged",false)) or p.distance_squared_to(e["pos"])>radius*radius:continue
 				var state:=1 if reaction=="fire" else 2
-				if state==1 and is_instance_valid(e.get("sprite")) and get_tree().get_nodes_in_group("burning_vegetation").size()>=16:state=3
+				if state==1 and is_instance_valid(e.get("sprite")) and get_tree().get_node_count_in_group("burning_vegetation")>=16:state=3
 				_apply_reactive_presentation(e,state)
 				var id:=int(e.rid);var byte:=REACTION_HEADER+(id>>2);var shift:=(id&3)*2
 				_reaction_packet[byte]=int(_reaction_packet[byte])|(state<<shift)
 				_reaction_has_changes=true
-				ignited_any=true
+				ignited_any=true;changed=true
+			if changed:_compact_reaction_cell(cell)
 	if reaction=="fire" and allow_spread and ignited_any and _fire_spread_clusters.size()<MAX_FIRE_SPREAD_CLUSTERS:
 		var merged:=false
 		for c in _fire_spread_clusters:
@@ -175,7 +191,7 @@ func _apply_reactive_presentation(e:Dictionary,state:int)->void:
 	e["damaged"]=true
 	var prop:=e.get("sprite") as Sprite2D
 	if is_instance_valid(prop):
-		if state==1 and get_tree().get_nodes_in_group("burning_vegetation").size()<16:
+		if state==1 and get_tree().get_node_count_in_group("burning_vegetation")<16:
 			var fire:=EnvironmentFire.new()
 			fire.target_sprite=prop
 			fire.fire_size=24.0 if bool(e.get("palm",false)) else 14.0
@@ -225,6 +241,7 @@ func apply_reaction_packet(packet:PackedByteArray)->void:
 	if packet==_reaction_packet:return
 	# Compare bytes in native packed arrays; only changed 2-bit entries
 	# invoke sprite/instance updates, never reanimate previously changed plants.
+	var changed_cells:Dictionary={}
 	for i in range(REACTION_HEADER,packet.size()):
 		if packet[i]==_reaction_packet[i]:continue
 		for j in 4:
@@ -232,7 +249,12 @@ func apply_reaction_packet(packet:PackedByteArray)->void:
 			if id>=_reaction_entries.size():break
 			var s:=(int(packet[i])>>(j*2))&3
 			var previous:=(int(_reaction_packet[i])>>(j*2))&3
-			if s!=0 and s!=previous:_apply_reactive_presentation(_reaction_entries[id],s)
+			if s!=0 and s!=previous:
+				var entry:=_reaction_entries[id]
+				_apply_reactive_presentation(entry,s)
+				var p:Vector2=entry.pos
+				changed_cells[Vector2i(floori(p.x/REACTIVE_CELL),floori(p.y/REACTIVE_CELL))]=true
+	for cell:Vector2i in changed_cells:_compact_reaction_cell(cell)
 	_reaction_packet=packet;_reaction_has_changes=true
 
 
@@ -799,7 +821,9 @@ func _step_fire_spread(delta:float)->void:
 			var grass_used:=0
 			for x in range(lo.x,hi.x+1):
 				for y in range(lo.y,hi.y+1):
-					for e in _reaction_grid.get(Vector2i(x,y),[]):
+					var cell:=Vector2i(x,y)
+					var changed:=false
+					for e in _reaction_grid.get(cell,[]):
 						if bool(e.get("damaged",false)):continue
 						var ep:Vector2=e["pos"]
 						if ep.distance_squared_to(origin)>max_r*max_r:continue
@@ -811,11 +835,12 @@ func _step_fire_spread(delta:float)->void:
 							if grass_used>=grass_left:continue
 							grass_used+=1
 						var state:=1
-						if is_prop and get_tree().get_nodes_in_group("burning_vegetation").size()>=16:state=3
+						if is_prop and get_tree().get_node_count_in_group("burning_vegetation")>=16:state=3
 						_apply_reactive_presentation(e,state)
 						var id:=int(e.rid);var byte:=REACTION_HEADER+(id>>2);var shift:=(id&3)*2
 						_reaction_packet[byte]=int(_reaction_packet[byte])|(state<<shift)
-						_reaction_has_changes=true
+						_reaction_has_changes=true;changed=true
+					if changed:_compact_reaction_cell(cell)
 			c["props_budget"]=int(c["props_budget"])-props_used
 			c["grass_budget"]=int(c["grass_budget"])-grass_used
 			c["steps_left"]=int(c["steps_left"])-1
