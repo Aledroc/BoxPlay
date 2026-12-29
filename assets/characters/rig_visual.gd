@@ -20,6 +20,8 @@ static var _index: Dictionary = {}
 static var _cache: Dictionary = {}
 static var _contact_hull_cache: Dictionary = {}
 static var _independent_skin_cache:Dictionary={}
+# Immutable per-skin/direction inputs from native art, not animated state.
+static var _compact_direction_cache:Dictionary={}
 var _skin_data: Dictionary = {}
 var _atlas: Texture2D
 var _limb_atlas:Texture2D
@@ -264,68 +266,100 @@ func _set_direction(direction:int)->void:
 		return
 	_direction=direction
 	_idle_posed=false
-	var pose:Dictionary=_skin_data["directions"].get(str(direction),{})
-	for p in ORDER:
-		var info:Dictionary=pose.get(p,{})
-		if info.is_empty():
-			continue
-		var art:=_parts[p] as Sprite2D
-		var b:=_bones[p] as Node2D
-		var independent:=info.has("independent_rect")
-		_full_limb_parts[p]=independent
-		var r:Array=info["independent_rect"] if independent else info["rect"]
-		var pivot:Array=info["independent_pivot"] if independent else info["pivot"]
-		var hit_poly:Array=info.get("independent_hit_polygon",[]) if independent else info.get("hit_polygon",[])
-		var key:="%s:%s:%s:%s:%s:%s"%[_skin,str(independent),r[0],r[1],r[2],r[3]]
-		var tex:=_cache.get(key) as AtlasTexture
-		if not tex:
-			tex=AtlasTexture.new()
-			tex.atlas=_limb_atlas if independent and _limb_atlas!=null else _atlas
-			tex.region=Rect2(float(r[0]),float(r[1]),float(r[2]),float(r[3]))
-			tex.filter_clip=true
-			_cache[key]=tex
-		art.texture=_direction_texture(tex)
-		art.offset=-_vec(pivot)*_art_density
-		art.scale=Vector2.ONE/_art_density
-		var pose_key:="%s:%d:%s"%[_skin,direction,p]
-		if not _contact_hull_cache.has(pose_key):
-			var hull_points:=PackedVector2Array()
-			for xy:Array in hit_poly:
-				hull_points.append(Vector2(float(xy[0]),float(xy[1]))+art.offset)
-			_contact_hull_cache[pose_key]=hull_points
-		_contact_points[p]=_contact_hull_cache[pose_key]
-		var hidden:=_hidden_parts.get(p) as Sprite2D
-		if hidden:
-			hidden.visible=false
-			hidden.texture=null
-			if info.has("hidden_rect") and not independent:
-				var hr:Array=info["hidden_rect"]
-				var hk:="%s:hidden:%s:%s:%s:%s"%[_skin,hr[0],hr[1],hr[2],hr[3]]
-				var ht:=_cache.get(hk) as AtlasTexture
-				if not ht:
-					ht=AtlasTexture.new()
-					ht.atlas=_atlas
-					ht.region=Rect2(float(hr[0]),float(hr[1]),float(hr[2]),float(hr[3]))
-					ht.filter_clip=true
-					_cache[hk]=ht
-				hidden.texture=_direction_texture(ht)
-				hidden.offset=-_vec(info.get("hidden_pivot",info["pivot"]))*_art_density
-				hidden.scale=art.scale
-		if _joint_sockets.has(p):
-			var socket:=_joint_sockets[p] as Sprite2D
-			socket.modulate=Color(str(info.get("socket_color","#77734c")))
-			socket.scale=Vector2.ONE*float(info.get("socket_radius",3.0))*2.0/64.0
-			socket.visible=false
-		b.position=_vec(info["joint"])
-		b.rotation=0
-		if b is Bone2D:(b as Bone2D).rest=Transform2D(0,b.position)
-		_bases[p]=b.position
-		_bone_lengths[p]=b.position.length()
-		_hands[p]=_vec(info["hand"])
-		if _zones.has(p):
-			if hit_poly.size()>=3:
-				_zones[p].update_art_polygon(hit_poly,_vec(pivot),_art_density,pose_key)
-			else:_zones[p].update_rect(Vector2(float(r[2]),float(r[3]))/_art_density,_vec(pivot),pose_key)
+	var skin_cache:Dictionary={}
+	var prepared:Array=[]
+	if _compact_pose_art:
+		skin_cache=_compact_direction_cache.get(_skin,{})
+		prepared=skin_cache.get(direction,[])
+	if not prepared.is_empty():
+		for row:Dictionary in prepared:
+			var p:String=row.part
+			var art:=_parts[p] as Sprite2D
+			var b:=_bones[p] as Node2D
+			_full_limb_parts[p]=row.independent
+			art.texture=_direction_texture(row.texture)
+			art.offset=row.offset
+			art.scale=_inv_art_density
+			_contact_points[p]=row.hull
+			b.position=row.joint
+			b.rotation=0
+			if b is Bone2D:(b as Bone2D).rest=Transform2D(0,b.position)
+			_bases[p]=b.position
+			_bone_lengths[p]=row.length
+			_hands[p]=row.hand
+			if _zones.has(p) and row.shape!=null:
+				var zone:=_zones[p] as LimbHitZone
+				zone.shape_node.shape=row.shape
+				zone.shape_node.position=row.center
+	else:
+		var pose:Dictionary=_skin_data["directions"].get(str(direction),{})
+		for p in ORDER:
+			var info:Dictionary=pose.get(p,{})
+			if info.is_empty():
+				continue
+			var art:=_parts[p] as Sprite2D
+			var b:=_bones[p] as Node2D
+			var independent:=info.has("independent_rect")
+			_full_limb_parts[p]=independent
+			var r:Array=info["independent_rect"] if independent else info["rect"]
+			var pivot:Array=info["independent_pivot"] if independent else info["pivot"]
+			var hit_poly:Array=info.get("independent_hit_polygon",[]) if independent else info.get("hit_polygon",[])
+			var key:="%s:%s:%s:%s:%s:%s"%[_skin,str(independent),r[0],r[1],r[2],r[3]]
+			var tex:=_cache.get(key) as AtlasTexture
+			if not tex:
+				tex=AtlasTexture.new()
+				tex.atlas=_limb_atlas if independent and _limb_atlas!=null else _atlas
+				tex.region=Rect2(float(r[0]),float(r[1]),float(r[2]),float(r[3]))
+				tex.filter_clip=true
+				_cache[key]=tex
+			art.texture=_direction_texture(tex)
+			art.offset=-_vec(pivot)*_art_density
+			art.scale=Vector2.ONE/_art_density
+			var pose_key:="%s:%d:%s"%[_skin,direction,p]
+			if not _contact_hull_cache.has(pose_key):
+				var hull_points:=PackedVector2Array()
+				for xy:Array in hit_poly:
+					hull_points.append(Vector2(float(xy[0]),float(xy[1]))+art.offset)
+				_contact_hull_cache[pose_key]=hull_points
+			_contact_points[p]=_contact_hull_cache[pose_key]
+			var hidden:=_hidden_parts.get(p) as Sprite2D
+			if hidden:
+				hidden.visible=false
+				hidden.texture=null
+				if info.has("hidden_rect") and not independent:
+					var hr:Array=info["hidden_rect"]
+					var hk:="%s:hidden:%s:%s:%s:%s"%[_skin,hr[0],hr[1],hr[2],hr[3]]
+					var ht:=_cache.get(hk) as AtlasTexture
+					if not ht:
+						ht=AtlasTexture.new()
+						ht.atlas=_atlas
+						ht.region=Rect2(float(hr[0]),float(hr[1]),float(hr[2]),float(hr[3]))
+						ht.filter_clip=true
+						_cache[hk]=ht
+					hidden.texture=_direction_texture(ht)
+					hidden.offset=-_vec(info.get("hidden_pivot",info["pivot"]))*_art_density
+					hidden.scale=art.scale
+			if _joint_sockets.has(p):
+				var socket:=_joint_sockets[p] as Sprite2D
+				socket.modulate=Color(str(info.get("socket_color","#77734c")))
+				socket.scale=Vector2.ONE*float(info.get("socket_radius",3.0))*2.0/64.0
+				socket.visible=false
+			b.position=_vec(info["joint"])
+			b.rotation=0
+			if b is Bone2D:(b as Bone2D).rest=Transform2D(0,b.position)
+			_bases[p]=b.position
+			_bone_lengths[p]=b.position.length()
+			_hands[p]=_vec(info["hand"])
+			if _zones.has(p):
+				if hit_poly.size()>=3:
+					_zones[p].update_art_polygon(hit_poly,_vec(pivot),_art_density,pose_key)
+				else:_zones[p].update_rect(Vector2(float(r[2]),float(r[3]))/_art_density,_vec(pivot),pose_key)
+			if _compact_pose_art:
+				var zone:=_zones.get(p) as LimbHitZone
+				prepared.append({"part":p,"independent":independent,"texture":tex,"offset":art.offset,"hull":_contact_points[p],"joint":b.position,"length":_bone_lengths[p],"hand":_hands[p],"shape":zone.shape_node.shape if zone else null,"center":zone.shape_node.position if zone else Vector2.ZERO})
+		if _compact_pose_art and not prepared.is_empty():
+			skin_cache[direction]=prepared
+			_compact_direction_cache[_skin]=skin_cache
 	if _cape and _cape.visible:
 		_cape.scale=Vector2.ONE*(_body_width/104.0)
 		_cape.offset=Vector2(-55,-3)
