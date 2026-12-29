@@ -1,6 +1,6 @@
 extends Node2D
 # Mission-local fictional ambulance roster. The patient is the existing
-# rescue record only. Neither spawning a new civilian nor awarding XP here.
+# rescue record (main prisoner or optional missing patrol). No new NPC or XP.
 const REACH:=70.
 const REQUEST_TTL:=8.
 var world:MissionWorld
@@ -56,13 +56,29 @@ func nearby(p:PlayerEntity,radius:float=95.)->JeepM151:
   if d<best:chosen=car;best=d
  return chosen
 func _targets()->Array:
- # Only main rescue records here. SIDE_MIA retains its ordinary walker
- # or trolley; its distinct receipt state is not silently overridden.
  var result:Array=[]
  for t in world.field_stretchers._targets():
-  if int(t.kind)!=1 or not t.node.visible or t.node.has_meta("medical_transport_car") or world.field_stretchers._assigned(t):continue
+  if not t.node.visible or t.node.has_meta("medical_transport_car") or world.field_stretchers._assigned(t):continue
   result.append(t)
  return result
+func _owner_slot(t:Dictionary)->int:
+ return int(t.job.follow_owner) if t.has("job") else int(t.record.get("owner",0))
+func _owner_instance(t:Dictionary)->int:
+ return int(t.job.follow_owner_instance) if t.has("job") else int(t.record.get("owner_instance",0))
+func _owner(t:Dictionary)->PlayerEntity:
+ return world.rescue_owner(_owner_slot(t),_owner_instance(t))
+func _target_valid(t:Dictionary)->bool:
+ if t.is_empty() or not is_instance_valid(t.node) or t.node.is_queued_for_deletion():return false
+ if t.has("job"):return is_instance_valid(t.job) and not t.job.done and int(t.job.stage)==2 and t.job.scout==t.node
+ return not bool(t.record.get("rescued",false)) and not bool(t.record.get("dead",false))
+func _reset_motion(t:Dictionary)->void:
+ if t.has("job"):
+  t.job.follow_running=false;t.job.follow_state.clear()
+ else:
+  t.record.running=false;t.record.follow_speed=0.;t.record.nav_refresh=0.
+func _patient_hp(t:Dictionary)->int:
+ # Optional patrol does not have a mission HP record. Do not invent one.
+ return -1 if t.has("job") else roundi(float(t.record.hp)*100./maxf(1.,float(t.record.max_hp)))
 func _candidate(p:PlayerEntity,car:JeepM151)->Dictionary:
  var chosen:Dictionary={};var best:=REACH+1.
  for t in _targets():
@@ -73,7 +89,7 @@ func _candidate(p:PlayerEntity,car:JeepM151)->Dictionary:
 func _aid_radius(car:JeepM151)->float:return 94. if _tier(car,"a",2) else 65.
 func _aid_available(p:PlayerEntity,car:JeepM151)->bool:
  if not _present(p,car,_aid_radius(car)) or car.medical_charges<=0:return false
- if car.medical_patient>0 and car.medical_patient_hp<100:return true
+ if car.medical_patient>0 and car.medical_patient_hp>=0 and car.medical_patient_hp<100:return true
  for q in car.riders:
   if is_instance_valid(q) and not q.is_dead and q.health<q.max_health-.01:return true
  return p.health<p.max_health-.01
@@ -115,7 +131,7 @@ func _pending_valid(r:Dictionary)->bool:
  var car:JeepM151=r.car
  if not _stopped(car) or r.pending.is_empty():return false
  var s:Dictionary=r.pending;var p:=world.rescue_owner(int(s.slot),int(s.identity));var t:Dictionary=s.target
- if not _present(p,car) or not is_instance_valid(t.node) or t.node.is_queued_for_deletion() or not t.node.visible or bool(t.record.get("dead",false)) or bool(t.record.get("rescued",false)) or int(t.record.get("owner",0))!=p.player_index or int(t.record.get("owner_instance",0))!=int(s.identity) or world.field_stretchers._assigned(t):return false
+ if not _present(p,car) or not _target_valid(t) or not t.node.visible or t.node.has_meta("medical_transport_car") or _owner_slot(t)!=p.player_index or _owner_instance(t)!=int(s.identity) or world.field_stretchers._assigned(t):return false
  if int(s.driver)>0 and car.driver!=world.rescue_owner(int(s.driver),int(s.driver_identity)):return false
  return t.node.global_position.distance_to(car.global_position)<=REACH and t.node.global_position.distance_to(p.global_position)<=REACH and p.health>=float(s.hp)-.01 and p.global_position.distance_to(Vector2(s.origin))<=13.
 func _start(r:Dictionary,p:PlayerEntity,driver:PlayerEntity)->bool:
@@ -130,8 +146,8 @@ func _load(r:Dictionary)->void:
  var p:=world.rescue_owner(int(s.slot),int(s.identity));var driver:=world.rescue_owner(int(s.driver),int(s.driver_identity))
  r.target=t;r.last_safe=t.node.global_position;r.last_probe=car.global_position
  t.node.set_meta("medical_transport_car",car.get_instance_id());t.node.hide();t.node.global_position=car.global_position
- t.record.running=false;t.record.follow_speed=0.;t.record.nav_refresh=0.
- car.medical_patient=int(t.sub)%2+1;car.medical_owner_slot=p.player_index;car.medical_patient_hp=roundi(float(t.record.hp)*100./maxf(1.,float(t.record.max_hp)))
+ _reset_motion(t)
+ car.medical_patient=2 if t.has("job") else int(t.sub)%2+1;car.medical_owner_slot=p.player_index;car.medical_patient_hp=_patient_hp(t)
  _clear_pending(r);car._update_medical_art()
  if is_instance_valid(driver) and driver!=p:world.grant_shared_focus(p,driver,"rescue",str(t.node.get_instance_id()))
  world._notify("САНИТАРНЫЙ ТРАНСПОРТ · ВЫЖИВШИЙ В САЛОНЕ")
@@ -144,13 +160,15 @@ func _safe_near(car:JeepM151,last_safe:Vector2)->Vector2:
  return last_safe
 func _release(r:Dictionary)->void:
  var car:JeepM151=r.car;var t:Dictionary=r.target
- if not t.is_empty() and is_instance_valid(t.node) and not t.node.is_queued_for_deletion() and not bool(t.record.get("rescued",false)) and not bool(t.record.get("dead",false)):
+ if _target_valid(t):
   var safe:=_safe_near(car,Vector2(r.last_safe))
   if not world.mission_cargo_ground_valid(safe):safe=world.rescue_spawn_point(safe,Vector2(r.last_safe),[])
   t.node.global_position=safe;t.node.remove_meta("medical_transport_car");t.node.show()
-  t.record.running=false;t.record.follow_speed=0.;t.record.nav_refresh=0.
-  var owner:=world.rescue_owner(int(t.record.get("owner",0)),int(t.record.get("owner_instance",0)))
-  if not is_instance_valid(owner):t.record.owner=0;t.record.owner_instance=0;t.node.set_meta("rescue_owner_slot",0)
+  _reset_motion(t)
+  if not is_instance_valid(_owner(t)):
+   if t.has("job"):t.job.follow_owner=0;t.job.follow_owner_instance=0
+   else:t.record.owner=0;t.record.owner_instance=0
+   t.node.set_meta("rescue_owner_slot",0)
  r.target={};_clear_pending(r)
  if is_instance_valid(car):
   car.medical_patient=0;car.medical_owner_slot=0;car.medical_patient_hp=0;car._update_medical_art()
@@ -162,16 +180,16 @@ func _release_id(id:int)->void:
 func release_for_player(p:PlayerEntity)->void:
  if world._is_lan_client() or not is_instance_valid(p):return
  for r in records.values():
-  if not r.target.is_empty() and int(r.target.record.get("owner_instance",0))==p.get_instance_id():_release(r)
+  if not r.target.is_empty() and _owner_instance(r.target)==p.get_instance_id():_release(r)
   elif not r.pending.is_empty() and (int(r.pending.identity)==p.get_instance_id() or int(r.pending.driver_identity)==p.get_instance_id()):_clear_pending(r)
 func _aid(p:PlayerEntity,car:JeepM151)->bool:
  if not _aid_available(p,car) or not records.has(car.get_instance_id()):return false
  var r:Dictionary=records[car.get_instance_id()]
  var t:Dictionary=r.target
- if not t.is_empty() and is_instance_valid(t.node) and not t.node.is_queued_for_deletion() and float(t.record.hp)<float(t.record.max_hp)-.01:
+ if _target_valid(t) and t.has("record") and float(t.record.hp)<float(t.record.max_hp)-.01:
   t.record.hp=minf(float(t.record.max_hp),float(t.record.hp)+float(t.record.max_hp)*.35)
-  car.medical_patient_hp=roundi(float(t.record.hp)*100./maxf(1.,float(t.record.max_hp)))
-  world.record_coop_action(p,world.rescue_owner(int(t.record.get("owner",0)),int(t.record.get("owner_instance",0))),"aid")
+  car.medical_patient_hp=_patient_hp(t)
+  world.record_coop_action(p,_owner(t),"aid")
  else:
   var selected:PlayerEntity
   for q in car.riders:
@@ -203,7 +221,7 @@ func transport_position(subject:Node2D,owner:PlayerEntity)->Vector2:
  var uid:=int(subject.get_meta("medical_transport_car",0))
  if not records.has(uid):return Vector2.INF
  var r:Dictionary=records[uid];var car:JeepM151=r.car
- if not r.target.is_empty() and r.target.node==subject and is_instance_valid(car) and not car.is_dead and int(r.target.record.owner)==owner.player_index:return car.global_position
+ if not r.target.is_empty() and r.target.node==subject and is_instance_valid(car) and not car.is_dead and _owner_slot(r.target)==owner.player_index:return car.global_position
  return Vector2.INF
 func tick(dt:float)->void:
  if not world._is_lan_client():
@@ -221,9 +239,9 @@ func tick(dt:float)->void:
      if float(r.pending.remaining)<=0.:_load(r)
    if not r.target.is_empty():
     var t:Dictionary=r.target
-    if not is_instance_valid(t.node) or t.node.is_queued_for_deletion() or bool(t.record.get("rescued",false)) or bool(t.record.get("dead",false)) or not is_instance_valid(world.rescue_owner(int(t.record.get("owner",0)),int(t.record.get("owner_instance",0)))):_release(r);continue
+    if not _target_valid(t) or not is_instance_valid(_owner(t)):_release(r);continue
     t.node.global_position=car.global_position
-    car.medical_patient_hp=roundi(float(t.record.hp)*100./maxf(1.,float(t.record.max_hp)))
+    car.medical_patient_hp=_patient_hp(t)
     if not Vector2(r.last_probe).is_finite() or Vector2(r.last_probe).distance_to(car.global_position)>70.:
      r.last_safe=_safe_near(car,Vector2(r.last_safe));r.last_probe=car.global_position
  _update_prompt()
@@ -239,7 +257,7 @@ func _update_prompt()->void:
   prompt.text=caption;prompt.size=Vector2(220,36);prompt.global_position=car.global_position+Vector2(-110,32);prompt.show()
  var can_read:bool=p in car.riders or p.global_position.distance_to(car.global_position)<=REACH or _tier(car,"a",3) or _tier(car,"b",2)
  if can_read:
-  status.text="САН. ТРАНСПОРТ · "+("%d%%"%car.medical_patient_hp if car.medical_patient>0 else "СВОБОДНО")
+  status.text="САН. ТРАНСПОРТ · "+(("ПАТРУЛЬ В САЛОНЕ" if car.medical_patient_hp<0 else "%d%%"%car.medical_patient_hp) if car.medical_patient>0 else "СВОБОДНО")
   if _tier(car,"a",3) or p in car.riders:status.text+=" · %d ПОРЦ."%car.medical_charges
   if _tier(car,"b",2):status.text+=" · %d/3"%car.riders.filter(func(q):return is_instance_valid(q)).size()
   status.size=Vector2(230,18);status.global_position=car.global_position+Vector2(-115,-82);status.show()

@@ -116,7 +116,7 @@ func _ensure_layout()->bool:
 	return true
 
 func claimable(actor:PlayerEntity)->bool:
-	if not ready or done or stage not in [1,2] or not is_instance_valid(scout) or not world._rescue_claim_eligible(actor):return false
+	if not ready or done or stage not in [1,2] or not is_instance_valid(scout) or scout.has_meta("medical_transport_car") or not world._rescue_claim_eligible(actor):return false
 	if actor.global_position.distance_to(scout.global_position)>CONTACT_RADIUS:return false
 	if world._is_lan_client():return follow_owner<=0
 	return not is_instance_valid(world.rescue_owner(follow_owner,follow_owner_instance))
@@ -158,7 +158,7 @@ func tick(delta:float)->void:
 				scout.global_position=world.rescue_follow_owner(follow_state,scout.global_position,owner,delta,target,0. if at_meeting else 52.,scout)
 				follow_running=bool(follow_state.get("running",false))
 				walk_ratio=maxf(walk_ratio,1.-scout.global_position.distance_to(meeting)/maxf(1.,found_at.distance_to(meeting)))
-				if at_meeting and scout.global_position.distance_to(meeting)<6.:
+				if at_meeting and not scout.has_meta("medical_transport_car") and scout.global_position.distance_to(meeting)<6.:
 					scout.global_position=meeting;walk_ratio=1.;stage=3;follow_owner=0;follow_owner_instance=0;follow_running=false
 					if world.field_terminal_enabled():world._notify("ВЫЖИВШИЙ ДОСТАВЛЕН · ВОССТАНОВИТЕ ПОРЯДОК ТАБЕЛЯ")
 					else:
@@ -176,7 +176,7 @@ func _update_art()->void:
 	clue.visible=ready;clue.global_position=trace
 	sign.visible=ready;sign.global_position=meeting
 	sign.texture=DONE_SIGN if done else IDLE_SIGN
-	scout.visible=ready and stage>0
+	scout.visible=ready and stage>0 and not scout.has_meta("medical_transport_car")
 
 func progress()->float:
 	match stage:
@@ -189,7 +189,7 @@ func status()->String:
 	match stage:
 		0:return "E · ОСМОТР ВЕЩЕЙ ПАТРУЛЯ" if world.field_terminal_enabled() and not bool(state.get("mia_terminal_started",false)) else "СЛЕД %d%%"%roundi(elapsed/HOLD*100.)
 		1:return "E · ВЫЖИВШИЙ"
-		2:return "E · ВЫЖИВШИЙ" if follow_owner<=0 else "К ПУНКТУ · %d%%"%roundi(walk_ratio*100.)
+		2:return "В САЛОНЕ · ВЫСАДИТЕ У ПОСТА" if scout.has_meta("medical_transport_car") else ("E · ВЫЖИВШИЙ" if follow_owner<=0 else "К ПУНКТУ · %d%%"%roundi(walk_ratio*100.))
 	return "ГОТОВО" if done else ("ПРИЁМ ТАБЕЛЯ" if bool(state.get("mia_terminal_received",false)) else "E · ТАБЕЛЬ: РЕВИЗИЯ")
 
 # Navigation leads to the next action, not the current position of a
@@ -225,7 +225,7 @@ func rings()->Array[Vector4]:
 		1:result.append(Vector4(p.x,p.y,CONTACT_RADIUS,elapsed/HOLD))
 		2:
 			var survivor_pos:=_scout_position()
-			result.append(Vector4(survivor_pos.x,survivor_pos.y,CONTACT_RADIUS if follow_owner<=0 else 52.,walk_ratio if follow_owner>0 else 0.))
+			if not scout.has_meta("medical_transport_car"):result.append(Vector4(survivor_pos.x,survivor_pos.y,CONTACT_RADIUS if follow_owner<=0 else 52.,walk_ratio if follow_owner>0 else 0.))
 			result.append(Vector4(meeting.x,meeting.y,24.,0.))
 		3:result.append(Vector4(meeting.x,meeting.y,24.,.97))
 	return result
@@ -235,8 +235,8 @@ func wire_size()->int:return PACK_SIZE
 func pack()->PackedByteArray:
 	var b:=PackedByteArray();b.resize(PACK_SIZE)
 	# Stage three is arrival, not completion when a receipt is still
-	# required. Bit six was unused; old packets without it still decode.
-	b[0]=stage|(clampi(follow_owner,0,4)<<2)|(32 if follow_running else 0)|(64 if stage==3 and not done else 0)|(128 if ready else 0)
+	# required. During stage two, bit six means the actual NPC is in the car.
+	b[0]=stage|(clampi(follow_owner,0,4)<<2)|(32 if follow_running else 0)|(64 if (stage==3 and not done) or (stage==2 and scout.has_meta("medical_transport_car")) else 0)|(128 if ready else 0)
 	b[1]=roundi(clampf(walk_ratio if stage>=2 else elapsed/HOLD,0.,1.)*255.)
 	for i in 4:
 		var p:Vector2=[trace,found_at,meeting,scout.global_position][i]
@@ -247,6 +247,8 @@ func unpack(b:PackedByteArray)->void:
 	if b.size()!=PACK_SIZE:return
 	stage=b[0]&3;ready=bool(b[0]&128);done=stage==3 and not bool(b[0]&64)
 	follow_owner=clampi((b[0]>>2)&7,0,4);follow_running=bool(b[0]&32)
+	if stage==2 and bool(b[0]&64):scout.set_meta("medical_transport_car",true)
+	elif scout.has_meta("medical_transport_car"):scout.remove_meta("medical_transport_car")
 	scout.set_meta("rescue_owner_slot",follow_owner);scout.set_meta("rescue_running",follow_running)
 	if stage<2:elapsed=float(b[1])*HOLD/255.
 	else:walk_ratio=float(b[1])/255.

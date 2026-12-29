@@ -75,7 +75,7 @@ func _proposal(p:PlayerEntity,targets:Array)->Dictionary:
   var d:=p.global_position.distance_to(Vector2(r.pos))
   if d>=best:continue
   for t in targets:
-   if int(t.owner)!=p.player_index or _assigned(t) or p.global_position.distance_to(t.node.global_position)>REACH or Vector2(r.pos).distance_to(t.node.global_position)>REACH:continue
+   if int(t.owner)!=p.player_index or t.node.has_meta("medical_transport_car") or _assigned(t) or p.global_position.distance_to(t.node.global_position)>REACH or Vector2(r.pos).distance_to(t.node.global_position)>REACH:continue
    nearest={"id":id,"action":"prepare","target":t,"caption":"[E] ПОДГОТОВИТЬ НОСИЛКИ"};best=d
  return nearest
 func action_for(p:PlayerEntity)->Dictionary:
