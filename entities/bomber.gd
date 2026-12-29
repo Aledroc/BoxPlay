@@ -187,6 +187,9 @@ func _physics_process(delta: float) -> void:
 	if is_emerging:
 		super._physics_process(delta)
 		return
+	if has_signal_decoy() and not fuse_active:
+		super._physics_process(delta)
+		return
 	tick_fuse(delta)
 	if has_detonated:
 		return

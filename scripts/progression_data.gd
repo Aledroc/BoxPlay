@@ -10,7 +10,7 @@ const RANDOM_LOADOUT_XP_RATE:=0.25
 const RANK_TABLE: Array[Dictionary] = [
 	{"rank": 1, "xp_required": 0, "title": "Рядовой", "unlock_id": "m16a1", "unlock_ids": ["m16a1", "m1911", "m26"], "unlock_name": "M16A1, M1911, M26 «Лимон»"},
 	{"rank": 2, "xp_required": 400, "title": "Рядовой 1-го класса", "unlock_id": "m1_carbine", "unlock_ids": ["m1_carbine"], "unlock_name": "M1 Carbine"},
-	{"rank": 3, "xp_required": 950, "title": "Капрал", "unlock_id": "mg_turret", "unlock_ids": ["m3_grease_gun", "mg_turret"], "unlock_name": "M3 «Маслёнка», Пулемётная турель"},
+	{"rank": 3, "xp_required": 950, "title": "Капрал", "unlock_id": "mg_turret", "unlock_ids": ["m3_grease_gun", "signal_decoy", "mg_turret"], "unlock_name": "M3 «Маслёнка», Пулемётная турель"},
 	{"rank": 4, "xp_required": 1700, "title": "Сержант", "unlock_id": "m14", "unlock_ids": ["m14", "m1911_ap"], "unlock_name": "M14, M1911 (усиленный)"},
 	{"rank": 5, "xp_required": 2700, "title": "Штаб-сержант", "unlock_id": "napalm", "unlock_ids": ["sw_model_10", "napalm"], "unlock_name": "S&W Model 10, Напалмовый удар"},
 	{"rank": 6, "xp_required": 4000, "title": "Сержант 1-го класса", "unlock_id": "ithaca_37", "unlock_ids": ["ithaca_37"], "unlock_name": "Ithaca 37"},

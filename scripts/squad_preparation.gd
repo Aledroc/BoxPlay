@@ -1,6 +1,6 @@
 extends RefCounted
 ## Mission-only team choices. No equipment replacement or rank purchase.
-const IDS:Array[String]=["march","medic","survey","logistics","link_route","buddy_med","crew_logistics","recovery_team","crew_vehicle","shared_focus"]
+const IDS:Array[String]=["march","medic","survey","logistics","buddy_med","crew_logistics","recovery_team","shared_focus"]
 const RANKS:Dictionary={"march":1,"medic":1,"survey":2,"logistics":3,"link_route":4,"buddy_med":5,"crew_logistics":6,"recovery_team":8,"crew_vehicle":10,"shared_focus":12}
 static func required_rank(id:String)->int:
  return 1 if id.is_empty() else int(RANKS.get(id,99))

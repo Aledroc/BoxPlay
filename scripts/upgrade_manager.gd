@@ -284,6 +284,7 @@ const EXTRA_WEAPON_TREES:Dictionary={
 	"sw_model_10":[["Натиск","+18% игрового урона",{"damage_mult":1.18}],["Короткая пауза","−24% времени перезарядки",{"reload_mult":.76}],["Полевой запас","+30% запаса",{"ammo_mult":1.30}],["Второе дыхание","+10% скорости движения",{"movement_mult":1.10}]],
 	"blooper_m79":[["Доп. запас","+25% запаса",{"ammo_mult":1.25}],["Широкий эффект","+12% радиуса игровой зоны",{"blast_mult":1.12}],["Смена ритма","−18% времени перезарядки",{"reload_mult":.82}],["Сильный контакт","+18% игрового урона",{"damage_mult":1.18}]],
 	"flare_gun":[["Долгая вахта","+30% запаса",{"ammo_mult":1.30}],["Сигнальная связь","+25% игровой дальности",{"range_mult":1.25}],["Повтор сигнала","−28% времени перезарядки",{"reload_mult":.72}]],
+	"signal_decoy":[["Запас «Эхо»","Четыре вместо трёх на высадку",{"ammo_mult":1.34}],["Долгий сигнал","+25% длительности игрового отвлечения",{"effect_time_mult":1.25}],["Сигнал отряда","+20% длительности игрового отвлечения",{"effect_time_mult":1.20}]],
 	"m18_smoke":[["Дольше туман","+25% длительности дезориентации заражённых",{"effect_time_mult":1.25}],["Плотный туман","+18% области дезориентации заражённых",{"blast_mult":1.18}],["Резерв отряда","+30% запаса",{"ammo_mult":1.30}]],
 	"m34_wp":[["Остаточный эффект","+25% длительности игровой зоны",{"effect_time_mult":1.25}],["Размах","+15% радиуса игрового эффекта",{"blast_mult":1.15}],["Резерв","+20% запаса",{"ammo_mult":1.20}]],
 	"dynamite":[["Запас расчистки","+30% запаса",{"ammo_mult":1.30}],["Обширный эффект","+18% радиуса игровой зоны",{"blast_mult":1.18}],["Сильный контакт","+18% игрового урона",{"damage_mult":1.18}]],
@@ -401,7 +402,8 @@ static func get_weapon_ids()->Array[String]:
 
 static func get_stratagem_ids()->Array[String]:
 	var ids:Array[String]=[]
-	for key in StratagemData.STRATAGEMS:ids.append(str(key))
+	for key in StratagemData.STRATAGEMS:
+		if str(key) not in StratagemData.RETIRED_FIELD_IDS:ids.append(str(key))
 	return ids
 
 static func get_branches(item_id: String, kind: String = "") -> Array:

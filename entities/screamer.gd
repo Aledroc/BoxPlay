@@ -121,6 +121,9 @@ func _physics_process(delta: float) -> void:
 	if is_emerging:
 		super._physics_process(delta)
 		return
+	if has_signal_decoy() and scream_state!="screaming":
+		super._physics_process(delta)
+		return
 	tick_scream(delta)
 	if scream_state == "screaming" and not is_dead:
 		velocity = Vector2.ZERO

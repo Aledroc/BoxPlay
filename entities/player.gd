@@ -824,6 +824,7 @@ func configure_operation_slots(selection:Array,replica:bool=false)->void:
 		var item:=MissionWorld._make_weapon(id)
 		if not item:item=MissionWorld._make_weapon(["shotgun","pistol","grenade"][i])
 		item.weapon_category=[WeaponData.CAT_PRIMARY,WeaponData.CAT_SECONDARY,WeaponData.CAT_GRENADE][i]
+		if i==2:WeaponData.prepare_operation_grenade(item)
 		equip_weapon(item)
 		if replica:item.set_physics_process(false)
 		if i<2:operation_slots[i+1]=item
@@ -890,6 +891,7 @@ func apply_operation_slots_snapshot(record:Array)->void:
 			item=MissionWorld._make_weapon(id)
 			if item:
 				item.weapon_category=[WeaponData.CAT_PRIMARY,WeaponData.CAT_SECONDARY,WeaponData.CAT_HEAVY,WeaponData.CAT_GRENADE][i]
+				if i==3:WeaponData.prepare_operation_grenade(item)
 				equip_weapon(item);item.set_physics_process(false)
 				if i<3:operation_slots[i+1]=item
 				else:operation_grenade=item
@@ -938,6 +940,10 @@ func game_throw_destination(pointer:Vector2)->Vector2:
 func throw_operation_grenade(game_point:Variant=null)->bool:
 	if not operation_slots_enabled or not is_instance_valid(operation_grenade) or is_network_puppet or is_dead or input_locked or map_open or carrying_cargo or is_diving or is_healing or is_aiding_ally() or stratagem_input_active or stratagem_holding or brush_clear_timer>0.:
 		return false
+	if operation_grenade.weapon_id=="signal_decoy" and operation_grenade.has_method("deploy_signal"):
+		var stage:Node=get_parent()
+		while is_instance_valid(stage) and not stage is MissionWorld:stage=stage.get_parent()
+		return operation_grenade.deploy_signal(stage as MissionWorld,self,game_point)
 	var direction:=current_aim_direction.normalized() if current_aim_direction.length_squared()>.01 else facing_direction
 	if game_point is Vector2 and game_point.is_finite():
 		var offset:Vector2=game_point-global_position

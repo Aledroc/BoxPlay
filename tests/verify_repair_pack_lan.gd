@@ -44,17 +44,14 @@ func _process(_dt:float)->void:
    for e in w.enemies():e.set_physics_process(false)
    p.global_position=w.landing_pos+Vector2(140,0);q.global_position=p.global_position+Vector2(55,0)
    car=w.spawn_equipment_drop("jeep_m151",p.global_position) as JeepM151;car.set_physics_process(false);car.health=car.max_health*.2;car.turret_ammo=23;car.enter(p);car.velocity=Vector2.ZERO
-   uid=mgr.deliver("pack_repair",q.global_position,{"branch_id":"b","pack_level":3});w.squad_support_ids.assign(["crew_vehicle"])
+   uid=mgr.deliver("pack_repair",q.global_position,{"branch_id":"b","pack_level":3})
    w.mission_state["qa_repair_phase"]=1;step=2
   elif step==2 and ack>=1 and mgr._owned(2)==uid:
    check(int(mgr.packs[uid].charges)==3,"guest pickup reaches host")
    w.mission_state["qa_repair_phase"]=2;step=3
-  elif step==3 and mgr.repair_requests.has(2):
-   check(not mgr.sessions.has(2) and is_equal_approx(car.health,80.) and int(mgr.packs[uid].charges)==3,"no service or charge spent before driver approval")
-   # Actual local input (Shift+E) confirms instead of exiting the vehicle.
-   var e:=InputEventKey.new();e.keycode=KEY_E;e.pressed=true;e.shift_pressed=true;w._input(e)
+  elif step==3 and mgr.sessions.has(2):
    var d:float=mgr.sessions.get(2,{}).get("duration",0.)
-   check(is_equal_approx(d,2.2*.75*.85) and car.driver==p,"real host driver input starts joint service")
+   check(not mgr.repair_requests.has(2) and is_equal_approx(d,2.2*.75) and car.driver==p and int(mgr.packs[uid].charges)==3,"guest starts service without host driver input")
    w.mission_state["qa_repair_phase"]=3;step=4
   elif step==4 and ack>=3:
    mgr.tick(2.);check(is_equal_approx(car.health,180.) and car.turret_ammo==23 and int(mgr.packs[uid].charges)==3 and mgr.packs[uid].rebated,"host applies game HP only and one-time rebate")

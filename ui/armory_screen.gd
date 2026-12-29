@@ -756,8 +756,9 @@ func _refresh_weapon_preview()->void:
 	if not weapon:
 		_weapon_preview_stats.text="НЕТ ИГРОВЫХ ДАННЫХ"
 		return
-	UpgradeManager.apply_to_weapon(weapon,UpgradeManager.get_level(_selected_id,"weapon"))
 	var data:=WeaponData.get_weapon(_selected_id)
+	if _selected_id=="grenade" or data.get("category","")==WeaponData.CAT_GRENADE:WeaponData.prepare_operation_grenade(weapon)
+	UpgradeManager.apply_to_weapon(weapon,UpgradeManager.get_level(_selected_id,"weapon"))
 	var category:=str(data.get("category",weapon.weapon_category))
 	if _selected_id in ["railgun","rocket","m60","m79","m67","flamethrower_m2a1"]:category=WeaponData.CAT_HEAVY
 	elif _selected_id in ["mine","barrel","fake_wall","grenade"]:category=WeaponData.CAT_GRENADE
@@ -771,6 +772,11 @@ func _refresh_weapon_preview()->void:
 	var mag:="—" if weapon.mag_size<=0 else str(weapon.mag_size)
 	_weapon_preview_stats.text="УРОН %.1f HP   ·   ЗАПАС %s
 МАГАЗИН %s   ·   ПЕРЕЗАРЯДКА %.1f с"%[weapon.damage,reserve,mag,weapon.reload_time]
+	if _selected_id=="signal_decoy":
+		_weapon_preview_class.text="СНАРЯЖЕНИЕ
+ЗВУКОВАЯ ПРИМАНКА"
+		_weapon_preview_stats.text="НА ВЫСАДКУ · %s ШТ.
+ДЛИТЕЛЬНОСТЬ СИГНАЛА %.1f с · БЕЗ УРОНА"%[reserve,8.0*weapon.game_effect_time_mult]
 	var resolved:=WeaponData.resolve_id(_selected_id)
 	for path in ["res://assets/weapons/held_hd/"+_selected_id+".png","res://assets/weapons/held_hd/"+resolved+".png",WeaponData.get_icon_path(_selected_id)]:
 		if not path.is_empty() and ResourceLoader.exists(path):

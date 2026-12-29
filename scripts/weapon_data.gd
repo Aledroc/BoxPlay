@@ -287,7 +287,12 @@ const WEAPONS: Dictionary = {
 		"special": "illuminates_and_ignites"
 	},
 
-	# --- GRENADES (5) ---
+	# --- GRENADES / GAME CONSUMABLES ---
+	"signal_decoy":{
+		"id":"signal_decoy","name":"Шумовая граната «Эхо»","category":CAT_GRENADE,
+		"damage":0.0,"damage_type":"utility","penetration":0,"mag_size":3,"mag_count":1,
+		"rank":3,"special":"signal_decoy","range_px":280.0,"rpm":60.0,"reload_time":0.0
+	},
 	"m26": {
 		"id": "m26",
 		"name": "M26 «Лимон»",
@@ -566,7 +571,18 @@ static func get_total_ammo(entry: Dictionary) -> int:
 	return m_size * maxi(1, m_count)
 
 
+# Finite hand-slot inventory per operation, separate from arcade inventory.
+static func operation_grenade_capacity(id:String)->int:
+	return int({"grenade":4,"m26":4,"m18_smoke":4,"m34_wp":3,"claymore":2,"dynamite":2,"signal_decoy":3}.get(id,4))
+
+static func prepare_operation_grenade(item:WeaponBase)->void:
+	var cap:=operation_grenade_capacity(item.weapon_id)
+	item.mag_size=0;item.mag_count=0;item.mag_ammo=0;item.magazines_left=0
+	item.max_ammo=cap;item.ammo=cap;item.is_reloading=false;item.reload_timer=0.
+	item._base_captured=false;item._capture_base_stats()
+
 static func create_weapon_instance(id: String) -> WeaponBase:
+	if resolve_id(id)=="signal_decoy":return load("res://weapons/signal_decoy_item.gd").new()
 	var data: Dictionary = get_weapon(id)
 	if data.is_empty():
 		return null

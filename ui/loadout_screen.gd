@@ -882,9 +882,16 @@ func _refresh_preview()->void:
 		var w:=MissionWorld._make_weapon(id)
 		available=_weapon_unlocked(id)
 		if w:
+			if CATEGORY_IDS[_drawer_slot]=="grenade":WeaponData.prepare_operation_grenade(w)
 			UpgradeManager.apply_to_weapon(w)
 			_drawer_stats.text="УРОН  %.1f  HP     ТЕМП  %.1f / с\nЗАПАС  %s     МАГАЗИН  %s"%[w.damage,1.0/maxf(w.cooldown_time,.05),"∞" if w.max_ammo<0 else str(w.max_ammo),str(w.mag_size) if w.mag_size>0 else "—"]
 			_drawer_detail.text="Дальность в игре: %d px\nПерезарядка: %.1f с\nКласс пробития: %s\n%s"%[roundi(w.range_px),w.reload_time,WeaponData.game_penetration_label(w.penetration),"Доступно" if available else _weapon_lock_text(id)]
+			if CATEGORY_IDS[_drawer_slot]=="grenade":
+				_drawer_stats.text="НА ВЫСАДКУ · %d ШТ.
+ПОПОЛНЕНИЕ · ПО ОДНОЙ ИЗ ПОДСУМКА"%w.max_ammo
+				if id=="signal_decoy":_drawer_detail.text="Звуковая приманка · без урона
+Стягивает живых заражённых в игровой зоне, писк учащается.
+"+("Доступно" if available else _weapon_lock_text(id))
 			w.free()
 		else:_drawer_stats.text="Данные отсутствуют";_drawer_detail.text=""
 	else:

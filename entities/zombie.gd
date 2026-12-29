@@ -260,7 +260,7 @@ func _find_nearest_target() -> void:
 
 	# Fictional diversion only: a nearby living player always takes precedence.
 	var lure:Variant=get_meta("operation_lure_target") if has_meta("operation_lure_target") else null
-	if is_instance_valid(lure) and lure.get_meta("operation_lure_active",false) and min_dist_sq>64.*64.:
+	if is_instance_valid(lure) and lure.get_meta("operation_lure_active",false) and (lure.get_meta("operation_signal_decoy",false) or min_dist_sq>64.*64.):
 		current_target=lure
 	else:
 		current_target = closest
@@ -324,13 +324,17 @@ func alert_patrol(propagate: bool = true) -> void:
 						ze.alert_patrol(false)
 
 
+func has_signal_decoy()->bool:
+	var marker:Variant=get_meta("operation_lure_target") if has_meta("operation_lure_target") else null
+	return is_instance_valid(marker) and bool(marker.get_meta("operation_signal_decoy",false)) and bool(marker.get_meta("operation_lure_active",false))
+
 func _tick_patrol_and_alarm(delta: float) -> bool:
 	if alarm_state == "calling":
 		alarm_timer -= delta
 		if alarm_timer <= 0.0:
 			alarm_state = "triggered"
 			alarm_triggered.emit(self, global_position)
-	if not is_patrolling:
+	if not is_patrolling or has_signal_decoy():
 		return false
 	if current_target and is_instance_valid(current_target):
 		if global_position.distance_squared_to(current_target.global_position) <= patrol_detect_radius * patrol_detect_radius:

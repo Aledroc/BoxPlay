@@ -1,6 +1,11 @@
 extends Node2D
 ## Shared, finite field props. The mission authority owns every transaction.
-const TYPES=["field_lantern","field_lure","field_lotus","field_stasis"]
+const TYPES=["field_lantern","field_lure","field_lotus","field_stasis","signal_decoy"]
+const SIGNAL_ART=preload("res://assets/utility/signal_decoy.svg")
+const SIGNAL_ROOT=preload("res://world/missions/signal_decoy_visual.gd")
+const SIGNAL_SECONDS:=8.0
+const SIGNAL_AREA:=320.0
+var signal_beeps:Dictionary={}
 const WARD_VISUAL=preload("res://world/missions/field_ward_visual.gd")
 const REACH=44.
 const MAX_DEVICES=12
@@ -30,7 +35,7 @@ func _label(size:int)->Label:
  l.hide()
  return l
 func is_device(kind:String)->bool:return kind in TYPES
-func _name(kind:String)->String:return str({"field_lantern":"ДЕЖУРНЫЙ СВЕТ","field_lure":"ПОГРЕМУШКА","field_lotus":"КОЛЮЧИЙ ЛОТОС","field_stasis":"ПОРОГ"}.get(kind,kind))
+func _name(kind:String)->String:return str({"field_lantern":"ПОЛЕВОЙ ПРОЖЕКТОР","field_lure":"ШУМОВОЙ МАЯК","field_lotus":"КОЛЮЧИЙ ЛОТОС","field_stasis":"ПОРОГ","signal_decoy":"ЭХО"}.get(kind,kind))
 func _ward(r:Dictionary)->bool:return r.kind in ["field_lotus","field_stasis"]
 func _empty(r:Dictionary)->bool:return float(r.remaining)<=0. or (_ward(r) and int(r.reserve)<=0)
 func _tier(r:Dictionary,b:String,n:int)->bool:return r.branch==b and int(r.level)>=n
@@ -38,13 +43,14 @@ func _duration(r:Dictionary)->float:
  if _ward(r):return 90.*(1.35 if (r.kind=="field_lotus" and _tier(r,"a",2)) or (r.kind=="field_stasis" and _tier(r,"a",3)) else 1.)
  return (75. if r.kind=="field_lantern" else 24.)*(1.4 if _tier(r,"a",1) else 1.)
 func _radius(r:Dictionary)->float:
+ if r.kind=="signal_decoy":return SIGNAL_AREA
  if _ward(r):return 55. if r.kind=="field_lotus" else 78.
  return (190. if r.kind=="field_lantern" else 150.)*(1.25 if _tier(r,"a",2) else 1.)
 func deliver(kind:String,pos:Vector2,mods:Dictionary)->int:
  if world._is_lan_client() or not is_device(kind) or not pos.is_finite():return 0
  for id in devices.keys():
   if _empty(devices[id]):devices.erase(id)
- if devices.size()>=MAX_DEVICES:return 0
+ if devices.values().filter(func(rec):return rec.kind!="signal_decoy").size()>=MAX_DEVICES:return 0
  if not world.is_spawn_pos_walkable(pos,12.):
   for i in 12:
    var candidate:=pos+Vector2.from_angle(TAU*i/12.)*28.
@@ -59,12 +65,28 @@ func deliver(kind:String,pos:Vector2,mods:Dictionary)->int:
  _sync_art()
  return id
 
+# The existing interactive card gives this non-damaging game marker a
+# virtual destination. Its own pool never consumes a field-device slot.
+func launch_signal_decoy(pos:Vector2,slot:int,time_mult:float)->int:
+ if world._is_lan_client() or not pos.is_finite():return 0
+ if devices.values().filter(func(rec):return rec.kind=="signal_decoy").size()>=12:return 0
+ if not world.is_spawn_pos_walkable(pos,12.):
+  var safe:=false
+  for i in 12:
+   var candidate:=pos+Vector2.from_angle(TAU*i/12.)*28.
+   if world.is_spawn_pos_walkable(candidate,12.):pos=candidate;safe=true;break
+  if not safe:return 0
+ var id:=serial;serial+=1
+ devices[id]={"kind":"signal_decoy","pos":pos,"branch":"a","level":0,"remaining":SIGNAL_SECONDS*clampf(time_mult,1.,1.5),"active":false,"carrier":slot,"operator":0,"warmup":.32,"reserve":0,"hp":0.,"origin":pos}
+ _sync_art();return id
+
 func _eligible(p:PlayerEntity)->bool:
  return is_instance_valid(p) and not p.map_open and not p.is_aiding_ally() and world.field_packs._context(p)
 func _near(p:PlayerEntity)->int:
  var best:=0;var dist:=REACH
  for id in devices:
   var r:Dictionary=devices[id]
+  if r.kind=="signal_decoy":continue
   if int(r.carrier)==p.player_index:return int(id)
   if int(r.carrier)!=0 or _empty(r):continue
   var d:=p.global_position.distance_to(Vector2(r.pos))
@@ -113,8 +135,17 @@ func interact(p:PlayerEntity,shift:bool=false)->bool:
 
 func tick(dt:float)->void:
  if not world._is_lan_client():
-  for id in devices:
+  for id in devices.keys():
    var r:Dictionary=devices[id]
+   if r.kind=="signal_decoy":
+    if float(r.warmup)>0.:
+     r.warmup=maxf(0.,float(r.warmup)-dt)
+     if float(r.warmup)<=0.:r.active=true;r.carrier=0;scan_timer=0.
+    elif r.active:
+     r.remaining=maxf(0.,float(r.remaining)-dt)
+     if float(r.remaining)<=0.:
+      r.active=false;_release_lure(id);devices.erase(id);signal_beeps.erase(id)
+    continue
    if int(r.carrier)>0:
     var carrier:=world._get_player_by_index(int(r.carrier))
     if not is_instance_valid(carrier) or carrier.is_dead or is_instance_valid(JeepM151.nearest_for(carrier)) and carrier in JeepM151.nearest_for(carrier).riders:r.carrier=0
@@ -144,13 +175,14 @@ func tick(dt:float)->void:
   scan_timer-=dt
   if scan_timer<=0.:
    scan_timer=.5
-   var scan_needed:bool=devices.values().any(func(r):return bool(r.active) and (r.kind=="field_lure" or _ward(r))) or not lure_members.is_empty()
+   var scan_needed:bool=devices.values().any(func(r):return bool(r.active) and (r.kind in ["field_lure","signal_decoy"] or _ward(r))) or not lure_members.is_empty()
    if scan_needed:
     var actors:Array=get_tree().get_nodes_in_group("zombies")
     _update_lures(actors)
     _update_wards(actors)
  _sync_art()
  _update_prompt()
+ _tick_signal_audio(dt)
  audio_timer-=dt
  if audio_timer<=0.:
   audio_timer=1.5
@@ -160,26 +192,50 @@ func tick(dt:float)->void:
     if r.kind=="field_lure" and r.active and local.global_position.distance_to(Vector2(r.pos))<240.:
      get_node("/root/SoundManager").play_sound_positional("CLICK.wav",local.global_position,Vector2(r.pos),240.,.55)
 
-# Only ordinary virtual game characters participate in lure behavior.
+func _tick_signal_audio(dt:float)->void:
+ var local:=world._get_local_player()
+ if not is_instance_valid(local):return
+ for id in signal_beeps.keys():
+  if not devices.has(id):signal_beeps.erase(id)
+ for id in devices:
+  var r:Dictionary=devices[id]
+  if r.kind!="signal_decoy" or not r.active:continue
+  var left:float=float(signal_beeps.get(id,0.))-dt
+  if left<=0.:
+   left=clampf(float(r.remaining)*.12,.15,.85)
+   get_node("/root/SoundManager").play_sound_positional("Field.Echo.Beep.wav",local.global_position,Vector2(r.pos),420.,.75)
+  signal_beeps[id]=left
+
+# Only ordinary virtual game characters participate in the stationary lure.
+# The separate thrown marker attracts the active fictional crowd.
 # Cache prior members, release them without scanning the world when off.
 var lure_members:Dictionary={}
 func _update_lures(actors:Array)->void:
  for id in lure_members.keys():
   if not devices.has(id) or not bool(devices[id].active):
    _release_lure(id)
- for id in devices:
+ var ordered:Array=devices.keys()
+ ordered.sort_custom(func(a,b):return devices[a].kind=="signal_decoy" and devices[b].kind!="signal_decoy")
+ for id in ordered:
   var r:Dictionary=devices[id]
-  if r.kind!="field_lure" or not art.has(id) or not r.active:continue
+  if r.kind not in ["field_lure","signal_decoy"] or not art.has(id) or not r.active:continue
   var root:Node2D=art[id]
+  var thrown:bool=r.kind=="signal_decoy"
   root.set_meta("operation_lure_active",true)
   var members:Array=[]
   for z in actors:
-   if not z is ZombieEntity or z.get_script()!=preload("res://entities/zombie.gd") or z.zombie_variant!="normal" or z.is_dead or z.is_patrolling:continue
-   if z.has_meta("operation_lure_target") and not is_instance_valid(z.get_meta("operation_lure_target")):z.remove_meta("operation_lure_target")
+   if not z is ZombieEntity or z.is_dead:continue
+   if thrown:
+    if z.monster_id=="queen" or z.is_ground_emerging() or ("submerged" in z and z.submerged):continue
+   elif z.get_script()!=preload("res://entities/zombie.gd") or z.zombie_variant!="normal" or z.is_patrolling:continue
+   var prior:Variant=z.get_meta("operation_lure_target") if z.has_meta("operation_lure_target") else null
+   if not is_instance_valid(prior):
+    if z.has_meta("operation_lure_target"):z.remove_meta("operation_lure_target")
+    prior=null
    if z.global_position.distance_squared_to(Vector2(r.pos))>_radius(r)*_radius(r):continue
-   if z.has_meta("operation_lure_target") and z.get_meta("operation_lure_target")==root:members.push_front(z)
-   elif not z.has_meta("operation_lure_target"):members.append(z)
-  members=members.slice(0,6)
+   if prior==root:members.push_front(z)
+   elif prior==null or (thrown and not prior.get_meta("operation_signal_decoy",false)):members.append(z)
+  if not thrown:members=members.slice(0,6)
   for z in lure_members.get(id,[]):
    if is_instance_valid(z) and not z in members and z.has_meta("operation_lure_target") and z.get_meta("operation_lure_target")==root:z.remove_meta("operation_lure_target");z.path_refresh_timer=0.
   for z in members:
@@ -190,6 +246,7 @@ func _release_lure(id:int)->void:
  for z in lure_members.get(id,[]):
   if is_instance_valid(z) and z.has_meta("operation_lure_target") and (not is_instance_valid(z.get_meta("operation_lure_target")) or z.get_meta("operation_lure_target")==root):
    z.remove_meta("operation_lure_target");z.path_refresh_timer=0.
+   if z.current_target==root:z.current_target=null
  lure_members.erase(id)
 
 # Fantasy ward tokens apply existing non-damaging game statuses only.
@@ -223,8 +280,9 @@ func _sync_art()->void:
  for id in devices:
   var r:Dictionary=devices[id]
   if not art.has(id):
-   var root:=Node2D.new();root.name="FieldDevice_%d"%id;add_child(root)
-   var s:=Sprite2D.new();s.name="Prop";s.texture=StratagemData.load_field_art(r.kind);s.scale=Vector2.ONE*.32;s.position.y=-15.;root.add_child(s)
+   var root:Node2D=SIGNAL_ROOT.new() if r.kind=="signal_decoy" else Node2D.new()
+   root.name="FieldDevice_%d"%id;add_child(root)
+   var s:=Sprite2D.new();s.name="Prop";s.texture=SIGNAL_ART if r.kind=="signal_decoy" else StratagemData.load_field_art(r.kind);s.scale=Vector2.ONE*(.20 if r.kind=="signal_decoy" else .32);s.position.y=-8. if r.kind=="signal_decoy" else -15.;root.add_child(s)
    GameGroundShadow.attach(root,s,"supplies",-2)
    var indicator:=Polygon2D.new();indicator.name="Indicator";indicator.polygon=PackedVector2Array([Vector2(-2,0),Vector2(0,-2),Vector2(2,0),Vector2(0,2)]);indicator.position=Vector2(1,-22);root.add_child(indicator)
    var caption:=_label(10);caption.name="Status";caption.z_index=9;caption.position=Vector2(-70,18 if _ward(r) else -50);caption.size=Vector2(140,16);root.add_child(caption)
@@ -233,9 +291,20 @@ func _sync_art()->void:
    art[id]=root
   var root:Node2D=art[id]
   root.global_position=Vector2(r.pos)
-  root.set_meta("operation_lure_active",r.kind=="field_lure" and r.active)
-  root.get_node("Prop").position.y=-32. if int(r.carrier)>0 else -15.
+  root.set_meta("operation_lure_active",r.kind in ["field_lure","signal_decoy"] and r.active)
+  root.set_meta("operation_signal_decoy",r.kind=="signal_decoy")
   var indicator:Polygon2D=root.get_node("Indicator")
+  if r.kind=="signal_decoy":
+   var s:Sprite2D=root.get_node("Prop")
+   var t:=1.-clampf(float(r.warmup)/.32,0.,1.)
+   var caller:=world._get_player_by_index(int(r.carrier))
+   s.position=Vector2(0,-8.)
+   if is_instance_valid(caller) and t<1.:
+    s.position+=(caller.global_position-Vector2(r.pos))*(1.-t)+Vector2(0,-sin(PI*t)*25.)
+   indicator.position=Vector2(1,-12.)
+   indicator.visible=bool(r.active)
+   indicator.modulate.a=.4+.6*absf(sin(float(r.remaining)*lerpf(18.,5.,clampf(float(r.remaining)/8.,0.,1.))))
+  else:root.get_node("Prop").position.y=-32. if int(r.carrier)>0 else -15.
   indicator.color=(Color("#90c5b7") if r.kind=="field_stasis" else Color("#e5c777")) if r.active else Color("#675e48")
   if _ward(r):
    var glyph:Node2D=root.get_node("WardGround");glyph.configure(r.kind,_radius(r),int(r.reserve),bool(r.active),_tier(r,"b",2) if r.kind=="field_lotus" else _tier(r,"b",1))

@@ -13,13 +13,14 @@ const REQUIRED_RANKS:Dictionary={
 	"flamethrower_m2a1":11,"ac47_spooky":12,"furry_mech":13,
 	"agent_orange":15,"turret_flamer":17,"turret_rocket":19,"b52":20,"m67":23
 }
+const RETIRED_FIELD_IDS:Array[String]=["pack_courier","field_lantern","field_lure","field_relay","field_crossing","support_smoke"]
 const STARTER_STRATAGEMS:Array[String]=["turret_m60","barricade_sandbags","flare","artillery_105"]
 
 static func required_rank(id:String)->int:
 	return int(REQUIRED_RANKS.get(id,99))
 
 static func unlocked_at_rank(id:String,rank:int)->bool:
-	return STRATAGEMS.has(id) and required_rank(id)<=rank
+	return STRATAGEMS.has(id) and id not in RETIRED_FIELD_IDS and required_rank(id)<=rank
 
 static func selectable_ids()->Array[String]:
 	var out:Array[String]=[]
@@ -306,8 +307,8 @@ const STRATAGEMS: Dictionary = {
 	"pack_medical": {"id":"pack_medical","name":"Ранец «Шов»","combo":["D","R","U","R"],"cooldown":180.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.85,.58)},
 	"pack_repair": {"id":"pack_repair","name":"Ранец «Клёпка»","combo":["D","R","U","D"],"cooldown":200.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.82,.71,.44)},
 	"pack_survey": {"id":"pack_survey","name":"Ранец «Фара»","combo":["D","R","L","U"],"cooldown":160.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.48,.75,.66)},
-	"field_lantern": {"id":"field_lantern","name":"Дежурный свет","combo":["D","R","L","D"],"cooldown":120.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.75,.49)},
-	"field_lure": {"id":"field_lure","name":"Погремушка","combo":["D","R","L","R"],"cooldown":110.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.75,.49)},
+	"field_lantern": {"id":"field_lantern","name":"Полевой прожектор","combo":["D","R","L","D"],"cooldown":120.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.75,.49)},
+	"field_lure": {"id":"field_lure","name":"Шумовой маяк","combo":["D","R","L","R"],"cooldown":110.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.75,.49)},
 	"field_lotus": {"id":"field_lotus","name":"Колючий лотос","combo":["D","R","L","L"],"cooldown":160.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.65,.73,.60)},
 	"field_stasis": {"id":"field_stasis","name":"Порог","combo":["D","R","U","U"],"cooldown":160.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.65,.73,.60)},
 	"field_stretcher": {"id":"field_stretcher","name":"Носилки","combo":["D","R","D","L"],"cooldown":150.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.82,.59)},
@@ -411,16 +412,10 @@ static func get_equipment_ids() -> Array[String]:
 		"pack_medical",
 		"pack_repair",
 		"pack_survey",
-		"pack_courier",
 		"pack_screen",
-		"field_lantern",
-		"field_lure",
 		"field_lotus",
 		"field_stasis",
 		"field_stretcher",
-		"field_relay",
-		"field_crossing",
-		"support_smoke",
 		"transport_evacuator",
 		"jeep_m151",
 		"furry_mech"

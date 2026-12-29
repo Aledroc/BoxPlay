@@ -199,6 +199,9 @@ func _physics_process(delta: float) -> void:
 	if is_emerging:
 		super._physics_process(delta)
 		return
+	if has_signal_decoy() and not is_charging:
+		super._physics_process(delta)
+		return
 	tick_charge(delta)
 	if is_charging:
 		queue_redraw()

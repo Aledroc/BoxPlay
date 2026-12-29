@@ -32,21 +32,21 @@ func run()->void:
  var no_spend:bool=not mgr.interact(p) and int(mgr.packs[uid].charges)==3
  mgr.packs[uid].charges=0;p.refill_medkits();var crate:=w.spawn_supply(p.global_position+Vector2(15,0));crate.set_meta("field_cache",true);crate._collect_by(p)
  var finite:bool=int(mgr.packs[uid].charges)==1 and not crate.is_available
- check(no_spend and finite and not mgr.try_refill_repair(p) and PREP.required_rank("crew_vehicle")==10 and not PREP.unlocked_at_rank("crew_vehicle",9),"full HP does not spend, finite field cache refills empty A3 and booster rank 10")
- # Actual crew approval: ordinary E queues; driver Shift+E confirms.
+ check(no_spend and finite and not mgr.try_refill_repair(p) and not PREP.unlocked_at_rank("crew_vehicle",25),"full HP does not spend, finite field cache refills empty A3 and retired booster")
+ # Actual direct service: ordinary E starts, no driver input.
  mgr.drop_for(p);p.global_position+=Vector2(-30,0);w.spawn_equipment_drop("pack_repair",p.global_position,{"branch_id":"b","pack_level":3})
  mgr.interact(p);uid=mgr._owned(p.player_index);p.set_meta("operation_backwear_animate",false)
  for i in 4:await get_tree().process_frame
  if p.visual_root.is_fitting_backwear():p.visual_root._backwear_age=-1.
  var q:=w._spawn_player_for_slot(2);q.set_physics_process(false);w._equip_operation_actor(q,p);q.global_position=car.global_position;car.enter(q)
  p.global_position=car.global_position+Vector2(55,0);car.health=car.max_health*.2;car.velocity=Vector2.ZERO;w.squad_support_ids.assign(["crew_vehicle"])
- var request:bool=mgr.interact(p);var waits:bool=mgr.repair_requests.has(p.player_index) and not mgr.sessions.has(p.player_index)
- var consent:bool=mgr.interact(q,true);var duration:float=mgr.sessions.get(p.player_index,{}).get("duration",0.)
- mgr.tick(2.);var group_ok:bool=request and waits and consent and is_equal_approx(duration,2.2*.75*.85) and is_equal_approx(car.health,car.max_health*.45) and car.turret_ammo==31 and int(mgr.packs[uid].charges)==3 and bool(mgr.packs[uid].rebated)
+ var request:bool=mgr.interact(p);var direct:bool=not mgr.repair_requests.has(p.player_index) and mgr.sessions.has(p.player_index)
+ var duration:float=mgr.sessions.get(p.player_index,{}).get("duration",0.)
+ mgr.tick(2.);var group_ok:bool=request and direct and is_equal_approx(duration,2.2*.75) and is_equal_approx(car.health,car.max_health*.45) and car.turret_ammo==31 and int(mgr.packs[uid].charges)==3 and bool(mgr.packs[uid].rebated)
  if OS.get_cmdline_user_args().has("--capture") and DisplayServer.get_name()!="headless":
   p.facing_direction=Vector2(-1,-1);p.reset_physics_interpolation();w.camera.zoom=Vector2.ONE*2.7;w.camera.global_position=(p.global_position+car.global_position)*.5;w.camera.reset_smoothing();w.camera.force_update_scroll();w._hud.set_insertion_hud_alpha(1.)
   mgr.tick(.1)
   for i in 12:await get_tree().process_frame
   await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/bl-repair-pack.png")
- check(group_ok,"crew approval, booster affects only pair, one-time rebate and unchanged ammo")
+ check(group_ok,"no pilot confirmation, one-time rebate and unchanged ammo")
  print("REPAIR_PACK_RESULT failures=",failures);get_tree().quit(1 if failures else 0)

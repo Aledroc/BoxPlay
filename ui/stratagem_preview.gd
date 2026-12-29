@@ -5,6 +5,7 @@ const FieldArt = preload("res://assets/stratagems/visuals/field_art.gd")
 ## A small, silent, local presentation loop. No mission nodes, input, network,
 ## gameplay, weapon instances, damage or timers are created by this catalogue.
 const LOOP_SECONDS:=4.8
+const FIELD_ACTION_PREVIEWS:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey","pack_screen","field_lotus","field_stasis","field_stretcher","transport_evacuator"]
 const GROUND:=preload("res://assets/missions/vn_lobby_style/lobby_jungle_ground.jpg")
 const PLANT:=preload("res://assets/missions/foliage/approved_palm.png")
 const CRATE:=preload("res://assets/stratagems/visuals/supply_crate.svg")
@@ -191,9 +192,11 @@ func _draw()->void:
 	_icon(fern,Vector2(12,h-14),Vector2(54,48))
 	_icon(fern,Vector2(size.x-20,h-11),Vector2(73,52))
 	var hero := Vector2(size.x*.16,h*.8)
-	_actor(HERO_FRAMES,"handgun_stand_2",hero,110.)
+	if item_id not in FIELD_ACTION_PREVIEWS:_actor(HERO_FRAMES,"handgun_stand_2",hero,110.)
 	var label := ""
-	if category=="strike":
+	if item_id in FIELD_ACTION_PREVIEWS:
+		label = _field_action_preview(h)
+	elif category=="strike":
 		label = _strike(focus)
 	elif category=="turret" and item_id!="barricade_sandbags":
 		label = _defense(Vector2(size.x*.36,h*.57))
@@ -207,6 +210,69 @@ func _draw()->void:
 	draw_rect(Rect2(0,h,size.x,28),Color("202b28"))
 	draw_string(VietnamTheme.FONT_REGULAR,Vector2(9,size.y-10),label,HORIZONTAL_ALIGNMENT_LEFT,size.x-18,12,Color("#eee1be"))
 	draw_rect(Rect2(0,size.y-2.,size.x*t/LOOP_SECONDS,2),cue)
+
+# Local catalogue illustration, never an actual mission or simulated combat.
+func _demo_meter(at:Vector2,value:float,color:Color)->void:
+	draw_rect(Rect2(at-Vector2(23,0),Vector2(46,6)),Color("#25291e"))
+	draw_rect(Rect2(at-Vector2(22,-1),Vector2(44*clampf(value,0.,1.),4)),color)
+	draw_rect(Rect2(at-Vector2(23,0),Vector2(46,6)),Color("#a8a17c"),false,1.)
+
+func _field_action_preview(h:float)->String:
+	var phase:=smoothstep(.75,2.0,elapsed)
+	var effect:=smoothstep(2.0,3.8,elapsed)
+	var actor_height:=minf(108.,h*.69)
+	var a:=Vector2(size.x*lerpf(.18,.37,phase),h*.80)
+	var b:=Vector2(size.x*.67,h*.80)
+	var c:=Color("#adbe82")
+	var moving:=elapsed<2.0
+	var label:=""
+	if item_id=="pack_repair" or item_id=="transport_evacuator":
+		var vehicle:=FieldArt.cargo_texture("jeep_m151") if item_id=="pack_repair" else _head
+		_icon(vehicle,b-Vector2(0,20),Vector2(size.x*.40,h*.65))
+		_actor(HERO_FRAMES,"walk_2" if moving else "stand_2",a,actor_height)
+		if item_id=="pack_repair":
+			_icon(_head,a-Vector2(9,actor_height*.36),Vector2(31,35))
+			_demo_meter(b-Vector2(0,h*.53),lerpf(.38,.63,effect),c)
+			label="КЛЁПКА / ПОДХОД" if moving else "КЛЁПКА / ВОССТАНОВЛЕНИЕ HP · БЕЗ ЗАПРОСА"
+		else:
+			_actor(HERO_FRAMES,"walk_2",b-Vector2(35*(1.-effect),-7),actor_height*.75)
+			_demo_meter(b-Vector2(0,h*.53),effect,c)
+			label="САНИТАРНЫЙ ТРАНСПОРТ / ПОСАДКА СПАСАЕМОГО"
+	elif item_id=="field_stretcher":
+		var d:=Vector2(effect*size.x*.21,0)
+		_actor(HERO_FRAMES,"walk_2" if effect>0. else "stand_2",a+d,actor_height)
+		_actor(HERO_FRAMES,"walk_2" if effect>0. else "stand_6",b+d,actor_height)
+		_icon(preload("res://assets/stratagems/field_stretcher_patient.svg"),(a+b)*.5+d-Vector2(0,15),Vector2(size.x*.30,64))
+		label="НОСИЛКИ / ДВА БОЙЦА НЕСУТ СПАСАЕМОГО"
+	elif item_id in ["field_lotus","field_stasis"]:
+		_actor(HERO_FRAMES,"stand_2",a,actor_height)
+		_icon(_head,b-Vector2(0,10),Vector2(55,52))
+		if elapsed>1.8:_ring(b,40.,Color(.73,.80,.54,.8-effect*.3))
+		for i in 2:
+			var z:=Vector2(size.x*.89,h*.31+i*h*.25).lerp(b+Vector2(18+i*19,-24+i*24),phase)
+			_actor(INFECTED_FRAMES,"stand_6" if elapsed>2.0 else "walk_6",z,actor_height*.73)
+		label="КОЛЮЧИЙ ЛОТОС / ВРЕМЕННАЯ ОСТАНОВКА" if item_id=="field_lotus" else "ПОРОГ / ЗАМЕДЛЕНИЕ"
+	else:
+		_actor(HERO_FRAMES,"stand_6",b,actor_height)
+		_actor(HERO_FRAMES,"walk_2" if moving else "stand_2",a,actor_height)
+		_icon(_head,a-Vector2(11,actor_height*.35),Vector2(34,40))
+		if item_id=="pack_supply":
+			_icon(CRATE,(a+b)*.5-Vector2(0,22),Vector2(31,27),Color(1,1,1,clampf(phase*(1.-effect),.0,1.)))
+			_demo_meter(b-Vector2(0,actor_height*.94),lerpf(.20,.75,effect),c)
+			label="ТЫЛОВИК / ПЕРЕДАЧА ПРИПАСОВ"
+		elif item_id=="pack_medical":
+			_demo_meter(b-Vector2(0,actor_height*.94),lerpf(.28,1.,effect),c)
+			if effect>.05:draw_string(VietnamTheme.FONT_BOLD,b-Vector2(8,actor_height*.62+effect*20),"+",HORIZONTAL_ALIGNMENT_LEFT,-1,22,c)
+			label="ШОВ / ВОССТАНОВЛЕНИЕ HP ТОВАРИЩА"
+		elif item_id=="pack_screen":
+			if phase>.8:
+				_ring(a,28.,Color(.55,.78,.79,.8));_ring(b,28.*effect,Color(.55,.78,.79,.8))
+			label="ЗАСЛОН / ПАРТНЁР ПОДТВЕРЖДАЕТ ЗАЩИТУ"
+		else:
+			if phase>.8:
+				_ring((a+b)*.5-Vector2(0,55),18.+22.*effect,Color(.80,.75,.49,.8))
+			label="ФАРА / ДВА БОЙЦА СВЕРЯЮТ ОРИЕНТИР"
+	return label
 
 func _drop(at:Vector2)->String:
 	var u := clampf(1.-elapsed/2.1,0.,1.)
@@ -238,7 +304,7 @@ func _drop(at:Vector2)->String:
 				_icon(CRATE,p+Vector2((i-1)*42,19),Vector2(40,34))
 	if u>0 and item_id=="barricade_sandbags":return "СБРОС  /  ЗАГРАЖДЕНИЕ"
 	if u>0: return "СБРОС  /  "+str(StratagemData.get_stratagem(item_id).name).to_upper()
-	return {"reinforce":"ПОДКРЕПЛЕНИЕ В СТРОЮ","resupply":"БОЕПРИПАСЫ ДОСТАВЛЕНЫ","barricade_sandbags":"ЗАГРАЖДЕНИЕ ДЕРЖИТ ПРОХОД","jeep_m151":"M151  /  К МАШИНЕ","furry_mech":"РЫСЬ  /  ГОТОВА К БОЮ","prc25":"PRC-25  /  БЫСТРЫЙ ВЫЗОВ","flak_m69":"M69  /  БРОНЕЗАЩИТА","pack_supply":"ТЫЛОВИК / ПОДБОР И ПЕРЕДАЧА","pack_medical":"ШОВ / ПОЛЕВАЯ ПОМОЩЬ","pack_repair":"КЛЁПКА / ПОМОЩЬ ЭКИПАЖУ","pack_survey":"ФАРА / СВЕРКА ОРИЕНТИРА","pack_courier":"СВЯЗКА / ПЕРЕДАЧА ДОКУМЕНТА","pack_screen":"ЗАСЛОН / ИГРОВАЯ ЗАЩИТА","field_lantern":"ДЕЖУРНЫЙ СВЕТ / УСТАНОВКА","field_lure":"ПОГРЕМУШКА / УСТАНОВКА","field_lotus":"КОЛЮЧИЙ ЛОТОС / ИГРОВОЙ ОБЕРЕГ","field_stasis":"ПОРОГ / ИГРОВОЕ ПОЛЕ","field_stretcher":"НОСИЛКИ / ЭВАКУАЦИЯ","field_relay":"РЕТРАНСЛЯТОР / СВЕРКА МАРШРУТА","field_crossing":"ПЕРЕПРАВА / ДВА БЕРЕГА","support_smoke":"ТУМАН СВЯЗИ / ТОЧКА СБОРА","transport_evacuator":"САНИТАРНЫЙ ТРАНСПОРТ / ЭВАКУАЦИЯ"}.get(item_id,"ОРУЖИЕ ДОСТАВЛЕНО")
+	return {"reinforce":"ПОДКРЕПЛЕНИЕ В СТРОЮ","resupply":"БОЕПРИПАСЫ ДОСТАВЛЕНЫ","barricade_sandbags":"ЗАГРАЖДЕНИЕ ДЕРЖИТ ПРОХОД","jeep_m151":"M151  /  К МАШИНЕ","furry_mech":"РЫСЬ  /  ГОТОВА К БОЮ","prc25":"PRC-25  /  БЫСТРЫЙ ВЫЗОВ","flak_m69":"M69  /  БРОНЕЗАЩИТА","pack_supply":"ТЫЛОВИК / ПОДБОР И ПЕРЕДАЧА","pack_medical":"ШОВ / ПОЛЕВАЯ ПОМОЩЬ","pack_repair":"КЛЁПКА / ПОМОЩЬ ЭКИПАЖУ","pack_survey":"ФАРА / СВЕРКА ОРИЕНТИРА","pack_courier":"СВЯЗКА / ПЕРЕДАЧА ДОКУМЕНТА","pack_screen":"ЗАСЛОН / ИГРОВАЯ ЗАЩИТА","field_lantern":"ПОЛЕВОЙ ПРОЖЕКТОР / УСТАНОВКА","field_lure":"ШУМОВОЙ МАЯК / УСТАНОВКА","field_lotus":"КОЛЮЧИЙ ЛОТОС / ИГРОВОЙ ОБЕРЕГ","field_stasis":"ПОРОГ / ИГРОВОЕ ПОЛЕ","field_stretcher":"НОСИЛКИ / ЭВАКУАЦИЯ","field_relay":"РЕТРАНСЛЯТОР / СВЕРКА МАРШРУТА","field_crossing":"ПЕРЕПРАВА / ДВА БЕРЕГА","support_smoke":"ТУМАН СВЯЗИ / ТОЧКА СБОРА","transport_evacuator":"САНИТАРНЫЙ ТРАНСПОРТ / ЭВАКУАЦИЯ"}.get(item_id,"ОРУЖИЕ ДОСТАВЛЕНО")
 
 func _victim(p:Vector2,h:float,death_age:float,i:int,walk:="walk_4")->void:
 	if death_age<0.:

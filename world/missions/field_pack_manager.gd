@@ -126,7 +126,6 @@ func _begin_service(p:PlayerEntity,car:Variant,id:int,driver:int)->bool:
  if not _can_service(p,car,id,driver) or p.is_aiding_ally():return false
  var r:Dictionary=packs[id];var duration:=2.2 if driver>0 else 3.2
  if r.branch=="b" and int(r.level)>=1:duration*=.75
- if driver>0 and "crew_vehicle" in world.squad_support_ids:duration*=.85
  if driver>0:duration*=world.take_shared_focus(p,world._get_player_by_index(driver))
  sessions[p.player_index]={"id":id,"target":0,"vehicle":car,"driver":driver,"pos":car.global_position,"remaining":duration,"duration":duration,"origin":p.global_position,"hp":p.health}
  _repair_pose(p,car.global_position,0.);return true
@@ -140,11 +139,7 @@ func _approve_service(driver:PlayerEntity)->bool:
  return _begin_service(helper,car,int(r.id),driver.player_index)
 func _ask_service(p:PlayerEntity,car:Variant,id:int)->bool:
  if _repair_busy(car) or not _can_service(p,car,id,_driver_slot(car)):return false
- var slot:=_driver_slot(car)
- if slot==0:return _begin_service(p,car,id,0)
- if _request_for_driver(slot)>0:return false
- repair_requests[p.player_index]={"id":id,"vehicle":car,"driver":slot,"pos":car.global_position,"ttl":REPAIR_REQUEST_SECONDS}
- world._notify("КЛЁПКА · ЗАПРОС ЭКИПАЖУ");return true
+ return _begin_service(p,car,id,_driver_slot(car))
 func try_refill_repair(p:PlayerEntity)->bool:
  if world._is_lan_client() or not is_instance_valid(p) or p.is_dead:return false
  var id:=_owned(p.player_index)
@@ -181,7 +176,7 @@ func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
  if fixing:
   var car:=_near_repair(p)
   if is_instance_valid(car) and int(rec.charges)>0 and float(rec.cooldown)<=0. and not _repair_busy(car):
-   return {"action":"repair","id":held,"vehicle":car,"pos":car.global_position,"caption":"[E] КЛЁПКА · %d · %s"%[rec.charges,"ЗАПРОС" if _driver_slot(car)>0 else "ПОМОЩЬ"]}
+   return {"action":"repair","id":held,"vehicle":car,"pos":car.global_position,"caption":"[E] КЛЁПКА · %d · ПОМОЩЬ"%rec.charges}
   return {"action":"none","pos":p.global_position,"caption":"КЛЁПКА · %d · [SHIFT+E] СНЯТЬ"%rec.charges}
  if rec.kind=="pack_courier":return courier.action_for(p,held)
  if rec.kind=="pack_survey":

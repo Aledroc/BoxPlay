@@ -141,6 +141,9 @@ func _physics_process(delta: float) -> void:
 	if is_emerging:
 		super._physics_process(delta)
 		return
+	if has_signal_decoy() and spit_state!="windup":
+		super._physics_process(delta)
+		return
 	tick_spit(delta)
 	if is_dead:
 		super._physics_process(delta)
