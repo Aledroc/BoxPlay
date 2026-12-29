@@ -19,7 +19,7 @@ func run()->void:
   screen.set_weapon("primary",id);screen._on_ready_pressed()
   await get_tree().process_frame
   var item:=p.active_weapon
-  var selected:=is_instance_valid(item) and item.weapon_id==id and not p.input_locked
+  var selected:bool=is_instance_valid(item) and item.weapon_id==id and not p.input_locked
   if not selected:ck(false,id+" actual selection and controls");continue
   # The game scene may be an empty PackedScene after a cyclic preload.
   # Recover the digital resource, not a different player's item.
