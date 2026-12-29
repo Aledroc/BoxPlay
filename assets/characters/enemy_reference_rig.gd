@@ -113,9 +113,81 @@ func _appearance_atlas()->Texture2D:
 
 # Choose the visible atlas before assigning the sprite texture. Previously
 # every turn assigned the original texture then rebound the variant.
+# QA-only packing experiment. Keep source pixels and logical region;
+# do not ship this runtime atlas or its extra memory before measurement.
+static var _qa_pack_enabled:bool=OS.get_cmdline_user_args().has("--packed-atlas")
+static var _qa_packs:Dictionary={}
+static var _qa_regions:Dictionary={}
+func _qa_build_pack()->Dictionary:
+	if _qa_packs.has(_skin):return _qa_packs[_skin]
+	var sources:Array[Texture2D]=[_atlas]
+	for biome in BIOME_APPEARANCES.slice(1):
+		var path:="res://assets/characters/skeletons/variants/%s_%s.webp"%[_skin,biome]
+		if ResourceLoader.exists(path):
+			var source:=load(path) as Texture2D
+			if source and not source in sources:sources.append(source)
+	var images:Array[Image]=[]
+	var cell:=Vector2i.ZERO
+	for source in sources:
+		var img:=source.get_image()
+		if not img or img.is_empty():return {}
+		if img.is_compressed() and img.decompress()!=OK:return {}
+		img.convert(Image.FORMAT_RGBA8)
+		if img.has_mipmaps():img.clear_mipmaps()
+		images.append(img)
+		cell=cell.max(img.get_size()+Vector2i(4,4))
+	var cols:=mini(3,sources.size())
+	var rows:=ceili(float(sources.size())/float(cols))
+	var dims:=cell*Vector2i(cols,rows)
+	if dims.x>8192 or dims.y>8192:return {}
+	var packed:=Image.create(dims.x,dims.y,false,Image.FORMAT_RGBA8)
+	packed.fill(Color.TRANSPARENT)
+	var offsets:Dictionary={}
+	for i in sources.size():
+		var img:=images[i]
+		var offset:=Vector2i(i%cols,int(i/cols))*cell+Vector2i(2,2)
+		offsets[sources[i].resource_path]=Vector2(offset)
+		var size:=img.get_size()
+		packed.blit_rect(img,Rect2i(Vector2i.ZERO,size),offset)
+		# Preserve clamp-style outer source texels for linear sampling.
+		for k in [1,2]:
+			packed.blit_rect(img,Rect2i(0,0,1,size.y),offset-Vector2i(k,0))
+			packed.blit_rect(img,Rect2i(size.x-1,0,1,size.y),offset+Vector2i(size.x-1+k,0))
+			packed.blit_rect(img,Rect2i(0,0,size.x,1),offset-Vector2i(0,k))
+			packed.blit_rect(img,Rect2i(0,size.y-1,size.x,1),offset+Vector2i(0,size.y-1+k))
+		for y in [-2,-1,size.y,size.y+1]:
+			for x in [-2,-1,size.x,size.x+1]:
+				packed.set_pixelv(offset+Vector2i(x,y),img.get_pixel(clampi(x,0,size.x-1),clampi(y,0,size.y-1)))
+	var tex:=ImageTexture.create_from_image(packed)
+	# Footprint cache keys use resource_path + region, so give each QA
+	# skin pack its own unique virtual path (no file is written).
+	tex.resource_path="res://assets/characters/skeletons/qa_pack_%s.tres"%_skin
+	var result:Dictionary={"atlas":tex,"offsets":offsets,"bytes":dims.x*dims.y*4}
+	_qa_packs[_skin]=result
+	print("QA_PACK skin=",_skin," dims=",dims," sources=",sources.size()," bytes=",result.bytes)
+	return result
+func _qa_packed_region(old:AtlasTexture,source:Texture2D)->AtlasTexture:
+	if not source:return null
+	var pack:=_qa_build_pack()
+	if pack.is_empty() or not pack.offsets.has(source.resource_path):return null
+	var logical:Rect2=old.get_meta("qa_logical_region",old.region)
+	var key:="%s:%s:%s:%s"%[_skin,source.resource_path,str(logical),str(old.margin)]
+	if not _qa_regions.has(key):
+		var region:=AtlasTexture.new()
+		region.atlas=pack.atlas
+		region.region=Rect2(logical.position+Vector2(pack.offsets[source.resource_path]),logical.size)
+		region.margin=old.margin
+		region.filter_clip=old.filter_clip
+		region.set_meta("qa_logical_region",logical)
+		_qa_regions[key]=region
+	return _qa_regions[key] as AtlasTexture
+
 func _direction_texture(old:AtlasTexture)->AtlasTexture:
 	if not old or not _uses_enemy_reference:return old
 	var atlas:=_selected_appearance_atlas if is_instance_valid(_selected_appearance_atlas) else _atlas
+	if _qa_pack_enabled:
+		var packed:=_qa_packed_region(old,atlas)
+		if packed:return packed
 	if not atlas or old.atlas==atlas:return old
 	var key:="%s:%d:%d:%s:%s"%[_skin,appearance_variant,appearance_biome,str(old.region),str(old.margin)]
 	var tex:=_appearance_regions.get(key) as AtlasTexture
