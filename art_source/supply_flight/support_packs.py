@@ -17,7 +17,7 @@ for kind in ('supply','medical','repair','survey','courier','screen'):
         pivot=(O[0]-23.5*math.cos(theta)*B,O[1]+(23.*.96-23.5*math.sin(theta)*.36)*B)
         pieces.append(f'<g transform="translate({240*i+120-pivot[0]:.4f} {110-pivot[1]:.4f})">{a}</g>')
     (root/f'loose_{kind}_turnaround.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="220" viewBox="0 0 1920 220">'+''.join(pieces)+'</svg>\n')
-    # One tightly framed profile for the game card and actual ground sprite.
-    a,_=fitted_uv(3,kind);theta=3*math.pi/4
+    # One marked outer face for the actual ground sprite; catalogue is separate.
+    a,_=fitted_uv(5,kind);theta=5*math.pi/4
     pivot=(O[0]-23.5*math.cos(theta)*B,O[1]+(23.*.96-23.5*math.sin(theta)*.36)*B)
     (R/f'assets/stratagems/pack_{kind}.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><g transform="translate({64-pivot[0]:.4f} {64-pivot[1]:.4f})">{a}</g></svg>\n')

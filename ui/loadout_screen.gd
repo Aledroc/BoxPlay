@@ -860,7 +860,7 @@ func _refresh_preview()->void:
 	_drawer_info_head.text="ПОЛЕВОЙ ЭФФЕКТ" if prep else "ИГРОВЫЕ ПАРАМЕТРЫ"
 	_drawer_footer.text="ОДНА КАРТОЧКА НА БОЙЦА · ОБЩАЯ НА ВЕСЬ ОТРЯД" if prep else "Характеристики относятся только к игровой системе BLACK LOTUS."
 	_drawer_art.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#303a27") if prep else INK,Color("#151a10") if prep else Color("#4a5136"),3 if prep else 1,2,12,10))
-	_drawer_icon.stretch_mode=TextureRect.STRETCH_KEEP_CENTERED if prep else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_drawer_icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_drawer_upgrade_head.visible=not prep;_drawer_upgrade.visible=not prep;_drawer_cost.visible=not prep;_drawer_buy.visible=not prep
 	_drawer_icon.visible=_drawer_kind=="weapon" or prep
 	_strategy_preview.visible=_drawer_kind=="stratagem"

@@ -121,7 +121,7 @@ func _refresh_activity()->void:
 	elif item_id=="flak_m69":
 		_head=load("res://assets/stratagems/vest_study/vest_views.gd").get_view(2,0,false)
 	elif item_id in ["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay","field_crossing","support_smoke","transport_evacuator"]:
-		_head=StratagemData.load_icon(item_id)
+		_head=StratagemData.load_field_art(item_id)
 	elif item_id=="prc25":
 		_head=load("res://assets/stratagems/visuals/radio.svg")
 	elif category=="equipment":

@@ -387,7 +387,7 @@ func _sync_art()->void:
   if int(rec.owner)>0:continue
   if not art.has(uid):
    var root:=Node2D.new();root.name="FieldPackGround_%d"%uid;add_child(root)
-   var sprite:=Sprite2D.new();sprite.texture=StratagemData.load_icon(rec.kind);sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;sprite.scale=Vector2.ONE*.28;sprite.position.y=-7.
+   var sprite:=Sprite2D.new();sprite.texture=StratagemData.load_field_art(rec.kind);sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;sprite.scale=Vector2.ONE*.28;sprite.position.y=-7.
    root.add_child(sprite);GameGroundShadow.attach(root,sprite,"supplies",-2);art[uid]=root
   art[uid].global_position=Vector2(rec.pos)
 

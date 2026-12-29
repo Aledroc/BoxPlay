@@ -224,7 +224,7 @@ func _sync_art()->void:
   var r:Dictionary=devices[id]
   if not art.has(id):
    var root:=Node2D.new();root.name="FieldDevice_%d"%id;add_child(root)
-   var s:=Sprite2D.new();s.name="Prop";s.texture=StratagemData.load_icon(r.kind);s.scale=Vector2.ONE*.32;s.position.y=-15.;root.add_child(s)
+   var s:=Sprite2D.new();s.name="Prop";s.texture=StratagemData.load_field_art(r.kind);s.scale=Vector2.ONE*.32;s.position.y=-15.;root.add_child(s)
    GameGroundShadow.attach(root,s,"supplies",-2)
    var indicator:=Polygon2D.new();indicator.name="Indicator";indicator.polygon=PackedVector2Array([Vector2(-2,0),Vector2(0,-2),Vector2(2,0),Vector2(0,2)]);indicator.position=Vector2(1,-22);root.add_child(indicator)
    var caption:=_label(10);caption.name="Status";caption.z_index=9;caption.position=Vector2(-70,18 if _ward(r) else -50);caption.size=Vector2(140,16);root.add_child(caption)

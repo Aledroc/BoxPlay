@@ -454,14 +454,26 @@ static func category_color(id: String) -> Color:
 		_: return Color("dfc37f")
 
 
+# Catalogue symbols and physical sprites deliberately have separate paths.
+const FIELD_EQUIPMENT_IDS:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay","field_crossing","support_smoke","transport_evacuator"]
+
 static func get_icon_path(id: String) -> String:
-	return ICON_DIR + id + (".svg" if id in ["artillery_105","pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay","field_crossing","support_smoke","transport_evacuator"] else ".png")
+	if id in FIELD_EQUIPMENT_IDS:
+		return ICON_DIR + "catalog/" + id + ".svg"
+	return ICON_DIR + id + (".svg" if id == "artillery_105" else ".png")
 
 
 static func load_icon(id: String) -> Texture2D:
 	var path := get_icon_path(id)
 	if ResourceLoader.exists(path):
 		return load(path) as Texture2D
+	return null
+
+
+static func load_field_art(id:String)->Texture2D:
+	if id not in FIELD_EQUIPMENT_IDS:return null
+	var path:=ICON_DIR+id+".svg"
+	if ResourceLoader.exists(path):return load(path) as Texture2D
 	return null
 
 
