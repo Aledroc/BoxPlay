@@ -6,6 +6,8 @@ const SILK := preload("silk.svg")
 const CRATE := preload("supply_crate.svg")
 const BASE := preload("turret_base.svg")
 const WALL := preload("sandbag_wall.svg")
+# Native artwork aspect 456:224 = 114:56. Anchor is the ground collider center.
+const WALL_RECT := Rect2(-57.,-39.,114.,56.)
 const HEADS := {
 	"turret_m60": preload("mount_m60.svg"),
 	"turret_m2": preload("mount_m2.svg"),
@@ -14,6 +16,14 @@ const HEADS := {
 	"turret_mortar": preload("mount_mortar.svg"),
 }
 const AIR := ["napalm_f4","b52","ac47_spooky","agent_orange","bird_dog","artillery_105"]
+
+# Both flight and deployed draw use this exact ground-contact anchor.
+static func barricade_drop_offset(u:float)->Vector2:
+	var t:=clampf(u,0.,1.)
+	return Vector2(sin(t*6.)*16.,-t*330.)
+
+static func barricade_rect(anchor:Vector2=Vector2.ZERO,scale:float=1.)->Rect2:
+	return Rect2(anchor+WALL_RECT.position*scale,WALL_RECT.size*scale)
 
 static func tip(id:String) -> Vector2:
 	return Vector2(-18,-12) + Vector2(.49,.5) * Vector2({

@@ -358,7 +358,9 @@ func _sync_art()->void:
    s.position=Vector2(0,-8.)
    if is_instance_valid(caller) and t<1.:
     s.position+=(caller.global_position-Vector2(r.pos))*(1.-t)+Vector2(0,-sin(PI*t)*25.)
-   indicator.position=Vector2(1,-12.)
+   # Follow the red lens on the authored 128px sprite, not a floating icon.
+   indicator.polygon=PackedVector2Array([Vector2(-1,0),Vector2(0,-1),Vector2(1,0),Vector2(0,1)])
+   indicator.position=s.position+Vector2(29.3,-29.6)*s.scale
    indicator.visible=bool(r.active)
    indicator.modulate.a=.4+.6*absf(sin(float(r.remaining)*lerpf(18.,5.,clampf(float(r.remaining)/8.,0.,1.))))
   elif r.kind=="field_stasis":
@@ -368,6 +370,7 @@ func _sync_art()->void:
    indicator.visible=false
   else:root.get_node("Prop").position.y=-32. if int(r.carrier)>0 else -15.
   indicator.color=(Color("#90c5b7") if r.kind=="field_stasis" else Color("#e5c777")) if r.active else Color("#675e48")
+  if r.kind=="signal_decoy" and r.active:indicator.color=Color("#ff5947")
   if _ward(r):
    var glyph:Node2D=root.get_node("WardGround");glyph.configure(r.kind,_radius(r),int(r.reserve),bool(r.active),_tier(r,"b",2) if r.kind=="field_lotus" else _tier(r,"b",1))
    if _empty(r):indicator.color=Color("#4c5043")

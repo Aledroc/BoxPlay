@@ -53,6 +53,16 @@ func run()->void:
  var far_hp:=far.health
  m.tick(.4)
  var root:Node2D=m.art[id];var hps:Dictionary={}
+ var prop:=root.get_node("Prop") as Sprite2D
+ var lamp:=root.get_node("Indicator") as Polygon2D
+ var sprite:=load("res://assets/weapons/sprites/signal_decoy.png") as Texture2D
+ var icon:=load("res://assets/weapons/icons/signal_decoy.png") as Texture2D
+ var held:=load("res://assets/weapons/held_hd/signal_decoy.png") as Texture2D
+ var pixels:PackedByteArray=sprite.get_image().get_data()
+ var world_img:=prop.texture.get_image()
+ var bounds:=world_img.get_used_rect()
+ ck(sprite.get_size()==Vector2(128,128) and icon.get_image().get_data()==pixels and held.get_image().get_data()==pixels and prop.texture.resource_path.ends_with("signal_decoy.svg") and bounds.size.x>bounds.size.y,"new elongated native silhouette in ground, inventory and held sprite")
+ ck(lamp.color==Color("#ff5947") and lamp.visible and lamp.position.distance_to(prop.position+Vector2(29.3,-29.6)*prop.scale)<.001,"actual pulsing indicator follows painted lens")
  for z in actors:
   hps[z]=z.health;z._find_nearest_target()
  ck(actors.size()==8 and actors.all(func(z):return z.current_target==root and z.has_signal_decoy()) and not far.has_signal_decoy(),"all eight active nearby fictional types prefer noise, distant actor does not")
