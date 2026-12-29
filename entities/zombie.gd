@@ -257,9 +257,11 @@ static func _occupied_jeep_for(actor:Node2D,tree:SceneTree)->Node2D:
 	return car if is_instance_valid(car) and not bool(car.get("is_dead")) and actor in car.get("riders") else null
 
 func _target_is_dead(target:Node2D)->bool:
-	return (target is CreatureBase and target.is_dead) or (target.has_method("creature_contact_point") and bool(target.get("is_dead")))
+	return (target is CreatureBase and target.is_dead) or (target.has_method("creature_contact_point") and bool(target.get("is_dead"))) or (target.is_in_group("barricades") and bool(target.get("is_destroyed")))
 
 func _target_position(target:Node2D)->Vector2:
+	if target.is_in_group("barricades") and target.has_method("barricade_contact_point"):
+		return target.call("barricade_contact_point",global_position)
 	return target.call("creature_contact_point",global_position) if target.has_method("creature_contact_point") else target.global_position
 
 func _target_distance_squared(target:Node2D)->float:
@@ -459,6 +461,10 @@ func _follow_path_and_move(delta: float) -> void:
 		if collider is Node2D and collider.has_method("creature_contact_point") and not bool(collider.get("is_dead")) and attack_timer<=0. and _target_distance_squared(collider)<=attack_range*attack_range:
 			# Even an empty jeep can block the way. Start the same timed
 			# melee animation, never cause damage on touch.
+			_draw_target=collider;melee_draw_left=MELEE_DRAW
+			velocity=Vector2.ZERO;attacked_obstacle=true
+			break
+		if collider is Node2D and collider.is_in_group("barricades") and _melee_target_valid(collider) and attack_timer<=0. and _target_distance_squared(collider)<=attack_range*attack_range:
 			_draw_target=collider;melee_draw_left=MELEE_DRAW
 			velocity=Vector2.ZERO;attacked_obstacle=true
 			break

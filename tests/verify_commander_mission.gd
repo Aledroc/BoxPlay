@@ -37,6 +37,9 @@ func _run() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	world.set_process(false)
+	world.set_physics_process(false)
+	world._end_intro()
+	for i in 5:await get_tree().physics_frame
 	world.phase = "station"
 	var obj: MissionObjective = null
 	for task in world.objectives:
@@ -48,6 +51,7 @@ func _run() -> void:
 		get_tree().quit(1)
 		return
 	var player := world._get_local_player()
+	player.set_physics_process(false)
 	for enemy in world.enemies():
 		enemy.queue_free()
 	await get_tree().process_frame
@@ -98,10 +102,41 @@ func _run() -> void:
 		world._update_commander_visuals()
 		check(int(obj.state.archive_step)==i+1, "entry %d confirmed" % (i+1))
 	check(obj.stage == 3 and is_instance_valid(obj.state.get("boss")) and is_instance_valid(obj.station_prop), "stage 4 actual fictional boss arrives, archive remains")
-	var boss: CreatureBase = obj.state.get("boss")
+	var boss: Devil = obj.state.get("boss")
 	if not is_instance_valid(boss):
 		get_tree().quit(1)
 		return
+	check(world.is_spawn_pos_walkable(boss.global_position,24.) and boss.global_position.distance_to(obj.zone)>=75., "commander born away from obstructed archive center")
+	# Keep the real commander and remove the unrelated summoned wave.
+	for enemy in world.enemies():
+		if enemy!=boss:enemy.queue_free()
+	var start:=boss.global_position
+	var distant:=Vector2.INF
+	for radius in [230.,205.,180.]:
+		for i in 24:
+			var candidate:=start+Vector2.from_angle(TAU*float(i)/24.)*float(radius)
+			if world.is_spawn_pos_walkable(candidate,20.) and boss._has_line_of_sight(candidate):
+				distant=candidate;break
+		if distant.is_finite():break
+	check(distant.is_finite(),"walkable approach point")
+	if distant.is_finite():
+		player.global_position=distant
+		for i in 160:await get_tree().physics_frame
+		check(not boss.is_emerging and boss.global_position.distance_to(start)>9. and boss.target_player==player,"actual commander emerges and pursues")
+		var near:=Vector2.INF
+		for i in 24:
+			var candidate:=boss.global_position+Vector2.from_angle(TAU*float(i)/24.)*90.
+			if world.is_spawn_pos_walkable(candidate,20.) and boss._has_line_of_sight(candidate):
+				near=candidate;break
+		var emitted:=[0]
+		boss.fireball_shot.connect(func(_shot):emitted[0]+=1)
+		check(near.is_finite(),"walkable close point")
+		if near.is_finite():
+			player.global_position=near
+			for i in 180:
+				if emitted[0]>0:break
+				await get_tree().physics_frame
+			check(emitted[0]>0,"actual attack windup completes with attack event")
 	player.global_position = boss.global_position
 	world._update_commander_visuals()
 	check(art.presence.active and art.presence.hit_fraction == 1.0 and art.archive_progress == 1.0, "arrival cue and full health readout")

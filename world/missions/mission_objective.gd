@@ -2725,7 +2725,21 @@ func _tick_flag(delta: float) -> void:
 
 func _start_boss() -> void:
 	state["summon_timer"] = 6.0
-	var boss: Devil = mission.spawn_devil(zone)
+	state["boss_pending"] = true
+	state["boss_retry"] = 0.0
+	_try_spawn_boss()
+
+
+func _try_spawn_boss() -> void:
+	var pos:Vector2=mission.commander_spawn_point(zone)
+	if not pos.is_finite():
+		state["boss_retry"]=1.
+		return
+	var boss: Devil = mission.spawn_devil(pos)
+	if not is_instance_valid(boss):
+		state["boss_retry"]=1.
+		return
+	state["boss_pending"]=false
 	boss.speed = 26.0
 	boss.max_health = 1600.0
 	boss.health = 1600.0
@@ -2738,6 +2752,10 @@ func _start_boss() -> void:
 
 
 func _tick_boss(delta: float) -> void:
+	if bool(state.get("boss_pending",false)):
+		state["boss_retry"]=float(state.get("boss_retry",0.))-delta
+		if float(state["boss_retry"])<=0.:_try_spawn_boss()
+		return
 	var timer := float(state.get("summon_timer", 6.0)) - delta
 	if timer <= 0.0:
 		timer = 8.0

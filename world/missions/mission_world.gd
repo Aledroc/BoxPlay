@@ -4743,6 +4743,39 @@ func _tick_ambient_spawner(delta: float) -> void:
 	spawn_director.tick(delta,self)
 
 
+# A commander used to be created at the archive's center even when that
+# point lies inside the new site architecture. Choose an actual reachable
+# open piece of terrain instead. Never spawn inside a static footprint.
+func commander_spawn_point(zone:Vector2)->Vector2:
+	if not is_instance_valid(current_room) or not is_instance_valid(current_room.nav_region):return Vector2.INF
+	var nav:RID=current_room.nav_region.get_navigation_map()
+	if NavigationServer2D.map_get_iteration_id(nav)==0:return Vector2.INF
+	var reference:=Vector2.INF
+	var closest:=INF
+	var occupied:Array[Vector2]=[]
+	for actor in get_alive_players():
+		var p:Vector2=actor.global_position
+		occupied.append(p)
+		var dist:=p.distance_squared_to(zone)
+		if dist<closest:
+			closest=dist;reference=NavigationServer2D.map_get_closest_point(nav,p)
+	if not reference.is_finite():return Vector2.INF
+	for actor in enemies():
+		if is_instance_valid(actor) and not actor.is_dead:occupied.append(actor.global_position)
+	var phase_offset:=fposmod(float(mission_seed%360),360.)*PI/180.
+	for center in [zone,reference]:
+		for radius in [86.,126.,180.,250.,340.,480.]:
+			for i in 16:
+				var point:Vector2=center+Vector2.from_angle(phase_offset+TAU*float(i)/16.)*float(radius)
+				if not is_spawn_pos_walkable(point,24.):continue
+				if NavigationServer2D.map_get_closest_point(nav,point).distance_to(point)>2.:continue
+				if occupied.any(func(p):return p.distance_squared_to(point)<40.*40.):continue
+				var path:=NavigationServer2D.map_get_path(nav,point,reference,true)
+				if path.size()<2 or path[-1].distance_to(reference)>16.:continue
+				return point
+	return Vector2.INF
+
+
 func spawn_devil(pos: Vector2,new_birth:bool=true) -> Devil:
 	var d := DEVIL_SCENE.instantiate() as Devil
 	if not d:
