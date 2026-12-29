@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 5
       - name: Install official Godot and software GL
         run: |
           if ! command -v xvfb-run; then sudo apt-get update -qq && sudo apt-get install -y xvfb libgl1-mesa-dri; fi
@@ -32,7 +32,6 @@ jobs:
             if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
           done
       - name: Compare visible lighting, char and layer pixels
-        if: always()
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
