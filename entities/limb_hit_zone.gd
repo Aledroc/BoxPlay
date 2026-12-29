@@ -21,6 +21,7 @@ func configure(target: Node2D, part: String) -> void:
 		limb_id = "head"
 	collision_layer = HIT_LAYER
 	collision_mask = 0
+	disable_mode=CollisionObject2D.DISABLE_MODE_REMOVE
 	monitoring = false
 	monitorable = true
 	shape_node = CollisionShape2D.new()
@@ -67,7 +68,17 @@ func set_active(on: bool) -> void:
 	if _enabled == on:
 		return
 	_enabled = on
-	set_deferred("collision_layer",HIT_LAYER if on else 0)
+	# A disabled limb never participates in queries. A zero layer alone
+	# still leaves an Area in the physics space and updates its world
+	# transform on every animation/movement step. Remove that inert Area
+	# from the space; keep the exact local shape and reactivate on the
+	# same deferred boundary as the existing layer change.
+	if on:
+		set_deferred("process_mode",Node.PROCESS_MODE_INHERIT)
+		set_deferred("collision_layer",HIT_LAYER)
+	else:
+		set_deferred("collision_layer",0)
+		set_deferred("process_mode",Node.PROCESS_MODE_DISABLED)
 
 func contains_world_point(p: Vector2) -> bool:
 	if not shape_node or not _enabled or not is_instance_valid(actor):
