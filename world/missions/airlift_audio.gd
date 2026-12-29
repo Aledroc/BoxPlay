@@ -18,8 +18,8 @@ var sm:Node
 func _ready()->void:
  sm=get_node("/root/SoundManager")
  music=_voice(SCORE,"Music")
- intro_rotor=_voice(ROTOR,"Environment")
- reinforcement_rotor=_voice(ROTOR,"Environment")
+ intro_rotor=_voice(ROTOR,"Transport")
+ reinforcement_rotor=_voice(ROTOR,"Transport")
 
 func _voice(stream:AudioStream,bus_name:String)->AudioStreamPlayer:
  var voice:=AudioStreamPlayer.new()

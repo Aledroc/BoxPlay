@@ -1,0 +1,83 @@
+name: R227 comprehensive sound mix
+on:
+  push:
+    branches: [qa/r227-field-sound]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build remastered field cues
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/build_field_sound_mix.py
+          git grep -n 'play_sound_positional(' -- '*.gd' | head -150 || true
+      - name: Install official Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          GODOT="$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          chmod +x "$GODOT"
+          echo "GODOT=$GODOT" >> "$GITHUB_ENV"
+      - name: Catalogue and mix, actual mission, two LAN clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          status=0
+          for name in field_sound_mix mission_cue_audio; do
+            log="$RUNNER_TEMP/$name.log"
+            timeout 180 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 "res://tests/verify_$name.tscn" > "$log" 2>&1 || status=1
+            cat "$log"
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
+          done
+          grep -Eq '^R227_SOUND_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/field_sound_mix.log" || status=1
+          grep -Eq '^MISSION_CUE_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/mission_cue_audio.log" || status=1
+          mkdir -p "$RUNNER_TEMP/host-home/Documents" "$RUNNER_TEMP/client-home/Documents"
+          HOME="$RUNNER_TEMP/host-home" XDG_DATA_HOME="$RUNNER_TEMP/host-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/host-home/config" timeout 85 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_creature_action_sound_lan.tscn > "$RUNNER_TEMP/host.log" 2>&1 &
+          HOST_PID=$!
+          sleep 1
+          HOME="$RUNNER_TEMP/client-home" XDG_DATA_HOME="$RUNNER_TEMP/client-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/client-home/config" timeout 85 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_creature_action_sound_lan.tscn -- --client > "$RUNNER_TEMP/client.log" 2>&1 &
+          CLIENT_PID=$!
+          wait "$HOST_PID" || status=1
+          wait "$CLIENT_PID" || status=1
+          cat "$RUNNER_TEMP/host.log" "$RUNNER_TEMP/client.log"
+          grep -q '^HOST_CREATURE_AUDIO count=5 correct=true' "$RUNNER_TEMP/host.log" || status=1
+          grep -q '^CLIENT_CREATURE_AUDIO count=5 correct=true recorded=true' "$RUNNER_TEMP/client.log" || status=1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/host.log" "$RUNNER_TEMP/client.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
+          exit "$status"
+      - name: Commit only verified generated SFX to QA ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add -f assets/sounds/edited/r227/
+          git -c user.name="Black Lotus QA" -c user.email="qa@users.noreply.github.com" commit -m "R227: verified remastered field sound assets"
+          git push origin HEAD:refs/heads/qa/r227-field-sound
+          echo "R227_ASSET_COMMIT $(git rev-parse HEAD)"
+      - name: Audition from project cues only
+        shell: bash
+        run: |
+          python - <<'PY'
+          import subprocess,array,base64
+          from pathlib import Path
+          o=Path('assets/sounds/edited/r227')
+          ids=['CLICK','Object.Pickup','footsteps/grass_1','footsteps/gravel_3','footsteps/water_2','footsteps/wood_2','Shot.HitWall.1','Creature.HitFloor','Creature.Crawl','Stratagem.Drop.Heavy','bar/pour','bar/clink','bar/card2','Weapon.m1911.Fire','Weapon.ithaca_37.Fire','Effect.Explosion']
+          out=bytearray()
+          for id in ids:
+              out.extend(subprocess.check_output(['ffmpeg','-v','error','-i',str(o/(id+'.ogg')),'-f','s16le','-ar','24000','-ac','1','-']))
+              out.extend(bytes(10000))
+          clip=subprocess.check_output(['ffmpeg','-v','error','-f','s16le','-ac','1','-ar','24000','-i','-','-b:a','80k','-f','mp3','-'],input=out)
+          data=base64.b64encode(clip).decode()
+          print('R227_AUDITION_BEGIN')
+          for i in range(0,len(data),5000):print('R227_AUDITION_B64 '+data[i:i+5000])
+          print('R227_AUDITION_END')
+          PY

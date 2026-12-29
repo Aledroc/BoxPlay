@@ -43,6 +43,8 @@ const SOUND_INTRO_SEAN_2 := "193.wav"
 var sound_active: bool = true:
 	set(val):
 		sound_active = val
+		var bus_index:=AudioServer.get_bus_index("SFX")
+		if bus_index>=0:AudioServer.set_bus_mute(bus_index,not val or sfx_volume<=0.)
 		if not sound_active:
 			stop_all_sfx()
 
@@ -56,6 +58,7 @@ var sfx_volume: float = 0.4:
 	set(val):
 		sfx_volume=clampf(val,0.,1.)
 		set_level("SFX", sfx_volume)
+		if not sound_active and AudioServer.get_bus_index("SFX")>=0:AudioServer.set_bus_mute(AudioServer.get_bus_index("SFX"),true)
 		# A zero slider is an immediate mute, not a tiny new voice. Do not
 		# stop the independent music player or replay old queued cues.
 		if sfx_volume<=0.:stop_all_sfx()
@@ -117,7 +120,7 @@ const SOUND_ALIASES: Dictionary = {
 	"Creature.Screamer.Cast.wav":"Creature.Infected.screamer.cast.1.ogg",
 	"Creature.Spitter.Cast.wav":"Creature.Infected.spitter.cast.1.ogg",
 	"Creature.Acid.Cast.wav":"Creature.Infected.queen.cast.1.ogg",
-	"Click": SOUND_WORLD_END,
+	"Click": SOUND_CLICK,
 	"Click2": SOUND_CLICK,
 	"CLICK": SOUND_CLICK,
 	"World_End_wav": SOUND_WORLD_END,
@@ -157,6 +160,10 @@ const SOUND_ALIASES: Dictionary = {
 const MAX_POOL_SIZE: int = 32
 var sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_cursor: int = 0
+var _spatial_pool:Array[AudioStreamPlayer2D]=[]
+const SPATIAL_COUNT:=24
+# Small dedicated lanes: UI/dialogue feedback cannot be displaced by field clutter.
+const MIX_LEVELS:Dictionary={"Weapons":.86,"Creatures":.73,"Environment":.63,"Interface":.78,"Foley":.81,"Impacts":.74,"Transport":.77,"Interior":.80,"Devices":.83}
 # Reserve a tiny independent pool: a horde cannot steal gunfire/UI voices
 # or the local operative's next footfall.
 var _local_step_pool:Array[AudioStreamPlayer]=[]
@@ -193,7 +200,7 @@ var is_music_looping: bool = true
 const BGM_TRACKS: Array[String] = []
 
 
-const GROUPS := ["Weapons", "Creatures", "Environment", "Interface"]
+const GROUPS := ["Weapons", "Creatures", "Environment", "Interface", "Foley", "Impacts", "Transport", "Interior", "Devices"]
 
 func set_level(channel: String, gain: float) -> void:
 	var index := AudioServer.get_bus_index(channel)
@@ -203,15 +210,29 @@ func set_level(channel: String, gain: float) -> void:
 	AudioServer.set_bus_mute(index, gain <= 0.)
 
 func _channel(id: String) -> String:
+	if id == SOUND_CLICK or id.begins_with("mission/") or id == SOUND_PICKUP or id.begins_with("Stratagem.Input"):
+		return "Interface"
+	if id.begins_with("bar/"):return "Interior"
+	if id.begins_with("Stratagem.") or id.begins_with("Field."):return "Devices"
+	if id.begins_with("airlift/"):return "Transport"
+	if id.begins_with("footsteps/") or id.begins_with("brush/") or id.contains("Reload") or id.contains("Empty.Click") or id.contains(".Place"):
+		return "Foley"
+	if id.begins_with("Shot.HitWall.") or id.contains(".Bounce") or id.contains("HitFloor") or id.contains("Limb.Lost"):
+		return "Impacts"
 	if id.begins_with("Weapon.") or id.begins_with("Shot.") or id.contains("Explosion") or id.contains("Detonate"):
 		return "Weapons"
-	if id.begins_with("Creature."):
-		return "Creatures"
-	if id.begins_with("brush/") or id.begins_with("airlift/") or id.begins_with("footsteps/"):
-		return "Environment"
-	if id == SOUND_CLICK or id.begins_with("mission/") or id == SOUND_PICKUP:
-		return "Interface"
-	return "SFX"
+	if id.begins_with("Creature."):return "Creatures"
+	if id.begins_with("ambient/"):return "Environment"
+	return "Foley"
+
+func _lane(channel:String)->Vector2i:
+	if channel=="Interface" or channel=="Devices":return Vector2i(0,8)
+	if channel=="Weapons":return Vector2i(8,24)
+	return Vector2i(24,32)
+
+func _spatial_lane(channel:String)->Vector2i:
+	# Two independent lanes: nearby important action and incidental foley.
+	return Vector2i(0,14) if channel in ["Weapons","Devices","Transport"] else Vector2i(14,24)
 
 func _ready() -> void:
 	for channel in ["SFX", "Music", "Voice"] + GROUPS:
@@ -220,6 +241,10 @@ func _ready() -> void:
 			var index := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(index, channel)
 			AudioServer.set_bus_send(index, "SFX" if channel in GROUPS else "Master")
+	for channel in GROUPS:set_level(channel,float(MIX_LEVELS.get(channel,1.0)))
+	var compressor:=AudioEffectCompressor.new()
+	compressor.threshold=-9.0;compressor.ratio=1.8
+	AudioServer.add_bus_effect(AudioServer.get_bus_index("SFX"),compressor)
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = -1.5
 	AudioServer.add_bus_effect(0, limiter)
@@ -232,10 +257,14 @@ func _ready() -> void:
 		player.bus = "SFX" if AudioServer.get_bus_index("SFX") != -1 else "Master"
 		add_child(player)
 		sfx_pool.append(player)
+	for i in SPATIAL_COUNT:
+		var spatial:=AudioStreamPlayer2D.new()
+		spatial.name="FieldVoice%d"%i;spatial.attenuation=1.3;spatial.panning_strength=1.0
+		spatial.bus="Foley";add_child(spatial);_spatial_pool.append(spatial)
 	
 	for i in range(8):
 		var step_player:=AudioStreamPlayer.new()
-		step_player.bus="Environment"
+		step_player.bus="Foley"
 		add_child(step_player)
 		if i<2:_local_step_pool.append(step_player)
 		else:_other_step_pool.append(step_player)
@@ -279,10 +308,12 @@ func get_sound_stream(sound_id: String) -> AudioStream:
 		if ResourceLoader.exists("res://assets/sounds/" + resolved_id + ".wav"):
 			resolved_id += ".wav"
 
+	resolved_id=SOUND_ALIASES.get(resolved_id,resolved_id)
 	if sound_cache.has(resolved_id):
 		return sound_cache[resolved_id]
 
 	var possible_paths: Array[String] = [
+		"res://assets/sounds/edited/r227/" + resolved_id.get_basename() + ".ogg",
 		"res://assets/sounds/edited/" + resolved_id,
 		"res://assets/sounds/" + resolved_id,
 		"res://assets/sounds/" + resolved_id.to_lower(),
@@ -307,14 +338,15 @@ func get_sound_stream(sound_id: String) -> AudioStream:
 	return null
 
 
-func _get_available_player() -> AudioStreamPlayer:
-	for player in sfx_pool:
-		if not player.playing:
-			return player
-	# Pool exhausted: round-robin reuse so rapid gunfire never repeatedly starves slot 0
-	var reused := sfx_pool[_pool_cursor]
-	_pool_cursor = (_pool_cursor + 1) % MAX_POOL_SIZE
-	return reused
+func _get_available_player(channel:String)->AudioStreamPlayer:
+	var lane:=_lane(channel)
+	for i in range(lane.x,lane.y):
+		if not sfx_pool[i].playing:return sfx_pool[i]
+	# Reuse oldest admitted cue within the same lane only.
+	var oldest:=sfx_pool[lane.x]
+	for i in range(lane.x+1,lane.y):
+		if int(sfx_pool[i].get_meta("mix_seq",0))<int(oldest.get_meta("mix_seq",0)):oldest=sfx_pool[i]
+	return oldest
 
 
 func _play_sound_internal(sound_id: String, volume_scale: float = 1.0, pitch_variance: float = 0.0, pitch_override: float = -1.0) -> AudioStreamPlayer:
@@ -326,8 +358,10 @@ func _play_sound_internal(sound_id: String, volume_scale: float = 1.0, pitch_var
 	if stream == null:
 		return null
 	
-	var player := _get_available_player()
-	player.bus = _channel(resolved_id)
+	var channel:=_channel(resolved_id)
+	var player := _get_available_player(channel)
+	_pool_cursor+=1;player.set_meta("mix_seq",_pool_cursor)
+	player.stop();player.bus = channel
 	player.stream = stream
 	
 	var base_vol: float = sound_base_volumes.get(resolved_id, sound_base_volumes.get(sound_id, 1.0))
@@ -443,21 +477,35 @@ func play_zombie_sound(sound_id: String, variant: String = "normal", volume_scal
 	return play_sound(sound_id, volume_scale, 0.0, get_zombie_variant_pitch(normalized))
 
 
-func play_sound_positional(sound_id: String, listener_pos: Vector2, source_pos: Vector2, max_distance: float = 800.0, gain:float=1.0) -> AudioStreamPlayer:
-	if not sound_active:
-		return null
-	
-	var diff := source_pos - listener_pos
-	var dist := diff.length()
-	if dist >= max_distance:
-		return null
-	
-	# AS2 distance attenuation: linear falloff within max_distance
-	var distance_factor: float = clampf(1.0 - (dist / max_distance), 0.0, 1.0)
-	var player := _play_sound_internal(sound_id, distance_factor*clampf(gain,0.0,1.0), 0.05)
-	if player != null:
-		sound_played.emit(sound_id, source_pos)
-	return player
+func play_sound_positional(sound_id: String, listener_pos: Vector2, source_pos: Vector2, max_distance: float = 800.0, gain:float=1.0) -> AudioStreamPlayer2D:
+	if not sound_active or sfx_volume<=0. or not listener_pos.is_finite() or not source_pos.is_finite() or max_distance<=0.:return null
+	var distance:=listener_pos.distance_to(source_pos)
+	if distance>=max_distance:return null
+	var resolved_id:String=SOUND_ALIASES.get(sound_id,sound_id)
+	var channel:=_channel(resolved_id)
+	var stream:=get_sound_stream(resolved_id)
+	if not stream:return null
+	var lane:=_spatial_lane(channel)
+	var voice:AudioStreamPlayer2D
+	for i in range(lane.x,lane.y):
+		if not _spatial_pool[i].playing:voice=_spatial_pool[i];break
+	if voice==null:
+		# Prefer nearest event over a distant one; never silence UI.
+		var worst:=_spatial_pool[lane.x]
+		for i in range(lane.x+1,lane.y):
+			if float(_spatial_pool[i].get_meta("distance_rank",0.))>float(worst.get_meta("distance_rank",0.)):worst=_spatial_pool[i]
+		if distance/max_distance>float(worst.get_meta("distance_rank",0.))+.1:return null
+		voice=worst
+	voice.stop();voice.stream=stream;voice.bus=channel;voice.global_position=source_pos
+	voice.max_distance=max_distance
+	voice.set_meta("distance_rank",distance/max_distance)
+	# Godot's current 2D listener supplies distance roll-off and stereo pan.
+	# Do not multiply a second linear distance factor.
+	var base:float=sound_base_volumes.get(resolved_id,sound_base_volumes.get(sound_id,1.))
+	voice.volume_db=linear_to_db(clampf(base*gain,.0001,1.))
+	voice.pitch_scale=randf_range(.975,1.025);voice.play()
+	sound_played.emit(sound_id,source_pos)
+	return voice
 
 
 # Local audience is checked before admitting a positional voice.
@@ -616,7 +664,7 @@ func stop_all_sfx() -> void:
 			player.stop()
 	for player in _local_step_pool+_other_step_pool:
 		player.stop()
-	for voice in _infected_action_pool+_infected_reaction_pool:
+	for voice in _infected_action_pool+_infected_reaction_pool+_spatial_pool:
 		voice.volume_db=-80.;voice.stop()
 	_reaction_times.clear()
 	fade_sounds.clear()
