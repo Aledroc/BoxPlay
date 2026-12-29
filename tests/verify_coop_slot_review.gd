@@ -18,6 +18,7 @@ func run()->void:
   for t in [.1,1.3,2.4,4.2]:
    view.elapsed=t;view.queue_redraw();await get_tree().process_frame
   ck(view._head!=null and view.item_id==id,"native action preview "+id)
+  if id=="field_stasis":ck(view._head.get_width()==320 and StratagemData.load_icon(id).get_width()==128 and StratagemData.get_lore(id).contains("контакте"),"separate native wire sprite and catalogue icon")
  view.select_item("resupply")
  for t in [.1,1.3,2.4,3.3,4.2]:
   view.elapsed=t;view.queue_redraw();await get_tree().process_frame

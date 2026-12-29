@@ -903,6 +903,7 @@ func _refresh_preview()->void:
 		if not SquadRoles.roles_for(id).is_empty():_drawer_stats.text+="  ·  "+SquadRoles.names(SquadRoles.roles_for(id),true)
 		_drawer_detail.text="КД: %.1f с\nПрибытие: %.1f с\nЗаряды: %s"%[float(def.get("cooldown",0.))*float(mods.cooldown_mult),float(def.get("delay",0.))*float(mods.delay_mult),"∞" if uses<0 else str(uses+int(mods.extra_uses))]
 		if id=="resupply":_drawer_detail.text+="\n%d порции на доставку · [E] взять · [Alt+E] передать товарищу."%(4+int(mods.resupply_bonus))
+		if id=="field_stasis":_drawer_detail.text+="\n%d контактов · замедление и условный урон только заражённым. E развернуть; напарник может помочь."%(12+4*int(str(mods.branch_id)=="a" and int(mods.pack_level)>=1))
 		if id=="pack_survey":_drawer_detail.text+="\n3 обследования на ранец · до 3 новых целей и находок; напарник добавляет свой сектор (до +2)."
 		if not available:_drawer_detail.text+="\n🔒 РАНГ %d"%StratagemData.required_rank(id)
 		if id in StratagemData.get_general_ids():

@@ -16,6 +16,7 @@ var serial:=1
 var prompt:Label
 var scan_timer:=0.
 var audio_timer:=0.
+var _wire_previous:Dictionary={}
 
 func setup(w:MissionWorld)->void:
  world=w
@@ -35,7 +36,7 @@ func _label(size:int)->Label:
  l.hide()
  return l
 func is_device(kind:String)->bool:return kind in TYPES
-func _name(kind:String)->String:return str({"field_lantern":"ПОЛЕВОЙ ПРОЖЕКТОР","field_lure":"ШУМОВОЙ МАЯК","field_lotus":"КОЛЮЧИЙ ЛОТОС","field_stasis":"ПОРОГ","signal_decoy":"ЭХО"}.get(kind,kind))
+func _name(kind:String)->String:return str({"field_lantern":"ПОЛЕВОЙ ПРОЖЕКТОР","field_lure":"ШУМОВОЙ МАЯК","field_lotus":"КОЛЮЧИЙ ЛОТОС","field_stasis":"ПОРОГ · ПРОВОЛОКА","signal_decoy":"ЭХО"}.get(kind,kind))
 func _ward(r:Dictionary)->bool:return r.kind in ["field_lotus","field_stasis"]
 func _empty(r:Dictionary)->bool:return float(r.remaining)<=0. or (_ward(r) and int(r.reserve)<=0)
 func _tier(r:Dictionary,b:String,n:int)->bool:return r.branch==b and int(r.level)>=n
@@ -44,8 +45,23 @@ func _duration(r:Dictionary)->float:
  return (75. if r.kind=="field_lantern" else 24.)*(1.4 if _tier(r,"a",1) else 1.)
 func _radius(r:Dictionary)->float:
  if r.kind=="signal_decoy":return SIGNAL_AREA
- if _ward(r):return 55. if r.kind=="field_lotus" else 78.
+ if _ward(r):return 55. if r.kind=="field_lotus" else _wire_half_span(r)
  return (190. if r.kind=="field_lantern" else 150.)*(1.25 if _tier(r,"a",2) else 1.)
+# Purely virtual footprint aligned to the illustrated horizontal sprite.
+func _wire_half_span(r:Dictionary)->float:return 84. if _tier(r,"b",1) else 68.
+func _wire_contact(r:Dictionary,point:Vector2)->bool:
+ var d:=point-Vector2(r.pos)
+ return absf(d.x)<=_wire_half_span(r) and absf(d.y)<=17.
+func _wire_crossed(r:Dictionary,z:ZombieEntity)->bool:
+ var at:=z.global_position
+ if _wire_contact(r,at):return true
+ if bool(r.get("wire_first",false)):return false
+ var old:Vector2=_wire_previous.get(z.get_instance_id(),at)
+ if old==at or old.distance_to(at)>180.:return false
+ var l:=Vector2(r.pos)-Vector2(_wire_half_span(r),17.)
+ var h:=Vector2(r.pos)+Vector2(_wire_half_span(r),17.)
+ if maxf(at.x,old.x)<l.x or minf(at.x,old.x)>h.x or maxf(at.y,old.y)<l.y or minf(at.y,old.y)>h.y:return false
+ return Geometry2D.segment_intersects_segment(old,at,l,Vector2(h.x,l.y))!=null or Geometry2D.segment_intersects_segment(old,at,Vector2(h.x,l.y),h)!=null or Geometry2D.segment_intersects_segment(old,at,h,Vector2(l.x,h.y))!=null or Geometry2D.segment_intersects_segment(old,at,Vector2(l.x,h.y),l)!=null
 func deliver(kind:String,pos:Vector2,mods:Dictionary)->int:
  if world._is_lan_client() or not is_device(kind) or not pos.is_finite():return 0
  for id in devices.keys():
@@ -60,7 +76,7 @@ func deliver(kind:String,pos:Vector2,mods:Dictionary)->int:
  r.remaining=_duration(r)
  if kind=="field_lure" and _tier(r,"a",3):r.reserve=1
  if _ward(r):
-  r.reserve=(3 if kind=="field_lotus" else 5)+int(_tier(r,"a",1));r.seen={};r.started=false
+  r.reserve=(3+int(_tier(r,"a",1))) if kind=="field_lotus" else (12+4*int(_tier(r,"a",1)));r.seen={};r.started=false
  devices[id]=r
  _sync_art()
  return id
@@ -106,8 +122,9 @@ func action_for(p:PlayerEntity,shift:bool=false)->Dictionary:
   return {}
  if int(r.operator)>0:
   if int(r.operator)==p.player_index:return {"id":id,"action":"cancel","caption":"[E] ПРЕРВАТЬ"}
-  if _ward(r) and float(r.warmup)>.15:return {"id":id,"action":"confirm","caption":"[E] ПОДТВЕРДИТЬ НАПАРНИКУ"}
+  if _ward(r) and float(r.warmup)>.15:return {"id":id,"action":"confirm","caption":"[E] ПОМОЧЬ РАЗВЕРНУТЬ" if r.kind=="field_stasis" else "[E] ПОДТВЕРДИТЬ НАПАРНИКУ"}
   return {}
+ if r.kind=="field_stasis":return {"id":id,"action":"off" if r.active else "on","caption":"[E] СЛОЖИТЬ" if r.active else "[E] РАЗВЕРНУТЬ"}
  return {"id":id,"action":"off" if r.active else "on","caption":("[E] ОТКЛЮЧИТЬ" if _ward(r) else "[E] ПОГАСИТЬ") if r.active else "[E] ВКЛЮЧИТЬ"}
 func interact(p:PlayerEntity,shift:bool=false)->bool:
  if world._is_lan_client():return false
@@ -128,7 +145,7 @@ func interact(p:PlayerEntity,shift:bool=false)->bool:
    if not _eligible(operator) or operator.health<float(r.hp)-.01 or operator.global_position.distance_to(Vector2(r.origin))>13. or operator.global_position.distance_to(Vector2(r.pos))>REACH:return false
    r.warmup=minf(float(r.warmup),.15);r.coop_checker=p.player_index;r.coop_identity=p.get_instance_id()
   "on":
-   r.operator=p.player_index;r.hp=p.health;r.origin=p.global_position;r.erase("coop_checker");r.erase("coop_identity")
+   r.operator=p.player_index;r.hp=p.health;r.origin=p.global_position;r.activation_owner=p.player_index;r.erase("coop_checker");r.erase("coop_identity")
    r.warmup=.45 if ((r.kind=="field_lantern" and _tier(r,"b",1)) or (r.kind=="field_lure" and _tier(r,"b",2)) or (r.kind=="field_lotus" and _tier(r,"b",1)) or (r.kind=="field_stasis" and _tier(r,"b",2))) else 1.2
  _sync_art()
  return true
@@ -158,8 +175,12 @@ func tick(dt:float)->void:
      r.warmup=maxf(0.,float(r.warmup)-dt)
      if float(r.warmup)<=0.:
       r.operator=0;r.active=true
+      if r.kind=="field_stasis":r.wire_first=true
       if int(r.get("coop_checker",0))>0:
-       world.record_coop_action(p,world.rescue_owner(int(r.coop_checker),int(r.coop_identity)),"support","ward:"+str(id))
+       var helper:=world.rescue_owner(int(r.coop_checker),int(r.coop_identity))
+       if is_instance_valid(helper) and _eligible(helper) and helper.global_position.distance_to(Vector2(r.pos))<=REACH:
+        world.record_coop_action(p,helper,"support","ward:"+str(id))
+        if r.kind=="field_stasis" and _tier(r,"b",3) and not bool(r.get("started",false)):r.reserve=int(r.reserve)+4
        r.erase("coop_checker");r.erase("coop_identity")
       if _ward(r):r.started=true
       p.play_action_sound("CLICK.wav",240.,.5)
@@ -180,6 +201,7 @@ func tick(dt:float)->void:
     var actors:Array=get_tree().get_nodes_in_group("zombies")
     _update_lures(actors)
     _update_wards(actors)
+   else:_wire_previous.clear()
  _sync_art()
  _update_prompt()
  _tick_signal_audio(dt)
@@ -249,8 +271,8 @@ func _release_lure(id:int)->void:
    if z.current_target==root:z.current_target=null
  lure_members.erase(id)
 
-# Fantasy ward tokens apply existing non-damaging game statuses only.
-# Each individual NPC can receive at most one token from this prop.
+# Fictional game effects: lotus remains non-damaging; the illustrated
+# wire uses a bounded contact effect. Once per distinct infected actor.
 func _update_wards(actors:Array)->void:
  for id in devices:
   var r:Dictionary=devices[id]
@@ -258,14 +280,26 @@ func _update_wards(actors:Array)->void:
   var status:StringName=DamageSystem.STATUS_STUN if r.kind=="field_lotus" else DamageSystem.STATUS_SLOW
   for z in actors:
    if not z is ZombieEntity or z.is_dead or z.is_ground_emerging() or z.monster_id in ["queen","tank"]:continue
-   if r.seen.has(z.get_instance_id()) or z.has_status(status) or z.global_position.distance_squared_to(Vector2(r.pos))>_radius(r)*_radius(r):continue
+   if r.seen.has(z.get_instance_id()):continue
+   if r.kind=="field_stasis":
+    if ("submerged" in z and z.submerged) or not _wire_crossed(r,z):continue
+   elif z.has_status(status) or z.global_position.distance_squared_to(Vector2(r.pos))>_radius(r)*_radius(r):continue
    z.apply_status(status,1.8 if r.kind=="field_lotus" else (5. if _tier(r,"a",2) else 3.5))
    if not z.has_status(status):continue
    r.seen[z.get_instance_id()]=true
+   if r.kind=="field_stasis":
+    # Abstract HP event only; no new projectile, targeting or real device model.
+    var owner:=world._get_player_by_index(int(r.get("activation_owner",0)))
+    z.take_damage(minf(12.,z.max_health*.12),owner,Vector2.ZERO)
    r.reserve=int(r.reserve)-1
    if int(r.reserve)<=0:
     _expire_ward(r)
     break
+  if r.kind=="field_stasis":r.wire_first=false
+ _wire_previous.clear()
+ if devices.values().any(func(row):return row.kind=="field_stasis" and bool(row.active)):
+  for z in actors:
+   if z is ZombieEntity and not z.is_dead:_wire_previous[z.get_instance_id()]=z.global_position
 func _expire_ward(r:Dictionary)->void:
  var was_available:bool=int(r.reserve)>0 or bool(r.active)
  r.reserve=0;r.remaining=0.;r.active=false;r.operator=0;r.warmup=0.
@@ -304,6 +338,11 @@ func _sync_art()->void:
    indicator.position=Vector2(1,-12.)
    indicator.visible=bool(r.active)
    indicator.modulate.a=.4+.6*absf(sin(float(r.remaining)*lerpf(18.,5.,clampf(float(r.remaining)/8.,0.,1.))))
+  elif r.kind=="field_stasis":
+   var wire_sprite:Sprite2D=root.get_node("Prop")
+   wire_sprite.scale=Vector2(_wire_half_span(r)*2./320.,.44) if r.active else Vector2(.27,.30)
+   wire_sprite.position.y=-12.;wire_sprite.modulate=Color.WHITE if not _empty(r) else Color(.58,.58,.52,.70)
+   indicator.visible=false
   else:root.get_node("Prop").position.y=-32. if int(r.carrier)>0 else -15.
   indicator.color=(Color("#90c5b7") if r.kind=="field_stasis" else Color("#e5c777")) if r.active else Color("#675e48")
   if _ward(r):
@@ -322,12 +361,13 @@ func _sync_art()->void:
   status.visible=status_visible
   if status_visible:
    status.text="%s · %dс"%[_name(r.kind),ceili(float(r.remaining))]
-   if _ward(r):status.text="%s · %s · %d"%[_name(r.kind),"АКТИВЕН" if r.active else ("ПУСТ" if _empty(r) else "ГОТОВ"),int(r.reserve)]
+   if _ward(r):status.text="%s · %s · %d"%[_name(r.kind),("РАЗВЁРНУТ" if r.kind=="field_stasis" else "АКТИВЕН") if r.active else ("ИСЧЕРПАН" if _empty(r) else "ГОТОВ"),int(r.reserve)]
    if int(r.operator)>0:status.text="ЗАПУСК…"
    if r.active and (float(r.remaining)<10. or (_ward(r) and int(r.reserve)==1)) and (_tier(r,"a",3) or _tier(r,"b",3)):status.text="ЗАРЯД НА ИСХОДЕ · %d"% (int(r.reserve) if _ward(r) else ceili(float(r.remaining)))
 func _update_prompt()->void:
  prompt.hide()
  var p:=world._get_local_player()
+ if is_instance_valid(world._shared_supply_near(p)):return
  if is_instance_valid(world.field_crossings) and not world.field_crossings.action_for(p).is_empty():return
  if is_instance_valid(world.field_relays) and not world.field_relays.action_for(p).is_empty():return
  if is_instance_valid(world.field_stretchers) and not world.field_stretchers.action_for(p).is_empty():return

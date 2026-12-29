@@ -146,11 +146,11 @@ func _icon(tex:Texture2D,center:Vector2,extent:Vector2,tint:=Color.WHITE)->void:
 	var fitted:=dims*minf(extent.x/dims.x,extent.y/dims.y)
 	draw_texture_rect(tex,Rect2(center-fitted*.5,fitted),false,tint)
 
-func _actor(frames:SpriteFrames,animation:String,point:Vector2,height:float,grounded:=true)->void:
+func _actor(frames:SpriteFrames,animation:String,point:Vector2,height:float,grounded:=true,frame_rate:=8.0)->void:
 	if not frames.has_animation(animation):return
 	var n:=frames.get_frame_count(animation)
 	if n<=0:return
-	var frame:=frames.get_frame_texture(animation,int(elapsed*8)%n)
+	var frame:=frames.get_frame_texture(animation,int(elapsed*frame_rate)%n)
 	if grounded:
 		_icon(GameGroundShadow.CONTACT,point,Vector2(height*.44,height*.17))
 	_icon(frame,point-Vector2(0,height*.31),Vector2(height,height))
@@ -244,14 +244,24 @@ func _field_action_preview(h:float)->String:
 		_actor(HERO_FRAMES,"walk_2" if effect>0. else "stand_6",b+d,actor_height)
 		_icon(preload("res://assets/stratagems/field_stretcher_patient.svg"),(a+b)*.5+d-Vector2(0,15),Vector2(size.x*.30,64))
 		label="НОСИЛКИ / ДВА БОЙЦА НЕСУТ СПАСАЕМОГО"
-	elif item_id in ["field_lotus","field_stasis"]:
+	elif item_id=="field_stasis":
+		var center:=Vector2(size.x*.65,h*.73)
+		var deployed:=smoothstep(.65,1.8,elapsed)
+		var z:=Vector2(size.x*.72,h*.33).lerp(center+Vector2(12,-5),phase)+Vector2(0,12.*effect)
+		_actor(INFECTED_FRAMES,"walk_4",z,actor_height*.76,true,3.0 if elapsed>2.0 else 8.0)
+		_icon(_head,center-Vector2(0,8),Vector2(lerpf(75.,minf(140.,size.x*.44),deployed),48))
+		_actor(HERO_FRAMES,"walk_2" if elapsed<1.6 else "stand_2",Vector2(size.x*lerpf(.18,.28,deployed),h*.80),actor_height*.83)
+		_actor(HERO_FRAMES,"stand_2",Vector2(size.x*.18,h*.49),actor_height*.74)
+		if elapsed>2.0:_demo_meter(z-Vector2(0,actor_height*.72),1.-effect*.12,Color("#c2af70"))
+		label="ПОРОГ / РАЗВЁРТЫВАНИЕ" if elapsed<1.8 else "ПОРОГ / КОНТАКТ · ЗАМЕДЛЕНИЕ И УРОН"
+	elif item_id=="field_lotus":
 		_actor(HERO_FRAMES,"stand_2",a,actor_height)
 		_icon(_head,b-Vector2(0,10),Vector2(55,52))
 		if elapsed>1.8:_ring(b,40.,Color(.73,.80,.54,.8-effect*.3))
 		for i in 2:
 			var z:=Vector2(size.x*.89,h*.31+i*h*.25).lerp(b+Vector2(18+i*19,-24+i*24),phase)
 			_actor(INFECTED_FRAMES,"stand_6" if elapsed>2.0 else "walk_6",z,actor_height*.73)
-		label="КОЛЮЧИЙ ЛОТОС / ВРЕМЕННАЯ ОСТАНОВКА" if item_id=="field_lotus" else "ПОРОГ / ЗАМЕДЛЕНИЕ"
+		label="КОЛЮЧИЙ ЛОТОС / ВРЕМЕННАЯ ОСТАНОВКА"
 	else:
 		_actor(HERO_FRAMES,"stand_6",b,actor_height)
 		_actor(HERO_FRAMES,"walk_2" if moving else "stand_2",a,actor_height)

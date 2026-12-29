@@ -21,12 +21,15 @@ func configure(k:String,r:float,count:int,on:bool,highlight:bool)->void:
  queue_redraw()
 func _draw()->void:
  var col:=Color("#ceb078") if kind=="field_lotus" else Color("#81b7aa")
- if _pulse>0.:
+ if _pulse>0. and kind!="field_stasis":
   for i in 5:
    var direction:=Vector2.from_angle(TAU*i/5.)
    var center:=direction*(9.+(1.-_pulse)*13.)
    draw_colored_polygon(PackedVector2Array([center-direction*5.,center+direction.orthogonal()*3.,center+direction*4.,center-direction.orthogonal()*3.]),Color(col,_pulse*.7))
  if not active or charges<=0:return
+ if kind=="field_stasis":
+  # The physical illustration is the contact cue; no magic ground ring.
+  return
  # Small irregular ink marks, offset inside the ground area instead of
  # a solid high-contrast circle. They remain behind the game actors.
  for i in 12:

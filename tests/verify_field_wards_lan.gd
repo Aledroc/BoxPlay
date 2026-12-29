@@ -50,13 +50,13 @@ func _process(_dt:float)->void:
    w.mission_state["qa_ward_phase"]=1;step=2
   elif step==2 and ack>=1 and int(m.devices[uid].operator)==2:
    var confirmed:bool=m.interact(p);m.tick(.2)
-   check(confirmed and m.devices[uid].active and m.art[uid].get_node("WardGround").active,"guest starts, host confirms")
-   var z:=w.spawn_zombie(Vector2(m.devices[uid].pos)+Vector2(24,0),"normal",false);z.set_physics_process(false);m.tick(.6)
-   check(z.has_status(DamageSystem.STATUS_SLOW) and int(m.devices[uid].reserve)==4,"one authoritative game status")
+   check(confirmed and m.devices[uid].active and m.art[uid].get_node("WardGround").active and int(m.devices[uid].reserve)==16,"guest starts, host confirms and adds four contacts")
+   var z:=w.spawn_zombie(Vector2(m.devices[uid].pos)+Vector2(24,0),"normal",false);z.set_physics_process(false);var hp:=z.health;m.tick(.6)
+   check(z.has_status(DamageSystem.STATUS_SLOW) and z.health<hp and int(m.devices[uid].reserve)==15,"one authoritative virtual contact effect")
    w.mission_state["qa_ward_phase"]=2;step=3
   elif step==3 and ack>=2:
    var e:=InputEventKey.new();e.keycode=KEY_E;e.pressed=true;w._input(e);m.tick(8.)
-   check(not m.devices[uid].active and int(m.devices[uid].reserve)==4,"host turns guest ward off without spending")
+   check(not m.devices[uid].active and int(m.devices[uid].reserve)==15,"host turns guest ward off without spending")
    w.mission_state["qa_ward_phase"]=3;step=4
   elif step==4 and ack>=3:finish()
  else:
@@ -65,9 +65,9 @@ func _process(_dt:float)->void:
    uid=int(m.devices.keys()[0]);check(m.art.has(uid),"real ground prop received")
    nm.send_client_weapon_action("field_device",0);nm.send_client_weapon_action("qa_ward",1);step=2
   elif step==2 and stage==2 and m.devices[uid].active:
-   if int(m.devices[uid].reserve)!=4:return
-   check(m.art[uid].get_node("WardGround").active and m.art[uid].get_node("WardGround").charges==4,"guest sees active field and authoritative count")
+   if int(m.devices[uid].reserve)!=15:return
+   check(m.art[uid].get_node("WardGround").active and m.art[uid].get_node("WardGround").charges==15,"guest sees active field and authoritative count")
    nm.send_client_weapon_action("qa_ward",2);step=3
   elif step==3 and stage==3 and not m.devices[uid].active:
-   check(not m.art[uid].get_node("WardGround").active and int(m.devices[uid].reserve)==4,"guest sees host shutdown and same stock")
+   check(not m.art[uid].get_node("WardGround").active and int(m.devices[uid].reserve)==15,"guest sees host shutdown and same stock")
    nm.send_client_weapon_action("qa_ward",3);step=4;await get_tree().create_timer(.7).timeout;finish()
