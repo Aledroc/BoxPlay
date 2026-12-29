@@ -760,23 +760,45 @@ static func _flush_actor_contours()->void:
 static func actor_part_outline(part:Sprite2D,inv:Transform2D,ground:Vector2,size:Vector2)->PackedVector2Array:
 	var tex:=part.texture
 	var outline:PackedVector2Array
+	var local_points:PackedVector2Array
+	var rect:=part.get_rect()
+	var flip_h:=part.flip_h
+	var flip_v:=part.flip_v
 	if tex is AtlasTexture and tex.atlas:
 		var id:=tex.get_instance_id()
 		var region:Rect2=tex.region
 		var atlas_id:int=tex.atlas.get_instance_id()
 		var cached:Array=_actor_outline_cache.get(id,[])
-		if cached.size()==3 and cached[0]==region and cached[1]==atlas_id:
+		if cached.size()>=3 and cached[0]==region and cached[1]==atlas_id:
 			outline=cached[2]
 		else:
 			outline=footprint(tex).contour
 			if _actor_outline_cache.size()>=ACTOR_OUTLINE_CACHE_LIMIT:_actor_outline_cache.clear()
-			_actor_outline_cache[id]=[region,atlas_id,outline]
-	else:
-		outline=footprint(tex).contour
-	var rect:=part.get_rect()
+			cached=[region,atlas_id,outline]
+			_actor_outline_cache[id]=cached
+		# The rect-relative point and mirroring are independent of pose.
+		# Preserve the original floating-point operations and order; only
+		# reuse their identical input to the live affine transform.
+		if cached.size()==7 and cached[3]==rect and cached[4]==flip_h and cached[5]==flip_v:
+			local_points=cached[6]
+		else:
+			for q in outline:
+				if flip_h:q.x=rect.size.x-q.x
+				if flip_v:q.y=rect.size.y-q.y
+				local_points.append(rect.position+q)
+			cached.resize(7)
+			cached[3]=rect
+			cached[4]=flip_h
+			cached[5]=flip_v
+			cached[6]=local_points
+		var xf:=inv*part.global_transform
+		var poly:=PackedVector2Array()
+		for q in local_points:
+			poly.append((xf*q-ground)/size)
+		return poly
+	# Non-atlas textures retain the original path.
+	outline=footprint(tex).contour
 	var xf:=inv*part.global_transform
-	var flip_h:=part.flip_h
-	var flip_v:=part.flip_v
 	var poly:=PackedVector2Array()
 	for q in outline:
 		if flip_h:q.x=rect.size.x-q.x

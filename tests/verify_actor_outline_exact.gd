@@ -10,6 +10,12 @@ func legacy(part:Sprite2D,inv:Transform2D,ground:Vector2,size:Vector2)->PackedVe
 		if part.flip_v:q.y=rect.size.y-q.y
 		poly.append((xf*(rect.position+q)-ground)/size)
 	return poly
+var actor_us:=0
+func measured(part:Sprite2D,inv:Transform2D,ground:Vector2,size:Vector2)->PackedVector2Array:
+	var start:=Time.get_ticks_usec()
+	var result:=GameGroundShadow.actor_part_outline(part,inv,ground,size)
+	actor_us+=Time.get_ticks_usec()-start
+	return result
 func run()->void:
 	var z:=load("res://entities/zombie.tscn").instantiate() as CreatureBase
 	add_child(z);z.set_physics_process(false);z.visual_root.set_process(false)
@@ -30,7 +36,7 @@ func run()->void:
 				for part in rig.illustration_sprites():
 					if not is_instance_valid(part) or not part.texture or not part.is_visible_in_tree():continue
 					count+=1
-					if GameGroundShadow.actor_part_outline(part,inv,ground,size)!=legacy(part,inv,ground,size):failures+=1
+					if measured(part,inv,ground,size)!=legacy(part,inv,ground,size):failures+=1
 	# Explicit in-place atlas region mutation and flip coverage.
 	var art:=Sprite2D.new()
 	add_child(art)
@@ -43,11 +49,21 @@ func run()->void:
 	art.texture=atlas
 	for region in [Rect2(0,0,16,16),Rect2(16,0,16,16),Rect2(0,0,16,16)]:
 		atlas.region=region
-		for h in [false,true]:
-			for v in [false,true]:
-				art.flip_h=h;art.flip_v=v
-				count+=1
-				if GameGroundShadow.actor_part_outline(art,Transform2D.IDENTITY,Vector2.ZERO,Vector2.ONE)!=legacy(art,Transform2D.IDENTITY,Vector2.ZERO,Vector2.ONE):failures+=1
+		for center in [false,true]:
+			art.centered=center
+			for offset in [Vector2.ZERO,Vector2(3.125,-5.43),Vector2(-1.81,6.12)]:
+				art.offset=offset
+				for h in [false,true]:
+					for v in [false,true]:
+						art.flip_h=h;art.flip_v=v
+						for repeat in 5:
+							art.position=Vector2(repeat*7.7,repeat*5.2)
+							art.rotation=repeat*.13
+							var inv:=Transform2D(.17,Vector2(13.45,3.98)).affine_inverse()
+							var ground:=Vector2(3.27,8.15)
+							var size:=Vector2(44.2,49.87)
+							count+=1
+							if measured(art,inv,ground,size)!=legacy(art,inv,ground,size):failures+=1
 	if count<3000:failures+=1
-	print("ACTOR_OUTLINE_EXACT count=",count," failures=",failures)
+	print("ACTOR_OUTLINE_EXACT count=",count," failures=",failures," actor_us=",actor_us)
 	get_tree().quit(0 if failures==0 else 1)
