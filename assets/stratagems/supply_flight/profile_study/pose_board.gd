@@ -50,6 +50,12 @@ var bag:Sprite2D
 var wear:Wear
 var strands:Array[Line2D]=[]
 var age:=0.
+# Chief and Deadpool have much wider actual shoulder joints. Their
+# separate fitting gesture keeps the far hand at its own shoulder.
+var legacy_fitting:=false
+var _loose_bottom_px:=0.
+var legacy_contact_error:=0.
+var legacy_foot_error:=0.
 var active_direction:=2
 var support_gap:=0.
 var first_fitted:=0.
@@ -70,6 +76,9 @@ func bind_live(body:HeroBase)->void:
  set_process(false)
 func setup_art()->void:
  bag=Sprite2D.new();bag.texture=Cloth.loose_view(target_direction,pack_id);bag.z_index=7;bag.scale=Vector2.ONE*.179;add_child(bag)
+ if legacy_fitting:
+  var im:=bag.texture.get_image()
+  if im and not im.is_empty():_loose_bottom_px=float(im.get_used_rect().end.y)-bag.texture.get_size().y*.5
  wear=Wear.new();wear.attach(rig);wear.equip(pack_id,posmod(target_direction-2,8));wear.modulate.a=0.
  for i in 4:
   var line:=Line2D.new();line.name="ClothLoop"+str(i)
@@ -205,6 +214,8 @@ func cloth_path(index:int,eye:Vector2,end:Vector2,belly:Vector2,alpha:float,z:in
 
 func pose(sec:float)->void:
  if not rig:return
+ if legacy_fitting:
+  _legacy_pose(clampf(sec,0.,FINISH));return
  var t:=clampf(sec,0.,FINISH)
  var k:=record(t);var oct:=int(k[1]);active_direction=oct
  var f:=Vector2.from_angle(PI*.25*oct)
@@ -333,3 +344,98 @@ func pose(sec:float)->void:
   for line:Line2D in strands:line.hide()
  if t>.43 and t<.53:
   grab_error=maxf(palm("left").distance_to(end_l),palm("right").distance_to(end_r))
+
+
+# An authored one-hand lift and independent strap fastening for the two
+# legacy silhouettes. Use their actual neutral hip, ankle and shoulder
+# sockets, not the narrow shared character's screen coordinates.
+func _legacy_pose(t:float)->void:
+ var oct:=target_direction
+ active_direction=oct
+ var f:=Vector2.from_angle(PI*.25*oct)
+ rig.update_pose(oct,f,Vector2.ZERO,false,false,1./30.,Color.WHITE)
+ var root:=joint("torso")
+ var hip:Vector2=rig._bases["pelvis"]
+ var hip_world:Vector2=rig._skeleton.to_global(Vector2(rig._bases["torso"])+hip)
+ var foot_world:Dictionary={}
+ for limb in ["left","right"]:
+  var base:Vector2=rig._bases["torso"]+rig._bases["thigh_"+limb]+rig._bases["shin_"+limb]+rig._bases["foot_"+limb]
+  foot_world[limb]=rig._skeleton.to_global(base)
+ var yaw:=PI*.25*float(oct-4)
+ var side:=1. if cos(yaw)>.15 or (absf(cos(yaw))<=.15 and sin(yaw)<0.) else -1.
+ var first:="right" if side>0. else "left"
+ var second:="left" if first=="right" else "right"
+ var first_i:=1 if first=="right" else 0
+ var second_i:=1-first_i
+ var unit:=rig._skeleton.global_scale.x/.25
+ var bend:=smoothstep(.13,.49,t)*(1.-smoothstep(.74,1.30,t))
+ var upper_lean:=.43*side*bend
+ # Keep both boots planted in their original, asymmetric lanes; lower
+ # the actual pelvis rather than sliding the torso or scaling limbs.
+ var waist:=hip_world+Vector2(side*1.6,4.7)*unit*bend
+ root.rotation=upper_lean
+ root.position=rig._skeleton.to_local(waist)-hip.rotated(root.rotation)
+ direct("head",-root.rotation*.82+.13*side*bend,6)
+ direct("pelvis",-.20*root.rotation,1)
+ for limb in ["left","right"]:
+  foot(limb,to_local(Vector2(foot_world[limb])),f,t)
+ legacy_foot_error=maxf(joint("foot_left").global_position.distance_to(foot_world.left),joint("foot_right").global_position.distance_to(foot_world.right))
+ wear.face(oct)
+ var bag_scale:=wear.global_scale.x
+ bag.global_scale=Vector2.ONE*bag_scale
+ var floor_y:float=maxf(float(foot_world.left.y),float(foot_world.right.y))+2.0*unit
+ var neutral_shoulder:Vector2=rig._skeleton.to_global(Vector2(rig._bases["torso"])+rig._bases["upper_arm_"+first])
+ var ground:=Vector2(neutral_shoulder.x+side*2.7*unit,floor_y-_loose_bottom_px*bag_scale)
+ var thigh:=Vector2(waist.x+side*9.5*unit,waist.y+1.6*unit)
+ var above:=neutral_shoulder+Vector2(side*3.8,6.1)*unit
+ var path:=ground.lerp(thigh,smoothstep(.48,.86,t)).lerp(above,smoothstep(.86,1.35,t))
+ var seat:=smoothstep(1.43,SEATED,t)
+ path=path.lerp(wear.wear_center_world(),seat)
+ bag.global_position=path;bag.rotation=-side*.13*sin(PI*smoothstep(.42,1.38,t))*(1.-seat)+wear.global_rotation*seat
+ var reveal:=smoothstep(SEATED-.025,SEATED+.11,t)
+ bag.modulate.a=1.-reveal;bag.visible=reveal<.999
+ wear.modulate.a=reveal;wear.visible=reveal>.001
+ bag.z_index=1 if t<.46 else 3 if t<1.53 else wear.z_index
+ first_fitted=smoothstep(1.32,1.67,t)
+ second_fitted=smoothstep(1.65,2.13,t)
+ var shoulder_a:=joint("upper_arm_"+first).global_position
+ var shoulder_b:=joint("upper_arm_"+second).global_position
+ var pull:=Vector2(-side*.65,-1.05)*unit
+ var grip:=bag.to_global(strap_anchor(oct,first_i,true))+pull
+ var hand_a:=grip.lerp(shoulder_a+Vector2(side*.55,1.6)*unit,first_fitted)
+ var hand_b:=shoulder_b+Vector2(-side*.70,2.6)*unit
+ # Hand A lifts; the wider far arm never crosses the chest on pickup.
+ var reach_a:=smoothstep(.16,.45,t)*(1.-smoothstep(1.87,FINISH,t))
+ var reach_b:=smoothstep(1.45,1.84,t)*(1.-smoothstep(2.17,FINISH,t))
+ arm(first,hand_a,-side,true,reach_a)
+ arm(second,hand_b,side,false,reach_b)
+ var palm_a:=palm(first)
+ # Once grasped, pull the loose fabric along with the actual solved
+ # palm. The pack cannot float away from it even if the old arm's
+ # proportions differ. Release this constraint only as it seats.
+ var grip_weight:=smoothstep(.40,.48,t)*(1.-smoothstep(1.35,1.54,t))
+ var shift:Vector2=palm_a-(bag.to_global(strap_anchor(oct,first_i,true))+pull)
+ bag.global_position+=shift*grip_weight
+ legacy_contact_error=palm_a.distance_to(bag.to_global(strap_anchor(oct,first_i,true))+pull)
+ if t>.42 and t<1.54:
+  rig.get_part("hand_"+first).z_index=5
+  rig.get_part("forearm_"+first).z_index=4
+ # Two loops originate from their same authored body-facing cloth plane.
+ # Near palm grips the first; the far loop arrives at its own shoulder.
+ var eye_a:=bag.to_global(strap_anchor(oct,first_i,true))
+ var belly_a:=bag.to_global(strap_anchor(oct,first_i,false))
+ var eye_b:=bag.to_global(strap_anchor(oct,second_i,true))
+ var belly_b:=bag.to_global(strap_anchor(oct,second_i,false))
+ var a_end:=eye_a+Vector2(-side*.5,4.)*unit
+ a_end=a_end.lerp(palm_a,smoothstep(.21,.46,t)).lerp(shoulder_a,first_fitted)
+ var b_end:=eye_b+Vector2(side*.55,4.)*unit
+ b_end=b_end.lerp(palm(second),smoothstep(1.45,1.82,t)).lerp(shoulder_b,second_fitted)
+ # During the transfer the inner attachment passes behind the torso.
+ # Hide the long cloth arcs there; the proper separate shoulder ribbon
+ # layer of the fitted prop takes over. Never draw both across the chest.
+ var layer:=bag.z_index+1 if oct not in [5,6,7] else bag.z_index-2
+ if t>1.43:layer=mini(layer,rig.get_part("torso").z_index-2)
+ cloth_path(first_i,eye_a,a_end,belly_a,1.-smoothstep(SEATED-.035,SEATED+.12,t),layer)
+ cloth_path(second_i,eye_b,b_end,belly_b,1.-smoothstep(2.04,2.22,t),layer)
+ if t>=FINISH:
+  finish_live(oct)

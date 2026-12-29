@@ -31,6 +31,10 @@ func visit(node:Node,parent_z:int,parent_mod:Color,origin:Vector2,rows:Array)->v
    var tx:Transform2D=node.global_transform
    var r:Rect2=node.get_rect()
    rows.append({"name":str(node.name),"path":exported[id],"z":z,"order":rows.size(),"rect":[r.position.x,r.position.y,r.size.x,r.size.y],"x":pair(tx.x),"y":pair(tx.y),"origin":pair(tx.origin-origin),"flip_h":node.flip_h,"flip_v":node.flip_v,"color":rgba(tint*node.self_modulate)})
+ if node is Line2D and node.is_visible_in_tree() and node.points.size()>1:
+  var points:Array=[]
+  for point in node.points:points.append(pair(node.to_global(point)-origin))
+  rows.append({"name":str(node.name),"line":points,"z":z,"order":rows.size(),"width":node.width*node.global_scale.x,"color":rgba(tint*node.self_modulate*node.default_color)})
  for child in node.get_children():visit(child,z,tint,origin,rows)
 func export_pose(p:PlayerEntity,id:String,stage:String)->void:
  if dst.is_empty():return
@@ -89,17 +93,47 @@ func run()->void:
   mgr.drop_for(p);v._sync_visuals(.04)
   # Retain clean field state for the next independent pickup.
   mgr.packs.erase(uid);mgr._sync_art()
- # Two remaining older hero atlases have a different skeleton.
- # Confirm fitted art is safe, without claiming their unsupported gesture.
+ # The legacy skin has its own measured shoulder spacing and foot
+ # lanes. Exercise actual pickups in all eight directions, alternating
+ # the six physical packs. No shared-layout flag is changed.
  for skin in ["chief","deadpool"]:
   p.skin_id=skin;v.character_skin="auto";v._sync_visuals(.04)
-  var id:int=mgr.deliver("pack_medical",origin,{})
-  p.global_position=mgr.packs[id].pos;p.facing_direction=Vector2.UP
-  var e:=InputEventKey.new();e.keycode=KEY_E;e.pressed=true;w._input(e)
-  v._sync_visuals(.04)
-  var board:Node2D=v._backwear_board
-  check(mgr._owned(p.player_index)==id and not v._body_rig.uses_reference_pose() and not p.is_fitting_backwear() and is_instance_valid(board) and board.wear.visible and not board.bag.visible,"legacy "+skin+" retains correct fitted picture without incompatible gesture")
-  mgr.drop_for(p);v._sync_visuals(.04);mgr.packs.erase(id);mgr._sync_art()
+  var legacy_ok:=true
+  var max_contact:=0.
+  var max_foot:=0.
+  var max_step:=0.
+  for oct in 8:
+   var name:String=kinds[oct%kinds.size()]
+   var id:int=mgr.deliver(name,origin,{})
+   p.global_position=mgr.packs[id].pos;p.facing_direction=Vector2.from_angle(oct*PI/4.)
+   v._sync_visuals(.04)
+   var e:=InputEventKey.new();e.keycode=KEY_E;e.pressed=true;w._input(e)
+   step(v,.18)
+   var board:Node2D=v._backwear_board
+   var started:bool=mgr._owned(p.player_index)==id and not v._body_rig.uses_reference_pose() and p.is_fitting_backwear() and is_instance_valid(board) and board.legacy_fitting and board.bag.visible
+   if not started:
+    check(false,"legacy starts actual pickup pose: "+skin+" oct "+str(oct));get_tree().quit(1);return
+   var previous_bag:Vector2=board.bag.global_position
+   for i in 65:
+    step(v,1./30.)
+    if v.is_fitting_backwear():
+     max_foot=maxf(max_foot,board.legacy_foot_error)
+     if board.bag.visible:max_step=maxf(max_step,board.bag.global_position.distance_to(previous_bag))
+     previous_bag=board.bag.global_position
+     if v._backwear_age>1.44 and oct not in [5,6,7]:
+      for line in board.strands:legacy_ok=legacy_ok and (not line.visible or line.z_index<v._body_rig.get_part("torso").z_index)
+     if v._backwear_age>.50 and v._backwear_age<1.34:max_contact=maxf(max_contact,board.legacy_contact_error)
+     for part in v._body_rig.ORDER:
+      var art:Sprite2D=v._body_rig.get_part(part)
+      legacy_ok=legacy_ok and is_instance_valid(art) and art.is_visible_in_tree() and art.texture!=null
+     if oct in [0,2,5,6] and i in [9,20,34,48,58]:
+      export_pose(p,skin+"_"+str(oct),str(i))
+   step(v,.22)
+   legacy_ok=legacy_ok and not p.is_fitting_backwear() and board.wear.visible and not board.bag.visible and board.wear.rendered_direction==oct
+   if oct in [0,2,5,6]:export_pose(p,skin+"_"+str(oct),"fitted")
+   mgr.drop_for(p);v._sync_visuals(.04);mgr.packs.erase(id);mgr._sync_art()
+  print("LEGACY_FIT ",skin," max_palm_contact=",max_contact," max_planted_ankle_error=",max_foot," max_pack_step=",max_step)
+  check(legacy_ok and max_contact<.15 and max_foot<.6 and max_step<3.8,"legacy "+skin+" all octants; fitted art, palm contacts and planted ankles")
  if not dst.is_empty():
   var f:=FileAccess.open(dst+"/poses.json",FileAccess.WRITE);f.store_string(JSON.stringify(records));f.close()
  print("SUPPORT_FIT_RESULT failures=",failures," poses=",records.size())

@@ -18,8 +18,9 @@ var observed:Dictionary={}
 var board_ids:Dictionary={}
 var ages:Dictionary={}
 var ready_at:=0
+var legacy_skins:=false
 func _ready()->void:
- process_mode=Node.PROCESS_MODE_ALWAYS;host=not "--client" in OS.get_cmdline_user_args()
+ process_mode=Node.PROCESS_MODE_ALWAYS;host=not "--client" in OS.get_cmdline_user_args();legacy_skins="--legacy-skins" in OS.get_cmdline_user_args()
  nm=get_node("/root/NetworkManager");nm.local_player_skin="gijoe";get_tree().current_scene=null
  nm.client_weapon_action_received.connect(func(_peer,id,value):if id=="qa_pack_fit":ack=maxi(ack,int(value)))
  start=Time.get_ticks_msec()
@@ -43,6 +44,7 @@ func watch(p:PlayerEntity,kind:String)->void:
  if v.is_fitting_backwear() and is_instance_valid(v._backwear_board) and v._backwear_id==kind:
   var board:Node2D=v._backwear_board
   if not observed.has(slot):
+   check(board.legacy_fitting==legacy_skins,"expected fitting rig for slot %d"%slot)
    check(board.bag.visible and board.pack_id==kind and not p.is_fitting_backwear() if p.is_remote_controlled or p.is_network_puppet else board.bag.visible and board.pack_id==kind,"correct transient art and remote input remains unblocked slot %d %s"%[slot,kind])
    observed[slot]=true
    board_ids[slot]=board.get_instance_id()
@@ -68,7 +70,7 @@ func _process(_dt:float)->void:
   if not is_instance_valid(w):return
   w.set_process(false);w.set_physics_process(false);w._end_intro();w.phase="station";w.station_index=0;w.field_terminals_enabled=false;ready_at=now
   for actor in w.players:
-   actor.set_physics_process(false);actor.input_locked=false;actor.skin_id="gijoe";actor.visual_root.character_skin="auto"
+   actor.set_physics_process(false);actor.input_locked=false;actor.skin_id=("chief" if actor.player_index==1 else "deadpool") if legacy_skins else "gijoe";actor.visual_root.character_skin="auto"
   if not host:step=1;nm.send_client_weapon_action("qa_pack_fit",0)
  if not w.is_inside_tree():return
  var p:=w._get_player_by_index(1);var q:=w._get_player_by_index(2)

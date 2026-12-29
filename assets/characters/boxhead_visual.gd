@@ -520,13 +520,16 @@ func _sync_backwear(actor:Node,dir8:int,delta:float,suspended:bool)->bool:
 		_backwear_board=load(BACKWEAR_BOARDS[id]).new()
 		_backwear_board.live_mode=true
 		# The vest gesture has two approved moving views. Its fitted art has all eight.
-		if field_pack:_backwear_board.pack_id=id
+		if field_pack:
+			_backwear_board.pack_id=id
+			_backwear_board.legacy_fitting=_active_skin in ["chief","deadpool"] and not _body_rig.uses_reference_pose()
 		_backwear_board.target_direction=dir8 if id!="flak_m69" else (0 if dir8 in [0,4] else 1)
 		_backwear_board.expanded_hand_views=id=="prc25"
 		add_child(_backwear_board)
 		_backwear_board.bind_live(_body_rig)
 		for art in _backwear_board.fitted_art():art.material=_illustration_light
-		_backwear_age=0. if requested and _body_rig.uses_reference_pose() and (field_pack or not network_actor) else -1.
+		var compatible:bool=_body_rig.uses_reference_pose() or (field_pack and _backwear_board.legacy_fitting)
+		_backwear_age=0. if requested and compatible and (field_pack or not network_actor) else -1.
 		_backwear_fit_at_ms=int(actor.get_meta("operation_backwear_fit_at_ms",0))
 		actor.set_meta("operation_backwear_animate",false)
 		if actor.has_meta("operation_backwear_fit_at_ms"):actor.remove_meta("operation_backwear_fit_at_ms")
