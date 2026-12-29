@@ -115,7 +115,7 @@ func _process(_delta:float)->void:
 		local.input_locked=false;world._update_dispatch_prompt(local)
 		_e()
 		var panel:Control=world._field_terminal
-		var ok:bool=is_instance_valid(panel) and panel.visible and local.input_locked and panel.puzzle.kind=="stamps"
+		var ok:bool=is_instance_valid(panel) and panel.visible and local.input_locked and panel.puzzle.kind=="dispatch_receipts" and panel.puzzle.target==[0,1,2]
 		_check(ok,"E opens "+str(offer.key))
 		if not ok:get_tree().quit(1);return
 		if "--capture" in OS.get_cmdline_user_args():
@@ -123,9 +123,9 @@ func _process(_delta:float)->void:
 			world.camera.global_position=local.global_position;world.camera.reset_smoothing();world.camera.force_update_scroll()
 			for i in 5:await get_tree().process_frame
 			await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_png("/tmp/lotus-terminal-lan/client-stamps.png")
+			get_viewport().get_texture().get_image().save_png("/tmp/lotus-terminal-lan/client-receipts.png")
 			busy=false
-		for i in panel.puzzle.scramble.duplicate():panel._stamp_press(int(i))
+		panel.command("confirm")
 		_check(not panel.visible and not local.input_locked,"guest regains control")
 	nm.send_client_ping(Vector2(-10000.,float(n)))
 
@@ -152,7 +152,7 @@ func _advance(n:int)->void:
 			if not world._perform_dispatch_action(local,task.index*4+i+1):_check(false,"actual dispatch receipt");get_tree().quit(1);return
 		_check(int(task.state.dispatch_count)==3,"host completes preparatory receipts")
 		local.global_position=world.landing_pos;remote.global_position=desk
-		key="dispatch_registry"
+		key="dispatch_receipts"
 	world._publish_mission_state(task if n==2 else null)
 	nm.send_world_event("qa_terminal_expected",{"step":n,"key":key,"pos":remote.global_position})
 	world._broadcast_world_snapshot()

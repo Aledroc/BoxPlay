@@ -40,13 +40,20 @@ func _run()->void:
 	check(obj.state.dispatch_terminal_started and not p.input_locked and obj.field_terminal_offer().is_empty(),"journal opens independently; no generic ledger popup")
 	for i in [0,1]:
 		p.global_position=points[i];press_e(w)
-	check(obj.state.dispatch_count==3 and obj.state.dispatch_desk.texture==MissionObjective.DISPATCH_DESK_ART[3] and obj.field_terminal_offer().get("key","")=="dispatch_registry","all three named receipts and real desk unlock original final registry")
+	check(obj.state.dispatch_count==3 and obj.state.dispatch_desk.texture==MissionObjective.DISPATCH_DESK_ART[3] and obj.field_terminal_offer().get("key","")=="dispatch_receipts","all three named receipts and real desk unlock original final registry")
 	p.global_position=desk;press_e(w)
 	var panel:Control=w._field_terminal
-	var opened:bool=is_instance_valid(panel) and panel.visible and panel.puzzle.kind=="stamps"
+	var opened:bool=is_instance_valid(panel) and panel.visible and panel.puzzle.kind=="dispatch_receipts" and panel.puzzle.target==[0,1,2]
 	check(opened,"existing final registry opens through E")
 	if not opened:get_tree().quit(1);return
-	for v in panel.puzzle.scramble.duplicate():panel._stamp_press(int(v))
+	check(panel.puzzle.values.is_empty() and not obj.state.dispatch_terminal_verified,"viewing receipts does not sign")
+	var art_ok:=true
+	for i in 3:
+		var picture:TextureRect=panel._tiles.get_child(i).get_child(0).get_child(0)
+		art_ok=art_ok and picture.texture==MissionObjective.DISPATCH_TICKET_ART[i]
+	check(art_ok,"three actual document images; no stamp grid")
+	check(not w._field_record_matches(obj.field_terminal_offer(),[0,2]),"partial submission rejected")
+	panel.command("confirm")
 	p.global_position=desk+Vector2(120,120);obj.tick(6.1)
 	check(obj.stage==1 and obj.state.dispatch_verified and not obj.done and not panel.visible and not p.input_locked,"processing completes away from desk, existing next stage")
 	print("DISPATCH_PHYSICAL_RESULT seed=",picked," failures=",failed)

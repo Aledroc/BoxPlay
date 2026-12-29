@@ -51,6 +51,6 @@ func _run()->void:
 	press_e(w)
 	check(obj.state.dispatch_found==[true,true,false] and obj.state.dispatch_count==2 and obj.state.dispatch_desk.texture==MissionObjective.DISPATCH_DESK_ART[2],"independent cooperative receipt collection")
 	p.global_position=points[2];press_e(w)
-	check(obj.field_terminal_offer().get("key","")=="dispatch_registry" and w._dispatch_action_options(obj).is_empty(),"no stale receipt prompts after completion")
+	check(obj.field_terminal_offer().get("key","")=="dispatch_receipts" and w._dispatch_action_options(obj).is_empty(),"no stale receipt prompts after completion")
 	print("DISPATCH_GUIDANCE_RESULT seed=",picked," failures=",failures)
 	get_tree().quit(0 if failures==0 else 1)

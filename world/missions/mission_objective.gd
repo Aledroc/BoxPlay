@@ -1647,7 +1647,12 @@ func field_terminal_offer()->Dictionary:
 			return {"key":"upload_stamp","kind":"timing","pos":zone,"title":"АРХИВ  /  КОНТРОЛЬНЫЕ ПЕЧАТИ"}
 	if mode=="deliver" and stage==0:
 		if bool(state.get("dispatch_terminal_started",false)) and int(state.get("dispatch_count",0))==3 and not bool(state.get("dispatch_terminal_verified",false)):
-			return {"key":"dispatch_registry","kind":"stamps","pos":state.get("dispatch_base",zone),"title":"ПОЛЕВОЙ СТОЛ  /  ПОДТВЕРЖДЕНИЕ ЗАПИСИ"}
+			var actual:Array=[]
+			var found:Array=state.get("dispatch_found",[])
+			for i in mini(found.size(),DISPATCH_TICKET_ART.size()):
+				if bool(found[i]):actual.append(i)
+			if actual.size()==3:
+				return {"key":"dispatch_receipts","kind":"dispatch_receipts","pos":state.get("dispatch_base",zone),"title":"ПОЛЕВОЙ СТОЛ  /  РЕЕСТР СНАБЖЕНИЯ","target":actual}
 	if mode=="clear" and stage==0:
 		if not bool(state.get("survey_terminal_started",false)):
 			var cells:Array=[]
@@ -1853,7 +1858,7 @@ func apply_remote_field_terminal_confirm(key: String) -> bool:
 		"upload_note": state["upload_terminal_started"] = true
 		"upload_seals": state["upload_terminal_verified"] = true
 		"dispatch_labels": state["dispatch_terminal_started"] = true
-		"dispatch_register": state["dispatch_terminal_verified"] = true
+		"dispatch_register","dispatch_registry","dispatch_receipts": state["dispatch_terminal_verified"] = true
 		"survey_map","survey_chart": state["survey_terminal_started"] = true
 		"survey_register": state["survey_terminal_verified"] = true
 		"warehouse_stock": state["warehouse_terminal_started"] = true

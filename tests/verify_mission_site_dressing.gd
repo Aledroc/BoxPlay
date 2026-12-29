@@ -89,7 +89,7 @@ func _run()->void:
 	for i in 3:
 		p.global_position=task.state.dispatch_points[i]
 		check(w._perform_dispatch_action(p,task.index*4+i+1),"real receipt %d"%i)
-	check(task.state.dispatch_count==3 and task.field_terminal_offer().get("key","")=="dispatch_registry","same original final receipt")
+	check(task.state.dispatch_count==3 and task.field_terminal_offer().get("key","")=="dispatch_receipts","same original final receipt")
 	print("MISSION_SITE_RESULT seed=",actual_seed," level=",actual_level," failures=",failures)
 	w.queue_free();await get_tree().process_frame
 	get_tree().quit(0 if failures==0 else 1)

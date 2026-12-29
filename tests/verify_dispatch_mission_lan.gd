@@ -114,7 +114,7 @@ func advance(n:int)->void:
 		5:
 			host.global_position=target.zone;client.global_position=target.state.dispatch_base
 			assert(world._perform_dispatch_action(client,target.index*4))
-			assert(target.confirm_field_terminal("dispatch_registry"))
+			assert(target.confirm_field_terminal("dispatch_receipts"))
 			client.global_position+=Vector2(120,120);target.tick(3.0)
 			assert(is_equal_approx(float(target.state.dispatch_hold),3.0))
 		6:

@@ -97,15 +97,18 @@ func _process(_delta:float)->void:
 			guest.global_position=task.state.dispatch_points[2]
 			step=2;publish(2)
 		elif step==2 and int(task.state.dispatch_count)==3:
-			check(task.field_terminal_offer().get("key","")=="dispatch_registry" and task.state.dispatch_desk.texture==MissionObjective.DISPATCH_DESK_ART[3],"real three receipts unlock existing registry")
+			check(task.field_terminal_offer().get("key","")=="dispatch_receipts" and task.state.dispatch_desk.texture==MissionObjective.DISPATCH_DESK_ART[3],"real three receipts unlock existing registry")
 			guest.global_position=task.state.dispatch_base
 			step=3;publish(3)
-		elif step==3 and bool(task.state.get("dispatch_terminal_verified",false)):
+		elif step==3 and ack>=3:
+			check(not task.state.dispatch_terminal_verified,"partial receipt evidence rejected")
+			step=4;publish(4)
+		elif step==4 and bool(task.state.get("dispatch_terminal_verified",false)):
 			guest.global_position+=Vector2(120,120);p.global_position+=Vector2(-120,-120)
 			task.tick(6.1)
 			check(task.stage==1 and task.state.dispatch_verified and not task.done,"autonomous processing and next original stage")
-			step=4;publish(4)
-		elif step==4 and ack>=4:
+			step=5;publish(5)
+		elif step==5 and ack>=5:
 			print("DISPATCH_RECORDS_LAN_RESULT host failures=",failures);finish_at=now+4000
 		if now-last_send>=200:
 			last_send=now
@@ -145,16 +148,20 @@ func _process(_delta:float)->void:
 		press_e();step=2
 	elif seen==3:
 		var offer:=world._available_field_terminal_offer(task)
-		if offer.get("key","")!="dispatch_registry" or not world._dispatch_action_options(task).is_empty():return
+		if offer.get("key","")!="dispatch_receipts" or not world._dispatch_action_options(task).is_empty():return
 		p.global_position=Vector2(offer.pos);p.input_locked=false;press_e()
 		var panel:Control=world._field_terminal
-		var ok:bool=is_instance_valid(panel) and panel.visible and panel.puzzle.kind=="stamps"
+		var ok:bool=is_instance_valid(panel) and panel.visible and panel.puzzle.kind=="dispatch_receipts" and panel.puzzle.target==[0,1,2]
 		check(ok,"guest opens original registry through real E")
 		if not ok:get_tree().quit(1);return
-		for v in panel.puzzle.scramble.duplicate():panel._stamp_press(int(v))
-		step=3
+		world._rpc_request_confirm_field_terminal.rpc_id(1,task.index,"dispatch_receipts",[0,2])
+		step=3;nm.send_client_ping(Vector2(-10000.,3.))
 	elif seen==4:
+		var panel:Control=world._field_terminal
+		check(panel.visible and not bool(task.state.get("dispatch_terminal_verified",false)),"partial receipt does not sign")
+		panel.command("confirm");step=4
+	elif seen==5:
 		if not bool(task.state.get("dispatch_terminal_verified",false)):return
 		check(not world._field_terminal.visible and not p.input_locked,"guest unlocked, no stale physical prompt")
-		step=4;nm.send_client_ping(Vector2(-10000.,4.))
+		step=5;nm.send_client_ping(Vector2(-10000.,5.))
 		print("DISPATCH_RECORDS_LAN_RESULT client failures=",failures);finish_at=now+400
