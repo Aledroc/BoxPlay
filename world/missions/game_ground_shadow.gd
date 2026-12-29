@@ -14,6 +14,10 @@ const FOLIAGE_SHADER:Shader=preload("res://world/missions/foliage_ground_shadow.
 const FOLIAGE_GROUP:="world_foliage_ground_cast"
 const GROUP:="world_projected_cast_shadow"
 static var _texture_footprints:Dictionary={}
+# Actor atlas regions are reused across the crowd. Cache their numeric identity
+# with region/atlas validation instead of formatting the same key per limb.
+const ACTOR_OUTLINE_CACHE_LIMIT:=8192
+static var _actor_outline_cache:Dictionary={}
 static var _phase_elapsed:=150.0
 static var _last_phase_update:=-10000.0
 static var _last_cloudiness:=-1.0
@@ -751,6 +755,35 @@ static func _flush_actor_contours()->void:
 		var cast:=valid[i][0] as Polygon2D
 		if is_instance_valid(cast):_apply_actor_contour(cast,result[i])
 
+# Immutable geometry values remain exact; atlas mutation invalidates this
+# faster lookup, and the original footprint cache remains the source of truth.
+static func actor_part_outline(part:Sprite2D,inv:Transform2D,ground:Vector2,size:Vector2)->PackedVector2Array:
+	var tex:=part.texture
+	var outline:PackedVector2Array
+	if tex is AtlasTexture and tex.atlas:
+		var id:=tex.get_instance_id()
+		var region:Rect2=tex.region
+		var atlas_id:=tex.atlas.get_instance_id()
+		var cached:Array=_actor_outline_cache.get(id,[])
+		if cached.size()==3 and cached[0]==region and cached[1]==atlas_id:
+			outline=cached[2]
+		else:
+			outline=footprint(tex).contour
+			if _actor_outline_cache.size()>=ACTOR_OUTLINE_CACHE_LIMIT:_actor_outline_cache.clear()
+			_actor_outline_cache[id]=[region,atlas_id,outline]
+	else:
+		outline=footprint(tex).contour
+	var rect:=part.get_rect()
+	var xf:=inv*part.global_transform
+	var flip_h:=part.flip_h
+	var flip_v:=part.flip_v
+	var poly:=PackedVector2Array()
+	for q in outline:
+		if flip_h:q.x=rect.size.x-q.x
+		if flip_v:q.y=rect.size.y-q.y
+		poly.append((xf*(rect.position+q)-ground)/size)
+	return poly
+
 static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool=false)->void:
 	if not is_instance_valid(cast):return
 	var root:=cast.get_parent() as Node2D
@@ -780,14 +813,7 @@ static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:Sha
 		for item in parts:
 			var part:=item as Sprite2D
 			if not is_instance_valid(part) or not part.is_visible_in_tree() or not part.texture:continue
-			var outline:PackedVector2Array=footprint(part.texture).contour
-			var rect:=part.get_rect()
-			var xf:=inv*part.global_transform
-			var poly:=PackedVector2Array()
-			for q in outline:
-				if part.flip_h:q.x=rect.size.x-q.x
-				if part.flip_v:q.y=rect.size.y-q.y
-				poly.append((xf*(rect.position+q)-ground)/size)
+			var poly:=actor_part_outline(part,inv,ground,size)
 			if poly.size()<3:continue
 			all_points.append_array(poly)
 			polys.append(poly)
