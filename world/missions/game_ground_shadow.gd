@@ -30,6 +30,10 @@ const ILLUSTRATION_LIGHT:Shader=preload("res://assets/characters/illustration_li
 const ART_LIGHTS:="world_ambient_art_lights"
 static var _light_images:Dictionary={}
 static var _light_frame:=-1
+# Reuse only an identical live light transform, never a previous-frame
+# position or rotation. Moving lights invalidate their entry immediately.
+static var _light_inverse_cache:Dictionary={}
+static var _light_image_key_cache:Dictionary={}
 static var _lights:Array=[]
 static var _active_lights:Array=[]
 const ALPHA_SKY_SHADER:Shader=preload("res://world/missions/alpha_ground_shadow.gdshader")
@@ -309,10 +313,39 @@ static func illustration_material(matte:float=0.)->ShaderMaterial:
 
 # Sample the alpha of existing, already rendered light art. This is purely
 # the decorative light field; it does not inspect game aiming or collision.
+static func _light_inverse(light:PointLight2D)->Transform2D:
+	var xf:=light.global_transform
+	var id:=light.get_instance_id()
+	var cached:Array=_light_inverse_cache.get(id,[])
+	if cached.size()==2 and cached[0]==xf:return cached[1]
+	var inv:=xf.affine_inverse()
+	if _light_inverse_cache.size()>=256:_light_inverse_cache.clear()
+	_light_inverse_cache[id]=[xf,inv]
+	return inv
+
+static func _sample_light_image(tex:Texture2D)->Image:
+	# Dynamic atlas regions retain the original key path. For plain
+	# immutable textures the resource path/RID uniquely determine it.
+	var k:String
+	if tex is AtlasTexture:k=_key(tex)
+	else:
+		var id:=tex.get_instance_id()
+		var path:=tex.resource_path
+		var rid:=tex.get_rid() if path.is_empty() else RID()
+		var cached:Array=_light_image_key_cache.get(id,[])
+		if cached.size()==3 and cached[0]==path and cached[1]==rid:k=cached[2]
+		else:
+			k=_key(tex)
+			if _light_image_key_cache.size()>=256:_light_image_key_cache.clear()
+			_light_image_key_cache[id]=[path,rid,k]
+	if not _light_images.has(k):_light_images[k]=tex.get_image()
+	return _light_images[k] as Image
+
 static func sample_art_light(tree:SceneTree,world:Vector2)->Dictionary:
 	var frame:=Engine.get_process_frames()
 	if frame!=_light_frame:
 		_light_frame=frame
+		_light_inverse_cache.clear()
 		_lights=tree.get_nodes_in_group(CHEST_LIGHTS)+tree.get_nodes_in_group(ART_LIGHTS)
 		_active_lights.clear()
 		for c in _lights:
@@ -329,17 +362,17 @@ static func sample_art_light(tree:SceneTree,world:Vector2)->Dictionary:
 		if not is_instance_valid(candidate):continue
 		var light:=candidate as PointLight2D
 		var toward:=light.global_position-world
-		if toward.length_squared()<64. or toward.length_squared()>420.*420.:continue
-		if toward.length_squared()<nearest:nearest=toward.length_squared();nearby=light
+		var distance_sq:=toward.length_squared()
+		if distance_sq<64. or distance_sq>420.*420.:continue
+		if distance_sq<nearest:nearest=distance_sq;nearby=light
 		var size:=Vector2(light.texture.get_size())
-		var local:=light.to_local(world)
+		var local:=_light_inverse(light)*world
 		var uv:=(local-light.offset)/maxf(.01,light.texture_scale)/size+Vector2(.5,.5)
 		if uv.x<0. or uv.y<0. or uv.x>=1. or uv.y>=1.:continue
-		var k:=_key(light.texture)
-		if not _light_images.has(k):_light_images[k]=light.texture.get_image()
-		var img:=_light_images[k] as Image
+		var img:=_sample_light_image(light.texture)
 		if not img or img.is_empty():continue
-		var alpha:=img.get_pixel(clampi(int(uv.x*img.get_width()),0,img.get_width()-1),clampi(int(uv.y*img.get_height()),0,img.get_height()-1)).a
+		var w:=img.get_width();var h:=img.get_height()
+		var alpha:=img.get_pixel(clampi(int(uv.x*w),0,w-1),clampi(int(uv.y*h),0,h-1)).a
 		var amount:=clampf(alpha*light.energy*2.0,0.,1.)
 		if amount>best:best=amount;chosen=light
 	if not is_instance_valid(chosen):chosen=nearby
@@ -371,7 +404,7 @@ static func set_beam_mask(mat:ShaderMaterial,sample:Dictionary)->void:
 		_set_param(mat,"beam_energy",0.)
 		_set_param(mat,"beam_texture",BEAM_ART)
 		return
-	var inverse:=light.global_transform.affine_inverse()
+	var inverse:=_light_inverse(light)
 	var size:=Vector2(light.texture.get_size())*maxf(.01,light.texture_scale)
 	_set_param(mat,"beam_texture",light.texture)
 	_set_param(mat,"beam_uv_x",Vector3(inverse.x.x/size.x,inverse.y.x/size.x,(inverse.origin.x-light.offset.x)/size.x+.5))
@@ -823,8 +856,11 @@ static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:Sha
 	if not crowd_eligible or is_instance_valid(sample.get("light")) or not _use_crowd_field(cast,parts,center,extent,mat):
 		restore_crowd_field(parts,mat)
 		set_illustration_light(mat,center,extent,sample)
-	var ground_sample:=sample_art_light(cast.get_tree(),root.to_global(ground))
-	if float(ground_sample.strength)>float(sample.strength):sample=ground_sample
+	# The first sample has already refreshed the frame's active list.
+	# With no active lights the second sample cannot replace it.
+	if not _active_lights.is_empty():
+		var ground_sample:=sample_art_light(cast.get_tree(),root.to_global(ground))
+		if float(ground_sample.strength)>float(sample.strength):sample=ground_sample
 	if update_shape and is_instance_valid(rig):
 		# Compose the actual alpha outlines of visible art parts into one
 		# projected silhouette. No hitboxes or navigation geometry are used.
