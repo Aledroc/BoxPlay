@@ -542,7 +542,7 @@ func _weapon_required_rank(id: String) -> int:
 
 
 func _weapon_unlocked(id: String) -> bool:
-	if _active_tab=="stratagem":return StratagemData.unlocked_at_rank(id,_rank())
+	if _active_tab=="stratagem":return StratagemData.unlocked_at_rank(id,_rank(),SaveData.get_unlocked_ids())
 	if _active_tab != "weapon":return true
 	if id in ["pistol", "shotgun", "uzi", "grenade"]:
 		return true

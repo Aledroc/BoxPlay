@@ -1037,6 +1037,7 @@ func _build_operation_roster() -> Dictionary:
 				"name": str(entry.get("name", "ИГРОК %d" % slot)),
 				"ready": bool(nm.operation_ready.get(slot, false)),
 				"rank": int(profile.get("rank",local_rank if slot==local_slot else 1)),
+				"unlocks":profile.get("unlocks",[]),
 				"preset":int(profile.get("preset",0)),
 				"random":bool(profile.get("random",false)),
 				"support":str(profile.get("support","")),

@@ -135,6 +135,8 @@ func _open_refuse(reason:String="") -> void:
 func _select_drink(drink: Dictionary) -> void:
 	if mode not in ["drinks","talk"]:return
 	var sober:=OysterLoreData.is_sober_drink(str(drink.id))
+	if is_instance_valid(SaveData) and not OysterLoreData.unlocked_at_rank(str(drink.id),SaveData.get_rank()):
+		return
 	if is_instance_valid(SaveData) and not sober and SaveData.get_oyster_mugs_used()>=OysterLoreData.MAX_MUGS_PER_LOBBY:
 		_open_refuse()
 		return
@@ -268,13 +270,15 @@ func _build_ui() -> void:
 	_drink_box.add_theme_constant_override("v_separation", 6)
 	_drink_scroll.add_child(_drink_box)
 
-	for d in OysterLoreData.DRINKS:
+	var sorted_drinks:Array=OysterLoreData.DRINKS.duplicate()
+	sorted_drinks.sort_custom(func(a,b):return OysterLoreData.required_rank(str(a.id))<OysterLoreData.required_rank(str(b.id)))
+	for d in sorted_drinks:
 		var btn := Button.new()
 		btn.text = String(d.get("name", ""))
 		btn.tooltip_text = String(d.get("note", ""))
 		btn.set_meta("drink_id",str(d.id))
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0, 38)
+		btn.custom_minimum_size = Vector2(0, 50)
 		btn.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		VietnamTheme.apply_button(btn, 13)
 		var drink_copy: Dictionary = d
@@ -310,10 +314,17 @@ func _refresh_ui() -> void:
 		_hint_lbl.text = "Выбери сорт для всех сидящих · ESC — закрыть" if _group_order else "Клик по напитку — налить кружку · ESC — закрыть"
 		if used>=OysterLoreData.MAX_MUGS_PER_LOBBY:
 			_speaker_lbl.text="СЧЁТЧИК: «Передохни. Утро без помех — и снова выбирай»."
-			_hint_lbl.text="«Утро без помех» снимает опьянение и открывает все сорта · ESC — закрыть"
+			_hint_lbl.text="«Утро без помех» снимает опьянение и возвращает доступные сорта · ESC — закрыть"
+		var rank:=SaveData.get_rank()
 		for button in _drink_box.get_children():
-			button.disabled=used>=OysterLoreData.MAX_MUGS_PER_LOBBY and not OysterLoreData.is_sober_drink(str(button.get_meta("drink_id","")))
-			if not button.disabled and OysterLoreData.is_sober_drink(str(button.get_meta("drink_id",""))):
+			var id:=str(button.get_meta("drink_id",""))
+			var drink:=OysterLoreData.get_drink(id)
+			var required:=OysterLoreData.required_rank(id)
+			var locked:=rank<required
+			button.disabled=locked or (used>=OysterLoreData.MAX_MUGS_PER_LOBBY and not OysterLoreData.is_sober_drink(id))
+			button.text=str(drink.name)+("\nРАНГ %02d"%required if locked else "")
+			button.tooltip_text=("%s\nОткроется на ранге %d"%[str(drink.note),required]) if locked else str(drink.note)
+			if not button.disabled and OysterLoreData.is_sober_drink(id):
 				button.add_theme_color_override("font_color",Color("#c4e7cd"))
 		LoreVoice.say(_speaker_lbl,npc_id+"_choose")
 	else:
@@ -346,7 +357,7 @@ func _fit_drink_menu()->void:
 	_panel.anchor_top=.43 if choosing else (.55 if size.x<945. else .62)
 	_panel.anchor_bottom=.94 if choosing else .93
 	_panel.offset_top=0.;_panel.offset_bottom=0.
-	_drink_box.columns=3 if size.x<770. else 4
+	_drink_box.columns=3 if size.x<1100. else 4
 	if choosing:_drink_scroll.scroll_vertical=0
 
 func _append_line(raw:Variant)->void:

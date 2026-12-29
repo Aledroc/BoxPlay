@@ -621,19 +621,19 @@ const NPCS := [
 ]
 
 const DRINKS := [
-	{"id": "lotus_tea", "name": "Чай «Лотос»", "note": "Дымный лист и мёд", "buff_id": "steady_breath", "color": Color("c9a24b"), "fx": "steam"},
-	{"id": "pier_rum", "name": "Ром с пирса №4", "note": "Тёмный, пахнет бочкой", "buff_id": "warm_hands", "color": Color("b56d3b"), "fx": "amber"},
-	{"id": "ginger_spark", "name": "Имбирная искра", "note": "Жжёт горло, бодрит", "buff_id": "sharp_eye", "color": Color("d99b43"), "fx": "sparks"},
-	{"id": "rain_bitter", "name": "Дождевой биттер", "note": "Горечь полыни и коры", "buff_id": "calm_pulse", "color": Color("6b9c7a"), "fx": "mist"},
-	{"id": "tin_coffee", "name": "Кофе из банки", "note": "Густой, как смола", "buff_id": "quick_reload", "color": Color("7d5239"), "fx": "steam"},
-	{"id": "lime_tonic", "name": "Лайм-тоник", "note": "Холодный, резкий", "buff_id": "light_step", "color": Color("8dc26f"), "fx": "bubbles"},
-	{"id": "salt_lager", "name": "Солёный лагер", "note": "Пенный, портовый", "buff_id": "iron_nerves", "color": Color("e0b854"), "fx": "bubbles"},
-	{"id": "smoked_plum", "name": "Копчёная слива", "note": "Сладкая с дымком", "buff_id": "quiet_boot", "color": Color("9b5c7a"), "fx": "mist"},
-	{"id": "citrus_grogg", "name": "Цитрусовый грог", "note": "Тёплый, с корицей", "buff_id": "firm_grip", "color": Color("d87d4a"), "fx": "amber"},
-	{"id": "night_vermouth", "name": "Ночной вермут", "note": "Травы и тень", "buff_id": "clear_head", "color": Color("7ea89a"), "fx": "sparks"},
-	{"id":"rice_frost","name":"Рисовый иней","note":"Холодный рисовый эль","buff_id":"pier_luck","color":Color("bde0dc"),"fx":"mist"},
-	{"id":"black_tide","name":"Чёрный припай","note":"Тёмный лагер · сонный вечер","buff_id":"tent_hearth","color":Color("625040"),"fx":"amber"},
-	{"id":"sober_lager","name":"Утро без помех","note":"Безалкогольный лагер · снимает опьянение и открывает выбор сортов","buff_id":"clear_head","color":Color("a9d8bd"),"fx":"sobering"}
+	{"id": "lotus_tea","rank":1, "name": "Чай «Лотос»", "note": "Дымный лист и мёд", "buff_id": "steady_breath", "color": Color("c9a24b"), "fx": "steam"},
+	{"id": "pier_rum","rank":9, "name": "Ром с пирса №4", "note": "Тёмный, пахнет бочкой", "buff_id": "warm_hands", "color": Color("b56d3b"), "fx": "amber"},
+	{"id": "ginger_spark","rank":3, "name": "Имбирная искра", "note": "Жжёт горло, бодрит", "buff_id": "sharp_eye", "color": Color("d99b43"), "fx": "sparks"},
+	{"id": "rain_bitter","rank":11, "name": "Дождевой биттер", "note": "Горечь полыни и коры", "buff_id": "calm_pulse", "color": Color("6b9c7a"), "fx": "mist"},
+	{"id": "tin_coffee","rank":5, "name": "Кофе из банки", "note": "Густой, как смола", "buff_id": "quick_reload", "color": Color("7d5239"), "fx": "steam"},
+	{"id": "lime_tonic","rank":7, "name": "Лайм-тоник", "note": "Холодный, резкий", "buff_id": "light_step", "color": Color("8dc26f"), "fx": "bubbles"},
+	{"id": "salt_lager","rank":1, "name": "Солёный лагер", "note": "Пенный, портовый", "buff_id": "iron_nerves", "color": Color("e0b854"), "fx": "bubbles"},
+	{"id": "smoked_plum","rank":14, "name": "Копчёная слива", "note": "Сладкая с дымком", "buff_id": "quiet_boot", "color": Color("9b5c7a"), "fx": "mist"},
+	{"id": "citrus_grogg","rank":17, "name": "Цитрусовый грог", "note": "Тёплый, с корицей", "buff_id": "firm_grip", "color": Color("d87d4a"), "fx": "amber"},
+	{"id": "night_vermouth","rank":20, "name": "Ночной вермут", "note": "Травы и тень", "buff_id": "clear_head", "color": Color("7ea89a"), "fx": "sparks"},
+	{"id":"rice_frost","rank":23,"name":"Рисовый иней","note":"Холодный рисовый эль","buff_id":"pier_luck","color":Color("bde0dc"),"fx":"mist"},
+	{"id":"black_tide","rank":25,"name":"Чёрный припай","note":"Тёмный лагер · сонный вечер","buff_id":"tent_hearth","color":Color("625040"),"fx":"amber"},
+	{"id":"sober_lager","rank":1,"name":"Утро без помех","note":"Безалкогольный лагер · снимает опьянение и открывает выбор сортов","buff_id":"clear_head","color":Color("a9d8bd"),"fx":"sobering"}
 ]
 
 const BUFFS := [
@@ -659,6 +659,17 @@ static func get_npc(npc_id: String) -> Dictionary:
 
 static func is_sober_drink(drink_id:String)->bool:
 	return drink_id=="sober_lager"
+
+static func required_rank(drink_id:String)->int:
+	for d in DRINKS:
+		if str(d.id)==drink_id:return int(d.get("rank",99))
+	return 99
+
+static func unlocked_at_rank(drink_id:String,rank:int)->bool:
+	return required_rank(drink_id)<=rank
+
+static func unlocked_drinks(rank:int,include_sober:bool=true)->Array:
+	return DRINKS.filter(func(d):return unlocked_at_rank(str(d.id),rank) and (include_sober or not is_sober_drink(str(d.id))))
 
 static func get_drink(drink_id: String) -> Dictionary:
 	for d in DRINKS:

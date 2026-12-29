@@ -98,7 +98,12 @@ func _ready() -> void:
 	_connect_network_signals()
 	# Initialize default state
 	change_state(State.INTRO)
+	_install_unlock_notices.call_deferred()
 
+func _install_unlock_notices()->void:
+	var notice:CanvasLayer=load("res://ui/progression_notice.gd").new()
+	notice.name="ProgressionNotice"
+	add_child(notice)
 
 func _process(delta: float) -> void:
 	_net_poll_timer += delta
@@ -549,19 +554,8 @@ func _apply_progression_reward(payload: Dictionary) -> bool:
 			var amount := int(trophies[trophy_key])
 			if amount > 0 and sd.has_method("add_trophy"):
 				sd.add_trophy(str(trophy_key), amount, persist)
-		if not unlocks.is_empty() and "progress" in sd and sd.progress is Dictionary:
-			var unlocked_arr = sd.progress.get("unlocked_ids", [])
-			if unlocked_arr is Array:
-				var changed := false
-				for item_id in unlocks:
-					var s := str(item_id).strip_edges()
-					if not s.is_empty() and not unlocked_arr.has(s):
-						unlocked_arr.append(s)
-						changed = true
-				if changed:
-					sd.progress["unlocked_ids"] = unlocked_arr
-					if persist and sd.has_method("save_game"):
-						sd.save_game()
+		if not unlocks.is_empty() and sd.has_method("grant_unlocks"):
+			sd.grant_unlocks(unlocks,persist)
 		if sd.has_method("get_rank"):
 			current_rank = int(sd.get_rank())
 

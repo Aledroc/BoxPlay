@@ -773,13 +773,13 @@ func _sanitize_operation_profile(raw:Dictionary)->Dictionary:
 	var raw_unlocks:Variant=raw.get("unlocks",[])
 	if raw_unlocks is Array:
 		for id in raw_unlocks:
-			if id is String and WeaponData.has_weapon(id) and not unlocked.has(id) and unlocked.size()<64:unlocked.append(id)
+			if id is String and (WeaponData.has_weapon(id) or (StratagemData.STRATAGEMS.has(id) and id not in StratagemData.RETIRED_FIELD_IDS)) and not unlocked.has(id) and unlocked.size()<96:unlocked.append(id)
 	var pack_branches:Dictionary={}
 	var raw_branches:Variant=raw.get("pack_branches",{})
 	if raw_branches is Dictionary:
 		for id in ["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay","field_crossing","support_smoke","transport_evacuator"]:
 			var branch:=str(raw_branches.get(id,"a"))
-			if branch in ["a","b"] and StratagemData.unlocked_at_rank(id,rank):pack_branches[id]=branch
+			if branch in ["a","b"] and StratagemData.unlocked_at_rank(id,rank,unlocked):pack_branches[id]=branch
 	return {"pack_branches":pack_branches,"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false,"support":SQUAD_PREPARATION.sanitize_at_rank(raw.get("support",""),rank)}
 
 func local_operation_profile()->Dictionary:
@@ -861,7 +861,7 @@ func _valid_preparation(weapons:Array,stratagems:Array,profile:Dictionary)->bool
 	for i in 3:
 		if not weapons[i] in _preparation_choices(["primary","secondary","grenade"][i],profile):return false
 	if _sanitize_operation_stratagems(stratagems).size()!=4:return false
-	var allowed:=StratagemData.unlocked_selectable(int(profile.get("rank",1)))
+	var allowed:=StratagemData.unlocked_selectable(int(profile.get("rank",1)),profile.get("unlocks",[]))
 	for id in stratagems:
 		if id not in allowed:return false
 	return true
@@ -891,7 +891,7 @@ func _issue_random_loadout(slot:int,raw_profile:Dictionary,recipient:int)->void:
 	for category in ["primary","secondary","grenade"]:
 		var pool:=_preparation_choices(category,profile)
 		weapons.append(pool.pick_random())
-	var pool:=StratagemData.unlocked_selectable(int(profile.get("rank",1)))
+	var pool:=StratagemData.unlocked_selectable(int(profile.get("rank",1)),profile.get("unlocks",[]))
 	pool.shuffle()
 	var strats:Array[String]=[]
 	for i in 4:strats.append(pool[i])
@@ -1485,7 +1485,7 @@ func _register_late_join_profile(pid:int,p_name:String,p_skin:String,entry:Dicti
 	var loadout:=_sanitize_operation_weapons(chosen if chosen is Array else [])
 	var strats:=_sanitize_operation_stratagems(extras if extras is Array else [])
 	if not _valid_preparation(loadout,strats,profile):
-		loadout.assign(["shotgun","pistol","grenade"]);strats.assign(StratagemData.normalize_selection(strats,int(profile.get("rank",1))))
+		loadout.assign(["shotgun","pistol","grenade"]);strats.assign(StratagemData.normalize_selection(strats,int(profile.get("rank",1)),profile.get("unlocks",[])))
 	request["member"]={"slot":request.slot,"name":sanitize_player_name(p_name),"skin":sanitize_skin_id(p_skin,int(request.slot))}
 	request["profile"]=profile;request["loadout"]=loadout;request["stratagems"]=strats
 
