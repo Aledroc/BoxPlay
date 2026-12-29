@@ -41,6 +41,7 @@ const FIELD_ART:Dictionary={
 	"escort_intake":preload("res://assets/missions/escort_cargo.png"),
 	"escort_route_chart":preload("res://assets/missions/breach_route_sheet.svg"),
 	"dispatch_receipts":preload("res://assets/missions/dispatch_desk_3.svg"),
+	"search_inventory":preload("res://assets/missions/field_inspection_table.svg"),
 	"stamps":preload("res://assets/missions/depot_receipt_checked.svg"),
 	"audit":preload("res://assets/missions/side_field_diary.svg"),
 	"arcade":preload("res://assets/missions/blackbox_record.svg"),
@@ -116,6 +117,9 @@ static func make_survey_chart(actual:Array)->Dictionary:
 
 func configure_survey_chart(plan:Dictionary,origin:Vector2)->void:
 	_survey_plan=plan;_survey_origin=origin
+
+static func make_search_inventory(actual:Array)->Dictionary:
+	return {"kind":"search_inventory","target":actual.duplicate(),"values":[],"solved":false}
 
 static func make_dispatch_receipts(actual:Array)->Dictionary:
 	return {"kind":"dispatch_receipts","target":actual.duplicate(),"values":[],"solved":false}
@@ -336,9 +340,9 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
 	_instruction.visible=kind!="inspect"
-	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings","chronicle","escort_intake","escort_route_chart","dispatch_receipts"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings","chronicle","escort_intake","escort_route_chart","dispatch_receipts","search_inventory"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else ("ОСМОТРЕТЬ [ENTER]" if kind=="inspect" else "ПОДТВЕРДИТЬ [ENTER]")
-	if kind=="dispatch_receipts":_confirm_button.text="ПОДПИСАТЬ РЕЕСТР [ENTER]"
+	if kind in ["dispatch_receipts","search_inventory"]:_confirm_button.text="ПОДПИСАТЬ РЕЕСТР [ENTER]"
 	_panel.paper_mode=_paper_mode;_panel.queue_redraw()
 	_screen.paper_mode=_paper_mode;_screen.queue_redraw()
 	_header_art.visible=true;_header_art.texture=FIELD_ART.get(kind,FOLIO_ART)
@@ -397,6 +401,9 @@ func _refresh(note:String="")->void:
 		return
 	if puzzle.get("kind")=="dispatch_receipts":
 		_refresh_dispatch_receipts(note)
+		return
+	if puzzle.get("kind")=="search_inventory":
+		_refresh_search_inventory(note)
 		return
 	if puzzle.get("kind")=="escort_route_chart":
 		_refresh_escort_route_chart(note)
@@ -1214,6 +1221,34 @@ func _refresh_dispatch_receipts(note:String="")->void:
 		var status:=_manifest_label("ПОЛУЧЕНО",12,Color("#45633a"));status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;col.add_child(status)
 	_status.text="ENTER — подпись · обработка продолжится без вас" if note.is_empty() else note
 
+# The list is the actual inventory received in the world, not a random
+# second puzzle to duplicate the player's entire physical search.
+func _refresh_search_inventory(note:String="")->void:
+	_instruction.text="Сверьте доставленные находки и подпишите реестр."
+	_reference.text="АРХИВ РАЗВЕДГРУПП · ДЕЛЬТА-9"
+	_reference.add_theme_font_size_override("font_size",19)
+	_entered.text="ПРИБЫЛО: %d"%puzzle.target.size()
+	_entered.add_theme_font_size_override("font_size",14)
+	var grid:=GridContainer.new()
+	grid.columns=mini(3,puzzle.target.size())
+	grid.add_theme_constant_override("h_separation",5);grid.add_theme_constant_override("v_separation",5)
+	_tiles.add_child(grid)
+	for id in puzzle.target:
+		var kind_id:int=posmod(int(id),SEARCH_RECORD.FIND_PATHS.size())
+		var slot:=floori(float(id)/SEARCH_RECORD.FIND_PATHS.size())
+		var card:=PanelContainer.new();card.custom_minimum_size=Vector2(103,120)
+		card.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#f1dfb2"),Color("#675338"),2,1,6,6))
+		grid.add_child(card)
+		var col:=VBoxContainer.new();col.add_theme_constant_override("separation",4);card.add_child(col)
+		var picture:=TextureRect.new();picture.texture=load(SEARCH_RECORD.FIND_PATHS[kind_id]) as Texture2D
+		picture.custom_minimum_size=Vector2(90,63);picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;picture.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		col.add_child(picture)
+		var name_label:=_manifest_label(SEARCH_RECORD.FIND_NAMES[kind_id],14,Color("#3a301f"));name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;col.add_child(name_label)
+		var sector:=_manifest_label("СЕКТОР %02d"%(slot+1),12,Color("#6b583c"));sector.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;col.add_child(sector)
+		var status:=_manifest_label("ПРИНЯТО",12,Color("#45633a"));status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;col.add_child(status)
+	_status.text="ENTER — подписать реальные находки · поиск завершён" if note.is_empty() else note
+
 # Real game waypoints instead of a random sequence of geometric symbols.
 func _mark_escort_endpoint(index:int)->void:
 	if not visible or puzzle.kind!="escort_route_chart" or bool(puzzle.solved):return
@@ -1749,6 +1784,10 @@ func command(action:String)->void:
 		return
 	if puzzle.kind=="survey_chart":
 		_command_survey_chart(action)
+		return
+	if puzzle.kind=="search_inventory":
+		if action=="confirm" and SEARCH_RECORD.receipt_valid(puzzle.target,puzzle.target.size()):
+			puzzle.values=puzzle.target.duplicate();puzzle.solved=true;solved.emit()
 		return
 	if puzzle.kind=="dispatch_receipts":
 		if action=="confirm" and puzzle.target==[0,1,2]:

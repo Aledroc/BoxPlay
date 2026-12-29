@@ -35,7 +35,7 @@ const CATALOG: Array[Dictionary]=[
 	{"key":"capture_register","kind":"echo","title":"ЛОТОС-СЕВЕР  /  РЕГИСТРАЦИЯ ПОСТА"},
 	{"key":"search_0","kind":"restore","title":"АРХИВ  /  ОЧИСТКА ПОИСКОВОЙ ЗАПИСИ","record":["ПОЛЕВАЯ ВЫПИСКА · ДЕЛЬТА-9","ОТМЕТКИ ПОИСКА СОХРАНЕНЫ","ДАЛЕЕ — РАСШИФРОВКА СЕКТОРОВ"]},
 	{"key":"search_1","kind":"grid","title":"АРХИВ  /  ПУТЕВЫЕ ЛИСТЫ","record":["ПОЛЕВАЯ ВЫПИСКА · ДЕЛЬТА-9","ОТМЕТКИ ПОИСКА СОХРАНЕНЫ","ДАЛЕЕ — РАСШИФРОВКА СЕКТОРОВ"]},
-	{"key":"search_receipt","kind":"pack","title":"АРХИВ  /  УЧЁТ НАХОДОК"},
+	{"key":"search_receipt","kind":"search_inventory","title":"АРХИВ  /  РЕЕСТР НАХОДОК"},
 	{"key":"field_pages","kind":"restore","title":"КАРТОТЕКА  /  ОЧИСТКА ЖУРНАЛА","record":["ПОГОДНЫЙ ЖУРНАЛ · МУССОН","ПОЛЕВЫЕ НАБЛЮДЕНИЯ СОХРАНЕНЫ","ПЕРЕДАТЬ ЖУРНАЛ В КАРТОТЕКУ"]},
 	{"key":"field_receipt","kind":"audit","title":"КАРТОТЕКА  /  РЕВИЗИЯ ЖУРНАЛА"},
 	{"key":"medical_records","kind":"audit","title":"ЛАЗАРЕТ / РЕВИЗИЯ СПИСКА"},

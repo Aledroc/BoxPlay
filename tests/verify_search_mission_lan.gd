@@ -66,7 +66,7 @@ func _process(_delta:float)->void:
 		var count_visible:=0
 		var deposited:=0
 		for node in world._net_objects.values():
-			if is_instance_valid(node) and node is Sprite2D and node.texture and node.texture.resource_path.ends_with("search_cache.svg") and node.visible:
+			if is_instance_valid(node) and node is Sprite2D and node.texture and MissionObjective.SEARCH_RECORD.is_find(node.texture.resource_path) and node.visible:
 				count_visible+=1
 				if node.global_position.distance_to(target.zone)<=94.0:
 					deposited+=1
@@ -81,7 +81,7 @@ func _process(_delta:float)->void:
 		var ok:=is_instance_valid(art) and exact
 		if ok:
 			ok=absf(art.progress-float(expected.progress))<.004 and bool(target.done)==bool(expected.done)
-		ok=ok and cargo==bool(expected.cargo) and (not cargo or art_path.ends_with("search_cache.svg")) and count_visible==int(expected.visible)+int(expected.deposited) and deposited==int(expected.deposited)
+		ok=ok and cargo==bool(expected.cargo) and (not cargo or MissionObjective.SEARCH_RECORD.is_find(art_path)) and count_visible==int(expected.visible)+int(expected.deposited) and deposited==int(expected.deposited)
 		if not ok:failures+=1
 		var received_sample:=int(expected.sample)
 		print("CLIENT_SEARCH sample=",received_sample," visible=",count_visible," deposited=",deposited," cargo=",cargo," progress=",art.progress if is_instance_valid(art) else -1," done=",target.done," exact=",exact," ok=",ok)

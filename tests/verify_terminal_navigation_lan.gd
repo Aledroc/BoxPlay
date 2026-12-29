@@ -158,7 +158,7 @@ func _process(_delta:float)->void:
 			if not RESTORE.open_e(world):_check(false,"main E");get_tree().quit(1);return
 			_check(RESTORE.solve(world._field_terminal),"guest solves main entry")
 		4:
-			if not local.carrying_cargo or not is_instance_valid(local.cargo_texture) or not local.cargo_texture.resource_path.ends_with("search_cache.svg"):return
+			if not local.carrying_cargo or not is_instance_valid(local.cargo_texture) or not MissionObjective.SEARCH_RECORD.is_find(local.cargo_texture.resource_path):return
 			_refresh();var row:=_main_record();var guide:=world.search_guidance(task,local)
 			var delivery:Vector2=expected.delivery
 			print("TERMINAL_NAV carrying route=",row.pos," authoritative=",delivery," local_dropoff=",task.dropoff," guide=",guide.get("title","")," compass=",world._hud.command_surface._navigation_title())
@@ -177,7 +177,7 @@ func _process(_delta:float)->void:
 			_check((not is_instance_valid(world._search_prompt) or not world._search_prompt.visible) and world._dispatch_prompt.visible and world._dispatch_prompt.text.begins_with("[E]"),"receipt replaces pickup hint")
 			if not RESTORE.open_e(world):_check(false,"receipt E");get_tree().quit(1);return
 			var panel:Control=world._field_terminal
-			for i in panel.puzzle.target.size():panel._pack_select(i);panel._pack_assign(int(panel.puzzle.target[i]))
+			_check(panel.puzzle.kind=="search_inventory" and MissionObjective.SEARCH_RECORD.receipt_valid(panel.puzzle.target,panel.puzzle.target.size()),"guest sees actual receipt records")
 			panel.command("confirm")
 			_check(not local.input_locked and not panel.visible,"guest submits final receipt")
 		7:

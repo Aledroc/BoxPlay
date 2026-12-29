@@ -71,7 +71,7 @@ func _run()->void:
 	check(visible_marker and Vector2(world._objective_map_data(obj.index,obj).pos).distance_to(pos)<.01,"found cache marker appears")
 	check(absf(art.progress-(.25/float(obj.params.count)))<.001,"beacon tracks found progress")
 	player.global_position=pos;obj.tick(.1)
-	check(player.carrying_cargo and player.cargo_texture.resource_path.ends_with("search_cache.svg") and not item.box.visible,"actual pickup")
+	check(player.carrying_cargo and MissionObjective.SEARCH_RECORD.is_find(player.cargo_texture.resource_path) and not item.box.visible,"actual pickup")
 	obj.put_down(player);check(not player.carrying_cargo and item.box.visible,"drop retains discovery")
 	player.global_position=pos+Vector2(0,70);obj.tick(.1)
 	player.global_position=item.box.global_position;obj.tick(.1)

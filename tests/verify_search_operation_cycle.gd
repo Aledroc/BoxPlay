@@ -46,6 +46,8 @@ func solve(w:MissionWorld,p:PlayerEntity,kind:String)->bool:
 		"pack":
 			for i in target.size():panel._pack_select(i);panel._pack_assign(int(target[i]))
 			panel.command("confirm")
+		"search_inventory":
+			panel.command("confirm")
 		"sort":
 			var values:Array=panel.puzzle.values
 			for i in values.size():panel._choose_sort_tile(i);panel._choose_sort_tile(values.find(target[i]))
@@ -165,7 +167,7 @@ func _run()->void:
 		if not p.carrying_cargo:fail("cache pickup");return
 		if not visit(w,p,obj.dropoff,"delivery %d"%i):fail("delivery path");return
 		w._tick_station(.1)
-	if not visit(w,p,obj.zone,"receipt") or not solve(w,p,"pack"):fail("final receipt");return
+	if not visit(w,p,obj.zone,"receipt") or not solve(w,p,"search_inventory"):fail("final receipt");return
 	w._tick_station(.1);w._tick_station(.1)
 	var b:=check(obj.done and int(obj.state.delivered)==boxes.size() and w.phase=="extraction" and w.extraction_state=="idle" and (not partial_timeout or (timeout_task.failed and not timeout_task.done)),"search completion opens extraction")
 	if not b:fail("phase B");return

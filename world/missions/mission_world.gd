@@ -1336,8 +1336,9 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		var intake:=str(offer.kind)=="escort_intake"
 		var route_chart:=str(offer.kind)=="escort_route_chart"
 		var dispatch:=str(offer.kind)=="dispatch_receipts"
+		var inventory:=str(offer.kind)=="search_inventory"
 		if survey:_field_terminal.configure_survey_chart(plan,Vector2(offer.pos))
-		if data.is_empty() or bool(data.get("solved",false)) or ((manifest or survey or intake or route_chart or dispatch) and data.get("target",[])!=offer.get("target",[])) or ((bearings or chronicle) and data.get("source",[])!=offer.get("target",[])):
+		if data.is_empty() or bool(data.get("solved",false)) or ((manifest or survey or intake or route_chart or dispatch or inventory) and data.get("target",[])!=offer.get("target",[])) or ((bearings or chronicle) and data.get("source",[])!=offer.get("target",[])):
 			var terminal_index:int=obj.index if obj is MissionObjective else objectives.size()+side_jobs.find(obj)
 			if manifest:data=FIELD_TERMINAL_PANEL.make_rescue_manifest(offer.get("target",[]))
 			elif survey:data=FIELD_TERMINAL_PANEL.make_survey_chart(offer.get("target",[]))
@@ -1346,6 +1347,7 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 			elif intake:data=FIELD_TERMINAL_PANEL.make_escort_intake(offer.get("target",[]))
 			elif route_chart:data=FIELD_TERMINAL_PANEL.make_escort_route_chart(offer.road,offer.target)
 			elif dispatch:data=FIELD_TERMINAL_PANEL.make_dispatch_receipts(offer.get("target",[]))
+			elif inventory:data=FIELD_TERMINAL_PANEL.make_search_inventory(offer.get("target",[]))
 			else:data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,terminal_index,key]),str(offer.kind),str(offer.get("inspect_profile","")))
 			if offer.has("target") and data.kind=="match":data.target=offer.target.duplicate()
 			if offer.has("record") and data.kind=="restore":data.record=offer.record.duplicate()
@@ -4839,7 +4841,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/dispatch_ticket.svg","res://assets/missions/dispatch_desk_0.svg","res://assets/missions/dispatch_desk_1.svg","res://assets/missions/dispatch_desk_2.svg","res://assets/missions/dispatch_desk_3.svg",
 	"res://assets/missions/support_lantern_idle.svg","res://assets/missions/support_lantern_checked.svg","res://assets/missions/support_board_0.svg","res://assets/missions/support_board_1.svg","res://assets/missions/support_board_2.svg",
 	"res://assets/missions/side_field_diary.svg","res://assets/missions/route_marker_recording.svg",
-	"res://assets/missions/dispatch_desk_open.svg","res://assets/missions/dispatch_ticket_medical.svg","res://assets/missions/dispatch_ticket_water.svg","res://assets/missions/dispatch_ticket_rations.svg"
+	"res://assets/missions/dispatch_desk_open.svg","res://assets/missions/dispatch_ticket_medical.svg","res://assets/missions/dispatch_ticket_water.svg","res://assets/missions/dispatch_ticket_rations.svg",
+	"res://assets/missions/search_find_diary.svg","res://assets/missions/search_find_folio.svg","res://assets/missions/search_find_satchel.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -7224,9 +7227,9 @@ func search_guidance(obj:MissionObjective,actor:PlayerEntity)->Dictionary:
 		# Visible confirmed data only; delivered packets have moved to beacon.
 		for node in _get_network_props():
 			if not is_instance_valid(node) or not node is Sprite2D or not node.visible or int(node.get_meta("mission_prop_objective",-1))!=obj.index:continue
-			if not is_instance_valid(node.texture) or not node.texture.resource_path.ends_with("search_cache.svg") or node.global_position.distance_to(obj.zone)<42.:continue
+			if not is_instance_valid(node.texture) or not MissionObjective.SEARCH_RECORD.is_find(node.texture.resource_path) or node.global_position.distance_to(obj.zone)<42.:continue
 			areas.append({"pos":node.global_position,"area":false,"label":"НАЙДЕН"})
-		var carrying:bool=is_instance_valid(actor) and actor.carrying_cargo and is_instance_valid(actor.cargo_texture) and actor.cargo_texture.resource_path.ends_with("search_cache.svg")
+		var carrying:bool=is_instance_valid(actor) and actor.carrying_cargo and is_instance_valid(actor.cargo_texture) and MissionObjective.SEARCH_RECORD.is_find(actor.cargo_texture.resource_path)
 		var coarse:=false
 		var target:=obj.zone if carrying else confirmed
 		if not carrying and not areas.is_empty():

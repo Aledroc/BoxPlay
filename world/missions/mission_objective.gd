@@ -763,7 +763,7 @@ func instruction() -> String:
 			return "2/3 · Изучите найденную подсказку"
 		if cargo.is_empty() and mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if bool(state.get("search_terminal_accepted",false)):return "3/3 · Учёт принят · завершение"
-			return "3/3 · Сдано %d/%d · E — разложите листы находок"%[int(state.get("delivered",0)),int(params.get("count",3))]
+			return "3/3 · Сдано %d/%d · E — подпишите реестр находок"%[int(state.get("delivered",0)),int(params.get("count",3))]
 		var count:=int(params.get("count",3))
 		var found:=int(state.get("found",0))
 		var delivered:=int(state.get("delivered",0))
@@ -1706,7 +1706,9 @@ func field_terminal_offer()->Dictionary:
 			if records.is_empty():return {}
 			return {"key":"search_bearings","kind":"search_bearings","pos":checkpoint,"title":"АРХИВ  /  НАПРАВЛЕНИЯ ПОИСКА","target":records}
 		if stage>=route.size() and cargo.is_empty() and not bool(state.get("search_terminal_accepted",false)):
-			return {"key":"search_receipt","kind":"pack","pos":zone,"title":"АРХИВ  /  УЧЁТ НАХОДОК"}
+			var delivered:Array=state.get("search_received_ids",[])
+			if not SEARCH_RECORD.receipt_valid(delivered,int(params.get("count",3))):return {}
+			return {"key":"search_receipt","kind":"search_inventory","pos":zone,"title":"АРХИВ  /  РЕЕСТР НАХОДОК","target":delivered.duplicate()}
 	return {}
 
 
@@ -3168,7 +3170,7 @@ func _tick_cargo(delta := 0.0) -> void:
 			box.set_meta("courier_candidate",true)
 			state["found"]=int(state.get("found",0))+1
 			box.show()
-			mission.notify_objective_message(self,"ТАЙНИК НАЙДЕН · %d/%d" % [state["found"],params.count])
+			mission.notify_objective_message(self,"НАЙДЕНО: %s · %d/%d" % [SEARCH_RECORD.find_name(int(item.get("find_kind",0))),state["found"],params.count])
 		var courier_id:=int(item.get("courier_slot",0))
 		if courier_id>0 and (not is_instance_valid(item.carrier) or not is_instance_valid(mission.field_packs) or not mission.field_packs.courier.owns_item(courier_id,item,item.carrier)):
 			_release_cargo(item,Vector2(item.get("last_carrier_pos",box.global_position)))
@@ -3225,6 +3227,14 @@ func _tick_cargo(delta := 0.0) -> void:
 		if mode=="escort" and stage<2:
 			state["escort_loaded_lots"]=int(state.get("escort_loaded_lots",0))+1
 		if mode in ["demolition", "upload", "blackbox_hack", "search"]:
+			if mode=="search":
+				var slot_id:=int(item.get("sector_index",-1))
+				var kind_id:=SEARCH_RECORD.FIND_PATHS.find(box.texture.resource_path) if box.texture else -1
+				if slot_id>=0 and kind_id>=0:
+					var receipt:int=SEARCH_RECORD.receipt_id(slot_id,kind_id)
+					var received:Array=state.get("search_received_ids",[])
+					if not received.has(receipt):received.append(receipt);received.sort()
+					state["search_received_ids"]=received
 			var slot := int(state.get("planted", state.get("delivered", 0)))
 			var receiver:Node2D=state.get("relay_prop",station_prop) if mode=="blackbox_hack" and state.get("data_retrieved",false) else station_prop
 			box.reparent(receiver,true)
@@ -3400,6 +3410,7 @@ func _breach_ratio() -> float:
 func _start_search() -> void:
 	state["delivered"] = 0
 	state["found"] = 0
+	state["search_received_ids"]=[]
 	dropoff = zone
 	drop_radius = 42.0
 	if not _main_cargo_boxes.is_empty():
@@ -3418,7 +3429,13 @@ func _start_search() -> void:
 		item["revealed"]=false
 		item["sector_index"]=slot
 		item["sector_center"]=Vector2(centers[slot])
-		item.box.hide()
+		var kind:=SEARCH_RECORD.kind_for_slot(slot,mission.mission_seed+index)
+		item["find_kind"]=kind
+		var box:Sprite2D=item.box
+		box.texture=load(SEARCH_RECORD.FIND_PATHS[kind]) as Texture2D
+		box.scale=Vector2.ONE*(31.0/box.texture.get_width())
+		box.offset.y=-box.texture.get_height()*.4
+		box.hide()
 	_spawn_wave(2)
 
 

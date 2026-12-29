@@ -73,6 +73,7 @@ func _run()->void:
 		for i in 5:await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("/tmp/lotus-search/bearings.png")
+	for i in 5:await get_tree().process_frame
 	var full_fit:bool=Rect2(Vector2.ZERO,get_viewport().get_visible_rect().size).encloses(panel._panel.get_global_rect())
 	var vp:=SubViewport.new();vp.disable_3d=true;vp.size=Vector2i(800,600);add_child(vp)
 	var script:=preload("res://ui/field_terminal_panel.gd")
@@ -80,7 +81,7 @@ func _run()->void:
 	compact.open_panel(script.make_search_bearings(record),1,"АРХИВ  /  НАПРАВЛЕНИЯ ПОИСКА")
 	for i in 5:await get_tree().process_frame
 	var compact_fit:bool=Rect2(Vector2.ZERO,Vector2(800,600)).encloses(compact._panel.get_global_rect())
-	print("SEARCH_BEARING_LAYOUT full=",full_fit," compact=",compact_fit," bounds=",compact._panel.get_global_rect())
+	print("SEARCH_BEARING_LAYOUT full=",full_fit," compact=",compact_fit," full_bounds=",panel._panel.get_global_rect()," viewport=",get_viewport().get_visible_rect()," bounds=",compact._panel.get_global_rect())
 	actual=actual and full_fit and compact_fit
 	vp.queue_free()
 	var codec:=preload("res://world/missions/field_terminal_wire.gd")
@@ -97,6 +98,11 @@ func _run()->void:
 	obj.tick(13.1)
 	var b:bool=second_gate and second_work and second_open and actual and hidden and wrong_sector and first_mark and saved_sector and solved_sectors and obj.stage==2 and obj.cargo.size()==int(obj.params.count) and obj.state.found==0 and not p.input_locked
 	var boxes:=obj.cargo.duplicate()
+	var find_art:Array=[]
+	for item in boxes:
+		var path:String=item.box.texture.resource_path
+		if path not in find_art:find_art.append(path)
+	b=b and find_art.size()==mini(boxes.size(),3) and find_art.all(func(path):return MissionObjective.SEARCH_RECORD.is_find(path))
 	var guide:=world.search_guidance(obj,p)
 	var exact_hidden:=true
 	var distinct:=true
@@ -139,15 +145,13 @@ func _run()->void:
 		p.global_position=obj.dropoff;obj.tick(.1)
 	var pending:bool=found and delivery_guide and prompt and route_resumes and obj.cargo.is_empty() and not obj.done and int(obj.state.delivered)==int(obj.params.count) and is_equal_approx(obj.progress_ratio(),.95)
 	p.global_position=obj.zone
-	var receipt_status:bool=status_matches(world,obj,"Учёт [E]","разложите листы находок",obj.zone)
+	var receipt_status:bool=status_matches(world,obj,"Учёт [E]","подпишите реестр находок",obj.zone)
 	world._update_search_prompt(p);world._update_dispatch_prompt(p)
 	await shot(world,p,"receipt")
 	world._open_field_terminal(p)
-	var ledger:bool=panel.puzzle.kind=="pack"
+	var ledger:bool=panel.puzzle.kind=="search_inventory" and panel.puzzle.target==obj.state.search_received_ids and MissionObjective.SEARCH_RECORD.receipt_valid(panel.puzzle.target,int(obj.params.count))
 	world._update_hud(1.)
 	await shot(world,p,"archive-pack")
-	for i in panel.puzzle.target.size():
-		panel._pack_select(i);panel._pack_assign(int(panel.puzzle.target[i]))
 	panel.command("confirm")
 	obj.tick(.1)
 	world._update_search_prompt(p)

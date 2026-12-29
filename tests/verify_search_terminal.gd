@@ -98,6 +98,11 @@ func _run()->void:
 	p.global_position+=Vector2(100,100);obj.tick(18.1)
 	var b:bool=second_open and actual and hidden and wrong_sector and first_mark and saved_sector and solved_sectors and reissued and resolved and obj.stage==2 and obj.cargo.size()==int(obj.params.count) and obj.state.found==0 and not p.input_locked
 	var boxes:=obj.cargo.duplicate()
+	var find_art:Array=[]
+	for item in boxes:
+		var path:String=item.box.texture.resource_path
+		if path not in find_art:find_art.append(path)
+	b=b and find_art.size()==mini(boxes.size(),3) and find_art.all(func(path):return MissionObjective.SEARCH_RECORD.is_find(path))
 	var guide:=world.search_guidance(obj,p)
 	var exact_hidden:=true
 	var distinct:=true
@@ -141,10 +146,8 @@ func _run()->void:
 	var pending:bool=found and delivery_guide and prompt and route_resumes and obj.cargo.is_empty() and not obj.done and int(obj.state.delivered)==int(obj.params.count) and is_equal_approx(obj.progress_ratio(),.95)
 	p.global_position=obj.zone
 	world._open_field_terminal(p)
-	var ledger:bool=panel.puzzle.kind=="pack"
+	var ledger:bool=panel.puzzle.kind=="search_inventory" and panel.puzzle.target==obj.state.search_received_ids and MissionObjective.SEARCH_RECORD.receipt_valid(panel.puzzle.target,int(obj.params.count))
 	await shot(world,p,"archive-pack")
-	for i in panel.puzzle.target.size():
-		panel._pack_select(i);panel._pack_assign(int(panel.puzzle.target[i]))
 	panel.command("confirm")
 	obj.tick(.1)
 	world._update_search_prompt(p)
