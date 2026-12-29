@@ -748,7 +748,7 @@ func _sync_visuals(delta: float) -> void:
 			# The newly authored materials already carry each infected's
 			# identity. Keep only the temporary gameplay state color cues.
 			pose_tint=Color.WHITE
-			_body_rig.set_gait_identity(int(parent.get_meta("gait_visual_id",parent.get_meta("net_id",parent.get_instance_id()))),_zombie_variant)
+			_body_rig.set_gait_identity(int(parent.get_meta("gait_visual_id",parent.get_meta("net_id",parent.get_instance_id()))),_zombie_variant,int(parent.get_meta("appearance_biome",0)))
 			match _active_skin:
 				"zombie":pose_tint=char_sprite.modulate # preserve legacy normal/runner/brute variant cues
 				"devil":

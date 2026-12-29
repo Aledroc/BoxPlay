@@ -24,6 +24,16 @@ var gait_variant:=0
 static var _appearance_atlases:Dictionary={}
 static var _appearance_regions:Dictionary={}
 var appearance_variant:=0
+var appearance_biome:=0
+var _visual_biome:=-1
+const BIOME_APPEARANCES:=["","jungle","rice_paddy","swamp","rocks"]
+static func biome_code(name:String)->int:
+	match name:
+		"jungle":return 1
+		"rice_paddy":return 2
+		"swamp","shore":return 3
+		"rocks","desert":return 4
+		_:return 0
 
 const REAR_ARM_PARTS:Array[String]=["upper_arm_left","forearm_left","hand_left","upper_arm_right","forearm_right","hand_right"]
 const ANATOMY_BY_ORDER:Array[float]=[2.0,0.0,3.0,1.0,1.0,0.0,1.0,1.0,0.0,1.0,1.0,0.0,1.0,1.0,0.0]
@@ -37,21 +47,26 @@ func uses_enemy_reference_pose()->bool:
 
 func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 	_uses_enemy_reference=skin in REFERENCE_ENEMIES
-	appearance_variant=0
+	appearance_variant=0;appearance_biome=0;_visual_biome=-1
 	var ok:=super.configure(skin,sprite_scale,sprite_offset)
 	_visual_identity=-1
 	set_gait_identity(0,"normal")
 	return ok
 
-func set_gait_identity(identity:int,variant:String="normal")->void:
-	if not _uses_enemy_reference or (identity==_visual_identity and variant==_visual_variant):return
-	_visual_identity=identity;_visual_variant=variant;_idle_posed=false
+func set_gait_identity(identity:int,variant:String="normal",biome:int=0)->void:
+	if not _uses_enemy_reference or (identity==_visual_identity and variant==_visual_variant and biome==_visual_biome):return
+	_visual_identity=identity;_visual_variant=variant;_visual_biome=biome;_idle_posed=false
 	# Three bounded, stable motion identities per type. Network actors use
 	# the shared scene registry ID; local actors use their own local ID.
 	gait_variant=posmod(identity,3)
-	var next_appearance:=posmod(identity,3)
-	if next_appearance!=appearance_variant:
-		appearance_variant=next_appearance
+	# Only owner-approved native-redrawn assets are selected. Unapproved
+	# recolors from R176 no longer enter play; the original is always available.
+	var next_appearance:=int(_skin=="runner" and posmod(identity,3)!=0)
+	var next_biome:=clampi(biome,0,4)
+	if next_biome==0:next_biome=1+posmod(floori(float(identity)/3.),4)
+	if next_appearance==0:next_biome=0
+	if next_appearance!=appearance_variant or next_biome!=appearance_biome:
+		appearance_variant=next_appearance;appearance_biome=next_biome
 		_apply_appearance()
 	var key:=_skin
 	if _skin=="zombie" and variant=="runner":key="runner"
@@ -71,7 +86,7 @@ func _apply_appearance()->void:
 	if not _uses_enemy_reference or not is_configured():return
 	var atlas:Texture2D=_atlas
 	if appearance_variant>0:
-		var path:="res://assets/characters/skeletons/variants/%s_%d.webp"%[_skin,appearance_variant]
+		var path:="res://assets/characters/skeletons/variants/%s_%s.webp"%[_skin,BIOME_APPEARANCES[appearance_biome]]
 		if not _appearance_atlases.has(path):
 			_appearance_atlases[path]=load(path) as Texture2D if ResourceLoader.exists(path) else _atlas
 		atlas=_appearance_atlases[path] as Texture2D
@@ -79,7 +94,7 @@ func _apply_appearance()->void:
 	for art:Sprite2D in _parts.values()+_hidden_parts.values():
 		var old:=art.texture as AtlasTexture
 		if not old or old.atlas==atlas:continue
-		var key:="%s:%d:%s:%s"%[_skin,appearance_variant,str(old.region),str(old.margin)]
+		var key:="%s:%d:%d:%s:%s"%[_skin,appearance_variant,appearance_biome,str(old.region),str(old.margin)]
 		var tex:=_appearance_regions.get(key) as AtlasTexture
 		if not tex:
 			tex=AtlasTexture.new()

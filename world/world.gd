@@ -1222,7 +1222,14 @@ func _build_world_snapshot() -> Dictionary:
 		var kind_str := str(_net_kinds.get(id, "zombie"))
 		var kind_idx := NET_ENEMY_KINDS.find(kind_str)
 		var kind_wire: Variant = kind_idx if kind_idx >= 0 else kind_str
-		var packed_mask := (int(limb_mask) & 31) | (32 if is_dead else 0)
+		# Existing status integer has unused upper bits. Cosmetic habitat is
+		# independent of low five limb bits and the explicit death bit.
+		var biome_code:=clampi(int(node.get_meta("appearance_biome",0)),0,4)
+		# Four habitat choices fit the two unused bits of the existing byte.
+		# Unknown/non-mission actors use the exact same ID-derived fallback
+		# as the local rig (no ambiguity or larger packet on rocky ground).
+		if biome_code==0:biome_code=1+posmod(floori(float(int_id)/3.),4)
+		var packed_mask := (int(limb_mask) & 31) | (32 if is_dead else 0) | ((biome_code-1)<<6)
 		var prev_mask: int = int(_net_last_enemy_mask.get(int_id, -1))
 		_net_last_enemy_mask[int_id] = packed_mask
 		var qx := snappedf(npos.x, 0.5)
@@ -1384,8 +1391,9 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		seen[id] = true
 		var node = _net_enemies.get(id, null)
 		var new_enemy:=node==null or not is_instance_valid(node)
+		var appearance_biome:=((int(entry[5])>>6)&3)+1 if entry.size()>=6 else 0
 		if new_enemy:
-			node = _create_net_enemy(kind, id, pos)
+			node = _create_net_enemy(kind, id, pos,appearance_biome)
 			if node == null:
 				continue
 			_net_enemies[id] = node
@@ -1931,7 +1939,7 @@ func _register_kill(dead: Node) -> void:
 
 
 ## Client: the enemy of the snapshot. The operation may replace it.
-func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
+func _create_net_enemy(kind: String, id: int, pos: Vector2, appearance_biome:int=0) -> Node2D:
 	var scene: PackedScene = null
 	match kind:
 		"zombie", "runner", "brute":
@@ -1961,6 +1969,7 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2) -> Node2D:
 		(node as ZombieEntity).zombie_variant = kind
 	# Same cosmetic identity on host and replica without new snapshot fields.
 	node.set_meta("gait_visual_id",id)
+	node.set_meta("appearance_biome",appearance_biome)
 	entities.add_child(node)
 	node.global_position = pos
 	node.set_meta("network_visual_puppet",true)

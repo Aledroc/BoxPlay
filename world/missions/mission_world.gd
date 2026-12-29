@@ -4243,7 +4243,12 @@ func _seed_enemy_limbs(actor:CreatureBase)->void:
 # Existing spawn placement and virtual patrol lifetime remain authoritative.
 # Only a newly born ground actor gets the reveal; a restored patrol does not.
 func _maybe_start_ground_emerge(actor:CreatureBase,pos:Vector2,new_birth:bool)->void:
-	if not new_birth or not is_instance_valid(actor):return
+	if not is_instance_valid(actor):return
+	# Immutable appearance habitat: do not recolor a moving runner at a
+	# biome boundary. Host includes this small visual value in its snapshot.
+	if not actor.has_meta("appearance_biome") and is_instance_valid(current_room) and current_room.has_method("get_biome_at"):
+		actor.set_meta("appearance_biome",preload("res://assets/characters/enemy_reference_rig.gd").biome_code(current_room.get_biome_at(pos)))
+	if not new_birth:return
 	if not is_spawn_pos_walkable(pos,12.):return
 	var source:="nest" if actor is QueenEntity else "ground"
 	if is_instance_valid(current_room):

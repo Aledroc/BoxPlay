@@ -49,14 +49,14 @@ func run()->void:
   var host_appearance:int=rig.appearance_variant
   var host_head:Texture2D=rig.get_part("head").texture
   actor.remove_meta("net_id");actor.set_meta("gait_visual_id",17);actor.visual_root._sync_visuals(.035)
-  var identity_ok:bool=host_profile==2 and rig.gait_variant==host_profile and host_appearance==2 and rig.appearance_variant==host_appearance and rig.get_part("head").texture==host_head
+  var identity_ok:bool=host_profile==2 and rig.gait_variant==host_profile and host_appearance==int(kind=="runner") and rig.appearance_variant==host_appearance and rig.get_part("head").texture==host_head
   var hp:=actor.health;var speed:=actor.speed
   var signatures:Array=[]
   var crawl_signatures:Array=[]
   var valid:=identity_ok
   for variant in 3:
    rig.set_gait_identity(variant,"normal")
-   if rig.gait_variant!=variant or rig.appearance_variant!=variant:valid=false
+   if rig.gait_variant!=variant or rig.appearance_variant!=int(kind=="runner" and variant!=0):valid=false
    for d in 8:
     rig.reset_life_pose()
     var f:=Vector2.from_angle(d*PI/4.)
@@ -66,7 +66,7 @@ func run()->void:
       var art:Sprite2D=rig.get_part(limb)
       valid=valid and art.visible and art.scale.is_equal_approx(Vector2(.5,.5)) and art.global_position.is_finite()
     var region:AtlasTexture=rig.get_part("head").texture
-    var expected_path:String=rig._skin_data["atlas"] if variant==0 else "res://assets/characters/skeletons/variants/%s_%d.webp"%[kind,variant]
+    var expected_path:String=rig._skin_data["atlas"] if variant==0 or kind!="runner" else "res://assets/characters/skeletons/variants/runner_%s.webp"%rig.BIOME_APPEARANCES[rig.appearance_biome]
     valid=valid and region.atlas.resource_path==expected_path
     var rect:Array=rig._skin_data["directions"][str(d)]["head"]["independent_rect"]
     valid=valid and region.region==Rect2(rect[0],rect[1],rect[2],rect[3])
@@ -80,7 +80,7 @@ func run()->void:
    crawl_signatures.append(signature(rig))
    if variant==1:record_pose(rig,kind+" · crawl")
    rig.reset_life_pose()
-  check(valid and hp==actor.health and speed==actor.speed and signatures[0]!=signatures[1] and signatures[1]!=signatures[2] and crawl_signatures[0]!=crawl_signatures[2],kind+" 3 shared native atlas variants; region, limbs, ground and gameplay unchanged")
+  check(valid and hp==actor.health and speed==actor.speed and signatures[0]!=signatures[1] and signatures[1]!=signatures[2] and crawl_signatures[0]!=crawl_signatures[2],kind+" 3 distinct pose identities; native appearance and ground unchanged")
   kind_profiles[kind]=str(rig._visual_gait)+str(rig._visual_pose)+str(rig._visual_crawl)
   actor.queue_free()
   await get_tree().process_frame
