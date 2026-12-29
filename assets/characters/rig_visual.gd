@@ -216,6 +216,9 @@ func ground_anchor()->Vector2:
 	return (_vec(_skin_data.get("ground",[0,0]))+_sprite_offset+_crawl_shadow_offset)*_sprite_scale
 func shadow_width()->float:
 	return float(_skin_data.get("body_width",80))*_sprite_scale.x*lerpf(1.3,1.8,_crawl_blend)
+func _direction_texture(tex:AtlasTexture)->AtlasTexture:
+	return tex
+
 func _set_direction(direction:int)->void:
 	if direction==_direction or not is_configured():
 		return
@@ -241,7 +244,7 @@ func _set_direction(direction:int)->void:
 			tex.region=Rect2(float(r[0]),float(r[1]),float(r[2]),float(r[3]))
 			tex.filter_clip=true
 			_cache[key]=tex
-		art.texture=tex
+		art.texture=_direction_texture(tex)
 		art.offset=-_vec(pivot)*_art_density
 		art.scale=Vector2.ONE/_art_density
 		var pose_key:="%s:%d:%s"%[_skin,direction,p]
@@ -265,7 +268,7 @@ func _set_direction(direction:int)->void:
 					ht.region=Rect2(float(hr[0]),float(hr[1]),float(hr[2]),float(hr[3]))
 					ht.filter_clip=true
 					_cache[hk]=ht
-				hidden.texture=ht
+				hidden.texture=_direction_texture(ht)
 				hidden.offset=-_vec(info.get("hidden_pivot",info["pivot"]))*_art_density
 				hidden.scale=art.scale
 		if _joint_sockets.has(p):
