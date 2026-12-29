@@ -290,6 +290,7 @@ func _update_prompt()->void:
   prompt.text="[SHIFT+E] СОГЛАСОВАТЬ · [E] ВЫЙТИ";prompt.size=Vector2(280,20);prompt.global_position=p.global_position+Vector2(-140,-65);prompt.show();return
  var a:=action_for(p)
  if a.is_empty():return
+ if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_stretchers) and not world.field_stretchers.action_for(p).is_empty():return
  if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_devices) and not world.field_devices.action_for(p).is_empty():return
  var caption:=str(a.get("caption",""))
  if sessions.has(p.player_index):

@@ -201,6 +201,8 @@ const FIELD_PACK_MANAGER=preload("res://world/missions/field_pack_manager.gd")
 var field_packs:Node2D
 const FIELD_DEVICE_MANAGER=preload("res://world/missions/field_device_manager.gd")
 var field_devices:Node2D
+const STRETCHER_MANAGER=preload("res://world/missions/field_stretcher_manager.gd")
+var field_stretchers:Node2D
 const ALLY_AID_DURATION:=1.5
 const ALLY_AID_RADIUS:=32.
 var _trophy_drop_serial:=0
@@ -288,6 +290,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 		return
 	if action=="dispatch_record":
 		_perform_dispatch_action(actor,_value)
+		return
+	if action=="field_stretcher":
+		if is_instance_valid(field_stretchers):field_stretchers.interact(actor)
 		return
 	if action=="field_device":
 		if is_instance_valid(field_devices):field_devices.interact(actor,_value==1)
@@ -504,6 +509,7 @@ func _build_mission_scene() -> void:
 	hazards.setup(self, plan, mission_seed)
 	field_packs=FIELD_PACK_MANAGER.new();field_packs.name="FieldPacks";add_child(field_packs);field_packs.setup(self)
 	field_devices=FIELD_DEVICE_MANAGER.new();field_devices.name="FieldDevices";add_child(field_devices);field_devices.setup(self)
+	field_stretchers=STRETCHER_MANAGER.new();field_stretchers.name="FieldStretchers";add_child(field_stretchers);field_stretchers.setup(self)
 	stratagem_controller = StratagemController.new()
 	stratagem_controller.name = "StratagemController"
 	if _is_lan_active():stratagem_controller.configure(local_stratagems,get_node("/root/NetworkManager").get_operation_upgrade_levels(_get_local_player().player_index),true,get_node("/root/NetworkManager").get_operation_pack_branches(_get_local_player().player_index))
@@ -1082,6 +1088,7 @@ func _process(delta: float) -> void:
 	_tick_ally_aid(delta)
 	if is_instance_valid(field_packs):field_packs.tick(delta)
 	if is_instance_valid(field_devices):field_devices.tick(delta)
+	if is_instance_valid(field_stretchers):field_stretchers.tick(delta)
 	_tick_quick_radio(delta)
 	_update_ally_aid_prompt(inventory_actor)
 	_update_extraction_terminal(inventory_actor)
@@ -1862,6 +1869,10 @@ func _input(event:InputEvent)->void:
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("trophy")
 		else:_collect_nearest_trophy(actor)
 		get_viewport().set_input_as_handled();return
+	if is_instance_valid(field_stretchers) and not event.shift_pressed and not field_stretchers.action_for(actor).is_empty():
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_stretcher",0)
+		else:field_stretchers.interact(actor)
+		get_viewport().set_input_as_handled();return
 	if is_instance_valid(field_devices) and not field_devices.action_for(actor,event.shift_pressed).is_empty():
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_device",int(event.shift_pressed))
 		else:field_devices.interact(actor,event.shift_pressed)
@@ -2494,6 +2505,7 @@ const PING_KINDS:Array[String]=["ground","enemy","trophy"]
 
 func get_mission_state()->Dictionary:
 	var state:=super.get_mission_state()
+	if is_instance_valid(field_stretchers) and not _is_lan_client() and not field_stretchers.records.is_empty():state["scart"]=field_stretchers.state()
 	if is_instance_valid(field_devices) and not _is_lan_client() and not field_devices.devices.is_empty():state["fd"]=field_devices.state()
 	if is_instance_valid(field_packs) and not _is_lan_client() and not field_packs.packs.is_empty():
 		state["fp"]=field_packs.pack_state();state["fa"]=field_packs.session_state()
@@ -2725,6 +2737,9 @@ func _equip_operation_backwear(actor:PlayerEntity,id:String)->void:
 func spawn_equipment_drop(equip_id: String, pos: Vector2,mods:Dictionary={},caller_controller:StratagemController=null) -> Node:
 	var def := StratagemData.get_stratagem(equip_id)
 	var equip_name := str(def.get("name", equip_id)).to_upper()
+	if equip_id=="field_stretcher" and is_instance_valid(field_stretchers):
+		if field_stretchers.deliver(pos,mods)>0:_notify("СНАРЯЖЕНИЕ: НОСИЛКИ · E РЯДОМ С СОПРОВОЖДАЕМЫМ")
+		return field_stretchers
 	if is_instance_valid(field_devices) and field_devices.is_device(equip_id):
 		if field_devices.deliver(equip_id,pos,mods)>0:_notify("СНАРЯЖЕНИЕ: %s · [E] ВКЛЮЧИТЬ"%equip_name)
 		return field_devices
@@ -4749,7 +4764,7 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 	var data:PackedInt32Array=entry[4]
 	if data.size()<5:return
 	var prop_kind:=kind.trim_prefix("mission_prop:")
-	if prop_kind == "barricade":
+	if prop_kind in ["barricade","prisoner"]:
 		node.set_meta("mission_prop_objective",data[1])
 	var shown:=bool(data[2]&1)
 	if node.visible!=shown:node.visible=shown
@@ -6220,6 +6235,7 @@ func _tick_ally_aid(delta:float)->void:
 
 func _update_ally_aid_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_aid_prompt):_aid_prompt.hide()
+	if is_instance_valid(field_stretchers) and not field_stretchers.action_for(actor).is_empty():return
 	if is_instance_valid(field_devices) and not field_devices.action_for(actor).is_empty():return
 	if is_instance_valid(field_packs) and is_instance_valid(actor):
 		var pack_action:Dictionary=field_packs.action_for(actor)
@@ -6332,6 +6348,7 @@ func _update_rescue_prompt(actor:PlayerEntity)->void:
 	# E's real priority is shared with the existing claim resolver,
 	# including the optional search-for-a-survivor job.
 	var claim:=_nearest_rescue_target(actor)
+	if claim.is_empty() and is_instance_valid(field_stretchers) and not field_stretchers.action_for(actor).is_empty():return
 	if not claim.is_empty():
 		var node:Node2D=claim.job.scout if claim.has("job") else claim.node
 		if is_instance_valid(node):target=node.global_position;caption="[E] ВЕСТИ ЗА СОБОЙ"
@@ -6373,16 +6390,20 @@ func _claim_nearest_rescue(actor:PlayerEntity)->bool:
 # Ordinary visual travel uses the confirmed escort locomotion. The
 # existing terrain navigation is unchanged; the follower cannot snap
 # through a wall or run when the responsible operative is unavailable.
-func rescue_follow_owner(record:Dictionary,from:Vector2,owner:PlayerEntity,delta:float,target:Vector2,stop_range:float)->Vector2:
+func rescue_follow_owner(record:Dictionary,from:Vector2,owner:PlayerEntity,delta:float,target:Vector2,stop_range:float,subject:Node2D=null)->Vector2:
 	if not is_instance_valid(owner) or owner.input_locked or owner.airlift_active or owner.is_dead:
 		record["running"]=false;record["follow_speed"]=0.;record["nav_refresh"]=0.;return from
 	var distance:=from.distance_to(target)
 	var run:bool=owner.is_sprinting and owner.velocity.length()>125.
 	var desired:=clampf(owner.velocity.length(),145.,195.) if run else 110.
+	var accel:=360.
+	if is_instance_valid(field_stretchers):
+		var cart_motion:Dictionary=field_stretchers.motion(subject,owner)
+		if not cart_motion.is_empty():desired=float(cart_motion.speed);accel=float(cart_motion.acceleration);run=false
 	if distance<=stop_range+1.:
 		record["follow_speed"]=move_toward(float(record.get("follow_speed",0.)),0.,360.*delta)
 		record["running"]=false;record["nav_refresh"]=0.;return from
-	var speed:=move_toward(float(record.get("follow_speed",0.)),desired,360.*delta)
+	var speed:=move_toward(float(record.get("follow_speed",0.)),desired,accel*delta)
 	record["follow_speed"]=speed
 	var result:=rescue_follow_step(record,from,target,delta,speed,stop_range)
 	record["running"]=run and result.distance_to(from)>delta*115.
@@ -6718,6 +6739,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		if state.has("ftb"):_apply_side_terminal_mask(int(state.ftb))
 		_apply_side_rows()
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
+	if is_instance_valid(field_stretchers):field_stretchers.apply_state(state.get("scart",PackedFloat32Array()))
 	if is_instance_valid(field_devices):field_devices.apply_state(state.get("fd",PackedFloat32Array()))
 	if is_instance_valid(field_packs):field_packs.apply_state(state.get("fp",PackedFloat32Array()),state.get("fa",PackedFloat32Array()),state.get("fr",PackedFloat32Array()),state.get("fs",PackedFloat32Array()),state.get("fm",PackedFloat32Array()))
 	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))

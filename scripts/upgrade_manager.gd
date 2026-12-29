@@ -289,6 +289,7 @@ const EXTRA_WEAPON_TREES:Dictionary={
 	"dynamite":[["Запас расчистки","+30% запаса",{"ammo_mult":1.30}],["Обширный эффект","+18% радиуса игровой зоны",{"blast_mult":1.18}],["Сильный контакт","+18% игрового урона",{"damage_mult":1.18}]],
 }
 const EXTRA_STRATAGEM_TREES:Dictionary={
+	"field_stretcher":[["Перенос","Темп",{"pack_level":1}],["Подготовка","Время",{"pack_level":1}],["Передача","Отряд",{"pack_level":1}]],
 	"field_lotus":[["Жетон","Запас",{"pack_level":1}],["Срок","Время",{"pack_level":1}],["Учёт","Отряд",{"pack_level":1}]],
 	"field_stasis":[["Поле","Запас",{"pack_level":1}],["Смена","Время",{"pack_level":1}],["Сигнал","Отряд",{"pack_level":1}]],
 	"field_lantern":[["Свет","Запас",{"pack_level":1}],["Опора","Время",{"pack_level":1}],["Учёт","Отряд",{"pack_level":1}]],

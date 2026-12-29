@@ -155,7 +155,7 @@ func tick(delta:float)->void:
 				var at_meeting:=owner.global_position.distance_to(meeting)<=36.
 				var target:=meeting if at_meeting else owner.global_position
 				follow_state["prefer_direct"]=true
-				scout.global_position=world.rescue_follow_owner(follow_state,scout.global_position,owner,delta,target,0. if at_meeting else 52.)
+				scout.global_position=world.rescue_follow_owner(follow_state,scout.global_position,owner,delta,target,0. if at_meeting else 52.,scout)
 				follow_running=bool(follow_state.get("running",false))
 				walk_ratio=maxf(walk_ratio,1.-scout.global_position.distance_to(meeting)/maxf(1.,found_at.distance_to(meeting)))
 				if at_meeting and scout.global_position.distance_to(meeting)<6.:

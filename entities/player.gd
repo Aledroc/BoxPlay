@@ -178,7 +178,7 @@ var cargo_texture: Texture2D
 var carrying_shell := false
 
 func cargo_speed_factor() -> float:
-	return 0.45 if carrying_shell else (0.72 if carrying_cargo else 1.0)
+	return (0.45 if carrying_shell else (0.72 if carrying_cargo else 1.0))*clampf(float(get_meta("operation_stretcher_speed",1.)),.7,1.)
 
 var input_locked: bool = false
 # Cinematic presentation only: grounded game coordinates remain authoritative.

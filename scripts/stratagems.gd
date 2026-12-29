@@ -130,7 +130,7 @@ var use_operation_upgrade_levels:=false
 var operation_pack_branches:Dictionary={}
 
 func _armory_modifiers(id:String)->Dictionary:
-	return UpgradeManager.get_stratagem_modifiers(id,UpgradeManager.level_from_profile(operation_upgrade_levels,id,"stratagem") if use_operation_upgrade_levels else -1,str(operation_pack_branches.get(id,"a")) if use_operation_upgrade_levels and id in ["pack_supply","pack_medical","pack_repair","pack_survey","field_lantern","field_lure","field_lotus","field_stasis"] else "")
+	return UpgradeManager.get_stratagem_modifiers(id,UpgradeManager.level_from_profile(operation_upgrade_levels,id,"stratagem") if use_operation_upgrade_levels else -1,str(operation_pack_branches.get(id,"a")) if use_operation_upgrade_levels and id in ["pack_supply","pack_medical","pack_repair","pack_survey","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher"] else "")
 
 func configure(extra_slots:Array[String]=[],upgrade_levels:Dictionary={},use_profile:bool=false,pack_branches:Dictionary={})->void:
 	operation_upgrade_levels=upgrade_levels.duplicate(true);use_operation_upgrade_levels=use_profile;operation_pack_branches=pack_branches.duplicate(true)

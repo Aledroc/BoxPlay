@@ -8,7 +8,7 @@ extends RefCounted
 const REQUIRED_RANKS:Dictionary={
 	"reinforce":1,"resupply":1,"extraction":1,
 	"turret_m60":1,"barricade_sandbags":1,"flare":1,"artillery_105":1,
-	"prc25":2,"flak_m69":2,"pack_supply":2,"pack_medical":3,"pack_repair":4,"pack_survey":5,"field_lantern":3,"field_lure":4,"field_lotus":5,"field_stasis":7,"bird_dog":3,"jeep_m151":4,
+	"prc25":2,"flak_m69":2,"pack_supply":2,"pack_medical":3,"pack_repair":4,"pack_survey":5,"field_lantern":3,"field_lure":4,"field_lotus":5,"field_stasis":7,"field_stretcher":7,"bird_dog":3,"jeep_m151":4,
 	"turret_m2":5,"napalm_f4":5,"m79":6,"m60":8,"turret_mortar":10,
 	"flamethrower_m2a1":11,"ac47_spooky":12,"furry_mech":13,
 	"agent_orange":15,"turret_flamer":17,"turret_rocket":19,"b52":20,"m67":23
@@ -310,6 +310,7 @@ const STRATAGEMS: Dictionary = {
 	"field_lure": {"id":"field_lure","name":"Погремушка","combo":["D","R","L","R"],"cooldown":110.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.75,.49)},
 	"field_lotus": {"id":"field_lotus","name":"Колючий лотос","combo":["D","R","L","L"],"cooldown":160.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.65,.73,.60)},
 	"field_stasis": {"id":"field_stasis","name":"Порог","combo":["D","R","U","U"],"cooldown":160.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.65,.73,.60)},
+	"field_stretcher": {"id":"field_stretcher","name":"Носилки","combo":["D","R","D","L"],"cooldown":150.,"delay":2.5,"max_uses":-1,"category":"equipment","is_air_support":true,"requires_extraction":false,"smoke_color":Color(.77,.82,.59)},
 	"prc25": {
 		"id": "prc25",
 		"name": "Рация PRC-25 (−30% КД)",
@@ -408,6 +409,7 @@ static func get_equipment_ids() -> Array[String]:
 		"field_lure",
 		"field_lotus",
 		"field_stasis",
+		"field_stretcher",
 		"jeep_m151",
 		"furry_mech"
 	]
@@ -441,7 +443,7 @@ static func category_color(id: String) -> Color:
 
 
 static func get_icon_path(id: String) -> String:
-	return ICON_DIR + id + (".svg" if id in ["artillery_105","pack_supply","pack_medical","pack_repair","pack_survey","field_lantern","field_lure","field_lotus","field_stasis"] else ".png")
+	return ICON_DIR + id + (".svg" if id in ["artillery_105","pack_supply","pack_medical","pack_repair","pack_survey","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher"] else ".png")
 
 
 static func load_icon(id: String) -> Texture2D:

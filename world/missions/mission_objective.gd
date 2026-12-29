@@ -3602,7 +3602,7 @@ func _tick_rescue(delta: float) -> void:
 			pnode.set_meta("rescue_owner_slot",0)
 			pnode.set_meta("rescue_running",false)
 		else:
-			pnode.global_position=mission.rescue_follow_owner(p,pnode.global_position,target_pl,delta,target_pl.global_position,52.)
+			pnode.global_position=mission.rescue_follow_owner(p,pnode.global_position,target_pl,delta,target_pl.global_position,52.,pnode)
 			pnode.set_meta("rescue_owner_slot",owner)
 			pnode.set_meta("rescue_running",bool(p.get("running",false)))
 		# Enemy damage check

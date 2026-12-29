@@ -256,6 +256,7 @@ func _sync_art()->void:
 func _update_prompt()->void:
  prompt.hide()
  var p:=world._get_local_player()
+ if is_instance_valid(world.field_stretchers) and not world.field_stretchers.action_for(p).is_empty():return
  var a:=action_for(p)
  if a.is_empty():return
  var r:Dictionary=devices[a.id]
