@@ -120,7 +120,7 @@ func _refresh_activity()->void:
 		_head=FieldArt.cargo_texture(item_id)
 	elif item_id=="flak_m69":
 		_head=load("res://assets/stratagems/vest_study/vest_views.gd").get_view(2,0,false)
-	elif item_id in ["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay"]:
+	elif item_id in ["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay"]:
 		_head=StratagemData.load_icon(item_id)
 	elif item_id=="prc25":
 		_head=load("res://assets/stratagems/visuals/radio.svg")
@@ -238,7 +238,7 @@ func _drop(at:Vector2)->String:
 				_icon(CRATE,p+Vector2((i-1)*42,19),Vector2(40,34))
 	if u>0 and item_id=="barricade_sandbags":return "СБРОС  /  ЗАГРАЖДЕНИЕ"
 	if u>0: return "СБРОС  /  "+str(StratagemData.get_stratagem(item_id).name).to_upper()
-	return {"reinforce":"ПОДКРЕПЛЕНИЕ В СТРОЮ","resupply":"БОЕПРИПАСЫ ДОСТАВЛЕНЫ","barricade_sandbags":"ЗАГРАЖДЕНИЕ ДЕРЖИТ ПРОХОД","jeep_m151":"M151  /  К МАШИНЕ","furry_mech":"РЫСЬ  /  ГОТОВА К БОЮ","prc25":"PRC-25  /  БЫСТРЫЙ ВЫЗОВ","flak_m69":"M69  /  БРОНЕЗАЩИТА","pack_supply":"ТЫЛОВИК / ПОДБОР И ПЕРЕДАЧА","pack_medical":"ШОВ / ПОЛЕВАЯ ПОМОЩЬ","pack_repair":"КЛЁПКА / ПОМОЩЬ ЭКИПАЖУ","pack_survey":"ФАРА / СВЕРКА ОРИЕНТИРА","pack_courier":"СВЯЗКА / ПЕРЕДАЧА ДОКУМЕНТА","field_lantern":"ДЕЖУРНЫЙ СВЕТ / УСТАНОВКА","field_lure":"ПОГРЕМУШКА / УСТАНОВКА","field_lotus":"КОЛЮЧИЙ ЛОТОС / ИГРОВОЙ ОБЕРЕГ","field_stasis":"ПОРОГ / ИГРОВОЕ ПОЛЕ","field_stretcher":"НОСИЛКИ / ЭВАКУАЦИЯ","field_relay":"РЕТРАНСЛЯТОР / СВЕРКА МАРШРУТА"}.get(item_id,"ОРУЖИЕ ДОСТАВЛЕНО")
+	return {"reinforce":"ПОДКРЕПЛЕНИЕ В СТРОЮ","resupply":"БОЕПРИПАСЫ ДОСТАВЛЕНЫ","barricade_sandbags":"ЗАГРАЖДЕНИЕ ДЕРЖИТ ПРОХОД","jeep_m151":"M151  /  К МАШИНЕ","furry_mech":"РЫСЬ  /  ГОТОВА К БОЮ","prc25":"PRC-25  /  БЫСТРЫЙ ВЫЗОВ","flak_m69":"M69  /  БРОНЕЗАЩИТА","pack_supply":"ТЫЛОВИК / ПОДБОР И ПЕРЕДАЧА","pack_medical":"ШОВ / ПОЛЕВАЯ ПОМОЩЬ","pack_repair":"КЛЁПКА / ПОМОЩЬ ЭКИПАЖУ","pack_survey":"ФАРА / СВЕРКА ОРИЕНТИРА","pack_courier":"СВЯЗКА / ПЕРЕДАЧА ДОКУМЕНТА","pack_screen":"ЗАСЛОН / ИГРОВАЯ ЗАЩИТА","field_lantern":"ДЕЖУРНЫЙ СВЕТ / УСТАНОВКА","field_lure":"ПОГРЕМУШКА / УСТАНОВКА","field_lotus":"КОЛЮЧИЙ ЛОТОС / ИГРОВОЙ ОБЕРЕГ","field_stasis":"ПОРОГ / ИГРОВОЕ ПОЛЕ","field_stretcher":"НОСИЛКИ / ЭВАКУАЦИЯ","field_relay":"РЕТРАНСЛЯТОР / СВЕРКА МАРШРУТА"}.get(item_id,"ОРУЖИЕ ДОСТАВЛЕНО")
 
 func _victim(p:Vector2,h:float,death_age:float,i:int,walk:="walk_4")->void:
 	if death_age<0.:

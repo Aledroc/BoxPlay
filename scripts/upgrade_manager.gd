@@ -295,6 +295,7 @@ const EXTRA_STRATAGEM_TREES:Dictionary={
 	"field_stasis":[["Поле","Запас",{"pack_level":1}],["Смена","Время",{"pack_level":1}],["Сигнал","Отряд",{"pack_level":1}]],
 	"field_lantern":[["Свет","Запас",{"pack_level":1}],["Опора","Время",{"pack_level":1}],["Учёт","Отряд",{"pack_level":1}]],
 	"field_lure":[["Цикл","Запас",{"pack_level":1}],["Запуск","Время",{"pack_level":1}],["Маяк","Отряд",{"pack_level":1}]],
+	"pack_screen":[["Запас","Прочность",{"pack_level":1}],["Поддержка","Расход",{"pack_level":1}],["Сигнал","Отряд",{"pack_level":1}]],
 	"pack_courier":[["Груз","Вес",{"pack_level":1}],["Передача","Время",{"pack_level":1}],["Приёмка","Отряд",{"pack_level":1}]],
 	"pack_survey":[["Сеанс","Запас",{"pack_level":1}],["Сверка","Время",{"pack_level":1}],["Маршрут","Отряд",{"pack_level":1}]],
 	"pack_repair":[["Порция","Запас",{"pack_level":1}],["Обслуживание","Время",{"pack_level":1}],["Учёт","Отряд",{"pack_level":1}]],

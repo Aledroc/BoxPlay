@@ -1,7 +1,7 @@
 extends Node2D
 ## Pure fictional game inventory. One mutable record per delivered pack;
 ## owner=0 means on the ground. Only authority changes ownership or stock.
-const TYPES:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier"]
+const TYPES:Array[String]=["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen"]
 const REACH:=46.
 const REPAIR_REACH:=67.
 const REPAIR_REQUEST_SECONDS:=8.
@@ -9,6 +9,8 @@ const SURVEY_MANAGER=preload("res://world/missions/field_survey.gd")
 var survey:RefCounted
 const COURIER_MANAGER=preload("res://world/missions/field_courier.gd")
 var courier:RefCounted
+const SCREEN_MANAGER=preload("res://world/missions/field_screen.gd")
+var screen:RefCounted
 var world:MissionWorld
 var packs:Dictionary={}
 var sessions:Dictionary={}
@@ -20,14 +22,14 @@ var prompt:Label
 var team_labels:Dictionary={}
 
 func setup(w:MissionWorld)->void:
- world=w;y_sort_enabled=true;survey=SURVEY_MANAGER.new();survey.setup(self,w);courier=COURIER_MANAGER.new();courier.setup(self,w)
+ world=w;y_sort_enabled=true;survey=SURVEY_MANAGER.new();survey.setup(self,w);courier=COURIER_MANAGER.new();courier.setup(self,w);screen=SCREEN_MANAGER.new();screen.setup(self,w)
  prompt=Label.new();prompt.z_index=9;prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE
  prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD);prompt.add_theme_font_size_override("font_size",12)
  prompt.add_theme_color_override("font_color",Color("#d9d4a0"));prompt.add_theme_color_override("font_outline_color",Color("#141b11"));prompt.add_theme_constant_override("outline_size",4)
  prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;add_child(prompt);prompt.hide()
 
 func is_pack(id:String)->bool:return id in TYPES
-func _name(id:String)->String:return str({"pack_supply":"ТЫЛОВИК","pack_medical":"ШОВ","pack_repair":"КЛЁПКА","pack_survey":"ФАРА","pack_courier":"СВЯЗКА"}.get(id,"РАНЕЦ"))
+func _name(id:String)->String:return str({"pack_supply":"ТЫЛОВИК","pack_medical":"ШОВ","pack_repair":"КЛЁПКА","pack_survey":"ФАРА","pack_courier":"СВЯЗКА","pack_screen":"ЗАСЛОН"}.get(id,"РАНЕЦ"))
 func _owned(slot:int)->int:
  for uid in packs:
   if int(packs[uid].owner)==slot:return int(uid)
@@ -55,7 +57,7 @@ func deliver(kind:String,pos:Vector2,mods:Dictionary)->int:
   if int(packs[uid].owner)==0 and int(packs[uid].charges)==0:packs.erase(uid)
  var uid:=next_id;next_id+=1
  var branch:=str(mods.get("branch_id","a"));var level:=clampi(int(mods.get("pack_level",0)),0,3)
- packs[uid]={"kind":kind,"owner":0,"pos":pos,"charges":1 if kind=="pack_courier" else 3+int(branch=="a" and level>=1),"level":level,"branch":branch,"cooldown":0.,"rebated":false}
+ packs[uid]={"kind":kind,"owner":0,"pos":pos,"charges":1 if kind=="pack_courier" else (60+20*int(branch=="a" and level>=1) if kind=="pack_screen" else 3+int(branch=="a" and level>=1)),"level":level,"branch":branch,"cooldown":0.,"rebated":false}
  _sync_art();return uid
 
 func _near_ground(p:PlayerEntity)->int:
@@ -70,7 +72,7 @@ func _near_ground(p:PlayerEntity)->int:
 func _needs(p:PlayerEntity,kind:String,record:Dictionary)->bool:
  if not is_instance_valid(p) or p.is_dead or p.input_locked or p.airlift_active or p.is_healing or not p.visible:return false
  if kind=="pack_supply":return p.field_supply_available()
- if kind in ["pack_repair","pack_survey","pack_courier"]:return false
+ if kind in ["pack_repair","pack_survey","pack_courier","pack_screen"]:return false
  return p.health<p.max_health-.01 or (str(record.branch)=="a" and int(record.level)>=3 and (p.is_burning() or p.is_poisoned()))
 
 func _target(p:PlayerEntity,record:Dictionary)->PlayerEntity:
@@ -166,7 +168,9 @@ func action_for(p:PlayerEntity,drop:bool=false)->Dictionary:
  if not _context(p,fixing or near_repair) or p.is_aiding_ally():return {}
  if near>0:
   var rec:Dictionary=packs[near]
-  return {"action":"take","id":near,"pos":rec.pos,"caption":("[E] СВЯЗКА · РАНЕЦ" if rec.kind=="pack_courier" else "[E] %s · %d ПОРЦ."%[_name(rec.kind),rec.charges])}
+  return {"action":"take","id":near,"pos":rec.pos,"caption":("[E] СВЯЗКА · РАНЕЦ" if rec.kind=="pack_courier" else "[E] ЗАСЛОН · %d"%rec.charges if rec.kind=="pack_screen" else "[E] %s · %d ПОРЦ."%[_name(rec.kind),rec.charges])}
+ var screen_action:Dictionary=screen.action_for(p,held)
+ if not screen_action.is_empty():return screen_action
  if held<=0:return {}
  var rec:Dictionary=packs[held]
  if fixing:
@@ -188,6 +192,7 @@ func interact(p:PlayerEntity,drop:bool=false)->bool:
  var a:=action_for(p,drop)
  var slot:=p.player_index
  match str(a.get("action","")):
+  "screen_on","screen_off","screen_join","screen_leave":return screen.interact(p,a)
   "courier_load":return courier.load_document(p,int(a.id))
   "courier_transfer":return courier.begin_transfer(p,int(a.id),int(a.target))
   "courier_confirm_drop":return courier.confirm_drop(p)
@@ -225,6 +230,7 @@ func drop_for(p:PlayerEntity)->void:
  for helper in repair_requests.keys():
   if int(repair_requests[helper].driver)==slot:repair_requests.erase(helper)
  var uid:=_owned(slot)
+ screen.release_for(p,uid)
  if uid==0:return
  if packs[uid].kind=="pack_courier":courier.release_for(p,uid)
  var rec:Dictionary=packs[uid];rec.owner=0;rec.pos=p.global_position
@@ -303,6 +309,7 @@ func tick(dt:float)->void:
  courier.tick(dt)
  _update_prompt()
  _update_team_labels()
+ screen.tick()
 
 func _update_prompt()->void:
  prompt.hide()
@@ -391,7 +398,7 @@ func request_state()->PackedFloat32Array:
  for slot in repair_requests:
   var r:Dictionary=repair_requests[slot];wire.append_array(PackedFloat32Array([slot,r.id,r.driver,r.ttl,r.pos.x,r.pos.y]))
  return wire
-func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array,requests:PackedFloat32Array=PackedFloat32Array(),surveys:PackedFloat32Array=PackedFloat32Array(),memories:PackedFloat32Array=PackedFloat32Array())->void:
+func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array,requests:PackedFloat32Array=PackedFloat32Array(),surveys:PackedFloat32Array=PackedFloat32Array(),memories:PackedFloat32Array=PackedFloat32Array(),screens:PackedInt32Array=PackedInt32Array())->void:
  if not world._is_lan_client() or wire.size()%9!=0 or poses.size()%8!=0 or requests.size()%6!=0:return
  repair_requests.clear()
  for i in range(0,requests.size(),6):repair_requests[int(requests[i])]={"id":int(requests[i+1]),"driver":int(requests[i+2]),"ttl":requests[i+3],"pos":Vector2(requests[i+4],requests[i+5])}
@@ -418,4 +425,4 @@ func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array,requests:Packe
   else:world._update_ally_aid_pose(p,q,1.-poses[i+3]/maxf(.01,poses[i+4]))
  for slot in sessions:
   if not next.has(slot):world._clear_ally_aid_pose(world._get_player_by_index(int(slot)))
- sessions=next;_sync_art();survey.apply_state(surveys,memories);courier.sync_speed()
+ sessions=next;_sync_art();survey.apply_state(surveys,memories);courier.sync_speed();screen.apply_state(screens)

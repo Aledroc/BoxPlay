@@ -2532,6 +2532,7 @@ func get_mission_state()->Dictionary:
 		if not field_packs.repair_requests.is_empty():state["fr"]=field_packs.request_state()
 		if not field_packs.survey.pending.is_empty():state["fs"]=field_packs.survey.pending_state()
 		if not field_packs.survey.memories.is_empty():state["fm"]=field_packs.survey.memory_state()
+		if not field_packs.screen.active.is_empty():state["fsc"]=field_packs.screen.state()
 	# A single mask, no per-district coordinates or event history.
 	if not _is_lan_client() and not side_jobs.is_empty():
 		_refresh_side_intel()
@@ -6784,7 +6785,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 	if is_instance_valid(field_relays):field_relays.apply_state(state.get("fre",PackedFloat32Array()),state.get("frs",PackedFloat32Array()))
 	if is_instance_valid(field_stretchers):field_stretchers.apply_state(state.get("scart",PackedFloat32Array()))
 	if is_instance_valid(field_devices):field_devices.apply_state(state.get("fd",PackedFloat32Array()))
-	if is_instance_valid(field_packs):field_packs.apply_state(state.get("fp",PackedFloat32Array()),state.get("fa",PackedFloat32Array()),state.get("fr",PackedFloat32Array()),state.get("fs",PackedFloat32Array()),state.get("fm",PackedFloat32Array()))
+	if is_instance_valid(field_packs):field_packs.apply_state(state.get("fp",PackedFloat32Array()),state.get("fa",PackedFloat32Array()),state.get("fr",PackedFloat32Array()),state.get("fs",PackedFloat32Array()),state.get("fm",PackedFloat32Array()),state.get("fsc",PackedInt32Array()))
 	_apply_reinforcement_flight(state.get("rl",PackedByteArray()))
 	# A reliable admission can be followed by a snapshot after the flight
 	# has already ended. Do not leave an already alive new replica hidden

@@ -94,7 +94,8 @@ const BACKWEAR_BOARDS:Dictionary={
  "pack_medical":"res://assets/stratagems/supply_flight/profile_study/pose_board.gd",
  "pack_repair":"res://assets/stratagems/supply_flight/profile_study/pose_board.gd",
  "pack_survey":"res://assets/stratagems/supply_flight/profile_study/pose_board.gd",
- "pack_courier":"res://assets/stratagems/supply_flight/profile_study/pose_board.gd"
+ "pack_courier":"res://assets/stratagems/supply_flight/profile_study/pose_board.gd",
+ "pack_screen":"res://assets/stratagems/supply_flight/profile_study/pose_board.gd"
 }
 var _ground_shadow: Sprite2D
 var _actor_sky_shadow:Polygon2D
@@ -513,7 +514,7 @@ func _sync_backwear(actor:Node,dir8:int,delta:float,suspended:bool)->bool:
 		_backwear_board=load(BACKWEAR_BOARDS[id]).new()
 		_backwear_board.live_mode=true
 		# The vest gesture has two approved moving views. Its fitted art has all eight.
-		if id in ["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier"]:_backwear_board.pack_id=id
+		if id in ["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen"]:_backwear_board.pack_id=id
 		_backwear_board.target_direction=dir8 if id!="flak_m69" else (0 if dir8 in [0,4] else 1)
 		_backwear_board.expanded_hand_views=id=="prc25"
 		add_child(_backwear_board)

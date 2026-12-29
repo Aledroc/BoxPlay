@@ -178,7 +178,7 @@ var cargo_texture: Texture2D
 var carrying_shell := false
 
 func cargo_speed_factor() -> float:
-	return (0.45 if carrying_shell else (0.72 if carrying_cargo else 1.0))*clampf(float(get_meta("operation_stretcher_speed",1.)),.7,1.)*clampf(float(get_meta("operation_courier_speed",1.)),.7,1.)
+	return (0.45 if carrying_shell else (0.72 if carrying_cargo else 1.0))*clampf(float(get_meta("operation_stretcher_speed",1.)),.7,1.)*clampf(float(get_meta("operation_courier_speed",1.)),.7,1.)*clampf(float(get_meta("operation_screen_speed",1.)),.7,1.)
 
 var input_locked: bool = false
 # Cinematic presentation only: grounded game coordinates remain authoritative.
@@ -1133,7 +1133,11 @@ func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 
 			last_attacker_peer_id = 0
 	last_damage_type = source_type
 	var dmg_mult := float(get_meta("damage_taken_mult")) if has_meta("damage_taken_mult") else 1.0
-	super.take_damage(amount * dmg_mult, attacker, knockback_force, source_type)
+	var actual:=amount*dmg_mult
+	if not is_dead and not is_ground_emerging() and not is_network_puppet and has_meta("operation_screen_effect"):
+		var effect:Variant=get_meta("operation_screen_effect").get_ref()
+		if is_instance_valid(effect):actual=effect.absorb(self,actual)
+	super.take_damage(actual, attacker, knockback_force, source_type)
 
 
 func _update_regen(delta: float) -> void:
