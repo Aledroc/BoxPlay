@@ -22,7 +22,7 @@ func _run()->void:
 	var idle_pitch:=engine.pitch_scale;var idle_db:=engine.volume_db
 	car.velocity=Vector2(300,0)
 	for i in 30:engine._process(.05)
-	var b:=engine.playing and idle_pitch<1.05 and engine.pitch_scale>1.5 and engine.volume_db>idle_db
+	var b:=engine.playing and idle_pitch<1.05 and engine.pitch_scale>1.20 and engine.pitch_scale<1.36 and engine.volume_db>idle_db
 	sm.sound_active=false;engine._process(.05)
 	var muted:=not engine.playing
 	sm.sound_active=true;car.driver=null
