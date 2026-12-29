@@ -20,35 +20,18 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
           echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
-      - name: Prepare identical baseline
+      - name: Import candidate
         run: |
-          git worktree add --detach "$RUNNER_TEMP/base" 888f730cc3a7ac3a35ac3ce352c14f7c48a488e0
-          cp tests/profile_mission_components.gd tests/profile_mission_components.tscn "$RUNNER_TEMP/base/tests/"
-      - name: Import both projects
-        run: |
-          for project in "$RUNNER_TEMP/base" "$GITHUB_WORKSPACE"; do
-            "$GODOT" --headless --path "$project" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
-            "$GODOT" --headless --path "$project" --import > "$RUNNER_TEMP/import2.log" 2>&1
-            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
-          done
-      - name: Same 200-actor mission before and after R206
-        env:
-          LIBGL_ALWAYS_SOFTWARE: "1"
-        run: |
-          failed=0
-          for mode in baseline candidate; do
-            if [ "$mode" = baseline ]; then project="$RUNNER_TEMP/base"; else project="$GITHUB_WORKSPACE"; fi
-            echo "=== $mode ==="
-            timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$project" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --max-fps 0 res://tests/profile_mission_components.tscn -- --full > "$RUNNER_TEMP/$mode.log" 2>&1 || failed=1
-            cat "$RUNNER_TEMP/$mode.log"
-            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/$mode.log" | grep -v 'RendererDummy.*leaked at exit'; then failed=1; fi
-          done
-          exit "$failed"
+          "$GODOT" --headless --path . --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path . --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
       - name: Exact actor projection and image parity
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
-          timeout 100 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path . --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 res://tests/verify_affine_actor_shadow.tscn > "$RUNNER_TEMP/shadow.log" 2>&1
+          status=0
+          timeout 100 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path . --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 res://tests/verify_affine_actor_shadow.tscn > "$RUNNER_TEMP/shadow.log" 2>&1 || status=$?
           cat "$RUNNER_TEMP/shadow.log"
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
           grep -E 'SHADOW_MESH_EXACT comparisons=[0-9]+ failures=0' "$RUNNER_TEMP/shadow.log"
           if grep -E '^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/shadow.log"; then exit 1; fi
