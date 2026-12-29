@@ -1403,6 +1403,8 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 			node.global_position = pos
 		_net_enemy_targets[id] = {"pos": pos, "vel": vel}
 		if "health" in node:
+			if not new_enemy and node is CreatureBase and not node.is_dead and hp>0.0 and float(node.health)-hp>.5:
+				node.play_infected_reaction(false,pos)
 			node.set("health", maxf(hp, 0.0))
 		if entry.size()>=8 and "facing_direction" in node:
 			node.facing_direction=Vector2(float(entry[6]),float(entry[7]))

@@ -521,19 +521,19 @@ func perform_attack(target: Node2D) -> void:
 		var knock_dir = facing_direction * 240.0
 		target.take_damage(amount, self, knock_dir)
 
-	play_action_sound("Creature.Zombie.Attack.wav",420,.56)
+	play_action_sound(InfectedVox.attack(self),420,.56)
 	attacked_target.emit(target, amount)
 
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
+	var previous_hp:=health
 	var scaled_kb := knockback_force / maxf(mass, 0.5)
 	super.take_damage(amount, attacker, scaled_kb)
 	if not is_dead:
 		if is_patrolling:
 			alert_patrol(true)
 		hit_stun_timer = 0.12 * _hit_stun_mult
-		# AS2 CThing_Creature_Zombie.as:72 -> Creature_Zombie_Hit_(1..4)_wav = Creature.Zombie.Ambience.1..4.wav (base vol 0.4)
-		_play_ambience_sound()
+		if health<previous_hp-.01:play_infected_reaction()
 
 
 func die() -> void:
@@ -541,16 +541,8 @@ func die() -> void:
 		return
 	if alarm_state == "calling":
 		alarm_state = "cancelled"
-	if is_inside_tree() and has_node("/root/SoundManager"):
-		var sm = get_node("/root/SoundManager")
-		# AS2 CThing_Creature_Zombie.as:73 + CThing_Creature.as:353,366
-		_play_ambience_sound()
-		var floor_pitch := 1.0
-		if zombie_variant == "runner":
-			floor_pitch = 1.25
-		elif zombie_variant == "brute":
-			floor_pitch = 0.7
-		sm.play_sound(sm.SOUND_CREATURE_HIT_FLOOR, 1.0, 0.0, floor_pitch)
+	play_infected_reaction(true)
+	play_action_sound("Creature.HitFloor.wav",440.,.45)
 	super.die()
 
 
@@ -569,21 +561,7 @@ func _play_death_animation() -> void:
 
 
 func _play_ambience_sound() -> void:
-	if not is_inside_tree() or not has_node("/root/SoundManager"):
-		return
-	var sm = get_node("/root/SoundManager")
-	var sounds = [
-		sm.SOUND_ZOMBIE_AMBIENCE_1,
-		sm.SOUND_ZOMBIE_AMBIENCE_2,
-		sm.SOUND_ZOMBIE_AMBIENCE_3,
-		sm.SOUND_ZOMBIE_AMBIENCE_4
-	]
-	var pick = sounds[randi() % sounds.size()]
-	if sm.has_method("play_zombie_sound"):
-		sm.play_zombie_sound(pick, zombie_variant, 1.0)
-	else:
-		sm.play_sound(pick, 1.0)
-
+	play_infected_reaction()
 
 func _reset_ambience_timer() -> void:
 	ambience_timer = randf_range(ambience_interval_min, ambience_interval_max)

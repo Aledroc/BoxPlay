@@ -107,6 +107,16 @@ var sound_cache: Dictionary = {}
 
 # Sound aliases for AS2 identifiers or shorthand names (matching CSound.as)
 const SOUND_ALIASES: Dictionary = {
+	"Creature.Zombie.Ambience.1.wav":"Creature.Infected.walker.alert.1.ogg",
+	"Creature.Zombie.Ambience.2.wav":"Creature.Infected.walker.alert.2.ogg",
+	"Creature.Zombie.Ambience.3.wav":"Creature.Infected.walker.alert.1.ogg",
+	"Creature.Zombie.Ambience.4.wav":"Creature.Infected.walker.alert.2.ogg",
+	"Creature.Zombie.Attack.wav":"Creature.Infected.walker.attack.1.ogg",
+	"Creature.Zombie.Hit.wav":"Creature.Infected.walker.hurt.1.ogg",
+	"Creature.Devil.Cast.wav":"Creature.Infected.commander.cast.1.ogg",
+	"Creature.Screamer.Cast.wav":"Creature.Infected.screamer.cast.1.ogg",
+	"Creature.Spitter.Cast.wav":"Creature.Infected.spitter.cast.1.ogg",
+	"Creature.Acid.Cast.wav":"Creature.Infected.queen.cast.1.ogg",
 	"Click": SOUND_WORLD_END,
 	"Click2": SOUND_CLICK,
 	"CLICK": SOUND_CLICK,
@@ -151,6 +161,11 @@ var _pool_cursor: int = 0
 # or the local operative's next footfall.
 var _local_step_pool:Array[AudioStreamPlayer]=[]
 var _other_step_pool:Array[AudioStreamPlayer]=[]
+# The infected never steal UI or weapon voices; fixed pools.
+var _infected_action_pool:Array[AudioStreamPlayer2D]=[]
+var _infected_reaction_pool:Array[AudioStreamPlayer2D]=[]
+var _reaction_times:Array[int]=[]
+const INFECTED_REACTIONS_PER_SECOND:=5
 const STEP_VARIANTS:=5
 const STEP_SURFACE_GAIN:Dictionary={"grass":.72,"gravel":1.0,"water":.88,"wood":.70}
 
@@ -224,6 +239,12 @@ func _ready() -> void:
 		add_child(step_player)
 		if i<2:_local_step_pool.append(step_player)
 		else:_other_step_pool.append(step_player)
+	for i in 9:
+		var voice:=AudioStreamPlayer2D.new()
+		voice.name="InfectedVoice%d"%i;voice.bus="Creatures";voice.attenuation=1.15;voice.panning_strength=1.15
+		add_child(voice)
+		if i<6:_infected_action_pool.append(voice)
+		else:_infected_reaction_pool.append(voice)
 	music_player = AudioStreamPlayer.new()
 	music_player.bus = "Music" if AudioServer.get_bus_index("Music") != -1 else "Master"
 	music_player.finished.connect(_on_music_player_finished)
@@ -243,6 +264,7 @@ func _process(delta: float) -> void:
 
 func get_sound_stream(sound_id: String) -> AudioStream:
 	var resolved_id: String = SOUND_ALIASES.get(sound_id, sound_id)
+	resolved_id = SOUND_ALIASES.get(resolved_id,resolved_id)
 	# The original numeric-prefixed exports were byte-identical copies.
 	# Preserve compatibility with callers using those old IDs.
 	if resolved_id.length() > 4 and resolved_id[3] == "_" and resolved_id.substr(0, 3).is_valid_int():
@@ -438,6 +460,32 @@ func play_sound_positional(sound_id: String, listener_pos: Vector2, source_pos: 
 	return player
 
 
+# Local audience is checked before admitting a positional voice.
+func play_infected_positional(cue_id:String,listener_pos:Vector2,source_pos:Vector2,max_distance:float,gain:float,reaction:bool=false)->AudioStreamPlayer2D:
+	if not sound_active or sfx_volume<=0. or not listener_pos.is_finite() or not source_pos.is_finite() or listener_pos.distance_squared_to(source_pos)>=max_distance*max_distance:return null
+	var stream:=get_sound_stream(cue_id)
+	if not stream:return null
+	var pool:=_infected_reaction_pool if reaction else _infected_action_pool
+	var voice:AudioStreamPlayer2D
+	for candidate in pool:
+		if not candidate.playing:voice=candidate;break
+	var priority:=2 if cue_id in InfectedVox.CASTS else 1
+	if voice==null and not reaction and priority==2:
+		for candidate in pool:
+			if int(candidate.get_meta("vox_priority",0))<priority:voice=candidate;break
+	if voice==null:return null
+	if reaction:
+		var now:=Time.get_ticks_msec()
+		while not _reaction_times.is_empty() and now-_reaction_times[0]>=1000:_reaction_times.pop_front()
+		if _reaction_times.size()>=INFECTED_REACTIONS_PER_SECOND:return null
+		_reaction_times.append(now)
+	voice.stop();voice.stream=stream;voice.global_position=source_pos
+	voice.max_distance=maxf(max_distance,1.);voice.volume_db=linear_to_db(clampf(gain,.0001,1.))
+	voice.pitch_scale=randf_range(.97,1.03)
+	voice.set_meta("vox_priority",priority);voice.play()
+	sound_played.emit(cue_id,source_pos)
+	return voice
+
 func play_random_zombie_ambience() -> AudioStreamPlayer:
 	var choice: String = ZOMBIE_AMBIENCE_SOUNDS[randi() % ZOMBIE_AMBIENCE_SOUNDS.size()]
 	# Random pitch 0.9..1.1, base volume with slight variation (0.35..0.45)
@@ -568,6 +616,9 @@ func stop_all_sfx() -> void:
 			player.stop()
 	for player in _local_step_pool+_other_step_pool:
 		player.stop()
+	for voice in _infected_action_pool+_infected_reaction_pool:
+		voice.volume_db=-80.;voice.stop()
+	_reaction_times.clear()
 	fade_sounds.clear()
 
 

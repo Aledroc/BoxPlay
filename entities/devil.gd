@@ -350,6 +350,7 @@ func _update_target_player() -> void:
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
 	# AS2 mMass = 5 reduces knockback velocity
+	var previous_hp:=health
 	var scaled_kb := knockback_force / maxf(mass, 1.0)
 	super.take_damage(amount, attacker, scaled_kb)
 	if not is_dead:
@@ -359,20 +360,15 @@ func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 
 		post_stun_wait_timer = post_stun_wait_duration
 		if was_attacking:
 			shoot_timer = minf(shoot_timer, maxf(0.0, attack_cooldown - 0.25))
-		# AS2 CThing_Creature_Devil.as:95 -> Creature_Zombie_Hit_(1..4)_wav = Creature.Zombie.Ambience.1..4.wav (base vol 0.4)
-		_play_hit_sound()
+		if health<previous_hp-.01:play_infected_reaction()
 
 
 func die() -> void:
 	if is_dead:
 		return
 	_cancel_attack_windup()
-	var sm := _get_sound_manager()
-	if sm:
-		# AS2 CThing_Creature_Devil.as:96 + CThing_Creature.as:353,366
-		_play_hit_sound()
-		if "SOUND_CREATURE_HIT_FLOOR" in sm:
-			sm.play_sound(sm.SOUND_CREATURE_HIT_FLOOR, 1.0)
+	play_infected_reaction(true)
+	play_action_sound("Creature.HitFloor.wav",440.,.45)
 	super.die()
 
 
@@ -390,11 +386,7 @@ func _get_sound_manager() -> Node:
 
 
 func _play_hit_sound() -> void:
-	var sm := _get_sound_manager()
-	if not sm or _hit_sounds.is_empty():
-		return
-	sm.play_sound(_hit_sounds[randi() % _hit_sounds.size()], 1.0)
-
+	play_infected_reaction()
 
 func _play_death_animation() -> void:
 	if visual_root:
