@@ -12,7 +12,15 @@ func _ready()->void:
 	_register_cinder()
 
 func _exit_tree()->void:
-	pass
+	# A budget eviction may arrive before the six-second fade reaches zero.
+	# The permanent char stays, but the removed emitter must not leave its
+	# animated heat uniform running on every limb forever.
+	var rig:=get_parent()
+	if not is_instance_valid(rig) or rig.is_queued_for_deletion():return
+	if rig.get("_cinders")!=self:return
+	for key in rig.ORDER:
+		var art:Sprite2D=rig.get_part(key)
+		if is_instance_valid(art):art.set_instance_shader_parameter("heat",0.)
 
 func _register_cinder()->void:
 	add_to_group(ACTIVE_CINDERS_GROUP)

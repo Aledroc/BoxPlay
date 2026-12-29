@@ -1,0 +1,55 @@
+name: Black Lotus R209 cinder heat
+on:
+  push:
+    branches:
+      - qa/black-lotus-r209-cinder-heat
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 12
+      - name: Install official Godot and software GL
+        run: |
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Prepare identical baseline
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" 34ab99936b9371abcf1a405106fcda608492ab32
+          cp tests/profile_mission_components.gd tests/profile_mission_components.tscn "$RUNNER_TEMP/base/tests/"
+      - name: Import both projects
+        run: |
+          for project in "$RUNNER_TEMP/base" "$GITHUB_WORKSPACE"; do
+            "$GODOT" --headless --path "$project" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+            "$GODOT" --headless --path "$project" --import > "$RUNNER_TEMP/import2.log" 2>&1
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          done
+      - name: Cinder lifecycle and exact hot/cold pixel comparison
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          status=0
+          timeout 100 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path . --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 res://tests/verify_cinder_heat_exact.tscn > "$RUNNER_TEMP/clip.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/clip.log"
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          grep -E 'CINDER_HEAT_EXACT .*failures=0' "$RUNNER_TEMP/clip.log"
+          if grep -E '^SCRIPT ERROR:|Parse Error:|Shader compilation failed' "$RUNNER_TEMP/clip.log"; then exit 1; fi
+      - name: Same 200-actor mission before and after R209
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          failed=0
+          for mode in baseline candidate; do
+            if [ "$mode" = baseline ]; then project="$RUNNER_TEMP/base"; else project="$GITHUB_WORKSPACE"; fi
+            echo "=== $mode ==="
+            timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$project" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --max-fps 0 res://tests/profile_mission_components.tscn -- --full --batched-crowd-materials > "$RUNNER_TEMP/$mode.log" 2>&1 || failed=1
+            cat "$RUNNER_TEMP/$mode.log"
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/$mode.log" | grep -v 'RendererDummy.*leaked at exit'; then failed=1; fi
+          done
+          exit "$failed"

@@ -296,7 +296,10 @@ func apply_trauma(state:Dictionary,animate:bool,dir:Vector2)->void:
 	if int(state.get("burn",0))>int(trauma.get("burn",0)):
 		if not is_instance_valid(_cinders):
 			_cinders=get_node_or_null("Cinders")
-		if not _cinders:
+		if is_instance_valid(_cinders) and _cinders.is_queued_for_deletion():
+			_cinders.name="RetiredCinders"+str(_cinders.get_instance_id())
+			_cinders=null
+		if not is_instance_valid(_cinders):
 			_cinders=preload("res://effects/infected_cinders.gd").new()
 			_cinders.name="Cinders"
 			add_child(_cinders)
