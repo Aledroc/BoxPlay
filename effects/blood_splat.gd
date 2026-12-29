@@ -84,6 +84,7 @@ func _spray()->void:
 	for hit in get_world_2d().direct_space_state.intersect_shape(_spray_query,40):
 		var obj=hit.collider
 		if obj is LimbHitZone:obj=obj.actor
+		elif obj is Area2D and obj.has_meta("qa_limb_actor"):obj=obj.get_meta("qa_limb_actor")
 		if not obj is Node2D or seen.has(obj):continue
 		seen[obj]=true
 		_stamp_node(obj,origin,axis,reach,false)
