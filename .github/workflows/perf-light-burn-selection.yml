@@ -1,0 +1,59 @@
+name: Black Lotus R221 exact light and fire selection
+on:
+  push:
+    branches:
+      - qa/black-lotus-r221-light-burn-selection
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 12
+      - name: Install official Godot and software GL
+        run: |
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Prepare identical baseline
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" d371454487c21a070c57139e408f14d74b721084
+          cp tests/profile_mission_components.gd tests/profile_mission_components.tscn tests/verify_light_burn_selection.gd tests/verify_light_burn_selection.tscn "$RUNNER_TEMP/base/tests/"
+      - name: Import both projects
+        run: |
+          for project in "$RUNNER_TEMP/base" "$GITHUB_WORKSPACE"; do
+            "$GODOT" --headless --path "$project" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+            "$GODOT" --headless --path "$project" --import > "$RUNNER_TEMP/import2.log" 2>&1
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          done
+      - name: Exact light sampling and nearest fire budget including ties
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          for mode in baseline candidate; do
+            if [ "$mode" = baseline ]; then project="$RUNNER_TEMP/base"; flag="--baseline"; else project="$GITHUB_WORKSPACE"; flag="--candidate"; fi
+            status=0
+            timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$project" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --max-fps 0 res://tests/verify_light_burn_selection.tscn -- "$flag" > "$RUNNER_TEMP/receivers-$mode.log" 2>&1 || status=$?
+            cat "$RUNNER_TEMP/receivers-$mode.log"
+            if [ "$status" -ne 0 ]; then exit "$status"; fi
+            grep -E 'LIGHT_SAMPLE_EXACT .*failures=0' "$RUNNER_TEMP/receivers-$mode.log"
+            grep -E 'BURN_BUDGET_EXACT .*failures=0' "$RUNNER_TEMP/receivers-$mode.log"
+            if grep -E '^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/receivers-$mode.log"; then exit 1; fi
+          done
+      - name: Same 200-actor mission for equal physics ticks and effect batches
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          failed=0
+          for mode in baseline candidate; do
+            if [ "$mode" = baseline ]; then project="$RUNNER_TEMP/base"; else project="$GITHUB_WORKSPACE"; fi
+            echo "=== $mode ==="
+            timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$project" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --max-fps 0 res://tests/profile_mission_components.tscn -- --full --batched-crowd-materials > "$RUNNER_TEMP/$mode.log" 2>&1 || failed=1
+            cat "$RUNNER_TEMP/$mode.log"
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/$mode.log" | grep -v 'RendererDummy.*leaked at exit'; then failed=1; fi
+          done
+          exit "$failed"
