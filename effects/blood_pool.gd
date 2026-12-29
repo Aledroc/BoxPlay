@@ -48,6 +48,9 @@ var _depth:Dictionary[Vector2i,float]={}
 var _retired_layers:Array[Sprite2D]=[]
 var _stain:Dictionary[Vector2i,float]={}
 var _heights:Dictionary[Vector2i,float]={}
+# Terrain samples are immutable for this wet field once _height has
+# cached them. Retain the exact 8 neighbor values for each visited cell.
+var _neighbor_heights:Dictionary={}
 var _bounds:=Rect2i()
 var _fresh:Array[Vector2i]=[]
 var _ticks:=0
@@ -133,7 +136,7 @@ func _retire_for_budget()->void:
 	if is_instance_valid(_layer):_layer.set_instance_shader_parameter("moving_surface",false)
 	for layer in _retired_layers:
 		if is_instance_valid(layer):layer.set_instance_shader_parameter("moving_surface",false)
-	_depth.clear();_stain.clear();_heights.clear();_fresh.clear()
+	_depth.clear();_stain.clear();_heights.clear();_neighbor_heights.clear();_fresh.clear()
 	_goal.clear();_flux.clear();_velocity.clear()
 	_image=null;_flow_map=null
 	_fade=create_tween()
@@ -242,6 +245,7 @@ func _absorb(other:BloodPoolEffect)->void:
 	other._depth.clear()
 	other._stain.clear()
 	other._heights.clear()
+	other._neighbor_heights.clear()
 	other._fresh.clear()
 	other._image=null
 	other._tex=null
@@ -250,19 +254,27 @@ func _absorb(other:BloodPoolEffect)->void:
 
 func _step()->void:
 	for cell:Vector2i in _depth.keys():
-		if _depth[cell]<.055:continue
-		var level:=_height(cell)+_depth[cell]
+		var depth:float=_depth[cell]
+		if depth<.055:continue
+		var level:=_height(cell)+depth
 		var best:=cell
 		var drop:=.018
+		var heights:PackedFloat64Array
+		if _neighbor_heights.has(cell):heights=_neighbor_heights[cell]
+		else:
+			heights=PackedFloat64Array()
+			heights.resize(8)
+			for j in 8:heights[j]=_height(cell+NEIGHBORS[j])
+			_neighbor_heights[cell]=heights
 		for j in 8:
 			var dest:Vector2i=cell+NEIGHBORS[j]
-			var slope:=level-_height(dest)-float(_depth.get(dest,.09))
+			var slope:=level-heights[j]-float(_depth.get(dest,.09))
 			if j>=4:slope*=.707
 			if slope>drop:
 				best=dest
 				drop=slope
 		if best==cell:continue
-		var amount:=minf(_depth[cell]-.052,drop*.46)
+		var amount:=minf(depth-.052,drop*.46)
 		var movement:=Vector2(best-cell)*amount
 		_flux[cell]=_flux.get(cell,Vector2.ZERO)+movement
 		_flux[best]=_flux.get(best,Vector2.ZERO)+movement
@@ -349,7 +361,7 @@ func _settle_field()->void:
 	_sources.clear()
 	_settled_cells=_depth.size()
 	for amount:float in _depth.values():_settled_volume+=amount
-	_depth.clear();_stain.clear();_heights.clear();_fresh.clear()
+	_depth.clear();_stain.clear();_heights.clear();_neighbor_heights.clear();_fresh.clear()
 	_goal.clear();_flux.clear();_velocity.clear()
 	_image=null;_flow_map=null;_flow_tex=null
 	if _surface:_surface.set_shader_parameter("flow_map",null)
