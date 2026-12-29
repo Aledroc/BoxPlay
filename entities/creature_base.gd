@@ -1,5 +1,6 @@
 class_name CreatureBase
 extends CharacterBody2D
+const R211_PROF=preload("res://tests/perf_hotspots.gd")
 
 signal health_changed(current_health: float, max_health: float)
 signal damaged(amount: float, attacker: Node)
@@ -176,7 +177,12 @@ func _ready() -> void:
 	_update_facing_visual()
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(delta: float)->void:
+	var started:=R211_PROF.begin()
+	_r211_creature_physics(delta)
+	R211_PROF.finish("creature_physics",started)
+
+func _r211_creature_physics(delta: float)->void:
 	if is_dead:
 		return
 	delta = clampf(delta, 0.0, 0.1)
@@ -671,7 +677,12 @@ func is_poisoned() -> bool:
 	return active_statuses.has(DamageSystem.STATUS_POISON)
 
 
-func _update_statuses(delta: float) -> void:
+func _update_statuses(delta: float)->void:
+	var started:=R211_PROF.begin()
+	_r211_creature_status(delta)
+	R211_PROF.finish("creature_status",started)
+
+func _r211_creature_status(delta: float)->void:
 	if active_statuses.is_empty():
 		return
 	var expired: Array[StringName] = []

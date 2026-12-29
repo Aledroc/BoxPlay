@@ -1,4 +1,5 @@
 extends Node2D
+const R211_PROF=preload("res://tests/perf_hotspots.gd")
 ## Tree fire scaled to the torso. No ground scorch, vegetation or damage ticks.
 const FLAME := preload("res://effects/stylized_flame.gdshader")
 const SMOKE := preload("res://effects/volumetric_smoke.gdshader")
@@ -198,7 +199,12 @@ func _select_full_budget()->void:
 	candidates.sort_custom(func(a,b):return a.global_position.distance_squared_to(_cached_cam_pos)<b.global_position.distance_squared_to(_cached_cam_pos))
 	for i in mini(MAX_FULL_BURNS,candidates.size()):_selected[candidates[i].get_instance_id()]=true
 
-func _process(delta:float) -> void:
+func _process(delta:float)->void:
+	var started:=R211_PROF.begin()
+	_r211_burn_process(delta)
+	R211_PROF.finish("burn_process",started)
+
+func _r211_burn_process(delta:float)->void:
 	var actor=get_parent()
 	replica_left=maxf(0.,replica_left-delta)
 	if actor.is_dead or (replica_left<=0. and not actor.is_burning()):

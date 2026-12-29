@@ -165,7 +165,12 @@ func _update_facing_visual() -> void:
 	pass
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(delta: float)->void:
+	var started:=R211_PROF.begin()
+	_r211_zombie_physics(delta)
+	R211_PROF.finish("zombie_physics",started)
+
+func _r211_zombie_physics(delta: float)->void:
 	if is_dead:
 		return
 
@@ -299,7 +304,12 @@ func _find_nearest_target() -> void:
 		current_target = closest
 
 
-func _update_navigation_path() -> void:
+func _update_navigation_path()->void:
+	var started:=R211_PROF.begin()
+	_r211_zombie_nav()
+	R211_PROF.finish("zombie_nav",started)
+
+func _r211_zombie_nav()->void:
 	if not navigation_agent:
 		return
 	if current_target and is_instance_valid(current_target):
@@ -413,7 +423,12 @@ func _tick_patrol_and_alarm(delta: float) -> bool:
 	return true
 
 
-func _follow_path_and_move(delta: float) -> void:
+func _follow_path_and_move(delta: float)->void:
+	var started:=R211_PROF.begin()
+	_r211_zombie_move(delta)
+	R211_PROF.finish("zombie_move",started)
+
+func _r211_zombie_move(delta: float)->void:
 	var move_dir := Vector2.ZERO
 
 	if current_target and is_instance_valid(current_target):
@@ -449,7 +464,9 @@ func _follow_path_and_move(delta: float) -> void:
 		velocity = Vector2.ZERO
 
 	var pre_pos := global_position
+	var slide_start:=R211_PROF.begin()
 	move_and_slide()
+	R211_PROF.finish("zombie_move_and_slide",slide_start)
 
 	# Check if blocked by a FakeWall or stuck against obstacle/doorway
 	var attacked_obstacle := false

@@ -1,5 +1,6 @@
 class_name GameGroundShadow
 extends RefCounted
+const R211_PROF=preload("res://tests/perf_hotspots.gd")
 
 # A single light direction in world coordinates, independent of sprite facing.
 const CAST_DIR:=Vector2(.86,.43)
@@ -520,6 +521,11 @@ static func _update_alpha_foundation(target:Polygon2D,source:Polygon2D)->void:
 # Joint the lower part of the posed silhouette to its actual feet/ground
 # points. Use a single antialiased fill, without borders or contact blobs.
 static func _actor_foundation(target:Polygon2D,source:Polygon2D)->void:
+	var started:=R211_PROF.begin()
+	_r211_shadow_foundation(target,source)
+	R211_PROF.finish("shadow_foundation",started)
+
+static func _r211_shadow_foundation(target:Polygon2D,source:Polygon2D)->void:
 	if not source.has_meta("pose_silhouette"):return
 	var projected:=target.get_node_or_null("ActorFoundation") as Polygon2D
 	if not is_instance_valid(projected):
@@ -736,6 +742,11 @@ static func _apply_actor_contour(cast:Polygon2D,contour:PackedVector2Array)->voi
 	cast.polygon=contour;cast.set_meta("pose_silhouette",true);_update_cast(cast,_sky)
 
 static func _flush_actor_contours()->void:
+	var started:=R211_PROF.begin()
+	_r211_shadow_contour_flush()
+	R211_PROF.finish("shadow_contour_flush",started)
+
+static func _r211_shadow_contour_flush()->void:
 	_actor_contour_flush_pending=false
 	var entries:=_pending_actor_contours
 	_pending_actor_contours=[]
@@ -785,6 +796,11 @@ static func actor_part_outline(part:Sprite2D,inv:Transform2D,ground:Vector2,size
 	return poly
 
 static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool=false)->void:
+	var started:=R211_PROF.begin()
+	_r211_actor_light_total(cast,rig,parts,mat,height,width,ground,update_shape,crowd_eligible)
+	R211_PROF.finish("actor_light_total",started)
+
+static func _r211_actor_light_total(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool=false)->void:
 	if not is_instance_valid(cast):return
 	var root:=cast.get_parent() as Node2D
 	var center:=root.to_global(ground-Vector2(0,height*.50))
@@ -864,6 +880,11 @@ static func hide_actor_local_cast(cast:Polygon2D)->void:
 	if is_instance_valid(cast):_local_cast(cast,{"source":Vector2.ZERO,"strength":0.})
 
 static func _update_cast(node:CanvasItem,sky:Dictionary)->void:
+	var started:=R211_PROF.begin()
+	_r211_shadow_update_cast(node,sky)
+	R211_PROF.finish("shadow_update_cast",started)
+
+static func _r211_shadow_update_cast(node:CanvasItem,sky:Dictionary)->void:
 	var direction:Vector2=sky.direction
 	var length:float=sky.length
 	var strength:float=sky.strength

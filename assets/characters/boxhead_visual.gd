@@ -1,4 +1,5 @@
 extends Node2D
+const R211_PROF=preload("res://tests/perf_hotspots.gd")
 
 const LOBBY_SEATED_VISUAL:=preload("res://assets/characters/lobby_seated_visual.gd")
 var _seat_contacts:Array[Sprite2D]=[]
@@ -370,7 +371,12 @@ func _on_animation_finished() -> void:
 		if not reference_pose and not get_parent() is PlayerEntity:set_process(false)
 
 
-func _process(delta: float) -> void:
+func _process(delta: float)->void:
+	var started:=R211_PROF.begin()
+	_r211_visual_process(delta)
+	R211_PROF.finish("visual_process",started)
+
+func _r211_visual_process(delta: float)->void:
 	if _attack_anim_timer > 0.0:
 		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
 	var actor:=get_parent()
@@ -584,7 +590,12 @@ func reset_life_pose()->void:
 static func crowd_shadow_refresh_allowed(frame:int,last_frame:int,pose_changed:bool,crowded:bool)->bool:
 	return not crowded or pose_changed or frame-last_frame>=CROWD_SHADOW_MIN_FRAMES
 
-func _sync_visuals(delta: float) -> void:
+func _sync_visuals(delta: float)->void:
+	var started:=R211_PROF.begin()
+	_r211_visual_sync(delta)
+	R211_PROF.finish("visual_sync",started)
+
+func _r211_visual_sync(delta: float)->void:
 	var parent := get_parent()
 	if not parent or not char_sprite:
 		return
@@ -966,6 +977,11 @@ func _update_seated_contacts(points:Array)->void:
 # Use the exact transfer -> support transition of the animated foot.
 # Do not replay continuously when stopped, turning, diving, or missing a leg.
 func _update_contact_audio(actor:Node,vel:Vector2,dt:float)->void:
+	var started:=R211_PROF.begin()
+	_r211_visual_audio(actor,vel,dt)
+	R211_PROF.finish("visual_audio",started)
+
+func _r211_visual_audio(actor:Node,vel:Vector2,dt:float)->void:
 	if not actor is CreatureBase or _active_skin=="queen":return
 	_step_cooldown=maxf(0.,_step_cooldown-dt)
 	var swings:Dictionary=_body_rig.get("_foot_swing")

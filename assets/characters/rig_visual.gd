@@ -1,4 +1,5 @@
 extends Node2D
+const R211_PROF=preload("res://tests/perf_hotspots.gd")
 const INDEX_PATH := "res://assets/characters/skeletons/index.json"
 const ORDER: Array[String] = [
 	"torso","pelvis","head","upper_arm_left","forearm_left","hand_left","upper_arm_right","forearm_right","hand_right",
@@ -433,6 +434,11 @@ func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->
 	_pose_joint(fore,b_rot,z)
 	_pose_joint(hand,-a_rot-b_rot+wrist,z)
 func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
+	var started:=R211_PROF.begin()
+	_r211_rig_base_pose(direction,facing,velocity,attacking,armed,delta,tint)
+	R211_PROF.finish("rig_base_pose",started)
+
+func _r211_rig_base_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
 	if not is_configured():
 		return
 	visible=true

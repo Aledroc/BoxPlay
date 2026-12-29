@@ -1,5 +1,6 @@
 class_name BloodPoolEffect
 extends Node2D
+const R211_PROF=preload("res://tests/perf_hotspots.gd")
 
 const LIMIT:=16
 const RETIRING_LIMIT:=4
@@ -253,6 +254,11 @@ func _absorb(other:BloodPoolEffect)->void:
 	_wake()
 
 func _step()->void:
+	var started:=R211_PROF.begin()
+	_r211_pool_step()
+	R211_PROF.finish("pool_step",started)
+
+func _r211_pool_step()->void:
 	for cell:Vector2i in _depth.keys():
 		var depth:float=_depth[cell]
 		if depth<.055:continue
@@ -283,6 +289,11 @@ func _step()->void:
 	_steps_left-=1
 
 func _render()->void:
+	var started:=R211_PROF.begin()
+	_r211_pool_render()
+	R211_PROF.finish("pool_render",started)
+
+func _r211_pool_render()->void:
 	if _depth.is_empty() or not _dirty:return
 	_dirty=false
 	_upload_elapsed=0.
@@ -428,6 +439,11 @@ func _bake_static_texture()->void:
 	_tex=null
 
 func _process(delta:float)->void:
+	var started:=R211_PROF.begin()
+	_r211_pool_process(delta)
+	R211_PROF.finish("pool_process",started)
+
+func _r211_pool_process(delta:float)->void:
 	if release_delay>0.:
 		release_delay-=delta
 		return

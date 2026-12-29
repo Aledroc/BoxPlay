@@ -1,0 +1,38 @@
+name: Black Lotus R211 CPU isolation
+on:
+  push:
+    branches:
+      - qa/black-lotus-r211-cpu-isolation
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Godot and software GL
+        run: |
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Import instrumented project
+        run: |
+          "$GODOT" --headless --path . --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path . --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+      - name: Isolate three CPU workloads, no production changes
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          failed=0
+          for mode in full no-limb-areas freeze-enemy-pose; do
+            echo "=== $mode ==="
+            flag="--$mode"
+            timeout 240 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path . --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --max-fps 0 res://tests/profile_mission_components.tscn -- --full --batched-crowd-materials "$flag" > "$RUNNER_TEMP/$mode.log" 2>&1 || failed=1
+            cat "$RUNNER_TEMP/$mode.log"
+            if ! grep -q 'PERF_RESULT mode=full failures=0' "$RUNNER_TEMP/$mode.log"; then failed=1; fi
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/$mode.log" | grep -v 'RendererDummy.*leaked at exit'; then failed=1; fi
+          done
+          exit "$failed"

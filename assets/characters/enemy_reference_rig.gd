@@ -219,6 +219,12 @@ func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->
 	super._solve_arm(limb,target,bend,near,wrist)
 
 func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
+	if R211_PROF.enabled and R211_PROF.freeze_enemy_pose:return
+	var started:=R211_PROF.begin()
+	_r211_rig_enemy_pose(direction,facing,velocity,attacking,armed,delta,tint)
+	R211_PROF.finish("rig_enemy_pose",started)
+
+func _r211_rig_enemy_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
 	super.update_pose(direction,facing,velocity,attacking,armed,delta,tint)
 	# The last step settles into the same rear silhouette; never allow the
 	# first idle frame to hide a whole arm after the walking cycle ends.

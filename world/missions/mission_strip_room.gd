@@ -1,5 +1,6 @@
 class_name MissionStripRoom
 extends RoomBase
+const R211_PROF=preload("res://tests/perf_hotspots.gd")
 
 const MissionChunksScript = preload("res://world/missions/mission_chunks.gd")
 const RiverGenerator = preload("res://world/missions/river_generator.gd")
@@ -150,6 +151,11 @@ func _compact_reaction_cell(cell:Vector2i)->void:
 	else:bucket.resize(write)
 
 func react_vegetation(world_pos:Vector2,radius:float,reaction:String,allow_spread:bool=true)->void:
+	var started:=R211_PROF.begin()
+	_r211_vegetation_react(world_pos,radius,reaction,allow_spread)
+	R211_PROF.finish("vegetation_react",started)
+
+func _r211_vegetation_react(world_pos:Vector2,radius:float,reaction:String,allow_spread:bool=true)->void:
 	var nm:=get_node_or_null("/root/NetworkManager")
 	if nm and nm.is_client():return
 	if reaction not in ["fire","poison"] or not world_pos.is_finite() or not is_finite(radius) or radius<=0.:return
@@ -853,6 +859,11 @@ const WIND_SYNC_INTERVAL := 0.10
 var _wind_sync_timer: float = 0.0
 
 func _process(delta:float)->void:
+	var started:=R211_PROF.begin()
+	_r211_room_process(delta)
+	R211_PROF.finish("room_process",started)
+
+func _r211_room_process(delta:float)->void:
 	_wind_sync_timer -= delta
 	if _wind_sync_timer <= 0.0:
 		_wind_sync_timer = WIND_SYNC_INTERVAL

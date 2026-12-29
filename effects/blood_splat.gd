@@ -1,5 +1,6 @@
 class_name BloodSplatEffect
 extends Node2D
+const R211_PROF=preload("res://tests/perf_hotspots.gd")
 
 
 @export var particle_count: int = 12
@@ -60,6 +61,11 @@ func init_splat(dir: Vector2 = Vector2.ZERO, color_override: Color = Color.TRANS
 
 
 func _spray()->void:
+	var started:=R211_PROF.begin()
+	_r211_splat_spray()
+	R211_PROF.finish("splat_spray",started)
+
+func _r211_splat_spray()->void:
 	if not is_inside_tree():return
 	var frame:=Engine.get_process_frames()
 	if frame!=_spray_budget_frame:
@@ -171,7 +177,12 @@ func _init_particles() -> void:
 		})
 
 
-func _process(delta: float) -> void:
+func _process(delta: float)->void:
+	var started:=R211_PROF.begin()
+	_r211_splat_process(delta)
+	R211_PROF.finish("splat_process",started)
+
+func _r211_splat_process(delta: float)->void:
 	elapsed += delta
 	var all_dead := true
 
