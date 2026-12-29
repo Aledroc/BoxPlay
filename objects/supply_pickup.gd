@@ -19,6 +19,61 @@ var respawn_timer: float = 0.0
 var delete_timer: float = -1.0
 var is_network_puppet: bool = false
 
+# Shared operation delivery: a bounded stock of abstract game supply portions.
+var shared_total:=0
+var shared_stock:=0
+var shared_reserved:=0
+var shared_claimed:=0
+var shared_hold:=0.
+var shared_share_radius:=96.
+var shared_medical:=false
+const SHARED_ART=preload("res://assets/stratagems/visuals/supply_crate.svg")
+
+func configure_shared_supply(total:int,slots:int,mods:Dictionary={}) -> void:
+	shared_total=clampi(total,1,8);shared_stock=shared_total;shared_reserved=slots&15
+	shared_claimed=0;shared_hold=25.;shared_medical=bool(mods.get("branch_perk_id","")=="resupply_a1")
+	shared_share_radius=140. if str(mods.get("branch_perk_id",""))=="resupply_b1" else 96.
+	prefer_primary_inventory=true;delete_on_pickup=true;set_delete_counter(120.)
+
+func apply_shared_art()->void:
+	if not is_in_group("shared_supply_depots"):add_to_group("shared_supply_depots")
+	var art:=get_node_or_null("VisualRoot/Sprite2D") as Sprite2D
+	if not is_instance_valid(art) or art.texture==SHARED_ART:return
+	art.texture=SHARED_ART;art.region_enabled=false;art.scale=Vector2.ONE*.20;art.position.y=-20.
+	if is_instance_valid(visual_root):GameGroundShadow.clear(visual_root);GameGroundShadow.attach(visual_root,art,"supplies",-2)
+
+func shared_unclaimed(live:int)->int:
+	return (shared_reserved&live&~shared_claimed&15) if shared_hold>0. else 0
+
+func shared_can_take(slot:int,live:int)->bool:
+	if shared_stock<=0 or not is_available or slot<1 or slot>4:return false
+	var remaining:=shared_unclaimed(live);var bit:=1<<(slot-1);var count:=0
+	for i in 4:count+=int(bool(remaining&(1<<i)))
+	return bool(remaining&bit) or shared_stock>count
+
+func shared_needs(p:PlayerEntity)->bool:
+	return is_instance_valid(p) and not p.is_dead and (p.field_supply_available() or p.health<p.max_health-.01 or (shared_medical and (p.is_burning() or p.is_poisoned())))
+
+func claim_shared(p:PlayerEntity,live:int)->bool:
+	if is_network_puppet or not is_instance_valid(p) or p.is_dead or not shared_can_take(p.player_index,live) or not shared_needs(p):return false
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if nm and nm.is_network_active() and nm.is_client():return false
+	var result:Dictionary=p.apply_pickup(true)
+	var before:=p.medkits;p.refill_medkits()
+	var medical_changed:=false
+	if shared_medical:
+		if p.health<p.max_health-.01:p.health=p.max_health;p.health_changed.emit(p.health,p.max_health);medical_changed=true
+		if p.is_burning():p.clear_status(DamageSystem.STATUS_BURN);medical_changed=true
+		if p.is_poisoned():p.clear_status(DamageSystem.STATUS_POISON);medical_changed=true
+	if not bool(result.get("applied",false)) and before==p.medkits and not medical_changed:return false
+	shared_stock-=1;shared_claimed|=1<<(p.player_index-1)
+	result["applied"]=true;result["medkits"]=p.medkits-before
+	_play_pickup_sound()
+	if nm and nm.is_network_active() and nm.is_host():nm.send_world_event("pickup_confirmed",{"slot":p.player_index})
+	picked_up.emit(self,p,result)
+	if shared_stock==0:is_available=false;visible=false;queue_free()
+	return true
+
 @onready var visual_root: Node2D = get_node_or_null("VisualRoot")
 @onready var sprite: Sprite2D = get_node_or_null("VisualRoot/Sprite2D")
 @onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
@@ -35,6 +90,7 @@ func _ready() -> void:
 	if art and visual_root:GameGroundShadow.attach(visual_root,art,"supplies",-2)
 	if temporary_lifetime > 0.0 and delete_timer < 0.0:
 		delete_timer = temporary_lifetime
+	if shared_total>0:apply_shared_art();monitoring=false
 	body_entered.connect(_on_body_entered)
 	_update_process_state()
 
@@ -54,6 +110,7 @@ func _physics_process(delta: float) -> void:
 	if is_network_puppet:
 		return
 
+	if shared_total>0:shared_hold=maxf(0.,shared_hold-delta)
 	if delete_on_pickup and delete_timer > 0.0:
 		delete_timer -= delta
 		if delete_timer <= 0.0:
@@ -75,7 +132,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _check_overlapping_players() -> void:
-	if not is_available or is_network_puppet:
+	if not is_available or is_network_puppet or shared_total>0:
 		return
 	for body in get_overlapping_bodies():
 		if body is PlayerEntity and not (body as PlayerEntity).is_dead:
@@ -84,14 +141,14 @@ func _check_overlapping_players() -> void:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if not is_available or is_network_puppet:
+	if not is_available or is_network_puppet or shared_total>0:
 		return
 	if body is PlayerEntity and not (body as PlayerEntity).is_dead:
 		_collect_by(body as PlayerEntity)
 
 
 func _collect_by(player: PlayerEntity) -> void:
-	if not is_available or is_network_puppet or not is_instance_valid(player) or player.is_dead:
+	if not is_available or is_network_puppet or shared_total>0 or not is_instance_valid(player) or player.is_dead:
 		return
 	var nm := get_node_or_null("/root/NetworkManager")
 	if nm and nm.is_network_active() and nm.is_client():

@@ -195,6 +195,7 @@ var _field_stashes_spawned:=false
 var _field_stashes_ready:=false
 var _crew_logistics_delivered:=false
 var _field_stash_prompt:Label
+var _shared_supply_prompt:Label
 var _aid_sessions:Dictionary={}
 var _aid_prompt:Label
 const FIELD_PACK_MANAGER=preload("res://world/missions/field_pack_manager.gd")
@@ -285,6 +286,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 			nm.send_world_event("hazard_layout",{"layout":hazards.base_layout()})
 		return
 	var actor := _get_player_by_index(nm.get_peer_slot(peer_id))
+	if action=="shared_supply":
+		_request_shared_supply(actor,_value==1)
+		return
 	if action=="field_medical_transport":
 		if is_instance_valid(field_medical_transport):field_medical_transport.interact(actor,_value==1)
 		return
@@ -1129,6 +1133,7 @@ func _process(delta: float) -> void:
 	_tick_radio_requests(delta)
 	_tick_quick_radio(delta)
 	_update_ally_aid_prompt(inventory_actor)
+	_update_shared_supply_prompt(inventory_actor)
 	_update_extraction_terminal(inventory_actor)
 	_update_game_throw_preview(inventory_actor,delta)
 	if phase!="landing" and _intro_hud_alpha<1.:
@@ -1925,6 +1930,10 @@ func _input(event:InputEvent)->void:
 	if is_instance_valid(_nearest_trophy_for(actor)):
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("trophy")
 		else:_collect_nearest_trophy(actor)
+		get_viewport().set_input_as_handled();return
+	if not event.shift_pressed and is_instance_valid(_shared_supply_near(actor)):
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("shared_supply",int(event.alt_pressed))
+		else:_request_shared_supply(actor,event.alt_pressed)
 		get_viewport().set_input_as_handled();return
 	if is_instance_valid(field_crossings) and not event.shift_pressed and not field_crossings.action_for(actor).is_empty():
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_crossing",0)
@@ -2746,31 +2755,74 @@ func execute_operation_stratagem(id:String,caller_pos:Vector2,pos:Vector2,mods:D
 		_:
 			match id:
 				"reinforce":revive_dead_players_at(pos,int(mods.get("revive_medkit_bonus",0)))
-				"resupply":spawn_resupply_crate(pos,int(mods.get("resupply_bonus",0)))
+				"resupply":spawn_resupply_crate(pos,int(mods.get("resupply_bonus",0)),mods)
 				"extraction":call_extraction_from_stratagem(pos,float(mods.get("extract_hold_mult",1.)))
 
 
-func spawn_resupply_crate(pos: Vector2,additional:int=0) -> int:
-	var offsets: Array[Vector2] = [
-		Vector2(-24.0, -24.0), Vector2(24.0, -24.0),
-		Vector2(-24.0, 24.0), Vector2(24.0, 24.0)
-	]
-	for i in clampi(additional,0,4):offsets.append(Vector2.from_angle(float(i)*PI*.5)*48.)
-	var spawned := 0
-	var container: Node = entities if is_instance_valid(entities) else self
-	for off in offsets:
-		var pk := PICKUP_SCENE.instantiate() as SupplyPickup
-		if pk == null:
-			continue
-		pk.position = pos + off
-		pk.delete_on_pickup = true
-		pk.prefer_primary_inventory=true
-		pk.set_delete_counter(120.0)
-		container.add_child(pk)
-		spawned += 1
-	if spawned > 0:
-		_notify("ЯЩИК СНАБЖЕНИЯ ДОСТАВЛЕН")
-	return spawned
+func _supply_live_mask()->int:
+	var mask:=0
+	for actor in get_alive_players():
+		if actor.player_index>=1 and actor.player_index<=4:mask|=1<<(actor.player_index-1)
+	return mask
+
+func spawn_resupply_crate(pos: Vector2,additional:int=0,mods:Dictionary={}) -> int:
+	if _is_lan_client():return 0
+	var pk := PICKUP_SCENE.instantiate() as SupplyPickup
+	if pk==null:return 0
+	var total:=4+clampi(additional,0,4)
+	pk.configure_shared_supply(total,_supply_live_mask(),mods)
+	var container:Node=entities if is_instance_valid(entities) else self
+	container.add_child(pk);pk.global_position=_trophy_drop_anchor(pos)
+	_notify("ЯЩИК СНАБЖЕНИЯ · %d ПОРЦИИ ДЛЯ ОТРЯДА"%total)
+	return total
+
+func _shared_supply_near(actor:PlayerEntity)->SupplyPickup:
+	if not _rescue_claim_eligible(actor) or actor.is_aiding_ally() or actor.is_healing or actor.carrying_cargo or actor.is_diving or actor.is_stunned() or actor.stratagem_input_active or actor.stratagem_holding or actor.operation_grenade_selected or actor.is_fitting_backwear() or is_instance_valid(actor.network_mech):return null
+	var best:SupplyPickup;var d:=65.
+	for node in get_tree().get_nodes_in_group("shared_supply_depots"):
+		if not node is SupplyPickup or node.shared_stock<=0 or not node.is_available or node.is_queued_for_deletion():continue
+		var dis:float=actor.global_position.distance_to(node.global_position)
+		if dis<d:d=dis;best=node
+	if is_instance_valid(best) and is_instance_valid(field_packs) and not field_packs._context(actor):return null
+	return best
+
+func _shared_supply_partner(actor:PlayerEntity,box:SupplyPickup)->PlayerEntity:
+	var best:PlayerEntity;var d:=box.shared_share_radius;var live:=_supply_live_mask()
+	for q in get_alive_players():
+		if q==actor or q.airlift_active or not q.visible or q.is_healing or q.is_aiding_ally() or not box.shared_needs(q) or not box.shared_can_take(q.player_index,live):continue
+		var dis:=q.global_position.distance_to(box.global_position)
+		if dis<d:d=dis;best=q
+	return best
+
+func _request_shared_supply(actor:PlayerEntity,share:bool=false)->bool:
+	if _is_lan_client() or not is_instance_valid(actor):return false
+	var box:=_shared_supply_near(actor)
+	if not is_instance_valid(box):return false
+	# The host resolves the actual nearby recipient; a peer cannot select a
+	# distant actor, invent stock or consume another slot's reserved portion.
+	var recipient:=_shared_supply_partner(actor,box) if share else actor
+	if not is_instance_valid(recipient) or not box.claim_shared(recipient,_supply_live_mask()):return false
+	if recipient!=actor:grant_shared_focus(actor,recipient,"supply");_notify("СНАБЖЕНИЕ · %s → %s"%[actor.player_name,recipient.player_name])
+	else:_notify("СНАБЖЕНИЕ · %s · ОСТАТОК %d"%[actor.player_name,box.shared_stock])
+	return true
+
+func _update_shared_supply_prompt(actor:PlayerEntity)->void:
+	if is_instance_valid(_shared_supply_prompt):_shared_supply_prompt.hide()
+	if not is_instance_valid(actor) or actor.map_open:return
+	var box:=_shared_supply_near(actor)
+	if not is_instance_valid(box):return
+	if not is_instance_valid(_shared_supply_prompt):
+		_shared_supply_prompt=Label.new();_shared_supply_prompt.name="SharedSupplyPrompt";_shared_supply_prompt.z_index=9
+		_shared_supply_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_shared_supply_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		_shared_supply_prompt.add_theme_font_override("font",VietnamTheme.FONT_BOLD);_shared_supply_prompt.add_theme_font_size_override("font_size",11);_shared_supply_prompt.add_theme_color_override("font_color",Color("#e0d4ac"));_shared_supply_prompt.add_theme_color_override("font_outline_color",Color("#171c16"));_shared_supply_prompt.add_theme_constant_override("outline_size",3);add_child(_shared_supply_prompt)
+	var live:=_supply_live_mask();var reserved:=box.shared_unclaimed(live)
+	var text:="СНАБЖЕНИЕ · %d/%d"%[box.shared_stock,box.shared_total]
+	if box.shared_can_take(actor.player_index,live) and box.shared_needs(actor):text+=" · [E] ВЗЯТЬ"
+	elif reserved!=0 and not box.shared_can_take(actor.player_index,live):text+=" · РЕЗЕРВ ОТРЯДА"
+	else:text+=" · ЗАПАС ПОЛОН"
+	var partner:=_shared_supply_partner(actor,box)
+	if is_instance_valid(partner):text+="\n[ALT+E] ПЕРЕДАТЬ · "+partner.player_name
+	_shared_supply_prompt.text=text;_shared_supply_prompt.size=Vector2(272,34);_shared_supply_prompt.global_position=box.global_position+Vector2(-136,-61);_shared_supply_prompt.show()
 
 
 func call_extraction_from_stratagem(_pos: Vector2,hold_mult:float=1.) -> bool:
@@ -6394,6 +6446,7 @@ func _tick_ally_aid(delta:float)->void:
 
 func _update_ally_aid_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_aid_prompt):_aid_prompt.hide()
+	if is_instance_valid(_shared_supply_near(actor)):return
 	if is_instance_valid(field_signal_mists) and not field_signal_mists.action_for(actor).is_empty():return
 	if is_instance_valid(field_crossings) and not field_crossings.action_for(actor).is_empty():return
 	if is_instance_valid(field_relays) and not field_relays.action_for(actor).is_empty():return

@@ -1979,7 +1979,9 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 		return int(art!=null and art.texture!=null and art.texture.resource_path=="res://assets/missions/drum.svg")
 	if kind=="pickup" and node is SupplyPickup:
 		var flags:=int(node.is_available)|int(node.has_meta("supply_cache_visual"))*2|int(node.delete_on_pickup)*4
-		return [str(node.get_meta("weapon_id","")),flags,roundi(clampf(node.modulate.a,0.,1.)*255.)]
+		var result:Array=[str(node.get_meta("weapon_id","")),flags,roundi(clampf(node.modulate.a,0.,1.)*255.)]
+		if node.shared_total>0:result.append_array([node.shared_total,node.shared_stock,node.shared_reserved,node.shared_claimed,int(ceil(node.shared_hold)),int(node.shared_share_radius),int(node.shared_medical)])
+		return result
 	if kind=="vehicle:mech":
 		var vehicle:=node as CharacterBody2D
 		var pilot:PlayerEntity=vehicle.get("driver")
@@ -1998,11 +2000,15 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 		return
 	if kind=="pickup" and node is SupplyPickup:
 		node.global_position=pos
-		if entry.size()>=5 and entry[4] is Array and entry[4].size()==3:
+		if entry.size()>=5 and entry[4] is Array and entry[4].size() in [3,10]:
 			var data:Array=entry[4];var flags:=int(data[1])
 			node.is_available=bool(flags&1);node.visible=node.is_available
 			node.delete_on_pickup=bool(flags&4);node.modulate.a=clampf(float(data[2])/255.,0.,1.)
 			if not str(data[0]).is_empty():node.set_meta("weapon_id",str(data[0]))
+			if data.size()==10:
+				node.shared_total=clampi(int(data[3]),1,8);node.shared_stock=clampi(int(data[4]),0,node.shared_total)
+				node.shared_reserved=int(data[5])&15;node.shared_claimed=int(data[6])&15;node.shared_hold=clampf(float(data[7]),0.,25.)
+				node.shared_share_radius=clampf(float(data[8]),96.,140.);node.shared_medical=bool(data[9]);node.apply_shared_art()
 		return
 	if kind=="vehicle:mech" and entry.size()>=5 and entry[4] is PackedFloat32Array:
 		var state:PackedFloat32Array=entry[4]

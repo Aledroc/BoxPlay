@@ -18,4 +18,8 @@ func run()->void:
   for t in [.1,1.3,2.4,4.2]:
    view.elapsed=t;view.queue_redraw();await get_tree().process_frame
   ck(view._head!=null and view.item_id==id,"native action preview "+id)
+ view.select_item("resupply")
+ for t in [.1,1.3,2.4,3.3,4.2]:
+  view.elapsed=t;view.queue_redraw();await get_tree().process_frame
+ ck(view.item_id=="resupply" and StratagemData.get_lore("resupply").contains("Alt+E") and int(UpgradeManager.get_stratagem_modifiers("resupply",2,"a").resupply_bonus)==2 and int(UpgradeManager.get_stratagem_modifiers("resupply",2,"b").resupply_bonus)==1,"shared delivery presentation and both branch descriptions")
  print("SLOT_REVIEW_RESULT failures=",failures);get_tree().quit(1 if failures else 0)

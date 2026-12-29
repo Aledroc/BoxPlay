@@ -52,11 +52,10 @@ func _process(_delta:float)->void:
   var rider:=world._get_player_by_index(2)
   if not is_instance_valid(rider):return
   if step==1 and ack>=1:
-   check(world.spawn_resupply_crate(rider.global_position+Vector2(100.,0.))==4,"existing operation supply boxes tagged")
-   var supply:SupplyPickup
-   for node in world.entities.get_children():
-    if node is SupplyPickup and node.prefer_primary_inventory:
-     supply=node;break
+   # Legacy ordinary pickup remains automatic; the delivered squad chest
+   # is now an explicit E action tested by verify_shared_supply_lan.
+   var supply:=world.spawn_supply(rider.global_position+Vector2(100.,0.))
+   if is_instance_valid(supply):supply.set_delete_counter(120.)
    check(is_instance_valid(supply),"actual delivered ordinary inventory crate found")
    if not is_instance_valid(supply):finish();return
    supply._collect_by(rider)

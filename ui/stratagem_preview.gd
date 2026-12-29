@@ -192,7 +192,7 @@ func _draw()->void:
 	_icon(fern,Vector2(12,h-14),Vector2(54,48))
 	_icon(fern,Vector2(size.x-20,h-11),Vector2(73,52))
 	var hero := Vector2(size.x*.16,h*.8)
-	if item_id not in FIELD_ACTION_PREVIEWS:_actor(HERO_FRAMES,"handgun_stand_2",hero,110.)
+	if item_id not in FIELD_ACTION_PREVIEWS and item_id!="resupply":_actor(HERO_FRAMES,"handgun_stand_2",hero,110.)
 	var label := ""
 	if item_id in FIELD_ACTION_PREVIEWS:
 		label = _field_action_preview(h)
@@ -296,6 +296,18 @@ func _drop(at:Vector2)->String:
 		_actor(HERO_FRAMES,"handgun_stand_2",p,96.,false)
 	elif vehicle:
 		_icon(_head,p+Vector2(maxf(elapsed-2.1,0.)*14,-10),Vector2(132,106))
+	elif item_id=="resupply":
+		_icon(CRATE,p,Vector2(88,80))
+		var f:=smoothstep(2.1,3.8,elapsed)
+		var left:=at+Vector2(-lerpf(105.,66.,f),5)
+		var right:=at+Vector2(lerpf(105.,66.,f),-4)
+		_actor(HERO_FRAMES,"walk_2" if elapsed<3.8 else "stand_2",left,80.)
+		_actor(HERO_FRAMES,"walk_6" if elapsed<3.8 else "stand_6",right,80.)
+		if u==0:
+			for i in 4:
+				var filled:=i<4-int(f*2.)
+				draw_rect(Rect2(at+Vector2(-23+i*12,-65),Vector2(9,8)),Color("#cfbf88") if filled else Color("#353c28"))
+				_draw_supply_transfer(at,left,right,f)
 	elif item_id=="barricade_sandbags":
 		for i in 2:
 			_actor(INFECTED_FRAMES,"attack_3" if u==0 else "walk_3",at+Vector2(i*39-19,-20-u*40),76.)
@@ -305,12 +317,15 @@ func _drop(at:Vector2)->String:
 		if _head and u==0:
 			var rise := smoothstep(2.1,2.52,elapsed)
 			_icon(_head,p-Vector2(0,62*rise+sin(elapsed*4)*3),(Vector2(168,139) if item_id=="flak_m69" else Vector2(133,75))*rise)
-		elif item_id=="resupply" and u==0:
-			for i in 3:
-				_icon(CRATE,p+Vector2((i-1)*42,19),Vector2(40,34))
 	if u>0 and item_id=="barricade_sandbags":return "СБРОС  /  ЗАГРАЖДЕНИЕ"
 	if u>0: return "СБРОС  /  "+str(StratagemData.get_stratagem(item_id).name).to_upper()
-	return {"reinforce":"ПОДКРЕПЛЕНИЕ В СТРОЮ","resupply":"БОЕПРИПАСЫ ДОСТАВЛЕНЫ","barricade_sandbags":"ЗАГРАЖДЕНИЕ ДЕРЖИТ ПРОХОД","jeep_m151":"M151  /  К МАШИНЕ","furry_mech":"РЫСЬ  /  ГОТОВА К БОЮ","prc25":"PRC-25  /  БЫСТРЫЙ ВЫЗОВ","flak_m69":"M69  /  БРОНЕЗАЩИТА","pack_supply":"ТЫЛОВИК / ПОДБОР И ПЕРЕДАЧА","pack_medical":"ШОВ / ПОЛЕВАЯ ПОМОЩЬ","pack_repair":"КЛЁПКА / ПОМОЩЬ ЭКИПАЖУ","pack_survey":"ФАРА / СВЕРКА ОРИЕНТИРА","pack_courier":"СВЯЗКА / ПЕРЕДАЧА ДОКУМЕНТА","pack_screen":"ЗАСЛОН / ИГРОВАЯ ЗАЩИТА","field_lantern":"ПОЛЕВОЙ ПРОЖЕКТОР / УСТАНОВКА","field_lure":"ШУМОВОЙ МАЯК / УСТАНОВКА","field_lotus":"КОЛЮЧИЙ ЛОТОС / ИГРОВОЙ ОБЕРЕГ","field_stasis":"ПОРОГ / ИГРОВОЕ ПОЛЕ","field_stretcher":"НОСИЛКИ / ЭВАКУАЦИЯ","field_relay":"РЕТРАНСЛЯТОР / СВЕРКА МАРШРУТА","field_crossing":"ПЕРЕПРАВА / ДВА БЕРЕГА","support_smoke":"ТУМАН СВЯЗИ / ТОЧКА СБОРА","transport_evacuator":"САНИТАРНЫЙ ТРАНСПОРТ / ЭВАКУАЦИЯ"}.get(item_id,"ОРУЖИЕ ДОСТАВЛЕНО")
+	return {"reinforce":"ПОДКРЕПЛЕНИЕ В СТРОЮ","resupply":"ОБЩИЙ ЯЩИК / ПОРЦИИ ДЛЯ ОТРЯДА","barricade_sandbags":"ЗАГРАЖДЕНИЕ ДЕРЖИТ ПРОХОД","jeep_m151":"M151  /  К МАШИНЕ","furry_mech":"РЫСЬ  /  ГОТОВА К БОЮ","prc25":"PRC-25  /  БЫСТРЫЙ ВЫЗОВ","flak_m69":"M69  /  БРОНЕЗАЩИТА","pack_supply":"ТЫЛОВИК / ПОДБОР И ПЕРЕДАЧА","pack_medical":"ШОВ / ПОЛЕВАЯ ПОМОЩЬ","pack_repair":"КЛЁПКА / ПОМОЩЬ ЭКИПАЖУ","pack_survey":"ФАРА / СВЕРКА ОРИЕНТИРА","pack_courier":"СВЯЗКА / ПЕРЕДАЧА ДОКУМЕНТА","pack_screen":"ЗАСЛОН / ИГРОВАЯ ЗАЩИТА","field_lantern":"ПОЛЕВОЙ ПРОЖЕКТОР / УСТАНОВКА","field_lure":"ШУМОВОЙ МАЯК / УСТАНОВКА","field_lotus":"КОЛЮЧИЙ ЛОТОС / ИГРОВОЙ ОБЕРЕГ","field_stasis":"ПОРОГ / ИГРОВОЕ ПОЛЕ","field_stretcher":"НОСИЛКИ / ЭВАКУАЦИЯ","field_relay":"РЕТРАНСЛЯТОР / СВЕРКА МАРШРУТА","field_crossing":"ПЕРЕПРАВА / ДВА БЕРЕГА","support_smoke":"ТУМАН СВЯЗИ / ТОЧКА СБОРА","transport_evacuator":"САНИТАРНЫЙ ТРАНСПОРТ / ЭВАКУАЦИЯ"}.get(item_id,"ОРУЖИЕ ДОСТАВЛЕНО")
+
+func _draw_supply_transfer(at:Vector2,left:Vector2,right:Vector2,f:float)->void:
+	if f<=0. or f>=1.:return
+	var endpoint:=left if f<.5 else right
+	var progress:=fposmod(f*2.,1.)
+	_icon(CRATE,at.lerp(endpoint,progress)-Vector2(0,20+sin(progress*PI)*12.),Vector2(20,18))
 
 func _victim(p:Vector2,h:float,death_age:float,i:int,walk:="walk_4")->void:
 	if death_age<0.:

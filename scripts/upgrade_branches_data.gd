@@ -648,17 +648,17 @@ const STRATAGEM_BRANCHES: Dictionary = {
 			"accent_color": Color(0.3, 0.95, 0.5),
 			"tiers": [
 				{"level": 1, "title": "Полная санация", "desc": "Ящик лечит и снимает яд/горение", "cost": S1, "effects": {"branch_perk_id": "resupply_a1"}},
-				{"level": 2, "title": "Расширенный сброс", "desc": "6 ящиков вместо 4", "cost": S2, "effects": {"resupply_bonus": 2}},
-				{"level": 3, "title": "Ремкомплект", "desc": "Пополняет гранаты и 50% брони", "cost": S3, "effects": {"cooldown_mult": 0.85}}
+				{"level": 2, "title": "Расширенный сброс", "desc": "6 порций в общем ящике вместо 4", "cost": S2, "effects": {"resupply_bonus": 2}},
+				{"level": 3, "title": "Быстрый эшелон", "desc": "Перезарядка вызова −15%", "cost": S3, "effects": {"cooldown_mult": 0.85}}
 			]
 		},
 		{
-			"id": "b", "title": "Приманка-капсула", "role": "Тактическая ловушка",
-			"visual_style": "красный мигающий маяк с сиреной",
-			"accent_color": Color(1.0, 0.3, 0.25),
+			"id": "b", "title": "Распределение", "role": "Выдача резерва товарищам",
+			"visual_style": "Общий ящик с порядком выдачи",
+			"accent_color": Color(0.65, 0.76, 0.51),
 			"tiers": [
-				{"level": 1, "title": "Сирена", "desc": "Притягивает обычных зомби 2.5 сек", "cost": S1, "effects": {"branch_perk_id": "resupply_b1"}},
-				{"level": 2, "title": "Тяжёлое падение", "desc": "Раздавливает и взрывает в 100 px", "cost": S2, "effects": {"blast_radius_mult": 1.3}},
+				{"level": 1, "title": "Передача", "desc": "Дальность выдачи напарнику 140 вместо 96 игровых единиц", "cost": S1, "effects": {"branch_perk_id": "resupply_b1"}},
+				{"level": 2, "title": "Дополнительная порция", "desc": "5 порций вместо 4", "cost": S2, "effects": {"resupply_bonus": 1}},
 				{"level": 3, "title": "Частая доставка", "desc": "Перезарядка −30%", "cost": S3, "effects": {"cooldown_mult": 0.7}}
 			]
 		}
