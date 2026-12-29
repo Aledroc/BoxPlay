@@ -23,6 +23,7 @@ const ELITE_MODULATE_TINT: Color = Color(1.08, 0.84, 1.20, 1.0)
 const MAX_CORPSES: int = 28
 const BLOOD_SPLAT_SCENE: PackedScene = preload("res://effects/blood_splat.tscn")
 const BLOOD_POOL_SCENE: PackedScene = preload("res://effects/blood_pool.tscn")
+const HIT_FEEDBACK_BATCH=preload("res://effects/hit_feedback_batch.gd")
 
 const ACTIVE_CORPSES_GROUP: String = "active_corpses"
 static var _nm_cache_frame: int = -1
@@ -32,9 +33,11 @@ static var _burn_grid_enemy_count: int = -1
 static var _burn_grid: Dictionary = {}
 static var _splat_budget_frame: int = -1
 static var _splat_budget_count: int = 0
+static var _splat_severe_count: int = 0
 static var _pool_budget_frame: int = -1
 static var _pool_budget_count: int = 0
 var _last_blood_splat_ms: int = -1000
+var _last_wound_stream_ms:int=-1000
 
 static func _is_network_client(ctx: Node) -> bool:
 	var frame := Engine.get_process_frames()
@@ -461,7 +464,8 @@ func take_localized_damage(amount:float,attacker:Node,knockback:Vector2,limb:Str
 		if resolved=="head" and severed and state.has("head"):state["burst"]=1
 		rig.record_hit(state,part,hit_position,deep,amount/maxf(1.,max_health))
 		var art:Sprite2D=rig.get_part(part)
-		if not severed and art and art.texture and art.is_visible_in_tree() and is_inside_tree() and get_tree().get_node_count_in_group("blood_streams") < 12:
+		if not severed and art and art.texture and art.is_visible_in_tree() and is_inside_tree() and Time.get_ticks_msec()-_last_wound_stream_ms>=155 and get_tree().get_node_count_in_group("blood_streams") < 12:
+			_last_wound_stream_ms=Time.get_ticks_msec()
 			var stream:=preload("res://effects/blood_stream.gd").new()
 			var rect:=art.get_rect()
 			var pos:=art.to_local(hit_position).clamp(rect.position,rect.end)
@@ -522,13 +526,7 @@ func blood_ground()->Vector2:
 func _spawn_localized_blood(pos:Vector2,dir:Vector2,amount:float,severed:bool)->void:
 	if not is_inside_tree() or not get_parent():
 		return
-	var frame := Engine.get_process_frames()
-	if frame != _splat_budget_frame:
-		_splat_budget_frame = frame
-		_splat_budget_count = 0
-	if not severed and _splat_budget_count >= 8:
-		return
-	_splat_budget_count += 1
+	if not _admit_visual_splat(severed):return
 	var splat:=BLOOD_SPLAT_SCENE.instantiate() as Node2D
 	splat.set("origin_offset",Vector2.ZERO)
 	splat.victim=self
@@ -867,25 +865,47 @@ func _update_facing_visual() -> void:
 		visual_root.rotation = facing_direction.angle()
 
 
-var _hit_flash_tween:Tween
-var _hit_flash_base:=Color.WHITE
+var _hit_feedback_batch:Node
 
+# Kept for the existing death/respawn hooks; it now cancels the shared
+# presentation pulse and restores the original colour immediately.
 func _kill_hit_flash_tween() -> void:
-	if _hit_flash_tween and _hit_flash_tween.is_valid():
-		_hit_flash_tween.kill()
-	_hit_flash_tween = null
+	if is_instance_valid(_hit_feedback_batch) and is_instance_valid(visual_root):
+		_hit_feedback_batch.cancel(visual_root)
 
 func _play_hit_effect() -> void:
-	if not visual_root or not is_inside_tree():return
-	if _hit_flash_tween and _hit_flash_tween.is_valid() and _hit_flash_tween.is_running():
-		_hit_flash_tween.kill()
+	if not is_instance_valid(visual_root) or not is_inside_tree() or not visual_root.is_visible_in_tree():return
+	var parent:=get_parent()
+	if not is_instance_valid(parent):return
+	if not is_instance_valid(_hit_feedback_batch) or _hit_feedback_batch.get_parent()!=parent:
+		_hit_feedback_batch=parent.get_node_or_null("HitFeedbackBatch")
+		if not is_instance_valid(_hit_feedback_batch):
+			_hit_feedback_batch=HIT_FEEDBACK_BATCH.new()
+			_hit_feedback_batch.name="HitFeedbackBatch"
+			parent.add_child(_hit_feedback_batch)
+	_hit_feedback_batch.kick(visual_root)
+
+# Admit distinct visible events before allocating a scene. Several impacts
+# on one actor share a short presentation window; severe visual events
+# have a bounded separate reserve. Actual wounds/HP remain independent.
+func _admit_visual_splat(severe:bool)->bool:
+	if not is_inside_tree():return false
+	var now:=Time.get_ticks_msec()
+	if not severe and now-_last_blood_splat_ms<85:return false
+	var frame:=Engine.get_process_frames()
+	if frame!=_splat_budget_frame:
+		_splat_budget_frame=frame
+		_splat_budget_count=0
+		_splat_severe_count=0
+	var live:=get_tree().get_node_count_in_group("active_blood_splats")
+	if severe:
+		if _splat_severe_count>=4 or live>=BloodSplatEffect.MAX_ACTIVE_SPLATS:return false
+		_splat_severe_count+=1
 	else:
-		_hit_flash_base=visual_root.modulate
-	visual_root.modulate=Color(1.5,.4,.4,_hit_flash_base.a)
-	var tree:=get_tree()
-	if tree:
-		_hit_flash_tween=tree.create_tween()
-		_hit_flash_tween.tween_property(visual_root,"modulate",_hit_flash_base,.12)
+		if _splat_budget_count>=8 or live>=BloodSplatEffect.MAX_ACTIVE_SPLATS-4:return false
+		_splat_budget_count+=1
+	_last_blood_splat_ms=now
+	return true
 
 
 func _play_death_animation() -> void:
@@ -904,17 +924,7 @@ func _play_death_animation() -> void:
 func _spawn_blood_splat(force_dir: Vector2 = Vector2.ZERO) -> void:
 	if not is_inside_tree():
 		return
-	var now_ms := Time.get_ticks_msec()
-	if now_ms - _last_blood_splat_ms < 85:
-		return
-	var frame := Engine.get_process_frames()
-	if frame != _splat_budget_frame:
-		_splat_budget_frame = frame
-		_splat_budget_count = 0
-	if _splat_budget_count >= 8:
-		return
-	_splat_budget_count += 1
-	_last_blood_splat_ms = now_ms
+	if not _admit_visual_splat(false):return
 	var splat_scene = BLOOD_SPLAT_SCENE
 	if not splat_scene:
 		return

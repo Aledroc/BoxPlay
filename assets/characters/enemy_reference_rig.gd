@@ -112,9 +112,10 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 # Compact normalized marks survive atlas swaps and motion.
 var trauma:Dictionary={}
 
-func paint_trauma()->void:
+func paint_trauma(previous:Dictionary={})->void:
 	var burn:=int(trauma.get("burn",0))
 	var has_jaw:=trauma.has("jaw") and _direction<5
+	var full:=previous.is_empty() or int(previous.get("burn",0))!=burn
 	var jaw_val:=0.0
 	if has_jaw:
 		jaw_val=1. if _direction<2 else (-1. if _direction>2 else .01)
@@ -123,12 +124,15 @@ func paint_trauma()->void:
 		var art:=get_part(key)
 		if not art or not art.texture:continue
 		var code:=int(trauma.get(key,0))
-		var rect:=art.get_rect()
 		var jaw:=jaw_val if key=="head" else 0.0
-		art.set_instance_shader_parameter("wound_rect",Vector4(rect.position.x,rect.position.y,rect.size.x,rect.size.y))
-		art.set_instance_shader_parameter("wound",Vector4((code&255)/255.,((code>>8)&255)/255.,code>>16,burn+float(i%5)*.17 if burn>0 else 0.))
-		art.set_instance_shader_parameter("jaw_cut",jaw)
-		art.set_instance_shader_parameter("anatomy",Vector2(ANATOMY_BY_ORDER[i],_direction))
+		if full:
+			var rect:=art.get_rect()
+			art.set_instance_shader_parameter("wound_rect",Vector4(rect.position.x,rect.position.y,rect.size.x,rect.size.y))
+			art.set_instance_shader_parameter("anatomy",Vector2(ANATOMY_BY_ORDER[i],_direction))
+		if full or code!=int(previous.get(key,0)):
+			art.set_instance_shader_parameter("wound",Vector4((code&255)/255.,((code>>8)&255)/255.,code>>16,burn+float(i%5)*.17 if burn>0 else 0.))
+		if full or (key=="head" and trauma.has("jaw")!=previous.has("jaw")):
+			art.set_instance_shader_parameter("jaw_cut",jaw)
 
 func record_hit(state:Dictionary,part:String,point:Vector2,deep:bool,force:float)->void:
 	var art:=get_part(part)
@@ -153,8 +157,9 @@ func apply_trauma(state:Dictionary,animate:bool,dir:Vector2)->void:
 			_cinders.name="Cinders"
 			add_child(_cinders)
 		_cinders.restart()
+	var previous:=trauma
 	trauma=state.duplicate()
-	paint_trauma()
+	paint_trauma(previous)
 	if animate and (jaw or burst) and is_inside_tree() and get_parent().get_parent().get_parent():
 		var head:=get_part("head")
 		if not head or not head.texture:return

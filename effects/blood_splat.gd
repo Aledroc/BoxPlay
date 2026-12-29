@@ -37,21 +37,17 @@ func _ready() -> void:
 	z_as_relative=false
 	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_to_group("active_blood_splats")
-	var active:=get_tree().get_nodes_in_group("active_blood_splats")
-	var count:=1
-	var total_particles:=particle_count
-	for old in active:
-		if old==self or old.is_queued_for_deletion():continue
-		count+=1
-		total_particles+=int(old.get("particle_count"))
-	# New visible impacts take priority over old, fading particles during
-	# crowded fights. Keep the requested stronger burst without runaway cost.
-	for old in active:
-		if count<=MAX_ACTIVE_SPLATS and total_particles<=MAX_LIVE_PARTICLES:break
-		if old==self or old.is_queued_for_deletion():continue
-		count-=1
-		total_particles-=int(old.get("particle_count"))
-		old.queue_free()
+	if get_tree().get_node_count_in_group("active_blood_splats")>MAX_ACTIVE_SPLATS:
+		var active:=get_tree().get_nodes_in_group("active_blood_splats")
+		var count:=0
+		for old in active:
+			if not old.is_queued_for_deletion():count+=1
+		# Legacy direct callers can still exceed the admission budget.
+		# Existing particles complete rather than be cut off mid-fade.
+		if count>MAX_ACTIVE_SPLATS:
+			queue_free()
+			set_process(false)
+			return
 	_init_particles()
 	if leave_decal:call_deferred("_spray")
 	if not floor_point.is_finite():floor_point=global_position
