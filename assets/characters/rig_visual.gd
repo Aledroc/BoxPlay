@@ -23,7 +23,7 @@ static var _independent_skin_cache:Dictionary={}
 var _skin_data: Dictionary = {}
 var _atlas: Texture2D
 var _limb_atlas:Texture2D
-var _skeleton: Skeleton2D
+var _skeleton: Node2D
 var _bones: Dictionary = {}
 var _parts: Dictionary = {}
 var _hidden_parts: Dictionary = {}
@@ -104,19 +104,24 @@ func _build_bones()->void:
 	if _skeleton:
 		return
 	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
-	_skeleton=Skeleton2D.new()
+	var plain_joints:=not _needs_legacy_layers()
+	# Independently painted sprite limbs are rigid children, not a skinned mesh.
+	# Do not build a GPU skeleton when no mesh consumes its bone transforms.
+	_skeleton=Node2D.new() if plain_joints else Skeleton2D.new()
 	_skeleton.name="Skeleton2D"
 	add_child(_skeleton)
 	for name in ORDER:
-		var bone:=Bone2D.new()
+		var bone:Node2D=Node2D.new() if plain_joints else Bone2D.new()
 		bone.name=name.capitalize().replace(" ","")
-		bone.rest=Transform2D.IDENTITY
-		bone.set_autocalculate_length_and_angle(false)
+		var skinned:=bone as Bone2D
+		if skinned:
+			skinned.rest=Transform2D.IDENTITY
+			skinned.set_autocalculate_length_and_angle(false)
 		var parent_name:String=PARENTS[name]
 		if parent_name=="root":
 			_skeleton.add_child(bone)
 		else:
-			(_bones[parent_name] as Bone2D).add_child(bone)
+			(_bones[parent_name] as Node2D).add_child(bone)
 		var art:=Sprite2D.new()
 		art.name="Art"
 		art.centered=false
@@ -148,7 +153,7 @@ func _needs_legacy_layers()->bool:
 # create the original layers in exactly their old child order.
 func _ensure_legacy_layers()->void:
 	for name in ORDER:
-		var bone:=_bones[name] as Bone2D
+		var bone:=_bones[name] as Node2D
 		var art:=_parts[name] as Sprite2D
 		if name not in ["torso","pelvis","head"] and not _joint_sockets.has(name):
 			var socket:=Sprite2D.new()
@@ -208,14 +213,14 @@ func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 		_cape.texture=load("res://assets/characters/skeletons/gijoe_cape.svg") as Texture2D
 		_cape.centered=false
 		_cape.z_index=-3
-		(_bones["torso"] as Bone2D).add_child(_cape)
+		(_bones["torso"] as Node2D).add_child(_cape)
 	_cape.visible=skin=="gijoe" and not bool(_skin_data.get("approved_ref",false))
 	_skeleton.scale=_sprite_scale
 	_skeleton.position=_sprite_offset*_sprite_scale
 	for part in ORDER:
 		if _is_damageable and not _zones.has(part):
 			var zone:=HIT_ZONE.new()
-			(_bones[part] as Bone2D).add_child(zone)
+			(_bones[part] as Node2D).add_child(zone)
 			zone.configure(get_parent().get_parent() as Node2D,part)
 			_zones[part]=zone
 	_direction=-1
@@ -265,7 +270,7 @@ func _set_direction(direction:int)->void:
 		if info.is_empty():
 			continue
 		var art:=_parts[p] as Sprite2D
-		var b:=_bones[p] as Bone2D
+		var b:=_bones[p] as Node2D
 		var independent:=info.has("independent_rect")
 		_full_limb_parts[p]=independent
 		var r:Array=info["independent_rect"] if independent else info["rect"]
@@ -313,7 +318,7 @@ func _set_direction(direction:int)->void:
 			socket.visible=false
 		b.position=_vec(info["joint"])
 		b.rotation=0
-		b.rest=Transform2D(0,b.position)
+		if b is Bone2D:(b as Bone2D).rest=Transform2D(0,b.position)
 		_bases[p]=b.position
 		_bone_lengths[p]=b.position.length()
 		_hands[p]=_vec(info["hand"])
@@ -332,7 +337,7 @@ func _set_direction(direction:int)->void:
 func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 	if not _bases.has(p):
 		return
-	var b:=_bones[p] as Bone2D
+	var b:=_bones[p] as Node2D
 	var art:=_parts[p] as Sprite2D
 	# Complete infected parts do not have legacy patches or sockets.
 	# Avoid reassigning identical transforms/depth to their canvas nodes.
@@ -352,12 +357,12 @@ func _pose_joint(p:String,angle:float,z:int,shift:Vector2=Vector2.ZERO)->void:
 	var shift_sq:=shift.length_squared()
 	if socket:
 		socket.z_index=z-1
-		var parent_joint:=b.get_parent() as Bone2D
+		var parent_joint:=b.get_parent() as Node2D
 		socket.visible=not bool(_full_limb_parts.get(p,false)) and (absf(angle)>.085 or (parent_joint!=null and absf(parent_joint.rotation)>.10) or shift_sq>.64)
 	var hidden:=_hidden_parts.get(p) as Sprite2D
 	if hidden:
 		hidden.z_index=z
-		var parent_bone:=b.get_parent() as Bone2D
+		var parent_bone:=b.get_parent() as Node2D
 		var parent_flex:=absf(parent_bone.rotation) if parent_bone else 0.0
 		hidden.visible=hidden.texture!=null and ((_art_pose_active and p!="head") or absf(angle)>.11 or shift_sq>2.25 or parent_flex>.15 or _crawl)
 func _len(p:String)->float:
@@ -378,7 +383,7 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	var a:=_len(shin)
 	var b:=_len(foot)
 	var hip:Vector2=_bases[thigh]
-	var torso:=_bones["torso"] as Bone2D
+	var torso:=_bones["torso"] as Node2D
 	var rest_a:Vector2=_bases[shin]
 	var rest_b:Vector2=_bases[foot]
 	var offset_a:=rest_a.angle()-PI*.5
@@ -408,7 +413,7 @@ func _solve_leg(limb:String,forward:Vector2,sample:Vector3,toe:float,near:bool)-
 	_pose_joint(thigh,a_rot,z)
 	_pose_joint(shin,b_rot,z)
 	_pose_joint(foot,-torso.rotation-a_rot-b_rot+toe,z)
-	_foot_contacts[limb]=(_bones[foot] as Bone2D).global_position
+	_foot_contacts[limb]=(_bones[foot] as Node2D).global_position
 	_foot_swing[limb]=sample.z>.5
 
 func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->void:
@@ -436,8 +441,8 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 	var dt:=minf(delta,.05)
 	var speed:=velocity.length()
 	_crawl_blend=move_toward(_crawl_blend,1.0 if _crawl else 0.0,dt*4.4)
-	var left_present:bool=(_bones["upper_arm_left"] as Bone2D).visible
-	var right_present:bool=(_bones["upper_arm_right"] as Bone2D).visible
+	var left_present:bool=(_bones["upper_arm_left"] as Node2D).visible
+	var right_present:bool=(_bones["upper_arm_right"] as Node2D).visible
 	_crawl_support_mode="both"
 	if _crawl:
 		if left_present and not right_present:_crawl_support_mode="left"
@@ -585,9 +590,9 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 		_solve_leg(l,gait_forward,sample,toe,l==near)
 		if _crawl_blend>.01:
 			var drag:=sin(_crawl_phase*TAU+(PI if l=="right" else 0.0))
-			var th:=_bones["thigh_"+l] as Bone2D
-			var sh:=_bones["shin_"+l] as Bone2D
-			var ft:=_bones["foot_"+l] as Bone2D
+			var th:=_bones["thigh_"+l] as Node2D
+			var sh:=_bones["shin_"+l] as Node2D
+			var ft:=_bones["foot_"+l] as Node2D
 			_pose_joint("thigh_"+l,lerpf(th.rotation,-side*(.14+drag*.13),_crawl_blend),0)
 			_pose_joint("shin_"+l,lerpf(sh.rotation,side*(.17+.28*maxf(0,drag)),_crawl_blend),0)
 			_pose_joint("foot_"+l,lerpf(ft.rotation,-.10*side,_crawl_blend),0)
@@ -622,7 +627,7 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			var pull_x:=lerpf(reach_front,reach_back,smoothstep(0.,contact_duty,p)) if p<contact_duty else lerpf(reach_back,reach_front,smoothstep(contact_duty,1.,p))
 			var lift:=sin(clampf((p-contact_duty)/maxf(1.-contact_duty,.01),0.,1.)*PI)*lerpf(.22,.33,solo_mix)*lerpf(1.,_visual_crawl.z,paired_style)
 			var clearance:=lerpf(.10,.045,solo_mix)
-			var torso_bone:=_bones["torso"] as Bone2D
+			var torso_bone:=_bones["torso"] as Node2D
 			var shoulder_world:=torso_bone.transform*shoulder
 			var ground_target:=Vector2(shoulder_world.x+forward.x*arm_len*(pull_x*.85+.12),ground_y-arm_len*(clearance+lift))
 			if one_arm:_crawl_support_planted=p<contact_duty
@@ -643,8 +648,8 @@ func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,ar
 			target=shoulder+Vector2(forward.x*.58,.42+forward.y*.15)*arm_len
 			wrist=forward.angle()*.32
 		elif armed and l==far and (running<.5 or attacking) and not SINGLE_HAND_WEAPONS.has(_weapon_mode):
-			var main_hand:=_bones["hand_"+near] as Bone2D
-			var torso:=_bones["torso"] as Bone2D
+			var main_hand:=_bones["hand_"+near] as Node2D
+			var torso:=_bones["torso"] as Node2D
 			target=torso.to_local(main_hand.global_position+forward*body_w*_sprite_scale.x*.35)
 			bend=-side
 		elif charge_brace>.01 and not armed:
@@ -692,14 +697,14 @@ func _align_crawl_to_ground()->void:
 			right=maxf(right,pt.x)
 	if bottom>-INF:
 		var desired:Vector2=_ground_vec
-		var torso:=_bones["torso"] as Bone2D
+		var torso:=_bones["torso"] as Node2D
 		torso.position.y+=(desired.y-bottom)*_crawl_blend
 		_crawl_shadow_offset=Vector2((left+right)*.5-desired.x,0)*_crawl_blend
 func hand_anchor(facing:Vector2)->Vector2:
 	var key:="hand_left" if facing.x>=-.01 else "hand_right"
 	if not _bones.has(key):
 		return Vector2(0,-14)+facing*10
-	return (get_parent() as Node2D).to_local((_bones[key] as Bone2D).to_global(Vector2(_hands[key])*.60))
+	return (get_parent() as Node2D).to_local((_bones[key] as Node2D).to_global(Vector2(_hands[key])*.60))
 func set_crawling(value:bool)->void:
 	_crawl=value
 func set_part_visible(part:String,show:bool)->void:
@@ -709,14 +714,14 @@ func set_part_visible(part:String,show:bool)->void:
 	elif part.begins_with("leg_"):
 		branch="thigh_"+part.trim_prefix("leg_")
 	if _bones.has(branch):
-		(_bones[branch] as Bone2D).visible=show
+		(_bones[branch] as Node2D).visible=show
 	_refresh_hit_zones()
 func _refresh_hit_zones()->void:
 	var actor:=get_parent().get_parent() if get_parent() else null
 	var is_dead_val: Variant = actor.get("is_dead") if actor != null else null
 	var live: bool = actor!=null and not (is_dead_val is bool and is_dead_val) and _skin in DAMAGEABLE and not (actor is CreatureBase and actor.is_ground_emerging())
 	for p in _zones:
-		_zones[p].set_active(live and (_bones[p] as Bone2D).is_visible_in_tree())
+		_zones[p].set_active(live and (_bones[p] as Node2D).is_visible_in_tree())
 func disable_hit_zones()->void:
 	for p in _zones:
 		_zones[p].set_active(false)
@@ -749,7 +754,7 @@ func add_impact_mark(part:String,world_pos:Vector2)->void:
 	if not mark.texture:
 		mark.free()
 		return
-	var b:=_bones[key] as Bone2D
+	var b:=_bones[key] as Node2D
 	b.add_child(mark)
 	mark.position=b.to_local(world_pos)
 	mark.scale=Vector2.ONE*(4.5/maxf(.05,_sprite_scale.x)/mark.texture.get_width())
@@ -781,7 +786,7 @@ func detach_limb(limb:String,dir:Vector2)->void:
 		GameGroundShadow.restore_crowd_field(illustration_sprites(),visual.get("_illustration_light"))
 	var loose:=LOOSE_PART.new()
 	actor.get_parent().add_child(loose)
-	loose.global_position=(_bones[names[0]] as Bone2D).global_position
+	loose.global_position=(_bones[names[0]] as Node2D).global_position
 	for limb_index in names.size():
 		var name:=names[limb_index]
 		var art:=_parts[name] as Sprite2D
@@ -839,7 +844,7 @@ func reset_life_pose()->void:
 	_attack_elapsed=0.;_attack_blend=0.;_attack_stage="";_previous_attack_stage="";_attack_charge=0.;_attack_was_active=false
 	_art_pose_active=false;_idle_posed=false;_foot_contacts.clear();_foot_swing.clear()
 	for key in _bones:
-		var b:=_bones[key] as Bone2D
+		var b:=_bones[key] as Node2D
 		b.visible=true;b.rotation=0.
 		if _bases.has(key):b.position=Vector2(_bases[key])
 		var part:=_parts.get(key) as Sprite2D
