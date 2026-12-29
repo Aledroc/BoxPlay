@@ -38,6 +38,11 @@ var attack_timer: float = 0.0
 const MELEE_DRAW:=.18
 var melee_draw_left:=0.0
 var _draw_target:Node2D
+# Once per physics frame across the crowd, rather than a vehicle-group
+# walk for every individual enemy. The occupant remains a real actor.
+static var _jeep_rider_frame:=-1
+static var _jeep_rider_tree:=-1
+static var _jeep_for_rider:Dictionary={}
 var hit_stun_timer: float = 0.0
 var _hit_stun_mult: float = 1.0
 var path_refresh_timer: float = 0.0
@@ -181,7 +186,7 @@ func _physics_process(delta: float) -> void:
 	# Global zombie ambience is driven by SoundManager (matching AS2 CWorld.ProcessAmbience)
 
 	path_refresh_timer -= delta
-	if path_refresh_timer <= 0.0 or (is_instance_valid(current_target) and current_target is CreatureBase and current_target.is_dead):
+	if path_refresh_timer <= 0.0 or (is_instance_valid(current_target) and _target_is_dead(current_target)):
 		_find_nearest_target()
 		var refresh_interval := target_refresh_interval
 		if is_instance_valid(current_target):
@@ -205,7 +210,7 @@ func _physics_process(delta: float) -> void:
 		velocity=Vector2.ZERO
 		melee_draw_left=maxf(0.,melee_draw_left-delta)
 		if melee_draw_left<=0.:
-			if is_instance_valid(_draw_target) and global_position.distance_squared_to(_draw_target.global_position)<=attack_range*attack_range:
+			if _melee_target_valid(_draw_target) and _target_distance_squared(_draw_target)<=attack_range*attack_range:
 				perform_attack(_draw_target)
 				attack_timer=maxf(.1,attack_interval-MELEE_DRAW)
 			else:
@@ -239,6 +244,32 @@ func _physics_process(delta: float) -> void:
 static func get_cached_players(tree: SceneTree) -> Array:
 	return CreatureBase.get_cached_living_players(tree)
 
+static func _occupied_jeep_for(actor:Node2D,tree:SceneTree)->Node2D:
+	if not is_instance_valid(actor) or tree==null:return null
+	var f:=Engine.get_physics_frames();var tid:=tree.get_instance_id()
+	if f!=_jeep_rider_frame or tid!=_jeep_rider_tree:
+		_jeep_rider_frame=f;_jeep_rider_tree=tid;_jeep_for_rider.clear()
+		for vehicle in tree.get_nodes_in_group("vehicles"):
+			if not vehicle.has_method("creature_contact_point") or bool(vehicle.get("is_dead")) or bool(vehicle.get("replica")):continue
+			for rider in vehicle.get("riders"):
+				if is_instance_valid(rider) and not rider.is_dead:_jeep_for_rider[rider.get_instance_id()]=vehicle
+	var car:Variant=_jeep_for_rider.get(actor.get_instance_id())
+	return car if is_instance_valid(car) and not bool(car.get("is_dead")) and actor in car.get("riders") else null
+
+func _target_is_dead(target:Node2D)->bool:
+	return (target is CreatureBase and target.is_dead) or (target.has_method("creature_contact_point") and bool(target.get("is_dead")))
+
+func _target_position(target:Node2D)->Vector2:
+	return target.call("creature_contact_point",global_position) if target.has_method("creature_contact_point") else target.global_position
+
+func _target_distance_squared(target:Node2D)->float:
+	return global_position.distance_squared_to(_target_position(target))
+
+func _melee_target_valid(target:Node2D)->bool:
+	if not is_instance_valid(target) or _target_is_dead(target) or not target.has_method("take_damage"):return false
+	# A player who boarded during windup is no longer an exposed target.
+	return not (target.is_in_group("players") and is_instance_valid(_occupied_jeep_for(target,get_tree())))
+
 func _find_nearest_target() -> void:
 	if not is_inside_tree():
 		return
@@ -253,10 +284,12 @@ func _find_nearest_target() -> void:
 			continue
 		if p is CreatureBase and (p as CreatureBase).is_dead:
 			continue
-		var dist_sq = global_position.distance_squared_to(p.global_position)
+		var vehicle:=_occupied_jeep_for(p,tree)
+		var candidate:Node2D=vehicle if is_instance_valid(vehicle) else p
+		var dist_sq:=_target_distance_squared(candidate)
 		if dist_sq < min_dist_sq:
 			min_dist_sq = dist_sq
-			closest = p
+			closest = candidate
 
 	# Fictional diversion only: a nearby living player always takes precedence.
 	var lure:Variant=get_meta("operation_lure_target") if has_meta("operation_lure_target") else null
@@ -270,7 +303,7 @@ func _update_navigation_path() -> void:
 	if not navigation_agent:
 		return
 	if current_target and is_instance_valid(current_target):
-		var target_pos := current_target.global_position
+		var target_pos := _target_position(current_target)
 		if target_pos.distance_squared_to(_last_nav_target_pos) > 576.0 or navigation_agent.is_navigation_finished():
 			_last_nav_target_pos = target_pos
 			navigation_agent.target_position = target_pos
@@ -384,7 +417,7 @@ func _follow_path_and_move(delta: float) -> void:
 	var move_dir := Vector2.ZERO
 
 	if current_target and is_instance_valid(current_target):
-		var target_pos = current_target.global_position
+		var target_pos = _target_position(current_target)
 		var dist_sq := global_position.distance_squared_to(target_pos)
 		var stop_dist := attack_range * 0.85
 
@@ -423,6 +456,12 @@ func _follow_path_and_move(delta: float) -> void:
 	for i in range(get_slide_collision_count()):
 		var col := get_slide_collision(i)
 		var collider := col.get_collider()
+		if collider is Node2D and collider.has_method("creature_contact_point") and not bool(collider.get("is_dead")) and attack_timer<=0. and _target_distance_squared(collider)<=attack_range*attack_range:
+			# Even an empty jeep can block the way. Start the same timed
+			# melee animation, never cause damage on touch.
+			_draw_target=collider;melee_draw_left=MELEE_DRAW
+			velocity=Vector2.ZERO;attacked_obstacle=true
+			break
 		if collider and collider is Node and (collider as Node).is_in_group("fake_walls"):
 			if attack_timer <= 0.0 and collider.has_method("take_damage"):
 				perform_attack(collider as Node2D)
@@ -451,14 +490,10 @@ func cancel_melee_draw()->void:
 	_draw_target=null
 
 func _check_melee_attack() -> void:
-	if attack_timer > 0.0:
+	if attack_timer > 0.0 or melee_draw_left>0.:
 		return
-	if not current_target or not is_instance_valid(current_target):
-		return
-
-	if not current_target.has_method("take_damage"):return
-	var dist = global_position.distance_to(current_target.global_position)
-	if dist <= attack_range:
+	if not _melee_target_valid(current_target):return
+	if _target_distance_squared(current_target)<=attack_range*attack_range:
 		_draw_target=current_target
 		melee_draw_left=MELEE_DRAW
 
@@ -466,17 +501,22 @@ func _check_melee_attack() -> void:
 func perform_attack(target: Node2D) -> void:
 	attack_timer = attack_interval
 
-	var to_target := target.global_position - global_position
+	var to_target := _target_position(target)-global_position
+	if to_target.is_zero_approx():to_target=target.global_position-global_position
 	if to_target.length_squared() > 0.001:
 		facing_direction = to_target.normalized()
 
+	var amount:=attack_damage*limb_melee_mult()
+	if target.has_method("creature_contact_point"):
+		# Fictional chassis durability; ordinary blows are less effective
+		# than the heavy infected's blows. Player balance is unchanged.
+		amount*=.85 if zombie_variant=="brute" or monster_id=="tank" else .60
 	if target.has_method("take_damage"):
-		# AS2 State_ZombieHit: mDelta = max(dmg/5 / 32, 0.3) cells/tick -> ~240 px/s
 		var knock_dir = facing_direction * 240.0
-		target.take_damage(attack_damage * limb_melee_mult(), self, knock_dir)
+		target.take_damage(amount, self, knock_dir)
 
 	play_action_sound("Creature.Zombie.Attack.wav",420,.56)
-	attacked_target.emit(target, attack_damage * limb_melee_mult())
+	attacked_target.emit(target, amount)
 
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:

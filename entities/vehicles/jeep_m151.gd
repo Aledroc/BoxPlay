@@ -450,6 +450,9 @@ func _physics_process(delta: float) -> void:
 	_update_radio()
 	if is_dead:
 		return
+	if _impact_flash > 0.0:
+		_impact_flash = maxf(0.0, _impact_flash - delta)
+		_art.modulate = Color.WHITE.lerp(Color(1.5, 0.55, 0.45), _impact_flash / 0.14)
 	if replica:
 		if _received:
 			var prior:=global_position
@@ -489,9 +492,6 @@ func _physics_process(delta: float) -> void:
 		_drive_feel.reset()
 		velocity = Vector2.ZERO
 		_promote()
-	if _impact_flash > 0.0:
-		_impact_flash = maxf(0.0, _impact_flash - delta)
-		_art.modulate = Color.WHITE.lerp(Color(1.5, 0.55, 0.45), _impact_flash / 0.14)
 	for id in _ram_cooldowns.keys():
 		_ram_cooldowns[id] -= delta
 		if _ram_cooldowns[id] <= 0.0:
@@ -610,6 +610,14 @@ func apply_ram_to(target: Node2D, dir: Vector2 = Vector2.ZERO, impact: float = 3
 	return true
 
 
+# The game creature closes to the outside of the illustrated hull rather
+# than the invisible seated avatar at its center.
+func creature_contact_point(from:Vector2)->Vector2:
+	if not is_instance_valid(_collision_shape) or not _collision_shape.shape is RectangleShape2D:return global_position
+	var extents:=(_collision_shape.shape as RectangleShape2D).size*.5
+	var local:=_collision_shape.to_local(from)
+	return _collision_shape.to_global(local.clamp(-extents,extents))
+
 func take_damage(amount: float, _attacker: Node = null, _knockback: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
 	if is_dead:
 		return
@@ -712,6 +720,7 @@ func apply_replica(data: Array, world: Node) -> void:
 		rotation=_network_heading;_view.rotation=-rotation
 		_art.rolling_distance=float(data[3]);_visual_target=Vector4.ZERO
 	_art.drive(Vector2.from_angle(rotation),0.)
+	if float(data[4])<health-.01 and float(data[4])>0.:_impact_flash=.14
 	health = data[4]
 	is_dead=health<=0.
 	_bar.queue_redraw()

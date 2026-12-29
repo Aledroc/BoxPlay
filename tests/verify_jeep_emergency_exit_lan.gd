@@ -13,6 +13,7 @@ var sent:=0
 var ready_at:=0
 var failures:=0
 var saw_jump:=false
+var saw_hit:=false
 func ck(ok:bool,msg:String)->void:
  print("EJECT_LAN host=",host," ",msg," ok=",ok)
  if not ok:failures+=1
@@ -57,25 +58,37 @@ func _process(_dt:float)->void:
    ck(car.enter(p) and car.enter(q),"both actual seats claimed")
    id=car.get_instance_id();w.mission_state["qa_eject_id"]=id;step=2
   elif step==2 and ack>=2:
+   var z:=w.spawn_zombie(car.to_global(Vector2(0,42)),"normal",false)
+   z.set_physics_process(false);z._find_nearest_target()
+   z._check_melee_attack()
+   var hp:=car.health;var ph:=p.health;var qh:=q.health
+   z._physics_process(.10);z._physics_process(.10)
+   ck(z.current_target==car and car.health<hp and p.health==ph and q.health==qh,"host infected strikes hull, not seated teammates")
+   z.queue_free();step=5;w._broadcast_world_snapshot()
+  elif step==5 and ack>=3:
    car.die()
    ck(car.ejection_pending() and p.jeep_eject_active and q.jeep_eject_active,"host releases both before destruction")
    step=3;w._broadcast_world_snapshot()
-  elif step==3 and ack>=3 and not is_instance_valid(car):
+  elif step==3 and ack>=4 and not is_instance_valid(car):
    ck(not p.jeep_eject_active and not q.jeep_eject_active and p.visible and q.visible and not p.input_locked and not q.input_locked,"host crew restored after animation")
    step=4;w.mission_state["qa_eject_done"]=true
-  elif step==4 and ack>=4:finish()
+  elif step==4 and ack>=5:finish()
  else:
   id=int(w.mission_state.get("qa_eject_id",0))
   car=w._replica_jeeps.get(id)
   if step==1 and is_instance_valid(car) and q in car.riders and p in car.riders:
    ck(not p.visible and not q.visible,"guest sees both passengers seated")
    nm.send_client_weapon_action("qa_eject",2);step=2
-  elif step==2 and q.jeep_eject_active and p.jeep_eject_active:
+  elif step==2 and is_instance_valid(car) and car.health<car.max_health-.01:
+   saw_hit=true
+   ck(not q.visible and not p.visible,"guest sees confirmed hull HP loss while crew stays seated")
+   nm.send_client_weapon_action("qa_eject",3);step=5
+  elif step==5 and q.jeep_eject_active and p.jeep_eject_active:
    saw_jump=true
    ck(is_instance_valid(car) and car.ejection_pending() and p.visible and q.visible,"confirmed event shows both jumping while hull remains")
-   nm.send_client_weapon_action("qa_eject",3);step=3
+   nm.send_client_weapon_action("qa_eject",4);step=3
   elif step==3 and w.mission_state.get("qa_eject_done",false):
-   ck(saw_jump and not is_instance_valid(car) and p.visible and q.visible and not p.jeep_eject_active and not q.jeep_eject_active and not q.input_locked,"replica returns control and destroys hull after leap")
-   nm.send_client_weapon_action("qa_eject",4);step=8
+   ck(saw_hit and saw_jump and not is_instance_valid(car) and p.visible and q.visible and not p.jeep_eject_active and not q.jeep_eject_active and not q.input_locked,"replica returns control and destroys hull after leap")
+   nm.send_client_weapon_action("qa_eject",5);step=8
    await get_tree().create_timer(.6).timeout
    finish()
