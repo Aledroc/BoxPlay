@@ -763,7 +763,7 @@ static func actor_part_outline(part:Sprite2D,inv:Transform2D,ground:Vector2,size
 	if tex is AtlasTexture and tex.atlas:
 		var id:=tex.get_instance_id()
 		var region:Rect2=tex.region
-		var atlas_id:=tex.atlas.get_instance_id()
+		var atlas_id:int=tex.atlas.get_instance_id()
 		var cached:Array=_actor_outline_cache.get(id,[])
 		if cached.size()==3 and cached[0]==region and cached[1]==atlas_id:
 			outline=cached[2]
