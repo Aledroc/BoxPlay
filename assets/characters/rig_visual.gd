@@ -19,6 +19,7 @@ static var EMPTY_PACKED_VEC2 := PackedVector2Array()
 static var _index: Dictionary = {}
 static var _cache: Dictionary = {}
 static var _contact_hull_cache: Dictionary = {}
+static var _independent_skin_cache:Dictionary={}
 var _skin_data: Dictionary = {}
 var _atlas: Texture2D
 var _limb_atlas:Texture2D
@@ -115,20 +116,6 @@ func _build_bones()->void:
 			_skeleton.add_child(bone)
 		else:
 			(_bones[parent_name] as Bone2D).add_child(bone)
-		if name not in ["torso","pelvis","head"]:
-			var socket:=Sprite2D.new()
-			socket.name="JointSocket"
-			socket.texture=load("res://assets/characters/skeletons/joint_socket.svg") as Texture2D
-			socket.visible=false
-			bone.add_child(socket)
-			_joint_sockets[name]=socket
-		var buried:=Sprite2D.new()
-		buried.name="HiddenSurface"
-		buried.centered=false
-		buried.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
-		buried.visible=false
-		bone.add_child(buried)
-		_hidden_parts[name]=buried
 		var art:=Sprite2D.new()
 		art.name="Art"
 		art.centered=false
@@ -136,6 +123,51 @@ func _build_bones()->void:
 		bone.add_child(art)
 		_bones[name]=bone
 		_parts[name]=art
+
+# Independently painted infected have complete anatomical segments in
+# every direction. Their legacy seams and hidden patch sprites are never
+# visible, so avoid allocating those nodes in the first place.
+func _needs_legacy_layers()->bool:
+	if not _is_damageable:return true
+	if not _independent_skin_cache.has(_skin):
+		var independent:=true
+		var directions:Dictionary=_skin_data.get("directions",{})
+		for direction in range(8):
+			var pose:Dictionary=directions.get(str(direction),{})
+			for name in ORDER:
+				var info:Dictionary=pose.get(name,{})
+				if not info.has("independent_rect"):
+					independent=false
+					break
+			if not independent:break
+		_independent_skin_cache[_skin]=independent
+	return not bool(_independent_skin_cache[_skin])
+
+# For old skins and a runtime change from complete to legacy art,
+# create the original layers in exactly their old child order.
+func _ensure_legacy_layers()->void:
+	for name in ORDER:
+		var bone:=_bones[name] as Bone2D
+		var art:=_parts[name] as Sprite2D
+		if name not in ["torso","pelvis","head"] and not _joint_sockets.has(name):
+			var socket:=Sprite2D.new()
+			socket.name="JointSocket"
+			socket.texture=load("res://assets/characters/skeletons/joint_socket.svg") as Texture2D
+			socket.visible=false
+			socket.material=art.material
+			bone.add_child(socket)
+			bone.move_child(socket,0)
+			_joint_sockets[name]=socket
+		if not _hidden_parts.has(name):
+			var buried:=Sprite2D.new()
+			buried.name="HiddenSurface"
+			buried.centered=false
+			buried.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+			buried.visible=false
+			buried.material=art.material
+			bone.add_child(buried)
+			bone.move_child(buried,1 if _joint_sockets.has(name) else 0)
+			_hidden_parts[name]=buried
 
 # Current painted layers only, explicitly excluding colliders and joints
 # which do not have a visible illustration.
@@ -168,6 +200,7 @@ func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
 	if not _atlas:
 		return false
 	_build_bones()
+	if _needs_legacy_layers():_ensure_legacy_layers()
 	if not _cape:
 		_cape=Sprite2D.new()
 		_cape.texture=load("res://assets/characters/skeletons/gijoe_cape.svg") as Texture2D
