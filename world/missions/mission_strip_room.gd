@@ -42,7 +42,9 @@ var _paddies_root:RicePaddyFields
 var _jungle_massifs:Array=[]
 var _jungle_root:JungleThickets
 var _forest_hazards:ForestHazards
+const FOLIAGE_VARIANTS:=preload("res://world/missions/foliage_variants.gd")
 var _foliage_gate_indices:Dictionary={}
+var _foliage_first_indices:Dictionary={}
 var _foliage_meshes:Dictionary={}
 var _cleared_foliage:Dictionary={}
 var _last_brush_audio_msec:=-1000
@@ -692,7 +694,7 @@ func is_firefly_habitat(world_pos:Vector2)->bool:
 	return not _near_road(p,3025.)
 
 func _on_jungle_gate_changed(gate_id:int,progress:int,actor:PlayerEntity)->void:
-	var types:Dictionary=_foliage_gate_indices.get(gate_id,{})
+	var types:Dictionary=(_foliage_first_indices if progress<JungleThickets.CUTS_REQUIRED else _foliage_gate_indices).get(gate_id,{})
 	for kind in types:
 		var meshes:Dictionary=_foliage_meshes.get(kind,{})
 		var mm:MultiMesh=meshes.get("art",null)
@@ -701,7 +703,6 @@ func _on_jungle_gate_changed(gate_id:int,progress:int,actor:PlayerEntity)->void:
 		for k in indices.size():
 			# First cut opens the surface visually but the root barrier
 			# persists until the second. The host state is idempotent.
-			if progress<JungleThickets.CUTS_REQUIRED and k%3!=0:continue
 			var idx:int=indices[k]
 			if mm and idx<mm.instance_count:
 				_cleared_foliage["%d:%d"%[mm.get_instance_id(),idx]]=true
@@ -936,7 +937,7 @@ func _build_foliage() -> void:
 	_near_tree_grid.clear();_tree_draw_records.clear();_front_trees.clear()
 	if is_instance_valid(_tree_front):remove_child(_tree_front);_tree_front.queue_free()
 	_tree_front=Node2D.new();_tree_front.name="NearbyCanopies";_tree_front.z_index=8;add_child(_tree_front)
-	_foliage_gate_indices.clear()
+	_foliage_gate_indices.clear();_foliage_first_indices.clear()
 	_cleared_foliage.clear()
 	if is_instance_valid(_foliage_root):
 		_foliage_root.queue_free()
@@ -963,7 +964,8 @@ func _build_foliage() -> void:
 	)
 	_foliage_count = int(data.get("total_count", 0))
 	_dense_foliage_count=int(data.get("dense_count",0))
-	_foliage_gate_indices=data.get("gate_indices",{})
+	var render_data:=FOLIAGE_VARIANTS.split(data.get("types",{}),data.get("gate_indices",{}),_mission_seed)
+	_foliage_gate_indices=render_data.gates;_foliage_first_indices=render_data.first_gates
 	if is_instance_valid(_forest_hazards):
 		remove_child(_forest_hazards);_forest_hazards.queue_free()
 	if is_instance_valid(_jungle_root):
@@ -974,7 +976,7 @@ func _build_foliage() -> void:
 			if bool(entry.get("loose",false)):_loose_tree_nav.append(entry)
 		_forest_hazards=ForestHazards.new();_forest_hazards.name="ForestHazards";add_child(_forest_hazards)
 		_forest_hazards.configure(self,_jungle_root,data.get("loose_sections",[]),_mission_seed)
-	var types: Dictionary = data.get("types", {})
+	var types: Dictionary = render_data.types
 	var sway_shader := load("res://world/missions/foliage_sway.gdshader") as Shader
 	var sway_strengths := {
 		"grass_tuft": 3.0,
@@ -984,8 +986,9 @@ func _build_foliage() -> void:
 		"palm_grove": 4.2,
 	}
 
-	for ftype in FoliageScatter.FOLIAGE_TYPES:
-		var bucket: Dictionary = types.get(ftype, {})
+	for render_type in types:
+		var bucket: Dictionary = types[render_type]
+		var ftype:String=bucket.base
 		var transforms: Array = bucket.get("transforms", [])
 		var colors: PackedColorArray = bucket.get("colors", PackedColorArray())
 		if transforms.is_empty():
@@ -993,7 +996,9 @@ func _build_foliage() -> void:
 		var approved:={"small_bush":"approved_bush","fern":"approved_fern","bamboo_clump":"approved_bamboo","palm_grove":"approved_palm"}
 		if ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+JungleMassifs.VINES and not approved.has(ftype):approved[ftype]="jungle_"+ftype
 		var tex:Texture2D=null
-		if ftype=="rice_stalks":
+		if not str(bucket.texture).is_empty():
+			tex=_load_chunk_tex(str(bucket.texture))
+		elif ftype=="rice_stalks":
 			tex=_load_chunk_tex(RicePaddyFields.RICE_ATLAS_PATH)
 		elif FoliageScatter.DETAIL_HEIGHTS.has(ftype):
 			tex=_load_chunk_tex("res://assets/missions/foliage/%s.svg"%ftype)
@@ -1036,7 +1041,7 @@ func _build_foliage() -> void:
 				mm.set_instance_color(i, colors[i])
 
 		var mmi := MultiMeshInstance2D.new()
-		mmi.name = "Foliage_%s" % ftype
+		mmi.name = "Foliage_%s" % render_type
 		mmi.multimesh = mm
 		mmi.texture = tex
 		mmi.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -1049,7 +1054,7 @@ func _build_foliage() -> void:
 			_airlift_materials.append(smat)
 			_wind_materials.append(smat)
 		_foliage_root.add_child(mmi)
-		_foliage_meshes[ftype]={"art":mm}
+		_foliage_meshes[render_type]={"art":mm}
 		if ftype in JungleMassifs.TREES:
 			for i in transforms.size():_register_tree_draw(mm,i,transforms[i],colors[i],tex,hh,hw,mmi.material)
 		if FoliageScatter.DETAIL_HEIGHTS.has(ftype) or FoliageScatter.LANDSCAPE.has(ftype) or ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+["fern","bamboo_clump","vine_ground"]:
@@ -1064,7 +1069,7 @@ func _build_foliage() -> void:
 				var sc:=t.get_scale().abs()
 				smm.set_instance_transform_2d(i,Transform2D(Vector2(sc.x,0),Vector2(0,sc.y),t.origin))
 			var shadow_mmi:=MultiMeshInstance2D.new()
-			shadow_mmi.name="FoliageSilhouette_"+ftype
+			shadow_mmi.name="FoliageSilhouette_"+render_type
 			shadow_mmi.multimesh=smm
 			shadow_mmi.texture=tex
 			shadow_mmi.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
@@ -1074,14 +1079,14 @@ func _build_foliage() -> void:
 			# Reuse the exact same instance resource for the second finite
 			# silhouette from already rendered local light artwork.
 			var local_mmi:=MultiMeshInstance2D.new()
-			local_mmi.name="FoliageLocalSilhouette_"+ftype
+			local_mmi.name="FoliageLocalSilhouette_"+render_type
 			local_mmi.multimesh=smm;local_mmi.texture=tex
 			local_mmi.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 			local_mmi.material=GameGroundShadow.foliage_local_material()
 			local_mmi.visible=false
 			local_mmi.add_to_group(GameGroundShadow.LOCAL_FOLIAGE)
 			local_mmi.z_index=-1;_foliage_root.add_child(local_mmi)
-			_foliage_meshes[ftype]["shadow"]=smm
+			_foliage_meshes[render_type]["shadow"]=smm
 
 
 func _biome_tint() -> Color:
@@ -1252,6 +1257,8 @@ func _build_sector_sprite() -> void:
 
 	for pr in _props:
 		var tex_path := str(pr.get("tex", ""))
+		if not pr.has("region") and not pr.has("site_index"):
+			tex_path=FOLIAGE_VARIANTS.prop_path(tex_path,Vector2(pr.get("pos",Vector2.ZERO)),_mission_seed)
 		var base_tex := _load_chunk_tex(tex_path)
 		if base_tex == null:
 			continue

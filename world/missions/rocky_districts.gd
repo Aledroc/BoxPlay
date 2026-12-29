@@ -8,6 +8,7 @@ const MAX_DISTRICTS:=7
 const SOIL_SHADER:=preload("res://world/missions/rocky_soil.gdshader")
 const SILT_TEX:=preload("res://assets/missions/terrain/silt.png")
 const MUD_TEX:=preload("res://assets/missions/terrain/mud.png")
+const FOLIAGE_VARIANTS:=preload("res://world/missions/foliage_variants.gd")
 const ART_ROOT:="res://assets/missions/foliage/"
 const ART:Dictionary={"crag":"rocky_crag.png","boulder":"rocky_boulder.png","slab":"rocky_slab.png","scrub":"rocky_scrub.png","stone":"approved_stone.png"}
 var _districts:Array[Dictionary]=[]
@@ -165,11 +166,13 @@ static func feather_ground(parent:Node2D,outline:PackedVector2Array,tint:Color,m
 			mask.set_pixel(x,y,Color(1,1,1,smoothstep(-1.7,3.3,d+drift)*.94))
 	var ground:=Sprite2D.new();ground.name="ErodedRidgeSurface";ground.set_meta("ground_receiver",true);ground.texture=ImageTexture.create_from_image(mask);ground.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR;ground.centered=false;ground.position=bounds.position;ground.scale=Vector2.ONE*PIXEL;ground.modulate=tint;ground.z_index=z_index;ground.material=material;parent.add_child(ground)
 
-func _texture(kind:String)->Texture2D:
-	if not _textures.has(kind):
-		var path:=ART_ROOT+str(ART[kind]);if not ResourceLoader.exists(path):path=ART_ROOT+("approved_fern.png" if kind=="scrub" else "approved_stone.png")
-		_textures[kind]=load(path)
-	return _textures[kind] as Texture2D
+func _texture(kind:String,pos:Vector2)->Texture2D:
+	var path:=ART_ROOT+str(ART[kind])
+	path=FOLIAGE_VARIANTS.prop_path(path,pos,0)
+	if not _textures.has(path):
+		if not ResourceLoader.exists(path):path=ART_ROOT+("approved_fern.png" if kind=="scrub" else "approved_stone.png")
+		_textures[path]=load(path)
+	return _textures[path] as Texture2D
 
 func _build(d:Dictionary)->void:
 	var holder:=Node2D.new();holder.name="LimestoneRidge_%d"%int(d.id);holder.y_sort_enabled=true;add_child(holder)
@@ -192,7 +195,7 @@ func _build(d:Dictionary)->void:
 			holder.add_child(mi)
 		holder.add_child(area)
 	for p in d.props:
-		var tex:=_texture(p.kind)
+		var tex:=_texture(p.kind,p.pos)
 		if not tex:continue
 		var art:=Sprite2D.new();art.texture=tex;art.position=p.pos;art.flip_h=bool(p.flip);art.scale=Vector2.ONE*float(p.width)/float(tex.get_width())
 		art.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS;art.offset=Vector2(0,-float(tex.get_height())*.43);art.z_index=-4;holder.add_child(art)
