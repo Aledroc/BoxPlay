@@ -11,8 +11,24 @@ func _ready()->void:
 	for art in get_parent().find_children("*","Sprite2D",true,false):_register(art)
 	for art in get_parent().find_children("*","AnimatedSprite2D",true,false):_register(art)
 
+# A whole infected rig has many Sprite2D children, but dynamic
+# collision bodies are handled through the space query, not this index.
+# Avoid scheduling thousands of deferred callbacks on crowd construction.
+func _eligible_hierarchy(art:Node)->bool:
+	var root:=get_parent()
+	var parent:=art.get_parent()
+	while parent!=root:
+		if not parent or parent is CanvasLayer or parent is Control or parent is CollisionObject2D:return false
+		if parent is BloodPoolEffect or parent is DetachedLimbEffect or parent is BloodSpotDecal:return false
+		parent=parent.get_parent()
+	return root!=null
+
 func _added(node:Node)->void:
-	if node is Sprite2D or node is AnimatedSprite2D:_register_id.call_deferred(node.get_instance_id())
+	if not (node is Sprite2D or node is AnimatedSprite2D):return
+	var id:=node.get_instance_id()
+	# Reparented indexed props still need deferred removal/re-indexing.
+	# A genuinely new dynamic art node has no static membership to remove.
+	if _membership.has(id) or _eligible_hierarchy(node):_register_id.call_deferred(id)
 
 func _register_id(id:int)->void:
 	if is_instance_id_valid(id):_register(instance_from_id(id))
@@ -24,12 +40,7 @@ func _register(art:Node2D)->void:
 	# its previous cells before accepting (or rejecting) its new position.
 	_remove(id)
 	if art.is_queued_for_deletion():return
-	var root:=get_parent()
-	var parent:=art.get_parent()
-	while parent!=root:
-		if not parent or parent is CanvasLayer or parent is Control or parent is CollisionObject2D:return
-		if parent is BloodPoolEffect or parent is DetachedLimbEffect or parent is BloodSpotDecal:return
-		parent=parent.get_parent()
+	if not _eligible_hierarchy(art):return
 	if "shadow" in String(art.name).to_lower() or art.has_meta("no_blood"):return
 	var tex:=Prints.texture_of(art)
 	if not tex:return
