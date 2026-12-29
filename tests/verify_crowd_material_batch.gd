@@ -20,6 +20,10 @@ func snapshot()->Image:
 	await RenderingServer.frame_post_draw
 	return get_viewport().get_texture().get_image()
 
+func pixel_signature(label:String,img:Image)->void:
+	var region:=img.get_region(Rect2i(490,280,175,135))
+	print("LIGHT_EXACT ",label," digest=",region.get_data().hex_encode().sha256_text())
+
 func run()->void:
 	GameGroundShadow._crowd_batch_allowed=1
 	var actors:Array[ZombieEntity]=[]
@@ -35,11 +39,13 @@ func run()->void:
 		actors.append(actor)
 		paint(actor,false)
 	var original:=await snapshot()
+	pixel_signature("private_sky",original)
 	var before_layers:Array[int]=[]
 	for a in actors:
 		for art in a.visual_root._body_rig.illustration_sprites():before_layers.append(art.z_index)
 	for a in actors:paint(a,true)
 	var updated:=await snapshot()
+	pixel_signature("shared_sky",updated)
 	var max_delta:=0.
 	var changed:=0
 	for y in range(280,415):
@@ -65,6 +71,14 @@ func run()->void:
 	GameGroundShadow._light_frame=-1
 	paint(actors[0],true)
 	check(torso0.material==actors[0].visual_root._illustration_light and torso0.get_instance_shader_parameter("wound")==Vector4(.45,.5,1.,0.),"local light restores private material and wound unchanged")
+	var lit:=await snapshot()
+	pixel_signature("local_light",lit)
+	# Charred paint and stored marks, with time-varying heat disabled.
+	torso0.set_instance_shader_parameter("wound",Vector4(.45,.5,1.,2.))
+	torso0.set_instance_shader_parameter("wound_rect",Vector4(torso0.get_rect().position.x,torso0.get_rect().position.y,torso0.get_rect().size.x,torso0.get_rect().size.y))
+	torso0.set_instance_shader_parameter("heat",0.)
+	pixel_signature("local_charred",await snapshot())
+	torso0.set_instance_shader_parameter("wound",Vector4(.45,.5,1.,0.))
 	lamp.enabled=false;GameGroundShadow._light_frame=-1
 	paint(actors[0],true)
 	check(torso0.material==GameGroundShadow._crowd_field_material,"unlit actor rejoins batch")

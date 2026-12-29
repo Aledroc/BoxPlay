@@ -94,6 +94,9 @@ vec3 render_surface_mark(vec3 rgb,vec4 mark,vec2 p,float chip,float ink){
 }
 void fragment(){
  vec4 paint=COLOR;
+ // Fully transparent atlas padding cannot change the destination under
+ // normal canvas alpha blending. Avoid all lighting and surface work.
+ if(paint.a<=0.0){discard;}
  if(ground_reveal>0.5){
   paint.a*=1.0-smoothstep(ground_reveal_line-0.65,ground_reveal_line+0.65,world_point.y);
   if(paint.a<=0.001){discard;}
@@ -103,9 +106,14 @@ void fragment(){
  vec2 plane=clamp((world_point-actor_field.xy)/max(actor_field.zw,vec2(1.0)),vec2(-1.0),vec2(1.0));
  float ink=smoothstep(0.07,0.29,peak);
  float sun=clamp(dot(plane,sky_source),-1.0,1.0);
- float lamp=clamp(dot(plane,local_source),-1.0,1.0);
  // Broad directional facets, not an outline glow or a luminous rectangle.
- float side=sun*sky_strength+lamp*local_strength*beam_at(world_point);
+ float side=sun*sky_strength;
+ // With the beam disabled its contribution is exactly zero. Do not
+ // evaluate local light direction or UVs for the entire sky-only crowd.
+ if(beam_energy>0.0){
+  float lamp=clamp(dot(plane,local_source),-1.0,1.0);
+  side+=lamp*local_strength*beam_at(world_point);
+ }
  paint.rgb*=1.0+ink*clamp(side,-0.52,0.39);
  if(wound_rect.z>0.0 && paint.a>0.0){
   vec2 p=(local_pixel-wound_rect.xy)/wound_rect.zw;
