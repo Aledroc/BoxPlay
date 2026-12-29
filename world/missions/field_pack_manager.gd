@@ -321,6 +321,7 @@ func _update_prompt()->void:
  var a:=action_for(p)
  if a.is_empty():return
  if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_crossings) and not world.field_crossings.action_for(p).is_empty():return
+ if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_signal_mists) and not world.field_signal_mists.action_for(p).is_empty():return
  if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_relays) and not world.field_relays.action_for(p).is_empty():return
  if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_stretchers) and not world.field_stretchers.action_for(p).is_empty():return
  if not sessions.has(p.player_index) and str(a.get("action",""))!="repair" and is_instance_valid(world.field_devices) and not world.field_devices.action_for(p).is_empty():return

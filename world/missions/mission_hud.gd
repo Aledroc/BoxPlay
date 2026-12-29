@@ -316,6 +316,15 @@ class MissionMinimap extends Control:
 					draw_arc(draw_p,rr,angle,angle+PI*.30,10,col,1.3,true)
 				var marked:=int(obj.get("side_index",-1))==tracked_side_index and tracked_side_index>=0
 				draw_circle(draw_p,2.4,ZoneArt.MAP_ACTIVE if marked else col)
+			elif bool(obj.get("signal_area",false)):
+				# A friendly, explicitly deployed game area, not enemy intel.
+				col=Color("#b9c9a0")
+				var rr:=maxf(9.,float(obj.get("area_radius",91.))*minf(w/map_size.x,h/map_size.y))
+				for arc in 4:
+					var angle:=float(arc)*PI*.5+.14
+					draw_arc(draw_p,rr,angle,angle+PI*.30,9,Color(ZoneArt.INK,.85),3.,true)
+					draw_arc(draw_p,rr,angle,angle+PI*.30,9,col,1.4,true)
+				draw_circle(draw_p,2.2,col)
 			elif bool(obj.get("search_area",false)):
 				# A broad map area, not the precise concealed object.
 				col=ZoneArt.MAP_IDLE
@@ -448,10 +457,16 @@ class MissionMinimap extends Control:
 					p_col = Color(1.0, 0.25, 0.20)
 				elif p_kind == "trophy":
 					p_col = Color(0.25, 0.95, 0.88)
+				elif p_kind=="signal":
+					p_col=Color("#b9c9a0")
 				var pm := _world_to_map(p_world, view_center, view_half)
 				var pm_c := Vector2(clampf(pm.x, 6.0, w - 6.0), clampf(pm.y, 6.0, h - 6.0)) if is_local_radar else pm
-				draw_arc(pm_c, 6.5, 0.0, TAU, 12, p_col, 2.0)
-				draw_circle(pm_c, 2.5, p_col)
+				if p_kind=="signal":
+					var diamond:=PackedVector2Array([pm_c+Vector2(0,-6),pm_c+Vector2(6,0),pm_c+Vector2(0,6),pm_c+Vector2(-6,0),pm_c+Vector2(0,-6)])
+					draw_polyline(diamond,Color(ZoneArt.INK,.9),3.,true);draw_polyline(diamond,p_col,1.5,true)
+				else:
+					draw_arc(pm_c, 6.5, 0.0, TAU, 12, p_col, 2.0)
+					draw_circle(pm_c, 2.5, p_col)
 				var slot:=int(pg.get("player_index",0))
 				if show_labels and slot>0:_map_label(pm_c,str(slot),12,p_col)
 
