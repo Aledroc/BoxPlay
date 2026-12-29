@@ -127,7 +127,7 @@ func _end(slot:int,complete:bool)->void:
  var j:=int(s.point);r.checked[j]=slot;r.identities[j]=s.identity
  if int(r.checked[0])>0 and int(r.checked[1])>0:
   r.mode=1;r.ttl=60. if _tier(r,"a",1) else 42.
-  if int(r.checked[0])!=int(r.checked[1]):world.grant_shared_focus(world.rescue_owner(int(r.checked[0]),int(r.identities[0])),world.rescue_owner(int(r.checked[1]),int(r.identities[1])))
+  if int(r.checked[0])!=int(r.checked[1]):world.grant_shared_focus(world.rescue_owner(int(r.checked[0]),int(r.identities[0])),world.rescue_owner(int(r.checked[1]),int(r.identities[1])),"route")
   world._notify("ПЕРЕПРАВА · ОТКРЫТА · %d ПРОХОДОВ"%r.charges)
  elif _tier(r,"b",2):world._notify("ПЕРЕПРАВА · БЕРЕГ "+("А" if j==0 else "Б")+" ГОТОВ")
 func _inside(r:Dictionary,p:Vector2,padding:float=0.)->bool:

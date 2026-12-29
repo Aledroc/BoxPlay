@@ -256,7 +256,7 @@ func _end(slot:int,complete:bool)->void:
   rec.charges=int(rec.charges)-1
   if int(s.driver)>0 and rec.branch=="b" and int(rec.level)>=3 and not bool(rec.rebated):rec.rebated=true;rec.charges=int(rec.charges)+1
   rec.cooldown=.75;world._notify("КЛЁПКА · ТРАНСПОРТ · %d"%rec.charges)
-  if int(s.driver)>0:world.grant_shared_focus(p,world._get_player_by_index(int(s.driver)))
+  if int(s.driver)>0:world.grant_shared_focus(p,world._get_player_by_index(int(s.driver)),"repair")
   return
  if not _needs(q,rec.kind,rec):return
  var used:=false
@@ -273,7 +273,7 @@ func _end(slot:int,complete:bool)->void:
  if rec.kind=="pack_supply" and p!=q and rec.branch=="b" and int(rec.level)>=3 and not bool(rec.rebated):rec.rebated=true;rec.charges=int(rec.charges)+1
  rec.cooldown=.35 if rec.branch=="b" and int(rec.level)>=2 else .75
  world._notify("%s · %s → %s · %d"%[_name(rec.kind),p.player_name,q.player_name,rec.charges])
- if p!=q:world.grant_shared_focus(p,q)
+ if p!=q:world.grant_shared_focus(p,q,"supply" if rec.kind=="pack_supply" else "aid")
 
 func tick(dt:float)->void:
  if not world._is_lan_client():

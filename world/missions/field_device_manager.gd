@@ -100,13 +100,13 @@ func interact(p:PlayerEntity,shift:bool=false)->bool:
   "off":
    r.active=false
   "cancel":
-   r.operator=0;r.warmup=0.
+   r.operator=0;r.warmup=0.;r.erase("coop_checker");r.erase("coop_identity")
   "confirm":
    var operator:=world._get_player_by_index(int(r.operator))
    if not _eligible(operator) or operator.health<float(r.hp)-.01 or operator.global_position.distance_to(Vector2(r.origin))>13. or operator.global_position.distance_to(Vector2(r.pos))>REACH:return false
-   r.warmup=minf(float(r.warmup),.15)
+   r.warmup=minf(float(r.warmup),.15);r.coop_checker=p.player_index;r.coop_identity=p.get_instance_id()
   "on":
-   r.operator=p.player_index;r.hp=p.health;r.origin=p.global_position
+   r.operator=p.player_index;r.hp=p.health;r.origin=p.global_position;r.erase("coop_checker");r.erase("coop_identity")
    r.warmup=.45 if ((r.kind=="field_lantern" and _tier(r,"b",1)) or (r.kind=="field_lure" and _tier(r,"b",2)) or (r.kind=="field_lotus" and _tier(r,"b",1)) or (r.kind=="field_stasis" and _tier(r,"b",2))) else 1.2
  _sync_art()
  return true
@@ -122,11 +122,14 @@ func tick(dt:float)->void:
    if int(r.operator)>0:
     var p:=world._get_player_by_index(int(r.operator))
     if not _eligible(p) or p.health<float(r.hp)-.01 or p.global_position.distance_to(Vector2(r.origin))>13. or p.global_position.distance_to(Vector2(r.pos))>REACH:
-     r.operator=0;r.warmup=0.
+     r.operator=0;r.warmup=0.;r.erase("coop_checker");r.erase("coop_identity")
     else:
      r.warmup=maxf(0.,float(r.warmup)-dt)
      if float(r.warmup)<=0.:
       r.operator=0;r.active=true
+      if int(r.get("coop_checker",0))>0:
+       world.record_coop_action(p,world.rescue_owner(int(r.coop_checker),int(r.coop_identity)),"support","ward:"+str(id))
+       r.erase("coop_checker");r.erase("coop_identity")
       if _ward(r):r.started=true
       p.play_action_sound("CLICK.wav",240.,.5)
       continue

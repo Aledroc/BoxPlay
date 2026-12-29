@@ -58,7 +58,7 @@ func _publish(r:Dictionary,first:PlayerEntity,second:PlayerEntity=null)->bool:
  if ping.is_empty():return false
  ping.ttl=(34. if pair else 24.) if _tier(r,"b",3) else (22. if pair else 14.)
  r.marked=true;r.request=0;r.identity=0;r.wait=0.;r.request_ping={}
- if pair:world.grant_shared_focus(first,second)
+ if pair:world.grant_shared_focus(first,second,"support")
  world._notify("ТУМАН СВЯЗИ · "+("СБОР ПОДТВЕРЖДЁН" if pair else "ТОЧКА СБОРА ОТМЕЧЕНА"))
  return true
 func interact(p:PlayerEntity)->bool:

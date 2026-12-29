@@ -66,6 +66,7 @@ var _all_ready_label:Label
 var _mission_label:Label
 var _balance_label:Label
 var _notice:Label
+var _role_coverage:Label
 var _drawer:PanelContainer
 var _drawer_title:Label
 var _drawer_list:VBoxContainer
@@ -453,7 +454,7 @@ func _find_duplicate_owner(sid:String)->String:
 	for key in _roster:
 		if int(key)==local_slot:continue
 		var other:Dictionary=_roster[key]
-		if bool(other.get("random",false)):continue
+		if bool(other.get("random",false)) or not StratagemData.unlocked_at_rank(sid,int(other.get("rank",1))):continue
 		if sid in other.get("stratagems",[]):return str(other.get("name","ИГРОК %d"%int(key)))
 	return ""
 
@@ -499,7 +500,9 @@ func _build_ui()->void:
 	for i in MAX_PLAYERS:_build_card(cards,i+1)
 	var footer:=HBoxContainer.new();footer.custom_minimum_size.y=42;root.add_child(footer)
 	var back:=_button("НАЗАД [ESC]",14,Vector2(145,38));back.pressed.connect(close);footer.add_child(back)
-	_notice=_label("",13,CREAM);_notice.set_meta("field_priority_text",true);_notice.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_notice.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;footer.add_child(_notice)
+	var note_stack:=VBoxContainer.new();note_stack.size_flags_horizontal=Control.SIZE_EXPAND_FILL;note_stack.alignment=BoxContainer.ALIGNMENT_CENTER;note_stack.add_theme_constant_override("separation",1);footer.add_child(note_stack)
+	_notice=_label("",13,CREAM);_notice.set_meta("field_priority_text",true);_notice.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_notice.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;_notice.clip_text=true;note_stack.add_child(_notice)
+	_role_coverage=_label("",11,MUTED);_role_coverage.name="SquadRoleCoverage";_role_coverage.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;_role_coverage.clip_text=true;_role_coverage.mouse_filter=Control.MOUSE_FILTER_PASS;note_stack.add_child(_role_coverage);_role_coverage.hide()
 	_all_ready_label=_label("ВСЕ ГОТОВЫ",13,READY_COLOR);_all_ready_label.visible=false;footer.add_child(_all_ready_label)
 	_start_button=_button("ВЫСАДКА",16,Vector2(152,38));_start_button.disabled=true;_start_button.pressed.connect(func():start_requested.emit());footer.add_child(_start_button)
 	_build_drawer()
@@ -637,6 +640,9 @@ func _build_card(parent:HBoxContainer,slot:int)->void:
 		st.button.size_flags_horizontal=Control.SIZE_EXPAND_FILL;stratrow.add_child(st.button)
 		st.button.pressed.connect(_open_stratagem.bind(i))
 		var dup:=_label("",9,GOLD);dup.visible=false;dup.clip_text=true;st.stack.add_child(dup);st["dup"]=dup
+		var role:=_label("",9,READY_COLOR);role.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;role.clip_text=true;role.hide();st.stack.add_child(role);st["role"]=role
+		# The role and duplicate captions share the same vertical line.
+		st.icon.set_meta("field_icon_height",22);st.icon.custom_minimum_size.y=22.
 		strats.append(st)
 	var spacer:=Control.new();spacer.custom_minimum_size.y=6.;v.add_child(spacer)
 	var confirm:=_button("ГОТОВ",16,Vector2(230,40));confirm.pressed.connect(_on_ready_pressed);v.add_child(confirm)
@@ -718,11 +724,34 @@ func _refresh_roster_cards()->void:
 			st.dup.visible=not other.is_empty()
 			st.dup.text="также у "+other if not other.is_empty() else ""
 			st.dup.add_theme_color_override("font_color",MUTED)
+			var roles:=SquadRoles.roles_for(sid) if present and not rolled and StratagemData.unlocked_at_rank(sid,_rank() if local else rank) else []
+			st.role.text=SquadRoles.names([roles[0]],true) if not roles.is_empty() else ""
+			st.role.visible=not roles.is_empty() and other.is_empty()
+			if not roles.is_empty() and not other.is_empty():
+				st.dup.text=SquadRoles.names([roles[0]],true)+" +";st.dup.add_theme_color_override("font_color",GOLD)
+			if not roles.is_empty():st.button.tooltip_text+="\nРОЛЬ: "+SquadRoles.names(roles)
+			if not other.is_empty():st.button.tooltip_text+="\nТАКЖЕ У "+other
 			_mask_random_card(st,rolled)
 			if local:stratagem_cards.append(st.button);duplicate_labels.append(st.dup)
 		card.confirm.disabled=not local
 		card.confirm.text=("ПРИМЕНИТЬ" if local else "В ЛАГЕРЕ" if present else "ПУСТО") if camp_mode else ("ОТМЕНА ГОТОВНОСТИ" if local and ready else ("ГОТОВ" if local or ready else ("НЕ ГОТОВ" if present else "ПУСТО")))
 		if local:_ready_button=card.confirm
+	_refresh_role_coverage()
+
+func _refresh_role_coverage()->void:
+	if not is_instance_valid(_role_coverage):return
+	var info:=SquadRoles.coverage(_roster,local_slot,current_stratagems,_rank(),random_active)
+	_role_coverage.visible=not camp_mode and int(info.occupied)>1
+	if not _role_coverage.visible:return
+	var missing:Array=info.missing
+	var mystery:=int(info.mystery)
+	var caption:="РОЛИ %d/5"%info.covered.size()
+	if mystery>0:caption+=" · RANDOM %d · НЕИЗВЕСТНЫ"%mystery
+	elif not missing.is_empty():caption+=" · ПО ЖЕЛАНИЮ: "+SquadRoles.names(missing,true)
+	else:caption+=" · ВСЕ РОЛИ ПОКРЫТЫ"
+	_role_coverage.text=caption
+	_role_coverage.tooltip_text="Покрытие выбранных игровых ролей. Вылет не ограничивается.\nНе подтверждены: "+(SquadRoles.names(missing) if not missing.is_empty() else "нет")
+	_role_coverage.add_theme_color_override("font_color",READY_COLOR if missing.is_empty() else MUTED)
 
 func _refresh_ready_button()->void:
 	if is_instance_valid(_ready_button):
@@ -815,6 +844,7 @@ func _rebuild_drawer_list()->void:
 		if _drawer_kind=="stratagem" and id in StratagemData.get_general_ids():name+=" · ОБЩИЙ"
 		var req:=int(WeaponData.get_weapon(id).get("rank",1)) if _drawer_kind=="weapon" else StratagemData.required_rank(id)
 		var row:=_button(name if unlocked else "🔒 %d · %s"%[req,name],13,Vector2(276,42));row.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;row.tooltip_text=name if unlocked else name+" · "+lock_text
+		if _drawer_kind=="stratagem" and not SquadRoles.roles_for(id).is_empty():row.tooltip_text+="\nРОЛЬ: "+SquadRoles.names(SquadRoles.roles_for(id))
 		row.icon=_weapon_icon(id) if _drawer_kind=="weapon" else StratagemData.load_icon(id);row.expand_icon=true
 		row.add_theme_constant_override("icon_max_width",58)
 		if _drawer_kind=="stratagem":row.add_theme_stylebox_override("normal",VietnamTheme.flat_style(PANEL,StratagemData.category_color(id),1,3,6,4))
@@ -863,6 +893,7 @@ func _refresh_preview()->void:
 		_drawer_name.text=str(def.get("name",id));_drawer_icon.texture=null;_strategy_preview.select_item(id)
 		var uses:=int(def.get("max_uses",-1))
 		_drawer_stats.text=StratagemData.format_combo(def.get("combo",[]))
+		if not SquadRoles.roles_for(id).is_empty():_drawer_stats.text+="  ·  "+SquadRoles.names(SquadRoles.roles_for(id),true)
 		_drawer_detail.text="КД: %.1f с\nПрибытие: %.1f с\nЗаряды: %s"%[float(def.get("cooldown",0.))*float(mods.cooldown_mult),float(def.get("delay",0.))*float(mods.delay_mult),"∞" if uses<0 else str(uses+int(mods.extra_uses))]
 		if not available:_drawer_detail.text+="\n🔒 РАНГ %d"%StratagemData.required_rank(id)
 		if id in StratagemData.get_general_ids():

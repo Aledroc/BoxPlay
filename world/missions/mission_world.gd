@@ -213,6 +213,10 @@ const MEDICAL_TRANSPORT_MANAGER=preload("res://world/missions/field_medical_tran
 var field_medical_transport:Node2D
 var shared_focus_ready:=0.
 var shared_focus_cooldown:=0.
+var coop_actions:int=0
+var coop_action_counts:Dictionary={}
+var _coop_unique:Dictionary={}
+const COOP_KINDS:Array[String]=["aid","supply","repair","survey","cargo","shield","route","rescue","support"]
 const ALLY_AID_DURATION:=1.5
 const ALLY_AID_RADIUS:=32.
 var _trophy_drop_serial:=0
@@ -243,6 +247,7 @@ var _quick_radio_elapsed:=0.
 var _quick_radio_screen:=Vector2.ZERO
 var _quick_radio_world:=Vector2.ZERO
 var _quick_radio_last:Dictionary={}
+var _radio_requests:Dictionary={}
 var _ping_layer: Node2D = null
 
 
@@ -1121,6 +1126,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(field_medical_transport):field_medical_transport.tick(delta)
 	if not _is_lan_client():
 		shared_focus_ready=maxf(0.,shared_focus_ready-delta);shared_focus_cooldown=maxf(0.,shared_focus_cooldown-delta)
+	_tick_radio_requests(delta)
 	_tick_quick_radio(delta)
 	_update_ally_aid_prompt(inventory_actor)
 	_update_extraction_terminal(inventory_actor)
@@ -2496,9 +2502,23 @@ func _confirm_quick_radio(actor:PlayerEntity,index:int)->bool:
 	_play_quick_radio_ack()
 	# Requests for attention use the already existing confirmed squad
 	# ground mark. All other phrases are just short actual HUD messages.
-	if index in [0,2,3]:_append_confirmed_ping(actor.global_position,"ground",slot)
+	if index in [0,2,3]:
+		var pg:=_append_confirmed_ping(actor.global_position,"ground",slot)
+		if not pg.is_empty():_radio_requests[slot]=float(pg.ttl)
 	return true
 
+
+func _tick_radio_requests(delta:float)->void:
+	for slot in _radio_requests.keys():
+		_radio_requests[slot]=maxf(0.,float(_radio_requests[slot])-delta)
+		if float(_radio_requests[slot])<=0. or not is_instance_valid(rescue_owner(int(slot))):_radio_requests.erase(slot)
+
+func _apply_radio_requests(data:PackedFloat32Array)->void:
+	if data.size()%2!=0:return
+	_radio_requests.clear()
+	for i in range(0,data.size(),2):
+		var slot:=int(data[i]);var ttl:=data[i+1]
+		if slot>=1 and slot<=4 and is_finite(ttl) and ttl>0.:_radio_requests[slot]=minf(ttl,14.)
 
 func _play_quick_radio_ack()->void:
 	var sm:=get_node_or_null("/root/SoundManager")
@@ -2613,6 +2633,10 @@ func get_mission_state()->Dictionary:
 			packet.encode_u16(5+(slot-1)*4,roundi(spot.y*4.))
 		state["intro"]=packet
 	if reinforcement_in_flight():state["rl"]=_pack_reinforcement_flight()
+	if not _radio_requests.is_empty():
+		var requests:=PackedFloat32Array()
+		for slot in _radio_requests:requests.append_array(PackedFloat32Array([slot,_radio_requests[slot]]))
+		state["rq"]=requests
 	if not active_pings.is_empty():
 		var packed:=PackedFloat32Array()
 		for p in active_pings:
@@ -3610,6 +3634,8 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 		"kills": run_kills,
 		"deaths": _mission_deaths,
 		"friendly_fire_kills": friendly_fire_kills,
+		"coop_actions":coop_actions,
+		"coop_action_counts":coop_action_counts.duplicate(),
 		"extracted_trophies": extracted_trophies.duplicate(),
 		"evacuated_slots":_evacuated_slots.duplicate(),
 		"evacuation_squad_size":players.size(),
@@ -3643,6 +3669,8 @@ func network_mission_result()->Dictionary:
 	var result:Dictionary={}
 	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","rescued_count","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size","side_completed","side_bonus_total","objective_report","side_total"]:
 		result[key]=source.get(key,0)
+	result["coop_actions"]=int(source.get("coop_actions",0))
+	result["coop_action_counts"]=source.get("coop_action_counts",{}).duplicate() if source.get("coop_action_counts",{}) is Dictionary else {}
 	var xp_by_slot:Dictionary={}
 	for entry in nm.get_sorted_roster():
 		var slot:=int(entry.slot)
@@ -4029,6 +4057,7 @@ func drop_player_trophies(player: PlayerEntity) -> Array[TrophyPickup]:
 
 
 func _on_departing_authoritative_player(player:PlayerEntity)->void:
+	_radio_requests.erase(player.player_index)
 	# Recover the existing carried mission items and loot. A connection
 	# leaving is not a game death and does not change initial reinforcement
 	# budget, mission casualty statistic, or the remaining player slots.
@@ -4048,6 +4077,7 @@ func _on_player_died(dead_player:CreatureBase)->void:
 		super._on_player_died(dead_player);return
 	if _is_lan_client():_update_spectator_state();return
 	var dp:=dead_player as PlayerEntity
+	_radio_requests.erase(dp.player_index)
 	dp.set_meta("operation_death_pos",dp.global_position)
 	_mission_deaths+=1
 	if dp.last_attacker is PlayerEntity and dp.last_attacker!=dp:
@@ -6258,7 +6288,18 @@ func _nearest_ally_patient(actor:PlayerEntity)->PlayerEntity:
 
 
 # One shared preparation charge, not a stacking per-player multiplier.
-func grant_shared_focus(a:PlayerEntity,b:PlayerEntity)->bool:
+func record_coop_action(a:PlayerEntity,b:PlayerEntity,kind:String,unique:String="")->bool:
+	if _is_lan_client() or _finished or not kind in COOP_KINDS or not is_instance_valid(a) or not is_instance_valid(b) or a==b or a.is_dead or b.is_dead or not a in players or not b in players:return false
+	if not unique.is_empty():
+		var key:=kind+":"+unique
+		if _coop_unique.has(key):return false
+		_coop_unique[key]=true
+	coop_actions+=1;coop_action_counts[kind]=int(coop_action_counts.get(kind,0))+1
+	return true
+
+func grant_shared_focus(a:PlayerEntity,b:PlayerEntity,kind:String="",unique:String="")->bool:
+	# Counting a completed transaction is independent of taking the booster.
+	if not kind.is_empty():record_coop_action(a,b,kind,unique)
 	if _is_lan_client() or not "shared_focus" in squad_support_ids or shared_focus_cooldown>0. or shared_focus_ready>0. or not is_instance_valid(a) or not is_instance_valid(b) or a==b or a.is_dead or b.is_dead:return false
 	shared_focus_ready=20.;shared_focus_cooldown=32.
 	_notify("ВЗАИМНАЯ ОРИЕНТИРОВКА · 20 С · СЛЕДУЮЩАЯ ПОМОЩЬ")
@@ -6318,7 +6359,7 @@ func _end_ally_aid(slot:int,complete:bool)->void:
 		patient.clear_status(DamageSystem.STATUS_BURN);patient.clear_status(DamageSystem.STATUS_POISON)
 		patient.health_changed.emit(patient.health,patient.max_health)
 		_notify("ПОЛЕВАЯ ПОМОЩЬ · %s → %s"%[helper.player_name,patient.player_name])
-		grant_shared_focus(helper,patient)
+		grant_shared_focus(helper,patient,"aid")
 	if _is_lan_host():get_node("/root/NetworkManager").send_world_event("ally_aid_state",{"slot":slot,"active":false})
 
 
@@ -6864,6 +6905,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		if state.has("ftb"):_apply_side_terminal_mask(int(state.ftb))
 		_apply_side_rows()
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
+	_apply_radio_requests(state.get("rq",PackedFloat32Array()))
 	if is_instance_valid(field_signal_mists):field_signal_mists.apply_state(state.get("fsm",PackedFloat32Array()))
 	if is_instance_valid(field_crossings):field_crossings.apply_state(state.get("fcr",PackedFloat32Array()),state.get("fcs",PackedFloat32Array()))
 	if is_instance_valid(field_relays):field_relays.apply_state(state.get("fre",PackedFloat32Array()),state.get("frs",PackedFloat32Array()))
@@ -7320,7 +7362,7 @@ func _update_minimap(delta: float) -> void:
 		var local_p := _get_local_player()
 		var mates: Array[Dictionary] = []
 		for p in get_alive_players():
-			if p == local_p:
+			if p == local_p or not _radio_requests.has(p.player_index):
 				continue
 			var p_col: Color = PlayerEntity.PLAYER_COLORS.get(p.player_index, Color(0.3, 0.85, 1.0))
 			mates.append({"pos": p.global_position, "color": p_col, "name": p.player_name})

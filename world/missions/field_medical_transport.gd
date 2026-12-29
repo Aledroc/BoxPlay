@@ -133,7 +133,7 @@ func _load(r:Dictionary)->void:
  t.record.running=false;t.record.follow_speed=0.;t.record.nav_refresh=0.
  car.medical_patient=int(t.sub)%2+1;car.medical_owner_slot=p.player_index;car.medical_patient_hp=roundi(float(t.record.hp)*100./maxf(1.,float(t.record.max_hp)))
  _clear_pending(r);car._update_medical_art()
- if is_instance_valid(driver) and driver!=p:world.grant_shared_focus(p,driver)
+ if is_instance_valid(driver) and driver!=p:world.grant_shared_focus(p,driver,"rescue",str(t.node.get_instance_id()))
  world._notify("САНИТАРНЫЙ ТРАНСПОРТ · ВЫЖИВШИЙ В САЛОНЕ")
 func _safe_near(car:JeepM151,last_safe:Vector2)->Vector2:
  if not is_instance_valid(car):return last_safe
@@ -171,6 +171,7 @@ func _aid(p:PlayerEntity,car:JeepM151)->bool:
  if not t.is_empty() and is_instance_valid(t.node) and not t.node.is_queued_for_deletion() and float(t.record.hp)<float(t.record.max_hp)-.01:
   t.record.hp=minf(float(t.record.max_hp),float(t.record.hp)+float(t.record.max_hp)*.35)
   car.medical_patient_hp=roundi(float(t.record.hp)*100./maxf(1.,float(t.record.max_hp)))
+  world.record_coop_action(p,world.rescue_owner(int(t.record.get("owner",0)),int(t.record.get("owner_instance",0))),"aid")
  else:
   var selected:PlayerEntity
   for q in car.riders:
@@ -178,7 +179,7 @@ func _aid(p:PlayerEntity,car:JeepM151)->bool:
   if not is_instance_valid(selected) and p.health<p.max_health-.01:selected=p
   if not is_instance_valid(selected):return false
   selected.health=minf(selected.max_health,selected.health+selected.max_health*.35);selected.health_changed.emit(selected.health,selected.max_health)
-  if selected!=p:world.grant_shared_focus(p,selected)
+  if selected!=p:world.grant_shared_focus(p,selected,"aid")
  car.medical_charges-=1;world._notify("САНИТАРНЫЙ ТРАНСПОРТ · ПОМОЩЬ · %d ПОРЦ."%car.medical_charges)
  return true
 func interact(p:PlayerEntity,aid:bool=false)->bool:

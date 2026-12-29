@@ -151,7 +151,7 @@ func _end(slot:int,complete:bool)->void:
  if int(r.checked[0])>0 and int(r.checked[1])>0:
   r.active=false;r.ttl=0.;r.charges=int(r.charges)-1;r.last=r.targets.duplicate();r.replay=_tier(r,"a",3) or _tier(r,"b",2)
   _publish_route(r,slot,false)
-  if int(r.checked[0])!=int(r.checked[1]):world.grant_shared_focus(world.rescue_owner(int(r.checked[0]),int(r.checked_identity[0])),world.rescue_owner(int(r.checked[1]),int(r.checked_identity[1])))
+  if int(r.checked[0])!=int(r.checked[1]):world.grant_shared_focus(world.rescue_owner(int(r.checked[0]),int(r.checked_identity[0])),world.rescue_owner(int(r.checked[1]),int(r.checked_identity[1])),"survey")
   world._notify("РЕТРАНСЛЯТОР · МАРШРУТ СВЕРЕН · %d СЕАНС."%r.charges)
  elif _tier(r,"b",3):world._notify("РЕТРАНСЛЯТОР · ПУНКТ "+("А" if int(s.point)==0 else "Б")+" ПОДТВЕРЖДЁН")
 func _publish_route(r:Dictionary,slot:int,recall:bool)->void:

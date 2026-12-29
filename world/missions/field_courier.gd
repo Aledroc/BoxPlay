@@ -121,7 +121,7 @@ func finish_transfer(p:PlayerEntity,q:PlayerEntity,s:Dictionary,complete:bool)->
  item.carrier=q;item["last_carrier_pos"]=q.global_position
  clear_item(id,item)
  world.set_carrying(q,true);q.carrying_shell=false;q.cargo_texture=box.texture
- world._notify("СВЯЗКА · %s → %s"%[p.player_name,q.player_name]);world.grant_shared_focus(p,q)
+ world._notify("СВЯЗКА · %s → %s"%[p.player_name,q.player_name]);world.grant_shared_focus(p,q,"cargo",str(box.get_instance_id()))
 func tick(dt:float)->void:
  if not world._is_lan_client():
   for slot in drop_guard.keys():

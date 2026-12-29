@@ -128,7 +128,7 @@ func end_confirm(slot:int,s:Dictionary,complete:bool)->void:
   serial+=1;memories[owner]={"serial":serial,"kind":str(r.kind),"index":int(r.index),"pos":r.target_pos}
  pending.erase(owner)
  world._notify("ФАРА · ОРИЕНТИР ПОДТВЕРЖДЁН · %d СЕАНС."%rec.charges)
- if slot!=owner:world.grant_shared_focus(p,world._get_player_by_index(owner))
+ if slot!=owner:world.grant_shared_focus(p,world._get_player_by_index(owner),"survey")
 func cancel_owner(owner:int)->void:
  if not pending.has(owner):return
  var checker:=int(pending[owner].checker);pending.erase(owner)

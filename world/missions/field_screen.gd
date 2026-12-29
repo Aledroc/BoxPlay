@@ -100,6 +100,8 @@ func absorb(p:PlayerEntity,amount:float)->float:
  var cost:=.8 if r.branch=="a" and int(r.level)>=2 else 1.
  var paid:=minf(amount*.45,float(r.charges)/cost)
  r.charges=maxi(0,int(r.charges)-ceili(paid*cost))
+ if paid>0. and int(r.owner)!=p.player_index:
+  world.record_coop_action(world._get_player_by_index(int(r.owner)),p,"shield","%d:%d"%[uid,p.get_instance_id()])
  if int(r.charges)==0:_stop(uid);sync_roles()
  return amount-paid
 

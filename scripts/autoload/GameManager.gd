@@ -158,6 +158,11 @@ func _get_active_enet_peer() -> ENetMultiplayerPeer:
 func _configure_enet_packet_peer(enet_peer: ENetMultiplayerPeer, peer_id: int) -> void:
 	if enet_peer == null or peer_id <= 0:
 		return
+	# ENet clients only have a physical connection to the server. Scene
+	# multiplayer also announces logical other guests; they are not peers
+	# in this client transport and must not be queried/configured.
+	if multiplayer != null and not multiplayer.is_server() and peer_id!=1:
+		return
 	if not enet_peer.has_method("get_peer"):
 		return
 	var packet_peer := enet_peer.get_peer(peer_id)

@@ -158,12 +158,14 @@ func tick(dt:float)->void:
     if float(r.remaining)<=0.:
      r.mode=2;r.pos=n.global_position;owner.play_action_sound("CLICK.wav",240.,.5)
    else:
+    var moved:bool=n.global_position.distance_squared_to(Vector2(r.pos))>.25
     var dx:=n.global_position.x-Vector2(r.pos).x
     if absf(dx)>.15:r.face=signf(dx)
     r.pos=n.global_position
     var helper:=world.rescue_owner(int(r.helper),int(r.helper_instance))
     if int(r.helper)>0 and (not _available(helper) or helper.global_position.distance_to(n.global_position)>85.):
      r.helper=0;r.helper_instance=0;r.cooldown=_cooldown(r)
+    elif moved and int(r.helper)>0 and _available(helper):world.record_coop_action(owner,helper,"rescue","trolley:"+str(n.get_instance_id()))
    r.hp=float(t.hp)
  _sync_roles();_sync_art(targets);_update_prompt()
 func motion(subject:Node2D,owner:PlayerEntity)->Dictionary:

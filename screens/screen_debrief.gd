@@ -311,6 +311,16 @@ func _update_mission_display() -> void:
 	_report_separator(left)
 	zombies_killed_label=_report_label(left,"Время: %02d:%02d  ·  Убийства: %d  ·  Смерти: %d"%[elapsed/60,elapsed%60,m_kills,deaths],13,VietnamTheme.COL_CREAM,false,true)
 	wave_reached_label=_report_label(left,"Дружественный огонь: %d — %s"%[ff,"Командование недовольно" if ff>0 else "Чистая работа"],12,MISSION_RED if ff>0 else MISSION_MUTED,false,true)
+	var coops:=maxi(0,int(mission_summary.get("coop_actions",0)))
+	var cooperation:=_report_label(left,"Совместные действия: %d · без XP"%coops,12,MISSION_GOLD if coops>0 else MISSION_MUTED,false,true)
+	var breakdown:Variant=mission_summary.get("coop_action_counts",{})
+	if breakdown is Dictionary:
+		var categories:Dictionary={"aid":"Медицина","supply":"Снабжение","repair":"Обслуживание","survey":"Разведка","cargo":"Передача","shield":"Защита","route":"Переправа","rescue":"Эвакуация","support":"Связь/поддержка"}
+		var parts:PackedStringArray=[]
+		for key in categories:
+			var count:=maxi(0,int(breakdown.get(key,0)))
+			if count>0:parts.append("%s: %d"%[categories[key],count])
+		if not parts.is_empty():cooperation.tooltip_text="\n".join(parts);cooperation.mouse_filter=Control.MOUSE_FILTER_PASS
 	var rewards:=_report_card(columns,MISSION_GREEN);rewards.custom_minimum_size.x=270
 	var xp_head:=HBoxContainer.new();rewards.add_child(xp_head)
 	var xp_title:=_report_label(xp_head,"НАЧИСЛЕНО",16,MISSION_GOLD,true);xp_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
