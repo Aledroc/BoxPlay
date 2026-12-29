@@ -205,6 +205,57 @@ var _airlift_old_z:=0
 var _airlift_old_interpolation:=Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 var _airlift_visual_interpolation:=Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 
+# Short emergency exit presentation. The exit point is authoritative;
+# the rig traces a visible arc from the seat to this grounded position.
+const JEEP_EJECT_SECONDS:=.64
+var jeep_eject_active:=false
+var jeep_eject_progress:=0.
+var jeep_eject_height:=0.
+var _jeep_eject_start:=Vector2.ZERO
+var _jeep_eject_dir:=Vector2.RIGHT
+var _jeep_eject_tween:Tween
+var _jeep_eject_old_lock:=false
+var _jeep_eject_old_z:=0
+
+func begin_jeep_eject(origin:Vector2,landing:Vector2,direction:Vector2)->bool:
+	if is_dead or airlift_active or jeep_eject_active or not is_inside_tree() or not origin.is_finite() or not landing.is_finite():return false
+	_jeep_eject_old_lock=input_locked;_jeep_eject_old_z=z_index
+	jeep_eject_active=true;input_locked=true;visible=true;z_index=20
+	global_position=landing;_jeep_eject_start=origin-landing
+	_jeep_eject_dir=direction.normalized() if direction.length_squared()>.001 else Vector2.RIGHT
+	facing_direction=_jeep_eject_dir;current_aim_direction=_jeep_eject_dir
+	velocity=Vector2.ZERO;move_velocity=Vector2.ZERO;knockback_velocity=Vector2.ZERO
+	remote_move_vec=Vector2.ZERO;remote_fire=false;remote_fire_alt=false;remote_run=false
+	_prediction_move=Vector2.ZERO;_prediction_history.clear();_prediction_error=Vector2.ZERO
+	is_sprinting=false;is_diving=false;dive_timer=0.
+	if is_instance_valid(name_label):name_label.hide()
+	if is_instance_valid(color_indicator):color_indicator.hide()
+	reset_physics_interpolation()
+	_advance_jeep_eject(0.)
+	_jeep_eject_tween=create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	_jeep_eject_tween.tween_method(_advance_jeep_eject,0.,1.,JEEP_EJECT_SECONDS)
+	_jeep_eject_tween.tween_callback(func():_finish_jeep_eject(true))
+	return true
+
+func _advance_jeep_eject(t:float)->void:
+	if not jeep_eject_active:return
+	jeep_eject_progress=clampf(t,0.,1.)
+	var u:=smoothstep(0.,.84,t)
+	jeep_eject_height=30.*sin(PI*clampf(t/.84,0.,1.))
+	if is_instance_valid(visual_root):
+		visual_root.position=_jeep_eject_start*(1.-u)+Vector2(0,-jeep_eject_height)
+
+func _finish_jeep_eject(landed:bool=false)->void:
+	if not jeep_eject_active:return
+	jeep_eject_active=false
+	if _jeep_eject_tween and _jeep_eject_tween.is_valid() and not landed:_jeep_eject_tween.kill()
+	_jeep_eject_tween=null
+	jeep_eject_progress=0.;jeep_eject_height=0.;z_index=_jeep_eject_old_z;input_locked=_jeep_eject_old_lock
+	if is_instance_valid(visual_root):visual_root.position=Vector2.ZERO
+	_refresh_overhead_presentation()
+	reset_physics_interpolation()
+	if landed and not is_dead:play_action_sound("Creature.HitFloor.wav",360.,.54)
+
 func set_airlift_visual(ground:Vector2,offset:Vector2,direction:Vector2,shown:bool)->void:
 	if not airlift_active:
 		_airlift_collision_layer=collision_layer;_airlift_collision_mask=collision_mask
@@ -371,7 +422,7 @@ func _physics_process(delta: float) -> void:
 	if operation_confirm_click_latch and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):operation_confirm_click_latch=false
 	if operation_grenade_selected and not is_network_puppet and is_remote_controlled and not can_select_operation_grenade():set_operation_grenade_selection(false)
 	if is_network_puppet and _network_vehicle_claim and not is_instance_valid(network_mech):set_network_mech(null)
-	if airlift_active:return
+	if airlift_active or jeep_eject_active:return
 	airlift_land_timer=maxf(0.,airlift_land_timer-delta)
 	_update_brush_action(delta)
 	_update_forest_poison_icon()
@@ -1320,6 +1371,7 @@ func _apply_supply_inventory(item:WeaponBase)->Dictionary:
 # The previous life's posture must not survive either a local reset or an
 # authoritative network resurrection. Inventory and arrival flow stay intact.
 func _reset_respawn_pose()->void:
+	_finish_jeep_eject()
 	for meta in ["ally_aid_active","ally_aid_direction","ally_aid_progress"]:
 		if has_meta(meta):remove_meta(meta)
 	is_crouching=false;is_sprinting=false;is_diving=false
@@ -1368,6 +1420,7 @@ func reset_state(spawn_pos: Vector2) -> void:
 func die() -> void:
 	if is_dead:
 		return
+	_finish_jeep_eject()
 	_kill_hit_flash_tween()
 	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	is_dead = true
@@ -1584,7 +1637,7 @@ func apply_network_state(
 	if not is_finite(hp):
 		hp = health
 	_puppet_target_pos=pos
-	if airlift_active:
+	if airlift_active or jeep_eject_active:
 		_has_puppet_target=true
 	elif is_instance_valid(network_mech):
 		# The hull's interpolated transform owns the seated actor.
@@ -1660,6 +1713,7 @@ func apply_network_state(
 
 
 func _apply_network_death_visual() -> void:
+	_finish_jeep_eject()
 	_kill_hit_flash_tween()
 	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	is_dead = true
@@ -1749,7 +1803,7 @@ func is_local_view_avatar()->bool:
 
 
 func _refresh_overhead_presentation()->void:
-	var show_remote:=not is_local_view_avatar() and not airlift_active
+	var show_remote:=not is_local_view_avatar() and not airlift_active and not jeep_eject_active
 	var lbl:=name_label if is_instance_valid(name_label) else get_node_or_null("NameLabel") as Label
 	var stripe:=color_indicator if is_instance_valid(color_indicator) else get_node_or_null("ColorIndicator") as ColorRect
 	if is_instance_valid(lbl):lbl.visible=show_remote

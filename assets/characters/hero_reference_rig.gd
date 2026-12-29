@@ -557,6 +557,35 @@ func apply_airlift_pose(facing:Vector2)->void:
 			_pose_joint("hand_"+limb,sign*.25,depth+4)
 	_insertion_keyed=false
 
+# Emergency exit: crouched push-off, tucked flight, leading boot and
+# low landing. Every segment is a native joint with unchanged dimensions.
+func apply_jeep_eject_pose(facing:Vector2,progress:float)->void:
+	if not is_configured():return
+	var t:=clampf(progress,0.,1.)
+	var side:=1. if facing.x>=-.01 else -1.
+	var near:="left" if side>0. else "right"
+	var flight:=smoothstep(0.,.25,t)*(1.-smoothstep(.61,.86,t))
+	var recovery:=smoothstep(.65,.84,t)*(1.-smoothstep(.85,1.,t))
+	var push:=1.-smoothstep(0.,.23,t)
+	var torso_rot:=side*(-.22*push-.48*flight-.19*recovery)
+	_pose_joint("torso",torso_rot,2,Vector2(0,_torso_h*.12*(push+recovery)))
+	_pose_joint("head",-torso_rot*.66,6)
+	_pose_joint("pelvis",0.,1)
+	for limb in ["left","right"]:
+		var front:bool=limb==near
+		var sign:float=-1. if limb=="left" else 1.
+		var leg_z:=3 if front else -1
+		var thigh:float=-side*((.85 if front else .32)*flight+.48*push+.42*recovery)
+		var shin:float=side*((1.30 if front else 1.65)*flight+.92*push+.86*recovery)
+		_pose_joint("thigh_"+limb,thigh,leg_z)
+		_pose_joint("shin_"+limb,shin,leg_z+1)
+		_pose_joint("foot_"+limb,-torso_rot-thigh-shin,leg_z+2)
+		var shoulder:Vector2=_bases["upper_arm_"+limb]
+		var reach:=_len("forearm_"+limb)+_len("hand_"+limb)
+		var goal:=shoulder+Vector2(facing.x*(.52 if front else -.31)*flight+sign*.22, .83-.75*flight-.36*push-.27*recovery)*reach
+		_solve_reference_arm(limb,goal,sign,front,-sign*.10*flight,0.,0.,false)
+
+
 # A brief game-only aid gesture. Connected forearms use the same authored
 # joint solver and occlusion conventions as the existing hands/cargo rigs.
 func apply_field_aid_pose(facing:Vector2,progress:float)->void:

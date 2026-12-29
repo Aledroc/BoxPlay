@@ -387,7 +387,7 @@ func _build_world_snapshot() -> Dictionary:
 	var cars := []
 	if is_instance_valid(entities):
 		for child in entities.get_children():
-			if child is JeepM151 and not child.is_dead and not child.is_queued_for_deletion():
+			if child is JeepM151 and (not child.is_dead or child.ejection_pending()) and not child.is_queued_for_deletion():
 				cars.append(child.network_state())
 	packet["m151"] = cars
 	if is_instance_valid(hazards):packet["hz"]=hazards.network_state()
@@ -2121,6 +2121,18 @@ func _announce_stratagem_beacon(id:String,pos:Vector2,ctrl:StratagemController,s
 	get_node("/root/NetworkManager").send_world_event("stratagem_beacon",{"slot":slot,"id":id,"pos":pos,"origin":beacon.caller_pos,"delay":beacon.max_timer})
 
 func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
+	if event_name=="jeep_emergency_exit":
+		if _is_lan_client():
+			var car:JeepM151=_replica_jeeps.get(int(payload.get("id",0)))
+			var exits:Variant=payload.get("exits",[])
+			if exits is Array and exits.size()<=4:
+				if is_instance_valid(car):car.apply_emergency_exit_visual(exits,self)
+				else:
+					for entry in exits:
+						if not entry is Dictionary:continue
+						var actor:=_get_player_by_index(int(entry.get("slot",0)))
+						if is_instance_valid(actor):actor.begin_jeep_eject(entry.get("origin",actor.global_position),entry.get("point",actor.global_position),entry.get("dir",Vector2.RIGHT))
+		return
 	if event_name=="ally_aid_state":
 		if _is_lan_client():_apply_ally_aid_visual_event(payload)
 		return

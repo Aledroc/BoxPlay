@@ -19,6 +19,8 @@ signal destroyed(jeep: JeepM151, pos: Vector2)
 
 var health: float = 400.0
 var is_dead: bool = false
+var _ejection_pending:=false
+const EJECTION_DELAY:=PlayerEntity.JEEP_EJECT_SECONDS+.10
 var driver: PlayerEntity = null
 var branch_id: String = ""
 var branch_accent: Color = Color.WHITE
@@ -316,7 +318,7 @@ func toggle_seat(player: PlayerEntity) -> void:
 func enter(player: PlayerEntity) -> bool:
 	if is_dead or not is_instance_valid(player) or player.is_dead or first_free_seat()<0:
 		return false
-	if player.input_locked or player.map_open or player.carrying_cargo or player.is_diving:
+	if player.input_locked or player.map_open or player.carrying_cargo or player.is_diving or player.jeep_eject_active:
 		return false
 	_seat(player, first_free_seat())
 	return true
@@ -352,7 +354,7 @@ func _empty() -> void:
 			leave(p, true)
 
 
-func _exit_point(player: PlayerEntity) -> Vector2:
+func _exit_point(player: PlayerEntity,emergency:bool=false) -> Vector2:
 	var index := riders.find(player)
 	var side := -1.0 if index % 2 == 0 else 1.0
 	var x: float = SEATS[index].x
@@ -365,7 +367,13 @@ func _exit_point(player: PlayerEntity) -> Vector2:
 	query.collision_mask = 7
 	query.exclude = [player.get_rid(), get_rid()]
 	var space := get_world_2d().direct_space_state
-	for offset in [Vector2(x,side*46),Vector2(x,-side*46),Vector2(31,-46),Vector2(31,46),Vector2(-69,0),Vector2(69,0)]:
+	var exits:Array[Vector2]=[Vector2(x,side*46),Vector2(x,-side*46),Vector2(31,-46),Vector2(31,46),Vector2(-69,0),Vector2(69,0)]
+	# A longer visual leap when space permits, with the original safe
+	# exit candidates retained for tight places. Ordinary E is unchanged.
+	if emergency:
+		exits.push_front(Vector2(x,side*62))
+		exits.push_front(Vector2(x*1.35,side*76))
+	for offset in exits:
 		var target := global_position + Vector2(offset).rotated(rotation)
 		query.transform = Transform2D(0.0, target)
 		if space.intersect_shape(query, 1).is_empty():
@@ -377,10 +385,10 @@ func exit() -> PlayerEntity:
 	return leave(driver)
 
 
-func leave(player: PlayerEntity, force := false) -> PlayerEntity:
+func leave(player: PlayerEntity, force := false, emergency:bool=false) -> PlayerEntity:
 	if not is_instance_valid(player) or player not in riders:
 		return null
-	var point := player.global_position if replica else _exit_point(player)
+	var point := player.global_position if replica else _exit_point(player,emergency)
 	if point == Vector2.INF:
 		if not force:
 			return null
@@ -617,16 +625,53 @@ func take_damage(amount: float, _attacker: Node = null, _knockback: Vector2 = Ve
 
 
 func die() -> void:
-	if is_dead:
-		return
-	is_dead = true
-	health = 0.0
-	_empty()
+	if is_dead:return
+	is_dead=true
+	health=0.0
+	# Release real riders using the existing collision-safe leave path.
+	# Hold the wreck briefly so the actual characters can visibly jump.
+	var exits:Array=[]
+	for i in riders.size():
+		var p:=riders[i]
+		if not is_instance_valid(p):continue
+		var origin:=_occupant.to_global(_art.rider_anchor(i))+Vector2(0,8.)
+		leave(p,true,true)
+		if p.is_dead:continue
+		var point:=p.global_position
+		var direction:Vector2=global_position.direction_to(point)
+		if direction.is_zero_approx():direction=Vector2(0,-1. if i%2==0 else 1.).rotated(rotation)
+		if p.begin_jeep_eject(origin,point,direction):
+			exits.append({"slot":p.player_index,"origin":origin,"point":point,"dir":direction})
+	velocity=Vector2.ZERO;_current_speed=0.;headlights_on=false
+	_update_headlamp(.5)
+	_ejection_pending=not exits.is_empty() and is_inside_tree()
 	destroyed.emit(self, global_position)
-	if is_inside_tree():
-		# The civilian transport has no extra delayed game blast. Its
-		# destruction still uses the normal wreck effect and release path.
-		ExplosionHelper.detonate(self, global_position, 220.0, 110.0, self, 0 if medical_variant else 1, 0, true)
+	if _ejection_pending:
+		var nm:=get_node_or_null("/root/NetworkManager")
+		if nm and nm.is_network_active() and nm.is_host():nm.send_world_event("jeep_emergency_exit",{"id":get_instance_id(),"exits":exits})
+		_art.modulate=Color(1.13,.77,.56)
+		get_tree().create_timer(EJECTION_DELAY).timeout.connect(_finish_wreck)
+	else:_finish_wreck()
+
+func ejection_pending()->bool:return _ejection_pending
+
+func apply_emergency_exit_visual(exits:Array,world:Node)->void:
+	if not replica or _ejection_pending:return
+	_ejection_pending=true;is_dead=true;health=0.;headlights_on=false
+	_art.modulate=Color(1.13,.77,.56);velocity=Vector2.ZERO
+	_update_headlamp(.5)
+	_empty()
+	for entry in exits:
+		if not entry is Dictionary:continue
+		var p:PlayerEntity=world._get_player_by_index(int(entry.get("slot",0)))
+		if is_instance_valid(p) and not p.is_dead:
+			p.begin_jeep_eject(entry.get("origin",p.global_position),entry.get("point",p.global_position),entry.get("dir",Vector2.RIGHT))
+
+func _finish_wreck()->void:
+	if not is_inside_tree() or is_queued_for_deletion():return
+	_ejection_pending=false
+	# Preserve the existing game blast and civilian release logic.
+	ExplosionHelper.detonate(self, global_position, 220.0, 110.0, self, 0 if medical_variant else 1, 0, true)
 	queue_free()
 
 
@@ -641,7 +686,7 @@ func network_state() -> Array:
 
 
 func apply_replica(data: Array, world: Node) -> void:
-	if data.size() < 7:
+	if data.size() < 7 or _ejection_pending:
 		return
 	_network_target = data[1]
 	if data.size()>14:radio.sync(str(data[13]),float(data[14]))
@@ -668,6 +713,7 @@ func apply_replica(data: Array, world: Node) -> void:
 		_art.rolling_distance=float(data[3]);_visual_target=Vector4.ZERO
 	_art.drive(Vector2.from_angle(rotation),0.)
 	health = data[4]
+	is_dead=health<=0.
 	_bar.queue_redraw()
 	velocity = data[6]
 	var seat_slots: PackedInt32Array = data[5]

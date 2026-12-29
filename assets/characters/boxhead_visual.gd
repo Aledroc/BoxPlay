@@ -606,8 +606,9 @@ func _sync_visuals(delta: float) -> void:
 		facing=Vector2.from_angle(floorf(float(parent.get_meta("oyster_gag_age",0.))*2.2)*PI*.25)
 
 	var suspended:bool=parent is PlayerEntity and parent.airlift_active
+	var ejecting:bool=parent is PlayerEntity and parent.jeep_eject_active
 	var brushing:bool=parent is PlayerEntity and parent.brush_clear_timer>0.0
-	var aiding:bool=parent is PlayerEntity and parent.is_aiding_ally() and not suspended and not social
+	var aiding:bool=parent is PlayerEntity and parent.is_aiding_ally() and not suspended and not ejecting and not social
 	if aiding:facing=Vector2(parent.get_meta("ally_aid_direction",facing))
 	var brush_phase:=1.-clampf(parent.brush_clear_timer/PlayerEntity.BRUSH_ACTION_DURATION,0.,1.) if brushing else -1.
 	if brushing:facing=parent.brush_clear_direction
@@ -734,14 +735,14 @@ func _sync_visuals(delta: float) -> void:
 		var held_rig:bool=_body_rig.has_method("uses_held_pose") and _body_rig.uses_held_pose()
 		if held_rig:
 			_body_rig.set_held_presentation(parent is PlayerEntity and parent.is_game_focus_held(),float(parent.confirmed_shot_pose)/.12 if parent is PlayerEntity else 0.)
-			_body_rig.set_reference_item_mode(not social and not radio and not beacon and throwing<=0. and not brushing and not aiding)
-			if is_instance_valid(weapon) and not social and not radio and not beacon and throwing<=0. and not brushing and not aiding:
+			_body_rig.set_reference_item_mode(not social and not radio and not beacon and throwing<=0. and not brushing and not aiding and not ejecting)
+			if is_instance_valid(weapon) and not social and not radio and not beacon and throwing<=0. and not brushing and not aiding and not ejecting:
 				var art:=_get_weapon_sprite_tex(str(weapon.weapon_id))
 				var layout:=_held_art_layout(art,_body_rig.held_visual_is_compact())
 				_body_rig.set_held_art_layout(float(layout.aspect),Vector2(layout.near),Vector2(layout.far))
 		var armed:bool=_active_skin not in ENEMY_SKINS
 		if held_rig:armed=weapon!=null or radio or beacon
-		if brushing or suspended or social or aiding:armed=false
+		if brushing or suspended or ejecting or social or aiding:armed=false
 		var pose_tint:Color=char_sprite.modulate
 		if _body_rig.has_method("uses_enemy_reference_pose") and _body_rig.uses_enemy_reference_pose():
 			# The newly authored materials already carry each infected's
@@ -773,17 +774,19 @@ func _sync_visuals(delta: float) -> void:
 			else:_body_rig.apply_oyster_gag(gag,float(parent.get_meta("oyster_gag_age",0.)),float(parent.get_meta("oyster_gag_duration",5.)),seat_dir>=0,facing)
 		if oyster_age>=0. and _body_rig.has_method("apply_oyster_collapse"):_body_rig.apply_oyster_collapse(oyster_age,facing)
 		if suspended and _body_rig.has_method("apply_airlift_pose"):_body_rig.apply_airlift_pose(facing)
+		if ejecting and _body_rig.has_method("apply_jeep_eject_pose"):_body_rig.apply_jeep_eject_pose(facing,parent.jeep_eject_progress)
 		if aiding and reference_hero and _body_rig.has_method("apply_field_aid_pose"):_body_rig.apply_field_aid_pose(facing,float(parent.get_meta("ally_aid_progress",0.)))
 		if parent is CreatureBase and parent.is_ground_emerging() and _body_rig.has_method("apply_ground_emerge_pose"):
 			_body_rig.apply_ground_emerge_pose(parent.ground_emerge_progress(),facing)
 		if parent is PlayerEntity:
-			fitting=_sync_backwear(parent,dir8,delta,suspended)
-		if not suspended and seat_dir<0 and not fitting:_update_contact_audio(parent,vel,delta)
+			fitting=_sync_backwear(parent,dir8,delta,suspended or ejecting)
+		if not suspended and not ejecting and seat_dir<0 and not fitting:_update_contact_audio(parent,vel,delta)
 		# Crawling shifts the contact point; update after the real pose.
 		if _ground_shadow:
 			var width:float=_body_rig.shadow_width()
 			_ground_shadow.scale=Vector2(width/144.0,width*.37/56.0)
 			_ground_shadow.position=_body_rig.ground_anchor()-(position if suspended else Vector2(0,position.y))
+			if ejecting:_ground_shadow.position=_body_rig.ground_anchor()+Vector2(0,parent.jeep_eject_height)
 	if _actor_sky_shadow and _ground_shadow:
 		var submerged:bool=_active_skin=="swamper" and bool(parent.get("submerged"))
 		_actor_sky_shadow.visible=not submerged and not _very_far_lod
@@ -824,13 +827,13 @@ func _sync_visuals(delta: float) -> void:
 		if _actor_light_occluder:
 			var mask:=GameGroundShadow.FLASHLIGHT_MASK
 			if parent is PlayerEntity:mask=mask&~GameGroundShadow.player_light_bit(parent.player_index)
-			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged and not suspended and not _very_far_lod)
+			GameGroundShadow.update_body_occluder(_actor_light_occluder,ground,shadow_width*.82,shadow_width*.43,mask,not submerged and not suspended and not ejecting and not _very_far_lod)
 	if parent is CreatureBase and parent.is_ground_emerging():_apply_ground_emergence(parent,true)
 	if social:
 		if _actor_sky_shadow:_actor_sky_shadow.hide()
 		if _ground_shadow:_ground_shadow.hide()
 	if _active_skin not in ENEMY_SKINS:
-		if suspended or social or fitting:
+		if suspended or ejecting or social or fitting:
 			_weapon_sprite.visible=false
 			_hide_weapon_branch_overlay()
 		elif aiding and rig_ok and _body_rig.has_method("field_aid_hand_world"):
