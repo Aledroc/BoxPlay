@@ -23,7 +23,7 @@ func _ready()->void:
  var copy:=ROTOR.duplicate() as AudioStreamOggVorbis
  if copy:copy.loop=true;copy.loop_offset=3.0;rotor.stream=copy
  else:rotor.stream=ROTOR
- rotor.bus="Environment" if AudioServer.get_bus_index("SFX")>=0 else "Master"
+ rotor.bus="Transport" if AudioServer.get_bus_index("Transport")>=0 else "Master"
  add_child(rotor)
 
 func _listener(world:Node,source:Vector2)->Vector2:

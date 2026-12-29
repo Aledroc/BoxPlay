@@ -80,7 +80,8 @@ func _process(delta:float)->void:
 	age+=delta
 	var sm:=get_node_or_null("/root/SoundManager")
 	var volume:=float(sm.music_volume) if sm and sm.music_active else 0.
-	var target:=linear_to_db(maxf(.0001,_gain*volume))
+	# The Music bus already applies the global slider exactly once.
+	var target:=linear_to_db(maxf(.0001,_gain))
 	_player.volume_db=move_toward(_player.volume_db,target,delta*36.) if volume>0. else -80.
 	if _filter:_filter.cutoff_hz=lerpf(_filter.cutoff_hz,_cutoff,1.-exp(-delta*8.))
 	if _player.stream and age>=_player.stream.get_length() and not _end_notified:

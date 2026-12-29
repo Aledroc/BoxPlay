@@ -874,7 +874,9 @@ func _process(delta: float) -> void:
 		var active_audio: bool = sm != null and bool(sm.sound_active) and float(sm.sfx_volume) > 0.001
 		if not active_audio or phase == "extinguished":
 			_sound.volume_db = -80.0
+			_sound.stream_paused = true
 		else:
+			_sound.stream_paused = false
 			var phase_gain := 1.0 if phase == "active" else (0.35 * smolder_ratio)
 			var vol := maxf(0.0001, 0.34 * phase_gain)
 			_sound.volume_db = linear_to_db(vol)
