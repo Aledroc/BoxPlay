@@ -36,14 +36,14 @@ func _owned(slot:int)->int:
  return 0
 func _eligible(p:PlayerEntity,allow_cargo:bool=false)->bool:
  return not world._finished and world._rescue_claim_eligible(p) and (allow_cargo or not p.carrying_cargo) and not p.is_diving and not p.is_stunned() and not p.is_healing and not p.stratagem_input_active and not p.stratagem_holding and not p.operation_grenade_selected and p.brush_clear_timer<=0. and not p.is_fitting_backwear() and not is_instance_valid(p.network_mech)
-func _context(p:PlayerEntity,allow_jeep:bool=false,allow_cargo:bool=false)->bool:
+func _context(p:PlayerEntity,allow_vehicle:bool=false,allow_cargo:bool=false)->bool:
  if not _eligible(p,allow_cargo):return false
  if world.field_terminal_enabled() and not world._nearest_field_terminal_offer(p,50.).is_empty():return false
  if not world._nearest_medical_search(p,36.).is_empty() or not world._nearest_archive_action(p,54.,true).is_empty() or not world._nearest_rescue_prepare(p,34.,true).is_empty() or not world._nearest_capture_prepare(p,42.,true).is_empty() or not world._nearest_dispatch_action(p,42.,true).is_empty():return false
  if world._medical_stock_eligible(p) and not world._nearest_medical_stock(p,36.).is_empty():return false
  if not world._nearest_rescue_target(p).is_empty() or world._escort_near_obstacle(p):return false
  if world.phase=="extraction" and world.extraction_state=="idle" and world._near_extraction_terminal(p):return false
- return not ((not allow_jeep and is_instance_valid(JeepM151.nearest_for(p))) or is_instance_valid(FurryMech.nearest_for(p)) or is_instance_valid(world._nearest_trophy_for(p)))
+ return not ((not allow_vehicle and (is_instance_valid(JeepM151.nearest_for(p)) or is_instance_valid(FurryMech.nearest_for(p)))) or is_instance_valid(world._nearest_trophy_for(p)))
 
 func deliver(kind:String,pos:Vector2,mods:Dictionary)->int:
  if world._is_lan_client() or not is_pack(kind) or not pos.is_finite():return 0
@@ -87,23 +87,27 @@ func _target(p:PlayerEntity,record:Dictionary)->PlayerEntity:
 
 # Vehicle service is an abstract game-HP transaction. Never touches ammo,
 # acceleration, steering, weapon handling, or real components.
-func _repairable(car:JeepM151,p:PlayerEntity)->bool:
- return is_instance_valid(car) and not car.is_dead and not car.is_queued_for_deletion() and is_instance_valid(p) and not p in car.riders and car.health<car.max_health-.01 and car.velocity.length()<3. and car.global_position.distance_to(p.global_position)<=REPAIR_REACH
-func _near_repair(p:PlayerEntity)->JeepM151:
+func _is_service_vehicle(car:Variant)->bool:
+ return is_instance_valid(car) and (car is JeepM151 or car is FurryMech)
+func _repairable(car:Variant,p:PlayerEntity)->bool:
+ if not _is_service_vehicle(car) or car.is_dead or car.is_queued_for_deletion() or not is_instance_valid(p):return false
+ if (car is JeepM151 and p in car.riders) or car.driver==p:return false
+ return car.health<car.max_health-.01 and car.velocity.length()<3. and car.global_position.distance_to(p.global_position)<=REPAIR_REACH
+func _near_repair(p:PlayerEntity)->CharacterBody2D:
  if not is_instance_valid(p):return null
- var best:JeepM151;var distance:=REPAIR_REACH+1.
+ var best:CharacterBody2D;var distance:=REPAIR_REACH+1.
  for car in get_tree().get_nodes_in_group("vehicles"):
-  if not car is JeepM151 or not _repairable(car,p):continue
+  if not _repairable(car,p):continue
   var d:float=p.global_position.distance_to(car.global_position)
   if d<distance:distance=d;best=car
  return best
-func _driver_slot(car:JeepM151)->int:
- return car.driver.player_index if is_instance_valid(car) and is_instance_valid(car.driver) and not car.driver.is_dead else 0
+func _driver_slot(car:Variant)->int:
+ return car.driver.player_index if _is_service_vehicle(car) and is_instance_valid(car.driver) and not car.driver.is_dead else 0
 func _request_for_driver(slot:int)->int:
  for helper in repair_requests:
   if int(repair_requests[helper].driver)==slot:return int(helper)
  return 0
-func _repair_busy(car:JeepM151)->bool:
+func _repair_busy(car:Variant)->bool:
  for s in sessions.values():
   if s.get("vehicle")==car or (s.has("pos") and Vector2(s.pos).distance_to(car.global_position)<8.):return true
  for r in repair_requests.values():
@@ -114,11 +118,11 @@ func _repair_pose(p:PlayerEntity,point:Vector2,progress:float)->void:
  var direction:=p.global_position.direction_to(point)
  if direction.length_squared()<.01:direction=p.facing_direction
  p.set_meta("ally_aid_active",true);p.set_meta("ally_aid_direction",direction);p.set_meta("ally_aid_progress",clampf(progress,0.,1.))
-func _can_service(p:PlayerEntity,car:JeepM151,id:int,driver:int)->bool:
+func _can_service(p:PlayerEntity,car:Variant,id:int,driver:int)->bool:
  if not _eligible(p) or not _repairable(car,p) or not packs.has(id) or _driver_slot(car)!=driver:return false
  var r:Dictionary=packs[id]
  return int(r.owner)==p.player_index and r.kind=="pack_repair" and int(r.charges)>0 and float(r.cooldown)<=0.
-func _begin_service(p:PlayerEntity,car:JeepM151,id:int,driver:int)->bool:
+func _begin_service(p:PlayerEntity,car:Variant,id:int,driver:int)->bool:
  if not _can_service(p,car,id,driver) or p.is_aiding_ally():return false
  var r:Dictionary=packs[id];var duration:=2.2 if driver>0 else 3.2
  if r.branch=="b" and int(r.level)>=1:duration*=.75
@@ -131,13 +135,14 @@ func _approve_service(driver:PlayerEntity)->bool:
  var slot:=_request_for_driver(driver.player_index)
  if slot<=0:return false
  var r:Dictionary=repair_requests[slot];repair_requests.erase(slot)
- var helper:=world._get_player_by_index(slot);var car:JeepM151=r.get("vehicle")
+ var helper:=world._get_player_by_index(slot);var car:Variant=r.get("vehicle")
  if not is_instance_valid(car) or car.driver!=driver:return false
  return _begin_service(helper,car,int(r.id),driver.player_index)
-func _ask_service(p:PlayerEntity,car:JeepM151,id:int)->bool:
+func _ask_service(p:PlayerEntity,car:Variant,id:int)->bool:
  if _repair_busy(car) or not _can_service(p,car,id,_driver_slot(car)):return false
  var slot:=_driver_slot(car)
  if slot==0:return _begin_service(p,car,id,0)
+ if _request_for_driver(slot)>0:return false
  repair_requests[p.player_index]={"id":id,"vehicle":car,"driver":slot,"pos":car.global_position,"ttl":REPAIR_REQUEST_SECONDS}
  world._notify("КЛЁПКА · ЗАПРОС ЭКИПАЖУ");return true
 func try_refill_repair(p:PlayerEntity)->bool:
@@ -250,9 +255,11 @@ func _end(slot:int,complete:bool)->void:
  var rec:Dictionary=packs[int(s.id)]
  if int(rec.owner)!=slot or int(rec.charges)<=0:return
  if rec.kind=="pack_repair":
-  var car:JeepM151=s.get("vehicle")
+  var car:Variant=s.get("vehicle")
   if not _can_service(p,car,int(s.id),int(s.driver)):return
-  car.health=minf(car.max_health,car.health+car.max_health*(.32 if rec.branch=="a" and int(rec.level)>=2 else .25));car._bar.queue_redraw()
+  car.health=minf(car.max_health,car.health+car.max_health*(.32 if rec.branch=="a" and int(rec.level)>=2 else .25))
+  if car is JeepM151:car._bar.queue_redraw()
+  else:car.queue_redraw()
   rec.charges=int(rec.charges)-1
   if int(s.driver)>0 and rec.branch=="b" and int(rec.level)>=3 and not bool(rec.rebated):rec.rebated=true;rec.charges=int(rec.charges)+1
   rec.cooldown=.75;world._notify("КЛЁПКА · ТРАНСПОРТ · %d"%rec.charges)
@@ -280,7 +287,7 @@ func tick(dt:float)->void:
   for rec in packs.values():rec.cooldown=maxf(0.,float(rec.cooldown)-dt)
   for slot in repair_requests.keys():
    var r:Dictionary=repair_requests[slot];r.ttl=maxf(0.,float(r.ttl)-dt)
-   var p:=world._get_player_by_index(int(slot));var car:JeepM151=r.get("vehicle")
+   var p:=world._get_player_by_index(int(slot));var car:Variant=r.get("vehicle")
    if float(r.ttl)<=0. or not _can_service(p,car,int(r.id),int(r.driver)):repair_requests.erase(slot)
   for slot in sessions.keys():
    var s:Dictionary=sessions[slot];var p:=world._get_player_by_index(int(slot));var q:=world._get_player_by_index(int(s.target))
@@ -295,7 +302,7 @@ func tick(dt:float)->void:
     if float(s.remaining)<=0.:_end(int(slot),true)
     continue
    if s.has("vehicle"):
-    var car:JeepM151=s.get("vehicle")
+    var car:Variant=s.get("vehicle")
     if not _can_service(p,car,int(s.id),int(s.driver)) or p.health<float(s.hp)-.01 or p.global_position.distance_to(Vector2(s.origin))>13. or car.global_position.distance_to(Vector2(s.pos))>8.:
      _end(int(slot),false);continue
     s.remaining=maxf(0.,float(s.remaining)-dt);_repair_pose(p,car.global_position,1.-float(s.remaining)/float(s.duration))
@@ -340,15 +347,15 @@ func _update_team_labels()->void:
  var rid:=_owned(local.player_index)
  if rid>0 and packs[rid].kind=="pack_courier":courier.team_hint(local)
  if rid>0 and packs[rid].kind=="pack_repair" and packs[rid].branch=="b" and int(packs[rid].level)>=2:
-  var nearest:JeepM151;var dist:=140.
+  var nearest:CharacterBody2D;var dist:=140.
   for car in get_tree().get_nodes_in_group("vehicles"):
-   if not car is JeepM151 or car.is_dead or car.health>=car.max_health-.01:continue
+   if not _is_service_vehicle(car) or car.is_dead or car.health>=car.max_health-.01:continue
    var d:float=local.global_position.distance_to(car.global_position)
    if d<dist:dist=d;nearest=car
   if is_instance_valid(nearest):
    if not is_instance_valid(repair_hint):
     repair_hint=Label.new();repair_hint.z_index=9;repair_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE;repair_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;repair_hint.add_theme_font_override("font",VietnamTheme.FONT_BOLD);repair_hint.add_theme_font_size_override("font_size",10);repair_hint.add_theme_color_override("font_color",Color("#d9d4a0"));repair_hint.add_theme_color_override("font_outline_color",Color("#141b11"));repair_hint.add_theme_constant_override("outline_size",3);add_child(repair_hint)
-   repair_hint.text="ТРАНСПОРТ · %d%%"%roundi(nearest.health/maxf(1.,nearest.max_health)*100.);repair_hint.size=Vector2(130,16);repair_hint.global_position=nearest.global_position+Vector2(-65,-85);repair_hint.show()
+   repair_hint.text=("РЫСЬ · %d%%" if nearest is FurryMech else "ТРАНСПОРТ · %d%%")%roundi(nearest.health/maxf(1.,nearest.max_health)*100.);repair_hint.size=Vector2(130,16);repair_hint.global_position=nearest.global_position+Vector2(-65,-85);repair_hint.show()
  for uid in packs:
   var record:Dictionary=packs[uid]
   if int(record.owner)<=0 or int(record.level)<3:continue

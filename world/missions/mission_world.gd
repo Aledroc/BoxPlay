@@ -1917,6 +1917,8 @@ func _input(event:InputEvent)->void:
 		get_viewport().set_input_as_handled();return
 	if is_instance_valid(jeep) and (actor in jeep.riders or not is_instance_valid(vehicle) or (vehicle.driver!=actor and jeep.global_position.distance_to(actor.global_position)<=vehicle.global_position.distance_to(actor.global_position))):return
 	if is_instance_valid(vehicle):
+		if event.shift_pressed:
+			get_viewport().set_input_as_handled();return
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("mech")
 		else:vehicle.toggle_pilot(actor)
 		get_viewport().set_input_as_handled();return
