@@ -1,5 +1,6 @@
 class_name BloodPoolEffect
 extends Node2D
+const PERF_HOTSPOT=preload("res://tests/perf_hotspots.gd")
 
 const LIMIT:=16
 const RETIRING_LIMIT:=4
@@ -191,6 +192,11 @@ func _add(cell:Vector2i,amount:float)->void:
 
 # Test only newly wetted cells. Adjacent edges touch, a dry gap does not.
 func _join_neighbors()->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__join_neighbors()
+	PERF_HOTSPOT.finish("pool_join",started)
+
+func _perf_original__join_neighbors()->void:
 	if _fresh.is_empty():return
 	for other in get_tree().get_nodes_in_group("spreading_pools"):
 		if other==self or other.is_queued_for_deletion() or other.get_parent()!=get_parent():continue
@@ -249,6 +255,11 @@ func _absorb(other:BloodPoolEffect)->void:
 	_wake()
 
 func _step()->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__step()
+	PERF_HOTSPOT.finish("pool_step",started)
+
+func _perf_original__step()->void:
 	for cell:Vector2i in _depth.keys():
 		if _depth[cell]<.055:continue
 		var level:=_height(cell)+_depth[cell]
@@ -271,6 +282,11 @@ func _step()->void:
 	_steps_left-=1
 
 func _render()->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__render()
+	PERF_HOTSPOT.finish("pool_render",started)
+
+func _perf_original__render()->void:
 	if _depth.is_empty() or not _dirty:return
 	_dirty=false
 	_upload_elapsed=0.
@@ -416,6 +432,11 @@ func _bake_static_texture()->void:
 	_tex=null
 
 func _process(delta:float)->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__process(delta)
+	PERF_HOTSPOT.finish("pool_process",started)
+
+func _perf_original__process(delta:float)->void:
 	if release_delay>0.:
 		release_delay-=delta
 		return

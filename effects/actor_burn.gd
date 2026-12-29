@@ -1,4 +1,5 @@
 extends Node2D
+const PERF_HOTSPOT=preload("res://tests/perf_hotspots.gd")
 ## Tree fire scaled to the torso. No ground scorch, vegetation or damage ticks.
 const FLAME := preload("res://effects/stylized_flame.gdshader")
 const SMOKE := preload("res://effects/volumetric_smoke.gdshader")
@@ -186,6 +187,11 @@ func _is_on_camera()->bool:
 	return not _cached_cam_valid or _cached_view_rect.has_point(get_global_transform_with_canvas().origin)
 
 func _select_full_budget()->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__select_full_budget()
+	PERF_HOTSPOT.finish("burn_budget",started)
+
+func _perf_original__select_full_budget()->void:
 	var now:=Time.get_ticks_msec()
 	if _budget_view_id==_cached_view_id and now<_budget_until:return
 	_budget_view_id=_cached_view_id;_budget_until=now+BUDGET_INTERVAL_MS
@@ -198,7 +204,12 @@ func _select_full_budget()->void:
 	candidates.sort_custom(func(a,b):return a.global_position.distance_squared_to(_cached_cam_pos)<b.global_position.distance_squared_to(_cached_cam_pos))
 	for i in mini(MAX_FULL_BURNS,candidates.size()):_selected[candidates[i].get_instance_id()]=true
 
-func _process(delta:float) -> void:
+func _process(delta:float)->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__process(delta)
+	PERF_HOTSPOT.finish("burn_process",started)
+
+func _perf_original__process(delta:float) -> void:
 	var actor=get_parent()
 	replica_left=maxf(0.,replica_left-delta)
 	if actor.is_dead or (replica_left<=0. and not actor.is_burning()):
@@ -207,7 +218,12 @@ func _process(delta:float) -> void:
 		return
 	show_moment(age+delta, delta)
 
-func show_moment(t:float, delta:float=-1.) -> void:
+func show_moment(t:float, delta:float=-1.)->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original_show_moment(t,delta)
+	PERF_HOTSPOT.finish("burn_show_moment",started)
+
+func _perf_original_show_moment(t:float, delta:float=-1.) -> void:
 	age=t
 	if t<0.:
 		visible=false

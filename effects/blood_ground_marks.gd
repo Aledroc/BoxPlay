@@ -1,4 +1,5 @@
 extends Node2D
+const PERF_HOTSPOT=preload("res://tests/perf_hotspots.gd")
 ## Scene-local batch for the small illustrated ground marks. Liquid pools,
 ## actor stains and all injury/gameplay logic remain independent.
 const MAX_MARKS:=48
@@ -53,6 +54,11 @@ func mark_opacity(mark:Dictionary,now:float)->float:
 	return minf(natural,1.-clampf((now-float(mark.retire_at))/RETIRE_SECONDS,0.,1.))
 
 func _process(delta:float)->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__process(delta)
+	PERF_HOTSPOT.finish("ground_mark_process",started)
+
+func _perf_original__process(delta:float)->void:
 	_clock+=delta
 	_next_update-=delta
 	if _next_update<=0.:_update_marks()
@@ -83,6 +89,11 @@ func _append_shape(points:PackedVector2Array,indices:PackedInt32Array,colors:Pac
 	for k in triangles:indices.append(offset+k)
 
 func _draw()->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__draw()
+	PERF_HOTSPOT.finish("ground_mark_draw",started)
+
+func _perf_original__draw()->void:
 	var points:=PackedVector2Array()
 	var colors:=PackedColorArray()
 	var indices:=PackedInt32Array()

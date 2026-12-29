@@ -1,4 +1,5 @@
 extends Node2D
+const PERF_HOTSPOT=preload("res://tests/perf_hotspots.gd")
 
 const LOBBY_SEATED_VISUAL:=preload("res://assets/characters/lobby_seated_visual.gd")
 var _seat_contacts:Array[Sprite2D]=[]
@@ -584,7 +585,12 @@ func reset_life_pose()->void:
 static func crowd_shadow_refresh_allowed(frame:int,last_frame:int,pose_changed:bool,crowded:bool)->bool:
 	return not crowded or pose_changed or frame-last_frame>=CROWD_SHADOW_MIN_FRAMES
 
-func _sync_visuals(delta: float) -> void:
+func _sync_visuals(delta:float)->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__sync_visuals(delta)
+	PERF_HOTSPOT.finish("actor_visual_total",started)
+
+func _perf_original__sync_visuals(delta: float) -> void:
 	var parent := get_parent()
 	if not parent or not char_sprite:
 		return

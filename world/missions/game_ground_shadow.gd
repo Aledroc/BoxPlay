@@ -1,5 +1,6 @@
 class_name GameGroundShadow
 extends RefCounted
+const PERF_HOTSPOT=preload("res://tests/perf_hotspots.gd")
 
 # A single light direction in world coordinates, independent of sprite facing.
 const CAST_DIR:=Vector2(.86,.43)
@@ -732,6 +733,11 @@ static func _apply_actor_contour(cast:Polygon2D,contour:PackedVector2Array)->voi
 	cast.polygon=contour;cast.set_meta("pose_silhouette",true);_update_cast(cast,_sky)
 
 static func _flush_actor_contours()->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__flush_actor_contours()
+	PERF_HOTSPOT.finish("contour_batch_total",started)
+
+static func _perf_original__flush_actor_contours()->void:
 	_actor_contour_flush_pending=false
 	var entries:=_pending_actor_contours
 	_pending_actor_contours=[]

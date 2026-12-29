@@ -1,4 +1,5 @@
 extends Node2D
+const PERF_HOTSPOT=preload("res://tests/perf_hotspots.gd")
 # Each sample carries volume and a world-space trajectory. Only the
 # newest end of the continuous ribbon follows the moving wound.
 const STEP:=1./45.
@@ -48,6 +49,11 @@ func _ready()->void:
 			excess-=1
 
 func _land(p:Vector2,amount:float)->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__land(p,amount)
+	PERF_HOTSPOT.finish("stream_land",started)
+
+func _perf_original__land(p:Vector2,amount:float)->void:
 	if not is_instance_valid(_pool) or not _pool.can_receive_deposit() or _pool.global_position.distance_to(p)>83.:
 		if _time<_pool_retry_at:return
 		_pool=BloodPoolEffect.new()
@@ -63,6 +69,11 @@ func _land(p:Vector2,amount:float)->void:
 	_pool.deposit(p,amount)
 
 func _process(delta:float)->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__process(delta)
+	PERF_HOTSPOT.finish("stream_process",started)
+
+func _perf_original__process(delta:float)->void:
 	_time+=delta
 	var emitting:=is_instance_valid(anchor) and is_instance_valid(actor) and anchor.is_inside_tree() and _next<duration
 	if emitting and anchor is Sprite2D and not anchor.is_visible_in_tree():emitting=false
@@ -118,6 +129,11 @@ func _process(delta:float)->void:
 # Paint a connected silhouette, varying the banks independently. Facets
 # travel away from the cut with the liquid instead of flickering in place.
 func _draw()->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__draw()
+	PERF_HOTSPOT.finish("stream_draw",started)
+
+func _perf_original__draw()->void:
 	if _path.size()<2:return
 	if _time-_contact_time<.055:
 		var w:=maxf(.9,_width)

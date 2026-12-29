@@ -1,5 +1,6 @@
 class_name EnvironmentFire
 extends Node2D
+const PERF_HOTSPOT=preload("res://tests/perf_hotspots.gd")
 
 const BURN_SHADER := preload("res://effects/vegetation_burn.gdshader")
 const CHARRED_SHADER := preload("res://effects/charred_smolder.gdshader")
@@ -765,7 +766,12 @@ func _sample_wind() -> void:
 	_wind_phase = _cached_wind_phase
 
 
-func _process(delta: float) -> void:
+func _process(delta:float)->void:
+	var started:=PERF_HOTSPOT.begin()
+	_perf_original__process(delta)
+	PERF_HOTSPOT.finish("environment_fire_process",started)
+
+func _perf_original__process(delta: float) -> void:
 	var dt := clampf(delta, 0.0, 0.1)
 	age += delta
 	_sample_wind()
