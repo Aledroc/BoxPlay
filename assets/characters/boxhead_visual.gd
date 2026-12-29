@@ -110,6 +110,12 @@ var _ground_frame_origin:=Vector2.ZERO
 var _silhouette_timer:=0.0
 var _idle_shadow_key:=""
 var _shadow_phase_initialized:=false
+# Keep the existing 5 Hz pose-contour refresh at normal frame rates.
+# In a saturated crowd, avoid spending every other rendered frame on another
+# identical-class contour union. The existing shadow still tracks its actor.
+const CROWD_SHADOW_MIN_FRAMES:=5
+var _shadow_last_shape_frame:=-1000
+var _shadow_last_pose_key:=-1
 var _queen_motion: ShaderMaterial
 var _queen_spring_pos:float=0.0
 var _queen_spring_vel:float=0.0
@@ -286,6 +292,7 @@ func _apply_skin() -> void:
 	_last_base_anim = ""
 	_last_full_anim = ""
 	_idle_shadow_key=""
+	_shadow_last_shape_frame=-1000;_shadow_last_pose_key=-1
 	if _active_skin == "zombie":
 		_apply_zombie_variant_visuals(false, Vector2.DOWN, 0.0)
 	else:
@@ -562,6 +569,7 @@ func _sync_backwear(actor:Node,dir8:int,delta:float,suspended:bool)->bool:
 	return false
 
 func reset_life_pose()->void:
+	_shadow_last_shape_frame=-1000;_shadow_last_pose_key=-1
 	_backwear_age=-1.
 	set_process(true)
 	_offscreen_pose_delta=0.
@@ -572,6 +580,9 @@ func reset_life_pose()->void:
 	if is_instance_valid(_body_rig):_body_rig.reset_life_pose()
 	reset_physics_interpolation()
 
+
+static func crowd_shadow_refresh_allowed(frame:int,last_frame:int,pose_changed:bool,crowded:bool)->bool:
+	return not crowded or pose_changed or frame-last_frame>=CROWD_SHADOW_MIN_FRAMES
 
 func _sync_visuals(delta: float) -> void:
 	var parent := get_parent()
@@ -811,7 +822,17 @@ func _sync_visuals(delta: float) -> void:
 			if key==_idle_shadow_key and _actor_sky_shadow.has_meta("pose_silhouette"):shape_due=false
 			else:shape_due=true;_idle_shadow_key=key
 		else:_idle_shadow_key=""
+		var shape_frame:=Engine.get_process_frames()
+		# Changes of silhouette class (direction, damage, crawl, emerging,
+		# attack or a first outline) retain the original refresh path. Only
+		# another ordinary walking contour can be postponed during overload.
+		var crowd_walk:bool=parent is CreatureBase and not parent is PlayerEntity and rig_ok and _active_skin in ENEMY_SKINS and _vis_enemy_count>60 and moving and not crawl and not parent.is_ground_emerging() and not _ground_emerge_active and _attack_anim_timer<=0. and str(_body_rig.get("_attack_stage")).is_empty() and float(_body_rig.get("_attack_blend"))<.01
+		var pose_key:=-1
+		if crowd_walk:pose_key=(int(parent.limb_mask)<<3)|dir8
+		if shape_due and crowd_walk and _actor_sky_shadow.has_meta("pose_silhouette"):
+			shape_due=crowd_shadow_refresh_allowed(shape_frame,_shadow_last_shape_frame,pose_key!=_shadow_last_pose_key,true)
 		if shape_due:
+			_shadow_last_shape_frame=shape_frame;_shadow_last_pose_key=pose_key
 			_silhouette_timer=.12 if parent is PlayerEntity else .20
 			if not _shadow_phase_initialized and not parent is PlayerEntity:
 				_shadow_phase_initialized=true

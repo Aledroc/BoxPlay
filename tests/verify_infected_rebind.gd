@@ -5,6 +5,13 @@ func ck(ok:bool,label:String)->void:
  if not ok:failures+=1
 func _ready()->void:run.call_deferred()
 func run()->void:
+ var visual_script=load("res://assets/characters/boxhead_visual.gd")
+ var cadence_ok:=true
+ for elapsed in range(1,13):
+  cadence_ok=cadence_ok and visual_script.crowd_shadow_refresh_allowed(100+elapsed,100,false,true)==(elapsed>=5)
+  cadence_ok=cadence_ok and visual_script.crowd_shadow_refresh_allowed(100+elapsed,100,true,true)
+  cadence_ok=cadence_ok and visual_script.crowd_shadow_refresh_allowed(100+elapsed,100,false,false)
+ ck(cadence_ok,"ordinary crowded walk amortized only under low FPS; changed pose and sparse crowds immediate")
  var z:=load("res://entities/zombie.tscn").instantiate() as CreatureBase
  add_child(z);z.set_physics_process(false);z.visual_root.set_process(false)
  var rig:Node=z.visual_root.get("_body_rig")
