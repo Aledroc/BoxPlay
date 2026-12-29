@@ -5,6 +5,7 @@ func ck(ok:bool,label:String)->void:
  if not ok:failures+=1
 func _ready()->void:run.call_deferred()
 func run()->void:
+ print("REBIND contour test start cores=",OS.get_processor_count())
  var contour_worker=load("res://world/missions/actor_contour_batch.gd")
  var jobs:Array=[]
  var expected:Array=[]
@@ -16,7 +17,9 @@ func run()->void:
   jobs.append([[a,b],all])
   expected.append(contour_worker.combine([a,b],all))
  var batch=contour_worker.new()
- var results:Array=batch.run(jobs,4)
+ print("REBIND contour inputs prepared=",jobs.size())
+ var results:Array=batch.run(jobs,mini(4,maxi(1,ceili(float(OS.get_processor_count())*.5))))
+ print("REBIND contour outputs=",results.size())
  ck(results==expected,"parallel geometry union equals original sequential contours (joined and disconnected)")
  var visual_script=load("res://assets/characters/boxhead_visual.gd")
  var cadence_ok:=true
