@@ -20,13 +20,14 @@ static func choice(base:String,pos:Vector2,seed_value:int)->String:
 	var alternatives:Array=VARIANTS.get(base,[])
 	if alternatives.is_empty():return ""
 	# Original remains one of the visible choices. No RNG stream is touched.
-	var n:=posmod(hash([seed_value,roundi(pos.x*8.),roundi(pos.y*8.),base]),alternatives.size()+1)
-	return "" if n==0 else str(alternatives[n-1])
+	var native_weight:=alternatives.size()+1
+	var n:=posmod(hash([seed_value,roundi(pos.x*8.),roundi(pos.y*8.),base]),native_weight+alternatives.size())
+	return "" if n<native_weight else str(alternatives[n-native_weight])
 
 static func prop_path(original:String,pos:Vector2,seed_value:int)->String:
 	var base:String=PATHS.get(original.get_file(),"")
 	var variant:=choice(base,pos,seed_value)
-	return original if variant.is_empty() else ROOT+variant+".svg"
+	return original if variant.is_empty() else ROOT+variant+".png"
 
 static func split(source:Dictionary,gates:Dictionary,seed_value:int)->Dictionary:
 	var types:Dictionary={};var mapping:Dictionary={}
@@ -38,7 +39,7 @@ static func split(source:Dictionary,gates:Dictionary,seed_value:int)->Dictionary
 		for i in transforms.size():
 			var variant:=choice(base,transforms[i].origin,seed_value)
 			var key:String=base if variant.is_empty() else base+"__"+variant
-			if not types.has(key):types[key]={"transforms":[],"colors":[],"base":base,"texture":"" if variant.is_empty() else ROOT+variant+".svg"}
+			if not types.has(key):types[key]={"transforms":[],"colors":[],"base":base,"texture":"" if variant.is_empty() else ROOT+variant+".png"}
 			var dest:Dictionary=types[key]
 			remap.append([key,dest.transforms.size()])
 			dest.transforms.append(transforms[i])

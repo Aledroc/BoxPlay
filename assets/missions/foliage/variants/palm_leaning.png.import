@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b3i1i8perljgo"
-path="res://.godot/imported/bush_needleleaf.svg-b5cffd2ca610a22352a1d25753086bf0.ctex"
+uid="uid://dd5blp8bctr4u"
+path="res://.godot/imported/palm_leaning.png-9d382878896633a7ccb6c0cec8b4d67d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/missions/foliage/variants/bush_needleleaf.svg"
-dest_files=["res://.godot/imported/bush_needleleaf.svg-b5cffd2ca610a22352a1d25753086bf0.ctex"]
+source_file="res://assets/missions/foliage/variants/palm_leaning.png"
+dest_files=["res://.godot/imported/palm_leaning.png-9d382878896633a7ccb6c0cec8b4d67d.ctex"]
 
 [params]
 
@@ -41,6 +41,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

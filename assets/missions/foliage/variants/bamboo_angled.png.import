@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://csulgg01v22lg"
-path="res://.godot/imported/bamboo_angled.svg-55f9d4cc137682f6113c546f2bcc6cff.ctex"
+uid="uid://yv0ws1su4dgt"
+path="res://.godot/imported/bamboo_angled.png-aeb4d87c0ffd5ec665e3dbaf3500dc89.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/missions/foliage/variants/bamboo_angled.svg"
-dest_files=["res://.godot/imported/bamboo_angled.svg-55f9d4cc137682f6113c546f2bcc6cff.ctex"]
+source_file="res://assets/missions/foliage/variants/bamboo_angled.png"
+dest_files=["res://.godot/imported/bamboo_angled.png-aeb4d87c0ffd5ec665e3dbaf3500dc89.ctex"]
 
 [params]
 
@@ -41,6 +41,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

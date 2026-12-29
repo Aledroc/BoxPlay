@@ -1050,6 +1050,7 @@ func _build_foliage() -> void:
 			smat.shader = sway_shader
 			smat.set_shader_parameter("sway_strength", float(sway_strengths.get(ftype, 4.1 if ftype in JungleMassifs.TREES else 2.7)))
 			smat.set_shader_parameter("sway_speed", 1.8)
+			if ftype=="rice_stalks":smat.set_shader_parameter("uv_height",.5)
 			mmi.material = smat
 			_airlift_materials.append(smat)
 			_wind_materials.append(smat)
@@ -1244,6 +1245,7 @@ func _build_sector_sprite() -> void:
 
 	var sway_shader := load("res://world/missions/foliage_sway.gdshader") as Shader
 	var shared_palm_mat: ShaderMaterial = null
+	var shared_bush_mat: ShaderMaterial = null
 	if sway_shader != null:
 		shared_palm_mat = ShaderMaterial.new()
 		shared_palm_mat.shader = sway_shader
@@ -1251,6 +1253,11 @@ func _build_sector_sprite() -> void:
 		shared_palm_mat.set_shader_parameter("sway_speed", 1.4)
 		_airlift_materials.append(shared_palm_mat)
 		_wind_materials.append(shared_palm_mat)
+		shared_bush_mat=ShaderMaterial.new()
+		shared_bush_mat.shader=sway_shader
+		shared_bush_mat.set_shader_parameter("sway_strength",2.3)
+		shared_bush_mat.set_shader_parameter("sway_speed",1.65)
+		_airlift_materials.append(shared_bush_mat);_wind_materials.append(shared_bush_mat)
 
 	var native_svg_cache: Dictionary = {}
 	var atlas_cache: Dictionary = {}
@@ -1299,7 +1306,7 @@ func _build_sector_sprite() -> void:
 		var has_shadow: bool = bool(pr.get("shadow", solid))
 		var is_palm: bool = str(pr.get("kind",""))=="palm" or tex_path.contains("vn_palm")
 
-		var palm_mat: ShaderMaterial = shared_palm_mat if is_palm else null
+		var palm_mat: ShaderMaterial = shared_palm_mat if is_palm else (shared_bush_mat if str(pr.get("kind",""))=="bush" else null)
 
 
 		var spr := Sprite2D.new()

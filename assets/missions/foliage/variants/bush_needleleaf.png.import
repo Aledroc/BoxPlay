@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bg67o6eu1hess"
-path="res://.godot/imported/bush_twinleaf.svg-96869a6abf80fd37bd5deb45cfdcd9fc.ctex"
+uid="uid://cx0qgx51s4mo4"
+path="res://.godot/imported/bush_needleleaf.png-79ea4a0bb8a89515c9421ea2ab33eabc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/missions/foliage/variants/bush_twinleaf.svg"
-dest_files=["res://.godot/imported/bush_twinleaf.svg-96869a6abf80fd37bd5deb45cfdcd9fc.ctex"]
+source_file="res://assets/missions/foliage/variants/bush_needleleaf.png"
+dest_files=["res://.godot/imported/bush_needleleaf.png-79ea4a0bb8a89515c9421ea2ab33eabc.ctex"]
 
 [params]
 
@@ -41,6 +41,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false
