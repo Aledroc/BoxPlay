@@ -7,13 +7,14 @@ signal bestiary_updated(monster_id: String, kill_count: int, is_new_unlock: bool
 signal trophies_updated(samples: Dictionary)
 signal rank_updated(new_rank: int, total_xp: int, newly_unlocked: Array)
 signal upgrades_updated(item_id: String, new_level: int)
+signal modification_acquired(item_name:String, modification_name:String, level:int)
 
 const PROFILE_STORAGE=preload("res://scripts/util/PlayerProfileStorage.gd")
 const CONTROL_PROFILE=preload("res://scripts/util/ControlProfile.gd")
 var SAVE_PATH: String = PROFILE_STORAGE.get_profile_path()
 const SAVE_SCHEMA_VERSION: int = 2
 const CONTROLS_VERSION: int = 2
-const PROGRESS_VERSION: int = 1
+const PROGRESS_VERSION: int = 2
 
 # Audio
 var sound_active: bool = true:
@@ -258,7 +259,7 @@ func load_data() -> bool:
 	# Progress / Trophies with safe migration for older saves
 	progress = _default_progress()
 	if config.has_section("progress"):
-		progress["version"] = int(config.get_value("progress", "version", PROGRESS_VERSION))
+		progress["version"] = int(config.get_value("progress", "version", 1))
 		progress["rank"] = int(config.get_value("progress", "rank", 1))
 		progress["xp"] = int(config.get_value("progress", "xp", 0))
 		var raw_samples: Variant = config.get_value("progress", "samples", {})
@@ -281,6 +282,7 @@ func load_data() -> bool:
 		var raw_finishes:Variant=config.get_value("progress","gear_finishes",{})
 		if raw_finishes is Dictionary:progress["gear_finishes"]=(raw_finishes as Dictionary).duplicate()
 	
+	_migrate_progression_unlocks()
 	progress["oyster_bar"]=_sanitize_oyster_state(config.get_value("progress","oyster_bar",{}))
 	var raw_presets:Variant=config.get_value("loadout","presets",[])
 	loadout_presets=(raw_presets as Array).duplicate(true) if raw_presets is Array else []
@@ -482,6 +484,20 @@ func get_rank_progress() -> Dictionary:
 	return ProgressionData.get_rank_progress(get_xp())
 
 
+# Preserve every previously accessible rank-gated gear item on migration,
+# including rank-only calls that were never written into the old save.
+func _migrate_progression_unlocks()->void:
+	if int(progress.get("version",1))>=PROGRESS_VERSION:return
+	var rank:=get_rank()
+	var owned:Array=progress.get("unlocked",[])
+	for id in StratagemData.selectable_ids():
+		if int(StratagemData.LEGACY_REQUIRED_RANKS.get(id,99))<=rank and not id in owned:owned.append(id)
+	for id in WeaponData.get_all_ids():
+		var old_rank:=int({"flare_gun":20,"m72_law":21,"m67_recoilless":23}.get(id,WeaponData.get_weapon(id).get("rank",99)))
+		if old_rank<=rank and not id in owned:owned.append(id)
+	progress["unlocked"]=owned
+	progress["version"]=PROGRESS_VERSION
+
 func get_unlocked_ids() -> Array:
 	if not progress.has("unlocked") or not (progress["unlocked"] is Array):
 		progress["unlocked"] = []
@@ -498,6 +514,23 @@ func is_unlocked(item_id: String) -> bool:
 	var required_rank := ProgressionData.get_required_rank_for_item(resolved)
 	return get_rank() >= required_rank
 
+
+# Explicit progression rewards share the same persisted ownership and the same
+# local notification as rank rewards. Unrecognized or duplicate IDs are ignored.
+func grant_unlocks(ids:Array,persist:bool=true)->Array:
+	var owned:Array=progress.get("unlocked",[])
+	var fresh:Array=[]
+	for raw in ids:
+		var id:=str(raw).strip_edges()
+		if id.is_empty() or id in owned or ProgressionData.get_required_rank_for_item(id)>25:continue
+		if is_unlocked(id):continue
+		owned.append(id)
+		fresh.append({"id":id,"rank":get_rank(),"name":ProgressionData.get_unlock_name(id),"kind":ProgressionData.get_unlock_kind(id)})
+	progress["unlocked"]=owned
+	if not fresh.is_empty():
+		if persist:save_data()
+		rank_updated.emit(get_rank(),get_xp(),fresh)
+	return fresh
 
 func add_xp(amount: int, persist: bool = true) -> Dictionary:
 	var old_xp := get_xp()
@@ -516,7 +549,6 @@ func add_xp(amount: int, persist: bool = true) -> Dictionary:
 
 	if new_rank > old_rank:
 		for r in range(old_rank + 1, new_rank + 1):
-			var entry := ProgressionData.get_rank_entry(r)
 			var rank_unlocks := ProgressionData.get_unlocks_for_rank(r)
 			for uid in rank_unlocks:
 				if not uid.is_empty() and not unlocked.has(uid):
@@ -524,7 +556,8 @@ func add_xp(amount: int, persist: bool = true) -> Dictionary:
 					newly_unlocked.append({
 						"rank": r,
 						"id": uid,
-						"name": String(entry.get("unlock_name", uid))
+						"name": ProgressionData.get_unlock_name(uid),
+						"kind": ProgressionData.get_unlock_kind(uid)
 					})
 
 	rank_updated.emit(new_rank, new_xp, newly_unlocked.duplicate())
@@ -693,9 +726,10 @@ func get_oyster_mugs_used() -> int:
 func get_oyster_intoxication()->int:
 	return clampi(int(get_oyster_bar_state().get("intoxication_mugs",0)),0,OysterLoreData.MAX_MUGS_PER_LOBBY)
 
-func consume_oyster_beer(drink_id:String,persist:bool=true)->int:
+func consume_oyster_beer(drink_id:String,persist:bool=true,shared_order:bool=false)->int:
 	var drink:=OysterLoreData.get_drink(drink_id)
 	if str(drink.id)!=drink_id:return -1
+	if not shared_order and not OysterLoreData.unlocked_at_rank(drink_id,get_rank()):return -1
 	if not OysterLoreData.is_sober_drink(drink_id):return consume_oyster_drink(str(drink.buff_id),persist)
 	var st:=get_oyster_bar_state()
 	var previous:=st.duplicate(true)

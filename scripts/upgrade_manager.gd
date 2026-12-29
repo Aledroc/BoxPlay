@@ -530,8 +530,11 @@ static func can_purchase(item_id: String,kind:String="") -> Dictionary:
 	if (kind=="stratagem" or str(def.get("category",""))=="stratagem") and StratagemData.STRATAGEMS.has(item_id):
 		var profile:=_get_save_data()
 		var rank:=int(profile.get_rank()) if profile else 1
-		if not StratagemData.unlocked_at_rank(item_id,rank):
+		if not StratagemData.unlocked_at_rank(item_id,rank,profile.get_unlocked_ids() if profile else []):
 			return {"ok":false,"reason":"РАНГ %d"%StratagemData.required_rank(item_id),"cost":{},"next_level":0}
+	if _kind(item_id,kind)=="weapon" and WeaponData.has_weapon(item_id):
+		var profile:=_get_save_data()
+		if profile and not profile.is_unlocked(item_id):return {"ok":false,"reason":"РАНГ %d"%int(WeaponData.get_weapon(item_id).get("rank",1)),"cost":{},"next_level":0}
 	var next_tier := get_next_tier(item_id,kind)
 	if next_tier.is_empty():
 		return {"ok": false, "reason": "МАКС. УРОВЕНЬ", "cost": {}, "next_level": get_level(item_id,kind)}
@@ -557,6 +560,9 @@ static func purchase_upgrade(item_id: String, persist: bool = true,kind:String="
 	if not branches.is_empty() and sd.has_method("get_upgrade_branch") and str(sd.get_upgrade_branch(key)).is_empty():
 		sd.set_upgrade_branch(key, str(branches[0].get("id", "a")), false)
 	sd.set_upgrade_level(key, next_lvl, persist)
+	var definition:=get_item_def(item_id,kind)
+	var tier:Dictionary=definition.get("tiers",[])[next_lvl-1]
+	sd.modification_acquired.emit(str(definition.get("name",item_id)),str(tier.get("title","Модификация")),next_lvl)
 	return {"ok": true, "item_id": item_id, "level": next_lvl, "cost": cost}
 
 

@@ -234,7 +234,7 @@ func open_loadout(roster:Dictionary,slot:int=1)->void:
 	_close_briefing();_refresh_mission_header()
 	current_support=""
 	local_slot=clampi(slot,1,MAX_PLAYERS);is_ready=false;all_ready=false;random_active=false
-	current_stratagems=StratagemData.normalize_selection(current_stratagems,_rank())
+	current_stratagems=StratagemData.normalize_selection(current_stratagems,_rank(),_owned_unlocks())
 	_roster=roster.duplicate(true);planned_first_goal=int(_roster.get(1,{}).get("first_goal",-1));planned_landing_site=int(_roster.get(1,{}).get("landing_site",0))
 	_drawer.hide()
 	_notice.text="СНАРЯЖЕНИЕ · СТРАТАГЕМЫ · ПОДГОТОВКА ОТРЯДА · ГОТОВНОСТЬ."
@@ -313,6 +313,10 @@ func _rank()->int:
 	var sd:=get_node_or_null("/root/SaveData")
 	return int(sd.get_rank()) if sd else 1
 
+func _owned_unlocks()->Array:
+	var sd:=get_node_or_null("/root/SaveData")
+	return sd.get_unlocked_ids() if sd else []
+
 func _weapon_unlocked(id:String)->bool:
 	if id in PRIMARY_WEAPONS or id in SECONDARY_WEAPONS or id in GRENADE_WEAPONS:return true
 	var data:=WeaponData.get_weapon(id)
@@ -345,7 +349,7 @@ func set_weapon(category:String,weapon_id:String)->void:
 		current_weapons[i]=weapon_id;_handle_loadout_modified()
 
 func set_stratagem(slot_index:int,stratagem_id:String)->void:
-	if slot_index<0 or slot_index>=STRATAGEM_SLOT_COUNT or not _available_stratagem_ids.has(stratagem_id) or not StratagemData.unlocked_at_rank(stratagem_id,_rank()):return
+	if slot_index<0 or slot_index>=STRATAGEM_SLOT_COUNT or not _available_stratagem_ids.has(stratagem_id) or not StratagemData.unlocked_at_rank(stratagem_id,_rank(),_owned_unlocks()):return
 	if current_stratagems[slot_index]!=stratagem_id:
 		var old_slot:=current_stratagems.find(stratagem_id)
 		if old_slot>=0:current_stratagems[old_slot]=current_stratagems[slot_index]
@@ -410,7 +414,7 @@ func _apply_preset(index:int)->void:
 	for i in CATEGORY_IDS.size():
 		var id:=str(weaps[i]) if i<weaps.size() else str(fallback.weapons[i])
 		current_weapons[i]=id if _choices(CATEGORY_IDS[i]).has(id) and _weapon_unlocked(id) else str(fallback.weapons[i])
-	current_stratagems=StratagemData.normalize_selection(strats,_rank())
+	current_stratagems=StratagemData.normalize_selection(strats,_rank(),_owned_unlocks())
 
 func select_preset(index:int)->void:
 	if index<0 or index>=3:return
@@ -457,7 +461,7 @@ func _find_duplicate_owner(sid:String)->String:
 	for key in _roster:
 		if int(key)==local_slot:continue
 		var other:Dictionary=_roster[key]
-		if bool(other.get("random",false)) or not StratagemData.unlocked_at_rank(sid,int(other.get("rank",1))):continue
+		if bool(other.get("random",false)) or not StratagemData.unlocked_at_rank(sid,int(other.get("rank",1)),other.get("unlocks",[])):continue
 		if sid in other.get("stratagems",[]):return str(other.get("name","ИГРОК %d"%int(key)))
 	return ""
 
@@ -727,7 +731,7 @@ func _refresh_roster_cards()->void:
 			st.dup.visible=not other.is_empty()
 			st.dup.text="также у "+other if not other.is_empty() else ""
 			st.dup.add_theme_color_override("font_color",MUTED)
-			var roles:=SquadRoles.roles_for(sid) if present and not rolled and StratagemData.unlocked_at_rank(sid,_rank() if local else rank) else []
+			var roles:=SquadRoles.roles_for(sid) if present and not rolled and StratagemData.unlocked_at_rank(sid,_rank() if local else rank,_owned_unlocks() if local else entry.get("unlocks",[])) else []
 			st.role.text=SquadRoles.names([roles[0]],true) if not roles.is_empty() else ""
 			st.role.visible=not roles.is_empty() and other.is_empty()
 			if not roles.is_empty() and not other.is_empty():
@@ -834,15 +838,15 @@ func _rebuild_drawer_list()->void:
 			var ga:=a in StratagemData.get_general_ids()
 			var gb:=b in StratagemData.get_general_ids()
 			if ga!=gb:return not ga
-		var aa:=_weapon_unlocked(a) if _drawer_kind=="weapon" else StratagemData.unlocked_at_rank(a,_rank()) and a not in StratagemData.get_general_ids()
-		var bb:=_weapon_unlocked(b) if _drawer_kind=="weapon" else StratagemData.unlocked_at_rank(b,_rank()) and b not in StratagemData.get_general_ids()
+		var aa:=_weapon_unlocked(a) if _drawer_kind=="weapon" else StratagemData.unlocked_at_rank(a,_rank(),_owned_unlocks()) and a not in StratagemData.get_general_ids()
+		var bb:=_weapon_unlocked(b) if _drawer_kind=="weapon" else StratagemData.unlocked_at_rank(b,_rank(),_owned_unlocks()) and b not in StratagemData.get_general_ids()
 		if aa!=bb:return aa
 		var ra:=int(WeaponData.get_weapon(a).get("rank",1)) if _drawer_kind=="weapon" else StratagemData.required_rank(a)
 		var rb:=int(WeaponData.get_weapon(b).get("rank",1)) if _drawer_kind=="weapon" else StratagemData.required_rank(b)
 		return ra<rb if ra!=rb else ordered.find(a)<ordered.find(b))
 	for id in choices:
 		var name:=_weapon_name(id) if _drawer_kind=="weapon" else str(StratagemData.get_stratagem(id).get("name",id))
-		var unlocked:=_weapon_unlocked(id) if _drawer_kind=="weapon" else StratagemData.unlocked_at_rank(id,_rank())
+		var unlocked:=_weapon_unlocked(id) if _drawer_kind=="weapon" else StratagemData.unlocked_at_rank(id,_rank(),_owned_unlocks())
 		var lock_text:=_weapon_lock_text(id) if _drawer_kind=="weapon" else "🔒 РАНГ %d"%StratagemData.required_rank(id)
 		if _drawer_kind=="stratagem" and id in StratagemData.get_general_ids():name+=" · ОБЩИЙ"
 		var req:=int(WeaponData.get_weapon(id).get("rank",1)) if _drawer_kind=="weapon" else StratagemData.required_rank(id)
@@ -899,7 +903,7 @@ func _refresh_preview()->void:
 		else:_drawer_stats.text="Данные отсутствуют";_drawer_detail.text=""
 	else:
 		var def:=StratagemData.get_stratagem(id);var mods:=UpgradeManager.get_stratagem_modifiers(id)
-		available=StratagemData.unlocked_at_rank(id,_rank())
+		available=StratagemData.unlocked_at_rank(id,_rank(),_owned_unlocks())
 		_drawer_name.text=str(def.get("name",id));_drawer_icon.texture=null;_strategy_preview.select_item(id)
 		var uses:=int(def.get("max_uses",-1))
 		_drawer_stats.text=StratagemData.format_combo(def.get("combo",[]))

@@ -8,6 +8,15 @@ extends RefCounted
 const REQUIRED_RANKS:Dictionary={
 	"reinforce":1,"resupply":1,"extraction":1,
 	"turret_m60":1,"barricade_sandbags":1,"flare":1,"artillery_105":1,
+	"prc25":6,"flak_m69":4,"pack_supply":2,"pack_medical":3,"pack_repair":4,"pack_survey":7,"pack_courier":6,"pack_screen":9,"field_lantern":3,"field_lure":4,"field_lotus":6,"field_stasis":7,"field_stretcher":11,"field_relay":8,"field_crossing":6,"support_smoke":8,"transport_evacuator":14,"bird_dog":5,"jeep_m151":4,
+	"turret_m2":8,"napalm_f4":9,"m79":10,"m60":8,"turret_mortar":12,
+	"flamethrower_m2a1":11,"ac47_spooky":16,"furry_mech":20,
+	"agent_orange":15,"turret_flamer":17,"turret_rocket":21,"b52":23,"m67":25
+}
+# Rank table from 1.4.15, only for one-time save migration and legacy ownership.
+const LEGACY_REQUIRED_RANKS:Dictionary={
+	"reinforce":1,"resupply":1,"extraction":1,
+	"turret_m60":1,"barricade_sandbags":1,"flare":1,"artillery_105":1,
 	"prc25":2,"flak_m69":2,"pack_supply":2,"pack_medical":3,"pack_repair":4,"pack_survey":5,"pack_courier":6,"pack_screen":9,"field_lantern":3,"field_lure":4,"field_lotus":5,"field_stasis":7,"field_stretcher":7,"field_relay":8,"field_crossing":6,"support_smoke":8,"transport_evacuator":11,"bird_dog":3,"jeep_m151":4,
 	"turret_m2":5,"napalm_f4":5,"m79":6,"m60":8,"turret_mortar":10,
 	"flamethrower_m2a1":11,"ac47_spooky":12,"furry_mech":13,
@@ -19,23 +28,23 @@ const STARTER_STRATAGEMS:Array[String]=["turret_m60","barricade_sandbags","flare
 static func required_rank(id:String)->int:
 	return int(REQUIRED_RANKS.get(id,99))
 
-static func unlocked_at_rank(id:String,rank:int)->bool:
-	return STRATAGEMS.has(id) and id not in RETIRED_FIELD_IDS and required_rank(id)<=rank
+static func unlocked_at_rank(id:String,rank:int,owned:Array=[])->bool:
+	return STRATAGEMS.has(id) and id not in RETIRED_FIELD_IDS and (required_rank(id)<=rank or (id in owned and int(LEGACY_REQUIRED_RANKS.get(id,99))<=rank))
 
 static func selectable_ids()->Array[String]:
 	var out:Array[String]=[]
 	out.append_array(get_turret_ids());out.append_array(get_strike_ids());out.append_array(get_equipment_ids())
 	return out
 
-static func unlocked_selectable(rank:int)->Array[String]:
+static func unlocked_selectable(rank:int,owned:Array=[])->Array[String]:
 	var out:Array[String]=[]
 	for id in selectable_ids():
-		if unlocked_at_rank(id,rank):out.append(id)
+		if unlocked_at_rank(id,rank,owned):out.append(id)
 	out.sort_custom(func(a:String,b:String)->bool:return required_rank(a)<required_rank(b))
 	return out
 
-static func normalize_selection(ids:Array,rank:int)->Array[String]:
-	var pool:=unlocked_selectable(rank)
+static func normalize_selection(ids:Array,rank:int,owned:Array=[])->Array[String]:
+	var pool:=unlocked_selectable(rank,owned)
 	var result:Array[String]=["","","",""]
 	for i in mini(4,ids.size()):
 		var id:=str(ids[i])

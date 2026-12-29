@@ -53,7 +53,7 @@ func _check_rank_table() -> void:
 
 func _check_weapon_rank_alignment() -> void:
 	var ids: Array[String] = WeaponData.get_all_ids()
-	_assert(ids.size() == 24, "Expected 24 weapons in WeaponData.WEAPONS, got %d" % ids.size())
+	_assert(ids.size() == 25, "Expected 25 weapons in WeaponData.WEAPONS, got %d" % ids.size())
 
 	var mismatches: int = 0
 	for wid in ids:
@@ -93,6 +93,7 @@ func _check_unlock_progression_with_xp() -> void:
 	var xp_r2: int = int(ProgressionData.get_rank_entry(2)["xp_required"])
 	var xp_r14: int = int(ProgressionData.get_rank_entry(14)["xp_required"])
 	var xp_r23: int = int(ProgressionData.get_rank_entry(23)["xp_required"])
+	var xp_r25: int = int(ProgressionData.get_rank_entry(25)["xp_required"])
 
 	# Gain XP to reach rank 2 -> m1_carbine unlocks
 	SaveData.add_xp(xp_r2, false)
@@ -109,8 +110,10 @@ func _check_unlock_progression_with_xp() -> void:
 	# Gain XP to reach rank 23 -> m67_recoilless unlocks
 	SaveData.add_xp(xp_r23 - xp_r14, false)
 	_assert(SaveData.get_rank() == 23, "Expected rank 23 at %d XP, got %d" % [xp_r23, SaveData.get_rank()])
-	_assert(SaveData.is_unlocked("m67_recoilless"), "m67_recoilless should be unlocked at rank 23")
-	_assert(SaveData.is_unlocked("m72_law"), "m72_law should be unlocked at rank 23")
+	_assert(not SaveData.is_unlocked("m67_recoilless"), "m67_recoilless should be locked at rank 23")
+	_assert(not SaveData.is_unlocked("m72_law"), "m72_law should be locked at rank 23")
+	SaveData.add_xp(xp_r25-xp_r23,false)
+	_assert(SaveData.is_unlocked("m67_recoilless") and SaveData.is_unlocked("m72_law"), "late gear is available by rank 25")
 
 	# Restore original SaveData.progress
 	SaveData.progress = backup_progress

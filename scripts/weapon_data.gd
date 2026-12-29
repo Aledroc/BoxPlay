@@ -283,7 +283,7 @@ const WEAPONS: Dictionary = {
 		"spread_deg": 2.0,
 		"range_px": 420.0,
 		"status": "burn",
-		"rank": 20,
+		"rank": 22,
 		"special": "illuminates_and_ignites"
 	},
 
@@ -469,7 +469,7 @@ const WEAPONS: Dictionary = {
 		"range_px": 560.0,
 		"blast_radius": 110.0,
 		"move_speed_mult": 0.8,
-		"rank": 23,
+		"rank": 25,
 		"special": "backblast_friendly_fire"
 	},
 	"m72_law": {
@@ -489,7 +489,7 @@ const WEAPONS: Dictionary = {
 		"range_px": 520.0,
 		"blast_radius": 120.0,
 		"move_speed_mult": 0.9,
-		"rank": 21,
+		"rank": 24,
 		"special": "disposable_5_shots"
 	}
 }
