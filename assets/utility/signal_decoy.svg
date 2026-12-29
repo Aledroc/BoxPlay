@@ -1,18 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-<!-- A fictional game signal object; decorative faceted case. -->
-<g stroke="#191e16" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round">
- <path d="M35 42 57 27 82 33 97 52 89 86 68 104 38 87 30 63Z" fill="#69734d"/>
- <path d="M35 42 57 27 82 33 97 52 68 64 30 63Z" fill="#c0af78"/>
- <path d="M68 64 97 52 89 86 68 104Z" fill="#42513c"/>
- <path d="M30 63 68 64 68 104 38 87Z" fill="#777e50"/>
- <path d="M36 65 64 67 64 88 43 84Z" fill="#30392b" stroke-width="2.8"/>
- <path d="M43 69 59 71 59 82 45 80Z" fill="#858e5f" stroke-width="1.6"/>
- <path d="M45 73l11 1m-10 3 10 1" stroke="#222b21" stroke-width="1.8"/>
- <path d="M64 37 78 34 88 42 76 48 62 45Z" fill="#33392b" stroke-width="2.5"/>
- <path d="M68 38 77 36 84 42 76 45 66 43Z" fill="#e2af55" stroke-width="1.6"/>
- <path d="M75 69l15-8-3 15-12 8z" fill="#394637" stroke-width="2.3"/>
- <path d="M78 71l9-5m-10 9 9-5m-10 9 9-5" stroke="#a8a176" stroke-width="1.5"/>
- <path d="M41 49l16-10m-9 12 9-6" stroke="#e1d09d" stroke-width="1.5"/>
- <path d="M43 89l12 6m17 3 7-5" stroke="#b8a774" stroke-width="1.6"/>
- <path d="M31 62l7-3m29 6 3-3" fill="none" stroke="#e4cf95" stroke-width="1.6"/>
+<!-- Black Lotus: fictional "Echo" game prop, painted silhouette only. -->
+<g stroke="#191d16" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M47 13 65 7 82 14 88 26 84 36 94 48 94 86 83 105 63 119 43 112 31 98 28 61 34 44 43 35 40 24Z" fill="#626b47" stroke-width="4"/>
+ <path d="M43 35 62 29 84 36 94 48 76 60 49 55 34 44Z" fill="#a9a16c" stroke-width="2.8"/>
+ <path d="M34 44 49 55 50 91 43 105 31 98 28 61Z" fill="#788056" stroke-width="2.6"/>
+ <path d="M49 55 76 60 75 98 63 115 43 108 50 91Z" fill="#606b47" stroke-width="2.6"/>
+ <path d="M76 60 94 48 94 86 83 105 63 115 75 98Z" fill="#414b35" stroke-width="2.6"/>
+ <path d="M31 91 49 100 74 105 88 95 83 105 63 119 43 112 31 98Z" fill="#343a2b" stroke-width="2.8"/>
+ <path d="M43 16 65 9 82 16 87 27 67 34 41 25Z" fill="#383e32" stroke-width="2.8"/>
+ <path d="M47 16 65 11 79 17 64 23 43 23Z" fill="#92977e" stroke-width="2"/>
+ <path d="M67 24 83 17 86 27 67 34 59 31Z" fill="#4a5141" stroke-width="1.8"/>
+ <path d="M39 41 58 34 72 39 70 48 55 51 41 46Z" fill="#30382b" stroke-width="2.5"/>
+ <path d="M47 41 57 37 66 40 65 44 55 47 46 44Z" fill="#d2a75d" stroke-width="1.5"/>
+ <path d="M52 62 72 65 71 91 64 96 53 92 50 82Z" fill="#272d22" stroke-width="2.4"/>
+ <path d="M55 65 69 68 68 87 63 91 56 88 54 80Z" fill="#79835c" stroke-width="1.6"/>
+ <path d="M57 69 66 71M57 74 66 76M58 79 66 81M58 84 65 86" fill="none" stroke="#252c21" stroke-width="2.2"/>
+ <path d="M80 66 90 60 90 77 80 84Z" fill="#313a2d" stroke-width="2"/>
+ <path d="M83 68 87 65M83 74 87 71M83 80 87 77" stroke="#9c9b73" stroke-width="1.8"/>
+ <path d="M34 59 43 63 43 80 34 76Z" fill="#a49b68" stroke-width="1.8"/>
+ <path d="M36 64 40 66M36 70 40 72" stroke="#554d35" stroke-width="1.5"/>
+ <path d="M37 48 45 52M31 63 32 73M51 102 59 105M80 102 86 97" fill="none" stroke="#c6bc8c" stroke-width="1.7"/>
+ <path d="M48 18 58 15M69 13 76 16" stroke="#d4cb9c" stroke-width="1.6"/>
+ <path d="M64 98 68 98 69 101 65 103 62 101Z" fill="#9d6d42" stroke-width="1.6"/>
 </g></svg>
