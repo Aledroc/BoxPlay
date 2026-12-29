@@ -89,6 +89,17 @@ func run()->void:
   mgr.drop_for(p);v._sync_visuals(.04)
   # Retain clean field state for the next independent pickup.
   mgr.packs.erase(uid);mgr._sync_art()
+ # Two remaining older hero atlases have a different skeleton.
+ # Confirm fitted art is safe, without claiming their unsupported gesture.
+ for skin in ["chief","deadpool"]:
+  p.skin_id=skin;v.character_skin="auto";v._sync_visuals(.04)
+  var id:int=mgr.deliver("pack_medical",origin,{})
+  p.global_position=mgr.packs[id].pos;p.facing_direction=Vector2.UP
+  var e:=InputEventKey.new();e.keycode=KEY_E;e.pressed=true;w._input(e)
+  v._sync_visuals(.04)
+  var board:Node2D=v._backwear_board
+  check(mgr._owned(p.player_index)==id and not v._body_rig.uses_reference_pose() and not p.is_fitting_backwear() and is_instance_valid(board) and board.wear.visible and not board.bag.visible,"legacy "+skin+" retains correct fitted picture without incompatible gesture")
+  mgr.drop_for(p);v._sync_visuals(.04);mgr.packs.erase(id);mgr._sync_art()
  if not dst.is_empty():
   var f:=FileAccess.open(dst+"/poses.json",FileAccess.WRITE);f.store_string(JSON.stringify(records));f.close()
  print("SUPPORT_FIT_RESULT failures=",failures," poses=",records.size())

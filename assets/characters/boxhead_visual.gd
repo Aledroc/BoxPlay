@@ -87,6 +87,7 @@ var _body_rig: Node2D
 var _backwear_board:Node2D
 var _backwear_id:=""
 var _backwear_age:=-1.
+var _backwear_fit_at_ms:=0
 const BACKWEAR_BOARDS:Dictionary={
  "prc25":"res://assets/stratagems/supply_flight/profile_study/pose_board.gd",
  "flak_m69":"res://assets/stratagems/vest_study/pose_board.gd",
@@ -500,30 +501,45 @@ func _update_queen_motion(delta:float)->void:
 
 func _clear_backwear_visual()->void:
 	if is_instance_valid(_backwear_board):_backwear_board.release_live()
-	_backwear_board=null;_backwear_id="";_backwear_age=-1.
+	_backwear_board=null;_backwear_id="";_backwear_age=-1.;_backwear_fit_at_ms=0
 
 func is_fitting_backwear()->bool:
 	return is_instance_valid(_backwear_board) and _backwear_age>=0.
 
 func _sync_backwear(actor:Node,dir8:int,delta:float,suspended:bool)->bool:
 	var id:=str(actor.get_meta("operation_backwear",""))
-	if id!=_backwear_id:
+	var field_pack:=id.begins_with("pack_") and BACKWEAR_BOARDS.has(id)
+	var requested:=bool(actor.get_meta("operation_backwear_animate",false))
+	var network_actor:bool=actor.is_remote_controlled or actor.is_network_puppet
+	# A fresh confirmed pickup of the same kind after a drop may arrive
+	# between draw frames. Consume this one-shot flag just as for a new ID.
+	if id!=_backwear_id or (field_pack and requested):
 		_clear_backwear_visual()
 		if not BACKWEAR_BOARDS.has(id):return false
 		_backwear_id=id
 		_backwear_board=load(BACKWEAR_BOARDS[id]).new()
 		_backwear_board.live_mode=true
 		# The vest gesture has two approved moving views. Its fitted art has all eight.
-		if id in ["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen"]:_backwear_board.pack_id=id
+		if field_pack:_backwear_board.pack_id=id
 		_backwear_board.target_direction=dir8 if id!="flak_m69" else (0 if dir8 in [0,4] else 1)
 		_backwear_board.expanded_hand_views=id=="prc25"
 		add_child(_backwear_board)
 		_backwear_board.bind_live(_body_rig)
 		for art in _backwear_board.fitted_art():art.material=_illustration_light
-		_backwear_age=0. if bool(actor.get_meta("operation_backwear_animate",false)) and _body_rig.uses_reference_pose() and not actor.is_remote_controlled and not actor.is_network_puppet else -1.
+		_backwear_age=0. if requested and _body_rig.uses_reference_pose() and (field_pack or not network_actor) else -1.
+		_backwear_fit_at_ms=int(actor.get_meta("operation_backwear_fit_at_ms",0))
 		actor.set_meta("operation_backwear_animate",false)
+		if actor.has_meta("operation_backwear_fit_at_ms"):actor.remove_meta("operation_backwear_fit_at_ms")
 	if not is_instance_valid(_backwear_board):return false
 	if suspended:_backwear_age=-1.
+	# Replica dressing only affects presentation. Do not bend a running,
+	# mounted, occupied or interrupted actor, or resume a long offscreen
+	# gesture after the rest of the squad has already moved on.
+	if field_pack and network_actor and _backwear_age>=0.:
+		if actor.velocity.length()>22. or actor.is_diving or actor.is_stunned() or actor.is_healing or actor.is_aiding_ally() or actor.carrying_cargo or actor.stratagem_input_active or actor.stratagem_holding or actor.brush_clear_timer>0. or is_instance_valid(actor.network_mech) or actor.confirmed_shot_pose>0.:
+			_backwear_age=-1.
+		elif _backwear_fit_at_ms>0:
+			_backwear_age=maxf(_backwear_age,float(Time.get_ticks_msec()-_backwear_fit_at_ms)/1000.)
 	if _backwear_age>=0.:
 		_backwear_age+=delta
 		if _backwear_age<_backwear_board.duration():
@@ -600,6 +616,9 @@ func _sync_visuals(delta: float) -> void:
 	var dead: bool = bool(parent.get("is_dead")) and not suspended
 	if dead:
 		_backwear_age=-1.
+		if parent is PlayerEntity:
+			parent.set_meta("operation_backwear_animate",false)
+			if parent.has_meta("operation_backwear_fit_at_ms"):parent.remove_meta("operation_backwear_fit_at_ms")
 		if is_instance_valid(_backwear_board):_clear_backwear_visual()
 		if _actor_light_occluder:_actor_light_occluder.set_meta("occluder_alive",false);_actor_light_occluder.visible=false
 		if _actor_sky_shadow:_actor_sky_shadow.hide();GameGroundShadow.hide_actor_local_cast(_actor_sky_shadow)

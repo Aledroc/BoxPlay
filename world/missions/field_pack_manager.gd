@@ -214,6 +214,9 @@ func interact(p:PlayerEntity,drop:bool=false)->bool:
    var rec:Dictionary=packs[int(a.id)]
    rec.owner=slot;rec.pos=p.global_position
    world._equip_operation_backwear(p,rec.kind)
+   # A confirmed take starts the cosmetic gesture even for the host's
+   # remote-controlled actor. The timestamp is local presentation state.
+   _mark_fit(p,true)
    _sync_art();return true
   "use":
    var rec:Dictionary=packs[int(a.id)];var q:=world._get_player_by_index(int(a.target))
@@ -239,7 +242,8 @@ func drop_for(p:PlayerEntity)->void:
  if uid==0:return
  if packs[uid].kind=="pack_courier":courier.release_for(p,uid)
  var rec:Dictionary=packs[uid];rec.owner=0;rec.pos=p.global_position
- if is_pack(str(p.get_meta("operation_backwear",""))):world._equip_operation_backwear(p,"")
+ if is_pack(str(p.get_meta("operation_backwear",""))):
+  world._equip_operation_backwear(p,"");_mark_fit(p,false)
  _sync_art()
 
 func _end(slot:int,complete:bool)->void:
@@ -407,10 +411,20 @@ func request_state()->PackedFloat32Array:
  for slot in repair_requests:
   var r:Dictionary=repair_requests[slot];wire.append_array(PackedFloat32Array([slot,r.id,r.driver,r.ttl,r.pos.x,r.pos.y]))
  return wire
+func _mark_fit(p:PlayerEntity,animate:bool)->void:
+ p.set_meta("operation_backwear_animate",animate)
+ if animate:p.set_meta("operation_backwear_fit_at_ms",Time.get_ticks_msec())
+ elif p.has_meta("operation_backwear_fit_at_ms"):p.remove_meta("operation_backwear_fit_at_ms")
+
 func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array,requests:PackedFloat32Array=PackedFloat32Array(),surveys:PackedFloat32Array=PackedFloat32Array(),memories:PackedFloat32Array=PackedFloat32Array(),screens:PackedInt32Array=PackedInt32Array())->void:
  if not world._is_lan_client() or wire.size()%9!=0 or poses.size()%8!=0 or requests.size()%6!=0:return
  repair_requests.clear()
  for i in range(0,requests.size(),6):repair_requests[int(requests[i])]={"id":int(requests[i+1]),"driver":int(requests[i+2]),"ttl":requests[i+3],"pos":Vector2(requests[i+4],requests[i+5])}
+ # Only a previously observed ground record becoming owned is a new
+ # pickup on a replica. A first/late snapshot already wearing the item
+ # restores the fitted drawing without playing the past gesture.
+ var previous_owners:Dictionary={}
+ for uid in packs:previous_owners[uid]=int(packs[uid].owner)
  packs.clear()
  for i in range(0,wire.size(),9):
   var kind:=int(wire[i+1])
@@ -419,8 +433,13 @@ func apply_state(wire:PackedFloat32Array,poses:PackedFloat32Array,requests:Packe
  for p in world.players:
   if not is_instance_valid(p):continue
   var id:=_owned(p.player_index);var old:=str(p.get_meta("operation_backwear",""))
-  if id>0 and old!=str(packs[id].kind):p.set_meta("operation_backwear",packs[id].kind);p.set_meta("operation_backwear_animate",false)
-  elif id==0 and is_pack(old):p.set_meta("operation_backwear","");p.set_meta("operation_backwear_animate",false)
+  if id>0:
+   var picked:bool=previous_owners.get(id,-1)==0 and not p.is_dead and not p.airlift_active
+   if old!=str(packs[id].kind) or picked:
+    p.set_meta("operation_backwear",packs[id].kind)
+    _mark_fit(p,picked)
+  elif is_pack(old):
+   p.set_meta("operation_backwear","");_mark_fit(p,false)
  var next:Dictionary={}
  for i in range(0,poses.size(),8):
   var slot:=int(poses[i]);var p:=world._get_player_by_index(slot);var q:=world._get_player_by_index(int(poses[i+2]))
