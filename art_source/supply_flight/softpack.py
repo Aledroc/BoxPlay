@@ -104,6 +104,37 @@ def uv(i, pitch=0., kind="radio"):
     elif ix in (2,6):
      z+=patch([(.06,.099),(.27,.055),(.63,.17),(.91,.12),(.85,.23),(.39,.20)],top)
      z+=ll([(.10,.72),(.29,.64),(.41,.64)],1.,'#384c39')
+   elif mode in ('medcase','toolcase','mapcase','foldercase','screencase','cargo') and ix in (0,2,4,6):
+    # The outer panels are real projected faces on each different bag,
+    # not a screen-facing decal. Broad stitch lines survive game scale.
+    z+=patch([(.06,.08),(.94,.08),(.94,.90),(.06,.90)],top,1.15)
+    z+=patch([(.08,.09),(.92,.09),(.92,.20),(.08,.20)],brighter)
+    if ix==4:
+     if mode=='medcase':
+      z+=patch([(.16,.27),(.84,.27),(.84,.83),(.16,.83)],'#e4dbbd',1.0)
+      z+=patch([(.40,.30),(.60,.30),(.60,.46),(.77,.46),(.77,.63),(.60,.63),(.60,.80),(.40,.80),(.40,.63),(.23,.63),(.23,.46),(.40,.46)],'#a24c3c',.75)
+     elif mode=='toolcase':
+      z+=patch([(.09,.26),(.91,.26),(.91,.42),(.09,.42)],'#473d2d',.9)
+      z+=patch([(.24,.42),(.40,.42),(.40,.60),(.24,.60)],'#d6bb84',1.0)
+      z+=patch([(.60,.42),(.76,.42),(.76,.60),(.60,.60)],'#d6bb84',1.0)
+      z+=ll([(.13,.74),(.87,.74)],1.5,'#4e4934')
+     elif mode=='mapcase':
+      z+=patch([(.13,.27),(.87,.27),(.87,.77),(.13,.77)],'#d4c896',1.0)
+      z+=patch([(.50,.29),(.75,.52),(.50,.74),(.25,.52)],'#58786f',.9)
+      z+=ll([(.50,.37),(.50,.67)],1.25,'#efe0b3')
+     elif mode=='foldercase':
+      z+=patch([(.11,.23),(.68,.23),(.89,.41),(.89,.83),(.11,.83)],'#e3d3a9',.9)
+      z+=patch([(.68,.23),(.68,.41),(.89,.41)],'#b9a371',.7)
+      z+=ll([(.21,.55),(.78,.55)],1.3,'#635b40')
+      z+=ll([(.21,.70),(.75,.70)],1.3,'#635b40')
+     elif mode=='screencase':
+      z+=patch([(.13,.24),(.87,.24),(.78,.72),(.50,.86),(.22,.72)],'#b3b58a',1.4)
+      z+=patch([(.24,.34),(.76,.34),(.68,.64),(.50,.74),(.32,.64)],'#65796d',1.1)
+      z+=ll([(.32,.48),(.50,.60),(.69,.46)],1.8,'#e1d5a5')
+     elif mode=='cargo':
+      z+=patch([(.18,.16),(.38,.16),(.38,.90),(.18,.90)],'#b4a375',1.)
+      z+=patch([(.62,.16),(.82,.16),(.82,.90),(.62,.90)],'#b4a375',1.)
+      z+=ll([(.09,.45),(.91,.45)],1.4,'#4b5437')
    elif mode=='pouch' and ix in (2,4,6,0):
     z+=patch([(.04,.095),(.44,.035),(.93,.09),(.86,.41),(.49,.50),(.12,.40)],'#ad9e69',1.2)
     z+=ll([(.20,.15),(.47,.10),(.72,.14)],.85,'#c7b986')
@@ -116,9 +147,40 @@ def uv(i, pitch=0., kind="radio"):
   hull=silhouette(rings[0]+med+rings[1],base,2.95 if mode=='main' else 2.12)
   add(mean_depth(rings[0]+rings[1]),hull+''.join(v for _,v in ordered))
  # Packs share the five big visual values of existing soldier props: ink, olive shade, canvas, wheat light and one bronze clasp.
- body('bag',0,23.5,19.,12.4,6.,45.,5.6,'#74784e','#a09b69','#566348','#c0ad78','main')
- body('left zip',-18.2,22.,4.7,7.3,18.3,38.,2.2,'#766f4c','#998660','#526049','#a79c70','pouch')
- body('right pouch',18.4,22.,4.9,6.6,21.8,42.,2.4,'#81926b','#9ca779','#5d7358','#afb185','pouch')
+ # Keep the inner contact plane close to z=11 and the shoulder strap
+ # anchors unchanged; only the silhouette away from the torso varies.
+ if kind=='radio':
+  body('bag',0,23.5,19.,12.4,6.,45.,5.6,'#74784e','#a09b69','#566348','#c0ad78','main')
+  body('left zip',-18.2,22.,4.7,7.3,18.3,38.,2.2,'#766f4c','#998660','#526049','#a79c70','pouch')
+  body('right pouch',18.4,22.,4.9,6.6,21.8,42.,2.4,'#81926b','#9ca779','#5d7358','#afb185','pouch')
+ elif kind=='supply':
+  body('canvas',0,23.5,19.,12.4,6.,45.,5.6,'#74784e','#a09b69','#566348','#c0ad78','main')
+  body('double freight pocket',0,36.,16.,5.,23.,44.,2.6,'#686d45','#b5a56d','#4e573a','#94905f','cargo')
+  body('canteen',-18.1,23.,5.3,6.2,21.,40.,3.,'#75835f','#9da97d','#4e624b','#a9af80','pouch')
+ elif kind=='medical':
+  body('soft medic pack',0,22.2,17.5,11.1,5.,43.,4.1,'#886e56','#aa8f6c','#5e5240','#bdab88','main')
+  body('cream medical satchel',0,34.,15.,6.5,11.,40.,3.4,'#c7b99b','#ded4b6','#948069','#dacdb0','medcase')
+  body('bandage sleeve',18.,24.,4.3,5.1,21.,36.,2.2,'#d1c5a5','#eadabb','#8c8068','#dfcfaa','pouch')
+ elif kind=='repair':
+  body('tool roll base',0,22.5,18.5,11.4,6.,44.,3.2,'#8b704b','#b59863','#5f5238','#c1a577','main')
+  body('rigid lower toolbox',0,34.8,18.,7.1,22.,43.,2.,'#80613e','#b4915d','#554735','#ac8c56','toolcase')
+  body('side leather sleeve',-19.,24.,4.4,5.2,8.,41.,1.9,'#806146','#a98458','#564330','#bea06b','pouch')
+  grip=[(-10.,9.,25.),(-10.,-1.,25.),(10.,-1.,25.),(10.,9.,25.)]
+  add(mean_depth(grip),line(grip,5.1,INK)+line(grip,2.4,'#ba9b69'))
+ elif kind=='survey':
+  body('tall survey satchel',0,21.8,15.2,10.7,2.,46.,3.9,'#5e7964','#8ba187','#42584b','#9fb298','main')
+  body('map instrument case',1.4,33.,10.5,5.,12.,32.,2.4,'#587468','#9fb3a0','#3d564d','#91a795','mapcase')
+  body('long map tube',-17.3,24.,5.5,6.4,-5.,42.,4.,'#9b946d','#c8bc8e','#697358','#d2c49b','pouch')
+  body('tube cap',-17.3,24.,6.1,6.7,-6.,2.,3.9,'#747a59','#a4a17b','#515b45','#b7b28a','pouch')
+ elif kind=='courier':
+  body('slim document bag',0,19.5,18.5,8.4,5.,45.,2.6,'#a59471','#c3b38b','#695d46','#cbbb95','main')
+  body('document portfolio',0,29.3,17.,3.8,10.,42.,1.8,'#aa9068','#d0b98b','#716048','#c7b18b','foldercase')
+  body('side pencil case',18.,22.,3.4,4.5,23.,41.,1.2,'#847652','#b4a377','#655d43','#c2ad80','pouch')
+ elif kind=='screen':
+  body('padded carrier',0,22.4,19.,11.3,5.,45.,4.,'#667151','#87966d','#47543b','#9fa781','main')
+  body('broad protective panel',0,34.1,19.7,5.9,8.,42.,3.2,'#586e60','#87998b','#3d524a','#8ca398','screencase')
+  body('buffer shoulder block',0,25.4,17.7,6.1,3.,10.,2.4,'#555f46','#859175','#424d39','#99a27e','pouch')
+ else:raise ValueError(kind)
  roll_start=len(shapes)
  # A folded blanket, not a flat cylinder icon. Each end gets its own visible coiled fibre face.
  rx=5.8;rz=6.9;yc=3.0;zc=22.8;xx=24.6
@@ -161,7 +223,7 @@ def uv(i, pitch=0., kind="radio"):
   A=[(x-thick,y,z) for x,y,z in vv];B1=[(x+thick,y,z) for x,y,z in vv[::-1]]
   v=mark(A+B1,'#778563',1.45)+line([(e[0]-.7,e[1]-.25,e[2]) for e in vv[:min(4,len(vv))]],.82,'#d4c393')
   straps.append((mean_depth(vv),v))
- main=''.join(v for _,v in sorted(shapes,key=lambda it:it[0]))+roll
+ main=''.join(v for _,v in sorted(shapes,key=lambda it:it[0]))+(roll if kind in ('radio','supply') else '')
  if kind=='screen':
   for old,new in {'#74784e':'#656742','#a09b69':'#96945f','#566348':'#494e38','#999665':'#92905d','#73805a':'#676e4c','#808962':'#7b8058','#81926b':'#80875a','#5d7358':'#536042'}.items():main=main.replace(old,new)
  if kind=='courier':
