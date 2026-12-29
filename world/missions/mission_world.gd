@@ -1459,7 +1459,7 @@ func _nearest_archive_action(actor:PlayerEntity,radius:float,local_range:=false)
 			if option.is_empty():continue
 			var cargo_slot:=int(option.get("cargo_slot",0))
 			if cargo_slot>0:
-				if not actor.carrying_cargo or actor.player_index!=cargo_slot:continue
+				if actor.player_index!=cargo_slot or (not actor.carrying_cargo and not bool(option.get("packed",false))):continue
 			elif actor.carrying_cargo:continue
 			var d:=actor.global_position.distance_to(Vector2(option.pos))
 			if d>best or (local_range and d>float(option.radius)):continue
@@ -1476,7 +1476,7 @@ func _perform_archive_action(actor:PlayerEntity,token:int)->bool:
 	if option.is_empty():return false
 	var cargo_slot:=int(option.get("cargo_slot",0))
 	if cargo_slot>0:
-		if not actor.carrying_cargo or actor.player_index!=cargo_slot:return false
+		if actor.player_index!=cargo_slot or (not actor.carrying_cargo and not bool(option.get("packed",false))):return false
 	elif actor.carrying_cargo:return false
 	if not job.perform_physical(token&3,actor):return false
 	_apply_side_rows()
@@ -1485,7 +1485,7 @@ func _perform_archive_action(actor:PlayerEntity,token:int)->bool:
 
 func _request_archive_action(actor:PlayerEntity)->bool:
 	if not _archive_actor_eligible(actor):return false
-	var nearby:=_nearest_archive_action(actor,48.,true)
+	var nearby:=_nearest_archive_action(actor,54.,true)
 	if nearby.is_empty():return false
 	if _is_lan_client():
 		get_node("/root/NetworkManager").send_client_context_action("archive_record",int(nearby.token))
@@ -1689,7 +1689,7 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 		physical=dispatch_action;physical_radius=float(dispatch_action.offer.radius)
 	if not medical_stock.is_empty() and (physical.is_empty() or float(medical_stock.distance)<float(physical.distance)):
 		physical=medical_stock;physical_radius=float(medical_stock.offer.radius)
-	var diary_handoff:=actor.carrying_cargo and not archive.is_empty() and int(archive.offer.get("cargo_slot",0))==actor.player_index
+	var diary_handoff:=not archive.is_empty() and int(archive.offer.get("cargo_slot",0))==actor.player_index and (actor.carrying_cargo or bool(archive.offer.get("packed",false)))
 	if diary_handoff:
 		physical=archive;physical_radius=float(archive.offer.radius)
 	var use_physical:bool=not physical.is_empty() and (diary_handoff or nearest.is_empty() or (float(nearest.distance)>50. and float(physical.distance)<float(nearest.distance)))
@@ -1697,7 +1697,7 @@ func _update_dispatch_prompt(actor:PlayerEntity)->void:
 		var offer:Dictionary=physical.offer
 		at=Vector2(offer.pos)
 		var stock_action:=bool(physical.get("stock_action",false))
-		var handoff:=int(offer.get("cargo_slot",0))==actor.player_index and actor.carrying_cargo
+		var handoff:=int(offer.get("cargo_slot",0))==actor.player_index and (actor.carrying_cargo or bool(offer.get("packed",false)))
 		var ready:bool=float(physical.distance)<=physical_radius and (_archive_actor_eligible(actor) if handoff else (_medical_stock_eligible(actor) if stock_action else _medical_search_eligible(actor)))
 		caption=("[E] " if ready else "ПОДОЙДИТЕ · ")+str(offer.caption)
 		if stock_action and float(physical.distance)<=physical_radius and actor.medkits>=PlayerEntity.MAX_MEDKITS:
@@ -6267,7 +6267,7 @@ func _aid_patient_needs(patient:PlayerEntity)->bool:
 func _aid_context_available(actor:PlayerEntity)->bool:
 	if not _aid_helper_available(actor):return false
 	if field_terminal_enabled() and not _nearest_field_terminal_offer(actor,50.).is_empty():return false
-	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,48.,true).is_empty() or not _nearest_rescue_prepare(actor,34.,true).is_empty() or not _nearest_capture_prepare(actor,42.,true).is_empty() or not _nearest_dispatch_action(actor,42.,true).is_empty():return false
+	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,54.,true).is_empty() or not _nearest_rescue_prepare(actor,34.,true).is_empty() or not _nearest_capture_prepare(actor,42.,true).is_empty() or not _nearest_dispatch_action(actor,42.,true).is_empty():return false
 	if _medical_stock_eligible(actor) and not _nearest_medical_stock(actor,36.).is_empty():return false
 	if not _nearest_rescue_target(actor).is_empty() or _escort_near_obstacle(actor):return false
 	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor):return false

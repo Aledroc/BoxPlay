@@ -27,6 +27,8 @@ var stage:=0
 var elapsed:=0.0
 var carrier:PlayerEntity
 var carrier_slot:=0
+# Real pack UID on authority, -1 sentinel on replica. The diary is never copied.
+var courier_id:=0
 var ignore_player:PlayerEntity
 var layout_retry:=0.0
 var state:Dictionary={}
@@ -42,7 +44,11 @@ func physical_offer(index:int)->Dictionary:
 	if index==1 and stage==1 and carrier_slot==0:
 		return {"pos":book_pos,"radius":32.,"caption":"ПОДОБРАТЬ ЖУРНАЛ"}
 	if index==2 and stage==1 and carrier_slot>0:
-		return {"pos":receiver_pos,"radius":42.,"caption":"ПЕРЕДАТЬ ЖУРНАЛ","cargo_slot":carrier_slot}
+		var radius:=42.
+		if courier_id!=0 and is_instance_valid(world.field_packs):
+			var uid:int=world.field_packs._owned(carrier_slot)
+			radius+=world.field_packs.courier.delivery_bonus(uid)
+		return {"pos":receiver_pos,"radius":radius,"caption":"ПЕРЕДАТЬ ЖУРНАЛ ИЗ СВЯЗКИ" if courier_id!=0 else "ПЕРЕДАТЬ ЖУРНАЛ","cargo_slot":carrier_slot,"packed":courier_id!=0}
 	return {}
 
 func perform_physical(index:int,actor:PlayerEntity)->bool:
@@ -50,7 +56,10 @@ func perform_physical(index:int,actor:PlayerEntity)->bool:
 	var offer:=physical_offer(index)
 	if offer.is_empty() or actor.global_position.distance_to(Vector2(offer.pos))>float(offer.radius):return false
 	if index==2:
-		if carrier!=actor or carrier_slot!=actor.player_index or not actor.carrying_cargo or actor.cargo_texture!=DIARY:return false
+		if carrier!=actor or carrier_slot!=actor.player_index:return false
+		if courier_id!=0:
+			if not world.field_packs.courier.owns_diary(courier_id,self,actor):return false
+		elif not actor.carrying_cargo or actor.cargo_texture!=DIARY:return false
 		_deliver(true)
 	elif actor.carrying_cargo:return false
 	elif index==0:
@@ -62,6 +71,36 @@ func perform_physical(index:int,actor:PlayerEntity)->bool:
 	_update_art()
 	return true
 
+func courier_candidate(player:PlayerEntity)->bool:
+	return ready and not done and stage==1 and carrier_slot==0 and courier_id==0 and is_instance_valid(book) and book.visible and not book.is_queued_for_deletion() and (world._is_lan_client() or not is_instance_valid(carrier) and ignore_player!=player)
+
+func pack_for_courier(player:PlayerEntity,id:int)->bool:
+	if world._is_lan_client() or id<=0 or not courier_candidate(player) or not player.carrying_cargo or player.carrying_shell or player.global_position.distance_to(book_pos)>42.:return false
+	carrier=player;carrier_slot=player.player_index;courier_id=id;ignore_player=null
+	_observe_carrier_position();_update_art()
+	return true
+
+func release_courier(id:int,player:PlayerEntity)->void:
+	if courier_id!=id or id<=0:
+		world.field_packs.courier.clear_diary(id,self);return
+	var point:=player.global_position if is_instance_valid(player) else _carrier_last_position
+	# A dropped pack and its diary must not compete for the same E prompt.
+	# Prefer a nearby, connected dry point; fall back to the original safe anchor.
+	if is_instance_valid(player) and world.mission_cargo_ground_valid(point):
+		for i in 12:
+			var candidate:=point+Vector2.from_angle(TAU*float(i)/12.)*58.
+			if world.mission_cargo_ground_valid(candidate) and world._trophy_drop_reachable(point,candidate):
+				point=candidate;break
+	_restore_ground_position(point if point.is_finite() else book_pos)
+	world.field_packs.courier.clear_diary(id,self)
+	carrier=null;carrier_slot=0;ignore_player=player
+	_update_art()
+
+func transfer_courier(id:int,receiver:PlayerEntity)->bool:
+	if world._is_lan_client() or courier_id!=id or not world.field_packs.courier.owns_diary(id,self,carrier) or not is_instance_valid(receiver) or receiver.carrying_cargo:return false
+	world.field_packs.courier.clear_diary(id,self)
+	_pick_up(receiver);_update_art();return true
+
 func _pick_up(player:PlayerEntity)->void:
 	ignore_player=null
 	carrier=player;carrier_slot=player.player_index
@@ -69,7 +108,9 @@ func _pick_up(player:PlayerEntity)->void:
 	world.set_carrying(player,true);player.carrying_shell=false;player.cargo_texture=DIARY
 
 func _deliver(physical:bool)->void:
-	world.set_carrying(carrier,false);carrier=null;carrier_slot=0
+	if courier_id>0:world.field_packs.courier.clear_diary(courier_id,self)
+	else:world.set_carrying(carrier,false)
+	carrier=null;carrier_slot=0
 	book_pos=receiver_pos+Vector2(-9.,4.);stage=2;elapsed=0.
 	if physical:state["field_terminal_received"]=true
 	world._notify("ПОЛЕВОЙ ЖУРНАЛ: записи переданы · ПРИЁМКА" if physical else "ПОЛЕВОЙ ЖУРНАЛ: записи доставлены, подтвердите приём")
@@ -124,14 +165,15 @@ func _observe_carrier_position()->void:
 	if world.mission_cargo_ground_valid(_carrier_last_position):book_pos=_carrier_last_position
 
 func put_down(player:PlayerEntity)->void:
-	if not is_instance_valid(carrier) or carrier!=player:return
+	if courier_id!=0 or not is_instance_valid(carrier) or carrier!=player:return
 	_restore_ground_position(player.global_position)
 	world.set_carrying(player,false)
 	carrier=null;carrier_slot=0;ignore_player=player
 	_update_art()
 
 func cleanup()->void:
-	if is_instance_valid(carrier):put_down(carrier)
+	if courier_id>0:release_courier(courier_id,carrier if is_instance_valid(carrier) else null)
+	elif is_instance_valid(carrier):put_down(carrier)
 
 func tick(delta:float)->void:
 	if done or world._is_lan_client():return
@@ -150,8 +192,10 @@ func tick(delta:float)->void:
 					world._notify("ПОЛЕВОЙ ЖУРНАЛ: найдены записи о погоде, доставьте их архивисту")
 		1:
 			var alive:Array=world.get_alive_players()
+			if is_instance_valid(ignore_player) and ignore_player.global_position.distance_to(book_pos)>32.:ignore_player=null
 			if carrier_slot>0 and (not is_instance_valid(carrier) or carrier not in alive):
-				if is_instance_valid(carrier):put_down(carrier)
+				if courier_id>0:release_courier(courier_id,carrier if is_instance_valid(carrier) else null)
+				elif is_instance_valid(carrier):put_down(carrier)
 				else:
 					_restore_ground_position(_carrier_last_position)
 					carrier_slot=0;carrier=null
@@ -194,7 +238,7 @@ func progress()->float:
 func status()->String:
 	match stage:
 		0:return "E · ОСМОТРЕТЬ ПОСТ" if world.field_terminal_enabled() and not bool(state.get("field_terminal_started",false)) else "ОСМОТР %d%%"%roundi(elapsed/HOLD*100.)
-		1:return ("ДОСТАВКА · E У СТОЛА" if world.field_terminal_enabled() else "ДОСТАВКА") if carrier_slot>0 else ("E · ПОДОБРАТЬ ЖУРНАЛ" if world.field_terminal_enabled() else "ПОДБОР")
+		1:return ("СВЯЗКА · "+("E У СТОЛА" if world.field_terminal_enabled() else "ДОСТАВКА")) if courier_id!=0 else ("ДОСТАВКА · E У СТОЛА" if world.field_terminal_enabled() else "ДОСТАВКА") if carrier_slot>0 else ("E · ПОДОБРАТЬ ЖУРНАЛ" if world.field_terminal_enabled() else "ПОДБОР")
 		2:return "ПРИЁМ %d%%"%roundi(elapsed/CLOSE_HOLD*100.)
 	return "ГОТОВО"
 
@@ -223,14 +267,14 @@ func rings()->Array[Vector4]:
 func wire_size()->int:return PACK_SIZE
 func pack()->PackedByteArray:
 	var b:=PackedByteArray();b.resize(PACK_SIZE)
-	b[0]=stage|(128 if ready else 0);b[1]=roundi(clampf(elapsed/(CLOSE_HOLD if stage>=2 else HOLD),0.,1.)*255.);b[2]=carrier_slot
+	b[0]=stage|(128 if ready else 0);b[1]=roundi(clampf(elapsed/(CLOSE_HOLD if stage>=2 else HOLD),0.,1.)*255.);b[2]=carrier_slot|(128 if courier_id!=0 else 0)
 	for i in 3:
 		var p:Vector2=[zone,receiver_pos,book_pos][i]
 		b.encode_u16(3+i*4,roundi(p.x*4.));b.encode_u16(5+i*4,roundi(p.y*4.))
 	return b
 func unpack(b:PackedByteArray)->void:
 	if b.size()!=PACK_SIZE:return
-	stage=b[0]&127;ready=bool(b[0]&128);done=stage==3;carrier_slot=int(b[2])
+	stage=b[0]&127;ready=bool(b[0]&128);done=stage==3;carrier_slot=int(b[2])&7;courier_id=-1 if bool(b[2]&128) else 0
 	elapsed=float(b[1])*(CLOSE_HOLD if stage>=2 else HOLD)/255.
 	var locations:Array[Vector2]=[]
 	for i in 3:locations.append(Vector2(b.decode_u16(3+i*4),b.decode_u16(5+i*4))*.25)

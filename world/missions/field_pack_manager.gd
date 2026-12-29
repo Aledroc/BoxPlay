@@ -39,7 +39,7 @@ func _eligible(p:PlayerEntity,allow_cargo:bool=false)->bool:
 func _context(p:PlayerEntity,allow_jeep:bool=false,allow_cargo:bool=false)->bool:
  if not _eligible(p,allow_cargo):return false
  if world.field_terminal_enabled() and not world._nearest_field_terminal_offer(p,50.).is_empty():return false
- if not world._nearest_medical_search(p,36.).is_empty() or not world._nearest_archive_action(p,48.,true).is_empty() or not world._nearest_rescue_prepare(p,34.,true).is_empty() or not world._nearest_capture_prepare(p,42.,true).is_empty() or not world._nearest_dispatch_action(p,42.,true).is_empty():return false
+ if not world._nearest_medical_search(p,36.).is_empty() or not world._nearest_archive_action(p,54.,true).is_empty() or not world._nearest_rescue_prepare(p,34.,true).is_empty() or not world._nearest_capture_prepare(p,42.,true).is_empty() or not world._nearest_dispatch_action(p,42.,true).is_empty():return false
  if world._medical_stock_eligible(p) and not world._nearest_medical_stock(p,36.).is_empty():return false
  if not world._nearest_rescue_target(p).is_empty() or world._escort_near_obstacle(p):return false
  if world.phase=="extraction" and world.extraction_state=="idle" and world._near_extraction_terminal(p):return false
