@@ -54,6 +54,11 @@ static var _vol_poly_jeep:=PackedVector2Array()
 static var _vol_poly_default:=PackedVector2Array()
 static var _actor_poly_crawl:=PackedVector2Array()
 static var _actor_poly_stand:=PackedVector2Array()
+const CONTOUR_BATCH=preload("res://world/missions/actor_contour_batch.gd")
+static var _pending_actor_contours:Array=[]
+static var _actor_contour_flush_pending:=false
+static var _actor_contour_serial:=0
+static var actor_contour_parallel_jobs:=0 # diagnostic count, no per-frame logging
 # Shared shader material for sky-only infected. Per-instance fields retain
 # exact local shading without merging sprites or changing painter depth.
 const CROWD_FIELD_CAPACITY:=1024
@@ -719,6 +724,33 @@ static func _update_static_art(cast:Polygon2D)->void:
 		set_illustration_light(mat,center,r.size*art.global_scale.abs()*.5,art_sample)
 	_local_cast(cast,sample)
 
+# Snapshot each posed silhouette on the main thread. The queue is drained
+# once in the same frame; only Geometry2D work is parallelized, then all
+# projection nodes are updated on the main thread before rendering.
+static func _apply_actor_contour(cast:Polygon2D,contour:PackedVector2Array)->void:
+	if contour.size()<3:return
+	cast.polygon=contour;cast.set_meta("pose_silhouette",true);_update_cast(cast,_sky)
+
+static func _flush_actor_contours()->void:
+	_actor_contour_flush_pending=false
+	var entries:=_pending_actor_contours
+	_pending_actor_contours=[]
+	var jobs:Array=[]
+	var valid:Array=[]
+	for entry in entries:
+		var cast:=entry[0] as Polygon2D if is_instance_valid(entry[0]) else null
+		if not is_instance_valid(cast) or not cast.is_inside_tree() or not cast.is_visible_in_tree() or int(cast.get_meta("actor_contour_serial",-1))!=int(entry[1]):continue
+		valid.append(entry)
+		jobs.append([entry[2],entry[3]])
+	if jobs.is_empty():return
+	var workers:=mini(4,maxi(1,ceili(float(OS.get_processor_count())*.5)))
+	var batch:=CONTOUR_BATCH.new()
+	var result:Array=batch.run(jobs,workers)
+	if jobs.size()>=4 and workers>=2:actor_contour_parallel_jobs+=jobs.size()
+	for i in valid.size():
+		var cast:=valid[i][0] as Polygon2D
+		if is_instance_valid(cast):_apply_actor_contour(cast,result[i])
+
 static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool=false)->void:
 	if not is_instance_valid(cast):return
 	var root:=cast.get_parent() as Node2D
@@ -741,7 +773,7 @@ static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:Sha
 	if update_shape and is_instance_valid(rig):
 		# Compose the actual alpha outlines of visible art parts into one
 		# projected silhouette. No hitboxes or navigation geometry are used.
-		var merged:Array[PackedVector2Array]=[]
+		var polys:Array[PackedVector2Array]=[]
 		var all_points:=PackedVector2Array()
 		var inv:=root.global_transform.affine_inverse()
 		var size:Vector2=cast.get_meta("cast_scale",Vector2(width,height))
@@ -758,16 +790,18 @@ static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:Sha
 				poly.append((xf*(rect.position+q)-ground)/size)
 			if poly.size()<3:continue
 			all_points.append_array(poly)
-			var at:=0
-			while at<merged.size():
-				var union:=Geometry2D.merge_polygons(merged[at],poly)
-				if union.size()==1:poly=union[0];merged.remove_at(at);at=0
-				else:at+=1
-			merged.append(poly)
+			polys.append(poly)
+		_actor_contour_serial+=1
+		cast.set_meta("actor_contour_serial",_actor_contour_serial)
 		if all_points.size()>=3:
-			var contour:=merged[0] if merged.size()==1 else Geometry2D.convex_hull(all_points)
-			if contour.size()>3 and contour[0]==contour[-1]:contour.remove_at(contour.size()-1)
-			if contour.size()>=3:cast.polygon=contour;cast.set_meta("pose_silhouette",true);_update_cast(cast,_sky)
+			# Preserve synchronous first silhouettes and every local-light
+			# projection. Sky-only crowd silhouettes use the identical union.
+			if crowd_eligible and cast.has_meta("pose_silhouette") and not is_instance_valid(sample.get("light")) and OS.get_processor_count()>=4:
+				_pending_actor_contours.append([cast,_actor_contour_serial,polys,all_points])
+				if not _actor_contour_flush_pending:
+					_actor_contour_flush_pending=true
+					_flush_actor_contours.call_deferred()
+			else:_apply_actor_contour(cast,CONTOUR_BATCH.combine(polys,all_points))
 	_local_cast(cast,sample)
 
 # Legacy frame animation (including the existing custom animated boss art)
