@@ -112,7 +112,7 @@ func _refresh_context()->void:
 	var danger:=0.
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(enemy) or not enemy is CreatureBase or enemy.is_dead or enemy.is_emerging:continue
-		var distance:=enemy.global_position.distance_squared_to(at)
+		var distance:float=enemy.global_position.distance_squared_to(at)
 		if distance>=NEAR_DISTANCE*NEAR_DISTANCE:continue
 		danger+=1.-sqrt(distance)/NEAR_DISTANCE
 		if distance<closest:
@@ -135,7 +135,7 @@ func _loop(voice:Node,target:float,delta:float,enabled:bool)->void:
 func _nature_cue()->void:
 	if not is_instance_valid(_actor) or not is_instance_valid(atmosphere):return
 	var pos:=_actor.global_position+Vector2.from_angle(_rng.randf_range(0.,TAU))*_rng.randf_range(115.,260.)
-	var windy:=atmosphere.get_wind_strength()>.92
+	var windy:bool=atmosphere.get_wind_strength()>.92
 	var id:=""
 	if windy and _rng.randf()<.38:
 		id="brush/leaves_%d.ogg"%_rng.randi_range(0,2)
