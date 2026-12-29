@@ -185,6 +185,34 @@ func _refresh_camera()->void:
 func _is_on_camera()->bool:
 	return not _cached_cam_valid or _cached_view_rect.has_point(get_global_transform_with_canvas().origin)
 
+# Select the same nearest full-detail fires without sorting the entire crowd.
+# In the rare case of an equal distance in the selected prefix, preserve
+# the old sort's exact tie result rather than introducing a new tie rule.
+func _nearest_full_burns(candidates:Array,center:Vector2,limit:int)->Array:
+	if limit<=0:return []
+	var nearest:Array=[]
+	var distances:Array[float]=[]
+	var tied:=false
+	for fire in candidates:
+		var distance:float=fire.global_position.distance_squared_to(center)
+		if distances.size()==limit:
+			if distance>distances.back():continue
+			if distance==distances.back():
+				tied=true
+				continue
+		var idx:=distances.size()
+		while idx>0 and distance<distances[idx-1]:idx-=1
+		if idx>0 and distance==distances[idx-1]:tied=true
+		nearest.insert(idx,fire)
+		distances.insert(idx,distance)
+		if nearest.size()>limit:
+			nearest.pop_back()
+			distances.pop_back()
+	if tied:
+		candidates.sort_custom(func(a,b):return a.global_position.distance_squared_to(center)<b.global_position.distance_squared_to(center))
+		return candidates.slice(0,mini(limit,candidates.size()))
+	return nearest
+
 func _select_full_budget()->void:
 	var now:=Time.get_ticks_msec()
 	if _budget_view_id==_cached_view_id and now<_budget_until:return
@@ -195,8 +223,7 @@ func _select_full_budget()->void:
 		if not is_instance_valid(fire) or fire.is_queued_for_deletion() or fire.get_viewport()!=get_viewport():continue
 		if fire._is_on_camera() and not fire.get_parent().is_dead:
 			candidates.append(fire)
-	candidates.sort_custom(func(a,b):return a.global_position.distance_squared_to(_cached_cam_pos)<b.global_position.distance_squared_to(_cached_cam_pos))
-	for i in mini(MAX_FULL_BURNS,candidates.size()):_selected[candidates[i].get_instance_id()]=true
+	for fire in _nearest_full_burns(candidates,_cached_cam_pos,MAX_FULL_BURNS):_selected[fire.get_instance_id()]=true
 
 func _process(delta:float) -> void:
 	var actor=get_parent()

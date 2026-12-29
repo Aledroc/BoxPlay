@@ -329,8 +329,9 @@ static func sample_art_light(tree:SceneTree,world:Vector2)->Dictionary:
 		if not is_instance_valid(candidate):continue
 		var light:=candidate as PointLight2D
 		var toward:=light.global_position-world
-		if toward.length_squared()<64. or toward.length_squared()>420.*420.:continue
-		if toward.length_squared()<nearest:nearest=toward.length_squared();nearby=light
+		var distance_sq:=toward.length_squared()
+		if distance_sq<64. or distance_sq>420.*420.:continue
+		if distance_sq<nearest:nearest=distance_sq;nearby=light
 		var size:=Vector2(light.texture.get_size())
 		var local:=light.to_local(world)
 		var uv:=(local-light.offset)/maxf(.01,light.texture_scale)/size+Vector2(.5,.5)
@@ -339,7 +340,8 @@ static func sample_art_light(tree:SceneTree,world:Vector2)->Dictionary:
 		if not _light_images.has(k):_light_images[k]=light.texture.get_image()
 		var img:=_light_images[k] as Image
 		if not img or img.is_empty():continue
-		var alpha:=img.get_pixel(clampi(int(uv.x*img.get_width()),0,img.get_width()-1),clampi(int(uv.y*img.get_height()),0,img.get_height()-1)).a
+		var w:=img.get_width();var h:=img.get_height()
+		var alpha:=img.get_pixel(clampi(int(uv.x*w),0,w-1),clampi(int(uv.y*h),0,h-1)).a
 		var amount:=clampf(alpha*light.energy*2.0,0.,1.)
 		if amount>best:best=amount;chosen=light
 	if not is_instance_valid(chosen):chosen=nearby
@@ -823,8 +825,10 @@ static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:Sha
 	if not crowd_eligible or is_instance_valid(sample.get("light")) or not _use_crowd_field(cast,parts,center,extent,mat):
 		restore_crowd_field(parts,mat)
 		set_illustration_light(mat,center,extent,sample)
-	var ground_sample:=sample_art_light(cast.get_tree(),root.to_global(ground))
-	if float(ground_sample.strength)>float(sample.strength):sample=ground_sample
+	# With no active lights the second sample cannot replace the first.
+	if not _active_lights.is_empty():
+		var ground_sample:=sample_art_light(cast.get_tree(),root.to_global(ground))
+		if float(ground_sample.strength)>float(sample.strength):sample=ground_sample
 	if update_shape and is_instance_valid(rig):
 		# Compose the actual alpha outlines of visible art parts into one
 		# projected silhouette. No hitboxes or navigation geometry are used.
