@@ -180,6 +180,19 @@ var carrying_shell := false
 func cargo_speed_factor() -> float:
 	return (0.45 if carrying_shell else (0.72 if carrying_cargo else 1.0))*clampf(float(get_meta("operation_stretcher_speed",1.)),.7,1.)*clampf(float(get_meta("operation_courier_speed",1.)),.7,1.)*clampf(float(get_meta("operation_screen_speed",1.)),.7,1.)
 
+# A temporary game crossing moderates only the deep-water terrain penalty.
+# All other overlapping terrain penalties and sprint restrictions survive.
+func terrain_mobility_mult()->float:
+	if not has_meta("operation_crossing_speed") or not bool(get_meta("in_deep_water",false)):
+		return super.terrain_mobility_mult()
+	var result:=float(get_meta("operation_crossing_speed"))
+	var zones:Dictionary=get_meta("terrain_zones",{})
+	var raised:=zones.values().any(func(entry):return entry.kind=="marsh_boardwalk")
+	for entry in zones.values():
+		if entry.kind=="deep_water" or (raised and entry.kind in ["swamp","marsh_mud"]):continue
+		result=minf(result,float(entry.multiplier))
+	return result
+
 var input_locked: bool = false
 # Cinematic presentation only: grounded game coordinates remain authoritative.
 var airlift_active:=false

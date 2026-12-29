@@ -226,6 +226,7 @@ func _sync_art(targets:Array=[])->void:
  hidden_portraits=keep
 func _update_prompt()->void:
  var p:=world._get_local_player()
+ if is_instance_valid(world.field_crossings) and not world.field_crossings.action_for(p).is_empty():prompt.hide();return
  if is_instance_valid(world.field_relays) and not world.field_relays.action_for(p).is_empty():prompt.hide();return
  var a:=action_for(p)
  prompt.visible=not a.is_empty()

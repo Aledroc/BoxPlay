@@ -205,6 +205,8 @@ const STRETCHER_MANAGER=preload("res://world/missions/field_stretcher_manager.gd
 var field_stretchers:Node2D
 const RELAY_MANAGER=preload("res://world/missions/field_relay_manager.gd")
 var field_relays:Node2D
+const CROSSING_MANAGER=preload("res://world/missions/field_crossing_manager.gd")
+var field_crossings:Node2D
 var shared_focus_ready:=0.
 var shared_focus_cooldown:=0.
 const ALLY_AID_DURATION:=1.5
@@ -294,6 +296,9 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 		return
 	if action=="dispatch_record":
 		_perform_dispatch_action(actor,_value)
+		return
+	if action=="field_crossing":
+		if is_instance_valid(field_crossings):field_crossings.interact(actor,_value==1)
 		return
 	if action=="field_relay":
 		if is_instance_valid(field_relays):field_relays.interact(actor,_value==1)
@@ -518,6 +523,7 @@ func _build_mission_scene() -> void:
 	field_devices=FIELD_DEVICE_MANAGER.new();field_devices.name="FieldDevices";add_child(field_devices);field_devices.setup(self)
 	field_stretchers=STRETCHER_MANAGER.new();field_stretchers.name="FieldStretchers";add_child(field_stretchers);field_stretchers.setup(self)
 	field_relays=RELAY_MANAGER.new();field_relays.name="FieldRelays";add_child(field_relays);field_relays.setup(self)
+	field_crossings=CROSSING_MANAGER.new();field_crossings.name="FieldCrossings";add_child(field_crossings);field_crossings.setup(self)
 	stratagem_controller = StratagemController.new()
 	stratagem_controller.name = "StratagemController"
 	if _is_lan_active():stratagem_controller.configure(local_stratagems,get_node("/root/NetworkManager").get_operation_upgrade_levels(_get_local_player().player_index),true,get_node("/root/NetworkManager").get_operation_pack_branches(_get_local_player().player_index))
@@ -1098,6 +1104,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(field_devices):field_devices.tick(delta)
 	if is_instance_valid(field_stretchers):field_stretchers.tick(delta)
 	if is_instance_valid(field_relays):field_relays.tick(delta)
+	if is_instance_valid(field_crossings):field_crossings.tick(delta)
 	if not _is_lan_client():
 		shared_focus_ready=maxf(0.,shared_focus_ready-delta);shared_focus_cooldown=maxf(0.,shared_focus_cooldown-delta)
 	_tick_quick_radio(delta)
@@ -1828,6 +1835,10 @@ func _input(event:InputEvent)->void:
 	if not is_instance_valid(actor) or actor.is_dead or actor.map_open or actor.airlift_active:return
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:
 		_close_field_terminal();get_viewport().set_input_as_handled();return
+	if is_instance_valid(field_crossings) and (field_crossings.sessions.has(actor.player_index) or event.shift_pressed and not field_crossings.action_for(actor,true).is_empty()):
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_crossing",int(event.shift_pressed))
+		else:field_crossings.interact(actor,event.shift_pressed)
+		get_viewport().set_input_as_handled();return
 	if is_instance_valid(field_relays) and (field_relays.sessions.has(actor.player_index) or event.shift_pressed and not field_relays.action_for(actor,true).is_empty()):
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_relay",int(event.shift_pressed))
 		else:field_relays.interact(actor,event.shift_pressed)
@@ -1883,6 +1894,10 @@ func _input(event:InputEvent)->void:
 	if is_instance_valid(_nearest_trophy_for(actor)):
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("trophy")
 		else:_collect_nearest_trophy(actor)
+		get_viewport().set_input_as_handled();return
+	if is_instance_valid(field_crossings) and not event.shift_pressed and not field_crossings.action_for(actor).is_empty():
+		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_crossing",0)
+		else:field_crossings.interact(actor)
 		get_viewport().set_input_as_handled();return
 	if is_instance_valid(field_relays) and not event.shift_pressed and not field_relays.action_for(actor).is_empty():
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_relay",0)
@@ -2524,6 +2539,7 @@ const PING_KINDS:Array[String]=["ground","enemy","trophy"]
 
 func get_mission_state()->Dictionary:
 	var state:=super.get_mission_state()
+	if is_instance_valid(field_crossings) and not _is_lan_client() and not field_crossings.records.is_empty():state["fcr"]=field_crossings.state();state["fcs"]=field_crossings.session_state()
 	if is_instance_valid(field_relays) and not _is_lan_client() and not field_relays.records.is_empty():state["fre"]=field_relays.state();state["frs"]=field_relays.session_state()
 	if is_instance_valid(field_stretchers) and not _is_lan_client() and not field_stretchers.records.is_empty():state["scart"]=field_stretchers.state()
 	if is_instance_valid(field_devices) and not _is_lan_client() and not field_devices.devices.is_empty():state["fd"]=field_devices.state()
@@ -2758,6 +2774,10 @@ func _equip_operation_backwear(actor:PlayerEntity,id:String)->void:
 func spawn_equipment_drop(equip_id: String, pos: Vector2,mods:Dictionary={},caller_controller:StratagemController=null) -> Node:
 	var def := StratagemData.get_stratagem(equip_id)
 	var equip_name := str(def.get("name", equip_id)).to_upper()
+	if equip_id=="field_crossing" and is_instance_valid(field_crossings):
+		if field_crossings.deliver(pos,mods)>0:_notify("ПЕРЕПРАВА · СВЕРЬТЕ ДВА БЕРЕГА А И Б")
+		else:_notify("ПЕРЕПРАВА · НЕТ ДОСТУПНОГО УЧАСТКА РЯДОМ")
+		return field_crossings
 	if equip_id=="field_relay" and is_instance_valid(field_relays):
 		if field_relays.deliver(pos,mods)>0:_notify("СНАРЯЖЕНИЕ: РЕТРАНСЛЯТОР · E СОБРАТЬ МАРШРУТ")
 		return field_relays
@@ -6276,6 +6296,7 @@ func _tick_ally_aid(delta:float)->void:
 
 func _update_ally_aid_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_aid_prompt):_aid_prompt.hide()
+	if is_instance_valid(field_crossings) and not field_crossings.action_for(actor).is_empty():return
 	if is_instance_valid(field_relays) and not field_relays.action_for(actor).is_empty():return
 	if is_instance_valid(field_stretchers) and not field_stretchers.action_for(actor).is_empty():return
 	if is_instance_valid(field_devices) and not field_devices.action_for(actor).is_empty():return
@@ -6390,6 +6411,7 @@ func _update_rescue_prompt(actor:PlayerEntity)->void:
 	# E's real priority is shared with the existing claim resolver,
 	# including the optional search-for-a-survivor job.
 	var claim:=_nearest_rescue_target(actor)
+	if claim.is_empty() and is_instance_valid(field_crossings) and not field_crossings.action_for(actor).is_empty():return
 	if claim.is_empty() and is_instance_valid(field_relays) and not field_relays.action_for(actor).is_empty():return
 	if claim.is_empty() and is_instance_valid(field_stretchers) and not field_stretchers.action_for(actor).is_empty():return
 	if not claim.is_empty():
@@ -6782,6 +6804,7 @@ func _on_mission_state_received(state: Dictionary) -> void:
 		if state.has("ftb"):_apply_side_terminal_mask(int(state.ftb))
 		_apply_side_rows()
 	_apply_confirmed_pings(state.get("pg",PackedFloat32Array()))
+	if is_instance_valid(field_crossings):field_crossings.apply_state(state.get("fcr",PackedFloat32Array()),state.get("fcs",PackedFloat32Array()))
 	if is_instance_valid(field_relays):field_relays.apply_state(state.get("fre",PackedFloat32Array()),state.get("frs",PackedFloat32Array()))
 	if is_instance_valid(field_stretchers):field_stretchers.apply_state(state.get("scart",PackedFloat32Array()))
 	if is_instance_valid(field_devices):field_devices.apply_state(state.get("fd",PackedFloat32Array()))
@@ -7137,6 +7160,7 @@ func _update_minimap(delta: float) -> void:
 			"mod_revealed": not pin.mod_badges.is_empty(),
 			"mod_badges": pin.mod_badges,
 		})
+	if is_instance_valid(field_crossings):obj_data.append_array(field_crossings.map_rows())
 	if is_instance_valid(field_relays):obj_data.append_array(field_relays.map_rows())
 	for task in objectives:
 		if task.mode!="search" or task.done or task.failed:continue
