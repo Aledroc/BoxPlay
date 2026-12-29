@@ -3,6 +3,7 @@ extends Control
 
 const LoreVoice := preload("res://ui/lore_voice.gd")
 
+const GearFinish := preload("res://scripts/gear_finish_art.gd")
 const UpgradeTreeCanvasScript = preload("res://ui/upgrade_tree_canvas.gd")
 const LoreDataScript = preload("res://scripts/lore_data.gd")
 const ARCHIVE_OPERATIVE_IDS: Array[String] = [
@@ -30,6 +31,8 @@ var _weapon_preview: HBoxContainer = null
 var _weapon_preview_icon:TextureRect=null
 var _weapon_preview_class:Label=null
 var _weapon_preview_stats:Label=null
+var _finish_selector:OptionButton=null
+var _finish_row:HBoxContainer=null
 var _armorer_lore_label: Label = null
 var _archive_panel: PanelContainer = null
 var _archive_scroll: ScrollContainer = null
@@ -201,6 +204,30 @@ func _build_ui() -> void:
 	_weapon_preview_stats.add_theme_color_override("font_color",VietnamTheme.COL_CREAM)
 	_weapon_preview_stats.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	profile.add_child(_weapon_preview_stats)
+
+	_finish_row=HBoxContainer.new()
+	_finish_row.add_theme_constant_override("separation",5)
+	profile.add_child(_finish_row)
+	var finish_title:=Label.new();finish_title.text="ОТДЕЛКА"
+	finish_title.add_theme_font_size_override("font_size",12)
+	finish_title.add_theme_color_override("font_color",Color("#ddc58c"))
+	_finish_row.add_child(finish_title)
+	_finish_selector=OptionButton.new()
+	_finish_selector.custom_minimum_size=Vector2(145,27)
+	_finish_selector.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	VietnamTheme.apply_button(_finish_selector,12)
+	_finish_selector.fit_to_longest_item=false
+	var finish_popup:=_finish_selector.get_popup()
+	finish_popup.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#20291b"),Color("#746d4f"),2,3,7,5))
+	finish_popup.add_theme_stylebox_override("hover",VietnamTheme.flat_style(Color("#465632"),Color("#b9aa72"),1,2,5,4))
+	finish_popup.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
+	finish_popup.add_theme_font_size_override("font_size",13)
+	finish_popup.add_theme_color_override("font_color",VietnamTheme.COL_CREAM)
+	finish_popup.add_theme_color_override("font_hover_color",VietnamTheme.COL_GOLD)
+	finish_popup.add_theme_color_override("font_disabled_color",Color("#929783"))
+	_finish_selector.item_selected.connect(_on_finish_selected)
+	_finish_selector.tooltip_text="Только внешний рисунок. Доступен на уже приобретённых ступенях ветки."
+	_finish_row.add_child(_finish_selector)
 
 	_armorer_lore_label = Label.new()
 	_armorer_lore_label.add_theme_font_size_override("font_size", 11)
@@ -751,6 +778,7 @@ func _refresh_weapon_preview()->void:
 	_weapon_preview_icon.texture=null
 	_weapon_preview_class.text=""
 	_weapon_preview_stats.text=""
+	if _finish_row:_finish_row.visible=false
 	if _active_tab!="weapon":return
 	var weapon:=MissionWorld._make_weapon(_selected_id)
 	if not weapon:
@@ -783,6 +811,38 @@ func _refresh_weapon_preview()->void:
 			_weapon_preview_icon.texture=load(path) as Texture2D
 			break
 	weapon.free()
+	_refresh_finish_picker()
+	var decorated:=GearFinish.selected_texture(_selected_id)
+	if decorated:_weapon_preview_icon.texture=decorated
+
+
+func _refresh_finish_picker()->void:
+	if not is_instance_valid(_finish_selector) or not is_instance_valid(_finish_row):return
+	_finish_row.visible=_active_tab=="weapon" and GearFinish.supports(_selected_id)
+	if not _finish_row.visible:return
+	_finish_selector.clear()
+	var current:=GearFinish.selected(_selected_id)
+	var active_index:=0
+	var finishes:=GearFinish.choices(_selected_id)
+	for finish in finishes:
+		var allowed:=GearFinish.unlocked(_selected_id,finish)
+		var idx:=_finish_selector.item_count
+		_finish_selector.add_item(GearFinish.label(finish)+(" · ЗАКР." if not allowed else ""))
+		_finish_selector.set_item_metadata(idx,finish)
+		_finish_selector.set_item_disabled(idx,not allowed)
+		if current==finish:active_index=idx
+	_finish_selector.select(active_index)
+
+
+func _on_finish_selected(index:int)->void:
+	if _active_tab!="weapon" or not is_instance_valid(_finish_selector) or index<0 or index>=_finish_selector.item_count:return
+	var finish:=str(_finish_selector.get_item_metadata(index))
+	if GearFinish.select(_selected_id,finish):
+		_play_click_sfx()
+		_status_label.text="Отделка: "+GearFinish.label(finish)
+	else:
+		_status_label.text="Отделка не сохранена: проверьте доступность и профиль."
+	_refresh_details()
 
 
 func _play_click_sfx() -> void:

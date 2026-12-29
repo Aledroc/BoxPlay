@@ -1091,6 +1091,14 @@ func _update_weapon_overlay(parent: Node, facing: Vector2) -> void:
 		_show_held_sprite(fresh)
 		return
 	var tex:Texture2D=load("res://assets/stratagems/visuals/radio.svg") as Texture2D if radio else load("res://assets/stratagems/visuals/beacon.svg") as Texture2D if armed_beacon else _get_weapon_sprite_tex(wid)
+	# Cosmetic replacement only; decorated artwork has the exact native
+	# canvas and alpha silhouette. Remote actors keep their own visual data.
+	if not radio and not armed_beacon and parent is PlayerEntity and not parent.is_remote_controlled and not parent.is_network_puppet:
+		var nm:=get_node_or_null("/root/NetworkManager")
+		var slot:int=nm.get_local_player_index() if nm and nm.is_network_active() else 1
+		if parent.player_index==slot:
+			var finish_tex:=GearFinishArt.selected_texture(wid)
+			if finish_tex:tex=finish_tex
 	if throwing:
 		_weapon_sprite.visible=false
 		_hide_weapon_branch_overlay()

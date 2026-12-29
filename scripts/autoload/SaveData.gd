@@ -171,6 +171,7 @@ func save_data(notify_settings:bool=true) -> bool:
 	config.set_value("progress", "unlocked", progress.get("unlocked", []))
 	config.set_value("progress", "upgrades", progress.get("upgrades", {}))
 	config.set_value("progress", "upgrade_branches", progress.get("upgrade_branches", {}))
+	config.set_value("progress", "gear_finishes", progress.get("gear_finishes", {}))
 	config.set_value("progress","oyster_bar",get_oyster_bar_state().duplicate(true))
 	config.set_value("loadout","presets",loadout_presets)
 	config.set_value("loadout","selected",selected_loadout_preset)
@@ -277,6 +278,8 @@ func load_data() -> bool:
 		var raw_branches: Variant = config.get_value("progress", "upgrade_branches", {})
 		if raw_branches is Dictionary:
 			progress["upgrade_branches"] = (raw_branches as Dictionary).duplicate()
+		var raw_finishes:Variant=config.get_value("progress","gear_finishes",{})
+		if raw_finishes is Dictionary:progress["gear_finishes"]=(raw_finishes as Dictionary).duplicate()
 	
 	progress["oyster_bar"]=_sanitize_oyster_state(config.get_value("progress","oyster_bar",{}))
 	var raw_presets:Variant=config.get_value("loadout","presets",[])
@@ -444,7 +447,8 @@ static func _default_progress() -> Dictionary:
 		"samples": {"dogtag": 0, "intel": 0, "blackbox": 0},
 		"unlocked": [],
 		"upgrades": {},
-		"upgrade_branches": {}
+		"upgrade_branches": {},
+		"gear_finishes": {}
 	}
 
 
@@ -549,6 +553,7 @@ func set_upgrade_level(item_id: String, level: int, persist: bool = true) -> voi
 		progress["upgrades"] = {}
 	var clamped_level := maxi(0, level)
 	(progress["upgrades"] as Dictionary)[item_id] = clamped_level
+	if clamped_level==0 and progress.get("gear_finishes",{}) is Dictionary:(progress.get("gear_finishes",{}) as Dictionary).erase(item_id)
 	upgrades_updated.emit(item_id, clamped_level)
 	if persist:
 		save_data()
@@ -570,6 +575,27 @@ func set_upgrade_branch(item_id: String, branch_id: String, persist: bool = true
 		branches[item_id] = branch_id
 	if persist:
 		save_data()
+
+
+# Presentation preference only. Availability is validated by GearFinishArt.
+func get_gear_finish(key:String)->String:
+	var stored:Variant=progress.get("gear_finishes",{})
+	return str(stored.get(key,"base")) if stored is Dictionary else "base"
+
+
+func set_gear_finish(key:String,finish:String,persist:bool=true)->bool:
+	if not progress.get("gear_finishes",{}) is Dictionary:progress["gear_finishes"]={}
+	if not progress.has("gear_finishes"):progress["gear_finishes"]={}
+	var stored:Dictionary=progress["gear_finishes"]
+	var had:=stored.has(key)
+	var before:Variant=stored.get(key)
+	if finish=="base":stored.erase(key)
+	else:stored[key]=finish
+	if persist and not save_data():
+		if had:stored[key]=before
+		else:stored.erase(key)
+		return false
+	return true
 
 
 func has_trophies(cost: Dictionary) -> bool:

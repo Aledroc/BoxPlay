@@ -325,8 +325,11 @@ func _weapon_name(id:String)->String:
 	if WEAPON_NAMES.has(id):return str(WEAPON_NAMES[id])
 	return str(WeaponData.get_weapon(id).get("name",id))
 
-func _weapon_icon(id:String)->Texture2D:
+func _weapon_icon(id:String,local_art:bool=true)->Texture2D:
 	if id.is_empty():return null
+	if local_art:
+		var decorated:=GearFinishArt.selected_texture(id)
+		if decorated:return decorated
 	if _icon_cache.has(id):return _icon_cache[id]
 	var resolved:=WeaponData.resolve_id(id)
 	for path in ["res://assets/weapons/held_hd/"+id+".png","res://assets/weapons/held_hd/"+resolved+".png",WeaponData.get_icon_path(id),"res://assets/weapons/icons/"+id+".png"]:
@@ -704,7 +707,7 @@ func _refresh_roster_cards()->void:
 		for k in 3:
 			var gear:Dictionary=card.weapons[k];var id:=str(weapons[k]) if k<weapons.size() else ""
 			gear.button.disabled=not local or rolled
-			gear.icon.texture=_weapon_icon(id)
+			gear.icon.texture=_weapon_icon(id,local)
 			gear.title.text=_weapon_name(id)
 			var lvl:=UpgradeManager.get_level(id,"weapon") if local and not id.is_empty() else 0
 			gear.sub.text=("ОСНОВНОЕ" if k==0 else ("2  ВТОРИЧНОЕ" if k==1 else "ГРАНАТЫ"))+(" · УР. %d"%lvl if lvl>0 else "")
