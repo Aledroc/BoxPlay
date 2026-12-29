@@ -9,7 +9,7 @@ const RAIN_PATH="res://assets/sounds/ambient/weather_rain.ogg"
 const RIVER_PATH="res://assets/sounds/ambient/river_current.ogg"
 const NEAR_DISTANCE:=680.
 const UPDATE_INTERVAL:=.45
-const GROANS:Array[String]=["Creature.Zombie.Ambience.1.wav","Creature.Zombie.Ambience.2.wav","Creature.Zombie.Ambience.3.wav","Creature.Zombie.Ambience.4.wav"]
+var _last_alert_variant:=2
 var atmosphere:Node2D
 var soundscape:AmbientSoundscape
 var room:Node2D
@@ -25,7 +25,7 @@ var _rng:=RandomNumberGenerator.new()
 var _refresh:=0.
 var _nature_wait:=2.5
 var _nature_left:=0.
-var _enemy_wait:=.75
+var _enemy_wait:=3.2
 var _enemy_left:=0.
 var _nearest_enemy:Node2D
 var _threat:=0.
@@ -160,14 +160,15 @@ func _nature_cue()->void:
 func _enemy_cue()->void:
 	if not is_instance_valid(_nearest_enemy) or not is_instance_valid(_actor):return
 	var enemy:=_nearest_enemy as CreatureBase
-	if not enemy or enemy.is_dead or enemy.is_emerging or enemy.global_position.distance_to(_actor.global_position)>=NEAR_DISTANCE:return
+	if not enemy or enemy.is_dead or enemy.is_emerging or InfectedVox.attacking(enemy) or enemy.global_position.distance_to(_actor.global_position)>=NEAR_DISTANCE:return
 	var sm:=get_node("/root/SoundManager")
-	var id:=GROANS[_rng.randi_range(0,GROANS.size()-1)]
+	_last_alert_variant=3-_last_alert_variant
+	var id:=InfectedVox.alert(enemy,_last_alert_variant)
 	var stream:AudioStream=sm.get_sound_stream(id)
 	if not stream:return
 	_infected.stream=stream;_infected.global_position=enemy.global_position
-	_infected.volume_db=linear_to_db(.34)
-	_infected.pitch_scale=_rng.randf_range(.85,1.07) * (.78 if enemy.monster_id in ["tank","queen","devil"] else 1.)
+	_infected.volume_db=linear_to_db(.34 if _threat>.4 else .24)
+	_infected.pitch_scale=_rng.randf_range(.97,1.035)
 	_infected_ref=weakref(enemy);_infected.play();_enemy_left=minf(stream.get_length(),4.)
 	local_cue.emit("infected",enemy.global_position)
 
@@ -212,4 +213,4 @@ func _process(delta:float)->void:
 		if _enemy_left<=0. or not alive or not is_instance_valid(source) or source.is_dead:_infected.stop()
 	elif alive and _enemy_wait<=0.:
 		_enemy_cue()
-		_enemy_wait=_rng.randf_range(2.8,5.5)*(1.-_threat*.65)
+		_enemy_wait=_rng.randf_range(5.5,10.)*(1.-_threat*.48)

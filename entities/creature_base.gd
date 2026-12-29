@@ -267,23 +267,40 @@ const NETWORK_ACTION_SOUNDS:Dictionary={
 	"Creature.Acid.Cast.wav":Vector2(760.,.85),
 }
 static func play_confirmed_creature_action(context:Node,cue:String,pos:Vector2)->void:
-	if not is_instance_valid(context) or not NETWORK_ACTION_SOUNDS.has(cue) or not pos.is_finite():return
-	var settings:Vector2=NETWORK_ACTION_SOUNDS[cue]
+	var settings:Vector2=NETWORK_ACTION_SOUNDS[cue] if NETWORK_ACTION_SOUNDS.has(cue) else InfectedVox.action_settings(cue)
+	if not is_instance_valid(context) or settings==Vector2.ZERO or not pos.is_finite():return
 	var listener:=_action_sound_listener(context,pos,settings.x)
 	var sm:=context.get_node_or_null("/root/SoundManager")
-	if listener and sm:sm.play_sound_positional(cue,listener.global_position,pos,settings.x,settings.y)
+	if listener and sm:sm.play_infected_positional(cue,listener.global_position,pos,settings.x,settings.y)
 
 func play_action_sound(cue:String,max_distance:float=500.0,gain:float=.80)->void:
 	if not is_inside_tree() or not has_node("/root/SoundManager"):return
 	var listener:=_action_sound_listener(self,global_position,max_distance)
-	if listener:get_node("/root/SoundManager").play_sound_positional(cue,listener.global_position,global_position,max_distance,gain)
+	var is_infected_action:=NETWORK_ACTION_SOUNDS.has(cue) or InfectedVox.is_attack(cue)
+	if listener:
+		var sm:=get_node("/root/SoundManager")
+		if is_infected_action:sm.play_infected_positional(cue,listener.global_position,global_position,max_distance,gain)
+		else:sm.play_sound_positional(cue,listener.global_position,global_position,max_distance,gain)
 	# A creature's gameplay action is authoritative, but its listener is
 	# individual. Send the actual position even when the host cannot hear.
 	# Death/floor audio already has its own confirmed visual path.
 	var nm:=get_node_or_null("/root/NetworkManager")
-	if nm and nm.is_host() and NETWORK_ACTION_SOUNDS.has(cue):
+	if nm and nm.is_host() and is_infected_action:
 		nm.send_world_event("creature_action_sound",{"cue":cue,"pos":global_position})
 
+# Short local injury cues, per-actor cooldown and a fixed shared cap.
+var _last_infected_reaction_msec: int = -100000
+func play_infected_reaction(death:bool=false,source:Vector2=Vector2.INF)->void:
+	if not is_inside_tree() or not is_in_group("enemies") or is_ground_emerging():return
+	var now:=Time.get_ticks_msec()
+	if now-_last_infected_reaction_msec<460:return
+	_last_infected_reaction_msec=now
+	var at:=source if source.is_finite() else global_position
+	var listener:=_action_sound_listener(self,at,360.)
+	if not is_instance_valid(listener):return
+	var sm:=get_node_or_null("/root/SoundManager")
+	if not sm:return
+	sm.play_infected_positional(InfectedVox.hurt(self),listener.global_position,at,360.,.32 if death else .23,true)
 
 func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 = Vector2.ZERO, _source_type: String = "") -> void:
 	if is_dead or is_ground_emerging() or not is_finite(amount):
@@ -797,7 +814,8 @@ func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
 				tween.tween_property(visual_root,"modulate:a",0.,.6)
 	if not fresh_snapshot:
 		_spawn_blood_pool()
-		play_action_sound("Creature.HitFloor.wav",440.,.65)
+		play_infected_reaction(true)
+		play_action_sound("Creature.HitFloor.wav",440.,.45)
 
 func apply_elite() -> void:
 	if is_elite:
