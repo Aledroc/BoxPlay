@@ -20,7 +20,11 @@ func run()->void:
  w.objectives.assign([goal("rescue","СПАСЕНИЕ","partial",1),goal("search","ТАЙНИКИ","failed"),goal("flag","ЗАХВАТ","unresolved")])
  w._evacuated_slots.assign([1])
  var side:=preload("res://world/missions/mission_side_objective.gd").new()
- side.id="side_cache";side.bonus_xp=120;side.done=true;w.side_jobs.append(side)
+ side.id="side_cache";side.title="СХРОН СНАБЖЕНИЯ";side.bonus_xp=120;side.done=true;w.side_jobs.append(side)
+ var known:=preload("res://world/missions/mission_side_objective.gd").new()
+ known.id="side_cache";known.title="ПОЛЕВОЙ СХРОН";known.bonus_xp=120;w.side_jobs.append(known);w._side_intel_known[1]=true
+ var hidden:=preload("res://world/missions/mission_side_objective.gd").new()
+ hidden.id="side_cache";hidden.title="СКРЫТАЯ ИНФОРМАЦИЯ";hidden.bonus_xp=120;w.side_jobs.append(hidden)
  w.extracted_trophies={"dogtag":3,"intel":2,"blackbox":1}
  w.station_modifier_states=[{"state":"cleared","mods":[{}]},{"state":"active","mods":[{}]}]
  var summary:=w.build_mission_summary(true,false)
@@ -33,7 +37,7 @@ func run()->void:
  var values:Dictionary=summary.xp_breakdown
  var texts:=collect_labels(d._mission_dossier)
  var ledger:=int(values.objective_xp)+int(values.rescue_bonus)+int(values.modifier_bonus)+int(values.side_bonus)+int(values.random_bonus)-int(values.death_penalty)
- check(rows.size()==3 and rows[0].outcome=="partial" and rows[1].outcome=="failed" and rows[2].outcome=="unfinished" and ledger==values.total_xp and values.side_bonus==120 and summary.side_total==1 and d.title_label.text=="ЭВАКУАЦИЯ ЧАСТИЧНАЯ · 1/2" and texts.contains("ЧАСТИЧНО 1/2") and texts.contains("ПРОВАЛЕНО") and texts.contains("НЕ ЗАКРЫТО") and texts.contains("M1 Carbine") and fit(d) and unlock_fits(d),"actual summary for partly rescued, failed, unfinished objectives; exact XP and partial evacuation")
+ check(rows.size()==3 and rows[0].outcome=="partial" and rows[1].outcome=="failed" and rows[2].outcome=="unfinished" and ledger==values.total_xp and values.side_bonus==120 and summary.side_total==3 and summary.side_report.size()==3 and summary.side_report[0].name=="СХРОН СНАБЖЕНИЯ" and summary.side_report[0].outcome=="complete" and summary.side_report[1].outcome=="unfinished" and summary.side_report[2].name=="РАЙОН 03" and summary.side_report[2].outcome=="unknown" and texts.contains("ВЫПОЛНЕНО · +120 XP") and texts.contains("НЕ РАЗВЕДАНО") and not texts.contains("СКРЫТАЯ ИНФОРМАЦИЯ") and d.title_label.text=="ЭВАКУАЦИЯ ЧАСТИЧНАЯ · 1/2" and texts.contains("ЧАСТИЧНО 1/2") and texts.contains("ПРОВАЛЕНО") and texts.contains("НЕ ЗАКРЫТО") and texts.contains("M1 Carbine") and fit(d) and unlock_fits(d),"actual summary for partly rescued, failed, unfinished objectives; exact XP and partial evacuation")
  if OS.get_cmdline_user_args().has("--capture"):
   await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/debrief-partial.png")
  # Same real builder after failed evacuation; objective XP remains earned,
@@ -44,9 +48,15 @@ func run()->void:
  d.setup_mission_debrief(failed)
  for i in 12:await get_tree().process_frame
  texts=collect_labels(d._mission_dossier)
- check(d.title_label.text=="ЭВАКУАЦИЯ СОРВАНА · 0/2" and failed.xp_breakdown.total_xp>0 and failed.xp_breakdown.side_bonus==0 and failed.side_completed.size()==1 and failed.extracted_trophies.dogtag==0 and texts.contains("трофеи с поля не доставлены") and d._mission_dossier.find_child("Trophy_dogtag",true,false).text=="0" and fit(d),"failed extraction does not falsify objective rewards or delivered cargo")
+ check(d.title_label.text=="ЭВАКУАЦИЯ СОРВАНА · 0/2" and failed.xp_breakdown.total_xp>0 and failed.xp_breakdown.side_bonus==0 and failed.side_completed.size()==1 and failed.extracted_trophies.dogtag==0 and texts.contains("трофеи с поля не доставлены") and texts.contains("ВЫПОЛНЕНО · +0 XP") and not texts.contains("ВЫПОЛНЕНО · +120 XP") and d._mission_dossier.find_child("Trophy_dogtag",true,false).text=="0" and fit(d),"failed extraction does not falsify objective rewards or delivered cargo")
  if OS.get_cmdline_user_args().has("--capture"):
   await RenderingServer.frame_post_draw;get_viewport().get_texture().get_image().save_png("/tmp/lotus-fixes/debrief-failed.png")
+ var not_boarded:=w.build_mission_summary(true,false)
+ not_boarded.evacuation_squad_size=2;not_boarded.evacuated_slots=[2]
+ d.setup_mission_debrief(not_boarded)
+ for i in 12:await get_tree().process_frame
+ texts=collect_labels(d._mission_dossier)
+ check(not_boarded.xp_breakdown.side_bonus==0 and texts.contains("ВЫПОЛНЕНО · +0 XP") and texts.contains("требуется личная эвакуация") and not texts.contains("ВЫПОЛНЕНО · +120 XP") and fit(d),"successful squad extraction does not award unboarded player's optional XP")
  w.objectives.clear();w.side_jobs.clear();w.free();d.queue_free();await get_tree().process_frame
  print("DEBRIEF_QUALITY_RESULT failures=",failures)
  get_tree().quit(1 if failures else 0)

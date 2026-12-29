@@ -3679,6 +3679,19 @@ func _objective_report_rows()->Array[Dictionary]:
 	return rows
 
 
+# Final optional-objective ledger. Completed jobs always count as discovered;
+# unobserved districts retain their field-map code rather than revealing intel.
+func _side_report_rows()->Array[Dictionary]:
+	var rows:Array[Dictionary]=[]
+	for i in side_jobs.size():
+		var job=side_jobs[i]
+		var known:bool=job.done or _side_intel_is_known(i) or job.progress()>0.
+		var title:String=str(job.title).strip_edges() if known else _side_intel_title(i)
+		if title.is_empty():title=_side_intel_title(i)
+		rows.append({"name":title,"outcome":"complete" if job.done else "unfinished" if known else "unknown","bonus":maxi(0,int(job.bonus_xp)) if job.done else 0})
+	return rows
+
+
 func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 	var rescued_count:=_main_rescued_count()
 	var completed_objectives := 0
@@ -3730,6 +3743,7 @@ func build_mission_summary(success: bool, persist: bool = true) -> Dictionary:
 		"side_total":side_jobs.size(),
 		"modifier_count": modifier_count,
 		"side_completed":_completed_side_ids(),
+		"side_report":_side_report_rows(),
 		"side_bonus_total":side_bonus,
 		"xp_breakdown": xp_breakdown,
 		"rank_result": rank_result
@@ -3750,7 +3764,7 @@ func network_mission_result()->Dictionary:
 	var source:Dictionary=gm.last_mission_summary
 	if source.is_empty():return {}
 	var result:Dictionary={}
-	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","rescued_count","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size","side_completed","side_bonus_total","objective_report","side_total"]:
+	for key in ["success","time_elapsed","kills","deaths","friendly_fire_kills","difficulty_index","completed_objectives","rescued_count","total_objectives","modifier_count","extracted_trophies","evacuated_slots","evacuation_squad_size","side_completed","side_bonus_total","objective_report","side_total","side_report"]:
 		result[key]=source.get(key,0)
 	result["coop_actions"]=int(source.get("coop_actions",0))
 	result["coop_action_counts"]=source.get("coop_action_counts",{}).duplicate() if source.get("coop_action_counts",{}) is Dictionary else {}

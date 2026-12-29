@@ -271,6 +271,29 @@ func _primary_report(parent:VBoxContainer,completed:int,total:int)->void:
 	_report_value(parent,"Побочные цели","%d/%d"%[side_done,side_count] if side_count>=side_done else str(side_done),MISSION_GREEN if side_done>0 else MISSION_MUTED)
 
 
+# The authoritative result lists individual jobs, not inferred rewards.
+# XP eligibility is per person: a guest who missed evacuation must see zero.
+func _optional_report(parent:VBoxContainer,xp:Dictionary)->void:
+	var rows:Variant=mission_summary.get("side_report",[])
+	if not rows is Array or rows.is_empty():return
+	var card:=_report_card(parent,MISSION_GOLD)
+	card.name="OptionalObjectiveReport"
+	_report_label(card,"ПОБОЧНЫЕ ЦЕЛИ  /  ПОЛЕВОЙ ЖУРНАЛ",14,MISSION_GOLD,true)
+	var credited:bool=int(xp.get("side_bonus",0))>0
+	for raw in rows:
+		if not raw is Dictionary:continue
+		var outcome:=str(raw.get("outcome","unknown"))
+		var done:=outcome=="complete"
+		var color:=MISSION_GREEN if done else MISSION_MUTED
+		var row:=HBoxContainer.new();row.add_theme_constant_override("separation",7);card.add_child(row)
+		var mark:=ColorRect.new();mark.custom_minimum_size.x=4;mark.color=color;row.add_child(mark)
+		var label:=_report_label(row,str(raw.get("name","РАЙОН")),13,VietnamTheme.COL_CREAM,false,true)
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var detail:="НЕ РАЗВЕДАНО" if outcome=="unknown" else "НЕ ЗАКРЫТО"
+		if done:detail="ВЫПОЛНЕНО · +%d XP"%(int(raw.get("bonus",0)) if credited else 0)
+		var status:=_report_label(row,detail,12,color,true);status.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+
+
 func _update_mission_display() -> void:
 	for path in ["TitleLabel","StatsPanel","StatsContainer","ButtonsContainer","BackButton","Footer"]:
 		var ctl:=get_node_or_null(path) as Control
@@ -367,6 +390,7 @@ func _update_mission_display() -> void:
 		if not names.is_empty():up+=" · Открыто: "+", ".join(names)
 		_report_label(rank,up,13,MISSION_GREEN,false,true).name="RankUnlocks"
 	_report_separator(frame)
+	_optional_report(content,xp)
 	var footer:=HBoxContainer.new();footer.add_theme_constant_override("separation",10);frame.add_child(footer)
 	var note:=_report_label(footer,"ПОДТВЕРЖДЁННЫЙ ОТЧЁТ · ЦЕЛИ И ЭВАКУАЦИЯ УЧИТЫВАЮТСЯ ОТДЕЛЬНО",11,MISSION_MUTED,false,true);note.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	if has_node("/root/NetworkManager") and get_node("/root/NetworkManager").is_network_active():
