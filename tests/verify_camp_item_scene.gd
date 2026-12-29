@@ -19,7 +19,7 @@ func run()->void:
   screen.set_weapon("primary",id);screen._on_ready_pressed()
   await get_tree().process_frame
   var item:=p.active_weapon
-  var selected:=is_instance_valid(item) and item.weapon_id==id and not p.input_locked
+  var selected:bool=is_instance_valid(item) and item.weapon_id==id and not p.input_locked
   if not selected:ck(false,id+" actual selection and controls");continue
   # The game scene may be an empty PackedScene after a cyclic preload.
   # Recover the digital resource, not a different player's item.
@@ -27,6 +27,12 @@ func run()->void:
   var valid_scene:bool=item._ensure_game_action_scene()
   var ok:bool=valid_scene and item.projectile_scene.can_instantiate() and p.fire_active_weapon()
   ck(ok,id+" active game item after Apply with recovered scene")
+ # Explicitly release the real lobby and its ENet session before exit.
+ # Without this teardown, the headless process can linger after PASS.
+ get_tree().current_scene=null
+ lobby.queue_free()
+ await get_tree().process_frame
+ get_node("/root/NetworkManager").disconnect_network()
  sd.progress=old;sd.SAVE_PATH=old_path
  print("CAMP_ITEM_RESULT failures=",failures)
  get_tree().quit(1 if failures else 0)
