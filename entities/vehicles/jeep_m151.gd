@@ -274,6 +274,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if driver.player_index!=1:return
 			toggle_headlights(driver)
 		get_viewport().set_input_as_handled();return
+	if key==KEY_E and event.alt_pressed:return # modifier is a mission interaction, never dismount
 	var slot := [KEY_E, KEY_PERIOD, KEY_KP_3, KEY_KP_4].find(key) + 1
 	if online:
 		if slot != 1:

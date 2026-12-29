@@ -332,7 +332,7 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 		if is_instance_valid(field_packs):field_packs.interact(actor,_value==1)
 		return
 	if action=="ally_aid":
-		_request_ally_aid(actor)
+		_request_ally_aid(actor,_value==1)
 		return
 	if action=="quick_radio":
 		_confirm_quick_radio(actor,_value)
@@ -1860,6 +1860,15 @@ func _input(event:InputEvent)->void:
 	if not is_instance_valid(actor) or actor.is_dead or actor.map_open or actor.airlift_active:return
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:
 		_close_field_terminal();get_viewport().set_input_as_handled();return
+	# Ordinary vehicle aid is a voluntary modifier action. Never let
+	# Alt+E turn into an accidental dismount, including when no aid is due.
+	var cabin_car:=_ordinary_jeep_for_rider(actor)
+	if is_instance_valid(cabin_car):
+		if event.alt_pressed and not event.shift_pressed:
+			if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("ally_aid",1)
+			else:_request_ally_aid(actor,true)
+			get_viewport().set_input_as_handled();return
+		if not event.alt_pressed and not event.shift_pressed:return # ordinary E belongs to the jeep
 	if is_instance_valid(field_crossings) and (field_crossings.sessions.has(actor.player_index) or event.shift_pressed and not field_crossings.action_for(actor,true).is_empty()):
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("field_crossing",int(event.shift_pressed))
 		else:field_crossings.interact(actor,event.shift_pressed)
@@ -6326,8 +6335,39 @@ func _aid_helper_available(actor:PlayerEntity)->bool:
 	return _rescue_claim_eligible(actor) and actor.medkits>0 and not actor.is_healing and not actor.carrying_cargo and not actor.is_diving and not actor.is_stunned() and not actor.stratagem_input_active and not actor.stratagem_holding and not actor.operation_grenade_selected and actor.brush_clear_timer<=0. and not actor.is_fitting_backwear() and not is_instance_valid(actor.network_mech)
 
 
-func _aid_patient_needs(patient:PlayerEntity)->bool:
-	return is_instance_valid(patient) and not patient.is_dead and not patient.airlift_active and patient.visible and not patient.input_locked and not patient.is_healing and (patient.health<patient.max_health-.01 or patient.is_burning() or patient.is_poisoned())
+# Seated actors are intentionally invisible/locked, so only membership
+# in the same live ordinary car can waive those two on-foot checks.
+func _ordinary_jeep_for_rider(actor:PlayerEntity)->JeepM151:
+	if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_dead:return null
+	var car:=JeepM151.nearest_for(actor)
+	return car if is_instance_valid(car) and not car.medical_variant and actor in car.riders else null
+
+func _cabin_stopped(car:JeepM151)->bool:
+	return is_instance_valid(car) and not car.is_dead and not car.is_queued_for_deletion() and not car.medical_variant and car.velocity.length()<3. and absf(car._current_speed)<3.
+
+func _cabin_aid_helper_available(actor:PlayerEntity,car:JeepM151)->bool:
+	return _cabin_stopped(car) and is_instance_valid(actor) and actor in car.riders and not actor.is_dead and phase in ["station","extraction"] and not actor.map_open and not actor.airlift_active and not actor.jeep_eject_active and actor.medkits>0 and not actor.is_healing and not actor.carrying_cargo and not actor.is_diving and not actor.is_stunned() and not actor.stratagem_input_active and not actor.stratagem_holding and not actor.operation_grenade_selected and actor.brush_clear_timer<=0. and not actor.is_fitting_backwear() and not is_instance_valid(actor.network_mech)
+
+func _aid_patient_needs(patient:PlayerEntity,car:JeepM151=null)->bool:
+	if not is_instance_valid(patient) or patient.is_dead or patient.airlift_active or patient.jeep_eject_active or patient.is_healing:return false
+	if is_instance_valid(car):
+		if not _cabin_stopped(car) or not patient in car.riders:return false
+	elif not patient.visible or patient.input_locked:return false
+	return patient.health<patient.max_health-.01 or patient.is_burning() or patient.is_poisoned()
+
+func _aid_participant_busy(actor:PlayerEntity)->bool:
+	return _aid_sessions.values().any(func(record):return record.get("helper")==actor or record.get("target")==actor)
+
+func _nearest_cabin_ally_patient(actor:PlayerEntity,car:JeepM151)->PlayerEntity:
+	if not _cabin_aid_helper_available(actor,car) or actor.is_aiding_ally() or _aid_participant_busy(actor):return null
+	var best:PlayerEntity
+	var need:=-1.
+	for patient in car.riders:
+		if patient==actor or not _aid_patient_needs(patient,car) or patient.is_aiding_ally() or _aid_participant_busy(patient):continue
+		# Prefer the lowest health fraction, with ongoing statuses breaking ties.
+		var score:=1.-patient.health/maxf(1.,patient.max_health)+(.05 if patient.is_burning() or patient.is_poisoned() else 0.)
+		if score>need:best=patient;need=score
+	return best
 
 
 func _aid_context_available(actor:PlayerEntity)->bool:
@@ -6384,18 +6424,19 @@ func _squad_ally_aid_duration()->float:
 	if "buddy_med" in squad_support_ids:multiplier*=.85
 	return ALLY_AID_DURATION*maxf(.65,multiplier)
 
-func _request_ally_aid(actor:PlayerEntity)->bool:
+func _request_ally_aid(actor:PlayerEntity,in_cabin:bool=false)->bool:
 	if _is_lan_client() or not is_instance_valid(actor) or actor.is_dead:return false
 	var slot:=actor.player_index
 	if _aid_sessions.has(slot):
-		if _aid_sessions[slot].helper==actor:_end_ally_aid(slot,false);return true
+		if _aid_sessions[slot].helper==actor and bool(_aid_sessions[slot].get("cabin",false))==in_cabin:_end_ally_aid(slot,false);return true
 		return false
-	var patient:=_nearest_ally_patient(actor)
+	var car:=_ordinary_jeep_for_rider(actor) if in_cabin else null
+	var patient:=_nearest_cabin_ally_patient(actor,car) if in_cabin else _nearest_ally_patient(actor)
 	if not is_instance_valid(patient):return false
 	var duration:=_squad_ally_aid_duration()*take_shared_focus(actor,patient)
-	_aid_sessions[slot]={"helper":actor,"target":patient,"remaining":duration,"duration":duration,"origin":actor.global_position,"health":actor.health}
+	_aid_sessions[slot]={"helper":actor,"target":patient,"remaining":duration,"duration":duration,"origin":actor.global_position,"health":actor.health,"cabin":in_cabin,"car":car}
 	_update_ally_aid_pose(actor,patient,0.)
-	if _is_lan_host():get_node("/root/NetworkManager").send_world_event("ally_aid_state",{"slot":slot,"patient":patient.player_index,"active":true,"duration":duration})
+	if _is_lan_host():get_node("/root/NetworkManager").send_world_event("ally_aid_state",{"slot":slot,"patient":patient.player_index,"active":true,"duration":duration,"cabin":in_cabin})
 	return true
 
 
@@ -6419,7 +6460,10 @@ func _end_ally_aid(slot:int,complete:bool)->void:
 	var helper:PlayerEntity=record.helper if is_instance_valid(record.helper) else null
 	var patient:PlayerEntity=record.target if is_instance_valid(record.target) else null
 	_clear_ally_aid_pose(helper)
-	if not _is_lan_client() and complete and is_instance_valid(helper) and _aid_patient_needs(patient) and helper.medkits>0:
+	var cabin:bool=bool(record.get("cabin",false))
+	var car:JeepM151=record.get("car") if is_instance_valid(record.get("car")) else null
+	var valid_patient:=_aid_patient_needs(patient,car) and (not cabin or _cabin_aid_helper_available(helper,car))
+	if not _is_lan_client() and complete and is_instance_valid(helper) and valid_patient and helper.medkits>0:
 		helper.medkits-=1;helper.medkits_changed.emit(helper.medkits,PlayerEntity.MAX_MEDKITS)
 		patient.health=patient.max_health
 		patient.clear_status(DamageSystem.STATUS_BURN);patient.clear_status(DamageSystem.STATUS_POISON)
@@ -6438,7 +6482,7 @@ func _apply_ally_aid_visual_event(data:Dictionary)->void:
 	# Existing reliable event carries presentation only. The client never
 	# spends resources or modifies HP; normal snapshots show the result.
 	var duration:=clampf(float(data.get("duration",_squad_ally_aid_duration())),.25,_squad_ally_aid_duration())
-	_aid_sessions[slot]={"helper":helper,"target":patient,"remaining":duration,"duration":duration}
+	_aid_sessions[slot]={"helper":helper,"target":patient,"remaining":duration,"duration":duration,"cabin":bool(data.get("cabin",false))}
 	_update_ally_aid_pose(helper,patient,0.)
 
 
@@ -6449,7 +6493,12 @@ func _tick_ally_aid(delta:float)->void:
 		var patient:PlayerEntity=rec.target if is_instance_valid(rec.target) else null
 		if not is_instance_valid(helper) or not is_instance_valid(patient) or helper.is_dead or patient.is_dead:_end_ally_aid(int(slot),false);continue
 		if not _is_lan_client():
-			var valid:=helper.is_aiding_ally() and _aid_helper_available(helper) and _aid_patient_needs(patient) and helper.global_position.distance_to(patient.global_position)<=ALLY_AID_RADIUS+5. and helper.global_position.distance_to(Vector2(rec.origin))<=13. and helper.health>=float(rec.health)-.01
+			var valid:=false
+			if bool(rec.get("cabin",false)):
+				var car:JeepM151=rec.get("car") if is_instance_valid(rec.get("car")) else null
+				valid=helper.is_aiding_ally() and _cabin_aid_helper_available(helper,car) and _aid_patient_needs(patient,car) and helper.global_position.distance_to(Vector2(rec.origin))<=13. and helper.health>=float(rec.health)-.01
+			else:
+				valid=helper.is_aiding_ally() and _aid_helper_available(helper) and _aid_patient_needs(patient) and helper.global_position.distance_to(patient.global_position)<=ALLY_AID_RADIUS+5. and helper.global_position.distance_to(Vector2(rec.origin))<=13. and helper.health>=float(rec.health)-.01
 			if not valid:_end_ally_aid(int(slot),false);continue
 		rec.remaining=maxf(0.,float(rec.remaining)-delta)
 		_update_ally_aid_pose(helper,patient,1.-float(rec.remaining)/float(rec.get("duration",ALLY_AID_DURATION)))
@@ -6458,6 +6507,18 @@ func _tick_ally_aid(delta:float)->void:
 
 func _update_ally_aid_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_aid_prompt):_aid_prompt.hide()
+	var car:=_ordinary_jeep_for_rider(actor)
+	if is_instance_valid(car):
+		if not _cabin_stopped(car) or actor.map_open:return
+		for rec in _aid_sessions.values():
+			if bool(rec.get("cabin",false)) and (rec.helper==actor or rec.target==actor):
+				var caption:="ПОМОЩЬ В САЛОНЕ · %d%%"%roundi(100.*(1.-float(rec.remaining)/float(rec.get("duration",ALLY_AID_DURATION))))
+				if rec.helper==actor:caption+=" · ALT+E ОТМЕНА"
+				_show_ally_aid_prompt(caption,car.global_position+Vector2(0,-110.))
+				return
+		var candidate:=_nearest_cabin_ally_patient(actor,car)
+		if is_instance_valid(candidate):_show_ally_aid_prompt("[ALT+E] ПОМОЧЬ · 1 АПТЕЧКА",car.global_position+Vector2(0,-110.))
+		return
 	if is_instance_valid(_shared_supply_near(actor)):return
 	if is_instance_valid(field_signal_mists) and not field_signal_mists.action_for(actor).is_empty():return
 	if is_instance_valid(field_crossings) and not field_crossings.action_for(actor).is_empty():return
@@ -6480,6 +6541,9 @@ func _update_ally_aid_prompt(actor:PlayerEntity)->void:
 		patient=_nearest_ally_patient(actor)
 		if not is_instance_valid(patient):return
 		caption="[E] ПОМОЧЬ · 1 АПТЕЧКА"
+	_show_ally_aid_prompt(caption,patient.global_position+Vector2(0,-65.))
+
+func _show_ally_aid_prompt(caption:String,anchor:Vector2)->void:
 	if not is_instance_valid(_aid_prompt):
 		_aid_prompt=Label.new();_aid_prompt.name="AllyAidPrompt";_aid_prompt.z_index=9
 		_aid_prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE;_aid_prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -6488,7 +6552,7 @@ func _update_ally_aid_prompt(actor:PlayerEntity)->void:
 		_aid_prompt.add_theme_color_override("font_outline_color",Color("#141b11"));_aid_prompt.add_theme_constant_override("outline_size",4)
 		add_child(_aid_prompt)
 	_aid_prompt.text=caption;_aid_prompt.size=Vector2(230.,22.)
-	_aid_prompt.global_position=patient.global_position+Vector2(-115.,-65.);_aid_prompt.show()
+	_aid_prompt.global_position=anchor+Vector2(-115.,0.);_aid_prompt.show()
 
 
 func _nearest_rescue_target(actor:PlayerEntity)->Dictionary:
