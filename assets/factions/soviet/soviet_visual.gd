@@ -94,14 +94,7 @@ func _draw()->void:
   draw_set_transform(Vector2.ZERO)
  else:
   if not is_instance_valid(_cast):_shadow(22.,9.)
-  draw_set_transform(Vector2.ZERO,0.,flip)
-  var leg_color:=Color("#706c53") if variant==0 else Color("#8b7959")
-  _leg(Vector2(-5.4,-12.-bob),walk*4.1,leg_color)
-  _leg(Vector2(6.0,-12.-bob),-walk*4.1,leg_color.darkened(.13))
-  var recoil:=Vector2(-attack*2.7,-bob)
-  if _actor.reload_left>0.:recoil.y+=2.5*sin(_actor.reload_left*4.)
-  if tex:draw_texture_rect(tex,Rect2(Vector2(-16,-42)+recoil,Vector2(32,34)),false)
-  draw_set_transform(Vector2.ZERO)
+  preload("res://assets/factions/soviet/soviet_human_art.gd").render(self,id,variant,direction,walk,bob,attack,_actor.reload_left)
  if tell>0.:
   # Clearly visible fictional anticipation cue above the unit, not a trajectory.
   var height:=54. if id!="sov_tank" else 48.
