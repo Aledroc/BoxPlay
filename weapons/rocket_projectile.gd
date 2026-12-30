@@ -26,6 +26,7 @@ var _flight_light:LocalLight
 var bigger_bang: int = 0
 var cluster_explode: int = 0
 var configured_radius:=0.0
+var game_effect_context:Dictionary={}
 var _ray_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.new()
 var _excluded_rids: Array[RID] = []
 
@@ -113,7 +114,8 @@ func explode() -> void:
 		source_owner,
 		bigger_bang,
 		cluster_explode,
-		true
+		true,
+		game_effect_context
 	)
 
 	queue_free()

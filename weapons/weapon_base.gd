@@ -73,7 +73,12 @@ var _base_mag_size:=0
 var game_effect_time_mult:=1.0
 var branch_id: String = ""
 var branch_perk_id: String = ""
+var branch_perk_ids:Array=[]
+var game_slug_mode:=false
+var game_pierce_targets:=0
+var game_noise_radius:=0.
 var tracer_color: Color = Color.TRANSPARENT
+var smoke_color:Color=Color.TRANSPARENT
 var burn_on_hit: bool = false
 var poison_on_hit: bool = false
 var knockback_mult: float = 1.0
@@ -217,8 +222,11 @@ func apply_armory_upgrades(mods: Dictionary) -> void:
 		poison_on_hit=bool(mods.get("poison_on_hit",false))
 	if mods.has("branch_id"):
 		branch_id=str(mods.get("branch_id",""))
-	if mods.has("branch_perk_id"):
-		branch_perk_id=str(mods.get("branch_perk_id",""))
+	branch_perk_id=str(mods.get("branch_perk_id",""))
+	var raw_perks:Variant=mods.get("branch_perk_ids",[])
+	branch_perk_ids=raw_perks.duplicate() if raw_perks is Array else []
+	var sc:Variant=mods.get("smoke_color",Color.TRANSPARENT)
+	smoke_color=sc if sc is Color else Color.TRANSPARENT
 	var tc=mods.get("tracer_color",null)
 	if tc is Color:
 		tracer_color=tc
@@ -231,14 +239,33 @@ func apply_armory_upgrades(mods: Dictionary) -> void:
 		elif ac is String and not str(ac).is_empty():
 			tracer_color=Color(str(ac))
 	game_effect_time_mult=clampf(float(mods.get("effect_time_mult",1.0)),.5,2.)
-	var ammo_mult := float(mods.get("ammo_mult", 1.0))
-	if ammo_mult!=1. and _base_max_ammo!=INFINITE_AMMO:
-		# A finite magazine inventory is authoritative. Scaling only the
-		# display total used to vanish on the first actual shot.
+	var ammo_mult:=float(mods.get("ammo_mult",1.0))
+	var desired_mag:=int(mods.get("mag_size_override",0))
+	var desired_total:=int(mods.get("ammo_total_override",0))
+	if bool(mods.get("auto_fire",false)):is_auto=true
+	var pellet_override:=int(mods.get("pellet_override",0))
+	if pellet_override>0:pellets=pellet_override
+	game_slug_mode=bool(mods.get("slug_mode",false))
+	game_pierce_targets=int(mods.get("pierce_targets_override",0))
+	game_noise_radius=float(mods.get("noise_radius_override",0.))
+	if bool(mods.get("silent_mode",false)):is_silent=true
+	if desired_mag<=0 and is_dual_pistol():desired_mag=14
+	if desired_mag>0 and _base_mag_size>0:
+		var spent:=maxi(0,mag_size-mag_ammo) if is_inside_tree() else 0
+		var missing:=maxi(0,mag_count-1-magazines_left) if magazines_left>=0 and is_inside_tree() else 0
+		mag_size=desired_mag
+		mag_ammo=maxi(0,mag_size-spent)
+		if _base_max_ammo!=INFINITE_AMMO and _base_mag_count>0:
+			mag_count=maxi(1,roundi(float(_base_max_ammo)*ammo_mult/float(mag_size)))
+			max_ammo=mag_count*mag_size;magazines_left=maxi(0,mag_count-1-missing)
+			ammo=mag_ammo+magazines_left*mag_size
+		mag_changed.emit(mag_ammo,mag_size,magazines_left);ammo_changed.emit(ammo,max_ammo)
+	elif (ammo_mult!=1. or desired_total>0) and _base_max_ammo!=INFINITE_AMMO:
+		# Reserve-only perks retain the original discrete magazine size.
 		if _base_mag_size>0 and _base_mag_count>0:
 			var old_mag_count:=mag_count
 			var missing:=maxi(0,old_mag_count-1-magazines_left) if magazines_left>=0 and is_inside_tree() else 0
-			mag_count=maxi(1,roundi(float(_base_mag_count)*ammo_mult))
+			mag_count=maxi(1,roundi(float(desired_total)/maxf(1.,float(_base_mag_size))) if desired_total>0 else roundi(float(_base_mag_count)*ammo_mult))
 			mag_size=_base_mag_size
 			max_ammo=mag_count*mag_size
 			magazines_left=maxi(0,mag_count-1-missing)
@@ -247,16 +274,10 @@ func apply_armory_upgrades(mods: Dictionary) -> void:
 			mag_changed.emit(mag_ammo,mag_size,magazines_left)
 		else:
 			var consumed:=maxi(0,max_ammo-ammo)
-			max_ammo=maxi(1,roundi(float(_base_max_ammo)*ammo_mult))
+			max_ammo=desired_total if desired_total>0 else maxi(1,roundi(float(_base_max_ammo)*ammo_mult))
 			ammo=maxi(0,max_ammo-consumed)
 		ammo_changed.emit(ammo,max_ammo)
 
-	if is_dual_pistol() and _base_mag_size>0:
-		var spent:=maxi(0,mag_size-mag_ammo) if is_inside_tree() else 0
-		mag_size=14;mag_ammo=maxi(0,mag_size-spent)
-		if mag_count>=0:
-			max_ammo=mag_size*mag_count;ammo=mag_ammo+magazines_left*mag_size
-		mag_changed.emit(mag_ammo,mag_size,magazines_left);ammo_changed.emit(ammo,max_ammo)
 	var bb_bonus := int(mods.get("bigger_bang_bonus", 0))
 	if bb_bonus > 0:
 		bigger_bang = maxi(bigger_bang, bb_bonus)
@@ -375,7 +396,7 @@ func fire(from_pos: Vector2, direction: Vector2) -> bool:
 func _emit_weapon_noise(pos: Vector2) -> void:
 	if not is_inside_tree():
 		return
-	if is_silent or weapon_id == "crossbow" or (weapon_id == "m3_grease_gun" and branch_id == "a"):
+	if (is_silent or weapon_id=="crossbow") and game_noise_radius<=0.:
 		return
 	var scene := get_tree().current_scene
 	if scene == null or not scene.has_method("report_noise"):
@@ -388,6 +409,7 @@ func _emit_weapon_noise(pos: Vector2) -> void:
 	elif damage_type == "explosive" or blast_radius > 0.0 or weapon_category == WeaponData.CAT_HEAVY or weapon_id in ["rocket", "railgun", "m79", "m79_thumper", "blooper_m79", "m67", "m67_recoilless", "dynamite", "m26", "grenade", "flamethrower_m2a1"]:
 		amount = 12.0
 		radius = 650.0
+	if game_noise_radius>0.:radius=game_noise_radius;amount=minf(amount,1.)
 	scene.report_noise(pos, amount, radius)
 
 
@@ -426,8 +448,8 @@ static func replay_network_feedback(root:Node,listener:PlayerEntity,actor:Player
 	var sm:=root.get_node_or_null("/root/SoundManager")
 	var cue:=str(payload.get("cue","Weapon.Pistol.Fire.wav"))
 	if sm:
-		if actor==listener:sm.play_sound(cue,.78 if bool(payload.get("silent",false)) else .90,.04)
-		elif is_instance_valid(listener):sm.play_sound_positional(cue,listener.global_position,pos,800.,.90)
+		if actor==listener:sm.play_sound(cue,.45 if bool(payload.get("silent",false)) else .90,.04)
+		elif is_instance_valid(listener):sm.play_sound_positional(cue,listener.global_position,pos,800.,.45 if bool(payload.get("silent",false)) else .90)
 	if bool(payload.get("flash",false)):
 		var fx:=MuzzleFlashEffect.new();fx.weapon_type=str(payload.get("style","pistol"));fx.set_meta("net_shot_slot",int(payload.get("slot",0)))
 		if is_instance_valid(actor):fx.follow_actor_visual(actor,str(payload.get("id","")),bool(payload.get("dual_secondary",false)))
@@ -517,23 +539,25 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 				proj.bigger_bang=bigger_bang;proj.cluster_explode=cluster_explode
 				if weapon_id=="dynamite":proj.fuse_time=3.0
 				elif weapon_id in ["m79_thumper","blooper_m79"]:proj.fuse_time=.75
-			elif proj is RocketProjectile:proj.configured_radius=blast_radius
+			elif proj is RocketProjectile:
+				proj.configured_radius=blast_radius;proj.bigger_bang=bigger_bang;proj.cluster_explode=cluster_explode
 			elif proj is FireballProjectile:
 				proj.scorches_vegetation=true
 				proj.localized_hits=true
 				if weapon_id=="flare_gun":proj.flare_visual=true
 			elif proj is ProximityMine:
 				if blast_radius>0.0:proj.configured_radius=blast_radius
-				proj.catalog_art=weapon_id
+				proj.catalog_art=weapon_id;proj.bigger_bang=bigger_bang;proj.cluster_explode=cluster_explode
 			if proj is ProjectileBase:
 				proj.penetration_bonus=penetration_bonus
+				if game_pierce_targets>0:proj.game_pierce_targets=game_pierce_targets
 				proj.burn_on_hit=proj.burn_on_hit or burn_on_hit
 				proj.poison_on_hit=proj.poison_on_hit or poison_on_hit
 				proj.knockback_mult=knockback_mult
 				if tracer_color.a>.01 and proj.tracer_color.a<=.01:proj.tracer_color=tracer_color
 			if "projectile_visual_id" in proj:proj.projectile_visual_id=weapon_id
 			if "damage" in proj:
-				proj.damage = damage
+				proj.damage = damage*3.5 if game_slug_mode else damage
 			if "penetration" in proj:
 				proj.penetration = penetration
 			if "damage_type" in proj:
@@ -561,7 +585,17 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 	return true
 
 
+func _game_effect_payload()->Dictionary:
+	return {"armor":WeaponData.has_weapon(weapon_id) and damage_type=="explosive","penetration":penetration,"knockback":knockback_mult,"burn":burn_on_hit,"poison":poison_on_hit,"smoke_color":smoke_color}
+
 func _add_projectile_to_world(proj: Node2D) -> void:
+	if proj is ProjectileBase or proj is ProximityMine or proj is GrenadeProjectile or proj is RocketProjectile:proj.game_effect_context=_game_effect_payload()
+	if proj is GrenadeProjectile:
+		proj.branch_id=branch_id;proj.branch_snapshot_locked=true
+		if proj.catalog_id.is_empty() and WeaponData.has_weapon(weapon_id):proj.catalog_id=WeaponData.resolve_id(weapon_id)
+		if proj.configured_radius<=0. and blast_radius>0.:proj.configured_radius=blast_radius
+	elif proj is RocketProjectile or proj is ProximityMine:
+		if proj.configured_radius<=0. and blast_radius>0.:proj.configured_radius=blast_radius
 	# Only the throwable visual/game-item scene receives a cursor destination.
 	# Other digital projectiles and placed items keep their original behavior.
 	if proj is GrenadeProjectile and weapon_owner is PlayerEntity:
@@ -573,6 +607,13 @@ func _add_projectile_to_world(proj: Node2D) -> void:
 		# Faster virtual bullet travel, not a change to rate, range or damage.
 		proj.speed*=1.5
 	if proj is ProjectileBase:
+		preload("res://scripts/gameplay/conditional_weapon_perks.gd").attach(self,proj)
+		if weapon_owner is PlayerEntity and "m1911_b3" in branch_perk_ids:
+			var owner_ref:WeakRef=weakref(weapon_owner)
+			proj.hit_target.connect(func(target:Node2D,_point:Vector2):
+				var owner:=owner_ref.get_ref() as PlayerEntity
+				if is_instance_valid(owner) and is_instance_valid(target) and target is CreatureBase and target.is_dead and target.is_in_group("enemies"):
+					owner.grant_akimbo_momentum())
 		proj.penetration=penetration
 		proj.game_impact_tier=LimbImpactBalance.weapon_tier(weapon_id,weapon_category)
 	if is_instance_valid(launch_host):proj.set_meta("game_launch_host",weakref(launch_host))
@@ -599,7 +640,7 @@ func _play_fire_sound() -> void:
 	var sm=get_node("/root/SoundManager")
 	var cue:="Weapon.%s.Fire.wav"%weapon_id
 	if ResourceLoader.exists("res://assets/sounds/edited/"+cue):
-		sm.play_sound(cue,.78 if is_silent else .91,.04)
+		sm.play_sound(cue,.45 if is_silent else .91,.04)
 	elif weapon_category==WeaponData.CAT_GRENADE:sm.play_sound("Stratagem.Beacon.wav",.72,.05)
 	else:sm.play_sound(sm.SOUND_PISTOL_FIRE,.8,.05)
 

@@ -47,7 +47,7 @@ const MSG_SQUAD_FULL: String = "Отряд полон (максимум 4 игр
 # Pre-RPC LAN negotiation. The 1.3.4 and 1.3.5 RPC tables and snapshot
 # encodings differ; an older peer must never execute a mismatched RPC id.
 const LAN_AUTH_MAGIC:="BLACKLOTUS-LAN"
-const LAN_PROTOCOL_VERSION:=158 # Soviet beta exclusive operations and role-pose flags; reject older mission catalogs
+const LAN_PROTOCOL_VERSION:=159 # Soviet beta exclusive operations and role-pose flags; reject older mission catalogs
 const LAN_AUTH_TIMEOUT:=5.0
 const SNAPSHOT_RATE_HZ: float = 25.0
 const MAX_NAME_LENGTH: int = 16
@@ -784,11 +784,11 @@ func _sanitize_operation_profile(raw:Dictionary)->Dictionary:
 	var weapon_branches:Dictionary={}
 	var raw_weapon_branches:Variant=raw.get("weapon_branches",{})
 	if raw_weapon_branches is Dictionary:
-		for id in raw_weapon_branches:
-			if not id is String or id.length()>64 or weapon_branches.size()>=48:continue
+		# Saved branch keys can be old family aliases, but the live catalogue uses canonical IDs.
+		for id in WeaponData.get_all_ids():
 			var key:=UpgradeManager.storage_key(id,"weapon")
 			if int(levels.get(key,0))<=0:continue
-			var picked:String=str(raw_weapon_branches[id])
+			var picked:String=str(raw_weapon_branches.get(key,raw_weapon_branches.get(id,"")))
 			for branch in UpgradeManager.get_branches(id,"weapon"):
 				if str(branch.get("id",""))==picked:weapon_branches[key]=picked;break
 	return {"weapon_branches":weapon_branches,"pack_branches":pack_branches,"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false,"support":SQUAD_PREPARATION.sanitize_at_rank(raw.get("support",""),rank)}

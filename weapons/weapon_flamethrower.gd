@@ -35,8 +35,10 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 		flame_tint = Color(1.0, 0.28, 0.08, 1.0)
 
 	var base_angle := direction.angle()
+	var mult:float=weapon_owner.get_spread_multiplier() if is_instance_valid(weapon_owner) and weapon_owner.has_method("get_spread_multiplier") else 1.
+	var arc:float=spread_angle*mult
 	for i in range(pellets_per_tick):
-		var offset := deg_to_rad(randf_range(-cone_spread_deg, cone_spread_deg))
+		var offset:=randf_range(-arc,arc)
 		var proj = projectile_scene.instantiate()
 		if proj is FireballProjectile:
 			proj.scorches_vegetation=true

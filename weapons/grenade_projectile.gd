@@ -26,6 +26,7 @@ var cluster_explode: int = 0
 var catalog_id: String=""
 var branch_id: String = ""
 var branch_snapshot_locked:=false
+var game_effect_context:Dictionary={}
 var configured_radius:=0.0
 var game_effect_time_mult:=1.0
 # Optional point selected on the 2D game map. Travel is an arcade animation,
@@ -260,6 +261,8 @@ func explode() -> void:
 				cloud.modulate = Color(0.35, 0.95, 0.45, 1.0)
 			elif eff_branch == "b":
 				cloud.modulate = Color(0.85, 0.92, 0.25, 1.0)
+			var upgrade_color:Color=game_effect_context.get("smoke_color",Color.TRANSPARENT)
+			if upgrade_color.a>0.:cloud.modulate=upgrade_color
 			get_parent().add_child(cloud)
 			cloud.global_position=global_position
 			_attach_smoke_branch_aura(cloud, eff_branch, explosion_radius)
@@ -286,7 +289,8 @@ func explode() -> void:
 		source_owner if is_instance_valid(source_owner) else null,
 		bigger_bang,
 		cluster_explode,
-		true
+		true,
+		game_effect_context
 	)
 
 	queue_free()

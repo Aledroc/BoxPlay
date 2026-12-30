@@ -567,13 +567,13 @@ static func purchase_upgrade(item_id: String, persist: bool = true,kind:String="
 
 
 static func get_weapon_modifiers(weapon_id:String,level_override:int=-1,branch_override:String="")->Dictionary:
-	var mods={"damage_mult":1.,"ammo_mult":1.,"fire_rate_mult":1.,"range_mult":1.,"spread_mult":1.,"reload_mult":1.,"movement_mult":1.,"blast_mult":1.,"blast_radius_mult":1.,"knockback_mult":1.,"effect_time_mult":1.,"penetration_bonus":0,"bigger_bang_bonus":0,"cluster_explode":0,"move_speed_bonus":0.,"burn_on_hit":0,"poison_on_hit":0,"branch_id":"","accent_color":Color.WHITE,"visual_style":""}
+	var mods={"damage_mult":1.,"ammo_mult":1.,"fire_rate_mult":1.,"range_mult":1.,"spread_mult":1.,"reload_mult":1.,"movement_mult":1.,"blast_mult":1.,"blast_radius_mult":1.,"knockback_mult":1.,"effect_time_mult":1.,"penetration_bonus":0,"bigger_bang_bonus":0,"cluster_explode":0,"move_speed_bonus":0.,"burn_on_hit":0,"poison_on_hit":0,"mag_size_override":0,"ammo_total_override":0,"auto_fire":false,"pellet_override":0,"slug_mode":false,"pierce_targets_override":0,"silent_mode":false,"noise_radius_override":0.,"branch_perk_ids":[],"branch_id":"","accent_color":Color.TRANSPARENT,"visual_style":""}
 	var def:=get_item_def(weapon_id,"weapon",branch_override)
 	var tiers:Array=def.get("tiers",[])
 	var lvl:=clampi(level_override,0,tiers.size()) if level_override>=0 else clampi(get_level(weapon_id,"weapon"),0,tiers.size())
 	mods["branch_id"]=str(def.get("branch_id","")) if lvl>0 else ""
-	mods["accent_color"]=def.get("accent_color",Color.WHITE)
-	mods["visual_style"]=str(def.get("visual_style",""))
+	mods["accent_color"]=def.get("accent_color",Color.WHITE) if lvl>0 else Color.TRANSPARENT
+	mods["visual_style"]=str(def.get("visual_style","")) if lvl>0 else ""
 	for i in lvl:
 		var effects:Dictionary=tiers[i].get("effects",{})
 		for key in ["damage_mult","ammo_mult","fire_rate_mult","range_mult","spread_mult","reload_mult","movement_mult","blast_mult","blast_radius_mult","knockback_mult","effect_time_mult"]:
@@ -583,6 +583,12 @@ static func get_weapon_modifiers(weapon_id:String,level_override:int=-1,branch_o
 		for key in ["penetration_bonus","bigger_bang_bonus","burn_on_hit","poison_on_hit"]:
 			if effects.has(key):mods[key]=int(mods[key])+int(effects[key])
 		if effects.has("cluster_explode"):mods.cluster_explode=maxi(int(mods.cluster_explode),int(effects.cluster_explode))
+		if effects.has("mag_size_override"):mods.mag_size_override=maxi(0,int(effects.mag_size_override))
+		if effects.has("ammo_total_override"):mods.ammo_total_override=maxi(0,int(effects.ammo_total_override))
+		if effects.has("auto_fire"):mods.auto_fire=bool(effects.auto_fire)
+		for key in ["pellet_override","pierce_targets_override","noise_radius_override","slug_mode","silent_mode"]:
+			if effects.has(key):mods[key]=effects[key]
+		if effects.has("branch_perk_id") and str(effects.branch_perk_id) not in mods.branch_perk_ids:mods.branch_perk_ids.append(str(effects.branch_perk_id))
 		for key in ["tracer_color","smoke_color","branch_perk_id"]:
 			if effects.has(key):mods[key]=effects[key]
 	return mods
