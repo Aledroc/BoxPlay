@@ -180,6 +180,64 @@ static func generate(
 					_append_plant(types,color_lists,"fern",q,under.randf_range(.76,1.04),under)
 					occupied[cell1]=true;understory+=1
 	total_count+=understory
+	# Native forest edges: the old hard vegetation exclusion made the
+	# roads read as enormous bare plateaus. Populate the safe verge with
+	# actual cuttable undergrowth and a small set of real trunk footprints.
+	var fringe_rng:=RandomNumberGenerator.new()
+	fringe_rng.seed=seed_value^0x3964F1
+	var fringe_paths:=_build_trail_grid(foot_trails)
+	var fringe_count:=0
+	var fringe_trees:=0
+	for road in trails:
+		for ri in range(road.size()-1):
+			if fringe_count>=340:break
+			var a:Vector2=road[ri];var b:Vector2=road[ri+1]
+			var seg_len:=a.distance_to(b)
+			if seg_len<45.:continue
+			var tangent:Vector2=(b-a).normalized()
+			var normal:Vector2=tangent.orthogonal()
+			var count:=maxi(1,floori(seg_len/54.))
+			for j in count:
+				if fringe_count>=340:break
+				var center:=a.lerp(b,(float(j)+.5)/float(count))
+				for side in [-1.,1.]:
+					if fringe_count>=340 or fringe_rng.randf()<.19:continue
+					var tree_choice:=fringe_trees<24 and fringe_rng.randf()<.17
+					var offset:=fringe_rng.randf_range(105.,114.) if tree_choice else fringe_rng.randf_range(79.,103.)
+					var p:=center+normal*float(side)*offset+tangent*fringe_rng.randf_range(-18.,18.)
+					if p.x<150. or p.y<150. or p.x>map_w-150. or p.y>map_h-150.:continue
+					var biome:=MapNoise.sample_biome(noise_data,p)
+					if biome!=MapNoise.Biome.JUNGLE:continue
+					if _is_blocked_fast(p,[],{},rivers,pond_circles,paddy_grid,massif_grid,marsh_grid,rocky_grid,shore_grid,prop_grid):continue
+					var verge_cell:=Vector2i(floori(p.x/MASSIF_CELL),floori(p.y/MASSIF_CELL))
+					var bad:=false
+					for q in clearings:
+						if q is Vector2 and p.distance_squared_to(q)<pow(190. if tree_choice else 150.,2.):bad=true;break
+					if bad:continue
+					for roadseg in trail_grid.get(verge_cell,[]):
+						if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,roadseg[0],roadseg[1]))<pow(102. if tree_choice else 74.,2.):bad=true;break
+					if bad:continue
+					for footseg in fringe_paths.get(verge_cell,[]):
+						if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,footseg[0],footseg[1]))<pow(35. if tree_choice else 26.,2.):bad=true;break
+					if bad:continue
+					var cell0:=Vector2i(floori(p.x/42.),floori(p.y/42.))
+					if occupied.has(cell0):continue
+					if tree_choice:
+						var tree_near:=false
+						for tr in loose_trees:
+							if p.distance_squared_to(tr.pos)<60.*60.:tree_near=true;break
+						if tree_near:continue
+						var tree_kind:String=JungleMassifs.TREES[fringe_rng.randi_range(0,5)]
+						var tree_scale:=fringe_rng.randf_range(.85,1.04)
+						_append_plant(types,color_lists,tree_kind,p,tree_scale,fringe_rng)
+						loose_trees.append({"pos":p,"kind":tree_kind,"radius":14.*tree_scale,"loose":true})
+						fringe_trees+=1
+					else:
+						var kind:String=JungleMassifs.BUSHES[fringe_rng.randi_range(0,4)] if fringe_rng.randf()<.67 else "fern"
+						_append_plant(types,color_lists,kind,p,fringe_rng.randf_range(.82,1.12),fringe_rng)
+					occupied[cell0]=true
+					fringe_count+=1
+	total_count+=fringe_count
 	# Dense connected silhouettes share the same five multisprites.
 	var dense_rng:=RandomNumberGenerator.new();dense_rng.seed=seed_value^0x5C19A8
 	var gate_indices:Dictionary={}
@@ -345,7 +403,7 @@ static func generate(
 				var oi:int=arr[j]
 				if oi>=0 and oi<remap.size():arr[j]=remap[oi]
 			by_type[kind]=arr
-	return {"types":types,"total_count":total_count,"dense_count":dense_count,"gate_indices":gate_indices,"loose_sections":loose_sections,"tree_footprints":trees,"clearable_count":next_id,"groundcover_count":ground_count}
+	return {"types":types,"total_count":total_count,"dense_count":dense_count,"gate_indices":gate_indices,"loose_sections":loose_sections,"tree_footprints":trees,"clearable_count":next_id,"groundcover_count":ground_count,"fringe_count":fringe_count,"fringe_trees":fringe_trees}
 
 
 static func _append_plant(types:Dictionary,color_lists:Dictionary,kind:String,pos:Vector2,sc:float,rng:RandomNumberGenerator)->void:

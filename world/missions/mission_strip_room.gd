@@ -29,6 +29,8 @@ var _foot_trails:Array=[]
 var _ecology_plan:Dictionary={}
 var _wildlife
 var _groundcover_count:=0
+var _fringe_count:=0
+var _fringe_trees:=0
 const Ecology:=preload("res://world/missions/field_ecology.gd")
 var _site_terraces:Array=[]
 var _water_bodies: Array = []
@@ -1000,6 +1002,7 @@ func _build_foliage() -> void:
 		_foot_trails
 	)
 	_groundcover_count=int(data.get("groundcover_count",0))
+	_fringe_count=int(data.get("fringe_count",0));_fringe_trees=int(data.get("fringe_trees",0))
 	_foliage_count = int(data.get("total_count", 0))
 	_dense_foliage_count=int(data.get("dense_count",0))
 	var render_data:=FOLIAGE_VARIANTS.split(data.get("types",{}),data.get("gate_indices",{}),_mission_seed)

@@ -21,6 +21,9 @@ func run()->void:
 	room.configure_from_plan(plan);add_child(room)
 	await get_tree().process_frame
 	var eco=room._wildlife
+	var endpoints:Array[Vector2]=[Vector2(plan.landing_pos),Vector2(plan.extract_pos)]
+	if not room.insertion_component_contains(endpoints):fail("landing and extraction disconnected");return
+	if seed==777 and room._fringe_count<30:fail("jungle fringe insufficient "+str(room._fringe_count));return
 	if room._groundcover_count<300 or not is_instance_valid(eco) or eco.animals.size()<5:fail("not enough dressing grass="+str(room._groundcover_count));return
 	var meshes:=0
 	var n:=0
@@ -50,5 +53,5 @@ func run()->void:
 	if img.is_empty():fail("no rendered frame");return
 	DirAccess.make_dir_recursive_absolute(dst)
 	img.save_png(dst+"/ecology_"+str(seed)+".png")
-	print("ECOLOGY_PASS seed=",seed," paths=",plan.foot_trails.size()," grass=",n," batches=",meshes," animals=",eco.animals.size()," visible=",eco._visible.size())
+	print("ECOLOGY_PASS seed=",seed," paths=",plan.foot_trails.size()," grass=",n," batches=",meshes," fringe=",room._fringe_count," trees=",room._fringe_trees," animals=",eco.animals.size()," visible=",eco._visible.size())
 	get_tree().quit(0)
