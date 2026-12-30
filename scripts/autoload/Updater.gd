@@ -14,6 +14,8 @@ const USER_AGENT: String = "BlackLotus-Updater"
 const NEW_EXE_FILENAME: String = "BlackLotus_new.exe"
 const UPDATE_BAT_FILENAME: String = "blacklotus_update.bat"
 const AUTO_CHECK_DELAY_SEC: float = 1.5
+# An experimental export must never be replaced by the stable release channel.
+const BETA_UPDATES_DISABLED: bool = true
 
 enum RequestMode {
 	NONE,
@@ -47,6 +49,8 @@ var _later_button: Button = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if BETA_UPDATES_DISABLED:
+		return
 	_ensure_http_request()
 
 	if github_owner.strip_edges().is_empty() or github_repo.strip_edges().is_empty():
@@ -109,6 +113,11 @@ func _process(_delta: float) -> void:
 
 
 func check_for_updates(manual: bool = false) -> void:
+	if BETA_UPDATES_DISABLED:
+		if manual:
+			_show_status_dialog("ЭКСПЕРИМЕНТАЛЬНАЯ СБОРКА", "Версия %s" % get_current_version(), "Автообновление отключено, чтобы сохранить отдельную бета-версию.", false)
+		update_check_finished.emit(false, "")
+		return
 	if OS.has_feature("linux"):
 		# The built-in installer replaces a Windows executable using cmd.exe.
 		if manual:
@@ -271,6 +280,8 @@ func _handle_release_check_response(result: int, response_code: int, body: Packe
 
 
 func _on_update_pressed() -> void:
+	if BETA_UPDATES_DISABLED:
+		return
 	if _pending_download_url.is_empty():
 		return
 
