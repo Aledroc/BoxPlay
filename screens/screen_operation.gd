@@ -208,6 +208,9 @@ var _front_strip:HBoxContainer
 var _front_buttons:Array[Button]=[]
 var _board_legend:Label
 var _regional_catalog:VBoxContainer
+var _regional_catalog_heading:Label
+var _regional_catalog_entries:Array[Label]=[]
+var _regional_catalog_front:=""
 var _start_button: Button = null
 var _waiting_label: Label = null
 var _loadout_root: Control = null
@@ -481,33 +484,29 @@ func _build_operation_phase() -> void:
 	_op_briefing_label.visible = false
 	briefing_vb.add_child(_op_briefing_label)
 
-	# The wide briefing can show the regional catalog without confusing it with active objectives.
+	# One compact regional guide for every front. Mission goals above remain
+	# selected-operation facts; the guide never reveals optional locations.
 	_regional_catalog=VBoxContainer.new()
 	_regional_catalog.name="RegionalObjectiveCatalog"
-	_regional_catalog.add_theme_constant_override("separation",5)
+	_regional_catalog.add_theme_constant_override("separation",4)
 	_regional_catalog.visible=false
 	briefing_vb.add_child(_regional_catalog)
-	var catalog_title:=_mk_label("СПРАВОЧНИК РЕГИОНА · %d ТИПОВ ЦЕЛЕЙ"%SovietFaction.operation_pool().size(),11,VietnamTheme.COL_GOLD)
-	catalog_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	catalog_title.custom_minimum_size.y=22.0
-	_regional_catalog.add_child(catalog_title)
-	var catalog_note:=_mk_label("Не все входят в выбранную операцию.",10,VietnamTheme.COL_KHAKI)
-	catalog_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	catalog_note.custom_minimum_size.y=20.0
-	catalog_note.add_theme_color_override("font_color",Color("#cbbd91"))
-	_regional_catalog.add_child(catalog_note)
+	_regional_catalog_heading=_mk_label("ОСОБЕННОСТИ ФРОНТА",11,VietnamTheme.COL_GOLD)
+	_regional_catalog_heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_regional_catalog.add_child(_regional_catalog_heading)
 	var catalog_grid:=GridContainer.new()
 	catalog_grid.columns=2
-	catalog_grid.add_theme_constant_override("h_separation",9)
-	catalog_grid.add_theme_constant_override("v_separation",5)
+	catalog_grid.add_theme_constant_override("h_separation",8)
+	catalog_grid.add_theme_constant_override("v_separation",4)
 	_regional_catalog.add_child(catalog_grid)
-	for objective in SovietFaction.operation_pool():
-		var entry:=_mk_label("◇ "+str(objective.title),11,VietnamTheme.COL_CREAM)
+	for i in 4:
+		var entry:=_mk_label("",11,VietnamTheme.COL_CREAM)
 		entry.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		entry.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		entry.custom_minimum_size.y=23.0
+		entry.custom_minimum_size.y=22.0
 		entry.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		catalog_grid.add_child(entry)
+		_regional_catalog_entries.append(entry)
 
 	_start_button = Button.new()
 	_start_button.name = "StartButton"
@@ -996,10 +995,12 @@ func _refresh_operation_info() -> void:
 	if _op_briefing_label:
 		var dispatch:=""
 		if not briefing.stations.is_empty():
-			dispatch="ШТАБ «ЛОТОС-СЕВЕР»\nЗавершите главные цели в любом порядке, затем возвращайтесь к эвакуации. Побочные цели — по желанию." if selected_front==SovietFaction.SOVIET else "ШТАБ «ЛОТОС-СЕВЕР» / "+FactionRegistry.region_name(FactionRegistry.from_seed(seed_value))+"\nРайон: "+MapNoise.TITLES[biome_id]+". Выполняйте главные цели в любом порядке, по одной. Затем возвращайтесь к эвакуации. Остальные находки — по возможности."
+			var guide:=_front_guide(selected_front)
+			dispatch=str(guide.headquarters)+"\n"+str(guide.brief)
 		_op_briefing_divider.visible=not dispatch.is_empty()
 		_op_briefing_label.visible=not dispatch.is_empty()
 		_op_briefing_label.text=dispatch
+	_refresh_regional_guide(selected_front)
 
 
 func _on_pin_pressed(index: int) -> void:
@@ -1017,9 +1018,9 @@ func _layout_map() -> void:
 	if _map_layer == null:
 		return
 	if _regional_catalog:
-		_regional_catalog.visible=_is_northern_front() and size.y>=680.0
+		_regional_catalog.visible=selected_index>=0 and size.y>=680.0
 	if _op_briefing_label:
-		_op_briefing_label.custom_minimum_size.y=72.0 if _is_northern_front() and size.y>=680.0 else 0.0
+		_op_briefing_label.custom_minimum_size.y=0.0
 	# The two upper marks are only 26% of the drawn map apart. Adjust
 	# real hitboxes and caption widths on compact windows, not the map.
 	var map_width:=_map_point(1.,0.).x-_map_point(0.,0.).x
@@ -1058,6 +1059,27 @@ func _map_point(u: float, v: float) -> Vector2:
 # DIFFICULTY
 # ==============================================================================
 
+# Presentation-only dossier. Describe real game states, not hypothetical
+# activities. Every front has the same amount of briefing space.
+static func _front_guide(id:String)->Dictionary:
+	match id:
+		SovietFaction.SOVIET:
+			return {"short_title":"СЕВЕРНЫЙ РУБЕЖ / С-7","headquarters":"ШТАБ «ЛОТОС-СЕВЕР»","brief":"Отряды, собаки и тяжёлая техника. Шумовая приманка отвлекает только заражённых. Выполните главные цели и эвакуируйтесь.","features":["Поддержка отрядов","Собаки и техника","Подстанция С-7","Полевая почта"]}
+		VietnamFaction.ID:
+			return {"short_title":"ТРОПЫ ДЕЛЬТЫ / Р-3","headquarters":"ПОЛЕВОЙ ШТАБ · Р-3","brief":"Деревья и временные зоны замедления. Активную зону можно закрыть через E. Выполните главные цели и эвакуируйтесь.","features":["Деревья и зоны","Закрытие зоны · E","Три метки Дельты","Сушильный двор"]}
+		_:
+			return {"short_title":"ДЕЛЬТА-9","headquarters":"ШТАБ · ДЕЛЬТА-9","brief":"Орды и особые заражённые. Шумовая приманка отвлекает заражённых. Выполните главные цели и эвакуируйтесь.","features":["Орды и мутации","Появление из земли","Заражённый привал","Шумовая приманка"]}
+
+func _refresh_regional_guide(front:String)->void:
+	if _regional_catalog:
+		_regional_catalog.visible=selected_index>=0 and size.y>=680.0
+	if _regional_catalog_entries.size()!=4 or _regional_catalog_front==front:return
+	_regional_catalog_front=front
+	var guide:=_front_guide(front)
+	_regional_catalog_heading.text="ОСОБЕННОСТИ ФРОНТА"
+	for i in 4:
+		_regional_catalog_entries[i].text="◇ "+str(guide.features[i])
+
 func _selected_front()->String:
 	return FactionRegistry.from_seed(int(_options[0].get("seed",0))) if not _options.is_empty() else SovietFaction.INFECTED
 
@@ -1074,8 +1096,8 @@ func _refresh_front()->void:
 		_board_art.texture=TEX_DELTA_REGION if current==VietnamFaction.ID else (TEX_NORTHERN_REGION if soviet else TEX_COMMAND_BOARD)
 		_board_art.modulate=Color.WHITE
 	if _board_legend:
-		_board_legend.text=("СЕВЕРНЫЙ РУБЕЖ / С-7 · 4 РАЙОНА · %d ТИПОВ ЦЕЛЕЙ"%SovietFaction.operation_pool().size()) if soviet else "ДЕЛЬТА-9 · ЧЕТЫРЕ РАЙОНА"
-	if _board_legend and current==VietnamFaction.ID:_board_legend.text=VietnamFaction.REGION+" · 4 РАЙОНА"
+		_board_legend.text="%s · 4 РАЙОНА · %d ТИПОВ ЦЕЛЕЙ"%[str(_front_guide(current).short_title),FactionRegistry.operation_pool(current).size()]
+	_refresh_regional_guide(current)
 	if _board_header:_board_header.text="ФРОНТ"
 	_layout_map()
 
