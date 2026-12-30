@@ -154,7 +154,10 @@ func detach_limb(limb:String,dir:Vector2)->void:
   var anchor:=Node2D.new();add_child(anchor);anchor.global_position=first.global_position
   var stream:=BLOOD_STREAM.new();stream.anchor=anchor;stream.actor=actor;stream.direction=dir.normalized();stream.speed=100.;stream.volume=12.;stream.duration=.58
   parent.add_child(stream)
-  actor.get_tree().create_timer(.75).timeout.connect(func():if is_instance_valid(anchor):anchor.queue_free())
+  var anchor_ref:=weakref(anchor)
+  actor.get_tree().create_timer(.75).timeout.connect(func():
+   var node=anchor_ref.get_ref()
+   if is_instance_valid(node):node.queue_free())
  loose.kick(dir,actor.blood_ground(),limb)
  set_part_visible(limb,false)
 # Sparse persistent game presentation state. Each row is a part byte and
