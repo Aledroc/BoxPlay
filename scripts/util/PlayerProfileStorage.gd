@@ -6,7 +6,7 @@ extends RefCounted
 ## The beta-only user:// directory is the sole fallback and migration source.
 ## Never load or copy stable Documents or stable app-data implicitly.
 const LEGACY_PATH:="user://settings.cfg"
-const FOLDER:="Black Lotus Soviet Beta"
+const FOLDER:="Black Lotus Delta Beta"
 const FILE_NAME:="settings.cfg"
 static var _active:Dictionary={}
 
@@ -47,7 +47,7 @@ static func is_fallback()->bool:
 	return bool(_active.fallback)
 
 static func _fallback(legacy_path:String,reason:String)->Dictionary:
-	push_warning("Black Lotus Soviet Beta profile: "+reason+"; using previous local profile path.")
+	push_warning("Black Lotus Delta Beta profile: "+reason+"; using previous local profile path.")
 	return {"path":legacy_path,"fallback":true,"migrated":false,"status":"Документы недоступны: "+reason+". Сохранения остаются в прежней локальной папке."}
 
 static func _valid_config(path:String)->bool:

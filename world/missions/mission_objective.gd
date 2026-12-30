@@ -124,6 +124,8 @@ func start() -> void:
 	route = ROUTES.get(mode, [])
 	if mission.has_method("is_soviet_operation") and mission.is_soviet_operation() and mode=="boss":
 		route=[["Изучите сообщение штаба С-7", "hold", 6, 18], ["Верните журнал полевого штаба в архив", "courier", 2, 8], ["Подтвердите три записи о командире", "archive", -1, 21]]
+	if mission.has_method("is_vietnam_operation") and mission.is_vietnam_operation() and mode=="boss":
+		route=[["Проверьте журнал маяка Р-3", "hold", 6, 18], ["Верните найденную запись в архив", "courier", 2, 8], ["Подтвердите три записи о Старшем", "archive", -1, 21]]
 	_stage_points.clear()
 	_stage_props.clear()
 	_main_cargo_boxes.clear()
@@ -857,7 +859,7 @@ func instruction() -> String:
 			return "2/4 · Подберите журнал наблюдений"
 		if stage == 2:
 			return "3/4 · Архив %d/3 · сверяйте записи в любом порядке" % int(state.get("archive_step", 0))
-		return "4/4 · Командир С-7 появился" if mission.has_method("is_soviet_operation") and mission.is_soviet_operation() else "4/4 · Заражённый командир появился"
+		return "4/4 · Старший появился" if mission.has_method("is_vietnam_operation") and mission.is_vietnam_operation() else ("4/4 · Командир С-7 появился" if mission.has_method("is_soviet_operation") and mission.is_soviet_operation() else "4/4 · Заражённый командир появился")
 	if mode == "flag":
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage<2:
@@ -1617,6 +1619,7 @@ func field_terminal_offer()->Dictionary:
 	var offer:=_field_terminal_offer_raw()
 	if is_instance_valid(mission) and mission.has_method("is_soviet_operation") and mission.is_soviet_operation():
 		return SovietFaction.regional_terminal_offer(offer)
+	if is_instance_valid(mission) and mission.has_method("is_vietnam_operation") and mission.is_vietnam_operation():return VietnamFaction.regional_terminal_offer(offer)
 	return offer
 
 func _field_terminal_offer_raw()->Dictionary:
@@ -1670,7 +1673,7 @@ func _field_terminal_offer_raw()->Dictionary:
 		if int(state.get("survey_count",0))==3 and not bool(state.get("survey_terminal_verified",false)):
 			return {"key":"survey_register","kind":"stamps","pos":zone,"title":"КАРТОТЕКА  /  РЕЕСТР ПЛОЩАДОК"}
 	if mode=="destroy":
-		var warehouse_name:="ПОЛЕВОЙ СКЛАД С-7" if is_instance_valid(mission) and mission.has_method("is_soviet_operation") and mission.is_soviet_operation() else "СКЛАД РАНЧ ХЭНД"
+		var warehouse_name:="СКЛАД Р-3" if is_instance_valid(mission) and mission.has_method("is_vietnam_operation") and mission.is_vietnam_operation() else ("ПОЛЕВОЙ СКЛАД С-7" if is_instance_valid(mission) and mission.has_method("is_soviet_operation") and mission.is_soviet_operation() else "СКЛАД РАНЧ ХЭНД")
 		if stage<2 and not bool(state.get("warehouse_terminal_started",false)):
 			return {"key":"warehouse_stock","kind":"pack","pos":zone,"title":warehouse_name+"  /  РАСКЛАДКА ВЕДОМОСТИ"}
 		if stage==2 and not bool(state.get("warehouse_terminal_reading",false)):
@@ -2745,12 +2748,13 @@ func _try_spawn_boss() -> void:
 		state["boss_retry"]=1.
 		return
 	var soviet:bool=mission.has_method("is_soviet_operation") and mission.is_soviet_operation()
-	var boss:CreatureBase=mission.spawn_soviet(pos,"sov_officer") if soviet else mission.spawn_devil(pos)
+	var vietnam:bool=mission.has_method("is_vietnam_operation") and mission.is_vietnam_operation()
+	var boss:CreatureBase=mission.spawn_vietnam(pos,"vn_elder") if vietnam else (mission.spawn_soviet(pos,"sov_officer") if soviet else mission.spawn_devil(pos))
 	if not is_instance_valid(boss):
 		state["boss_retry"]=1.
 		return
 	state["boss_pending"]=false
-	if soviet:
+	if soviet or vietnam:
 		boss.max_health=220.;boss.health=220.;boss.set("score_value",0)
 	else:
 		boss.speed = 26.0
@@ -3931,6 +3935,7 @@ func _spawn_wave(amount: int) -> void:
 			variant = "runner"
 		if mission.has_method("is_soviet_operation") and mission.is_soviet_operation():
 			variant=SovietFaction.objective_member(int(mission.difficulty_index)+1,spots,int(mission.mission_seed)^index)
+		if mission.has_method("is_vietnam_operation") and mission.is_vietnam_operation():variant=VietnamFaction.objective_member(int(mission.difficulty_index)+1,spots,int(mission.mission_seed)^index)
 		if mission.has_method("queue_zombie_spawn_at"):
 			mission.queue_zombie_spawn_at(variant,zone)
 		elif mission.has_method("queue_zombie_spawn"):

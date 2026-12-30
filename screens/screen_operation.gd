@@ -16,6 +16,7 @@ extends Control
 signal mission_picked(index: int)
 signal difficulty_picked(index: int)
 signal front_picked(soviet: bool)
+signal faction_picked(faction: String)
 signal start_requested(index: int)
 signal loadout_changed(loadout: Array)
 signal ready_changed(ready: bool)
@@ -388,12 +389,12 @@ func _build_operation_phase() -> void:
 	_front_strip=HBoxContainer.new();_front_strip.name="FrontSelector"
 	_front_strip.anchor_right=.62;_front_strip.offset_left=90;_front_strip.offset_top=43;_front_strip.offset_right=-8;_front_strip.offset_bottom=68
 	_front_strip.add_theme_constant_override("separation",5);add_child(_front_strip)
-	for i in 2:
-		var btn:=Button.new();btn.name="InfectedFront" if i==0 else "SovietFront"
-		btn.text="ЗАРАЖЁННЫЕ" if i==0 else "СОВЕТСКИЕ ВОЙСКА"
+	for i in 3:
+		var btn:=Button.new();btn.name=["InfectedFront","SovietFront","DeltaFront"][i]
+		btn.text=["ЗАРАЖЁННЫЕ","С-7 · СОВЕТЫ","Р-3 · ДЕЛЬТА"][i]
 		_apply_small_button(btn,11);btn.custom_minimum_size=Vector2(92,24);btn.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		btn.toggle_mode=true;btn.focus_mode=Control.FOCUS_NONE
-		btn.pressed.connect(_on_front_pressed.bind(i==1));_front_strip.add_child(btn);_front_buttons.append(btn)
+		btn.pressed.connect(_on_front_pressed.bind([SovietFaction.INFECTED,SovietFaction.SOVIET,VietnamFaction.ID][i]));_front_strip.add_child(btn);_front_buttons.append(btn)
 	_board_legend=_mk_label("◆  Выбранный район   ·   ◇  Доступный район",11,VietnamTheme.COL_CREAM)
 	_board_legend.anchor_top=1;_board_legend.anchor_bottom=1;_board_legend.offset_left=14;_board_legend.offset_right=480;_board_legend.offset_top=-40;_board_legend.offset_bottom=-12
 	add_child(_board_legend)
@@ -968,7 +969,7 @@ func _refresh_operation_info() -> void:
 	var key:="%d:%d"%[seed_value,level]
 	if not _summary_cache.has(key):_summary_cache[key]=MissionGenerator.generate_summary(seed_value,level)
 	var briefing:Dictionary=_summary_cache[key]
-	var selected_front:=SovietFaction.from_seed(seed_value)
+	var selected_front:=FactionRegistry.from_seed(seed_value)
 	var selected_biome:=MapNoise.dominant_for(seed_value)
 	if selected_front==SovietFaction.SOVIET and NORTHERN_SECTOR_RECTS.has(selected_biome):
 		var crop:=AtlasTexture.new()
@@ -978,10 +979,10 @@ func _refresh_operation_info() -> void:
 		_sector_preview.texture=crop
 	else:
 		_sector_preview.texture=NATIVE_SECTORS.get(str(briefing.sector_id),TEX_ISLAND)
-	_sector_caption.text=SovietFaction.region_name(selected_front)+" / "+MapNoise.TITLES[selected_biome].to_upper()
+	_sector_caption.text=FactionRegistry.region_name(selected_front)+" / "+MapNoise.TITLES[selected_biome].to_upper()
 	_op_stations_label.text="ГЛАВНЫЕ: %d  /  ПОБОЧНЫЕ: %d"%[int(briefing.station_count),int(briefing.side_objective_count)]
 	var biome_id:=MapNoise.dominant_for(seed_value)
-	_op_modifiers_label.text="%s  ·  %s  ·  %s"%[SovietFaction.title(SovietFaction.from_seed(seed_value)), "НОЧЬ" if bool(briefing.is_night) else "ДЕНЬ",diff_title]
+	_op_modifiers_label.text="%s  ·  %s  ·  %s"%[FactionRegistry.title(FactionRegistry.from_seed(seed_value)), "НОЧЬ" if bool(briefing.is_night) else "ДЕНЬ",diff_title]
 	var rows:Array[String]=["ГЛАВНЫЕ ЦЕЛИ"]
 	for st in briefing.stations:
 		rows.append("◆ %s   /   %s"%[str(st.codename),str(st.objective.title)])
@@ -990,7 +991,7 @@ func _refresh_operation_info() -> void:
 	if _op_briefing_label:
 		var dispatch:=""
 		if not briefing.stations.is_empty():
-			dispatch="ШТАБ «ЛОТОС-СЕВЕР»\nЗавершите главные цели в любом порядке, затем возвращайтесь к эвакуации. Побочные цели — по желанию." if selected_front==SovietFaction.SOVIET else "ШТАБ «ЛОТОС-СЕВЕР» / "+SovietFaction.region_name(SovietFaction.from_seed(seed_value))+"\nРайон: "+MapNoise.TITLES[biome_id]+". Выполняйте главные цели в любом порядке, по одной. Затем возвращайтесь к эвакуации. Остальные находки — по возможности."
+			dispatch="ШТАБ «ЛОТОС-СЕВЕР»\nЗавершите главные цели в любом порядке, затем возвращайтесь к эвакуации. Побочные цели — по желанию." if selected_front==SovietFaction.SOVIET else "ШТАБ «ЛОТОС-СЕВЕР» / "+FactionRegistry.region_name(FactionRegistry.from_seed(seed_value))+"\nРайон: "+MapNoise.TITLES[biome_id]+". Выполняйте главные цели в любом порядке, по одной. Затем возвращайтесь к эвакуации. Остальные находки — по возможности."
 		_op_briefing_divider.visible=not dispatch.is_empty()
 		_op_briefing_label.visible=not dispatch.is_empty()
 		_op_briefing_label.text=dispatch
@@ -1052,27 +1053,33 @@ func _map_point(u: float, v: float) -> Vector2:
 # DIFFICULTY
 # ==============================================================================
 
+func _selected_front()->String:
+	return FactionRegistry.from_seed(int(_options[0].get("seed",0))) if not _options.is_empty() else SovietFaction.INFECTED
+
 func _is_northern_front()->bool:
-	return not _options.is_empty() and SovietFaction.from_seed(int(_options[0].get("seed",0)))==SovietFaction.SOVIET
+	return _selected_front()==SovietFaction.SOVIET
 
 func _refresh_front()->void:
-	var soviet:=_is_northern_front()
+	var current:=_selected_front();var soviet:=current==SovietFaction.SOVIET
 	for i in _front_buttons.size():
 		var btn:Button=_front_buttons[i]
-		btn.set_pressed_no_signal((i==1)==soviet)
+		btn.set_pressed_no_signal([SovietFaction.INFECTED,SovietFaction.SOVIET,VietnamFaction.ID][i]==current)
 		btn.disabled=not is_host
 	if _board_art:
 		_board_art.texture=TEX_NORTHERN_REGION if soviet else TEX_COMMAND_BOARD
 		_board_art.modulate=Color.WHITE
 	if _board_legend:
 		_board_legend.text=("СЕВЕРНЫЙ РУБЕЖ / С-7 · 4 РАЙОНА · %d ТИПОВ ЦЕЛЕЙ"%SovietFaction.operation_pool().size()) if soviet else "ДЕЛЬТА-9 · ЧЕТЫРЕ РАЙОНА"
+	if _board_legend and current==VietnamFaction.ID:_board_legend.text=VietnamFaction.REGION+" · 4 РАЙОНА"
 	if _board_header:_board_header.text="ФРОНТ"
 	_layout_map()
 
-func _on_front_pressed(soviet:bool)->void:
+func _on_front_pressed(value:Variant)->void:
 	if not is_host:return
+	var id:String=(SovietFaction.SOVIET if bool(value) else SovietFaction.INFECTED) if value is bool else str(value)
 	_refresh_front()
-	front_picked.emit(soviet)
+	if id!=VietnamFaction.ID:front_picked.emit(id==SovietFaction.SOVIET)
+	faction_picked.emit(id)
 
 func _refresh_difficulty() -> void:
 	if not is_instance_valid(_diff_label):return

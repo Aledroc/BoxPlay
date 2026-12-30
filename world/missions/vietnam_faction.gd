@@ -41,3 +41,38 @@ static func operation_pool()->Array[Dictionary]:
   var clone:=item.duplicate(true);var row:Array=names[mode]
   clone.id=row[0];clone.title=row[1];clone.desc=row[2];out.append(clone)
  return out
+static func convert(id:String,level:int)->String:
+ if is_unit(id):return id if allowed(id,level) else "vn_bamboo"
+ var mapping:Dictionary={"zombie":"vn_bamboo","normal":"vn_bamboo","runner":"vn_shadow","runner_special":"vn_shadow","screamer":"vn_magpie","spitter":"vn_weaver","swamper":"vn_shadow","bomber":"vn_gong","brute":"vn_thunder","tank":"vn_thunder","queen":"vn_elder","devil":"vn_elder"}
+ var result:=str(mapping.get(id,"vn_bamboo"))
+ return result if allowed(result,level) else "vn_bamboo"
+static func squad(level:int,budget:int,rng:RandomNumberGenerator,_biome:String)->Array[String]:
+ var out:Array[String]=[]
+ var pool:=eligible(level);var remaining:=budget
+ if remaining>=2:out.append("vn_bamboo");remaining-=2
+ while remaining>0 and out.size()<4:
+  var choices:Array[String]=[]
+  for id in pool:
+   if int(ROSTER[id].cost)>remaining:continue
+   if id!="vn_bamboo" and out.has(id):continue
+   choices.append(id)
+  if choices.is_empty():break
+  var pick:String=choices[rng.randi_range(0,choices.size()-1)]
+  out.append(pick);remaining-=int(ROSTER[pick].cost)
+ return out
+static func patrol_members(level:int,group_index:int,seed_value:int)->Array[String]:
+ var pool:=eligible(level)
+ var member:String=pool[posmod(group_index+posmod(seed_value,pool.size()),pool.size())]
+ return ["vn_bamboo",member]
+static func objective_member(level:int,ordinal:int,value:int)->String:
+ var pool:=eligible(level)
+ return pool[posmod(ordinal+posmod(value,pool.size()),pool.size())]
+static func regional_terminal_offer(offer:Dictionary)->Dictionary:
+ if offer.is_empty():return offer
+ var result:=offer.duplicate(true)
+ var heading:=str(result.get("title",""))
+ result["title"]="Р-3 · "+heading.replace("С-7","Р-3").replace("РАНЧ ХЭНД","ДЕЛЬТА").replace("РАНЧ-ХЭНД","ДЕЛЬТА")
+ if result.has("record"):
+  var records:Array=result["record"]
+  for i in records.size():records[i]=str(records[i]).replace("ДЕЛЬТА-9","Р-3").replace("РАНЧ ХЭНД","Р-3")
+ return result

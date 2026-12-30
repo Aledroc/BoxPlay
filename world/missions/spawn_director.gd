@@ -226,6 +226,8 @@ func pick_encounter_squad(diff_idx: int, p_biome: String, p_night: bool, budget:
 	var clamped_diff: int = maxi(0, diff_idx)
 	if budget <= 0:
 		return []
+	if str(_plan.get("faction",""))==VietnamFaction.ID:
+		return VietnamFaction.squad(clamped_diff+1,budget,_encounter_rng,p_biome)
 	if str(_plan.get("faction",""))==SovietFaction.SOVIET:
 		return SovietFaction.squad(clamped_diff+1,budget,_encounter_rng,p_biome)
 
@@ -1208,7 +1210,7 @@ func _get_camera_world_rect(world: Node, fallback_center: Vector2) -> Rect2:
 
 
 func _get_enemy_variant(e: Node2D) -> String:
-	if e is SovietUnit:return e.role_id
+	if e is SovietUnit or e is VietnamUnit:return e.role_id
 	if e is QueenEntity:
 		return "queen"
 	if e is TankEntity:
@@ -1254,10 +1256,11 @@ func _min_dist_to_players(pos: Vector2, living_positions: Array[Vector2]) -> flo
 
 
 func _unit_cost(m_id: String) -> int:
-	return int(SovietFaction.ROSTER[m_id].cost) if SovietFaction.is_unit(m_id) else int(UNIT_COSTS.get(m_id, 1))
+	return int(VietnamFaction.ROSTER[m_id].cost) if VietnamFaction.is_unit(m_id) else (int(SovietFaction.ROSTER[m_id].cost) if SovietFaction.is_unit(m_id) else int(UNIT_COSTS.get(m_id, 1)))
 
 
 func _is_unit_allowed(m_id: String, diff_idx: int) -> bool:
+	if VietnamFaction.is_unit(m_id):return VietnamFaction.allowed(m_id,diff_idx+1)
 	if SovietFaction.is_unit(m_id):return SovietFaction.allowed(m_id,diff_idx+1)
 	var min_d: int = int(UNIT_MIN_DIFF.get(m_id, 0))
 	if diff_idx<min_d:return false

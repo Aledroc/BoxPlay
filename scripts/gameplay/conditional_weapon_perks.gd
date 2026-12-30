@@ -32,7 +32,7 @@ static func _ordinary(target:CreatureBase)->bool:
 	return not target is ZombieEntity or (target as ZombieEntity).zombie_variant=="normal"
 
 static func _special_infected(target:CreatureBase)->bool:
-	return not target.monster_id.is_empty() and not target.monster_id.begins_with("sov_") and not _ordinary(target)
+	return not target.monster_id.is_empty() and not target.monster_id.begins_with("sov_") and not target.monster_id.begins_with("vn_") and not _ordinary(target)
 
 static func _count_hit(item:Variant,actor:PlayerEntity,target:CreatureBase)->int:
 	var ledger:Dictionary=item.get_meta(LEDGER_KEY,{})

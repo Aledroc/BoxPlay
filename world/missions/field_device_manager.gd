@@ -200,7 +200,7 @@ func tick(dt:float)->void:
    scan_timer=.5
    var scan_needed:bool=devices.values().any(func(r):return bool(r.active) and (r.kind in ["field_lure","signal_decoy"] or _ward(r))) or not lure_members.is_empty()
    if scan_needed:
-    var actors:Array=world.enemies() if world.is_soviet_operation() else get_tree().get_nodes_in_group("zombies")
+    var actors:Array=world.enemies() if world.is_soviet_operation() or world.is_vietnam_operation() else get_tree().get_nodes_in_group("zombies")
     _update_lures(actors)
     _update_wards(actors)
    else:_wire_previous.clear()
@@ -278,7 +278,7 @@ func _release_lure(id:int)->void:
 func _ward_actor(z:Variant)->bool:
  if not is_instance_valid(z) or not z is CreatureBase or z.is_dead or z.is_ground_emerging():return false
  if z is ZombieEntity:return z.monster_id not in ["queen","tank"]
- return world.is_soviet_operation() and z is SovietUnit and z.role_id not in ["sov_tank","sov_air"]
+ return (world.is_soviet_operation() and z is SovietUnit and z.role_id not in ["sov_tank","sov_air"]) or (world.is_vietnam_operation() and z is VietnamUnit)
 func _update_wards(actors:Array)->void:
  for id in devices:
   var r:Dictionary=devices[id]
@@ -317,11 +317,11 @@ func _signal_game_burst(r:Dictionary)->void:
  if world._is_lan_client():return
  var owner:=world._get_player_by_index(int(r.get("source_slot",0)))
  var center:Vector2=r.pos
- if world.is_soviet_operation():
+ if world.is_soviet_operation() or world.is_vietnam_operation():
   # Living opponents never follow the lure. Its final arcade effect instead
   # gives a brief, visible control window on lightweight game actors.
   for z in world.enemies():
-   if not _ward_actor(z) or not z is SovietUnit:continue
+   if not _ward_actor(z) or not (z is SovietUnit or z is VietnamUnit):continue
    if z.global_position.distance_squared_to(center)>SIGNAL_BURST_AREA*SIGNAL_BURST_AREA:continue
    z.apply_status(DamageSystem.STATUS_STUN,1.8)
    z.take_damage(minf(60.,z.max_health*.40),owner,Vector2.ZERO)

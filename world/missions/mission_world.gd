@@ -71,6 +71,7 @@ var mission_seed: int = 0
 var _soviet_air_timer:=95.
 var _soviet_alarm_timer:=0.
 func is_soviet_operation()->bool:return str(plan.get("faction","infected"))==SovietFaction.SOVIET
+func is_vietnam_operation()->bool:return str(plan.get("faction","infected"))==VietnamFaction.ID
 var late_join_loading:=false
 var _limb_spawn_serial:int=0
 var difficulty_index: int = 0
@@ -2151,6 +2152,12 @@ func _announce_stratagem_beacon(id:String,pos:Vector2,ctrl:StratagemController,s
 	get_node("/root/NetworkManager").send_world_event("stratagem_beacon",{"slot":slot,"id":id,"pos":pos,"origin":beacon.caller_pos,"delay":beacon.max_timer})
 
 func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
+	if event_name=="delta_action_sound":
+		if _is_lan_client():preload("res://scripts/audio/vietnam_audio.gd").receive(self,payload)
+		return
+	if event_name=="delta_game_warning":
+		if _is_lan_client():present_delta_warning(payload.get("point",Vector2.INF),float(payload.get("duration",0.)),str(payload.get("kind","")),true)
+		return
 	if event_name=="jeep_emergency_exit":
 		if _is_lan_client():
 			var car:JeepM151=_replica_jeeps.get(int(payload.get("id",0)))
@@ -4468,6 +4475,28 @@ func _dress_soviet_sites()->void:
 			placed.append(p)
 			if placed.size()>=art.size():break
 
+func spawn_vietnam(pos:Vector2,role:String)->VietnamUnit:
+	if not is_instance_valid(entities):return null
+	var packed:=load("res://entities/vietnam_unit.tscn") as PackedScene
+	if not packed or not packed.can_instantiate():return null
+	var unit:=packed.instantiate() as VietnamUnit
+	unit.role_id=role;unit.position=entities.to_local(pos)
+	var biome:=1
+	if is_instance_valid(current_room) and current_room.has_method("get_biome_at"):
+		biome=preload("res://assets/characters/enemy_reference_rig.gd").biome_code(current_room.get_biome_at(pos))
+	unit.set_meta("appearance_biome",clampi(biome,1,4))
+	entities.add_child(unit);unit.reset_physics_interpolation()
+	unit.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index));_connect_enemy_death(unit)
+	return unit
+
+func present_delta_warning(point:Vector2,duration:float,kind:String,replica:bool=false)->void:
+	if not point.is_finite() or not kind in ["tree","trap","gong"]:return
+	if get_tree().get_node_count_in_group("delta_game_warning")>=16:return
+	var marker:=preload("res://effects/delta_game_warning.gd").new()
+	marker.configure(clampf(duration,.1,3.),kind);add_child(marker);marker.global_position=point;marker.add_to_group("delta_game_warning")
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if not replica and is_instance_valid(nm) and nm.is_host():nm.send_world_event("delta_game_warning",{"point":point,"duration":duration,"kind":kind})
+
 func spawn_soviet(pos:Vector2,role:String)->SovietUnit:
 	if not is_instance_valid(entities):return null
 	var packed:=load("res://entities/soviet_unit.tscn") as PackedScene
@@ -4494,6 +4523,7 @@ func _on_soviet_alarm(at:Vector2)->void:
 func spawn_monster(pos: Vector2, m_id: String, force_elite: int = -1,new_birth:bool=true) -> Node2D:
 	var norm := m_id.strip_edges().to_lower()
 	if is_soviet_operation():return spawn_soviet(pos,SovietFaction.convert(norm,difficulty_index+1))
+	if is_vietnam_operation():return spawn_vietnam(pos,VietnamFaction.convert(norm,difficulty_index+1))
 	var spawned: Node2D = null
 	match norm:
 		"runner":
@@ -4526,6 +4556,9 @@ func spawn_monster(pos: Vector2, m_id: String, force_elite: int = -1,new_birth:b
 
 func pick_wave_monster_id(diff_idx: int = -1) -> String:
 	var idx := difficulty_index if diff_idx < 0 else diff_idx
+	if is_vietnam_operation():
+		var candidates:Array[String]=VietnamFaction.eligible(idx+1)
+		return candidates[randi()%candidates.size()]
 	if is_soviet_operation():
 		var candidates:Array[String]=SovietFaction.eligible(idx+1)
 		candidates.erase("sov_air")
@@ -4697,7 +4730,7 @@ func queue_zombie_spawn_at(variant:String,origin:Vector2)->void:
 
 
 func _connect_patrol_member(z: Node2D, trail: PackedVector2Array, wp_idx: int, is_leader: bool, group_id: int) -> void:
-	if z is SovietUnit:z.setup_faction_patrol(trail,wp_idx,group_id);return
+	if z is SovietUnit or z is VietnamUnit:z.setup_faction_patrol(trail,wp_idx,group_id);return
 	if z is ZombieEntity:
 		var ze := z as ZombieEntity
 		if is_leader:
@@ -4754,6 +4787,7 @@ func spawn_initial_patrols() -> int:
 			else:
 				members.append("normal")
 		if is_soviet_operation():members=SovietFaction.patrol_members(difficulty_index+1,g,mission_seed)
+		if is_vietnam_operation():members=VietnamFaction.patrol_members(difficulty_index+1,g,mission_seed)
 		patrol_defs.append({
 			"trail": trail,
 			"wp_idx": wp_idx,
@@ -5626,7 +5660,7 @@ func enemies() -> Array[Node2D]:
 		return _enemies_cache
 	_enemies_cache.clear()
 	for c in entities.get_children():
-		if c is ZombieEntity or c is Devil or c is SovietUnit:
+		if c is ZombieEntity or c is Devil or c is SovietUnit or c is VietnamUnit:
 			_enemies_cache.append(c as Node2D)
 	_enemies_cache_frame = frame
 	_enemies_cache_child_count = ccount
