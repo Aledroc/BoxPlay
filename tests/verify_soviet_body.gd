@@ -47,7 +47,15 @@ func _ready()->void:
   var leg:Sprite2D=rig.get_part("thigh_right")
   z.take_localized_damage(100.,null,Vector2.ZERO,"leg_right",leg.global_position,Vector2.RIGHT,"bullet",true,"thigh_right")
   ck(z.has_lost_limb("leg_right") and not rig.get_part("foot_right").visible and z.is_crawling() and z.limb_mobility_mult()<.5,id+" leg loss and slow crawl")
-  z.apply_status(DamageSystem.STATUS_BURN,3.)
+  z.visual_root.refresh_human_pose()
+  var torso:Sprite2D=rig.get_part("torso")
+  var fireball:=load("res://weapons/fireball_projectile.tscn").instantiate() as FireballProjectile
+  fireball.scorches_vegetation=true;fireball.localized_hits=true;fireball.damage=2.;fireball.penetration=3
+  fireball.collision_mask=4;fireball.speed=320.;fireball.direction=Vector2.RIGHT
+  add_child(fireball);fireball.global_position=torso.global_position-Vector2(45.,0.)
+  for frame in 12:await get_tree().physics_frame
+  ck(z.is_burning(),id+" actual virtual flame reaches visible body")
+  if is_instance_valid(fireball):fireball.queue_free()
   z._update_statuses(.35)
   var fire:=z.get_node_or_null("ActorBurn")
   ck(is_instance_valid(fire) and int(z.trauma_state.get("burn",0))>=1,id+" persistent burning art")

@@ -520,6 +520,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 			elif proj is RocketProjectile:proj.configured_radius=blast_radius
 			elif proj is FireballProjectile:
 				proj.scorches_vegetation=true
+				proj.localized_hits=true
 				if weapon_id=="flare_gun":proj.flare_visual=true
 			elif proj is ProximityMine:
 				if blast_radius>0.0:proj.configured_radius=blast_radius

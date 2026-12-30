@@ -40,6 +40,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 		var proj = projectile_scene.instantiate()
 		if proj is FireballProjectile:
 			proj.scorches_vegetation=true
+			proj.localized_hits=true
 			proj.projectile_visual_id=weapon_id
 			proj.blue_jet=is_blue_flame
 		if "damage" in proj:

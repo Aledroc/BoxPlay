@@ -46,7 +46,7 @@ func run()->void:
   if not is_instance_valid(actor) or not is_instance_valid(actor.visual_root):
    push_error("missing visual "+roles[i]);get_tree().quit(1);return
   actor.set_physics_process(false);actor.visual_root.set_process(false)
-  actor.velocity=Vector2.ZERO;actor.facing_direction=Vector2(.707,.707);actor.visual_root._last_direction=actor.facing_direction;actor.visual_root.queue_redraw()
+  actor.velocity=Vector2.ZERO;actor.facing_direction=Vector2(.707,.707);actor.visual_root._last_direction=actor.facing_direction;actor.visual_root.refresh_human_pose();actor.visual_root.queue_redraw()
   actors.append(actor)
  var cam:=Camera2D.new();cam.position=center+Vector2(0,-20);cam.zoom=Vector2.ONE*1.6;add_child(cam);cam.make_current();cam.force_update_scroll()
  await capture("integrated_diag")
@@ -54,16 +54,31 @@ func run()->void:
   if actor.role_id in ["sov_scout","sov_guard","sov_officer"]:actor.role_mode_left=1.
   if actor.role_id=="sov_scout":actor.velocity=Vector2(60.,60.);actor.visual_root._phase=1.
   if actor.role_id=="sov_rifle":actor.role_buff_left=2.
-  actor.visual_root.queue_redraw()
+  actor.visual_root.refresh_human_pose();actor.visual_root.queue_redraw()
  await capture("role_signals")
  for actor in actors:actor.role_mode_left=0.;actor.role_buff_left=0.
  for j in 8:
   var dir:=Vector2.from_angle(float(j)*TAU/8.)
   for actor in actors:
-   actor.velocity=dir*45.;actor.facing_direction=dir;actor.visual_root._last_direction=dir;actor.visual_root._phase=float(j)*TAU/8.+.01;actor.visual_root.queue_redraw()
+   actor.velocity=dir*45.;actor.facing_direction=dir;actor.visual_root._last_direction=dir;actor.visual_root._phase=float(j)*TAU/8.+.01;actor.visual_root.refresh_human_pose();actor.visual_root.queue_redraw()
   for i in 4:await get_tree().process_frame
   if j==6:await capture("integrated_back")
- for actor in actors:actor.velocity=Vector2.ZERO;actor.visual_root.queue_redraw()
+ for actor in actors:
+  actor.velocity=Vector2.ZERO;actor.facing_direction=Vector2.DOWN;actor.visual_root._last_direction=Vector2.DOWN;actor.visual_root.refresh_human_pose();actor.visual_root.queue_redraw()
+ var wounded:SovietUnit=actors[0]
+ wounded.max_health=300.;wounded.health=300.
+ var fore:Sprite2D=wounded.visual_root._body_rig.get_part("forearm_left")
+ wounded.take_localized_damage(12.,null,Vector2.ZERO,"arm_left",fore.global_position,Vector2.RIGHT,"bullet",true,"forearm_left")
+ wounded.take_localized_damage(12.,null,Vector2.ZERO,"arm_left",fore.global_position,Vector2.RIGHT,"bullet",true,"forearm_left")
+ wounded.apply_status(DamageSystem.STATUS_BURN,3.)
+ var fire=wounded.get_node_or_null("ActorBurn")
+ if is_instance_valid(fire):fire.show_moment(.7)
+ var injured:SovietUnit=actors[1]
+ injured.max_health=300.;injured.health=300.
+ var leg:Sprite2D=injured.visual_root._body_rig.get_part("thigh_right")
+ injured.take_localized_damage(100.,null,Vector2.ZERO,"leg_right",leg.global_position,Vector2.RIGHT,"bullet",true,"thigh_right")
+ injured.visual_root.refresh_human_pose()
+ await capture("combat_effects")
  for actor in actors:actor.queue_free()
  var props:=w.current_room.get_node_or_null("NorthernFrontDressing")
  if is_instance_valid(props):
