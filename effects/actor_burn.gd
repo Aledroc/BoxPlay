@@ -119,7 +119,7 @@ func _create_full()->void:
 	_smoke_rect=get_child(-1) as ColorRect
 	_smoke.set_shader_parameter("smoke_seed",seed_offset)
 	_smoke.set_shader_parameter("warm_glow",.75)
-	var dog:=get_parent() is CreatureBase and get_parent().get("monster_id")=="sov_dog"
+	var dog:bool=get_parent() is CreatureBase and get_parent().get("monster_id")=="sov_dog"
 	_fire=_layer(FLAME,Vector2(46,27) if dog else Vector2(19,23),-3. if dog else -10.,0. if dog else (4. if sin(seed_offset)>0 else -5.))
 	_fire_rect=get_child(-1) as ColorRect
 	_fire.set_shader_parameter("fire_seed",seed_offset)
