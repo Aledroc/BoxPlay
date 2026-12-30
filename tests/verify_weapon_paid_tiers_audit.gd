@@ -229,7 +229,7 @@ func projectile_item(id:String)->void:
    if id=="signal_decoy":
     ck(is_instance_valid(decoy_world),at+" actual field-device world")
     var old_pos:=p.global_position;p.global_position=decoy_world.landing_pos
-    var old_count:=decoy_world.field_devices.devices.size()
+    var old_count:int=decoy_world.field_devices.devices.size()
     var ok:bool=w.deploy_signal(decoy_world,p,p.global_position)
     ck(ok and w.ammo==ammo_before-1 and decoy_world.field_devices.devices.size()==old_count+1,at+" real deployed device and inventory consumption")
     if ok:
@@ -256,10 +256,10 @@ func check_explosion_effect()->void:
  var target:=preload("res://entities/zombie.tscn").instantiate() as CreatureBase
  target.position=Vector2(650,300);add_child(target);target.set_physics_process(false)
  target.max_health=300.;target.health=300.;target.armor_class=2
- ExplosionHelper.detonate(self,target.global_position,40.,28.,p,0,0,false,{"armor":true,"penetration":0,"knockback":1.})
+ preload("res://weapons/explosion_helper.gd").detonate(self,target.global_position,40.,28.,p,0,0,false,{"armor":true,"penetration":0,"knockback":1.})
  var low:=300.-target.health
  target.health=300.
- ExplosionHelper.detonate(self,target.global_position,40.,28.,p,0,0,false,{"armor":true,"penetration":3,"knockback":1.5,"burn":true,"poison":true})
+ preload("res://weapons/explosion_helper.gd").detonate(self,target.global_position,40.,28.,p,0,0,false,{"armor":true,"penetration":3,"knockback":1.5,"burn":true,"poison":true})
  ck(300.-target.health>low,"actual virtual upgraded explosion respects game armor")
  ck(target.is_burning() and target.is_poisoned(),"actual virtual explosion carries purchased statuses")
  target.queue_free()
