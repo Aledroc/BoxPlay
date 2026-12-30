@@ -4,6 +4,9 @@ extends RefCounted
 const FLAG:=0x40000000
 const INFECTED:="infected"
 const SOVIET:="soviet"
+# Region-specific gameplay modifiers must be eligible before a weighted draw;
+# removing them afterwards would silently reduce harder operation rewards.
+const EXCLUDED_MODIFIERS:Array[String]=["agent_purple","rotten_mire","vc_sniper","lair","horde","infected_nest"]
 const IDS:Array[String]=["sov_rifle","sov_scout","sov_radio","sov_guard","sov_officer","sov_dog","sov_tank","sov_air"]
 const ROSTER:Dictionary={
  "sov_rifle":{"title":"Рядовой","gear":"Кедр","hp":72.,"speed":66.,"damage":9.,"range":250.,"delay":1.65,"tell":.48,"cost":2,"level":1,"armor":0,"size":12.},

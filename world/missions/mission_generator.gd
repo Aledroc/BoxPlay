@@ -254,7 +254,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			"codename": _codename(rng),
 			"objective": objective,
 			"params": params,
-			"modifiers": _roll_modifiers(diff, station_rng, i, count).filter(func(mod):return not soviet or str(mod.get("id","")) not in ["lair","rotten_mire","vc_sniper","infected_nest","horde"]),
+			"modifiers": _roll_modifiers(diff, station_rng, i, count, soviet),
 			"enemy_mult": float(diff.get("enemy_mult", 1.0)),
 			"damage_mult": float(diff.get("damage_mult", 1.0)),
 			"base_count": base_count
@@ -1018,8 +1018,8 @@ static func _roll_params(objective: Dictionary, diff: Dictionary, rng: RandomNum
 	return params
 
 
-static func _roll_modifiers(diff: Dictionary, rng: RandomNumberGenerator, _index: int, _count: int) -> Array[Dictionary]:
-	return MissionModifiers.roll_for_station(int(diff.get("level", 1)), rng)
+static func _roll_modifiers(diff: Dictionary, rng: RandomNumberGenerator, _index: int, _count: int, soviet:bool=false) -> Array[Dictionary]:
+	return MissionModifiers.roll_for_station(int(diff.get("level", 1)), rng,SovietFaction.EXCLUDED_MODIFIERS if soviet else [])
 
 
 # Retain the seeded shuffle unless its prefix would consist entirely of one

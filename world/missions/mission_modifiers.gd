@@ -176,7 +176,7 @@ static func _target_count(difficulty_level: int, rng: RandomNumberGenerator) -> 
 	return 2 if rng.randf() < two_chance else 1
 
 
-static func roll_for_station(difficulty_level: int, rng: RandomNumberGenerator) -> Array[Dictionary]:
+static func roll_for_station(difficulty_level: int, rng: RandomNumberGenerator, excluded:Array=[]) -> Array[Dictionary]:
 	var lvl := clampi(difficulty_level, 1, 10)
 	var want := mini(_target_count(lvl, rng), MAX_MODIFIERS_PER_STATION)
 	var out: Array[Dictionary] = []
@@ -185,7 +185,7 @@ static func roll_for_station(difficulty_level: int, rng: RandomNumberGenerator) 
 
 	var pool: Array[Dictionary] = []
 	for m in MODIFIERS:
-		if str(m.get("id","")) != "night_op" and int(m.get("min_difficulty", 1)) <= lvl:
+		if str(m.get("id","")) != "night_op" and not str(m.get("id","")) in excluded and int(m.get("min_difficulty", 1)) <= lvl:
 			pool.append(m)
 
 	while out.size() < want and not pool.is_empty():
