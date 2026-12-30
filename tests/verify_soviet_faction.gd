@@ -16,6 +16,9 @@ func run()->void:
   var input:Dictionary={"key":key,"kind":"test","title":"ДЕЛЬТА-9 / ПРОВЕРКА","target":[1,2,3],"record":["ЛИСТ · ДЕЛЬТА-9"],"pos":Vector2(7,8)}
   var regional:=SovietFaction.regional_terminal_offer(input)
   ck(regional.title.begins_with("С-7 · ") and regional.target==input.target and regional.pos==input.pos and regional.kind==input.kind and regional.key==key and not str(regional.record[0]).contains("ДЕЛЬТА-9") and input.title.begins_with("ДЕЛЬТА-9"),"regional presentation "+key)
+  var codec=preload("res://world/missions/field_terminal_wire.gd")
+  var payload:Dictionary={"fto":{0:regional}}
+  ck(codec.unpack_state(codec.pack_state(payload))==payload,"regional offer wire retains title and data "+key)
  var rng:=RandomNumberGenerator.new();rng.seed=22
  for level in [1,5,10]:
   for n in 10:

@@ -4431,14 +4431,24 @@ func _dress_soviet_sites()->void:
 			var side:Vector2=path[0].direction_to(path[1]).orthogonal()
 			for offset in [54.,-54.,72.,-72.]:
 				var p:=start+side*float(offset)
-				if p.distance_to(center)>95.:candidates.append(p)
-		for n in 12:
-			candidates.append(center+Vector2.from_angle(float(n)*TAU/12.+float(st.index))*(126.+float(n%2)*28.))
+				if p.distance_to(center)>120.:candidates.append(p)
+		for radius in [168.,216.,264.]:
+			for n in 12:
+				candidates.append(center+Vector2.from_angle(float(n)*TAU/12.+float(st.index))*float(radius))
 		var art:Array[Texture2D]=[signs.get(mode,preload("res://assets/factions/soviet/field_sign.svg")),crate]
 		var placed:Array[Vector2]=[]
 		for p in candidates:
 			if p.distance_to(center)<95. or not is_spawn_pos_walkable(p,22.):continue
 			if placed.any(func(at):return Vector2(at).distance_to(p)<66.):continue
+			var clear_art:=true
+			# Building roofs can overhang far beyond their collision footprint.
+			# Leave projected space above the board as well as beside it.
+			for part in site.get("parts",[]):
+				var at:Vector2=part.pos
+				var half:=maxf(float(part.width)*.52,Vector2(part.foot).x*.5)
+				if Rect2(at-Vector2(half+32.,float(part.width)*.74+14.),Vector2(half*2.+64.,float(part.width)*.74+74.)).has_point(p):
+					clear_art=false;break
+			if not clear_art:continue
 			var prop:=Sprite2D.new();prop.texture=art[placed.size()];prop.centered=false
 			prop.name=("StationSign_" if placed.is_empty() else "StationCrate_")+str(st.index)
 			prop.set_meta("soviet_site_mode",mode)
