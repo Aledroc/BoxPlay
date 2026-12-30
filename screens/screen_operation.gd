@@ -23,6 +23,12 @@ signal closed
 
 const TEX_ISLAND: Texture2D = preload("res://assets/missions/op_island_map.jpg")
 const TEX_COMMAND_BOARD:Texture2D=TEX_ISLAND
+const TEX_NORTHERN_REGION:Texture2D=preload("res://assets/factions/soviet/region_map.svg")
+# Crops use original region map pixels, not old Vietnam sector photography.
+const NORTHERN_SECTOR_RECTS:Dictionary={
+	1:Rect2(64,360,382,256), 2:Rect2(34,54,390,250),
+	3:Rect2(630,352,374,260), 4:Rect2(540,45,398,278)
+}
 const NATIVE_SECTORS:Dictionary={
 	"vietnam_sector_01_mekong":preload("res://assets/missions/maps/vietnam_sector_01.jpg"),
 	"vietnam_sector_02_highland":preload("res://assets/missions/maps/vietnam_sector_02.jpg"),
@@ -47,6 +53,10 @@ const PIN_HEIGHT: float = 82.0
 ## The spots are picked so that they always hit the land of the island.
 const PIN_SPOTS: Array[Vector2] = [
 	Vector2(.43,.64),Vector2(.65,.63),Vector2(.20,.29),Vector2(.81,.23),Vector2(.46,.22)
+]
+# Four geographic quarters of the hand-painted northern board. Indexed by MapNoise.Biome.
+const NORTHERN_PIN_SPOTS:Array[Vector2]=[
+	Vector2(.50,.50),Vector2(.25,.68),Vector2(.27,.25),Vector2(.76,.68),Vector2(.75,.25)
 ]
 class OperationMapMarker extends Panel:
 	var active:=false
@@ -246,8 +256,8 @@ func open_operation(options: Array, host: bool) -> void:
 	_summary_cache.clear()
 	is_host = host
 	selected_index = -1
-	_rebuild_pins(options)
 	_refresh_front()
+	_rebuild_pins(options)
 	_refresh_difficulty()
 	_set_phase("operation")
 	visible = true
@@ -383,8 +393,8 @@ func _build_operation_phase() -> void:
 		_apply_small_button(btn,11);btn.custom_minimum_size=Vector2(92,24);btn.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		btn.toggle_mode=true;btn.focus_mode=Control.FOCUS_NONE
 		btn.pressed.connect(_on_front_pressed.bind(i==1));_front_strip.add_child(btn);_front_buttons.append(btn)
-	_board_legend=_mk_label("◆  Выбранный район   ·   ◇  Доступный район",12,VietnamTheme.COL_CREAM)
-	_board_legend.anchor_top=1;_board_legend.anchor_bottom=1;_board_legend.offset_left=14;_board_legend.offset_right=440;_board_legend.offset_top=-40;_board_legend.offset_bottom=-12
+	_board_legend=_mk_label("◆  Выбранный район   ·   ◇  Доступный район",11,VietnamTheme.COL_CREAM)
+	_board_legend.anchor_top=1;_board_legend.anchor_bottom=1;_board_legend.offset_left=14;_board_legend.offset_right=480;_board_legend.offset_top=-40;_board_legend.offset_bottom=-12
 	add_child(_board_legend)
 	_map_layer = Control.new()
 	_map_layer.name = "MapLayer"
@@ -834,6 +844,7 @@ func _make_pin(index: int, data: Dictionary) -> Button:
 	pin.size = Vector2(PIN_WIDTH, PIN_HEIGHT)
 	pin.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	pin.pressed.connect(_on_pin_pressed.bind(index))
+	pin.tooltip_text=str(data.get("name","ОПЕРАЦИЯ"))+"\n"+MapNoise.TITLES[MapNoise.dominant_for(int(data.get("seed",0)))]+" · "+str(data.get("stations",0))+" главных целей"
 
 	var vb := VBoxContainer.new()
 	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -927,8 +938,17 @@ func _refresh_operation_info() -> void:
 	var key:="%d:%d"%[seed_value,level]
 	if not _summary_cache.has(key):_summary_cache[key]=MissionGenerator.generate_summary(seed_value,level)
 	var briefing:Dictionary=_summary_cache[key]
-	_sector_preview.texture=NATIVE_SECTORS.get(str(briefing.sector_id),TEX_ISLAND)
-	_sector_caption.text=SovietFaction.region_name(SovietFaction.from_seed(seed_value))+" / "+MapNoise.TITLES[MapNoise.dominant_for(seed_value)].to_upper()
+	var selected_front:=SovietFaction.from_seed(seed_value)
+	var selected_biome:=MapNoise.dominant_for(seed_value)
+	if selected_front==SovietFaction.SOVIET and NORTHERN_SECTOR_RECTS.has(selected_biome):
+		var crop:=AtlasTexture.new()
+		crop.atlas=TEX_NORTHERN_REGION
+		crop.region=NORTHERN_SECTOR_RECTS[selected_biome]
+		crop.filter_clip=true
+		_sector_preview.texture=crop
+	else:
+		_sector_preview.texture=NATIVE_SECTORS.get(str(briefing.sector_id),TEX_ISLAND)
+	_sector_caption.text=SovietFaction.region_name(selected_front)+" / "+MapNoise.TITLES[selected_biome].to_upper()
 	_op_stations_label.text="%d ГЛАВНЫХ  /  %d ПОБОЧНЫХ"%[int(briefing.station_count),int(briefing.side_objective_count)]
 	var biome_id:=MapNoise.dominant_for(seed_value)
 	_op_modifiers_label.text="%s  ·  %s  ·  %s"%[SovietFaction.title(SovietFaction.from_seed(seed_value)), "НОЧЬ" if bool(briefing.is_night) else "ДЕНЬ",diff_title]
@@ -980,13 +1000,13 @@ func _layout_map() -> void:
 
 func _pin_spot(index: int) -> Vector2:
 	var biome:=MapNoise.dominant_for(int(_options[index].get("seed",0))) if index<_options.size() else 0
-	var spot:Vector2=PIN_SPOTS[biome]
+	var spot:Vector2=NORTHERN_PIN_SPOTS[biome] if _is_northern_front() else PIN_SPOTS[biome]
 	return _map_point(spot.x,spot.y)
 
 
 ## The point of the island (fractions of the picture) on the screen.
 func _map_point(u: float, v: float) -> Vector2:
-	var tex_size:=TEX_COMMAND_BOARD.get_size()
+	var tex_size:Vector2=_board_art.texture.get_size() if is_instance_valid(_board_art) and _board_art.texture!=null else TEX_COMMAND_BOARD.get_size()
 	var view:=_board_art.size if is_instance_valid(_board_art) else size
 	var origin:=_board_art.position if is_instance_valid(_board_art) else Vector2.ZERO
 	if tex_size.x<=0 or tex_size.y<=0 or view.x<=0 or view.y<=0:return origin+Vector2(u*view.x,v*view.y)
@@ -998,17 +1018,22 @@ func _map_point(u: float, v: float) -> Vector2:
 # DIFFICULTY
 # ==============================================================================
 
+func _is_northern_front()->bool:
+	return not _options.is_empty() and SovietFaction.from_seed(int(_options[0].get("seed",0)))==SovietFaction.SOVIET
+
 func _refresh_front()->void:
-	var soviet:=not _options.is_empty() and SovietFaction.from_seed(int(_options[0].get("seed",0)))==SovietFaction.SOVIET
+	var soviet:=_is_northern_front()
 	for i in _front_buttons.size():
 		var btn:Button=_front_buttons[i]
 		btn.set_pressed_no_signal((i==1)==soviet)
 		btn.disabled=not is_host
 	if _board_art:
-		_board_art.texture=preload("res://assets/factions/soviet/region_map.svg") if soviet else TEX_COMMAND_BOARD
+		_board_art.texture=TEX_NORTHERN_REGION if soviet else TEX_COMMAND_BOARD
 		_board_art.modulate=Color.WHITE
 	if _board_legend:
-		_board_legend.text="СЕВЕРНЫЙ РУБЕЖ · СЕКТОР С-7" if soviet else "ДЕЛЬТА-9 · ЧЕТЫРЕ РАЙОНА"
+		_board_legend.text="СЕВЕРНЫЙ РУБЕЖ / С-7 · 4 РАЙОНА · 9 ТИПОВ ЦЕЛЕЙ" if soviet else "ДЕЛЬТА-9 · ЧЕТЫРЕ РАЙОНА"
+	if _board_header:_board_header.text="ФРОНТ"
+	_layout_map()
 
 func _on_front_pressed(soviet:bool)->void:
 	if not is_host:return
