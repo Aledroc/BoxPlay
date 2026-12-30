@@ -1,0 +1,66 @@
+name: Bamboo two original clothing concepts GL review
+on:
+  push:
+    branches: [qa/vietnam-bamboo-concepts]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire verified engine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Three focused visual scenarios in actual mission
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/home/config"
+          mkdir -p "$HOME/Documents" "$XDG_CONFIG_HOME" "$RUNNER_TEMP/review"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          export STYLE_WORLD_OUTPUT="$RUNNER_TEMP/review"
+          timeout 160 xvfb-run -a -s "-screen 0 1800x1200x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1770x1100 res://tests/verify_bamboo_concepts.tscn > "$RUNNER_TEMP/world.log" 2>&1 || { cat "$RUNNER_TEMP/world.log"; exit 1; }
+          cat "$RUNNER_TEMP/world.log"
+          grep -Eq '^BAMBOO_STYLE_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/world.log"
+      - name: Record actual GL evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          from PIL import Image,ImageDraw
+          import os,base64,io
+          d=os.path.join(os.environ['RUNNER_TEMP'],'review')
+          def emit(n,img):
+              b=io.BytesIO();img.save(b,format='JPEG',quality=90)
+              s=base64.b64encode(b.getvalue()).decode()
+              for i in range(0,len(s),8000): print('BAMBOO_FRAME '+n+' '+s[i:i+8000])
+          rows=[]
+          for n in ('front','diagonal','back','close'):
+              img=Image.open(os.path.join(d,'bamboo_'+n+'.png')).convert('RGB')
+              img.thumbnail((1600,1200))
+              emit(n,img)
+              if n!='close':
+                  x,y=img.width//2,img.height//2
+                  rows.append(img.crop((x-310,y-125,x+310,y+125)))
+          board=Image.new('RGB',(620,780),'#605743')
+          draw=ImageDraw.Draw(board)
+          for i,row in enumerate(rows):
+              board.paste(row,(0,10+i*260))
+              draw.text((10,i*260+2),('FRONT','DIAGONAL','BACK')[i],fill='white')
+          board.save(os.path.join(d,'bamboo_compare.jpg'),quality=92)
+          emit('compare',board)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bamboo-two-native-game-concepts
+          path: ${{ runner.temp }}/review/*
