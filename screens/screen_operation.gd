@@ -25,6 +25,8 @@ signal closed
 const TEX_ISLAND: Texture2D = preload("res://assets/missions/op_island_map.jpg")
 const TEX_COMMAND_BOARD:Texture2D=TEX_ISLAND
 const TEX_NORTHERN_REGION:Texture2D=preload("res://assets/factions/soviet/region_map.svg")
+const TEX_DELTA_REGION:Texture2D=preload("res://assets/factions/vietnam/region_map.svg")
+const DELTA_SECTOR_RECTS:Dictionary={1:Rect2(64,380,386,286),2:Rect2(52,54,402,310),3:Rect2(550,360,422,310),4:Rect2(548,54,430,310)}
 # Crops use original region map pixels, not old Vietnam sector photography.
 const NORTHERN_SECTOR_RECTS:Dictionary={
 	1:Rect2(64,360,382,256), 2:Rect2(34,54,390,250),
@@ -971,7 +973,10 @@ func _refresh_operation_info() -> void:
 	var briefing:Dictionary=_summary_cache[key]
 	var selected_front:=FactionRegistry.from_seed(seed_value)
 	var selected_biome:=MapNoise.dominant_for(seed_value)
-	if selected_front==SovietFaction.SOVIET and NORTHERN_SECTOR_RECTS.has(selected_biome):
+	if selected_front==VietnamFaction.ID and DELTA_SECTOR_RECTS.has(selected_biome):
+		var crop:=AtlasTexture.new();crop.atlas=TEX_DELTA_REGION;crop.region=DELTA_SECTOR_RECTS[selected_biome];crop.filter_clip=true
+		_sector_preview.texture=crop
+	elif selected_front==SovietFaction.SOVIET and NORTHERN_SECTOR_RECTS.has(selected_biome):
 		var crop:=AtlasTexture.new()
 		crop.atlas=TEX_NORTHERN_REGION
 		crop.region=NORTHERN_SECTOR_RECTS[selected_biome]
@@ -1035,7 +1040,7 @@ func _layout_map() -> void:
 
 func _pin_spot(index: int) -> Vector2:
 	var biome:=MapNoise.dominant_for(int(_options[index].get("seed",0))) if index<_options.size() else 0
-	var spot:Vector2=NORTHERN_PIN_SPOTS[biome] if _is_northern_front() else PIN_SPOTS[biome]
+	var spot:Vector2=NORTHERN_PIN_SPOTS[biome] if _is_northern_front() or _selected_front()==VietnamFaction.ID else PIN_SPOTS[biome]
 	return _map_point(spot.x,spot.y)
 
 
@@ -1066,7 +1071,7 @@ func _refresh_front()->void:
 		btn.set_pressed_no_signal([SovietFaction.INFECTED,SovietFaction.SOVIET,VietnamFaction.ID][i]==current)
 		btn.disabled=not is_host
 	if _board_art:
-		_board_art.texture=TEX_NORTHERN_REGION if soviet else TEX_COMMAND_BOARD
+		_board_art.texture=TEX_DELTA_REGION if current==VietnamFaction.ID else (TEX_NORTHERN_REGION if soviet else TEX_COMMAND_BOARD)
 		_board_art.modulate=Color.WHITE
 	if _board_legend:
 		_board_legend.text=("СЕВЕРНЫЙ РУБЕЖ / С-7 · 4 РАЙОНА · %d ТИПОВ ЦЕЛЕЙ"%SovietFaction.operation_pool().size()) if soviet else "ДЕЛЬТА-9 · ЧЕТЫРЕ РАЙОНА"
