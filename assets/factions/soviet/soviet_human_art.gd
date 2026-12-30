@@ -22,7 +22,7 @@ static func _tex(k:String,body:String,wide:bool=false)->Texture2D:
  return t
 static func _p(d:String,fill:String)->String:
  return '<path d="'+d+'" fill="'+fill+'"/>'
-static func _head(id:String,view:String,c:Array)->String:
+static func _head(id:String,view:String,c:Array,habitat:int=0)->String:
  var back:=view=="back" or view=="back3"
  var front:=view=="front" or view=="back"
  var side:=view=="side"
@@ -76,11 +76,28 @@ static func _head(id:String,view:String,c:Array)->String:
     if not back:hat+=_p("M23 13 L25 11 27 12 26 15 23 16Z","#a94932")
    _:
     hat=_p("M1 9 L7 3 17 0 27 4 31 10 30 15 16 21 1 15Z",cap_mid)+_p("M1 9 L7 3 17 0 27 4 31 10 16 15Z",cap_top)+_p("M1 12 L16 17 30 11 30 15 16 21 1 15Z",shade)
+ # Rice-area rifle infantry wear a distinct soft field cap, while the
+ # radio headset, heavy helmet and officer service hat remain role clues.
+ if habitat==1 and id=="sov_rifle":
+  if front:hat=_p("M2 9L6 4 25 3 30 8 28 12 3 13Z",cap_mid)+_p("M6 4L25 3 30 8 5 9Z",cap_top)+_p("M4 10L29 10 31 14 5 15Z",shade)
+  else:hat=_p("M1 8L16 2 28 5 31 10 16 15 1 12Z",cap_mid)+_p("M1 8L16 2 28 5 16 11Z",cap_top)+_p("M15 12L30 8 32 12 17 18Z",shade)
  # Minimal light glint, not crosshatched microtexture. Keep bold game contour.
  if not front:
   hat+= '<path d="M5 8 L16 3 24 6" fill="none" stroke="#e1cf9e" stroke-width="1.7"/>'
- return out+hat
-static func _torso(id:String,view:String,c:Array)->String:
+ # Four authored clothing silhouettes. Preserve each unit's distinctive cap.
+ var cloth:=""
+ match habitat:
+  1: # rice fields: rolled neck cloth and light stitched edge
+   cloth=_p("M4 26 L10 27 24 26 29 24 27 30 9 31 4 29Z" if front else "M2 25 L13 27 27 22 29 26 16 31Z","#b6a573")
+  2: # wetland: hanging rain flaps below headgear, keep the face exposed
+   cloth=_p("M2 14 L6 15 7 28 3 26Z","#465343")
+   if front:cloth+=_p("M26 15 L30 13 29 26 25 28Z","#53624d")
+   else:cloth+=_p("M2 13 L7 15 8 26 3 24Z","#718067")
+  3: # rocky districts: thick folded neck wrap and ear-side cloth
+   cloth=_p("M3 25 L11 26 20 25 29 23 29 29 19 32 9 31 3 28Z" if front else "M2 23 L13 26 30 21 29 27 16 32 3 28Z","#6f6250")
+   cloth+='<path d="M7 28 L15 29 24 26" fill="none" stroke="#ad9374" stroke-width="1.4"/>'
+ return out+hat+cloth
+static func _torso(id:String,view:String,c:Array,habitat:int=0)->String:
  var back:=view=="back" or view=="back3"
  var frontal:=view=="front" or view=="back"
  var s:=""
@@ -108,6 +125,17 @@ static func _torso(id:String,view:String,c:Array)->String:
   else:
    s+=_p("M6 8 L10 8 11 23 7 23Z","#52472f")+_p("M21 8 L25 7 25 23 21 24Z","#52472f")
    s+=_p("M13 15 L19 14 19 21 13 22Z","#b4a57b")
+ # Extra seams and cloth panels are real shape layers, not a tint swap.
+ match habitat:
+  1:
+   s+=_p("M4 12 L8 11 8 25 4 24Z","#b9a177")+_p("M23 17 L28 15 28 23 23 24Z","#a89267")
+   s+='<path d="M6 17 L7 22 M24 19 L27 18" fill="none" stroke="#66593e" stroke-width="1.2"/>'
+  2:
+   s+=_p("M2 6 L8 2 12 6 8 16 2 14Z","#4d5a48")+_p("M21 5 L26 2 30 6 30 15 24 17Z","#64745b")
+   s+=_p("M3 18 L7 17 9 26 4 28Z","#50614b")
+  3:
+   s+=_p("M3 7 L8 5 10 16 4 15Z","#78654f")+_p("M23 5 L29 6 29 17 24 16Z","#99866b")
+   s+='<path d="M4 12 L9 11 M24 11 L29 12 M4 20 L8 22 M23 20 L28 18" fill="none" stroke="#514335" stroke-width="1.45"/>'
  s+=_p("M3 24 L16 27 29 23 29 27 16 31 3 28Z","#332b20")+_p("M14 26 L18 26 18 29 14 30Z","#e0c895")
  return s
 static func _limb(part:String,c:Array,far:bool)->String:
@@ -119,6 +147,38 @@ static func _limb(part:String,c:Array,far:bool)->String:
  if part=="boot":
   return _p("M3 5 L18 2 27 8 30 23 17 30 2 25Z","#2b2b26")+_p("M3 5 L18 2 27 8 17 12Z","#726957")+_p("M2 23 L17 27 30 21 30 25 17 31 2 27Z","#151510")
  return _p("M4 4 L16 1 28 5 28 26 16 31 4 27Z",base)+_p("M4 4 L16 1 28 5 16 9Z",c[0])+_p("M4 4 L16 9 16 31 4 27Z",c[2])
+static func _habitat_limb_detail(part:String,habitat:int)->String:
+ if habitat==0 or part in ["boot","equipment"]:return ""
+ match habitat:
+  1:
+   if part=="upper":return _p("M5 22 L16 25 27 22 27 27 16 30 5 25Z","#c0a877")
+   if part=="fore":return _p("M6 14 L16 17 27 14 27 19 16 24 6 20Z","#dbab7d")
+   return _p("M5 24 L16 27 28 24 28 28 16 31 5 28Z","#b6a173")
+  2:
+   if part=="upper":return _p("M5 19 L16 22 27 18 27 25 16 29 5 25Z","#465647")
+   if part=="fore":return _p("M6 15 L16 18 27 14 27 19 16 24 6 20Z","#435440")
+   return _p("M4 18 L16 21 28 18 28 26 16 31 4 27Z","#414f43")
+  3:
+   if part=="upper":return _p("M7 11 L15 10 23 12 23 20 16 22 7 18Z","#9a8265")
+   if part=="fore":return _p("M8 9 L17 8 25 10 24 17 16 20 8 17Z","#8b745a")
+   return _p("M7 12 L16 14 25 12 25 21 16 25 7 22Z","#867157")
+ return ""
+# Broad native cloth silhouettes are drawn behind approved role gear.
+# Four-view polygon families preserve the existing segmented joints.
+static func _habitat_outer(part:String,view:String,c:Array)->String:
+ var profile:=view=="side"
+ var back:=view in ["back","back3"]
+ match part:
+  "rain_cape":
+   if profile:return _p("M5 4L18 1 28 7 28 21 24 31 11 28 4 20Z","#485642")+_p("M7 5L18 1 27 7 17 13Z","#84916d")+_p("M4 20L17 24 24 31 11 28Z","#354639")
+   return _p("M2 6L10 2 22 2 30 7 31 22 25 30 16 28 7 31 1 23Z","#465744")+_p("M2 6L10 2 22 2 30 7 23 12 9 12Z","#85946e")+_p("M2 22L8 18 7 31 1 23Z M24 18L31 22 25 30 24 27Z","#344435")+('<path d="M10 11L13 28M22 11L20 28" fill="none" stroke="#64745a" stroke-width="1.5"/>' if back else "")
+  "rain_hood":
+   return _p("M2 11L7 3 19 1 29 9 31 24 25 31 5 29 1 22Z","#52654d")+_p("M2 11L7 3 19 1 29 9 18 11 8 13Z","#8b9875")+_p("M1 22L6 17 7 29 1 24Z M25 17L31 22 25 31 23 25Z","#354837")
+  "rock_coat":
+   return _p("M4 5L14 1 25 4 29 10 30 25 24 31 16 27 7 31 2 25Z","#79684f")+_p("M4 5L14 1 25 4 29 10 18 13 6 11Z","#aa9774")+_p("M2 25L7 31 16 27 24 31 30 25 29 21 16 24 3 21Z","#534638")+('<path d="M6 13L10 24M13 13L15 25M22 13L20 24M27 13L25 24" fill="none" stroke="#5d503e" stroke-width="1.7"/>' if back else '<path d="M8 19L13 21M20 21L25 19" fill="none" stroke="#b09b75" stroke-width="1.8"/>')
+  "rice_waist":
+   return _p("M3 9L13 4 28 10 28 22 18 28 3 22Z","#b9a375")+_p("M3 9L13 4 28 10 17 15Z","#e0c895")+_p("M17 15L28 10 28 22 18 28Z","#897957")+_p("M5 12L15 17 15 21 5 16Z","#86734d")
+ return ""
 static func _equipment(id:String)->String:
  # Stylized carried in-game object; role-readable profiles, no shared reskin.
  match id:
@@ -142,22 +202,27 @@ static func _outer(part:String,c:Array)->String:
   _:
    return _p("M4 4 L25 1 30 9 28 25 10 30 3 24Z","#444b38")+_p("M4 4 L10 12 10 30 3 24Z","#303427")+_p("M10 12 L30 9 28 25 10 30Z","#788064")
 static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vector2,size:Vector2,angle:float=0.,far:bool=false)->void:
- var k:="%s_%s_%s_%s_%s"%[id,variant%2,view,part,far]
+ var habitat:=clampi(variant,0,3)
+ var changed:=part in ["head","torso","upper","fore","trouser","rain_cape","rain_hood","rock_coat","rice_waist"]
+ var variant_key:=habitat if changed else 0
+ var k:="%s_%s_%s_%s_%s"%[id,variant_key,view,part,far]
  if _cache.has(k):
   n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
   n.draw_texture_rect(_cache[k],Rect2(-size*.5,size),false)
   return
  var c:Array=PALETTES.get(id,PALETTES["sov_rifle"]).duplicate()
- if variant%2==1:
-  c[0]="#82734f"
-  c[1]="#b3a078"
+ if changed and habitat>0:
+  var target:=Color("#bdab76") if habitat==1 else (Color("#3f5142") if habitat==2 else Color("#76634f"))
+  c[0]="#"+Color(str(c[0])).lerp(target,.48).to_html(false)
+  c[1]="#"+Color(str(c[1])).lerp(target.lightened(.20),.42).to_html(false)
  var body:=""
  match part:
-  "head":body=_head(id,view,c)
-  "torso":body=_torso(id,view,c)
+  "head":body=_head(id,view,c,habitat)
+  "torso":body=_torso(id,view,c,habitat)
   "equipment":body=_equipment(id)
+  "rain_cape","rain_hood","rock_coat","rice_waist":body=_habitat_outer(part,view,c)
   "radio_pack","scout_bag","officer_coat","officer_board","rifle_pouch","guard_pad":body=_outer(part,c)
-  _:body=_limb(part,c,far)
+  _:body=_limb(part,c,far)+_habitat_limb_detail(part,habitat)
  var t:=_tex(k,body)
  if t:
   n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
@@ -179,6 +244,9 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  if role_active and id=="sov_guard":dy-=2.2
  var lean:=attack*.9
  var stride_scale:=.7 if profile else 1.
+ # Weather layers are behind both independently articulated legs.
+ if variant==2:_draw(n,id,variant,view,"rain_cape",Vector2(0,-17.-dy),Vector2(25.5*width,20.5))
+ if variant==3:_draw(n,id,variant,view,"rock_coat",Vector2(0,-14.5-dy),Vector2(23.5*width,19.5))
  # Game movement projects the foot stride along the facing direction.
  # In front/back views the step is depth, not a sideways shuffle.
  # Keep a planted far foot and a lifted near foot independent of torso bob.
@@ -205,6 +273,8 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var shoulder_y:float=-20.-dy
  var torso_w:float=17.5*width
  var arm_w:float=8.1
+ if variant==2:arm_w+=.65
+ if variant==3:arm_w+=.95
  if id=="sov_guard":
   torso_w+=2.0
   arm_w+=1.25
@@ -214,19 +284,21 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  if id=="sov_radio":
   var pack_x:float=(-8.8 if not back else -6.0)*sign_x
   _draw(n,id,variant,view,"radio_pack",Vector2(pack_x,-27.-dy),Vector2(13.5,23.5))
- _draw(n,id,variant,view,"upper",Vector2(far_x,shoulder_y-(1.4 if profile else (.4 if diag else 0.))),Vector2(arm_w*(.83 if profile else 1.),9.5),-.18*sign_x,true)
+ _draw(n,id,variant,view,"upper",Vector2(far_x,shoulder_y-(1.4 if profile else (.4 if diag else 0.))),Vector2(arm_w*(.83 if profile else 1.),8.1 if variant==1 else 9.5),-.18*sign_x,true)
  _draw(n,id,variant,view,"fore",Vector2(far_x+(3.8 if profile else 2.)*sign_x,-15.5-dy-arm_lift-fore_swing),Vector2(7.2,8.5),-.68*sign_x,true)
  if id=="sov_officer":
   _draw(n,id,variant,view,"officer_coat",Vector2(yaw*.3*sign_x,-12.5-dy),Vector2(17.2*width,10.))
  _draw(n,id,variant,view,"torso",Vector2(yaw*.3*sign_x,-19.5-dy),Vector2(torso_w,14.4))
+ if variant==2:_draw(n,id,variant,view,"rain_hood",Vector2(yaw*.5*sign_x,-33.5-dy),Vector2(24.8,24.8))
  _draw(n,id,variant,view,"head",Vector2(yaw*.5*sign_x,-33.5-dy),Vector2(20.3 if profile else (21.5 if diag else 21.3),21.1))
  if id=="sov_guard":
   _draw(n,id,variant,view,"guard_pad",Vector2(near_x,shoulder_y-2.),Vector2(10.2,8.7),.12*sign_x)
  if id=="sov_scout":
   _draw(n,id,variant,view,"scout_bag",Vector2((-8.5+(.7 if back else 0.))*sign_x,-14.-dy),Vector2(9.4,10.3),-.12*sign_x)
+ if variant==1:_draw(n,id,variant,view,"rice_waist",Vector2((-7.6 if not back else 7.)*sign_x,-11.4-dy),Vector2(9.2,7.5),-.12*sign_x)
  if id=="sov_rifle":
   _draw(n,id,variant,view,"rifle_pouch",Vector2((-6.4 if not back else 6.4)*sign_x,-13.7-dy),Vector2(7.7,8.5))
- _draw(n,id,variant,view,"upper",Vector2(near_x,shoulder_y+.6),Vector2(arm_w,9.5),.17*sign_x)
+ _draw(n,id,variant,view,"upper",Vector2(near_x,shoulder_y+.6),Vector2(arm_w,8.1 if variant==1 else 9.5),.17*sign_x)
  if not back:
   if id=="sov_officer":
    _draw(n,id,variant,view,"officer_board",Vector2((-3.8+lean)*sign_x,-19.-dy-arm_lift),Vector2(8.5,10.),-.13*sign_x)
