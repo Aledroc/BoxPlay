@@ -47,6 +47,7 @@ func _ready()->void:
  else:
   var shape:=CircleShape2D.new();shape.radius=float(cfg.size);collision_shape.shape=shape
  super._ready()
+ if is_instance_valid(visual_root) and visual_root.has_method("refresh_human_pose"):visual_root.refresh_human_pose()
  if role_id=="sov_guard":damaged.connect(_on_guard_damaged)
  if role_id=="sov_scout":role_cooldown=2.2+float(get_instance_id()%5)*.24
  if role_id=="sov_officer":role_cooldown=4.5+float(get_instance_id()%5)*.30
@@ -115,13 +116,14 @@ func apply_difficulty(diff:Dictionary)->void:
  speed=float(cfg.speed)*clampf(float(diff.get("speed_mult",1.)),1.,1.12)
  attack_damage=float(cfg.damage)*clampf(float(diff.get("damage_mult",1.)),.7,1.3)
  health_changed.emit(health,max_health)
-func supports_limb_damage()->bool:return false
+func supports_limb_damage()->bool:
+ return role_id not in ["sov_tank","sov_air","sov_dog"] and super.supports_limb_damage()
 func play_infected_reaction(_death:bool=false,_source:Vector2=Vector2.INF)->void:pass
 func _update_facing_visual()->void:pass
 func _spawn_blood_splat(force_dir:Vector2=Vector2.ZERO)->void:
- if role_id not in ["sov_tank","sov_air","sov_dog"]:super._spawn_blood_splat(force_dir)
+ if role_id not in ["sov_tank","sov_air"]:super._spawn_blood_splat(force_dir)
 func _spawn_blood_pool()->void:
- if role_id not in ["sov_tank","sov_air","sov_dog"]:super._spawn_blood_pool()
+ if role_id not in ["sov_tank","sov_air"]:super._spawn_blood_pool()
 func setup_faction_patrol(trail:PackedVector2Array,index:int,group:int)->void:
  patrol=trail;patrol_index=clampi(index,0,maxi(0,trail.size()-1));squad_id=group
 func _find_target()->void:
@@ -162,7 +164,7 @@ func _move_toward_point(point:Vector2,delta:float)->void:
  if direction.length_squared()>.01:facing_direction=direction
  if role_id=="sov_scout" and role_cooldown<=0. and role_mode_left<=0. and role_recovery_left<=0. and direction.length_squared()>.01:
   role_mode_left=.85;role_cooldown=5.8
- velocity=velocity.move_toward(direction*speed*_role_mobility()*terrain_mobility_mult()*get_status_speed_mult(),700.*delta)
+ velocity=velocity.move_toward(direction*speed*_role_mobility()*limb_mobility_mult()*terrain_mobility_mult()*get_status_speed_mult(),700.*delta)
  move_and_slide()
 func _stop()->void:
  velocity=Vector2.ZERO
@@ -173,6 +175,7 @@ func _begin_tell()->void:
 func _physics_process(delta:float)->void:
  if is_dead or get_meta("network_visual_puppet",false):return
  super._physics_process(delta)
+ if is_dead:return
  _update_role_state(delta)
  if role_id=="sov_air":
   _tick_air(delta);return
@@ -207,7 +210,7 @@ func _physics_process(delta:float)->void:
  if distance>attack_range*.86 or not _game_path_clear(target_pos):
   _move_toward_point(target_pos,delta);return
  _stop()
- if attack_clock<=0.:
+ if attack_clock<=0. and not (supports_limb_damage() and has_lost_limb("arm_left") and has_lost_limb("arm_right")):
   _aim_dir=global_position.direction_to(target_pos)
   if _aim_dir.length_squared()>.01:facing_direction=_aim_dir
   _begin_tell()
@@ -262,7 +265,11 @@ func _tick_air(delta:float)->void:
 func apply_wire_pose(pose:Vector3i)->void:
  # Host replication only: visual timer and sound, never guest damage.
  var previous:=tell_left
- tell_left=float(pose.y)/255.*tell_duration
+ tell_left=float(pose.y&127)/127.*tell_duration
+ if (pose.y&128)!=0 and not is_dead:preload("res://effects/actor_burn.gd").attach(self,.45)
+ else:
+  var fire:=get_node_or_null("ActorBurn")
+  if is_instance_valid(fire):fire.replica_left=0.
  reload_left=float(pose.z&127)/127.*1.65
  var before:float=visual_root._attack_anim_timer
  visual_root._attack_anim_timer=float(pose.x&127)*.01
@@ -286,6 +293,7 @@ func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
   else:create_tween().tween_property(visual_root,"rotation",.95 if role_id!="sov_tank" else .05,.25)
 func _play_death_animation()->void:
  if not is_instance_valid(visual_root):queue_free();return
+ if is_instance_valid(visual_root._body_rig):visual_root._body_rig.disable_hit_zones()
  var t:=create_tween()
  t.tween_property(visual_root,"rotation",.95 if role_id!="sov_tank" else .05,.25)
  t.tween_interval(1.0);t.tween_property(visual_root,"modulate:a",0.,.6)

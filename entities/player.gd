@@ -294,6 +294,7 @@ func finish_airlift()->void:
 
 var remote_move_vec: Vector2 = Vector2.ZERO
 var remote_aim_vec: Vector2 = Vector2.ZERO
+var remote_game_cursor:Variant=null
 var remote_fire: bool = false
 var remote_fire_alt:=false
 var network_mech:CharacterBody2D=null
@@ -1102,6 +1103,12 @@ func prev_weapon() -> void:
 		select_weapon_index(active_weapon_index - 1)
 
 
+## Cursor-aligned game vector starts at the same animated origin as the shot.
+static func game_cursor_direction(origin:Vector2,default_direction:Vector2,cursor:Variant)->Vector2:
+	if not cursor is Vector2 or not cursor.is_finite():return default_direction
+	var delta:Vector2=cursor-origin
+	return delta.normalized() if delta.length_squared()>4. else default_direction
+
 ## Attempt to fire active weapon towards current facing direction
 func fire_active_weapon() -> bool:
 	if is_fitting_backwear():return false
@@ -1124,6 +1131,9 @@ func fire_active_weapon() -> bool:
 			visual_root._sync_visuals(0.)
 			pose=visual_root.drawn_weapon_flash_pose(active_weapon.weapon_id)
 		if pose.has("position"):muzzle_pos=Vector2(pose.position)
+	if active_weapon.weapon_category!=WeaponData.CAT_GRENADE and active_weapon.weapon_id not in ["mine","barrel","fake_wall"]:
+		var cursor:Variant=remote_game_cursor if is_remote_controlled else local_game_cursor_point()
+		fire_dir=game_cursor_direction(muzzle_pos,fire_dir,cursor)
 	var ok:=active_weapon.fire(muzzle_pos,fire_dir)
 	if ok:
 		confirmed_shot_pose=.12
@@ -1480,10 +1490,11 @@ func resurrect(revive_hp: float = 100.0, spawn_pos: Vector2 = Vector2.ZERO) -> v
 	health_changed.emit(health, max_health)
 
 
-func set_remote_input(move_v:Vector2,aim_v:Vector2,fire_pressed:bool,seq:int=0,run:bool=false,radio:bool=false,holding:bool=false,alt:bool=false)->void:
+func set_remote_input(move_v:Vector2,aim_v:Vector2,fire_pressed:bool,seq:int=0,run:bool=false,radio:bool=false,holding:bool=false,alt:bool=false,cursor:Variant=null)->void:
 	if seq>0 and seq<remote_input_seq:return
 	remote_move_vec=move_v.limit_length(1.) if move_v.is_finite() and not radio else Vector2.ZERO
 	remote_aim_vec=aim_v.normalized() if aim_v.is_finite() else Vector2.ZERO
+	remote_game_cursor=cursor if cursor is Vector2 and cursor.is_finite() and global_position.distance_squared_to(cursor)<5000.*5000. else null
 	remote_fire=fire_pressed and not radio and not holding
 	remote_fire_alt=alt and not radio and not holding
 	remote_run=run and not radio
@@ -1539,7 +1550,12 @@ func predict_shot_feedback(root:Node,firing:bool,seq:int,include_tracer:bool=tru
 	if not firing or not active_weapon or _visual_fire_cooldown>0. or is_dead or is_stunned() or is_healing or is_aiding_ally() or is_diving or carrying_cargo or brush_clear_timer>0. or active_weapon.is_reloading or active_weapon.is_empty():return
 	if not just_pressed and not active_weapon.is_auto:return
 	var pos:=global_position+current_aim_direction.normalized()*15.
-	var event:=active_weapon.network_shot_feedback(pos,current_aim_direction,0,seq)
+	var fire_dir:=current_aim_direction
+	if active_weapon.weapon_category!=WeaponData.CAT_GRENADE and is_instance_valid(visual_root) and visual_root.has_method("drawn_weapon_flash_pose"):
+		var pose:Dictionary=visual_root.drawn_weapon_flash_pose(active_weapon.weapon_id)
+		if pose.has("position"):pos=Vector2(pose.position)
+		if use_mouse_aim:fire_dir=game_cursor_direction(pos,fire_dir,get_global_mouse_position())
+	var event:=active_weapon.network_shot_feedback(pos,fire_dir,0,seq)
 	event["slot"]=player_index;event["actor_pos"]=global_position
 	_visual_fire_cooldown=active_weapon.cooldown_time
 	_predicted_feedback.append({"seq":seq,"id":active_weapon.weapon_id,"time":Time.get_ticks_msec()})

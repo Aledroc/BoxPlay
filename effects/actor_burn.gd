@@ -107,6 +107,8 @@ func _ready() -> void:
 		_crowd_mat=ShaderMaterial.new();_crowd_mat.shader=CROWD_FLAME
 	_cheap=ColorRect.new();_cheap.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_cheap.size=Vector2(29,47);_cheap.position=Vector2(-14.5,-56.)
+	if get_parent().get("monster_id")=="sov_dog":
+		_cheap.size=Vector2(57,36);_cheap.position=Vector2(-28.5,-40.)
 	_cheap.material=_crowd_mat;add_child(_cheap)
 	_cheap.set_instance_shader_parameter("fire_seed",seed_offset)
 	_cheap.set_instance_shader_parameter("strength",0.)
@@ -117,7 +119,8 @@ func _create_full()->void:
 	_smoke_rect=get_child(-1) as ColorRect
 	_smoke.set_shader_parameter("smoke_seed",seed_offset)
 	_smoke.set_shader_parameter("warm_glow",.75)
-	_fire=_layer(FLAME,Vector2(19,23),-10.,4. if sin(seed_offset)>0 else -5.)
+	var dog:=get_parent() is CreatureBase and get_parent().get("monster_id")=="sov_dog"
+	_fire=_layer(FLAME,Vector2(46,27) if dog else Vector2(19,23),-3. if dog else -10.,0. if dog else (4. if sin(seed_offset)>0 else -5.))
 	_fire_rect=get_child(-1) as ColorRect
 	_fire.set_shader_parameter("fire_seed",seed_offset)
 	_fire.set_shader_parameter("aspect_shape",.89)

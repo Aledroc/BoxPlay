@@ -1084,7 +1084,7 @@ func _append_enemy_action_pose(packet:PackedByteArray,id:int,node:CreatureBase)-
 		# Beta protocol 156: keep the compact record. High bits represent
 		# presentation-only role state; the guest never runs ability logic.
 		attack=mini(attack,127)|(128 if node.role_mode_left>0. else 0)
-		special=_enemy_pose_fraction(node.tell_left,node.tell_duration) if node.tell_left>0. else 0
+		special=(clampi(roundi(127.*node.tell_left/maxf(.001,node.tell_duration)),1,127) if node.tell_left>0. else 0)|(128 if node.is_burning() else 0)
 		cast_release=clampi(ceili(127.*node.reload_left/1.65),0,127)|(128 if node.role_buff_left>0. else 0)
 	elif node.is_ground_emerging():
 		# 255 is reserved for a birth, normal attack animations are <1s.
@@ -1201,6 +1201,7 @@ func _build_world_snapshot() -> Dictionary:
 
 	var enemies: Array = []
 	var enemy_poses:=PackedByteArray()
+	var soviet_trauma:=PackedByteArray()
 	for id in _net_enemies.keys():
 		var node = _net_enemies[id]
 		if not is_instance_valid(node):
@@ -1265,6 +1266,7 @@ func _build_world_snapshot() -> Dictionary:
 			e_entry.append(snappedf(hit_pos.x, 0.5))
 			e_entry.append(snappedf(hit_pos.y, 0.5))
 		enemies.append(e_entry)
+		if cb is SovietUnit and cb.supports_limb_damage():cb.visual_root._body_rig.append_wire(soviet_trauma,int_id)
 
 	_enemy_rewind_history.append(rewind_entry)
 
@@ -1331,6 +1333,7 @@ func _build_world_snapshot() -> Dictionary:
 
 	var packet:Dictionary={"k":"mission","tk":_snapshot_tick,"en_full":send_far_enemies,"en":enemies,"ob":objects,"pj":shots,"pl":plist,"ms":get_mission_state()}
 	if not enemy_poses.is_empty():packet["ep"]=enemy_poses
+	if not soviet_trauma.is_empty():packet["st"]=soviet_trauma
 	if is_instance_valid(current_room) and current_room.has_method("get_brush_packet"):
 		var brush:PackedByteArray=current_room.get_brush_packet()
 		if not brush.is_empty():packet["brush"]=brush
@@ -1386,6 +1389,13 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 
 	# --- enemies
 	var enemy_poses:=_read_enemy_action_poses(snap.get("ep",PackedByteArray()))
+	var soviet_trauma:Dictionary={}
+	var raw_trauma:Variant=snap.get("st",PackedByteArray())
+	if raw_trauma is PackedByteArray and raw_trauma.size()%9==0:
+		for offset in range(0,raw_trauma.size(),9):
+			var unit_id:int=raw_trauma.decode_u32(offset)
+			if not soviet_trauma.has(unit_id):soviet_trauma[unit_id]={}
+			soviet_trauma[unit_id][int(raw_trauma[offset+4])]=raw_trauma.decode_u32(offset+5)
 	var seen: Dictionary = {}
 	for entry in snap.get("en", []):
 		if not (entry is Array) or (entry as Array).size() < 5:
@@ -1429,6 +1439,7 @@ func _apply_world_snapshot(snap: Dictionary) -> void:
 		if entry.size()>=6 and node is CreatureBase and (int(entry[5])&32)!=0:
 			node.apply_replica_death_visual(new_enemy)
 		if node is CreatureBase:_apply_enemy_action_pose(node,enemy_poses.get(id,Vector3i.ZERO))
+		if node is SovietUnit and node.supports_limb_damage() and soviet_trauma.has(id):node.visual_root._body_rig.apply_wire(soviet_trauma[id],new_enemy)
 	if en_full:
 		for id in _net_enemies.keys().duplicate():
 			if seen.has(id):
@@ -1628,7 +1639,7 @@ func _on_client_input_received(peer_id: int, input_data: Dictionary) -> void:
 	pl.is_remote_controlled = true
 	var move_v := Vector2(input_data.get("move", Vector2.ZERO))
 	var aim_v := Vector2(input_data.get("aim", Vector2.ZERO))
-	pl.set_remote_input(move_v,aim_v,bool(input_data.get("fire",false)),int(input_data.get("seq",0)),bool(input_data.get("run",false)),bool(input_data.get("radio",false)),bool(input_data.get("holding",false)),bool(input_data.get("alt",false)))
+	pl.set_remote_input(move_v,aim_v,bool(input_data.get("fire",false)),int(input_data.get("seq",0)),bool(input_data.get("run",false)),bool(input_data.get("radio",false)),bool(input_data.get("holding",false)),bool(input_data.get("alt",false)),input_data.get("cursor",null))
 
 
 # Reliable utility request. The host chooses the actual nearby gate and
@@ -1815,7 +1826,7 @@ func _send_local_client_input()->void:
 	var run:bool=not blocked and im.is_p1_sprinting()
 	pl.set_prediction_input(move_v,aim_v,_client_input_sequence,run)
 	pl.predict_shot_feedback(self,firing,_client_input_sequence)
-	nm.send_client_input({"move":move_v,"aim":aim_v,"fire":firing,"seq":_client_input_sequence,"run":run,"radio":radio,"holding":holding})
+	nm.send_client_input({"move":move_v,"aim":aim_v,"fire":firing,"seq":_client_input_sequence,"run":run,"radio":radio,"holding":holding,"cursor":get_global_mouse_position() if pl.use_mouse_aim else null})
 	if blocked or holding:return
 	if im.is_p1_clear_brush_just_pressed():nm.send_client_weapon_action("clear_brush")
 	if im.is_p1_reload_just_pressed():nm.send_client_weapon_action("reload")

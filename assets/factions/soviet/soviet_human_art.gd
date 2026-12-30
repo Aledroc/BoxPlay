@@ -201,14 +201,13 @@ static func _outer(part:String,c:Array)->String:
    return _p("M3 9 L24 6 29 12 27 25 9 29 3 23Z","#544b32")+_p("M3 9 L9 14 9 29 3 23Z","#393528")+_p("M9 14 L29 12 27 25 9 29Z","#99845b")+_p("M11 15 L26 13 25 18 12 21Z","#b5a071")
   _:
    return _p("M4 4 L25 1 30 9 28 25 10 30 3 24Z","#444b38")+_p("M4 4 L10 12 10 30 3 24Z","#303427")+_p("M10 12 L30 9 28 25 10 30Z","#788064")
-static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vector2,size:Vector2,angle:float=0.,far:bool=false)->void:
+static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vector2,size:Vector2,angle:float=0.,far:bool=false,key:String="")->void:
  var habitat:=clampi(variant,0,3)
  var changed:=part in ["head","torso","upper","fore","trouser","rain_cape","rain_hood","rock_coat","rice_waist"]
  var variant_key:=habitat if changed else 0
  var k:="%s_%s_%s_%s_%s"%[id,variant_key,view,part,far]
  if _cache.has(k):
-  n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
-  n.draw_texture_rect(_cache[k],Rect2(-size*.5,size),false)
+  _present(n,key if not key.is_empty() else part,_cache[k],p,size,angle)
   return
  var c:Array=PALETTES.get(id,PALETTES["sov_rifle"]).duplicate()
  if changed and habitat>0:
@@ -224,7 +223,11 @@ static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vecto
   "radio_pack","scout_bag","officer_coat","officer_board","rifle_pouch","guard_pad":body=_outer(part,c)
   _:body=_limb(part,c,far)+_habitat_limb_detail(part,habitat)
  var t:=_tex(k,body)
- if t:
+ if t:_present(n,key if not key.is_empty() else part,t,p,size,angle)
+static func _present(n:Node2D,key:String,t:Texture2D,p:Vector2,size:Vector2,angle:float)->void:
+ if n.has_method("present_part"):
+  n.present_part(key,t,p,size,angle,_flip_x)
+ else:
   n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
   n.draw_texture_rect(t,Rect2(-size*.5,size),false)
 static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float,attack:float,reload:float,role_active:bool=false)->void:
@@ -236,6 +239,9 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var sign_x:=-1. if mirror else 1.
  _flip_x=sign_x
  var back:=view=="back" or view=="back3"
+ var far_side:="left" if back!=mirror else "right"
+ var near_side:="right" if far_side=="left" else "left"
+ if n.has_method("present_part"):n.get_parent().set_meta("soviet_near_side",near_side)
  var profile:=view=="side"
  var diag:=view=="front3" or view=="back3"
  var yaw:=2.0 if profile else (1.3 if diag else 0.)
@@ -252,6 +258,7 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  # Keep a planted far foot and a lifted near foot independent of torso bob.
  for i in [0,1]:
   var far:bool=i==0
+  var side:=far_side if far else near_side
   var x:float=(-4.1 if far else 4.1)*width+yaw*.3
   var step:float=walk*(1. if far else -1.)*stride_scale
   var lift:float=maxf(0.,step)*2.1
@@ -262,9 +269,9 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
   var knee:=hip.lerp(foot,.53)+Vector2(d.x*step*.8,-lift*.18)
   var upper_angle:float=(knee-hip).angle()-PI*.5
   var lower_angle:float=(foot-knee).angle()-PI*.5
-  _draw(n,id,variant,view,"trouser",hip.lerp(knee,.50),Vector2(7.7*width,8.5),upper_angle,far)
-  _draw(n,id,variant,view,"trouser",knee.lerp(foot,.47),Vector2(7.2*width,7.7),lower_angle,far)
-  _draw(n,id,variant,view,"boot",foot,Vector2(8.7 if profile else 7.8,5.6),.08*sign_x*step,far)
+  _draw(n,id,variant,view,"trouser",hip.lerp(knee,.50),Vector2(7.7*width,8.5),upper_angle,far,"thigh_"+side)
+  _draw(n,id,variant,view,"trouser",knee.lerp(foot,.47),Vector2(7.2*width,7.7),lower_angle,far,"shin_"+side)
+  _draw(n,id,variant,view,"boot",foot,Vector2(8.7 if profile else 7.8,5.6),.08*sign_x*step,far,"foot_"+side)
  var far_x:float=(-7.*width+yaw*.3)*sign_x
  var near_x:float=(7.5*width+yaw*.3)*sign_x
  var arm_lift:float=sin(reload*9.)*2. if reload>0. else absf(walk)*.5
@@ -284,8 +291,8 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  if id=="sov_radio":
   var pack_x:float=(-8.8 if not back else -6.0)*sign_x
   _draw(n,id,variant,view,"radio_pack",Vector2(pack_x,-27.-dy),Vector2(13.5,23.5))
- _draw(n,id,variant,view,"upper",Vector2(far_x,shoulder_y-(1.4 if profile else (.4 if diag else 0.))),Vector2(arm_w*(.83 if profile else 1.),8.1 if variant==1 else 9.5),-.18*sign_x,true)
- _draw(n,id,variant,view,"fore",Vector2(far_x+(3.8 if profile else 2.)*sign_x,-15.5-dy-arm_lift-fore_swing),Vector2(7.2,8.5),-.68*sign_x,true)
+ _draw(n,id,variant,view,"upper",Vector2(far_x,shoulder_y-(1.4 if profile else (.4 if diag else 0.))),Vector2(arm_w*(.83 if profile else 1.),8.1 if variant==1 else 9.5),-.18*sign_x,true,"upper_arm_"+far_side)
+ _draw(n,id,variant,view,"fore",Vector2(far_x+(3.8 if profile else 2.)*sign_x,-15.5-dy-arm_lift-fore_swing),Vector2(7.2,8.5),-.68*sign_x,true,"forearm_"+far_side)
  if id=="sov_officer":
   _draw(n,id,variant,view,"officer_coat",Vector2(yaw*.3*sign_x,-12.5-dy),Vector2(17.2*width,10.))
  _draw(n,id,variant,view,"torso",Vector2(yaw*.3*sign_x,-19.5-dy),Vector2(torso_w,14.4))
@@ -298,7 +305,7 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  if variant==1:_draw(n,id,variant,view,"rice_waist",Vector2((-7.6 if not back else 7.)*sign_x,-11.4-dy),Vector2(9.2,7.5),-.12*sign_x)
  if id=="sov_rifle":
   _draw(n,id,variant,view,"rifle_pouch",Vector2((-6.4 if not back else 6.4)*sign_x,-13.7-dy),Vector2(7.7,8.5))
- _draw(n,id,variant,view,"upper",Vector2(near_x,shoulder_y+.6),Vector2(arm_w,8.1 if variant==1 else 9.5),.17*sign_x)
+ _draw(n,id,variant,view,"upper",Vector2(near_x,shoulder_y+.6),Vector2(arm_w,8.1 if variant==1 else 9.5),.17*sign_x,false,"upper_arm_"+near_side)
  if not back:
   if id=="sov_officer":
    _draw(n,id,variant,view,"officer_board",Vector2((-3.8+lean)*sign_x,-19.-dy-arm_lift),Vector2(8.5,10.),-.13*sign_x)
@@ -306,5 +313,5 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
   var gear_x:float=(4.8+yaw*.55+lean)*sign_x
   _draw(n,id,variant,view,"equipment",Vector2(gear_x,-17.5-dy-arm_lift),Vector2(gear_w,10.4),(-.19 if diag else -.04)*sign_x)
  var near_hand_x:float=(5.4+yaw*.35+lean)*sign_x
- _draw(n,id,variant,view,"fore",Vector2(near_hand_x,-15.0-dy-arm_lift+fore_swing),Vector2(7.0,8.0),(.88 if profile else .68)*sign_x)
- n.draw_set_transform(Vector2.ZERO)
+ _draw(n,id,variant,view,"fore",Vector2(near_hand_x,-15.0-dy-arm_lift+fore_swing),Vector2(7.0,8.0),(.88 if profile else .68)*sign_x,false,"forearm_"+near_side)
+ if not n.has_method("present_part"):n.draw_set_transform(Vector2.ZERO)

@@ -1,6 +1,8 @@
 extends Node2D
 # Hand-authored faceted texture families. Layered procedural pose, not tint-only clones.
-var _body_rig:Node2D=null # CreatureBase uses a body fallback for this experimental art.
+const HUMAN_ART=preload("res://assets/factions/soviet/soviet_human_art.gd")
+const BODY_RIG=preload("res://assets/factions/soviet/soviet_body_rig.gd")
+var _body_rig:Node2D=null
 var _attack_anim_timer:=0.
 var _phase:=0.
 var _pose_clock:=0.
@@ -24,6 +26,9 @@ func _ready()->void:
  _actor=get_parent() as SovietUnit
  if _actor.role_id=="sov_dog":texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
  _phase=float(_actor.get_instance_id()%13)*.38
+ if _actor.role_id not in ["sov_tank","sov_air","sov_dog"]:
+  _body_rig=BODY_RIG.new();_body_rig.name="BodyParts";add_child(_body_rig);_body_rig.configure(_actor)
+  refresh_human_pose()
  if _actor.role_id not in ["sov_tank","sov_air"]:
   _cast=GameGroundShadow.actor_cast(self)
   GameGroundShadow.update_actor_cast(_cast,Vector2.ZERO,19. if _actor.role_id!="sov_dog" else 26.,42. if _actor.role_id!="sov_dog" else 24.,_actor.role_id=="sov_dog")
@@ -58,7 +63,18 @@ func _process(delta:float)->void:
   else:_phase=lerpf(_phase,roundf(_phase/PI)*PI,1.-exp(-delta*8.))
   if _actor.facing_direction.length_squared()>.01:_last_direction=_actor.facing_direction.normalized()
  _pose_clock+=delta
+ if is_instance_valid(_body_rig) and not _actor.is_dead:refresh_human_pose()
  queue_redraw()
+func present_part(key:String,texture:Texture2D,p:Vector2,size:Vector2,angle:float,flip:float)->void:
+ if is_instance_valid(_body_rig):_body_rig.present(key,texture,p,size,angle,flip)
+func refresh_human_pose()->void:
+ if not is_instance_valid(_body_rig):return
+ var walk:=sin(_phase) if _actor.velocity.length_squared()>4. else 0.
+ var active:=_actor.role_visual_active() and not _actor.is_dead
+ if active and _actor.role_id=="sov_scout":walk*=1.13
+ _body_rig.begin_frame(_last_direction)
+ HUMAN_ART.render(self,_actor.role_id,_actor._appearance_variant,_last_direction,walk,absf(walk)*1.3,clampf(_attack_anim_timer/.22,0.,1.),_actor.reload_left,active)
+ _body_rig.end_frame()
 func _body_part(points:PackedVector2Array,fill:Color)->void:
  draw_colored_polygon(points,fill)
  var edge:=points.duplicate();edge.append(points[0])
@@ -129,7 +145,6 @@ func _draw()->void:
   draw_set_transform(Vector2.ZERO)
  else:
   if not is_instance_valid(_cast):_shadow(19.,8.)
-  preload("res://assets/factions/soviet/soviet_human_art.gd").render(self,id,variant,direction,walk,bob,attack,_actor.reload_left,role_active)
   _draw_role_cue(id,direction,role_active,role_buff)
  if tell>0.:
   # Clearly visible fictional anticipation cue above the unit, not a trajectory.

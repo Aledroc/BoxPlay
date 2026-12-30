@@ -552,6 +552,9 @@ func _add_projectile_to_world(proj: Node2D) -> void:
 		if point is Vector2:
 			proj.set_game_cursor_destination(point,proj.global_position,range_px)
 			proj.game_hand_arc=weapon_owner.operation_grenade==self
+	if proj is BulletProjectile and weapon_owner is PlayerEntity and weapon_id!="crossbow":
+		# Faster virtual bullet travel, not a change to rate, range or damage.
+		proj.speed*=1.5
 	if proj is ProjectileBase:
 		proj.penetration=penetration
 		proj.game_impact_tier=LimbImpactBalance.weapon_tier(weapon_id,weapon_category)

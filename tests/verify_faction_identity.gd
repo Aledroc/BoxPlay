@@ -86,7 +86,7 @@ func front(soviet:bool)->void:
   seen[id]=str(actor.get_script().resource_path)
   if actor.is_ground_emerging():emerged+=1
   ck((actor is SovietUnit)==soviet,"actor faction "+id)
-  if soviet:ck(not actor.is_ground_emerging() and not actor.supports_limb_damage(),"no inherited infected visual "+id)
+  if soviet:ck(not actor.is_ground_emerging() and actor.supports_limb_damage()==(id not in ["sov_dog","sov_tank","sov_air"]),"native C-7 body policy "+id)
   if id=="normal" or id=="sov_rifle":
    limb=actor.supports_limb_damage()
    actor.is_emerging=false
@@ -105,7 +105,7 @@ func front(soviet:bool)->void:
   await get_tree().process_frame
  ck(emerged==0 if soviet else emerged>0,"faction emergence policy")
  ck(ward_applied,"field lotus works on both foot factions")
- ck(not limb if soviet else limb,"body rig policy")
+ ck(limb,"body rig policy")
  ck(w.is_soviet_operation()==soviet,"full plan faction")
  ck((w.current_room.get_node_or_null("NorthernFrontDressing")!=null)==soviet,"regional signage isolated")
  print("FACTION_WORLD ",JSON.stringify({"soviet":soviet,"actors":seen,"ground_emergence":emerged,"limb_damage":limb,"lotus_applies":ward_applied,"biome":w.plan.biome,"side_ids":w.plan.side_types}))
