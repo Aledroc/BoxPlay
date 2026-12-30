@@ -59,7 +59,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "складной приклад десантника, лёгкий ремень",
 			"accent_color": Color(0.45, 0.9, 0.55),
 			"tiers": [
-				{"level": 1, "title": "Лёгкий шаг", "desc": "+15% скорости бега, точность на бегу", "cost": W1, "effects": {"move_speed_bonus": 0.15, "spread_mult": 0.85}},
+				{"level": 1, "title": "Лёгкий шаг", "desc": "+15% скорости бега, точность на бегу", "cost": W1, "effects": {"branch_perk_id": "m1_carbine_a1"}},
 				{"level": 2, "title": "Быстрая смена", "desc": "Перезарядка −35% и рывок за убийство", "cost": W2, "effects": {"reload_mult": 0.65, "branch_perk_id": "m1_carbine_a2"}},
 				{"level": 3, "title": "Конверсия M2", "desc": "Автоматический огонь вблизи", "cost": W3, "effects": {"auto_fire": true, "fire_rate_mult": 0.72, "branch_perk_id": "m1_carbine_a3"}}
 			]
@@ -125,7 +125,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"tiers": [
 				{"level": 1, "title": "Автоматический режим", "desc": "Полноценная очередь с контролем", "cost": W1, "effects": {"fire_rate_mult": 0.8, "spread_mult": 0.9}},
 				{"level": 2, "title": "Магазин 30", "desc": "Большой магазин и отбрасывание", "cost": W2, "effects": {"mag_size_override": 30, "ammo_mult": 1.5, "knockback_mult": 1.3}},
-				{"level": 3, "title": "Последний рубеж", "desc": "При HP < 40%: темп +40% и быстрая перезарядка", "cost": W3, "effects": {"reload_mult": 0.8, "branch_perk_id": "m14_b3"}}
+				{"level": 3, "title": "Последний рубеж", "desc": "При HP < 40%: темп +40% и быстрая перезарядка", "cost": W3, "effects": {"branch_perk_id": "m14_b3"}}
 			]
 		}
 	],
@@ -201,8 +201,8 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "укороченный карабин с ЛЦУ, быстрые синие трассеры",
 			"accent_color": Color(0.3, 0.75, 1.0),
 			"tiers": [
-				{"level": 1, "title": "Бой в движении", "desc": "+12% скорости бега во время стрельбы", "cost": W1, "effects": {"move_speed_bonus": 0.12}},
-				{"level": 2, "title": "Ускорение перезарядки", "desc": "Убийства ускоряют перезарядку до −50%", "cost": W2, "effects": {"reload_mult": 0.72}},
+				{"level": 1, "title": "Бой в движении", "desc": "+12% скорости бега во время стрельбы", "cost": W1, "effects": {"branch_perk_id": "xm177_a1"}},
+				{"level": 2, "title": "Ускорение перезарядки", "desc": "Убийства ускоряют перезарядку до −50%", "cost": W2, "effects": {"branch_perk_id": "xm177_a2"}},
 				{"level": 3, "title": "Шквал 950 RPM", "desc": "Магазин 40 патронов, высокий темп", "cost": W3, "effects": {"mag_size_override": 40, "ammo_mult": 1.35, "fire_rate_mult": 0.8, "tracer_color": Color(0.35, 0.8, 1.0)}}
 			]
 		},
@@ -268,7 +268,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"accent_color": Color(0.95, 0.78, 0.45),
 			"tiers": [
 				{"level": 1, "title": "Быстрый выхват", "desc": "+30% урона на первый магазин при пустом основном", "cost": W1, "effects": {"damage_mult": 1.3}},
-				{"level": 2, "title": "Рефлекс выживания", "desc": "При HP < 35%: темп +50%, перезарядка −40%", "cost": W2, "effects": {"reload_mult": 0.6, "fire_rate_mult": 0.78}},
+				{"level": 2, "title": "Рефлекс выживания", "desc": "При HP < 35%: темп +50%, перезарядка −40%", "cost": W2, "effects": {"branch_perk_id": "m1911_a2"}},
 				{"level": 3, "title": "Толчок .45", "desc": "Каждое 3-е попадание сильно отталкивает", "cost": W3, "effects": {"knockback_mult": 1.45}}
 			]
 		},

@@ -1,0 +1,11 @@
+# Paid avatar context perks
+Six catalogue tiers, implemented as game-state modifiers rather than unconditional base bonuses. All six require the earned perk IDs propagated by the current UpgradeManager; four previously markerless tiers now have exact IDs. No original art changes.
+- M1 Carbine A1: sprint only ×1.15 game movement and ×0.85 spread multiplier. Existing stance, stamina, terrain and focus rules stay in force.
+- M1 Carbine A2: existing −35% reload remains. A positive-HP-loss authoritative kill gives a brief ×1.20 movement boost for 1.5 s, refreshed not stacked, disabled during crouch/cargo/deep water. No teleport, stamina bypass or new input. Actual host remaining timer is appended compatibly to existing motion extension after akimbo index 8. Old snapshots omit it and clear the client timer.
+- XM177 A1: sprint speed ×1.12 only during 0.20 s recent successful game shot window for the active item. Client predicts only presentation via existing shot feedback; no client inventory/damage.
+- XM177 A2: a credited kill gives this exact weak-referenced item a 5 s reload window; the next reload started during the window is ×0.5 duration (refresh not stack, no extra reserve). Any reload already underway is unchanged.
+- M14 B3: below 40% HP (strict), existing interval ÷1.4 and reload ×0.8; above threshold all revert. Prior tier modifiers remain.
+- M1911 A2: below 35% HP (strict), existing interval ÷1.5 and reload ×0.6; above threshold all revert.
+Death and respawn reset all temporary avatar timers; weapon instance transfer cannot inherit the XM177 reload reward. Host remote-controlled actor evaluates the same modifiers, while the guest reads the optional dash scalar and uses its existing visual firing prediction. No protocol number change in this isolated candidate.
+Not changed: M3 B1 and M1911 B2 already advertise removing retreat/fire-walk penalties that the baseline movement path does not implement. Do not invent baseline penalties simply to make these tiers appear useful; owner should choose replacement perks separately.
+Fixtures exercise paid levels, actual player movement transitions, selected game actions, HP threshold boundaries, real reload start, and actual motion codec plus guest application. Not a complete mission replay or physical Windows test.

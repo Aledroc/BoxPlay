@@ -11,6 +11,7 @@ signal stamina_changed(current: float, max_val: float)
 signal posture_changed(is_crouching: bool, is_diving: bool)
 signal medkits_changed(current: int, max_val: int)
 
+const AVATAR_PERKS=preload("res://scripts/gameplay/avatar_weapon_perks.gd")
 const MAX_MEDKITS: int = 4
 const MEDKIT_USE_DURATION: float = 1.5
 
@@ -172,6 +173,11 @@ var operation_upgrade_levels:Dictionary={}
 var operation_weapon_branches:Dictionary={}
 var last_shot_dual_hand:=false
 var akimbo_momentum_left:=0.
+var avatar_dash_left:=0.0
+var avatar_reload_left:=0.0
+var avatar_reload_item:WeakRef
+var avatar_fire_left:=0.0
+var avatar_fire_item: String=""
 var _predicted_dual_count:=0
 var use_operation_upgrade_levels:=false
 var is_network_puppet: bool = false
@@ -427,6 +433,7 @@ func _physics_process(delta: float) -> void:
 	if operation_confirm_click_latch and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):operation_confirm_click_latch=false
 	if operation_grenade_selected and not is_network_puppet and is_remote_controlled and not can_select_operation_grenade():set_operation_grenade_selection(false)
 	if is_network_puppet and _network_vehicle_claim and not is_instance_valid(network_mech):set_network_mech(null)
+	_advance_avatar_perks(delta)
 	if airlift_active or jeep_eject_active:return
 	airlift_land_timer=maxf(0.,airlift_land_timer-delta)
 	_update_brush_action(delta)
@@ -546,6 +553,31 @@ func _update_brush_action(delta:float)->void:
 			if thickets:thickets.apply_brush_cut(self,id)
 		_machete_game_hit()
 
+func grant_avatar_dash()->void:
+	if not is_network_puppet and not is_dead:avatar_dash_left=1.5
+
+func grant_avatar_reload(item:WeaponBase)->void:
+	if not is_network_puppet and not is_dead and is_instance_valid(item) and item.weapon_owner==self:
+		avatar_reload_left=5.0
+		avatar_reload_item=weakref(item)
+
+func _mark_avatar_fire(item:WeaponBase)->void:
+	if not is_instance_valid(item):return
+	avatar_fire_left=.20
+	avatar_fire_item=item.weapon_id
+
+func _advance_avatar_perks(delta:float)->void:
+	if is_dead:
+		_clear_avatar_perks();return
+	avatar_dash_left=maxf(0.0,avatar_dash_left-delta)
+	avatar_reload_left=maxf(0.0,avatar_reload_left-delta)
+	avatar_fire_left=maxf(0.0,avatar_fire_left-delta)
+	if avatar_reload_left<=0.0:avatar_reload_item=null
+	if avatar_fire_left<=0.0:avatar_fire_item=""
+
+func _clear_avatar_perks()->void:
+	avatar_dash_left=0.0;avatar_reload_left=0.0;avatar_reload_item=null;avatar_fire_left=0.0;avatar_fire_item=""
+
 func grant_akimbo_momentum()->void:
 	if not is_network_puppet and not is_dead:akimbo_momentum_left=2.
 
@@ -660,7 +692,7 @@ func _update_medkit(delta: float) -> void:
 func get_spread_multiplier() -> float:
 	var mult:=CROUCH_SPREAD_MULT if is_crouching else (SPRINT_SPREAD_MULT if is_sprinting else (1.15 if move_velocity.length_squared()>16. else 1.0))
 	if is_game_focus_held():mult*=.55
-	return mult
+	return mult*AVATAR_PERKS.spread_mult(self,active_weapon)
 
 func is_game_focus_held()->bool:
 	if is_dead or input_locked or map_open or is_diving or stratagem_input_active or stratagem_holding or operation_grenade_selected or airlift_active:return false
@@ -875,7 +907,7 @@ func _handle_movement(delta: float) -> void:
 		move_velocity = dive_direction * speed * DIVE_SPEED_MULT * dive_factor * (terrain_mobility_mult() if bool(get_meta("in_deep_water",false)) else 1.)
 	elif move_dir != Vector2.ZERO:
 		var meta_speed_mult := float(get_meta("speed_mult")) if has_meta("speed_mult") else 1.0
-		var wep_speed_mult: float = active_weapon.move_speed_mult if active_weapon != null else 1.0
+		var wep_speed_mult: float = (active_weapon.move_speed_mult if active_weapon != null else 1.0)*AVATAR_PERKS.movement_mult(self,active_weapon)
 		var posture_mult: float = CROUCH_SPEED_MULT if is_crouching else (SPRINT_SPEED_MULT if is_sprinting else 1.0)
 		if is_sprinting and akimbo_momentum_left>0.:posture_mult*=1.15
 		if bool(get_meta("in_deep_water",false)):posture_mult=minf(posture_mult,1.)
@@ -1168,6 +1200,7 @@ func fire_active_weapon() -> bool:
 	var ok:=active_weapon.fire(muzzle_pos,fire_dir)
 	if ok:
 		confirmed_shot_pose=.12
+		_mark_avatar_fire(active_weapon)
 		_shot_sequence+=1
 		confirmed_shot.emit(self,active_weapon.network_shot_feedback(muzzle_pos,fire_dir,_shot_sequence,remote_input_seq))
 	return ok
@@ -1413,6 +1446,7 @@ func _apply_supply_inventory(item:WeaponBase)->Dictionary:
 # authoritative network resurrection. Inventory and arrival flow stay intact.
 func _reset_respawn_pose()->void:
 	_finish_jeep_eject()
+	_clear_avatar_perks()
 	for meta in ["ally_aid_active","ally_aid_direction","ally_aid_progress"]:
 		if has_meta(meta):remove_meta(meta)
 	is_crouching=false;is_sprinting=false;is_diving=false
@@ -1465,6 +1499,7 @@ func die() -> void:
 	_kill_hit_flash_tween()
 	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	is_dead = true
+	_clear_avatar_perks()
 	if has_meta("operation_backwear_animate"):set_meta("operation_backwear_animate",false)
 	active_statuses.clear()
 	stun_timer = 0.0
@@ -1590,7 +1625,8 @@ func predict_shot_feedback(root:Node,firing:bool,seq:int,include_tracer:bool=tru
 		if use_mouse_aim:fire_dir=game_cursor_direction(pos,fire_dir,get_global_mouse_position())
 	var event:=active_weapon.network_shot_feedback(pos,fire_dir,0,seq)
 	event["slot"]=player_index;event["actor_pos"]=global_position
-	_visual_fire_cooldown=active_weapon.cooldown_time
+	_visual_fire_cooldown=AVATAR_PERKS.cooldown(active_weapon,self)
+	_mark_avatar_fire(active_weapon)
 	_predicted_feedback.append({"seq":seq,"id":active_weapon.weapon_id,"time":Time.get_ticks_msec()})
 	while _predicted_feedback.size()>16:_predicted_feedback.pop_front()
 	WeaponBase.replay_network_feedback(root,self,self,event,include_tracer)
@@ -1702,6 +1738,7 @@ func apply_network_state(
 		facing_direction=Vector2.from_angle(facing_ang)
 		current_aim_direction=facing_direction
 	akimbo_momentum_left=clampf(float(weapon_state.get("akimbo_momentum",0.)),0.,2.)
+	avatar_dash_left=clampf(float(weapon_state.get("avatar_dash",0.)),0.,1.5)
 	if weapon_state.has("stamina"):
 		stamina=float(weapon_state.stamina)
 		# A held run input cannot override the host's recovery state at low stamina.
@@ -1767,6 +1804,7 @@ func _apply_network_death_visual() -> void:
 	_kill_hit_flash_tween()
 	if _death_visual_tween and _death_visual_tween.is_valid():_death_visual_tween.kill()
 	is_dead = true
+	_clear_avatar_perks()
 	active_statuses.clear()
 	stun_timer = 0.0
 	is_healing = false

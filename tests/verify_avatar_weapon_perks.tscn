@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/verify_avatar_weapon_perks.gd" id="1"]
+
+[node name="AvatarPerks" type="Node2D"]
+script = ExtResource("1")
