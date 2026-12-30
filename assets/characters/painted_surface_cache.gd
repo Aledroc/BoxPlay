@@ -19,6 +19,8 @@ static var _next:=0
 static var _dirty:Dictionary={}
 static var _queued:=false
 static var upload_count:=0
+static var _lattice:PackedVector2Array=PackedVector2Array()
+static var _lattice_chips:PackedFloat64Array=PackedFloat64Array()
 
 static func bind_material(mat:ShaderMaterial)->void:
 	if _materials.size()>0 and _materials.size()%128==0:
@@ -122,6 +124,21 @@ static func transfer(source:Sprite2D,copy:Sprite2D)->void:
 	var record:Dictionary=_slots.get(source.get_instance_id(),{})
 	if not record.is_empty():assign(copy,record.bytes)
 
+# Precompute the immutable 48x48 coordinate and chip field once. The
+# position of a new wound changes, but these per-texel values never do.
+static func _prepare_lattice()->void:
+	if not _lattice.is_empty():return
+	_lattice.resize(SIZE*SIZE)
+	_lattice_chips.resize(SIZE*SIZE)
+	for y in SIZE:
+		for x in SIZE:
+			var q:=(Vector2(x,y)+Vector2(.5,.5))/float(SIZE)
+			var cell:=Vector2(floorf((q.x+.62*q.y)*9.),floorf((q.y-.37*q.x)*12.))
+			var chip_value:=cell.dot(Vector2(.371,.693))+cell.x*cell.y*.117
+			var idx:=y*SIZE+x
+			_lattice[idx]=q
+			_lattice_chips[idx]=chip_value-floorf(chip_value)
+
 # All colors are inherited from the existing stylized surface palette.
 # The alpha byte is a precedence level, not transparency: zero = clean,
 # 1–3 = shallow, 4–6 = deep, 7–8 = exposed anatomy. Existing deeper
@@ -146,14 +163,19 @@ static func stamp(before:PackedByteArray,uv:Vector2,deep:bool,aspect:Vector2,ana
 	var x1:=clampi(ceili((uv.x+extent.x)*SIZE),0,SIZE-1)
 	var y0:=clampi(floori((uv.y-extent.y)*SIZE),0,SIZE-1)
 	var y1:=clampi(ceili((uv.y+extent.y)*SIZE),0,SIZE-1)
+	_prepare_lattice()
+	var max_priority:=8 if deep and anatomy>0 else (6 if deep else 3)
 	var facing_side:=cos(float(direction)*PI/4.)
 	var rear:=direction>=5
 	for y in range(y0,y1+1):
 		for x in range(x0,x1+1):
-			var q:=(Vector2(x,y)+Vector2(.5,.5))/float(SIZE)
-			var cell:=Vector2(floorf((q.x+.62*q.y)*9.),floorf((q.y-.37*q.x)*12.))
-			var chip_value:=cell.dot(Vector2(.371,.693))+cell.x*cell.y*.117
-			var chip:=chip_value-floorf(chip_value)
+			var idx:=y*SIZE+x
+			var index:=idx*4
+			# A pixel already at the maximum possible priority cannot
+			# change with this new stamp. No color math or writes for it.
+			if int(data[index+3])>=max_priority:continue
+			var q:=_lattice[idx]
+			var chip:=_lattice_chips[idx]
 			var gap:=(q-uv).abs()*aspect
 			var r:=maxf(maxf(gap.x,gap.y),.72*gap.x+.78*gap.y)+chip*.065
 			var priority:=0
@@ -189,7 +211,6 @@ static func stamp(before:PackedByteArray,uv:Vector2,deep:bool,aspect:Vector2,ana
 					if torn<.79:color=Color(.135,.059,.044)
 					if torn<.89 and bone<0.:
 						priority=8;color=Color(.93,.84,.62) if bone<-.016 else Color(.57,.395,.235)
-			var index:=(y*SIZE+x)*4
 			# Equal-priority old pixels are left untouched. Repeated changes
 			# only add or deepen surface pixels, never repaint clean regions.
 			if priority>int(data[index+3]):

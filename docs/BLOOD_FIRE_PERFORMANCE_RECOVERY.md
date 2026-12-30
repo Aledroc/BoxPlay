@@ -16,3 +16,7 @@ Methods: persistent vertex data, batching and shader animation based on the [God
 ## Body wound mask uploads
 - CPU pages are allocated lazily; a burst publishes a single expanded GPU texture array after all changes, instead of repeatedly rebuilding 1/2/4/8/16 pages. Newly allocated slots are published only once texture data exists. No extra upload for old unchanged masks; released slots remain reusable.
 - On 200 real native infected rigs (600 sprite masks), GPU readback of all 600 RGBA fields was byte-for-byte identical; both variants use 16 pages. Upload count 7→1, 8.014→7.142 ms for this isolated burst. Repeat changes/rotations/detach/reuse/persistence all passed; scene cleanup leaves no assigned slots. [Run](https://github.com/Aledroc/BoxPlay/actions/runs/52865208403).
+
+## Persistent body stamp CPU work
+- The fixed 48x48 lattice and chip pattern are computed once. A pixel already at the highest possible priority for a new stamp is skipped, without an artificial count limit, clearing or moving existing damage. Exact same input/output byte fields.
+- 3,600 cumulative stamps across different anatomy, directions, aspect ratios and repeated hit positions: identical SHA-256 of every intermediate output; 1,717,386→986,698 µs (−42.55%). [Run](https://github.com/Aledroc/BoxPlay/actions/runs/52865396932).
