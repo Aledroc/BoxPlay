@@ -1,0 +1,35 @@
+name: Soviet fictional game behavior and sound QA
+on:
+  push:
+    branches: [qa/soviet-gamecheck]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire verified Godot
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Import and run actual game projectile and cue checks
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/qa-home" XDG_DATA_HOME="$RUNNER_TEMP/qa-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/qa-home/config"
+          mkdir -p "$HOME/Documents" "$XDG_CONFIG_HOME"
+          printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$XDG_CONFIG_HOME/user-dirs.dirs"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          status=0
+          timeout 90 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_soviet_game_checks.tscn > "$RUNNER_TEMP/test.log" 2>&1 || status=1
+          cat "$RUNNER_TEMP/test.log"
+          grep -Eq '^SOV_GAME_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/test.log" || status=1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/test.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
+          exit "$status"
