@@ -39,11 +39,6 @@ func _draw()->void:
   draw_circle(Vector2.ZERO,11.,Color("#293529",.88))
   draw_arc(Vector2.ZERO,11.,0.,TAU,24,tint,1.3,true)
   draw_polyline(PackedVector2Array([Vector2(-5,0),Vector2(-1,4),Vector2(6,-5)]),tint,2.,true)
-  var font:Font=VietnamTheme.FONT_BOLD
-  var label:="ЗОНА ЗАКРЫТА"
-  var width:=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1.,10).x
-  draw_rect(Rect2(Vector2(-width*.5-4.,-30.),Vector2(width+8.,14.)),Color("#25291f",.92))
-  draw_string(font,Vector2(-width*.5,-19.),label,HORIZONTAL_ALIGNMENT_LEFT,-1,10,tint)
   return
  draw_texture_rect(ART,Rect2(Vector2(-17,-12),Vector2(34,24)),false,Color(1.,1.,1.,.55 if spent else 1.))
  if spent:

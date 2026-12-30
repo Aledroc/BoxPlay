@@ -105,7 +105,7 @@ func run()->void:
  w._input(event)
  ck(active.closed and active.spent,"ordinary E closes only the offered digital marker")
  w._update_delta_close_prompt(p)
- ck(not w._delta_close_prompt.visible,"offer disappears after confirmation")
+ ck(w._delta_close_prompt.visible and w._delta_close_prompt.text=="ЗОНА ЗАКРЫТА","offer replaced by confirmed status")
  await capture("delta_close_after")
  p.global_position=origin2
  await get_tree().create_timer(.25).timeout

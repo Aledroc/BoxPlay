@@ -1393,7 +1393,7 @@ func brush_prompt_obscured(brush_rect:Rect2,actor:PlayerEntity=null)->bool:
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:return true
 	for label in [_dispatch_prompt,_rescue_prompt,_search_prompt,_aid_prompt,_field_stash_prompt,_delta_close_prompt]:
 		if not is_instance_valid(label) or not label.is_visible_in_tree():continue
-		if label.text.begins_with("[E]") or label.get_global_rect().grow(12.).intersects(brush_rect):return true
+		if label==_delta_close_prompt or label.text.begins_with("[E]") or label.get_global_rect().grow(12.).intersects(brush_rect):return true
 	for label in [_extract_terminal_prompt,_reserve_extract_prompt]:
 		if is_instance_valid(label) and label.is_visible_in_tree():return true
 	return is_instance_valid(actor) and is_instance_valid(_nearest_trophy_for(actor))
@@ -4555,9 +4555,17 @@ func _update_delta_close_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(hud) and hud.is_paused:return
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:return
 	var marker:=_nearest_delta_close(actor)
-	if not is_instance_valid(marker) or not _delta_close_context(actor):return
-	if not is_instance_valid(_delta_close_prompt):_delta_close_prompt=_make_field_action_prompt("DeltaCloseMarkerPrompt")
-	_place_field_action_prompt(_delta_close_prompt,"[E] ЗАКРЫТЬ ЗОНУ",marker.global_position,-51.)
+	if is_instance_valid(marker) and _delta_close_context(actor):
+		if not is_instance_valid(_delta_close_prompt):_delta_close_prompt=_make_field_action_prompt("DeltaCloseMarkerPrompt")
+		_place_field_action_prompt(_delta_close_prompt,"[E] ЗАКРЫТЬ ЗОНУ",marker.global_position,-51.)
+		return
+	if not is_instance_valid(actor) or actor.is_dead or actor.airlift_active or actor.map_open:return
+	for item in get_tree().get_nodes_in_group("delta_game_traps"):
+		if not item is DeltaTrapEffect or not item.closed or item.remaining<=0. or actor.global_position.distance_squared_to(item.global_position)>95.*95.:continue
+		if not is_instance_valid(_delta_close_prompt):_delta_close_prompt=_make_field_action_prompt("DeltaCloseMarkerPrompt")
+		_place_field_action_prompt(_delta_close_prompt,"ЗОНА ЗАКРЫТА",item.global_position,-51.)
+		_delta_close_prompt.add_theme_color_override("font_color",Color("#a8c9a0"))
+		return
 
 func spawn_delta_trap(point:Vector2,owner:Node2D)->DeltaTrapEffect:
 	if _is_lan_client() or not point.is_finite() or not is_instance_valid(entities):return null
