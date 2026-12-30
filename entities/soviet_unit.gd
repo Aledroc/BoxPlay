@@ -39,6 +39,17 @@ func _ready()->void:
  else:
   var shape:=CircleShape2D.new();shape.radius=float(cfg.size);collision_shape.shape=shape
  super._ready()
+ if role_id=="sov_tank":
+  armor_ricocheted.connect(_on_tank_ricochet)
+  damaged.connect(_on_tank_damaged)
+func _on_tank_ricochet(_attacker:Node,_pen:int,_armor:int,dir:Vector2)->void:
+ if is_instance_valid(visual_root):visual_root.present_tank_impact(dir,true)
+ _cue("Soviet.Tank.Hit1.ogg",.63)
+func _on_tank_damaged(_amount:float,attacker:Node)->void:
+ var d:=Vector2.UP
+ if attacker is Node2D:d=global_position.direction_to(attacker.global_position)
+ if is_instance_valid(visual_root):visual_root.present_tank_impact(d,false)
+ _cue("Soviet.Tank.Hit2.ogg",.66)
 func apply_difficulty(diff:Dictionary)->void:
  var cfg:Dictionary=Faction.ROSTER[role_id]
  var multiplier:=clampf(float(diff.get("hp_mult",1.)),1.,1.35)
@@ -74,12 +85,12 @@ func _cue(id:String,gain:float=0.65)->void:
  if is_instance_valid(sm):sm.play_sound_positional(id,listener.global_position,global_position,650.,gain)
 func _shot_cue()->String:
  match role_id:
-  "sov_scout":return "Weapon.m3_grease_gun.Fire.wav"
-  "sov_radio":return "Weapon.Pistol.Fire.wav"
-  "sov_guard":return "Weapon.m60.Fire.wav"
-  "sov_officer":return "Weapon.sw_model_10.Fire.wav"
-  "sov_tank":return "Effect.Explosion.wav"
-  _:return "Weapon.m14.Fire.wav"
+  "sov_scout":return "Soviet.Scout.Fire.ogg"
+  "sov_radio":return "Soviet.Radio.Fire.ogg"
+  "sov_guard":return "Soviet.Guard.Fire.ogg"
+  "sov_officer":return "Soviet.Officer.Fire.ogg"
+  "sov_tank":return "Soviet.Tank.Fire.ogg"
+  _:return "Soviet.Rifle.Fire.ogg"
 func _game_path_clear(point:Vector2)->bool:
  var q:=PhysicsRayQueryParameters2D.create(global_position,point,1,[get_rid()])
  return get_world_2d().direct_space_state.intersect_ray(q).is_empty()
@@ -141,7 +152,7 @@ func _release_game_action(distance:float)->void:
  if role_id=="sov_dog":
   if distance<=attack_range+8. and _game_path_clear(current_target.global_position):
    current_target.take_damage(attack_damage,self,Vector2.ZERO,"soviet_game")
-   _visual_attack();_cue("Creature.HitFloor.wav",.4)
+   _visual_attack();_cue("Soviet.Dog.Action.ogg",.48)
   return
  if role_id=="sov_radio" and not _alarm_sent:
   _alarm_sent=true;faction_alarm.emit(global_position)
@@ -177,11 +188,11 @@ func _tick_air(delta:float)->void:
    for actor in CreatureBase.get_cached_living_players(get_tree()):
     if is_instance_valid(actor) and actor.global_position.distance_to(global_position)<attack_range:
      actor.take_damage(attack_damage,self,Vector2.ZERO,"soviet_game")
-   _air_released=true;_visual_attack();visual_root._attack_anim_timer=.65;_cue("Effect.Explosion.wav",.82)
+   _air_released=true;_visual_attack();visual_root._attack_anim_timer=.65;_cue("Soviet.Air.Impact.ogg",.82)
   return
  var p:=current_target.global_position
  if global_position.distance_to(p)<80.:
-  tell_left=tell_duration;_cue("Stratagem.Radio.wav",.85);return
+  tell_left=tell_duration;_cue("Soviet.Air.Pass.ogg",.68);_cue("Stratagem.Radio.wav",.63);return
  facing_direction=global_position.direction_to(p)
  global_position=global_position.move_toward(p,speed*delta)
 func apply_wire_pose(pose:Vector3i)->void:
@@ -191,10 +202,14 @@ func apply_wire_pose(pose:Vector3i)->void:
  reload_left=float(pose.z)/255.*1.65
  var before:float=visual_root._attack_anim_timer
  visual_root._attack_anim_timer=float(pose.x)*.01
- if previous<=0. and tell_left>0. and role_id=="sov_dog":_cue("Soviet.Dog.Bark.ogg",.55)
+ if previous<=0. and tell_left>0.:
+  if role_id=="sov_dog":_cue("Soviet.Dog.Bark.ogg",.55)
+  elif role_id=="sov_air":_cue("Soviet.Air.Pass.ogg",.68)
+  elif role_id=="sov_radio" and not _alarm_sent:_cue("Stratagem.Radio.wav",.55)
  if before<.05 and pose.x>0:
-  if role_id=="sov_air":_cue("Effect.Explosion.wav",.75)
-  elif role_id!="sov_dog":_cue(_shot_cue(),.67)
+  if role_id=="sov_air":_cue("Soviet.Air.Impact.ogg",.75)
+  elif role_id=="sov_dog":_cue("Soviet.Dog.Action.ogg",.43)
+  else:_cue(_shot_cue(),.67)
 func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
  if is_dead:return
  super.apply_replica_death_visual(fresh_snapshot)

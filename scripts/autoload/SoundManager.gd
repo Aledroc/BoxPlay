@@ -210,6 +210,12 @@ func set_level(channel: String, gain: float) -> void:
 	AudioServer.set_bus_mute(index, gain <= 0.)
 
 func _channel(id: String) -> String:
+	if id.begins_with("Soviet."):
+		if id.contains(".Hit"):return "Impacts"
+		if id.contains(".Move") or id.contains(".Pass"):return "Transport"
+		if id.contains(".Fire") or id.contains(".Impact"):return "Weapons"
+		if id.contains(".Paw"):return "Foley"
+		return "Creatures"
 	if id == SOUND_CLICK or id.begins_with("mission/") or id == SOUND_PICKUP or id.begins_with("Stratagem.Input"):
 		return "Interface"
 	if id.begins_with("bar/"):return "Interior"

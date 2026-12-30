@@ -1,7 +1,7 @@
 name: Soviet faction approved integration
 on:
   push:
-    branches: [qa/soviet-approved-integration, feature/soviet-faction]
+    branches: [qa/soviet-final-audio, qa/soviet-approved-integration, feature/soviet-faction]
 permissions:
   contents: read
 jobs:
@@ -33,6 +33,10 @@ jobs:
           "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
           "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 90 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_soviet_game_checks.tscn > "$RUNNER_TEMP/sov-audio.log" 2>&1 || { cat "$RUNNER_TEMP/sov-audio.log"; exit 1; }
+          cat "$RUNNER_TEMP/sov-audio.log"
+          grep -Eq '^SOV_GAME_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/sov-audio.log"
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/sov-audio.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
           timeout 180 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_soviet_faction.tscn > "$RUNNER_TEMP/mission.log" 2>&1 || { cat "$RUNNER_TEMP/mission.log"; exit 1; }
           cat "$RUNNER_TEMP/mission.log"
           grep -Eq '^SOV_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/mission.log"
