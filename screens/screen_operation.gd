@@ -486,9 +486,12 @@ func _build_operation_phase() -> void:
 	briefing_vb.add_child(_regional_catalog)
 	var catalog_title:=_mk_label("СПРАВОЧНИК РЕГИОНА · 9 ТИПОВ ЦЕЛЕЙ",11,VietnamTheme.COL_GOLD)
 	catalog_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	catalog_title.custom_minimum_size.y=22.0
 	_regional_catalog.add_child(catalog_title)
 	var catalog_note:=_mk_label("Не все входят в выбранную операцию.",10,VietnamTheme.COL_KHAKI)
 	catalog_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	catalog_note.custom_minimum_size.y=20.0
+	catalog_note.add_theme_color_override("font_color",Color("#cbbd91"))
 	_regional_catalog.add_child(catalog_note)
 	var catalog_grid:=GridContainer.new()
 	catalog_grid.columns=2
@@ -499,6 +502,8 @@ func _build_operation_phase() -> void:
 		var entry:=_mk_label("◇ "+str(objective.title),11,VietnamTheme.COL_CREAM)
 		entry.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		entry.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		entry.custom_minimum_size.y=23.0
+		entry.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		catalog_grid.add_child(entry)
 
 	_start_button = Button.new()
@@ -1007,6 +1012,8 @@ func _layout_map() -> void:
 		return
 	if _regional_catalog:
 		_regional_catalog.visible=_is_northern_front() and size.y>=680.0
+	if _op_briefing_label:
+		_op_briefing_label.custom_minimum_size.y=72.0 if _is_northern_front() and size.y>=680.0 else 0.0
 	# The two upper marks are only 26% of the drawn map apart. Adjust
 	# real hitboxes and caption widths on compact windows, not the map.
 	var map_width:=_map_point(1.,0.).x-_map_point(0.,0.).x
