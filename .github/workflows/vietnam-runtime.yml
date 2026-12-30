@@ -35,6 +35,9 @@ jobs:
           timeout 100 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_vietnam_runtime.tscn -- 2 > "$RUNNER_TEMP/test2.log" 2>&1 || { cat "$RUNNER_TEMP/test2.log"; exit 1; }
           cat "$RUNNER_TEMP/test2.log"
           grep -Eq '^DELTA_RUNTIME_RESULT scenario=2 checks=[0-9]+ failures=0' "$RUNNER_TEMP/test2.log"
+          timeout 110 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_delta_trail.tscn > "$RUNNER_TEMP/trail.log" 2>&1 || { cat "$RUNNER_TEMP/trail.log"; exit 1; }
+          cat "$RUNNER_TEMP/trail.log"
+          grep -Eq '^DELTA_TRAIL_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/trail.log"
       - name: Scenario 3 - actual LAN and independent replicas
         run: |
           set -euo pipefail

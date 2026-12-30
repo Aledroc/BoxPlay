@@ -604,7 +604,7 @@ func _preload_all_stations() -> void:
 		var params: Dictionary = st.get("params", {}).duplicate(true)
 		var pos := Vector2(float(st.get("x", 0.0)), float(st.get("y", _ground_y())))
 		var def:Dictionary=st.get("objective",{})
-		var obj:MissionObjective=SOVIET_POWER_OBJECTIVE.new() if str(def.get("mode",""))=="sov_power" and is_soviet_operation() else MissionObjective.new()
+		var obj:MissionObjective=DELTA_TRAIL_OBJECTIVE.new() if str(def.get("mode",""))=="vn_trail" and is_vietnam_operation() else (SOVIET_POWER_OBJECTIVE.new() if str(def.get("mode",""))=="sov_power" and is_soviet_operation() else MissionObjective.new())
 		obj.setup(self, i, def, params, pos)
 		obj.state["started"] = false
 		obj.state["spawn_enemies_on_start"] = false
@@ -5015,6 +5015,7 @@ func _make_cargo_outline_material(sprite_scale: float) -> ShaderMaterial:
 # Only the authored, purely visual mission-prop builders are recreated on
 # clients. The host still owns all objective state, timers, damage and pickup.
 const SOVIET_POWER_OBJECTIVE:=preload("res://world/missions/soviet_power_objective.gd")
+const DELTA_TRAIL_OBJECTIVE:=preload("res://world/missions/delta_trail_objective.gd")
 const NETWORK_MISSION_PROPS:=["flag","jeep","barricade","samples","radio","artillery","demolition_target","cage","prisoner","nest","plane_wreck"]
 ## Stable wire indices: append new art, and bump LAN protocol when changing
 ## existing indices or state layout.
@@ -5038,7 +5039,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/dispatch_desk_open.svg","res://assets/missions/dispatch_ticket_medical.svg","res://assets/missions/dispatch_ticket_water.svg","res://assets/missions/dispatch_ticket_rations.svg",
 	"res://assets/missions/search_find_diary.svg","res://assets/missions/search_find_folio.svg","res://assets/missions/search_find_satchel.svg",
 	"res://assets/missions/sites/postal_bag_ochre.svg","res://assets/missions/sites/postal_bag_blue.svg",
-	"res://assets/factions/soviet/power/a_idle.svg","res://assets/factions/soviet/power/a_work.svg","res://assets/factions/soviet/power/a_ready.svg","res://assets/factions/soviet/power/b_idle.svg","res://assets/factions/soviet/power/b_work.svg","res://assets/factions/soviet/power/b_ready.svg","res://assets/factions/soviet/power/center_idle.svg","res://assets/factions/soviet/power/center_ready.svg"
+	"res://assets/factions/soviet/power/a_idle.svg","res://assets/factions/soviet/power/a_work.svg","res://assets/factions/soviet/power/a_ready.svg","res://assets/factions/soviet/power/b_idle.svg","res://assets/factions/soviet/power/b_work.svg","res://assets/factions/soviet/power/b_ready.svg","res://assets/factions/soviet/power/center_idle.svg","res://assets/factions/soviet/power/center_ready.svg",
+	"res://assets/factions/vietnam/trail_marker.svg","res://assets/factions/vietnam/trail_marker_work.svg","res://assets/factions/vietnam/trail_marker_ready.svg","res://assets/factions/vietnam/trail_desk.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -7493,7 +7495,7 @@ func capture_guidance(task:MissionObjective,actor:PlayerEntity)->Dictionary:
 func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 	var pos := _station_entry_position(obj)
 	if obj.state.get("started", false):
-		if obj.mode=="sov_power" and obj.has_method("guidance_position"):pos=obj.guidance_position()
+		if obj.mode in ["sov_power","vn_trail"] and obj.has_method("guidance_position"):pos=obj.guidance_position()
 		if not obj.cargo.is_empty():
 			pos = obj.dropoff
 			if obj.mode=="search" and obj.stage>=obj.route.size():

@@ -2,7 +2,7 @@ class_name VietnamFaction
 extends RefCounted
 ## Fictional Black Lotus NPC roster and game manifest, not real equipment data.
 const ID:="vietnam"
-const TITLE:="ОТРЯДЫ ДЕЛЬТЫ"
+const TITLE:="ВЬЕТНАМСКИЕ ОТРЯДЫ"
 const REGION:="ТРОПЫ ДЕЛЬТЫ · СЕКТОР Р-3"
 const IDS:Array[String]=["vn_bamboo","vn_shadow","vn_weaver","vn_magpie","vn_thunder","vn_gong","vn_elder"]
 const ROSTER:Dictionary={
@@ -40,6 +40,7 @@ static func operation_pool()->Array[Dictionary]:
   if not names.has(mode):continue
   var clone:=item.duplicate(true);var row:Array=names[mode]
   clone.id=row[0];clone.title=row[1];clone.desc=row[2];out.append(clone)
+ out.append({"id":"vn_trail","title":"ТРИ МЕТКИ ДЕЛЬТЫ","desc":"Прочитайте три полевые метки, заберите записи после обработки и подтвердите маршрут на полевом столе.","icon":"radio","mode":"vn_trail","color":Color("#bdaa70"),"time":125.,"count":3,"radius":0.,"zone_radius":75.})
  return out
 static func convert(id:String,level:int)->String:
  if is_unit(id):return id if allowed(id,level) else "vn_bamboo"
