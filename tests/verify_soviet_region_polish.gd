@@ -65,7 +65,7 @@ func _run()->void:
   var summary:Dictionary=MissionGenerator.generate_summary(seed_value,int(opt.difficulty))
   for station in summary.stations:
    ck(str(station.objective.id).begins_with("sov_") and screen._op_tasks_label.text.contains(str(station.objective.title)),"actual Soviet objective briefing")
- ck(seen.size()==4 and SovietFaction.operation_pool().size()==9,"four biomes / nine objective types")
+ ck(seen.size()==4 and SovietFaction.operation_pool().size()==10,"four biomes / ten objective types")
  # 3. Compact and larger layout, guest cannot change front or mission.
  screen.set_selected_mission(0);await get_tree().process_frame
  screen._layout_map();ck(layout_ok(screen),"compact layout")

@@ -77,6 +77,8 @@ static func operation_pool()->Array[Dictionary]:
   if not names.has(mode):continue
   var clone:=item.duplicate(true);var row:Array=names[mode]
   clone.id=row[0];clone.title=row[1];clone.desc=row[2];out.append(clone)
+ # Exclusive C-7 operation, not an alias of an infected objective mode.
+ out.append({"id":"sov_power","title":"ПОДСТАНЦИЯ С-7","desc":"Запустите две отдельные игровые проверки, заберите оба отчёта после обработки и подтвердите общий акт.","icon":"radio","mode":"sov_power","color":Color("#c1b67c"),"time":110.,"count":2,"radius":0.,"zone_radius":75.})
  return out
 
 # Regional terminology is presentation only. The original task key, minigame
@@ -105,3 +107,23 @@ static func regional_terminal_offer(offer:Dictionary)->Dictionary:
   for i in records.size():
    records[i]=str(records[i]).replace("ДЕЛЬТА-9","С-7").replace("РАНЧ ХЭНД","С-7")
  return result
+
+# Regional patrols introduce each foot role when unlocked. All groups
+# use the same modest population; large event actors stay independent.
+static func patrol_members(level:int,group_index:int,seed_value:int)->Array[String]:
+ var cycle:Array[String]=["sov_rifle","sov_dog","sov_rifle","sov_dog"]
+ for id in ["sov_scout","sov_radio","sov_guard","sov_officer"]:
+  if allowed(id,level):cycle.append(id)
+ var offset:=posmod(seed_value,cycle.size())
+ var member:=cycle[posmod(group_index+offset,cycle.size())]
+ var result:Array[String]=["sov_rifle",member]
+ if level>=3 and group_index%2==1:result.append("sov_rifle")
+ return result
+
+# Scripted objective waves retain their existing count and budget but use
+# the regional foot roster directly rather than aliases of infected variants.
+static func objective_member(level:int,ordinal:int,seed_value:int)->String:
+ var cycle:Array[String]=["sov_rifle","sov_rifle","sov_dog","sov_rifle","sov_dog"]
+ for id in ["sov_scout","sov_radio","sov_guard","sov_officer"]:
+  if allowed(id,level):cycle.append(id)
+ return cycle[posmod(ordinal+posmod(seed_value,cycle.size()),cycle.size())]

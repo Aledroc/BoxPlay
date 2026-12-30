@@ -42,6 +42,12 @@ const RADIO_PARTS:=[
 	{"role":"radio_mast","art":"radio_mast_decor.svg","at":Vector2(116,-155),"width":67.,"foot":Vector2(42,34),"anchor":.91,"shadow_kind":"hut"},
 	{"role":"radio_bags","art":"site_sandbags.svg","at":Vector2(173,-12),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
 ]
+const POWER_PARTS:=[
+	{"role":"power_bay_a","art":"sov_power_bay_a.svg","at":Vector2(-172,110),"width":146.,"foot":Vector2(98,54),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"power_bay_b","art":"sov_power_bay_b.svg","at":Vector2(168,105),"width":154.,"foot":Vector2(104,58),"anchor":.80,"shadow_kind":"hut"},
+	{"role":"power_control_hall","art":"sov_power_hall.svg","at":Vector2(14,-194),"width":204.,"foot":Vector2(132,70),"anchor":.76,"shadow_kind":"hut"},
+	{"role":"power_bags","art":"site_sandbags.svg","at":Vector2(-120,-145),"width":85.,"foot":Vector2(61,24),"anchor":.76,"shadow_kind":"sandbags"}
+]
 const WRECK_PARTS:=[
 	{"role":"module_crate","art":"wreck_module_crate.svg","at":Vector2(165,-35),"width":72.,"foot":Vector2(58,30),"anchor":.79,"shadow_kind":"samples"},
 	{"role":"flight_case","art":"wreck_document_case.svg","at":Vector2(-138,83),"width":61.,"foot":Vector2(50,29),"anchor":.82,"shadow_kind":"samples"},
@@ -174,6 +180,8 @@ static func populate(plan:Dictionary)->void:
 			placement=_rescue_site(plan,station)
 		elif mode=="upload":
 			placement=_radio_site(plan,station)
+		elif mode=="sov_power":
+			placement=_power_site(plan,station)
 		elif mode=="blackbox_hack":
 			placement=_archive_layout(plan,station,Vector2(station.pos),"wreck")
 		elif mode=="destroy":
@@ -612,6 +620,17 @@ static func _radio_site(plan:Dictionary,station:Dictionary)->Dictionary:
 			if not nearby.is_empty():return nearby
 	return {}
 
+static func _power_site(plan:Dictionary,station:Dictionary)->Dictionary:
+	var zone:Vector2=station.pos
+	var direct:=_archive_layout(plan,station,zone,"sov_power")
+	if not direct.is_empty():return direct
+	for radius in [75.,120.,160.]:
+		for step in 12:
+			var center:Vector2=(zone+Vector2.from_angle(float(step)*TAU/12.)*radius).snapped(Vector2(.25,.25))
+			var nearby:=_archive_layout(plan,station,center,"sov_power")
+			if not nearby.is_empty():return nearby
+	return {}
+
 static func _warehouse_site(plan:Dictionary,station:Dictionary)->Dictionary:
 	var zone:Vector2=station.pos
 	var direct:=_archive_layout(plan,station,zone,"warehouse")
@@ -822,6 +841,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 	var archive:=kind=="boss"
 	var rescue:=kind=="rescue"
 	var radio:=kind=="upload"
+	var power:=kind=="sov_power"
 	var wreck:=kind=="wreck"
 	var warehouse:=kind=="warehouse"
 	var village:=kind=="village"
@@ -829,9 +849,9 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 	var depot:=kind in ["depot","depot_compact"]
 	var depot_compact:=kind=="depot_compact"
 	var support:=kind=="support"
-	var definitions:Array=RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else (VILLAGE_PARTS if village else (TRAINING_PARTS if training else ((DEPOT_PARTS.slice(0,2) if depot_compact else DEPOT_PARTS) if depot else (SUPPORT_RELAY_PARTS if support else ARCHIVE_PARTS)))))))
-	var action_count:=3 if rescue or wreck or training or support else (2 if radio or village or depot else (4 if warehouse else 5))
-	var required:=2 if depot_compact else (3 if village or training or depot or support else (4 if rescue or radio or wreck else 5))
+	var definitions:Array=POWER_PARTS if power else (RESCUE_PARTS if rescue else (RADIO_PARTS if radio else (WRECK_PARTS if wreck else (WAREHOUSE_PARTS if warehouse else (VILLAGE_PARTS if village else (TRAINING_PARTS if training else ((DEPOT_PARTS.slice(0,2) if depot_compact else DEPOT_PARTS) if depot else (SUPPORT_RELAY_PARTS if support else ARCHIVE_PARTS))))))))
+	var action_count:=3 if rescue or wreck or training or support else (2 if radio or village or depot or power else (4 if warehouse else 5))
+	var required:=2 if depot_compact else (3 if village or training or depot or support or power else (4 if rescue or radio or wreck else 5))
 	if not _safe(plan,center,40.,station,false):return {}
 	var half:=Vector2.ZERO
 	for candidate in [Vector2(205,170),Vector2(175,144),Vector2(154,125),Vector2(124,100),Vector2(97,80),Vector2(75,61)]:
@@ -846,7 +866,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var valid:=true
 			for i in definitions.size():
 				var item:Dictionary=definitions[i].duplicate()
-				if compact and ((archive or radio) and i<2 or warehouse and i in [0,4] or rescue and i in [0,3] or training and i in [1,2] or support and i in [0,1] or depot and not depot_compact and i<3):
+				if compact and ((archive or radio or power) and i<2 or warehouse and i in [0,4] or rescue and i in [0,3] or training and i in [1,2] or support and i in [0,1] or depot and not depot_compact and i<3):
 					item.width=float(item.width)*.90
 					item.foot=Vector2(item.foot)*.90
 					item.at=Vector2(item.at)*.93
@@ -859,8 +879,8 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 					item.foot=Vector2(item.foot)*.88
 					item.at=Vector2(item.at)*.85
 				var placed:=false
-				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio or warehouse or rescue or training or depot or support) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
-					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio or warehouse or rescue or training or depot or support) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
+				for deviation in ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.,PI/2.,-PI/2.] if (village or archive or radio or warehouse or rescue or training or depot or support or power) and compact else ([0.,PI/12.,-PI/12.,PI/6.,-PI/6.,PI/4.,-PI/4.] if compact or i>=required else [0.])):
+					for factor in ([1.,1.16,.90,1.26,1.42] if (village or archive or radio or warehouse or rescue or training or depot or support or power) and (compact or i>=required) else ([1.,1.16,.90,1.26] if compact or i>=required else [1.])):
 						var pos:Vector2=(center+Vector2(item.at).rotated(turn+float(deviation))*float(factor)).snapped(Vector2(.25,.25))
 						var foot:Vector2=item.foot
 						var reserve:=maxf(foot.length()*.5+14.,float(item.width)*.5+3.)
@@ -872,7 +892,7 @@ static func _archive_layout(plan:Dictionary,station:Dictionary,center:Vector2,ki
 			var actions:Array[Vector2]=[]
 			for part in parts.slice(0,action_count):
 				var point:Vector2=(Vector2(part.pos)+Vector2(part.pos).direction_to(center)*(Vector2(part.foot).length()*.5+(35. if village else 25.))).snapped(Vector2(.25,.25))
-				if radio or (warehouse and str(part.role)=="warehouse_admin") or (rescue and str(part.role)=="rescue_intake") or (training and str(part.role) in ["training_class","training_benches"]) or depot or (support and str(part.role) in ["support_journal_hall","support_lantern_shelter"]):
+				if radio or power or (warehouse and str(part.role)=="warehouse_admin") or (rescue and str(part.role)=="rescue_intake") or (training and str(part.role) in ["training_class","training_benches"]) or depot or (support and str(part.role) in ["support_journal_hall","support_lantern_shelter"]):
 					# An operator stands in front of the work bay, never
 					# appears to stand on its roof at the control note.
 					point=Vector2.INF

@@ -3929,6 +3929,8 @@ func _spawn_wave(amount: int) -> void:
 			variant = "brute"
 		elif roll < 0.18:
 			variant = "runner"
+		if mission.has_method("is_soviet_operation") and mission.is_soviet_operation():
+			variant=SovietFaction.objective_member(int(mission.difficulty_index)+1,spots,int(mission.mission_seed)^index)
 		if mission.has_method("queue_zombie_spawn_at"):
 			mission.queue_zombie_spawn_at(variant,zone)
 		elif mission.has_method("queue_zombie_spawn"):

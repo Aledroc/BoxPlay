@@ -25,7 +25,7 @@ func catalog()->void:
  for task in MissionTypes.OBJECTIVES:
   ck(not sov_ids.has(task.id),"distinct catalog id "+str(task.id))
   if not sov_modes.has(task.mode):infected_only.append(task.mode)
- ck(sov.size()==9 and MissionTypes.OBJECTIVES.size()==15,"catalog sizes")
+ ck(sov.size()==10 and MissionTypes.OBJECTIVES.size()==15,"catalog sizes")
  var bad:int=0
  var count_mismatch:int=0
  var infected_specials:Dictionary={}

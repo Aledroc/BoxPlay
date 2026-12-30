@@ -10,7 +10,7 @@ func run()->void:
  ck(SovietFaction.from_seed(seed)==SovietFaction.SOVIET and SovietFaction.from_seed(777)==SovietFaction.INFECTED,"seed front")
  ck(MapNoise.dominant_for(seed)==MapNoise.dominant_for(777),"preserve biome")
  var catalog:=SovietFaction.operation_pool()
- ck(catalog.size()==9 and catalog.all(func(o):return str(o.id).begins_with("sov_")),"own operations")
+ ck(catalog.size()==10 and catalog.all(func(o):return str(o.id).begins_with("sov_")),"own operations")
  # Every regional panel keeps the actual puzzle payload, not a reskinned answer.
  for key in SovietFaction.TERMINAL_LABELS:
   var input:Dictionary={"key":key,"kind":"test","title":"ДЕЛЬТА-9 / ПРОВЕРКА","target":[1,2,3],"record":["ЛИСТ · ДЕЛЬТА-9"],"pos":Vector2(7,8)}
@@ -26,6 +26,12 @@ func run()->void:
    var cost:=0
    for id in squad:cost+=int(SovietFaction.ROSTER[id].cost)
    ck(not squad.is_empty() and cost<=12 and squad.size()<=5 and squad.all(func(id):return SovietFaction.allowed(id,level)),"bounded class pool")
+ var patrol_roles:Dictionary={}
+ for i in 24:
+  var members:=SovietFaction.patrol_members(10,i,seed)
+  ck(members.size() in [2,3] and members.all(func(id):return SovietFaction.allowed(id,10) and id not in ["sov_air","sov_tank"]),"bounded regional patrol")
+  for id in members:patrol_roles[id]=true
+ ck(patrol_roles.has("sov_scout") and patrol_roles.has("sov_guard") and patrol_roles.has("sov_officer"),"actual regional patrol role variety")
  var summary:=MissionGenerator.generate_summary(seed,8)
  ck(summary.faction=="soviet" and summary.region.contains("СЕВЕРНЫЙ"),"region summary")
  ck(summary.stations.all(func(st):return str(st.objective.id).begins_with("sov_")),"separate operation pool")
