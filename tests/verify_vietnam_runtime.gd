@@ -27,6 +27,9 @@ func run()->void:
  var p:=w._get_local_player()
  var center:=p.global_position+Vector2(300.,0.)
  if scenario==1:
+  var group:=w.spawn_director.pick_encounter_squad(7,"jungle",false,14)
+  ck(not group.is_empty() and group.size()<=4 and group.all(func(id):return VietnamFaction.is_unit(id)),"actual faction director encounter")
+  ck(w.spawn_director._get_max_alive(w)<30,"bounded actor pressure")
   for i in VietnamFaction.IDS.size():
    var z:=w.spawn_vietnam(center+Vector2(i*45.,0.),VietnamFaction.IDS[i])
    ck(is_instance_valid(z) and z.is_in_group("vietnam_units") and z.supports_limb_damage(),"actual unit and body "+VietnamFaction.IDS[i])

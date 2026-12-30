@@ -979,6 +979,8 @@ func ambient_rest_active() -> bool:
 
 
 func _roll_rest_threshold()->float:
+	if str(_plan.get("faction",""))==VietnamFaction.ID:
+		return _rest_rng.randf_range(48.,72.)
 	if str(_plan.get("faction",""))==SovietFaction.SOVIET:
 		return _rest_rng.randf_range(SOVIET_REST_PRESSURE_MIN,SOVIET_REST_PRESSURE_MAX)
 	return _rest_rng.randf_range(REST_PRESSURE_MIN,REST_PRESSURE_MAX)
@@ -1140,6 +1142,10 @@ func _get_max_alive(world: Node) -> int:
 		if mults_val is Dictionary:
 			var mults: Dictionary = mults_val as Dictionary
 			max_alive = maxi(1, int(round(float(max_alive) * float(mults.get("max_alive_mult", 1.0)))))
+	if str(_plan.get("faction",""))==VietnamFaction.ID:
+		var roster:Variant=world.get("players")
+		var team:=clampi(roster.size() if roster is Array else 1,1,4)
+		return mini(max_alive,11+floori(float(difficulty_index)*1.1)+(team-1)*3)
 	if str(_plan.get("faction",""))==SovietFaction.SOVIET:
 		# Fictional ranged NPCs are more persistent pressure than a melee horde.
 		# Use the enrolled roster (including downed players), not momentary HP.
