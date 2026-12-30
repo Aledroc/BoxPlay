@@ -181,6 +181,18 @@ func _ready() -> void:
 			if blocker is PhysicsBody2D:add_collision_exception_with(blocker)
 
 
+static var _navigation_iteration_frame:=-1
+static var _navigation_iterations:Dictionary={}
+# NavigationServer getters are shared per map and physics frame, not
+# repeatedly fetched by every living actor.
+static func cached_navigation_iteration(map:RID)->int:
+	if not map.is_valid():return 0
+	var frame:=Engine.get_physics_frames()
+	if frame!=_navigation_iteration_frame:
+		_navigation_iteration_frame=frame;_navigation_iterations.clear()
+	if not _navigation_iterations.has(map):_navigation_iterations[map]=NavigationServer2D.map_get_iteration_id(map)
+	return int(_navigation_iterations[map])
+
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
