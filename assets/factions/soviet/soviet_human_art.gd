@@ -3,7 +3,7 @@ extends RefCounted
 # Each part is generated once as SVG at 3x resolution and shared by every unit.
 static var _cache:Dictionary={}
 static var _flip_x:=1.0
-const INK="#241f17"
+const INK="#11100c"
 const PALETTES={
  "sov_rifle":["#73674b","#98835c","#494633","#77735b","#a49b71"],
  "sov_scout":["#8a7651","#b09a68","#594e38","#9a8b63","#bcaa78"],
@@ -14,7 +14,7 @@ const PALETTES={
 static func _tex(k:String,body:String)->Texture2D:
  if _cache.has(k):return _cache[k]
  var img:=Image.new()
- var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g stroke="'+INK+'" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">'+body+'</g></svg>'
+ var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g stroke="'+INK+'" stroke-width="2.15" stroke-linejoin="round" stroke-linecap="round">'+body+'</g></svg>'
  if img.load_svg_from_string(svg,3.0)!=OK:return null
  var t:=ImageTexture.create_from_image(img)
  _cache[k]=t
@@ -23,50 +23,101 @@ static func _p(d:String,fill:String)->String:
  return '<path d="'+d+'" fill="'+fill+'"/>'
 static func _head(id:String,view:String,c:Array)->String:
  var back:=view=="back" or view=="back3"
- var side:=view!="front" and view!="back"
- var face:=_p("M4 10 L17 5 28 11 28 24 16 31 4 25Z","#c29b70" if not back else "#554936")
- face+=_p("M4 10 L16 15 16 31 4 25Z","#a47d54" if not back else "#443d2d")
- face+=_p("M16 15 L28 11 28 24 16 31Z","#dbb787" if not back else "#695b43")
- if not back:
-  if side:face+=_p("M21 19 L24 18 24 23 21 24 Z","#201e19")+_p("M7 17 L11 19 10 23 7 22Z","#bf9366")
-  else:face+=_p("M8 19 L11 20 11 24 8 23Z","#201e19")+_p("M21 19 L24 18 24 22 21 23Z","#201e19")
+ var front:=view=="front" or view=="back"
+ var side:=view=="side"
+ var skin:="#efbf91"
+ var side_skin:="#c9956b"
+ var hair:="#46372b"
+ var out:=""
+ # The original heads use a chunky cube with one broad face and one shadow facet.
+ # Front/back planes are symmetric, while side and diagonal each have a genuinely different face.
+ if front:
+  out=_p("M3 9 L8 4 24 4 29 9 29 25 24 30 8 30 3 25Z",skin if not back else hair)
+  if not back:
+   out+=_p("M8 20 H11 V24 H8Z","#12110e")+_p("M21 20 H24 V24 H21Z","#12110e")
+  else:out+=_p("M3 24 L8 27 24 27 29 24 29 25 24 30 8 30 3 25Z",side_skin)
+ else:
+  var seam:=14 if side else 10
+  out=_p("M2 9 L17 2 30 8 30 23 16 31 2 24Z",skin if not back else hair)
+  out+=_p("M2 9 L%d 14 %d 30 2 24Z"%[seam,seam],side_skin if not back else "#302a23")
+  if not back:
+   out+=_p("M24 19 L27 17 27 22 24 24Z","#12110e")
+   if not side:out+=_p("M16 21 L19 20 19 24 16 26Z","#12110e")
+   out+=_p("M4 17 L8 18 8 23 4 22Z","#dea679")
+ var cap_top:String=c[4]
+ var cap_mid:String=c[3]
+ var shade:String=c[2]
  var hat:=""
- match id:
-  "sov_scout":
-   hat=_p("M3 9 L11 2 22 3 30 10 27 16 15 17 2 13Z",c[3])+_p("M2 13 L15 17 28 13 31 17 22 20 14 18Z",c[2])+_p("M11 3L22 4 26 9 15 11Z",c[4])
-  "sov_radio":
-   hat=_p("M2 10 L9 3 23 3 30 10 27 17 16 18 3 15Z",c[3])+_p("M9 3 L22 4 26 10 16 12Z",c[4])+_p("M2 15 L7 14 9 24 4 25Z","#39392f")+_p("M26 14 L30 13 30 24 25 25Z","#39392f")
-  "sov_guard":
-   hat=_p("M1 9 L9 2 23 2 31 9 31 17 22 21 16 18 9 21 1 16Z",c[3])+_p("M9 2 L23 3 28 9 16 12 4 10Z",c[4])+_p("M3 13 L10 14 10 22 3 19Z",c[2])
-  "sov_officer":
-   hat=_p("M2 10 L8 3 23 3 30 9 27 16 15 19 2 15Z",c[3])+_p("M8 3 L22 4 27 9 15 12 4 9Z",c[4])+_p("M3 13 L15 16 28 12 26 18 15 21 3 17Z","#403b2b")
-   if not back:hat+=_p("M15 10 L18 7 21 9 20 13 16 14Z","#9f533f")
-  _:
-   hat=_p("M2 10 L9 2 23 2 30 10 29 16 16 19 3 15Z",c[3])+_p("M9 2 L23 3 28 10 16 13 4 10Z",c[4])+_p("M3 13 L16 17 28 13 28 16 16 20 3 16Z",c[2])
- return face+hat
+ if front:
+  match id:
+   "sov_scout":
+    # Soft field cap, lower and asymmetrical; visible peak and hair.
+    hat=_p("M3 9 L7 4 24 3 29 8 28 15 3 15Z",cap_mid)+_p("M7 4 L24 3 29 8 6 9Z",cap_top)+_p("M3 13 H29 L30 17 4 17Z",shade)
+   "sov_radio":
+    hat=_p("M2 9 L7 3 25 3 30 9 29 16 3 16Z",cap_mid)+_p("M7 3 L25 3 30 9 2 9Z",cap_top)+_p("M2 14 H7 V24 H3Z","#343327")+_p("M26 14 H30 L29 24 H25Z","#343327")
+   "sov_guard":
+    hat=_p("M1 10 L6 3 26 3 31 10 31 18 26 20 6 20 1 18Z",cap_mid)+_p("M6 3 L26 3 30 10 H2Z",cap_top)+_p("M2 15 H30 V18 H2Z",shade)
+   "sov_officer":
+    hat=_p("M2 10 L6 4 12 2 H23 L29 5 31 10 28 15 H4Z",cap_mid)+_p("M6 4 L12 2 H23 L29 5 22 8 H9Z",cap_top)+_p("M3 13 H29 L27 17 H5Z","#302d23")
+    if not back:hat+=_p("M15 10 L18 9 20 11 18 13 15 12Z","#a94932")
+   _:
+    hat=_p("M1 10 L6 3 15 1 25 3 31 10 29 18 3 18Z",cap_mid)+_p("M6 3 L15 1 25 3 30 10 H2Z",cap_top)+_p("M2 15 H30 V18 H2Z",shade)
+ else:
+  match id:
+   "sov_scout":
+    hat=_p("M1 8 L16 1 29 6 31 12 16 19 1 13Z",cap_mid)+_p("M1 8 L16 1 29 6 15 12Z",cap_top)+_p("M15 16 L30 10 31 15 20 21 15 20Z",shade)
+   "sov_radio":
+    hat=_p("M1 8 L16 1 30 7 31 13 16 20 1 14Z",cap_mid)+_p("M1 8 L16 1 30 7 15 14Z",cap_top)+_p("M2 13 L7 15 7 25 2 24Z","#343327")
+   "sov_guard":
+    hat=_p("M1 9 L8 3 17 0 27 3 31 9 31 18 16 24 1 18Z",cap_mid)+_p("M1 9 L8 3 17 0 27 3 31 9 16 16Z",cap_top)+_p("M1 15 L16 20 31 14 31 18 16 24 1 18Z",shade)
+   "sov_officer":
+    hat=_p("M1 8 L16 1 27 3 31 8 30 13 15 20 1 14Z",cap_mid)+_p("M1 8 L16 1 27 3 31 8 15 13Z",cap_top)+_p("M15 17 L30 11 31 16 18 22 15 21Z","#302d23")
+    if not back:hat+=_p("M23 13 L25 11 27 12 26 15 23 16Z","#a94932")
+   _:
+    hat=_p("M1 9 L7 3 17 0 27 4 31 10 30 18 16 24 1 18Z",cap_mid)+_p("M1 9 L7 3 17 0 27 4 31 10 16 15Z",cap_top)+_p("M1 15 L16 20 30 14 30 18 16 24 1 18Z",shade)
+ # Minimal light glint, not crosshatched microtexture. Keep bold game contour.
+ if not front:
+  hat+= '<path d="M5 8 L16 3 24 6" fill="none" stroke="#e1cf9e" stroke-width="1.7"/>'
+ return out+hat
 static func _torso(id:String,view:String,c:Array)->String:
  var back:=view=="back" or view=="back3"
- var s:=_p("M3 5 L12 1 20 2 29 7 28 25 16 30 4 25Z",c[0])+_p("M3 5 L13 10 13 27 4 25Z",c[2])+_p("M13 10 L29 7 28 25 13 30Z",c[0])+_p("M4 5 L12 2 20 2 29 7 13 10Z",c[1])
- if back:
-  match id:
-   "sov_radio":s+=_p("M7 6 L24 5 27 23 11 27 5 23Z","#50594b")+_p("M11 9 L24 8 24 17 11 20Z","#929879")+_p("M21 3 L22 0 24 0 24 13 22 13Z","#363a2e")
-   "sov_guard":s+=_p("M6 4 L24 5 27 25 16 29 5 24Z","#474d3a")+_p("M7 10 L25 10 25 23 7 23Z","#747a5d")+_p("M11 10L11 23 M19 10L19 23","none")
-   "sov_scout":s+=_p("M6 16 L23 11 27 22 16 28 6 24Z","#877551")
-   _:s+=_p("M6 7 L10 8 12 25 8 26Z","#39382a")+_p("M23 7 L27 7 24 25 20 26Z","#39382a")
+ var frontal:=view=="front" or view=="back"
+ var s:=""
+ if frontal:
+  s=_p("M3 6 L8 1 24 1 29 6 29 27 25 30 7 30 3 27Z",c[0])+_p("M3 6 L8 1 24 1 29 6 23 8 9 8Z",c[1])
+  if not back:s+=_p("M10 3 L16 10 22 3 21 8 16 14 11 8Z",c[2])
  else:
-  if id=="sov_guard":s+=_p("M5 8 L25 7 29 22 18 28 5 24Z","#424a38")+_p("M8 11 L16 10 16 23 8 22Z","#858b6c")+_p("M17 10 L25 9 26 22 17 23Z","#787e60")
-  elif id=="sov_officer":s+=_p("M6 6 L12 14 26 7 19 14 16 24 12 23 12 14Z","#c0af7b")+_p("M22 14 L27 13 27 19 22 20Z","#938365")
-  elif id=="sov_scout":s+=_p("M6 8 L11 7 26 23 23 26Z","#484331")+_p("M4 18 L13 19 13 26 5 25Z","#a69562")
-  elif id=="sov_radio":s+=_p("M6 7 L11 8 11 25 6 24Z","#414837")+_p("M22 7 L27 7 27 24 22 25Z","#414837")+_p("M13 13 L20 12 20 21 13 22Z","#a69f78")
-  else:s+=_p("M7 8 L11 9 12 24 8 23Z","#4d4934")+_p("M20 8 L25 8 23 24 19 25Z","#4d4934")+_p("M13 14 L20 13 20 22 13 23Z","#b29d6c")
- s+=_p("M4 23 L16 26 28 22 28 26 16 31 4 28Z","#4d4731")+_p("M14 25 L18 25 18 28 14 29Z","#bcae7d")
+  s=_p("M2 6 L15 1 30 6 29 24 17 30 3 25Z",c[0])+_p("M2 6 L13 12 13 28 3 25Z",c[2])+_p("M2 6 L15 1 30 6 13 12Z",c[1])
+  if not back:s+=_p("M15 6 L21 10 27 7 23 14 18 12Z",c[2])
+ if back:
+  if id=="sov_radio":s+=_p("M7 6 L25 5 27 24 16 28 5 24Z","#424b37")+_p("M8 8 L23 7 25 21 8 24Z","#8d9470")
+  elif id=="sov_guard":s+=_p("M7 8 H25 V23 L16 27 7 23Z","#70765a")
+  else:s+=_p("M7 8 L11 8 12 25 8 26Z","#39382a")+_p("M22 8 L26 8 24 25 20 26Z","#39382a")
+ else:
+  if id=="sov_guard":
+   s+=_p("M5 8 L26 7 28 23 17 28 5 24Z","#3f4734")+_p("M8 11 L16 10 16 23 8 22Z","#a5aa80")+_p("M17 10 L25 9 26 22 17 23Z","#848b67")
+  elif id=="sov_officer":
+   s+=_p("M6 5 L12 11 16 20 19 11 26 5 24 12 17 23 14 23 8 12Z","#b1a77a")
+   s+=_p("M22 15 L27 14 27 20 22 21Z",c[2])
+  elif id=="sov_scout":
+   s+=_p("M6 8 L10 7 27 22 24 25Z","#50432a")+_p("M5 18 L14 19 14 25 5 25Z","#b1a078")
+  elif id=="sov_radio":
+   s+=_p("M6 7 L10 8 11 24 7 24Z","#414837")+_p("M22 7 L26 7 26 24 22 25Z","#414837")
+   s+=_p("M13 14 L20 13 20 20 13 21Z","#b4a57b")
+  else:
+   s+=_p("M6 8 L10 8 11 23 7 23Z","#52472f")+_p("M21 8 L25 7 25 23 21 24Z","#52472f")
+   s+=_p("M13 15 L19 14 19 21 13 22Z","#b4a57b")
+ s+=_p("M3 24 L16 27 29 23 29 27 16 31 3 28Z","#332b20")+_p("M14 26 L18 26 18 29 14 30Z","#e0c895")
  return s
 static func _limb(part:String,c:Array,far:bool)->String:
  var base:String=c[2] if far else c[0]
- if part=="upper":return _p("M3 5 L12 1 27 5 29 23 18 30 5 26Z",base)+_p("M3 5 L12 11 12 27 5 26Z",c[2])+_p("M3 5 L12 1 27 5 12 11Z",c[1])+_p("M13 12L27 8 28 14 13 18Z",c[0])
- if part=="fore":return _p("M5 4 L16 1 28 5 27 20 16 25 5 20Z",base)+_p("M5 4 L15 9 15 23 5 20Z",c[2])+_p("M5 20 L16 25 27 20 26 28 17 31 7 28Z","#c9a477")+_p("M7 22 L12 24 12 29 7 28Z","#9d7850")
- if part=="boot":return _p("M3 7 L18 3 26 8 29 22 17 30 2 25Z","#35342b")+_p("M3 7 L17 12 17 30 2 25Z","#24251e")+_p("M3 7 L18 3 26 8 17 12Z","#6c6651")+_p("M2 23 L17 27 29 20 29 25 17 31 2 27Z","#292921")
- return _p("M3 3 L15 1 29 4 27 28 15 31 3 27Z",base)+_p("M3 3 L12 8 12 30 3 27Z",c[2])+_p("M3 3 L15 1 29 4 12 8Z",c[1])
+ if part=="upper":
+  return _p("M5 5 L15 1 27 5 27 24 16 30 5 25Z",base)+_p("M5 5 L15 1 27 5 16 10Z",c[1])+_p("M5 5 L16 10 16 30 5 25Z",c[2])+'<path d="M7 14L13 18 M7 19L13 23" stroke="#ded0a9" stroke-width="2.1"/>'
+ if part=="fore":
+  return _p("M6 3 L17 1 27 5 27 19 16 24 6 20Z",base)+_p("M6 3 L17 1 27 5 16 9Z",c[1])+_p("M6 20 L16 24 27 19 27 27 19 31 7 28Z","#efbf91")+_p("M6 20 L16 24 16 30 7 28Z","#bd8d66")
+ if part=="boot":
+  return _p("M3 5 L18 2 27 8 30 23 17 30 2 25Z","#2b2b26")+_p("M3 5 L18 2 27 8 17 12Z","#a99b78")+_p("M2 23 L17 27 30 21 30 25 17 31 2 27Z","#151510")
+ return _p("M4 4 L16 1 28 5 28 26 16 31 4 27Z",base)+_p("M4 4 L16 1 28 5 16 10Z",c[1])+_p("M4 4 L16 10 16 31 4 27Z",c[2])+_p("M5 19 L16 23 28 18 28 22 16 27 5 23Z",c[2])
 static func _equipment(id:String)->String:
  # Stylized carried in-game object; role-readable profiles, no shared reskin.
  match id:
@@ -97,8 +148,8 @@ static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vecto
   return
  var c:Array=PALETTES.get(id,PALETTES["sov_rifle"]).duplicate()
  if variant%2==1:
-  c[0]="#897958"
-  c[1]="#ad9a72"
+  c[0]="#82734f"
+  c[1]="#b3a078"
  var body:=""
  match part:
   "head":body=_head(id,view,c)
@@ -121,8 +172,8 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var back:=view=="back" or view=="back3"
  var profile:=view=="side"
  var diag:=view=="front3" or view=="back3"
- var yaw:=3.2 if profile else (1.6 if diag else 0.)
- var width:=.76 if profile else (.91 if diag else 1.)
+ var yaw:=2.0 if profile else (1.3 if diag else 0.)
+ var width:=.84 if profile else (.94 if diag else 1.)
  var dy:=bob*.55
  var lean:=attack*.9
  var stride_scale:=.7 if profile else 1.
@@ -130,19 +181,19 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  for i in [0,1]:
   var far:bool=i==0
   var x:float=(-3.8 if far else 4.1)*width+yaw*.3
-  var stride:float=walk*(1. if far else -1.)*3.*stride_scale
+  var stride:float=walk*(1. if far else -1.)*2.7*stride_scale
   var lift:float=maxf(0.,stride)*.45
   var perspective:float=(-1.5 if far else .9) if profile or diag else 0.
   var shoe_x:float=x+stride+(1.6 if profile else (.75 if diag else 0.))
-  _draw(n,id,variant,view,"trouser",Vector2(x*sign_x,-12.-dy+perspective),Vector2(7.5*width,9.),stride*.09*sign_x,far)
-  _draw(n,id,variant,view,"trouser",Vector2((x+stride*.45)*sign_x,-6.8-lift+perspective),Vector2(6.7*width,8.),stride*.12*sign_x,far)
+  _draw(n,id,variant,view,"trouser",Vector2(x*sign_x,-9.6-dy+perspective),Vector2(7.8*width,8.5),stride*.09*sign_x,far)
+  _draw(n,id,variant,view,"trouser",Vector2((x+stride*.45)*sign_x,-5.7-lift+perspective),Vector2(7.1*width,7.3),stride*.12*sign_x,far)
   _draw(n,id,variant,view,"boot",Vector2(shoe_x*sign_x,-1.7-lift+perspective),Vector2(8.7 if profile else 7.8,5.6),.10*sign_x if profile else 0.,far)
  var far_x:float=(-7.*width+yaw*.3)*sign_x
  var near_x:float=(7.5*width+yaw*.3)*sign_x
  var arm_lift:float=sin(reload*9.)*2. if reload>0. else 0.
- var shoulder_y:float=-24.-dy
- var torso_w:float=16.8*width
- var arm_w:float=7.7
+ var shoulder_y:float=-20.-dy
+ var torso_w:float=17.5*width
+ var arm_w:float=8.1
  if id=="sov_guard":
   torso_w+=2.0
   arm_w+=1.25
@@ -151,26 +202,26 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  # Separate carry items define silhouettes, not overlay tint changes.
  if id=="sov_radio":
   var pack_x:float=(-8.8 if not back else -6.0)*sign_x
-  _draw(n,id,variant,view,"radio_pack",Vector2(pack_x,-31.-dy),Vector2(13.5,26.5))
+  _draw(n,id,variant,view,"radio_pack",Vector2(pack_x,-27.-dy),Vector2(13.5,23.5))
  _draw(n,id,variant,view,"upper",Vector2(far_x,shoulder_y-(1.4 if profile else (.4 if diag else 0.))),Vector2(arm_w*(.83 if profile else 1.),9.5),-.18*sign_x,true)
- _draw(n,id,variant,view,"fore",Vector2(far_x+(3.8 if profile else 2.)*sign_x,-19.-dy-arm_lift),Vector2(7.2,8.5),-.68*sign_x,true)
+ _draw(n,id,variant,view,"fore",Vector2(far_x+(3.8 if profile else 2.)*sign_x,-15.5-dy-arm_lift),Vector2(7.2,8.5),-.68*sign_x,true)
  if id=="sov_officer":
-  _draw(n,id,variant,view,"officer_coat",Vector2(yaw*.3*sign_x,-15.-dy),Vector2(16.7*width,12.))
- _draw(n,id,variant,view,"torso",Vector2(yaw*.3*sign_x,-24.-dy),Vector2(torso_w,17.2))
- _draw(n,id,variant,view,"head",Vector2(yaw*.7*sign_x,-38.-dy),Vector2(13.7 if profile else (14.8 if diag else 15.7),16.9))
+  _draw(n,id,variant,view,"officer_coat",Vector2(yaw*.3*sign_x,-12.5-dy),Vector2(17.2*width,10.))
+ _draw(n,id,variant,view,"torso",Vector2(yaw*.3*sign_x,-19.5-dy),Vector2(torso_w,14.4))
+ _draw(n,id,variant,view,"head",Vector2(yaw*.5*sign_x,-33.5-dy),Vector2(20.3 if profile else (21.5 if diag else 21.3),21.1))
  if id=="sov_guard":
   _draw(n,id,variant,view,"guard_pad",Vector2(near_x,shoulder_y-2.),Vector2(10.2,8.7),.12*sign_x)
  if id=="sov_scout":
-  _draw(n,id,variant,view,"scout_bag",Vector2((-8.5+(.7 if back else 0.))*sign_x,-17.-dy),Vector2(9.4,10.3),-.12*sign_x)
+  _draw(n,id,variant,view,"scout_bag",Vector2((-8.5+(.7 if back else 0.))*sign_x,-14.-dy),Vector2(9.4,10.3),-.12*sign_x)
  if id=="sov_rifle":
-  _draw(n,id,variant,view,"rifle_pouch",Vector2((-6.4 if not back else 6.4)*sign_x,-17.5-dy),Vector2(7.7,8.5))
+  _draw(n,id,variant,view,"rifle_pouch",Vector2((-6.4 if not back else 6.4)*sign_x,-13.7-dy),Vector2(7.7,8.5))
  _draw(n,id,variant,view,"upper",Vector2(near_x,shoulder_y+.6),Vector2(arm_w,9.5),.17*sign_x)
  if not back:
   if id=="sov_officer":
    _draw(n,id,variant,view,"officer_board",Vector2((-3.8+lean)*sign_x,-19.-dy-arm_lift),Vector2(8.5,10.),-.13*sign_x)
   var gear_w:float=21.5 if id=="sov_guard" else (20. if id=="sov_rifle" else (19.8 if id=="sov_scout" else 15.2))
   var gear_x:float=(4.8+yaw*.55+lean)*sign_x
-  _draw(n,id,variant,view,"equipment",Vector2(gear_x,-21.-dy-arm_lift),Vector2(gear_w,10.4),(-.19 if diag else -.04)*sign_x)
+  _draw(n,id,variant,view,"equipment",Vector2(gear_x,-17.5-dy-arm_lift),Vector2(gear_w,8.5),(-.19 if diag else -.04)*sign_x)
  var near_hand_x:float=(5.4+yaw*.35+lean)*sign_x
- _draw(n,id,variant,view,"fore",Vector2(near_hand_x,-18.7-dy-arm_lift),Vector2(7.0,8.0),(.88 if profile else .68)*sign_x)
+ _draw(n,id,variant,view,"fore",Vector2(near_hand_x,-15.0-dy-arm_lift),Vector2(7.0,8.0),(.88 if profile else .68)*sign_x)
  n.draw_set_transform(Vector2.ZERO)
