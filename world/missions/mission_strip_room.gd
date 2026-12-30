@@ -2133,15 +2133,15 @@ func _make_nav_hole(col: Dictionary, inflate: float, segments: int = 8) -> Packe
 # Delta actors use the existing bounded foliage spatial grid, never a full
 # scene scan per actor. The returned point is a fictional scenery anchor.
 func delta_game_anchor(world_point:Vector2)->Vector2:
- var p:=to_local(world_point)
- var cell:=Vector2i(floori(p.x/128.),floori(p.y/128.));var best:=180.*180.;var result:=Vector2.INF
- for x in range(cell.x-1,cell.x+2):
-  for y in range(cell.y-1,cell.y+2):
-   for id in _near_tree_grid.get(Vector2i(x,y),[]):
-    if not _tree_draw_records.has(id):continue
-    var rec:Dictionary=_tree_draw_records[id];var tf:Transform2D=rec.xf
-    var candidate:=tf.origin+Vector2(0.,25.)
-    var dist:=candidate.distance_squared_to(p)
-    if dist<best and is_ground_mark_surface(to_global(candidate),12.):
-     best=dist;result=to_global(candidate)
- return result
+	var p:=to_local(world_point)
+	var cell:=Vector2i(floori(p.x/128.),floori(p.y/128.));var best:=180.*180.;var result:=Vector2.INF
+	for x in range(cell.x-1,cell.x+2):
+		for y in range(cell.y-1,cell.y+2):
+			for id in _near_tree_grid.get(Vector2i(x,y),[]):
+				if not _tree_draw_records.has(id):continue
+				var rec:Dictionary=_tree_draw_records[id];var tf:Transform2D=rec.xf
+				var candidate:=tf.origin+Vector2(0.,25.)
+				var dist:=candidate.distance_squared_to(p)
+				if dist<best and is_ground_mark_surface(to_global(candidate),12.):
+					best=dist;result=to_global(candidate)
+	return result

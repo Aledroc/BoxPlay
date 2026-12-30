@@ -16,9 +16,9 @@ func ck(ok:bool,label:String)->void:
  if not ok:failures+=1;push_error("VIET_AUDIT_FAIL "+label)
 func _ready()->void:run.call_deferred()
 func _draw()->void:
- draw_rect(Rect2(0,0,1800,1200),Color("#6f634d"))
+ draw_rect(Rect2(0,0,1000,620),Color("#6f634d"))
  for i in 8:
-  draw_line(Vector2(15,100+i*132),Vector2(1770,100+i*132),Color("#b09d7a"),1.)
+  draw_line(Vector2(8,62+i*67),Vector2(955,62+i*67),Color("#b09d7a"),1.)
 func run()->void:
  var args:=OS.get_cmdline_user_args()
  var scenario:=int(args[args.size()-1]) if not args.is_empty() else 1
@@ -55,10 +55,10 @@ func run()->void:
   var font:=ThemeDB.fallback_font
   for r in VietnamFaction.IDS.size()+1:
    var role:String=VietnamFaction.IDS[r] if r<7 else "sov_rifle"
-   var label:=Label.new();label.text=str(VietnamFaction.ROSTER.get(role,{"title":"С-7 · ЭТАЛОН"}).title);label.position=Vector2(12.,35.+r*132.);label.add_theme_font_override("font",font);label.add_theme_font_size_override("font_size",22);add_child(label)
+   var label:=Label.new();label.text=str(VietnamFaction.ROSTER.get(role,{"title":"С-7 · ЭТАЛОН"}).title);label.position=Vector2(9.,22.+r*67.);label.add_theme_font_override("font",font);label.add_theme_font_size_override("font_size",11);add_child(label)
    for i in dirs.size():
     var f:=Figure.new();f.role=role;f.direction=dirs[i];f.habitat=0;f.soviet=r==7
-    f.position=Vector2(225.+i*198.,101.+r*132.);f.scale=Vector2.ONE*2.9;add_child(f)
+    f.position=Vector2(122.+i*108.,61.+r*67.);f.scale=Vector2.ONE*1.35;add_child(f)
   for i in 5:await get_tree().process_frame
   await RenderingServer.frame_post_draw
   var img:=get_viewport().get_texture().get_image()
