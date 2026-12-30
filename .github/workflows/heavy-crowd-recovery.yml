@@ -1,0 +1,48 @@
+name: Real heavy crowd recovery comparison
+on:
+  push:
+    branches: [qa/heavy-crowd-recovery]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Acquire verified engine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Prepare identical world and native renderer
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+      - name: A B A - 200 moving burned wounded actors, old stains and ongoing blood
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          mkdir -p "$HOME/Documents" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$RUNNER_TEMP/captures"
+          files=(effects/blood_ground_marks.gd assets/characters/enemy_reference_rig.gd effects/infected_cinders.gd assets/characters/painted_surface_cache.gd)
+          base=8fb5d92859d31ad7234e11d57136d7ee0a46755f
+          for rev in before after control; do
+            if [ "$rev" = after ]; then git checkout HEAD -- "${files[@]}"; else git checkout "$base" -- "${files[@]}"; fi
+            export BL_CROWD_CAPTURE="$RUNNER_TEMP/captures/$rev.png"
+            log="$RUNNER_TEMP/crowd-$rev.log"
+            timeout 165 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --fixed-fps 8 res://tests/verify_heavy_crowd_recovery.tscn -- --effects=all --capture > "$log" 2>&1 || { cat "$log"; exit 1; }
+            cat "$log"
+            grep -q '^MOVING_CROWD_RESULT failures=0' "$log"
+          done
+          for rev in before after control; do echo "$rev"; grep '^MOVING_CROWD_PROFILE' "$RUNNER_TEMP/crowd-$rev.log"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heavy-crowd-real-frames
+          path: ${{ runner.temp }}/captures
