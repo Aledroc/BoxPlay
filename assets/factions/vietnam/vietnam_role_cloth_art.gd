@@ -8,7 +8,7 @@ const COLORS={
  "vn_weaver":["#846b46","#bda678","#59492e","#705d3c","#e7d4a3","#a48b56"],
  "vn_magpie":["#6b7654","#a8b084","#435139","#576744","#c2c8a4","#788b61"],
  "vn_thunder":["#556044","#909972","#343d2c","#606e4a","#bebc99","#a0a785"],
- "vn_gong":["#3b342c","#6f5c48","#29271f","#805139","#d1a888","#a8724d"],
+ "vn_gong":["#644434","#99704f","#392b24","#80472f","#d1a888","#a8724d"],
  "vn_elder":["#93805d","#cbb68b","#665842","#6d654b","#ead7ad","#b5a278"]
 }
 const PANTS={
@@ -46,8 +46,18 @@ static func _head(id:String,view:String,c:Array)->String:
    out+=p("M2 9L7 4L12 2L23 4L29 8L30 13L26 10L21 14L18 10L13 13L9 18L6 13L2 15Z",hair)
    out+=f("M4 9L11 4L23 5L17 9Z","#625845")+l("M5 11L9 8 M6 13L10 11","#7a6950",1.3)
   "vn_gong":
-   out+=p("M2 10L8 4L17 1L23 3L29 7L30 12L27 14L23 10L20 16L16 11L12 14L8 17L3 14Z",hair)
-   out+=f("M4 10L8 5L17 3L25 6L17 9Z","#856743")+l("M5 12L10 8 M7 14L11 11","#9f825a",1.2)
+   # Shorter swept crop and conspicuous folded rust scarf at the crown.
+   # The cloth edge stays above the eyes; the small knot is at the side/back.
+   out+=p("M2 9L7 4L17 2L25 4L29 8L30 12L27 14L23 10L18 13L12 10L8 16L3 13Z",hair)
+   out+=f("M4 8L9 5L17 3L25 6L18 9Z","#876244")
+   if straight:
+    out+=p("M2 10L9 12H23L30 9L30 13L23 15H9L2 14Z","#a75c3d")
+    out+=f("M3 11L9 13H23L29 11V12L23 14H9Z","#d09768")
+   else:
+    out+=p("M2 10L13 13L29 9V13L13 16L2 14Z","#a75c3d")
+    out+=f("M3 11L13 14L28 10V12L13 15L3 13Z","#d09768")
+   out+=p("M2 12L7 14L9 18L6 19L6 25L2 22L3 18L1 16Z","#904b32")
+   out+=f("M3 15L6 16L6 20L3 19Z","#c78659")
   "vn_elder":
    out+=p("M2 9L8 3L17 2L28 7L29 13L25 11L21 13L17 10L12 13L8 16L3 14Z",hair)
    out+=f("M5 9L9 5L18 4L25 8L15 10Z","#928676")
@@ -64,16 +74,21 @@ static func _hat(id:String,view:String)->String:
  var out:=""
  match id:
   "vn_weaver":
-   # Low broad woven sunshade, flatter than A with asymmetric rim.
+   # Low woven basket-crown / level sun brim, deliberately NOT nón lá.
+   # Broad horizontal silhouette and flat-topped rounded facets distinguish
+   # it from the tall triangular approved Bamboo hat in a 45px actor.
    if front:
-    out=p("M1 22L5 16L14 5L18 5L27 15L31 21L30 26L23 29H8L1 26Z","#756238")
-    out+=f("M2 22L6 16L14 6H17L15 23L7 25Z","#d8bd7c")+f("M17 6L26 15L30 21L23 25L15 23Z","#a98c53")
-    out+=f("M2 23L7 25L15 26L23 25L30 22L30 25L23 28H8L2 25Z","#947746")
+    out=p("M1 17L4 13L7 5L11 2H23L27 5L29 13L31 17L30 22L23 25H8L1 22Z","#76623e")
+    out+=f("M7 6L11 3H23L26 6L24 9H10Z","#d4ba7e")+f("M7 7L10 10H24L27 7L28 14L23 17H9L5 14Z","#a58a56")
+    out+=p("M1 17L8 15H24L31 17L30 21L23 24H8L1 21Z","#b59b64")
+    out+=f("M3 18L9 17H23L29 18L23 21H8Z","#e2ce94")
+    out+=l("M10 10L10 15 M17 10V15 M23 10L24 15","#e1cc94",1.3)+l("M5 19H26","#7a653e",1.0)
    else:
-    out=p("M1 20L5 15L14 4L18 4L26 13L31 19L31 23L22 29L8 26L1 23Z","#76633a")
-    out+=f("M2 20L6 15L14 5H17L14 22L7 24Z","#dcc58a")+f("M18 5L26 13L30 19L21 25L14 22Z","#aa9056")
-    out+=f("M2 21L8 24L21 27L30 20L30 23L22 28L8 25L2 23Z","#a68a4d")
-   out+=l("M6 22L13 11 M19 10L26 21","#ead4a2",1.4)+l("M6 24L18 25L26 22","#766039",1.2)
+    out=p("M1 16L5 12L8 5L14 2L24 3L28 7L29 12L31 16L31 21L21 26L8 24L1 21Z","#75623e")
+    out+=f("M8 5L14 3L24 4L27 7L18 11L8 9Z","#dac48c")+f("M8 8L18 12L27 8L29 14L19 19L6 15Z","#ae915b")
+    out+=p("M1 16L7 14L19 17L28 13L31 16L30 21L21 25L8 23L1 20Z","#b69c67")
+    out+=f("M3 16L8 16L19 19L28 15L29 17L20 22L8 21Z","#e2ce94")
+    out+=l("M10 9L10 15 M16 12L16 17 M23 10L24 15","#dfcb94",1.25)+l("M5 19L20 22L27 18","#78643e",1.0)
   "vn_magpie":
    # Soft folded brim floppy on one side, visibly textile not a rigid cap.
    if front:
@@ -121,7 +136,53 @@ static func _scarf(id:String,view:String,c:Array)->String:
    out+=p("M7 9L13 12L12 22L7 30L2 25L4 17Z","#b6a477")
    out+=l("M6 15L10 17 M4 23L8 25","#e5d6ad",1.4)
  return out
+static func _weaver_shirt(view:String,habitat:int)->String:
+ var back:=view.begins_with("back");var front:=view in ["front","back"]
+ # Wide pale loose overshirt with visible split hem, independent of A's
+ # charcoal short cotton shirt. Frayed edge is a broad native polygon.
+ var out:=""
+ if front:
+  out=p("M2 6L8 2H23L30 6L28 16L31 27L24 31L17 27L12 31L3 28L4 17Z","#a0885d")
+  out+=f("M3 7L8 3H23L29 7L23 10H10Z","#d6bd8b")+f("M3 9L9 12L7 27L3 26L5 18Z","#6d583a")
+  out+=p("M8 22L17 24L26 21L27 26L22 30L16 27L11 30L7 27Z","#5c4c34")
+  if not back:out+=l("M16 8V23","#4b3b29",1.35)+p("M20 13L27 13L26 19L20 20Z","#b69c6d")
+ else:
+  out=p("M2 6L14 1L30 6L27 17L31 25L25 30L17 28L12 31L2 26L5 17Z","#a0885d")
+  out+=f("M3 7L13 12V29L3 25L6 17Z","#6d583a")+f("M3 6L14 2L29 6L13 10Z","#d6bd8b")
+  out+=p("M13 24L26 19L29 22L25 29L17 27L12 30Z","#5c4c34")
+  if not back:out+=l("M22 9L21 24","#4b3b29",1.35)+p("M24 13L28 12L27 18L24 19Z","#b69c6d")
+ # A long woven sling for the separate basket, not a modern vest.
+ out+=p("M5 6L9 5L28 24L24 28L2 11Z","#79603c")+l("M7 8L24 25","#bc9b66",1.25)
+ if habitat==1:out+=f("M4 18L8 20L7 25L4 24Z","#c3a876")
+ if habitat==2:out+=f("M3 7L9 5L12 10L8 15L3 12Z","#778160")
+ if habitat==3:out+=f("M3 10L10 8L11 14L5 15Z","#927756")
+ return out
+static func _gong_shirt(view:String,habitat:int)->String:
+ var back:=view.begins_with("back");var front:=view in ["front","back"]
+ # Short warm-brown folded tunic; high waist and dark trousers visible.
+ # Different hem and neck treatment from the Shadow's long blue-black shirt.
+ var out:=""
+ if front:
+  out=p("M3 6L9 2H23L29 6L27 15L28 22L22 26H10L3 23L5 15Z","#674837")
+  out+=f("M4 6L9 3H23L28 6L21 10H11Z","#a47a54")+f("M4 9L10 12L8 22L4 22Z","#3f2d25")
+  out+=p("M4 21H27L27 25L21 28H10L4 25Z","#b89761")
+  if not back:out+=p("M8 5L14 9L23 6L22 10L14 13L8 9Z","#c49c69")
+ else:
+  out=p("M2 6L14 2L29 6L27 15L29 22L23 26L12 28L2 23L4 15Z","#674837")
+  out+=f("M3 7L13 11V26L3 22L5 15Z","#3f2d25")+f("M3 6L14 3L28 6L13 10Z","#a47a54")
+  out+=p("M3 21L13 24L28 20V23L23 27L12 29L3 25Z","#b89761")
+  if not back:out+=p("M13 6L21 9L27 6L24 11L19 12L14 9Z","#c49c69")
+ if not back:
+  out+=l("M16 10V21" if front else "M22 11L21 21","#493226",1.3)
+  out+=f("M15 15H17V17H15Z" if front else "M20 16L23 15V17L20 18Z","#d7bd85")
+ else:out+=p("M5 6L10 5L25 21L22 25L3 10Z","#925f3e")
+ if habitat==1:out+=f("M4 17L8 18L7 21L4 20Z","#bba06d")
+ if habitat==2:out+=f("M3 7L9 5L11 10L7 13L3 11Z","#737a59")
+ if habitat==3:out+=f("M4 9L10 7V14L5 15Z","#937452")
+ return out
 static func _torso(id:String,view:String,c:Array,habitat:int)->String:
+ if id=="vn_weaver":return _weaver_shirt(view,habitat)
+ if id=="vn_gong":return _gong_shirt(view,habitat)
  var back:=view.begins_with("back");var front:=view in ["front","back"]
  var base:String=c[0];var light:String=c[1];var shade:String=c[2]
  var long:=id=="vn_elder";var loose:=id in ["vn_weaver","vn_gong","vn_elder"]
@@ -183,7 +244,9 @@ static func _outer(id:String,c:Array)->String:
   "vn_shadow":
    return p("M5 7L17 4L26 9L29 15L25 27L14 29L5 24L2 15Z","#534c36")+f("M6 8L17 6L25 10L27 15L15 18L5 15Z","#8c7855")+f("M6 17L14 21L14 28L6 24Z","#39392a")+l("M12 14L16 12L21 14","#b3a477",1.25)
   "vn_weaver":
-   return p("M3 9L10 4L23 5L29 11L28 22L20 29L7 27L2 20Z","#92764c")+f("M5 9L12 6L23 7L27 12L18 16L8 15Z","#d3b478")+f("M5 17L10 18V26L4 21Z","#59432b")+l("M9 19L18 21L25 17 M11 23L18 25L25 21","#c0a472",1.3)
+   # Large rounded woven basket with a rolled cloth at the mouth.
+   # Bold broad weave bands read in the actual game, not tiny hatch noise.
+   return p("M4 8L10 3L23 3L28 8L29 22L25 29L9 31L3 24Z","#82653d")+p("M3 8L10 3L23 3L29 8L24 13L9 14Z","#d1b680")+f("M4 10L9 15V29L4 23Z","#54432a")+f("M9 15L28 10L28 21L24 28L9 29Z","#ac8850")+p("M6 17L11 20L27 15V18L11 24L6 21Z","#d0ad6d")+p("M7 24L12 26L26 21L25 24L12 29L7 27Z","#d0ad6d")+l("M13 15V27 M22 13L21 24","#6c5232",1.35)+p("M5 7L9 2L23 1L29 4L27 9L11 11Z","#cfc3a2")+f("M7 6L10 3L23 2L27 4L22 7L10 9Z","#f0dfb8")+p("M19 3L23 2L25 7L21 8Z","#8b7854")
   "vn_magpie":
    return p("M7 5L18 2L26 5L29 11L29 24L23 29L13 31L4 27L2 18L4 10Z","#536347")+f("M5 10L8 6L18 4L26 7L27 11L17 15L7 14Z","#a0a77c")+f("M4 16L10 19L12 29L5 26Z","#354336")+l("M13 17L18 20L25 17","#87946c",1.5)+f("M19 21L25 19L24 24L19 26Z","#aea77d")
   "vn_gong":
