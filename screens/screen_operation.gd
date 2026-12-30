@@ -466,7 +466,7 @@ func _build_operation_phase() -> void:
 	var briefing_vb:=VBoxContainer.new()
 	briefing_vb.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	briefing_vb.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	briefing_vb.add_theme_constant_override("separation",7)
+	briefing_vb.add_theme_constant_override("separation",4)
 	briefing_scroll.add_child(briefing_vb)
 	_op_tasks_label=_mk_label("",14,VietnamTheme.COL_CREAM)
 	_op_tasks_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -493,6 +493,7 @@ func _build_operation_phase() -> void:
 	briefing_vb.add_child(_regional_catalog)
 	_regional_catalog_heading=_mk_label("ОСОБЕННОСТИ ФРОНТА",10,VietnamTheme.COL_GOLD)
 	_regional_catalog_heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_regional_catalog_heading.visible=false
 	_regional_catalog.add_child(_regional_catalog_heading)
 	var catalog_grid:=GridContainer.new()
 	catalog_grid.columns=2
@@ -990,7 +991,7 @@ func _refresh_operation_info() -> void:
 	var rows:Array[String]=["ГЛАВНЫЕ ЦЕЛИ"]
 	for st in briefing.stations:
 		rows.append("◆ %s   /   %s"%[str(st.codename),str(st.objective.title)])
-	rows.append("◇ Побочные объекты не обязательны.")
+	rows.append("◇ Побочки — по желанию.")
 	_op_tasks_label.text="\n".join(rows)
 	if _op_briefing_label:
 		var dispatch:=""

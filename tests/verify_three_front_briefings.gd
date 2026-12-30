@@ -45,7 +45,11 @@ func run()->void:
   screen._front_buttons[i].pressed.emit();await frames()
   ck(screen._options.size()==4 and screen._options.all(func(o):return FactionRegistry.from_seed(int(o.seed))==front),"four same-front offers "+front)
   screen.operation_rows[0].pressed.emit();await frames()
-  screen._layout_map();ck(validate_front(front) and screen._regional_catalog.visible and layout_ok(),"wide matching regional briefing "+front)
+  screen._layout_map();await frames()
+  var scroll:=screen._regional_catalog.get_parent().get_parent() as ScrollContainer
+  var fits:=scroll.get_global_rect().end.y+1.>=screen._regional_catalog.get_global_rect().end.y
+  ck(validate_front(front) and screen._regional_catalog.visible and layout_ok() and fits,"wide matching regional briefing "+front)
+  print("FRONT_GUIDE_FITS ",fits," guide=",screen._regional_catalog.get_global_rect()," area=",scroll.get_global_rect())
   print("FRONT_WIDE layout=",layout_ok()," guide=",screen._regional_catalog.visible," window=",get_window().size," logical=",screen.size)
   stored[front]=screen._options.duplicate(true)
   await capture(front)
