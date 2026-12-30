@@ -1,7 +1,7 @@
 name: Delta faction catalogue and native visual draft
 on:
   push:
-    branches: [feature/vietnam-faction, qa/vietnam-manifest]
+    branches: [feature/vietnam-faction, qa/vietnam-manifest, qa/vietnam-native-region]
 permissions:
   contents: read
 jobs:
