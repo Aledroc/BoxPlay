@@ -300,7 +300,7 @@ static func _populate_delta_landmarks(plan:Dictionary,roads:Array[PackedVector2A
 				candidates.append({"entry":entry,"normal":normal,"order":rng.randi()})
 	candidates.sort_custom(func(a,b):return int(a.order)<int(b.order))
 	var external:Dictionary={"index":-999,"optional":false}
-	# At most two clusters, three static colliders each, no per-frame task.
+	# At most two clusters, three or four static colliders each, no per-frame task.
 	for candidate in candidates.slice(0,64):
 		if result.size()>=2:break
 		var mouth:Vector2=candidate.entry
@@ -320,14 +320,30 @@ static func _populate_delta_landmarks(plan:Dictionary,roads:Array[PackedVector2A
 				if not _safe(plan,at,pad,external,true) or _overlap_part(at,foot,parts) or not _regional_road_gap(at,pad,roads):break
 				desc.pos=at;parts.append(desc)
 			if parts.size()!=3:continue
-			var clear:=true
-			var middle:=mouth.lerp(center,.52)
-			var path:=PackedVector2Array([mouth,middle,center])
-			for n in range(16):
-				var at:=mouth.lerp(center,float(n)/15.)
-				if not _safe(plan,at,18.,external,false) or parts.any(func(p):return at.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+24.):
-					clear=false;break
-			if not clear:continue
+			var path:=PackedVector2Array()
+			for bend in [19.,-19.,0.]:
+				var middle:=mouth.lerp(center,.52)+tangent*float(bend)
+				var trial:=PackedVector2Array([mouth,middle,center])
+				var clear:=true
+				for leg in 2:
+					for n in range(9):
+						var at:=trial[leg].lerp(trial[leg+1],float(n)/8.)
+						if not _safe(plan,at,18.,external,false) or parts.any(func(p):return at.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+24.):
+							clear=false;break
+					if not clear:break
+				if clear:path=trial;break
+			if path.size()!=3:continue
+			# One small piece of furniture alongside the building makes the
+			# site read as a coherent workplace, only when it fits safely.
+			var roof:Vector2=parts[0].pos
+			var extra_art:="delta_drying_bench.svg" if catalog.theme in ["granary","fishing","bamboo"] else "delta_drying_baskets.svg"
+			var extra:Dictionary={"role":"roof_furniture","art":extra_art,"width":62.,"foot":Vector2(42,22),"anchor":.83,"shadow_kind":"samples"}
+			for offset in [tangent*99.,-tangent*99.,tangent*96.+normal*24.,-tangent*96.+normal*24.]:
+				var p:Vector2=(roof+offset).snapped(Vector2(.25,.25))
+				var foot:Vector2=extra.foot
+				var pad:=maxf(foot.length()*.5+12.,float(extra.width)*.5+3.)
+				if not _safe(plan,p,pad,external,true) or _overlap_part(p,foot,parts) or not _regional_road_gap(p,pad,roads) or not _regional_road_gap(p,pad,[path]):continue
+				extra.pos=p;parts.append(extra);break
 			var sid:=2000+result.size()
 			var bounds:=_compound_bounds(center,parts).grow(-25.)
 			_paint_compound_soil(plan,bounds,sid)

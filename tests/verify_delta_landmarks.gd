@@ -38,7 +38,7 @@ func run()->void:
   var marks:Array=w.plan.get("delta_landmarks",[])
   var theme:String=themes[posmod(raw,4)]
   print("LANDMARK_THEME ",theme," sites=",marks.size()," biome=",w.plan.biome)
-  ck(marks.size()>0 and marks.size()<=2 and marks.all(func(m):return m.theme==theme and m.parts.size()==3 and m.access_path.size()==3),"bounded distinct "+theme)
+  ck(marks.size()>0 and marks.size()<=2 and marks.all(func(m):return m.theme==theme and m.parts.size()>=3 and m.parts.size()<=4 and m.access_path.size()==3),"bounded distinct "+theme)
   if marks.is_empty():w.queue_free();await get_tree().process_frame;continue
   if first_seed==0:first_seed=seed_value;first_layout=signature(w.plan)
   var site:Dictionary=marks[0]
