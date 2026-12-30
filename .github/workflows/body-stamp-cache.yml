@@ -1,0 +1,35 @@
+name: Persistent body stamp cache
+on:
+  push:
+    branches: [qa/body-stamp-cache]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Acquire verified engine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Exact cumulative body surface stamps
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          for rev in before after; do
+            if [ "$rev" = before ]; then git checkout 8fb5d92859d31ad7234e11d57136d7ee0a46755f -- assets/characters/painted_surface_cache.gd; else git checkout HEAD -- assets/characters/painted_surface_cache.gd; fi
+            timeout 75 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_body_stamp_cache.tscn > "$RUNNER_TEMP/stamp-$rev.log" 2>&1 || { cat "$RUNNER_TEMP/stamp-$rev.log"; exit 1; }
+            cat "$RUNNER_TEMP/stamp-$rev.log"
+            grep -q '^BODY_STAMP_PROFILE.*stamps=3600' "$RUNNER_TEMP/stamp-$rev.log"
+          done
+          diff <(grep '^BODY_STAMP_PROFILE' "$RUNNER_TEMP/stamp-before.log" | sed -E 's/us=[0-9]+ //') <(grep '^BODY_STAMP_PROFILE' "$RUNNER_TEMP/stamp-after.log" | sed -E 's/us=[0-9]+ //')
