@@ -81,6 +81,10 @@ func two_hit_and_stun()->void:
 	ck(hit(w,single)==0 and single.is_dead,"single-hit kill no award")
 	var third:=enemy("zombie",25.,30.)
 	ck(hit(w,third)==0 and hit(w,third)==0 and hit(w,third)==0 and third.is_dead,"third-hit kill no award")
+	var transfer:=enemy("zombie",15.,30.)
+	ck(hit(w,transfer)==0,"old item first hit")
+	w=equip("m1_carbine","b",3,"m1_carbine_b3")
+	ck(hit(w,transfer)==0 and transfer.is_dead,"new item cannot inherit previous hit")
 	w=equip("m3_grease_gun","b",2,"m3_b2")
 	var normal:=enemy("zombie",100.,30.)
 	hit(w,normal);hit(w,normal)
@@ -97,10 +101,10 @@ func two_hit_and_stun()->void:
 
 func range_and_heal()->void:
 	var w:=equip("m3_grease_gun","a",3,"m3_a3")
-	ck(hit(w,enemy("zombie",5.,110.))==5,"close inclusive five")
-	ck(hit(w,enemy("zombie",5.,111.))==0,"far excluded")
+	ck(hit(w,enemy("zombie",5.,64.))==5,"close inclusive five")
+	ck(hit(w,enemy("zombie",5.,65.))==0,"far excluded")
 	set_loaded(w,w.mag_size)
-	ck(hit(w,enemy("zombie",5.,100.))==1 and w.mag_ammo==w.mag_size,"cap loaded only")
+	ck(hit(w,enemy("zombie",5.,60.))==1 and w.mag_ammo==w.mag_size,"cap loaded only")
 	w=equip("m21","b",2,"m21_b2")
 	ck(hit(w,enemy("runner",5.,200.))==1,"far special inclusive")
 	ck(hit(w,enemy("runner",5.,199.))==0,"near special excluded")
@@ -108,9 +112,9 @@ func range_and_heal()->void:
 	ck(hit(w,enemy("sov_kedr",5.,300.))==0,"other faction excluded")
 	w=equip("xm177","b",3,"xm177_b3")
 	p.health=p.max_health-30.
-	hit(w,enemy("bomber",5.,64.))
+	hit(w,enemy("bomber",5.,110.))
 	ck(is_equal_approx(p.health,p.max_health-20.),"close special heals ten")
-	hit(w,enemy("runner",5.,65.))
+	hit(w,enemy("runner",5.,111.))
 	hit(w,enemy("zombie",5.,40.))
 	ck(is_equal_approx(p.health,p.max_health-20.),"far and ordinary no heal")
 	p.health=p.max_health-3.

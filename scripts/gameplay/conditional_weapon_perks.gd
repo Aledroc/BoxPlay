@@ -2,8 +2,8 @@ extends RefCounted
 ## Earned conditional perks for the fictional 2D game. Snapshot at launch;
 ## credit only authoritative positive HP loss, never cosmetic contact events.
 const PERKS=["m1_carbine_b3","m3_a3","m21_b2","xm177_b3","ak47_b1","m3_b2"]
-const CLOSE_M3:=110.0
-const CLOSE_XM:=64.0
+const CLOSE_M3:=64.0
+const CLOSE_XM:=110.0
 const DISTANT_M21:=200.0
 const STUN_TIME:=0.8
 const MAX_TRACKED_TARGETS:=256
@@ -12,13 +12,14 @@ const LEDGER_KEY:=&"game_conditional_hit_ledger"
 static func attach(item:Variant,action:Variant)->void:
 	var actor:Variant=item.weapon_owner
 	if not actor is PlayerEntity or actor.is_dead:return
+	if item.branch_perk_ids.is_empty():return
 	var earned:Array=[]
 	for perk in PERKS:
 		if perk in item.branch_perk_ids:earned.append(perk)
 	if earned.is_empty():return
 	var launch_point:Vector2=action.global_position
-	var item_ref:=weakref(item)
-	var actor_ref:=weakref(actor)
+	var item_ref:WeakRef=weakref(item)
+	var actor_ref:WeakRef=weakref(actor)
 	action.game_perk_resolved=func(target:CreatureBase,hp_before:float):
 		var live_item:Variant=item_ref.get_ref()
 		var live_actor:Variant=actor_ref.get_ref()
@@ -33,13 +34,14 @@ static func _ordinary(target:CreatureBase)->bool:
 static func _special_infected(target:CreatureBase)->bool:
 	return not target.monster_id.is_empty() and not target.monster_id.begins_with("sov_") and not _ordinary(target)
 
-static func _count_hit(item:Variant,target:CreatureBase)->int:
+static func _count_hit(item:Variant,actor:PlayerEntity,target:CreatureBase)->int:
 	var ledger:Dictionary=item.get_meta(LEDGER_KEY,{})
 	var key:=target.get_instance_id()
 	var entry:Dictionary=ledger.get(key,{})
 	var previous:WeakRef=entry.get("ref")
+	var previous_actor:WeakRef=entry.get("actor")
 	var count:=0
-	if previous!=null and previous.get_ref()==target:
+	if previous!=null and previous.get_ref()==target and previous_actor!=null and previous_actor.get_ref()==actor:
 		count=int(entry.get("count",0))
 	if not ledger.has(key) and ledger.size()>=MAX_TRACKED_TARGETS:
 		var stale:Array=[]
@@ -53,7 +55,7 @@ static func _count_hit(item:Variant,target:CreatureBase)->int:
 	if target.is_dead:
 		ledger.erase(key)
 	else:
-		ledger[key]={"ref":weakref(target),"count":count}
+		ledger[key]={"ref":weakref(target),"actor":weakref(actor),"count":count}
 	item.set_meta(LEDGER_KEY,ledger)
 	return count
 
@@ -76,7 +78,7 @@ static func _resolved(item:Variant,actor:PlayerEntity,target:CreatureBase,hp_bef
 	if hp_before<=0.0 or target.health>=hp_before:return
 	var count:=0
 	if "m1_carbine_b3" in earned or "m3_b2" in earned:
-		count=_count_hit(item,target)
+		count=_count_hit(item,actor,target)
 		if "m3_b2" in earned and _ordinary(target) and not target.is_dead and count%3==0:
 			target.apply_stun(STUN_TIME)
 	if not target.is_dead:return

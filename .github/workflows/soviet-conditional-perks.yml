@@ -28,7 +28,7 @@ jobs:
           printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$XDG_CONFIG_HOME/user-dirs.dirs"
           "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
           "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
-          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          if grep -A2 -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
           status=0
           for n in 1 2 3; do
             timeout 150 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_conditional_weapon_perks.tscn -- "$n" > "$RUNNER_TEMP/test$n.log" 2>&1 || status=1
