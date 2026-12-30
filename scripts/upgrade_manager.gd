@@ -566,12 +566,12 @@ static func purchase_upgrade(item_id: String, persist: bool = true,kind:String="
 	return {"ok": true, "item_id": item_id, "level": next_lvl, "cost": cost}
 
 
-static func get_weapon_modifiers(weapon_id:String,level_override:int=-1)->Dictionary:
+static func get_weapon_modifiers(weapon_id:String,level_override:int=-1,branch_override:String="")->Dictionary:
 	var mods={"damage_mult":1.,"ammo_mult":1.,"fire_rate_mult":1.,"range_mult":1.,"spread_mult":1.,"reload_mult":1.,"movement_mult":1.,"blast_mult":1.,"blast_radius_mult":1.,"knockback_mult":1.,"effect_time_mult":1.,"penetration_bonus":0,"bigger_bang_bonus":0,"cluster_explode":0,"move_speed_bonus":0.,"burn_on_hit":0,"poison_on_hit":0,"branch_id":"","accent_color":Color.WHITE,"visual_style":""}
-	var def:=get_item_def(weapon_id,"weapon")
+	var def:=get_item_def(weapon_id,"weapon",branch_override)
 	var tiers:Array=def.get("tiers",[])
 	var lvl:=clampi(level_override,0,tiers.size()) if level_override>=0 else clampi(get_level(weapon_id,"weapon"),0,tiers.size())
-	mods["branch_id"]=str(def.get("branch_id",""))
+	mods["branch_id"]=str(def.get("branch_id","")) if lvl>0 else ""
 	mods["accent_color"]=def.get("accent_color",Color.WHITE)
 	mods["visual_style"]=str(def.get("visual_style",""))
 	for i in lvl:
@@ -609,9 +609,9 @@ static func get_stratagem_modifiers(stratagem_id:String,level_override:int=-1,br
 		mods["delay_mult"]=float(mods["delay_mult"])*0.8
 	return mods
 
-static func apply_to_weapon(weapon:WeaponBase,level_override:int=-1)->void:
+static func apply_to_weapon(weapon:WeaponBase,level_override:int=-1,branch_override:String="")->void:
 	if weapon==null or _weapon_def(weapon.weapon_id).is_empty():return
-	weapon.apply_armory_upgrades(get_weapon_modifiers(weapon.weapon_id,level_override))
+	weapon.apply_armory_upgrades(get_weapon_modifiers(weapon.weapon_id,level_override,branch_override))
 
 
 static func format_cost(cost: Dictionary) -> String:

@@ -64,6 +64,9 @@ func run()->void:
   else:
    u._begin_tell();u._release_game_action(u.position.distance_to(p.position))
   var cue:= "Soviet.Air.Impact.ogg" if id=="sov_air" else ("Soviet.Dog.Bark.ogg" if id=="sov_dog" else u._shot_cue())
+  if id=="sov_dog":
+   for event in events:
+    if event.begins_with("Soviet.Dog.Bark"):cue=event;break
   var clip:AudioStream=sm.get_sound_stream(cue)
   ck(clip!=null and clip.get_length()>.04 and cue in events,"actual "+id+" audio cue "+cue)
   if clip!=null:used[cue]=str(clip.resource_path);print("SOV_GAME_AUDIO ",id," ",clip.resource_path," ",clip.get_length()," all=",events)
@@ -75,7 +78,7 @@ func run()->void:
    ck(not is_equal_approx(u.visual_root._phase,phase),"locomotion phase progresses "+id)
   u.queue_free()
   for ch in projectiles.get_children():ch.queue_free()
-  for voice in sm._spatial_pool:voice.stop()
+  for voice in sm._spatial_pool+sm._soviet_pool:voice.stop()
   await get_tree().process_frame
  ck(used.size()==8,"distinct imported action cues for all eight game roles")
  print("SOV_GAME_RESULT checks=",checks," failures=",failures)

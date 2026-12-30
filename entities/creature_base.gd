@@ -174,6 +174,11 @@ func _ready() -> void:
 	configure_limb_seed(hash(monster_id+":"+str(name)))
 	health_changed.emit(health, max_health)
 	_update_facing_visual()
+	# The baked navigation mesh treats the river as passable. Match its
+	# physical movement for living foot creatures, never game vehicles.
+	if is_in_group("enemies") and monster_id not in ["sov_tank","sov_air"]:
+		for blocker in get_tree().get_nodes_in_group("wade_water_blocker"):
+			if blocker is PhysicsBody2D:add_collision_exception_with(blocker)
 
 
 func _physics_process(delta: float) -> void:

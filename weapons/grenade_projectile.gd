@@ -25,6 +25,7 @@ var bigger_bang: int = 0
 var cluster_explode: int = 0
 var catalog_id: String=""
 var branch_id: String = ""
+var branch_snapshot_locked:=false
 var configured_radius:=0.0
 var game_effect_time_mult:=1.0
 # Optional point selected on the 2D game map. Travel is an arcade animation,
@@ -175,7 +176,7 @@ func _play_bounce_sound() -> void:
 
 
 func _resolve_branch_id() -> String:
-	if not branch_id.is_empty():
+	if branch_snapshot_locked or not branch_id.is_empty():
 		return branch_id
 	if not is_instance_valid(source_owner):
 		return ""

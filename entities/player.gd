@@ -169,6 +169,9 @@ var is_healing: bool = false
 var heal_timer: float = 0.0
 
 var operation_upgrade_levels:Dictionary={}
+var operation_weapon_branches:Dictionary={}
+var last_shot_dual_hand:=false
+var _predicted_dual_count:=0
 var use_operation_upgrade_levels:=false
 var is_network_puppet: bool = false
 var is_remote_controlled: bool = false
@@ -498,14 +501,13 @@ func show_forest_hazard_notice(message:String,tint:Color)->void:
 	var tween:=notice.create_tween();tween.tween_interval(1.0);tween.tween_property(notice,"modulate:a",0.,.5);tween.tween_callback(notice.queue_free)
 
 func can_request_brush_clear()->bool:
-	return utility_tool_id==DEFAULT_UTILITY_TOOL and not is_dead and not is_diving and not input_locked and not map_open and not stratagem_input_active and not is_stunned() and not is_aiding_ally() and brush_clear_timer<=0.0
+	return utility_tool_id==DEFAULT_UTILITY_TOOL and not is_dead and not is_diving and not input_locked and not map_open and not stratagem_input_active and not is_stunned() and not is_aiding_ally() and not is_healing and not carrying_cargo and not airlift_active and not is_network_puppet and brush_clear_timer<=0.0
 
 func request_brush_clear()->bool:
 	if not can_request_brush_clear():return false
 	var thickets:=get_tree().get_first_node_in_group("jungle_thicket_provider")
 	if thickets!=null and thickets.try_clear(self):return true
-	# All players have the utility even away from a removable patch. The
-	# animation can be viewed/practised, but it never damages creatures.
+	# A swing away from removable vegetation is an actual short game attack.
 	begin_brush_action(current_aim_direction,-1)
 	return true
 
@@ -529,16 +531,38 @@ func _update_brush_action(delta:float)->void:
 			for player in get_tree().get_nodes_in_group("players"):
 				if player is PlayerEntity and player.player_index==slot:listener=player.global_position;break
 			sound.play_sound_positional("brush/swing.ogg",listener,global_position,360.,.66)
-	if is_network_puppet or _brush_pending_gate<0:return
-	# The authority clears vegetation at the visual release of the stroke,
+	if is_network_puppet:return
+	# The authority resolves the swing at the visual release of the stroke,
 	# not when the tool is drawn. Revalidate position at this instant.
 	var release:=BRUSH_ACTION_DURATION*.47
 	if previous>release and brush_clear_timer<=release:
 		var id:=_brush_pending_gate
 		_brush_pending_gate=-1
 		if is_dead or is_diving:return
-		var thickets:=get_tree().get_first_node_in_group("jungle_thicket_provider")
-		if thickets:thickets.apply_brush_cut(self,id)
+		if id>=0:
+			var thickets:=get_tree().get_first_node_in_group("jungle_thicket_provider")
+			if thickets:thickets.apply_brush_cut(self,id)
+		_machete_game_hit()
+
+func _machete_game_hit()->void:
+	if not is_inside_tree() or is_network_puppet or is_dead:return
+	var near:Array[CreatureBase]=[]
+	var scores:Array[float]=[]
+	for candidate in get_tree().get_nodes_in_group("enemies"):
+		if not candidate is CreatureBase or candidate.is_dead or candidate.is_ground_emerging() or candidate.get_meta("network_visual_puppet",false) or candidate.monster_id in ["sov_tank","sov_air"]:continue
+		var offset:Vector2=candidate.global_position-global_position
+		var distance:=offset.length_squared()
+		if distance>40.*40. or (distance>9. and offset.normalized().dot(brush_clear_direction)<.20):continue
+		var idx:=scores.size()
+		while idx>0 and distance<scores[idx-1]:idx-=1
+		if idx>=3:continue
+		scores.insert(idx,distance);near.insert(idx,candidate)
+		if near.size()>3:scores.pop_back();near.pop_back()
+	for enemy in near:
+		if not is_instance_valid(enemy) or enemy.is_dead:continue
+		var query:=PhysicsRayQueryParameters2D.create(global_position,enemy.global_position,1,[get_rid()])
+		if not get_world_2d().direct_space_state.intersect_ray(query).is_empty():continue
+		enemy.take_damage_info(DamageSystem.make_hit(24.,1,DamageSystem.TYPE_MELEE,self,DamageSystem.ZONE_BODY,brush_clear_direction,Vector2.ZERO,false))
 
 func set_crouching(enabled: bool) -> void:
 	if is_diving:
@@ -1053,7 +1077,7 @@ func equip_weapon(weapon: WeaponBase) -> void:
 	)
 	add_child(weapon)
 	weapon.weapon_owner = self
-	UpgradeManager.apply_to_weapon(weapon,UpgradeManager.level_from_profile(operation_upgrade_levels,weapon.weapon_id,"weapon") if use_operation_upgrade_levels else -1)
+	UpgradeManager.apply_to_weapon(weapon,UpgradeManager.level_from_profile(operation_upgrade_levels,weapon.weapon_id,"weapon") if use_operation_upgrade_levels else -1,str(operation_weapon_branches.get(UpgradeManager.storage_key(weapon.weapon_id,"weapon"),"a")) if use_operation_upgrade_levels else "")
 
 	# If this is the first weapon, select it; otherwise keep active_weapon_index synchronized after sort
 	if active_weapon == null:
@@ -1124,15 +1148,16 @@ func fire_active_weapon() -> bool:
 	if is_network_puppet:return false
 	# Use the same current drawn position as the game's attached flash.
 	# Placement/throwable origins retain their existing separate behavior.
+	last_shot_dual_hand=active_weapon.is_dual_pistol() and _shot_sequence%2==1
 	var muzzle_pos:Vector2=global_position+fire_dir.normalized()*15.0
 	if active_weapon.weapon_category!=WeaponData.CAT_GRENADE and is_instance_valid(visual_root) and visual_root.has_method("drawn_weapon_flash_pose"):
-		var pose:Dictionary=visual_root.drawn_weapon_flash_pose(active_weapon.weapon_id)
+		var pose:Dictionary=visual_root.drawn_weapon_flash_pose(active_weapon.weapon_id,last_shot_dual_hand)
 		if pose.is_empty() and visual_root.has_method("_sync_visuals"):
 			visual_root._sync_visuals(0.)
-			pose=visual_root.drawn_weapon_flash_pose(active_weapon.weapon_id)
+			pose=visual_root.drawn_weapon_flash_pose(active_weapon.weapon_id,last_shot_dual_hand)
 		if pose.has("position"):muzzle_pos=Vector2(pose.position)
 	if active_weapon.weapon_category!=WeaponData.CAT_GRENADE and active_weapon.weapon_id not in ["mine","barrel","fake_wall"]:
-		var cursor:Variant=remote_game_cursor if is_remote_controlled else local_game_cursor_point()
+		var cursor:Variant=remote_game_cursor if is_remote_controlled else (get_global_mouse_position() if player_index==1 and use_mouse_aim else null)
 		fire_dir=game_cursor_direction(muzzle_pos,fire_dir,cursor)
 	var ok:=active_weapon.fire(muzzle_pos,fire_dir)
 	if ok:
@@ -1549,10 +1574,12 @@ func predict_shot_feedback(root:Node,firing:bool,seq:int,include_tracer:bool=tru
 	_visual_trigger_down=firing
 	if not firing or not active_weapon or _visual_fire_cooldown>0. or is_dead or is_stunned() or is_healing or is_aiding_ally() or is_diving or carrying_cargo or brush_clear_timer>0. or active_weapon.is_reloading or active_weapon.is_empty():return
 	if not just_pressed and not active_weapon.is_auto:return
+	last_shot_dual_hand=active_weapon.is_dual_pistol() and _predicted_dual_count%2==1
+	if active_weapon.is_dual_pistol():_predicted_dual_count+=1
 	var pos:=global_position+current_aim_direction.normalized()*15.
 	var fire_dir:=current_aim_direction
 	if active_weapon.weapon_category!=WeaponData.CAT_GRENADE and is_instance_valid(visual_root) and visual_root.has_method("drawn_weapon_flash_pose"):
-		var pose:Dictionary=visual_root.drawn_weapon_flash_pose(active_weapon.weapon_id)
+		var pose:Dictionary=visual_root.drawn_weapon_flash_pose(active_weapon.weapon_id,last_shot_dual_hand)
 		if pose.has("position"):pos=Vector2(pose.position)
 		if use_mouse_aim:fire_dir=game_cursor_direction(pos,fire_dir,get_global_mouse_position())
 	var event:=active_weapon.network_shot_feedback(pos,fire_dir,0,seq)

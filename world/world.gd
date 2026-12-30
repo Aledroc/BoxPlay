@@ -438,6 +438,7 @@ func _spawn_player_for_slot(slot:int)->PlayerEntity:
 	if self is MissionWorld and _is_lan_active():
 		pl.use_operation_upgrade_levels=true
 		pl.operation_upgrade_levels=get_node("/root/NetworkManager").get_operation_upgrade_levels(slot)
+		pl.operation_weapon_branches=get_node("/root/NetworkManager").get_operation_weapon_branches(slot)
 	if _is_lan_client():
 		pl.is_network_puppet=true
 		pl.is_local_network_player=slot==int(get_node("/root/NetworkManager").get_local_player_index())

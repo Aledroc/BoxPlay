@@ -6,6 +6,7 @@ var _body_rig:Node2D=null
 var _attack_anim_timer:=0.
 var _phase:=0.
 var _pose_clock:=0.
+var _last_human_pose:Array=[]
 var _last_direction:=Vector2.RIGHT
 var _actor:SovietUnit
 var _cast:Polygon2D
@@ -72,6 +73,9 @@ func refresh_human_pose()->void:
  var walk:=sin(_phase) if _actor.velocity.length_squared()>4. else 0.
  var active:=_actor.role_visual_active() and not _actor.is_dead
  if active and _actor.role_id=="sov_scout":walk*=1.13
+ var signature:Array=[_last_direction,walk,_attack_anim_timer,_actor.reload_left,active,_actor._appearance_variant,_actor.limb_mask]
+ if signature==_last_human_pose:return
+ _last_human_pose=signature
  _body_rig.begin_frame(_last_direction)
  HUMAN_ART.render(self,_actor.role_id,_actor._appearance_variant,_last_direction,walk,absf(walk)*1.3,clampf(_attack_anim_timer/.22,0.,1.),_actor.reload_left,active)
  _body_rig.end_frame()

@@ -23,17 +23,19 @@ var _actor_tip_valid:=false
 var _actor_core_drawn:=false
 var _actor_ref:WeakRef
 var _actor_weapon_id:=""
+var _actor_secondary:=false
 var _weapon_type_lower: String = "pistol"
 var _is_heavy: bool = false
 var _outer_poly: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _mid_poly: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _core_poly: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
-func follow_actor_visual(actor:PlayerEntity,wid:String)->void:
+func follow_actor_visual(actor:PlayerEntity,wid:String,secondary:bool=false)->void:
 	mount_aligned=true
 	_actor_aligned=true
 	_actor_ref=weakref(actor)
 	_actor_weapon_id=wid
+	_actor_secondary=secondary
 	if wid=="flamethrower_m2a1":duration=.13
 	# The held sprite deliberately has interpolation disabled. Match its
 	# presentation mode and update after its pose controller.
@@ -45,7 +47,7 @@ func sync_actor_visual()->void:
 	var actor:=_actor_ref.get_ref() as PlayerEntity if _actor_ref else null
 	_actor_tip_valid=false
 	if not is_instance_valid(actor) or not is_instance_valid(actor.visual_root) or not actor.visual_root.has_method("drawn_weapon_flash_pose"):return
-	var pose:Dictionary=actor.visual_root.drawn_weapon_flash_pose(_actor_weapon_id)
+	var pose:Dictionary=actor.visual_root.drawn_weapon_flash_pose(_actor_weapon_id,_actor_secondary)
 	if pose.is_empty():return
 	_actor_tip_valid=true
 	global_position=pose.position

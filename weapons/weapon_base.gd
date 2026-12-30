@@ -177,6 +177,9 @@ func apply_as2_upgrades(props: Dictionary) -> void:
 		range_px = _base_range_px * 1.5
 
 
+func is_dual_pistol()->bool:
+	return weapon_id in ["pistol","m1911"] and branch_id=="b"
+
 func apply_armory_upgrades(mods: Dictionary) -> void:
 	_capture_base_stats()
 	if mods.is_empty():
@@ -248,6 +251,12 @@ func apply_armory_upgrades(mods: Dictionary) -> void:
 			ammo=maxi(0,max_ammo-consumed)
 		ammo_changed.emit(ammo,max_ammo)
 
+	if is_dual_pistol() and _base_mag_size>0:
+		var spent:=maxi(0,mag_size-mag_ammo) if is_inside_tree() else 0
+		mag_size=14;mag_ammo=maxi(0,mag_size-spent)
+		if mag_count>=0:
+			max_ammo=mag_size*mag_count;ammo=mag_ammo+magazines_left*mag_size
+		mag_changed.emit(mag_ammo,mag_size,magazines_left);ammo_changed.emit(ammo,max_ammo)
 	var bb_bonus := int(mods.get("bigger_bang_bonus", 0))
 	if bb_bonus > 0:
 		bigger_bang = maxi(bigger_bang, bb_bonus)
@@ -390,7 +399,7 @@ func _spawn_visual_flash(pos:Vector2,dir:Vector2)->void:
 	var root:=get_tree().current_scene
 	var fx:=MuzzleFlashEffect.new()
 	fx.weapon_type="shotgun" if weapon_id in ["shotgun","ithaca_37"] else "uzi" if is_auto else weapon_id
-	if weapon_owner is PlayerEntity:fx.follow_actor_visual(weapon_owner,weapon_id)
+	if weapon_owner is PlayerEntity:fx.follow_actor_visual(weapon_owner,weapon_id,weapon_owner.last_shot_dual_hand)
 	root.add_child(fx)
 	fx.global_position=pos
 	fx.rotation=dir.angle()
@@ -404,7 +413,7 @@ func network_shot_feedback(pos:Vector2,dir:Vector2,sequence:int,input_seq:int)->
 	if LEGACY.has(weapon_id):cue=LEGACY[weapon_id]
 	elif not ResourceLoader.exists("res://assets/sounds/edited/"+cue):cue="Stratagem.Beacon.wav" if weapon_category==WeaponData.CAT_GRENADE else "Weapon.Pistol.Fire.wav"
 	var visual:=not (is_silent or external_visual_flash or weapon_id in ["grenade","barrel","mine","fake_wall","claymore","dynamite","m18_smoke","m26","m34_wp","crossbow"])
-	return {"id":weapon_id,"seq":sequence,"input_seq":input_seq,"pos":pos,"dir":dir,"cue":cue,"flash":visual,"style":"shotgun" if weapon_id in ["shotgun","ithaca_37"] else "uzi" if is_auto else weapon_id,"silent":is_silent,"tracer":projectile_scene!=null and projectile_scene.resource_path=="res://weapons/bullet.tscn","range":range_px}
+	return {"id":weapon_id,"seq":sequence,"input_seq":input_seq,"pos":pos,"dir":dir,"cue":cue,"flash":visual,"style":"shotgun" if weapon_id in ["shotgun","ithaca_37"] else "uzi" if is_auto else weapon_id,"silent":is_silent,"tracer":projectile_scene!=null and projectile_scene.resource_path=="res://weapons/bullet.tscn","range":range_px,"dual_secondary":weapon_owner is PlayerEntity and weapon_owner.last_shot_dual_hand}
 
 
 static func replay_network_feedback(root:Node,listener:PlayerEntity,actor:PlayerEntity,payload:Dictionary,include_tracer:bool=true)->void:
@@ -421,7 +430,7 @@ static func replay_network_feedback(root:Node,listener:PlayerEntity,actor:Player
 		elif is_instance_valid(listener):sm.play_sound_positional(cue,listener.global_position,pos,800.,.90)
 	if bool(payload.get("flash",false)):
 		var fx:=MuzzleFlashEffect.new();fx.weapon_type=str(payload.get("style","pistol"));fx.set_meta("net_shot_slot",int(payload.get("slot",0)))
-		if is_instance_valid(actor):fx.follow_actor_visual(actor,str(payload.get("id","")))
+		if is_instance_valid(actor):fx.follow_actor_visual(actor,str(payload.get("id","")),bool(payload.get("dual_secondary",false)))
 		root.add_child(fx);fx.global_position=pos;fx.rotation=dir.angle();fx.sync_actor_visual()
 	if include_tracer and bool(payload.get("tracer",false)):
 		var container:=root.get_node_or_null("Projectiles")
@@ -501,6 +510,7 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 			# Catalog items keep the documented stats and use the existing
 			# correct in-game visual/effect class rather than a generic bullet.
 			if proj is GrenadeProjectile:
+				proj.branch_id=branch_id;proj.branch_snapshot_locked=true
 				proj.catalog_id=weapon_id
 				proj.configured_radius=blast_radius
 				proj.game_effect_time_mult=game_effect_time_mult
@@ -514,6 +524,12 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 			elif proj is ProximityMine:
 				if blast_radius>0.0:proj.configured_radius=blast_radius
 				proj.catalog_art=weapon_id
+			if proj is ProjectileBase:
+				proj.penetration_bonus=penetration_bonus
+				proj.burn_on_hit=proj.burn_on_hit or burn_on_hit
+				proj.poison_on_hit=proj.poison_on_hit or poison_on_hit
+				proj.knockback_mult=knockback_mult
+				if tracer_color.a>.01 and proj.tracer_color.a<=.01:proj.tracer_color=tracer_color
 			if "projectile_visual_id" in proj:proj.projectile_visual_id=weapon_id
 			if "damage" in proj:
 				proj.damage = damage

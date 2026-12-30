@@ -75,6 +75,7 @@ static var _held_art_tip_cache: Dictionary = {}
 static var _held_art_layout_cache:Dictionary={}
 
 var _weapon_sprite: Sprite2D = null
+var _dual_weapon_sprite:Sprite2D=null
 var _weapon_branch_id: String = ""
 var _weapon_branch_weapon_id: String = ""
 var _weapon_branch_color: Color = Color.TRANSPARENT
@@ -751,6 +752,7 @@ func _sync_visuals(delta: float) -> void:
 		var beacon:bool="stratagem_holding" in parent and bool(parent.get("stratagem_holding"))
 		var held_rig:bool=_body_rig.has_method("uses_held_pose") and _body_rig.uses_held_pose()
 		if held_rig:
+			if _body_rig.has_method("set_held_dual"):_body_rig.set_held_dual(is_instance_valid(weapon) and weapon.is_dual_pistol())
 			_body_rig.set_held_presentation(parent is PlayerEntity and parent.is_game_focus_held(),float(parent.confirmed_shot_pose)/.12 if parent is PlayerEntity else 0.)
 			_body_rig.set_reference_item_mode(not social and not radio and not beacon and throwing<=0. and not brushing and not aiding and not ejecting)
 			if is_instance_valid(weapon) and not social and not radio and not beacon and throwing<=0. and not brushing and not aiding and not ejecting:
@@ -1242,6 +1244,7 @@ func _ensure_weapon_branch_overlay() -> void:
 
 
 func _hide_weapon_branch_overlay() -> void:
+	if is_instance_valid(_dual_weapon_sprite):_dual_weapon_sprite.hide()
 	if is_instance_valid(_weapon_branch_overlay) and _weapon_branch_overlay.visible:
 		_weapon_branch_overlay.visible = false
 
@@ -1255,6 +1258,11 @@ func _sync_weapon_branch_overlay(wid: String, tex: Texture2D, discontinuity: boo
 	if not canon_branch.is_empty() and canon_held != canon_branch:
 		_hide_weapon_branch_overlay()
 		return
+	if canon_branch=="m1911" and _weapon_branch_id=="b":
+		_hide_weapon_branch_overlay()
+		_sync_dual_weapon_sprite(tex)
+		return
+	if is_instance_valid(_dual_weapon_sprite):_dual_weapon_sprite.hide()
 	_ensure_weapon_branch_overlay()
 	var drawn_len := maxf(12.0, float(tex.get_width()) * _weapon_sprite.scale.x)
 	var tip_uv := _get_held_art_tip_uv(tex)
@@ -1279,6 +1287,24 @@ func _sync_weapon_branch_overlay(wid: String, tex: Texture2D, discontinuity: boo
 		_branch_overlay_dirty = false
 		_weapon_branch_overlay.queue_redraw()
 
+
+func _sync_dual_weapon_sprite(tex:Texture2D)->void:
+	if not _body_rig or not _body_rig.has_method("held_secondary_visual_pose"):return
+	var pose:Dictionary=_body_rig.held_secondary_visual_pose()
+	if not bool(pose.get("visible",false)):return
+	if not is_instance_valid(_dual_weapon_sprite):
+		_dual_weapon_sprite=Sprite2D.new();_dual_weapon_sprite.name="AkimboSecondSprite";_dual_weapon_sprite.centered=true
+		_dual_weapon_sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+		_dual_weapon_sprite.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(_dual_weapon_sprite)
+	var changed:=_dual_weapon_sprite.texture!=tex or not _dual_weapon_sprite.visible
+	_dual_weapon_sprite.texture=tex
+	_dual_weapon_sprite.position=pose.position;_dual_weapon_sprite.rotation=float(pose.angle)
+	_dual_weapon_sprite.scale=Vector2.ONE*float(pose.length)/maxf(1.,float(tex.get_width()))
+	_dual_weapon_sprite.flip_v=bool(pose.flip_v);_dual_weapon_sprite.z_index=int(pose.z)
+	_dual_weapon_sprite.material=_weapon_sprite.material
+	if changed:_dual_weapon_sprite.reset_physics_interpolation()
+	_dual_weapon_sprite.show()
 
 func _draw_weapon_branch_overlay() -> void:
 	if not is_instance_valid(_weapon_branch_overlay) or _weapon_branch_id.is_empty():
@@ -1373,7 +1399,7 @@ func _draw_weapon_branch_overlay() -> void:
 		c.draw_rect(Rect2(ub_x, ub_y, ub_len, 2.8), Color(0.20, 0.24, 0.19, 0.98), true)
 		c.draw_line(Vector2(ub_x + 0.6, ub_y + 0.6), Vector2(ub_x + ub_len - 1.2, ub_y + 0.6), Color(0.45, 0.50, 0.42, 0.75), 0.8)
 		c.draw_rect(Rect2(ub_x + ub_len - 1.4, ub_y - 0.2, 1.4, 3.2), Color(accent.r, accent.g, accent.b, 0.82), true)
-	elif (wid == "m1911" and bid == "b") or (wid == "m72_law" and bid == "a"):
+	elif wid == "m72_law" and bid == "a":
 		# Twin-barrel / twin-tube silhouette accent
 		var tb_x := wrap_x - 0.5
 		var tb_len := maxf(6.0, muzzle.x - tb_x + 1.2)
@@ -1389,21 +1415,25 @@ func _draw_weapon_branch_overlay() -> void:
 
 # Shared attachment position sampled from the actual rendered game sprite.
 # The attached flash and the player game projectile use the same point.
-func drawn_weapon_flash_pose(wid:String)->Dictionary:
-	if not is_instance_valid(_weapon_sprite) or not _weapon_sprite.visible:return {}
+func drawn_weapon_flash_pose(wid:String,secondary:bool=false)->Dictionary:
+	var held:Sprite2D=_dual_weapon_sprite if secondary and is_instance_valid(_dual_weapon_sprite) and _dual_weapon_sprite.visible else _weapon_sprite
+	if not is_instance_valid(held) or not held.visible:return {}
 	var source:=_get_weapon_sprite_tex(wid)
-	var texture:=_weapon_sprite.texture
+	var texture:=held.texture
 	if not source or not texture:return {}
 	# Held illustrations are atlas-cropped to their opaque rectangle. Verify
 	# identity against the original art, but sample the actual drawn region.
-	if texture!=source and not (texture is AtlasTexture and texture.atlas==source):return {}
+	if texture!=source and not (texture is AtlasTexture and texture.atlas==source):
+		var actor:=get_parent() as PlayerEntity
+		var finish:Texture2D=GearFinishArt.selected_texture(wid) if actor and not actor.is_remote_controlled and not actor.is_network_puppet else null
+		if not finish or (texture!=finish and not (texture is AtlasTexture and texture.atlas==finish)):return {}
 	var tip:Vector2=_get_held_art_tip_uv(texture)
-	if _weapon_sprite.flip_h:tip.x=1.-tip.x
-	if _weapon_sprite.flip_v:tip.y=1.-tip.y
-	var drawn:=_weapon_sprite.get_rect()
+	if held.flip_h:tip.x=1.-tip.x
+	if held.flip_v:tip.y=1.-tip.y
+	var drawn:=held.get_rect()
 	var local_point:=drawn.position+drawn.size*tip
-	var point:=_weapon_sprite.to_global(local_point)
-	var axis:=(_weapon_sprite.to_global(local_point+Vector2(-1. if _weapon_sprite.flip_h else 1.,0.))-point).normalized()
+	var point:=held.to_global(local_point)
+	var axis:=(held.to_global(local_point+Vector2(-1. if held.flip_h else 1.,0.))-point).normalized()
 	return {"position":point,"angle":axis.angle()}
 
 

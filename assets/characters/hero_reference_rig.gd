@@ -22,6 +22,8 @@ var _held_near:="left"
 var _held_facing:=Vector2.DOWN
 var _held_length:=30.0
 var _held_grip_error:=0.0
+var _held_dual:=false
+var _held_secondary_center:=Vector2.ZERO
 var _held_solving:=false
 var _pose_focus:=0.0
 var _focus_requested:=false
@@ -110,6 +112,9 @@ func _held_visual_max_height()->float:
 	return 9. if _weapon_mode in ["grenade","m26","m18_smoke","m34_wp"] else 21.
 
 
+func set_held_dual(enabled:bool)->void:_held_dual=enabled
+func held_secondary_visual_pose()->Dictionary:
+	return {"visible":_held_visible and _held_dual,"position":(get_parent() as Node2D).to_local(_held_secondary_center),"angle":_held_sprite_angle,"length":_held_length,"z":-2 if _held_facing.y<-.50 else 2,"flip_v":_held_axis.x<0.,"grip_error":0.}
 func held_visual_pose()->Dictionary:
 	return {"visible":_held_visible,"position":(get_parent() as Node2D).to_local(_held_sprite_center),"angle":_held_sprite_angle,"length":_held_length,"z":-1 if _held_facing.y<-.50 else 3,"flip_v":_held_axis.x<0.,"grip_error":_held_grip_error}
 func _visual_wrist(limb:String,running:float)->float:
@@ -155,6 +160,12 @@ func _held_contact_offset(limb:String)->Vector2:
 
 func _grip_target(limb:String,wrist:float)->Vector2:
 	var torso:=_bones["torso"] as Node2D
+	if _held_dual:
+		var shoulder:Vector2=_bases["upper_arm_"+limb]
+		var sign:float=-1. if limb=="left" else 1.
+		var reach:=_len("forearm_"+limb)+_len("hand_"+limb)
+		var offset:=Vector2(_hold_side*.42+sign*.17,.56+_held_facing.y*.16)*reach
+		return shoulder+offset-(Vector2(_hands.get("hand_"+limb,Vector2(0,6)))*.60).rotated(wrist)
 	var world_pos:=_held_center_world+_held_contact_offset(limb)
 	return torso.to_local(world_pos)-(Vector2(_hands.get("hand_"+limb,Vector2(0,6)))*.60).rotated(wrist)
 
@@ -165,6 +176,11 @@ func _finish_held_visual()->void:
 	var primary:=_palm_world(_held_near)
 	var other:="right" if _held_near=="left" else "left"
 	var secondary:=_palm_world(other)
+	if _held_dual:
+		var grip:=_held_contact_offset(_held_near)
+		_held_sprite_center=primary-grip;_held_secondary_center=secondary-grip
+		_held_sprite_angle=_held_axis.angle();_held_grip_error=0.
+		return
 	var mirror:=-1. if _held_axis.x<0. else 1.
 	var local_diff:=(_held_far_uv-_held_near_uv)*Vector2(1.,_held_art_aspect*mirror)
 	var actual_diff:=secondary-primary

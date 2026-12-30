@@ -1545,7 +1545,7 @@ func _build_ponds() -> void:
 		area.add_to_group("deep_water_wade" if is_deep else "swamp_water")
 		var acp := CollisionPolygon2D.new();acp.polygon = pts;area.add_child(acp)
 		TerrainSurface.configure(area,"deep_water" if is_deep else "swamp",.25 if is_deep else .55)
-		if is_deep:area.collision_mask=2
+		if is_deep:area.collision_mask=2|4
 		holder.add_child(area)
 
 
@@ -1664,7 +1664,7 @@ func _build_rivers() -> void:
 	river_body.add_to_group("river_water")
 	river_body.add_to_group("wade_water_blocker")
 	var wading:=Area2D.new();wading.name="RiverWadeArea";wading.add_to_group("deep_water_wade")
-	TerrainSurface.configure(wading,"deep_water",.25);wading.collision_mask=2
+	TerrainSurface.configure(wading,"deep_water",.25);wading.collision_mask=2|4
 
 	# Soft bank silt is painted into splat_tex; render only the wavy water Line2D
 	for ri in range(_rivers.size()):
@@ -1747,7 +1747,7 @@ func _build_rivers() -> void:
 			if seg_len<4.0 or local_width<32.0:continue
 			var along:Vector2=(b-a).normalized();var na:=along.orthogonal()
 			var qa:=a-along*3.;var qb:=b+along*3.
-			# Preserve the existing narrow solid channel for vehicles/enemies;
+			# Preserve the existing narrow solid channel for vehicles;
 			# a full-width trigger slows infantry and leaves actual crossings open.
 			for width_factor in [.36,.50]:
 				var wa:float=RiverGenerator.width_at(river,i)*width_factor;var wb:float=RiverGenerator.width_at(river,i+1)*width_factor

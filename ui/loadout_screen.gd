@@ -18,7 +18,7 @@ const STRATAGEM_SLOT_COUNT:=4
 const DEFAULT_UTILITY_TOOL:="machete"
 const DEFAULT_STRATAGEMS:Array[String]=StratagemData.STARTER_STRATAGEMS
 const PRIMARY_WEAPONS:Array[String]=["shotgun","uzi"]
-const SECONDARY_WEAPONS:Array[String]=["pistol"]
+const SECONDARY_WEAPONS:Array[String]=["m1911"]
 const GRENADE_WEAPONS:Array[String]=["grenade"]
 const WEAPON_NAMES:Dictionary={"pistol":"Пистолет M1911","shotgun":"Дробовик Ithaca 37","uzi":"ПП UZI","grenade":"Граната M26"}
 const DEFAULT_PRESETS:=[
@@ -305,9 +305,18 @@ func _choices(category:String)->Array[String]:
 		"primary":out.assign(PRIMARY_WEAPONS)
 		"secondary":out.assign(SECONDARY_WEAPONS)
 		"grenade":out.assign(GRENADE_WEAPONS)
+	var seen:Dictionary={}
+	for id in out:seen[WeaponData.resolve_id(id)]=true
 	for id in WeaponData.get_ids_by_category(category):
-		if not out.has(id):out.append(id)
+		var canonical:=WeaponData.resolve_id(id)
+		if not seen.has(canonical):out.append(id);seen[canonical]=true
 	return out
+
+func _choice_id(category:String,id:String)->String:
+	var canonical:=WeaponData.resolve_id(id)
+	for choice in _choices(category):
+		if WeaponData.resolve_id(choice)==canonical:return choice
+	return ""
 
 func _rank()->int:
 	var sd:=get_node_or_null("/root/SaveData")
@@ -343,6 +352,7 @@ func _weapon_icon(id:String,local_art:bool=true)->Texture2D:
 	return null
 
 func set_weapon(category:String,weapon_id:String)->void:
+	weapon_id=_choice_id(category,weapon_id)
 	var i:=CATEGORY_IDS.find(category)
 	if i<0 or not _choices(category).has(weapon_id) or not _weapon_unlocked(weapon_id):return
 	if current_weapons[i]!=weapon_id:
@@ -412,8 +422,8 @@ func _apply_preset(index:int)->void:
 	var weaps:Array=source.get("weapons",fallback.weapons)
 	var strats:Array=source.get("stratagems",fallback.stratagems)
 	for i in CATEGORY_IDS.size():
-		var id:=str(weaps[i]) if i<weaps.size() else str(fallback.weapons[i])
-		current_weapons[i]=id if _choices(CATEGORY_IDS[i]).has(id) and _weapon_unlocked(id) else str(fallback.weapons[i])
+		var id:=_choice_id(CATEGORY_IDS[i],str(weaps[i]) if i<weaps.size() else str(fallback.weapons[i]))
+		current_weapons[i]=id if not id.is_empty() and _weapon_unlocked(id) else _choice_id(CATEGORY_IDS[i],str(fallback.weapons[i]))
 	current_stratagems=StratagemData.normalize_selection(strats,_rank(),_owned_unlocks())
 
 func select_preset(index:int)->void:

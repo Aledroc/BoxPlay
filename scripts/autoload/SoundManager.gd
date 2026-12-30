@@ -2,6 +2,7 @@ extends Node
 
 # Signal for sound events
 signal sound_played(sound_id: String, position: Vector2)
+const SOVIET_AUDIO:=preload("res://scripts/audio/soviet_audio.gd")
 
 # Predefined Sound IDs matching Boxhead 2Play AS2 LinkIDs / Names
 const SOUND_CREATURE_HIT_FLOOR := "Creature.HitFloor.wav"
@@ -162,6 +163,11 @@ var sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_cursor: int = 0
 var _spatial_pool:Array[AudioStreamPlayer2D]=[]
 const SPATIAL_COUNT:=24
+# Lazy, fixed C-7 lanes. A vocal cue cannot be stolen by busy footsteps;
+# no pool allocation on the ordinary infected front.
+const SOVIET_LANE_SIZE:=6
+var _soviet_pool:Array[AudioStreamPlayer2D]=[]
+var _soviet_listener:AudioListener2D
 # Small dedicated lanes: UI/dialogue feedback cannot be displaced by field clutter.
 const MIX_LEVELS:Dictionary={"Weapons":.86,"Creatures":.73,"Environment":.63,"Interface":.78,"Foley":.81,"Impacts":.74,"Transport":.77,"Interior":.80,"Devices":.83}
 # Reserve a tiny independent pool: a horde cannot steal gunfire/UI voices
@@ -290,6 +296,7 @@ func _ready() -> void:
 		sfx_volume = settings.sfx_volume
 		music_volume = settings.music_volume
 		set_level("Voice",settings.voice_volume)
+	_connect_soviet_audio_network.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -514,6 +521,80 @@ func play_sound_positional(sound_id: String, listener_pos: Vector2, source_pos: 
 	return voice
 
 
+
+func _connect_soviet_audio_network()->void:
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if is_instance_valid(nm) and not nm.world_event_received.is_connected(_on_soviet_audio_network_event):
+		nm.world_event_received.connect(_on_soviet_audio_network_event)
+
+func _on_soviet_audio_network_event(event_name:String,payload:Dictionary)->void:
+	if event_name!=SOVIET_AUDIO.EVENT:return
+	var nm:=get_node_or_null("/root/NetworkManager")
+	var scene:=get_tree().current_scene
+	if not is_instance_valid(nm) or not nm.is_client() or not is_instance_valid(scene):return
+	if not scene.has_method("is_soviet_operation") or not scene.call("is_soviet_operation"):return
+	SOVIET_AUDIO.receive(self,payload)
+
+func ensure_soviet_local_listener(actor:Node2D)->void:
+	# Godot normally measures 2D distance from Camera2D's screen center.
+	# In this moving/clamped shared camera it can be far from the local
+	# operative. An actual AudioListener2D follows the local audience.
+	if not is_instance_valid(actor) or not actor.is_inside_tree():return
+	if is_instance_valid(_soviet_listener) and _soviet_listener.get_parent()==actor and not _soviet_listener.is_queued_for_deletion():
+		if not _soviet_listener.is_current():_soviet_listener.make_current()
+		return
+	if is_instance_valid(_soviet_listener):_soviet_listener.queue_free()
+	_soviet_listener=AudioListener2D.new()
+	_soviet_listener.name="SovietLocalAudioListener"
+	actor.add_child(_soviet_listener)
+	_soviet_listener.make_current()
+
+func _ensure_soviet_pool()->void:
+	if not _soviet_pool.is_empty():return
+	for i in SOVIET_LANE_SIZE*2:
+		var voice:=AudioStreamPlayer2D.new()
+		voice.name="SovietFieldVoice%d"%i
+		voice.attenuation=.86
+		voice.panning_strength=1.
+		add_child(voice)
+		_soviet_pool.append(voice)
+
+func play_soviet_positional(id:String,listener:Vector2,source:Vector2,settings:Vector4)->AudioStreamPlayer2D:
+	if not sound_active or sfx_volume<=0. or not listener.is_finite() or not source.is_finite() or settings.x<=0.:return null
+	var distance:=listener.distance_to(source)
+	if distance>=settings.x:return null
+	var stream:=get_sound_stream(id)
+	if not stream:return null
+	_ensure_soviet_pool()
+	var start:=SOVIET_LANE_SIZE if settings.w>0. else 0
+	var finish:=start+SOVIET_LANE_SIZE
+	var rank:=distance/settings.x
+	var voice:AudioStreamPlayer2D
+	for i in range(start,finish):
+		if not _soviet_pool[i].playing:voice=_soviet_pool[i];break
+	if voice==null:
+		var worst:=_soviet_pool[start]
+		for i in range(start+1,finish):
+			var candidate:=_soviet_pool[i]
+			var priority:=float(candidate.get_meta("audio_priority",0.))
+			var old_priority:=float(worst.get_meta("audio_priority",0.))
+			if priority<old_priority or (priority==old_priority and float(candidate.get_meta("distance_rank",0.))>float(worst.get_meta("distance_rank",0.))):worst=candidate
+		var worst_priority:=float(worst.get_meta("audio_priority",0.))
+		if settings.z<worst_priority or (settings.z==worst_priority and rank>float(worst.get_meta("distance_rank",0.))+.07):return null
+		voice=worst
+	voice.stop()
+	voice.stream=stream
+	voice.bus=_channel(id)
+	voice.global_position=source
+	voice.max_distance=settings.x
+	voice.volume_db=linear_to_db(clampf(settings.y,.0001,1.))
+	voice.pitch_scale=randf_range(.975,1.025)
+	voice.set_meta("audio_priority",settings.z)
+	voice.set_meta("distance_rank",rank)
+	voice.play()
+	sound_played.emit(id,source)
+	return voice
+
 # Local audience is checked before admitting a positional voice.
 func play_infected_positional(cue_id:String,listener_pos:Vector2,source_pos:Vector2,max_distance:float,gain:float,reaction:bool=false)->AudioStreamPlayer2D:
 	if not sound_active or sfx_volume<=0. or not listener_pos.is_finite() or not source_pos.is_finite() or listener_pos.distance_squared_to(source_pos)>=max_distance*max_distance:return null
@@ -670,7 +751,7 @@ func stop_all_sfx() -> void:
 			player.stop()
 	for player in _local_step_pool+_other_step_pool:
 		player.stop()
-	for voice in _infected_action_pool+_infected_reaction_pool+_spatial_pool:
+	for voice in _infected_action_pool+_infected_reaction_pool+_spatial_pool+_soviet_pool:
 		voice.volume_db=-80.;voice.stop()
 	_reaction_times.clear()
 	fade_sounds.clear()

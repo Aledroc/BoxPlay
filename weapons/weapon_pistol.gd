@@ -44,7 +44,7 @@ func _spawn_visual_flash(pos: Vector2, dir: Vector2) -> void:
 	fx.weapon_type = "pistol"
 	fx.set_tint(tracer_color)
 	if weapon_owner is PlayerEntity:
-		fx.follow_actor_visual(weapon_owner, weapon_id)
+		fx.follow_actor_visual(weapon_owner,weapon_id,weapon_owner.last_shot_dual_hand)
 	root.add_child(fx)
 	fx.global_position = pos
 	fx.rotation = dir.angle()

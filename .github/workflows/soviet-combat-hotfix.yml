@@ -1,0 +1,105 @@
+name: Soviet combat hotfix, progression and traversal verification
+on:
+  push:
+    branches: [qa/soviet-combat-hotfix]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire verified Godot and confirm protected originals
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+          git fetch --depth=1 origin 955559388730182befda9b645b476ab78aac4e6e
+          git diff --exit-code 955559388730182befda9b645b476ab78aac4e6e HEAD -- assets/weapons art_source/vector/weapons
+          test -s assets/sounds/edited/Soviet.Dog.Bark.ogg
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri ffmpeg
+      - name: Scenario 1 - local combat, paid upgrade and actual river crossing
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/test-home" XDG_DATA_HOME="$RUNNER_TEMP/test-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/test-home/config"
+          mkdir -p "$HOME/Documents" "$XDG_CONFIG_HOME"
+          printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$XDG_CONFIG_HOME/user-dirs.dirs"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 90 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_soviet_body.tscn > "$RUNNER_TEMP/body.log" 2>&1 || { cat "$RUNNER_TEMP/body.log"; exit 1; }
+          cat "$RUNNER_TEMP/body.log"
+          grep -Eq '^SOV_BODY_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/body.log"
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/body.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 90 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_akimbo_paid.tscn > "$RUNNER_TEMP/akimbo.log" 2>&1 || { cat "$RUNNER_TEMP/akimbo.log"; exit 1; }
+          cat "$RUNNER_TEMP/akimbo.log"
+          grep -Eq '^AKIMBO_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/akimbo.log"
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/akimbo.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 120 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_rivers.tscn > "$RUNNER_TEMP/river.log" 2>&1 || { cat "$RUNNER_TEMP/river.log"; exit 1; }
+          cat "$RUNNER_TEMP/river.log"
+          grep -q '^PASS: verify_rivers .*crossing=true' "$RUNNER_TEMP/river.log"
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/river.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 90 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_soviet_game_checks.tscn > "$RUNNER_TEMP/sov-audio.log" 2>&1 || { cat "$RUNNER_TEMP/sov-audio.log"; exit 1; }
+          cat "$RUNNER_TEMP/sov-audio.log"
+          grep -Eq '^SOV_GAME_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/sov-audio.log"
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/sov-audio.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 180 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_soviet_faction.tscn > "$RUNNER_TEMP/mission.log" 2>&1 || { cat "$RUNNER_TEMP/mission.log"; exit 1; }
+          cat "$RUNNER_TEMP/mission.log"
+          grep -Eq '^SOV_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/mission.log"
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/mission.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+      - name: Scenario 2 - actual host/guest wounds, fire and audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/host-home/Documents" "$RUNNER_TEMP/client-home/Documents"
+          HOME="$RUNNER_TEMP/host-home" XDG_DATA_HOME="$RUNNER_TEMP/host-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/host-home/config" timeout 85 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_soviet_lan.tscn > "$RUNNER_TEMP/host.log" 2>&1 &
+          HOST_PID=$!
+          sleep 1
+          HOME="$RUNNER_TEMP/client-home" XDG_DATA_HOME="$RUNNER_TEMP/client-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/client-home/config" timeout 85 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_soviet_lan.tscn -- --client > "$RUNNER_TEMP/client.log" 2>&1 &
+          CLIENT_PID=$!
+          status=0
+          wait "$HOST_PID" || status=1
+          wait "$CLIENT_PID" || status=1
+          cat "$RUNNER_TEMP/host.log" "$RUNNER_TEMP/client.log"
+          grep -q '^SOV_LAN_HOST_PASS' "$RUNNER_TEMP/host.log" || status=1
+          grep -q '^SOV_LAN_CLIENT_PASS classes=8' "$RUNNER_TEMP/client.log" || status=1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/host.log" "$RUNNER_TEMP/client.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
+          test "$status" -eq 0
+          mkdir -p "$RUNNER_TEMP/audio-host/Documents" "$RUNNER_TEMP/audio-guest/Documents"
+          HOME="$RUNNER_TEMP/audio-host" XDG_DATA_HOME="$RUNNER_TEMP/audio-host/data" XDG_CONFIG_HOME="$RUNNER_TEMP/audio-host/config" timeout 85 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_soviet_audio_lan.tscn > "$RUNNER_TEMP/audio-host.log" 2>&1 &
+          HOST_PID=$!
+          sleep 1
+          HOME="$RUNNER_TEMP/audio-guest" XDG_DATA_HOME="$RUNNER_TEMP/audio-guest/data" XDG_CONFIG_HOME="$RUNNER_TEMP/audio-guest/config" timeout 85 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_soviet_audio_lan.tscn -- --client > "$RUNNER_TEMP/audio-guest.log" 2>&1 &
+          CLIENT_PID=$!
+          status=0
+          wait "$HOST_PID" || status=1
+          wait "$CLIENT_PID" || status=1
+          cat "$RUNNER_TEMP/audio-host.log" "$RUNNER_TEMP/audio-guest.log"
+          grep -q '^SOV_AUDIO_LAN_HOST_PASS' "$RUNNER_TEMP/audio-host.log" || status=1
+          grep -q '^SOV_AUDIO_LAN_GUEST_PASS bark=1 human=1 local_listener=true' "$RUNNER_TEMP/audio-guest.log" || status=1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/audio-host.log" "$RUNNER_TEMP/audio-guest.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
+          exit "$status"
+      - name: Scenario 3 - native GL figures and terrain, eight headings
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/visual-home" XDG_DATA_HOME="$RUNNER_TEMP/visual-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/visual-home/config"
+          mkdir -p "$HOME/Documents" "$XDG_CONFIG_HOME" "$RUNNER_TEMP/sov-preview"
+          status=0
+          STYLE_WORLD_OUTPUT="$RUNNER_TEMP/sov-preview" LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --fixed-fps 30 res://tests/verify_soviet_approved_visual.tscn > "$RUNNER_TEMP/visual.log" 2>&1 || status=1
+          cat "$RUNNER_TEMP/visual.log"
+          for view in integrated_diag integrated_back regional_site; do
+            if test -s "$RUNNER_TEMP/sov-preview/$view.png"; then
+              ffmpeg -v error -y -i "$RUNNER_TEMP/sov-preview/$view.png" -q:v 3 "$RUNNER_TEMP/sov-preview/$view.jpg"
+              base64 -w 2048 "$RUNNER_TEMP/sov-preview/$view.jpg" | sed "s/^/SOV_APPROVED_IMAGE $view /"
+            fi
+          done
+          grep -q '^SOV_APPROVED_VISUAL_PASS' "$RUNNER_TEMP/visual.log" || status=1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/visual.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
+          exit "$status"

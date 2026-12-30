@@ -781,12 +781,22 @@ func _sanitize_operation_profile(raw:Dictionary)->Dictionary:
 		for id in ["pack_supply","pack_medical","pack_repair","pack_survey","pack_courier","pack_screen","field_lantern","field_lure","field_lotus","field_stasis","field_stretcher","field_relay","field_crossing","support_smoke","transport_evacuator"]:
 			var branch:=str(raw_branches.get(id,"a"))
 			if branch in ["a","b"] and StratagemData.unlocked_at_rank(id,rank,unlocked):pack_branches[id]=branch
-	return {"pack_branches":pack_branches,"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false,"support":SQUAD_PREPARATION.sanitize_at_rank(raw.get("support",""),rank)}
+	var weapon_branches:Dictionary={}
+	var raw_weapon_branches:Variant=raw.get("weapon_branches",{})
+	if raw_weapon_branches is Dictionary:
+		for id in raw_weapon_branches:
+			if not id is String or id.length()>64 or weapon_branches.size()>=48:continue
+			var key:=UpgradeManager.storage_key(id,"weapon")
+			if int(levels.get(key,0))<=0:continue
+			var picked:String=str(raw_weapon_branches[id])
+			for branch in UpgradeManager.get_branches(id,"weapon"):
+				if str(branch.get("id",""))==picked:weapon_branches[key]=picked;break
+	return {"weapon_branches":weapon_branches,"pack_branches":pack_branches,"rank":rank,"upgrades":levels,"preset":int(clampf(float(preset_value),0.,2.)) if (preset_value is int or preset_value is float) and is_finite(float(preset_value)) else 0,"unlocks":unlocked,"random":false,"support":SQUAD_PREPARATION.sanitize_at_rank(raw.get("support",""),rank)}
 
 func local_operation_profile()->Dictionary:
 	var sd:=get_node_or_null("/root/SaveData")
 	if not sd:return {"rank":1,"upgrades":{},"preset":0,"support":local_operation_support}
-	return _sanitize_operation_profile({"rank":sd.get_rank(),"upgrades":sd.progress.get("upgrades",{}),"pack_branches":sd.progress.get("upgrade_branches",{}),"preset":sd.selected_loadout_preset,"unlocks":sd.get_unlocked_ids(),"support":local_operation_support if operation_preparing else ""})
+	return _sanitize_operation_profile({"rank":sd.get_rank(),"upgrades":sd.progress.get("upgrades",{}),"pack_branches":sd.progress.get("upgrade_branches",{}),"weapon_branches":sd.progress.get("upgrade_branches",{}),"preset":sd.selected_loadout_preset,"unlocks":sd.get_unlocked_ids(),"support":local_operation_support if operation_preparing else ""})
 
 func _operation_support_slots()->Array[int]:
 	var out:Array[int]=[]
@@ -818,6 +828,11 @@ func _freeze_operation_support()->void:
 
 func get_operation_pack_branches(slot:int)->Dictionary:
 	return operation_profiles.get(slot,{}).get("pack_branches",{}).duplicate(true)
+
+func get_operation_weapon_branches(slot:int)->Dictionary:
+	if operation_profiles.has(slot):return operation_profiles[slot].get("weapon_branches",{}).duplicate(true)
+	if slot==get_local_player_index():return local_operation_profile().get("weapon_branches",{})
+	return {}
 
 func get_operation_upgrade_levels(slot:int)->Dictionary:
 	if operation_profiles.has(slot):return operation_profiles[slot].get("upgrades",{}).duplicate(true)
