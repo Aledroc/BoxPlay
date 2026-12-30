@@ -52,8 +52,10 @@ func _process(_delta:float)->void:
   ck(two.branch_id=="b" and two.is_dual_pistol() and two.mag_size==14,"actual actor 2 has paid pair")
   step=3
   if not host:
-   nm.send_client_weapon_action("qa_paid_branch_done",0)
    print("UPGRADE_BRANCH_GUEST_RESULT failures=",failures)
-   await get_tree().create_timer(.7).timeout;get_tree().quit(0 if failures==0 else 1)
- if host and step==3 and done:
-  print("UPGRADE_BRANCH_HOST_RESULT failures=",failures);get_tree().quit(0 if failures==0 else 1)
+   await get_tree().create_timer(.7).timeout;nm.disconnect_network();get_tree().quit(0 if failures==0 else 1)
+  else:
+   # Each runner must independently complete and CI checks both exit codes.
+   # The live game intentionally rejects arbitrary weapon-action IDs.
+   print("UPGRADE_BRANCH_HOST_RESULT failures=",failures)
+   await get_tree().create_timer(15.).timeout;get_tree().quit(0 if failures==0 else 1)
