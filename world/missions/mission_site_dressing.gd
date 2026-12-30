@@ -244,8 +244,105 @@ static func populate(plan:Dictionary)->void:
 			plan.obstacles.append(col)
 	plan["mission_sites"]=sites
 	_populate_side_sites(plan,roads)
+	if str(plan.get("faction",""))==VietnamFaction.ID:_populate_delta_landmarks(plan,roads)
 	plan["site_trails"]=roads
 	plan["site_terraces"]=terraces
+
+# R-3 is a different physical region, not merely a different board texture.
+# These civilian architecture clusters use a private seeded stream, sit off
+# existing trails, and have no objectives, rewards, or enemy-spawn rules.
+static func _delta_landmark_parts(biome:String)->Dictionary:
+	match biome:
+		"rice_paddy":
+			return {"theme":"granary","title":"ЗЕРНОВОЙ ДВОР","parts":[
+				{"role":"granary","art":"delta_granary.svg","width":174.,"foot":Vector2(115,63),"anchor":.82,"shadow_kind":"hut"},
+				{"role":"woven_rack","art":"delta_drying_round.svg","width":69.,"foot":Vector2(45,28),"anchor":.82,"shadow_kind":"samples"},
+				{"role":"harvest_baskets","art":"delta_drying_baskets.svg","width":59.,"foot":Vector2(38,23),"anchor":.83,"shadow_kind":"samples"}]}
+		"swamp":
+			return {"theme":"fishing","title":"РЫБАЦКАЯ ЗАИМКА","parts":[
+				{"role":"fishing_roof","art":"delta_fishing_roof.svg","width":180.,"foot":Vector2(119,66),"anchor":.81,"shadow_kind":"hut"},
+				{"role":"resting_skiff","art":"delta_fishing_skiff.svg","width":101.,"foot":Vector2(79,35),"anchor":.83,"shadow_kind":"samples"},
+				{"role":"woven_baskets","art":"delta_drying_baskets.svg","width":60.,"foot":Vector2(38,23),"anchor":.83,"shadow_kind":"samples"}]}
+		"rocks":
+			return {"theme":"pottery","title":"ГОНЧАРНЫЙ ДВОР","parts":[
+				{"role":"clay_house","art":"delta_pottery_court.svg","width":168.,"foot":Vector2(112,60),"anchor":.83,"shadow_kind":"hut"},
+				{"role":"ceramic_table","art":"delta_ceramic_rack.svg","width":74.,"foot":Vector2(50,27),"anchor":.83,"shadow_kind":"samples"},
+				{"role":"clay_workbench","art":"delta_drying_bench.svg","width":72.,"foot":Vector2(52,23),"anchor":.83,"shadow_kind":"samples"}]}
+		_:
+			return {"theme":"bamboo","title":"БАМБУКОВАЯ МАСТЕРСКАЯ","parts":[
+				{"role":"woven_workshop","art":"delta_bamboo_workshop.svg","width":170.,"foot":Vector2(112,60),"anchor":.82,"shadow_kind":"hut"},
+				{"role":"reed_bundles","art":"delta_reed_stack.svg","width":68.,"foot":Vector2(48,27),"anchor":.83,"shadow_kind":"samples"},
+				{"role":"woven_screen","art":"delta_bamboo_screen.svg","width":79.,"foot":Vector2(58,15),"anchor":.84,"shadow_kind":"samples"}]}
+
+static func _regional_road_gap(pos:Vector2,pad:float,roads:Array)->bool:
+	for road in roads:
+		for j in range(road.size()-1):
+			if Geometry2D.get_closest_point_to_segment(pos,road[j],road[j+1]).distance_to(pos)<pad+20.:return false
+	return true
+
+static func _populate_delta_landmarks(plan:Dictionary,roads:Array[PackedVector2Array])->void:
+	var result:Array[Dictionary]=[]
+	var catalog:=_delta_landmark_parts(str(plan.biome))
+	var candidates:Array[Dictionary]=[]
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=int(plan.seed)^0x45A8FA32
+	# Existing trails only; sample a bounded set once per map. A separate
+	# RNG means no change to the original mission, encounter or loot rolls.
+	for trail in plan.trails:
+		if trail.size()<2:continue
+		var stride:=maxi(1,floori(float(trail.size())/12.))
+		for j in range(0,trail.size()-1,stride):
+			var a:Vector2=trail[j];var b:Vector2=trail[j+1]
+			if a.distance_squared_to(b)<4.:continue
+			var tangent:=a.direction_to(b);var entry:=a.lerp(b,.55)
+			for sign_dir in [-1.,1.]:
+				var normal:=tangent.orthogonal()*float(sign_dir)
+				candidates.append({"entry":entry,"normal":normal,"order":rng.randi()})
+	candidates.sort_custom(func(a,b):return int(a.order)<int(b.order))
+	var external:Dictionary={"index":-999,"optional":false}
+	# At most two clusters, three static colliders each, no per-frame task.
+	for candidate in candidates.slice(0,64):
+		if result.size()>=2:break
+		var mouth:Vector2=candidate.entry
+		var normal:Vector2=candidate.normal
+		var tangent:=normal.orthogonal()
+		for separation in [200.,255.]:
+			var center:Vector2=(mouth+normal*float(separation)).snapped(Vector2(.25,.25))
+			if not _safe(plan,center,28.,external,false):continue
+			if result.any(func(site):return center.distance_to(Vector2(site.center))<720.):continue
+			var parts:Array=[]
+			var offsets:=[normal*98.,normal*28.+tangent*118.,normal*30.-tangent*118.]
+			for i in 3:
+				var desc:Dictionary=catalog.parts[i].duplicate()
+				var at:Vector2=(center+offsets[i]).snapped(Vector2(.25,.25))
+				var foot:Vector2=desc.foot
+				var pad:=maxf(foot.length()*.5+12.,float(desc.width)*.5+3.)
+				if not _safe(plan,at,pad,external,true) or _overlap_part(at,foot,parts) or not _regional_road_gap(at,pad,roads):break
+				desc.pos=at;parts.append(desc)
+			if parts.size()!=3:continue
+			var clear:=true
+			var middle:=mouth.lerp(center,.52)
+			var path:=PackedVector2Array([mouth,middle,center])
+			for n in range(16):
+				var at:=mouth.lerp(center,float(n)/15.)
+				if not _safe(plan,at,18.,external,false) or parts.any(func(p):return at.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+24.):
+					clear=false;break
+			if not clear:continue
+			var sid:=2000+result.size()
+			var bounds:=_compound_bounds(center,parts).grow(-25.)
+			_paint_compound_soil(plan,bounds,sid)
+			plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":center,"target_w":minf(180.,bounds.size.x*.65),"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"delta_landmark_yard","ground_art":true})
+			for part in parts:
+				var at:Vector2=part.pos
+				var foot:Vector2=part.foot
+				plan.props.append({"kind":"site_ground","tex":ROOT+"village_dirt.svg","pos":at,"target_w":maxf(92.,float(part.width)+18.),"ground_stretch_y":1.,"ground_z":-9,"solid":false,"shadow":false,"site_index":sid,"site_role":"delta_landmark_ground_"+str(part.role),"ground_art":true})
+				plan.props.append({"kind":part.shadow_kind,"tex":ROOT+str(part.art),"pos":at,"target_w":part.width,"solid":true,"shadow":true,"site_index":sid,"site_role":"delta_landmark_"+str(part.role),"site_anchor_y":part.anchor,"site_foot":foot})
+				var col:Dictionary={"kind":"site_structure","type":"rect","pos":at,"size":foot,"radius":foot.length()*.5,"rot":0.,"site_index":sid,"site_role":"delta_landmark_"+str(part.role)}
+				plan.chunk_colliders.append(col);plan.obstacles.append(col)
+			roads.append(path)
+			result.append({"index":sid,"theme":catalog.theme,"title":catalog.title,"center":center,"parts":parts,"access_path":path})
+			break
+	plan["delta_landmarks"]=result
 
 # Optional objectives are modest landmarks rather than additional main
 # compounds. The actual chest remains at its original side-objective point.
