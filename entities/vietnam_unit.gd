@@ -69,6 +69,7 @@ func _find_target()->void:
   var dist:=global_position.distance_squared_to(actor.global_position)
   if dist<best:best=dist;current_target=actor
  if not patrol.is_empty() and best>580.*580.:current_target=null
+ AUDIO.contact(self,current_target)
 func _move_game(point:Vector2,delta:float)->void:
  var next:=point
  if is_instance_valid(agent) and CreatureBase.cached_navigation_iteration(agent.get_navigation_map())>0:

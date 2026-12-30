@@ -68,9 +68,9 @@ func instruction()->String:
  if points.size()!=3:return "ПОДОЙДИТЕ К ПОЛЕВОМУ СТОЛУ"
  if received.count(true)==3:return "4/4 · Подтвердите маршрут на полевом столе"
  for i in 3:
-  if not started[i]:return "[E] Прочитайте метку %d · найдено %d/3"%(i+1,received.count(true))
+  if not started[i]:return "[E] Прочитайте метку %d · найдено %d/3"%[i+1,received.count(true)]
  for i in 3:
-  if ready[i] and not received[i]:return "Заберите запись %d · найдено %d/3"%(i+1,received.count(true))
+  if ready[i] and not received[i]:return "Заберите запись %d · найдено %d/3"%[i+1,received.count(true)]
  return "ЧТЕНИЕ МЕТОК · Можно отойти"
 func progress_ratio()->float:
  if done:return 1.
