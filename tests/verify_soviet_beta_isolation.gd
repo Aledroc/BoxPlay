@@ -73,7 +73,7 @@ func _warehouse()->void:
  ck(str(offer.get("title",""))=="ПОЛЕВОЙ СКЛАД С-7  /  РАСКЛАДКА ВЕДОМОСТИ","Soviet first terminal headline")
  var opened:=world._open_field_terminal(p)
  var panel:Control=world._field_terminal
- ck(opened and panel.visible and panel._header.text=="ПОЛЕВОЙ СКЛАД С-7","actual panel faction heading")
+ ck(opened and panel.visible and panel._header.text=="BL-68  ·  ПОЛЕВОЙ СКЛАД С-7","actual panel faction heading")
  await get_tree().process_frame
  await get_tree().process_frame
  var output:=OS.get_environment("BL_BETA_WAREHOUSE_PREVIEW")
