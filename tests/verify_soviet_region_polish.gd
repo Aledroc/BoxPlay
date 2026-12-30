@@ -70,8 +70,8 @@ func _run()->void:
  screen.set_selected_mission(0);await get_tree().process_frame
  screen._layout_map();ck(layout_ok(screen),"compact layout")
  await capture("northern_compact")
- get_window().content_scale_size=Vector2i(1280,720)
- await get_tree().process_frame;await get_tree().process_frame
+ get_window().size=Vector2i(1600,900)
+ for i in 12:await get_tree().process_frame
  screen._layout_map();ck(layout_ok(screen),"wide layout")
  await capture("northern_wide")
  var opts:Array=screen._options.duplicate(true)
