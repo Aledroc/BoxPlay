@@ -12,10 +12,11 @@ const OUTLINE:=Color("#211f19")
 const BOOT:=Color("#34352c")
 const LIGHT:=Color("#b19d75")
 const DOG_ART=[preload("res://assets/factions/soviet/shepherd/shepherd_0.png"),preload("res://assets/factions/soviet/shepherd/shepherd_1.png")]
-const DOG_CELL:=Vector2(152.,116.)
+const DOG_CELL:=Vector2(228.,174.)
 const DOG_FRAME_SIZE:=Vector2(60.8,46.4)
 func _ready()->void:
  _actor=get_parent() as SovietUnit
+ if _actor.role_id=="sov_dog":texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
  _phase=float(_actor.get_instance_id()%13)*.38
  if _actor.role_id not in ["sov_tank","sov_air"]:
   _cast=GameGroundShadow.actor_cast(self)

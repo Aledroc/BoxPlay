@@ -27,6 +27,10 @@ func run()->void:
    for offset in [Vector2(-105,0),Vector2(-50,0),Vector2(5,0),Vector2(60,0),Vector2(110,0),Vector2(-50,-25),Vector2(5,-25),Vector2(60,-25)]:
     if w.is_spawn_pos_walkable(candidate+offset):score+=1
     if is_instance_valid(jungle) and jungle.has_live_brush_near(jungle.to_local(candidate+offset),40.):score-=3
+   var room=w.current_room
+   for record in room._tree_draw_records.values():
+    var canopy:Vector2=record.xf.origin
+    if Rect2(candidate-Vector2(155,20),Vector2(310,100)).has_point(canopy):score-=4
    if score>score_best:center=candidate;score_best=score
  for e in w.enemies():e.queue_free()
  if is_instance_valid(jungle):
@@ -62,7 +66,7 @@ func run()->void:
   dog.visual_root.queue_redraw()
   await capture("dog_trot_%02d"%i)
  var cache:=preload("res://assets/factions/soviet/soviet_visual.gd").DOG_ART
- if cache.size()!=2 or cache[0].get_size()!=Vector2(1672,580) or cache[1].get_size()!=Vector2(1672,580):
+ if cache.size()!=2 or cache[0].get_size()!=Vector2(2508,870) or cache[1].get_size()!=Vector2(2508,870):
   push_error("missing authored dog atlas");get_tree().quit(1);return
  print("SHEPHERD_PASS dogs=",dogs.size()," views=8 frames=11 coats=2 clear_patch=",score_best)
  get_tree().quit(0)

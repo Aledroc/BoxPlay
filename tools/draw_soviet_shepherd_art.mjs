@@ -5,7 +5,7 @@ const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,s
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const norm=a=>mul(a,1/Math.max(1e-8,Math.hypot(...a)));
 const mix=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
-const ink='#16150f';
+const ink='#13110d';
 const palettes=[
 {tan:'#b68b53',dark:'#39362a',light:'#d7b172',cream:'#ccaa76',nose:'#24231c',collar:'#586044',inner:'#9e7550'},
 {tan:'#c29966',dark:'#292820',light:'#e0bd85',cream:'#d4b68b',nose:'#28251e',collar:'#6e583c',inner:'#93714e'}];
@@ -85,7 +85,7 @@ function frame(yaw,frameNo,coat){
  faces.sort((f,g)=>f.d-g.d);
  const polygon=(f,stroke,width)=>'<polygon points="'+f.points.map(p=>p.map(x=>x.toFixed(2)).join(',')).join(' ')+'" fill="'+f.fill+'" stroke="'+stroke+'" stroke-width="'+width+'" stroke-linejoin="round"/>';
  // Native style: solid ink silhouette, not soft gradient/plastic shading.
- let outline=faces.filter(f=>!f.detail).map(f=>polygon({...f,fill:ink},ink,1.7)).join('');
+ let outline=faces.filter(f=>!f.detail).map(f=>polygon({...f,fill:ink},ink,2.4)).join('');
  let fill=faces.map(f=>polygon(f,'none',0)).join('');
  let details='';
  const line=(list,col,width)=>'<polyline points="'+list.map(proj).map(p=>p.map(x=>x.toFixed(2)).join(',')).join(' ')+'" fill="none" stroke="'+col+'" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="round"/>';
@@ -101,10 +101,19 @@ function frame(yaw,frameNo,coat){
   }
  }
  if(yaw>1.2){
+  // The head is deliberately legible in the top-down frontal pose, like
+  // Black Lotus's broadened native character head silhouettes.
+  const [x,y]=proj([19.5,0,22.0+bounce]);
+  const pp=(points,fill,stroke=ink,sw=.75)=>'<polygon points="'+points.map(p=>(p[0]+x).toFixed(2)+','+(p[1]+y).toFixed(2)).join(' ')+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'" stroke-linejoin="round"/>';
+  details+=pp([[-5.1,-3.7],[-7.6,-11.1],[-1.9,-5.7]],c.dark);
+  details+=pp([[5.1,-3.7],[7.6,-11.1],[1.9,-5.7]],c.dark);
+  details+=pp([[-5.3,-4.5],[-3.4,-5.2],[3.4,-5.2],[5.3,-4.5],[5.4,1.2],[2.5,4.0],[-2.5,4.0],[-5.4,1.2]],c.tan);
+  details+=pp([[-3.4,-5.2],[3.4,-5.2],[4.2,-2.8],[1.8,.7],[-1.8,.7],[-4.2,-2.8]],c.dark,'none',0);
+  details+=pp([[-2.5,2.5],[2.5,2.5],[2.1,5.3],[-2.1,5.3]],c.nose,ink,.65);
   for(let side of [-1,1]){
-   const e=proj([20.9,side*2.75,22.8+bounce]);
-   details+='<path d="M'+(e[0]-.85).toFixed(2)+' '+(e[1]-.6).toFixed(2)+' h1.7 v1.45 h-1.7Z" fill="'+ink+'"/>';
-   details+='<path d="M'+(e[0]-.8).toFixed(2)+' '+(e[1]-1.25).toFixed(2)+' h1.5" stroke="'+c.light+'" stroke-width=".6"/>';
+   let xx=side*3.1;
+   details+=pp([[xx-.85,-.75],[xx+.85,-.75],[xx+.85,.75],[xx-.85,.75]],ink,'none',0);
+   details+=pp([[xx-.9,-1.7],[xx+.9,-1.65],[xx+.55,-1.1],[xx-.65,-1.15]],c.light,'none',0);
   }
  }
  return outline+fill+details;
@@ -112,7 +121,7 @@ function frame(yaw,frameNo,coat){
 function atlas(coat){
  let g='';
  for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++)g+='<g transform="translate('+col*W+' '+row*H+')">'+frame(VIEWS[row],col-1,coat)+'</g>';
- return '<svg xmlns="http://www.w3.org/2000/svg" width="'+(W*COLS*2)+'" height="'+(H*ROWS*2)+'" viewBox="0 0 '+W*COLS+' '+H*ROWS+'">'+g+'</svg>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+(W*COLS*3)+'" height="'+(H*ROWS*3)+'" viewBox="0 0 '+W*COLS+' '+H*ROWS+'">'+g+'</svg>';
 }
 let out=process.argv[2]||'/tmp/dog_art';
 fs.mkdirSync(out,{recursive:true});
