@@ -149,11 +149,14 @@ func _complete_game_event()->void:
    admitted+=1
    if admitted>=4:break
   event_kind="";event_point=Vector2.INF;return
- var radius:=50. if event_kind=="gong" else (36. if event_kind in ["tree","trap"] else 30.)
+ if event_kind=="trap":
+  var world:=get_tree().current_scene as MissionWorld
+  if is_instance_valid(world):world.spawn_delta_trap(center,self)
+  event_kind="";event_point=Vector2.INF;return
+ var radius:=50. if event_kind=="gong" else (36. if event_kind=="tree" else 30.)
  for actor in CreatureBase.get_cached_living_players(get_tree()):
   if not is_instance_valid(actor) or actor.is_dead or actor.global_position.distance_squared_to(center)>radius*radius:continue
-  if event_kind=="trap":actor.apply_status(DamageSystem.STATUS_SLOW,1.4,self)
-  else:actor.take_damage(18. if event_kind=="gong" else 9.,self,Vector2.ZERO,"delta_game_event")
+  actor.take_damage(18. if event_kind=="gong" else 9.,self,Vector2.ZERO,"delta_game_event")
  AUDIO.action(self,"finish")
  if event_kind=="gong":die()
  event_kind="";event_point=Vector2.INF

@@ -1,0 +1,39 @@
+class_name DeltaTrapEffect
+extends Node2D
+## Purely fictional game status zone. Host alone checks game player HP.
+const ART:=preload("res://assets/factions/vietnam/trap_marker.svg")
+var visual_replica:=false
+var remaining:=9.
+var spent:=false
+var scan_left:=0.
+var source_owner:Node2D
+func _ready()->void:
+ add_to_group("delta_game_traps")
+func _process(delta:float)->void:
+ remaining=maxf(0.,remaining-delta)
+ if remaining<=0.:
+  if not visual_replica:queue_free()
+  return
+ queue_redraw()
+ if visual_replica or spent:return
+ scan_left-=delta
+ if scan_left>0.:return
+ scan_left=.15
+ for actor in CreatureBase.get_cached_living_players(get_tree()):
+  if not is_instance_valid(actor) or actor.is_dead:continue
+  if actor.global_position.distance_squared_to(global_position)>30.*30.:continue
+  spent=true;remaining=.55
+  actor.apply_status(DamageSystem.STATUS_SLOW,1.4,source_owner if is_instance_valid(source_owner) else null)
+  preload("res://scripts/audio/vietnam_audio.gd").local_play(self,"trap",global_position)
+  var nm:=get_node_or_null("/root/NetworkManager")
+  if is_instance_valid(nm) and nm.is_host():nm.send_world_event("delta_action_sound",{"cue":"trap","pos":global_position})
+  break
+func _draw()->void:
+ draw_texture_rect(ART,Rect2(Vector2(-17,-12),Vector2(34,24)),false,Color(1.,1.,1.,.55 if spent else 1.))
+ if spent:
+  draw_arc(Vector2.ZERO,14.,.2,2.4,14,Color("#b7a577",.58),1.2,true)
+func network_visual_state()->PackedFloat32Array:return PackedFloat32Array([remaining,1. if spent else 0.])
+func apply_network_presentation(state:PackedFloat32Array)->void:
+ if state.size()!=2:return
+ remaining=clampf(state[0],0.,9.);spent=state[1]>.5
+ queue_redraw()

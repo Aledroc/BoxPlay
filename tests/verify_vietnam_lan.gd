@@ -33,6 +33,7 @@ func _process(_delta:float)->void:
     var art:Sprite2D=z.visual_root._body_rig.get_part("forearm_left")
     z.take_localized_damage(15.,null,Vector2.ZERO,"arm_left",art.global_position,Vector2.RIGHT,"bullet",true,"forearm_left")
     z.apply_limb_mask(16,true,Vector2.RIGHT,z.global_position);z.apply_status(DamageSystem.STATUS_BURN,4.)
+  mission.spawn_delta_trap(center+Vector2(160.,0.),null)
   mission.mission_state["qa_delta_center"]=center;mission.mission_state["qa_delta_stage"]=1
   step=2
   print("DELTA_LAN_HOST_PASS")
@@ -45,6 +46,9 @@ func _process(_delta:float)->void:
    if e is VietnamUnit and e.get_meta("network_visual_puppet",false) and e.role_visual_active():
     found[e.role_id]=true
     if e.role_id=="vn_bamboo":wound=e.has_lost_limb("leg_right") and not e.visual_root._body_rig.get_part("foot_right").visible and int(e.trauma_state.get("forearm_left@cells",0))!=0 and is_instance_valid(e.get_node_or_null("ActorBurn"))
-  if found.size()==7 and mission.is_vietnam_operation() and wound:
+  var trap_visual:=false
+  for trap in get_tree().get_nodes_in_group("delta_game_traps"):
+   if trap is DeltaTrapEffect and trap.visual_replica:trap_visual=true
+  if found.size()==7 and mission.is_vietnam_operation() and wound and trap_visual:
    print("DELTA_LAN_CLIENT_PASS classes=",found.size()," injuries=",wound)
    step=2;nm.disconnect_network();get_tree().quit()

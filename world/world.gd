@@ -1919,6 +1919,7 @@ func _classify_net_node(node: Node) -> String:
 	if node is SmokeCloudEffect and node.duration>=2.:return "zone_smoke"
 	if node is EnvironmentFire and not node.campfire:return "zone_fire"
 	if node is FlareLightEffect:return "zone_flare"
+	if node is DeltaTrapEffect:return "zone_delta_trap"
 	if node is FurryMech:return "vehicle:mech"
 	if node.has_meta("mission_prop_kind"):return "mission_prop:"+str(node.get_meta("mission_prop_kind"))
 	if node is PlayerEntity:
@@ -2025,6 +2026,7 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	if kind=="zone_smoke" and node is SmokeCloudEffect:return node.network_visual_state()
 	if kind=="zone_fire" and node is EnvironmentFire:return node.network_visual_state()
 	if kind=="zone_flare" and node is FlareLightEffect:return node.network_visual_state()
+	if kind=="zone_delta_trap" and node is DeltaTrapEffect:return node.network_visual_state()
 	if kind=="mine" and node is ProximityMine:
 		return PackedInt32Array([int(node.is_armed)|int(node.is_triggered)*2,1 if node.catalog_art=="mission" else (2 if node.catalog_art=="claymore" else 0),roundi(maxf(0.,node.detonate_timer)*1000.)])
 	if kind=="barrel" and node is Barrel:
@@ -2043,7 +2045,7 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	return null
 
 func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
-	if kind in ["zone_smoke","zone_fire","zone_flare"]:
+	if kind in ["zone_smoke","zone_fire","zone_flare","zone_delta_trap"]:
 		node.global_position=pos
 		if entry.size()>=5 and entry[4] is PackedFloat32Array:node.apply_network_presentation(entry[4])
 		return
@@ -2102,6 +2104,9 @@ func _create_net_object(kind: String, id: int, pos: Vector2, _entry:Array=[]) ->
 		smoke.visual_replica=true;smoke.duration=data[0];smoke.start_scale=data[1];smoke.end_scale=data[2];smoke.hold_fraction=data[3]
 		entities.add_child(smoke);smoke.global_position=pos;smoke.apply_network_presentation(data)
 		return smoke
+	if kind=="zone_delta_trap":
+		if _entry.size()<5 or not _entry[4] is PackedFloat32Array or _entry[4].size()!=2:return null
+		var trap:=DeltaTrapEffect.new();trap.visual_replica=true;entities.add_child(trap);trap.global_position=pos;trap.apply_network_presentation(_entry[4]);return trap
 	if kind=="zone_flare":
 		if _entry.size()<5 or not _entry[4] is PackedFloat32Array or _entry[4].size()!=3:return null
 		var flare_data:PackedFloat32Array=_entry[4]

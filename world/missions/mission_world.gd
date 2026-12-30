@@ -4489,6 +4489,12 @@ func spawn_vietnam(pos:Vector2,role:String)->VietnamUnit:
 	unit.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index));_connect_enemy_death(unit)
 	return unit
 
+func spawn_delta_trap(point:Vector2,owner:Node2D)->DeltaTrapEffect:
+	if _is_lan_client() or not point.is_finite() or not is_instance_valid(entities):return null
+	if get_tree().get_node_count_in_group("delta_game_traps")>=12:return null
+	var trap:=DeltaTrapEffect.new();trap.source_owner=owner;entities.add_child(trap);trap.global_position=point
+	return trap
+
 func present_delta_warning(point:Vector2,duration:float,kind:String,replica:bool=false)->void:
 	if not point.is_finite() or not kind in ["tree","trap","gong"]:return
 	if get_tree().get_node_count_in_group("delta_game_warning")>=16:return
