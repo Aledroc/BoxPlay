@@ -1,0 +1,3 @@
+# Sound candidates, not activated
+
+13 game SFX edits of authorized existing BoxPlay recordings (R227 per-role SFX, recorded Jeep motor, weather wind, Drop Air, heavy reload, armor-wall impact foley, gravel, and the public-domain dog bark already stored in the repository). New processing uses filters, timing, pitch changes, and original nonmusical noise; no external recordings or music. These are stylized fictional game cues, not recordings of specific real-world equipment. Keep existing music and other faction sound banks unchanged. Await owner audition before connecting these clips to Soviet runtime. Original assets remain untouched.
