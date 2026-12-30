@@ -27,6 +27,7 @@ var catalog_id: String=""
 var branch_id: String = ""
 var branch_snapshot_locked:=false
 var game_effect_context:Dictionary={}
+var game_support_perks:Array=[]
 var configured_radius:=0.0
 var game_effect_time_mult:=1.0
 # Optional point selected on the 2D game map. Travel is an arcade animation,
@@ -199,7 +200,7 @@ func _resolve_branch_id() -> String:
 
 
 func _attach_smoke_branch_aura(cloud: Node2D, eff_branch: String, aura_radius: float) -> void:
-	if eff_branch != "a" and eff_branch != "b":
+	if eff_branch != "b":
 		return
 	var owner_ref := source_owner
 	var tick_timer := Timer.new()
@@ -216,21 +217,13 @@ func _attach_smoke_branch_aura(cloud: Node2D, eff_branch: String, aura_radius: f
 		if tree == null:
 			return
 		var r_sq := aura_radius * aura_radius
-		if eff_branch == "a":
-			for p in tree.get_nodes_in_group("players"):
-				if not (p is Node2D) or not is_instance_valid(p) or bool(p.get("is_dead")):
-					continue
-				if cloud.global_position.distance_squared_to((p as Node2D).global_position) <= r_sq:
-					if p.has_method("heal"):
-						p.heal(4.0)
-		elif eff_branch == "b":
-			for e in tree.get_nodes_in_group("enemies"):
-				if not (e is CreatureBase) or not is_instance_valid(e) or e.is_dead or e.get_meta("network_visual_puppet", false):
-					continue
-				if cloud.global_position.distance_squared_to(e.global_position) <= r_sq:
-					var att: Node = owner_ref if is_instance_valid(owner_ref) else null
-					e.take_damage_info(DamageSystem.make_hit(8.0, 0, DamageSystem.TYPE_CHEMICAL, att, DamageSystem.ZONE_BODY, Vector2.ZERO, Vector2.ZERO, false, DamageSystem.STATUS_SLOW, 1.2))
-					e.apply_status(DamageSystem.STATUS_SLOW, 1.2, att)
+		for e in tree.get_nodes_in_group("enemies"):
+			if not (e is CreatureBase) or not is_instance_valid(e) or e.is_dead or e.get_meta("network_visual_puppet", false):
+				continue
+			if cloud.global_position.distance_squared_to(e.global_position) <= r_sq:
+				var att: Node = owner_ref if is_instance_valid(owner_ref) else null
+				e.take_damage_info(DamageSystem.make_hit(8.0, 0, DamageSystem.TYPE_CHEMICAL, att, DamageSystem.ZONE_BODY, Vector2.ZERO, Vector2.ZERO, false, DamageSystem.STATUS_SLOW, 1.2))
+				e.apply_status(DamageSystem.STATUS_SLOW, 1.2, att)
 	)
 	cloud.add_child(tick_timer)
 
@@ -257,6 +250,8 @@ func explode() -> void:
 				cloud.end_scale=explosion_radius*2.0/134.0
 				cloud.hold_fraction=.72
 				cloud.infected_disorientation=true
+				cloud.medical_healing="m18_a1" in game_support_perks
+				cloud.medical_cover="m18_a2" in game_support_perks
 			if eff_branch == "a":
 				cloud.modulate = Color(0.35, 0.95, 0.45, 1.0)
 			elif eff_branch == "b":
@@ -269,6 +264,8 @@ func explode() -> void:
 		queue_free()
 		return
 	if catalog_id=="m34_wp":
+		if "m34_b2" in game_support_perks and get_parent():
+			FlareLightEffect.spawn(get_parent(),global_position,8.0,160.0,false)
 		var fire:=EnvironmentFire.new()
 		fire.fire_size=explosion_radius*.30
 		fire.burn_duration=8.0*game_effect_time_mult
