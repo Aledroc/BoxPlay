@@ -3,10 +3,9 @@ extends RefCounted
 
 ## One location for the complete personal game profile. The OS chooses
 ## Documents (including a redirected/localized Windows Documents folder).
-## The beta-only user:// directory is the sole fallback and migration source.
-## Never load or copy stable Documents or stable app-data implicitly.
+## The former user:// path is retained as a fallback and migration source.
 const LEGACY_PATH:="user://settings.cfg"
-const FOLDER:="Black Lotus Delta Beta"
+const FOLDER:="Black Lotus"
 const FILE_NAME:="settings.cfg"
 static var _active:Dictionary={}
 
@@ -47,7 +46,7 @@ static func is_fallback()->bool:
 	return bool(_active.fallback)
 
 static func _fallback(legacy_path:String,reason:String)->Dictionary:
-	push_warning("Black Lotus Delta Beta profile: "+reason+"; using previous local profile path.")
+	push_warning("Black Lotus profile: "+reason+"; using previous local profile path.")
 	return {"path":legacy_path,"fallback":true,"migrated":false,"status":"Документы недоступны: "+reason+". Сохранения остаются в прежней локальной папке."}
 
 static func _valid_config(path:String)->bool:
@@ -100,9 +99,9 @@ static func resolve_paths(documents:String,legacy_path:String)->Dictionary:
 	var folder:=documents.path_join(FOLDER)
 	var target:=folder.path_join(FILE_NAME)
 	if not DirAccess.dir_exists_absolute(folder) and DirAccess.make_dir_recursive_absolute(folder)!=OK:
-		return _fallback(legacy_path,"не удалось создать "+FOLDER)
+		return _fallback(legacy_path,"не удалось создать Black Lotus")
 	if not _can_write_folder(folder):return _fallback(legacy_path,"нет доступа к папке")
-	var status:="Сохранения: Документы / "+FOLDER
+	var status:="Сохранения: Документы / Black Lotus"
 	if FileAccess.file_exists(target):
 		# Documents is authoritative once it exists: never replace it with a
 		# legacy file, even if an old build wrote to its previous location.

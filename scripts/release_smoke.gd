@@ -143,6 +143,16 @@ func _check_export_sound()->bool:
 				return false
 			count+=1
 		print("RELEASE_SMOKE_SOVIET_AUDIO_PASS clips=",count)
+	if "--delta" in OS.get_cmdline_user_args():
+		var delta_audio:=preload("res://scripts/audio/vietnam_audio.gd")
+		var count:=0
+		for id in delta_audio.CUES:
+			var clip:=load("res://assets/factions/vietnam/audio/"+str(id)+".wav") as AudioStream
+			if not is_instance_valid(clip) or clip.get_length()<=.05:
+				_fail("missing exported Delta cue: "+str(id))
+				return false
+			count+=1
+		print("RELEASE_SMOKE_DELTA_AUDIO_PASS clips=",count)
 	return true
 
 func _frames(count: int) -> void:
@@ -163,19 +173,26 @@ func run(lobby: Node) -> void:
 	if "--mission" not in OS.get_cmdline_user_args():
 		get_tree().quit()
 		return
-	var soviet_requested := "--soviet" in OS.get_cmdline_user_args()
-	if soviet_requested:
-		lobby._on_operation_front_picked(true)
+	var front:=VietnamFaction.ID if "--delta" in OS.get_cmdline_user_args() else (SovietFaction.SOVIET if "--soviet" in OS.get_cmdline_user_args() else SovietFaction.INFECTED)
+	if lobby._faction_choice!=front:
+		lobby._on_operation_faction_picked(front)
 	else:
 		lobby._open_operation_list()
 	await _frames(5)
 	if lobby._operation_options.size() != 4:
 		_fail("operation offers")
 		return
-	var option: Dictionary = lobby._operation_options[0]
-	if soviet_requested and SovietFaction.from_seed(int(option.get("seed", 0))) != SovietFaction.SOVIET:
-		_fail("beta operation offer not C-7")
+	var biomes:Dictionary={}
+	for offer in lobby._operation_options:
+		var seed_value:=int(offer.get("seed",0))
+		if FactionRegistry.from_seed(seed_value)!=front:
+			_fail("mixed front operation offer")
+			return
+		biomes[MapNoise.dominant_for(seed_value)]=true
+	if biomes.size()!=4:
+		_fail("four biome offers")
 		return
+	var option: Dictionary = lobby._operation_options[0]
 	print("RELEASE_SMOKE_OPERATION seed=", option.get("seed"), " level=", lobby.selected_difficulty + 1)
 	lobby._on_operation_picked(0)
 	lobby._on_operation_start_requested(0)
@@ -195,8 +212,8 @@ func run(lobby: Node) -> void:
 	if not is_instance_valid(mission) or not mission is MissionWorld:
 		_fail("mission not entered")
 		return
-	if soviet_requested and not mission.is_soviet_operation():
-		_fail("beta mission not C-7")
+	if str(mission.plan.get("faction",""))!=front:
+		_fail("mission front does not match selected board")
 		return
 	var suspended := false
 	for i in 3600:
@@ -212,6 +229,9 @@ func run(lobby: Node) -> void:
 		_fail("landing incomplete: phase=%s suspended=%s HUD=%s" % [mission.phase, suspended, mission._intro_hud_alpha])
 		return
 	print("RELEASE_SMOKE_MISSION_PASS phase=", mission.phase, " HUD=", mission._intro_hud_alpha)
-	if soviet_requested:
+	print("RELEASE_SMOKE_FRONT_PASS faction=",front)
+	if front==SovietFaction.SOVIET:
 		print("RELEASE_SMOKE_SOVIET_PASS")
+	elif front==VietnamFaction.ID:
+		print("RELEASE_SMOKE_DELTA_PASS")
 	get_tree().quit()

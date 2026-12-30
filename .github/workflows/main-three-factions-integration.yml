@@ -1,0 +1,103 @@
+name: Main three-faction integration
+on:
+  push:
+    branches: [qa/main-three-factions-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire verified engine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Scenario 1 - original stable profile identity and backup
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/profile-fixture"
+          export BLACK_LOTUS_QA_PROFILE_ROOT="$ROOT" HOME="$ROOT/home" XDG_DATA_HOME="$ROOT/data" XDG_CONFIG_HOME="$ROOT/config"
+          mkdir -p "$HOME/Documents/Black Lotus" "$HOME/Documents/Black Lotus Soviet Beta" "$HOME/Documents/Black Lotus Delta Beta" "$XDG_DATA_HOME/Godot/app_userdata/Boxhead 2Play" "$XDG_CONFIG_HOME"
+          printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$XDG_CONFIG_HOME/user-dirs.dirs"
+          cat > "$HOME/Documents/Black Lotus/settings.cfg" <<'CFG'
+          [meta]
+          schema_version=2
+          [profile]
+          player_name="QA-STABLE"
+          player_skin="mando"
+          [audio]
+          master_volume=0.31
+          [progress]
+          version=2
+          rank=2
+          xp=1234
+          samples={"dogtag": 7, "intel": 0, "blackbox": 0}
+          [controls]
+          controls_version=2
+          [controls_p1]
+          move_up=73
+          [future_section]
+          unknown="keep-me"
+          CFG
+          printf '[profile]\nplayer_name="LEGACY-CONFLICT"\n' > "$XDG_DATA_HOME/Godot/app_userdata/Boxhead 2Play/settings.cfg"
+          printf '[profile]\nplayer_name="SOVIET-BETA"\n' > "$HOME/Documents/Black Lotus Soviet Beta/settings.cfg"
+          printf '[profile]\nplayer_name="DELTA-BETA"\n' > "$HOME/Documents/Black Lotus Delta Beta/settings.cfg"
+          sha256sum "$HOME/Documents/Black Lotus Soviet Beta/settings.cfg" "$HOME/Documents/Black Lotus Delta Beta/settings.cfg" > "$ROOT/beta.sha"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 45 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_main_faction_profile.tscn > "$RUNNER_TEMP/profile.log" 2>&1 || { cat "$RUNNER_TEMP/profile.log"; exit 1; }
+          cat "$RUNNER_TEMP/profile.log"
+          grep -q '^MAIN_PROFILE_RESULT failed=false' "$RUNNER_TEMP/profile.log"
+          sha256sum --check "$ROOT/beta.sha"
+          grep -Fx 'config/name="Black Lotus"' project.godot
+          grep -Fx 'config/custom_user_dir_name="Godot/app_userdata/Boxhead 2Play"' project.godot
+          grep -Fx 'config/version="1.4.18"' project.godot
+          grep -q 'LAN_PROTOCOL_VERSION:=161' scripts/autoload/NetworkManager.gd
+          if grep -q BETA_UPDATES_DISABLED scripts/autoload/Updater.gd; then exit 1; fi
+      - name: Scenario 2 - normal lobby, four offers, real landing for all three fronts
+        run: |
+          set -euo pipefail
+          for front in infected soviet vietnam; do
+            root="$RUNNER_TEMP/mission-$front"
+            mkdir -p "$root/home/Documents" "$root/config"
+            export HOME="$root/home" XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config"
+            args=()
+            if [ "$front" = soviet ]; then args=(--soviet); fi
+            if [ "$front" = vietnam ]; then args=(--delta); fi
+            BLACK_LOTUS_RELEASE_SMOKE=1 timeout 110 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 -- --release-smoke --mission "${args[@]}" > "$RUNNER_TEMP/$front.log" 2>&1 || { cat "$RUNNER_TEMP/$front.log"; exit 1; }
+            cat "$RUNNER_TEMP/$front.log"
+            grep -q '^RELEASE_SMOKE_MISSION_PASS' "$RUNNER_TEMP/$front.log"
+            grep -q "^RELEASE_SMOKE_FRONT_PASS faction=$front" "$RUNNER_TEMP/$front.log"
+          done
+      - name: Scenario 3 - compatible LAN and rejection of older build
+        run: |
+          set -euo pipefail
+          for mode in compatible incompatible; do
+            root="$RUNNER_TEMP/lan-$mode";mkdir -p "$root/host/Documents" "$root/client/Documents"
+            if [ "$mode" = compatible ]; then scene=verify_delta_zone_close_lan; else scene=verify_main_version_reject; fi
+            HOME="$root/host" XDG_DATA_HOME="$root/host/data" XDG_CONFIG_HOME="$root/host/config" timeout 85 "$GODOT" --headless --path "$GITHUB_WORKSPACE" "res://tests/$scene.tscn" > "$root/host.log" 2>&1 &
+            h=$!
+            sleep 1
+            HOME="$root/client" XDG_DATA_HOME="$root/client/data" XDG_CONFIG_HOME="$root/client/config" timeout 85 "$GODOT" --headless --path "$GITHUB_WORKSPACE" "res://tests/$scene.tscn" -- --client > "$root/client.log" 2>&1 &
+            c=$!
+            set +e
+            wait "$c";cs=$?;wait "$h";hs=$?
+            set -e
+            cat "$root/host.log" "$root/client.log"
+            test "$cs" = 0 && test "$hs" = 0
+            if [ "$mode" = compatible ]; then
+              grep -q '^DELTA_CLOSE_LAN_HOST_PASS' "$root/host.log"
+              grep -q '^DELTA_CLOSE_LAN_CLIENT_PASS' "$root/client.log"
+            else
+              grep -q '^MAIN_VERSION_REJECT_PASS host' "$root/host.log"
+              grep -q '^MAIN_VERSION_REJECT_PASS guest' "$root/client.log"
+            fi
+          done

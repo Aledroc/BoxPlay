@@ -98,7 +98,7 @@ static func create_versioned_backup(source_path: String, version_tag: String) ->
 
 
 static func _is_profile_path(path:String)->bool:
-	return path==DEFAULT_SAVE_PATH or (path.is_absolute_path() and path.get_file()=="settings.cfg" and path.get_base_dir().get_file()=="Black Lotus Soviet Beta")
+	return path==DEFAULT_SAVE_PATH or (path.is_absolute_path() and path.get_file()=="settings.cfg" and path.get_base_dir().get_file()=="Black Lotus")
 
 
 static func _backup_dir_for(path:String)->String:
