@@ -116,7 +116,7 @@ func _refresh_context()->void:
 		var distance:float=enemy.global_position.distance_squared_to(at)
 		if distance>=NEAR_DISTANCE*NEAR_DISTANCE:continue
 		danger+=1.-sqrt(distance)/NEAR_DISTANCE
-		if distance<closest:
+		if distance<closest and not enemy is SovietUnit:
 			closest=distance;_nearest_enemy=enemy
 	_threat_target=clampf(danger/7.,0.,1.)
 	if is_instance_valid(_nearest_enemy):_threat_target=maxf(_threat_target,.30*(1.-sqrt(closest)/NEAR_DISTANCE))

@@ -15,6 +15,7 @@ extends Control
 
 signal mission_picked(index: int)
 signal difficulty_picked(index: int)
+signal front_picked(soviet: bool)
 signal start_requested(index: int)
 signal loadout_changed(loadout: Array)
 signal ready_changed(ready: bool)
@@ -190,6 +191,8 @@ var _diff_desc:Label
 var _sector_preview:TextureRect
 var _sector_caption:Label
 var _board_header:Label
+var _front_strip:HBoxContainer
+var _front_buttons:Array[Button]=[]
 var _board_legend:Label
 var _start_button: Button = null
 var _waiting_label: Label = null
@@ -244,6 +247,7 @@ func open_operation(options: Array, host: bool) -> void:
 	is_host = host
 	selected_index = -1
 	_rebuild_pins(options)
+	_refresh_front()
 	_refresh_difficulty()
 	_set_phase("operation")
 	visible = true
@@ -367,9 +371,18 @@ func _build_operation_phase() -> void:
 	_board_art.anchor_right=.62;_board_art.anchor_bottom=1.0;_board_art.offset_left=10;_board_art.offset_top=68;_board_art.offset_right=-8;_board_art.offset_bottom=-58
 	_board_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(_board_art)
-	_board_header=_mk_label("ДЕЛЬТА-9  /  ЧЕТЫРЕ РАЙОНА",12,Color("#cbbd91"))
-	_board_header.offset_left=14;_board_header.offset_top=47;_board_header.offset_right=410;_board_header.offset_bottom=66
+	_board_header=_mk_label("ФРОНТ",12,Color("#cbbd91"))
+	_board_header.offset_left=14;_board_header.offset_top=47;_board_header.offset_right=88;_board_header.offset_bottom=66
 	add_child(_board_header)
+	_front_strip=HBoxContainer.new();_front_strip.name="FrontSelector"
+	_front_strip.anchor_right=.62;_front_strip.offset_left=90;_front_strip.offset_top=43;_front_strip.offset_right=-8;_front_strip.offset_bottom=68
+	_front_strip.add_theme_constant_override("separation",5);add_child(_front_strip)
+	for i in 2:
+		var btn:=Button.new();btn.name="InfectedFront" if i==0 else "SovietFront"
+		btn.text="ЗАРАЖЁННЫЕ" if i==0 else "СОВЕТСКИЕ ВОЙСКА"
+		_apply_small_button(btn,11);btn.custom_minimum_size=Vector2(92,24);btn.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		btn.toggle_mode=true;btn.focus_mode=Control.FOCUS_NONE
+		btn.pressed.connect(_on_front_pressed.bind(i==1));_front_strip.add_child(btn);_front_buttons.append(btn)
 	_board_legend=_mk_label("◆  Выбранный район   ·   ◇  Доступный район",12,VietnamTheme.COL_CREAM)
 	_board_legend.anchor_top=1;_board_legend.anchor_bottom=1;_board_legend.offset_left=14;_board_legend.offset_right=440;_board_legend.offset_top=-40;_board_legend.offset_bottom=-12
 	add_child(_board_legend)
@@ -915,10 +928,10 @@ func _refresh_operation_info() -> void:
 	if not _summary_cache.has(key):_summary_cache[key]=MissionGenerator.generate_summary(seed_value,level)
 	var briefing:Dictionary=_summary_cache[key]
 	_sector_preview.texture=NATIVE_SECTORS.get(str(briefing.sector_id),TEX_ISLAND)
-	_sector_caption.text="РАЗВЕДКА  /  "+MapNoise.TITLES[MapNoise.dominant_for(seed_value)].to_upper()
+	_sector_caption.text=SovietFaction.region_name(SovietFaction.from_seed(seed_value))+" / "+MapNoise.TITLES[MapNoise.dominant_for(seed_value)].to_upper()
 	_op_stations_label.text="%d ГЛАВНЫХ  /  %d ПОБОЧНЫХ"%[int(briefing.station_count),int(briefing.side_objective_count)]
 	var biome_id:=MapNoise.dominant_for(seed_value)
-	_op_modifiers_label.text="%s  ·  %s  ·  %s"%[MapNoise.TITLES[biome_id].to_upper(),"НОЧЬ" if bool(briefing.is_night) else "ДЕНЬ",diff_title]
+	_op_modifiers_label.text="%s  ·  %s  ·  %s"%[SovietFaction.title(SovietFaction.from_seed(seed_value)), "НОЧЬ" if bool(briefing.is_night) else "ДЕНЬ",diff_title]
 	var rows:Array[String]=["ГЛАВНЫЕ ЦЕЛИ"]
 	for st in briefing.stations:
 		rows.append("◆ %s   /   %s"%[str(st.codename),str(st.objective.title)])
@@ -927,7 +940,7 @@ func _refresh_operation_info() -> void:
 	if _op_briefing_label:
 		var dispatch:=""
 		if not briefing.stations.is_empty():
-			dispatch="ШТАБ «ЛОТОС-СЕВЕР» / ГРУППА ЧЁРНОГО ЛОТОСА\nРайон: "+MapNoise.TITLES[biome_id]+". Выполняйте главные цели в любом порядке, по одной. Затем возвращайтесь к эвакуации. Остальные находки — по возможности."
+			dispatch="ШТАБ «ЛОТОС-СЕВЕР» / "+SovietFaction.region_name(SovietFaction.from_seed(seed_value))+"\nРайон: "+MapNoise.TITLES[biome_id]+". Выполняйте главные цели в любом порядке, по одной. Затем возвращайтесь к эвакуации. Остальные находки — по возможности."
 		_op_briefing_divider.visible=not dispatch.is_empty()
 		_op_briefing_label.visible=not dispatch.is_empty()
 		_op_briefing_label.text=dispatch
@@ -984,6 +997,23 @@ func _map_point(u: float, v: float) -> Vector2:
 # ==============================================================================
 # DIFFICULTY
 # ==============================================================================
+
+func _refresh_front()->void:
+	var soviet:=not _options.is_empty() and SovietFaction.from_seed(int(_options[0].get("seed",0)))==SovietFaction.SOVIET
+	for i in _front_buttons.size():
+		var btn:Button=_front_buttons[i]
+		btn.set_pressed_no_signal((i==1)==soviet)
+		btn.disabled=not is_host
+	if _board_art:
+		_board_art.texture=preload("res://assets/factions/soviet/region_map.svg") if soviet else TEX_COMMAND_BOARD
+		_board_art.modulate=Color.WHITE
+	if _board_legend:
+		_board_legend.text="СЕВЕРНЫЙ РУБЕЖ · СЕКТОР С-7" if soviet else "ДЕЛЬТА-9 · ЧЕТЫРЕ РАЙОНА"
+
+func _on_front_pressed(soviet:bool)->void:
+	if not is_host:return
+	_refresh_front()
+	front_picked.emit(soviet)
 
 func _refresh_difficulty() -> void:
 	if not is_instance_valid(_diff_label):return
@@ -1224,6 +1254,7 @@ func _set_phase(phase: String) -> void:
 			_map_layer.visible = false
 			_board_art.visible=false
 			_board_header.visible=false;_board_legend.visible=false
+			if _front_strip:_front_strip.visible=false
 			_board_backdrop.visible=false
 			_op_info_panel.visible = false
 			_diff_panel.visible = false
@@ -1235,6 +1266,7 @@ func _set_phase(phase: String) -> void:
 			_map_layer.visible = true
 			_board_art.visible=true
 			_board_header.visible=true;_board_legend.visible=true
+			if _front_strip:_front_strip.visible=true
 			_board_backdrop.visible=true
 			_op_info_panel.visible = true
 			_diff_panel.visible = true

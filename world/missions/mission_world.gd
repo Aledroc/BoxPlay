@@ -68,6 +68,9 @@ const RECALL_EXTRACTION_DURATION := 120.0
 
 ## Set by whoever starts the run, before the scene enters the tree.
 var mission_seed: int = 0
+var _soviet_air_timer:=95.
+var _soviet_alarm_timer:=0.
+func is_soviet_operation()->bool:return str(plan.get("faction","infected"))==SovietFaction.SOVIET
 var late_join_loading:=false
 var _limb_spawn_serial:int=0
 var difficulty_index: int = 0
@@ -532,6 +535,7 @@ func _build_mission_scene() -> void:
 	_build_overlay()
 	MISSION_LAUNCH_TRACE.mark("objectives_begin")
 	_preload_all_stations()
+	if is_soviet_operation():_dress_soviet_sites()
 	_setup_side_objectives()
 	MISSION_LAUNCH_TRACE.mark("objectives_ready")
 	hazards = MissionHazards.new()
@@ -4398,8 +4402,47 @@ func spawn_queen(pos: Vector2,new_birth:bool=true) -> QueenEntity:
 	return q
 
 
+func _dress_soviet_sites()->void:
+	if not is_instance_valid(current_room):return
+	var root:=Node2D.new();root.name="NorthernFrontDressing";current_room.add_child(root)
+	var art:Array[Texture2D]=[preload("res://assets/factions/soviet/field_sign.svg"),preload("res://assets/factions/soviet/field_crate.svg")]
+	for st in plan.get("stations",[]):
+		var center:Vector2=st.pos
+		var placed:=0
+		for i in 12:
+			var p:=center+Vector2.from_angle(float(i)*TAU/12.+float(st.index))*(104.+float(i%2)*24.)
+			if not is_spawn_pos_walkable(p,18.):continue
+			var prop:=Sprite2D.new();prop.texture=art[placed];prop.centered=false
+			prop.scale=Vector2.ONE*.42;prop.offset=Vector2(-prop.texture.get_width()*.5,-prop.texture.get_height()+9.)
+			root.add_child(prop);prop.global_position=p
+			placed+=1
+			if placed>=art.size():break
+
+func spawn_soviet(pos:Vector2,role:String)->SovietUnit:
+	if not is_instance_valid(entities):return null
+	var packed:=load("res://entities/soviet_unit.tscn") as PackedScene
+	if not packed or not packed.can_instantiate():return null
+	var unit:=packed.instantiate() as SovietUnit
+	unit.role_id=role;unit.position=entities.to_local(pos)
+	var biome:=1
+	if is_instance_valid(current_room) and current_room.has_method("get_biome_at"):
+		biome=preload("res://assets/characters/enemy_reference_rig.gd").biome_code(current_room.get_biome_at(pos))
+	unit.set_meta("appearance_biome",clampi(biome,1,4))
+	entities.add_child(unit);unit.reset_physics_interpolation()
+	unit.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index))
+	unit.faction_alarm.connect(_on_soviet_alarm)
+	_connect_enemy_death(unit)
+	return unit
+
+func _on_soviet_alarm(at:Vector2)->void:
+	if _is_lan_client() or _soviet_alarm_timer>0. or not spawn_director:return
+	_soviet_alarm_timer=35.
+	spawn_director.trigger_alarm_peak(at)
+	_notify("СВЯЗИСТ ПОДНЯЛ ТРЕВОГУ!")
+
 func spawn_monster(pos: Vector2, m_id: String, force_elite: int = -1,new_birth:bool=true) -> Node2D:
 	var norm := m_id.strip_edges().to_lower()
+	if is_soviet_operation():return spawn_soviet(pos,SovietFaction.convert(norm,difficulty_index+1))
 	var spawned: Node2D = null
 	match norm:
 		"runner":
@@ -4432,6 +4475,10 @@ func spawn_monster(pos: Vector2, m_id: String, force_elite: int = -1,new_birth:b
 
 func pick_wave_monster_id(diff_idx: int = -1) -> String:
 	var idx := difficulty_index if diff_idx < 0 else diff_idx
+	if is_soviet_operation():
+		var candidates:Array[String]=SovietFaction.eligible(idx+1)
+		candidates.erase("sov_air")
+		return candidates[randi()%candidates.size()]
 	var diff := MissionTypes.difficulty_by_index(idx)
 	var pool: Array = MissionTypes.enemy_pool_for_difficulty(idx)
 	var mult := float(diff.get("enemy_mult", 1.0))
@@ -4599,6 +4646,7 @@ func queue_zombie_spawn_at(variant:String,origin:Vector2)->void:
 
 
 func _connect_patrol_member(z: Node2D, trail: PackedVector2Array, wp_idx: int, is_leader: bool, group_id: int) -> void:
+	if z is SovietUnit:z.setup_faction_patrol(trail,wp_idx,group_id);return
 	if z is ZombieEntity:
 		var ze := z as ZombieEntity
 		if is_leader:
@@ -4654,6 +4702,10 @@ func spawn_initial_patrols() -> int:
 				members.append("runner")
 			else:
 				members.append("normal")
+		if is_soviet_operation():
+			members.clear();members.append("sov_rifle")
+			members.append("sov_dog" if g%3==0 else "sov_rifle")
+			if difficulty_index>=2 and g%3==1:members.append("sov_radio")
 		patrol_defs.append({
 			"trail": trail,
 			"wp_idx": wp_idx,
@@ -4741,6 +4793,13 @@ func _tick_ambient_spawner(delta: float) -> void:
 			elif _wave_queue.size()>1:
 				_wave_queue.push_back(_wave_queue.pop_front())
 	spawn_director.tick(delta,self)
+	if is_soviet_operation():
+		_soviet_alarm_timer=maxf(0.,_soviet_alarm_timer-delta)
+		if difficulty_index>=8:
+			_soviet_air_timer-=delta
+			if _soviet_air_timer<=0. and not enemies().any(func(e):return e is SovietUnit and e.role_id=="sov_air"):
+				if spawn_director.spawn_queued_enemy(self,"sov_air",Vector2.INF):_soviet_air_timer=95.
+				else:_soviet_air_timer=8.
 
 
 # A commander used to be created at the archive's center even when that
@@ -5516,7 +5575,7 @@ func enemies() -> Array[Node2D]:
 		return _enemies_cache
 	_enemies_cache.clear()
 	for c in entities.get_children():
-		if c is ZombieEntity or c is Devil:
+		if c is ZombieEntity or c is Devil or c is SovietUnit:
 			_enemies_cache.append(c as Node2D)
 	_enemies_cache_frame = frame
 	_enemies_cache_child_count = ccount

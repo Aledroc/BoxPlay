@@ -122,6 +122,8 @@ const STATION_PROPS := {
 
 func start() -> void:
 	route = ROUTES.get(mode, [])
+	if mission.has_method("is_soviet_operation") and mission.is_soviet_operation() and mode=="boss":
+		route=[["Изучите сообщение штаба С-7", "hold", 6, 18], ["Верните журнал полевого штаба в архив", "courier", 2, 8], ["Подтвердите три записи о командире", "archive", -1, 21]]
 	_stage_points.clear()
 	_stage_props.clear()
 	_main_cargo_boxes.clear()
@@ -2735,16 +2737,20 @@ func _try_spawn_boss() -> void:
 	if not pos.is_finite():
 		state["boss_retry"]=1.
 		return
-	var boss: Devil = mission.spawn_devil(pos)
+	var soviet:bool=mission.has_method("is_soviet_operation") and mission.is_soviet_operation()
+	var boss:CreatureBase=mission.spawn_soviet(pos,"sov_officer") if soviet else mission.spawn_devil(pos)
 	if not is_instance_valid(boss):
 		state["boss_retry"]=1.
 		return
 	state["boss_pending"]=false
-	boss.speed = 26.0
-	boss.max_health = 1600.0
-	boss.health = 1600.0
-	boss.attack_damage = 45.0 * float(params.get("damage_mult", 1.0))
-	boss.score_value = 0
+	if soviet:
+		boss.max_health=220.;boss.health=220.;boss.set("score_value",0)
+	else:
+		boss.speed = 26.0
+		boss.max_health = 1600.0
+		boss.health = 1600.0
+		boss.set("attack_damage",45.0 * float(params.get("damage_mult", 1.0)))
+		boss.set("score_value",0)
 	boss.died.connect(_on_boss_died)
 	state["boss"] = boss
 	_spawned.append(boss)

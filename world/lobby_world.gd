@@ -95,6 +95,7 @@ var _bestiary_screen: ScreenBestiary = null
 var _armory_screen: ArmoryScreen = null
 var _loadout_screen: LoadoutScreen = null
 var _operation_options: Array = []
+var _soviet_front:=false
 var _selected_operation: int = -1
 var _local_loadout: Array = []
 var _local_stratagems: Array[String] = ["turret_m60", "napalm_f4", "m60", "artillery_105"]
@@ -862,6 +863,7 @@ func _build_operation_screen() -> void:
 	_ui_layer.add_child(_operation_screen)
 	_operation_screen.mission_picked.connect(_on_operation_picked)
 	_operation_screen.difficulty_picked.connect(_on_operation_difficulty_picked)
+	_operation_screen.front_picked.connect(_on_operation_front_picked)
 	_operation_screen.start_requested.connect(_on_operation_start_requested)
 	_operation_screen.loadout_changed.connect(_on_operation_loadout_changed)
 	_operation_screen.ready_changed.connect(_on_operation_ready_changed)
@@ -925,9 +927,10 @@ func _roll_operation_options() -> Array:
 	# chooses a new seed independently, with shuffled offer order.
 	for i in range(mini(OPERATION_OPTION_COUNT,choices.size())):
 		var selected: int = choices.pop_at(rng.randi_range(0, choices.size()-1))
-		var seed_value := rng.randi_range(1,0x7ffffffc)
+		var seed_value := rng.randi_range(1,0x3ffffffc)
 		seed_value += MapNoise.ROTATION.find(selected) - posmod(seed_value, MapNoise.ROTATION.size())
 		if seed_value==0:seed_value=MapNoise.ROTATION.size()
+		seed_value=SovietFaction.mark_seed(seed_value,_soviet_front)
 		var plan := MissionGenerator.generate_summary(seed_value, selected_difficulty)
 		out.append({
 			"name": str(plan.get("name", "ОПЕРАЦИЯ")),
@@ -935,7 +938,8 @@ func _roll_operation_options() -> Array:
 			"difficulty_title": str(diff.get("title", "")),
 			"stations": int(plan.get("station_count", MissionGenerator.MIN_STATIONS)),
 			"modifiers": _collect_modifier_titles(plan),
-			"seed": seed_value
+			"seed": seed_value,
+			"faction": SovietFaction.from_seed(seed_value)
 		})
 	return out
 
@@ -963,6 +967,11 @@ func _show_operation_options(options: Array) -> void:
 
 ## The host changed the difficulty right on the map: the operations are
 ## rolled again with the new level.
+func _on_operation_front_picked(soviet:bool)->void:
+	if _is_lan_client() or _soviet_front==soviet:return
+	_soviet_front=soviet
+	_open_operation_list()
+
 func _on_operation_difficulty_picked(index: int) -> void:
 	if _is_lan_client():
 		return
@@ -1612,6 +1621,7 @@ func _on_lobby_settings_updated(mode: int, world_idx: int, diff: int) -> void:
 
 ## The host offered his operations, everybody shows the island map.
 func _on_network_operation_options(options: Array) -> void:
+	if not options.is_empty():_soviet_front=SovietFaction.from_seed(int(options[0].get("seed",0)))==SovietFaction.SOVIET
 	_operation_options = options
 	_show_operation_options(options)
 

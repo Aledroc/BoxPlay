@@ -123,6 +123,7 @@ var _net_registry_dirty: bool = true
 const NET_ENEMY_KINDS: Array[String] = [
 	"zombie", "runner", "brute", "devil", "runner_special",
 	"screamer", "spitter", "swamper", "bomber", "tank", "queen",
+	"sov_rifle","sov_scout","sov_radio","sov_guard","sov_officer","sov_dog","sov_tank","sov_air",
 ]
 const NET_PROJ_PATHS: Array[String] = [
 	"res://assets/sprites/weapons/bullet_projectile.svg",
@@ -1079,7 +1080,10 @@ func _append_enemy_action_pose(packet:PackedByteArray,id:int,node:CreatureBase)-
 	var attack:=clampi(ceili(float(visual.get("_attack_anim_timer"))*100.),0,255)
 	var special:=0
 	var cast_release:=0
-	if node.is_ground_emerging():
+	if node is SovietUnit:
+		special=_enemy_pose_fraction(node.tell_left,node.tell_duration)
+		cast_release=_enemy_pose_fraction(node.reload_left,1.65)
+	elif node.is_ground_emerging():
 		# 255 is reserved for a birth, normal attack animations are <1s.
 		# The two other bytes carry reveal kind and remaining fraction.
 		attack=255
@@ -1123,6 +1127,7 @@ func _read_enemy_action_poses(raw:Variant)->Dictionary:
 func _apply_enemy_action_pose(node:CreatureBase,pose:Vector3i)->void:
 	if not node.get_meta("network_visual_puppet",false) or not is_instance_valid(node.visual_root):return
 	var visual=node.visual_root
+	if node is SovietUnit:node.apply_wire_pose(pose);return
 	# Reserved birth marker keeps Queen cast and Swamper concealment
 	# distinct; no increase in snapshot size or duplicate gameplay events.
 	if pose.x==255 and pose.y in [1,2,3]:
@@ -1858,7 +1863,7 @@ func _refresh_net_registry(force_full: bool = false) -> void:
 		node.set_meta("net_id", id)
 		_net_kinds[id] = kind
 		match kind:
-			"zombie", "runner", "brute", "runner_special", "devil", "screamer", "spitter", "swamper", "bomber", "tank", "queen":
+			"zombie", "runner", "brute", "runner_special", "devil", "screamer", "spitter", "swamper", "bomber", "tank", "queen", "sov_rifle","sov_scout","sov_radio","sov_guard","sov_officer","sov_dog","sov_tank","sov_air":
 				_net_enemies[id] = node
 				_connect_enemy_death(node)
 			"proj":
@@ -1894,6 +1899,7 @@ func _classify_net_node(node: Node) -> String:
 	# Every specialist inherits ZombieEntity. The older broad type test
 	# silently turned them into ordinary zombies on remote clients.
 	# Legacy zombie_variant="runner" retains its wire identifier.
+	if node is SovietUnit:return node.role_id
 	if node is CreatureBase:
 		var monster_kind:String=node.monster_id
 		if monster_kind=="runner":return "runner_special"
@@ -1944,6 +1950,8 @@ func _register_kill(dead: Node) -> void:
 func _create_net_enemy(kind: String, id: int, pos: Vector2, appearance_biome:int=0) -> Node2D:
 	var scene: PackedScene = null
 	match kind:
+		"sov_rifle","sov_scout","sov_radio","sov_guard","sov_officer","sov_dog","sov_tank","sov_air":
+			scene=load("res://entities/soviet_unit.tscn") as PackedScene
 		"zombie", "runner", "brute":
 			scene = zombie_scene
 		"devil":
@@ -1967,12 +1975,14 @@ func _create_net_enemy(kind: String, id: int, pos: Vector2, appearance_biome:int
 	var node := scene.instantiate() as Node2D
 	if node == null:
 		return null
+	if node is SovietUnit:node.role_id=kind
 	if node is ZombieEntity and kind in ["zombie","runner","brute"]:
 		(node as ZombieEntity).zombie_variant = kind
 	# Same cosmetic identity on host and replica without new snapshot fields.
 	node.set_meta("gait_visual_id",id)
 	node.set_meta("appearance_biome",appearance_biome)
 	entities.add_child(node)
+	if node is SovietUnit and "difficulty_index" in self:node.apply_difficulty(MissionTypes.difficulty_by_index(int(get("difficulty_index"))))
 	node.global_position = pos
 	node.set_meta("network_visual_puppet",true)
 	node.set_physics_process(false) # the host owns the fight

@@ -224,6 +224,8 @@ func pick_encounter_squad(diff_idx: int, p_biome: String, p_night: bool, budget:
 	var clamped_diff: int = maxi(0, diff_idx)
 	if budget <= 0:
 		return []
+	if str(_plan.get("faction",""))==SovietFaction.SOVIET:
+		return SovietFaction.squad(clamped_diff+1,budget,_encounter_rng,p_biome)
 
 	var norm_biome: String = p_biome.strip_edges().to_lower()
 	var is_swamp: bool = (norm_biome == "swamp" or norm_biome.find("swamp") >= 0 or norm_biome.find("marsh") >= 0)
@@ -1121,6 +1123,7 @@ func _get_max_alive(world: Node) -> int:
 		if mults_val is Dictionary:
 			var mults: Dictionary = mults_val as Dictionary
 			max_alive = maxi(1, int(round(float(max_alive) * float(mults.get("max_alive_mult", 1.0)))))
+	if str(_plan.get("faction",""))==SovietFaction.SOVIET:return mini(max_alive,18+difficulty_index*3)
 	return max_alive
 
 
@@ -1177,6 +1180,7 @@ func _get_camera_world_rect(world: Node, fallback_center: Vector2) -> Rect2:
 
 
 func _get_enemy_variant(e: Node2D) -> String:
+	if e is SovietUnit:return e.role_id
 	if e is QueenEntity:
 		return "queen"
 	if e is TankEntity:
@@ -1222,10 +1226,11 @@ func _min_dist_to_players(pos: Vector2, living_positions: Array[Vector2]) -> flo
 
 
 func _unit_cost(m_id: String) -> int:
-	return int(UNIT_COSTS.get(m_id, 1))
+	return int(SovietFaction.ROSTER[m_id].cost) if SovietFaction.is_unit(m_id) else int(UNIT_COSTS.get(m_id, 1))
 
 
 func _is_unit_allowed(m_id: String, diff_idx: int) -> bool:
+	if SovietFaction.is_unit(m_id):return SovietFaction.allowed(m_id,diff_idx+1)
 	var min_d: int = int(UNIT_MIN_DIFF.get(m_id, 0))
 	if diff_idx<min_d:return false
 	if m_id in ["normal","zombie","brute"]:return true
