@@ -77,7 +77,44 @@ func _ready() -> void:
 	_assert_true(line_count >= 1, "Rivers node must contain water Line2D nodes")
 	_assert_true(col_count >= 1, "Rivers node must contain deep water StaticBody2D colliders")
 
-	print("PASS: verify_rivers (rivers=%d, lines=%d, colliders=%d)" % [plan["rivers"].size(), line_count, col_count])
+	# Actual generated collision and terrain area: the infected must be
+	# able to use the same passable channel that the navmesh advertises.
+	var river_body:=rivers_root.get_node("RiverColliders") as StaticBody2D
+	var wading:=rivers_root.get_node("RiverWadeArea") as Area2D
+	_assert_true((wading.collision_mask&4)!=0,"River slowdown sees infected")
+	await get_tree().physics_frame
+	var start:=Vector2.INF
+	var goal:=Vector2.INF
+	for river in plan.rivers:
+		var points:PackedVector2Array=river.points
+		for idx in range(3,points.size()-3):
+			var at:=points[idx]
+			if RiverGenerator.is_in_ford(plan.rivers,at) or RiverGenerator.width_at(river,idx)<40.:continue
+			var normal:Vector2=(points[idx+1]-points[idx-1]).normalized().orthogonal()
+			var reach:=RiverGenerator.width_at(river,idx)*.7+24.
+			var a:=at-normal*reach;var b:=at+normal*reach
+			if a.x<40. or a.x>4760. or a.y<40. or a.y>4760. or b.x<40. or b.x>4760. or b.y<40. or b.y>4760.:continue
+			var q:=PhysicsRayQueryParameters2D.create(a,b,1,[river_body.get_rid()])
+			if get_world_2d().direct_space_state.intersect_ray(q).is_empty():
+				start=a;goal=b;break
+		if start.is_finite():break
+	_assert_true(start.is_finite(),"generated safe crossing sample")
+	if not start.is_finite():return
+	var zombie:=load("res://entities/zombie.tscn").instantiate() as CreatureBase
+	zombie.position=start;add_child(zombie);zombie.set_physics_process(false)
+	_assert_true(zombie.get_collision_exceptions().has(river_body),"infected bypasses solid water only")
+	var slowed:=false
+	for i in 420:
+		await get_tree().physics_frame
+		var distance:=zombie.global_position.distance_to(goal)
+		if distance<8.:break
+		slowed=slowed or zombie.terrain_mobility_mult()<=.26
+		zombie.velocity=zombie.global_position.direction_to(goal)*130.*zombie.terrain_mobility_mult()
+		zombie.move_and_slide()
+	_assert_true(slowed,"actual infected slows during wade")
+	_assert_true(zombie.global_position.distance_to(goal)<12.,"infected physically reaches opposite bank")
+	zombie.queue_free()
+	print("PASS: verify_rivers (rivers=%d, lines=%d, colliders=%d, crossing=true)" % [plan["rivers"].size(), line_count, col_count])
 	get_tree().quit(0)
 
 

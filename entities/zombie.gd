@@ -47,6 +47,9 @@ var hit_stun_timer: float = 0.0
 var _hit_stun_mult: float = 1.0
 var path_refresh_timer: float = 0.0
 var _last_nav_target_pos: Vector2 = Vector2(INF, INF)
+var _nav_retry_left:=0.
+var _nav_last_iteration:=0
+var _nav_request_count:=0
 var ambience_timer: float = 0.0
 var stuck_timer: float = 0.0
 var _nudge_dir: Vector2 = Vector2.ZERO
@@ -185,6 +188,7 @@ func _physics_process(delta: float) -> void:
 
 	# Global zombie ambience is driven by SoundManager (matching AS2 CWorld.ProcessAmbience)
 
+	_nav_retry_left=maxf(0.,_nav_retry_left-delta)
 	path_refresh_timer -= delta
 	if path_refresh_timer <= 0.0 or (is_instance_valid(current_target) and _target_is_dead(current_target)):
 		_find_nearest_target()
@@ -306,9 +310,16 @@ func _update_navigation_path() -> void:
 		return
 	if current_target and is_instance_valid(current_target):
 		var target_pos := _target_position(current_target)
-		if target_pos.distance_squared_to(_last_nav_target_pos) > 576.0 or navigation_agent.is_navigation_finished():
-			_last_nav_target_pos = target_pos
-			navigation_agent.target_position = target_pos
+		var iteration:=CreatureBase.cached_navigation_iteration(navigation_agent.get_navigation_map())
+		if iteration<=0:return
+		var moved:=target_pos.distance_squared_to(_last_nav_target_pos)>576.
+		var map_changed:=iteration!=_nav_last_iteration
+		if global_position.distance_squared_to(target_pos)<pow(attack_range*.85,2.) and not map_changed:return
+		if moved or map_changed or (_nav_retry_left<=0. and navigation_agent.is_navigation_finished()):
+			_last_nav_target_pos=target_pos;_nav_last_iteration=iteration
+			_nav_retry_left=.65 if moved or map_changed else 1.15
+			_nav_request_count+=1
+			navigation_agent.target_position=target_pos
 
 
 func _is_nav_ready() -> bool:
@@ -317,7 +328,7 @@ func _is_nav_ready() -> bool:
 	var nav_map := navigation_agent.get_navigation_map()
 	if not nav_map.is_valid():
 		return false
-	return NavigationServer2D.map_get_iteration_id(nav_map) > 0
+	return CreatureBase.cached_navigation_iteration(nav_map) > 0
 
 
 func setup_patrol(

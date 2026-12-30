@@ -174,7 +174,24 @@ func _ready() -> void:
 	configure_limb_seed(hash(monster_id+":"+str(name)))
 	health_changed.emit(health, max_health)
 	_update_facing_visual()
+	# The baked navigation mesh treats the river as passable. Match its
+	# physical movement for living foot creatures, never game vehicles.
+	if is_in_group("enemies") and monster_id not in ["sov_tank","sov_air"]:
+		for blocker in get_tree().get_nodes_in_group("wade_water_blocker"):
+			if blocker is PhysicsBody2D:add_collision_exception_with(blocker)
 
+
+static var _navigation_iteration_frame:=-1
+static var _navigation_iterations:Dictionary={}
+# NavigationServer getters are shared per map and physics frame, not
+# repeatedly fetched by every living actor.
+static func cached_navigation_iteration(map:RID)->int:
+	if not map.is_valid():return 0
+	var frame:=Engine.get_physics_frames()
+	if frame!=_navigation_iteration_frame:
+		_navigation_iteration_frame=frame;_navigation_iterations.clear()
+	if not _navigation_iterations.has(map):_navigation_iterations[map]=NavigationServer2D.map_get_iteration_id(map)
+	return int(_navigation_iterations[map])
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
