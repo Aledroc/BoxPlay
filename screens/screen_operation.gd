@@ -25,7 +25,7 @@ signal closed
 const TEX_ISLAND: Texture2D = preload("res://assets/missions/op_island_map.jpg")
 const TEX_COMMAND_BOARD:Texture2D=TEX_ISLAND
 const TEX_NORTHERN_REGION:Texture2D=preload("res://assets/factions/soviet/region_map.svg")
-const TEX_DELTA_REGION:Texture2D=preload("res://assets/factions/vietnam/region_map.svg")
+const TEX_DELTA_REGION:Texture2D=preload("res://assets/factions/vietnam/region_map.jpg")
 const DELTA_SECTOR_RECTS:Dictionary={1:Rect2(64,380,386,286),2:Rect2(52,54,402,310),3:Rect2(550,360,422,310),4:Rect2(548,54,430,310)}
 # Crops use original region map pixels, not old Vietnam sector photography.
 const NORTHERN_SECTOR_RECTS:Dictionary={

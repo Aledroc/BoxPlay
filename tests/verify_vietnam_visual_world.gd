@@ -70,5 +70,28 @@ func run()->void:
   var art:Sprite2D=hurt.visual_root._body_rig.get_part("forearm_left");hurt.take_localized_damage(15.,p,Vector2.ZERO,"arm_left",art.global_position,Vector2.RIGHT,"bullet",true,"forearm_left")
   hurt.apply_limb_mask(16,true,Vector2.RIGHT,hurt.global_position);hurt.apply_status(DamageSystem.STATUS_BURN,4.)
   await capture("delta_effects")
+ # Style fixture: existing game props and matching Delta props at their actual world scale.
+ for actor in actors:actor.hide()
+ var props:Array[String]=[
+  "res://assets/missions/route_marker_idle.svg",
+  "res://assets/factions/vietnam/trail_marker.svg",
+  "res://assets/factions/vietnam/trail_marker_work.svg",
+  "res://assets/factions/vietnam/trail_marker_ready.svg",
+  "res://assets/missions/dispatch_desk_0.svg",
+  "res://assets/factions/vietnam/trail_desk.svg",
+  "res://assets/factions/vietnam/trap_marker.svg"
+ ]
+ var prop_offsets:Array[Vector2]=[Vector2(-94,-66),Vector2(-24,-66),Vector2(45,-66),Vector2(115,-66),Vector2(-94,42),Vector2(-24,42),Vector2(90,42)]
+ for i in props.size():
+  var tex:=load(props[i]) as Texture2D
+  ck(is_instance_valid(tex),"real resource for props "+props[i])
+  if not is_instance_valid(tex):continue
+  var prop:=w.spawn_prop("samples",center+prop_offsets[i]) as Sprite2D
+  ck(is_instance_valid(prop),"real world prop sprite "+props[i])
+  if not is_instance_valid(prop):continue
+  prop.texture=tex
+  prop.scale=Vector2.ONE*(43./float(tex.get_width()))
+  prop.offset.y=-tex.get_height()*.26
+ await capture("delta_props")
  print("DELTA_VISUAL_RESULT checks=",checks," failures=",failures)
  get_tree().quit(0 if failures==0 else 1)

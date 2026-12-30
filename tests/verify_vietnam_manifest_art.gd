@@ -49,16 +49,23 @@ func run()->void:
       ck(is_instance_valid(tex) and tex.get_width()==96,id+" "+part)
       if part=="head" and habitat==0 and view=="front3":unique[tex.get_image().get_data().hex_encode()]=id
   ck(unique.size()==7,"seven original head silhouettes")
+  for id in VietnamFaction.IDS:
+   for view in ["front","front3","side","back3","back"]:
+    for key in ["wet_mantle","wet_cowl","rock_jacket","rice_sash","role_outer"]:
+     var layer:=ART.texture(id,view,key,2)
+     ck(is_instance_valid(layer) and layer.get_width()==96,id+" "+key+" layered cloth")
  else:
   get_viewport().size=Vector2i(1770,1100)
   var dirs:Array[Vector2]=[Vector2.DOWN,Vector2(.707,.707),Vector2.RIGHT,Vector2(.707,-.707),Vector2.UP,Vector2(-.707,-.707),Vector2.LEFT,Vector2(-.707,.707)]
   var font:=ThemeDB.fallback_font
+  var figures:Array[Figure]=[]
+  var labels:Array[Label]=[]
   for r in VietnamFaction.IDS.size()+1:
    var role:String=VietnamFaction.IDS[r] if r<7 else "sov_rifle"
-   var label:=Label.new();label.text=str(VietnamFaction.ROSTER.get(role,{"title":"С-7 · ЭТАЛОН"}).title);label.position=Vector2(9.,22.+r*67.);label.add_theme_font_override("font",font);label.add_theme_font_size_override("font_size",11);add_child(label)
+   var label:=Label.new();label.text=str(VietnamFaction.ROSTER.get(role,{"title":"С-7 · ЭТАЛОН"}).title);label.position=Vector2(9.,22.+r*67.);label.add_theme_font_override("font",font);label.add_theme_font_size_override("font_size",11);add_child(label);labels.append(label)
    for i in dirs.size():
     var f:=Figure.new();f.role=role;f.direction=dirs[i];f.habitat=0;f.soviet=r==7
-    f.position=Vector2(122.+i*108.,61.+r*67.);f.scale=Vector2.ONE*1.35;add_child(f)
+    f.position=Vector2(122.+i*108.,61.+r*67.);f.scale=Vector2.ONE*1.35;add_child(f);figures.append(f)
   for i in 5:await get_tree().process_frame
   await RenderingServer.frame_post_draw
   var img:=get_viewport().get_texture().get_image()
@@ -68,5 +75,14 @@ func run()->void:
    if out.is_empty():out=ProjectSettings.globalize_path("user://viet-review")
    DirAccess.make_dir_recursive_absolute(out)
    ck(img.save_png(out+"/delta_roster.png")==OK,"visual contact sheet")
+   # Same draw entry, each of four habitats from front and rear diagonal.
+   for r in VietnamFaction.IDS.size()+1:
+    for i in dirs.size():
+     var f:=figures[r*dirs.size()+i]
+     f.habitat=i%4;f.direction=Vector2(.707,.707) if i<4 else Vector2(.707,-.707);f.queue_redraw()
+   for i in 4:await get_tree().process_frame
+   await RenderingServer.frame_post_draw
+   var variants:=get_viewport().get_texture().get_image()
+   ck(variants!=null and not variants.is_empty() and variants.save_png(out+"/delta_habitats.png")==OK,"four habitat geometry render")
  print("VIET_AUDIT_RESULT scenario=",scenario," checks=",checks," failures=",failures)
  get_tree().quit(0 if failures==0 else 1)
