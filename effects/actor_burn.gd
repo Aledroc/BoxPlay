@@ -246,13 +246,14 @@ func show_moment(t:float, delta:float=-1.) -> void:
 		_refresh_camera()
 		_select_full_budget()
 		if not _is_on_camera():
-			visible=false;_set_full(false)
+			if visible:visible=false
+			if is_instance_valid(_fire_rect):_set_full(false)
 			return
-		visible=true
+		if not visible:visible=true
 		var full:=_selected.has(get_instance_id())
-		_cheap.visible=not full
+		if _cheap.visible==full:_cheap.visible=not full
 		if not full:
-			_set_full(false)
+			if is_instance_valid(_fire_rect):_set_full(false)
 			if not _cheap_warmed:
 				_cheap.set_instance_shader_parameter("strength",smoothstep(0.,.28,t))
 				_cheap_warmed=t>=.28
