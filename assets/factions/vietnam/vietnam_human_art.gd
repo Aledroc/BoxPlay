@@ -38,8 +38,8 @@ static func _head(id:String,view:String,c:Array,habitat:int)->String:
   body+=path("M2 9L16 2L30 8L%d 15Z"%x,hair)
   if not back:
    if side:body+=facet("M24 17L27 16V23L24 24Z",INK)
-   else:body+=facet("M24 17L27 16V22L24 24Z M16 20L19 19V26L16 27Z",INK)
-   body+=path("M4 17L8 19V24L5 23Z","#d39b72")
+   else:body+=facet("M24 17L27 16V22L24 23Z M16 21L18 20V25L16 26Z",INK)
+   body+=facet("M4 17L8 19V24L5 23Z","#d39b72")
   elif id=="vn_elder":body+=facet("M4 22L%d 28 28 23V25L%d 29 4 25Z"%[x,x],"#a88362")
  if id=="vn_elder" and not back:
   body+=facet("M13 25L16 24 19 25 22 24V27L16 28 13 27Z","#6d6050")
@@ -196,7 +196,6 @@ static func _limb(part:String,id:String,c:Array,habitat:int,far:bool)->String:
    return out
   "trouser":
    var out:=path("M3 4L16 1L29 5V26L15 31L3 26Z",cloth)+path("M3 4L16 1L29 5L15 10Z",lit)+path("M3 4L15 10V31L3 26Z",dark)
-   out+=seam("M4 17L15 22L28 16",INK,1.45)
    if habitat==1:out+=path("M4 23L15 27L28 21V26L15 31L4 27Z","#b7a16e")
    elif habitat==2:out+=path("M4 21L15 25L28 20V26L15 31L4 27Z","#485943")
    elif habitat==3:out+=path("M5 11L14 14L26 10V19L15 23L5 19Z","#897358")
@@ -206,6 +205,42 @@ static func _limb(part:String,id:String,c:Array,habitat:int,far:bool)->String:
    if id in ["vn_shadow","vn_weaver","vn_gong"]:
     return path("M2 5L17 2L28 7L30 22L18 29L2 25Z","#4e4230")+path("M3 7L17 4L26 8L18 15L3 12Z",skin)+path("M3 12L17 16L27 10L28 15L18 21L3 17Z","#534330")+facet("M4 19L17 23L27 18V21L17 25L4 23Z",skin)+path("M2 23L17 27L30 21V26L17 31L2 27Z","#302a21")
    return path("M2 5L17 2L28 7L30 23L17 30L2 26Z","#33352d")+path("M2 5L17 2L28 7L17 13Z","#7d795c")+path("M2 5L17 13V30L2 26Z","#292c25")+path("M2 23L17 27L30 21V26L17 31L2 27Z","#1d201b")+seam("M19 15L26 12 M20 19L27 16","#c6bd92",1.6)
+ return ""
+static func _outer_cloth(part:String,id:String,view:String,c:Array)->String:
+ var back:=view.begins_with("back")
+ var profile:=view=="side"
+ var diag:=view in ["front3","back3"]
+ match part:
+  "wet_mantle":
+   # Short layered rain mantle, separated central body panel; exposed lower legs.
+   if profile:return path("M6 4L17 1L28 6L29 21L23 29L15 25L6 31L3 24Z","#415640")+path("M6 4L17 1L28 6L17 12Z","#9aa680")+facet("M5 8L12 12L9 27L5 24Z","#2b3d2c")+seam("M10 15L12 25 M20 12L20 26","#6e805b",1.3)
+   return path("M2 7L9 2L22 1L30 7L31 24L24 30L16 25L8 31L1 24Z","#43563f")+path("M2 7L9 2L22 1L30 7L23 12L9 13Z","#929c74")+facet("M2 15L8 19L8 29L2 24Z M25 17L30 16L30 23L24 28Z","#2f422e")+seam("M10 13L12 25 M22 13L20 25","#6f805e",1.5)
+  "wet_cowl":
+   return path("M2 10L7 3L17 1L27 6L31 13V25L24 30L23 22L17 14L10 22L8 30L1 26Z","#465d48")+facet("M3 10L8 4L17 2L26 7L20 10L9 13Z","#8b9b74")+facet("M3 18L6 21L7 27L3 25Z","#304a35")
+  "rock_jacket":
+   var s:=path("M3 5L12 1L25 4L29 10L30 25L25 31L17 26L8 31L2 24Z","#7c664d")+path("M3 5L12 1L25 4L29 10L17 13Z","#b19a75")
+   s+=path("M2 21L8 24L17 21L29 20V26L25 31L17 26L8 31L2 24Z","#554432")
+   s+=seam("M6 13L9 25 M23 13L25 26","#b59d76",1.6)
+   return s
+  "rice_sash":
+   return path("M3 7L14 3L28 8L28 23L18 29L3 23Z","#997c4e")+path("M3 7L14 3L28 8L17 15Z","#e0c58d")+path("M3 12L17 16L26 12V18L17 23L3 18Z","#b19a68")+path("M3 20L17 25L28 20V24L18 29L3 23Z","#625439")
+  "role_outer":
+   match id:
+    "vn_bamboo":
+     # Broad canvas belt pouch, common field clothing.
+     return path("M3 8L21 5L28 11L27 25L10 29L3 23Z","#74613f")+path("M3 8L21 5L28 11L10 15Z","#b59d69")+path("M3 8L10 15V29L3 23Z","#51442c")+path("M10 15L28 11L26 18L10 21Z","#ceb17b")+facet("M17 17L20 16V21L17 22Z","#5a4a33")
+    "vn_shadow":
+     return path("M2 10L24 4L29 9L25 26L10 30L3 25Z","#403d2c")+path("M2 10L24 4L29 9L10 17Z","#827251")+path("M3 12L10 17V30L3 25Z","#292c21")+seam("M13 18L23 15 M13 24L22 21","#b1a075",1.5)
+    "vn_weaver":
+     return path("M2 9L23 4L29 10L28 24L12 30L3 24Z","#6e5736")+path("M2 9L23 4L29 10L12 15Z","#d3b478")+path("M2 9L12 15V30L3 24Z","#59432b")+path("M12 15L29 10L28 24L12 30Z","#9e8051")+seam("M14 19L26 15 M14 23L25 19","#e8cc92",1.35)
+    "vn_magpie":
+     return path("M3 6L20 2L28 8L28 26L12 31L3 25Z","#394c39")+path("M3 6L20 2L28 8L12 13Z","#a7af84")+path("M3 6L12 13V31L3 25Z","#354336")+path("M12 13L28 8L28 16L12 21Z","#77886a")+path("M15 23L26 19V24L15 28Z","#b3ab83")
+    "vn_thunder":
+     return path("M2 6L15 1L29 7L30 22L18 29L2 24Z","#4d4e38")+path("M2 6L15 1L29 7L18 13Z","#a9a77d")+path("M2 6L18 13V29L2 24Z","#424531")+path("M18 15L29 9V17L18 23Z","#7f8259")
+    "vn_elder":
+     return path("M3 5L14 1L27 5L29 23L25 31L16 26L8 31L2 24Z","#52664c")+path("M3 5L14 1L27 5L16 11Z","#a9af86")+path("M3 5L16 11V26L8 31L2 24Z","#344b37")+seam("M19 11L17 25 M25 14L23 23","#c7bb8e",1.4)
+    _:
+     return path("M3 8L23 4L29 10L27 25L10 30L3 24Z","#644a33")+path("M3 8L23 4L29 10L10 15Z","#b88b60")+path("M10 15L29 10L27 25L10 30Z","#85553a")+seam("M13 19L25 14","#d2b282",1.7)
  return ""
 static func _accessory(id:String,c:Array)->String:
  # Independent, stylized nontechnical prop silhouettes for digital roles.
@@ -224,9 +259,10 @@ static func texture(id:String,view:String,part:String,habitat:int,far:bool=false
   "head":body=_head(id,view,c,habitat)
   "torso":body=_torso(id,view,c,habitat)
   "equipment":body=_accessory(id,c)
+  "wet_mantle","wet_cowl","rock_jacket","rice_sash","role_outer":body=_outer_cloth(part,id,view,c)
   _:body=_limb(part,id,c,habitat,far)
  if body.is_empty():return null
- var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g stroke="'+INK+'" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">'+body+'</g></svg>'
+ var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g stroke="'+("#171712" if part=="equipment" else INK)+'" stroke-width="'+("1.7" if part=="equipment" else "2.25")+'" stroke-linecap="round" stroke-linejoin="round">'+body+'</g></svg>'
  var img:=Image.new()
  if img.load_svg_from_string(svg,3.)!=OK:return null
  var tex:=ImageTexture.create_from_image(img);_cache[k]=tex
@@ -250,6 +286,8 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var dy:=bob*.55-(2.3 if role_active and id=="vn_weaver" else 0.);var yaw:=1.4 if profile else .8 if diag else 0.
  var torso_w:=(19.4 if id=="vn_thunder" else (16.2 if id in ["vn_shadow","vn_gong"] else 17.6))*width
  var stride:=1.2 if id=="vn_gong" else .8 if profile else 1.
+ if variant==2:_part(n,id,variant,view,"wet_mantle","wet_mantle",Vector2(0,-17.-dy),Vector2(25.5*width,20.),0.,flip)
+ if variant==3:_part(n,id,variant,view,"rock_jacket","rock_jacket",Vector2(0,-14.-dy),Vector2(24.*width,19.5),0.,flip)
  for i in [0,1]:
   var far:bool=i==0
   var side:=far_side if far else near_side
@@ -267,11 +305,20 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var arm_lift:=sin(reload*9.)*2. if reload>0. else absf(walk)*.5
  if role_active:arm_lift+=2.2
  var arm_w:=9. if id=="vn_thunder" else 7.7
+ if id=="vn_magpie":_part(n,id,variant,view,"role_outer","role_outer",Vector2(-8.1*flip,-23.-dy),Vector2(12.,18.5),-.04*flip,flip)
+ if id=="vn_elder":_part(n,id,variant,view,"role_outer","role_outer",Vector2(yaw*.3*flip,-12.5-dy),Vector2(20.*width,11.),0.,flip)
+ if id=="vn_thunder":_part(n,id,variant,view,"role_outer","role_outer",Vector2(far_x,-20.-dy),Vector2(10.,10.4),.1*flip,flip,true)
  _part(n,id,variant,view,"upper","upper_arm_"+far_side,Vector2(far_x,-20.-dy),Vector2(arm_w,9.5),-.18*flip,flip,true)
  _part(n,id,variant,view,"fore","forearm_"+far_side,Vector2(far_x+2.7*flip,-15.5-dy-arm_lift),Vector2(7.2,8.5),-.68*flip,flip,true)
  _part(n,id,variant,view,"torso","torso",Vector2(yaw*.3*flip,-19.5-dy),Vector2(torso_w,14.4),0.,flip)
  var head_w:=24.7 if id=="vn_weaver" else 21.3
+ if variant==2:_part(n,id,variant,view,"wet_cowl","rain_hood",Vector2(yaw*.5*flip,-33.5-dy),Vector2(head_w+3.4,24.5),0.,flip)
  _part(n,id,variant,view,"head","head",Vector2(yaw*.5*flip,-33.5-dy),Vector2(head_w,21.1),-.05*flip*attack,flip)
+ if id in ["vn_bamboo","vn_shadow","vn_weaver","vn_gong"]:
+  var offset_x:float=-8.5 if id=="vn_shadow" else (-9.8 if id=="vn_weaver" else -7.5)
+  var bag_size:=Vector2(11.5,12.5) if id=="vn_weaver" else Vector2(9.,10.5)
+  _part(n,id,variant,view,"role_outer","role_outer",Vector2(offset_x*flip,-12.8-dy),bag_size,-.08*flip,flip)
+ if variant==1:_part(n,id,variant,view,"rice_sash","rice_sash",Vector2(7.5*flip,-11.9-dy),Vector2(8.7,8.5),.09*flip,flip)
  _part(n,id,variant,view,"upper","upper_arm_"+near_side,Vector2(near_x,-19.4-dy),Vector2(arm_w,9.5),.17*flip,flip)
  if not back or id in ["vn_magpie","vn_weaver"]:
   var prop_pos:=Vector2((5.5+yaw*.4+attack)*flip,-17.5-dy-arm_lift)

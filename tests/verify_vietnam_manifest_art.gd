@@ -49,6 +49,11 @@ func run()->void:
       ck(is_instance_valid(tex) and tex.get_width()==96,id+" "+part)
       if part=="head" and habitat==0 and view=="front3":unique[tex.get_image().get_data().hex_encode()]=id
   ck(unique.size()==7,"seven original head silhouettes")
+  for id in VietnamFaction.IDS:
+   for view in ["front","front3","side","back3","back"]:
+    for key in ["wet_mantle","wet_cowl","rock_jacket","rice_sash","role_outer"]:
+     var layer:=ART.texture(id,view,key,2)
+     ck(is_instance_valid(layer) and layer.get_width()==96,id+" "+key+" layered cloth")
  else:
   get_viewport().size=Vector2i(1770,1100)
   var dirs:Array[Vector2]=[Vector2.DOWN,Vector2(.707,.707),Vector2.RIGHT,Vector2(.707,-.707),Vector2.UP,Vector2(-.707,-.707),Vector2.LEFT,Vector2(-.707,.707)]
