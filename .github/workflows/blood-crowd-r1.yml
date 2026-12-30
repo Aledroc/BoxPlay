@@ -1,0 +1,76 @@
+name: Blood and crowd performance baseline
+on:
+  push:
+    branches: [qa/blood-crowd-r1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Acquire verified engine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Import and scenario 1 - exact blood mass, merge and static layers
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          mkdir -p "$HOME/Documents" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
+          files=(effects/blood_pool.gd effects/blood_stream.gd world/missions/mission_strip_room.gd)
+          base=8fb5d92859d31ad7234e11d57136d7ee0a46755f
+          git checkout "$base" -- "${files[@]}"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 75 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_blood_ground_performance.tscn > "$RUNNER_TEMP/blood-before.log" 2>&1
+          cat "$RUNNER_TEMP/blood-before.log"
+          grep -q '^BLOOD_GROUND_RESULT failures=0' "$RUNNER_TEMP/blood-before.log"
+          git checkout HEAD -- "${files[@]}"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import3.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import3.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 75 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_blood_ground_performance.tscn > "$RUNNER_TEMP/blood-after.log" 2>&1
+          cat "$RUNNER_TEMP/blood-after.log"
+          grep -q '^BLOOD_GROUND_RESULT failures=0' "$RUNNER_TEMP/blood-after.log"
+          diff <(grep '^BLOOD_EXACT' "$RUNNER_TEMP/blood-before.log") <(grep '^BLOOD_EXACT' "$RUNNER_TEMP/blood-after.log")
+          timeout 75 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 res://tests/verify_blood_static_cache.tscn > "$RUNNER_TEMP/static.log" 2>&1
+          cat "$RUNNER_TEMP/static.log"
+          grep -q '^STATIC_BLOOD_RESULT failures=0' "$RUNNER_TEMP/static.log"
+      - name: Scenario 2 - isolate 200 live moving actors with and without fire
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          for mode in clean flame; do
+            timeout 125 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --fixed-fps 60 res://tests/verify_moving_crowd_mission.tscn -- --effects="$mode" > "$RUNNER_TEMP/$mode.log" 2>&1 || { cat "$RUNNER_TEMP/$mode.log"; exit 1; }
+            cat "$RUNNER_TEMP/$mode.log"
+            grep -q '^MOVING_CROWD_RESULT failures=0' "$RUNNER_TEMP/$mode.log"
+          done
+      - name: Scenario 3 - paired real crowd, fire and blood, same engine and scene
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          files=(effects/blood_pool.gd effects/blood_stream.gd world/missions/mission_strip_room.gd)
+          base=8fb5d92859d31ad7234e11d57136d7ee0a46755f
+          for revision in before after; do
+            if [ "$revision" = before ]; then git checkout "$base" -- "${files[@]}"; else git checkout HEAD -- "${files[@]}"; fi
+            for repeat in 1 2; do
+              log="$RUNNER_TEMP/$revision-$repeat.log"
+              timeout 125 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --fixed-fps 60 res://tests/verify_moving_crowd_mission.tscn -- --effects=all > "$log" 2>&1 || { cat "$log"; exit 1; }
+              cat "$log"
+              grep -q '^MOVING_CROWD_RESULT failures=0' "$log"
+            done
+          done
+          for log in "$RUNNER_TEMP"/before-*.log "$RUNNER_TEMP"/after-*.log; do
+            echo "$(basename "$log")"
+            grep -E '^(BLOOD_TERRAIN_PROFILE|MOVING_CROWD_PROFILE)' "$log"
+          done
+          diff <(grep '^BLOOD_TERRAIN_PROFILE' "$RUNNER_TEMP/before-1.log" | sed -E 's/us=[0-9]+ //') <(grep '^BLOOD_TERRAIN_PROFILE' "$RUNNER_TEMP/after-1.log" | sed -E 's/us=[0-9]+ //')

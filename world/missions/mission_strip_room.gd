@@ -284,6 +284,7 @@ func _ready() -> void:
 
 ## Applies the generated 6x6 chunk plan, biome tint, colliders, pads and navmesh.
 func configure_from_plan(plan: Dictionary) -> void:
+	_blood_height_cache.clear()
 	_biome = str(plan.get("biome", "jungle"))
 	_mission_seed = int(plan.get("seed", plan.get("mission_seed", 12345)))
 	var passed_noise = plan.get("noise_data", null)
@@ -518,6 +519,21 @@ func _on_bridge(pos:Vector2)->bool:
 # Visual ground-mark clipping only; no navigation/interaction rule.
 # The generous margin keeps an entire irregular pigment fragment off
 # surface water, including its rotated ends, rather than a floating ring.
+# Blood pools all sample the same immutable 3 px terrain lattice. Keep
+# one bounded cache per room (not one terrain scan per new puddle).
+const BLOOD_HEIGHT_CACHE_LIMIT:=32768
+const BLOOD_RELIEF:=preload("res://world/missions/surface_relief.gd")
+var _blood_height_cache:Dictionary[Vector2i,float]={}
+
+func blood_cell_height(cell:Vector2i)->float:
+	if _blood_height_cache.has(cell):return _blood_height_cache[cell]
+	var point:=Vector2(cell)*BloodPoolEffect.STEP
+	var h:=BLOOD_RELIEF.height(point)*1.25+elevation_at(point)*36.
+	if not is_ground_mark_surface(point,0.):h=10000.
+	if _blood_height_cache.size()>=BLOOD_HEIGHT_CACHE_LIMIT:_blood_height_cache.clear()
+	_blood_height_cache[cell]=h
+	return h
+
 func is_ground_mark_surface(world_pos:Vector2,extent:float)->bool:
 	var p:=to_local(world_pos)
 	var r:=maxf(0.,extent)
@@ -527,8 +543,10 @@ func is_ground_mark_surface(world_pos:Vector2,extent:float)->bool:
 		var pr:float=float(pond.get("radius",120.))+9.+r
 		if p.distance_squared_to(Vector2(pond.get("pos",Vector2.ZERO)))<pr*pr:return false
 	# Actual authored terrain classification on the patch envelope.
-	for offset:Vector2 in [Vector2.ZERO,Vector2(r,0),Vector2(-r,0),Vector2(0,r),Vector2(0,-r)]:
-		var sample:=world_pos+offset
+	var samples:Array[Vector2]=[world_pos]
+	if r>0.:
+		samples.append_array([world_pos+Vector2(r,0),world_pos+Vector2(-r,0),world_pos+Vector2(0,r),world_pos+Vector2(0,-r)])
+	for sample:Vector2 in samples:
 		if is_instance_valid(_paddies_root) and _paddies_root.is_flooded_at(sample):return false
 		if is_instance_valid(_marsh_root) and _marsh_root.surface_at(sample) in ["wood","water"]:return false
 		if is_instance_valid(_shore_margin_root) and _shore_margin_root.surface_at(sample)=="water":return false
