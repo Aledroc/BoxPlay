@@ -34,7 +34,7 @@ func _process(_delta:float)->void:
   var allowed:=StratagemData.unlocked_selectable(25,WeaponData.get_all_ids())
   var strats:Array[String]=[]
   for i in 4:strats.append(str(allowed[i]))
-  nm.report_loadout_ready(1 if host else 2,true,["ithaca_37","m1911","m26"],strats)
+  nm.report_loadout_ready(1 if host else 2,true,["shotgun","pistol","grenade"] if host else ["ithaca_37","m1911","m26"],strats)
  if host and step==1 and nm.all_operation_ready():
   var key:=UpgradeManager.storage_key("m1911","weapon")
   ck(str(nm.get_operation_weapon_branches(1).get(key,""))=="a","host A preserved")
@@ -48,8 +48,8 @@ func _process(_delta:float)->void:
   if not is_instance_valid(one) or not is_instance_valid(two):return
   mission.set_process(false);mission.phase="station"
   print("UPGRADE_BRANCH_STATE ",str([one.weapon_id,one.branch_id,one.mag_size,two.weapon_id,two.branch_id,two.mag_size]))
-  ck(one.branch_id=="a" and not one.is_dual_pistol() and one.mag_size==8,"actual actor 1 has paid single item")
-  ck(two.branch_id=="b" and two.is_dual_pistol() and two.mag_size==14,"actual actor 2 has paid pair")
+  ck(one.weapon_id=="m1911" and one.branch_id=="a" and not one.is_dual_pistol() and one.mag_size==8,"actual actor 1 has paid single item")
+  ck(two.weapon_id=="m1911" and two.branch_id=="b" and two.is_dual_pistol() and two.mag_size==14,"actual actor 2 has paid pair")
   step=3
   if not host:
    print("UPGRADE_BRANCH_GUEST_RESULT failures=",failures)
