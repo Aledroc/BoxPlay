@@ -62,16 +62,9 @@ func run()->void:
   actors.append(actor)
  var cam:=Camera2D.new();cam.position=center+Vector2(0,-32);cam.zoom=Vector2.ONE*1.72;get_tree().root.add_child(cam);cam.make_current();cam.force_update_scroll()
  await capture("delta_integrated")
- if actors.size()==7:
-  var gong:=actors[5];var weaver:=actors[2];var shadow:=actors[1]
-  gong._begin_warning("gong",gong.global_position,1.35);weaver._begin_warning("trap",weaver.global_position,1.10);shadow._begin_warning("tree",shadow.global_position,1.10)
-  shadow.visual_root.set_process(true);shadow.warning_left=.56
-  var hurt:=actors[0];hurt.max_health=400.;hurt.health=400.
-  var art:Sprite2D=hurt.visual_root._body_rig.get_part("forearm_left");hurt.take_localized_damage(15.,p,Vector2.ZERO,"arm_left",art.global_position,Vector2.RIGHT,"bullet",true,"forearm_left")
-  hurt.apply_limb_mask(16,true,Vector2.RIGHT,hurt.global_position);hurt.apply_status(DamageSystem.STATUS_BURN,4.)
-  await capture("delta_effects")
  # Style fixture: existing game props and matching Delta props at their actual world scale.
  for actor in actors:actor.hide()
+ var prop_fixtures:Array[Sprite2D]=[]
  var props:Array[String]=[
   "res://assets/missions/route_marker_idle.svg",
   "res://assets/factions/vietnam/trail_marker.svg",
@@ -89,9 +82,44 @@ func run()->void:
   var prop:=w.spawn_prop("samples",center+prop_offsets[i]) as Sprite2D
   ck(is_instance_valid(prop),"real world prop sprite "+props[i])
   if not is_instance_valid(prop):continue
+  prop_fixtures.append(prop)
   prop.texture=tex
   prop.scale=Vector2.ONE*(43./float(tex.get_width()))
   prop.offset.y=-tex.get_height()*.26
+  if props[i].contains("/vietnam/trail_"):
+   DeltaTrailObjective.refresh_marker_shadow(prop)
+   var cast:=prop.get_node_or_null("ProjectedCastShadow") as Polygon2D
+   var fp:=GameGroundShadow.footprint(tex)
+   ck(is_instance_valid(cast) and cast.get_meta("art_rect",Rect2())==fp.rect and cast.get_meta("alpha_origin",Vector2.ZERO)==fp.anchor,"correct replacement contour "+props[i])
+   DeltaTrailObjective.refresh_marker_shadow(prop)
+   ck(prop.get_node_or_null("ProjectedCastShadow")==cast,"idempotent shadow update")
+  else:
+   GameGroundShadow.clear(prop);prop.material=null;GameGroundShadow.attach(prop,prop,"samples",-2)
  await capture("delta_props")
+ if prop_fixtures.size()==7:
+  var source:=prop_fixtures[1]
+  var replica:=w.spawn_prop("samples",source.global_position) as Sprite2D
+  for texture_path in [props[1],props[2],props[3]]:
+   source.texture=load(texture_path) as Texture2D
+   DeltaTrailObjective.refresh_marker_shadow(source)
+   var snapshot:Variant=w._net_object_extra(source,"mission_prop:samples")
+   w._apply_net_object_state(replica,"mission_prop:samples",source.global_position,[0,0,0,0,snapshot])
+   var cast:=replica.get_node_or_null("ProjectedCastShadow") as Polygon2D
+   var fp:=GameGroundShadow.footprint(source.texture)
+   ck(replica.texture.resource_path==texture_path and is_instance_valid(cast) and cast.get_meta("art_rect",Rect2())==fp.rect and cast.get_meta("alpha_origin",Vector2.ZERO)==fp.anchor,"actual replica replacement shadow")
+   w._apply_net_object_state(replica,"mission_prop:samples",source.global_position,[0,0,0,0,snapshot])
+   ck(replica.get_node_or_null("ProjectedCastShadow")==cast,"repeated replica snapshot no rebuild")
+  replica.queue_free()
+ for prop in prop_fixtures:prop.queue_free()
+ for actor in actors:actor.show()
+ await get_tree().process_frame
+ if actors.size()==7:
+  var gong:=actors[5];var weaver:=actors[2];var shadow:=actors[1]
+  gong._begin_warning("gong",gong.global_position,1.35);weaver._begin_warning("trap",weaver.global_position,1.10);shadow._begin_warning("tree",shadow.global_position,1.10)
+  shadow.visual_root.set_process(true);shadow.warning_left=.56
+  var hurt:=actors[0];hurt.max_health=400.;hurt.health=400.
+  var art:Sprite2D=hurt.visual_root._body_rig.get_part("forearm_left");hurt.take_localized_damage(15.,p,Vector2.ZERO,"arm_left",art.global_position,Vector2.RIGHT,"bullet",true,"forearm_left")
+  hurt.apply_limb_mask(16,true,Vector2.RIGHT,hurt.global_position);hurt.apply_status(DamageSystem.STATUS_BURN,4.)
+  await capture("delta_effects")
  print("DELTA_VISUAL_RESULT checks=",checks," failures=",failures)
  get_tree().quit(0 if failures==0 else 1)

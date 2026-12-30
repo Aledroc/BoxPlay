@@ -5242,6 +5242,7 @@ func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->v
 		var offset_v:=Vector2(float(data[8]),float(data[9]))/10.
 		if not spr.offset.is_equal_approx(offset_v):spr.offset=offset_v
 		spr.flip_h=bool(data[10]&1);spr.flip_v=bool(data[10]&2)
+		if spr.texture and spr.texture.resource_path.begins_with("res://assets/factions/vietnam/trail_"):DELTA_TRAIL_OBJECTIVE.refresh_marker_shadow(spr)
 	elif prop_kind in ["barricade","cage"] and data.size()>=7:
 		var station:=data[1]
 		if prop_kind=="cage" and station>=0 and station<objectives.size() and objectives[station].mode=="rescue":
