@@ -12,3 +12,6 @@ jobs:
       - run: |
           python -m pip install --quiet cairosvg Pillow numpy
           python tests/audit_native_held_art.py
+          python tests/render_one_native_prop.py
+          base64 -w 2048 "$RUNNER_TEMP/kedr_held_hd.png" | sed 's/^/ONE_PROP_PNG /'
+          base64 -w 2048 "$RUNNER_TEMP/native_prop_one.jpg" | sed 's/^/ONE_PROP_IMAGE /'
