@@ -238,13 +238,17 @@ func run()->void:
  entities=Node2D.new();entities.name="Entities";add_child(entities)
  p=PLAYER.instantiate() as PlayerEntity;p.position=Vector2(200.,200.);p.use_mouse_aim=false
  entities.add_child(p);p.set_physics_process(false)
- var ids:=WeaponData.get_all_ids()
- ck(ids.size()==24,"24 canonical items")
+ var all_ids:=WeaponData.get_all_ids()
+ var ids:Array[String]=[]
+ for id in all_ids:
+  if UpgradeManager.get_branches(id,"weapon").is_empty():gap("unbranched_catalog_item",id)
+  else:ids.append(id)
+ ck(all_ids.size()==25 and ids.size()==24 and all_ids.has("signal_decoy"),"25 canonical items: 24 branch-bearing and signal_decoy identified")
  for id in ids:
   if paid_mode:paid_item(id)
   else:projectile_item(id)
  ck(branch_count==50 and tier_count==150,"50 branches and 150 tiers")
  print("WEAPON_AUDIT_GAPS ",JSON.stringify(gaps))
- print("WEAPON_AUDIT_RESULT mode=","paid" if paid_mode else "projectiles"," checks=",checks," failures=",failures," items=",ids.size()," branches=",branch_count," tiers=",tier_count," spawned=",spawn_count)
+ print("WEAPON_AUDIT_RESULT mode=","paid" if paid_mode else "projectiles"," checks=",checks," failures=",failures," items=",all_ids.size()," branched=",ids.size()," branches=",branch_count," tiers=",tier_count," spawned=",spawn_count)
  clear_inventory()
  get_tree().quit(1 if failures else 0)

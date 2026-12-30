@@ -1,6 +1,6 @@
 # Аудит всех платных веток оружия: исходная beta.1
 
-**Срез:** `dbe126347e2a5df69325da1c1219341b54875324` (до исправлений после живой проверки). Это аудит цифровых механик/описаний, а не утверждение, что вся обещанная логика реализована. Проверяем 24 канонических каталожных предмета, 50 эксклюзивных веток, 150 платных ступеней; старые аркадные псевдонимы и отдельный `signal_decoy` вне этого набора.
+**Срез:** `dbe126347e2a5df69325da1c1219341b54875324` (до исправлений после живой проверки). Это аудит цифровых механик/описаний, а не утверждение, что вся обещанная логика реализована. В актуальном каталоге **25** канонических предметов: 24 с ветками, 50 эксклюзивных веток, 150 платных ступеней; `signal_decoy` — 25-й, без ветки (отдельный обнаруженный GAP). Старые аркадные псевдонимы не считаем отдельными предметами.
 
 ## Критические системные расхождения
 
@@ -11,6 +11,7 @@
 - Canonical `ithaca_37` и `tunnel_rat` в MissionWorld._make_weapon создаются через WeaponData.create_weapon_instance как WeaponBase, не WeaponShotgun. Старые прямые Dragon Breath/slug/recoil handlers реально есть, но не работают для этих canonical IDs. M60/Flamethrower — подклассы в MissionWorld; pickup/equip_weapon_by_id может создавать generic, что требует отдельной проверки.
 - Generic WeaponBase передаёт damage/armor class/damage_type/status/heading/range, но baseline не копирует tracer_color, burn_on_hit, poison_on_hit, knockback_mult, penetration_bonus (pierce counter), cluster_explode в rocket/mine; smoke_color не потребляется. GrenadeProjectile получает cluster/radius, а в _ready кэширует branch_id из владельца, при отсутствии может повторно смотреть инвентарь при взрыве. Попавшее на ProjectileBase поле также не всегда применяется: FireballProjectile имеет собственную обработку попадания; ExplosionHelper применяет raw damage/фиксированное отбрасывание, не class/pierce/FF/slow параметры.
 - `NetworkManager.local_operation_profile` передаёт уровни оружия и pack_branches; sanitizer сохраняет только список pack/field IDs. Ключей выбора веток оружия в профиле нет. `PlayerEntity.equip_weapon` берёт уровень принятого профиля, но менеджер выбирает ветку из локального SaveData. Поэтому подтверждённая гостем ветка не обязательно действует у хоста.
+- Внешность: `BoxheadVisual.set_weapon_branch(w_id,b_id,accent)` не получает ступень, а universal wrap рисуется для каждой ветки; 16 из 50 имеют отдельный геометрический/FX overlay (лазер 5, pyro 4, suppressor 2, drum 2, underbarrel 1, twin tube 2), 34 только цветную полоску. Отдельно `GearFinishArt` поддерживает 4 из 25 предметов (Ithaca, M16, M1911, M3), 30 настоящих выбираемых PNG-финишей по ступеням 10 веток. Это косметический выбор, не автоматический геймплейный апгрейд. Baseline M1911-B overlay — прямоугольная twin-труба, не полноценное второе оружие в руке.
 - Не путать классы пробития (clamp 0..4), piercing number и gameplay status: общего damage_mult недостаточно для условного эффекта на элите, kill/refund/per-N-th-shot/timing/HP/terrain/ally, и т.п.
 
 ## Матрица (50 строк, по три платные ступени)

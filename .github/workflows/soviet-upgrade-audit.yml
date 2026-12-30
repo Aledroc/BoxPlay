@@ -34,7 +34,7 @@ jobs:
           status=0
           timeout 150 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_weapon_paid_tiers_audit.tscn > "$RUNNER_TEMP/paid.log" 2>&1 || status=1
           cat "$RUNNER_TEMP/paid.log"
-          grep -Eq '^WEAPON_AUDIT_RESULT mode=paid checks=[0-9]+ failures=0 items=24 branches=50 tiers=150 spawned=0' "$RUNNER_TEMP/paid.log" || status=1
+          grep -Eq '^WEAPON_AUDIT_RESULT mode=paid checks=[0-9]+ failures=0 items=25 branched=24 branches=50 tiers=150 spawned=0' "$RUNNER_TEMP/paid.log" || status=1
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/paid.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
           exit "$status"
       - name: Scenario 2 - actual fire and spawned game effect across every paid tier
@@ -47,6 +47,6 @@ jobs:
           status=0
           timeout 150 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_weapon_paid_tiers_audit.tscn -- --projectiles > "$RUNNER_TEMP/shots.log" 2>&1 || status=1
           cat "$RUNNER_TEMP/shots.log"
-          grep -Eq '^WEAPON_AUDIT_RESULT mode=projectiles checks=[0-9]+ failures=0 items=24 branches=50 tiers=150 spawned=[0-9]+' "$RUNNER_TEMP/shots.log" || status=1
+          grep -Eq '^WEAPON_AUDIT_RESULT mode=projectiles checks=[0-9]+ failures=0 items=25 branched=24 branches=50 tiers=150 spawned=[0-9]+' "$RUNNER_TEMP/shots.log" || status=1
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/shots.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
           exit "$status"
