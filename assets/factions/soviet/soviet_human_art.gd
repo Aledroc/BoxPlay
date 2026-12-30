@@ -244,6 +244,9 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  if role_active and id=="sov_guard":dy-=2.2
  var lean:=attack*.9
  var stride_scale:=.7 if profile else 1.
+ # Weather layers are behind both independently articulated legs.
+ if variant==2:_draw(n,id,variant,view,"rain_cape",Vector2(0,-17.-dy),Vector2(25.5*width,20.5))
+ if variant==3:_draw(n,id,variant,view,"rock_coat",Vector2(0,-14.5-dy),Vector2(23.5*width,19.5))
  # Game movement projects the foot stride along the facing direction.
  # In front/back views the step is depth, not a sideways shuffle.
  # Keep a planted far foot and a lifted near foot independent of torso bob.
@@ -277,9 +280,6 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
   arm_w+=1.25
   far_x-=sign_x*.7
   near_x+=sign_x*.8
- # Larger clothing silhouettes sit behind the original role objects and hands.
- if variant==2:_draw(n,id,variant,view,"rain_cape",Vector2(0,-15.-dy),Vector2(25.5*width,24.5))
- if variant==3:_draw(n,id,variant,view,"rock_coat",Vector2(0,-13.-dy),Vector2(23.5*width,25.5))
  # Separate carry items define silhouettes, not overlay tint changes.
  if id=="sov_radio":
   var pack_x:float=(-8.8 if not back else -6.0)*sign_x
@@ -295,7 +295,7 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
   _draw(n,id,variant,view,"guard_pad",Vector2(near_x,shoulder_y-2.),Vector2(10.2,8.7),.12*sign_x)
  if id=="sov_scout":
   _draw(n,id,variant,view,"scout_bag",Vector2((-8.5+(.7 if back else 0.))*sign_x,-14.-dy),Vector2(9.4,10.3),-.12*sign_x)
- if variant==1:_draw(n,id,variant,view,"rice_waist",Vector2((-9.3 if not back else 8.5)*sign_x,-9.6-dy),Vector2(10.2,8.5),-.12*sign_x)
+ if variant==1:_draw(n,id,variant,view,"rice_waist",Vector2((-7.6 if not back else 7.)*sign_x,-11.4-dy),Vector2(9.2,7.5),-.12*sign_x)
  if id=="sov_rifle":
   _draw(n,id,variant,view,"rifle_pouch",Vector2((-6.4 if not back else 6.4)*sign_x,-13.7-dy),Vector2(7.7,8.5))
  _draw(n,id,variant,view,"upper",Vector2(near_x,shoulder_y+.6),Vector2(arm_w,8.1 if variant==1 else 9.5),.17*sign_x)
