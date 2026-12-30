@@ -3,6 +3,7 @@ extends CreatureBase
 ## Experimental game AI. Uses only existing fictional gameplay abstractions.
 signal faction_alarm(at:Vector2)
 const Faction=preload("res://world/missions/soviet_faction.gd")
+const SOVIET_AUDIO=preload("res://scripts/audio/soviet_audio.gd")
 const BULLET_SCENE=preload("res://weapons/bullet.tscn")
 @export var role_id:String="sov_rifle"
 var score_value:=100
@@ -47,12 +48,19 @@ func _ready()->void:
  else:
   var shape:=CircleShape2D.new();shape.radius=float(cfg.size);collision_shape.shape=shape
  super._ready()
+ if role_id in SOVIET_AUDIO.HUMAN_ROLES:
+  damaged.connect(_on_soviet_audio_damaged)
+  died.connect(_on_soviet_audio_died)
  if role_id=="sov_guard":damaged.connect(_on_guard_damaged)
  if role_id=="sov_scout":role_cooldown=2.2+float(get_instance_id()%5)*.24
  if role_id=="sov_officer":role_cooldown=4.5+float(get_instance_id()%5)*.30
  if role_id=="sov_tank":
   armor_ricocheted.connect(_on_tank_ricochet)
   damaged.connect(_on_tank_damaged)
+func _on_soviet_audio_damaged(amount:float,_attacker:Node)->void:
+ if amount>0.:SOVIET_AUDIO.hurt(self)
+func _on_soviet_audio_died(_actor:Node)->void:
+ SOVIET_AUDIO.hurt(self)
 func role_visual_active()->bool:
  return _replica_role_active if get_meta("network_visual_puppet",false) else role_mode_left>0.
 func role_visual_buff()->bool:
@@ -134,13 +142,11 @@ func _find_target()->void:
    best=dist;current_target=actor
  if role_id!="sov_air" and not patrol.is_empty() and best>580.*580.:current_target=null
  if is_instance_valid(agent) and is_instance_valid(current_target):agent.target_position=current_target.global_position
+ SOVIET_AUDIO.contact(self,current_target)
 func _visual_attack()->void:
  if is_instance_valid(visual_root):visual_root._attack_anim_timer=.22
-func _cue(id:String,gain:float=0.65)->void:
- var listener:=CreatureBase._action_sound_listener(self,global_position,650.)
- if not is_instance_valid(listener):return
- var sm:=get_node_or_null("/root/SoundManager")
- if is_instance_valid(sm):sm.play_sound_positional(id,listener.global_position,global_position,650.,gain)
+func _cue(id:String,_gain:float=0.65)->void:
+ SOVIET_AUDIO.cue(self,id)
 func _shot_cue()->String:
  match role_id:
   "sov_scout":return "Soviet.Scout.Fire.ogg"
@@ -168,7 +174,7 @@ func _stop()->void:
  velocity=Vector2.ZERO
 func _begin_tell()->void:
  tell_left=tell_duration
- if role_id=="sov_dog":_cue("Soviet.Dog.Bark.ogg",.7)
+ if role_id=="sov_dog":SOVIET_AUDIO.bark(self,true)
  elif role_id=="sov_radio" and not _alarm_sent:_cue("Stratagem.Radio.wav",.7)
 func _physics_process(delta:float)->void:
  if is_dead or get_meta("network_visual_puppet",false):return
@@ -260,24 +266,12 @@ func _tick_air(delta:float)->void:
  facing_direction=global_position.direction_to(p)
  global_position=global_position.move_toward(p,speed*delta)
 func apply_wire_pose(pose:Vector3i)->void:
- # Host replication only: visual timer and sound, never guest damage.
- var previous:=tell_left
+ # Replicate only pose; reliable action audio is independent of missed frames.
  tell_left=float(pose.y)/255.*tell_duration
  reload_left=float(pose.z&127)/127.*1.65
- var before:float=visual_root._attack_anim_timer
  visual_root._attack_anim_timer=float(pose.x&127)*.01
- var prior_role:=_replica_role_active
  _replica_role_active=(pose.x&128)!=0
  _replica_role_buff=(pose.z&128)!=0
- if _replica_role_active and not prior_role:_role_cue()
- if previous<=0. and tell_left>0.:
-  if role_id=="sov_dog":_cue("Soviet.Dog.Bark.ogg",.55)
-  elif role_id=="sov_air":_cue("Soviet.Air.Pass.ogg",.68)
-  elif role_id=="sov_radio" and not _alarm_sent:_cue("Stratagem.Radio.wav",.55)
- if before<.05 and (pose.x&127)>0:
-  if role_id=="sov_air":_cue("Soviet.Air.Impact.ogg",.75)
-  elif role_id=="sov_dog":_cue("Soviet.Dog.Action.ogg",.43)
-  else:_cue(_shot_cue(),.67)
 func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
  if is_dead:return
  super.apply_replica_death_visual(fresh_snapshot)

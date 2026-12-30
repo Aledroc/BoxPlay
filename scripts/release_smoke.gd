@@ -132,6 +132,17 @@ func _check_export_sound()->bool:
 		_fail("exported mixer routing")
 		return false
 	print("RELEASE_SMOKE_AUDIO_PASS clips=", REMASTERED_CUES.size())
+	if "--soviet" in OS.get_cmdline_user_args():
+		var soviet_audio:=preload("res://scripts/audio/soviet_audio.gd")
+		var count:=0
+		for id in soviet_audio.CUES.keys()+soviet_audio.LOCAL_MOTION.keys():
+			if not str(id).begins_with("Soviet."):continue
+			var clip:AudioStream=sm.get_sound_stream(id)
+			if not clip is AudioStreamOggVorbis or not clip.resource_path.begins_with("res://assets/sounds/edited/Soviet.") or clip.get_length()<=.05:
+				_fail("missing exported Soviet sound: "+str(id))
+				return false
+			count+=1
+		print("RELEASE_SMOKE_SOVIET_AUDIO_PASS clips=",count)
 	return true
 
 func _frames(count: int) -> void:
