@@ -25,6 +25,13 @@ var _props: Array = []
 var _dirt_patches: Array = []
 var _trails: Array = []
 var _site_trails:Array=[]
+var _foot_trails:Array=[]
+var _ecology_plan:Dictionary={}
+var _wildlife
+var _groundcover_count:=0
+var _fringe_count:=0
+var _fringe_trees:=0
+const Ecology:=preload("res://world/missions/field_ecology.gd")
 var _site_terraces:Array=[]
 var _water_bodies: Array = []
 var _ponds: Array = []
@@ -297,6 +304,8 @@ func configure_from_plan(plan: Dictionary) -> void:
 	_dirt_patches = plan.get("dirt_patches", [])
 	_trails = plan.get("trails", [])
 	_site_trails=plan.get("site_trails",[])
+	_foot_trails=plan.get("foot_trails",[])
+	_ecology_plan=plan
 	_site_terraces=plan.get("site_terraces",[])
 	_water_bodies = plan.get("water_bodies", [])
 	_ponds = plan.get("ponds", [])
@@ -395,6 +404,10 @@ func _rebuild_all_from_plan() -> void:
 	_build_chunk_colliders()
 	_build_pads()
 	_build_navigation()
+	if is_instance_valid(_wildlife):
+		remove_child(_wildlife);_wildlife.queue_free()
+	_wildlife=Ecology.new();_wildlife.name="Wildlife";add_child(_wildlife)
+	_wildlife.configure(self,_ecology_plan,_foot_trails)
 
 
 func elevation_at(world_pos: Vector2) -> float:
@@ -985,8 +998,11 @@ func _build_foliage() -> void:
 		_marsh_districts,
 		_rocky_districts,
 		_shore_margins,
-		_props
+		_props,
+		_foot_trails
 	)
+	_groundcover_count=int(data.get("groundcover_count",0))
+	_fringe_count=int(data.get("fringe_count",0));_fringe_trees=int(data.get("fringe_trees",0))
 	_foliage_count = int(data.get("total_count", 0))
 	_dense_foliage_count=int(data.get("dense_count",0))
 	var render_data:=FOLIAGE_VARIANTS.split(data.get("types",{}),data.get("gate_indices",{}),_mission_seed)
@@ -1018,7 +1034,7 @@ func _build_foliage() -> void:
 		var colors: PackedColorArray = bucket.get("colors", PackedColorArray())
 		if transforms.is_empty():
 			continue
-		var approved:={"small_bush":"approved_bush","fern":"approved_fern","bamboo_clump":"approved_bamboo","palm_grove":"approved_palm"}
+		var approved:={"small_bush":"approved_bush","fern":"approved_fern","groundcover_fern":"approved_fern","bamboo_clump":"approved_bamboo","palm_grove":"approved_palm"}
 		if ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+JungleMassifs.VINES and not approved.has(ftype):approved[ftype]="jungle_"+ftype
 		var tex:Texture2D=null
 		if not str(bucket.texture).is_empty():
@@ -1047,7 +1063,7 @@ func _build_foliage() -> void:
 		var quad := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		var sizes:={"grass_tuft":18.0,"fern":26.0,"small_bush":38.0,"bamboo_clump":56.0,"palm_grove":94.,"bush_ginger":40.,"bush_branching":42.,"bush_taro":39.,"bush_pandanus":44.,"tree_banyan":116.,"tree_dipterocarp":126.,"tree_banana":96.,"tree_mangrove":108.,"tree_leaning":118.,"vine_ground":22.,"vine_loop":42.,"vine_drape":44.}
+		var sizes:={"grass_tuft":18.0,"groundcover_a":35.0,"groundcover_b":32.0,"groundcover_fern":28.0,"fern":26.0,"small_bush":38.0,"bamboo_clump":56.0,"palm_grove":94.,"bush_ginger":40.,"bush_branching":42.,"bush_taro":39.,"bush_pandanus":44.,"tree_banyan":116.,"tree_dipterocarp":126.,"tree_banana":96.,"tree_mangrove":108.,"tree_leaning":118.,"vine_ground":22.,"vine_loop":42.,"vine_drape":44.}
 		var hh:float=sizes.get(ftype,FoliageScatter.LANDSCAPE.get(ftype,FoliageScatter.DETAIL_HEIGHTS.get(ftype,68.0)))
 		var hw:float=hh*float(tex.get_width())/maxf(1.0,float(tex.get_height()))*.5
 		arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-hw,-hh*.91),Vector2(hw,-hh*.91),Vector2(hw,hh*.09),Vector2(-hw,hh*.09)])
@@ -1241,6 +1257,27 @@ func _build_sector_sprite() -> void:
 		if shared_road_mat:
 			trail.material = shared_road_mat
 		_chunks_root.add_child(trail)
+
+	var footmat:=ShaderMaterial.new()
+	footmat.shader=preload("res://world/missions/footpath.gdshader")
+	preload("res://world/missions/surface_relief.gd").bind_ground(footmat)
+	var foot_tint:=_biome_tint()
+	footmat.set_shader_parameter("road_tint",Vector3(foot_tint.r,foot_tint.g,foot_tint.b))
+	for pts in _foot_trails:
+		if pts.size()<2:continue
+		var foot:=Line2D.new()
+		foot.name="EcologyFootpath"
+		foot.points=pts;foot.width=31.
+		foot.default_color=Color.WHITE if road_tex else Color("#8e7449")
+		if road_tex:
+			foot.texture=road_tex;foot.texture_mode=Line2D.LINE_TEXTURE_TILE
+		foot.joint_mode=Line2D.LINE_JOINT_ROUND
+		foot.begin_cap_mode=Line2D.LINE_CAP_ROUND;foot.end_cap_mode=Line2D.LINE_CAP_ROUND
+		var taper:=Curve.new();taper.add_point(Vector2(0.,.28));taper.add_point(Vector2(.23,1.));taper.add_point(Vector2(.78,.87));taper.add_point(Vector2(1.,.28))
+		foot.width_curve=taper
+		foot.z_index=1
+		foot.material=footmat
+		_chunks_root.add_child(foot)
 
 	# 1:1 scale props (lobby atlas regions + clean comic-ink jungle props)
 	if is_instance_valid(_props_root):

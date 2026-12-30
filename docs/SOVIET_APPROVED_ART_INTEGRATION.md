@@ -1,0 +1,3 @@
+# Approved Soviet art integration
+
+Owner accepted soldier body direction earlier and approved shepherd and vehicle visual examples on Dec 30. All enemy-weapon redesigns explicitly rejected; owner takes over their artwork. The pre-existing placeholder _equipment function is preserved byte-for-byte; no player weapon asset or rejected weapon candidate is included. Only new body poses, shepherd atlas, and already-approved main terrain changes were transferred into the isolated faction integration branch. Existing faction gameplay and separate beta profile/protocol are unchanged. Vehicle directional art is being completed separately before final integration. No stable main changes or release requested.

@@ -26,7 +26,7 @@ static func _accent(biome:int, fallback:String, pos:Vector2, rng:RandomNumberGen
 	used[key]=true
 	return DETAILS[biome][int(rare)]
 
-const FOLIAGE_TYPES: Array[String] = ["jungle_ginger","jungle_shelf","marsh_iris","marsh_snag","rocky_agave","rocky_cairn","rice_basket","rice_scarecrow","rocky_crag","rocky_boulder","rocky_scrub","marsh_cattail","marsh_rush","marsh_stump","rice_sheaf","rice_stalks","grass_tuft","fern","small_bush","bush_ginger","bush_branching","bush_taro","bush_pandanus","bamboo_clump","vine_ground","palm_grove","tree_banyan","tree_dipterocarp","tree_banana","tree_mangrove","tree_leaning","vine_loop","vine_drape"]
+const FOLIAGE_TYPES: Array[String] = ["jungle_ginger","jungle_shelf","marsh_iris","marsh_snag","rocky_agave","rocky_cairn","rice_basket","rice_scarecrow","rocky_crag","rocky_boulder","rocky_scrub","marsh_cattail","marsh_rush","marsh_stump","rice_sheaf","rice_stalks","groundcover_a","groundcover_b","groundcover_fern","grass_tuft","fern","small_bush","bush_ginger","bush_branching","bush_taro","bush_pandanus","bamboo_clump","vine_ground","palm_grove","tree_banyan","tree_dipterocarp","tree_banana","tree_mangrove","tree_leaning","vine_loop","vine_drape"]
 const GRID_STEP: float = 150.0
 const PROP_CELL: float = 128.0
 const MAP_EDGE_MARGIN: float = 64.0
@@ -61,7 +61,8 @@ static func generate(
 	marshes:Array=[],
 	rockies:Array=[],
 	shorelines:Array=[],
-	props:Array=[]
+	props:Array=[],
+	foot_trails:Array=[]
 ) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value ^ 0x5F3759DF
@@ -179,6 +180,64 @@ static func generate(
 					_append_plant(types,color_lists,"fern",q,under.randf_range(.76,1.04),under)
 					occupied[cell1]=true;understory+=1
 	total_count+=understory
+	# Native forest edges: the old hard vegetation exclusion made the
+	# roads read as enormous bare plateaus. Populate the safe verge with
+	# actual cuttable undergrowth and a small set of real trunk footprints.
+	var fringe_rng:=RandomNumberGenerator.new()
+	fringe_rng.seed=seed_value^0x3964F1
+	var fringe_paths:=_build_trail_grid(foot_trails)
+	var fringe_count:=0
+	var fringe_trees:=0
+	for road in trails:
+		for ri in range(road.size()-1):
+			if fringe_count>=340:break
+			var a:Vector2=road[ri];var b:Vector2=road[ri+1]
+			var seg_len:=a.distance_to(b)
+			if seg_len<45.:continue
+			var tangent:Vector2=(b-a).normalized()
+			var normal:Vector2=tangent.orthogonal()
+			var count:=maxi(1,floori(seg_len/54.))
+			for j in count:
+				if fringe_count>=340:break
+				var center:=a.lerp(b,(float(j)+.5)/float(count))
+				for side in [-1.,1.]:
+					if fringe_count>=340 or fringe_rng.randf()<.19:continue
+					var tree_choice:=fringe_trees<24 and fringe_rng.randf()<.17
+					var offset:=fringe_rng.randf_range(105.,114.) if tree_choice else fringe_rng.randf_range(79.,103.)
+					var p:=center+normal*float(side)*offset+tangent*fringe_rng.randf_range(-18.,18.)
+					if p.x<150. or p.y<150. or p.x>map_w-150. or p.y>map_h-150.:continue
+					var biome:=MapNoise.sample_biome(noise_data,p)
+					if biome!=MapNoise.Biome.JUNGLE:continue
+					if _is_blocked_fast(p,[],{},rivers,pond_circles,paddy_grid,massif_grid,marsh_grid,rocky_grid,shore_grid,prop_grid):continue
+					var verge_cell:=Vector2i(floori(p.x/MASSIF_CELL),floori(p.y/MASSIF_CELL))
+					var bad:=false
+					for q in clearings:
+						if q is Vector2 and p.distance_squared_to(q)<pow(190. if tree_choice else 150.,2.):bad=true;break
+					if bad:continue
+					for roadseg in trail_grid.get(verge_cell,[]):
+						if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,roadseg[0],roadseg[1]))<pow(102. if tree_choice else 74.,2.):bad=true;break
+					if bad:continue
+					for footseg in fringe_paths.get(verge_cell,[]):
+						if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,footseg[0],footseg[1]))<pow(35. if tree_choice else 26.,2.):bad=true;break
+					if bad:continue
+					var cell0:=Vector2i(floori(p.x/42.),floori(p.y/42.))
+					if occupied.has(cell0):continue
+					if tree_choice:
+						var tree_near:=false
+						for tr in loose_trees:
+							if p.distance_squared_to(tr.pos)<60.*60.:tree_near=true;break
+						if tree_near:continue
+						var tree_kind:String=JungleMassifs.TREES[fringe_rng.randi_range(0,5)]
+						var tree_scale:=fringe_rng.randf_range(.85,1.04)
+						_append_plant(types,color_lists,tree_kind,p,tree_scale,fringe_rng)
+						loose_trees.append({"pos":p,"kind":tree_kind,"radius":14.*tree_scale,"loose":true})
+						fringe_trees+=1
+					else:
+						var kind:String=JungleMassifs.BUSHES[fringe_rng.randi_range(0,4)] if fringe_rng.randf()<.67 else "fern"
+						_append_plant(types,color_lists,kind,p,fringe_rng.randf_range(.82,1.12),fringe_rng)
+					occupied[cell0]=true
+					fringe_count+=1
+	total_count+=fringe_count
 	# Dense connected silhouettes share the same five multisprites.
 	var dense_rng:=RandomNumberGenerator.new();dense_rng.seed=seed_value^0x5C19A8
 	var gate_indices:Dictionary={}
@@ -243,6 +302,68 @@ static func generate(
 			by_type[kind]=indices
 			gate_indices[gate_id]=by_type
 	total_count+=dense_count
+	# Groundcover is deliberately separate from collision/brush generation.
+	# Fill the over-wide road and clearing exclusions with native, low tufts,
+	# preserving road cores, buildings, water and all original cuttable cells.
+	var ground_rng:=RandomNumberGenerator.new()
+	ground_rng.seed=seed_value^0x5E7389
+	var ground_noise:=FastNoiseLite.new()
+	ground_noise.seed=seed_value+381
+	ground_noise.frequency=.015
+	ground_noise.fractal_octaves=2
+	var ground_occupied:Dictionary={}
+	for k in FOLIAGE_TYPES:
+		for xf0 in types[k].transforms:
+			var p0:Vector2=xf0.origin
+			ground_occupied[Vector2i(floori(p0.x/30.),floori(p0.y/30.))]=true
+	var foot_grid:=_build_trail_grid(foot_trails)
+	var ground_count:=0
+	var candidates:Array[Vector2]=[]
+	for yy in range(110,int(map_h)-110,48):
+		for xx in range(110,int(map_w)-110,48):candidates.append(Vector2(xx,yy))
+	for i in range(candidates.size()-1,0,-1):
+		var j:=ground_rng.randi_range(0,i)
+		var swap:=candidates[i];candidates[i]=candidates[j];candidates[j]=swap
+	for origin in candidates:
+		if ground_count>=1500:break
+		var p:=origin+Vector2(ground_rng.randf_range(-18.,18.),ground_rng.randf_range(-18.,18.))
+		var key:=Vector2i(floori(p.x/30.),floori(p.y/30.))
+		if ground_occupied.has(key):continue
+		var cell_key:=Vector2i(floori(p.x/MASSIF_CELL),floori(p.y/MASSIF_CELL))
+		if _in_massif_grid(massif_grid,p,cell_key) or _overlaps_prop(p,prop_grid):continue
+		if MarshDistricts.contains(marsh_grid.get(cell_key,[]),p,5.) or RockyDistricts.contains(rocky_grid.get(cell_key,[]),p,5.) or RiverMargins.contains(shore_grid.get(cell_key,[]),p,10.):continue
+		var blocked:=false
+		for district in paddy_grid.get(cell_key,[]):
+			if RicePaddyFields.contains_district(district,p,16.):blocked=true;break
+		if blocked:continue
+		for c in clearings:
+			if c is Vector2 and p.distance_squared_to(c)<90.*90.:blocked=true;break
+		if blocked:continue
+		for pc in pond_circles:
+			if p.distance_squared_to(pc[0])<float(pc[1]):blocked=true;break
+		if blocked or RiverGenerator.is_in_river_corridor(rivers,p,30.):continue
+		var dist_sq:=INF
+		for seg in trail_grid.get(cell_key,[]):
+			dist_sq=minf(dist_sq,p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,seg[0],seg[1])))
+		if dist_sq<58.*58.:continue
+		for seg in foot_grid.get(cell_key,[]):
+			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,seg[0],seg[1]))<28.*28.:blocked=true;break
+		if blocked:continue
+		var biome:=MapNoise.sample_biome(noise_data,p)
+		var n:=ground_noise.get_noise_2dv(p)
+		var shoulder:=dist_sq<116.*116.
+		var chance:=.92 if shoulder else .55
+		if biome==MapNoise.Biome.ROCKS:chance*=.45
+		elif biome==MapNoise.Biome.RICE_PADDY:chance*=.65
+		elif biome==MapNoise.Biome.SWAMP:chance*=.90
+		if n<-.42 or ground_rng.randf()>chance*(.58+.76*smoothstep(-.42,.40,n)):continue
+		var scale:=ground_rng.randf_range(.68,1.05)
+		var ground_kind:="groundcover_a" if ground_rng.randf()<.56 else "groundcover_b"
+		if biome==MapNoise.Biome.JUNGLE and dist_sq>77.*77. and ground_rng.randf()<.29:ground_kind="groundcover_fern"
+		_append_plant(types,color_lists,ground_kind,p,scale,ground_rng)
+		ground_occupied[key]=true
+		ground_count+=1
+	total_count+=ground_count
 	# Finalize PackedColorArray once per foliage type (avoids O(N^2) CoW copies in Dictionary).
 	for kind in FOLIAGE_TYPES:
 		types[kind]["colors"] = PackedColorArray(color_lists[kind])
@@ -282,7 +403,7 @@ static func generate(
 				var oi:int=arr[j]
 				if oi>=0 and oi<remap.size():arr[j]=remap[oi]
 			by_type[kind]=arr
-	return {"types":types,"total_count":total_count,"dense_count":dense_count,"gate_indices":gate_indices,"loose_sections":loose_sections,"tree_footprints":trees,"clearable_count":next_id}
+	return {"types":types,"total_count":total_count,"dense_count":dense_count,"gate_indices":gate_indices,"loose_sections":loose_sections,"tree_footprints":trees,"clearable_count":next_id,"groundcover_count":ground_count,"fringe_count":fringe_count,"fringe_trees":fringe_trees}
 
 
 static func _append_plant(types:Dictionary,color_lists:Dictionary,kind:String,pos:Vector2,sc:float,rng:RandomNumberGenerator)->void:
