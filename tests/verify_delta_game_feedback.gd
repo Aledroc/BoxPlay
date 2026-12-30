@@ -50,24 +50,38 @@ func run()->void:
  # Discover a real eligible tree point and an open neighboring position.
  var origin:=p.global_position
  var adjacent:=Vector2.INF
- for rad in [320.,460.,650.,850.,1050.]:
-  for i in 32:
-   var sample:=origin+Vector2.from_angle(float(i)*TAU/32.)*float(rad)
-   var candidate:Vector2=w.current_room.delta_game_anchor(sample)
-   if not candidate.is_finite() or not w.is_spawn_pos_walkable(candidate):continue
-   for j in 12:
-    var player_at:=candidate+Vector2.from_angle(float(j)*TAU/12.)*105.
-    if not w.is_spawn_pos_walkable(player_at):continue
-    anchor=candidate;adjacent=player_at;break
+ var actor_at:=Vector2.INF
+ var recorded:Array[Vector2]=[]
+ for rec in w.current_room._tree_draw_records.values():
+  var xf:Transform2D=rec.xf
+  recorded.append(w.current_room.to_global(xf.origin+Vector2(0.,25.)))
+ recorded.sort_custom(func(a,b):return origin.distance_squared_to(a)<origin.distance_squared_to(b))
+ var terrain_ok:=0;var reachable:=0
+ for ref in recorded:
+  if not w.current_room.is_ground_mark_surface(ref,12.):continue
+  terrain_ok+=1
+  for step in [0.,12.,18.,22.]:
+   for i in 12:
+    var at:Vector2=ref+Vector2.from_angle(float(i)*TAU/12.)*float(step)
+    if not w.is_spawn_pos_walkable(at):continue
+    var candidate:Vector2=w.current_room.delta_game_anchor(at)
+    if not candidate.is_finite() or at.distance_to(candidate)>23.:continue
+    reachable+=1
+    for j in 12:
+     var player_at:=candidate+Vector2.from_angle(float(j)*TAU/12.)*105.
+     if not w.is_spawn_pos_walkable(player_at):continue
+     anchor=candidate;actor_at=at;adjacent=player_at;break
+    if anchor.is_finite():break
    if anchor.is_finite():break
   if anchor.is_finite():break
+ print("DELTA_CUE_TREE_RECORDS total=",recorded.size()," terrain_ok=",terrain_ok," reachable=",reachable)
  ck(anchor.is_finite(),"actual native level tree anchor")
  if not anchor.is_finite():get_tree().quit(1);return
  cam=Camera2D.new();cam.zoom=Vector2.ONE*1.52;get_tree().root.add_child(cam);cam.make_current();focus(anchor)
  # Scenario 1: actual environment roles use their existing AI clocks,
  # not manually invoked warning/complete methods.
  p.global_position=adjacent
- var shadow:=w.spawn_vietnam(anchor,"vn_shadow")
+ var shadow:=w.spawn_vietnam(actor_at,"vn_shadow")
  var seen:bool=await wait_for(func():return is_instance_valid(cue("tree")),5.)
  ck(seen,"Shadow naturally reaches real scenery cue")
  if seen:
@@ -79,7 +93,7 @@ func run()->void:
   ck(end and is_equal_approx(p.health,health),"tree cue finishes without affecting outside player")
  await clean()
  p.global_position=adjacent
- var weaver:=w.spawn_vietnam(anchor,"vn_weaver")
+ var weaver:=w.spawn_vietnam(actor_at,"vn_weaver")
  seen=await wait_for(func():return is_instance_valid(cue("trap")),5.)
  ck(seen,"Weaver naturally starts a different scenery cue")
  if seen:
