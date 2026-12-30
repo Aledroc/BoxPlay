@@ -11,6 +11,9 @@ static var _textures:Dictionary={}
 const OUTLINE:=Color("#211f19")
 const BOOT:=Color("#34352c")
 const LIGHT:=Color("#b19d75")
+const DOG_ART=[preload("res://assets/factions/soviet/shepherd/shepherd_0.png"),preload("res://assets/factions/soviet/shepherd/shepherd_1.png")]
+const DOG_CELL:=Vector2(152.,116.)
+const DOG_FRAME_SIZE:=Vector2(60.8,46.4)
 func _ready()->void:
  _actor=get_parent() as SovietUnit
  _phase=float(_actor.get_instance_id()%13)*.38
@@ -80,7 +83,7 @@ func _draw()->void:
    draw_arc(Vector2.ZERO,_actor.attack_range,0.,TAU,48,Color("#d1a96b"),2.,true)
    draw_arc(Vector2.ZERO,_actor.attack_range-6.,-PI*.5,-PI*.5+TAU*(1.-tell),48,Color("#f4d293"),3.,true)
   return
- var tex:Texture2D=_texture(id,variant,view) if id in ["sov_tank","sov_dog"] else null
+ var tex:Texture2D=_texture(id,variant,view) if id=="sov_tank" else null
  if id=="sov_tank":
   _shadow(67.,25.)
   var diagonal:=view.begins_with("diag")
@@ -93,17 +96,14 @@ func _draw()->void:
   draw_set_transform(Vector2.ZERO)
  elif id=="sov_dog":
   if not is_instance_valid(_cast):_shadow(32.,12.)
-  var diagonal:=view.begins_with("diag")
-  draw_set_transform(Vector2.ZERO,0.,Vector2(flip.x*(.82 if diagonal else 1.),1.))
-  var stride:=walk*3.4
-  var side_view:=view in ["side","diag_front","diag_back"]
-  var rear_a:=Vector2(-15.,-13.-bob) if side_view else Vector2(-11.,-15.-bob)
-  var rear_b:=Vector2(8.,-13.-bob) if side_view else Vector2(11.,-15.-bob)
-  _paw(rear_a,stride,Color("#67543a"),true)
-  _paw(rear_b,-stride,Color("#67543a"),true)
-  if tex:draw_texture_rect(tex,Rect2(-23,-28-bob,46,27),false)
-  _paw(Vector2(-10.,-10.-bob),-stride,Color("#a58a61"))
-  _paw(Vector2(13. if side_view else 9.,-10.-bob),stride,Color("#a58a61"))
+  # True authored directional atlas: no squeezed side view or duplicated
+  # paw overlays. Opposite diagonal leg pairs use independent trot poses.
+  var row:int={"side":0,"diag_front":1,"front":2,"diag_back":3,"back":4}.get(view,0)
+  var col:=0
+  if attack>.10:col=9 if attack>.55 else 10
+  elif _actor.velocity.length_squared()>4.:col=1+posmod(floori(_phase*8./TAU),8)
+  draw_set_transform(Vector2.ZERO,0.,flip)
+  draw_texture_rect_region(DOG_ART[posmod(variant,2)],Rect2(Vector2(-DOG_FRAME_SIZE.x*.5,-38.4),DOG_FRAME_SIZE),Rect2(Vector2(col,row)*DOG_CELL,DOG_CELL))
   draw_set_transform(Vector2.ZERO)
  else:
   if not is_instance_valid(_cast):_shadow(19.,8.)
