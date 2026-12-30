@@ -1,0 +1,36 @@
+name: Immutable ground blood mesh
+on:
+  push:
+    branches: [qa/blood-ground-gpu]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire verified engine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Import and exact rendered lifetime parity
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 75 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 res://tests/verify_ground_gpu_lifetimes.tscn > "$RUNNER_TEMP/ground-gpu.log" 2>&1 || { cat "$RUNNER_TEMP/ground-gpu.log"; exit 1; }
+          cat "$RUNNER_TEMP/ground-gpu.log"
+          grep -q '^GROUND_GPU_RESULT failures=0' "$RUNNER_TEMP/ground-gpu.log"
+      - name: Ground mesh lifecycle and actual splat landing
+        run: |
+          set -euo pipefail
+          timeout 55 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_blood_mark_mesh_exact.tscn
+          timeout 75 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 res://tests/verify_blood_spot_batch.tscn > "$RUNNER_TEMP/batch.log" 2>&1 || { cat "$RUNNER_TEMP/batch.log"; exit 1; }
+          cat "$RUNNER_TEMP/batch.log"
+          grep -q '^GROUND_BATCH_RESULT failures=0' "$RUNNER_TEMP/batch.log"
