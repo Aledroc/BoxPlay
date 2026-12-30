@@ -83,6 +83,12 @@ const SIDE_OBJECTIVE_TYPES: Array[Dictionary] = [
 	},
 ]
 
+const NORTHERN_POSTAL_OBJECTIVE:Dictionary={
+	"id":"side_postal", "title":"ПОЛЕВАЯ ПОЧТА С-7",
+	"desc":"Откройте реестр [E], доставьте два почтовых мешка в соответствующие приёмные ящики и опечатайте ведомость [E].",
+	"kind":"postal", "bonus_xp":180
+}
+
 ## Kept for backward compatibility with older scenes/assets.
 const ART_WIDTH: float = 7104.0
 const ART_HEIGHT: float = 2368.0
@@ -267,6 +273,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	side_pool.append_array(SIDE_OBJECTIVE_TYPES if station_count<=0 else SIDE_OBJECTIVE_TYPES.slice(0,4))
 	if soviet:
 		side_pool=side_pool.filter(func(item):return str(item.id)!="side_infected_camp")
+		if station_count<=0:side_pool.append(NORTHERN_POSTAL_OBJECTIVE)
 	_shuffle(side_pool, rng)
 	if station_count<=0:
 		_balance_optional_mix(side_pool,available)
@@ -1027,7 +1034,7 @@ static func _roll_modifiers(diff: Dictionary, rng: RandomNumberGenerator, _index
 static func _balance_optional_mix(pool:Array[Dictionary],available:int)->void:
 	var limit:=mini(available,pool.size())
 	if limit<2:return
-	var site_ids:=["side_infected_camp","side_medical_camp","side_waypost"]
+	var site_ids:=["side_infected_camp","side_medical_camp","side_waypost","side_postal"]
 	var first_is_site:bool=pool[0].id in site_ids
 	for i in range(1,limit):
 		if (pool[i].id in site_ids)!=first_is_site:return
