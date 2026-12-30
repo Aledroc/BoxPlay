@@ -161,6 +161,7 @@ var _field_terminal_obj:RefCounted
 var _field_terminal_actor:PlayerEntity
 var _field_terminal_key:=""
 var _dispatch_prompt:Label
+var _delta_close_prompt:Label
 var _rescue_prompt:Label
 var _search_prompt:Label
 const FIELD_TERMINAL_PANEL=preload("res://ui/field_terminal_panel.gd")
@@ -300,6 +301,10 @@ func _on_jeep_action(peer_id: int, action: String, _value: int) -> void:
 		return
 	if action=="rescue_claim":
 		_claim_nearest_rescue(actor)
+		return
+	if action=="delta_close_marker":
+		var marker:Variant=_net_objects.get(_value)
+		if marker is DeltaTrapEffect:_perform_delta_close(actor,marker)
 		return
 	if action=="medical_search":
 		_perform_medical_search(actor,_value)
@@ -1149,6 +1154,7 @@ func _process(delta: float) -> void:
 	_update_ally_aid_prompt(inventory_actor)
 	_update_shared_supply_prompt(inventory_actor)
 	_update_extraction_terminal(inventory_actor)
+	_update_delta_close_prompt(inventory_actor)
 	_update_game_throw_preview(inventory_actor,delta)
 	if phase!="landing" and _intro_hud_alpha<1.:
 		if _intro_hud_alpha<=.001 and _intro_started and not is_instance_valid(_intro_bars):_ensure_airlift_audio();_airlift_audio.cue_interface()
@@ -1385,7 +1391,7 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 func brush_prompt_obscured(brush_rect:Rect2,actor:PlayerEntity=null)->bool:
 	if _finished or (is_instance_valid(hud) and hud.is_paused):return true
 	if is_instance_valid(_field_terminal) and _field_terminal.visible:return true
-	for label in [_dispatch_prompt,_rescue_prompt,_search_prompt,_aid_prompt,_field_stash_prompt]:
+	for label in [_dispatch_prompt,_rescue_prompt,_search_prompt,_aid_prompt,_field_stash_prompt,_delta_close_prompt]:
 		if not is_instance_valid(label) or not label.is_visible_in_tree():continue
 		if label.text.begins_with("[E]") or label.get_global_rect().grow(12.).intersects(brush_rect):return true
 	for label in [_extract_terminal_prompt,_reserve_extract_prompt]:
@@ -1997,7 +2003,9 @@ func _input(event:InputEvent)->void:
 	if is_instance_valid(_nearest_ally_patient(actor)):
 		if _is_lan_client():get_node("/root/NetworkManager").send_client_weapon_action("ally_aid")
 		else:_request_ally_aid(actor)
-		get_viewport().set_input_as_handled()
+		get_viewport().set_input_as_handled();return
+	if not event.shift_pressed and not event.alt_pressed and _request_delta_close(actor):
+		get_viewport().set_input_as_handled();return
 
 
 # Independent UI state: pressing G only selects/cancels its own card.
@@ -4495,6 +4503,59 @@ func spawn_vietnam(pos:Vector2,role:String)->VietnamUnit:
 	entities.add_child(unit);unit.reset_physics_interpolation()
 	unit.apply_difficulty(MissionTypes.difficulty_by_index(difficulty_index));_connect_enemy_death(unit)
 	return unit
+
+# Local optional game marker interaction; all existing E interactions
+# retain precedence. This is a virtual UI/state cancellation, not equipment.
+func _delta_close_context(actor:PlayerEntity)->bool:
+	if not _medical_search_eligible(actor) or actor.operation_grenade_selected or actor.is_healing:return false
+	if field_terminal_enabled() and not _nearest_field_terminal_offer(actor,50.).is_empty():return false
+	if not _nearest_medical_search(actor,36.).is_empty() or not _nearest_archive_action(actor,54.,true).is_empty() or not _nearest_rescue_prepare(actor,34.,true).is_empty() or not _nearest_capture_prepare(actor,42.,true).is_empty() or not _nearest_dispatch_action(actor,42.,true).is_empty() or (_medical_stock_eligible(actor) and not _nearest_medical_stock(actor,36.).is_empty()):return false
+	if not _nearest_rescue_target(actor).is_empty() or _escort_near_obstacle(actor):return false
+	if phase=="extraction" and extraction_state=="idle" and _near_extraction_terminal(actor):return false
+	if is_instance_valid(JeepM151.nearest_for(actor)) or is_instance_valid(FurryMech.nearest_for(actor)) or is_instance_valid(_nearest_trophy_for(actor)) or is_instance_valid(_shared_supply_near(actor)):return false
+	if is_instance_valid(field_crossings) and not field_crossings.action_for(actor).is_empty():return false
+	if is_instance_valid(field_relays) and not field_relays.action_for(actor).is_empty():return false
+	if is_instance_valid(field_stretchers) and not field_stretchers.action_for(actor).is_empty():return false
+	if is_instance_valid(field_devices) and not field_devices.action_for(actor,false).is_empty():return false
+	if is_instance_valid(field_signal_mists) and not field_signal_mists.action_for(actor).is_empty():return false
+	if is_instance_valid(field_packs):
+		var action:Dictionary=field_packs.action_for(actor)
+		if not action.is_empty() and str(action.action)!="none":return false
+	return not is_instance_valid(_nearest_ally_patient(actor))
+
+func _nearest_delta_close(actor:PlayerEntity)->DeltaTrapEffect:
+	if not is_instance_valid(actor):return null
+	var best:DeltaTrapEffect
+	var distance:=62.*62.
+	for marker in get_tree().get_nodes_in_group("delta_game_traps"):
+		if not marker is DeltaTrapEffect or marker.spent or marker.remaining<=0. or marker.is_queued_for_deletion():continue
+		var candidate:float=actor.global_position.distance_squared_to(marker.global_position)
+		if candidate<distance:
+			best=marker;distance=candidate
+	return best
+
+func _perform_delta_close(actor:PlayerEntity,marker:DeltaTrapEffect)->bool:
+	if _is_lan_client() or not is_instance_valid(marker) or marker!=_nearest_delta_close(actor) or not _delta_close_context(actor):return false
+	return marker.close_game_marker()
+
+func _request_delta_close(actor:PlayerEntity)->bool:
+	var marker:=_nearest_delta_close(actor)
+	if not is_instance_valid(marker) or not _delta_close_context(actor):return false
+	if _is_lan_client():
+		var net_id:Variant=_net_objects.find_key(marker)
+		if net_id==null:return false
+		get_node("/root/NetworkManager").send_client_context_action("delta_close_marker",int(net_id))
+		return true
+	return _perform_delta_close(actor,marker)
+
+func _update_delta_close_prompt(actor:PlayerEntity)->void:
+	if is_instance_valid(_delta_close_prompt):_delta_close_prompt.hide()
+	if is_instance_valid(hud) and hud.is_paused:return
+	if is_instance_valid(_field_terminal) and _field_terminal.visible:return
+	var marker:=_nearest_delta_close(actor)
+	if not is_instance_valid(marker) or not _delta_close_context(actor):return
+	if not is_instance_valid(_delta_close_prompt):_delta_close_prompt=_make_field_action_prompt("DeltaCloseMarkerPrompt")
+	_place_field_action_prompt(_delta_close_prompt,"[E] ЗАКРЫТЬ ЗОНУ",marker.global_position,-39.)
 
 func spawn_delta_trap(point:Vector2,owner:Node2D)->DeltaTrapEffect:
 	if _is_lan_client() or not point.is_finite() or not is_instance_valid(entities):return null
