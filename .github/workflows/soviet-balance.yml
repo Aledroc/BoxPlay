@@ -1,7 +1,7 @@
 name: Soviet beta game balance
 on:
   push:
-    branches: [qa/soviet-balance]
+    branches: [qa/soviet-role-balance]
 permissions:
   contents: read
 jobs:
