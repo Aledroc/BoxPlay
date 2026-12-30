@@ -1,7 +1,7 @@
 extends RefCounted
 ## Original Delta vector assets. Each articulated part is cached independently.
 ## Geometry and role silhouettes are authored separately from player/S-7 art.
-const INK:="#171712"
+const INK:="#11110e"
 const COLORS:Dictionary={
  "vn_bamboo":["#706449","#a08c64","#4b4934","#403b30","#c0a57b"],
  "vn_shadow":["#454a3a","#6d7354","#292f28","#343629","#9e9271"],
@@ -14,83 +14,198 @@ const COLORS:Dictionary={
 static var _cache:Dictionary={}
 static func path(d:String,fill:String)->String:return '<path d="'+d+'" fill="'+fill+'"/>'
 static func line(d:String,stroke:String="#d7cc9d")->String:return '<path d="'+d+'" fill="none" stroke="'+stroke+'" stroke-width="1.25"/>'
+static func facet(d:String,fill:String)->String:return '<path d="'+d+'" fill="'+fill+'" stroke="none"/>'
+static func seam(d:String,stroke:String=INK,width:float=1.35)->String:return '<path d="'+d+'" fill="none" stroke="'+stroke+'" stroke-width="'+str(width)+'"/>'
 static func _head(id:String,view:String,c:Array,habitat:int)->String:
- var back:bool=view.begins_with("back")
- var straight:bool=view in ["front","back"]
- var skin:="#deb08a";var shaded:="#b98663";var hair:="#342d24"
- var out:=""
+ var back:=view.begins_with("back")
+ var straight:=view in ["front","back"]
+ var side:=view=="side"
+ var skin:="#efb887";var shade:="#c18a61";var hair:="#392e24"
+ if id=="vn_elder":skin="#d8a57b";shade="#aa7958";hair="#625d4c"
+ var face:=hair if back else skin
+ var shadow:="#2d2821" if back else shade
+ var body:=""
  if straight:
-  out=path("M5 10 10 5 24 6 29 11 27 27 23 30 9 29 5 25Z",hair if back else skin)
-  out+=path("M5 11 10 8V26L23 30 9 29 5 25Z",hair if back else shaded)
-  if not back:out+=path("M11 18H14V23H11Z",INK)+path("M22 18H25V23H22Z",INK)
+  body=path("M3 9L9 3H23L29 9V25L24 30H8L3 25Z",face)
+  body+=path("M3 9L9 3H23L29 9L23 12H9Z",hair)
+  body+=facet("M5 11H9V26L13 28H9L5 24Z",shadow)
+  if not back:body+=facet("M9 17H12V23H9Z M21 17H24V23H21Z",INK)
+  else:body+=facet("M5 23H10L24 25 27 23V26L23 28H9L5 25Z","#9d7253")
  else:
-  out=path("M3 10 17 4 30 10 29 25 15 31 3 24Z",hair if back else skin)
-  out+=path("M3 10 13 14 15 31 3 24Z","#252722" if back else shaded)
+  var x:=20 if side else (13 if view=="front3" else 19)
+  body=path("M2 9L16 2L30 8V24L%d 31L2 24Z"%x,face)
+  body+=path("M2 9L%d 15V31L2 24Z"%x,shadow)
+  body+=path("M2 9L16 2L30 8L%d 15Z"%x,hair)
   if not back:
-   out+=path("M21 19 24 18 24 23 21 24Z",INK)
-   if view!="side":out+=path("M15 22 17 21 17 26 15 27Z",INK)
-   out+=path("M5 18 9 19 9 23 5 22Z","#bf906d")
+   if side:body+=facet("M24 17L27 16V23L24 24Z",INK)
+   else:body+=facet("M24 17L27 16V22L24 24Z M16 20L19 19V26L16 27Z",INK)
+   body+=path("M4 17L8 19V24L5 23Z","#d39b72")
+  elif id=="vn_elder":body+=facet("M4 22L%d 28 28 23V25L%d 29 4 25Z"%[x,x],"#a88362")
+ if id=="vn_elder" and not back:
+  body+=facet("M13 25L16 24 19 25 22 24V27L16 28 13 27Z","#6d6050")
  var cap:=""
- match id:
-  "vn_bamboo":
-   cap=path("M2 9 9 4 23 3 29 8 27 13 3 14Z",c[0])+path("M9 4 23 3 29 8 6 9Z",c[1])+path("M5 11 28 9 32 13 6 15Z",c[2])
-  "vn_shadow":
-   cap=path("M3 9 13 3 25 5 29 10 28 14 2 15Z",hair)+path("M3 12 16 15 29 10 29 15 16 19 2 16Z","#b6a77a")+path("M3 14 7 15 4 27 0 23Z","#8b805b")
-  "vn_weaver":
-   cap=path("M0 13 15 1 32 14 19 20 1 17Z","#9e8750")+path("M0 13 15 1 19 15Z","#d3bb80")+path("M15 1 32 14 19 20 19 15Z","#a78b55")+line("M6 13 15 5 25 13","#e2cd93")+line("M3 15 19 18 29 14","#6b5c3c")
-  "vn_magpie":
-   cap=path("M2 9 9 3 23 4 29 10 27 14 5 15Z","#59674e")+path("M9 3 23 4 29 10 7 10Z","#9ba17c")+path("M3 15 7 15 6 25 2 24Z","#9e8663")
-  "vn_thunder":
-   cap=path("M2 11 8 3 24 2 31 11 30 17 2 17Z","#777966")+path("M8 3 24 2 31 11 6 11Z","#a1a28b")+path("M2 14 30 14 30 17 2 17Z","#393e32")+path("M4 17 9 18 8 24 4 24Z","#575744")
-  "vn_gong":
-   cap=path("M4 9 14 3 26 5 30 10 29 13 3 15Z",hair)+path("M3 11 16 14 29 10 29 14 16 18 3 16Z","#976147")+path("M4 15 9 16 5 29 1 25Z","#854a37")
-   if not back:out+=path("M17 25 23 24 23 28 18 29Z","#583529")
-  "vn_elder":
-   cap=path("M3 10 9 2 22 2 29 8 31 12 27 15 4 15Z","#526452")+path("M9 2 22 2 29 8 5 10Z","#8b9b7c")+path("M6 12 31 10 31 14 9 17Z","#364638")
-   if not back:cap+=path("M19 11 22 12 21 15 18 14Z","#c0ac77")
- if habitat==2:cap+=path("M2 15 6 16 5 27 2 26Z","#46574b")
- if habitat==3:out+=path("M5 26 13 27 28 23 27 29 16 32 7 30Z","#78614e")+line("M8 29 16 30 24 26","#b59d7b")
- return out+cap
+ var top:String=c[1]
+ var mid:String=c[0]
+ var dark:String=c[2]
+ # Every distinct helmet, headwrap and hair cut has a visible crown top plane.
+ if id=="vn_bamboo":
+  if straight:
+   cap=path("M1 11L4 5L10 2H22L28 5L31 11V16L25 18H7L1 16Z",mid)+path("M4 5L10 2H22L28 5L30 10L23 12H9L2 10Z",top)+path("M1 13L9 14H23L31 12V16L25 18H7L1 16Z",dark)
+   cap+=seam("M8 5L12 3H21","#dfcda0",1.25)
+  else:
+   cap=path("M1 10L6 4L15 1L25 3L31 9V14L17 21L1 15Z",mid)+path("M1 10L6 4L15 1L25 3L31 9L17 15Z",top)+path("M1 13L17 17L31 11V15L17 21L1 16Z",dark)
+   cap+=seam("M7 6L15 3L24 5","#e4d1a2",1.5)
+ elif id=="vn_shadow":
+  # Black angular short hair, low folded cloth and one asymmetric long tail.
+  cap=path("M2 10L8 3L18 2L28 6L30 13L26 18L22 12L17 15L12 12L8 19L3 15Z",hair)
+  cap+=facet("M4 9L13 4L24 6L17 9Z","#665742")
+  cap+=path("M2 11L12 13L29 10V14L13 17L2 15Z","#bca472")
+  cap+=path("M5 14L10 17L7 29L2 26Z","#8b7451")+seam("M4 13L12 15L24 13","#e7cf9f",1.1)
+ elif id=="vn_weaver":
+  # Different silhouette, broad angular woven hat, deliberately not the native worker asset.
+  cap=path("M1 13L8 6L15 1L23 7L31 14V17L21 23L3 19Z","#72603a")
+  cap+=facet("M2 13L8 6L15 1L16 16L7 17Z","#e0ca89")+facet("M15 1L23 7L30 14L20 18L16 16Z","#b69a58")
+  cap+=path("M1 14L8 17L20 19L31 14V17L21 23L3 19Z","#97804a")
+  cap+=seam("M6 13L12 7 M19 6L25 13","#e8d8a3",1.45)
+  if not back:cap+=seam("M9 19L10 27L14 30L23 25","#473829",1.25)
+ elif id=="vn_magpie":
+  if straight:
+   cap=path("M3 10L8 3L22 2L28 7L30 12L26 15H5Z","#556148")+path("M8 3L22 2L28 7L23 11H7L3 10Z","#a7ad80")
+   cap+=path("M3 12L29 10L31 15L8 18Z","#454c35")
+  else:
+   cap=path("M1 9L15 1L26 5L30 10L29 14L15 19L2 15Z","#66704e")+path("M1 9L15 1L26 5L30 10L15 14Z","#abb384")
+   cap+=path("M15 14L29 11L32 14L30 17L16 21Z","#414933")
+  cap+=path("M4 15L8 17V25L4 24Z","#a78b63")
+ elif id=="vn_thunder":
+  if straight:
+   cap=path("M1 11L6 3H26L31 11V18L24 20H8L1 18Z","#757762")
+   cap+=path("M1 11L6 3H26L31 11L24 14H8Z","#a9aa88")+path("M1 14L8 17H24L31 14V18L24 20H8L1 18Z","#383c30")
+  else:
+   cap=path("M1 11L5 4L16 1L27 4L31 10V17L17 23L1 17Z","#777964")
+   cap+=path("M1 11L5 4L16 1L27 4L31 10L17 16Z","#b0b191")+path("M1 14L17 19L31 12V17L17 23L1 17Z","#3f4334")
+  cap+=path("M4 17L8 19V27L5 25Z","#494639")
+  cap+=seam("M8 5L16 3 24 6","#e3d8ac",1.5)
+ elif id=="vn_gong":
+  # Distinct unhelmeted angular crop, rich cloth band and trailing knot.
+  cap=path("M2 10L7 4L20 3L29 7L30 13L26 16L21 12L17 16L12 12L7 18L2 15Z",hair)
+  cap+=facet("M4 9L9 5L20 4L27 8L14 10Z","#73503b")
+  cap+=path("M2 11L13 14L28 11V15L13 18L2 16Z","#955539")
+  cap+=path("M3 14L8 17L7 24L3 31L1 26Z","#753e2c")+seam("M5 13L13 15L24 13","#d1a07a",1.2)
+ else:
+  # Narrow officer soft crown and distinct long face with aged sideburn.
+  if straight:cap=path("M2 9L7 3L25 2L30 8L28 14H4Z","#526451")+path("M7 3L25 2L30 8L23 10H6Z","#a3ad80")+path("M3 11H28L30 15L7 17Z","#344533")
+  else:cap=path("M1 9L15 1L26 3L30 8L28 14L15 19L2 14Z","#526451")+path("M1 9L15 1L26 3L30 8L15 14Z","#a3ad80")+path("M15 15L29 10L31 14L18 20Z","#344533")
+  if not back:cap+=facet("M20 11L23 10L24 13L21 14Z","#d4b87b")
+  cap+=path("M4 15L8 17V24L5 23Z","#716c54")
+ # Biomes alter the actual silhouette: rice neckcloth, wet ear flap, rocky wrap.
+ if habitat==1:
+  body+=path("M4 26L9 27L23 25L28 23V28L21 31H9Z" if straight else "M3 25L12 28L29 23V28L16 31Z","#c3ae77")
+ if habitat==2:
+  cap+=path("M1 14L6 17L8 29L2 27Z","#495b47")
+  if straight:cap+=path("M26 17L30 14V26L26 29Z","#637259")
+  else:cap+=facet("M2 17L5 19L6 25L3 24Z","#98a07c")
+ if habitat==3:
+  body+=path("M3 24L10 26L22 24L29 22V28L20 32L9 30Z","#79654c")
+  body+=seam("M7 27L14 29L23 26","#c9ac83",1.4)
+ return body+cap
 static func _torso(id:String,view:String,c:Array,habitat:int)->String:
  var back:=view.begins_with("back")
- var body:=path("M4 5 12 1 25 4 30 10 27 27 22 31 7 29 3 25Z",c[0])
- body+=path("M4 5 12 1 25 4 30 10 12 12Z",c[1])+path("M4 5 12 12 11 29 7 29 3 25Z",c[2])
- if habitat==2:
-  body+=path("M4 5 12 1 25 4 30 10 29 18 22 14 15 18 3 15Z","#536857")+line("M5 8 12 5 24 7","#a6a583")
- if habitat==3:
-  body+=path("M4 15 27 16 27 28 22 31 7 29 3 25Z","#6d5f4c")+line("M9 20 9 27","#b2a081")
- if not back:
-  body+=path("M12 5 17 8 23 6 22 11 16 13 11 10Z",c[3])+line("M16 12 16 27",c[3])+path("M4 24 27 24 27 28 5 28Z",c[3])
-  match id:
-   "vn_bamboo":body+=path("M19 14 27 14 26 21 20 21Z","#928368")+line("M21 16 25 16",c[2])
-   "vn_shadow":body+=path("M7 6 25 18 21 22 5 11Z","#484c38")
-   "vn_weaver":body+=path("M7 6 26 23 22 26 4 10Z","#b39a69")+path("M18 18 27 19 27 26 18 25Z","#806e4b")
-   "vn_magpie":body+=path("M7 14 15 14 15 22 7 22Z","#b2a78a")+path("M17 14 26 14 26 23 17 22Z","#989b81")
-   "vn_thunder":body+=path("M6 8 27 9 27 24 6 24Z","#6a6b55")+path("M8 11 16 10 16 21 8 22Z","#8c8d70")+path("M18 10 25 11 25 21 18 21Z","#747762")
-   "vn_gong":body+=path("M4 13 27 20 25 24 4 17Z","#8f5639")+path("M7 21 15 20 16 26 7 27Z","#b18e5d")
-   "vn_elder":body+=path("M7 8 25 9 25 28 7 28Z","#70806b")+path("M16 10 24 10 24 18 16 18Z","#a6a687")
+ var frontal:=view in ["front","back"]
+ var profile:=view=="side"
+ var l:int=18 if profile else (12 if not frontal else 16)
+ var body:=""
+ var bottom:=30 if id=="vn_elder" else 28
+ # A native angular shirt body, top shoulder plane and vertical side panel.
+ if frontal:
+  body=path("M2 7L8 1H24L30 7V%dL24 31H8L2 %dZ"%[bottom,bottom],c[0])
+  body+=path("M2 7L8 1H24L30 7L23 10H9Z",c[1])
+  body+=facet("M4 9L8 10V26L5 27Z",c[2])
  else:
-  body+=path("M9 7 25 8 25 24 8 23Z",c[3])+line("M12 11 22 11",c[1])
- if habitat==1:body+=path("M7 26 27 26 25 31 6 30Z","#aa9a73")
+  body=path("M2 6L14 1L30 6V%dL%d 31L2 25Z"%[bottom,l],c[0])
+  body+=path("M2 6L%d 11V31L2 25Z"%l,c[2])
+  body+=path("M2 6L14 1L30 6L%d 11Z"%l,c[1])
+ if not back:
+  if frontal:
+   body+=path("M9 4L16 10L23 4L22 11L16 15L10 11Z",c[2])+seam("M16 14V25",INK,1.35)
+  else:
+   body+=path("M15 5L21 10L28 7L24 15L18 12Z",c[2])+seam("M23 15L22 24",INK,1.35)
+  match id:
+   "vn_bamboo":
+    body+=path("M6 10L10 12L11 25L6 24Z","#51442e")
+    body+=path("M20 13L27 12L27 21L20 22Z","#a39466")+seam("M21 15L26 14","#dfcca1",1.35)
+   "vn_shadow":
+    body+=path("M5 8L10 7L27 21L24 25L5 12Z","#63543b")
+    body+=path("M5 20L12 21V27L5 26Z","#4a4432")
+   "vn_weaver":
+    body+=path("M5 7L9 6L28 22L25 26L3 11Z","#bda572")
+    body+=path("M18 18L28 16V25L19 28Z","#8a7047")+facet("M19 19L27 18L26 21L19 22Z","#ceb981")
+   "vn_magpie":
+    body+=path("M5 9L9 7L12 25L8 27Z M23 7L27 9L26 24L21 26Z","#514832")
+    body+=path("M12 15L20 14L20 22L12 23Z","#b6ac8a")+seam("M13 17L19 16","#e4d4a9",1.25)
+   "vn_thunder":
+    body+=path("M4 9L26 8L29 24L17 28L4 25Z","#494b36")
+    body+=path("M6 11L15 11L15 23L6 22Z","#95916a")+path("M17 11L26 10L27 23L17 24Z","#757b56")
+    body+=seam("M8 14H13 M19 14L24 13","#dcca9b",1.5)
+   "vn_gong":
+    body+=path("M4 9L28 18L27 23L3 15Z","#874f34")
+    body+=path("M5 20L13 21L13 26L5 25Z","#c3a16b")
+   "vn_elder":
+    body+=path("M5 7L12 12L17 22L21 12L27 6L25 14L18 26L14 25L7 14Z","#c0af86")
+    body+=path("M21 16L27 14V21L21 23Z","#53624a")+seam("M22 17L25 16","#e1cf9d",1.35)
+ else:
+  if id=="vn_magpie":
+   body+=path("M6 10L23 7L27 12L27 24L16 29L6 25Z","#4a5942")+path("M9 12L22 10L24 15L9 18Z","#9da47c")+path("M9 20L23 18V23L10 26Z","#758267")
+  elif id=="vn_weaver":
+   body+=path("M5 10L24 7L28 13V24L17 28L5 24Z","#7c6947")+path("M6 12L24 9L27 14L15 18Z","#b8a074")+seam("M8 19L14 21L25 16 M10 23L15 25L25 21","#5b4b35",1.35)
+  elif id=="vn_thunder":
+   body+=path("M6 8L26 7V23L16 28L6 24Z","#5b6046")+path("M8 10L24 9V15L8 17Z","#9a976c")
+  else:
+   body+=path("M6 8L11 9L12 25L7 26Z M22 8L26 7L25 24L20 26Z","#4e4733")
+   if id=="vn_gong":body+=path("M5 9L29 20L25 24L3 13Z","#92593d")
+ # Native broad selective shoulder light and sturdy waist seam. No tiny noise/checkerboard.
+ body+=seam("M5 6L10 3L15 3" if frontal else "M5 5L14 2L23 5","#dfcfaa",1.7)
+ if habitat==1:
+  body+=path("M3 21L8 21L9 28L3 26Z M23 21L29 19V26L23 28Z","#bba16c")
+ if habitat==2:
+  body+=path("M2 6L8 2L12 7L8 17L2 14Z","#53634b")+path("M23 4L29 6L31 15L25 17Z","#69785c")
+  body+=facet("M4 7L9 5L8 12L4 12Z","#a2a27d")
+ if habitat==3:
+  body+=path("M3 6L10 4L12 14L5 17L2 13Z","#927756")+path("M22 4L29 6V16L24 18Z","#a68c67")
+  body+=seam("M5 8L9 12 M24 8L28 12","#d9c49b",1.6)
+ body+=path("M3 25L16 28L29 23V27L16 31L3 29Z","#3a3023")
+ body+=path("M14 27L18 26V30L14 31Z","#d9b685")
  return body
 static func _limb(part:String,id:String,c:Array,habitat:int,far:bool)->String:
  var cloth:String=c[2] if far else c[0]
  var lit:String=c[0] if far else c[1]
+ var dark:String=c[2]
+ var skin:="#e5b181" if not far else "#b98762"
  match part:
   "upper":
-   var s:=path("M7 3 23 4 27 10 23 24 8 24 5 11Z",cloth)+path("M7 3 23 4 27 10 9 12Z",lit)
-   if id in ["vn_gong","vn_shadow"] or habitat==1:s+=path("M7 14 24 14 23 24 8 24Z","#bd8f6e")
+   var s:=path("M4 5L15 1L27 5V24L16 30L4 25Z",cloth)+path("M4 5L15 1L27 5L16 11Z",lit)+path("M4 5L16 11V30L4 25Z",dark)
+   if id in ["vn_gong","vn_shadow","vn_weaver"] or habitat==1:
+    s+=path("M4 18L16 23L27 17V22L16 28L4 23Z","#b29b6b")+path("M4 23L16 28L27 22V26L16 31L4 27Z",skin)
+   elif id=="vn_thunder":s+=path("M5 7L16 12L26 7V18L16 24L5 19Z","#787c5d")
+   s+=seam("M7 11L12 14 M7 16L12 19","#dfcca2",1.8)
    return s
-  "fore":return path("M7 3 23 4 25 19 21 27 10 28 6 19Z",cloth)+path("M7 3 23 4 24 12 8 12Z",lit)+path("M8 20 23 19 21 27 10 28Z","#dfae84")
+  "fore":
+   var out:=path("M5 3L16 1L27 5V20L16 25L5 20Z",cloth)+path("M5 3L16 1L27 5L16 10Z",lit)+path("M5 3L16 10V25L5 20Z",dark)
+   out+=path("M5 19L16 24L27 19V26L22 31L13 30L5 27Z",skin)+facet("M6 22L15 25V29L7 26Z","#b98762")
+   if id in ["vn_shadow","vn_gong"]:out+=facet("M7 13L26 10V18L16 23L7 19Z",skin)
+   if id=="vn_thunder":out+=path("M5 11L16 15L26 10V17L16 22L5 18Z","#8f8b62")
+   return out
   "trouser":
-   var s:=path("M6 2 24 3 26 10 22 29 8 29 4 10Z",cloth)+path("M6 2 24 3 26 10 10 12Z",lit)+line("M9 14 9 24",c[2])
-   if habitat==1:s+=path("M7 24 23 23 22 29 8 29Z","#b9a170")
-   if habitat==2:s+=path("M7 21 24 21 22 29 8 29Z","#4d5a48")
-   return s
+   var out:=path("M3 4L16 1L29 5V26L15 31L3 26Z",cloth)+path("M3 4L16 1L29 5L15 10Z",lit)+path("M3 4L15 10V31L3 26Z",dark)
+   out+=seam("M4 17L15 22L28 16",INK,1.45)
+   if habitat==1:out+=path("M4 23L15 27L28 21V26L15 31L4 27Z","#b7a16e")
+   elif habitat==2:out+=path("M4 21L15 25L28 20V26L15 31L4 27Z","#485943")
+   elif habitat==3:out+=path("M5 11L14 14L26 10V19L15 23L5 19Z","#897358")
+   if id in ["vn_shadow","vn_weaver","vn_gong"]:out+=facet("M16 27L27 23V26L16 29Z","#c49c71")
+   return out
   "boot":
    if id in ["vn_shadow","vn_weaver","vn_gong"]:
-    return path("M4 9 20 4 29 12 28 23 5 24 2 17Z","#6b5d45")+path("M5 10 19 6 27 12 15 16Z","#bea17a")+path("M5 15 26 10 28 15 7 21Z","#50432e")+path("M4 21 28 20 28 25 4 26Z","#3f382b")
-   return path("M5 5 20 3 28 10 30 22 6 27 2 19Z","#48473a")+path("M5 5 20 3 28 10 12 14Z","#77725a")+path("M3 21 29 18 30 23 6 27Z","#312e25")
+    return path("M2 5L17 2L28 7L30 22L18 29L2 25Z","#4e4230")+path("M3 7L17 4L26 8L18 15L3 12Z",skin)+path("M3 12L17 16L27 10L28 15L18 21L3 17Z","#534330")+facet("M4 19L17 23L27 18V21L17 25L4 23Z",skin)+path("M2 23L17 27L30 21V26L17 31L2 27Z","#302a21")
+   return path("M2 5L17 2L28 7L30 23L17 30L2 26Z","#33352d")+path("M2 5L17 2L28 7L17 13Z","#7d795c")+path("M2 5L17 13V30L2 26Z","#292c25")+path("M2 23L17 27L30 21V26L17 31L2 27Z","#1d201b")+seam("M19 15L26 12 M20 19L27 16","#c6bd92",1.6)
  return ""
 static func _accessory(id:String,c:Array)->String:
  # Independent, stylized nontechnical prop silhouettes for digital roles.
@@ -111,7 +226,7 @@ static func texture(id:String,view:String,part:String,habitat:int,far:bool=false
   "equipment":body=_accessory(id,c)
   _:body=_limb(part,id,c,habitat,far)
  if body.is_empty():return null
- var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g stroke="'+INK+'" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+body+'</g></svg>'
+ var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g stroke="'+INK+'" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">'+body+'</g></svg>'
  var img:=Image.new()
  if img.load_svg_from_string(svg,3.)!=OK:return null
  var tex:=ImageTexture.create_from_image(img);_cache[k]=tex
