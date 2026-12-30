@@ -50,19 +50,21 @@ static func _hat(concept:String,view:String)->String:
    s+=l("M5 20L11 12 M20 9L26 19","#ebd5a0",1.4)
   if back:s+=l("M9 22L15 8","#685735",1.0)
  else:
-  # Lightweight soft cloth crown and deep drooping wide brim. The
-  # exaggerated graphic planes follow the native ink style, not a helmet.
+  # Deep downturned tropical cloth-covered sun helmet (not a steel
+  # helmet). Original graphic emblem; no real-world insignia.
   if front:
-   s=p("M1 18L6 15L8 5L14 2H23L26 7L27 15L31 19L30 24L24 27L9 26L1 23Z","#4d5a40")
-   s+=f("M9 6L14 3H23L25 7L22 11L10 11Z","#a2a57a")
-   s+=f("M2 19L9 17L11 12L24 11L26 17L30 19L26 23L9 23Z","#78865d")
-   s+=f("M2 21L10 24H24L30 21V24L24 26L9 25L2 23Z","#566247")
+   s=p("M1 20L5 16L7 7L13 2H21L25 6L27 15L31 19L30 24L24 27L8 27L1 24Z","#5d6847")
+   s+=f("M8 7L13 3H21L25 7L22 12H10Z","#a7ad80")
+   s+=f("M2 19L8 16L10 13H23L26 16L30 19L26 23L9 24Z","#818e61")
+   s+=f("M2 21L9 24H24L30 21V24L24 26L9 26L2 24Z","#59664b")
+   if not back:s+='<circle cx="17" cy="12" r="2.1" fill="#c6bc83" stroke="#43513c" stroke-width="1"/>'
   else:
-   s=p("M1 17L6 13L9 5L16 1L25 4L27 10L28 15L31 19L29 24L19 28L6 25L1 21Z","#4d5a40")
-   s+=f("M10 5L16 2L25 5L26 9L17 12L9 11Z","#a3aa83")
-   s+=f("M2 17L7 14L9 12L17 14L26 10L28 17L30 19L19 25L7 23Z","#7c8a64")
-   s+=f("M2 19L7 23L19 25L30 21L29 24L19 27L6 24L2 21Z","#536343")
-  s+=l("M8 16L16 17L25 15","#c0c5a1",1.25)
+   s=p("M1 19L5 14L7 6L14 2L22 3L26 7L28 15L31 18L30 23L20 27L7 26L1 23Z","#5f6947")
+   s+=f("M8 6L14 3L22 4L26 8L18 13L9 11Z","#a6ac80")
+   s+=f("M2 19L7 15L9 12L15 14L26 9L28 17L30 19L20 24L7 23Z","#89966b")
+   s+=f("M2 21L7 24L20 25L30 20V23L20 26L7 25L2 23Z","#536343")
+   if not back:s+='<ellipse cx="22" cy="12" rx="1.8" ry="2.2" fill="#c6bc83" stroke="#43513c" stroke-width="1"/>'
+  s+=l("M7 16L15 18L25 15","#c0c5a1",1.25)
  return s
 static func _shirt(concept:String,view:String)->String:
  var back:=view.begins_with("back")

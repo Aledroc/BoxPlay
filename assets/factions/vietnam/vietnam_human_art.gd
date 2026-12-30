@@ -358,8 +358,8 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  if variant==2 and bamboo_concept not in ["A","B"]:_part(n,id,variant,view,"wet_cowl","rain_hood",Vector2(yaw*.5*flip,-33.5-dy),Vector2(head_w+3.4,24.5),0.,flip)
  _part(n,id,variant,view,"head","head",Vector2(yaw*.5*flip,-33.5-dy),Vector2(head_w,21.1),-.05*flip*attack,flip)
  if bamboo_concept in ["A","B"]:
-  var hat_size:=Vector2(38.,22.) if bamboo_concept=="A" else Vector2(30.,15.)
-  var hat_y:=-44. if bamboo_concept=="A" else -41.7
+  var hat_size:=Vector2(38.,22.) if bamboo_concept=="A" else Vector2(31.5,17.)
+  var hat_y:=-44. if bamboo_concept=="A" else -42.4
   _part(n,id,variant,view,"hat","rain_hood",Vector2(yaw*.5*flip,hat_y-dy),hat_size,0.,flip)
  if id in ["vn_bamboo","vn_shadow","vn_weaver","vn_gong"]:
   var offset_x:float=-8.5 if id=="vn_shadow" else (-9.8 if id=="vn_weaver" else -7.5)
