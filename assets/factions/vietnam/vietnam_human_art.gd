@@ -373,5 +373,5 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
   var prop_size:=Vector2(16.5,12.) if id in ["vn_weaver","vn_magpie","vn_elder"] else (Vector2(20.,15.) if id=="vn_gong" else Vector2(18.,9.))
   _part(n,id,variant,view,"equipment","equipment",prop_pos,prop_size,-.15*flip,flip)
  _part(n,id,variant,view,"fore","forearm_"+near_side,Vector2((5.6+yaw*.3+attack)*flip,-15.-dy-arm_lift+walk*.35),Vector2(7.1,8.),.68*flip,flip)
- if bamboo_concept in ["A","B"]:_part(n,id,variant,view,"scarf","bamboo_scarf",Vector2(-3.9*flip,-24.3-dy),Vector2(18.,13.4),0.,flip)
+ if bamboo_concept in ["A","B"]:_part(n,id,variant,view,"scarf","bamboo_scarf",Vector2(-4.6*flip,-19.2-dy),Vector2(18.,13.4),0.,flip)
  if not n.has_method("present_part"):n.draw_set_transform(Vector2.ZERO)

@@ -66,14 +66,14 @@ func run()->void:
   if p.visual_root.has_method("_sync_visuals"):p.visual_root._sync_visuals(0.)
   for actor in actors:
    actor.facing_direction=dir;actor.visual_root._last_direction=dir;actor.visual_root._last_pose=[];actor.visual_root.refresh_human_pose();actor.visual_root.queue_redraw()
-   var rig:=actor.visual_root._body_rig
+   var rig=actor.visual_root._body_rig
    ck(rig.get_part("head").visible and rig.get_part("rain_hood").visible and rig.get_part("bamboo_scarf").visible,"head, separate hat and scarf "+str(item.id))
    ck(not rig._zones.has("rain_hood") and not rig._zones.has("bamboo_scarf"),"decorative overlays have no hit zones")
    ck(rig.get_part("rain_hood").get_index()>rig.get_part("head").get_index(),"hat layers above intact head")
    ck(rig.get_part("bamboo_scarf").get_index()>rig.get_part("forearm_right").get_index() and rig.get_part("bamboo_scarf").get_index()>rig.get_part("forearm_left").get_index(),"scarf tail remains visible")
    if str(item.id)!="back":ck(rig.get_part("equipment").texture==ART.texture("vn_bamboo","front" if str(item.id)=="front" else "front3","equipment",0),"existing held prop exact texture")
    ck(rig._zones.size()==12,"original segmented zone count unchanged")
-  var ar:=actors[0].visual_root._body_rig;var br:=actors[1].visual_root._body_rig
+  var ar=actors[0].visual_root._body_rig;var br=actors[1].visual_root._body_rig
   ck(ar.get_part("rain_hood").scale.x>ar.get_part("head").scale.x*1.6,"A hat brim wider than 160 percent head")
   ck(br.get_part("rain_hood").scale.x>br.get_part("head").scale.x*1.25,"B soft hat brim visibly wider")
   for part in ar._zones:
