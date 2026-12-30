@@ -7,6 +7,11 @@ var _pose_clock:=0.
 var _last_direction:=Vector2.RIGHT
 var _actor:SovietUnit
 var _cast:Polygon2D
+var _impact_left:=0.
+var _impact_dir:=Vector2.UP
+var _impact_blocked:=false
+var _move_cue_left:=0.
+var _last_health:float=-1.
 static var _textures:Dictionary={}
 const OUTLINE:=Color("#211f19")
 const BOOT:=Color("#34352c")
@@ -25,12 +30,26 @@ func _texture(id:String,variant:int,view:String)->Texture2D:
   if ResourceLoader.exists(path):_textures[k]=load(path)
   else:_textures[k]=null
  return _textures[k]
+func present_tank_impact(direction:Vector2,blocked:bool)->void:
+ _impact_left=.19 if blocked else .27
+ _impact_dir=direction.normalized() if direction.length_squared()>.001 else Vector2.UP
+ _impact_blocked=blocked
+ queue_redraw()
 func _process(delta:float)->void:
  if not is_instance_valid(_actor):return
  _attack_anim_timer=maxf(0.,_attack_anim_timer-delta)
+ _impact_left=maxf(0.,_impact_left-delta)
+ _move_cue_left=maxf(0.,_move_cue_left-delta)
+ if _actor.role_id=="sov_tank" and _actor.get_meta("network_visual_puppet",false) and _last_health>=0. and _actor.health<_last_health:
+  present_tank_impact(-_last_direction,false);_actor._cue("Soviet.Tank.Hit2.ogg",.52)
+ _last_health=_actor.health
  if not _actor.is_dead:
   var moving:float=_actor.velocity.length()
-  if moving>2.:_phase+=delta*(7.5 if _actor.role_id=="sov_dog" else 4.5+moving*.055)
+  if moving>2.:
+   _phase+=delta*(7.5 if _actor.role_id=="sov_dog" else 4.5+moving*.055)
+   if _move_cue_left<=0.:
+    if _actor.role_id=="sov_tank":_actor._cue("Soviet.Tank.Move.ogg",.42);_move_cue_left=2.2
+    elif _actor.role_id=="sov_dog":_actor._cue("Soviet.Dog.Paw.ogg",.25);_move_cue_left=.30
   else:_phase=lerpf(_phase,roundf(_phase/PI)*PI,1.-exp(-delta*8.))
   if _actor.facing_direction.length_squared()>.01:_last_direction=_actor.facing_direction.normalized()
  _pose_clock+=delta
@@ -84,13 +103,25 @@ func _draw()->void:
  if id=="sov_tank":
   _shadow(67.,25.)
   var diagonal:=view.begins_with("diag")
-  draw_set_transform(Vector2(0,-1.-absf(walk)*.7),(.065 if view=="diag_front" else -.065)*flip.x if diagonal else 0.,Vector2(flip.x*(.87 if diagonal else 1.),1.))
+  draw_set_transform(Vector2(0,-1.-absf(walk)*.7)-direction*attack*1.8,(.065 if view=="diag_front" else -.065)*flip.x if diagonal else 0.,Vector2(flip.x*(.87 if diagonal else 1.),1.))
   if tex:draw_texture_rect(tex,Rect2(-47,-43,94,58),false)
   # Existing texture tread facets remain aligned; subtle dust under tracks.
   if absf(walk)>.3:
    for i in 3:
     draw_circle(Vector2(-22.0+i*20.,11.+absf(walk)*2.),1.8,Color(.70,.61,.41,.23))
   draw_set_transform(Vector2.ZERO)
+  if _actor.health<_actor.max_health*.7:
+   draw_line(Vector2(-17,-18),Vector2(-10,-24),Color("#322c22"),2.,true)
+   draw_line(Vector2(-16,-17),Vector2(-9,-23),Color("#ae9870"),.8,true)
+  if _actor.health<_actor.max_health*.35:
+   draw_colored_polygon(PackedVector2Array([Vector2(12,-18),Vector2(20,-20),Vector2(18,-12),Vector2(10,-11)]),Color("#302c25"))
+  if _impact_left>0.:
+   var k:=clampf(_impact_left/.19,0.,1.)
+   var point:=_impact_dir*24.+Vector2(0,-18.)
+   var shade:=Color(1.,.88,.55,k) if _impact_blocked else Color(1.,.55,.28,k)
+   for i in 5:
+    var a:=_impact_dir.rotated((float(i)-2.)*.43)
+    draw_line(point+a*2.,point+a*(4.+12.*(1.-k)),shade,1.3,true)
  elif id=="sov_dog":
   if not is_instance_valid(_cast):_shadow(32.,12.)
   var diagonal:=view.begins_with("diag")

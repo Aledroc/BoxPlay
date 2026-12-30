@@ -38,6 +38,7 @@ func run()->void:
  await get_tree().physics_frame
  for tier in [0,1,2]:
   var initial:float=tank.health
+  events.clear()
   var b:=BULLET.instantiate() as BulletProjectile
   b.source_owner=p;b.direction=Vector2.RIGHT;b.penetration=tier;b.damage=40.;b.collision_mask=4;b.knockback_mult=0.;b.global_position=Vector2(130,100)
   var hits:=[0]
@@ -47,6 +48,7 @@ func run()->void:
   for n in 22:await get_tree().physics_frame
   var expected:float=[0.,10.,40.][tier]
   ck(hits[0]==1 and is_equal_approx(initial-tank.health,expected),"virtual projectile collided with tank, tier "+str(tier)+" HP delta "+str(initial-tank.health))
+  ck(("Soviet.Tank.Hit1.ogg" if tier==0 else "Soviet.Tank.Hit2.ogg") in events,"dedicated virtual armor impact cue "+str(tier))
  ck(hit_counts==[1,1],"game armor signals emitted for blocked/glancing hits")
  ck(tank.visual_root._actor==tank and tank.health<tank.max_health,"real tank visual and health feedback")
  tank.queue_free();await get_tree().process_frame
@@ -61,7 +63,7 @@ func run()->void:
    u._tick_air(.01);u.tell_left=.05;u._tick_air(.10)
   else:
    u._begin_tell();u._release_game_action(u.position.distance_to(p.position))
-  var cue:= "Effect.Explosion.wav" if id=="sov_air" else ("Soviet.Dog.Bark.ogg" if id=="sov_dog" else u._shot_cue())
+  var cue:= "Soviet.Air.Impact.ogg" if id=="sov_air" else ("Soviet.Dog.Bark.ogg" if id=="sov_dog" else u._shot_cue())
   var clip:AudioStream=sm.get_sound_stream(cue)
   ck(clip!=null and clip.get_length()>.04 and cue in events,"actual "+id+" audio cue "+cue)
   if clip!=null:used[cue]=str(clip.resource_path);print("SOV_GAME_AUDIO ",id," ",clip.resource_path," ",clip.get_length()," all=",events)
@@ -75,6 +77,6 @@ func run()->void:
   for ch in projectiles.get_children():ch.queue_free()
   for voice in sm._spatial_pool:voice.stop()
   await get_tree().process_frame
- ck(used.size()>=6,"distinct imported action cues")
+ ck(used.size()==8,"distinct imported action cues for all eight game roles")
  print("SOV_GAME_RESULT checks=",checks," failures=",failures)
  get_tree().quit(1 if failures else 0)
