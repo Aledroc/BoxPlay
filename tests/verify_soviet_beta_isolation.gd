@@ -70,10 +70,10 @@ func _warehouse()->void:
  var p:=world._get_local_player()
  p.global_position=obj.zone;world._tick_station(0.)
  var offer:=obj.field_terminal_offer()
- ck(str(offer.get("title",""))=="ПОЛЕВОЙ СКЛАД С-7  /  РАСКЛАДКА ВЕДОМОСТИ","Soviet first terminal headline")
+ ck(str(offer.get("title",""))=="С-7 · ПОЛЕВОЙ СКЛАД / РАСКЛАДКА ВЕДОМОСТИ","Soviet first terminal headline")
  var opened:=world._open_field_terminal(p)
  var panel:Control=world._field_terminal
- ck(opened and panel.visible and panel._header.text=="BL-68  ·  ПОЛЕВОЙ СКЛАД С-7","actual panel faction heading")
+ ck(opened and panel.visible and panel._header.text=="BL-68  ·  С-7 · ПОЛЕВОЙ СКЛАД","actual panel faction heading")
  await get_tree().process_frame
  await get_tree().process_frame
  var output:=OS.get_environment("BL_BETA_WAREHOUSE_PREVIEW")
@@ -85,7 +85,7 @@ func _warehouse()->void:
  # Isolate visual metadata from mission progression. Both stages remain original minigames.
  obj.stage=2;obj.state["warehouse_terminal_reading"]=false
  var inspect_offer:=obj.field_terminal_offer()
- ck(str(inspect_offer.get("title",""))=="ПОЛЕВОЙ СКЛАД С-7  /  ОСМОТР ПРЕДМЕТОВ","Soviet second terminal headline")
+ ck(str(inspect_offer.get("title",""))=="С-7 · ПОЛЕВОЙ СКЛАД / ОСМОТР ПРЕДМЕТОВ","Soviet second terminal headline")
  var old_obj:=MissionObjective.new()
  old_obj.setup(self,0,{"mode":"destroy"},{},Vector2(12.,24.))
  old_obj.state["started"]=true

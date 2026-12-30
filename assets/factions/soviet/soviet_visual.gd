@@ -89,6 +89,9 @@ func _draw()->void:
  var mirror:=view in ["side","diag_front","diag_back"] and direction.x<0.
  var flip:=Vector2(-1,1) if mirror else Vector2.ONE
  var walk:=sin(_phase) if _actor.velocity.length_squared()>4. else 0.
+ var role_active:=_actor.role_visual_active() and not _actor.is_dead
+ var role_buff:=_actor.role_visual_buff() and not _actor.is_dead
+ if role_active and id=="sov_scout":walk*=1.13
  var bob:=absf(walk)*1.3
  var attack:=clampf(_attack_anim_timer/.22,0.,1.)
  var tell:float=_actor.tell_left/maxf(.05,_actor.tell_duration)
@@ -126,7 +129,8 @@ func _draw()->void:
   draw_set_transform(Vector2.ZERO)
  else:
   if not is_instance_valid(_cast):_shadow(19.,8.)
-  preload("res://assets/factions/soviet/soviet_human_art.gd").render(self,id,variant,direction,walk,bob,attack,_actor.reload_left)
+  preload("res://assets/factions/soviet/soviet_human_art.gd").render(self,id,variant,direction,walk,bob,attack,_actor.reload_left,role_active)
+  _draw_role_cue(id,direction,role_active,role_buff)
  if tell>0.:
   # Clearly visible fictional anticipation cue above the unit, not a trajectory.
   var height:float=54. if id!="sov_tank" else -VEHICLE_ART.tank_top_y(direction)+24.
@@ -147,3 +151,33 @@ func _draw()->void:
   var bar_y:float=VEHICLE_ART.tank_top_y(direction)-9.
   draw_rect(Rect2(-22,bar_y,44,4),OUTLINE)
   draw_rect(Rect2(-21,bar_y+1.,42*ratio,2),Color("#c1b67c"))
+
+# Small inked game feedback, attached to the actor. No giant target rings.
+func _draw_role_cue(id:String,direction:Vector2,active:bool,buffed:bool)->void:
+ var gold:=Color("#d0b77e")
+ var ink:=Color("#2b291f")
+ if active:
+  if id=="sov_guard":
+   var p:=Vector2(0,-53)
+   var outline:=PackedVector2Array([p+Vector2(-6,-4),p+Vector2(6,-4),p+Vector2(5,2),p+Vector2(0,6),p+Vector2(-5,2),p+Vector2(-6,-4)])
+   draw_colored_polygon(outline.slice(0,5),Color("#a79365"))
+   draw_polyline(outline,ink,1.4,true)
+   draw_line(p+Vector2(-3,0),p+Vector2(3,0),Color("#e7d2a0"),1.2,true)
+  elif id=="sov_scout":
+   var p:Vector2=-direction*9.+Vector2(0,-1.)
+   for i in 2:
+    var start:=p+direction.orthogonal()*(float(i)*5.-2.5)
+    draw_line(start,start-direction*(6.+float(i)*2.),ink,2.4,true)
+    draw_line(start,start-direction*(6.+float(i)*2.),gold,1.05,true)
+  elif id=="sov_officer":
+   var p:=Vector2(0,-52)
+   for i in [0,1]:
+    var radius:=4.+float(i)*4.
+    draw_arc(p,radius,PI+.15,TAU-.15,12,ink,2.6,true)
+    draw_arc(p,radius,PI+.15,TAU-.15,12,gold,1.25,true)
+   draw_circle(p,1.7,gold)
+ if buffed:
+  # Stacking is impossible in the host game; this tiny badge is just feedback.
+  var p:=Vector2(10,-43)
+  var line:=PackedVector2Array([p+Vector2(-3,3),p,p+Vector2(3,3)])
+  draw_polyline(line,ink,2.8,true);draw_polyline(line,gold,1.3,true)

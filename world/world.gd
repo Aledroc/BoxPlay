@@ -1081,8 +1081,11 @@ func _append_enemy_action_pose(packet:PackedByteArray,id:int,node:CreatureBase)-
 	var special:=0
 	var cast_release:=0
 	if node is SovietUnit:
-		special=_enemy_pose_fraction(node.tell_left,node.tell_duration)
-		cast_release=_enemy_pose_fraction(node.reload_left,1.65)
+		# Beta protocol 156: keep the compact record. High bits represent
+		# presentation-only role state; the guest never runs ability logic.
+		attack=mini(attack,127)|(128 if node.role_mode_left>0. else 0)
+		special=_enemy_pose_fraction(node.tell_left,node.tell_duration) if node.tell_left>0. else 0
+		cast_release=clampi(ceili(127.*node.reload_left/1.65),0,127)|(128 if node.role_buff_left>0. else 0)
 	elif node.is_ground_emerging():
 		# 255 is reserved for a birth, normal attack animations are <1s.
 		# The two other bytes carry reveal kind and remaining fraction.

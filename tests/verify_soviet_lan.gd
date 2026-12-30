@@ -30,6 +30,8 @@ func _process(_delta:float)->void:
   for i in SovietFaction.IDS.size():
    var z:=mission.spawn_soviet(center+Vector2(45.+float(i)*17.,-90.),SovietFaction.IDS[i])
    z.set_physics_process(false);z.tell_left=z.tell_duration*.75;z.visual_root._attack_anim_timer=.22
+   if z.role_id in ["sov_scout","sov_guard","sov_officer"]:z.role_mode_left=1.
+   if z.role_id=="sov_rifle":z.role_buff_left=2.
   mission.mission_state["qa_soviet_center"]=center;mission.mission_state["qa_soviet_stage"]=1
   ack=false;step=2;phase_at=Time.get_ticks_msec()
  elif host and step==2 and ack:
@@ -38,9 +40,13 @@ func _process(_delta:float)->void:
   mission._get_local_player().global_position=mission.mission_state.qa_soviet_center
   mission._get_local_player().set_physics_process(false)
   var found:Dictionary={}
+  var role_flags:Dictionary={}
+  var buff_received:=false
   for e in mission.enemies():
    if e is SovietUnit and e.get_meta("network_visual_puppet",false) and e.tell_left>0.:
     found[e.role_id]=true
-  if found.size()==8 and mission.is_soviet_operation():
-   print("SOV_LAN_CLIENT_PASS classes=",found.size())
+    if e.role_visual_active():role_flags[e.role_id]=true
+    if e.role_id=="sov_rifle" and e.role_visual_buff() and e.reload_left==0.:buff_received=true
+  if found.size()==8 and mission.is_soviet_operation() and role_flags.size()==3 and role_flags.has("sov_scout") and role_flags.has("sov_guard") and role_flags.has("sov_officer") and buff_received:
+   print("SOV_LAN_CLIENT_PASS classes=",found.size()," roles=",role_flags.size()," buff=",buff_received)
    step=2;nm.send_client_weapon_action("qa_soviet",1);await get_tree().create_timer(.7).timeout;get_tree().quit()

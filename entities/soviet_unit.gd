@@ -24,6 +24,13 @@ var _air_released:=false
 var _alarm_sent:=false
 var _aim_dir:=Vector2.RIGHT
 var _appearance_variant:=0
+# Fictional game roles: a run/rest rhythm, temporary brace and a team pace pulse.
+var role_mode_left:=0.
+var role_cooldown:=0.
+var role_recovery_left:=0.
+var role_buff_left:=0.
+var _replica_role_active:=false
+var _replica_role_buff:=false
 @onready var agent:NavigationAgent2D=get_node_or_null("NavigationAgent2D")
 func _ready()->void:
  if not Faction.is_unit(role_id):role_id="sov_rifle"
@@ -39,9 +46,59 @@ func _ready()->void:
  else:
   var shape:=CircleShape2D.new();shape.radius=float(cfg.size);collision_shape.shape=shape
  super._ready()
+ if role_id=="sov_guard":damaged.connect(_on_guard_damaged)
+ if role_id=="sov_scout":role_cooldown=2.2+float(get_instance_id()%5)*.24
+ if role_id=="sov_officer":role_cooldown=4.5+float(get_instance_id()%5)*.30
  if role_id=="sov_tank":
   armor_ricocheted.connect(_on_tank_ricochet)
   damaged.connect(_on_tank_damaged)
+func role_visual_active()->bool:
+ return _replica_role_active if get_meta("network_visual_puppet",false) else role_mode_left>0.
+func role_visual_buff()->bool:
+ return _replica_role_buff if get_meta("network_visual_puppet",false) else role_buff_left>0.
+func _role_cue()->void:
+ if role_id=="sov_officer":_cue("Stratagem.Radio.wav",.49)
+ elif role_id=="sov_guard":_cue("Weapon.Reload.Start.wav",.28)
+func _on_guard_damaged(amount:float,_attacker:Node)->void:
+ if get_meta("network_visual_puppet",false) or role_cooldown>0. or health<=0. or amount<=0. or is_stunned():return
+ role_mode_left=1.15;role_cooldown=7.5;tell_left=0.;_stop();_role_cue()
+func take_damage(amount:float,attacker:Node=null,knockback_force:Vector2=Vector2.ZERO,_source_type:String="")->void:
+ # Brief visible arcade protection, never invulnerability. A status stun
+ # interrupts the stance. No reload, projectile or weapon data changes.
+ if role_id=="sov_guard" and role_mode_left>0. and not is_stunned():amount*=.80
+ super.take_damage(amount,attacker,knockback_force,_source_type)
+func _role_mobility()->float:
+ var mult:=1.12 if role_buff_left>0. else 1.
+ if role_id=="sov_scout":
+  if role_mode_left>0.:mult*=1.28
+  elif role_recovery_left>0.:mult*=.74
+ return mult
+func _nearby_role_allies()->Array[SovietUnit]:
+ var units:Array[SovietUnit]=[]
+ for node in get_tree().get_nodes_in_group("soviet_units"):
+  if node==self or not node is SovietUnit or node.is_dead or node.role_id in ["sov_air","sov_tank","sov_dog","sov_officer"]:continue
+  if node.get_meta("network_visual_puppet",false) or node.global_position.distance_squared_to(global_position)>180.*180.:continue
+  units.append(node)
+ return units
+func _try_officer_role()->bool:
+ if role_id!="sov_officer" or role_cooldown>0. or role_mode_left>0.:return false
+ if _nearby_role_allies().is_empty():role_cooldown=.85;return false
+ role_mode_left=.85;role_cooldown=10.;_stop();_role_cue()
+ return true
+func _update_role_state(delta:float)->void:
+ role_cooldown=maxf(0.,role_cooldown-delta)
+ role_buff_left=maxf(0.,role_buff_left-delta)
+ role_recovery_left=maxf(0.,role_recovery_left-delta)
+ if is_stunned():
+  role_mode_left=0.;return
+ if role_mode_left<=0.:return
+ role_mode_left=maxf(0.,role_mode_left-delta)
+ if role_mode_left>0.:return
+ if role_id=="sov_scout":role_recovery_left=.65
+ elif role_id=="sov_officer":
+  var allies:=_nearby_role_allies()
+  for i in mini(3,allies.size()):
+   allies[i].role_buff_left=maxf(allies[i].role_buff_left,3.8)
 func _on_tank_ricochet(_attacker:Node,_pen:int,_armor:int,dir:Vector2)->void:
  if is_instance_valid(visual_root):visual_root.present_tank_impact(dir,true)
  _cue("Soviet.Tank.Hit1.ogg",.63)
@@ -102,7 +159,9 @@ func _move_toward_point(point:Vector2,delta:float)->void:
   if next.is_finite() and next.distance_to(global_position)>1.:step=next
  var direction:=global_position.direction_to(step)
  if direction.length_squared()>.01:facing_direction=direction
- velocity=velocity.move_toward(direction*speed*terrain_mobility_mult()*get_status_speed_mult(),700.*delta)
+ if role_id=="sov_scout" and role_cooldown<=0. and role_mode_left<=0. and role_recovery_left<=0. and direction.length_squared()>.01:
+  role_mode_left=.85;role_cooldown=5.8
+ velocity=velocity.move_toward(direction*speed*_role_mobility()*terrain_mobility_mult()*get_status_speed_mult(),700.*delta)
  move_and_slide()
 func _stop()->void:
  velocity=Vector2.ZERO
@@ -113,10 +172,13 @@ func _begin_tell()->void:
 func _physics_process(delta:float)->void:
  if is_dead or get_meta("network_visual_puppet",false):return
  super._physics_process(delta)
+ _update_role_state(delta)
  if role_id=="sov_air":
   _tick_air(delta);return
  if is_stunned():
   _stop();tell_left=0.;return
+ if role_mode_left>0. and role_id in ["sov_guard","sov_officer"]:
+  _stop();return
  target_clock-=delta
  if target_clock<=0. or (is_instance_valid(current_target) and bool(current_target.get("is_dead"))):
   target_clock=.32+float(get_instance_id()%5)*.045;_find_target()
@@ -132,6 +194,7 @@ func _physics_process(delta:float)->void:
    _move_toward_point(patrol[patrol_index],delta)
   else:_stop()
   return
+ if tell_left<=0. and _try_officer_role():return
  var target_pos:=current_target.global_position
  var distance:=global_position.distance_to(target_pos)
  if tell_left>0.:
@@ -199,14 +262,18 @@ func apply_wire_pose(pose:Vector3i)->void:
  # Host replication only: visual timer and sound, never guest damage.
  var previous:=tell_left
  tell_left=float(pose.y)/255.*tell_duration
- reload_left=float(pose.z)/255.*1.65
+ reload_left=float(pose.z&127)/127.*1.65
  var before:float=visual_root._attack_anim_timer
- visual_root._attack_anim_timer=float(pose.x)*.01
+ visual_root._attack_anim_timer=float(pose.x&127)*.01
+ var prior_role:=_replica_role_active
+ _replica_role_active=(pose.x&128)!=0
+ _replica_role_buff=(pose.z&128)!=0
+ if _replica_role_active and not prior_role:_role_cue()
  if previous<=0. and tell_left>0.:
   if role_id=="sov_dog":_cue("Soviet.Dog.Bark.ogg",.55)
   elif role_id=="sov_air":_cue("Soviet.Air.Pass.ogg",.68)
   elif role_id=="sov_radio" and not _alarm_sent:_cue("Stratagem.Radio.wav",.55)
- if before<.05 and pose.x>0:
+ if before<.05 and (pose.x&127)>0:
   if role_id=="sov_air":_cue("Soviet.Air.Impact.ogg",.75)
   elif role_id=="sov_dog":_cue("Soviet.Dog.Action.ogg",.43)
   else:_cue(_shot_cue(),.67)

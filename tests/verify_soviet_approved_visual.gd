@@ -50,6 +50,13 @@ func run()->void:
   actors.append(actor)
  var cam:=Camera2D.new();cam.position=center+Vector2(0,-20);cam.zoom=Vector2.ONE*1.6;add_child(cam);cam.make_current();cam.force_update_scroll()
  await capture("integrated_diag")
+ for actor in actors:
+  if actor.role_id in ["sov_scout","sov_guard","sov_officer"]:actor.role_mode_left=1.
+  if actor.role_id=="sov_scout":actor.velocity=Vector2(60.,60.);actor.visual_root._phase=1.
+  if actor.role_id=="sov_rifle":actor.role_buff_left=2.
+  actor.visual_root.queue_redraw()
+ await capture("role_signals")
+ for actor in actors:actor.role_mode_left=0.;actor.role_buff_left=0.
  for j in 8:
   var dir:=Vector2.from_angle(float(j)*TAU/8.)
   for actor in actors:

@@ -162,7 +162,7 @@ static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vecto
  if t:
   n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
   n.draw_texture_rect(t,Rect2(-size*.5,size),false)
-static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float,attack:float,reload:float)->void:
+static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float,attack:float,reload:float,role_active:bool=false)->void:
  var view:="front"
  if d.y<-.6:view="back" if absf(d.x)<.28 else "back3"
  elif absf(d.x)>.86:view="side"
@@ -176,6 +176,7 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var yaw:=2.0 if profile else (1.3 if diag else 0.)
  var width:=.84 if profile else (.94 if diag else 1.)
  var dy:=bob*.55
+ if role_active and id=="sov_guard":dy-=2.2
  var lean:=attack*.9
  var stride_scale:=.7 if profile else 1.
  # Game movement projects the foot stride along the facing direction.
@@ -199,6 +200,7 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var far_x:float=(-7.*width+yaw*.3)*sign_x
  var near_x:float=(7.5*width+yaw*.3)*sign_x
  var arm_lift:float=sin(reload*9.)*2. if reload>0. else absf(walk)*.5
+ if role_active and id=="sov_officer":arm_lift+=2.4
  var fore_swing:float=walk*.38
  var shoulder_y:float=-20.-dy
  var torso_w:float=17.5*width
