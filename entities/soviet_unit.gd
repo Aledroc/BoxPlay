@@ -283,12 +283,13 @@ func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
  if is_dead:return
  super.apply_replica_death_visual(fresh_snapshot)
  if is_instance_valid(visual_root) and is_dead:
-  if fresh_snapshot:visual_root.rotation=.95 if role_id!="sov_tank" else .05
-  else:create_tween().tween_property(visual_root,"rotation",.95 if role_id!="sov_tank" else .05,.25)
+  var end:float=visual_root.prepare_death_visual()
+  if fresh_snapshot:visual_root.rotation=end
+  else:create_tween().tween_property(visual_root,"rotation",end,.25)
 func _play_death_animation()->void:
  if not is_instance_valid(visual_root):queue_free();return
- if is_instance_valid(visual_root._body_rig):visual_root._body_rig.disable_hit_zones()
+ var end:float=visual_root.prepare_death_visual()
  var t:=create_tween()
- t.tween_property(visual_root,"rotation",.95 if role_id!="sov_tank" else .05,.25)
+ t.tween_property(visual_root,"rotation",end,.25)
  t.tween_interval(1.0);t.tween_property(visual_root,"modulate:a",0.,.6)
  t.tween_callback(queue_free)

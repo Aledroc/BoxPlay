@@ -1,7 +1,7 @@
-name: Three-front native briefing comparison
+name: Main faction visual and briefing comparison
 on:
   push:
-    branches: [qa/main-front-briefings]
+    branches: [qa/main-faction-polish]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
           echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
-      - name: Three focused groups - host front choices, compact layout, guest read-only
+      - name: Scenario 1 - host and guest faction briefing, compact layout
         run: |
           set -euo pipefail
           export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/home/config"
@@ -30,6 +30,34 @@ jobs:
           timeout 110 xvfb-run -a -s "-screen 0 1800x1200x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1600x900 res://tests/verify_three_front_briefings.tscn > "$RUNNER_TEMP/front.log" 2>&1 || { cat "$RUNNER_TEMP/front.log"; exit 1; }
           cat "$RUNNER_TEMP/front.log"
           grep -q '^FRONT_BRIEF_RESULT failed=false' "$RUNNER_TEMP/front.log"
+      - name: Scenario 2 - actual three-faction visual lifecycle
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/home/config"
+          export STYLE_WORLD_OUTPUT="$RUNNER_TEMP/review"
+          timeout 110 xvfb-run -a -s "-screen 0 1800x1200x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1600x1200 res://tests/verify_faction_visual_lifecycle.tscn > "$RUNNER_TEMP/life.log" 2>&1 || { cat "$RUNNER_TEMP/life.log"; exit 1; }
+          cat "$RUNNER_TEMP/life.log"
+          grep -q '^FACTION_LIFE_RESULT failed=false' "$RUNNER_TEMP/life.log"
+      - name: Scenario 3 - actual LAN visual state for both human factions
+        run: |
+          set -euo pipefail
+          for front in soviet vietnam; do
+            root="$RUNNER_TEMP/lan-$front"
+            mkdir -p "$root/host/Documents" "$root/client/Documents"
+            if [ "$front" = soviet ]; then scene=verify_soviet_lan; prefix=SOV_LAN; else scene=verify_vietnam_lan; prefix=DELTA_LAN; fi
+            HOME="$root/host" XDG_DATA_HOME="$root/host/data" XDG_CONFIG_HOME="$root/host/config" timeout 85 "$GODOT" --headless --path "$GITHUB_WORKSPACE" "res://tests/$scene.tscn" > "$root/host.log" 2>&1 &
+            h=$!
+            sleep 1
+            HOME="$root/client" XDG_DATA_HOME="$root/client/data" XDG_CONFIG_HOME="$root/client/config" timeout 85 "$GODOT" --headless --path "$GITHUB_WORKSPACE" "res://tests/$scene.tscn" -- --client > "$root/client.log" 2>&1 &
+            c=$!
+            set +e
+            wait "$c";cs=$?;wait "$h";hs=$?
+            set -e
+            cat "$root/host.log" "$root/client.log"
+            test "$cs" = 0 && test "$hs" = 0
+            grep -q "^${prefix}_HOST_PASS" "$root/host.log"
+            grep -q "^${prefix}_CLIENT_PASS" "$root/client.log"
+          done
       - name: Actual Godot screenshots
         if: always()
         run: |
@@ -38,7 +66,7 @@ jobs:
           from PIL import Image,ImageDraw
           import os,base64,io
           d=os.path.join(os.environ['RUNNER_TEMP'],'review')
-          for n in ('infected','soviet','vietnam','delta_compact'):
+          for n in ('infected','soviet','vietnam','delta_compact','life_movement','life_wound_before','life_wound_after','life_crawl','life_corpses'):
               path=os.path.join(d,n+'.png')
               if not os.path.exists(path): continue
               img=Image.open(path).convert('RGB');img.thumbnail((1600,900))
@@ -49,5 +77,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: three-front-briefings
+          name: main-faction-polish
           path: ${{ runner.temp }}/review/*
