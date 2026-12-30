@@ -1031,7 +1031,7 @@ func _build_foliage() -> void:
 		var colors: PackedColorArray = bucket.get("colors", PackedColorArray())
 		if transforms.is_empty():
 			continue
-		var approved:={"small_bush":"approved_bush","fern":"approved_fern","bamboo_clump":"approved_bamboo","palm_grove":"approved_palm"}
+		var approved:={"small_bush":"approved_bush","fern":"approved_fern","groundcover_fern":"approved_fern","bamboo_clump":"approved_bamboo","palm_grove":"approved_palm"}
 		if ftype in JungleMassifs.BUSHES+JungleMassifs.TREES+JungleMassifs.VINES and not approved.has(ftype):approved[ftype]="jungle_"+ftype
 		var tex:Texture2D=null
 		if not str(bucket.texture).is_empty():
@@ -1060,7 +1060,7 @@ func _build_foliage() -> void:
 		var quad := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		var sizes:={"grass_tuft":18.0,"groundcover_a":24.0,"groundcover_b":21.0,"fern":26.0,"small_bush":38.0,"bamboo_clump":56.0,"palm_grove":94.,"bush_ginger":40.,"bush_branching":42.,"bush_taro":39.,"bush_pandanus":44.,"tree_banyan":116.,"tree_dipterocarp":126.,"tree_banana":96.,"tree_mangrove":108.,"tree_leaning":118.,"vine_ground":22.,"vine_loop":42.,"vine_drape":44.}
+		var sizes:={"grass_tuft":18.0,"groundcover_a":35.0,"groundcover_b":32.0,"groundcover_fern":28.0,"fern":26.0,"small_bush":38.0,"bamboo_clump":56.0,"palm_grove":94.,"bush_ginger":40.,"bush_branching":42.,"bush_taro":39.,"bush_pandanus":44.,"tree_banyan":116.,"tree_dipterocarp":126.,"tree_banana":96.,"tree_mangrove":108.,"tree_leaning":118.,"vine_ground":22.,"vine_loop":42.,"vine_drape":44.}
 		var hh:float=sizes.get(ftype,FoliageScatter.LANDSCAPE.get(ftype,FoliageScatter.DETAIL_HEIGHTS.get(ftype,68.0)))
 		var hw:float=hh*float(tex.get_width())/maxf(1.0,float(tex.get_height()))*.5
 		arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-hw,-hh*.91),Vector2(hw,-hh*.91),Vector2(hw,hh*.09),Vector2(-hw,hh*.09)])
@@ -1255,11 +1255,16 @@ func _build_sector_sprite() -> void:
 			trail.material = shared_road_mat
 		_chunks_root.add_child(trail)
 
+	var footmat:=ShaderMaterial.new()
+	footmat.shader=preload("res://world/missions/footpath.gdshader")
+	preload("res://world/missions/surface_relief.gd").bind_ground(footmat)
+	var foot_tint:=_biome_tint()
+	footmat.set_shader_parameter("road_tint",Vector3(foot_tint.r,foot_tint.g,foot_tint.b))
 	for pts in _foot_trails:
 		if pts.size()<2:continue
 		var foot:=Line2D.new()
 		foot.name="EcologyFootpath"
-		foot.points=pts;foot.width=24.
+		foot.points=pts;foot.width=31.
 		foot.default_color=Color.WHITE if road_tex else Color("#8e7449")
 		if road_tex:
 			foot.texture=road_tex;foot.texture_mode=Line2D.LINE_TEXTURE_TILE
@@ -1268,7 +1273,7 @@ func _build_sector_sprite() -> void:
 		var taper:=Curve.new();taper.add_point(Vector2(0.,.28));taper.add_point(Vector2(.23,1.));taper.add_point(Vector2(.78,.87));taper.add_point(Vector2(1.,.28))
 		foot.width_curve=taper
 		foot.z_index=1
-		if shared_road_mat:foot.material=shared_road_mat
+		foot.material=footmat
 		_chunks_root.add_child(foot)
 
 	# 1:1 scale props (lobby atlas regions + clean comic-ink jungle props)

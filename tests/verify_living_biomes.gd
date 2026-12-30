@@ -27,9 +27,9 @@ func run()->void:
 	for key in room._foliage_meshes:
 		if str(key).begins_with("groundcover_"):
 			meshes+=1;n+=room._foliage_meshes[key].art.instance_count
-	if n!=room._groundcover_count or meshes!=2:fail("ground cover not batched correctly");return
+	if n!=room._groundcover_count or meshes<2 or meshes>3:fail("ground cover not batched correctly");return
 	for by_type in room._foliage_gate_indices.values():
-		if by_type.has("groundcover_a") or by_type.has("groundcover_b"):fail("decorative grass added collision gate");return
+		if by_type.has("groundcover_a") or by_type.has("groundcover_b") or by_type.has("groundcover_fern"):fail("decorative grass added collision gate");return
 	if eco.get_child_count()!=0:fail("wildlife has individual actor nodes");return
 	var best:Vector2=eco.animals[0].start
 	var score_best:=-1.

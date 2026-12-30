@@ -26,7 +26,7 @@ static func _accent(biome:int, fallback:String, pos:Vector2, rng:RandomNumberGen
 	used[key]=true
 	return DETAILS[biome][int(rare)]
 
-const FOLIAGE_TYPES: Array[String] = ["jungle_ginger","jungle_shelf","marsh_iris","marsh_snag","rocky_agave","rocky_cairn","rice_basket","rice_scarecrow","rocky_crag","rocky_boulder","rocky_scrub","marsh_cattail","marsh_rush","marsh_stump","rice_sheaf","rice_stalks","groundcover_a","groundcover_b","grass_tuft","fern","small_bush","bush_ginger","bush_branching","bush_taro","bush_pandanus","bamboo_clump","vine_ground","palm_grove","tree_banyan","tree_dipterocarp","tree_banana","tree_mangrove","tree_leaning","vine_loop","vine_drape"]
+const FOLIAGE_TYPES: Array[String] = ["jungle_ginger","jungle_shelf","marsh_iris","marsh_snag","rocky_agave","rocky_cairn","rice_basket","rice_scarecrow","rocky_crag","rocky_boulder","rocky_scrub","marsh_cattail","marsh_rush","marsh_stump","rice_sheaf","rice_stalks","groundcover_a","groundcover_b","groundcover_fern","grass_tuft","fern","small_bush","bush_ginger","bush_branching","bush_taro","bush_pandanus","bamboo_clump","vine_ground","palm_grove","tree_banyan","tree_dipterocarp","tree_banana","tree_mangrove","tree_leaning","vine_loop","vine_drape"]
 const GRID_STEP: float = 150.0
 const PROP_CELL: float = 128.0
 const MAP_EDGE_MARGIN: float = 64.0
@@ -260,45 +260,51 @@ static func generate(
 			ground_occupied[Vector2i(floori(p0.x/30.),floori(p0.y/30.))]=true
 	var foot_grid:=_build_trail_grid(foot_trails)
 	var ground_count:=0
+	var candidates:Array[Vector2]=[]
 	for yy in range(110,int(map_h)-110,48):
-		for xx in range(110,int(map_w)-110,48):
-			if ground_count>=1500:break
-			var p:=Vector2(xx,yy)+Vector2(ground_rng.randf_range(-18.,18.),ground_rng.randf_range(-18.,18.))
-			var key:=Vector2i(floori(p.x/30.),floori(p.y/30.))
-			if ground_occupied.has(key):continue
-			var cell_key:=Vector2i(floori(p.x/MASSIF_CELL),floori(p.y/MASSIF_CELL))
-			if _in_massif_grid(massif_grid,p,cell_key) or _overlaps_prop(p,prop_grid):continue
-			if MarshDistricts.contains(marsh_grid.get(cell_key,[]),p,5.) or RockyDistricts.contains(rocky_grid.get(cell_key,[]),p,5.) or RiverMargins.contains(shore_grid.get(cell_key,[]),p,10.):continue
-			var blocked:=false
-			for district in paddy_grid.get(cell_key,[]):
-				if RicePaddyFields.contains_district(district,p,16.):blocked=true;break
-			if blocked:continue
-			for c in clearings:
-				if c is Vector2 and p.distance_squared_to(c)<90.*90.:blocked=true;break
-			if blocked:continue
-			for pc in pond_circles:
-				if p.distance_squared_to(pc[0])<float(pc[1]):blocked=true;break
-			if blocked or RiverGenerator.is_in_river_corridor(rivers,p,30.):continue
-			var dist_sq:=INF
-			for seg in trail_grid.get(cell_key,[]):
-				dist_sq=minf(dist_sq,p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,seg[0],seg[1])))
-			if dist_sq<51.*51.:continue
-			for seg in foot_grid.get(cell_key,[]):
-				if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,seg[0],seg[1]))<19.*19.:blocked=true;break
-			if blocked:continue
-			var biome:=MapNoise.sample_biome(noise_data,p)
-			var n:=ground_noise.get_noise_2dv(p)
-			var shoulder:=dist_sq<116.*116.
-			var chance:=.64 if shoulder else .34
-			if biome==MapNoise.Biome.ROCKS:chance*=.45
-			elif biome==MapNoise.Biome.RICE_PADDY:chance*=.65
-			elif biome==MapNoise.Biome.SWAMP:chance*=.90
-			if n<-.32 or ground_rng.randf()>chance*(.65+.65*smoothstep(-.32,.40,n)):continue
-			var scale:=ground_rng.randf_range(.85,1.42)
-			var ground_kind:="groundcover_a" if ground_rng.randf()<.56 else "groundcover_b"
-			_append_plant(types,color_lists,ground_kind,p,scale,ground_rng)
-			ground_occupied[key]=true
-			ground_count+=1
+		for xx in range(110,int(map_w)-110,48):candidates.append(Vector2(xx,yy))
+	for i in range(candidates.size()-1,0,-1):
+		var j:=ground_rng.randi_range(0,i)
+		var swap:=candidates[i];candidates[i]=candidates[j];candidates[j]=swap
+	for origin in candidates:
+		if ground_count>=1500:break
+		var p:=origin+Vector2(ground_rng.randf_range(-18.,18.),ground_rng.randf_range(-18.,18.))
+		var key:=Vector2i(floori(p.x/30.),floori(p.y/30.))
+		if ground_occupied.has(key):continue
+		var cell_key:=Vector2i(floori(p.x/MASSIF_CELL),floori(p.y/MASSIF_CELL))
+		if _in_massif_grid(massif_grid,p,cell_key) or _overlaps_prop(p,prop_grid):continue
+		if MarshDistricts.contains(marsh_grid.get(cell_key,[]),p,5.) or RockyDistricts.contains(rocky_grid.get(cell_key,[]),p,5.) or RiverMargins.contains(shore_grid.get(cell_key,[]),p,10.):continue
+		var blocked:=false
+		for district in paddy_grid.get(cell_key,[]):
+			if RicePaddyFields.contains_district(district,p,16.):blocked=true;break
+		if blocked:continue
+		for c in clearings:
+			if c is Vector2 and p.distance_squared_to(c)<90.*90.:blocked=true;break
+		if blocked:continue
+		for pc in pond_circles:
+			if p.distance_squared_to(pc[0])<float(pc[1]):blocked=true;break
+		if blocked or RiverGenerator.is_in_river_corridor(rivers,p,30.):continue
+		var dist_sq:=INF
+		for seg in trail_grid.get(cell_key,[]):
+			dist_sq=minf(dist_sq,p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,seg[0],seg[1])))
+		if dist_sq<58.*58.:continue
+		for seg in foot_grid.get(cell_key,[]):
+			if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,seg[0],seg[1]))<28.*28.:blocked=true;break
+		if blocked:continue
+		var biome:=MapNoise.sample_biome(noise_data,p)
+		var n:=ground_noise.get_noise_2dv(p)
+		var shoulder:=dist_sq<116.*116.
+		var chance:=.92 if shoulder else .55
+		if biome==MapNoise.Biome.ROCKS:chance*=.45
+		elif biome==MapNoise.Biome.RICE_PADDY:chance*=.65
+		elif biome==MapNoise.Biome.SWAMP:chance*=.90
+		if n<-.42 or ground_rng.randf()>chance*(.58+.76*smoothstep(-.42,.40,n)):continue
+		var scale:=ground_rng.randf_range(.68,1.05)
+		var ground_kind:="groundcover_a" if ground_rng.randf()<.56 else "groundcover_b"
+		if biome==MapNoise.Biome.JUNGLE and dist_sq>77.*77. and ground_rng.randf()<.29:ground_kind="groundcover_fern"
+		_append_plant(types,color_lists,ground_kind,p,scale,ground_rng)
+		ground_occupied[key]=true
+		ground_count+=1
 	total_count+=ground_count
 	# Finalize PackedColorArray once per foliage type (avoids O(N^2) CoW copies in Dictionary).
 	for kind in FOLIAGE_TYPES:
