@@ -53,5 +53,22 @@ func run()->void:
 	if img.is_empty():fail("no rendered frame");return
 	DirAccess.make_dir_recursive_absolute(dst)
 	img.save_png(dst+"/ecology_"+str(seed)+".png")
+	if seed==777:
+		var forest_best:Vector2=best
+		var forest_score:=-1.
+		for a in eco.animals:
+			var p:Vector2=a.start
+			var score:=0.
+			for record in room._tree_draw_records.values():
+				var q:Vector2=record.xf.origin
+				if Rect2(p-Vector2(350,175),Vector2(700,350)).has_point(q):score+=1.
+			for pts in plan.foot_trails:
+				for pt in pts:
+					if p.distance_squared_to(pt)<240.*240.:score+=.4
+			if score>forest_score:forest_score=score;forest_best=p
+		cam.position=forest_best;cam.force_update_scroll()
+		for i in 12:await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dst+"/ecology_forest.png")
 	print("ECOLOGY_PASS seed=",seed," paths=",plan.foot_trails.size()," grass=",n," batches=",meshes," fringe=",room._fringe_count," trees=",room._fringe_trees," animals=",eco.animals.size()," visible=",eco._visible.size())
 	get_tree().quit(0)

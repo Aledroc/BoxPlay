@@ -41,5 +41,9 @@ jobs:
               base64 -w 2048 "$RUNNER_TEMP/previews/ecology_$seed.jpg" | sed "s/^/ECOLOGY_IMAGE $seed /"
             fi
           done
+          if test -s "$RUNNER_TEMP/previews/ecology_forest.png"; then
+            ffmpeg -v error -y -i "$RUNNER_TEMP/previews/ecology_forest.png" -q:v 3 "$RUNNER_TEMP/previews/ecology_forest.jpg"
+            base64 -w 2048 "$RUNNER_TEMP/previews/ecology_forest.jpg" | sed "s/^/ECOLOGY_IMAGE forest /"
+          fi
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/plan.log" "$RUNNER_TEMP/777.log" "$RUNNER_TEMP/778.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
           exit "$status"
