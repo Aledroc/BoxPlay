@@ -48,7 +48,7 @@ func _run()->void:
   for i in 12:
    var candidate:=original+Vector2.from_angle(float(i)*TAU/12.)*float(radius)
    var score:=0
-   for offset in [Vector2.ZERO,Vector2(-150,-105),Vector2(150,-105),Vector2(-130,0),Vector2(130,0),Vector2(-100,100),Vector2(0,100),Vector2(100,100)]:
+   for offset in [Vector2.ZERO,Vector2(-150,-35),Vector2(150,-35),Vector2(-130,0),Vector2(130,0),Vector2(-100,100),Vector2(0,100),Vector2(100,100)]:
     if world.is_spawn_pos_walkable(candidate+offset):score+=1
    if score>score_best:center=candidate;score_best=score
  print("STYLE_WORLD_CLEAR_PATCH score=",score_best)
@@ -57,21 +57,21 @@ func _run()->void:
  local.global_position=center+Vector2(0,125)
  local.facing_direction=Vector2(.707,.707);local.use_mouse_aim=false
  local.set_physics_process(false);local.set_process(false)
- var jeep:=JeepM151.new();jeep.position=center+Vector2(-150,65);container.add_child(jeep)
+ var jeep:=JeepM151.new();jeep.position=center+Vector2(-150,109);container.add_child(jeep)
  jeep.rotation=PI*.25;jeep._view.rotation=-jeep.rotation
  jeep._art.drive(Vector2(.707,.707),0.0);jeep.set_physics_process(false)
  # Native eight-view helicopter source and real rotor drawing.
- var heli:=sample_sprite(container,preload("res://assets/missions/heli_views/heli_se.png"),center+Vector2(-150,-105),Vector2(180,180),Vector2(0,-20),5)
+ var heli:=sample_sprite(container,preload("res://assets/missions/heli_views/heli_se.png"),center+Vector2(-150,-35),Vector2(180,180),Vector2(0,-20),5)
  heli.add_child(preload("res://assets/missions/heli_rotor_visual.gd").new())
- ground_cast(container,center+Vector2(150,65),91.,34.)
- var tank:=sample_sprite(container,preload("res://assets/factions/soviet/style_candidates/vehicle_ortho/tank_iso.svg"),center+Vector2(150,65),Vector2(225,187.5),Vector2(0,-50),2)
- var plane:=sample_sprite(container,preload("res://assets/factions/soviet/style_candidates/vehicle_ortho/air_iso.svg"),center+Vector2(150,-105),Vector2(202,202),Vector2(0,-22),5)
+ ground_cast(container,center+Vector2(150,109),91.,34.)
+ var tank:=sample_sprite(container,preload("res://assets/factions/soviet/style_candidates/vehicle_ortho/tank_iso.svg"),center+Vector2(150,109),Vector2(225,187.5),Vector2(0,-50),2)
+ var plane:=sample_sprite(container,preload("res://assets/factions/soviet/style_candidates/vehicle_ortho/air_iso.svg"),center+Vector2(150,-35),Vector2(202,202),Vector2(0,-22),5)
  tag(container,center+Vector2(0,145),"ИГРОК · ОРИГ.")
- tag(container,center+Vector2(-150,104),"РОДНОЙ ДЖИП")
- tag(container,center+Vector2(150,104),"ТАНК · ЭСКИЗ")
- tag(container,center+Vector2(-150,-49),"ВЕРТОЛЁТ · ОРИГ.")
- tag(container,center+Vector2(150,-49),"САМОЛЁТ · ЭСКИЗ")
- var cam:=Camera2D.new();cam.position=center+Vector2(0,-95);cam.zoom=Vector2.ONE
+ tag(container,center+Vector2(-150,152),"РОДНОЙ ДЖИП")
+ tag(container,center+Vector2(150,152),"ТАНК · ЭСКИЗ")
+ tag(container,center+Vector2(-150,28),"ВЕРТОЛЁТ · ОРИГ.")
+ tag(container,center+Vector2(150,28),"САМОЛЁТ · ЭСКИЗ")
+ var cam:=Camera2D.new();cam.position=center;cam.zoom=Vector2.ONE
  add_child(cam);cam.make_current();cam.force_update_scroll()
  await _capture("world_native_scale")
  cam.zoom=Vector2.ONE*1.45;cam.force_update_scroll()
