@@ -22,7 +22,7 @@ static func _tex(k:String,body:String,wide:bool=false)->Texture2D:
  return t
 static func _p(d:String,fill:String)->String:
  return '<path d="'+d+'" fill="'+fill+'"/>'
-static func _head(id:String,view:String,c:Array)->String:
+static func _head(id:String,view:String,c:Array,habitat:int=0)->String:
  var back:=view=="back" or view=="back3"
  var front:=view=="front" or view=="back"
  var side:=view=="side"
@@ -79,8 +79,20 @@ static func _head(id:String,view:String,c:Array)->String:
  # Minimal light glint, not crosshatched microtexture. Keep bold game contour.
  if not front:
   hat+= '<path d="M5 8 L16 3 24 6" fill="none" stroke="#e1cf9e" stroke-width="1.7"/>'
- return out+hat
-static func _torso(id:String,view:String,c:Array)->String:
+ # Four authored clothing silhouettes. Preserve each unit's distinctive cap.
+ var cloth:=""
+ match habitat:
+  1: # rice fields: rolled neck cloth and light stitched edge
+   cloth=_p("M4 26 L10 27 24 26 29 24 27 30 9 31 4 29Z" if front else "M2 25 L13 27 27 22 29 26 16 31Z","#b6a573")
+  2: # wetland: hanging rain flaps below headgear, keep the face exposed
+   cloth=_p("M2 14 L6 15 7 28 3 26Z","#465343")
+   if front:cloth+=_p("M26 15 L30 13 29 26 25 28Z","#53624d")
+   else:cloth+=_p("M2 13 L7 15 8 26 3 24Z","#718067")
+  3: # rocky districts: thick folded neck wrap and ear-side cloth
+   cloth=_p("M3 25 L11 26 20 25 29 23 29 29 19 32 9 31 3 28Z" if front else "M2 23 L13 26 30 21 29 27 16 32 3 28Z","#6f6250")
+   cloth+='<path d="M7 28 L15 29 24 26" fill="none" stroke="#ad9374" stroke-width="1.4"/>'
+ return out+hat+cloth
+static func _torso(id:String,view:String,c:Array,habitat:int=0)->String:
  var back:=view=="back" or view=="back3"
  var frontal:=view=="front" or view=="back"
  var s:=""
@@ -108,6 +120,17 @@ static func _torso(id:String,view:String,c:Array)->String:
   else:
    s+=_p("M6 8 L10 8 11 23 7 23Z","#52472f")+_p("M21 8 L25 7 25 23 21 24Z","#52472f")
    s+=_p("M13 15 L19 14 19 21 13 22Z","#b4a57b")
+ # Extra seams and cloth panels are real shape layers, not a tint swap.
+ match habitat:
+  1:
+   s+=_p("M4 12 L8 11 8 25 4 24Z","#b9a177")+_p("M23 17 L28 15 28 23 23 24Z","#a89267")
+   s+='<path d="M6 17 L7 22 M24 19 L27 18" fill="none" stroke="#66593e" stroke-width="1.2"/>'
+  2:
+   s+=_p("M2 6 L8 2 12 6 8 16 2 14Z","#4d5a48")+_p("M21 5 L26 2 30 6 30 15 24 17Z","#64745b")
+   s+=_p("M3 18 L7 17 9 26 4 28Z","#50614b")
+  3:
+   s+=_p("M3 7 L8 5 10 16 4 15Z","#78654f")+_p("M23 5 L29 6 29 17 24 16Z","#99866b")
+   s+='<path d="M4 12 L9 11 M24 11 L29 12 M4 20 L8 22 M23 20 L28 18" fill="none" stroke="#514335" stroke-width="1.45"/>'
  s+=_p("M3 24 L16 27 29 23 29 27 16 31 3 28Z","#332b20")+_p("M14 26 L18 26 18 29 14 30Z","#e0c895")
  return s
 static func _limb(part:String,c:Array,far:bool)->String:
@@ -119,6 +142,22 @@ static func _limb(part:String,c:Array,far:bool)->String:
  if part=="boot":
   return _p("M3 5 L18 2 27 8 30 23 17 30 2 25Z","#2b2b26")+_p("M3 5 L18 2 27 8 17 12Z","#726957")+_p("M2 23 L17 27 30 21 30 25 17 31 2 27Z","#151510")
  return _p("M4 4 L16 1 28 5 28 26 16 31 4 27Z",base)+_p("M4 4 L16 1 28 5 16 9Z",c[0])+_p("M4 4 L16 9 16 31 4 27Z",c[2])
+static func _habitat_limb_detail(part:String,habitat:int)->String:
+ if habitat==0 or part in ["boot","equipment"]:return ""
+ match habitat:
+  1:
+   if part=="upper":return _p("M5 22 L16 25 27 22 27 27 16 30 5 25Z","#c0a877")
+   if part=="fore":return _p("M6 14 L16 17 27 14 27 19 16 24 6 20Z","#dbab7d")
+   return _p("M5 24 L16 27 28 24 28 28 16 31 5 28Z","#b6a173")
+  2:
+   if part=="upper":return _p("M5 19 L16 22 27 18 27 25 16 29 5 25Z","#465647")
+   if part=="fore":return _p("M6 15 L16 18 27 14 27 19 16 24 6 20Z","#435440")
+   return _p("M4 18 L16 21 28 18 28 26 16 31 4 27Z","#414f43")
+  3:
+   if part=="upper":return _p("M7 11 L15 10 23 12 23 20 16 22 7 18Z","#9a8265")
+   if part=="fore":return _p("M8 9 L17 8 25 10 24 17 16 20 8 17Z","#8b745a")
+   return _p("M7 12 L16 14 25 12 25 21 16 25 7 22Z","#867157")
+ return ""
 static func _equipment(id:String)->String:
  # Stylized carried in-game object; role-readable profiles, no shared reskin.
  match id:
@@ -142,22 +181,26 @@ static func _outer(part:String,c:Array)->String:
   _:
    return _p("M4 4 L25 1 30 9 28 25 10 30 3 24Z","#444b38")+_p("M4 4 L10 12 10 30 3 24Z","#303427")+_p("M10 12 L30 9 28 25 10 30Z","#788064")
 static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vector2,size:Vector2,angle:float=0.,far:bool=false)->void:
- var k:="%s_%s_%s_%s_%s"%[id,variant%2,view,part,far]
+ var habitat:=clampi(variant,0,3)
+ var changed:=part in ["head","torso","upper","fore","trouser"]
+ var variant_key:=habitat if changed else 0
+ var k:="%s_%s_%s_%s_%s"%[id,variant_key,view,part,far]
  if _cache.has(k):
   n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
   n.draw_texture_rect(_cache[k],Rect2(-size*.5,size),false)
   return
  var c:Array=PALETTES.get(id,PALETTES["sov_rifle"]).duplicate()
- if variant%2==1:
-  c[0]="#82734f"
-  c[1]="#b3a078"
+ if changed and habitat>0:
+  var target:=Color("#a29465") if habitat==1 else (Color("#546c56") if habitat==2 else Color("#887259"))
+  c[0]="#"+Color(str(c[0])).lerp(target,.34).to_html(false)
+  c[1]="#"+Color(str(c[1])).lerp(target.lightened(.20),.26).to_html(false)
  var body:=""
  match part:
-  "head":body=_head(id,view,c)
-  "torso":body=_torso(id,view,c)
+  "head":body=_head(id,view,c,habitat)
+  "torso":body=_torso(id,view,c,habitat)
   "equipment":body=_equipment(id)
   "radio_pack","scout_bag","officer_coat","officer_board","rifle_pouch","guard_pad":body=_outer(part,c)
-  _:body=_limb(part,c,far)
+  _:body=_limb(part,c,far)+_habitat_limb_detail(part,habitat)
  var t:=_tex(k,body)
  if t:
   n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)

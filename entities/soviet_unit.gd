@@ -39,7 +39,8 @@ func _ready()->void:
  max_health=float(cfg.hp);speed=float(cfg.speed);attack_damage=float(cfg.damage)
  attack_range=float(cfg.range);attack_interval=float(cfg.delay);tell_duration=float(cfg.tell);armor_class=int(cfg.armor)
  head_armor_class=armor_class;score_value=int(cfg.cost)*60
- _appearance_variant=posmod(int(get_meta("appearance_biome",1)),2)
+ var habitat:=clampi(int(get_meta("appearance_biome",1)),1,4)
+ _appearance_variant=posmod(habitat,2) if role_id=="sov_dog" else habitat-1
  add_to_group("enemies");add_to_group("soviet_units")
  if role_id=="sov_air":
   collision_layer=0;collision_mask=0;collision_shape.disabled=true;z_index=2
