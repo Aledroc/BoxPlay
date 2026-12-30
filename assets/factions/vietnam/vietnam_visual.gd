@@ -78,6 +78,7 @@ func _process(delta:float)->void:
    _gong_beat=gong_beat(fraction)
    _role_pose="gong";_role_amount=gong_pulse(fraction)
   refresh_human_pose()
+ elif is_instance_valid(_cast):_cast.rotation=-rotation
  queue_redraw()
 # Use the common recorded terrain footstep bank and bounded non-player
 # pool. Purely local presentation; host and guest do not replicate steps.
@@ -103,10 +104,29 @@ func _present_foot_contact(moving:float,climbing:bool)->void:
   "vn_weaver","vn_elder":pitch=.95
  voice.pitch_scale*=pitch
 
+# Finalize the last native body frame synchronously: a new corpse on a
+# guest may receive appearance, direction and lost-part flags together,
+# before the regular visual process ever runs. No new gameplay state.
+func prepare_death_visual()->float:
+ if not is_instance_valid(_actor):return .95
+ if _actor.facing_direction.length_squared()>.01:_last_direction=_actor.facing_direction.normalized()
+ _lift=0.;position.y=0.;_tree_phase="ground";_role_pose="";_role_amount=0.
+ if is_instance_valid(_ground_anchor):_ground_anchor.position=Vector2.ZERO
+ if is_instance_valid(_cast):_cast.position.y=0.
+ _guard_blend=0.;_guard_release=0.;_was_guarding=false
+ if not is_instance_valid(_body_rig):return .05 if _actor.role_id=="sov_tank" else .95
+ _attack_anim_timer=0.
+ _last_pose=[]
+ _body_rig.set_crawling(_actor.is_crawling())
+ refresh_human_pose()
+ _body_rig.disable_hit_zones()
+ # The crawler already has a body tilt. Never add a second full tilt.
+ return (.95 if _last_direction.x>=0. else -.95)-_body_rig.rotation
+
 func refresh_human_pose()->void:
  if not is_instance_valid(_actor) or not is_instance_valid(_body_rig):return
  var walk:=sin(_phase) if _actor.velocity.length_squared()>4. else 0.
- var active:=_actor.role_visual_active() or _actor.role_guard_active()
+ var active:=not _actor.is_dead and (_actor.role_visual_active() or _actor.role_guard_active())
  var signature:Array=[_last_direction,walk,_attack_anim_timer,_actor._appearance_variant,_actor.limb_mask,active,_role_pose,roundf(_role_amount*64.)/64.]
  if signature==_last_pose:return
  _last_pose=signature

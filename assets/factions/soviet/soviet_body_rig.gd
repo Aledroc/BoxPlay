@@ -6,6 +6,7 @@ const PARENTS:Dictionary={"torso":"root","head":"torso","upper_arm_left":"torso"
 const ZONE=preload("res://entities/limb_hit_zone.gd")
 const LOOSE=preload("res://effects/detached_limb.gd")
 const BLOOD_STREAM=preload("res://effects/blood_stream.gd")
+const WOUND_CLIP=preload("res://assets/factions/shared/human_wound_clip.gdshader")
 static var _wound_cache:Dictionary={}
 var actor:SovietUnit
 var _parts:Dictionary={}
@@ -60,7 +61,7 @@ func present(key:String,texture:Texture2D,p:Vector2,size:Vector2,angle:float,fli
   if str(zone.get_meta("dims",""))!=cache_key:
    zone.set_meta("dims",cache_key);zone.update_rect(dims,dims*.5,cache_key)
   zone.set_active(art.visible and not actor.is_dead and not actor.get_meta("network_visual_puppet",false))
-  _paint_part(key)
+ _paint_part(key)
 func end_frame()->void:
  for key in _parts:
   if not _frame_seen.has(key):
@@ -124,14 +125,23 @@ func _paint_part(key:String)->void:
  var burn:=clampi(int(trauma.get("burn",0)),0,3)
  var tint:=Color.WHITE.lerp(Color("#5f5046"),float(burn)*.17)
  if art.self_modulate!=tint:art.self_modulate=tint
+ if not ORDER.has(key):return
  var mask:=int(trauma.get(key+"@cells",0))
- if mask==0:return
  var patch:=_marks.get(key) as Sprite2D
+ if mask==0:
+  if is_instance_valid(patch):patch.hide()
+  return
  if not patch:
   patch=Sprite2D.new();patch.centered=false;art.add_child(patch);_marks[key]=patch
+  var clip:=ShaderMaterial.new();clip.shader=WOUND_CLIP;patch.material=clip
+ if not patch.has_meta("silhouette") or patch.get_meta("silhouette")!=art.texture:
+  patch.set_meta("silhouette",art.texture)
+  (patch.material as ShaderMaterial).set_shader_parameter("part_silhouette",art.texture)
  if int(patch.get_meta("mask",-1))!=mask:
   patch.texture=_wound_texture(mask);patch.set_meta("mask",mask)
  patch.position=art.offset;patch.scale=art.texture.get_size()/Vector2(48,48)
+ patch.self_modulate=tint
+ patch.show()
 func detach_limb(limb:String,dir:Vector2)->void:
  if _hidden.has(limb):return
  var names:Array[String]=[]
@@ -142,14 +152,17 @@ func detach_limb(limb:String,dir:Vector2)->void:
  if not is_instance_valid(parent):set_part_visible(limb,false);return
  var first:=get_part(names[0])
  var loose:=LOOSE.new();parent.add_child(loose);loose.global_position=first.global_position
- for key in names:
-  var art:=get_part(key)
-  if not art.visible:continue
+ # Copy the already presented layer order, including purely decorative
+ # headwear or arm cloth with no independent zone.
+ for art:Sprite2D in _parts_root.get_children():
+  var key:=str(art.name)
+  if _limb(key)!=limb or not art.visible:continue
   var copy:=Sprite2D.new();copy.centered=false;copy.texture=art.texture;copy.offset=art.offset;copy.self_modulate=art.self_modulate
   loose.add_child(copy);copy.global_transform=art.global_transform
-  if _marks.has(key):
+  if _marks.has(key) and _marks[key].visible:
    var source:Sprite2D=_marks[key]
    var patch:=Sprite2D.new();patch.centered=false;patch.texture=source.texture;copy.add_child(patch);patch.position=source.position;patch.scale=source.scale
+   patch.self_modulate=source.self_modulate;patch.material=source.material.duplicate()
  if actor.get_tree().get_node_count_in_group("blood_streams")<12:
   var anchor:=Node2D.new();add_child(anchor);anchor.global_position=first.global_position
   var stream:=BLOOD_STREAM.new();stream.anchor=anchor;stream.actor=actor;stream.direction=dir.normalized();stream.speed=100.;stream.volume=12.;stream.duration=.58

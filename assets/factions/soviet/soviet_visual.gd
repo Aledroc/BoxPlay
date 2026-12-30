@@ -48,7 +48,7 @@ func present_tank_impact(direction:Vector2,blocked:bool)->void:
  queue_redraw()
 func _process(delta:float)->void:
  if not is_instance_valid(_actor):return
- _attack_anim_timer=maxf(0.,_attack_anim_timer-delta)
+ if not _actor.is_dead:_attack_anim_timer=maxf(0.,_attack_anim_timer-delta)
  _impact_left=maxf(0.,_impact_left-delta)
  _move_cue_left=maxf(0.,_move_cue_left-delta)
  if _actor.role_id=="sov_tank" and _actor.get_meta("network_visual_puppet",false) and _last_health>=0. and _actor.health<_last_health:
@@ -63,11 +63,27 @@ func _process(delta:float)->void:
     elif _actor.role_id=="sov_dog":_actor._cue("Soviet.Dog.Paw.ogg",.25);_move_cue_left=.30
   else:_phase=lerpf(_phase,roundf(_phase/PI)*PI,1.-exp(-delta*8.))
   if _actor.facing_direction.length_squared()>.01:_last_direction=_actor.facing_direction.normalized()
- _pose_clock+=delta
+ if not _actor.is_dead:_pose_clock+=delta
  if is_instance_valid(_body_rig) and not _actor.is_dead:refresh_human_pose()
+ elif _actor.is_dead and is_instance_valid(_cast):_cast.rotation=-rotation
  queue_redraw()
 func present_part(key:String,texture:Texture2D,p:Vector2,size:Vector2,angle:float,flip:float)->void:
  if is_instance_valid(_body_rig):_body_rig.present(key,texture,p,size,angle,flip)
+# Finalize the last native body frame synchronously: a new corpse on a
+# guest may receive appearance, direction and lost-part flags together,
+# before the regular visual process ever runs. No new gameplay state.
+func prepare_death_visual()->float:
+ if not is_instance_valid(_actor):return .95
+ if _actor.facing_direction.length_squared()>.01:_last_direction=_actor.facing_direction.normalized()
+ if not is_instance_valid(_body_rig):return .05 if _actor.role_id=="sov_tank" else .95
+ _attack_anim_timer=0.
+ _last_human_pose=[]
+ _body_rig.set_crawling(_actor.is_crawling())
+ refresh_human_pose()
+ _body_rig.disable_hit_zones()
+ # The crawler already has a body tilt. Never add a second full tilt.
+ return (.95 if _last_direction.x>=0. else -.95)-_body_rig.rotation
+
 func refresh_human_pose()->void:
  if not is_instance_valid(_body_rig):return
  var walk:=sin(_phase) if _actor.velocity.length_squared()>4. else 0.
@@ -114,7 +130,7 @@ func _draw()->void:
  if role_active and id=="sov_scout":walk*=1.13
  var bob:=absf(walk)*1.3
  var attack:=clampf(_attack_anim_timer/.22,0.,1.)
- var tell:float=_actor.tell_left/maxf(.05,_actor.tell_duration)
+ var tell:float=0. if _actor.is_dead else _actor.tell_left/maxf(.05,_actor.tell_duration)
  if id=="sov_air":
   _shadow(62.,20.)
   VEHICLE_ART.draw_air(self,direction,_pose_clock,_actor.velocity.length_squared()>4.)

@@ -184,9 +184,12 @@ func apply_wire_pose(pose:Vector3i)->void:
 func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
  if is_dead:return
  super.apply_replica_death_visual(fresh_snapshot)
- if is_instance_valid(visual_root):visual_root.rotation=.95
+ if is_instance_valid(visual_root):
+  var end:float=visual_root.prepare_death_visual()
+  if fresh_snapshot:visual_root.rotation=end
+  else:create_tween().tween_property(visual_root,"rotation",end,.25)
 func _play_death_animation()->void:
  _cancel_warning_visual()
  if not is_instance_valid(visual_root):queue_free();return
- if is_instance_valid(visual_root._body_rig):visual_root._body_rig.disable_hit_zones()
- var t:=create_tween();t.tween_property(visual_root,"rotation",.95,.25);t.tween_interval(1.0);t.tween_property(visual_root,"modulate:a",0.,.6);t.tween_callback(queue_free)
+ var end:float=visual_root.prepare_death_visual()
+ var t:=create_tween();t.tween_property(visual_root,"rotation",end,.25);t.tween_interval(1.0);t.tween_property(visual_root,"modulate:a",0.,.6);t.tween_callback(queue_free)
