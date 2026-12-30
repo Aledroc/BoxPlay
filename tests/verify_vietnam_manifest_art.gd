@@ -21,7 +21,7 @@ func _draw()->void:
   draw_line(Vector2(15,100+i*132),Vector2(1770,100+i*132),Color("#b09d7a"),1.)
 func run()->void:
  var args:=OS.get_cmdline_user_args()
- var scenario:=int(args.back()) if not args.is_empty() else 1
+ var scenario:=int(args[args.size()-1]) if not args.is_empty() else 1
  if scenario==1:
   for seed_value in [3,777,103,431,0x20000003,0x3ffffffc]:
    ck(FactionRegistry.from_seed(seed_value)==SovietFaction.INFECTED,"historic infected seed")
