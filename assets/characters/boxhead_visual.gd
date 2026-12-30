@@ -136,6 +136,7 @@ var _sway_time: float = 0.0
 var _attack_anim_timer: float = 0.0
 var _offscreen_pose_delta:float=0.
 var _acid_visual_direction:=Vector2.ZERO
+var _death_final_side:float=0.
 var _death_started: bool = false
 var _step_swing:Dictionary={}
 var _step_crawl_phase:float=-1.
@@ -329,8 +330,8 @@ func _apply_zombie_variant_visuals(moving: bool, facing: Vector2, delta: float) 
 				if char_sprite.skew!=0.0:char_sprite.skew=0.0
 		_:
 			if scale!=Vector2.ONE:scale=Vector2.ONE
-			char_sprite.modulate = Color.WHITE
-			char_sprite.speed_scale = 1.0
+			if char_sprite.modulate!=Color.WHITE:char_sprite.modulate=Color.WHITE
+			if char_sprite.speed_scale!=1.:char_sprite.speed_scale=1.
 			if char_sprite.skew!=0.0:char_sprite.skew=0.0
 
 
@@ -388,7 +389,7 @@ func _process(delta: float) -> void:
 			_vis_cam_valid = cam != null
 			_vis_vp_rect = vp.get_visible_rect().grow(220.0) if vp else Rect2()
 			_vis_players = get_tree().get_nodes_in_group("players") if is_inside_tree() else []
-			_vis_enemy_count = get_tree().get_nodes_in_group("enemies").size() if is_inside_tree() else 0
+			_vis_enemy_count = get_tree().get_node_count_in_group("enemies") if is_inside_tree() else 0
 		if _vis_cam_valid:
 			var canvas_pos := get_global_transform_with_canvas().origin
 			if not _vis_vp_rect.has_point(canvas_pos):
@@ -576,7 +577,7 @@ func reset_life_pose()->void:
 	_backwear_age=-1.
 	set_process(true)
 	_offscreen_pose_delta=0.
-	_death_started=false;_last_base_anim="";_last_full_anim=""
+	_death_started=false;_death_final_side=0.;_last_base_anim="";_last_full_anim=""
 	_attack_anim_timer=0.;_step_cooldown=0.;_step_swing.clear();_step_crawl_phase=-1.
 	rotation=0.;modulate=Color.WHITE
 	if char_sprite:char_sprite.rotation=0.;char_sprite.modulate=Color.WHITE
@@ -598,6 +599,7 @@ func _sync_visuals(delta: float) -> void:
 	# Check if player_index changed at runtime
 	var expected_skin := _resolve_skin()
 	if expected_skin != _active_skin:
+		_death_final_side=0.
 		_apply_skin()
 
 	if _active_skin == "zombie" and "zombie_variant" in parent:
@@ -642,6 +644,13 @@ func _sync_visuals(delta: float) -> void:
 
 	var dead: bool = bool(parent.get("is_dead")) and not suspended
 	if dead:
+		# Once the native fall has reached its final pose, the corpse owns
+		# no active limb zones and its artwork is already bound. The parent
+		# still runs the original fade/removal, and external mask/trauma
+		# updates still directly update the rig.
+		if _death_started and _active_skin in ENEMY_SKINS and is_instance_valid(_body_rig) and _body_rig.is_configured() and _body_rig.has_method("uses_enemy_reference_pose") and _body_rig.uses_enemy_reference_pose() and float(_body_rig.get("_death_progress"))>=1.0:
+			var side:=1.0 if facing.x>=0.0 else -1.0
+			if _death_final_side==side:return
 		_backwear_age=-1.
 		if parent is PlayerEntity:
 			parent.set_meta("operation_backwear_animate",false)
@@ -661,6 +670,7 @@ func _sync_visuals(delta: float) -> void:
 			_body_rig.disable_hit_zones()
 			if damaged:
 				_body_rig.update_death_pose(delta,facing)
+				_death_final_side=1.0 if facing.x>=0.0 else -1.0
 		if _weapon_sprite:
 			_weapon_sprite.visible = false
 		_hide_weapon_branch_overlay()
@@ -848,8 +858,10 @@ func _sync_visuals(delta: float) -> void:
 				_shadow_phase_initialized=true
 				_silhouette_timer+=float(absi(get_instance_id())%13)/13.0*.20
 		if rig_ok:
-			var parts:Array=_body_rig.illustration_sprites()
-			if is_instance_valid(_backwear_board):parts.append_array(_backwear_board.fitted_art())
+			var parts:Array=_body_rig.illustration_sprites_cached()
+			if is_instance_valid(_backwear_board):
+				# The rig owns the cached list; gear is per-pose, never append to it.
+				parts=parts.duplicate();parts.append_array(_backwear_board.fitted_art())
 			GameGroundShadow.update_actor_art_light(_actor_sky_shadow,_body_rig,parts,_illustration_light,height,shadow_width,ground,shape_due,_active_skin in ENEMY_SKINS and _vis_enemy_count>60 and parent is CreatureBase and parent.limb_mask==0 and not parent.is_ground_emerging() and not _ground_emerge_active)
 		elif char_sprite.visible and not _very_far_lod:
 			if not char_sprite.material:char_sprite.material=_illustration_light

@@ -91,6 +91,8 @@ var _body_width:float=80.0
 var _ground_vec:Vector2=Vector2.ZERO
 var _torso_h:float=0.0
 var _bone_lengths:Dictionary={}
+# The illustration list only changes when the rig is built/reconfigured.
+var _illustration_nodes:Array=[]
 # Presentation-only locomotion signature. Human and resident rigs keep
 # neutral defaults; infected rigs set authored profiles once per actor.
 var _visual_gait:=Vector4(1.,1.,1.,0.) # cadence, stride, transfer lift, lean
@@ -180,11 +182,17 @@ func _ensure_legacy_layers()->void:
 # Current painted layers only, explicitly excluding colliders and joints
 # which do not have a visible illustration.
 func illustration_sprites()->Array:
-	var result:Array=_parts.values()+_hidden_parts.values()+_joint_sockets.values()
-	if is_instance_valid(_cape):result.append(_cape)
-	return result
+	return illustration_sprites_cached().duplicate()
+
+func illustration_sprites_cached()->Array:
+	# Internal read-only view for the hot rendering path.
+	if _illustration_nodes.is_empty():
+		_illustration_nodes=_parts.values()+_hidden_parts.values()+_joint_sockets.values()
+		if is_instance_valid(_cape):_illustration_nodes.append(_cape)
+	return _illustration_nodes
 
 func configure(skin:String,sprite_scale:Vector2,sprite_offset:Vector2)->bool:
+	_illustration_nodes=[]
 	_skin=skin
 	_sprite_scale=sprite_scale
 	_sprite_offset=sprite_offset
@@ -469,8 +477,8 @@ func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->
 func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
 	if not is_configured():
 		return
-	visible=true
-	modulate=tint
+	if not visible:visible=true
+	if modulate!=tint:modulate=tint
 	_set_direction(direction)
 	var dt:=minf(delta,.05)
 	var speed:=velocity.length()
