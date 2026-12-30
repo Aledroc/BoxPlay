@@ -7,7 +7,7 @@ const ZONE=preload("res://entities/limb_hit_zone.gd")
 const LOOSE=preload("res://effects/detached_limb.gd")
 const BLOOD_STREAM=preload("res://effects/blood_stream.gd")
 const WOUND_CLIP=preload("res://assets/factions/shared/human_wound_clip.gdshader")
-static var _wound_cache:Dictionary={}
+const WOUND_ART=preload("res://assets/factions/shared/human_wound_art.gd")
 var actor:SovietUnit
 var _parts:Dictionary={}
 var _zones:Dictionary={}
@@ -100,25 +100,7 @@ func record_hit(state:Dictionary,part:String,point:Vector2,deep:bool,_force:floa
 func apply_trauma(state:Dictionary,_animate:bool,_dir:Vector2)->void:
  trauma=state.duplicate()
  for key in ORDER:_paint_part(key)
-static func _wound_texture(mask:int)->Texture2D:
- if _wound_cache.has(mask):return _wound_cache[mask]
- var image:=Image.create(48,48,false,Image.FORMAT_RGBA8)
- image.fill(Color.TRANSPARENT)
- for cell in 16:
-  if (mask&(1<<cell))==0:continue
-  var center:=Vector2i((cell%4)*12+6,floori(float(cell)/4.)*12+6)
-  var deep:bool=(mask&(1<<(cell+16)))!=0
-  for y in range(-4,5):
-   for x in range(-4,5):
-    if abs(x)+abs(y)>6:continue
-    var p:=center+Vector2i(x,y)
-    if p.x<0 or p.x>=48 or p.y<0 or p.y>=48:continue
-    var shade:=Color("#63332e") if abs(x)+abs(y)>3 else (Color("#b66e56") if deep else Color("#873b30"))
-    image.set_pixelv(p,shade)
- var tex:=ImageTexture.create_from_image(image)
- if _wound_cache.size()>=256:_wound_cache.clear()
- _wound_cache[mask]=tex
- return tex
+static func _wound_texture(mask:int)->Texture2D:return WOUND_ART.texture_for(mask)
 func _paint_part(key:String)->void:
  var art:=get_part(key)
  if not art or not art.texture:return
@@ -137,11 +119,11 @@ func _paint_part(key:String)->void:
  if not patch.has_meta("silhouette") or patch.get_meta("silhouette")!=art.texture:
   patch.set_meta("silhouette",art.texture)
   (patch.material as ShaderMaterial).set_shader_parameter("part_silhouette",art.texture)
+  patch.position=art.offset;patch.scale=art.texture.get_size()/Vector2(48,48)
  if int(patch.get_meta("mask",-1))!=mask:
   patch.texture=_wound_texture(mask);patch.set_meta("mask",mask)
- patch.position=art.offset;patch.scale=art.texture.get_size()/Vector2(48,48)
- patch.self_modulate=tint
- patch.show()
+ if patch.self_modulate!=tint:patch.self_modulate=tint
+ if not patch.visible:patch.show()
 func detach_limb(limb:String,dir:Vector2)->void:
  if _hidden.has(limb):return
  var names:Array[String]=[]

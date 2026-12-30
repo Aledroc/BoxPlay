@@ -11,6 +11,7 @@ func ck(value:bool,label:String)->void:
  if not value:failed=true
 func _ready()->void:run.call_deferred()
 func capture(id:String)->void:
+ for i in 4:await get_tree().process_frame
  await RenderingServer.frame_post_draw
  var img:=get_viewport().get_texture().get_image()
  if img and not img.is_empty():img.save_png(dst+"/"+id+".png")
@@ -31,6 +32,21 @@ func focus(position:Vector2,zoom:float=1.5)->void:
 func label_at(title:String,pt:Vector2)->void:
  var label:=Label.new();label.text=title;label.position=pt;label.add_theme_font_override("font",VietnamTheme.FONT_BOLD);label.add_theme_font_size_override("font_size",12);label.add_theme_color_override("font_color",Color("#dec995"));label.add_theme_color_override("font_outline_color",Color("#20251b"));label.add_theme_constant_override("outline_size",3);label.z_index=9
  w.add_child(label);labels.append(label)
+# Exact old compositor fixture: old cached diamond stamp on the same
+# already-authored 16-cell state, before clipping and tinted marks.
+func legacy_wound(mask:int)->Texture2D:
+ var img:=Image.create(48,48,false,Image.FORMAT_RGBA8);img.fill(Color.TRANSPARENT)
+ for cell in 16:
+  if (mask&(1<<cell))==0:continue
+  var center:=Vector2i((cell%4)*12+6,floori(float(cell)/4.)*12+6)
+  var deep:bool=(mask&(1<<(cell+16)))!=0
+  for y in range(-4,5):
+   for x in range(-4,5):
+    if abs(x)+abs(y)>6:continue
+    var pnt:=center+Vector2i(x,y)
+    var shade:=Color("#63332e") if abs(x)+abs(y)>3 else (Color("#b66e56") if deep else Color("#873b30"))
+    img.set_pixelv(pnt,shade)
+ return ImageTexture.create_from_image(img)
 func run()->void:
  dst=OS.get_environment("STYLE_WORLD_OUTPUT")
  if dst.is_empty():dst=ProjectSettings.globalize_path("user://delta-native-poses")
@@ -66,7 +82,7 @@ func run()->void:
  for a in actors:a.set_physics_process(false)
  for i in 3:await get_tree().process_frame
  var zr=z.visual_root._body_rig
- zr.set_gait_identity(4,"normal",2)
+ z.set_meta("gait_visual_id",4);z.set_meta("appearance_biome",2);zr.set_gait_identity(4,"normal",2)
  var sr=sov.visual_root._body_rig
  var vr=vn.visual_root._body_rig
  sov._appearance_variant=2;vn._appearance_variant=2
@@ -92,20 +108,22 @@ func run()->void:
  await capture("life_movement")
  # 2. Compare the exact old overlay compositing to the fixed one on the
  # same real actors/camera, and ensure the existing state does not reset.
- var stain:={"burn":3,"torso@cells":65535,"head@cells":65535}
+ var torso_mask:int=(1<<5)|(1<<10)|(1<<26)
+ var head_mask:int=(1<<6)|(1<<9)|(1<<22)
+ var stain:={"burn":3,"torso@cells":torso_mask,"head@cells":head_mask}
  sov.sync_trauma(stain,false,Vector2.ZERO);vn.sync_trauma(stain,false,Vector2.ZERO)
  z.sync_trauma({"burn":3},false,Vector2.ZERO)
  var materials:Array=[]
  for rig in [sr,vr]:
   for key in ["torso","head"]:
    var patch:Sprite2D=rig._marks[key]
-   materials.append([patch,patch.material,patch.self_modulate])
-   patch.material=null;patch.self_modulate=Color.WHITE
+   materials.append([patch,patch.material,patch.self_modulate,patch.texture])
+   patch.texture=legacy_wound(int(stain[key+"@cells"]));patch.material=null;patch.self_modulate=Color.WHITE
  # Freeze the visual frame for this controlled compositor A/B only.
  sov.visual_root.set_process(false);vn.visual_root.set_process(false)
  await capture("life_wound_before")
  for row in materials:
-  row[0].material=row[1];row[0].self_modulate=row[2]
+  row[0].material=row[1];row[0].self_modulate=row[2];row[0].texture=row[3]
  var clipped:=true
  for rig in [sr,vr]:
   for key in ["torso","head"]:
@@ -118,14 +136,14 @@ func run()->void:
  for a in [sov,vn]:
   a.visual_root._last_direction=Vector2.LEFT;a.visual_root.refresh_human_pose()
   var rig=a.visual_root._body_rig
-  ck(int(rig.trauma["torso@cells"])==65535 and rig._marks.torso.material.get_shader_parameter("part_silhouette")==rig.get_part("torso").texture,"direction updates visual clip only")
-  a.sync_trauma({"burn":3,"head@cells":65535},false,Vector2.ZERO)
+  ck(int(rig.trauma["torso@cells"])==torso_mask and rig._marks.torso.material.get_shader_parameter("part_silhouette")==rig.get_part("torso").texture,"direction updates visual clip only")
+  a.sync_trauma({"burn":3,"head@cells":head_mask},false,Vector2.ZERO)
   ck(not rig._marks.torso.visible and rig._marks.head.visible,"cleared visual row cannot leave stale patch")
   a.sync_trauma(stain,false,Vector2.ZERO)
   a.apply_limb_mask(8,false);a.visual_root._last_direction=Vector2.LEFT;a.visual_root.refresh_human_pose()
   ck(not rig.get_part("foot_left").visible and absf(rig.rotation)>1.,"crawl presentation retains hidden part")
   a.visual_root.set_process(true)
- z.apply_limb_mask(8,false);z.visual_root._sync_visuals(.10)
+ z.apply_limb_mask(8,false);z.velocity=Vector2.LEFT*14.;z.visual_root._sync_visuals(.10)
  await capture("life_crawl")
  # 3. Fresh guest corpse and host lifecycles, no fake hit/damage math.
  # Snapshot order is the same as WorldScene._apply_world_snapshot:
