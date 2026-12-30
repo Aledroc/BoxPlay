@@ -93,6 +93,7 @@ const SIDE_CAMP:=preload("res://world/missions/mission_side_camp.gd")
 const SIDE_MEDICAL:=preload("res://world/missions/mission_side_medical.gd")
 const SIDE_WAYPOST:=preload("res://world/missions/mission_side_waypost.gd")
 const SIDE_POSTAL:=preload("res://world/missions/mission_side_postal.gd")
+const SIDE_DELTA_DRYING:=preload("res://world/missions/mission_side_delta_drying.gd")
 var side_jobs:Array[RefCounted]=[]
 # Local map knowledge; no changes to the existing peer packets.
 const SIDE_INTEL_GRID:=360.0
@@ -637,6 +638,7 @@ func _setup_side_objectives()->void:
 			"side_medical_camp":job=SIDE_MEDICAL.new()
 			"side_waypost":job=SIDE_WAYPOST.new()
 			"side_postal":job=SIDE_POSTAL.new()
+			"side_delta_drying":job=SIDE_DELTA_DRYING.new()
 			_:continue
 		job.setup(self,entry);side_jobs.append(job)
 	# Identical initial chart on every peer; only the host subsequently
@@ -1480,7 +1482,7 @@ func _nearest_archive_action(actor:PlayerEntity,radius:float,local_range:=false)
 	var result:Dictionary={};var best:=radius
 	for j in side_jobs.size():
 		var job:Variant=side_jobs[j]
-		if job.id not in ["side_jammer","side_cache","side_sam","side_postal"] or job.done:continue
+		if job.id not in ["side_jammer","side_cache","side_sam","side_postal","side_delta_drying"] or job.done:continue
 		for i in 4:
 			var option:Dictionary=job.physical_offer(i)
 			if option.is_empty():continue
@@ -1498,7 +1500,7 @@ func _perform_archive_action(actor:PlayerEntity,token:int)->bool:
 	var job_index:=token>>2
 	if job_index>=side_jobs.size():return false
 	var job:Variant=side_jobs[job_index]
-	if job.id not in ["side_jammer","side_cache","side_sam","side_postal"]:return false
+	if job.id not in ["side_jammer","side_cache","side_sam","side_postal","side_delta_drying"]:return false
 	var option:Dictionary=job.physical_offer(token&3)
 	if option.is_empty():return false
 	var cargo_slot:=int(option.get("cargo_slot",0))

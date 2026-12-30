@@ -89,6 +89,12 @@ const NORTHERN_POSTAL_OBJECTIVE:Dictionary={
 	"kind":"postal", "bonus_xp":180
 }
 
+const DELTA_DRYING_OBJECTIVE:Dictionary={
+	"id":"side_delta_drying", "title":"СУШИЛЬНЫЙ ДВОР Р-3",
+	"desc":"Разложите полевые образцы на двух сушильных поддонах, переверните их после сигнала и сдайте готовый журнал. Поддоны работают независимо, без терминалов.",
+	"kind":"delta_drying", "bonus_xp":180
+}
+
 ## Kept for backward compatibility with older scenes/assets.
 const ART_WIDTH: float = 7104.0
 const ART_HEIGHT: float = 2368.0
@@ -276,6 +282,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	if soviet or vietnam:
 		side_pool=side_pool.filter(func(item):return str(item.id)!="side_infected_camp")
 		if soviet and station_count<=0:side_pool.append(NORTHERN_POSTAL_OBJECTIVE)
+		if vietnam and station_count<=0:side_pool.append(DELTA_DRYING_OBJECTIVE)
 	_shuffle(side_pool, rng)
 	if station_count<=0:
 		_balance_optional_mix(side_pool,available)
@@ -1036,7 +1043,7 @@ static func _roll_modifiers(diff: Dictionary, rng: RandomNumberGenerator, _index
 static func _balance_optional_mix(pool:Array[Dictionary],available:int)->void:
 	var limit:=mini(available,pool.size())
 	if limit<2:return
-	var site_ids:=["side_infected_camp","side_medical_camp","side_waypost","side_postal"]
+	var site_ids:=["side_infected_camp","side_medical_camp","side_waypost","side_postal","side_delta_drying"]
 	var first_is_site:bool=pool[0].id in site_ids
 	for i in range(1,limit):
 		if (pool[i].id in site_ids)!=first_is_site:return
