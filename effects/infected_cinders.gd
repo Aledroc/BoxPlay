@@ -21,7 +21,9 @@ func _exit_tree()->void:
 	if rig.get("_cinders")!=self:return
 	for key in rig.ORDER:
 		var art:Sprite2D=rig.get_part(key)
-		if is_instance_valid(art) and float(art.get_instance_shader_parameter("heat"))>0.:
+		if not is_instance_valid(art):continue
+		var heat:Variant=art.get_instance_shader_parameter("heat")
+		if heat!=null and float(heat)>0.:
 			art.set_instance_shader_parameter("heat",0.)
 
 func _register_cinder()->void:
