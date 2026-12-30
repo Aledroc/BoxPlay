@@ -1664,10 +1664,11 @@ func field_terminal_offer()->Dictionary:
 		if int(state.get("survey_count",0))==3 and not bool(state.get("survey_terminal_verified",false)):
 			return {"key":"survey_register","kind":"stamps","pos":zone,"title":"КАРТОТЕКА  /  РЕЕСТР ПЛОЩАДОК"}
 	if mode=="destroy":
+		var warehouse_name:="ПОЛЕВОЙ СКЛАД С-7" if is_instance_valid(mission) and mission.has_method("is_soviet_operation") and mission.is_soviet_operation() else "СКЛАД РАНЧ ХЭНД"
 		if stage<2 and not bool(state.get("warehouse_terminal_started",false)):
-			return {"key":"warehouse_stock","kind":"pack","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  РАСКЛАДКА ВЕДОМОСТИ"}
+			return {"key":"warehouse_stock","kind":"pack","pos":zone,"title":warehouse_name+"  /  РАСКЛАДКА ВЕДОМОСТИ"}
 		if stage==2 and not bool(state.get("warehouse_terminal_reading",false)):
-			return {"key":"warehouse_register","kind":"inspect","pos":zone,"title":"СКЛАД РАНЧ ХЭНД  /  ОСМОТР ПРЕДМЕТОВ","inspect_profile":"stock"}
+			return {"key":"warehouse_register","kind":"inspect","pos":zone,"title":warehouse_name+"  /  ОСМОТР ПРЕДМЕТОВ","inspect_profile":"stock"}
 	if mode=="boss":
 		if stage==0 and not bool(state.get("commander_terminal_started",false)):
 			return {"key":"commander_message","kind":"inspect","pos":checkpoint,"title":"АРХИВ  /  ОСМОТР НАЙДЕННЫХ ВЕЩЕЙ","inspect_profile":"archive"}
