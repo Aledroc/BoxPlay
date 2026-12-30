@@ -252,7 +252,7 @@ static func _spawn_cluster_shells(
 			shell.bigger_bang = 0
 		if "cluster_explode" in shell:
 			shell.cluster_explode = 0
-		if shell is ProjectileBase:shell.game_effect_context=game_effect.duplicate()
+		if "game_effect_context" in shell:shell.game_effect_context=game_effect.duplicate()
 		if parent_node and is_instance_valid(parent_node):
 			parent_node.add_child(shell)
 		elif tree and tree.root:

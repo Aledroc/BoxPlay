@@ -589,7 +589,7 @@ func _game_effect_payload()->Dictionary:
 	return {"armor":WeaponData.has_weapon(weapon_id) and damage_type=="explosive","penetration":penetration,"knockback":knockback_mult,"burn":burn_on_hit,"poison":poison_on_hit,"smoke_color":smoke_color}
 
 func _add_projectile_to_world(proj: Node2D) -> void:
-	if proj is ProjectileBase or proj is ProximityMine:proj.game_effect_context=_game_effect_payload()
+	if proj is ProjectileBase or proj is ProximityMine or proj is GrenadeProjectile or proj is RocketProjectile:proj.game_effect_context=_game_effect_payload()
 	if proj is GrenadeProjectile:
 		proj.branch_id=branch_id;proj.branch_snapshot_locked=true
 		if proj.catalog_id.is_empty() and WeaponData.has_weapon(weapon_id):proj.catalog_id=WeaponData.resolve_id(weapon_id)

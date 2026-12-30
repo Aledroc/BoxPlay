@@ -26,6 +26,7 @@ var cluster_explode: int = 0
 var catalog_id: String=""
 var branch_id: String = ""
 var branch_snapshot_locked:=false
+var game_effect_context:Dictionary={}
 var configured_radius:=0.0
 var game_effect_time_mult:=1.0
 # Optional point selected on the 2D game map. Travel is an arcade animation,
