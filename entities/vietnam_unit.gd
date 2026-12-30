@@ -20,6 +20,7 @@ var patrol_index:=0
 var squad_id:=-1
 var _replica_warning:=0.
 var _replica_active:=false
+var _replica_tree:=false
 @onready var agent:NavigationAgent2D=get_node_or_null("NavigationAgent2D")
 func _ready()->void:
  if not Faction.is_unit(role_id):role_id="vn_bamboo"
@@ -46,6 +47,8 @@ func setup_faction_patrol(trail:PackedVector2Array,index:int,group:int)->void:
  patrol=trail;patrol_index=clampi(index,0,maxi(0,trail.size()-1));squad_id=group
 func role_visual_active()->bool:
  return _replica_active if get_meta("network_visual_puppet",false) else warning_left>0.
+func role_tree_active()->bool:
+ return _replica_tree if get_meta("network_visual_puppet",false) else warning_left>0. and event_kind=="tree"
 func warning_fraction()->float:
  return _replica_warning if get_meta("network_visual_puppet",false) else clampf(warning_left/maxf(.01,warning_duration),0.,1.)
 func _find_target()->void:
@@ -133,6 +136,7 @@ func _complete_game_event()->void:
 func apply_wire_pose(pose:Vector3i)->void:
  _replica_warning=float(pose.y&127)/127.
  _replica_active=(pose.y&127)>0
+ _replica_tree=(pose.z&1)!=0
  if is_instance_valid(visual_root):visual_root._attack_anim_timer=float(pose.x&127)*.01
  if (pose.y&128)!=0 and not is_dead:preload("res://effects/actor_burn.gd").attach(self,.45)
  else:

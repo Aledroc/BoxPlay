@@ -323,6 +323,7 @@ func take_damage(amount: float, attacker: Node = null, knockback_force: Vector2 
 	if is_dead or is_ground_emerging() or not is_finite(amount):
 		return
 
+	if not _game_light_damage_resolving:amount*=FlareLightEffect.allied_hit_multiplier(self,attacker)
 	health = maxf(0.0, health - amount)
 	health_changed.emit(health, max_health)
 	damaged.emit(amount, attacker)
@@ -363,6 +364,7 @@ func get_effective_armor(hit_zone: StringName, hit_direction: Vector2 = Vector2.
 
 # The typed game hit has already accounted for armor when it reaches HP.
 var _resolved_game_armor_hit:=false
+var _game_light_damage_resolving:=false
 func take_damage_info(info: Dictionary) -> Dictionary:
 	if is_dead or is_ground_emerging():
 		return {
@@ -377,6 +379,7 @@ func take_damage_info(info: Dictionary) -> Dictionary:
 	var penetration: int = int(info.get("penetration", DamageSystem.ARMOR_NONE))
 	var damage_type: StringName = StringName(info.get("damage_type", DamageSystem.TYPE_BALLISTIC))
 	var attacker: Node = info.get("attacker", null) as Node
+	raw_damage*=FlareLightEffect.allied_hit_multiplier(self,attacker)
 	var hit_zone: StringName = StringName(info.get("hit_zone", &""))
 	var hit_direction: Vector2 = info.get("hit_direction", Vector2.ZERO)
 	var knockback_force: Vector2 = info.get("knockback_force", Vector2.ZERO)
@@ -418,11 +421,14 @@ func take_damage_info(info: Dictionary) -> Dictionary:
 	if final_damage > 0.0:
 		var previous:=_resolved_game_armor_hit
 		_resolved_game_armor_hit=true
+		var previous_light:=_game_light_damage_resolving
+		_game_light_damage_resolving=true
 		var limb := str(info.get("limb_id",""))
 		if not limb.is_empty() and supports_limb_damage() and damage_type==DamageSystem.TYPE_BALLISTIC:
 			result["final_damage"]=take_localized_damage(final_damage,attacker,knockback_force,limb,info.get("hit_position",global_position),hit_direction,String(damage_type),StringName(result.get("outcome",&""))!=DamageSystem.OUTCOME_GLANCING,str(info.get("part_id","")),int(info.get("limb_impact_tier",-1)))
 		else:
 			take_damage(final_damage, attacker, knockback_force, String(damage_type))
+		_game_light_damage_resolving=previous_light
 
 	if hit_zone == DamageSystem.ZONE_BLISTER and has_glowing_blisters:
 		result["blister_triggered"] = true

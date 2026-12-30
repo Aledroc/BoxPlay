@@ -97,7 +97,9 @@ func _on_body_entered(body: Node2D) -> void:
 func _on_area_entered(area: Area2D) -> void:
 	if visual_replica or is_exploded:
 		return
-	if area.has_method("take_damage") or (area.get_parent() and area.get_parent().has_method("take_damage")):
+	var parent:=area.get_parent()
+	if bool(game_effect_context.get("ignore_team_trigger",false)) and parent is PlayerEntity and (parent==source_owner or not _is_deathmatch_mode()):return
+	if area.has_method("take_damage") or (parent and parent.has_method("take_damage")):
 		explode()
 
 
@@ -128,6 +130,7 @@ func _is_valid_trigger(body: Node2D) -> bool:
 		if body.is_in_group("enemies") or body.is_in_group("zombies") or body.is_in_group("devils"):
 			return true
 		if body.is_in_group("players"):
+			if bool(game_effect_context.get("ignore_team_trigger",false)) and (body==source_owner or not _is_deathmatch_mode()):return false
 			return true
 		return true
 	return false

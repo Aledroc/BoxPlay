@@ -333,8 +333,8 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "яркий белый парашютный шар",
 			"accent_color": Color(1.0, 0.98, 0.8),
 			"tiers": [
-				{"level": 1, "title": "Парашютная ракета", "desc": "Зависает на 14 сек и освещает сектор", "cost": W1, "effects": {"range_mult": 1.35, "branch_perk_id": "flare_gun_a1"}},
-				{"level": 2, "title": "Целеуказание", "desc": "Враги в свете получают +30% урона от ударов", "cost": W2, "effects": {"damage_mult": 1.2}},
+				{"level": 1, "title": "Парашютная ракета", "desc": "Зависает на 14 сек и освещает сектор", "cost": W1, "effects": {"branch_perk_id": "flare_gun_a1"}},
+				{"level": 2, "title": "Целеуказание", "desc": "Враги в свете получают +30% урона от ударов", "cost": W2, "effects": {"branch_perk_id": "flare_gun_a2"}},
 				{"level": 3, "title": "Двойная кассета", "desc": "2 заряда перед перезарядкой", "cost": W3, "effects": {"mag_size_override": 2, "ammo_mult": 2.0, "reload_mult": 0.8}}
 			]
 		},
@@ -378,8 +378,8 @@ const WEAPON_BRANCHES: Dictionary = {
 			"accent_color": Color(0.35, 0.9, 0.45),
 			"tiers": [
 				{"level": 1, "title": "Лечебный дым", "desc": "Союзники в дыму лечатся на 8 HP/сек", "cost": W1, "effects": {"smoke_color": Color(0.3, 0.85, 0.4), "branch_perk_id": "m18_a1"}},
-				{"level": 2, "title": "Прикрытие", "desc": "Перезарядка в дыму −30%, зомби теряют агро", "cost": W2, "effects": {"reload_mult": 0.7}},
-				{"level": 3, "title": "Большая шашка", "desc": "Радиус и длительность +40%, +1 шашка", "cost": W3, "effects": {"blast_radius_mult": 1.4, "ammo_mult": 1.35}}
+				{"level": 2, "title": "Прикрытие", "desc": "Перезарядка в дыму −30%, зомби теряют агро", "cost": W2, "effects": {"branch_perk_id": "m18_a2"}},
+				{"level": 3, "title": "Большая шашка", "desc": "Радиус и длительность +40%, +1 шашка", "cost": W3, "effects": {"blast_radius_mult": 1.4, "ammo_mult": 1.35, "effect_time_mult": 1.4, "branch_perk_id": "m18_a3"}}
 			]
 		},
 		{
@@ -410,7 +410,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"accent_color": Color(0.95, 0.98, 1.0),
 			"tiers": [
 				{"level": 1, "title": "Слепящий взрыв", "desc": "Останавливает врагов в 240 px на 3 сек", "cost": W1, "effects": {"blast_radius_mult": 1.3}},
-				{"level": 2, "title": "Ночной свет", "desc": "Освещает ночной сектор на 8 сек", "cost": W2, "effects": {"range_mult": 1.25}},
+				{"level": 2, "title": "Ночной свет", "desc": "Освещает ночной сектор на 8 сек", "cost": W2, "effects": {"branch_perk_id": "m34_b2"}},
 				{"level": 3, "title": "Запас гранат", "desc": "+2 гранаты к запасу", "cost": W3, "effects": {"ammo_mult": 1.5}}
 			]
 		}

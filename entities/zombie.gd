@@ -190,7 +190,7 @@ func _physics_process(delta: float) -> void:
 
 	_nav_retry_left=maxf(0.,_nav_retry_left-delta)
 	path_refresh_timer -= delta
-	if path_refresh_timer <= 0.0 or (is_instance_valid(current_target) and _target_is_dead(current_target)):
+	if path_refresh_timer <= 0.0 or (is_instance_valid(current_target) and (_target_is_dead(current_target) or SmokeCloudEffect.is_medical_covered(current_target))):
 		_find_nearest_target()
 		var refresh_interval := target_refresh_interval
 		if is_instance_valid(current_target):
@@ -272,7 +272,7 @@ func _target_distance_squared(target:Node2D)->float:
 	return global_position.distance_squared_to(_target_position(target))
 
 func _melee_target_valid(target:Node2D)->bool:
-	if not is_instance_valid(target) or _target_is_dead(target) or not target.has_method("take_damage"):return false
+	if not is_instance_valid(target) or _target_is_dead(target) or not target.has_method("take_damage") or SmokeCloudEffect.is_medical_covered(target):return false
 	# A player who boarded during windup is no longer an exposed target.
 	return not (target.is_in_group("players") and is_instance_valid(_occupied_jeep_for(target,get_tree())))
 
@@ -291,6 +291,7 @@ func _find_nearest_target() -> void:
 		if p is CreatureBase and (p as CreatureBase).is_dead:
 			continue
 		var vehicle:=_occupied_jeep_for(p,tree)
+		if not is_instance_valid(vehicle) and SmokeCloudEffect.is_medical_covered(p):continue
 		var candidate:Node2D=vehicle if is_instance_valid(vehicle) else p
 		var dist_sq:=_target_distance_squared(candidate)
 		if dist_sq < min_dist_sq:

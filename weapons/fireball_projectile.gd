@@ -17,6 +17,8 @@ var _tongue_poly: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2
 
 
 var flare_visual:=false
+var game_support_perks:Array=[]
+var _fallen_flare_spawned:=false
 var blue_jet:=false
 
 func _draw() -> void:
@@ -117,16 +119,10 @@ func _expire()->void:
 	super._expire()
 
 func _spawn_fallen_flare()->void:
-	if not is_inside_tree() or not get_parent():return
-	var glow:=Node2D.new()
-	get_parent().add_child(glow)
-	glow.global_position=global_position
-	var art:=Sprite2D.new()
-	art.texture=load("res://assets/effects/flare_glob.svg") as Texture2D
-	art.scale=Vector2.ONE*.23
-	glow.add_child(art)
-	LocalLight.attach(glow,Color(1.0,.87,.48),160,1.15)
-	get_tree().create_timer(12.0).timeout.connect(func():if is_instance_valid(glow):glow.queue_free())
+	if _fallen_flare_spawned or not is_inside_tree() or not get_parent():return
+	_fallen_flare_spawned=true
+	var upgraded:bool="flare_gun_a1" in game_support_perks
+	FlareLightEffect.spawn(get_parent(),global_position,14.0 if upgraded else 12.0,216.0 if upgraded else 160.0,"flare_gun_a2" in game_support_perks)
 
 func _spawn_small_explosion() -> void:
 	if flare_visual:_spawn_fallen_flare()

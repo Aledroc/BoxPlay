@@ -69,7 +69,7 @@ func _find_nearest_living_player() -> Node2D:
 	for p in ZombieEntity.get_cached_players(tree):
 		if not (p is Node2D):
 			continue
-		if p.get("is_dead"):
+		if p.get("is_dead") or SmokeCloudEffect.is_medical_covered(p):
 			continue
 		var d := global_position.distance_squared_to((p as Node2D).global_position)
 		if d < best_dist:
@@ -107,7 +107,7 @@ func tick_spit(delta: float) -> void:
 
 	match spit_state:
 		"idle":
-			if not current_target or not is_instance_valid(current_target) or current_target.get("is_dead"):
+			if not current_target or not is_instance_valid(current_target) or current_target.get("is_dead") or SmokeCloudEffect.is_medical_covered(current_target):
 				current_target = _find_nearest_living_player()
 			if current_target and is_instance_valid(current_target):
 				if global_position.distance_squared_to(current_target.global_position) <= spit_range * spit_range:

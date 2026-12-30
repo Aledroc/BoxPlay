@@ -132,9 +132,9 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var back:=view.begins_with("back");var profile:=view=="side";var diag:=view in ["front3","back3"]
  var width:=.84 if profile else (.94 if diag else 1.)
  var far_side:="left" if back!=(flip<0.) else "right";var near_side:="right" if far_side=="left" else "left"
- var dy:=bob*.55;var yaw:=1.4 if profile else .8 if diag else 0.
+ var dy:=bob*.55-(2.3 if role_active and id=="vn_weaver" else 0.);var yaw:=1.4 if profile else .8 if diag else 0.
  var torso_w:=(19.4 if id=="vn_thunder" else (16.2 if id in ["vn_shadow","vn_gong"] else 17.6))*width
- var stride:=1.2 if id=="vn_gong" and role_active else .8 if profile else 1.
+ var stride:=1.2 if id=="vn_gong" else .8 if profile else 1.
  for i in [0,1]:
   var far:bool=i==0
   var side:=far_side if far else near_side

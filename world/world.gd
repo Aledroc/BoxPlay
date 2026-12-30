@@ -1087,6 +1087,7 @@ func _append_enemy_action_pose(packet:PackedByteArray,id:int,node:CreatureBase)-
 	if node is VietnamUnit:
 		attack=mini(attack,127)
 		special=(clampi(roundi(127.*node.warning_fraction()),1,127) if node.role_visual_active() else 0)|(128 if node.is_burning() else 0)
+		cast_release=1 if node.role_tree_active() else 0
 	elif node is SovietUnit:
 		# Beta protocol 156: keep the compact record. High bits represent
 		# presentation-only role state; the guest never runs ability logic.
@@ -1917,6 +1918,7 @@ func _classify_net_node(node: Node) -> String:
 	if node.has_meta("network_fx_replicated"):return ""
 	if node is SmokeCloudEffect and node.duration>=2.:return "zone_smoke"
 	if node is EnvironmentFire and not node.campfire:return "zone_fire"
+	if node is FlareLightEffect:return "zone_flare"
 	if node is FurryMech:return "vehicle:mech"
 	if node.has_meta("mission_prop_kind"):return "mission_prop:"+str(node.get_meta("mission_prop_kind"))
 	if node is PlayerEntity:
@@ -2022,6 +2024,7 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	if kind=="trophy" and node is TrophyPickup:return maxi(0,TrophyPickup.TROPHY_TYPES.find(node.trophy_type))
 	if kind=="zone_smoke" and node is SmokeCloudEffect:return node.network_visual_state()
 	if kind=="zone_fire" and node is EnvironmentFire:return node.network_visual_state()
+	if kind=="zone_flare" and node is FlareLightEffect:return node.network_visual_state()
 	if kind=="mine" and node is ProximityMine:
 		return PackedInt32Array([int(node.is_armed)|int(node.is_triggered)*2,1 if node.catalog_art=="mission" else (2 if node.catalog_art=="claymore" else 0),roundi(maxf(0.,node.detonate_timer)*1000.)])
 	if kind=="barrel" and node is Barrel:
@@ -2040,7 +2043,7 @@ func _net_object_extra(node:Node2D,kind:String)->Variant:
 	return null
 
 func _apply_net_object_state(node:Node2D,kind:String,pos:Vector2,entry:Array)->void:
-	if kind in ["zone_smoke","zone_fire"]:
+	if kind in ["zone_smoke","zone_fire","zone_flare"]:
 		node.global_position=pos
 		if entry.size()>=5 and entry[4] is PackedFloat32Array:node.apply_network_presentation(entry[4])
 		return
@@ -2093,12 +2096,19 @@ func _sync_net_vehicle_pilots(release_only:bool=false)->void:
 
 func _create_net_object(kind: String, id: int, pos: Vector2, _entry:Array=[]) -> Node2D:
 	if kind=="zone_smoke":
-		if _entry.size()<5 or not _entry[4] is PackedFloat32Array or _entry[4].size()!=6:return null
+		if _entry.size()<5 or not _entry[4] is PackedFloat32Array or _entry[4].size() not in [6,10]:return null
 		var data:PackedFloat32Array=_entry[4]
 		var smoke:=load("res://effects/smoke_cloud.tscn").instantiate() as SmokeCloudEffect
 		smoke.visual_replica=true;smoke.duration=data[0];smoke.start_scale=data[1];smoke.end_scale=data[2];smoke.hold_fraction=data[3]
 		entities.add_child(smoke);smoke.global_position=pos;smoke.apply_network_presentation(data)
 		return smoke
+	if kind=="zone_flare":
+		if _entry.size()<5 or not _entry[4] is PackedFloat32Array or _entry[4].size()!=3:return null
+		var flare_data:PackedFloat32Array=_entry[4]
+		var flare:=FlareLightEffect.new();flare.visual_replica=true
+		flare.duration=flare_data[0];flare.radius=flare_data[1]
+		entities.add_child(flare);flare.global_position=pos;flare.apply_network_presentation(flare_data)
+		return flare
 	if kind=="zone_fire":
 		if _entry.size()<5 or not _entry[4] is PackedFloat32Array or _entry[4].size()!=3:return null
 		var data:PackedFloat32Array=_entry[4]
