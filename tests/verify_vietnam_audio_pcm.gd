@@ -53,8 +53,13 @@ func resources()->void:
   var stream:=load("res://assets/factions/vietnam/audio/"+str(id)+".wav") as AudioStreamWAV
   ck(is_instance_valid(stream),str(id)+" WAV imported")
   if not is_instance_valid(stream):continue
-  ck(stream.format==AudioStreamWAV.FORMAT_16_BITS and stream.mix_rate==24000 and not stream.stereo,str(id)+" mono 24k 16bit")
-  var data:=stream.data;var peak:=0.;var sum:=0.
+  # Godot may compress/remap the imported AudioStreamWAV. Verify the
+  # authored RIFF PCM separately; actual playback is captured below.
+  var raw:=FileAccess.get_file_as_bytes("res://assets/factions/vietnam/audio/"+str(id)+".wav")
+  var valid_raw:=raw.size()>44 and raw.slice(0,4).get_string_from_ascii()=="RIFF" and raw.slice(8,12).get_string_from_ascii()=="WAVE" and raw.decode_u16(20)==1 and raw.decode_u16(22)==1 and raw.decode_u32(24)==24000 and raw.decode_u16(34)==16
+  ck(valid_raw,str(id)+" authored mono 24k 16bit PCM")
+  if not valid_raw:continue
+  var data:=raw.slice(44);var peak:=0.;var sum:=0.
   for offset in range(0,data.size()-1,2):
    var x:=float(data.decode_s16(offset))/32768.
    peak=maxf(peak,absf(x));sum+=x*x
