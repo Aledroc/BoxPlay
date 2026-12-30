@@ -46,11 +46,12 @@ func run()->void:
   ck(screen._options.size()==4 and screen._options.all(func(o):return FactionRegistry.from_seed(int(o.seed))==front),"four same-front offers "+front)
   screen.operation_rows[0].pressed.emit();await frames()
   screen._layout_map();ck(validate_front(front) and screen._regional_catalog.visible and layout_ok(),"wide matching regional briefing "+front)
+  print("FRONT_WIDE layout=",layout_ok()," guide=",screen._regional_catalog.visible," window=",get_window().size," logical=",screen.size)
   stored[front]=screen._options.duplicate(true)
   await capture(front)
  # Scenario 2: small-screen readable guide and no overlapping map hitboxes.
  get_window().size=Vector2i(800,600);await frames(12);screen._layout_map()
- ck(validate_front(VietnamFaction.ID) and screen._regional_catalog.visible==(screen.size.y>=680.0) and screen._op_briefing_label.visible and layout_ok(),"compact Delta still has briefing, no forced oversized regional list")
+ ck(validate_front(VietnamFaction.ID) and screen._regional_catalog.visible==screen._show_regional_guide() and screen._op_briefing_label.visible and layout_ok(),"compact Delta still has briefing, no forced oversized regional list")
  await capture("delta_compact")
  # Scenario 3: reusing the board on a guest cannot leak previous faction details.
  for front in fronts:

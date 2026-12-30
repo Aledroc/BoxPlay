@@ -488,22 +488,22 @@ func _build_operation_phase() -> void:
 	# selected-operation facts; the guide never reveals optional locations.
 	_regional_catalog=VBoxContainer.new()
 	_regional_catalog.name="RegionalObjectiveCatalog"
-	_regional_catalog.add_theme_constant_override("separation",4)
+	_regional_catalog.add_theme_constant_override("separation",2)
 	_regional_catalog.visible=false
 	briefing_vb.add_child(_regional_catalog)
-	_regional_catalog_heading=_mk_label("ОСОБЕННОСТИ ФРОНТА",11,VietnamTheme.COL_GOLD)
+	_regional_catalog_heading=_mk_label("ОСОБЕННОСТИ ФРОНТА",10,VietnamTheme.COL_GOLD)
 	_regional_catalog_heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_regional_catalog.add_child(_regional_catalog_heading)
 	var catalog_grid:=GridContainer.new()
 	catalog_grid.columns=2
 	catalog_grid.add_theme_constant_override("h_separation",8)
-	catalog_grid.add_theme_constant_override("v_separation",4)
+	catalog_grid.add_theme_constant_override("v_separation",2)
 	_regional_catalog.add_child(catalog_grid)
 	for i in 4:
-		var entry:=_mk_label("",11,VietnamTheme.COL_CREAM)
+		var entry:=_mk_label("",10,VietnamTheme.COL_CREAM)
 		entry.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		entry.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		entry.custom_minimum_size.y=22.0
+		entry.custom_minimum_size.y=15.0
 		entry.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		catalog_grid.add_child(entry)
 		_regional_catalog_entries.append(entry)
@@ -1018,7 +1018,7 @@ func _layout_map() -> void:
 	if _map_layer == null:
 		return
 	if _regional_catalog:
-		_regional_catalog.visible=selected_index>=0 and size.y>=680.0
+		_regional_catalog.visible=_show_regional_guide()
 	if _op_briefing_label:
 		_op_briefing_label.custom_minimum_size.y=0.0
 	# The two upper marks are only 26% of the drawn map apart. Adjust
@@ -1064,11 +1064,17 @@ func _map_point(u: float, v: float) -> Vector2:
 static func _front_guide(id:String)->Dictionary:
 	match id:
 		SovietFaction.SOVIET:
-			return {"short_title":"СЕВЕРНЫЙ РУБЕЖ / С-7","headquarters":"ШТАБ «ЛОТОС-СЕВЕР»","brief":"Отряды, собаки и тяжёлая техника. Шумовая приманка отвлекает только заражённых. Выполните главные цели и эвакуируйтесь.","features":["Поддержка отрядов","Собаки и техника","Подстанция С-7","Полевая почта"]}
+			return {"short_title":"СЕВЕРНЫЙ РУБЕЖ / С-7","headquarters":"ШТАБ «ЛОТОС-СЕВЕР»","brief":"Отряды, собаки и техника. Шумовая приманка отвлекает только заражённых.","features":["Поддержка отрядов","Собаки и техника","Подстанция С-7","Полевая почта"]}
 		VietnamFaction.ID:
-			return {"short_title":"ТРОПЫ ДЕЛЬТЫ / Р-3","headquarters":"ПОЛЕВОЙ ШТАБ · Р-3","brief":"Деревья и временные зоны замедления. Активную зону можно закрыть через E. Выполните главные цели и эвакуируйтесь.","features":["Деревья и зоны","Закрытие зоны · E","Три метки Дельты","Сушильный двор"]}
+			return {"short_title":"ТРОПЫ ДЕЛЬТЫ / Р-3","headquarters":"ПОЛЕВОЙ ШТАБ · Р-3","brief":"Деревья и временные зоны замедления. Активную зону можно закрыть через E.","features":["Деревья и зоны","Закрытие зоны · E","Три метки Дельты","Сушильный двор"]}
 		_:
-			return {"short_title":"ДЕЛЬТА-9","headquarters":"ШТАБ · ДЕЛЬТА-9","brief":"Орды и особые заражённые. Шумовая приманка отвлекает заражённых. Выполните главные цели и эвакуируйтесь.","features":["Орды и мутации","Появление из земли","Заражённый привал","Шумовая приманка"]}
+			return {"short_title":"ДЕЛЬТА-9","headquarters":"ШТАБ · ДЕЛЬТА-9","brief":"Орды и мутации. Шумовая приманка отвлекает заражённых.","features":["Орды и мутации","Появление из земли","Заражённый привал","Шумовая приманка"]}
+
+func _show_regional_guide()->bool:
+	# The canvas uses scaled logical coordinates; window size reflects
+	# the actual space on the player's display.
+	var window:=get_window()
+	return selected_index>=0 and is_instance_valid(window) and window.size.x>=1200 and window.size.y>=800
 
 func _refresh_regional_guide(front:String)->void:
 	if _regional_catalog:
