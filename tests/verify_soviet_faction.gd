@@ -11,6 +11,11 @@ func run()->void:
  ck(MapNoise.dominant_for(seed)==MapNoise.dominant_for(777),"preserve biome")
  var catalog:=SovietFaction.operation_pool()
  ck(catalog.size()==9 and catalog.all(func(o):return str(o.id).begins_with("sov_")),"own operations")
+ # Every regional panel keeps the actual puzzle payload, not a reskinned answer.
+ for key in SovietFaction.TERMINAL_LABELS:
+  var input:Dictionary={"key":key,"kind":"test","title":"ДЕЛЬТА-9 / ПРОВЕРКА","target":[1,2,3],"record":["ЛИСТ · ДЕЛЬТА-9"],"pos":Vector2(7,8)}
+  var regional:=SovietFaction.regional_terminal_offer(input)
+  ck(regional.title.begins_with("С-7 · ") and regional.target==input.target and regional.pos==input.pos and regional.kind==input.kind and regional.key==key and not str(regional.record[0]).contains("ДЕЛЬТА-9") and input.title.begins_with("ДЕЛЬТА-9"),"regional presentation "+key)
  var rng:=RandomNumberGenerator.new();rng.seed=22
  for level in [1,5,10]:
   for n in 10:
@@ -31,7 +36,13 @@ func run()->void:
  ck(w.plan.get("foot_trails",[]).size()>0 and w.current_room._groundcover_count>0,"approved terrain loaded in Soviet region")
  ck(is_instance_valid(w.current_room._wildlife) and w.current_room._wildlife.animals.size()>0,"decorative wildlife loaded")
  ck(w.spawn_director.virtual_squads.size()>0 and w.spawn_director.virtual_squads.all(func(sq):return sq.members.all(func(id):return SovietFaction.is_unit(id))),"real virtual patrols not infected")
- ck(w.current_room.get_node_or_null("NorthernFrontDressing")!=null,"regional props")
+ var regional_props:=w.current_room.get_node_or_null("NorthernFrontDressing")
+ ck(regional_props!=null and regional_props.get_child_count()>0,"regional props")
+ if is_instance_valid(regional_props):
+  for prop in regional_props.get_children():
+   if str(prop.name).begins_with("StationSign_"):
+    var sign_mode:=str(prop.get_meta("soviet_site_mode",""))
+    ck(str(prop.texture.resource_path).ends_with("/"+sign_mode+".svg") and prop.global_position.distance_to(Vector2(w.plan.stations[int(str(prop.name).get_slice("_",1))].pos))>=95.,"mode sign clear of objective")
  var p:=w._get_local_player();p.set_physics_process(false);p.spawn_invulnerability_timer=0.;p.lobby_invulnerable=false;p.health=p.max_health
  var site:=p.global_position
  var other:=w.spawn_monster(site+Vector2(350,0),"zombie",0) as SovietUnit

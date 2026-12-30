@@ -57,5 +57,16 @@ func run()->void:
   for i in 4:await get_tree().process_frame
   if j==6:await capture("integrated_back")
  for actor in actors:actor.velocity=Vector2.ZERO;actor.visual_root.queue_redraw()
+ for actor in actors:actor.queue_free()
+ var props:=w.current_room.get_node_or_null("NorthernFrontDressing")
+ if is_instance_valid(props):
+  var sign:Sprite2D
+  for prop in props.get_children():
+   if str(prop.name).begins_with("StationSign_"):
+    sign=prop as Sprite2D;break
+  if is_instance_valid(sign):
+   p.global_position=sign.global_position+Vector2(35.,34.)
+   cam.position=sign.global_position+Vector2(0.,-18.);cam.zoom=Vector2.ONE*1.35;cam.force_update_scroll()
+   await capture("regional_site")
  print("SOV_APPROVED_VISUAL_PASS roles=",actors.size()," directions=8 clear_patch=",score_best)
  get_tree().quit(0)

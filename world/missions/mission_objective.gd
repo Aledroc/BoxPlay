@@ -682,7 +682,7 @@ func instruction() -> String:
 			if stage==2 and bool(state.get("route_sheet_delivered",false)):return "3/4 · Лист принят · завершение" if bool(state.get("route_terminal_received",false)) else "3/4 · E — печати приёмки листа"
 		if stage<2:return "Путевые отметки · %d/2 · ожидают подтверждения: %d" % [int(state.get("route_confirmed",0)),int(state.get("route_pending",0))] if int(state.get("route_pending",0))>0 else "Подтвердите две путевые отметки в любом порядке · %d/2" % int(state.get("route_confirmed",0))
 		if stage==2:return "3/4 · Принесите схему прохода · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "3/4 · Заберите собранную игровую схему"
-		return "4/4 · Завершите исходную игровую проверку прохода"
+		return "4/4 · Завершите проверку пропускного пункта" if mission.has_method("is_soviet_operation") and mission.is_soviet_operation() else "4/4 · Завершите исходную игровую проверку прохода"
 	if mode=="defuse" and not route.is_empty():
 		if stage==0:return "1/4 · Принесите учебную карточку к панели · G — положить" if not cargo.is_empty() and is_instance_valid(cargo[0].carrier) else "1/4 · Подберите учебную карточку"
 		if stage in [1,2]:
@@ -918,10 +918,10 @@ func instruction() -> String:
 		if state.get("jammed", false):
 			return "Связь прервана · зачистите круг и вернитесь к радио"
 		if state.get("online", false):
-			return "Передача идёт · не подпускайте зомби к радио"
+			return "Передача идёт · не подпускайте противников к радио" if mission.has_method("is_soviet_operation") and mission.is_soviet_operation() else "Передача идёт · не подпускайте зомби к радио"
 		return "Войдите в круг, чтобы запустить передачу"
 	if mode == "flag" and state.get("contested", false):
-		return "Захват остановлен · выбейте зомби из круга"
+		return "Захват остановлен · выбейте противников из круга" if mission.has_method("is_soviet_operation") and mission.is_soviet_operation() else "Захват остановлен · выбейте зомби из круга"
 	if mode == "flag" and state.get("phase", 1) == 2:
 		return "Оставайтесь у флага и отбейте контратаку"
 	if mode == "defuse":
@@ -1614,6 +1614,12 @@ static func survey_chart_cell(point:Vector2,origin:Vector2)->int:
 	return clampi(grid.x,0,8)+clampi(grid.y,0,8)*9
 
 func field_terminal_offer()->Dictionary:
+	var offer:=_field_terminal_offer_raw()
+	if is_instance_valid(mission) and mission.has_method("is_soviet_operation") and mission.is_soviet_operation():
+		return SovietFaction.regional_terminal_offer(offer)
+	return offer
+
+func _field_terminal_offer_raw()->Dictionary:
 	if done or failed or not bool(state.get("started",false)):return {}
 	if mode=="defuse" and stage in [1,2] and not bool(state.get("training_terminal_running",false)):
 		return {"key":"training_%d"%stage,"kind":"match" if stage==1 else "rotate","pos":state.get("training_terminal_pos",checkpoint),"title":"ЛАБОРАТОРИЯ-4  /  УЧЕБНАЯ ПАНЕЛЬ %d"%stage}

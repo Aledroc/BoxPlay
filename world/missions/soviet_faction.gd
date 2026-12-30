@@ -58,15 +58,15 @@ static func squad(level:int,budget:int,rng:RandomNumberGenerator,biome:String)->
 static func region_name(faction:String)->String:return "СЕВЕРНЫЙ РУБЕЖ · СЕКТОР С-7" if faction==SOVIET else "ДЕЛЬТА-9"
 static func operation_pool()->Array[Dictionary]:
  var names:Dictionary={
-  "boss":["sov_command","ШТАБ С-7","Восстановите архив полевого штаба, найдите офицера и завершите задачу."],
-  "upload":["sov_radio_node","УЗЕЛ СВЯЗИ","Восстановите питание узла связи и передайте полученную запись в штаб."],
-  "destroy":["sov_warehouse","ПОЛЕВОЙ СКЛАД","Найдите ведомость снабжения, подтвердите три партии и зачистите склад."],
-  "escort":["sov_road","РЕЗЕРВНЫЙ МАРШРУТ","Доставьте груз к джипу и проведите его через пограничный район."],
-  "rescue":["sov_prison","КОНТРОЛЬНЫЙ ПОСТ","Освободите пленных из полевого поста и доставьте к эвакуации."],
-  "search":["sov_documents","ПОЧТОВЫЕ ЯЩИКИ","Соберите потерянные разведывательные документы и принесите их к маяку."],
-  "breach":["sov_border","ПРОПУСКНОЙ ПУНКТ","Восстановите маршрутные отметки и подтвердите схему прохода через район."],
-  "blackbox_hack":["sov_wreck","ПОТЕРЯННЫЙ БОРТ","Восстановите запись аварийного борта и доставьте архив к эвакуации."],
-  "flag":["sov_outpost","ЗАБРОШЕННЫЙ ПОСТ","Подготовьте площадку, поднимите знак эвакуационной группы и удержите район."]
+  "boss":["sov_command","ШТАБ С-7","Осмотрите донесение, принесите журнал и сверяйте три записи штаба. Завершите задачу после появления командира."],
+  "upload":["sov_radio_node","УЗЕЛ СВЯЗИ","Доставьте аккумулятор, подтвердите контрольную запись и дождитесь передачи трёх пакетов. Поставьте печати приёмки."],
+  "destroy":["sov_warehouse","ПОЛЕВОЙ СКЛАД","Принесите ведомость, проверьте три партии снабжения в любом порядке и подтвердите итоговый учёт."],
+  "escort":["sov_road","РЕЗЕРВНЫЙ МАРШРУТ","Доставьте груз к джипу, проверьте путевой лист, сопроводите колонну и подтвердите приёмку груза."],
+  "rescue":["sov_prison","КОНТРОЛЬНЫЙ ПОСТ","Подготовьте пост, найдите ключи, освободите пленных и сопроводите их к эвакуационной площадке."],
+  "search":["sov_documents","УТЕРЯННЫЕ ДОНЕСЕНИЯ","Настройте маяк, расшифруйте поисковые записи, принесите донесения и подпишите реестр находок."],
+  "breach":["sov_border","ПРОПУСКНОЙ ПУНКТ","Сверьте путевой лист, подтвердите две отметки, принесите схему к пункту учёта и завершите проверку."],
+  "blackbox_hack":["sov_wreck","ПОТЕРЯННЫЙ БОРТ","Найдите модуль памяти и две записи. Дождитесь чтения журнала и доставьте восстановленный архив к маяку."],
+  "flag":["sov_outpost","ЗАБРОШЕННЫЙ ПОСТ","Подготовьте площадку и доставьте свёрнутый флаг, зарегистрируйте пост у мачты и дождитесь закрепления зоны."]
  }
  var out:Array[Dictionary]=[]
  for item in MissionTypes.OBJECTIVES:
@@ -75,3 +75,30 @@ static func operation_pool()->Array[Dictionary]:
   var clone:=item.duplicate(true);var row:Array=names[mode]
   clone.id=row[0];clone.title=row[1];clone.desc=row[2];out.append(clone)
  return out
+
+# Regional terminology is presentation only. The original task key, minigame
+# type, target, progress and host authority are preserved verbatim.
+const TERMINAL_LABELS:Dictionary={
+ "plane_start":"ПОТЕРЯННЫЙ БОРТ","plane_record":"ПОТЕРЯННЫЙ БОРТ",
+ "route_waybill":"ПРОПУСКНОЙ ПУНКТ","route_receipt":"ПРОПУСКНОЙ ПУНКТ",
+ "upload_note":"УЗЕЛ СВЯЗИ","upload_stamp":"УЗЕЛ СВЯЗИ",
+ "warehouse_stock":"ПОЛЕВОЙ СКЛАД","warehouse_register":"ПОЛЕВОЙ СКЛАД",
+ "commander_message":"ШТАБ","commander_chronicle":"ШТАБ",
+ "rescue_manifest":"КОНТРОЛЬНЫЙ ПОСТ",
+ "escort_route_chart":"РЕЗЕРВНЫЙ МАРШРУТ","escort_intake":"РЕЗЕРВНЫЙ МАРШРУТ",
+ "capture_register":"ЗАБРОШЕННЫЙ ПОСТ",
+ "search_0":"УТЕРЯННЫЕ ДОНЕСЕНИЯ","search_bearings":"УТЕРЯННЫЕ ДОНЕСЕНИЯ","search_receipt":"УТЕРЯННЫЕ ДОНЕСЕНИЯ"
+}
+static func regional_terminal_offer(offer:Dictionary)->Dictionary:
+ if offer.is_empty():return offer
+ var key:=str(offer.get("key",""))
+ if not TERMINAL_LABELS.has(key):return offer
+ var result:=offer.duplicate(true)
+ var heading:=str(result.get("title",""))
+ var parts:=heading.split("/",false,1)
+ result["title"]="С-7 · "+str(TERMINAL_LABELS[key])+" / "+(parts[1].strip_edges() if parts.size()>1 else heading)
+ if result.has("record"):
+  var records:Array=result["record"]
+  for i in records.size():
+   records[i]=str(records[i]).replace("ДЕЛЬТА-9","С-7").replace("РАНЧ ХЭНД","С-7")
+ return result

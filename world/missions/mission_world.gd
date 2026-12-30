@@ -4405,18 +4405,48 @@ func spawn_queen(pos: Vector2,new_birth:bool=true) -> QueenEntity:
 func _dress_soviet_sites()->void:
 	if not is_instance_valid(current_room):return
 	var root:=Node2D.new();root.name="NorthernFrontDressing";current_room.add_child(root)
-	var art:Array[Texture2D]=[preload("res://assets/factions/soviet/field_sign.svg"),preload("res://assets/factions/soviet/field_crate.svg")]
+	var signs:Dictionary={
+		"flag":preload("res://assets/factions/soviet/site_signs/flag.svg"),
+		"boss":preload("res://assets/factions/soviet/site_signs/boss.svg"),
+		"destroy":preload("res://assets/factions/soviet/site_signs/destroy.svg"),
+		"escort":preload("res://assets/factions/soviet/site_signs/escort.svg"),
+		"upload":preload("res://assets/factions/soviet/site_signs/upload.svg"),
+		"breach":preload("res://assets/factions/soviet/site_signs/breach.svg"),
+		"search":preload("res://assets/factions/soviet/site_signs/search.svg"),
+		"rescue":preload("res://assets/factions/soviet/site_signs/rescue.svg"),
+		"blackbox_hack":preload("res://assets/factions/soviet/site_signs/blackbox_hack.svg"),
+	}
+	var crate:Texture2D=preload("res://assets/factions/soviet/field_crate.svg")
+	var sites:Dictionary=plan.get("mission_sites",{})
 	for st in plan.get("stations",[]):
 		var center:Vector2=st.pos
-		var placed:=0
-		for i in 12:
-			var p:=center+Vector2.from_angle(float(i)*TAU/12.+float(st.index))*(104.+float(i%2)*24.)
-			if not is_spawn_pos_walkable(p,18.):continue
-			var prop:=Sprite2D.new();prop.texture=art[placed];prop.centered=false
-			prop.scale=Vector2.ONE*.42;prop.offset=Vector2(-prop.texture.get_width()*.5,-prop.texture.get_height()+9.)
+		var mode:=str(st.objective.get("mode",""))
+		var site:Dictionary=sites.get(int(st.index),{})
+		var candidates:Array[Vector2]=[]
+		var path:PackedVector2Array=site.get("access_path",PackedVector2Array())
+		# Prefer a path-side sign before the site entrance; don't put a prop
+		# on top of the route, quest point or another footprint.
+		if path.size()>=2:
+			var start:Vector2=path[0].lerp(path[1],.62)
+			var side:Vector2=path[0].direction_to(path[1]).orthogonal()
+			for offset in [54.,-54.,72.,-72.]:
+				var p:=start+side*float(offset)
+				if p.distance_to(center)>95.:candidates.append(p)
+		for n in 12:
+			candidates.append(center+Vector2.from_angle(float(n)*TAU/12.+float(st.index))*(126.+float(n%2)*28.))
+		var art:Array[Texture2D]=[signs.get(mode,preload("res://assets/factions/soviet/field_sign.svg")),crate]
+		var placed:Array[Vector2]=[]
+		for p in candidates:
+			if p.distance_to(center)<95. or not is_spawn_pos_walkable(p,22.):continue
+			if placed.any(func(at):return Vector2(at).distance_to(p)<66.):continue
+			var prop:=Sprite2D.new();prop.texture=art[placed.size()];prop.centered=false
+			prop.name=("StationSign_" if placed.is_empty() else "StationCrate_")+str(st.index)
+			prop.set_meta("soviet_site_mode",mode)
+			prop.scale=Vector2.ONE*(.50 if placed.is_empty() else .42)
+			prop.offset=Vector2(-prop.texture.get_width()*.5,-prop.texture.get_height()+9.)
 			root.add_child(prop);prop.global_position=p
-			placed+=1
-			if placed>=art.size():break
+			placed.append(p)
+			if placed.size()>=art.size():break
 
 func spawn_soviet(pos:Vector2,role:String)->SovietUnit:
 	if not is_instance_valid(entities):return null

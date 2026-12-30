@@ -1,7 +1,7 @@
 name: Soviet faction approved integration
 on:
   push:
-    branches: [qa/soviet-final-audio, qa/soviet-approved-integration, feature/soviet-faction]
+    branches: [qa/soviet-operation-polish, qa/soviet-final-audio, qa/soviet-approved-integration, feature/soviet-faction]
 permissions:
   contents: read
 jobs:
@@ -68,7 +68,7 @@ jobs:
           status=0
           STYLE_WORLD_OUTPUT="$RUNNER_TEMP/sov-preview" LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --fixed-fps 30 res://tests/verify_soviet_approved_visual.tscn > "$RUNNER_TEMP/visual.log" 2>&1 || status=1
           cat "$RUNNER_TEMP/visual.log"
-          for view in integrated_diag integrated_back; do
+          for view in integrated_diag integrated_back regional_site; do
             if test -s "$RUNNER_TEMP/sov-preview/$view.png"; then
               ffmpeg -v error -y -i "$RUNNER_TEMP/sov-preview/$view.png" -q:v 3 "$RUNNER_TEMP/sov-preview/$view.jpg"
               base64 -w 2048 "$RUNNER_TEMP/sov-preview/$view.jpg" | sed "s/^/SOV_APPROVED_IMAGE $view /"
