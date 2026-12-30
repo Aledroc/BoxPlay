@@ -55,6 +55,6 @@ func run()->void:
  actors[0]._update_navigation_path()
  ck(actors[0]._nav_request_count==before+1,"moved target immediate retry")
  var path:=NavigationServer2D.map_get_path(map,actors[0].global_position,goal.global_position,true)
- ck(path.size()>=2 and path.back().distance_to(goal.global_position)<1.,"connected target still reachable")
+ ck(path.size()>=2 and path[path.size()-1].distance_to(goal.global_position)<1.,"connected target still reachable")
  print("NAV_BACKOFF_RESULT agents=",actors.size()," baseline_sets=",baseline_requests," optimized_sets=",optimized," baseline_elapsed_us=",base_us," optimized_elapsed_us=",opt_us," failures=",failures)
  get_tree().quit(0 if failures==0 else 1)
