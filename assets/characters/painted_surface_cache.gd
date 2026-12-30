@@ -10,6 +10,8 @@ const PER_PAGE:=TILES*TILES
 const STRIDE:=SIZE*SIZE*4
 static var _pages:Array[Image]=[]
 static var _texture:Texture2DArray
+static var _texture_layers:=0
+static var _pending_slots:Dictionary={}
 static var _materials:Array[WeakRef]=[]
 static var _slots:Dictionary={}
 static var _free:Array[int]=[]
@@ -27,18 +29,22 @@ static func bind_material(mat:ShaderMaterial)->void:
 	_materials.append(weakref(mat))
 	if _texture:mat.set_shader_parameter("surface_pages",_texture)
 
-static func _grow(required:int)->bool:
-	if required<_pages.size() and _texture:return true
-	var previous_size:=_pages.size()
+# Allocate CPU pages as needed, but a burst creates one GPU array, not
+# a succession of 1/2/4/8-layer copies while hundreds of wounds arrive.
+static func _ensure_pages(required:int)->void:
+	if required<_pages.size():return
 	var target:=maxi(required+1,maxi(1,_pages.size()*2))
 	while _pages.size()<target:
 		_pages.append(Image.create(PAGE_SIZE,PAGE_SIZE,false,Image.FORMAT_RGBA8))
+
+static func _grow(required:int)->bool:
+	_ensure_pages(required)
+	if _texture and _texture_layers>=_pages.size():return true
 	var resource:=Texture2DArray.new()
 	var result:=resource.create_from_images(_pages)
-	if result!=OK:
-		_pages.resize(previous_size)
-		return false
+	if result!=OK:return false
 	_texture=resource
+	_texture_layers=_pages.size()
 	var alive:Array[WeakRef]=[]
 	for ref in _materials:
 		var mat:=ref.get_ref() as ShaderMaterial
@@ -51,24 +57,41 @@ static func _grow(required:int)->bool:
 	return true
 
 static func _release(id:int)->void:
+	_pending_slots.erase(id)
 	if not _slots.has(id):return
 	_free.append(int(_slots[id].slot))
 	_slots.erase(id)
 
 static func _flush()->void:
 	_queued=false
+	if _pages.is_empty():return
+	if not _texture or _texture_layers<_pages.size():_grow(_pages.size()-1)
 	if not _texture:return
-	for page in _dirty:
+	# On allocation failure, keep existing layers valid and leave new
+	# slots unpublished until a later change can retry the upload.
+	for page in _dirty.keys():
+		if int(page)>=_texture_layers:continue
 		_texture.update_layer(_pages[int(page)],int(page))
 		upload_count+=1
-	_dirty.clear()
+		_dirty.erase(page)
+	for id in _pending_slots.keys():
+		var art:=(_pending_slots[id] as WeakRef).get_ref() as Sprite2D
+		if not is_instance_valid(art) or not _slots.has(id):
+			_pending_slots.erase(id)
+			continue
+		var slot:=int(_slots[id].slot)
+		if slot/PER_PAGE>=_texture_layers:continue
+		art.set_instance_shader_parameter("surface_slot",slot)
+		_pending_slots.erase(id)
 
 static func assign(art:Sprite2D,data:PackedByteArray)->void:
 	var id:=art.get_instance_id()
 	if data.size()!=STRIDE:
 		if _slots.has(id):_release(id)
-		# Shader defaults to -1 until this sprite actually needs a surface.
-		art.set_instance_shader_parameter("surface_slot",-1)
+		# Never write the same clean uniform to hundreds of limbs when
+		# only their burn tint changed. Retain safe reset for reused art.
+		var current:Variant=art.get_instance_shader_parameter("surface_slot")
+		if current!=null and int(current)!=-1:art.set_instance_shader_parameter("surface_slot",-1)
 		return
 	if _slots.has(id) and _slots[id].bytes==data:return
 	if not _slots.has(id):
@@ -81,13 +104,16 @@ static func assign(art:Sprite2D,data:PackedByteArray)->void:
 	var record:Dictionary=_slots[id]
 	var slot:=int(record.slot)
 	var page:=floori(float(slot)/PER_PAGE)
-	if not _grow(page):return
+	_ensure_pages(page)
 	var tile:=posmod(slot,PER_PAGE)
 	var offset:=Vector2i((tile%TILES)*SIZE,floori(float(tile)/TILES)*SIZE)
 	var image:=Image.create_from_data(SIZE,SIZE,false,Image.FORMAT_RGBA8,data)
 	_pages[page].blit_rect(image,Rect2i(Vector2i.ZERO,Vector2i(SIZE,SIZE)),offset)
 	record.bytes=data
-	art.set_instance_shader_parameter("surface_slot",slot)
+	if page<_texture_layers and _texture:
+		art.set_instance_shader_parameter("surface_slot",slot)
+	else:
+		_pending_slots[id]=weakref(art)
 	_dirty[page]=true
 	if not _queued:
 		_queued=true;_flush.call_deferred()

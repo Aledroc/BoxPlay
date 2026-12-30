@@ -8,3 +8,11 @@ Goal: preserve permanent injury state, blood appearance, lighting, fire duration
 - Existing exact mesh and real splat landing/lifecycle checks pass. [CI run](https://github.com/Aledroc/BoxPlay/actions/runs/52864325956).
 
 Methods: persistent vertex data, batching and shader animation based on the [Godot GPU optimization guide](https://docs.godotengine.org/en/latest/tutorials/performance/gpu_optimization.html), [CanvasItem shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/canvas_item_shader.html) and [ArrayMesh](https://docs.godotengine.org/en/stable/classes/class_arraymesh.html).
+
+## Cinder burst admission
+- The old three-stage transition created 578 temporary emitters on 200 real infected rigs, though only 12 could be active. Now a deferred scene-local queue simulates the exact same group/tree-order eviction rule before allocating, creating 14 total. All 200 permanent scorch uniforms and identical 12 survivors at each stage verified; identical digest. No damage/status changes. A null heat value during eviction is also safely ignored.
+- Two paired runs: 56.195→33.760 ms and 67.668→41.117 ms (−39.9% and −39.2%) for the three stage bursts together; 578→14 emitters (−97.6%). Actual OpenGL compatibility and randomized stage order. [Run 1](https://github.com/Aledroc/BoxPlay/actions/runs/52864836746), [guard verification](https://github.com/Aledroc/BoxPlay/actions/runs/52865271047).
+
+## Body wound mask uploads
+- CPU pages are allocated lazily; a burst publishes a single expanded GPU texture array after all changes, instead of repeatedly rebuilding 1/2/4/8/16 pages. Newly allocated slots are published only once texture data exists. No extra upload for old unchanged masks; released slots remain reusable.
+- On 200 real native infected rigs (600 sprite masks), GPU readback of all 600 RGBA fields was byte-for-byte identical; both variants use 16 pages. Upload count 7→1, 8.014→7.142 ms for this isolated burst. Repeat changes/rotations/detach/reuse/persistence all passed; scene cleanup leaves no assigned slots. [Run](https://github.com/Aledroc/BoxPlay/actions/runs/52865208403).
