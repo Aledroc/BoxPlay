@@ -135,8 +135,9 @@ static func generate(seed_value: int, difficulty_index: int, station_count: int 
 static func _generate(seed_value: int, difficulty_index: int, station_count: int, summary_only: bool) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
-	var faction:=SovietFaction.from_seed(seed_value)
+	var faction:=FactionRegistry.from_seed(seed_value)
 	var soviet:=faction==SovietFaction.SOVIET
+	var vietnam:=faction==VietnamFaction.ID
 
 	var diff := MissionTypes.difficulty_by_index(difficulty_index)
 	var count := station_count
@@ -152,6 +153,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	name_rng.state = rng.state
 	var operation_title := MissionTypes.operation_name(name_rng)
 	if soviet:operation_title="С-7 / "+["Рубеж","Перевал","Пограничье","Дозор","Почтовый тракт"][posmod(seed_value>>2,5)]
+	if vietnam:operation_title="Р-3 / "+["Переправа","Бамбуковая роща","Дождь","Тропы","Омут"][posmod(seed_value>>2,5)]
 
 	# 0. Pick one of the 4 cohesive full-sector Vietnam jungle map paintings.
 	var map_defs: Array[Dictionary] = MissionMapsScript.DEFINITIONS
@@ -194,8 +196,8 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 
 	# 2. Shuffle objective pool so tasks rarely repeat inside one run.
 	var pool: Array[Dictionary] = []
-	pool.append_array(SovietFaction.operation_pool() if soviet else MissionTypes.OBJECTIVES)
-	if soviet and difficulty_index<4:pool=pool.filter(func(item):return str(item.mode)!="boss")
+	pool.append_array(FactionRegistry.operation_pool(faction))
+	if (soviet and difficulty_index<4) or (vietnam and difficulty_index<5):pool=pool.filter(func(item):return str(item.mode)!="boss")
 	_shuffle(pool, rng)
 	# Both variants use the same gun. Keep only the first one drawn.
 	var has_gun := false
@@ -260,7 +262,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			"codename": _codename(rng),
 			"objective": objective,
 			"params": params,
-			"modifiers": _roll_modifiers(diff, station_rng, i, count, soviet),
+			"modifiers": _roll_modifiers(diff, station_rng, i, count, soviet, vietnam),
 			"enemy_mult": float(diff.get("enemy_mult", 1.0)),
 			"damage_mult": float(diff.get("damage_mult", 1.0)),
 			"base_count": base_count
@@ -271,9 +273,9 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	var available:=mini(side_count,maxi(0,candidates.size()-count))
 	var side_pool: Array[Dictionary] = []
 	side_pool.append_array(SIDE_OBJECTIVE_TYPES if station_count<=0 else SIDE_OBJECTIVE_TYPES.slice(0,4))
-	if soviet:
+	if soviet or vietnam:
 		side_pool=side_pool.filter(func(item):return str(item.id)!="side_infected_camp")
-		if station_count<=0:side_pool.append(NORTHERN_POSTAL_OBJECTIVE)
+		if soviet and station_count<=0:side_pool.append(NORTHERN_POSTAL_OBJECTIVE)
 	_shuffle(side_pool, rng)
 	if station_count<=0:
 		_balance_optional_mix(side_pool,available)
@@ -288,7 +290,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 			var objective:Dictionary=st.get("objective",{})
 			metadata_stations.append({"modifiers": st.get("modifiers", []),"codename":str(st.get("codename","")),"pos":st.pos,
 				"objective":{"id":str(objective.get("id","")),"title":str(objective.get("title","")),"mode":str(objective.get("mode",""))}})
-		return {"seed": seed_value, "difficulty": difficulty_index, "name": operation_title,"faction":faction,"region":SovietFaction.region_name(faction),
+		return {"seed": seed_value, "difficulty": difficulty_index, "name": operation_title,"faction":faction,"region":FactionRegistry.region_name(faction),
 			"biome": biome, "station_count": count, "is_night": is_night, "stations": metadata_stations,
 			"sector_id":sector_id,"side_objective_count":available,"side_types":side_types,"landing_pos":landing_pos,"extract_pos":extract_pos,"map_width":MAP_WIDTH,"map_height":MAP_HEIGHT}
 
@@ -620,10 +622,10 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	var plan_dict: Dictionary = {
 		"seed": seed_value,
 		"faction":faction,
-		"region":SovietFaction.region_name(faction),
+		"region":FactionRegistry.region_name(faction),
 		"difficulty": difficulty_index,
 		"is_night": is_night,
-		"enemy_pool": SovietFaction.eligible(difficulty_index+1) if soviet else diff.get("enemy_pool", ["zombie", "devil"]).duplicate(),
+		"enemy_pool": VietnamFaction.eligible(difficulty_index+1) if vietnam else (SovietFaction.eligible(difficulty_index+1) if soviet else diff.get("enemy_pool", ["zombie", "devil"]).duplicate()),
 		"xp_mult": float(diff.get("xp_mult", 1.0)),
 		"min_objective_dist": float(diff.get("min_objective_dist", MIN_OBJ_DIST)),
 		"name": operation_title,
@@ -1025,8 +1027,8 @@ static func _roll_params(objective: Dictionary, diff: Dictionary, rng: RandomNum
 	return params
 
 
-static func _roll_modifiers(diff: Dictionary, rng: RandomNumberGenerator, _index: int, _count: int, soviet:bool=false) -> Array[Dictionary]:
-	return MissionModifiers.roll_for_station(int(diff.get("level", 1)), rng,SovietFaction.EXCLUDED_MODIFIERS if soviet else [])
+static func _roll_modifiers(diff: Dictionary, rng: RandomNumberGenerator, _index: int, _count: int, soviet:bool=false,vietnam:bool=false) -> Array[Dictionary]:
+	return MissionModifiers.roll_for_station(int(diff.get("level", 1)), rng,VietnamFaction.EXCLUDED_MODIFIERS if vietnam else (SovietFaction.EXCLUDED_MODIFIERS if soviet else []))
 
 
 # Retain the seeded shuffle unless its prefix would consist entirely of one
