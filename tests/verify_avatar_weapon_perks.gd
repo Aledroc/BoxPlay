@@ -32,8 +32,8 @@ func equip(id:String,bid:String,level:int,perk:String,should_have:bool=true)->We
 	return w
 
 func loaded(w:WeaponBase)->void:
-	w.mag_ammo=mini(5,w.mag_size);w.magazines_left=maxi(0,w.mag_count-1)
-	w.ammo=w.mag_ammo+w.magazines_left*w.mag_size
+	w.mag_ammo=mini(5,w.mag_size);w.magazines_left=-1 if w.mag_count<0 else maxi(0,w.mag_count-1)
+	w.ammo=w.max_ammo if w.mag_count<0 else w.mag_ammo+w.magazines_left*w.mag_size
 	w.is_reloading=false;w.reload_timer=0.;w.reset_cooldown()
 func shot(w:WeaponBase,by_player:bool=false)->ProjectileBase:
 	loaded(w)
@@ -65,7 +65,7 @@ func actual_reload(w:WeaponBase)->float:
 	loaded(w)
 	# A partially used game inventory has space for a reload.
 	w.mag_ammo=1
-	w.ammo=w.mag_ammo+w.magazines_left*w.mag_size
+	w.ammo=w.max_ammo if w.mag_count<0 else w.mag_ammo+w.magazines_left*w.mag_size
 	ck(w.start_reload(),"actual reload starts "+w.weapon_id)
 	return w.reload_timer
 
