@@ -77,7 +77,10 @@ func _process(delta:float)->void:
 			var axis:=direction.rotated(.085*sin(_phase+_next*12.))
 			var velocity:=axis*speed*pressure
 			if loose:velocity+=Vector2(actor.travel)*.42
-			_fluid.append({"start":origin,"velocity":velocity,"height":maxf(0.,floor_y-origin.y),"lift":pressure*speed*.42,"born":_next,"amount":BloodPoolEffect.VOLUME_SCALE*volume*(2.*(1.-u)*STEP/duration)})
+			var height:=maxf(0.,floor_y-origin.y)
+			var lift:=pressure*speed*.42
+			var impact:=(lift+sqrt(lift*lift+2.*GRAVITY*height))/GRAVITY
+			_fluid.append({"start":origin,"velocity":velocity,"impact":impact,"lift":lift,"born":_next,"amount":BloodPoolEffect.VOLUME_SCALE*volume*(2.*(1.-u)*STEP/duration)})
 			_next+=STEP
 		_previous=cut
 	var path:=PackedVector2Array()
@@ -86,7 +89,7 @@ func _process(delta:float)->void:
 		var sample:=_fluid[j]
 		var t:float=_time-sample.born
 		var lift:float=sample.lift
-		var impact:float=(lift+sqrt(lift*lift+2.*GRAVITY*sample.height))/GRAVITY
+		var impact:float=sample.impact
 		var flight:=minf(t,impact)
 		var p:Vector2=sample.start+sample.velocity*flight+Vector2.DOWN*(.5*GRAVITY*flight*flight-lift*flight)
 		if t>=impact:

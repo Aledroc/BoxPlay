@@ -55,6 +55,7 @@ var _bounds:=Rect2i()
 var _fresh:Array[Vector2i]=[]
 var _ticks:=0
 var _steps_left:=SIM_STEPS
+var _flow_stationary:=false
 var _clock:=0.
 var _upload_elapsed:=0.
 var _upload_interval:=.06
@@ -155,6 +156,10 @@ func _exit_tree()->void:
 
 func _height(cell:Vector2i)->float:
 	if _heights.has(cell):return _heights[cell]
+	if is_instance_valid(_room) and _room.has_method("blood_cell_height"):
+		var cached_height:float=_room.blood_cell_height(cell)
+		_heights[cell]=cached_height
+		return cached_height
 	var p:=Vector2(cell)*STEP
 	var h:=RELIEF.height(p)*1.25
 	if is_instance_valid(_room):
@@ -184,6 +189,7 @@ func _wake()->void:
 	set_process(true)
 
 func _add(cell:Vector2i,amount:float)->void:
+	_flow_stationary=false
 	if not _depth.has(cell):
 		_fresh.append(cell)
 		var tile:=Rect2i(cell,Vector2i.ONE)
@@ -209,6 +215,7 @@ func _join_neighbors()->void:
 	_fresh.clear()
 
 func _absorb(other:BloodPoolEffect)->void:
+	_flow_stationary=false
 	for cell:Vector2i in other._depth:
 		_depth[cell]=_depth.get(cell,0.)+other._depth[cell]
 		_stain[cell]=maxf(_depth[cell],maxf(_stain.get(cell,0.),other._stain[cell]))
@@ -253,6 +260,13 @@ func _absorb(other:BloodPoolEffect)->void:
 	_wake()
 
 func _step()->void:
+	# A pass with no transport means the entire unchanged field is in
+	# equilibrium. Preserve the same clock, blend and settling schedule;
+	# only a fresh deposit or merge can invalidate this result.
+	if _flow_stationary:
+		_steps_left-=1
+		return
+	var moved:=false
 	for cell:Vector2i in _depth.keys():
 		var depth:float=_depth[cell]
 		if depth<.055:continue
@@ -275,11 +289,13 @@ func _step()->void:
 				drop=slope
 		if best==cell:continue
 		var amount:=minf(depth-.052,drop*.46)
+		moved=true
 		var movement:=Vector2(best-cell)*amount
 		_flux[cell]=_flux.get(cell,Vector2.ZERO)+movement
 		_flux[best]=_flux.get(best,Vector2.ZERO)+movement
 		_depth[cell]-=amount
 		_add(best,amount)
+	_flow_stationary=not moved
 	_steps_left-=1
 
 func _render()->void:
