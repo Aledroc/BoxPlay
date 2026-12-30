@@ -4503,7 +4503,7 @@ func present_delta_burst(point:Vector2,replica:bool=false)->void:
 	var fx:=preload("res://effects/explosion_fx.tscn").instantiate() as Node2D
 	if not fx:return
 	fx.max_radius=50.;fx.particle_count=6;fx.spawn_scorch=true
-	entities.add_child(fx);fx.global_position=point;fx.add_to_group("delta_game_bursts")
+	fx.position=entities.to_local(point);entities.add_child(fx);fx.add_to_group("delta_game_bursts")
 	var nm:=get_node_or_null("/root/NetworkManager")
 	if not replica and is_instance_valid(nm) and nm.is_host():nm.send_world_event("delta_game_burst",{"point":point})
 
