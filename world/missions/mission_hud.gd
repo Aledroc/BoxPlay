@@ -672,13 +672,20 @@ func set_optional_intel(index:int,title:String,reward:int,benefit:String="")->vo
 func set_optional_state(index:int,done:bool,status:String,fraction:float)->void:
 	if not optional_rows.has(index):return
 	var row:Dictionary=optional_rows[index]
-	var col:=COL_DIM if done else Color("#d0bd7c")
-	row.mark.set_mark("+",col,done)
-	row.title.add_theme_color_override("font_color",col)
-	row.status.add_theme_color_override("font_color",col)
-	row.status.text=status;row.done=done
-	row.bar.visible=not done and fraction>0.
-	row.bar.value=clampf(fraction,0.,1.)*100.
+	var pct:=clampf(fraction,0.,1.)*100.
+	# Theme overrides trigger Control theme/layout invalidation. Do not
+	# repeat them for the same completed/active state every HUD tick.
+	if not row.has("optional_done_cached") or bool(row.optional_done_cached)!=done:
+		row.optional_done_cached=done
+		var col:=COL_DIM if done else Color("#d0bd7c")
+		row.mark.set_mark("+",col,done)
+		row.title.add_theme_color_override("font_color",col)
+		row.status.add_theme_color_override("font_color",col)
+	if row.status.text!=status:row.status.text=status
+	row.done=done
+	var show_bar:=not done and fraction>0.
+	if row.bar.visible!=show_bar:row.bar.visible=show_bar
+	if not is_equal_approx(float(row.bar.value),pct):row.bar.value=pct
 
 
 ## Marks one station. "state" is "done", "active" or "pending",
@@ -741,13 +748,15 @@ func set_station_progress(index: int, fraction: float) -> void:
 	if not station_rows.has(index):
 		return
 	var pct := clampf(fraction, 0.0, 1.0) * 100.0
-	station_rows[index].bar.value = pct
+	var bar:ProgressBar=station_rows[index].bar
+	if not is_equal_approx(bar.value,pct):bar.value=pct
 	if _active_index == index:
-		if progress_bar:
-			progress_bar.value = pct
+		if progress_bar and not is_equal_approx(progress_bar.value,pct):progress_bar.value=pct
 		if progress_label:
-			progress_label.text = "%d%%" % roundi(pct)
-			progress_label.get_parent().visible=pct>0. and pct<100.
+			var label_text:="%d%%" % roundi(pct)
+			if progress_label.text!=label_text:progress_label.text=label_text
+			var show:=pct>0. and pct<100.
+			if progress_label.get_parent().visible!=show:progress_label.get_parent().visible=show
 
 
 ## The names of the modifiers are never shown: the player sees only what
@@ -766,8 +775,9 @@ func set_modifiers(_list: Array) -> void:
 func set_active_desc(text: String) -> void:
 	if active_desc_label:
 		var clean := text.strip_edges()
-		active_desc_label.text = clean
-		active_desc_label.visible = not clean.is_empty()
+		if active_desc_label.text!=clean:active_desc_label.text=clean
+		var show:=not clean.is_empty()
+		if active_desc_label.visible!=show:active_desc_label.visible=show
 
 
 ## Remaining seconds of the current task. Values of zero or less hide it.
@@ -775,11 +785,12 @@ func set_timer(seconds: float) -> void:
 	if timer_label == null:
 		return
 	if seconds <= 0.0:
-		timer_label.visible = false
+		if timer_label.visible:timer_label.visible=false
 		return
-	timer_label.visible = true
-	var total := int(ceil(seconds))
-	timer_label.text = "%02d:%02d" % [total / 60, total % 60]
+	if not timer_label.visible:timer_label.visible=true
+	var total:=ceili(seconds)
+	var label_text:="%02d:%02d" % [total / 60,total % 60]
+	if timer_label.text!=label_text:timer_label.text=label_text
 
 
 ## Shows a short line at the bottom centre, it fades out on its own.
