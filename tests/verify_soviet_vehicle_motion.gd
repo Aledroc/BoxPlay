@@ -4,7 +4,9 @@ const UNIT:=preload("res://entities/soviet_unit.tscn")
 const ART:=preload("res://assets/factions/soviet/soviet_vehicle_art.gd")
 var group:Node2D
 var dest:String
-func _ready()->void:_run.call_deferred()
+func _ready()->void:
+ get_window().content_scale_size=Vector2i(1600,1200)
+ _run.call_deferred()
 func _draw()->void:
  draw_rect(Rect2(0,0,1800,1200),Color("#343e28"))
 func label_at(pos:Vector2,caption:String)->void:
