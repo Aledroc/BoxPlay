@@ -587,7 +587,15 @@ func _spawn_projectiles(from_pos: Vector2, direction: Vector2) -> bool:
 
 
 func _game_effect_payload()->Dictionary:
-	return {"armor":WeaponData.has_weapon(weapon_id) and damage_type=="explosive","penetration":penetration,"knockback":knockback_mult,"burn":burn_on_hit,"poison":poison_on_hit,"smoke_color":smoke_color}
+	var payload:Dictionary={"armor":WeaponData.has_weapon(weapon_id) and damage_type=="explosive","penetration":penetration,"knockback":knockback_mult,"burn":burn_on_hit,"poison":poison_on_hit,"smoke_color":smoke_color}
+	if weapon_owner is PlayerEntity:
+		# Fictional co-op protection is a property of the paid in-game perk.
+		if "blooper_a1" in branch_perk_ids:payload["self_hp_scale"]=0.
+		if "blooper_b1" in branch_perk_ids:payload["self_hp_scale"]=.2;payload["ally_hp_scale"]=.2
+		if "m79_b2" in branch_perk_ids:payload["ally_hp_scale"]=.25
+		if "claymore_a1" in branch_perk_ids:
+			payload["ally_hp_scale"]=.15;payload["self_hp_scale"]=.15;payload["ignore_team_trigger"]=true
+	return payload
 
 func _add_projectile_to_world(proj: Node2D) -> void:
 	if proj is ProjectileBase or proj is ProximityMine or proj is GrenadeProjectile or proj is RocketProjectile:proj.game_effect_context=_game_effect_payload()

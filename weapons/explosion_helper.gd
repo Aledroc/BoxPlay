@@ -140,12 +140,21 @@ static func _affect_target(
 	# AS2 State_ExplosionHit: knockback clamped up to 0.3 cells/tick = 240 px/s
 	var knockback := dir * (240.0 * (1.0 - ratio * 0.5))*clampf(float(game_effect.get("knockback",1.)),0.,4.)
 	var safe_owner: Node2D = source_owner if is_instance_valid(source_owner) else null
+	var protection:float=1.
+	if target is PlayerEntity:
+		var dm:bool=false
+		var scene:=target.get_tree().current_scene if target.is_inside_tree() else null
+		if is_instance_valid(scene) and "is_deathmatch" in scene:dm=bool(scene.is_deathmatch)
+		if target==safe_owner:protection=clampf(float(game_effect.get("self_hp_scale",1.)),0.,1.)
+		elif not dm:protection=clampf(float(game_effect.get("ally_hp_scale",1.)),0.,1.)
+		if protection<=0.:return
+		final_dmg*=protection;knockback*=protection
 	if target is CreatureBase:
 		var before:float=target.health
 		if bool(game_effect.get("armor",false)):
 			target.take_damage_info(DamageSystem.make_hit(final_dmg,int(game_effect.get("penetration",0)),DamageSystem.TYPE_EXPLOSIVE,safe_owner,DamageSystem.ZONE_BODY,dir,knockback,false))
 		else:target.take_damage(final_dmg, safe_owner, knockback, "explosion")
-		if target.health<before and not target.is_dead:
+		if target.health<before and not target.is_dead and protection>=1.:
 			if bool(game_effect.get("burn",false)):target.apply_status(DamageSystem.STATUS_BURN,-1.,safe_owner)
 			if bool(game_effect.get("poison",false)):target.apply_status(DamageSystem.STATUS_POISON,-1.,safe_owner)
 	else:
