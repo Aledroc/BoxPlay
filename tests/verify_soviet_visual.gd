@@ -87,7 +87,7 @@ func run()->void:
   var seed:=SovietFaction.mark_seed(700+index,true)
   var summary:=MissionGenerator.generate_summary(seed,5)
   options.append({"name":summary.name,"difficulty":5,"difficulty_title":"КАПИТАН","stations":summary.station_count,"seed":seed})
- screen.open_operation(options,true);screen.set_selected_mission(0)
+ screen.set_difficulty(5);screen.open_operation(options,true);screen.set_selected_mission(0)
  for n in 10:await get_tree().process_frame
  ck(screen._front_buttons[1].button_pressed and screen._board_art.texture.resource_path.contains("region_map"),"real region switch")
  ck(screen._op_modifiers_label.text.contains("СОВЕТСКИЕ"),"faction in operation briefing")

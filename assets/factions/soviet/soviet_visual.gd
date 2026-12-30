@@ -47,7 +47,7 @@ func _leg(base:Vector2,swing:float,palette:Color,scale_factor:float=1.)->void:
  _body_part(PackedVector2Array([foot+Vector2(-w,-2),foot+Vector2(w,-2),foot+Vector2(w+1.5,2),foot+Vector2(-w-1,2)]),BOOT)
 func _paw(base:Vector2,swing:float,palette:Color,far:bool=false)->void:
  var knee:=base+Vector2(swing*.42,6.)
- var paw:=base+Vector2(swing,11.)
+ var paw:=base+Vector2(swing,8.5)
  var w:=2.1 if far else 2.8
  _body_part(PackedVector2Array([base+Vector2(-w,0),base+Vector2(w,0),knee+Vector2(w*.7,0),paw+Vector2(w*.6,-1),paw+Vector2(-w*.8,-1),knee+Vector2(-w*.6,0)]),palette)
  _body_part(PackedVector2Array([paw+Vector2(-w,-1),paw+Vector2(w,-1),paw+Vector2(w+1,1.8),paw+Vector2(-w-1,1.8)]),palette.darkened(.22))
@@ -80,10 +80,11 @@ func _draw()->void:
    draw_arc(Vector2.ZERO,_actor.attack_range,0.,TAU,48,Color("#d1a96b"),2.,true)
    draw_arc(Vector2.ZERO,_actor.attack_range-6.,-PI*.5,-PI*.5+TAU*(1.-tell),48,Color("#f4d293"),3.,true)
   return
- var tex:=_texture(id,variant,view)
+ var tex:Texture2D=_texture(id,variant,view) if id in ["sov_tank","sov_dog"] else null
  if id=="sov_tank":
   _shadow(67.,25.)
-  draw_set_transform(Vector2(0,-1.-absf(walk)*.7),0.,flip)
+  var diagonal:=view.begins_with("diag")
+  draw_set_transform(Vector2(0,-1.-absf(walk)*.7),(.065 if view=="diag_front" else -.065)*flip.x if diagonal else 0.,Vector2(flip.x*(.87 if diagonal else 1.),1.))
   if tex:draw_texture_rect(tex,Rect2(-47,-43,94,58),false)
   # Existing texture tread facets remain aligned; subtle dust under tracks.
   if absf(walk)>.3:
@@ -92,14 +93,15 @@ func _draw()->void:
   draw_set_transform(Vector2.ZERO)
  elif id=="sov_dog":
   if not is_instance_valid(_cast):_shadow(32.,12.)
-  draw_set_transform(Vector2.ZERO,0.,flip)
+  var diagonal:=view.begins_with("diag")
+  draw_set_transform(Vector2.ZERO,0.,Vector2(flip.x*(.82 if diagonal else 1.),1.))
   var stride:=walk*3.4
   var side_view:=view in ["side","diag_front","diag_back"]
   var rear_a:=Vector2(-15.,-13.-bob) if side_view else Vector2(-11.,-15.-bob)
   var rear_b:=Vector2(8.,-13.-bob) if side_view else Vector2(11.,-15.-bob)
   _paw(rear_a,stride,Color("#67543a"),true)
   _paw(rear_b,-stride,Color("#67543a"),true)
-  if tex:draw_texture_rect(tex,Rect2(-23,-31-bob,46,27),false)
+  if tex:draw_texture_rect(tex,Rect2(-23,-28-bob,46,27),false)
   _paw(Vector2(-10.,-10.-bob),-stride,Color("#a58a61"))
   _paw(Vector2(13. if side_view else 9.,-10.-bob),stride,Color("#a58a61"))
   draw_set_transform(Vector2.ZERO)
@@ -111,8 +113,13 @@ func _draw()->void:
   var height:=54. if id!="sov_tank" else 48.
   if id=="sov_dog":height=34.
   var p:=Vector2(0,-height)
-  draw_arc(p,7.,-PI*.5,-PI*.5+TAU*(1.-tell),18,Color("#f2c77f"),2.,true)
-  draw_circle(p,1.8,Color("#bd8246"))
+  if id=="sov_radio":
+   draw_arc(p,4.,-.8,PI+.8,12,Color("#e9c27f"),1.4,true)
+   draw_arc(p,7.,-.8,PI+.8,12,Color("#e9c27f"),1.4,true)
+   draw_circle(p,1.6,Color("#bd8246"))
+  else:
+   draw_arc(p,7.,-PI*.5,-PI*.5+TAU*(1.-tell),18,Color("#f2c77f"),1.7,true)
+   draw_circle(p,1.4,Color("#bd8246"))
  if attack>.12 and id!="sov_dog":
   var origin:=direction*(34. if id=="sov_tank" else 12.)+Vector2(0,-22. if id=="sov_tank" else -19.)
   draw_colored_polygon(PackedVector2Array([origin,origin+direction*8.+direction.orthogonal()*3.,origin+direction*13.,origin+direction*8.-direction.orthogonal()*3.]),Color(1.,.79,.43,attack*.82))

@@ -66,7 +66,7 @@ static func _limb(part:String,c:Array,far:bool)->String:
  if part=="upper":return _p("M3 5 L12 1 27 5 29 23 18 30 5 26Z",base)+_p("M3 5 L12 11 12 27 5 26Z",c[2])+_p("M3 5 L12 1 27 5 12 11Z",c[1])+_p("M13 12L27 8 28 14 13 18Z",c[0])
  if part=="fore":return _p("M5 4 L16 1 28 5 27 20 16 25 5 20Z",base)+_p("M5 4 L15 9 15 23 5 20Z",c[2])+_p("M5 20 L16 25 27 20 26 28 17 31 7 28Z","#c9a477")+_p("M7 22 L12 24 12 29 7 28Z","#9d7850")
  if part=="boot":return _p("M3 7 L18 3 26 8 29 22 17 30 2 25Z","#35342b")+_p("M3 7 L17 12 17 30 2 25Z","#24251e")+_p("M3 7 L18 3 26 8 17 12Z","#6c6651")+_p("M2 23 L17 27 29 20 29 25 17 31 2 27Z","#292921")
- return _p("M3 4 L15 1 29 5 27 27 15 31 3 26Z",base)+_p("M3 4 L15 10 15 31 3 26Z",c[2])+_p("M3 4 L15 1 29 5 15 10Z",c[1])+_p("M15 12 L28 8 27 14 15 18Z",c[1])
+ return _p("M3 3 L15 1 29 4 27 28 15 31 3 27Z",base)+_p("M3 3 L12 8 12 30 3 27Z",c[2])+_p("M3 3 L15 1 29 4 12 8Z",c[1])
 static func _equipment(id:String)->String:
  # Stylized carried in-game object; role-readable profiles, no shared reskin.
  match id:
@@ -75,6 +75,20 @@ static func _equipment(id:String)->String:
   "sov_guard":return _p("M1 15 L10 11 22 8 29 10 31 16 24 20 18 20 18 27 12 28 10 23 2 25Z","#4a4b38")+_p("M2 15 L22 9 29 10 11 19Z","#8a8b69")+_p("M16 20 L25 18 25 25 17 28Z","#777855")
   "sov_scout":return _p("M1 17 L23 10 30 12 30 15 23 17 17 20 16 25 12 25 10 22 1 25Z","#66553b")+_p("M1 17L23 10 30 12 10 19Z","#aa986f")
   _:return _p("M1 16 L20 10 30 11 31 15 21 18 17 22 18 28 13 29 11 23 2 25Z","#53513b")+_p("M2 16 L20 11 29 12 9 19Z","#9a8a62")
+static func _outer(part:String,c:Array)->String:
+ match part:
+  "radio_pack":
+   return _p("M4 13 L22 10 29 15 29 28 11 31 4 26Z","#484c3c")+_p("M4 13 L11 18 11 31 4 26Z","#363a2e")+_p("M11 18 L29 15 29 28 11 31Z","#777e60")+_p("M4 13 L22 10 29 15 11 18Z","#a4aa83")+_p("M7 13 L7 2 10 1 11 14Z","#474e3c")+_p("M15 20 L25 18 25 25 15 27Z","#a9a77f")
+  "scout_bag":
+   return _p("M3 9 L23 6 29 11 27 26 10 29 3 25Z","#6f5c3c")+_p("M3 9 L10 15 10 29 3 25Z","#493e2b")+_p("M3 9 L23 6 29 11 10 15Z","#b29b6c")+_p("M7 12 L25 10 27 18 15 23 8 19Z","#94794e")+_p("M15 18 L19 18 19 23 15 24Z","#c0b27e")
+  "officer_coat":
+   return _p("M2 5 L16 2 30 5 27 24 20 29 15 23 9 29 3 25Z",c[0])+_p("M2 5 L11 10 11 26 9 29 3 25Z",c[2])+_p("M16 5 L17 22 20 29 27 24 30 5 25 10Z",c[1])
+  "officer_board":
+   return _p("M3 7 L24 3 29 9 29 26 8 30 3 25Z","#79684a")+_p("M8 9 L24 6 26 23 10 27Z","#b4a57a")+_p("M10 13 L22 11 M10 17 L22 15 M11 21 L23 19","none")
+  "rifle_pouch":
+   return _p("M3 9 L24 6 29 12 27 25 9 29 3 23Z","#544b32")+_p("M3 9 L9 14 9 29 3 23Z","#393528")+_p("M9 14 L29 12 27 25 9 29Z","#99845b")+_p("M11 15 L26 13 25 18 12 21Z","#b5a071")
+  _:
+   return _p("M4 4 L25 1 30 9 28 25 10 30 3 24Z","#444b38")+_p("M4 4 L10 12 10 30 3 24Z","#303427")+_p("M10 12 L30 9 28 25 10 30Z","#788064")
 static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vector2,size:Vector2,angle:float=0.,far:bool=false)->void:
  var k:="%s_%s_%s_%s_%s"%[id,variant%2,view,part,far]
  if _cache.has(k):
@@ -90,6 +104,7 @@ static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vecto
   "head":body=_head(id,view,c)
   "torso":body=_torso(id,view,c)
   "equipment":body=_equipment(id)
+  "radio_pack","scout_bag","officer_coat","officer_board","rifle_pouch","guard_pad":body=_outer(part,c)
   _:body=_limb(part,c,far)
  var t:=_tex(k,body)
  if t:
@@ -101,32 +116,61 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  elif absf(d.x)>.86:view="side"
  elif absf(d.x)>.28:view="front3"
  var mirror:=d.x<0.
- # Reflect the entire composition once, then locally animate each segment.
- n.draw_set_transform(Vector2.ZERO)
  var sign_x:=-1. if mirror else 1.
  _flip_x=sign_x
  var back:=view=="back" or view=="back3"
- var side:=view=="side" or view=="front3" or view=="back3"
- var offset:=2. if side else 0.
+ var profile:=view=="side"
+ var diag:=view=="front3" or view=="back3"
+ var yaw:=3.2 if profile else (1.6 if diag else 0.)
+ var width:=.76 if profile else (.91 if diag else 1.)
  var dy:=bob*.55
- var lean:=attack*.65
+ var lean:=attack*.9
+ var stride_scale:=.7 if profile else 1.
+ # Far shoulder and leg are foreshortened; near foot is lower in the oblique views.
  for i in [0,1]:
   var far:bool=i==0
-  var x:float=(-3.8 if far else 4.1)+offset
-  var stride:float=walk*(1. if far else -1.)*3.
+  var x:float=(-3.8 if far else 4.1)*width+yaw*.3
+  var stride:float=walk*(1. if far else -1.)*3.*stride_scale
   var lift:float=maxf(0.,stride)*.45
-  _draw(n,id,variant,view,"trouser",Vector2(x*sign_x,-12.-dy),Vector2(7.5,9.),stride*.09*sign_x,far)
-  _draw(n,id,variant,view,"trouser",Vector2((x+stride*.45)*sign_x,-6.8-lift),Vector2(6.7,8.),stride*.12*sign_x,far)
-  _draw(n,id,variant,view,"boot",Vector2((x+stride)*sign_x,-1.7-lift),Vector2(7.8,5.6),0.,far)
- var far_x:float=-7.*sign_x
- var near_x:float=7.5*sign_x
+  var perspective:float=(-1.5 if far else .9) if profile or diag else 0.
+  var shoe_x:float=x+stride+(1.6 if profile else (.75 if diag else 0.))
+  _draw(n,id,variant,view,"trouser",Vector2(x*sign_x,-12.-dy+perspective),Vector2(7.5*width,9.),stride*.09*sign_x,far)
+  _draw(n,id,variant,view,"trouser",Vector2((x+stride*.45)*sign_x,-6.8-lift+perspective),Vector2(6.7*width,8.),stride*.12*sign_x,far)
+  _draw(n,id,variant,view,"boot",Vector2(shoe_x*sign_x,-1.7-lift+perspective),Vector2(8.7 if profile else 7.8,5.6),.10*sign_x if profile else 0.,far)
+ var far_x:float=(-7.*width+yaw*.3)*sign_x
+ var near_x:float=(7.5*width+yaw*.3)*sign_x
  var arm_lift:float=sin(reload*9.)*2. if reload>0. else 0.
- _draw(n,id,variant,view,"upper",Vector2(far_x,-24.-dy),Vector2(7.7,9.5),-.18*sign_x,true)
- _draw(n,id,variant,view,"fore",Vector2(far_x+2.*sign_x,-19.-dy-arm_lift),Vector2(7.2,8.5),-.58*sign_x,true)
- _draw(n,id,variant,view,"torso",Vector2(0,-24.-dy),Vector2(16.8,17.2))
- _draw(n,id,variant,view,"head",Vector2(offset*.6*sign_x,-38.-dy),Vector2(15.7,16.9))
- _draw(n,id,variant,view,"upper",Vector2(near_x,-24.-dy),Vector2(7.7,9.5),.17*sign_x)
+ var shoulder_y:float=-24.-dy
+ var torso_w:float=16.8*width
+ var arm_w:float=7.7
+ if id=="sov_guard":
+  torso_w+=2.0
+  arm_w+=1.25
+  far_x-=sign_x*.7
+  near_x+=sign_x*.8
+ # Separate carry items define silhouettes, not overlay tint changes.
+ if id=="sov_radio":
+  var pack_x:float=(-8.8 if not back else -6.0)*sign_x
+  _draw(n,id,variant,view,"radio_pack",Vector2(pack_x,-31.-dy),Vector2(13.5,26.5))
+ _draw(n,id,variant,view,"upper",Vector2(far_x,shoulder_y-(1.4 if profile else (.4 if diag else 0.))),Vector2(arm_w*(.83 if profile else 1.),9.5),-.18*sign_x,true)
+ _draw(n,id,variant,view,"fore",Vector2(far_x+(3.8 if profile else 2.)*sign_x,-19.-dy-arm_lift),Vector2(7.2,8.5),-.68*sign_x,true)
+ if id=="sov_officer":
+  _draw(n,id,variant,view,"officer_coat",Vector2(yaw*.3*sign_x,-15.-dy),Vector2(16.7*width,12.))
+ _draw(n,id,variant,view,"torso",Vector2(yaw*.3*sign_x,-24.-dy),Vector2(torso_w,17.2))
+ _draw(n,id,variant,view,"head",Vector2(yaw*.7*sign_x,-38.-dy),Vector2(13.7 if profile else (14.8 if diag else 15.7),16.9))
+ if id=="sov_guard":
+  _draw(n,id,variant,view,"guard_pad",Vector2(near_x,shoulder_y-2.),Vector2(10.2,8.7),.12*sign_x)
+ if id=="sov_scout":
+  _draw(n,id,variant,view,"scout_bag",Vector2((-8.5+(.7 if back else 0.))*sign_x,-17.-dy),Vector2(9.4,10.3),-.12*sign_x)
+ if id=="sov_rifle":
+  _draw(n,id,variant,view,"rifle_pouch",Vector2((-6.4 if not back else 6.4)*sign_x,-17.5-dy),Vector2(7.7,8.5))
+ _draw(n,id,variant,view,"upper",Vector2(near_x,shoulder_y+.6),Vector2(arm_w,9.5),.17*sign_x)
  if not back:
-  _draw(n,id,variant,view,"equipment",Vector2((3.5+lean)*sign_x,-21.-dy-arm_lift),Vector2(18.,9.2),-.04*sign_x)
- _draw(n,id,variant,view,"fore",Vector2((5.5+lean)*sign_x,-19.-dy-arm_lift),Vector2(7.5,8.7),.68*sign_x)
+  if id=="sov_officer":
+   _draw(n,id,variant,view,"officer_board",Vector2((-3.8+lean)*sign_x,-19.-dy-arm_lift),Vector2(8.5,10.),-.13*sign_x)
+  var gear_w:float=21.5 if id=="sov_guard" else (20. if id=="sov_rifle" else (19.8 if id=="sov_scout" else 15.2))
+  var gear_x:float=(4.8+yaw*.55+lean)*sign_x
+  _draw(n,id,variant,view,"equipment",Vector2(gear_x,-21.-dy-arm_lift),Vector2(gear_w,10.4),(-.19 if diag else -.04)*sign_x)
+ var near_hand_x:float=(5.4+yaw*.35+lean)*sign_x
+ _draw(n,id,variant,view,"fore",Vector2(near_hand_x,-18.7-dy-arm_lift),Vector2(7.0,8.0),(.88 if profile else .68)*sign_x)
  n.draw_set_transform(Vector2.ZERO)
