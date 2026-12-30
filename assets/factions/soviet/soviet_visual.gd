@@ -69,28 +69,20 @@ func _draw()->void:
  var attack:=clampf(_attack_anim_timer/.22,0.,1.)
  var tell:float=_actor.tell_left/maxf(.05,_actor.tell_duration)
  if id=="sov_air":
-  var air:=_texture(id,0,"side")
-  if air:
-   _shadow(46.,18.)
-   draw_set_transform(Vector2(0,-95),direction.angle()+PI*.5)
-   draw_texture_rect(air,Rect2(-42,-39,84,78),false)
-   draw_set_transform(Vector2.ZERO)
+  _shadow(46.,18.)
+  preload("res://assets/factions/soviet/soviet_vehicle_art.gd").draw_air(self,direction,_pose_clock,_actor.velocity.length_squared()>4.)
   if tell>0.:
    draw_circle(Vector2.ZERO,_actor.attack_range,Color(.7,.47,.23,.09))
    draw_arc(Vector2.ZERO,_actor.attack_range,0.,TAU,48,Color("#d1a96b"),2.,true)
    draw_arc(Vector2.ZERO,_actor.attack_range-6.,-PI*.5,-PI*.5+TAU*(1.-tell),48,Color("#f4d293"),3.,true)
   return
- var tex:Texture2D=_texture(id,variant,view) if id in ["sov_tank","sov_dog"] else null
+ var tex:Texture2D=_texture(id,variant,view) if id=="sov_dog" else null
  if id=="sov_tank":
   _shadow(67.,25.)
-  var diagonal:=view.begins_with("diag")
-  draw_set_transform(Vector2(0,-1.-absf(walk)*.7),(.065 if view=="diag_front" else -.065)*flip.x if diagonal else 0.,Vector2(flip.x*(.87 if diagonal else 1.),1.))
-  if tex:draw_texture_rect(tex,Rect2(-47,-43,94,58),false)
-  # Existing texture tread facets remain aligned; subtle dust under tracks.
+  preload("res://assets/factions/soviet/soviet_vehicle_art.gd").draw_tank(self,direction,_phase,_actor.velocity.length_squared()>4.)
   if absf(walk)>.3:
    for i in 3:
     draw_circle(Vector2(-22.0+i*20.,11.+absf(walk)*2.),1.8,Color(.70,.61,.41,.23))
-  draw_set_transform(Vector2.ZERO)
  elif id=="sov_dog":
   if not is_instance_valid(_cast):_shadow(32.,12.)
   var diagonal:=view.begins_with("diag")
