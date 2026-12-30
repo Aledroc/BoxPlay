@@ -44,7 +44,11 @@ jobs:
           cat "$RUNNER_TEMP/test3.log"
           grep -Eq '^VIET_AUDIT_RESULT scenario=3 checks=[0-9]+ failures=0' "$RUNNER_TEMP/test3.log"
           test -s "$RUNNER_TEMP/review/delta_roster.png"
+          timeout 160 xvfb-run -a -s "-screen 0 1800x1200x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1770x1100 res://tests/verify_vietnam_visual_world.tscn > "$RUNNER_TEMP/world.log" 2>&1 || { cat "$RUNNER_TEMP/world.log"; exit 1; }
+          cat "$RUNNER_TEMP/world.log"
+          grep -Eq '^DELTA_VISUAL_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/world.log"
+          test -s "$RUNNER_TEMP/review/delta_integrated.png"
       - uses: actions/upload-artifact@v4
         with:
           name: delta-roster-review
-          path: ${{ runner.temp }}/review/delta_roster.png
+          path: ${{ runner.temp }}/review/*.png
