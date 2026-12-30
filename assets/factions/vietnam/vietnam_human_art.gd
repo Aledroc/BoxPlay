@@ -323,7 +323,7 @@ static func _part(n:Node2D,id:String,variant:int,view:String,part:String,key:Str
  else:
   n.draw_set_transform(p*.83,angle,Vector2(flip,1.)*.83)
   n.draw_texture_rect(tex,Rect2(-size*.5,size),false)
-static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float,attack:float,reload:float,role_active:bool=false)->void:
+static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float,attack:float,reload:float,role_active:bool=false,pose_kind:String="",pose_amount:float=0.)->void:
  var wide_hat:=id in ["vn_bamboo","vn_weaver","vn_magpie","vn_thunder"]
  var view:="front"
  if d.y<-.6:view="back" if absf(d.x)<.28 else "back3"
@@ -334,6 +334,9 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var width:=.84 if profile else (.94 if diag else 1.)
  var far_side:="left" if back!=(flip<0.) else "right";var near_side:="right" if far_side=="left" else "left"
  var dy:=bob*.55-(2.3 if role_active and id=="vn_weaver" else 0.);var yaw:=1.4 if profile else .8 if diag else 0.
+ # The 12 part sizes are unchanged. Only the already-articulated pose differs.
+ if id=="vn_thunder" and pose_kind=="guard":dy-=2.2*pose_amount
+ if id=="vn_gong" and pose_kind=="gong":dy+=.8*pose_amount
  var torso_w:=(19.4 if id=="vn_thunder" else (16.2 if id in ["vn_shadow","vn_gong"] else 17.6))*width
  var stride:=1.2 if id=="vn_gong" else .8 if profile else 1.
  if variant==2:_part(n,id,variant,view,"wet_mantle","wet_mantle",Vector2(0,-17.-dy),Vector2(25.5*width,20.),0.,flip)
@@ -354,11 +357,14 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var far_x:=(-7.0*width+yaw*.2)*flip;var near_x:=(7.1*width+yaw*.2)*flip
  var arm_lift:=sin(reload*9.)*2. if reload>0. else absf(walk)*.5
  if role_active:arm_lift+=2.2
+ if id=="vn_thunder" and pose_kind=="guard":arm_lift-=1.6*pose_amount
+ if id=="vn_gong" and pose_kind=="gong":arm_lift+=3.*pose_amount
+ var reach:=pose_amount if id=="vn_shadow" and pose_kind=="tree" else 0.
  var arm_w:=9. if id=="vn_thunder" else 7.7
  if id=="vn_magpie":_part(n,id,variant,view,"role_outer","role_outer",Vector2(-8.1*flip,-23.-dy),Vector2(12.,18.5),-.04*flip,flip)
  if id=="vn_elder":_part(n,id,variant,view,"role_outer","role_outer",Vector2(yaw*.3*flip,-12.5-dy),Vector2(20.*width,11.),0.,flip)
- _part(n,id,variant,view,"upper","upper_arm_"+far_side,Vector2(far_x,-20.-dy),Vector2(arm_w,9.5),-.18*flip,flip,true)
- _part(n,id,variant,view,"fore","forearm_"+far_side,Vector2(far_x+2.7*flip,-15.5-dy-arm_lift),Vector2(7.2,8.5),-.68*flip,flip,true)
+ _part(n,id,variant,view,"upper","upper_arm_"+far_side,Vector2(far_x,-20.-dy-2.5*reach),Vector2(arm_w,9.5),(-.18-.48*reach)*flip,flip,true)
+ _part(n,id,variant,view,"fore","forearm_"+far_side,Vector2(far_x+(2.7-2.*reach)*flip,-15.5-dy-arm_lift-5.0*reach),Vector2(7.2,8.5),(-.68-.80*reach)*flip,flip,true)
  _part(n,id,variant,view,"torso","torso",Vector2(yaw*.3*flip,-19.5-dy),Vector2(torso_w,14.4),0.,flip)
  var head_w:=24.7 if id=="vn_weaver" else 21.3
  if variant==2 and not wide_hat:_part(n,id,variant,view,"wet_cowl","rain_hood",Vector2(yaw*.5*flip,-33.5-dy),Vector2(head_w+3.4,24.5),0.,flip)

@@ -12,7 +12,7 @@ var cue_token:=0
 var cancelled:=false
 static var _cached_label:StyleBoxFlat
 func configure(seconds:float,marker:String)->void:
- duration=maxf(.1,seconds);left=duration;kind=marker;z_index=0
+ duration=maxf(.1,seconds);left=duration;kind=marker;z_index=4
 func cancel()->void:
  cancelled=true;left=minf(left,.18);queue_redraw()
 func _process(delta:float)->void:
@@ -65,7 +65,15 @@ func _draw()->void:
     draw_line(edge,edge-Vector2.from_angle(angle)*4.,tint,1.5,true)
    else:draw_arc(Vector2.ZERO,radius,angle,angle+(.28 if kind=="gong" else .18),5,tint,1.35,true)
   _glyph(Vector2.ZERO,Color(color,.9*fade))
-  _label_at(TITLE[kind],Vector2(0,radius+15.),Color(color,.92*fade))
+  var label:String=TITLE[kind]
+  if kind=="tree":
+   label="ПОДЪЁМ" if progress<.30 else ("ВЕТВИ" if progress<.68 else "СПУСК")
+  elif kind=="gong":
+   var beat:=clampi(floori(progress*3.),0,2)
+   label="ГОНГ %d/3"%(beat+1)
+   for i in 3:
+    draw_rect(Rect2(Vector2(-9.+float(i)*7.,9.),Vector2(5.,2.8)),Color(color,(.95 if i<=beat else .25)*fade))
+  _label_at(label,Vector2(0,radius+15.),Color(color,.92*fade))
  else:
   var y:=-52.
   _glyph(Vector2(0,y),Color(color,.9*fade))
