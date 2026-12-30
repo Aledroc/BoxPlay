@@ -32,9 +32,11 @@ func run()->void:
  var center:=p.global_position+Vector2(490,0)
  var best:=-10000
  var thickets:=w.current_room.get_node_or_null("JungleThickets") as JungleThickets
- for rad in [320.,460.,610.,760.,910.]:
-  for n in 24:
-   var target:=p.global_position+Vector2.from_angle(float(n)*TAU/24.)*float(rad)
+ var targets:Array[Vector2]=[w.plan.extract_pos,w.plan.landing_pos]
+ for base in [w.plan.extract_pos,w.plan.landing_pos]:
+  for rad in [120.,240.,420.,610.,760.]:
+   for n in 16:targets.append(Vector2(base)+Vector2.from_angle(float(n)*TAU/16.)*float(rad))
+ for target in targets:
    var score:=0
    for y in 4:
     for x in 5:
@@ -62,7 +64,7 @@ func run()->void:
    units.append(u)
  for y in 4:label_at(w,center+Vector2(-231.,-118.+62.*float(y)),HABITATS[y])
  for x in 5:label_at(w,center+Vector2(-164.+72.*float(x),-151.),["РЯДОВОЙ","РАЗВЕДЧИК","СВЯЗИСТ","ТЯЖЁЛЫЙ","КОМАНДИР"][x])
- var cam:=Camera2D.new();cam.position=center+Vector2(-34.,-22.);cam.zoom=Vector2.ONE*2.05;add_child(cam);cam.make_current();cam.force_update_scroll()
+ var cam:=Camera2D.new();cam.position=center+Vector2(-34.,-22.);cam.zoom=Vector2.ONE*2.15;add_child(cam);cam.make_current();cam.force_update_scroll()
  await capture("uniform_diag")
  for unit in units:
   unit.facing_direction=Vector2.DOWN;unit.visual_root._last_direction=Vector2.DOWN;unit.visual_root.queue_redraw()
