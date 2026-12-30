@@ -1230,8 +1230,8 @@ func send_client_weapon_action(action_type: String, value: int = 0) -> void:
 # The existing reliable context envelope also carries ordinary E
 # interactions. Only explicit neutral context actions are accepted.
 func send_client_context_action(action_type:String,value:int=0)->void:
-	if action_type not in ["rescue_claim","medical_search","archive_record","rescue_prepare","capture_prepare","dispatch_record","medical_stock"] or not is_client() or get_connected_peer_count()==0:return
-	rpc_client_weapon_action.rpc_id(1,action_type,value if action_type in ["medical_search","archive_record","rescue_prepare","capture_prepare","dispatch_record","medical_stock"] else 0)
+	if action_type not in ["rescue_claim","medical_search","archive_record","rescue_prepare","capture_prepare","dispatch_record","medical_stock","delta_close_marker"] or not is_client() or get_connected_peer_count()==0:return
+	rpc_client_weapon_action.rpc_id(1,action_type,value if action_type in ["medical_search","archive_record","rescue_prepare","capture_prepare","dispatch_record","medical_stock","delta_close_marker"] else 0)
 
 
 func send_client_stratagem(id:String,target:Vector2)->void:

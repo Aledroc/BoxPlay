@@ -5,6 +5,7 @@ const ART:=preload("res://assets/factions/vietnam/trap_marker.svg")
 var visual_replica:=false
 var remaining:=9.
 var spent:=false
+var closed:=false
 var scan_left:=0.
 var source_owner:Node2D
 func _ready()->void:
@@ -28,7 +29,17 @@ func _process(delta:float)->void:
   var nm:=get_node_or_null("/root/NetworkManager")
   if is_instance_valid(nm) and nm.is_host():nm.send_world_event("delta_action_sound",{"cue":"trap","pos":global_position})
   break
+func close_game_marker()->bool:
+ if visual_replica or spent or remaining<=0.:return false
+ spent=true;closed=true;remaining=1.6;z_index=4;queue_redraw()
+ return true
 func _draw()->void:
+ if closed:
+  var tint:=Color("#a8c9a0",clampf(remaining/.35,0.,1.))
+  draw_circle(Vector2.ZERO,11.,Color("#293529",.88))
+  draw_arc(Vector2.ZERO,11.,0.,TAU,24,tint,1.3,true)
+  draw_polyline(PackedVector2Array([Vector2(-5,0),Vector2(-1,4),Vector2(6,-5)]),tint,2.,true)
+  return
  draw_texture_rect(ART,Rect2(Vector2(-17,-12),Vector2(34,24)),false,Color(1.,1.,1.,.55 if spent else 1.))
  if spent:
   draw_arc(Vector2.ZERO,14.,.2,2.4,14,Color("#b7a577",.40),1.2,true)
@@ -46,8 +57,9 @@ func _draw()->void:
  for i in 6:
   var at:=Vector2(-13.+float(i)*5.,21.)
   draw_line(at,at+Vector2(3.,0.),color if i<ticks else Color("#5c5744",.7),1.7,true)
-func network_visual_state()->PackedFloat32Array:return PackedFloat32Array([remaining,1. if spent else 0.])
+func network_visual_state()->PackedFloat32Array:return PackedFloat32Array([remaining,2. if closed else (1. if spent else 0.)])
 func apply_network_presentation(state:PackedFloat32Array)->void:
  if state.size()!=2:return
- remaining=clampf(state[0],0.,9.);spent=state[1]>.5
+ remaining=clampf(state[0],0.,9.);spent=state[1]>.5;closed=state[1]>1.5
+ z_index=4 if closed else 0
  queue_redraw()
