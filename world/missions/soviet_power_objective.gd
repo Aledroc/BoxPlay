@@ -1,3 +1,4 @@
+class_name SovietPowerObjective
 extends MissionObjective
 ## Exclusive fictional regional power-site objective. The two abstract
 ## game checks process independently and never model real circuitry.
@@ -73,19 +74,19 @@ func tick(delta:float)->void:
 func guidance_position()->Vector2:
  if points.size()!=2:return zone
  for i in 2:
-  if ready[i] and not received[i]:return points[i]
- for i in 2:
   if not started[i]:return points[i]
+ for i in 2:
+  if ready[i] and not received[i]:return points[i]
  return zone
 func instruction()->String:
  if done:return "ПОДСТАНЦИЯ ВОССТАНОВЛЕНА"
  if points.size()!=2:return "ПОДОЙДИТЕ К ПОДСТАНЦИИ"
  if received[0] and received[1]:return "3/3 · [E] подпишите акт у центральной панели" if mission.field_terminal_enabled() else "3/3 · подойдите к центральной панели"
  for i in 2:
+  if not started[i]:return ("[E] " if mission.field_terminal_enabled() else "Подойдите · ")+"запустите модуль "+("А" if i==0 else "Б")+" · обработка идёт без вас"
+ for i in 2:
   if ready[i] and not received[i]:
    return "Заберите отчёт "+("А" if i==0 else "Б")+" · подойдите к модулю · получено %d/2"%(int(received[0])+int(received[1]))
- for i in 2:
-  if not started[i]:return ("[E] " if mission.field_terminal_enabled() else "Подойдите · ")+"запустите модуль "+("А" if i==0 else "Б")+" · обработка идёт без вас"
  return "Обработка А: %dс · Б: %dс · можно отойти"%[ceili(timers[0]),ceili(timers[1])]
 func progress_ratio()->float:
  if done:return 1.
