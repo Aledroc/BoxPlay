@@ -1,0 +1,332 @@
+{
+  "canvas": [
+    200,
+    142
+  ],
+  "pixel_scale": 2,
+  "frame_count": 8,
+  "views": {
+    "side": {
+      "layer_order": [
+        "tail",
+        "far_hind_upper",
+        "far_hind_lower",
+        "far_fore_upper",
+        "far_fore_lower",
+        "body",
+        "near_hind_upper",
+        "near_hind_lower",
+        "near_fore_upper",
+        "near_fore_lower",
+        "head"
+      ],
+      "pivots": {
+        "far_hind": [
+          [
+            51,
+            78
+          ],
+          [
+            39,
+            97
+          ]
+        ],
+        "far_fore": [
+          [
+            136,
+            75
+          ],
+          [
+            138,
+            98
+          ]
+        ],
+        "near_hind": [
+          [
+            59,
+            77
+          ],
+          [
+            53,
+            96
+          ]
+        ],
+        "near_fore": [
+          [
+            132,
+            75
+          ],
+          [
+            128,
+            96
+          ]
+        ]
+      },
+      "head": [
+        123,
+        47
+      ],
+      "tail": [
+        50,
+        59
+      ]
+    },
+    "diag_front": {
+      "layer_order": [
+        "tail",
+        "far_hind_upper",
+        "far_hind_lower",
+        "far_fore_upper",
+        "far_fore_lower",
+        "body",
+        "near_hind_upper",
+        "near_hind_lower",
+        "near_fore_upper",
+        "near_fore_lower",
+        "head"
+      ],
+      "pivots": {
+        "far_hind": [
+          [
+            49,
+            82
+          ],
+          [
+            40,
+            97
+          ]
+        ],
+        "far_fore": [
+          [
+            119,
+            84
+          ],
+          [
+            121,
+            103
+          ]
+        ],
+        "near_hind": [
+          [
+            58,
+            77
+          ],
+          [
+            61,
+            97
+          ]
+        ],
+        "near_fore": [
+          [
+            137,
+            80
+          ],
+          [
+            130,
+            101
+          ]
+        ]
+      },
+      "head": [
+        125,
+        46
+      ],
+      "tail": [
+        49,
+        60
+      ]
+    },
+    "front": {
+      "layer_order": [
+        "far_hind_upper",
+        "far_hind_lower",
+        "far_fore_upper",
+        "far_fore_lower",
+        "body",
+        "near_hind_upper",
+        "near_hind_lower",
+        "near_fore_upper",
+        "near_fore_lower",
+        "head"
+      ],
+      "pivots": {
+        "far_hind": [
+          [
+            73,
+            81
+          ],
+          [
+            63,
+            105
+          ]
+        ],
+        "far_fore": [
+          [
+            127,
+            81
+          ],
+          [
+            137,
+            105
+          ]
+        ],
+        "near_hind": [
+          [
+            79,
+            83
+          ],
+          [
+            71,
+            105
+          ]
+        ],
+        "near_fore": [
+          [
+            121,
+            83
+          ],
+          [
+            129,
+            105
+          ]
+        ]
+      },
+      "head": [
+        100,
+        57
+      ],
+      "tail": null
+    },
+    "diag_back": {
+      "layer_order": [
+        "far_hind_upper",
+        "far_hind_lower",
+        "far_fore_upper",
+        "far_fore_lower",
+        "body",
+        "near_hind_upper",
+        "near_hind_lower",
+        "near_fore_upper",
+        "near_fore_lower",
+        "head",
+        "tail"
+      ],
+      "pivots": {
+        "far_hind": [
+          [
+            68,
+            81
+          ],
+          [
+            60,
+            96
+          ]
+        ],
+        "far_fore": [
+          [
+            122,
+            76
+          ],
+          [
+            123,
+            98
+          ]
+        ],
+        "near_hind": [
+          [
+            74,
+            76
+          ],
+          [
+            69,
+            99
+          ]
+        ],
+        "near_fore": [
+          [
+            145,
+            74
+          ],
+          [
+            141,
+            96
+          ]
+        ]
+      },
+      "head": [
+        136,
+        45
+      ],
+      "tail": [
+        62,
+        66
+      ]
+    },
+    "back": {
+      "layer_order": [
+        "head",
+        "far_hind_upper",
+        "far_hind_lower",
+        "far_fore_upper",
+        "far_fore_lower",
+        "body",
+        "near_hind_upper",
+        "near_hind_lower",
+        "near_fore_upper",
+        "near_fore_lower",
+        "tail"
+      ],
+      "pivots": {
+        "far_hind": [
+          [
+            81,
+            67
+          ],
+          [
+            73,
+            96
+          ]
+        ],
+        "far_fore": [
+          [
+            119,
+            67
+          ],
+          [
+            127,
+            96
+          ]
+        ],
+        "near_hind": [
+          [
+            83,
+            90
+          ],
+          [
+            80,
+            109
+          ]
+        ],
+        "near_fore": [
+          [
+            117,
+            90
+          ],
+          [
+            120,
+            109
+          ]
+        ]
+      },
+      "head": [
+        100,
+        45
+      ],
+      "tail": [
+        99,
+        75
+      ]
+    }
+  },
+  "notes": "Reference atlas, not production. Full-canvas transparent cells, pivots in 200x142 art coordinates. Apply upper hip rotation and lower knee rotation; all pivots use original untrimmed same canvas. Names far_hind/far_fore denote opposite visible side limbs; in front/back views use phase pairing by near/far and screen positions. Mirror atlas horizontally for left facing."
+}

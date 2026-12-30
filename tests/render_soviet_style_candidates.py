@@ -49,3 +49,25 @@ place(board,Image.open(root/'assets/missions/op_island_map.jpg').convert('RGBA')
 text(d,(30,875),'Northern region candidate — independently drawn',30)
 place(board,svg(cand/'region_map.svg'),(30,925,1440,755),False)
 board.convert('RGB').save(out/'style_map.jpg',quality=90)
+
+# Art-only articulated dog pose proof; all SVG layers are original art.
+walk=[]
+views=['side','diag_front','front','diag_back','back']
+for f in range(8):
+    frame=Image.new('RGBA',(1250,310),'#1c251a')
+    draw=ImageDraw.Draw(frame)
+    text(draw,(20,12),f'Articulation candidate / trotting pose {f+1}/8',24)
+    for i,view in enumerate(views):
+        x=15+i*248
+        draw.rectangle((x,50,x+235,245),fill='#8b7b55',outline='#c0b087',width=2)
+        text(draw,(x+4,53),view,18)
+        im=svg(cand/'frames'/f'dog_{view}_{f}.svg')
+        im=im.resize((200,142),Image.Resampling.LANCZOS)
+        frame.alpha_composite(im,(x+17,86))
+        small=im.resize((46,34),Image.Resampling.LANCZOS)
+        frame.alpha_composite(small,(x+94,257))
+    walk.append(frame.convert('RGB'))
+walk[0].save(out/'style_walk.gif',save_all=True,append_images=walk[1:],duration=105,loop=0,disposal=2)
+strip=Image.new('RGB',(1250,310*4),'#1c251a')
+for i,f in enumerate([0,2,4,6]): strip.paste(walk[f],(0,i*310))
+strip.save(out/'style_walk.jpg',quality=90)
