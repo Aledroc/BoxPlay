@@ -857,7 +857,7 @@ func instruction() -> String:
 			return "2/4 · Подберите журнал наблюдений"
 		if stage == 2:
 			return "3/4 · Архив %d/3 · сверяйте записи в любом порядке" % int(state.get("archive_step", 0))
-		return "4/4 · Заражённый командир появился"
+		return "4/4 · Командир С-7 появился" if mission.has_method("is_soviet_operation") and mission.is_soviet_operation() else "4/4 · Заражённый командир появился"
 	if mode == "flag":
 		if mission.has_method("field_terminal_enabled") and mission.field_terminal_enabled():
 			if stage<2:

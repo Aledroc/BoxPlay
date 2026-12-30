@@ -169,7 +169,7 @@ func _tick_air(delta:float)->void:
   if _air_released and is_instance_valid(visual_root) and visual_root._attack_anim_timer>0.:
    global_position+=facing_direction*speed*delta;return
   queue_free();return
- if not is_instance_valid(current_target):_find_target()
+ if not is_instance_valid(current_target) or bool(current_target.get("is_dead")):_find_target()
  if not is_instance_valid(current_target):return
  if tell_left>0.:
   _stop();tell_left=maxf(0.,tell_left-delta)
@@ -195,6 +195,12 @@ func apply_wire_pose(pose:Vector3i)->void:
  if before<.05 and pose.x>0:
   if role_id=="sov_air":_cue("Effect.Explosion.wav",.75)
   elif role_id!="sov_dog":_cue(_shot_cue(),.67)
+func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
+ if is_dead:return
+ super.apply_replica_death_visual(fresh_snapshot)
+ if is_instance_valid(visual_root) and is_dead:
+  if fresh_snapshot:visual_root.rotation=.95 if role_id!="sov_tank" else .05
+  else:create_tween().tween_property(visual_root,"rotation",.95 if role_id!="sov_tank" else .05,.25)
 func _play_death_animation()->void:
  if not is_instance_valid(visual_root):queue_free();return
  var t:=create_tween()

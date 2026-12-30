@@ -690,6 +690,7 @@ func rpc_start_match(mode: int, world_index: int, difficulty: int) -> void:
 ## {"name", "difficulty", "difficulty_title", "stations", "modifiers", "seed"}.
 func sync_operation_options(options: Array) -> void:
 	synced_operation_options = options.duplicate(true)
+	synced_operation_index=-1;operation_preparing=false;operation_ready.clear()
 	if is_host() and get_connected_peer_count() > 0:
 		rpc_operation_options.rpc(synced_operation_options)
 	else:
@@ -988,6 +989,7 @@ func start_operation(mission_seed: int, difficulty: int, loadouts: Dictionary) -
 @rpc("authority", "call_local", "reliable")
 func rpc_operation_options(options: Array) -> void:
 	synced_operation_options = options.duplicate(true)
+	synced_operation_index=-1;operation_preparing=false;operation_ready.clear()
 	operation_options_received.emit(synced_operation_options)
 
 

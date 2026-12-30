@@ -4424,6 +4424,7 @@ func spawn_soviet(pos:Vector2,role:String)->SovietUnit:
 	if not packed or not packed.can_instantiate():return null
 	var unit:=packed.instantiate() as SovietUnit
 	unit.role_id=role;unit.position=entities.to_local(pos)
+	if role=="sov_air":unit.set_meta("director_transient",true)
 	var biome:=1
 	if is_instance_valid(current_room) and current_room.has_method("get_biome_at"):
 		biome=preload("res://assets/characters/enemy_reference_rig.gd").biome_code(current_room.get_biome_at(pos))

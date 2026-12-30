@@ -189,6 +189,7 @@ static func _generate(seed_value: int, difficulty_index: int, station_count: int
 	# 2. Shuffle objective pool so tasks rarely repeat inside one run.
 	var pool: Array[Dictionary] = []
 	pool.append_array(SovietFaction.operation_pool() if soviet else MissionTypes.OBJECTIVES)
+	if soviet and difficulty_index<4:pool=pool.filter(func(item):return str(item.mode)!="boss")
 	_shuffle(pool, rng)
 	# Both variants use the same gun. Keep only the first one drawn.
 	var has_gun := false

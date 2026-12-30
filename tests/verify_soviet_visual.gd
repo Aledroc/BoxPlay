@@ -42,10 +42,10 @@ func run()->void:
     if ui:ui.hide()
   ck(is_instance_valid(p.visual_root),"real VisualRoot "+id)
   actors.append(p);label(TITLES[i],anchor(i)+Vector2(-72,17),144,10)
- for d in 3:
-  var direction:Vector2=[Vector2.DOWN,Vector2.RIGHT,Vector2.UP][d]
-  var name:String=["front","side","back"][d]
-  heading.text="BLACK LOTUS / "+["СПЕРЕДИ","СБОКУ","СЗАДИ"][d]+" / ОДИН МАСШТАБ"
+ for d in 5:
+  var direction:Vector2=[Vector2.DOWN,Vector2.RIGHT,Vector2.UP,Vector2(.707,.707),Vector2(.707,-.707)][d]
+  var name:String=["front","side","back","diag_front","diag_back"][d]
+  heading.text="BLACK LOTUS / "+["СПЕРЕДИ","СБОКУ","СЗАДИ","ТРИ ЧЕТВЕРТИ","СЗАДИ ТРИ ЧЕТВЕРТИ"][d]+" / ОДИН МАСШТАБ"
   for p in actors:p.facing_direction=direction;p.velocity=Vector2.ZERO
   for n in 10:await get_tree().process_frame
   var image:Image=await capture(name)
@@ -74,10 +74,24 @@ func run()->void:
      if profile(ga,i).shape!=profile(gb,i).shape:varied+=1
     ck(varied>=4,"visible locomotion")
    for p in actors:p.velocity=Vector2.ZERO
-   for i in 8:
+   for i in 7:
     var e:=actors[i] as SovietUnit;e.tell_left=e.tell_duration*.5;e.visual_root._attack_anim_timer=.22
    await capture("attack")
    for i in 8:actors[i].set("tell_left",0.)
+ # Render the actual shared operation screen, with the separate selected region.
+ for actor in actors:actor.hide()
+ var screen:=load("res://screens/screen_operation.tscn").instantiate() as ScreenOperation
+ var ui:=CanvasLayer.new();add_child(ui);ui.add_child(screen);screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ var options:Array=[]
+ for index in 4:
+  var seed:=SovietFaction.mark_seed(700+index,true)
+  var summary:=MissionGenerator.generate_summary(seed,5)
+  options.append({"name":summary.name,"difficulty":5,"difficulty_title":"КАПИТАН","stations":summary.station_count,"seed":seed})
+ screen.open_operation(options,true);screen.set_selected_mission(0)
+ for n in 10:await get_tree().process_frame
+ ck(screen._front_buttons[1].button_pressed and screen._board_art.texture.resource_path.contains("region_map"),"real region switch")
+ ck(screen._op_modifiers_label.text.contains("СОВЕТСКИЕ"),"faction in operation briefing")
+ await capture("region")
  print("SOV_VISUAL_RESULT failures=",failures," checks=",checks," output=",dst)
  get_tree().quit(0 if failures==0 else 1)
 func capture(name:String)->Image:

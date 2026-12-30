@@ -1623,6 +1623,8 @@ func _on_lobby_settings_updated(mode: int, world_idx: int, diff: int) -> void:
 func _on_network_operation_options(options: Array) -> void:
 	if not options.is_empty():_soviet_front=SovietFaction.from_seed(int(options[0].get("seed",0)))==SovietFaction.SOVIET
 	_operation_options = options
+	_selected_operation=-1;_loadout_phase_started=false;_all_ready_sent=false;_local_ready=false
+	if _loadout_screen:_loadout_screen.hide()
 	_show_operation_options(options)
 
 

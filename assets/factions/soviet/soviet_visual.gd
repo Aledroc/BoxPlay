@@ -45,6 +45,12 @@ func _leg(base:Vector2,swing:float,palette:Color,scale_factor:float=1.)->void:
  var w:=2.8*scale_factor
  _body_part(PackedVector2Array([base+Vector2(-w,0),base+Vector2(w,0),knee+Vector2(w,0),foot+Vector2(w*.65,0),foot+Vector2(-w*.8,0),knee+Vector2(-w,0)]),palette)
  _body_part(PackedVector2Array([foot+Vector2(-w,-2),foot+Vector2(w,-2),foot+Vector2(w+1.5,2),foot+Vector2(-w-1,2)]),BOOT)
+func _paw(base:Vector2,swing:float,palette:Color,far:bool=false)->void:
+ var knee:=base+Vector2(swing*.42,6.)
+ var paw:=base+Vector2(swing,11.)
+ var w:=2.1 if far else 2.8
+ _body_part(PackedVector2Array([base+Vector2(-w,0),base+Vector2(w,0),knee+Vector2(w*.7,0),paw+Vector2(w*.6,-1),paw+Vector2(-w*.8,-1),knee+Vector2(-w*.6,0)]),palette)
+ _body_part(PackedVector2Array([paw+Vector2(-w,-1),paw+Vector2(w,-1),paw+Vector2(w+1,1.8),paw+Vector2(-w-1,1.8)]),palette.darkened(.22))
 func _shadow(width:float,depth:float)->void:
  # Slanted body silhouette, never a solid black circle.
  draw_colored_polygon(PackedVector2Array([Vector2(-width*.55,-depth*.4),Vector2(width*.4,-depth*.55),Vector2(width*.95,depth*.7),Vector2(-width*.2,depth*.85)]),Color(.12,.13,.09,.19))
@@ -54,7 +60,9 @@ func _draw()->void:
  var variant:int=_actor._appearance_variant
  var direction:=_last_direction
  var view:="side" if absf(direction.x)>.52 else ("front" if direction.y>=0. else "back")
- var mirror:=view=="side" and direction.x<0.
+ if id in ["sov_tank","sov_dog"] and absf(direction.x)>.38 and absf(direction.y)>.38:
+  view="diag_front" if direction.y>0. else "diag_back"
+ var mirror:=view in ["side","diag_front","diag_back"] and direction.x<0.
  var flip:=Vector2(-1,1) if mirror else Vector2.ONE
  var walk:=sin(_phase) if _actor.velocity.length_squared()>4. else 0.
  var bob:=absf(walk)*1.3
@@ -65,7 +73,7 @@ func _draw()->void:
   if air:
    _shadow(46.,18.)
    draw_set_transform(Vector2(0,-95),direction.angle()+PI*.5)
-   draw_texture_rect(air,Rect2(-44,-44,88,88),false)
+   draw_texture_rect(air,Rect2(-42,-39,84,78),false)
    draw_set_transform(Vector2.ZERO)
   if tell>0.:
    draw_circle(Vector2.ZERO,_actor.attack_range,Color(.7,.47,.23,.09))
@@ -76,32 +84,28 @@ func _draw()->void:
  if id=="sov_tank":
   _shadow(67.,25.)
   draw_set_transform(Vector2(0,-1.-absf(walk)*.7),0.,flip)
-  if tex:draw_texture_rect(tex,Rect2(-43,-40,86,55),false)
-  for i in 4:
-   var y:=4.+posmod(i*5+int(_phase*4.),20)
-   draw_line(Vector2(-36,y*.32),Vector2(-29,y*.32),Color("#aa9d73"),1.2)
-   draw_line(Vector2(27,y*.32),Vector2(35,y*.32),Color("#aa9d73"),1.2)
+  if tex:draw_texture_rect(tex,Rect2(-47,-43,94,58),false)
+  # Existing texture tread facets remain aligned; subtle dust under tracks.
+  if absf(walk)>.3:
+   for i in 3:
+    draw_circle(Vector2(-22.0+i*20.,11.+absf(walk)*2.),1.8,Color(.70,.61,.41,.23))
   draw_set_transform(Vector2.ZERO)
  elif id=="sov_dog":
   if not is_instance_valid(_cast):_shadow(32.,12.)
   draw_set_transform(Vector2.ZERO,0.,flip)
-  var stride:=walk*3.1
-  _leg(Vector2(-13,-12.-bob),stride,Color("#665a43"),.72)
-  _leg(Vector2(8,-12.-bob),-stride,Color("#665a43"),.72)
-  if tex:draw_texture_rect(tex,Rect2(-24,-30-bob,48,34),false)
-  _leg(Vector2(-8,-11.-bob),-stride,Color("#99815f"),.72)
-  _leg(Vector2(15,-11.-bob),stride,Color("#99815f"),.72)
+  var stride:=walk*3.4
+  var side_view:=view in ["side","diag_front","diag_back"]
+  var rear_a:=Vector2(-15.,-13.-bob) if side_view else Vector2(-11.,-15.-bob)
+  var rear_b:=Vector2(8.,-13.-bob) if side_view else Vector2(11.,-15.-bob)
+  _paw(rear_a,stride,Color("#67543a"),true)
+  _paw(rear_b,-stride,Color("#67543a"),true)
+  if tex:draw_texture_rect(tex,Rect2(-23,-31-bob,46,27),false)
+  _paw(Vector2(-10.,-10.-bob),-stride,Color("#a58a61"))
+  _paw(Vector2(13. if side_view else 9.,-10.-bob),stride,Color("#a58a61"))
   draw_set_transform(Vector2.ZERO)
  else:
-  if not is_instance_valid(_cast):_shadow(22.,9.)
-  draw_set_transform(Vector2.ZERO,0.,flip)
-  var leg_color:=Color("#706c53") if variant==0 else Color("#8b7959")
-  _leg(Vector2(-5.4,-12.-bob),walk*4.1,leg_color)
-  _leg(Vector2(6.0,-12.-bob),-walk*4.1,leg_color.darkened(.13))
-  var recoil:=Vector2(-attack*2.7,-bob)
-  if _actor.reload_left>0.:recoil.y+=2.5*sin(_actor.reload_left*4.)
-  if tex:draw_texture_rect(tex,Rect2(Vector2(-16,-42)+recoil,Vector2(32,34)),false)
-  draw_set_transform(Vector2.ZERO)
+  if not is_instance_valid(_cast):_shadow(19.,8.)
+  preload("res://assets/factions/soviet/soviet_human_art.gd").render(self,id,variant,direction,walk,bob,attack,_actor.reload_left)
  if tell>0.:
   # Clearly visible fictional anticipation cue above the unit, not a trajectory.
   var height:=54. if id!="sov_tank" else 48.
@@ -110,7 +114,7 @@ func _draw()->void:
   draw_arc(p,7.,-PI*.5,-PI*.5+TAU*(1.-tell),18,Color("#f2c77f"),2.,true)
   draw_circle(p,1.8,Color("#bd8246"))
  if attack>.12 and id!="sov_dog":
-  var origin:=direction*(39. if id=="sov_tank" else 19.)+Vector2(0,-11.)
+  var origin:=direction*(34. if id=="sov_tank" else 12.)+Vector2(0,-22. if id=="sov_tank" else -19.)
   draw_colored_polygon(PackedVector2Array([origin,origin+direction*8.+direction.orthogonal()*3.,origin+direction*13.,origin+direction*8.-direction.orthogonal()*3.]),Color(1.,.79,.43,attack*.82))
  if id=="sov_tank" and _actor.health<_actor.max_health:
   var ratio:float=clampf(_actor.health/maxf(1.,_actor.max_health),0.,1.)
