@@ -1,0 +1,44 @@
+import os, io, pathlib, xml.etree.ElementTree as ET
+from PIL import Image, ImageDraw, ImageFont
+import cairosvg
+root=pathlib.Path('.')
+cand=root/'assets/factions/soviet/style_candidates'
+out=pathlib.Path(os.environ['RUNNER_TEMP'])
+def svg(path): return Image.open(io.BytesIO(cairosvg.svg2png(url=str(path)))).convert('RGBA')
+def crop(im):
+    bb=im.getbbox()
+    return im.crop(bb) if bb else im
+def place(canvas,im,box,trim=True):
+    if trim: im=crop(im)
+    im.thumbnail((box[2],box[3]),Image.Resampling.LANCZOS)
+    canvas.alpha_composite(im,(box[0]+(box[2]-im.width)//2,box[1]+(box[3]-im.height)//2))
+def text(d,xy,s,size=25,fill='#e8d1a0'):
+    d.text(xy,s,font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',size),fill=fill)
+# Actual first native jeep atlas frame, not icon art.
+source=ET.parse(root/'assets/missions/jeep.svg').getroot()
+frame=source[0][0]
+ET.register_namespace('','http://www.w3.org/2000/svg')
+wrapper=ET.Element('{http://www.w3.org/2000/svg}svg',{'viewBox':'0 0 144 144','width':'432','height':'432'})
+wrapper.append(frame)
+native_jeep=Image.open(io.BytesIO(cairosvg.svg2png(bytestring=ET.tostring(wrapper)))).convert('RGBA')
+native_heli=Image.open(root/'assets/missions/op_helicopter.png').convert('RGBA')
+board=Image.new('RGBA',(1600,1200),'#1c251a');d=ImageDraw.Draw(board)
+text(d,(25,18),'BLACK LOTUS / STYLE REVIEW — CANDIDATES, NOT FINAL ASSETS',29)
+for col,name in enumerate(['side','diag_front','front','diag_back','back']):
+    x=20+col*315
+    text(d,(x+8,80),name,20)
+    for y,prefix in [(110,'sov_dog_0'),(340,'sov_tank_0')]:
+        d.rectangle((x,y,x+298,y+210),fill='#8b7b55',outline='#c0b087',width=2)
+        place(board,svg(cand/f'{prefix}_{name}.svg'),(x+10,y+8,278,194))
+for i,(label,im) in enumerate([('candidate aircraft',svg(cand/'sov_air_0_side.svg')),('native helicopter',native_heli),('native jeep frame',native_jeep)]):
+    x=30+i*525;y=625
+    d.rectangle((x,y,x+490,y+510),fill='#8b7b55',outline='#c0b087',width=2)
+    text(d,(x+10,y+10),label,20)
+    place(board,im,(x+20,y+48,450,430))
+board.convert('RGB').save(out/'style_units.jpg',quality=90)
+board=Image.new('RGBA',(1500,1700),'#1c251a');d=ImageDraw.Draw(board)
+text(d,(30,20),'Native campaign board (reference)',30)
+place(board,Image.open(root/'assets/missions/op_island_map.jpg').convert('RGBA'),(30,65,1440,810),False)
+text(d,(30,875),'Northern region candidate — independently drawn',30)
+place(board,svg(cand/'region_map.svg'),(30,925,1440,755),False)
+board.convert('RGB').save(out/'style_map.jpg',quality=90)

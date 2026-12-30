@@ -1,0 +1,17 @@
+name: Soviet style candidate art comparison
+on:
+  push:
+    branches: [qa/soviet-style]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python -m pip install --quiet cairosvg Pillow
+          python tests/render_soviet_style_candidates.py
+          for name in style_units style_map; do
+            base64 -w 2048 "$RUNNER_TEMP/$name.jpg" | sed "s/^/STYLE_IMAGE $name /"
+          done
