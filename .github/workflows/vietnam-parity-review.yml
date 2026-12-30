@@ -1,4 +1,4 @@
-name: Delta integrated parity: three gameplay scenarios
+name: "Delta integrated parity: three gameplay scenarios"
 on:
   push:
     branches: [qa/vietnam-parity-review]
