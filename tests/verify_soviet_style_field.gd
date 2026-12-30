@@ -21,21 +21,21 @@ func run()->void:
  w.difficulty_index=7
  add_child(w)
  for n in 10:await get_tree().process_frame
- w.set_process(false);w._end_intro();w.phase="station"
+ w.set_process(false);w.set_physics_process(false);w._end_intro();w.phase="station"
  native=w._get_local_player()
- native.set_physics_process(false);native.use_mouse_aim=false
+ native.set_physics_process(false);native.use_mouse_aim=false;native.skin_id="leon"
  var center:=native.global_position
  for e in w.enemies():e.queue_free()
- native.global_position=center+Vector2(-55,18)
+ native.global_position=center+Vector2(0,20)
  native.facing_direction=Vector2(.707,.707)
  var ids:=["sov_rifle","sov_scout","sov_radio","sov_guard","sov_officer"]
  for i in ids.size():
-  var u:=w.spawn_soviet(center+Vector2(-55.+float(i)*44.,-26.),ids[i])
+  var u:=w.spawn_soviet(center+Vector2(-88.+float(i)*44.,-26.),ids[i])
   u.set_physics_process(false);u.facing_direction=Vector2(.707,.707);units.append(u)
  w.camera.position_smoothing_enabled=false
  w.camera.offset=Vector2.ZERO
- w.camera.global_position=center+Vector2(35,-32)
- w.camera.zoom=Vector2.ONE*2.9
+ w.camera.global_position=center+Vector2(0,-17)
+ w.camera.zoom=Vector2.ONE*2.3
  w.camera.reset_smoothing()
  for n in 8:await get_tree().process_frame
  await frame("field_diag")
