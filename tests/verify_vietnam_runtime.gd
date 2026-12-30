@@ -73,6 +73,15 @@ func run()->void:
   ck(gong.event_kind=="gong" and gong.warning_left>1. and p.health==hp,"clearly warned game event")
   p.global_position=center+Vector2(140.,0.);gong._physics_process(1.4)
   ck(gong.is_dead and p.health==hp,"leaving marked game area avoids damage")
+  var magpie:=w.spawn_vietnam(center+Vector2(70.,0.),"vn_magpie");magpie.set_physics_process(false)
+  var ally:=w.spawn_vietnam(center+Vector2(75.,0.),"vn_bamboo");ally.set_physics_process(false);ally.action_clock=2.
+  magpie._begin_warning("support",magpie.global_position,.8);magpie._complete_game_event()
+  ck(ally.role_buff_active(),"magpie actual local support on allied NPC")
+  var elder:=w.spawn_vietnam(center+Vector2(80.,0.),"vn_elder");elder.set_physics_process(false)
+  elder._begin_warning("command",elder.global_position,.8);elder._complete_game_event()
+  ck(ally.action_clock<=.6,"elder actual distinct team game signal")
+  var heavy:=w.spawn_vietnam(center+Vector2(85.,0.),"vn_thunder");heavy.set_physics_process(false);heavy.role_clock=0.;heavy.health=heavy.max_health*.5
+  heavy.take_damage(5.,p);ck(heavy.role_guard_active(),"heavy visible temporary game brace")
   for id in ["gong_1","gong_2","gong_3","call_1","call_2","call_3","hurt_1","hurt_2","tree","trap","finish"]:
    var audio:=load("res://assets/factions/vietnam/audio/"+id+".wav") as AudioStream
    ck(is_instance_valid(audio) and audio.get_length()>.1,"imported unique draft cue "+id)

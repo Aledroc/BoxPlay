@@ -37,7 +37,7 @@ func _process(delta:float)->void:
 func refresh_human_pose()->void:
  if not is_instance_valid(_actor) or not is_instance_valid(_body_rig):return
  var walk:=sin(_phase) if _actor.velocity.length_squared()>4. else 0.
- var active:=_actor.role_visual_active()
+ var active:=_actor.role_visual_active() or _actor.role_guard_active()
  var signature:Array=[_last_direction,walk,_attack_anim_timer,_actor._appearance_variant,_actor.limb_mask,active]
  if signature==_last_pose:return
  _last_pose=signature
@@ -46,6 +46,10 @@ func refresh_human_pose()->void:
  _body_rig.end_frame()
 func _draw()->void:
  if not is_instance_valid(_actor) or _actor.is_dead:return
+ if _actor.role_buff_active():
+  draw_arc(Vector2.ZERO,13.,0.,TAU,24,Color("#9aab79"),1.1,true)
+ if _actor.role_guard_active():
+  draw_arc(Vector2.ZERO,15.,PI*.15,PI*.85,20,Color("#b2b49a"),1.5,true)
  if _actor.role_visual_active():
   var fraction:float=_actor.warning_fraction()
   var color:=Color("#d3ae65")

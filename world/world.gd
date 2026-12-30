@@ -1087,7 +1087,7 @@ func _append_enemy_action_pose(packet:PackedByteArray,id:int,node:CreatureBase)-
 	if node is VietnamUnit:
 		attack=mini(attack,127)
 		special=(clampi(roundi(127.*node.warning_fraction()),1,127) if node.role_visual_active() else 0)|(128 if node.is_burning() else 0)
-		cast_release=1 if node.role_tree_active() else 0
+		cast_release=(1 if node.role_tree_active() else 0)|(2 if node.role_buff_active() else 0)|(4 if node.role_guard_active() else 0)
 	elif node is SovietUnit:
 		# Beta protocol 156: keep the compact record. High bits represent
 		# presentation-only role state; the guest never runs ability logic.
