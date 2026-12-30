@@ -449,10 +449,10 @@ func _build_operation_phase() -> void:
 	info_vb.add_child(_op_modifiers_label)
 	var preview_plate:=PanelContainer.new()
 	preview_plate.clip_contents=true
-	preview_plate.custom_minimum_size=Vector2(0,100)
+	preview_plate.custom_minimum_size=Vector2(0,88)
 	preview_plate.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#171f14"),Color("#8b7b4a"),1,0,0,0))
 	info_vb.add_child(preview_plate)
-	var preview_root:=Control.new();preview_root.custom_minimum_size=Vector2(0,100);preview_root.clip_contents=true
+	var preview_root:=Control.new();preview_root.custom_minimum_size=Vector2(0,88);preview_root.clip_contents=true
 	preview_plate.add_child(preview_root)
 	_sector_preview=TextureRect.new();_sector_preview.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_sector_preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;_sector_preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
