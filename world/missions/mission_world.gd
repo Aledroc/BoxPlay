@@ -4546,7 +4546,9 @@ func _request_delta_close(actor:PlayerEntity)->bool:
 		if net_id==null:return false
 		get_node("/root/NetworkManager").send_client_context_action("delta_close_marker",int(net_id))
 		return true
-	return _perform_delta_close(actor,marker)
+	var confirmed:=_perform_delta_close(actor,marker)
+	if confirmed and is_instance_valid(_delta_close_prompt):_delta_close_prompt.hide()
+	return confirmed
 
 func _update_delta_close_prompt(actor:PlayerEntity)->void:
 	if is_instance_valid(_delta_close_prompt):_delta_close_prompt.hide()
@@ -4555,7 +4557,7 @@ func _update_delta_close_prompt(actor:PlayerEntity)->void:
 	var marker:=_nearest_delta_close(actor)
 	if not is_instance_valid(marker) or not _delta_close_context(actor):return
 	if not is_instance_valid(_delta_close_prompt):_delta_close_prompt=_make_field_action_prompt("DeltaCloseMarkerPrompt")
-	_place_field_action_prompt(_delta_close_prompt,"[E] ЗАКРЫТЬ ЗОНУ",marker.global_position,-39.)
+	_place_field_action_prompt(_delta_close_prompt,"[E] ЗАКРЫТЬ ЗОНУ",marker.global_position,-51.)
 
 func spawn_delta_trap(point:Vector2,owner:Node2D)->DeltaTrapEffect:
 	if _is_lan_client() or not point.is_finite() or not is_instance_valid(entities):return null

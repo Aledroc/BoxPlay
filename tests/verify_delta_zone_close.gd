@@ -104,6 +104,8 @@ func run()->void:
  var event:=InputEventKey.new();event.keycode=KEY_E;event.pressed=true
  w._input(event)
  ck(active.closed and active.spent,"ordinary E closes only the offered digital marker")
+ w._update_delta_close_prompt(p)
+ ck(not w._delta_close_prompt.visible,"offer disappears after confirmation")
  await capture("delta_close_after")
  p.global_position=origin2
  await get_tree().create_timer(.25).timeout

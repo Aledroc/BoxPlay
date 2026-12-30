@@ -31,7 +31,7 @@ func _process(delta:float)->void:
   break
 func close_game_marker()->bool:
  if visual_replica or spent or remaining<=0.:return false
- spent=true;closed=true;remaining=1.6;queue_redraw()
+ spent=true;closed=true;remaining=1.6;z_index=4;queue_redraw()
  return true
 func _draw()->void:
  if closed:
@@ -66,4 +66,5 @@ func network_visual_state()->PackedFloat32Array:return PackedFloat32Array([remai
 func apply_network_presentation(state:PackedFloat32Array)->void:
  if state.size()!=2:return
  remaining=clampf(state[0],0.,9.);spent=state[1]>.5;closed=state[1]>1.5
+ z_index=4 if closed else 0
  queue_redraw()
