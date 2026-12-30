@@ -51,6 +51,7 @@ jobs:
       - name: Record actual GL evidence
         run: |
           set -euo pipefail
+          python3 -m pip install --quiet Pillow
           python3 - <<'PY'
           from PIL import Image
           import os,base64,io
@@ -62,6 +63,7 @@ jobs:
               for i in range(0,len(s),8000): print('DELTA_FRAME '+n+' '+s[i:i+8000])
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: delta-roster-review
           path: ${{ runner.temp }}/review/*.png
