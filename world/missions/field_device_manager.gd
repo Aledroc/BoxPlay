@@ -54,7 +54,7 @@ func _wire_half_span(r:Dictionary)->float:return 84. if _tier(r,"b",1) else 68.
 func _wire_contact(r:Dictionary,point:Vector2)->bool:
  var d:=point-Vector2(r.pos)
  return absf(d.x)<=_wire_half_span(r) and absf(d.y)<=17.
-func _wire_crossed(r:Dictionary,z:ZombieEntity)->bool:
+func _wire_crossed(r:Dictionary,z:CreatureBase)->bool:
  var at:=z.global_position
  if _wire_contact(r,at):return true
  if bool(r.get("wire_first",false)):return false
@@ -200,7 +200,7 @@ func tick(dt:float)->void:
    scan_timer=.5
    var scan_needed:bool=devices.values().any(func(r):return bool(r.active) and (r.kind in ["field_lure","signal_decoy"] or _ward(r))) or not lure_members.is_empty()
    if scan_needed:
-    var actors:Array=get_tree().get_nodes_in_group("zombies")
+    var actors:Array=world.enemies() if world.is_soviet_operation() else get_tree().get_nodes_in_group("zombies")
     _update_lures(actors)
     _update_wards(actors)
    else:_wire_previous.clear()
@@ -274,14 +274,18 @@ func _release_lure(id:int)->void:
  lure_members.erase(id)
 
 # Fictional game effects: lotus remains non-damaging; the illustrated
-# wire uses a bounded contact effect. Once per distinct infected actor.
+# wire uses a bounded contact effect. Once per eligible game actor.
+func _ward_actor(z:Variant)->bool:
+ if not is_instance_valid(z) or not z is CreatureBase or z.is_dead or z.is_ground_emerging():return false
+ if z is ZombieEntity:return z.monster_id not in ["queen","tank"]
+ return world.is_soviet_operation() and z is SovietUnit and z.role_id not in ["sov_tank","sov_air"]
 func _update_wards(actors:Array)->void:
  for id in devices:
   var r:Dictionary=devices[id]
   if not _ward(r) or not r.active or _empty(r):continue
   var status:StringName=DamageSystem.STATUS_STUN if r.kind=="field_lotus" else DamageSystem.STATUS_SLOW
   for z in actors:
-   if not z is ZombieEntity or z.is_dead or z.is_ground_emerging() or z.monster_id in ["queen","tank"]:continue
+   if not _ward_actor(z):continue
    if r.seen.has(z.get_instance_id()):continue
    if r.kind=="field_stasis":
     if ("submerged" in z and z.submerged) or not _wire_crossed(r,z):continue
@@ -301,7 +305,7 @@ func _update_wards(actors:Array)->void:
  _wire_previous.clear()
  if devices.values().any(func(row):return row.kind=="field_stasis" and bool(row.active)):
   for z in actors:
-   if z is ZombieEntity and not z.is_dead:_wire_previous[z.get_instance_id()]=z.global_position
+   if _ward_actor(z):_wire_previous[z.get_instance_id()]=z.global_position
 func _expire_ward(r:Dictionary)->void:
  var was_available:bool=int(r.reserve)>0 or bool(r.active)
  r.reserve=0;r.remaining=0.;r.active=false;r.operator=0;r.warmup=0.
@@ -310,8 +314,18 @@ func _expire_ward(r:Dictionary)->void:
 # Game-only burst. The mission host applies the virtual health event once;
 # the existing disappearing marker replicates the visual and sound.
 func _signal_game_burst(r:Dictionary)->void:
+ if world._is_lan_client():return
  var owner:=world._get_player_by_index(int(r.get("source_slot",0)))
  var center:Vector2=r.pos
+ if world.is_soviet_operation():
+  # Living opponents never follow the lure. Its final arcade effect instead
+  # gives a brief, visible control window on lightweight game actors.
+  for z in world.enemies():
+   if not _ward_actor(z) or not z is SovietUnit:continue
+   if z.global_position.distance_squared_to(center)>SIGNAL_BURST_AREA*SIGNAL_BURST_AREA:continue
+   z.apply_status(DamageSystem.STATUS_STUN,1.8)
+   z.take_damage(minf(60.,z.max_health*.40),owner,Vector2.ZERO)
+  return
  for z in get_tree().get_nodes_in_group("zombies"):
   if not z is ZombieEntity or z.is_dead or z.is_ground_emerging():continue
   if z.monster_id=="queen" or ("submerged" in z and z.submerged):continue

@@ -104,7 +104,7 @@ func front(soviet:bool)->void:
   actor.queue_free()
   await get_tree().process_frame
  ck(emerged==0 if soviet else emerged>0,"faction emergence policy")
- ck(not ward_applied if soviet else ward_applied,"current field lotus compatibility baseline")
+ ck(ward_applied,"field lotus works on both foot factions")
  ck(not limb if soviet else limb,"body rig policy")
  ck(w.is_soviet_operation()==soviet,"full plan faction")
  ck((w.current_room.get_node_or_null("NorthernFrontDressing")!=null)==soviet,"regional signage isolated")

@@ -804,7 +804,7 @@ func _refresh_weapon_preview()->void:
 		_weapon_preview_class.text="СНАРЯЖЕНИЕ
 ЗВУКОВАЯ ПРИМАНКА"
 		_weapon_preview_stats.text="НА ВЫСАДКУ · %s ШТ.
-ДЛИТЕЛЬНОСТЬ СИГНАЛА %.1f с · БЕЗ УРОНА"%[reserve,8.0*weapon.game_effect_time_mult]
+СИГНАЛ %.1f с · ЭФФЕКТ В ФИНАЛЕ"%[reserve,8.0*weapon.game_effect_time_mult]
 	var resolved:=WeaponData.resolve_id(_selected_id)
 	for path in ["res://assets/weapons/held_hd/"+_selected_id+".png","res://assets/weapons/held_hd/"+resolved+".png",WeaponData.get_icon_path(_selected_id)]:
 		if not path.is_empty() and ResourceLoader.exists(path):
