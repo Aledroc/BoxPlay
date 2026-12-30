@@ -841,7 +841,11 @@ func _equip_operation_actor(p:PlayerEntity,local:PlayerEntity)->void:
 	p.apply_squad_preparation(squad_support_ids)
 	if strict_operation_slots:
 		# The launch packet already contains every accepted player's cards.
-		var picked:Array=nm.operation_loadouts.get(p.player_index,["shotgun","pistol","grenade"]) if nm else local_loadout
+		var picked:Array=(nm.operation_loadouts.get(p.player_index,["ithaca_37","m1911","m26"]) if nm else local_loadout).duplicate()
+		# Migrate old saved operation IDs on both peers, not the legacy arcade factories.
+		const OPERATION_ALIASES:Dictionary={"shotgun":"ithaca_37","pistol":"m1911","grenade":"m26"}
+		for i in picked.size():
+			picked[i]=str(OPERATION_ALIASES.get(str(picked[i]),picked[i]))
 		p.configure_operation_slots(picked,_is_lan_client())
 		return
 	# Every host-owned operative gets their own accepted preparation list.
