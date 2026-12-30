@@ -39,3 +39,23 @@ jobs:
           done
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/preview.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
           exit "$status"
+      - name: Real mission field comparison at common camera scale
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/style-home" XDG_DATA_HOME="$RUNNER_TEMP/style-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/style-home/config"
+          status=0
+          BL_SOV_VISUAL_OUTPUT="$RUNNER_TEMP/previews" LIBGL_ALWAYS_SOFTWARE=1 timeout 130 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --fixed-fps 30 res://tests/verify_soviet_style_field.tscn > "$RUNNER_TEMP/field.log" 2>&1 || status=1
+          cat "$RUNNER_TEMP/field.log"
+          for view in field_diag field_side; do
+            if test -s "$RUNNER_TEMP/previews/$view.png"; then
+              ffmpeg -v error -y -i "$RUNNER_TEMP/previews/$view.png" -q:v 3 "$RUNNER_TEMP/previews/$view.jpg"
+              base64 -w 2048 "$RUNNER_TEMP/previews/$view.jpg" | sed "s/^/CANDIDATE_IMAGE $view /"
+            fi
+          done
+          if test -s "$RUNNER_TEMP/previews/field_walk_023.png"; then
+            ffmpeg -v error -y -framerate 15 -i "$RUNNER_TEMP/previews/field_walk_%03d.png" -vf scale=960:-2 -c:v libx264 -pix_fmt yuv420p -crf 24 "$RUNNER_TEMP/previews/walk.mp4"
+            base64 -w 2048 "$RUNNER_TEMP/previews/walk.mp4" | sed 's/^/CANDIDATE_VIDEO walk /'
+          fi
+          grep -q '^SOV_FIELD_PREVIEW_PASS' "$RUNNER_TEMP/field.log" || status=1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/field.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
+          exit "$status"

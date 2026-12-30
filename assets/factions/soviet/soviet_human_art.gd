@@ -11,10 +11,11 @@ const PALETTES={
  "sov_guard":["#545c47","#818871","#383d31","#505a48","#838b71"],
  "sov_officer":["#797254","#a49c6f","#514c34","#625a40","#9f9263"]
 }
-static func _tex(k:String,body:String)->Texture2D:
+static func _tex(k:String,body:String,wide:bool=false)->Texture2D:
  if _cache.has(k):return _cache[k]
  var img:=Image.new()
- var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g stroke="'+INK+'" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round">'+body+'</g></svg>'
+ var canvas:=' width="120" height="38" viewBox="0 0 120 38"' if wide else ' width="32" height="32" viewBox="0 0 32 32"'
+ var svg:='<svg xmlns="http://www.w3.org/2000/svg"'+canvas+'><g stroke="'+INK+'" stroke-width="'+("2.0" if wide else "1.85")+'" stroke-linejoin="round" stroke-linecap="round">'+body+'</g></svg>'
  if img.load_svg_from_string(svg,3.0)!=OK:return null
  var t:=ImageTexture.create_from_image(img)
  _cache[k]=t
@@ -119,13 +120,31 @@ static func _limb(part:String,c:Array,far:bool)->String:
   return _p("M3 5 L18 2 27 8 30 23 17 30 2 25Z","#2b2b26")+_p("M3 5 L18 2 27 8 17 12Z","#726957")+_p("M2 23 L17 27 30 21 30 25 17 31 2 27Z","#151510")
  return _p("M4 4 L16 1 28 5 28 26 16 31 4 27Z",base)+_p("M4 4 L16 1 28 5 16 9Z",c[0])+_p("M4 4 L16 9 16 31 4 27Z",c[2])
 static func _equipment(id:String)->String:
- # Stylized carried in-game object; role-readable profiles, no shared reskin.
+ # Fictional wide, side-view inventory artwork. Match the game's existing hand-painted
+ # wood/metal swatches and strong silhouette; this is purely a decorative game prop.
+ var out:=""
  match id:
-  "sov_radio":return _p("M2 16 L20 10 26 12 26 17 19 19 20 22 14 23 12 20 2 24Z","#4d5242")+_p("M4 16L20 12 23 13 7 19Z","#a59a70")
-  "sov_officer":return _p("M5 13 L24 10 28 13 26 18 17 20 16 28 11 28 10 21 5 20Z","#4e4b39")+_p("M5 13L24 10 27 13 9 17Z","#98906a")
-  "sov_guard":return _p("M1 15 L10 11 22 8 29 10 31 16 24 20 18 20 18 27 12 28 10 23 2 25Z","#4a4b38")+_p("M2 15 L22 9 29 10 11 19Z","#8a8b69")+_p("M16 20 L25 18 25 25 17 28Z","#777855")
-  "sov_scout":return _p("M1 17 L23 10 30 12 30 15 23 17 17 20 16 25 12 25 10 22 1 25Z","#66553b")+_p("M1 17L23 10 30 12 10 19Z","#aa986f")
-  _:return _p("M1 16 L20 10 30 11 31 15 21 18 17 22 18 28 13 29 11 23 2 25Z","#53513b")+_p("M2 16 L20 11 29 12 9 19Z","#9a8a62")
+  "sov_scout":
+   out=_p("M6 17 L15 11 50 10 69 14 79 15 79 11 102 11 104 17 81 20 73 19 65 21 62 30 55 31 51 24 33 24 19 21 8 26 3 23Z","#171712")
+   out+=_p("M6 18 L17 13 33 13 33 20 17 20 8 24Z","#846044")+_p("M34 12 L63 11 73 16 70 20 35 21Z","#6d6956")+_p("M53 22 L64 21 60 29 55 29Z","#39392e")+_p("M80 13 L101 13 101 16 80 17Z","#a49b7a")
+   out+='<path d="M37 14 L59 13 66 15 M8 18 L15 15" stroke="#e0c49a" stroke-width="1.2" fill="none"/>'
+  "sov_radio":
+   out=_p("M32 10 L41 5 88 5 93 9 93 15 72 16 65 20 61 33 47 34 44 31 51 20 32 19 28 16Z","#171712")
+   out+=_p("M34 10 L43 7 87 7 90 10 88 13 38 14Z","#737365")+_p("M53 18 L66 17 61 31 49 32 48 29Z","#8b6245")+_p("M35 14 L71 13 71 17 35 19Z","#414439")
+   out+='<path d="M43 8L81 8 M53 21 L61 20" fill="none" stroke="#d7bf96" stroke-width="1.1"/>'
+  "sov_guard":
+   out=_p("M2 14 L14 10 31 10 42 13 69 10 86 13 108 12 114 15 113 20 89 21 72 22 68 29 49 30 45 24 27 24 15 22 5 27 1 24Z","#171712")
+   out+=_p("M4 15 L14 12 29 12 31 20 15 20 5 24Z","#704831")+_p("M32 13 L68 12 87 15 87 19 33 21Z","#55584a")+_p("M49 22 L68 22 65 27 50 28Z","#777455")+_p("M89 14 L111 14 111 18 89 19Z","#929178")
+   out+='<path d="M36 15L66 14 79 16 M7 15L18 13 M92 15H108" stroke="#dbc8a0" stroke-width="1.3" fill="none"/>'
+  "sov_officer":
+   out=_p("M37 9 L45 5 82 5 91 8 93 13 86 17 70 18 62 31 49 33 46 28 53 18 37 17 33 13Z","#171712")
+   out+=_p("M40 9 L46 7 81 7 89 10 88 13 42 14Z","#777467")+_p("M54 19 L66 18 61 29 50 31 49 28Z","#9e6d49")+_p("M42 14 L69 14 70 17 42 17Z","#535144")
+   out+='<path d="M46 8L79 8 M55 21L63 20" fill="none" stroke="#ddc3a0" stroke-width="1.1"/>'
+  _:
+   out=_p("M2 14 L15 10 31 11 43 14 51 10 76 9 88 12 111 12 116 15 115 19 91 20 78 22 66 22 64 30 55 31 51 24 40 23 30 22 16 21 5 27 2 25Z","#171712")
+   out+=_p("M4 15 L16 12 30 13 41 16 38 21 17 20 5 24Z","#985c3b")+_p("M42 14 L51 12 76 11 86 14 85 19 43 21Z","#625f51")+_p("M54 22 L65 22 62 28 56 29Z","#47483d")+_p("M89 14 L113 14 113 17 90 18Z","#9d9878")
+   out+='<path d="M6 16L17 14 28 15 M48 14L74 13 M94 15L110 15" stroke="#e5c4a0" stroke-width="1.3" fill="none"/>'
+ return out
 static func _outer(part:String,c:Array)->String:
  match part:
   "radio_pack":
@@ -157,7 +176,7 @@ static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vecto
   "equipment":body=_equipment(id)
   "radio_pack","scout_bag","officer_coat","officer_board","rifle_pouch","guard_pad":body=_outer(part,c)
   _:body=_limb(part,c,far)
- var t:=_tex(k,body)
+ var t:=_tex(k,body,part=="equipment")
  if t:
   n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
   n.draw_texture_rect(t,Rect2(-size*.5,size),false)
@@ -227,9 +246,9 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  if not back:
   if id=="sov_officer":
    _draw(n,id,variant,view,"officer_board",Vector2((-3.8+lean)*sign_x,-19.-dy-arm_lift),Vector2(8.5,10.),-.13*sign_x)
-  var gear_w:float=21.5 if id=="sov_guard" else (20. if id=="sov_rifle" else (19.8 if id=="sov_scout" else 15.2))
+  var gear_w:float=27.5 if id=="sov_guard" else (25.5 if id=="sov_rifle" else (22.5 if id=="sov_scout" else 17.5))
   var gear_x:float=(4.8+yaw*.55+lean)*sign_x
-  _draw(n,id,variant,view,"equipment",Vector2(gear_x,-17.5-dy-arm_lift),Vector2(gear_w,8.5),(-.19 if diag else -.04)*sign_x)
+  _draw(n,id,variant,view,"equipment",Vector2(gear_x,-17.5-dy-arm_lift),Vector2(gear_w,gear_w*.3167),(-.19 if diag else -.04)*sign_x)
  var near_hand_x:float=(5.4+yaw*.35+lean)*sign_x
  _draw(n,id,variant,view,"fore",Vector2(near_hand_x,-15.0-dy-arm_lift+fore_swing),Vector2(7.0,8.0),(.88 if profile else .68)*sign_x)
  n.draw_set_transform(Vector2.ZERO)
