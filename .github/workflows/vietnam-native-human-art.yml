@@ -58,6 +58,20 @@ jobs:
           for n in ('delta_roster','delta_habitats','delta_integrated'):
               img=Image.open(os.path.join(os.environ['RUNNER_TEMP'],'review',n+'.png')).convert('RGB')
               img.thumbnail((1600,1200))
+              if n=='delta_integrated':
+                  scale=img.width/1600
+                  positions=[(370,372),(515,356),(675,356),(835,356),(994,356),(1155,356),(670,675),(975,675)]
+                  face=Image.new('RGB',(800,400),'#625740')
+                  for j,(x,y) in enumerate(positions):
+                      box=tuple(round(q*scale) for q in (x-42,y-60,x+42,y+56))
+                      tile=img.crop(box).resize((160,220),Image.Resampling.NEAREST)
+                      # Visible reference player then same scene enemies; no isolated illustration.
+                      if j<4: face.paste(tile.crop((0,0,160,197)),(j*200+20,0))
+                      else: face.paste(tile.crop((0,0,160,197)),((j-4)*200+20,201))
+                  face.save(os.path.join(os.environ['RUNNER_TEMP'],'review','delta_close.jpg'),quality=92)
+                  b=io.BytesIO();face.save(b,format='JPEG',quality=92)
+                  q=base64.b64encode(b.getvalue()).decode()
+                  for i in range(0,len(q),8000): print('DELTA_FRAME delta_close '+q[i:i+8000])
               b=io.BytesIO();img.save(b,format='JPEG',quality=84)
               s=base64.b64encode(b.getvalue()).decode()
               for i in range(0,len(s),8000): print('DELTA_FRAME '+n+' '+s[i:i+8000])
@@ -66,4 +80,4 @@ jobs:
         if: always()
         with:
           name: delta-roster-review
-          path: ${{ runner.temp }}/review/*.png
+          path: ${{ runner.temp }}/review/*
