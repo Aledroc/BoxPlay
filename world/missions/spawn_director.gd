@@ -563,7 +563,7 @@ func _choose_region(groups:Array[Dictionary],origin:=Vector2.INF)->Dictionary:
 		elif is_equal_approx(float(group.score),float(chosen.score)) and _encounter_rng.randf()<.5:chosen=group
 	return chosen
 
-func _safe_spawn(world:Node,point:Vector2,positions:Array[Vector2],camera_rect:Rect2)->bool:
+func _safe_spawn(world:Node,point:Vector2,positions:Array[Vector2],camera_rect:Rect2,visual_air_event:bool=false)->bool:
 	if not point.is_finite() or positions.is_empty():return false
 	# The real host view plus conservative per-avatar views protect local
 	# and separated remote players without changing the network packet.
@@ -573,9 +573,14 @@ func _safe_spawn(world:Node,point:Vector2,positions:Array[Vector2],camera_rect:R
 		if point.distance_squared_to(pos)<SPAWN_CLEARANCE*SPAWN_CLEARANCE:return false
 		if Rect2(pos-envelope*.5,envelope).grow(VIEW_MARGIN).has_point(point):return false
 	if _min_dist_sq_to_players(point,positions)>HIBERNATE_BUBBLE_SQ:return false
+	# The noncolliding fictional aerial event is not a ground actor. Keep
+	# the same screen exclusion and map bounds without requiring dry ground.
+	if visual_air_event:
+		var bounds:=Rect2(Vector2(60.,60.),Vector2(float(_plan.get("map_width",4800.))-120.,float(_plan.get("map_height",4800.))-120.))
+		return bounds.has_point(point)
 	return not world.has_method("is_spawn_pos_walkable") or bool(world.call("is_spawn_pos_walkable",point,16.))
 
-func _safe_anchor(world:Node,region:Dictionary,positions:Array[Vector2],camera_rect:Rect2)->Vector2:
+func _safe_anchor(world:Node,region:Dictionary,positions:Array[Vector2],camera_rect:Rect2,visual_air_event:bool=false)->Vector2:
 	if region.is_empty():return Vector2.INF
 	var members:Array=region.positions
 	var center:=Vector2(region.center)
@@ -585,19 +590,20 @@ func _safe_anchor(world:Node,region:Dictionary,positions:Array[Vector2],camera_r
 			var candidate:=center+Vector2.from_angle(angle+float(i)*TAU/12.)*float(radius)
 			# Avoid placements that would immediately be streamed out.
 			if not members.any(func(p):return candidate.distance_squared_to(Vector2(p))<SPAWN_BUBBLE_SQ+180000.):continue
-			if _safe_spawn(world,candidate,positions,camera_rect):return candidate
+			if _safe_spawn(world,candidate,positions,camera_rect,visual_air_event):return candidate
 	return Vector2.INF
 
 # One existing mission-queued fictional enemy. Failure leaves the queue
 # untouched; no unsafe grid fallback and no dead-body budget consumption.
 func spawn_queued_enemy(world:Node,variant:String,origin:=Vector2.INF)->bool:
 	var positions:=_active_positions(world)
-	var cap:=_get_max_alive(world) if variant=="sov_air" and str(_plan.get("faction",""))==SovietFaction.SOVIET else _get_ground_capacity(world)
+	var visual_air_event:=variant=="sov_air" and str(_plan.get("faction",""))==SovietFaction.SOVIET
+	var cap:=_get_max_alive(world) if visual_air_event else _get_ground_capacity(world)
 	if positions.is_empty() or alive_count(world)>=cap:return false
 	var groups:=pressure_regions(positions,world)
 	var region:=_choose_region(groups,origin)
 	var camera:=_get_camera_world_rect(world,positions[0])
-	var point:=_safe_anchor(world,region,positions,camera)
+	var point:=_safe_anchor(world,region,positions,camera,visual_air_event)
 	if not point.is_finite():return false
 	var spawned:Variant=world.call("spawn_monster",point,variant)
 	if not spawned is Node2D or not is_instance_valid(spawned):return false
