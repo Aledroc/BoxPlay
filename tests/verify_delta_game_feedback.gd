@@ -63,7 +63,7 @@ func run()->void:
   for step in [0.,12.,18.,22.]:
    for i in 12:
     var at:Vector2=ref+Vector2.from_angle(float(i)*TAU/12.)*float(step)
-    if not w.is_spawn_pos_walkable(at):continue
+    if not w.is_spawn_pos_walkable(at,10.):continue
     var candidate:Vector2=w.current_room.delta_game_anchor(at)
     if not candidate.is_finite() or at.distance_to(candidate)>23.:continue
     reachable+=1
