@@ -30,10 +30,11 @@ jobs:
           "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
           "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
-          REGION_OUTPUT="$RUNNER_TEMP/region" LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 1600x1200x24' "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --audio-driver Dummy --resolution 1600x1200 --fixed-fps 30 res://tests/verify_soviet_region_polish.tscn > "$RUNNER_TEMP/region.log" 2>&1 || { cat "$RUNNER_TEMP/region.log"; exit 1; }
+          REGION_OUTPUT="$RUNNER_TEMP/region" LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 1600x1200x24' "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --audio-driver Dummy --resolution 1600x1200 --fixed-fps 30 res://tests/verify_soviet_region_polish.tscn > "$RUNNER_TEMP/region.log" 2>&1 || qa_status=$?
           cat "$RUNNER_TEMP/region.log"
-          grep -q '^REGION_QA_RESULT scenarios=3 four_biomes=4 objective_catalog=9 failed=false' "$RUNNER_TEMP/region.log"
           for name in delta_native northern_compact northern_wide; do
             ffmpeg -v error -y -i "$RUNNER_TEMP/region/$name.png" -q:v 3 "$RUNNER_TEMP/region/$name.jpg"
             base64 -w 2048 "$RUNNER_TEMP/region/$name.jpg" | sed "s/^/REGION_IMAGE $name /"
           done
+          test "${qa_status:-0}" = "0"
+          grep -q '^REGION_QA_RESULT scenarios=3 four_biomes=4 objective_catalog=9 failed=false' "$RUNNER_TEMP/region.log"
