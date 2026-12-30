@@ -59,6 +59,7 @@ var _light:LocalLight
 var _blast_frames: Array[Texture2D] = EXPLOSION_FRAMES
 var _ember_poly: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _smoke_tex_size: Vector2 = Vector2.ZERO
+var smoke_tint:=Color(0.55,0.55,0.55,1.)
 
 
 func _ready() -> void:
@@ -151,7 +152,7 @@ func _draw() -> void:
 		else:
 			var sz := _smoke_tex_size * float(p.size)
 			var rect := Rect2(p.pos - sz * 0.5, sz)
-			draw_texture_rect(SMOKE_CLOUD_TEX, rect, false, Color(0.55, 0.55, 0.55, alpha_ratio * 0.45))
+			draw_texture_rect(SMOKE_CLOUD_TEX, rect, false, Color(smoke_tint.r,smoke_tint.g,smoke_tint.b, alpha_ratio * 0.45))
 
 
 func _spawn_scorch_mark() -> void:

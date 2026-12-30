@@ -59,6 +59,18 @@ func run()->void:
  UpgradeManager.apply_to_weapon(unowned,0,"b")
  ck(not unowned.is_dual_pistol(),"selected but unpurchased branch cannot show two items")
  unowned.free()
+ ck(bool(UpgradeManager.purchase_upgrade("m1911",false,"weapon").ok) and bool(UpgradeManager.purchase_upgrade("m1911",false,"weapon").ok),"actual paid remaining Akimbo levels")
+ UpgradeManager.apply_to_weapon(weapon)
+ ck("m1911_b3" in weapon.branch_perk_ids and is_equal_approx(weapon.cooldown_time,weapon.fire_rate/WeaponBase.LOGIC_FPS),"paid B3 captured and base game tempo works")
+ weapon.cooldown_timer=0.;weapon._semi_trigger_consumed=false
+ for node in projectiles.get_children():node.free()
+ var victim:=load("res://entities/zombie.tscn").instantiate() as CreatureBase
+ victim.position=p.position+Vector2(38,0);add_child(victim);victim.set_physics_process(false);victim.health=1.
+ ck(p.fire_active_weapon(),"paid B3 actual game shot")
+ for node in projectiles.get_children():
+  if node is BulletProjectile:node._apply_damage_to_target(victim);break
+ ck(victim.is_dead and is_equal_approx(p.akimbo_momentum_left,2.),"confirmed game kill gives temporary sprint bonus")
+ victim.queue_free()
  var front:=load("res://entities/zombie.tscn").instantiate() as CreatureBase
  var behind:=load("res://entities/zombie.tscn").instantiate() as CreatureBase
  var distant:=load("res://entities/zombie.tscn").instantiate() as CreatureBase

@@ -31,6 +31,7 @@ var cluster_explode: int = 0
 
 var catalog_art: String=""
 var configured_radius:=0.0
+var game_effect_context:Dictionary={}
 
 func _ready() -> void:
 	if catalog_art=="claymore":
@@ -168,7 +169,8 @@ func explode() -> void:
 		source_owner,
 		bigger_bang,
 		cluster_explode,
-		true
+		true,
+		game_effect_context
 	)
 
 	queue_free()

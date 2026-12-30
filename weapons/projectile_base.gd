@@ -55,6 +55,8 @@ var has_hit: bool = false
 
 
 var projectile_visual_id: String=""
+var game_effect_context:Dictionary={}
+var game_pierce_targets:int=0 # 0 preserves the original game projectile rule.
 
 func _ready() -> void:
 	top_level = true
@@ -338,7 +340,7 @@ func _apply_damage_to_target(target: Node2D) -> void:
 				DamageSystem.ZONE_HEAD if _hit_limb=="head" else &"",
 				direction,
 				kb,
-				penetration_bonus > 0,
+				(game_pierce_targets>1 if game_pierce_targets>0 else penetration_bonus>0),
 				StringName(status_effect)
 			)
 			if not _hit_limb.is_empty():
@@ -369,7 +371,7 @@ func _apply_damage_to_target(target: Node2D) -> void:
 	_pierced_targets.append(target)
 	hit_target.emit(target, global_position)
 	_spawn_hit_effect()
-	if penetration_bonus > 0 and _pierced_targets.size() <= penetration_bonus:
+	if (_pierced_targets.size()<game_pierce_targets if game_pierce_targets>0 else penetration_bonus>0 and _pierced_targets.size()<=penetration_bonus):
 		return
 	has_hit = true
 	queue_free()

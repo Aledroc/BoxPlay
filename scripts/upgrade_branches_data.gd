@@ -27,7 +27,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "оранжевые трассеры, спаренный магазин с зелёной изолентой",
 			"accent_color": Color(1.0, 0.55, 0.15),
 			"tiers": [
-				{"level": 1, "title": "Спаренный магазин", "desc": "Магазин 30 патронов, быстрая перезарядка", "cost": W1, "effects": {"ammo_mult": 1.25, "reload_mult": 0.8}},
+				{"level": 1, "title": "Спаренный магазин", "desc": "Магазин 30 патронов, быстрая перезарядка", "cost": W1, "effects": {"mag_size_override": 30, "ammo_mult": 1.25, "reload_mult": 0.8}},
 				{"level": 2, "title": "Разгон очереди", "desc": "+25% темпа стрельбы и отбрасывание", "cost": W2, "effects": {"fire_rate_mult": 0.8, "knockback_mult": 1.2}},
 				{"level": 3, "title": "Зажигательный хвост", "desc": "Последние патроны поджигают со сплешем", "cost": W3, "effects": {"burn_on_hit": 1, "blast_radius_mult": 1.15, "tracer_color": Color(1.0, 0.45, 0.1), "branch_perk_id": "m16a1_a3"}}
 			]
@@ -61,7 +61,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"tiers": [
 				{"level": 1, "title": "Лёгкий шаг", "desc": "+15% скорости бега, точность на бегу", "cost": W1, "effects": {"move_speed_bonus": 0.15, "spread_mult": 0.85}},
 				{"level": 2, "title": "Быстрая смена", "desc": "Перезарядка −35% и рывок за убийство", "cost": W2, "effects": {"reload_mult": 0.65, "branch_perk_id": "m1_carbine_a2"}},
-				{"level": 3, "title": "Конверсия M2", "desc": "Автоматический огонь вблизи", "cost": W3, "effects": {"fire_rate_mult": 0.72, "branch_perk_id": "m1_carbine_a3"}}
+				{"level": 3, "title": "Конверсия M2", "desc": "Автоматический огонь вблизи", "cost": W3, "effects": {"auto_fire": true, "fire_rate_mult": 0.72, "branch_perk_id": "m1_carbine_a3"}}
 			]
 		},
 		{
@@ -91,8 +91,8 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "штык-нож и кожух охлаждения, густой пороховой дым",
 			"accent_color": Color(0.85, 0.72, 0.5),
 			"tiers": [
-				{"level": 1, "title": "Slam-fire", "desc": "+40% темпа стрельбы зажатой кнопкой", "cost": W1, "effects": {"fire_rate_mult": 0.72}},
-				{"level": 2, "title": "Удлинённая трубка", "desc": "+2 патрона в трубке, быстрая дозарядка", "cost": W2, "effects": {"ammo_mult": 1.3, "reload_mult": 0.85}},
+				{"level": 1, "title": "Slam-fire", "desc": "+40% темпа стрельбы зажатой кнопкой", "cost": W1, "effects": {"auto_fire": true, "fire_rate_mult": 0.72}},
+				{"level": 2, "title": "Удлинённая трубка", "desc": "+2 патрона в трубке, быстрая дозарядка", "cost": W2, "effects": {"mag_size_override": 8, "ammo_mult": 1.3, "reload_mult": 0.85}},
 				{"level": 3, "title": "Стена дроби", "desc": "Широкий конус с сильным отбрасыванием", "cost": W3, "effects": {"knockback_mult": 1.5, "spread_mult": 1.2, "smoke_color": Color(0.7, 0.68, 0.62)}}
 			]
 		},
@@ -101,9 +101,9 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "удлинённый чок, один тяжёлый синий трассер",
 			"accent_color": Color(0.35, 0.7, 1.0),
 			"tiers": [
-				{"level": 1, "title": "Бронебойный слаг", "desc": "Дальность ×1.8, пробитие +2", "cost": W1, "effects": {"range_mult": 1.8, "penetration_bonus": 2, "spread_mult": 0.3}},
+				{"level": 1, "title": "Бронебойный слаг", "desc": "Дальность ×1.8, пробитие +2", "cost": W1, "effects": {"pellet_override": 1, "slug_mode": true, "pierce_targets_override": 1, "range_mult": 1.8, "penetration_bonus": 2, "spread_mult": 0.3}},
 				{"level": 2, "title": "Тяжёлый удар", "desc": "+55% урона по Танкам, гнёздам и боссам", "cost": W2, "effects": {"damage_mult": 1.35}},
-				{"level": 3, "title": "Сквозной пробой", "desc": "Пробивает до 3 врагов насквозь", "cost": W3, "effects": {"penetration_bonus": 1, "knockback_mult": 1.35, "tracer_color": Color(0.3, 0.75, 1.0)}}
+				{"level": 3, "title": "Сквозной пробой", "desc": "Пробивает до 3 врагов насквозь", "cost": W3, "effects": {"pierce_targets_override": 3, "penetration_bonus": 1, "knockback_mult": 1.35, "tracer_color": Color(0.3, 0.75, 1.0)}}
 			]
 		}
 	],
@@ -124,7 +124,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"accent_color": Color(0.9, 0.5, 0.3),
 			"tiers": [
 				{"level": 1, "title": "Автоматический режим", "desc": "Полноценная очередь с контролем", "cost": W1, "effects": {"fire_rate_mult": 0.8, "spread_mult": 0.9}},
-				{"level": 2, "title": "Магазин 30", "desc": "Большой магазин и отбрасывание", "cost": W2, "effects": {"ammo_mult": 1.5, "knockback_mult": 1.3}},
+				{"level": 2, "title": "Магазин 30", "desc": "Большой магазин и отбрасывание", "cost": W2, "effects": {"mag_size_override": 30, "ammo_mult": 1.5, "knockback_mult": 1.3}},
 				{"level": 3, "title": "Последний рубеж", "desc": "При HP < 40%: темп +40% и быстрая перезарядка", "cost": W3, "effects": {"reload_mult": 0.8, "branch_perk_id": "m14_b3"}}
 			]
 		}
@@ -135,7 +135,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "бубен на 60 патронов, тяжёлый ствол",
 			"accent_color": Color(0.95, 0.45, 0.2),
 			"tiers": [
-				{"level": 1, "title": "Барабанный магазин", "desc": "Магазин 60 патронов, устойчивость в движении", "cost": W1, "effects": {"ammo_mult": 1.6, "spread_mult": 0.85}},
+				{"level": 1, "title": "Барабанный магазин", "desc": "Магазин 60 патронов, устойчивость в движении", "cost": W1, "effects": {"mag_size_override": 60, "ammo_mult": 1.6, "spread_mult": 0.85}},
 				{"level": 2, "title": "Плотная очередь", "desc": "Пробитие +1 после 10 выстрелов подряд", "cost": W2, "effects": {"penetration_bonus": 1, "knockback_mult": 1.15}},
 				{"level": 3, "title": "Неубиваемый", "desc": "+25% урона в грязи, болоте и под дождём", "cost": W3, "effects": {"damage_mult": 1.25, "branch_perk_id": "ak47_a3"}}
 			]
@@ -157,7 +157,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "интегрированный глушитель, приглушённый хлопок",
 			"accent_color": Color(0.45, 0.8, 0.75),
 			"tiers": [
-				{"level": 1, "title": "Глушитель", "desc": "Тихая стрельба, не агрит дальше 200 px", "cost": W1, "effects": {"spread_mult": 0.85, "branch_perk_id": "m3_a1"}},
+				{"level": 1, "title": "Глушитель", "desc": "Тихая стрельба, не агрит дальше 200 px", "cost": W1, "effects": {"silent_mode": true, "noise_radius_override": 200, "spread_mult": 0.85, "branch_perk_id": "m3_a1"}},
 				{"level": 2, "title": "Удар из тумана", "desc": "+35% урона по не заметившим игрока", "cost": W2, "effects": {"damage_mult": 1.25}},
 				{"level": 3, "title": "Экономия в упор", "desc": "Убийства в упор возвращают 5 патронов", "cost": W3, "effects": {"ammo_mult": 1.25, "branch_perk_id": "m3_a3"}}
 			]
@@ -169,7 +169,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"tiers": [
 				{"level": 1, "title": "Твёрдая стойка", "desc": "Нет штрафа к скорости при отступлении", "cost": W1, "effects": {"move_speed_bonus": 0.1}},
 				{"level": 2, "title": "Шоковый калибр", "desc": "Каждая 3-я пуля оглушает обычных зомби", "cost": W2, "effects": {"knockback_mult": 1.35, "branch_perk_id": "m3_b2"}},
-				{"level": 3, "title": "Магазин 45", "desc": "Магазин 45 патронов, сбивает плевки", "cost": W3, "effects": {"ammo_mult": 1.45, "fire_rate_mult": 0.88}}
+				{"level": 3, "title": "Магазин 45", "desc": "Магазин 45 патронов, сбивает плевки", "cost": W3, "effects": {"mag_size_override": 45, "ammo_mult": 1.45, "fire_rate_mult": 0.88}}
 			]
 		}
 	],
@@ -189,7 +189,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "самокрутные патроны, тёмно-красные искры",
 			"accent_color": Color(0.75, 0.2, 0.2),
 			"tiers": [
-				{"level": 1, "title": "14 осколков", "desc": "Веер осколков с кровотечением на 4 сек", "cost": W1, "effects": {"spread_mult": 1.2, "damage_mult": 1.2, "branch_perk_id": "tunnel_rat_b1"}},
+				{"level": 1, "title": "14 осколков", "desc": "Веер осколков с кровотечением на 4 сек", "cost": W1, "effects": {"pellet_override": 14, "spread_mult": 1.2, "damage_mult": 1.2, "branch_perk_id": "tunnel_rat_b1"}},
 				{"level": 2, "title": "Замедление раненых", "desc": "Кровоточащие враги медленнее на 30%", "cost": W2, "effects": {"ammo_mult": 1.25}},
 				{"level": 3, "title": "Быстрый выхват", "desc": "Первый выстрел после смены +50% урона", "cost": W3, "effects": {"damage_mult": 1.25, "tracer_color": Color(0.85, 0.2, 0.15)}}
 			]
@@ -203,7 +203,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"tiers": [
 				{"level": 1, "title": "Бой в движении", "desc": "+12% скорости бега во время стрельбы", "cost": W1, "effects": {"move_speed_bonus": 0.12}},
 				{"level": 2, "title": "Ускорение перезарядки", "desc": "Убийства ускоряют перезарядку до −50%", "cost": W2, "effects": {"reload_mult": 0.72}},
-				{"level": 3, "title": "Шквал 950 RPM", "desc": "Магазин 40 патронов, высокий темп", "cost": W3, "effects": {"ammo_mult": 1.35, "fire_rate_mult": 0.8, "tracer_color": Color(0.35, 0.8, 1.0)}}
+				{"level": 3, "title": "Шквал 950 RPM", "desc": "Магазин 40 патронов, высокий темп", "cost": W3, "effects": {"mag_size_override": 40, "ammo_mult": 1.35, "fire_rate_mult": 0.8, "tracer_color": Color(0.35, 0.8, 1.0)}}
 			]
 		},
 		{
@@ -255,7 +255,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "деревянный верхний короб на 4 болта",
 			"accent_color": Color(0.85, 0.65, 0.35),
 			"tiers": [
-				{"level": 1, "title": "Короб на 4 болта", "desc": "Полуавтоматический магазин на 4 болта", "cost": W1, "effects": {"ammo_mult": 1.5, "fire_rate_mult": 0.75}},
+				{"level": 1, "title": "Короб на 4 болта", "desc": "Полуавтоматический магазин на 4 болта", "cost": W1, "effects": {"mag_size_override": 4, "ammo_mult": 1.5, "fire_rate_mult": 0.75}},
 				{"level": 2, "title": "Возврат болтов", "desc": "Болты можно подбирать с трупов", "cost": W2, "effects": {"reload_mult": 0.75, "branch_perk_id": "crossbow_b2"}},
 				{"level": 3, "title": "Фланговый крит", "desc": "Пробитие +2 и бесшумные криты", "cost": W3, "effects": {"penetration_bonus": 2, "damage_mult": 1.25}}
 			]
@@ -277,7 +277,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "два M1911 в руках",
 			"accent_color": Color(1.0, 0.55, 0.35),
 			"tiers": [
-				{"level": 1, "title": "Парные пистолеты", "desc": "14 патронов и удвоенный темп", "cost": W1, "effects": {"ammo_mult": 2.0, "fire_rate_mult": 0.6}},
+				{"level": 1, "title": "Парные пистолеты", "desc": "14 патронов и удвоенный темп", "cost": W1, "effects": {"mag_size_override": 14, "ammo_mult": 2.0, "fire_rate_mult": 0.5}},
 				{"level": 2, "title": "Стрельба на ходу", "desc": "Без замедления ходьбы при стрельбе", "cost": W2, "effects": {"move_speed_bonus": 0.1}},
 				{"level": 3, "title": "Кураж", "desc": "Убийства дают +15% скорости бега на 2 сек", "cost": W3, "effects": {"damage_mult": 1.2, "branch_perk_id": "m1911_b3"}}
 			]
@@ -313,7 +313,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"tiers": [
 				{"level": 1, "title": "Веер из 18 картечин", "desc": "Нет урона по себе", "cost": W1, "effects": {"spread_mult": 1.25, "damage_mult": 1.2, "branch_perk_id": "blooper_a1"}},
 				{"level": 2, "title": "Шквал отдачи", "desc": "Огромное отбрасывание орды", "cost": W2, "effects": {"knockback_mult": 1.6}},
-				{"level": 3, "title": "Доп. выстрелы", "desc": "Перезарядка −35% и +6 выстрелов", "cost": W3, "effects": {"reload_mult": 0.65, "ammo_mult": 1.45}}
+				{"level": 3, "title": "Доп. выстрелы", "desc": "Перезарядка −35% и +6 выстрелов", "cost": W3, "effects": {"ammo_total_override": 21, "reload_mult": 0.65, "ammo_mult": 1.45}}
 			]
 		},
 		{
@@ -335,7 +335,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"tiers": [
 				{"level": 1, "title": "Парашютная ракета", "desc": "Зависает на 14 сек и освещает сектор", "cost": W1, "effects": {"range_mult": 1.35, "branch_perk_id": "flare_gun_a1"}},
 				{"level": 2, "title": "Целеуказание", "desc": "Враги в свете получают +30% урона от ударов", "cost": W2, "effects": {"damage_mult": 1.2}},
-				{"level": 3, "title": "Двойная кассета", "desc": "2 заряда перед перезарядкой", "cost": W3, "effects": {"ammo_mult": 2.0, "reload_mult": 0.8}}
+				{"level": 3, "title": "Двойная кассета", "desc": "2 заряда перед перезарядкой", "cost": W3, "effects": {"mag_size_override": 2, "ammo_mult": 2.0, "reload_mult": 0.8}}
 			]
 		},
 		{
@@ -422,7 +422,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"accent_color": Color(0.3, 0.95, 0.45),
 			"tiers": [
 				{"level": 1, "title": "Свой-Чужой", "desc": "Не срабатывает на союзников, FF −85%", "cost": W1, "effects": {"branch_perk_id": "claymore_a1"}},
-				{"level": 2, "title": "Подбор мин", "desc": "+2 мины, можно подбирать обратно", "cost": W2, "effects": {"ammo_mult": 1.5}},
+				{"level": 2, "title": "Подбор мин", "desc": "+2 мины, можно подбирать обратно", "cost": W2, "effects": {"ammo_total_override": 4, "ammo_mult": 1.5}},
 				{"level": 3, "title": "Широкий конус", "desc": "Угол 150° и дальность +35%", "cost": W3, "effects": {"range_mult": 1.35, "blast_radius_mult": 1.25}}
 			]
 		},
@@ -466,7 +466,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"accent_color": Color(1.0, 0.72, 0.25),
 			"tiers": [
 				{"level": 1, "title": "Упор на сошки", "desc": "С места: −65% разброса, +25% урона", "cost": W1, "effects": {"spread_mult": 0.45, "damage_mult": 1.25}},
-				{"level": 2, "title": "Лента на 150", "desc": "Увеличенная лента боепитания", "cost": W2, "effects": {"ammo_mult": 1.5}},
+				{"level": 2, "title": "Лента на 150", "desc": "Увеличенная лента боепитания", "cost": W2, "effects": {"mag_size_override": 150, "ammo_mult": 1.5}},
 				{"level": 3, "title": "Подавление орды", "desc": "Замедляет врагов в конусе на 30%", "cost": W3, "effects": {"knockback_mult": 1.35}}
 			]
 		},
@@ -511,7 +511,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"tiers": [
 				{"level": 1, "title": "Широкий радиус", "desc": "Взрыв в воздухе, радиус +40%", "cost": W1, "effects": {"blast_radius_mult": 1.4}},
 				{"level": 2, "title": "Кассетный залп", "desc": "Каждая 3-я граната кассетная", "cost": W2, "effects": {"cluster_explode": 1}},
-				{"level": 3, "title": "Бандольера", "desc": "Перезарядка −30%, +6 выстрелов", "cost": W3, "effects": {"reload_mult": 0.7, "ammo_mult": 1.4}}
+				{"level": 3, "title": "Бандольера", "desc": "Перезарядка −30%, +6 выстрелов", "cost": W3, "effects": {"ammo_total_override": 24, "reload_mult": 0.7, "ammo_mult": 1.4}}
 			]
 		},
 		{
@@ -553,7 +553,7 @@ const WEAPON_BRANCHES: Dictionary = {
 			"visual_style": "два скреплённых тубуса",
 			"accent_color": Color(0.55, 0.85, 0.45),
 			"tiers": [
-				{"level": 1, "title": "Двойной пуск", "desc": "2 ракеты подряд без перезарядки", "cost": W1, "effects": {"ammo_mult": 1.5, "fire_rate_mult": 0.7}},
+				{"level": 1, "title": "Двойной пуск", "desc": "2 ракеты подряд без перезарядки", "cost": W1, "effects": {"mag_size_override": 2, "ammo_mult": 1.5, "fire_rate_mult": 0.7}},
 				{"level": 2, "title": "Высокая скорость", "desc": "Скорость полёта ракеты ×1.5", "cost": W2, "effects": {"range_mult": 1.3}},
 				{"level": 3, "title": "Быстрая смена", "desc": "Перезарядка −30%", "cost": W3, "effects": {"reload_mult": 0.7}}
 			]
@@ -568,6 +568,16 @@ const WEAPON_BRANCHES: Dictionary = {
 				{"level": 3, "title": "Выжженная земля", "desc": "Кратер горит 6 сек", "cost": W3, "effects": {"damage_mult": 1.35}}
 			]
 		}
+	],
+	"signal_decoy":[
+		{"id":"a","title":"Долгий сигнал","role":"Отвлечение заражённых","visual_style":"Полевой сигнальный предмет","accent_color":Color("d6a461"),"tiers":[
+			{"level":1,"title":"Дополнительный запас","desc":"Четыре вместо трёх на высадку","cost":W1,"effects":{"ammo_mult":1.34}},
+			{"level":2,"title":"Долгий сигнал","desc":"+25% времени игрового отвлечения","cost":W2,"effects":{"effect_time_mult":1.25}},
+			{"level":3,"title":"Сигнал отряда","desc":"Ещё +20% к длительности игрового эффекта","cost":W3,"effects":{"effect_time_mult":1.20}}]},
+		{"id":"b","title":"Полевой резерв","role":"Больше применений","visual_style":"Сигнальный резерв в сумке","accent_color":Color("a7b98a"),"tiers":[
+			{"level":1,"title":"Полевой запас","desc":"Четыре вместо трёх на высадку","cost":W1,"effects":{"ammo_mult":1.34}},
+			{"level":2,"title":"Пятый сигнал","desc":"Пять применений за высадку","cost":W2,"effects":{"ammo_mult":1.25}},
+			{"level":3,"title":"Дольше на позиции","desc":"+25% времени игрового эффекта","cost":W3,"effects":{"effect_time_mult":1.25}}]}
 	]
 }
 

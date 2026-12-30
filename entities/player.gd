@@ -171,6 +171,7 @@ var heal_timer: float = 0.0
 var operation_upgrade_levels:Dictionary={}
 var operation_weapon_branches:Dictionary={}
 var last_shot_dual_hand:=false
+var akimbo_momentum_left:=0.
 var _predicted_dual_count:=0
 var use_operation_upgrade_levels:=false
 var is_network_puppet: bool = false
@@ -432,6 +433,7 @@ func _physics_process(delta: float) -> void:
 	_update_forest_poison_icon()
 	stratagem_throw_timer=maxf(0.0,stratagem_throw_timer-delta)
 	confirmed_shot_pose=maxf(0.0,confirmed_shot_pose-delta)
+	akimbo_momentum_left=maxf(0.,akimbo_momentum_left-delta)
 	_visual_fire_cooldown=maxf(0.,_visual_fire_cooldown-delta)
 	if is_network_puppet:
 		if is_instance_valid(network_mech):
@@ -543,6 +545,9 @@ func _update_brush_action(delta:float)->void:
 			var thickets:=get_tree().get_first_node_in_group("jungle_thicket_provider")
 			if thickets:thickets.apply_brush_cut(self,id)
 		_machete_game_hit()
+
+func grant_akimbo_momentum()->void:
+	if not is_network_puppet and not is_dead:akimbo_momentum_left=2.
 
 func _machete_game_hit()->void:
 	if not is_inside_tree() or is_network_puppet or is_dead:return
@@ -872,6 +877,7 @@ func _handle_movement(delta: float) -> void:
 		var meta_speed_mult := float(get_meta("speed_mult")) if has_meta("speed_mult") else 1.0
 		var wep_speed_mult: float = active_weapon.move_speed_mult if active_weapon != null else 1.0
 		var posture_mult: float = CROUCH_SPEED_MULT if is_crouching else (SPRINT_SPEED_MULT if is_sprinting else 1.0)
+		if is_sprinting and akimbo_momentum_left>0.:posture_mult*=1.15
 		if bool(get_meta("in_deep_water",false)):posture_mult=minf(posture_mult,1.)
 		var brush_mult:=.35 if brush_clear_timer>0. else 1.
 		var target_vel = move_dir.normalized() * speed * brush_mult * speed_multiplier * cargo_speed_factor() * hazard_speed_mult * terrain_mobility_mult() * meta_speed_mult * wep_speed_mult * posture_mult
@@ -1412,7 +1418,7 @@ func _reset_respawn_pose()->void:
 	is_crouching=false;is_sprinting=false;is_diving=false
 	dive_timer=0.;dive_direction=Vector2.ZERO;walk_anim_timer=0.
 	airlift_land_timer=0.;confirmed_shot_pose=0.
-	brush_clear_timer=0.;_brush_swing_played=false;_brush_pending_gate=-1
+	brush_clear_timer=0.;_brush_swing_played=false;_brush_pending_gate=-1;akimbo_momentum_left=0.
 	limb_mask=0;limb_health.clear()
 	operation_grenade_selected=false;operation_selection_pending=false;operation_confirm_click_latch=false;cancel_game_throw_charge()
 	if is_instance_valid(visual_root) and visual_root.has_method("reset_life_pose"):
@@ -1695,6 +1701,7 @@ func apply_network_state(
 		velocity=vel
 		facing_direction=Vector2.from_angle(facing_ang)
 		current_aim_direction=facing_direction
+	akimbo_momentum_left=clampf(float(weapon_state.get("akimbo_momentum",0.)),0.,2.)
 	if weapon_state.has("stamina"):
 		stamina=float(weapon_state.stamina)
 		# A held run input cannot override the host's recovery state at low stamina.
@@ -1769,6 +1776,7 @@ func _apply_network_death_visual() -> void:
 	is_sprinting = false
 	is_crouching = false
 	brush_clear_timer = 0.0
+	akimbo_momentum_left=0.
 	_brush_pending_gate = -1
 	stratagem_throw_timer = 0.0
 	remote_fire = false

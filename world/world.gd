@@ -1040,8 +1040,8 @@ func _encode_player_extension(p:PlayerEntity)->Array:
 	if p.carrying_cargo:values.append(MissionWorld.NETWORK_PROP_ART.find(p.cargo_texture.resource_path) if p.cargo_texture else -1)
 	var poison:float=float(p.active_statuses.get(DamageSystem.STATUS_POISON,{}).get("time_left",0.))
 	var slow:float=float(p.active_statuses.get(DamageSystem.STATUS_SLOW,{}).get("time_left",0.))
-	if p.brush_clear_timer>0. or poison>0. or slow>0.:
-		motion.append_array(PackedFloat32Array([p.brush_clear_timer,p.brush_clear_direction.x,p.brush_clear_direction.y,poison,slow]))
+	if p.brush_clear_timer>0. or poison>0. or slow>0. or p.akimbo_momentum_left>0.:
+		motion.append_array(PackedFloat32Array([p.brush_clear_timer,p.brush_clear_direction.x,p.brush_clear_direction.y,poison,slow,p.akimbo_momentum_left]))
 	var packet: Array=[wid,values,motion]
 	if p.operation_slots_enabled:packet.append([p.operation_selected_slot,p.operation_loadout_ids(),p.operation_loadout_ammo()])
 	return packet
@@ -1066,6 +1066,7 @@ func _decode_player_extension(raw:Variant)->Dictionary:
 		state["brush"]=m[3];state["brush_x"]=m[4];state["brush_y"]=m[5]
 	if m.size()>=8:
 		state["poison"]=m[6];state["slow"]=m[7]
+	if m.size()>=9:state["akimbo_momentum"]=m[8]
 	if raw.size()>=4 and raw[3] is Array:state["operation_slots"]=raw[3]
 	return state
 
@@ -1702,7 +1703,9 @@ func broadcast_mech_visual(event_name:String,payload:Dictionary)->void:
 		var direction:Vector2=data.get("dir",Vector2.RIGHT)
 		record=PackedFloat32Array([_mech_fx_next,int(data.get("mount",0)),int(data.get("vehicle",-1)),pos.x,pos.y,direction.x,direction.y,float(data.get("range",0.)),int(bool(data.get("tracer",false)))])
 	else:
-		record=PackedFloat32Array([_mech_fx_next,3 if event_name=="object_impact_visual" else 2,0,pos.x,pos.y,float(data.get("radius",0.)),int(bool(data.get("sound",true))),0.,0.])
+		var tint:Color=data.get("smoke_color",Color.TRANSPARENT)
+		var rgb:=int(roundi(tint.r*255.)<<16)|int(roundi(tint.g*255.)<<8)|roundi(tint.b*255.)
+		record=PackedFloat32Array([_mech_fx_next,3 if event_name=="object_impact_visual" else 2,0,pos.x,pos.y,float(data.get("radius",0.)),int(bool(data.get("sound",true))),rgb,int(tint.a>0.)])
 	_mech_fx_recent.append({"ms":Time.get_ticks_msec(),"record":record})
 	while _mech_fx_recent.size()>8:_mech_fx_recent.pop_front()
 	get_node("/root/NetworkManager").send_world_event(event_name,data)
@@ -1722,7 +1725,9 @@ func _apply_recent_mech_visuals(raw:Variant)->void:
 		var pos:=Vector2(raw[i+3],raw[i+4])
 		if not pos.is_finite():continue
 		if kind in [2,3]:
-			_apply_confirmed_mech_visual("mech_impact_visual" if kind==2 else "object_impact_visual",{"fx_seq":sequence,"pos":pos,"radius":raw[i+5],"sound":bool(raw[i+6])})
+			var rgb:=clampi(int(raw[i+7]),0,16777215)
+			var tint:=Color8((rgb>>16)&255,(rgb>>8)&255,rgb&255) if bool(raw[i+8]) else Color.TRANSPARENT
+			_apply_confirmed_mech_visual("mech_impact_visual" if kind==2 else "object_impact_visual",{"fx_seq":sequence,"pos":pos,"radius":raw[i+5],"sound":bool(raw[i+6]),"smoke_color":tint})
 		elif kind in [0,1]:
 			var direction:=Vector2(raw[i+5],raw[i+6])
 			if not direction.is_finite():continue
@@ -1744,7 +1749,7 @@ func _apply_confirmed_mech_visual(event_name:String,payload:Dictionary)->void:
 		vehicle.replay_visual_feedback(payload)
 		WeaponBase.replay_network_feedback(self,_get_local_player(),null,payload)
 	elif event_name in ["mech_impact_visual","object_impact_visual"]:
-		ExplosionHelper.replay_network_visual(self,payload.get("pos",Vector2.ZERO),float(payload.get("radius",0.)),bool(payload.get("sound",true)))
+		ExplosionHelper.replay_network_visual(self,payload.get("pos",Vector2.ZERO),float(payload.get("radius",0.)),bool(payload.get("sound",true)),payload.get("smoke_color",Color.TRANSPARENT))
 	mech_presentation_replayed.emit(event_name,payload)
 
 

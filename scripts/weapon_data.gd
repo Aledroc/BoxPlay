@@ -586,7 +586,7 @@ static func create_weapon_instance(id: String) -> WeaponBase:
 	var data: Dictionary = get_weapon(id)
 	if data.is_empty():
 		return null
-	var weapon: WeaponBase = WeaponBase.new()
+	var weapon:WeaponBase=load("res://weapons/weapon_flamethrower.gd").new() if str(data.get("id",""))=="flamethrower_m2a1" else WeaponBase.new()
 	weapon.apply_weapon_data(data)
 	match String(data.get("id","")):
 		"m26","m18_smoke","m34_wp","dynamite","blooper_m79","m79_thumper":weapon.set_game_action_scene("res://weapons/grenade_projectile.tscn")

@@ -113,7 +113,8 @@ func explode() -> void:
 		source_owner,
 		bigger_bang,
 		cluster_explode,
-		true
+		true,
+		game_effect_context
 	)
 
 	queue_free()
