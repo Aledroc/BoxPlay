@@ -294,16 +294,9 @@ func apply_trauma(state:Dictionary,animate:bool,dir:Vector2)->void:
 	var jaw:=state.has("jaw") and not trauma.has("jaw")
 	var burst:=state.has("burst") and not trauma.has("burst")
 	if int(state.get("burn",0))>int(trauma.get("burn",0)):
-		if not is_instance_valid(_cinders):
-			_cinders=get_node_or_null("Cinders")
-		if is_instance_valid(_cinders) and _cinders.is_queued_for_deletion():
-			_cinders.name="RetiredCinders"+str(_cinders.get_instance_id())
-			_cinders=null
-		if not is_instance_valid(_cinders):
-			_cinders=preload("res://effects/infected_cinders.gd").new()
-			_cinders.name="Cinders"
-			add_child(_cinders)
-		_cinders.restart()
+		# The scorch itself is painted immediately. A scene-local queue
+		# admits the final visible cinder emitters once per burst.
+		preload("res://effects/infected_cinder_scheduler.gd").request(self)
 	var previous:=trauma
 	trauma=state.duplicate()
 	paint_trauma(previous)
