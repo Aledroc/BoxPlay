@@ -91,6 +91,7 @@ const SIDE_FIELD:=preload("res://world/missions/mission_side_field.gd")
 const SIDE_CAMP:=preload("res://world/missions/mission_side_camp.gd")
 const SIDE_MEDICAL:=preload("res://world/missions/mission_side_medical.gd")
 const SIDE_WAYPOST:=preload("res://world/missions/mission_side_waypost.gd")
+const SIDE_POSTAL:=preload("res://world/missions/mission_side_postal.gd")
 var side_jobs:Array[RefCounted]=[]
 # Local map knowledge; no changes to the existing peer packets.
 const SIDE_INTEL_GRID:=360.0
@@ -633,6 +634,7 @@ func _setup_side_objectives()->void:
 			"side_infected_camp":job=SIDE_CAMP.new()
 			"side_medical_camp":job=SIDE_MEDICAL.new()
 			"side_waypost":job=SIDE_WAYPOST.new()
+			"side_postal":job=SIDE_POSTAL.new()
 			_:continue
 		job.setup(self,entry);side_jobs.append(job)
 	# Identical initial chart on every peer; only the host subsequently
@@ -1470,7 +1472,7 @@ func _nearest_archive_action(actor:PlayerEntity,radius:float,local_range:=false)
 	var result:Dictionary={};var best:=radius
 	for j in side_jobs.size():
 		var job:Variant=side_jobs[j]
-		if job.id not in ["side_jammer","side_cache","side_sam"] or job.done:continue
+		if job.id not in ["side_jammer","side_cache","side_sam","side_postal"] or job.done:continue
 		for i in 4:
 			var option:Dictionary=job.physical_offer(i)
 			if option.is_empty():continue
@@ -1488,7 +1490,7 @@ func _perform_archive_action(actor:PlayerEntity,token:int)->bool:
 	var job_index:=token>>2
 	if job_index>=side_jobs.size():return false
 	var job:Variant=side_jobs[job_index]
-	if job.id not in ["side_jammer","side_cache","side_sam"]:return false
+	if job.id not in ["side_jammer","side_cache","side_sam","side_postal"]:return false
 	var option:Dictionary=job.physical_offer(token&3)
 	if option.is_empty():return false
 	var cargo_slot:=int(option.get("cargo_slot",0))
@@ -4994,7 +4996,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/support_lantern_idle.svg","res://assets/missions/support_lantern_checked.svg","res://assets/missions/support_board_0.svg","res://assets/missions/support_board_1.svg","res://assets/missions/support_board_2.svg",
 	"res://assets/missions/side_field_diary.svg","res://assets/missions/route_marker_recording.svg",
 	"res://assets/missions/dispatch_desk_open.svg","res://assets/missions/dispatch_ticket_medical.svg","res://assets/missions/dispatch_ticket_water.svg","res://assets/missions/dispatch_ticket_rations.svg",
-	"res://assets/missions/search_find_diary.svg","res://assets/missions/search_find_folio.svg","res://assets/missions/search_find_satchel.svg"
+	"res://assets/missions/search_find_diary.svg","res://assets/missions/search_find_folio.svg","res://assets/missions/search_find_satchel.svg",
+	"res://assets/missions/sites/postal_bag_ochre.svg","res://assets/missions/sites/postal_bag_blue.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
