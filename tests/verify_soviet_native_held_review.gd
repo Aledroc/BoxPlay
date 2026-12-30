@@ -21,15 +21,21 @@ func run()->void:
  for i in p.weapons.size():
   if p.weapons[i].weapon_id=="m14":p.select_weapon_index(i);break
  var center:Vector2=p.global_position+Vector2(500.,0.)
+ var jungle:JungleThickets=w.current_room.get_node_or_null("JungleThickets") as JungleThickets
  var score_best:=-1
- for radius in [420.,570.,760.]:
-  for i in 12:
-   var candidate:Vector2=p.global_position+Vector2.from_angle(float(i)*TAU/12.)*float(radius)
+ for radius in [240.,320.,420.,570.,760.]:
+  for i in 24:
+   var candidate:Vector2=p.global_position+Vector2.from_angle(float(i)*TAU/24.)*float(radius)
    var score:=0
    for offset in [Vector2.ZERO,Vector2(-30,0),Vector2(30,0),Vector2(0,30),Vector2(0,-30)]:
     if w.is_spawn_pos_walkable(candidate+offset):score+=1
+    if is_instance_valid(jungle) and jungle.has_live_brush_near(jungle.to_local(candidate+offset),45.):score-=3
    if score>score_best:center=candidate;score_best=score
  for e in w.enemies():e.queue_free()
+ # Hide only the debug-fixture contextual hint, never edit the gameplay UI.
+ if is_instance_valid(jungle):
+  jungle.set_process(false)
+  if is_instance_valid(jungle._prompt):jungle._prompt.hide()
  p.global_position=center+Vector2(-31,0);p.facing_direction=Vector2(.707,.707)
  var soldier:=w.spawn_soviet(center+Vector2(31,0),"sov_rifle")
  soldier.facing_direction=Vector2(.707,.707);soldier.set_physics_process(false)
