@@ -3,7 +3,7 @@ extends RefCounted
 # Each part is generated once as SVG at 3x resolution and shared by every unit.
 static var _cache:Dictionary={}
 static var _flip_x:=1.0
-const INK="#11100c"
+const INK="#13110d"
 const PALETTES={
  "sov_rifle":["#73674b","#98835c","#494633","#77735b","#a49b71"],
  "sov_scout":["#8a7651","#b09a68","#594e38","#9a8b63","#bcaa78"],
@@ -14,7 +14,7 @@ const PALETTES={
 static func _tex(k:String,body:String)->Texture2D:
  if _cache.has(k):return _cache[k]
  var img:=Image.new()
- var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g stroke="'+INK+'" stroke-width="2.15" stroke-linejoin="round" stroke-linecap="round">'+body+'</g></svg>'
+ var svg:='<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g stroke="'+INK+'" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round">'+body+'</g></svg>'
  if img.load_svg_from_string(svg,3.0)!=OK:return null
  var t:=ImageTexture.create_from_image(img)
  _cache[k]=t
@@ -25,8 +25,8 @@ static func _head(id:String,view:String,c:Array)->String:
  var back:=view=="back" or view=="back3"
  var front:=view=="front" or view=="back"
  var side:=view=="side"
- var skin:="#efbf91"
- var side_skin:="#c9956b"
+ var skin:="#f3be8c"
+ var side_skin:="#cd996a"
  var hair:="#46372b"
  var out:=""
  # The original heads use a chunky cube with one broad face and one shadow facet.
@@ -34,15 +34,15 @@ static func _head(id:String,view:String,c:Array)->String:
  if front:
   out=_p("M3 9 L8 4 24 4 29 9 29 25 24 30 8 30 3 25Z",skin if not back else hair)
   if not back:
-   out+=_p("M8 20 H11 V24 H8Z","#12110e")+_p("M21 20 H24 V24 H21Z","#12110e")
+   out+=_p("M8 21 H11 V25 H8Z","#12110e")+_p("M21 21 H24 V25 H21Z","#12110e")
   else:out+=_p("M3 24 L8 27 24 27 29 24 29 25 24 30 8 30 3 25Z",side_skin)
  else:
   var seam:=14 if side else 10
   out=_p("M2 9 L17 2 30 8 30 23 16 31 2 24Z",skin if not back else hair)
   out+=_p("M2 9 L%d 14 %d 30 2 24Z"%[seam,seam],side_skin if not back else "#302a23")
   if not back:
-   out+=_p("M24 19 L27 17 27 22 24 24Z","#12110e")
-   if not side:out+=_p("M16 21 L19 20 19 24 16 26Z","#12110e")
+   out+=_p("M24 21 L27 19 27 24 24 26Z","#12110e")
+   if not side:out+=_p("M16 23 L19 22 19 26 16 28Z","#12110e")
    out+=_p("M4 17 L8 18 8 23 4 22Z","#dea679")
  var cap_top:String=c[4]
  var cap_mid:String=c[3]
@@ -52,29 +52,29 @@ static func _head(id:String,view:String,c:Array)->String:
   match id:
    "sov_scout":
     # Soft field cap, lower and asymmetrical; visible peak and hair.
-    hat=_p("M3 9 L7 4 24 3 29 8 28 15 3 15Z",cap_mid)+_p("M7 4 L24 3 29 8 6 9Z",cap_top)+_p("M3 13 H29 L30 17 4 17Z",shade)
+    hat=_p("M3 9 L7 4 24 3 29 8 28 13 3 13Z",cap_mid)+_p("M7 4 L24 3 29 8 6 9Z",cap_top)+_p("M3 11 H29 L30 14 4 14Z",shade)
    "sov_radio":
-    hat=_p("M2 9 L7 3 25 3 30 9 29 16 3 16Z",cap_mid)+_p("M7 3 L25 3 30 9 2 9Z",cap_top)+_p("M2 14 H7 V24 H3Z","#343327")+_p("M26 14 H30 L29 24 H25Z","#343327")
+    hat=_p("M2 9 L7 3 25 3 30 9 29 14 3 14Z",cap_mid)+_p("M7 3 L25 3 30 9 2 9Z",cap_top)+_p("M2 13 H6 V23 H3Z","#343327")+_p("M26 13 H30 L29 23 H26Z","#343327")
    "sov_guard":
-    hat=_p("M1 10 L6 3 26 3 31 10 31 18 26 20 6 20 1 18Z",cap_mid)+_p("M6 3 L26 3 30 10 H2Z",cap_top)+_p("M2 15 H30 V18 H2Z",shade)
+    hat=_p("M1 10 L6 3 26 3 31 10 31 16 26 18 6 18 1 16Z",cap_mid)+_p("M6 3 L26 3 30 10 H2Z",cap_top)+_p("M2 13 H30 V16 H2Z",shade)
    "sov_officer":
-    hat=_p("M2 10 L6 4 12 2 H23 L29 5 31 10 28 15 H4Z",cap_mid)+_p("M6 4 L12 2 H23 L29 5 22 8 H9Z",cap_top)+_p("M3 13 H29 L27 17 H5Z","#302d23")
+    hat=_p("M2 10 L6 4 12 2 H23 L29 5 31 10 28 13 H4Z",cap_mid)+_p("M6 4 L12 2 H23 L29 5 22 8 H9Z",cap_top)+_p("M3 11 H29 L27 15 H5Z","#302d23")
     if not back:hat+=_p("M15 10 L18 9 20 11 18 13 15 12Z","#a94932")
    _:
-    hat=_p("M1 10 L6 3 15 1 25 3 31 10 29 18 3 18Z",cap_mid)+_p("M6 3 L15 1 25 3 30 10 H2Z",cap_top)+_p("M2 15 H30 V18 H2Z",shade)
+    hat=_p("M1 10 L7 3 15 1 24 3 30 10 29 15 3 15Z",cap_mid)+_p("M6 3 L15 1 25 3 30 10 H2Z",cap_top)+_p("M2 13 H30 V16 H2Z",shade)
  else:
   match id:
    "sov_scout":
-    hat=_p("M1 8 L16 1 29 6 31 12 16 19 1 13Z",cap_mid)+_p("M1 8 L16 1 29 6 15 12Z",cap_top)+_p("M15 16 L30 10 31 15 20 21 15 20Z",shade)
+    hat=_p("M1 8 L16 1 29 6 31 11 16 17 1 12Z",cap_mid)+_p("M1 8 L16 1 29 6 15 12Z",cap_top)+_p("M15 14 L30 9 31 13 20 18 15 18Z",shade)
    "sov_radio":
-    hat=_p("M1 8 L16 1 30 7 31 13 16 20 1 14Z",cap_mid)+_p("M1 8 L16 1 30 7 15 14Z",cap_top)+_p("M2 13 L7 15 7 25 2 24Z","#343327")
+    hat=_p("M1 8 L16 1 30 7 31 12 16 18 1 13Z",cap_mid)+_p("M1 8 L16 1 30 7 15 14Z",cap_top)+_p("M2 13 L7 15 7 24 2 22Z","#343327")
    "sov_guard":
-    hat=_p("M1 9 L8 3 17 0 27 3 31 9 31 18 16 24 1 18Z",cap_mid)+_p("M1 9 L8 3 17 0 27 3 31 9 16 16Z",cap_top)+_p("M1 15 L16 20 31 14 31 18 16 24 1 18Z",shade)
+    hat=_p("M1 9 L8 3 17 0 27 3 31 9 31 15 16 21 1 15Z",cap_mid)+_p("M1 9 L8 3 17 0 27 3 31 9 16 16Z",cap_top)+_p("M1 12 L16 17 31 11 31 15 16 21 1 15Z",shade)
    "sov_officer":
-    hat=_p("M1 8 L16 1 27 3 31 8 30 13 15 20 1 14Z",cap_mid)+_p("M1 8 L16 1 27 3 31 8 15 13Z",cap_top)+_p("M15 17 L30 11 31 16 18 22 15 21Z","#302d23")
+    hat=_p("M1 8 L16 1 27 3 31 8 30 12 15 18 1 13Z",cap_mid)+_p("M1 8 L16 1 27 3 31 8 15 13Z",cap_top)+_p("M15 15 L30 10 31 14 18 19 15 19Z","#302d23")
     if not back:hat+=_p("M23 13 L25 11 27 12 26 15 23 16Z","#a94932")
    _:
-    hat=_p("M1 9 L7 3 17 0 27 4 31 10 30 18 16 24 1 18Z",cap_mid)+_p("M1 9 L7 3 17 0 27 4 31 10 16 15Z",cap_top)+_p("M1 15 L16 20 30 14 30 18 16 24 1 18Z",shade)
+    hat=_p("M1 9 L7 3 17 0 27 4 31 10 30 15 16 21 1 15Z",cap_mid)+_p("M1 9 L7 3 17 0 27 4 31 10 16 15Z",cap_top)+_p("M1 12 L16 17 30 11 30 15 16 21 1 15Z",shade)
  # Minimal light glint, not crosshatched microtexture. Keep bold game contour.
  if not front:
   hat+= '<path d="M5 8 L16 3 24 6" fill="none" stroke="#e1cf9e" stroke-width="1.7"/>'
@@ -116,8 +116,8 @@ static func _limb(part:String,c:Array,far:bool)->String:
  if part=="fore":
   return _p("M6 3 L17 1 27 5 27 19 16 24 6 20Z",base)+_p("M6 3 L17 1 27 5 16 9Z",c[1])+_p("M6 20 L16 24 27 19 27 27 19 31 7 28Z","#efbf91")+_p("M6 20 L16 24 16 30 7 28Z","#bd8d66")
  if part=="boot":
-  return _p("M3 5 L18 2 27 8 30 23 17 30 2 25Z","#2b2b26")+_p("M3 5 L18 2 27 8 17 12Z","#a99b78")+_p("M2 23 L17 27 30 21 30 25 17 31 2 27Z","#151510")
- return _p("M4 4 L16 1 28 5 28 26 16 31 4 27Z",base)+_p("M4 4 L16 1 28 5 16 10Z",c[1])+_p("M4 4 L16 10 16 31 4 27Z",c[2])+_p("M5 19 L16 23 28 18 28 22 16 27 5 23Z",c[2])
+  return _p("M3 5 L18 2 27 8 30 23 17 30 2 25Z","#2b2b26")+_p("M3 5 L18 2 27 8 17 12Z","#726957")+_p("M2 23 L17 27 30 21 30 25 17 31 2 27Z","#151510")
+ return _p("M4 4 L16 1 28 5 28 26 16 31 4 27Z",base)+_p("M4 4 L16 1 28 5 16 9Z",c[0])+_p("M4 4 L16 9 16 31 4 27Z",c[2])
 static func _equipment(id:String)->String:
  # Stylized carried in-game object; role-readable profiles, no shared reskin.
  match id:
@@ -143,7 +143,7 @@ static func _outer(part:String,c:Array)->String:
 static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vector2,size:Vector2,angle:float=0.,far:bool=false)->void:
  var k:="%s_%s_%s_%s_%s"%[id,variant%2,view,part,far]
  if _cache.has(k):
-  n.draw_set_transform(p,angle,Vector2(_flip_x,1.))
+  n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
   n.draw_texture_rect(_cache[k],Rect2(-size*.5,size),false)
   return
  var c:Array=PALETTES.get(id,PALETTES["sov_rifle"]).duplicate()
@@ -159,7 +159,7 @@ static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vecto
   _:body=_limb(part,c,far)
  var t:=_tex(k,body)
  if t:
-  n.draw_set_transform(p,angle,Vector2(_flip_x,1.))
+  n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
   n.draw_texture_rect(t,Rect2(-size*.5,size),false)
 static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float,attack:float,reload:float)->void:
  var view:="front"
