@@ -1,4 +1,4 @@
-name: One native-style fictional equipment review
+name: Five original enemy equipment illustrations
 on:
   push:
     branches: [qa/soviet-native-held-review]

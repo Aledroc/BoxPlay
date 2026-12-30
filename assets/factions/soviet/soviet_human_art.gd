@@ -4,6 +4,13 @@ extends RefCounted
 static var _cache:Dictionary={}
 static var _flip_x:=1.0
 const INK="#13110d"
+const HELD_PROPS={
+ "sov_rifle":preload("res://assets/factions/soviet/held_hd/kedr_held_hd.png"),
+ "sov_scout":preload("res://assets/factions/soviet/held_hd/vihr_held_hd.png"),
+ "sov_radio":preload("res://assets/factions/soviet/held_hd/ryab_held_hd.png"),
+ "sov_guard":preload("res://assets/factions/soviet/held_hd/bastion_held_hd.png"),
+ "sov_officer":preload("res://assets/factions/soviet/held_hd/vympel_held_hd.png")
+}
 const PALETTES={
  "sov_rifle":["#73674b","#98835c","#494633","#77735b","#a49b71"],
  "sov_scout":["#8a7651","#b09a68","#594e38","#9a8b63","#bcaa78"],
@@ -161,10 +168,10 @@ static func _outer(part:String,c:Array)->String:
    return _p("M4 4 L25 1 30 9 28 25 10 30 3 24Z","#444b38")+_p("M4 4 L10 12 10 30 3 24Z","#303427")+_p("M10 12 L30 9 28 25 10 30Z","#788064")
 static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vector2,size:Vector2,angle:float=0.,far:bool=false)->void:
  # Separate new enemy asset, never uses or edits the player's original weapon files.
- if id=="sov_rifle" and part=="equipment":
-  const prop_key:="native_kedr"
+ if part=="equipment" and HELD_PROPS.has(id):
+  var prop_key:="native_"+id
   if not _cache.has(prop_key):
-   var raw:Texture2D=preload("res://assets/factions/soviet/held_hd/kedr_held_hd.png")
+   var raw:Texture2D=HELD_PROPS[id]
    var atlas:=AtlasTexture.new()
    atlas.atlas=raw
    atlas.region=Rect2(raw.get_image().get_used_rect())
