@@ -20,7 +20,7 @@ func wait_for(pred:Callable,seconds:float)->bool:
  return pred.call()
 func clean()->void:
  for e in w.enemies():e.queue_free()
- for group in ["delta_game_warning","delta_game_traps"]:
+ for group in ["delta_game_warning","delta_game_traps","delta_game_bursts"]:
   for item in get_tree().get_nodes_in_group(group):item.queue_free()
  for label in labels:
   if is_instance_valid(label):label.queue_free()
@@ -63,7 +63,7 @@ func run()->void:
  var dirs:Array[Vector2]=[Vector2.DOWN,Vector2(.707,.707),Vector2.RIGHT,Vector2(.707,-.707),Vector2.UP,Vector2(-.707,-.707),Vector2.LEFT,Vector2(-.707,.707)]
  var base_actors:=0
  for row in 3:
-  label_at(["ЗАРАЖЁННЫЙ","С-7","ДЕЛЬТА · A"][row],center+Vector2(-281.,-100.+68.*row))
+  label_at(["ЗАРАЖЁННЫЙ","С-7","ДЕЛЬТА · A"][row],center+Vector2(-318.,-100.+68.*row))
   for col in dirs.size():
    var pt:=center+Vector2(-203.+58.*col,-75.+68.*row)
    var actor:CreatureBase
@@ -80,7 +80,7 @@ func run()->void:
    base_actors+=1
  p.global_position=center+Vector2(-203,132);p.facing_direction=Vector2(.707,.707);p.current_aim_direction=p.facing_direction
  if p.visual_root.has_method("_sync_visuals"):p.visual_root._sync_visuals(0.)
- label_at("LEON",center+Vector2(-281,107.))
+ label_at("LEON",center+Vector2(-318,107.))
  focus(center+Vector2(0,-5),1.04)
  for i in 4:await get_tree().process_frame
  ck(base_actors==24,"same real native actors and all eight orientations")
@@ -141,17 +141,31 @@ func run()->void:
    await get_tree().process_frame
  ck(seen and beats.size()==3 and gong.is_dead,"natural Gong existing warning has three visual beats")
  await clean()
- p.global_position=area+Vector2(0,350.)
- var thunder:=w.spawn_vietnam(area,"vn_thunder")
+ # Separate clear part of the actual native map; the previous Gong fx
+ # and dense canopy must not obscure the new state on the evidence frame.
+ var guard_area:=center
+ var guard_score:=-INF
+ for offset in [Vector2.ZERO,Vector2(75,0),Vector2(-75,0),Vector2(0,70),Vector2(0,-70),Vector2(130,100),Vector2(-130,100)]:
+  var trial:Vector2=center+offset
+  if not w.is_spawn_pos_walkable(trial,12.) or not w.current_room.is_ground_mark_surface(trial,18.):continue
+  var tree_distance:=INF
+  for rec in w.current_room._tree_draw_records.values():
+   var tree_pos:Vector2=rec.xf.origin
+   tree_distance=minf(tree_distance,trial.distance_to(tree_pos))
+  if tree_distance>guard_score:guard_score=tree_distance;guard_area=trial
+ var away:=Vector2(guard_area.x,guard_area.y+760.) if guard_area.y+760.<MissionGenerator.MAP_HEIGHT-80. else Vector2(guard_area.x,guard_area.y-760.)
+ p.global_position=away
+ var thunder:=w.spawn_vietnam(guard_area,"vn_thunder")
+ thunder.setup_faction_patrol(PackedVector2Array([guard_area]),0,700)
  var ready:bool=await wait_for(func():return thunder.role_clock<=0.,4.)
  if ready:
   thunder.take_damage(thunder.health*.58,null,Vector2.ZERO,"qa_visual_state")
   seen=await wait_for(func():return thunder.role_guard_active() and thunder.visual_root._guard_blend>.75,.65)
   if seen:
-   focus(thunder.global_position+Vector2(0,-15),1.55);await capture("thunder_guard")
+   focus(thunder.global_position+Vector2(0,-15),1.55);await get_tree().process_frame;await capture("thunder_guard")
   var released:bool=await wait_for(func():return not thunder.role_guard_active() and thunder.visual_root._guard_release>.02,3.)
   if released:
-   focus(thunder.global_position+Vector2(0,-15),1.55);await capture("thunder_release")
+   focus(thunder.global_position+Vector2(0,-15),1.55);await get_tree().process_frame;await capture("thunder_release")
   ck(seen and released,"natural existing Thunder damage reaction has entry and exit")
  else:ck(false,"Thunder existing reaction became available")
  await clean()
