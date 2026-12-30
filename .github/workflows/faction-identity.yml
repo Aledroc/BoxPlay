@@ -31,4 +31,6 @@ jobs:
           timeout 240 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_faction_identity.tscn > "$RUNNER_TEMP/audit.log" 2>&1 || status=$?
           cat "$RUNNER_TEMP/audit.log"
           grep -Eq '^FACTION_AUDIT_RESULT scenarios=3 checks=[0-9]+ failures=0' "$RUNNER_TEMP/audit.log" || status=1
+          test "$(grep -c '^FACTION_WORLD ' "$RUNNER_TEMP/audit.log")" = 2 || status=1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/audit.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
           test "$status" = "0"

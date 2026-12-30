@@ -71,7 +71,9 @@ func front(soviet:bool)->void:
   if ground.is_finite():break
  ck(ground.is_finite(),"walkable ground "+str(soviet))
  if not ground.is_finite():w.queue_free();return
- var ids:Array[String]=SovietFaction.IDS.duplicate() if soviet else ["normal","brute","runner","screamer","spitter","swamper","bomber","tank","queen","devil"]
+ var ids:Array[String]=[]
+ if soviet:ids.assign(SovietFaction.IDS)
+ else:ids.assign(["normal","brute","runner","screamer","spitter","swamper","bomber","tank","queen","devil"])
  var seen:Dictionary={}
  var emerged:=0
  var limb:=false
