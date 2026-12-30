@@ -28,6 +28,8 @@ func run()->void:
  await get_tree().process_frame;await get_tree().physics_frame
  w.set_process(false);w._end_intro();w.phase="station"
  ck(w.plan.faction==summary.faction and w.plan.stations.size()==summary.stations.size(),"full mission agrees with summary")
+ ck(w.plan.get("foot_trails",[]).size()>0 and w.current_room._groundcover_count>0,"approved terrain loaded in Soviet region")
+ ck(is_instance_valid(w.current_room._wildlife) and w.current_room._wildlife.animals.size()>0,"decorative wildlife loaded")
  ck(w.spawn_director.virtual_squads.size()>0 and w.spawn_director.virtual_squads.all(func(sq):return sq.members.all(func(id):return SovietFaction.is_unit(id))),"real virtual patrols not infected")
  ck(w.current_room.get_node_or_null("NorthernFrontDressing")!=null,"regional props")
  var p:=w._get_local_player();p.set_physics_process(false);p.spawn_invulnerability_timer=0.;p.lobby_invulnerable=false;p.health=p.max_health

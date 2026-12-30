@@ -1,32 +1,35 @@
-name: Soviet faction experimental verification
+name: Soviet faction approved integration
 on:
   push:
-    branches: [feature/soviet-faction]
+    branches: [qa/soviet-approved-integration, feature/soviet-faction]
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - name: Acquire public domain dog bark and Godot
+      - name: Acquire verified Godot and confirm protected originals
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p assets/sounds/edited
-          curl -fsSL --retry 3 -A 'BlackLotusAssetReview/1.0 (public domain animal sound)' 'https://upload.wikimedia.org/wikipedia/commons/4/4c/George_vuf_1996.ogg' -o assets/sounds/edited/Soviet.Dog.Bark.ogg
-          echo '87ae5549210a973ffa7c735b6251efd75f39d2ae  assets/sounds/edited/Soviet.Dog.Bark.ogg' | sha1sum -c
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
           echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          GODOT="$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
-          chmod +x "$GODOT"
-          echo "GODOT=$GODOT" >> "$GITHUB_ENV"
-      - name: Import and actual operation
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+          git fetch --depth=1 origin 955559388730182befda9b645b476ab78aac4e6e
+          git diff --exit-code 955559388730182befda9b645b476ab78aac4e6e HEAD -- assets/weapons art_source/vector/weapons
+          test -s assets/sounds/edited/Soviet.Dog.Bark.ogg
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri ffmpeg
+      - name: Scenario 1 - import and full regional operation with approved terrain
         shell: bash
         run: |
           set -euo pipefail
+          export HOME="$RUNNER_TEMP/test-home" XDG_DATA_HOME="$RUNNER_TEMP/test-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/test-home/config"
+          mkdir -p "$HOME/Documents" "$XDG_CONFIG_HOME"
+          printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$XDG_CONFIG_HOME/user-dirs.dirs"
           "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
           "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
@@ -34,7 +37,7 @@ jobs:
           cat "$RUNNER_TEMP/mission.log"
           grep -Eq '^SOV_RESULT checks=[0-9]+ failures=0' "$RUNNER_TEMP/mission.log"
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/mission.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
-      - name: Two real LAN instances, host and guest
+      - name: Scenario 2 - host and guest, actual faction LAN
         shell: bash
         run: |
           set -euo pipefail
@@ -52,34 +55,21 @@ jobs:
           grep -q '^SOV_LAN_CLIENT_PASS classes=8' "$RUNNER_TEMP/client.log" || status=1
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/host.log" "$RUNNER_TEMP/client.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
           exit "$status"
-      - name: Real GL visual atlas beside native GIJOE and zombie
+      - name: Scenario 3 - native GL figures and terrain, eight headings
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri ffmpeg
-          mkdir -p "$RUNNER_TEMP/sov-preview"
+          export HOME="$RUNNER_TEMP/visual-home" XDG_DATA_HOME="$RUNNER_TEMP/visual-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/visual-home/config"
+          mkdir -p "$HOME/Documents" "$XDG_CONFIG_HOME" "$RUNNER_TEMP/sov-preview"
           status=0
-          BL_SOV_VISUAL_OUTPUT="$RUNNER_TEMP/sov-preview" LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 1600x1200x24' "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --audio-driver Dummy --resolution 1600x1200 --fixed-fps 30 res://tests/verify_soviet_visual.tscn > "$RUNNER_TEMP/visual.log" 2>&1 || status=1
+          STYLE_WORLD_OUTPUT="$RUNNER_TEMP/sov-preview" LIBGL_ALWAYS_SOFTWARE=1 timeout 150 xvfb-run -a -s '-screen 0 1280x720x24' "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --fixed-fps 30 res://tests/verify_soviet_approved_visual.tscn > "$RUNNER_TEMP/visual.log" 2>&1 || status=1
           cat "$RUNNER_TEMP/visual.log"
-          for view in front side back diag_front diag_back attack region; do
+          for view in integrated_diag integrated_back; do
             if test -s "$RUNNER_TEMP/sov-preview/$view.png"; then
               ffmpeg -v error -y -i "$RUNNER_TEMP/sov-preview/$view.png" -q:v 3 "$RUNNER_TEMP/sov-preview/$view.jpg"
-              echo "SOV_IMAGE_START $view"
-              base64 -w 2048 "$RUNNER_TEMP/sov-preview/$view.jpg" | sed "s/^/SOV_IMAGE_DATA $view /"
-              echo "SOV_IMAGE_END $view"
+              base64 -w 2048 "$RUNNER_TEMP/sov-preview/$view.jpg" | sed "s/^/SOV_APPROVED_IMAGE $view /"
             fi
           done
-          grep -q '^SOV_VISUAL_RESULT failures=0' "$RUNNER_TEMP/visual.log" || status=1
+          grep -q '^SOV_APPROVED_VISUAL_PASS' "$RUNNER_TEMP/visual.log" || status=1
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/visual.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
           exit "$status"
-      - name: Keep verified licensed audio only in feature branch
-        shell: bash
-        run: |
-          set -euo pipefail
-          git add -f assets/sounds/edited/Soviet.Dog.Bark.ogg
-          if test -f assets/sounds/edited/Soviet.Dog.Bark.ogg.import; then git add -f assets/sounds/edited/Soviet.Dog.Bark.ogg.import; fi
-          if ! git diff --cached --quiet; then
-            git -c user.name="Black Lotus QA" -c user.email="qa@users.noreply.github.com" commit -m "Soviet faction: verified public-domain dog bark"
-            git push origin HEAD:refs/heads/feature/soviet-faction
-          fi
-          echo "SOV_FINAL_COMMIT $(git rev-parse HEAD)"
