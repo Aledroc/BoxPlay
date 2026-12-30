@@ -30,7 +30,7 @@ func begin_frame(direction:Vector2)->void:
  rotation=angle
  position=Vector2(-sin(angle)*16.,(cos(angle)*16.-7.) if _crawl else 0.)
 func _limb(part:String)->String:
- if part=="head" or part=="rain_hood":return "head"
+ if part in ["head","rain_hood","bamboo_scarf"]:return "head"
  if part.begins_with("upper_arm_") or part.begins_with("forearm_"):return "arm_"+part.get_slice("_",part.get_slice_count("_")-1)
  if part.begins_with("thigh_") or part.begins_with("shin_") or part.begins_with("foot_"):return "leg_"+part.get_slice("_",part.get_slice_count("_")-1)
  return "torso"
@@ -59,7 +59,7 @@ func present(key:String,texture:Texture2D,p:Vector2,size:Vector2,angle:float,fli
   if str(zone.get_meta("dims",""))!=cache_key:
    zone.set_meta("dims",cache_key);zone.update_rect(dims,dims*.5,cache_key)
   zone.set_active(art.visible and not actor.is_dead and not actor.get_meta("network_visual_puppet",false))
-  _paint_part(key)
+ _paint_part(key)
 func end_frame()->void:
  for key in _parts:
   if not _frame_seen.has(key):
@@ -97,7 +97,7 @@ func record_hit(state:Dictionary,part:String,point:Vector2,deep:bool,_force:floa
  state[part]=(2 if deep or int(state.get(part,0))>>16==2 else 1)<<16
 func apply_trauma(state:Dictionary,_animate:bool,_dir:Vector2)->void:
  trauma=state.duplicate()
- for key in ORDER:_paint_part(key)
+ for key in _parts:_paint_part(key)
 static func _wound_texture(mask:int)->Texture2D:
  if _wound_cache.has(mask):return _wound_cache[mask]
  var image:=Image.create(48,48,false,Image.FORMAT_RGBA8)
@@ -123,6 +123,8 @@ func _paint_part(key:String)->void:
  var burn:=clampi(int(trauma.get("burn",0)),0,3)
  var tint:=Color.WHITE.lerp(Color("#5f5046"),float(burn)*.17)
  if art.self_modulate!=tint:art.self_modulate=tint
+ # Decorative layers inherit persistent burn tint but have no wound rows.
+ if not ORDER.has(key):return
  var mask:=int(trauma.get(key+"@cells",0))
  if mask==0:return
  var patch:=_marks.get(key) as Sprite2D

@@ -1,6 +1,8 @@
 extends RefCounted
 ## Original Delta vector assets. Each articulated part is cached independently.
 ## Geometry and role silhouettes are authored separately from player/S-7 art.
+const BAMBOO_CONCEPT=preload("res://assets/factions/vietnam/vietnam_bamboo_concept.gd")
+const ROLE_CLOTH=preload("res://assets/factions/vietnam/vietnam_role_cloth_art.gd")
 const INK:="#11110e"
 const COLORS:Dictionary={
  "vn_bamboo":["#706449","#a08c64","#4b4934","#403b30","#c0a57b"],
@@ -305,14 +307,24 @@ static func texture(id:String,view:String,part:String,habitat:int,far:bool=false
  if img.load_svg_from_string(svg,3.)!=OK:return null
  var tex:=ImageTexture.create_from_image(img);_cache[k]=tex
  return tex
+static func presented_texture(id:String,view:String,part:String,key:String,variant:int,far:bool=false)->Texture2D:
+ var tex:Texture2D
+ # Owner-approved A is the ordinary Bamboo. Other six use original clothing.
+ # The visual prop texture retains exactly the old path and palette.
+ if part!="equipment":
+  if id=="vn_bamboo":tex=BAMBOO_CONCEPT.texture("A",view,part,key,variant,far)
+  else:tex=ROLE_CLOTH.texture(id,view,part,key,variant,far)
+ if tex==null:tex=texture(id,view,part,variant,far)
+ return tex
 static func _part(n:Node2D,id:String,variant:int,view:String,part:String,key:String,p:Vector2,size:Vector2,angle:float,flip:float,far:bool=false)->void:
- var tex:=texture(id,view,part,variant,far)
+ var tex:=presented_texture(id,view,part,key,variant,far)
  if not tex:return
  if n.has_method("present_part"):n.present_part(key,tex,p,size,angle,flip)
  else:
   n.draw_set_transform(p*.83,angle,Vector2(flip,1.)*.83)
   n.draw_texture_rect(tex,Rect2(-size*.5,size),false)
 static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float,attack:float,reload:float,role_active:bool=false)->void:
+ var wide_hat:=id in ["vn_bamboo","vn_weaver","vn_magpie","vn_thunder"]
  var view:="front"
  if d.y<-.6:view="back" if absf(d.x)<.28 else "back3"
  elif absf(d.x)>.86:view="side"
@@ -349,11 +361,16 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  _part(n,id,variant,view,"fore","forearm_"+far_side,Vector2(far_x+2.7*flip,-15.5-dy-arm_lift),Vector2(7.2,8.5),-.68*flip,flip,true)
  _part(n,id,variant,view,"torso","torso",Vector2(yaw*.3*flip,-19.5-dy),Vector2(torso_w,14.4),0.,flip)
  var head_w:=24.7 if id=="vn_weaver" else 21.3
- if variant==2:_part(n,id,variant,view,"wet_cowl","rain_hood",Vector2(yaw*.5*flip,-33.5-dy),Vector2(head_w+3.4,24.5),0.,flip)
+ if variant==2 and not wide_hat:_part(n,id,variant,view,"wet_cowl","rain_hood",Vector2(yaw*.5*flip,-33.5-dy),Vector2(head_w+3.4,24.5),0.,flip)
  _part(n,id,variant,view,"head","head",Vector2(yaw*.5*flip,-33.5-dy),Vector2(head_w,21.1),-.05*flip*attack,flip)
+ if wide_hat:
+  var hat_size:=Vector2(38.,22.) if id=="vn_bamboo" else (Vector2(41.,18.5) if id=="vn_weaver" else (Vector2(30.,14.5) if id=="vn_magpie" else Vector2(34.,18.)))
+  var hat_y:=-44. if id=="vn_bamboo" else (-43.4 if id=="vn_weaver" else (-41.8 if id=="vn_magpie" else -43.0))
+  _part(n,id,variant,view,"hat","rain_hood",Vector2(yaw*.5*flip,hat_y-dy),hat_size,-.05*flip*attack,flip)
  if id in ["vn_bamboo","vn_shadow","vn_weaver","vn_gong"]:
   var offset_x:float=-8.5 if id=="vn_shadow" else (-9.8 if id=="vn_weaver" else -7.5)
   var bag_size:=Vector2(11.5,12.5) if id=="vn_weaver" else Vector2(9.,10.5)
+  if id=="vn_bamboo":offset_x=-10.3;bag_size=Vector2(11.5,13.)
   _part(n,id,variant,view,"role_outer","role_outer",Vector2(offset_x*flip,-12.8-dy),bag_size,-.08*flip,flip)
  if variant==1:_part(n,id,variant,view,"rice_sash","rice_sash",Vector2(7.5*flip,-11.9-dy),Vector2(8.7,8.5),.09*flip,flip)
  _part(n,id,variant,view,"upper","upper_arm_"+near_side,Vector2(near_x,-19.4-dy),Vector2(arm_w,9.5),.17*flip,flip)
@@ -362,4 +379,7 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
   var prop_size:=Vector2(16.5,12.) if id in ["vn_weaver","vn_magpie","vn_elder"] else (Vector2(20.,15.) if id=="vn_gong" else Vector2(18.,9.))
   _part(n,id,variant,view,"equipment","equipment",prop_pos,prop_size,-.15*flip,flip)
  _part(n,id,variant,view,"fore","forearm_"+near_side,Vector2((5.6+yaw*.3+attack)*flip,-15.-dy-arm_lift+walk*.35),Vector2(7.1,8.),.68*flip,flip)
+ var scarf_size:=Vector2(18.,13.4) if id in ["vn_bamboo","vn_gong","vn_elder"] else (Vector2(14.5,10.5) if id=="vn_weaver" else Vector2(13.5,9.5))
+ var scarf_x:=-4.6 if id in ["vn_bamboo","vn_gong","vn_elder"] else -3.1
+ _part(n,id,variant,view,"scarf","bamboo_scarf",Vector2(scarf_x*flip,-19.2-dy),scarf_size,0.,flip)
  if not n.has_method("present_part"):n.draw_set_transform(Vector2.ZERO)
