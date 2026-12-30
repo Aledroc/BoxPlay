@@ -47,6 +47,8 @@ const SAFE_RADIUS_STEPS:=[680.,820.,980.,1140.,1290.,1420.]
 const REST_PRESSURE_MIN:=95.0
 const REST_PRESSURE_MAX:=145.0
 const REST_STRESS_MIN:=65.0
+const SOVIET_REST_PRESSURE_MIN:=55.0
+const SOVIET_REST_PRESSURE_MAX:=85.0
 const REST_DURATION_MIN:=15.0
 const REST_DURATION_MAX:=25.0
 # After the main goals, explorers can choose an optional detour. The
@@ -144,7 +146,7 @@ func setup(p_plan: Dictionary, p_difficulty_index: int) -> void:
 	last_spawn_region=Vector2.INF
 	_rest_pressure_elapsed = 0.0
 	_exploration_wave_cooldown=0.0
-	_rest_pressure_threshold = _rest_rng.randf_range(REST_PRESSURE_MIN, REST_PRESSURE_MAX)
+	_rest_pressure_threshold = _roll_rest_threshold()
 
 
 func register_virtual_patrols(patrols: Array[Dictionary]) -> int:
@@ -590,7 +592,8 @@ func _safe_anchor(world:Node,region:Dictionary,positions:Array[Vector2],camera_r
 # untouched; no unsafe grid fallback and no dead-body budget consumption.
 func spawn_queued_enemy(world:Node,variant:String,origin:=Vector2.INF)->bool:
 	var positions:=_active_positions(world)
-	if positions.is_empty() or alive_count(world)>=_get_max_alive(world):return false
+	var cap:=_get_max_alive(world) if variant=="sov_air" and str(_plan.get("faction",""))==SovietFaction.SOVIET else _get_ground_capacity(world)
+	if positions.is_empty() or alive_count(world)>=cap:return false
 	var groups:=pressure_regions(positions,world)
 	var region:=_choose_region(groups,origin)
 	var camera:=_get_camera_world_rect(world,positions[0])
@@ -685,7 +688,7 @@ func _advance_virtual_patrols(step_dt: float) -> void:
 func _tick_virtual_bubble(world: Node, living_positions: Array[Vector2]) -> void:
 	var cam_rect: Rect2 = _get_camera_world_rect(world, living_positions[0])
 	var hold_zones: Array[Dictionary] = _gather_active_hold_zones(world)
-	var available:=maxi(0,_get_max_alive(world)-alive_count(world))
+	var available:=maxi(0,_get_ground_capacity(world)-alive_count(world))
 	_scratch_tracked_nodes.clear()
 	var tracked_nodes: Dictionary = _scratch_tracked_nodes
 
@@ -967,6 +970,12 @@ func ambient_rest_active() -> bool:
 	return phase == PHASE_RELAX
 
 
+func _roll_rest_threshold()->float:
+	if str(_plan.get("faction",""))==SovietFaction.SOVIET:
+		return _rest_rng.randf_range(SOVIET_REST_PRESSURE_MIN,SOVIET_REST_PRESSURE_MAX)
+	return _rest_rng.randf_range(REST_PRESSURE_MIN,REST_PRESSURE_MAX)
+
+
 func _rest_due() -> bool:
 	return _rest_pressure_elapsed >= _rest_pressure_threshold or (squad_stress > 0.65 and _rest_pressure_elapsed >= REST_STRESS_MIN)
 
@@ -975,7 +984,7 @@ func _begin_rare_rest() -> void:
 	phase = PHASE_RELAX
 	phase_timer = _rest_rng.randf_range(REST_DURATION_MIN, REST_DURATION_MAX)
 	_rest_pressure_elapsed = 0.0
-	_rest_pressure_threshold = _rest_rng.randf_range(REST_PRESSURE_MIN, REST_PRESSURE_MAX)
+	_rest_pressure_threshold = _roll_rest_threshold()
 
 
 func _resume_buildup() -> void:
@@ -1047,7 +1056,7 @@ func _ambient_pressure_limit(region:Dictionary)->float:
 
 func _spawn_pacing_wave(world:Node,living_positions:Array[Vector2],is_peak:bool)->void:
 	if not world.has_method("spawn_monster") or living_positions.is_empty():return
-	var available:=_get_max_alive(world)-alive_count(world)
+	var available:=_get_ground_capacity(world)-alive_count(world)
 	if available<=0:return
 	var regions:=pressure_regions(living_positions,world)
 	# Completing an optional game camp can buy a local, time-limited
@@ -1123,8 +1132,21 @@ func _get_max_alive(world: Node) -> int:
 		if mults_val is Dictionary:
 			var mults: Dictionary = mults_val as Dictionary
 			max_alive = maxi(1, int(round(float(max_alive) * float(mults.get("max_alive_mult", 1.0)))))
-	if str(_plan.get("faction",""))==SovietFaction.SOVIET:return mini(max_alive,18+difficulty_index*3)
+	if str(_plan.get("faction",""))==SovietFaction.SOVIET:
+		# Fictional ranged NPCs are more persistent pressure than a melee horde.
+		# Use the enrolled roster (including downed players), not momentary HP.
+		var roster:Variant=world.get("players")
+		var team:=clampi(roster.size() if roster is Array else 1,1,4)
+		return mini(max_alive,9+floori(float(difficulty_index)*1.1)+(team-1)*3)
 	return max_alive
+
+
+func _get_ground_capacity(world:Node)->int:
+	var cap:=_get_max_alive(world)
+	# Preserve one of the existing live slots for the independent rare
+	# cinematic air event on the two final difficulty levels.
+	if str(_plan.get("faction",""))==SovietFaction.SOVIET and difficulty_index>=8:return maxi(1,cap-1)
+	return cap
 
 
 func _gather_active_hold_zones(world: Node) -> Array[Dictionary]:

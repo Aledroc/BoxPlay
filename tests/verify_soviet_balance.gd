@@ -13,6 +13,7 @@ func run()->void:
  get_tree().quit(0 if failures==0 else 1)
 
 func sample_profile(level:int,count:int,seed_value:int)->void:
+ seed(seed_value)
  var w:=WORLD.instantiate() as MissionWorld
  w.mission_seed=SovietFaction.mark_seed(seed_value,true);w.difficulty_index=level;add_child(w)
  for i in 8:await get_tree().process_frame
@@ -92,4 +93,6 @@ func sample_profile(level:int,count:int,seed_value:int)->void:
  var output:Dictionary={"level":level+1,"players":count,"seed":seed_value,"biome":w.plan.biome,"sim_seconds":SECONDS,"live_cap":cap,"peak_live":max_alive,"mean_live":snappedf(alive_sum/float(rounds),.01),"mean_pressure":snappedf(pressure_sum/float(rounds),.01),"peak_heavies":max_heavy,"materialized_roles":role_counts,"phase_seconds":phase_secs,"damage_per_avatar_per_min":snappedf(total_loss/float(count)/(SECONDS/60.),.01),"damage_by_avatar":losses,"hit_events_by_avatar":hits,"over_cap_samples":over_cap,"runtime_ms":Time.get_ticks_msec()-start_usec}
  print("SOV_BALANCE_METRICS ",JSON.stringify(output))
  if max_alive<=0 or over_cap>0 or count!=w.players.size():failures+=1
+ if float(phase_secs.get("RELAX",0.))<=0.:failures+=1;push_error("no ambient rest in 150 game seconds")
+ if level>=8 and int(role_counts.get("sov_air",0))==0:failures+=1;push_error("missing rare separate air event")
  w.queue_free();await get_tree().process_frame;await get_tree().process_frame
