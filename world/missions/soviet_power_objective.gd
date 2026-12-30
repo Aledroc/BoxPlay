@@ -36,9 +36,9 @@ func start()->void:
  station_prop=_make_panel(zone,CENTER_ART[0])
  state["power_complete"]=0
 func _make_panel(at:Vector2,tex:Texture2D)->Sprite2D:
- var prop:=mission.spawn_prop("samples",at) as Sprite2D
+ var prop:=mission.spawn_prop("samples",at+Vector2(0,-20.)) as Sprite2D
  prop.set_meta("mission_prop_objective",index)
- prop.texture=tex;prop.scale=Vector2.ONE*(52./float(tex.get_width()));prop.offset.y=-tex.get_height()*.36
+ prop.texture=tex;prop.scale=Vector2.ONE*(52./float(tex.get_width()));prop.offset.y=-tex.get_height()*.28
  _spawned.append(prop);return prop
 func _operator_near(at:Vector2)->bool:
  return mission.alive_players().any(func(actor):return is_instance_valid(actor) and actor.global_position.distance_to(at)<=44. and not actor.carrying_cargo)

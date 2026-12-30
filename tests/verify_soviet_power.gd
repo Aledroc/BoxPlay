@@ -60,7 +60,7 @@ func run()->void:
  p.global_position=obj.zone
  obj.tick(12.)
  ck(obj.ready==[true,true] and obj.received==[false,false] and obj.field_terminal_offer().is_empty(),"processing away works, cannot sign without real receipts")
- var cam:=Camera2D.new();cam.position=Vector2(site.get("anchor",obj.zone))+Vector2(0,-35);cam.zoom=Vector2.ONE*1.25;add_child(cam);cam.make_current();cam.force_update_scroll()
+ var cam:=Camera2D.new();cam.position=Vector2(site.get("anchor",obj.zone))+Vector2(0,-45);cam.zoom=Vector2.ONE*1.02;add_child(cam);cam.make_current();cam.force_update_scroll()
  await capture("power_site")
  p.global_position=obj.points[0];obj.tick(.1)
  ck(obj.received[0] and not obj.received[1] and obj.field_terminal_offer().is_empty(),"first physical report only")
