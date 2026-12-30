@@ -69,9 +69,9 @@ func _run()->void:
  tag(container,center+Vector2(0,145),"ИГРОК · ОРИГ.")
  tag(container,center+Vector2(-150,104),"РОДНОЙ ДЖИП")
  tag(container,center+Vector2(150,104),"ТАНК · ЭСКИЗ")
- tag(container,center+Vector2(-150,-35),"ВЕРТОЛЁТ · ОРИГ.")
- tag(container,center+Vector2(150,-35),"САМОЛЁТ · ЭСКИЗ")
- var cam:=Camera2D.new();cam.position=center;cam.zoom=Vector2.ONE
+ tag(container,center+Vector2(-150,-49),"ВЕРТОЛЁТ · ОРИГ.")
+ tag(container,center+Vector2(150,-49),"САМОЛЁТ · ЭСКИЗ")
+ var cam:=Camera2D.new();cam.position=center+Vector2(0,-95);cam.zoom=Vector2.ONE
  add_child(cam);cam.make_current();cam.force_update_scroll()
  await _capture("world_native_scale")
  cam.zoom=Vector2.ONE*1.45;cam.force_update_scroll()
