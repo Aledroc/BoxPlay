@@ -79,7 +79,7 @@ func _find_nearest_living_player() -> Node2D:
 	for p in ZombieEntity.get_cached_players(tree):
 		if not (p is Node2D):
 			continue
-		if p.get("is_dead"):
+		if p.get("is_dead") or SmokeCloudEffect.is_medical_covered(p):
 			continue
 		var d := global_position.distance_squared_to((p as Node2D).global_position)
 		if d < best_dist:
@@ -92,7 +92,7 @@ func tick_ambush(_delta: float) -> void:
 	if not submerged or is_dead:
 		return
 	var target: Node2D = current_target
-	if not target or not is_instance_valid(target) or target.get("is_dead"):
+	if not target or not is_instance_valid(target) or target.get("is_dead") or SmokeCloudEffect.is_medical_covered(target):
 		target = _find_nearest_living_player()
 	if target and is_instance_valid(target):
 		if global_position.distance_squared_to(target.global_position) <= ambush_radius * ambush_radius:

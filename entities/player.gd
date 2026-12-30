@@ -577,6 +577,7 @@ func _advance_avatar_perks(delta:float)->void:
 
 func _clear_avatar_perks()->void:
 	avatar_dash_left=0.0;avatar_reload_left=0.0;avatar_reload_item=null;avatar_fire_left=0.0;avatar_fire_item=""
+	if has_meta(SmokeCloudEffect.COVER_META):remove_meta(SmokeCloudEffect.COVER_META)
 
 func grant_akimbo_momentum()->void:
 	if not is_network_puppet and not is_dead:akimbo_momentum_left=2.

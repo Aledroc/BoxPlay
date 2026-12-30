@@ -32,4 +32,4 @@ static func reload_duration(item:Variant,actor:Variant)->float:
 	if earned(item,"m1911_a2") and _below_health(actor,0.35):duration*=0.60
 	if actor is PlayerEntity and not actor.is_dead and earned(item,"xm177_a2") and actor.avatar_reload_left>0.0 and actor.avatar_reload_item!=null and actor.avatar_reload_item.get_ref()==item:
 		duration*=0.50
-	return maxf(.05,duration)
+	return maxf(.05,duration*SmokeCloudEffect.medical_reload_factor(actor))
