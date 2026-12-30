@@ -38,7 +38,16 @@ func _ready()->void:
  for seed in ([777] if hard_case else ([3] if OS.get_cmdline_user_args().has("--diagnose") else [3,777,103,431])):
   var plan:=MissionGenerator.generate(seed,3 if hard_case else 1);var room:=load("res://world/missions/mission_strip_room.tscn").instantiate() as MissionStripRoom
   var timer:=Time.get_ticks_msec();room.configure_from_plan(plan);add_child(room);await frames(14)
-  var nav:=room.nav_region.get_navigation_map();var cell:=NavigationServer2D.map_get_cell_size(nav)
+  var nav:=room.nav_region.get_navigation_map()
+  # This is a standalone diagnostic, not game code. Wait for the real
+  # NavigationServer region sync before measuring path reachability.
+  for i in 180:
+   if NavigationServer2D.map_get_iteration_id(nav)>0 and not NavigationServer2D.map_get_regions(nav).is_empty():break
+   await get_tree().physics_frame
+  NavigationServer2D.map_force_update(nav)
+  await frames(8)
+  var cell:=NavigationServer2D.map_get_cell_size(nav)
+  print("NAV_SYNC iteration=",NavigationServer2D.map_get_iteration_id(nav)," regions=",NavigationServer2D.map_get_regions(nav).size()," nav_layers=",room.nav_region.navigation_layers," start=",plan.landing_pos," closest=",NavigationServer2D.map_get_closest_point(nav,plan.landing_pos))
   var poly:=room.nav_region.navigation_polygon
   if hard_case:
    for method in ["map_get_merge_rasterizer_cell_scale","map_get_cell_size"]:
