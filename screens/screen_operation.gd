@@ -960,7 +960,7 @@ func _refresh_operation_info() -> void:
 	if _op_briefing_label:
 		var dispatch:=""
 		if not briefing.stations.is_empty():
-			dispatch="ШТАБ «ЛОТОС-СЕВЕР» / "+SovietFaction.region_name(SovietFaction.from_seed(seed_value))+"\nРайон: "+MapNoise.TITLES[biome_id]+". Выполняйте главные цели в любом порядке, по одной. Затем возвращайтесь к эвакуации. Остальные находки — по возможности."
+			dispatch="ШТАБ «ЛОТОС-СЕВЕР»\nЗавершите главные цели в любом порядке, затем возвращайтесь к эвакуации. Побочные цели — по желанию." if selected_front==SovietFaction.SOVIET else "ШТАБ «ЛОТОС-СЕВЕР» / "+SovietFaction.region_name(SovietFaction.from_seed(seed_value))+"\nРайон: "+MapNoise.TITLES[biome_id]+". Выполняйте главные цели в любом порядке, по одной. Затем возвращайтесь к эвакуации. Остальные находки — по возможности."
 		_op_briefing_divider.visible=not dispatch.is_empty()
 		_op_briefing_label.visible=not dispatch.is_empty()
 		_op_briefing_label.text=dispatch

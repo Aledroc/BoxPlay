@@ -14,7 +14,7 @@ func capture(name:String)->void:
  ck(err==OK,"capture "+name)
  print("REGION_CAPTURE ",name," ",img.get_size())
 func layout_ok(screen:ScreenOperation)->bool:
- var bounds:=Rect2(Vector2.ZERO,screen.size)
+ var bounds:=screen.get_global_rect()
  var good:=bounds.encloses(screen._op_info_panel.get_global_rect()) and bounds.encloses(screen._diff_panel.get_global_rect())
  print("REGION_LAYOUT screen=",bounds," panel=",screen._op_info_panel.get_global_rect()," diff=",screen._diff_panel.get_global_rect()," board=",screen._board_art.get_global_rect())
  for i in screen.operation_rows.size():
@@ -25,11 +25,13 @@ func layout_ok(screen:ScreenOperation)->bool:
   var biome:=MapNoise.dominant_for(int(screen._options[i].seed))
   var spot:Vector2=screen.NORTHERN_PIN_SPOTS[biome]
   var tex_size:Vector2=screen._board_art.texture.get_size()
-  var board_size:Vector2=screen._board_art.size
+  var board_rect:=screen._board_art.get_global_rect()
+  var board_size:Vector2=board_rect.size
   var drawn:=tex_size*minf(board_size.x/tex_size.x,board_size.y/tex_size.y)
-  var expected:=screen._board_art.position+(board_size-drawn)*.5+spot*drawn
-  print("REGION_PIN ",i," ",biome," rect=",rect," expected=",expected," delta=",expected.distance_to(rect.position+Vector2(rect.size.x*.5,22.)))
-  good=good and expected.distance_to(rect.position+Vector2(rect.size.x*.5,22.))<1.6
+  var expected:=board_rect.position+(board_size-drawn)*.5+spot*drawn
+  var anchor_offset:=22.*screen.get_global_transform().get_scale().y
+  print("REGION_PIN ",i," ",biome," rect=",rect," expected=",expected," delta=",expected.distance_to(rect.position+Vector2(rect.size.x*.5,anchor_offset)))
+  good=good and expected.distance_to(rect.position+Vector2(rect.size.x*.5,anchor_offset))<1.6
  return good
 func _run()->void:
  dest=OS.get_environment("REGION_OUTPUT")
