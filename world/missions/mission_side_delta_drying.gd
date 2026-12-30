@@ -15,6 +15,7 @@ var bonus_xp:=0
 var zone:=Vector2.ZERO
 var site_index:=-1
 var points:Array[Vector2]=[]
+var surfaces:Array[Vector2]=[]
 var state:Dictionary={}
 var phases:Array[int]=[0,0]
 var clocks:Array[float]=[0.,0.]
@@ -33,20 +34,25 @@ func setup(owner:Node,entry:Dictionary)->void:
 	var authored:Array=site.get("parcel_points",[])
 	if authored.size()==3:
 		points.assign(authored);authored_site=true
+		for i in 2:
+			var part:Dictionary=site.parts[i]
+			surfaces.append(Vector2(part.pos)+Vector2(0,-float(part.width)*.26))
 	for i in 3:
 		var note:=Label.new();note.z_index=8;note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;note.size=Vector2(172,18)
 		note.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
 		note.add_theme_font_size_override("font_size",12);note.add_theme_color_override("font_color",Color("#e7d49e"));note.add_theme_color_override("font_outline_color",Color("#171a10"));note.add_theme_constant_override("outline_size",3)
 		world.add_child(note);notes.append(note)
 	for i in 2:
-		var marker:=_sprite(SAMPLE,points[i],24.);marker.z_index=3;indicators.append(marker)
+		var marker:=_sprite(SAMPLE,points[i],22.,false);marker.z_index=3;indicators.append(marker)
 	if not authored_site:
 		for i in 3:fallback.append(_sprite(TRAY_ART[i] if i<2 else SHELTER,points[i]+Vector2(0,-42),65. if i<2 else 115.))
 	_update_art()
 
-func _sprite(tex:Texture2D,pos:Vector2,width:float)->Sprite2D:
+func _sprite(tex:Texture2D,pos:Vector2,width:float,shadow:=true)->Sprite2D:
 	var sprite:=Sprite2D.new();sprite.texture=tex;sprite.position=pos;sprite.scale=Vector2.ONE*(width/tex.get_width());sprite.z_index=2
-	world.add_child(sprite);GameGroundShadow.attach(sprite,sprite,"samples",-2);return sprite
+	world.add_child(sprite)
+	if shadow:GameGroundShadow.attach(sprite,sprite,"samples",-2)
+	return sprite
 
 func _ensure_layout()->bool:
 	if ready:return true
@@ -78,7 +84,7 @@ func _caption(i:int)->String:
 func physical_offer(choice:int)->Dictionary:
 	if not ready or done:return {}
 	if choice in [0,1] and phases[choice] in [0,2,4]:
-		return {"pos":points[choice],"radius":RADIUS,"caption":_caption(choice)+" · "+NAMES[choice]}
+		return {"pos":points[choice],"radius":RADIUS,"caption":_caption(choice)}
 	if choice==2 and phases==[5,5]:
 		return {"pos":points[2],"radius":RADIUS,"caption":"СДАТЬ ЖУРНАЛ ОБРАЗЦОВ"}
 	return {}
@@ -152,7 +158,7 @@ func map_guidance(observer:Vector2)->Dictionary:
 	return {"pos":target,"codename":caption}
 func ring_label(point:Vector2)->String:
 	for i in 2:
-		if point.distance_to(points[i])<1.:return NAMES[i]
+		if point.distance_to(points[i])<1.:return "ПОДДОН"
 	return "ЖУРНАЛ"
 func rings()->Array[Vector4]:
 	var result:Array[Vector4]=[]
@@ -170,7 +176,7 @@ func _update_art()->void:
 		notes[i].global_position=points[i]+Vector2(-86.,-33.)
 		notes[i].text=["РАЗЛОЖИТЬ","СУШКА %d%%"%roundi(clocks[i]/CLOCKS[i]*100.),"ПЕРЕВЕРНУТЬ","СУШКА %d%%"%roundi(clocks[i]/CLOCKS[i]*100.),"СОБРАТЬ","ГОТОВО"][phase]
 		var marker:=indicators[i];marker.visible=ready and phase>0 and phase<5
-		marker.global_position=points[i]+Vector2(0,-9)
+		marker.global_position=surfaces[i] if authored_site else points[i]+Vector2(0,-50)
 		marker.rotation=PI if phase>=3 else 0.
 		marker.modulate=Color("#b7ad83") if phase in [1,2] else Color("#ead2a1")
 	notes[2].visible=ready and (phases==[5,5] or done)

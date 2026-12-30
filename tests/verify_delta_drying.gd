@@ -38,7 +38,7 @@ func run()->void:
 	for row in plan.side_objectives:
 		if row.id=="side_delta_drying":entry=row;break
 	var site:Dictionary=plan.mission_side_sites.get(entry.index,{})
-	ck(site.parts.size()==3 and site.parcel_points.size()==3,"separate real physical site and two trays")
+	ck(site.parts.size()>=3 and site.parcel_points.size()==3,"separate real physical site and two trays")
 	# Scenario 2: actual E interaction, independent clocks and one reward.
 	var w:=WORLD.instantiate() as MissionWorld
 	w.mission_seed=seed_value;w.difficulty_index=2;add_child(w)

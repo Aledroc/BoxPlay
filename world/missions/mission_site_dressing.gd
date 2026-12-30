@@ -259,6 +259,8 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 		if placement.is_empty() and kind in ["side_medical_camp","side_cache","side_jammer","side_mia","side_sam","side_infected_camp","side_waypost","side_postal","side_delta_drying"]:placement=_side_site_layout(plan,entry,definitions,true)
 		if placement.is_empty():continue
 		var sid:=1000+int(entry.index)
+		if kind=="side_delta_drying":
+			_delta_drying_dress(plan,entry,placement,roads,sid)
 		sites[int(entry.index)]=placement
 		if placement.access_path.size()>=2:roads.append(placement.access_path)
 		if placement.has("ward_center"):
@@ -299,6 +301,37 @@ static func _populate_side_sites(plan:Dictionary,roads:Array[PackedVector2Array]
 			plan.chunk_colliders.append(col)
 			plan.obstacles.append(col)
 	plan["mission_side_sites"]=sites
+
+# Coherent, human-scale civilian sample yard. Additional furniture must
+# leave every interaction and route open; fall back to fewer decorations.
+static func _delta_drying_dress(plan:Dictionary,entry:Dictionary,site:Dictionary,roads:Array[PackedVector2Array],sid:int)->void:
+	var zone:Vector2=entry.pos
+	var parts:Array=site.parts
+	var points:Array=site.parcel_points
+	_paint_compound_soil(plan,_compound_bounds(zone,parts).grow(-28.),sid)
+	for endpoint in points:
+		var clear:=true
+		for n in 13:
+			var at:Vector2=zone.lerp(Vector2(endpoint),float(n)/12.)
+			if not _safe(plan,at,12.,entry,false) or parts.any(func(p):return Rect2(Vector2(p.pos)-Vector2(p.foot)*.5,p.foot).grow(13.).has_point(at)):
+				clear=false;break
+		if clear:roads.append(PackedVector2Array([zone,zone.lerp(Vector2(endpoint),.45),Vector2(endpoint)]))
+	var roof:Vector2=parts[2].pos
+	var side:=Vector2(1.,0.)
+	var defs:=[
+		{"role":"delta_drying_baskets","art":"delta_drying_baskets.svg","width":55.,"foot":Vector2(35,21),"anchor":.83,"shadow_kind":"samples"},
+		{"role":"delta_drying_bench","art":"delta_drying_bench.svg","width":72.,"foot":Vector2(52,21),"anchor":.83,"shadow_kind":"samples"}
+	]
+	for i in defs.size():
+		var item:Dictionary=defs[i]
+		var sign_dir:float=-1. if i==0 else 1.
+		for offset in [side*sign_dir*98.+Vector2(0,20),side*sign_dir*110.+Vector2(0,48),side*sign_dir*105.+Vector2(0,-24),Vector2(0,-100)+side*sign_dir*55.]:
+			var p:Vector2=(roof+Vector2(offset)).snapped(Vector2(.25,.25))
+			var foot:Vector2=item.foot
+			if not _safe(plan,p,maxf(foot.length()*.5+12.,float(item.width)*.5+3.),entry,true) or _overlap_part(p,foot,parts):continue
+			if points.any(func(v):return p.distance_to(Vector2(v))<foot.length()*.5+45.):continue
+			if Geometry2D.get_closest_point_to_segment(p,zone,Vector2(points[2])).distance_to(p)<foot.length()*.5+22.:continue
+			item["pos"]=p;parts.append(item);break
 
 # A single fixed-perspective ward, not three unrelated objects.
 # The two usable cots and reception desk share one boarded floor.
