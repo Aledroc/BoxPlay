@@ -874,7 +874,7 @@ func _make_pin(index: int, data: Dictionary) -> Button:
 	pin.size = Vector2(PIN_WIDTH, PIN_HEIGHT)
 	pin.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	pin.pressed.connect(_on_pin_pressed.bind(index))
-	pin.tooltip_text=str(data.get("name","ОПЕРАЦИЯ"))+"\n"+MapNoise.TITLES[MapNoise.dominant_for(int(data.get("seed",0)))]+" · "+str(data.get("stations",0))+" главных целей"
+	pin.tooltip_text=str(data.get("name","ОПЕРАЦИЯ"))+"\n"+MapNoise.TITLES[MapNoise.dominant_for(int(data.get("seed",0)))]+" · "+"главные цели: "+str(data.get("stations",0))
 
 	var vb := VBoxContainer.new()
 	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -910,7 +910,7 @@ func _make_pin(index: int, data: Dictionary) -> Button:
 	title.custom_minimum_size = Vector2(PIN_WIDTH-10, 0.0)
 	labels_box.add_child(title)
 
-	var stations := _mk_label("%d ГЛАВНЫХ"%int(data.get("stations",0)), 11, VietnamTheme.COL_KHAKI)
+	var stations := _mk_label("ГЛАВНЫЕ: %d"%int(data.get("stations",0)), 11, VietnamTheme.COL_KHAKI)
 	stations.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stations.custom_minimum_size = Vector2(PIN_WIDTH-10, 0.0)
 	labels_box.add_child(stations)
@@ -979,7 +979,7 @@ func _refresh_operation_info() -> void:
 	else:
 		_sector_preview.texture=NATIVE_SECTORS.get(str(briefing.sector_id),TEX_ISLAND)
 	_sector_caption.text=SovietFaction.region_name(selected_front)+" / "+MapNoise.TITLES[selected_biome].to_upper()
-	_op_stations_label.text="%d ГЛАВНЫХ  /  %d ПОБОЧНЫХ"%[int(briefing.station_count),int(briefing.side_objective_count)]
+	_op_stations_label.text="ГЛАВНЫЕ: %d  /  ПОБОЧНЫЕ: %d"%[int(briefing.station_count),int(briefing.side_objective_count)]
 	var biome_id:=MapNoise.dominant_for(seed_value)
 	_op_modifiers_label.text="%s  ·  %s  ·  %s"%[SovietFaction.title(SovietFaction.from_seed(seed_value)), "НОЧЬ" if bool(briefing.is_night) else "ДЕНЬ",diff_title]
 	var rows:Array[String]=["ГЛАВНЫЕ ЦЕЛИ"]
