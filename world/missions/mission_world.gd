@@ -2156,7 +2156,9 @@ func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
 		if _is_lan_client():preload("res://scripts/audio/vietnam_audio.gd").receive(self,payload)
 		return
 	if event_name=="delta_game_warning":
-		if _is_lan_client():present_delta_warning(payload.get("point",Vector2.INF),float(payload.get("duration",0.)),str(payload.get("kind","")),true)
+		if _is_lan_client():
+			if str(payload.get("kind",""))=="cancel":_cancel_delta_warning_token(int(payload.get("token",0)))
+			else:present_delta_warning(payload.get("point",Vector2.INF),float(payload.get("duration",0.)),str(payload.get("kind","")),true,int(payload.get("token",0)))
 		return
 	if event_name=="delta_game_burst":
 		if _is_lan_client():present_delta_burst(payload.get("point",Vector2.INF),true)
@@ -4507,13 +4509,26 @@ func present_delta_burst(point:Vector2,replica:bool=false)->void:
 	var nm:=get_node_or_null("/root/NetworkManager")
 	if not replica and is_instance_valid(nm) and nm.is_host():nm.send_world_event("delta_game_burst",{"point":point})
 
-func present_delta_warning(point:Vector2,duration:float,kind:String,replica:bool=false)->void:
-	if not point.is_finite() or not kind in ["tree","trap","gong"]:return
-	if get_tree().get_node_count_in_group("delta_game_warning")>=16:return
+func present_delta_warning(point:Vector2,duration:float,kind:String,replica:bool=false,token:int=0)->Node2D:
+	if not point.is_finite() or not kind in ["action","tree","trap","gong","support","command"]:return null
+	if get_tree().get_node_count_in_group("delta_game_warning")>=16:return null
 	var marker:=preload("res://effects/delta_game_warning.gd").new()
 	marker.configure(clampf(duration,.1,3.),kind);add_child(marker);marker.global_position=point;marker.add_to_group("delta_game_warning")
+	marker.cue_token=token if replica else int(marker.get_instance_id())
 	var nm:=get_node_or_null("/root/NetworkManager")
-	if not replica and is_instance_valid(nm) and nm.is_host():nm.send_world_event("delta_game_warning",{"point":point,"duration":duration,"kind":kind})
+	if not replica and is_instance_valid(nm) and nm.is_host():nm.send_world_event("delta_game_warning",{"point":point,"duration":duration,"kind":kind,"token":marker.cue_token})
+	return marker
+
+func cancel_delta_warning(marker:Node2D)->void:
+	if not is_instance_valid(marker) or not marker.is_in_group("delta_game_warning"):return
+	marker.call("cancel")
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if is_instance_valid(nm) and nm.is_host():nm.send_world_event("delta_game_warning",{"kind":"cancel","token":int(marker.get("cue_token"))})
+
+func _cancel_delta_warning_token(token:int)->void:
+	if token<=0:return
+	for marker in get_tree().get_nodes_in_group("delta_game_warning"):
+		if is_instance_valid(marker) and int(marker.get("cue_token"))==token:marker.call("cancel");return
 
 func spawn_soviet(pos:Vector2,role:String)->SovietUnit:
 	if not is_instance_valid(entities):return null

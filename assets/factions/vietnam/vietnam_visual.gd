@@ -47,9 +47,14 @@ func refresh_human_pose()->void:
 func _draw()->void:
  if not is_instance_valid(_actor) or _actor.is_dead:return
  if _actor.role_buff_active():
-  draw_arc(Vector2.ZERO,13.,0.,TAU,24,Color("#9aab79"),1.1,true)
+  # Teal paired upward marks: a temporary beneficial game state.
+  draw_polyline(PackedVector2Array([Vector2(-5,-42),Vector2(-2,-45),Vector2(1,-42)]),Color("#9ac2a8"),1.4,true)
+  draw_polyline(PackedVector2Array([Vector2(0,-42),Vector2(3,-45),Vector2(6,-42)]),Color("#9ac2a8"),1.4,true)
  if _actor.role_guard_active():
-  draw_arc(Vector2.ZERO,15.,PI*.15,PI*.85,20,Color("#b2b49a"),1.5,true)
+  # Shield silhouette distinct from support. No second ground circle.
+  var at:=Vector2(0,-44.)
+  var shield:=PackedVector2Array([at+Vector2(-5,-4),at+Vector2(5,-4),at+Vector2(5,1),at+Vector2(0,5),at+Vector2(-5,1),at+Vector2(-5,-4)])
+  draw_polyline(shield,Color("#d0bd8e"),1.6,true)
  if _actor.role_visual_active():
   var color:=Color("#c79561") if _actor.role_id=="vn_gong" else Color("#b7a577")
   # A compact overhead game cue; no second full ground ring.

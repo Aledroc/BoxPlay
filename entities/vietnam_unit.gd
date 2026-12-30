@@ -13,6 +13,7 @@ var warning_left:=0.
 var warning_duration:=1.
 var event_point:=Vector2.INF
 var event_kind:=""
+var _warning_visual:Node2D
 var anchor_point:=Vector2.INF
 var anchor_clock:=0.
 var patrol:PackedVector2Array=PackedVector2Array()
@@ -89,15 +90,20 @@ func _begin_warning(kind:String,point:Vector2,duration:float)->void:
  event_kind=kind;event_point=point;warning_duration=duration;warning_left=duration
  if point.is_finite() and point.distance_to(global_position)>.2:facing_direction=global_position.direction_to(point)
  AUDIO.action(self,"gong" if kind=="gong" else ("tree" if kind=="tree" else ("trap" if kind=="trap" else "call")))
- if kind in ["tree","trap","gong"] and point.is_finite():
+ if point.is_finite():
   var world:=get_tree().current_scene
-  if is_instance_valid(world) and world.has_method("present_delta_warning"):world.present_delta_warning(point,duration,kind)
+  if is_instance_valid(world) and world.has_method("present_delta_warning"):_warning_visual=world.present_delta_warning(point,duration,kind)
+func _cancel_warning_visual()->void:
+ if not is_instance_valid(_warning_visual):return
+ var world:=get_tree().current_scene
+ if is_instance_valid(world) and world.has_method("cancel_delta_warning"):world.cancel_delta_warning(_warning_visual)
+ _warning_visual=null
 func _physics_process(delta:float)->void:
  if is_dead or get_meta("network_visual_puppet",false):return
  super._physics_process(delta)
  if is_dead:return
  if is_stunned():
-  velocity=Vector2.ZERO;warning_left=0.;return
+  velocity=Vector2.ZERO;warning_left=0.;_cancel_warning_visual();return
  target_clock-=delta;action_clock=maxf(0.,action_clock-delta);anchor_clock-=delta
  role_clock=maxf(0.,role_clock-delta);role_buff_left=maxf(0.,role_buff_left-delta);guard_left=maxf(0.,guard_left-delta)
  if target_clock<=0. or (is_instance_valid(current_target) and bool(current_target.get("is_dead"))):
@@ -136,6 +142,7 @@ func _physics_process(delta:float)->void:
  if action_clock<=0. and not (has_lost_limb("arm_left") and has_lost_limb("arm_right")):
   _begin_warning("action",point,.62 if role_id!="vn_thunder" else .95)
 func _complete_game_event()->void:
+ _warning_visual=null
  if event_point.is_finite() and is_instance_valid(visual_root):visual_root._attack_anim_timer=.25
  # Bounded non-realistic game HP/status events; all use the visible warning.
  var center:=event_point
@@ -179,6 +186,7 @@ func apply_replica_death_visual(fresh_snapshot:bool=false)->void:
  super.apply_replica_death_visual(fresh_snapshot)
  if is_instance_valid(visual_root):visual_root.rotation=.95
 func _play_death_animation()->void:
+ _cancel_warning_visual()
  if not is_instance_valid(visual_root):queue_free();return
  if is_instance_valid(visual_root._body_rig):visual_root._body_rig.disable_hit_zones()
  var t:=create_tween();t.tween_property(visual_root,"rotation",.95,.25);t.tween_interval(1.0);t.tween_property(visual_root,"modulate:a",0.,.6);t.tween_callback(queue_free)

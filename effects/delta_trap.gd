@@ -31,7 +31,21 @@ func _process(delta:float)->void:
 func _draw()->void:
  draw_texture_rect(ART,Rect2(Vector2(-17,-12),Vector2(34,24)),false,Color(1.,1.,1.,.55 if spent else 1.))
  if spent:
-  draw_arc(Vector2.ZERO,14.,.2,2.4,14,Color("#b7a577",.58),1.2,true)
+  draw_arc(Vector2.ZERO,14.,.2,2.4,14,Color("#b7a577",.40),1.2,true)
+  return
+ # A sparse boundary at the already-existing game status zone, and
+ # six short lifetime marks. Spent marker drops its boundary immediately.
+ var color:=Color("#c3a16f",.84)
+ for i in 4:
+  var angle:=PI*.25+float(i)*PI*.5
+  var edge:=Vector2.from_angle(angle)*30.
+  var tangent:=Vector2.from_angle(angle).orthogonal()*4.
+  draw_line(edge-tangent,edge+tangent,color,1.4,true)
+  draw_line(edge,edge-Vector2.from_angle(angle)*4.,color,1.4,true)
+ var ticks:=ceili(6.*remaining/9.)
+ for i in 6:
+  var at:=Vector2(-13.+float(i)*5.,21.)
+  draw_line(at,at+Vector2(3.,0.),color if i<ticks else Color("#5c5744",.7),1.7,true)
 func network_visual_state()->PackedFloat32Array:return PackedFloat32Array([remaining,1. if spent else 0.])
 func apply_network_presentation(state:PackedFloat32Array)->void:
  if state.size()!=2:return
