@@ -84,6 +84,7 @@ func run()->void:
   ck(gong.event_kind=="gong" and gong.warning_left>1. and p.health==hp,"clearly warned game event")
   p.global_position=center+Vector2(140.,0.);gong._physics_process(1.4)
   ck(gong.is_dead and p.health==hp,"leaving marked game area avoids damage")
+  ck(get_tree().get_node_count_in_group("delta_game_bursts")>0,"actual native boom visual")
   var magpie:=w.spawn_vietnam(center+Vector2(70.,0.),"vn_magpie");magpie.set_physics_process(false)
   var ally:=w.spawn_vietnam(center+Vector2(75.,0.),"vn_bamboo");ally.set_physics_process(false);ally.action_clock=2.
   magpie._begin_warning("support",magpie.global_position,.8);magpie._complete_game_event()

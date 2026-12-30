@@ -159,7 +159,10 @@ func _complete_game_event()->void:
   if not is_instance_valid(actor) or actor.is_dead or actor.global_position.distance_squared_to(center)>radius*radius:continue
   actor.take_damage(18. if event_kind=="gong" else 9.,self,Vector2.ZERO,"delta_game_event")
  AUDIO.action(self,"finish")
- if event_kind=="gong":die()
+ if event_kind=="gong":
+  var world:=get_tree().current_scene as MissionWorld
+  if is_instance_valid(world):world.present_delta_burst(center)
+  die()
  event_kind="";event_point=Vector2.INF
 func apply_wire_pose(pose:Vector3i)->void:
  _replica_warning=float(pose.y&127)/127.

@@ -2158,6 +2158,9 @@ func _on_lobby_event_received(event_name:String,payload:Dictionary)->void:
 	if event_name=="delta_game_warning":
 		if _is_lan_client():present_delta_warning(payload.get("point",Vector2.INF),float(payload.get("duration",0.)),str(payload.get("kind","")),true)
 		return
+	if event_name=="delta_game_burst":
+		if _is_lan_client():present_delta_burst(payload.get("point",Vector2.INF),true)
+		return
 	if event_name=="jeep_emergency_exit":
 		if _is_lan_client():
 			var car:JeepM151=_replica_jeeps.get(int(payload.get("id",0)))
@@ -4494,6 +4497,15 @@ func spawn_delta_trap(point:Vector2,owner:Node2D)->DeltaTrapEffect:
 	if get_tree().get_node_count_in_group("delta_game_traps")>=12:return null
 	var trap:=DeltaTrapEffect.new();trap.source_owner=owner;entities.add_child(trap);trap.global_position=point
 	return trap
+
+func present_delta_burst(point:Vector2,replica:bool=false)->void:
+	if not point.is_finite() or get_tree().get_node_count_in_group("delta_game_bursts")>=8:return
+	var fx:=preload("res://effects/explosion_fx.tscn").instantiate() as Node2D
+	if not fx:return
+	fx.max_radius=50.;fx.particle_count=6;fx.spawn_scorch=true
+	entities.add_child(fx);fx.global_position=point;fx.add_to_group("delta_game_bursts")
+	var nm:=get_node_or_null("/root/NetworkManager")
+	if not replica and is_instance_valid(nm) and nm.is_host():nm.send_world_event("delta_game_burst",{"point":point})
 
 func present_delta_warning(point:Vector2,duration:float,kind:String,replica:bool=false)->void:
 	if not point.is_finite() or not kind in ["tree","trap","gong"]:return
