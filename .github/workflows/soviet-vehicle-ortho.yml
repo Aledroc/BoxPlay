@@ -1,0 +1,37 @@
+name: Soviet orthographic vehicle art candidate
+on:
+  push:
+    branches: [qa/soviet-vehicle-ortho]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire verified Godot
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          GODOT="$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          chmod +x "$GODOT"
+          echo "GODOT=$GODOT" >> "$GITHUB_ENV"
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri ffmpeg
+      - name: Actual MissionWorld renderer with native player, zombie, jeep and helicopter
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          mkdir -p "$RUNNER_TEMP/style-world"
+          STYLE_WORLD_OUTPUT="$RUNNER_TEMP/style-world" LIBGL_ALWAYS_SOFTWARE=1 timeout 180 xvfb-run -a -s '-screen 0 1600x1200x24' "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --audio-driver Dummy --resolution 1600x1200 --fixed-fps 30 res://tests/verify_soviet_vehicle_art.tscn > "$RUNNER_TEMP/world.log" 2>&1 || { cat "$RUNNER_TEMP/world.log"; exit 1; }
+          cat "$RUNNER_TEMP/world.log"
+          grep -q '^STYLE_WORLD_RESULT native_player=true native_jeep=true art=2' "$RUNNER_TEMP/world.log"
+          for name in world_native_scale world_close; do
+            ffmpeg -v error -y -i "$RUNNER_TEMP/style-world/$name.png" -q:v 3 "$RUNNER_TEMP/style-world/$name.jpg"
+            base64 -w 2048 "$RUNNER_TEMP/style-world/$name.jpg" | sed "s/^/STYLE_WORLD_IMAGE $name /"
+          done
