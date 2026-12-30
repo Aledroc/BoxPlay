@@ -51,9 +51,8 @@ func _draw()->void:
  if _actor.role_guard_active():
   draw_arc(Vector2.ZERO,15.,PI*.15,PI*.85,20,Color("#b2b49a"),1.5,true)
  if _actor.role_visual_active():
-  var fraction:float=_actor.warning_fraction()
-  var color:=Color("#d3ae65")
-  if _actor.role_id=="vn_gong":color=Color("#e2af55")
-  # Stylized game warning beneath actor; does not obscure sprite parts.
-  draw_arc(Vector2(0,0),17.,0.,TAU,32,Color(color,.30),1.2,true)
-  draw_arc(Vector2(0,0),17.,-PI*.5,-PI*.5+TAU*(1.-fraction),32,color,2.,true)
+  var color:=Color("#c79561") if _actor.role_id=="vn_gong" else Color("#b7a577")
+  # A compact overhead game cue; no second full ground ring.
+  var y:=-46.
+  draw_line(Vector2(-2,y),Vector2(-2,y+5.),color,1.7,true)
+  draw_circle(Vector2(-2,y+8.),.95,color)

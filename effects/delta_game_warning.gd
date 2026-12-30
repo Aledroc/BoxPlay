@@ -10,7 +10,16 @@ func _process(delta:float)->void:
  queue_redraw()
 func _draw()->void:
  var radius:=50. if kind=="gong" else 36.
- var color:=Color("#e6bc76") if kind=="gong" else Color("#bcaa73")
- draw_circle(Vector2.ZERO,radius,Color(color,.12))
- draw_arc(Vector2.ZERO,radius,0.,TAU,36,Color(color,.65),1.7,true)
- draw_arc(Vector2.ZERO,radius-3.,-PI*.5,-PI*.5+TAU*(1.-left/duration),36,color,2.4,true)
+ var color:=Color("#c87948") if kind=="gong" else Color("#c2ad73")
+ var progress:=clampf(1.-left/duration,0.,1.)
+ # Broken hand-painted-style dashes instead of a large glowing yellow ring.
+ for i in 12:
+  var angle:=float(i)*TAU/12.-PI*.5
+  var tint:=Color(color,.78 if float(i)/12.<progress else .32)
+  draw_arc(Vector2.ZERO,radius,angle,angle+.20,5,tint,1.35,true)
+  if i%3==0:
+   var edge:=Vector2.from_angle(angle)*radius
+   var inner:=Vector2.from_angle(angle)*(radius-4.)
+   draw_line(inner,edge,Color(color,.72),1.65,true)
+ var marker:=PackedVector2Array([Vector2(0,-7),Vector2(5,-2),Vector2(0,3),Vector2(-5,-2)])
+ draw_colored_polygon(marker,Color("#302c21",.86));draw_polyline(PackedVector2Array([marker[0],marker[1],marker[2],marker[3],marker[0]]),Color(color,.9),1.2,true)
