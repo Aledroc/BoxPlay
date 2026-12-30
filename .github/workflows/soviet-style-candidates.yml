@@ -12,7 +12,8 @@ jobs:
       - run: |
           python -m pip install --quiet cairosvg Pillow
           python tests/render_soviet_style_candidates.py
-          for name in style_units style_map style_walk; do
+          for name in style_units style_map style_walk style_walk1; do
             base64 -w 2048 "$RUNNER_TEMP/$name.jpg" | sed "s/^/STYLE_IMAGE $name /"
           done
           base64 -w 2048 "$RUNNER_TEMP/style_walk.gif" | sed 's/^/STYLE_GIF style_walk /'
+          base64 -w 2048 "$RUNNER_TEMP/style_walk1.gif" | sed 's/^/STYLE_GIF style_walk1 /'

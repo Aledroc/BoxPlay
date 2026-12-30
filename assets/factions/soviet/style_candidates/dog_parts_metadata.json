@@ -152,48 +152,48 @@
       "pivots": {
         "far_hind": [
           [
-            73,
-            81
+            76.24,
+            78.06
           ],
           [
-            63,
-            105
+            67.44,
+            103.5
           ]
         ],
         "far_fore": [
           [
-            127,
-            81
+            123.76,
+            78.06
           ],
           [
-            137,
-            105
+            132.56,
+            103.5
           ]
         ],
         "near_hind": [
           [
-            79,
-            83
+            81.52,
+            80.18
           ],
           [
-            71,
-            105
+            74.48,
+            103.5
           ]
         ],
         "near_fore": [
           [
-            121,
-            83
+            118.48,
+            80.18
           ],
           [
-            129,
-            105
+            125.52,
+            103.5
           ]
         ]
       },
       "head": [
         100,
-        57
+        52.61999999999999
       ],
       "tail": null
     },
@@ -328,5 +328,5 @@
       ]
     }
   },
-  "notes": "Reference atlas, not production. Full-canvas transparent cells, pivots in 200x142 art coordinates. Apply upper hip rotation and lower knee rotation; all pivots use original untrimmed same canvas. Names far_hind/far_fore denote opposite visible side limbs; in front/back views use phase pairing by near/far and screen positions. Mirror atlas horizontally for left facing."
+  "notes": "Reference atlas, not production. Full-canvas transparent cells, pivots in 200x142 art coordinates. Apply upper hip rotation and lower knee rotation; all pivots use original untrimmed same canvas. Names far_hind/far_fore denote opposite visible side limbs; in front/back views use phase pairing by near/far and screen positions. Mirror atlas horizontally for left facing. Variant 0 frames are dog_<view>_<phase>.svg; variant 1 frames dog_1_<view>_<phase>.svg. Both use identical phase/pivots and coat-specific palette."
 }
