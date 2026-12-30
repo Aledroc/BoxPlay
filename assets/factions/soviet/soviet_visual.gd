@@ -12,6 +12,7 @@ const OUTLINE:=Color("#211f19")
 const BOOT:=Color("#34352c")
 const LIGHT:=Color("#b19d75")
 const DOG_ART=[preload("res://assets/factions/soviet/shepherd/shepherd_0.png"),preload("res://assets/factions/soviet/shepherd/shepherd_1.png")]
+const VEHICLE_ART=preload("res://assets/factions/soviet/soviet_vehicle_art.gd")
 const DOG_CELL:=Vector2(228.,174.)
 const DOG_FRAME_SIZE:=Vector2(60.8,46.4)
 func _ready()->void:
@@ -73,28 +74,19 @@ func _draw()->void:
  var attack:=clampf(_attack_anim_timer/.22,0.,1.)
  var tell:float=_actor.tell_left/maxf(.05,_actor.tell_duration)
  if id=="sov_air":
-  var air:=_texture(id,0,"side")
-  if air:
-   _shadow(46.,18.)
-   draw_set_transform(Vector2(0,-95),direction.angle()+PI*.5)
-   draw_texture_rect(air,Rect2(-42,-39,84,78),false)
-   draw_set_transform(Vector2.ZERO)
+  _shadow(62.,20.)
+  VEHICLE_ART.draw_air(self,direction,_pose_clock,_actor.velocity.length_squared()>4.)
   if tell>0.:
    draw_circle(Vector2.ZERO,_actor.attack_range,Color(.7,.47,.23,.09))
    draw_arc(Vector2.ZERO,_actor.attack_range,0.,TAU,48,Color("#d1a96b"),2.,true)
    draw_arc(Vector2.ZERO,_actor.attack_range-6.,-PI*.5,-PI*.5+TAU*(1.-tell),48,Color("#f4d293"),3.,true)
   return
- var tex:Texture2D=_texture(id,variant,view) if id=="sov_tank" else null
  if id=="sov_tank":
-  _shadow(67.,25.)
-  var diagonal:=view.begins_with("diag")
-  draw_set_transform(Vector2(0,-1.-absf(walk)*.7),(.065 if view=="diag_front" else -.065)*flip.x if diagonal else 0.,Vector2(flip.x*(.87 if diagonal else 1.),1.))
-  if tex:draw_texture_rect(tex,Rect2(-47,-43,94,58),false)
-  # Existing texture tread facets remain aligned; subtle dust under tracks.
+  _shadow(92.,33.)
+  VEHICLE_ART.draw_tank(self,direction,_phase,_actor.velocity.length_squared()>4.)
   if absf(walk)>.3:
    for i in 3:
     draw_circle(Vector2(-22.0+i*20.,11.+absf(walk)*2.),1.8,Color(.70,.61,.41,.23))
-  draw_set_transform(Vector2.ZERO)
  elif id=="sov_dog":
   if not is_instance_valid(_cast):_shadow(32.,12.)
   # True authored directional atlas: no squeezed side view or duplicated
@@ -111,7 +103,7 @@ func _draw()->void:
   preload("res://assets/factions/soviet/soviet_human_art.gd").render(self,id,variant,direction,walk,bob,attack,_actor.reload_left)
  if tell>0.:
   # Clearly visible fictional anticipation cue above the unit, not a trajectory.
-  var height:=54. if id!="sov_tank" else 48.
+  var height:float=54. if id!="sov_tank" else -VEHICLE_ART.tank_top_y(direction)+24.
   if id=="sov_dog":height=34.
   var p:=Vector2(0,-height)
   if id=="sov_radio":
@@ -122,9 +114,10 @@ func _draw()->void:
    draw_arc(p,7.,-PI*.5,-PI*.5+TAU*(1.-tell),18,Color("#f2c77f"),1.7,true)
    draw_circle(p,1.4,Color("#bd8246"))
  if attack>.12 and id!="sov_dog":
-  var origin:=direction*(34. if id=="sov_tank" else 12.)+Vector2(0,-22. if id=="sov_tank" else -19.)
+  var origin:=VEHICLE_ART.tank_visual_anchor(direction,_phase,_actor.velocity.length_squared()>4.) if id=="sov_tank" else direction*12.+Vector2(0,-19.)
   draw_colored_polygon(PackedVector2Array([origin,origin+direction*8.+direction.orthogonal()*3.,origin+direction*13.,origin+direction*8.-direction.orthogonal()*3.]),Color(1.,.79,.43,attack*.82))
  if id=="sov_tank" and _actor.health<_actor.max_health:
   var ratio:float=clampf(_actor.health/maxf(1.,_actor.max_health),0.,1.)
-  draw_rect(Rect2(-22,-47,44,4),OUTLINE)
-  draw_rect(Rect2(-21,-46,42*ratio,2),Color("#c1b67c"))
+  var bar_y:float=VEHICLE_ART.tank_top_y(direction)-9.
+  draw_rect(Rect2(-22,bar_y,44,4),OUTLINE)
+  draw_rect(Rect2(-21,bar_y+1.,42*ratio,2),Color("#c1b67c"))

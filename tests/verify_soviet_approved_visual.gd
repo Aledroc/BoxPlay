@@ -24,8 +24,10 @@ func run()->void:
   for i in 24:
    var candidate:Vector2=p.global_position+Vector2.from_angle(float(i)*TAU/24.)*float(rad)
    var score:=0
+   if candidate.distance_to(w.plan.landing_pos)<200. or candidate.distance_to(w.plan.extract_pos)<200.:score-=12
    for offset in [Vector2(-150,-70),Vector2(-92,-70),Vector2(-34,-70),Vector2(24,-70),Vector2(82,-70),Vector2(140,-70),Vector2(-125,55),Vector2(0,55),Vector2(125,55)]:
     if w.is_spawn_pos_walkable(candidate+offset):score+=1
+    if not w.current_room.is_ground_mark_surface(candidate+offset,18.):score-=4
     if is_instance_valid(jungle) and jungle.has_live_brush_near(jungle.to_local(candidate+offset),40.):score-=3
    for record in w.current_room._tree_draw_records.values():
     var canopy:Vector2=record.xf.origin
