@@ -10,7 +10,7 @@ func run()->void:
  ck(SovietFaction.from_seed(seed)==SovietFaction.SOVIET and SovietFaction.from_seed(777)==SovietFaction.INFECTED,"seed front")
  ck(MapNoise.dominant_for(seed)==MapNoise.dominant_for(777),"preserve biome")
  var catalog:=SovietFaction.operation_pool()
- ck(catalog.size()==9 and catalog.all(func(o):return str(o.id).begins_with("sov_")),"own operations")
+ ck(catalog.size()==10 and catalog.all(func(o):return str(o.id).begins_with("sov_")),"own operations")
  # Every regional panel keeps the actual puzzle payload, not a reskinned answer.
  for key in SovietFaction.TERMINAL_LABELS:
   var input:Dictionary={"key":key,"kind":"test","title":"ДЕЛЬТА-9 / ПРОВЕРКА","target":[1,2,3],"record":["ЛИСТ · ДЕЛЬТА-9"],"pos":Vector2(7,8)}

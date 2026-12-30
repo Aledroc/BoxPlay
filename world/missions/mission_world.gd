@@ -601,8 +601,9 @@ func _preload_all_stations() -> void:
 		var st: Dictionary = stations_list[i]
 		var params: Dictionary = st.get("params", {}).duplicate(true)
 		var pos := Vector2(float(st.get("x", 0.0)), float(st.get("y", _ground_y())))
-		var obj := MissionObjective.new()
-		obj.setup(self, i, st.get("objective", {}), params, pos)
+		var def:Dictionary=st.get("objective",{})
+		var obj:MissionObjective=SOVIET_POWER_OBJECTIVE.new() if str(def.get("mode",""))=="sov_power" and is_soviet_operation() else MissionObjective.new()
+		obj.setup(self, i, def, params, pos)
 		obj.state["started"] = false
 		obj.state["spawn_enemies_on_start"] = false
 		objectives.append(obj)
@@ -1276,7 +1277,7 @@ func _navigation_terminal_offer(target:Variant,actor:PlayerEntity)->Dictionary:
 
 func _terminal_map_caption(offer:Dictionary)->String:
 	if offer.is_empty():return ""
-	if str(offer.get("key","")) in ["search_receipt","rescue_receipt","rescue_manifest","escort_intake"]:return "ПРИЁМКА"
+	if str(offer.get("key","")) in ["search_receipt","rescue_receipt","rescue_manifest","escort_intake","sov_power_receipt"]:return "ПРИЁМКА"
 	if str(offer.get("key",""))=="upload_note":return "КОНТРОЛЬНАЯ ЗАПИСЬ"
 	if str(offer.get("key",""))=="upload_stamp":return "КОНТРОЛЬНЫЕ ПЕЧАТИ"
 	match str(offer.get("kind","")):
@@ -1341,8 +1342,9 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 		var route_chart:=str(offer.kind)=="escort_route_chart"
 		var dispatch:=str(offer.kind)=="dispatch_receipts"
 		var inventory:=str(offer.kind)=="search_inventory"
+		var power_receipt:=str(offer.kind)=="sov_power_receipt"
 		if survey:_field_terminal.configure_survey_chart(plan,Vector2(offer.pos))
-		if data.is_empty() or bool(data.get("solved",false)) or ((manifest or survey or intake or route_chart or dispatch or inventory) and data.get("target",[])!=offer.get("target",[])) or ((bearings or chronicle) and data.get("source",[])!=offer.get("target",[])):
+		if data.is_empty() or bool(data.get("solved",false)) or ((manifest or survey or intake or route_chart or dispatch or inventory or power_receipt) and data.get("target",[])!=offer.get("target",[])) or ((bearings or chronicle) and data.get("source",[])!=offer.get("target",[])):
 			var terminal_index:int=obj.index if obj is MissionObjective else objectives.size()+side_jobs.find(obj)
 			if manifest:data=FIELD_TERMINAL_PANEL.make_rescue_manifest(offer.get("target",[]))
 			elif survey:data=FIELD_TERMINAL_PANEL.make_survey_chart(offer.get("target",[]))
@@ -1352,6 +1354,7 @@ func _open_field_terminal(actor:PlayerEntity)->bool:
 			elif route_chart:data=FIELD_TERMINAL_PANEL.make_escort_route_chart(offer.road,offer.target)
 			elif dispatch:data=FIELD_TERMINAL_PANEL.make_dispatch_receipts(offer.get("target",[]))
 			elif inventory:data=FIELD_TERMINAL_PANEL.make_search_inventory(offer.get("target",[]))
+			elif power_receipt:data=FIELD_TERMINAL_PANEL.make_sov_power_receipt(offer.get("target",[]))
 			else:data=FIELD_TERMINAL_PANEL.make_puzzle(hash("%d:%d:%s"%[mission_seed,terminal_index,key]),str(offer.kind),str(offer.get("inspect_profile","")))
 			if offer.has("target") and data.kind=="match":data.target=offer.target.duplicate()
 			if offer.has("record") and data.kind=="restore":data.record=offer.record.duplicate()
@@ -1772,7 +1775,7 @@ func _confirm_field_terminal()->void:
 	var obj_index:int=_field_terminal_target_index(_field_terminal_obj)
 	var key:=_field_terminal_key
 	var evidence:Array=[]
-	if key in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle","escort_intake","escort_route_chart","dispatch_receipts"]:
+	if key in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle","escort_intake","escort_route_chart","dispatch_receipts","sov_power_receipt"]:
 		evidence=_field_terminal.puzzle.get("values",[]).duplicate()
 		if not _field_record_matches(_available_field_terminal_offer(_field_terminal_obj),evidence):
 			_close_field_terminal();return
@@ -1807,7 +1810,7 @@ func _field_terminal_target_by_index(idx:int)->Variant:
 	return null
 
 func _field_record_matches(offer:Dictionary,evidence:Array)->bool:
-	if str(offer.get("key","")) not in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle","escort_intake","escort_route_chart","dispatch_receipts"]:return false
+	if str(offer.get("key","")) not in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle","escort_intake","escort_route_chart","dispatch_receipts","sov_power_receipt"]:return false
 	var actual:Array=offer.get("target",[])
 	if str(offer.get("key",""))=="search_bearings":actual=MissionObjective.SEARCH_RECORD.answers(actual)
 	if str(offer.get("key",""))=="commander_chronicle":actual=MissionObjective.CHRONICLE.chronological(actual)
@@ -1824,7 +1827,7 @@ func _host_confirm_field_terminal(obj_index:int,key:String,actor:PlayerEntity,ev
 	if target is MissionObjective and (target.failed or phase!="station"):return
 	var offer:Dictionary=target.field_terminal_offer()
 	if offer.is_empty() or str(offer.get("key",""))!=key or actor.global_position.distance_to(Vector2(offer.pos))>60.:return
-	if key in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle","escort_intake","escort_route_chart","dispatch_receipts"] and not _field_record_matches(offer,evidence):return
+	if key in ["rescue_manifest","survey_chart","search_bearings","commander_chronicle","escort_intake","escort_route_chart","dispatch_receipts","sov_power_receipt"] and not _field_record_matches(offer,evidence):return
 	if not target.confirm_field_terminal(key):return
 	_rpc_apply_field_terminal_confirm.rpc(obj_index,key)
 
@@ -4415,6 +4418,7 @@ func _dress_soviet_sites()->void:
 		"search":preload("res://assets/factions/soviet/site_signs/search.svg"),
 		"rescue":preload("res://assets/factions/soviet/site_signs/rescue.svg"),
 		"blackbox_hack":preload("res://assets/factions/soviet/site_signs/blackbox_hack.svg"),
+		"sov_power":preload("res://assets/factions/soviet/site_signs/sov_power.svg"),
 	}
 	var crate:Texture2D=preload("res://assets/factions/soviet/field_crate.svg")
 	var sites:Dictionary=plan.get("mission_sites",{})
@@ -4973,6 +4977,7 @@ func _make_cargo_outline_material(sprite_scale: float) -> ShaderMaterial:
 ## Props that only the mission uses: the flag, the jeep, the radio, the gun, etc.
 # Only the authored, purely visual mission-prop builders are recreated on
 # clients. The host still owns all objective state, timers, damage and pickup.
+const SOVIET_POWER_OBJECTIVE:=preload("res://world/missions/soviet_power_objective.gd")
 const NETWORK_MISSION_PROPS:=["flag","jeep","barricade","samples","radio","artillery","demolition_target","cage","prisoner","nest","plane_wreck"]
 ## Stable wire indices: append new art, and bump LAN protocol when changing
 ## existing indices or state layout.
@@ -4994,7 +4999,8 @@ const NETWORK_PROP_ART:=[
 	"res://assets/missions/support_lantern_idle.svg","res://assets/missions/support_lantern_checked.svg","res://assets/missions/support_board_0.svg","res://assets/missions/support_board_1.svg","res://assets/missions/support_board_2.svg",
 	"res://assets/missions/side_field_diary.svg","res://assets/missions/route_marker_recording.svg",
 	"res://assets/missions/dispatch_desk_open.svg","res://assets/missions/dispatch_ticket_medical.svg","res://assets/missions/dispatch_ticket_water.svg","res://assets/missions/dispatch_ticket_rations.svg",
-	"res://assets/missions/search_find_diary.svg","res://assets/missions/search_find_folio.svg","res://assets/missions/search_find_satchel.svg"
+	"res://assets/missions/search_find_diary.svg","res://assets/missions/search_find_folio.svg","res://assets/missions/search_find_satchel.svg",
+	"res://assets/factions/soviet/power/a_idle.svg","res://assets/factions/soviet/power/a_work.svg","res://assets/factions/soviet/power/a_ready.svg","res://assets/factions/soviet/power/b_idle.svg","res://assets/factions/soviet/power/b_work.svg","res://assets/factions/soviet/power/b_ready.svg","res://assets/factions/soviet/power/center_idle.svg","res://assets/factions/soviet/power/center_ready.svg"
 ]
 func spawn_prop(kind: String, pos: Vector2, data: Dictionary = {}) -> Node2D:
 	var prop:Node2D
@@ -7449,6 +7455,7 @@ func capture_guidance(task:MissionObjective,actor:PlayerEntity)->Dictionary:
 func _objective_map_data(i: int, obj: MissionObjective) -> Dictionary:
 	var pos := _station_entry_position(obj)
 	if obj.state.get("started", false):
+		if obj.mode=="sov_power" and obj.has_method("guidance_position"):pos=obj.guidance_position()
 		if not obj.cargo.is_empty():
 			pos = obj.dropoff
 			if obj.mode=="search" and obj.stage>=obj.route.size():

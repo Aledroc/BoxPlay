@@ -121,6 +121,9 @@ func configure_survey_chart(plan:Dictionary,origin:Vector2)->void:
 static func make_search_inventory(actual:Array)->Dictionary:
 	return {"kind":"search_inventory","target":actual.duplicate(),"values":[],"solved":false}
 
+static func make_sov_power_receipt(actual:Array)->Dictionary:
+	return {"kind":"sov_power_receipt","target":actual.duplicate(),"values":[],"solved":false}
+
 static func make_dispatch_receipts(actual:Array)->Dictionary:
 	return {"kind":"dispatch_receipts","target":actual.duplicate(),"values":[],"solved":false}
 
@@ -340,7 +343,7 @@ func open_panel(data:Dictionary,stage:int,title:String="")->void:
 # its saved state. Printed record tasks now visibly belong to a folio.
 func _apply_material(kind:String)->void:
 	_instruction.visible=kind!="inspect"
-	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings","chronicle","escort_intake","escort_route_chart","dispatch_receipts","search_inventory"]
+	_paper_mode=kind in ["ledger","roster","map","sort","pack","stamps","audit","restore","rescue_manifest","survey_chart","search_bearings","chronicle","escort_intake","escort_route_chart","dispatch_receipts","search_inventory","sov_power_receipt"]
 	_confirm_button.text="ПЕЧАТЬ [ENTER]" if kind=="stamps" else ("ОСМОТРЕТЬ [ENTER]" if kind=="inspect" else "ПОДТВЕРДИТЬ [ENTER]")
 	if kind in ["dispatch_receipts","search_inventory"]:_confirm_button.text="ПОДПИСАТЬ РЕЕСТР [ENTER]"
 	_panel.paper_mode=_paper_mode;_panel.queue_redraw()
@@ -401,6 +404,9 @@ func _refresh(note:String="")->void:
 		return
 	if puzzle.get("kind")=="dispatch_receipts":
 		_refresh_dispatch_receipts(note)
+		return
+	if puzzle.get("kind")=="sov_power_receipt":
+		_refresh_sov_power_receipt(note)
 		return
 	if puzzle.get("kind")=="search_inventory":
 		_refresh_search_inventory(note)
@@ -1201,6 +1207,27 @@ func _command_pack(action:String)->void:
 # The shared signature is one action, not three duplicate pickup puzzles.
 const DISPATCH_RECEIPT_ART:=[preload("res://assets/missions/dispatch_ticket_medical.svg"),preload("res://assets/missions/dispatch_ticket_water.svg"),preload("res://assets/missions/dispatch_ticket_rations.svg")]
 const DISPATCH_RECEIPT_NAMES:=["МЕДПУНКТ","ВОДА","ПАЙКИ"]
+const SOV_POWER_ART:=[preload("res://assets/factions/soviet/power/a_ready.svg"),preload("res://assets/factions/soviet/power/b_ready.svg")]
+func _refresh_sov_power_receipt(note:String="")->void:
+	_instruction.text="Оба игровых отчёта получены. Подпишите итоговый акт."
+	_reference.text="ПОДСТАНЦИЯ С-7"
+	_reference.add_theme_font_size_override("font_size",19)
+	_entered.text="ПРОВЕРЕНО: %d / 2"%puzzle.target.size()
+	_entered.add_theme_font_size_override("font_size",14)
+	for id in puzzle.target:
+		if int(id)<0 or int(id)>1:continue
+		var card:=PanelContainer.new();card.custom_minimum_size=Vector2(142,114)
+		card.add_theme_stylebox_override("panel",VietnamTheme.flat_style(Color("#f1dfb2"),Color("#675338"),2,1,6,6))
+		_tiles.add_child(card)
+		var col:=VBoxContainer.new();col.add_theme_constant_override("separation",4);card.add_child(col)
+		var picture:=TextureRect.new();picture.texture=SOV_POWER_ART[int(id)]
+		picture.custom_minimum_size=Vector2(102,61);picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;picture.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		col.add_child(picture)
+		var title:=_manifest_label("МОДУЛЬ А" if int(id)==0 else "МОДУЛЬ Б",14,Color("#3a301f"));title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;col.add_child(title)
+		var status:=_manifest_label("ОТЧЁТ ПРИНЯТ",12,Color("#45633a"));status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;col.add_child(status)
+	_status.text="ENTER — подписать итоговый акт" if note.is_empty() else note
+
 func _refresh_dispatch_receipts(note:String="")->void:
 	_instruction.text="Все квитанции на столе. Подпишите общий реестр."
 	_reference.text="ПОЛЕВОЕ СНАБЖЕНИЕ"
@@ -1787,6 +1814,10 @@ func command(action:String)->void:
 		return
 	if puzzle.kind=="search_inventory":
 		if action=="confirm" and SEARCH_RECORD.receipt_valid(puzzle.target,puzzle.target.size()):
+			puzzle.values=puzzle.target.duplicate();puzzle.solved=true;solved.emit()
+		return
+	if puzzle.kind=="sov_power_receipt":
+		if action=="confirm" and puzzle.target==[0,1]:
 			puzzle.values=puzzle.target.duplicate();puzzle.solved=true;solved.emit()
 		return
 	if puzzle.kind=="dispatch_receipts":

@@ -484,7 +484,7 @@ func _build_operation_phase() -> void:
 	_regional_catalog.add_theme_constant_override("separation",5)
 	_regional_catalog.visible=false
 	briefing_vb.add_child(_regional_catalog)
-	var catalog_title:=_mk_label("СПРАВОЧНИК РЕГИОНА · 9 ТИПОВ ЦЕЛЕЙ",11,VietnamTheme.COL_GOLD)
+	var catalog_title:=_mk_label("СПРАВОЧНИК РЕГИОНА · %d ТИПОВ ЦЕЛЕЙ"%SovietFaction.operation_pool().size(),11,VietnamTheme.COL_GOLD)
 	catalog_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	catalog_title.custom_minimum_size.y=22.0
 	_regional_catalog.add_child(catalog_title)
@@ -1065,7 +1065,7 @@ func _refresh_front()->void:
 		_board_art.texture=TEX_NORTHERN_REGION if soviet else TEX_COMMAND_BOARD
 		_board_art.modulate=Color.WHITE
 	if _board_legend:
-		_board_legend.text="СЕВЕРНЫЙ РУБЕЖ / С-7 · 4 РАЙОНА · 9 ТИПОВ ЦЕЛЕЙ" if soviet else "ДЕЛЬТА-9 · ЧЕТЫРЕ РАЙОНА"
+		_board_legend.text=("СЕВЕРНЫЙ РУБЕЖ / С-7 · 4 РАЙОНА · %d ТИПОВ ЦЕЛЕЙ"%SovietFaction.operation_pool().size()) if soviet else "ДЕЛЬТА-9 · ЧЕТЫРЕ РАЙОНА"
 	if _board_header:_board_header.text="ФРОНТ"
 	_layout_map()
 

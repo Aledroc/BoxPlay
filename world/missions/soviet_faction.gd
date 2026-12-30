@@ -77,6 +77,8 @@ static func operation_pool()->Array[Dictionary]:
   if not names.has(mode):continue
   var clone:=item.duplicate(true);var row:Array=names[mode]
   clone.id=row[0];clone.title=row[1];clone.desc=row[2];out.append(clone)
+ # Exclusive C-7 operation, not an alias of an infected objective mode.
+ out.append({"id":"sov_power","title":"ПОДСТАНЦИЯ С-7","desc":"Запустите две отдельные игровые проверки, заберите оба отчёта после обработки и подтвердите общий акт.","icon":"radio","mode":"sov_power","color":Color("#c1b67c"),"time":110.,"count":2,"radius":0.,"zone_radius":75.})
  return out
 
 # Regional terminology is presentation only. The original task key, minigame

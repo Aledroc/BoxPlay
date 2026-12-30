@@ -37,4 +37,4 @@ jobs:
             base64 -w 2048 "$RUNNER_TEMP/region/$name.jpg" | sed "s/^/REGION_IMAGE $name /"
           done
           test "${qa_status:-0}" = "0"
-          grep -q '^REGION_QA_RESULT scenarios=3 four_biomes=4 objective_catalog=9 failed=false' "$RUNNER_TEMP/region.log"
+          grep -q '^REGION_QA_RESULT scenarios=3 four_biomes=4 objective_catalog=10 failed=false' "$RUNNER_TEMP/region.log"
