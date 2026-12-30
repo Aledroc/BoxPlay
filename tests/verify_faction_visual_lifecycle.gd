@@ -151,7 +151,7 @@ func run()->void:
  z.die();sov.die();vn.die()
  await get_tree().create_timer(.30).timeout
  z.visual_root._sync_visuals(.10)
- var same:=(zr.get_part("torso").texture as AtlasTexture).atlas==atlas and sr.get_part("torso").texture==original_s and vr.get_part("torso").texture==original_v
+ var same:bool=(zr.get_part("torso").texture as AtlasTexture).atlas==atlas and sr.get_part("torso").texture==original_s and vr.get_part("torso").texture==original_v
  ck(same and not sr.get_part("foot_left").visible and not vr.get_part("foot_left").visible,"corpse retains selected native art and missing part")
  ck(absf(sov.visual_root.rotation+sr.rotation)<=1.05 and absf(vn.visual_root.rotation+vr.rotation)<=1.05,"host crawler corpse does not double-rotate")
  label_at("ХОСТ",center+Vector2(-143,-25));label_at("ГОСТЬ",center+Vector2(-10,96))
