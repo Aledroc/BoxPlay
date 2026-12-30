@@ -152,12 +152,19 @@ func run(lobby: Node) -> void:
 	if "--mission" not in OS.get_cmdline_user_args():
 		get_tree().quit()
 		return
-	lobby._open_operation_list()
+	var soviet_requested := "--soviet" in OS.get_cmdline_user_args()
+	if soviet_requested:
+		lobby._on_operation_front_picked(true)
+	else:
+		lobby._open_operation_list()
 	await _frames(5)
 	if lobby._operation_options.size() != 4:
 		_fail("operation offers")
 		return
 	var option: Dictionary = lobby._operation_options[0]
+	if soviet_requested and SovietFaction.from_seed(int(option.get("seed", 0))) != SovietFaction.SOVIET:
+		_fail("beta operation offer not C-7")
+		return
 	print("RELEASE_SMOKE_OPERATION seed=", option.get("seed"), " level=", lobby.selected_difficulty + 1)
 	lobby._on_operation_picked(0)
 	lobby._on_operation_start_requested(0)
@@ -177,6 +184,9 @@ func run(lobby: Node) -> void:
 	if not is_instance_valid(mission) or not mission is MissionWorld:
 		_fail("mission not entered")
 		return
+	if soviet_requested and not mission.is_soviet_operation():
+		_fail("beta mission not C-7")
+		return
 	var suspended := false
 	for i in 3600:
 		if mission.phase != "landing":
@@ -191,4 +201,6 @@ func run(lobby: Node) -> void:
 		_fail("landing incomplete: phase=%s suspended=%s HUD=%s" % [mission.phase, suspended, mission._intro_hud_alpha])
 		return
 	print("RELEASE_SMOKE_MISSION_PASS phase=", mission.phase, " HUD=", mission._intro_hud_alpha)
+	if soviet_requested:
+		print("RELEASE_SMOKE_SOVIET_PASS")
 	get_tree().quit()
