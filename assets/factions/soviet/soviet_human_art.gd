@@ -177,20 +177,28 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  var dy:=bob*.55
  var lean:=attack*.9
  var stride_scale:=.7 if profile else 1.
- # Far shoulder and leg are foreshortened; near foot is lower in the oblique views.
+ # Game movement projects the foot stride along the facing direction.
+ # In front/back views the step is depth, not a sideways shuffle.
+ # Keep a planted far foot and a lifted near foot independent of torso bob.
  for i in [0,1]:
   var far:bool=i==0
-  var x:float=(-3.8 if far else 4.1)*width+yaw*.3
-  var stride:float=walk*(1. if far else -1.)*2.7*stride_scale
-  var lift:float=maxf(0.,stride)*.45
+  var x:float=(-4.1 if far else 4.1)*width+yaw*.3
+  var step:float=walk*(1. if far else -1.)*stride_scale
+  var lift:float=maxf(0.,step)*2.1
   var perspective:float=(-1.5 if far else .9) if profile or diag else 0.
-  var shoe_x:float=x+stride+(1.6 if profile else (.75 if diag else 0.))
-  _draw(n,id,variant,view,"trouser",Vector2(x*sign_x,-9.6-dy+perspective),Vector2(7.8*width,8.5),stride*.09*sign_x,far)
-  _draw(n,id,variant,view,"trouser",Vector2((x+stride*.45)*sign_x,-5.7-lift+perspective),Vector2(7.1*width,7.3),stride*.12*sign_x,far)
-  _draw(n,id,variant,view,"boot",Vector2(shoe_x*sign_x,-1.7-lift+perspective),Vector2(8.7 if profile else 7.8,5.6),.10*sign_x if profile else 0.,far)
+  var hip:=Vector2(x*sign_x,-12.5-dy+perspective)
+  var foot:=Vector2((x+(1.2 if profile else (.5 if diag else 0.)))*sign_x,-1.7+perspective)
+  foot+=Vector2(d.x*3.1*step,d.y*2.7*step-lift)
+  var knee:=hip.lerp(foot,.53)+Vector2(d.x*step*.8,-lift*.18)
+  var upper_angle:float=(knee-hip).angle()-PI*.5
+  var lower_angle:float=(foot-knee).angle()-PI*.5
+  _draw(n,id,variant,view,"trouser",hip.lerp(knee,.50),Vector2(7.7*width,8.5),upper_angle,far)
+  _draw(n,id,variant,view,"trouser",knee.lerp(foot,.47),Vector2(7.2*width,7.7),lower_angle,far)
+  _draw(n,id,variant,view,"boot",foot,Vector2(8.7 if profile else 7.8,5.6),.08*sign_x*step,far)
  var far_x:float=(-7.*width+yaw*.3)*sign_x
  var near_x:float=(7.5*width+yaw*.3)*sign_x
- var arm_lift:float=sin(reload*9.)*2. if reload>0. else 0.
+ var arm_lift:float=sin(reload*9.)*2. if reload>0. else absf(walk)*.5
+ var fore_swing:float=walk*.38
  var shoulder_y:float=-20.-dy
  var torso_w:float=17.5*width
  var arm_w:float=8.1
@@ -204,7 +212,7 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
   var pack_x:float=(-8.8 if not back else -6.0)*sign_x
   _draw(n,id,variant,view,"radio_pack",Vector2(pack_x,-27.-dy),Vector2(13.5,23.5))
  _draw(n,id,variant,view,"upper",Vector2(far_x,shoulder_y-(1.4 if profile else (.4 if diag else 0.))),Vector2(arm_w*(.83 if profile else 1.),9.5),-.18*sign_x,true)
- _draw(n,id,variant,view,"fore",Vector2(far_x+(3.8 if profile else 2.)*sign_x,-15.5-dy-arm_lift),Vector2(7.2,8.5),-.68*sign_x,true)
+ _draw(n,id,variant,view,"fore",Vector2(far_x+(3.8 if profile else 2.)*sign_x,-15.5-dy-arm_lift-fore_swing),Vector2(7.2,8.5),-.68*sign_x,true)
  if id=="sov_officer":
   _draw(n,id,variant,view,"officer_coat",Vector2(yaw*.3*sign_x,-12.5-dy),Vector2(17.2*width,10.))
  _draw(n,id,variant,view,"torso",Vector2(yaw*.3*sign_x,-19.5-dy),Vector2(torso_w,14.4))
@@ -223,5 +231,5 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
   var gear_x:float=(4.8+yaw*.55+lean)*sign_x
   _draw(n,id,variant,view,"equipment",Vector2(gear_x,-17.5-dy-arm_lift),Vector2(gear_w,8.5),(-.19 if diag else -.04)*sign_x)
  var near_hand_x:float=(5.4+yaw*.35+lean)*sign_x
- _draw(n,id,variant,view,"fore",Vector2(near_hand_x,-15.0-dy-arm_lift),Vector2(7.0,8.0),(.88 if profile else .68)*sign_x)
+ _draw(n,id,variant,view,"fore",Vector2(near_hand_x,-15.0-dy-arm_lift+fore_swing),Vector2(7.0,8.0),(.88 if profile else .68)*sign_x)
  n.draw_set_transform(Vector2.ZERO)
