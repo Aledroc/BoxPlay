@@ -43,7 +43,7 @@ func run()->void:
   var approved=load("res://assets/factions/vietnam/vietnam_bamboo_concept.gd")
   for view in ["front","front3","side","back3","back"]:
    for part in ["head","torso","upper","fore","trouser","boot","hat","scarf","role_outer"]:
-    var key:="shin_left" if part=="trouser" else part
+    var key:String="shin_left" if part=="trouser" else str(part)
     ck(ART.presented_texture("vn_bamboo",view,part,key,0)==approved.texture("A",view,part,key,0),"approved A texture unchanged "+part)
  else:
   get_viewport().size=Vector2i(1770,1100)

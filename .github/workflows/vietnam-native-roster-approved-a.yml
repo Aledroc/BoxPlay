@@ -26,6 +26,8 @@ jobs:
           "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
           "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
           if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --check-only --script res://tests/verify_delta_native_roster.gd
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --check-only --script res://tests/verify_delta_native_layers.gd
           timeout 90 "$GODOT" --headless --path "$GITHUB_WORKSPACE" res://tests/verify_delta_native_roster.tscn -- 1 > "$RUNNER_TEMP/catalog.log" 2>&1 || { cat "$RUNNER_TEMP/catalog.log"; exit 1; }
           cat "$RUNNER_TEMP/catalog.log"
           grep -Eq '^DELTA_NATIVE_ROSTER_RESULT scenario=1 checks=[0-9]+ failures=0' "$RUNNER_TEMP/catalog.log"
