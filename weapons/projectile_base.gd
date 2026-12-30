@@ -56,6 +56,7 @@ var has_hit: bool = false
 
 var projectile_visual_id: String=""
 var game_effect_context:Dictionary={}
+var game_perk_resolved:Callable=Callable()
 var game_pierce_targets:int=0 # 0 preserves the original game projectile rule.
 
 func _ready() -> void:
@@ -330,6 +331,8 @@ func _apply_damage_to_target(target: Node2D) -> void:
 			if rig != null:
 				_hit_part=rig.part_at_world_point(_hit_position)
 				_hit_limb=rig.limb_at_world_point(_hit_position)
+	var perk_hp_before:float=0.0
+	if game_perk_resolved.is_valid() and target is CreatureBase and not target.is_dead:perk_hp_before=target.health
 	if target.has_method("take_damage"):
 		if target is CreatureBase:
 			var hit_info: Dictionary = DamageSystem.make_hit(
@@ -351,6 +354,8 @@ func _apply_damage_to_target(target: Node2D) -> void:
 			(target as CreatureBase).take_damage_info(hit_info)
 		else:
 			target.take_damage(damage, safe_owner, kb)
+
+	if perk_hp_before>0.0 and is_instance_valid(target):game_perk_resolved.call(target,perk_hp_before)
 
 	if burn_on_hit and is_instance_valid(target):
 		if target is CreatureBase:

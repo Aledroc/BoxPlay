@@ -607,6 +607,7 @@ func _add_projectile_to_world(proj: Node2D) -> void:
 		# Faster virtual bullet travel, not a change to rate, range or damage.
 		proj.speed*=1.5
 	if proj is ProjectileBase:
+		preload("res://scripts/gameplay/conditional_weapon_perks.gd").attach(self,proj)
 		if weapon_owner is PlayerEntity and "m1911_b3" in branch_perk_ids:
 			var owner_ref:WeakRef=weakref(weapon_owner)
 			proj.hit_target.connect(func(target:Node2D,_point:Vector2):
