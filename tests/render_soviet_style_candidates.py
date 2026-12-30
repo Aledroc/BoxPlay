@@ -22,8 +22,8 @@ wrapper=ET.Element('{http://www.w3.org/2000/svg}svg',{'viewBox':'0 0 144 144','w
 wrapper.append(frame)
 native_jeep=Image.open(io.BytesIO(cairosvg.svg2png(bytestring=ET.tostring(wrapper)))).convert('RGBA')
 native_heli=Image.open(root/'assets/missions/op_helicopter.png').convert('RGBA')
-board=Image.new('RGBA',(1600,1200),'#1c251a');d=ImageDraw.Draw(board)
-text(d,(25,18),'BLACK LOTUS / STYLE REVIEW — CANDIDATES, NOT FINAL ASSETS',29)
+board=Image.new('RGBA',(1600,1390),'#1c251a');d=ImageDraw.Draw(board)
+text(d,(25,18),'BLACK LOTUS / STYLE REVIEW — ENLARGED CANDIDATES, NOT FINAL ASSETS',29)
 for col,name in enumerate(['side','diag_front','front','diag_back','back']):
     x=20+col*315
     text(d,(x+8,80),name,20)
@@ -35,6 +35,13 @@ for i,(label,im) in enumerate([('candidate aircraft',svg(cand/'sov_air_0_side.sv
     d.rectangle((x,y,x+490,y+510),fill='#8b7b55',outline='#c0b087',width=2)
     text(d,(x+10,y+10),label,20)
     place(board,im,(x+20,y+48,450,430))
+text(d,(25,1155),'Intended game-size draw rectangles, 1:1 pixels (not zoomed)',25)
+for i,(label,im,size) in enumerate([('dog 46×34',svg(cand/'sov_dog_0_diag_front.svg'),(46,34)),('tank 94×58',svg(cand/'sov_tank_0_diag_front.svg'),(94,58)),('air 84×78',svg(cand/'sov_air_0_side.svg'),(84,78)),('native jeep frame 144×144',native_jeep,(144,144))]):
+    x=30+i*390;y=1200
+    d.rectangle((x,y,x+365,y+170),fill='#8b7b55',outline='#c0b087',width=2)
+    text(d,(x+8,y+6),label,17)
+    im=im.resize(size,Image.Resampling.LANCZOS)
+    board.alpha_composite(im,(x+(365-size[0])//2,y+22+(140-size[1])//2))
 board.convert('RGB').save(out/'style_units.jpg',quality=90)
 board=Image.new('RGBA',(1500,1700),'#1c251a');d=ImageDraw.Draw(board)
 text(d,(30,20),'Native campaign board (reference)',30)
