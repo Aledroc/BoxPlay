@@ -160,6 +160,20 @@ static func _outer(part:String,c:Array)->String:
   _:
    return _p("M4 4 L25 1 30 9 28 25 10 30 3 24Z","#444b38")+_p("M4 4 L10 12 10 30 3 24Z","#303427")+_p("M10 12 L30 9 28 25 10 30Z","#788064")
 static func _draw(n:Node2D,id:String,variant:int,view:String,part:String,p:Vector2,size:Vector2,angle:float=0.,far:bool=false)->void:
+ # Separate new enemy asset, never uses or edits the player's original weapon files.
+ if id=="sov_rifle" and part=="equipment":
+  const prop_key:="native_kedr"
+  if not _cache.has(prop_key):
+   var raw:Texture2D=preload("res://assets/factions/soviet/held_hd/kedr_held_hd.png")
+   var atlas:=AtlasTexture.new()
+   atlas.atlas=raw
+   atlas.region=Rect2(raw.get_image().get_used_rect())
+   _cache[prop_key]=atlas
+  var prop:Texture2D=_cache[prop_key]
+  var actual:=Vector2(size.x,size.x*float(prop.get_height())/maxf(1.,float(prop.get_width())))
+  n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
+  n.draw_texture_rect(prop,Rect2(-actual*.5,actual),false)
+  return
  var k:="%s_%s_%s_%s_%s"%[id,variant%2,view,part,far]
  if _cache.has(k):
   n.draw_set_transform(p*.83,angle,Vector2(_flip_x,1.)*.83)
