@@ -1,0 +1,21 @@
+name: Soviet period art QA
+on:
+  push:
+    branches: [qa/soviet-period-art]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install cairosvg Pillow numpy
+      - run: python tests/qa_render_period_arsenal.py
+      - run: |
+          python - <<'PY'
+          import base64, pathlib, os
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])
+          for line in __import__('textwrap').wrap(base64.b64encode((p/'period_arsenal.jpg').read_bytes()).decode(),1000):print("ARSENAL_IMAGE "+line)
+          for name in ['kedr','vihr','ryab','bastion','vympel']:
+           for line in __import__('textwrap').wrap(base64.b64encode((p/(name+'_held_hd.png')).read_bytes()).decode(),1000):print("ARSENAL_PNG "+name+" "+line)
+          PY
