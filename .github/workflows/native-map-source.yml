@@ -1,0 +1,18 @@
+name: Native regional source art review
+on:
+  push:
+    branches: [qa/vietnam-native-map-source]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: approved-native-map-textures
+          path: |
+            assets/missions/maps/vietnam_sector_*.jpg
+            assets/missions/op_island_map.jpg
+            assets/factions/soviet/region_map.svg
