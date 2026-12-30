@@ -1040,8 +1040,8 @@ func _encode_player_extension(p:PlayerEntity)->Array:
 	if p.carrying_cargo:values.append(MissionWorld.NETWORK_PROP_ART.find(p.cargo_texture.resource_path) if p.cargo_texture else -1)
 	var poison:float=float(p.active_statuses.get(DamageSystem.STATUS_POISON,{}).get("time_left",0.))
 	var slow:float=float(p.active_statuses.get(DamageSystem.STATUS_SLOW,{}).get("time_left",0.))
-	if p.brush_clear_timer>0. or poison>0. or slow>0. or p.akimbo_momentum_left>0.:
-		motion.append_array(PackedFloat32Array([p.brush_clear_timer,p.brush_clear_direction.x,p.brush_clear_direction.y,poison,slow,p.akimbo_momentum_left]))
+	if p.brush_clear_timer>0. or poison>0. or slow>0. or p.akimbo_momentum_left>0. or p.avatar_dash_left>0.:
+		motion.append_array(PackedFloat32Array([p.brush_clear_timer,p.brush_clear_direction.x,p.brush_clear_direction.y,poison,slow,p.akimbo_momentum_left,p.avatar_dash_left]))
 	var packet: Array=[wid,values,motion]
 	if p.operation_slots_enabled:packet.append([p.operation_selected_slot,p.operation_loadout_ids(),p.operation_loadout_ammo()])
 	return packet
@@ -1067,6 +1067,7 @@ func _decode_player_extension(raw:Variant)->Dictionary:
 	if m.size()>=8:
 		state["poison"]=m[6];state["slow"]=m[7]
 	if m.size()>=9:state["akimbo_momentum"]=m[8]
+	if m.size()>=10:state["avatar_dash"]=m[9]
 	if raw.size()>=4 and raw[3] is Array:state["operation_slots"]=raw[3]
 	return state
 

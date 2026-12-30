@@ -11,6 +11,7 @@ signal mag_changed(mag_ammo: int, mag_size: int, magazines_left: int)
 const INFINITE_AMMO: int = 999999
 const CELL_SIZE_PX: float = 32.0
 const LOGIC_FPS: float = 25.0
+const AVATAR_PERKS=preload("res://scripts/gameplay/avatar_weapon_perks.gd")
 
 @export var weapon_id: String = "weapon"
 @export var weapon_name: String = "Weapon"
@@ -339,7 +340,7 @@ func start_reload() -> bool:
 	if magazines_left > 0:
 		magazines_left -= 1
 	is_reloading = true
-	reload_timer = maxf(0.05, reload_time)
+	reload_timer = AVATAR_PERKS.reload_duration(self,weapon_owner)
 	if mag_count >= 0:
 		ammo = maxi(0, magazines_left) * mag_size
 		ammo_changed.emit(ammo, max_ammo)
@@ -372,7 +373,7 @@ func fire(from_pos: Vector2, direction: Vector2) -> bool:
 		return false
 	_semi_trigger_consumed=not is_auto
 
-	cooldown_timer = cooldown_time
+	cooldown_timer = AVATAR_PERKS.cooldown(self,weapon_owner)
 
 	if uses_magazines():
 		mag_ammo = maxi(0, mag_ammo - 1)

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Earned conditional perks for the fictional 2D game. Snapshot at launch;
 ## credit only authoritative positive HP loss, never cosmetic contact events.
-const PERKS=["m1_carbine_b3","m3_a3","m21_b2","xm177_b3","ak47_b1","m3_b2"]
+const PERKS=["m1_carbine_b3","m3_a3","m21_b2","xm177_b3","ak47_b1","m3_b2","m1_carbine_a2","xm177_a2"]
 const CLOSE_M3:=64.0
 const CLOSE_XM:=110.0
 const DISTANT_M21:=200.0
@@ -82,6 +82,8 @@ static func _resolved(item:Variant,actor:PlayerEntity,target:CreatureBase,hp_bef
 		if "m3_b2" in earned and _ordinary(target) and not target.is_dead and count%3==0:
 			target.apply_stun(STUN_TIME)
 	if not target.is_dead:return
+	if "m1_carbine_a2" in earned:actor.grant_avatar_dash()
+	if "xm177_a2" in earned:actor.grant_avatar_reload(item)
 	var distance:=launch_point.distance_to(target.global_position)
 	if "m1_carbine_b3" in earned and count==2:_credit_loaded(item,2)
 	if "m3_a3" in earned and distance<=CLOSE_M3:_credit_loaded(item,5)
