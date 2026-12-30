@@ -204,6 +204,7 @@ var _board_header:Label
 var _front_strip:HBoxContainer
 var _front_buttons:Array[Button]=[]
 var _board_legend:Label
+var _regional_catalog:VBoxContainer
 var _start_button: Button = null
 var _waiting_label: Label = null
 var _loadout_root: Control = null
@@ -458,6 +459,7 @@ func _build_operation_phase() -> void:
 	info_vb.add_child(briefing_scroll)
 	var briefing_vb:=VBoxContainer.new()
 	briefing_vb.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	briefing_vb.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	briefing_vb.add_theme_constant_override("separation",7)
 	briefing_scroll.add_child(briefing_vb)
 	_op_tasks_label=_mk_label("",14,VietnamTheme.COL_CREAM)
@@ -475,6 +477,29 @@ func _build_operation_phase() -> void:
 	_op_briefing_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_op_briefing_label.visible = false
 	briefing_vb.add_child(_op_briefing_label)
+
+	# The wide briefing can show the regional catalog without confusing it with active objectives.
+	_regional_catalog=VBoxContainer.new()
+	_regional_catalog.name="RegionalObjectiveCatalog"
+	_regional_catalog.add_theme_constant_override("separation",5)
+	_regional_catalog.visible=false
+	briefing_vb.add_child(_regional_catalog)
+	var catalog_title:=_mk_label("СПРАВОЧНИК РЕГИОНА · 9 ТИПОВ ЦЕЛЕЙ",11,VietnamTheme.COL_GOLD)
+	catalog_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_regional_catalog.add_child(catalog_title)
+	var catalog_note:=_mk_label("Не все входят в выбранную операцию.",10,VietnamTheme.COL_KHAKI)
+	catalog_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_regional_catalog.add_child(catalog_note)
+	var catalog_grid:=GridContainer.new()
+	catalog_grid.columns=2
+	catalog_grid.add_theme_constant_override("h_separation",9)
+	catalog_grid.add_theme_constant_override("v_separation",5)
+	_regional_catalog.add_child(catalog_grid)
+	for objective in SovietFaction.operation_pool():
+		var entry:=_mk_label("◇ "+str(objective.title),11,VietnamTheme.COL_CREAM)
+		entry.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		entry.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		catalog_grid.add_child(entry)
 
 	_start_button = Button.new()
 	_start_button.name = "StartButton"
@@ -980,6 +1005,8 @@ func _on_pin_pressed(index: int) -> void:
 func _layout_map() -> void:
 	if _map_layer == null:
 		return
+	if _regional_catalog:
+		_regional_catalog.visible=_is_northern_front() and size.y>=680.0
 	# The two upper marks are only 26% of the drawn map apart. Adjust
 	# real hitboxes and caption widths on compact windows, not the map.
 	var map_width:=_map_point(1.,0.).x-_map_point(0.,0.).x
