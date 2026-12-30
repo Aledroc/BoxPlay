@@ -361,6 +361,7 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  if id=="vn_gong" and pose_kind=="gong":arm_lift+=3.*pose_amount
  var reach:=pose_amount if id=="vn_shadow" and pose_kind=="tree" else 0.
  var arm_w:=9. if id=="vn_thunder" else 7.7
+ if id=="vn_weaver":_part(n,id,variant,view,"role_outer","role_outer",Vector2((-10.4 if not back else -8.7)*flip,-19.2-dy),Vector2(14.5,19.),-.10*flip,flip)
  if id=="vn_magpie":_part(n,id,variant,view,"role_outer","role_outer",Vector2(-8.1*flip,-23.-dy),Vector2(12.,18.5),-.04*flip,flip)
  if id=="vn_elder":_part(n,id,variant,view,"role_outer","role_outer",Vector2(yaw*.3*flip,-12.5-dy),Vector2(20.*width,11.),0.,flip)
  _part(n,id,variant,view,"upper","upper_arm_"+far_side,Vector2(far_x,-20.-dy-2.5*reach),Vector2(arm_w,9.5),(-.18-.48*reach)*flip,flip,true)
@@ -370,10 +371,10 @@ static func render(n:Node2D,id:String,variant:int,d:Vector2,walk:float,bob:float
  if variant==2 and not wide_hat:_part(n,id,variant,view,"wet_cowl","rain_hood",Vector2(yaw*.5*flip,-33.5-dy),Vector2(head_w+3.4,24.5),0.,flip)
  _part(n,id,variant,view,"head","head",Vector2(yaw*.5*flip,-33.5-dy),Vector2(head_w,21.1),-.05*flip*attack,flip)
  if wide_hat:
-  var hat_size:=Vector2(38.,22.) if id=="vn_bamboo" else (Vector2(41.,18.5) if id=="vn_weaver" else (Vector2(30.,14.5) if id=="vn_magpie" else Vector2(34.,18.)))
-  var hat_y:=-44. if id=="vn_bamboo" else (-43.4 if id=="vn_weaver" else (-41.8 if id=="vn_magpie" else -43.0))
+  var hat_size:=Vector2(38.,22.) if id=="vn_bamboo" else (Vector2(35.,15.5) if id=="vn_weaver" else (Vector2(30.,14.5) if id=="vn_magpie" else Vector2(34.,18.)))
+  var hat_y:=-44. if id=="vn_bamboo" else (-42.0 if id=="vn_weaver" else (-41.8 if id=="vn_magpie" else -43.0))
   _part(n,id,variant,view,"hat","rain_hood",Vector2(yaw*.5*flip,hat_y-dy),hat_size,-.05*flip*attack,flip)
- if id in ["vn_bamboo","vn_shadow","vn_weaver","vn_gong"]:
+ if id in ["vn_bamboo","vn_shadow","vn_gong"]:
   var offset_x:float=-8.5 if id=="vn_shadow" else (-9.8 if id=="vn_weaver" else -7.5)
   var bag_size:=Vector2(11.5,12.5) if id=="vn_weaver" else Vector2(9.,10.5)
   if id=="vn_bamboo":offset_x=-10.3;bag_size=Vector2(11.5,13.)

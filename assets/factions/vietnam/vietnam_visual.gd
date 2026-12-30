@@ -17,6 +17,7 @@ var _was_guarding:=false
 var _gong_beat:=0
 var _role_pose:=""
 var _role_amount:=0.
+var _foot_contact:=-1
 func _ready()->void:
  _actor=get_parent() as VietnamUnit
  _phase=float(_actor.get_instance_id()%13)*.38
@@ -59,6 +60,7 @@ func _process(delta:float)->void:
   if is_instance_valid(_ground_anchor):_ground_anchor.position.y=_lift
   if is_instance_valid(_cast):_cast.position.y=_lift
   _tree_phase=tree_phase(fraction) if climbing else ("down" if _lift>.35 else "ground")
+  _present_foot_contact(moving,climbing)
   var guarding:bool=_actor.role_id=="vn_thunder" and _actor.role_guard_active()
   if _was_guarding and not guarding:_guard_release=.32
   _was_guarding=guarding
@@ -77,6 +79,30 @@ func _process(delta:float)->void:
    _role_pose="gong";_role_amount=gong_pulse(fraction)
   refresh_human_pose()
  queue_redraw()
+# Use the common recorded terrain footstep bank and bounded non-player
+# pool. Purely local presentation; host and guest do not replicate steps.
+func _present_foot_contact(moving:float,climbing:bool)->void:
+ if moving<=4. or climbing or _lift>.35:
+  _foot_contact=-1;return
+ var beat:=floori(_phase/PI)
+ if _foot_contact<0:
+  _foot_contact=beat;return
+ if beat==_foot_contact:return
+ _foot_contact=beat
+ var sm:=get_node_or_null("/root/SoundManager")
+ if not is_instance_valid(sm):return
+ var mode:="crawl" if _actor.is_crawling() else ("run" if moving>82. else "walk")
+ var voice:AudioStreamPlayer=sm.play_footstep(_actor,_actor.global_position,mode,posmod(beat+_actor.get_instance_id(),5))
+ if not is_instance_valid(voice):return
+ # Light textile/sandal silhouettes are brighter, heavier ones lower.
+ # Retain surface sample selection, local listener, SFX and voice budget.
+ var pitch:=1.0
+ match _actor.role_id:
+  "vn_shadow","vn_gong":pitch=1.12
+  "vn_thunder":pitch=.87
+  "vn_weaver","vn_elder":pitch=.95
+ voice.pitch_scale*=pitch
+
 func refresh_human_pose()->void:
  if not is_instance_valid(_actor) or not is_instance_valid(_body_rig):return
  var walk:=sin(_phase) if _actor.velocity.length_squared()>4. else 0.
