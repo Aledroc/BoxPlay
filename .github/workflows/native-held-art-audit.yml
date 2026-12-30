@@ -1,0 +1,14 @@
+name: Native held art read-only audit
+on:
+  push:
+    branches: [qa/soviet-native-prop-one]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python -m pip install --quiet cairosvg Pillow numpy
+          python tests/audit_native_held_art.py
