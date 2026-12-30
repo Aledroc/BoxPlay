@@ -49,7 +49,7 @@ func setup(owner:Node,entry:Dictionary)->void:
 		for i in 2:
 			bin_surfaces.append(bins[i]+Vector2(0.,-12.))
 			fallback_bins.append(_sprite(BIN_ART[i],bins[i]+Vector2(0.,-24.),57.))
-	desk=_sprite(DESK_IDLE,zone+Vector2(0.,-17.),82.)
+	desk=_sprite(DESK_IDLE,zone+Vector2(0.,-35.),82.)
 	for i in 2:markers.append(_sprite(BAG_ART[i],points[i],35.))
 	note=Label.new();note.z_index=8;note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;note.size=Vector2(160,20)
 	note.add_theme_font_override("font",VietnamTheme.FONT_BOLD)
@@ -209,8 +209,8 @@ func rings()->Array[Vector4]:
 	return result
 func _update_art()->void:
 	if not is_instance_valid(desk):return
-	desk.visible=ready;desk.global_position=zone+Vector2(0.,-17.);desk.texture=DESK_SEALED if done else DESK_IDLE
-	note.visible=ready and stage>0;note.global_position=zone+Vector2(-80.,-63.);note.text="ОПЕЧАТАНО" if done else "ПОЧТА · %d/2"%count()
+	desk.visible=ready;desk.global_position=zone+Vector2(0.,-35.);desk.texture=DESK_SEALED if done else DESK_IDLE
+	note.visible=ready and stage>0;note.global_position=zone+Vector2(-80.,-81.);note.text="ОПЕЧАТАНО" if done else "ПОЧТА · %d/2"%count()
 	if not authored_site:
 		for i in fallback_bins.size():
 			fallback_bins[i].visible=ready;fallback_bins[i].global_position=bins[i]+Vector2(0.,-24.)

@@ -76,9 +76,9 @@ func _run()->void:
 	ck(job.ownership[1]==5 and not p.carrying_cargo and job.markers[1].visible,"blue bag physically delivered")
 	p.global_position=job.points[0];press_e(w);p.global_position=job.bins[0];job.tick(.1)
 	ck(job.stage==2 and job.count()==2 and not job.done and not p.carrying_cargo,"both bags delivered, seal still required")
-	p.global_position=job.zone;press_e(w);press_e(w)
+	p.global_position=job.zone;press_e(w)
 	var awards:Array=w._trophies.filter(func(t):return is_instance_valid(t) and t.trophy_id=="postal_receipt_%d"%job.site_index)
-	ck(job.done and job.desk.texture==job.DESK_SEALED and awards.size()==1,"one actual pickup and sealed desk after E")
+	ck(job.done and job.desk.texture==job.DESK_SEALED and awards.size()==1 and not job.perform_physical(3,p),"one actual pickup and sealed desk after E, duplicate rejected")
 	await capture(w,job,p,"postal_sealed")
 	if awards.size()==1:
 		p.global_position=awards[0].global_position;press_e(w)

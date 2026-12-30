@@ -430,7 +430,19 @@ static func _side_site_layout(plan:Dictionary,entry:Dictionary,definitions:Array
 			if not _safe(plan,point,20.,entry,false) or point.distance_to(zone)<44. or parts.any(func(p):return point.distance_to(Vector2(p.pos))<Vector2(p.foot).length()*.5+18.) or points.any(func(p):return point.distance_to(p)<60.):break
 			points.append(point)
 		if points.size()!=definitions.size():continue
-		return {"anchor":zone,"parts":parts,"parcel_points":points,"access_path":_access_path(plan,entry,zone,parts)}
+		var access:=_access_path(plan,entry,zone,parts)
+		# An isolated postal yard still has a worn approach from its own bins.
+		# Do not invent a long trail across water or solid props when none connects.
+		if str(entry.id)=="side_postal" and access.size()<2:
+			for endpoint in points:
+				var clear:=true
+				for n in 13:
+					var at:Vector2=zone.lerp(endpoint,float(n)/12.)
+					if not _safe(plan,at,14.,entry,false) or parts.any(func(p):return Rect2(Vector2(p.pos)-Vector2(p.foot)*.5,p.foot).grow(13.).has_point(at)):
+						clear=false;break
+				if clear:
+					access=PackedVector2Array([endpoint,endpoint.lerp(zone,.45),zone]);break
+		return {"anchor":zone,"parts":parts,"parcel_points":points,"access_path":access}
 	return {}
 
 # Wear is in the existing terrain material, not an opaque rectangular
