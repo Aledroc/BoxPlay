@@ -41,13 +41,15 @@ func _ready()->void:
   var nav:=room.nav_region.get_navigation_map()
   # This is a standalone diagnostic, not game code. Wait for the real
   # NavigationServer region sync before measuring path reachability.
-  for i in 180:
-   if NavigationServer2D.map_get_iteration_id(nav)>0 and not NavigationServer2D.map_get_regions(nav).is_empty():break
+  for i in 400:
+   if NavigationServer2D.map_get_closest_point_owner(nav,plan.landing_pos).is_valid():break
+   # Fixed-fps headless loops can out-run the asynchronous navigation worker.
+   # Yield real time in this diagnostic only; production stays asynchronous.
+   OS.delay_msec(10)
    await get_tree().physics_frame
-  NavigationServer2D.map_force_update(nav)
-  await frames(8)
+  await frames(2)
   var cell:=NavigationServer2D.map_get_cell_size(nav)
-  print("NAV_SYNC iteration=",NavigationServer2D.map_get_iteration_id(nav)," regions=",NavigationServer2D.map_get_regions(nav).size()," nav_layers=",room.nav_region.navigation_layers," start=",plan.landing_pos," closest=",NavigationServer2D.map_get_closest_point(nav,plan.landing_pos))
+  print("NAV_SYNC iteration=",NavigationServer2D.map_get_iteration_id(nav)," regions=",NavigationServer2D.map_get_regions(nav).size()," region_iter=",NavigationServer2D.region_get_iteration_id(room.nav_region.get_rid())," nav_layers=",room.nav_region.navigation_layers," start=",plan.landing_pos," closest=",NavigationServer2D.map_get_closest_point(nav,plan.landing_pos))
   var poly:=room.nav_region.navigation_polygon
   if hard_case:
    for method in ["map_get_merge_rasterizer_cell_scale","map_get_cell_size"]:
