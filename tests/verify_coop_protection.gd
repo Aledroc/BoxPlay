@@ -59,7 +59,8 @@ func hp(context:Dictionary)->Vector3:
 func run()->void:
  setup()
  await get_tree().physics_frame
- var scenario:=int(OS.get_cmdline_user_args().back()) if not OS.get_cmdline_user_args().is_empty() else 1
+ var args:=OS.get_cmdline_user_args()
+ var scenario:=int(args[args.size()-1]) if not args.is_empty() else 1
  if scenario==1:
   var base:=spawn(buy("blooper_m79","a",0))
   var base_hp:=hp(base.game_effect_context)
