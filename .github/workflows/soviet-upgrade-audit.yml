@@ -1,0 +1,52 @@
+name: Full paid weapon tier audit
+on:
+  push:
+    branches: [qa/soviet-upgrade-audit]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire verified Godot
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Scenario 1 - all 150 real purchases and actual equipped runtime fields
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/paid-home" XDG_DATA_HOME="$RUNNER_TEMP/paid-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/paid-home/config"
+          mkdir -p "$HOME/Documents" "$XDG_CONFIG_HOME"
+          printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$XDG_CONFIG_HOME/user-dirs.dirs"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          echo "WEAPON_AUDIT_SOURCE_BRANCH_MARKERS"
+          grep -R -n --include='*.gd' 'branch_perk_id' scripts weapons entities effects objects world assets ui | grep -v 'upgrade_branches_data.gd' || true
+          status=0
+          timeout 150 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_weapon_paid_tiers_audit.tscn > "$RUNNER_TEMP/paid.log" 2>&1 || status=1
+          cat "$RUNNER_TEMP/paid.log"
+          grep -Eq '^WEAPON_AUDIT_RESULT mode=paid checks=[0-9]+ failures=0 items=24 branches=50 tiers=150 spawned=0' "$RUNNER_TEMP/paid.log" || status=1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/paid.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
+          exit "$status"
+      - name: Scenario 2 - actual fire and spawned game effect across every paid tier
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/fire-home" XDG_DATA_HOME="$RUNNER_TEMP/fire-home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/fire-home/config"
+          mkdir -p "$HOME/Documents" "$XDG_CONFIG_HOME"
+          printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$XDG_CONFIG_HOME/user-dirs.dirs"
+          status=0
+          timeout 150 "$GODOT" --headless --path "$GITHUB_WORKSPACE" --fixed-fps 60 res://tests/verify_weapon_paid_tiers_audit.tscn -- --projectiles > "$RUNNER_TEMP/shots.log" 2>&1 || status=1
+          cat "$RUNNER_TEMP/shots.log"
+          grep -Eq '^WEAPON_AUDIT_RESULT mode=projectiles checks=[0-9]+ failures=0 items=24 branches=50 tiers=150 spawned=[0-9]+' "$RUNNER_TEMP/shots.log" || status=1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/shots.log" | grep -v 'RendererDummy.*leaked at exit'; then status=1; fi
+          exit "$status"
