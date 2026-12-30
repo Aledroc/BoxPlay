@@ -25,6 +25,7 @@ var moving_samples:Array[int]=[]
 var burning_peak:=0
 var effect_tick:=0
 var clock_seconds:=0.
+var mode:="all"
 func _ready()->void:run.call_deferred()
 
 func check(ok:bool,label:String)->void:
@@ -33,6 +34,8 @@ func check(ok:bool,label:String)->void:
 
 func run()->void:
 	seed(154)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--effects="):mode=arg.trim_prefix("--effects=")
 	world=WORLD.instantiate() as MissionWorld
 	world.mission_seed=777;world.difficulty_index=4;add_child(world)
 	var timeout:=Time.get_ticks_msec()+65000
@@ -75,6 +78,8 @@ func run()->void:
 		chosen.clear()
 	if chosen.size()!=COUNT:
 		push_error("Could not place 200 reachable actors on real terrain");get_tree().quit(1);return
+	if mode=="all":
+		_terrain_probe()
 	actor.global_position=center
 	actor.reset_physics_interpolation()
 	world.camera.global_position=center;world.camera.zoom=Vector2.ONE*.72
@@ -86,11 +91,40 @@ func run()->void:
 			push_error("Actual native zombie spawn failed");get_tree().quit(1);return
 		z.max_health=10000.;z.health=z.max_health
 		zombies.append(z);starts.append(z.global_position)
-		z.apply_status(DamageSystem.STATUS_BURN,60.)
+		if mode!="clean":z.apply_status(DamageSystem.STATUS_BURN,60.)
 	print("MOVING_CROWD seed=777 level=4 center=",center," initial_count=",zombies.size()," nav_iteration=",NavigationServer2D.map_get_iteration_id(nav_map)," actual_camera_zoom=",world.camera.zoom)
-	for i in 12:_stream(i*13)
+	if mode=="all":
+		for i in 12:_stream(i*13)
 	last_frame=Time.get_ticks_usec()
 	active=true
+
+# Repeated streams cross the same fight location. Inspect exact surface
+# samples from independently created fields; no sampling of fake terrain.
+func _terrain_probe()->void:
+	var cells:Array[Vector2i]=[]
+	var root:=Vector2i((center/BloodPoolEffect.STEP).round())
+	for y in range(-8,8):
+		for x in range(-16,16):cells.append(root+Vector2i(x,y))
+	var values:=PackedFloat64Array()
+	var p:=BloodPoolEffect.new()
+	p.fed_by_stream=true;world.entities.add_child(p);p.set_process(false)
+	var start:=Time.get_ticks_usec()
+	for repeat in 16:
+		p._heights.clear()
+		for cell in cells:values.append(p._height(cell))
+	var us:=Time.get_ticks_usec()-start
+	var exact:=true
+	for i in cells.size():
+		var point:=Vector2(cells[i])*BloodPoolEffect.STEP
+		var expect:float=BloodPoolEffect.RELIEF.height(point)*1.25+world.current_room.elevation_at(point)*36.
+		if not world.current_room.is_ground_mark_surface(point,0.):expect=10000.
+		if values[i]!=expect:exact=false
+	for i in range(cells.size(),values.size()):
+		if values[i]!=values[i%cells.size()]:exact=false
+	print("BLOOD_TERRAIN_PROFILE us=",us," samples=",values.size()," unique=",cells.size()," digest=",values.to_byte_array().hex_encode().sha256_text())
+	check(exact,"repeated pool samples match exact real terrain")
+	p.remove_from_group("spreading_pools")
+	p.queue_free()
 
 func _stream(i:int)->void:
 	var z:=zombies[i%COUNT]
@@ -104,7 +138,7 @@ func _process(delta:float)->void:
 	frame_idx+=1;clock_seconds+=delta
 	# Fixed simulation-time schedule, not number of render frames.
 	var tick:=int(clock_seconds/.25)
-	if tick>effect_tick:
+	if mode=="all" and tick>effect_tick:
 		effect_tick=tick
 		for i in 8:
 			var z:=zombies[(tick*7+i*19)%COUNT]
@@ -132,8 +166,8 @@ func _process(delta:float)->void:
 			if z.global_position.distance_squared_to(starts[i])>36.:moved+=1
 			if z.navigation_agent.target_position.distance_to(actor.global_position)<1.:with_nav+=1
 		samples.sort();physics_samples.sort();moving_samples.sort();process_samples.sort()
-		print("MOVING_CROWD_PROFILE median_ms=",samples[samples.size()/2]," p95_ms=",samples[int(samples.size()*.95)]," physics_median_ms=",physics_samples[physics_samples.size()/2]," process_median_ms=",process_samples[process_samples.size()/2]," frames=",samples.size()," tick_seconds=",clock_seconds," moving_median=",moving_samples[moving_samples.size()/2]," moving_peak=",moving_peak," displaced=",moved," nav_targets=",with_nav," visible_peak=",visible_peak," burning_peak=",burning_peak," draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
-		check(zombies.size()==COUNT and burning_peak==COUNT and moved>=160 and with_nav>=160 and moving_peak>=160 and visible_peak>=150,"200 real living actors, actual navigation and visible movement under load")
+		print("MOVING_CROWD_PROFILE mode=",mode," median_ms=",samples[samples.size()/2]," p95_ms=",samples[int(samples.size()*.95)]," physics_median_ms=",physics_samples[physics_samples.size()/2]," process_median_ms=",process_samples[process_samples.size()/2]," frames=",samples.size()," tick_seconds=",clock_seconds," moving_median=",moving_samples[moving_samples.size()/2]," moving_peak=",moving_peak," displaced=",moved," nav_targets=",with_nav," visible_peak=",visible_peak," burning_peak=",burning_peak," draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		check(zombies.size()==COUNT and burning_peak==(0 if mode=="clean" else COUNT) and moved>=160 and with_nav>=160 and moving_peak>=160 and visible_peak>=150,"200 real living actors, actual navigation and visible movement under load")
 		if OS.get_cmdline_user_args().has("--capture"):
 			await RenderingServer.frame_post_draw
 			var capture_path:=OS.get_environment("BL_CROWD_CAPTURE")
