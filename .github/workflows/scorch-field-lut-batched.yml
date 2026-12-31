@@ -1,0 +1,79 @@
+name: Native cold-scorch hardware-like shared material paired
+on:
+  push:
+    branches: [qa/scorch-field-lut-batched]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Acquire verified engine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Prepare visual fixture
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/fixture" XDG_DATA_HOME="$RUNNER_TEMP/fixture/data" XDG_CONFIG_HOME="$RUNNER_TEMP/fixture/config"
+          mkdir -p "$HOME/Documents" "$XDG_CONFIG_HOME" "$RUNNER_TEMP/review"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+      - name: Paired actual mission, 200 native wounded burning actors
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=de7c9807fc6e98ef33ff869fb25fdb586c425526
+          paths=(assets/characters/illustration_light.gdshader world/missions/game_ground_shadow.gd)
+          function install_variant() {
+            if [[ "$1" = old* ]]; then
+              for f in "${paths[@]}"; do git show "$base:$f" > "$f"; done
+            else
+              for f in "${paths[@]}"; do git show "HEAD:$f" > "$f"; done
+            fi
+          }
+          function scenario() {
+            local variant="$1" mode="$2" fps=60
+            if [ "$mode" = corpse ]; then fps=120; fi
+            install_variant "$variant"
+            export HOME="$RUNNER_TEMP/home-$variant-$mode" XDG_DATA_HOME="$RUNNER_TEMP/home-$variant-$mode/data" XDG_CONFIG_HOME="$RUNNER_TEMP/home-$variant-$mode/config"
+            mkdir -p "$HOME/Documents" "$XDG_CONFIG_HOME"
+            export BL_CROWD_CAPTURE="$RUNNER_TEMP/review/$variant-$mode.png"
+            timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps "$fps" res://tests/verify_scorch_body_crowd.tscn -- --"$mode" --capture --batched-crowd-materials > "$RUNNER_TEMP/$variant-$mode.log" 2>&1 || { cat "$RUNNER_TEMP/$variant-$mode.log"; exit 1; }
+            cat "$RUNNER_TEMP/$variant-$mode.log"
+            grep -q '^VISUAL_CROWD_RESULT failures=0' "$RUNNER_TEMP/$variant-$mode.log"
+          }
+          scenario old burn
+          scenario new burn
+          scenario old-repeat burn
+          install_variant new
+      - name: Render evidence
+        if: always()
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          from PIL import Image
+          import os,base64,io
+          d=os.path.join(os.environ['RUNNER_TEMP'],'review')
+          for n in ('old-burn','new-burn','old-repeat-burn','scorch_exact_old','scorch_exact_new'):
+              path=os.path.join(d,n+'.png')
+              if not os.path.exists(path): continue
+              img=Image.open(path).convert('RGB');img.thumbnail((1200,900))
+              b=io.BytesIO();img.save(b,format='JPEG',quality=75)
+              s=base64.b64encode(b.getvalue()).decode()
+              for i in range(0,len(s),8000): print('VISUAL_CROWD_FRAME '+n+' '+s[i:i+8000])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scorch-field-profile
+          path: ${{ runner.temp }}/review/*
