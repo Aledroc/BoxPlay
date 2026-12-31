@@ -17,7 +17,12 @@ static var _budget_view_id:int=-1
 static var _budget_until:int=0
 static var _selected:Dictionary={}
 static var _crowd_mat:ShaderMaterial
+static var _atlas_view:SubViewport
+static var _atlas_started:=false
+static var _atlas_ready:=false
 var _cheap:ColorRect
+var _batch_owned:=false
+var _flame_batch:Node2D
 var _fire_rect:ColorRect
 var _smoke_rect:ColorRect
 var _full_active:=false
@@ -36,6 +41,45 @@ var _fire: ShaderMaterial
 var _smoke: ShaderMaterial
 var _cloth: Array[Sprite2D]=[]
 var _preview: Sprite2D
+
+# Warm the single immutable flame animation cache at mission startup.
+# The analytic shader remains live until a completed GPU texture exists.
+# No image readback, per-actor textures, per-frame atlas updates or gameplay changes.
+static func prewarm(context:Node)->void:
+	if not _crowd_mat:
+		_crowd_mat=ShaderMaterial.new()
+		_crowd_mat.shader=CROWD_FLAME
+	if _atlas_started or DisplayServer.get_name()=="headless" or not context.is_inside_tree():return
+	_atlas_started=true
+	_bake_flame_atlas.call_deferred(context.get_tree())
+
+static func _bake_flame_atlas(tree:SceneTree)->void:
+	if not is_instance_valid(tree) or not is_instance_valid(tree.root):return
+	var view:=SubViewport.new()
+	view.name="CrowdFlameAtlas"
+	view.size=Vector2i(2016,2320)
+	view.disable_3d=true
+	view.transparent_bg=true
+	view.world_2d=World2D.new()
+	view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	tree.root.add_child(view)
+	_atlas_view=view
+	var source:=ColorRect.new()
+	source.size=Vector2(view.size)
+	source.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://effects/crowd_actor_flame_bake.gdshader")
+	source.material=mat
+	view.add_child(source)
+	view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	if not is_instance_valid(view):return
+	view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	_crowd_mat.set_shader_parameter("baked_flames",view.get_texture())
+	_crowd_mat.set_shader_parameter("baked_ready",true)
+	_atlas_ready=true
+	print("CROWD_FLAME_ATLAS_READY size=",view.size)
+	source.queue_free()
 
 func _overlay(parent:Node2D, sleeve:bool, flat:bool) -> Sprite2D:
 	var overlay:=Sprite2D.new()
@@ -67,6 +111,7 @@ func preview_frame(tex:Texture2D, height:float) -> void:
 	_preview.position=Vector2(-6,4-height*.31)
 
 func _exit_tree() -> void:
+	if is_instance_valid(_flame_batch):_flame_batch.unregister(self)
 	for layer in _cloth:
 		if is_instance_valid(layer) and layer!=_preview:layer.queue_free()
 
@@ -103,8 +148,7 @@ func _ready() -> void:
 		_create_full()
 		show_moment(0.)
 		return
-	if not _crowd_mat:
-		_crowd_mat=ShaderMaterial.new();_crowd_mat.shader=CROWD_FLAME
+	prewarm(self)
 	_cheap=ColorRect.new();_cheap.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_cheap.size=Vector2(29,47);_cheap.position=Vector2(-14.5,-56.)
 	if get_parent().get("monster_id")=="sov_dog":
@@ -112,6 +156,8 @@ func _ready() -> void:
 	_cheap.material=_crowd_mat;add_child(_cheap)
 	_cheap.set_instance_shader_parameter("fire_seed",seed_offset)
 	_cheap.set_instance_shader_parameter("strength",0.)
+	if get_parent() is ZombieEntity and get_parent().get("monster_id")!="queen":
+		_flame_batch=preload("res://effects/crowd_flame_batch.gd").register_fire(self)
 
 func _create_full()->void:
 	if is_instance_valid(_fire_rect):return
@@ -250,7 +296,7 @@ func show_moment(t:float, delta:float=-1.) -> void:
 			return
 		visible=true
 		var full:=_selected.has(get_instance_id())
-		_cheap.visible=not full
+		_cheap.visible=not full and not _batch_owned
 		if not full:
 			_set_full(false)
 			if not _cheap_warmed:
