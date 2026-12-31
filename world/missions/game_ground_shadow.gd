@@ -62,6 +62,11 @@ const CONTOUR_BATCH=preload("res://world/missions/actor_contour_batch.gd")
 static var _pending_actor_contours:Array=[]
 static var _actor_contour_flush_pending:=false
 static var _actor_contour_serial:=0
+static var _actor_contour_inflight:RefCounted
+static var _actor_contour_group:=-1
+static var _actor_contour_jobs_inflight:Array=[]
+static var actor_contour_async_wait_usec:=0
+static var actor_contour_async_batches:=0
 static var actor_contour_parallel_jobs:=0 # diagnostic count, no per-frame logging
 # Shared shader material for sky-only infected. Per-instance fields retain
 # exact local shading without merging sprites or changing painter depth.
@@ -730,15 +735,35 @@ static func _update_static_art(cast:Polygon2D)->void:
 		set_illustration_light(mat,center,r.size*art.global_scale.abs()*.5,art_sample)
 	_local_cast(cast,sample)
 
-# Snapshot each posed silhouette on the main thread. The queue is drained
-# once in the same frame; only Geometry2D work is parallelized, then all
-# projection nodes are updated on the main thread before rendering.
+# Snapshot each posed silhouette on the main thread. For sky-only crowd
+# updates the previous exact silhouette remains attached while pure worker
+# polygon unions overlap the rendered frame. Join before the next process
+# frame; first silhouettes and local-light paths still run synchronously.
 static func _apply_actor_contour(cast:Polygon2D,contour:PackedVector2Array)->void:
 	if contour.size()<3:return
 	cast.polygon=contour;cast.set_meta("pose_silhouette",true);_update_cast(cast,_sky)
 
+static func _finish_actor_contours()->void:
+	if _actor_contour_group<0:return
+	var start:=Time.get_ticks_usec()
+	WorkerThreadPool.wait_for_group_task_completion(_actor_contour_group)
+	actor_contour_async_wait_usec+=Time.get_ticks_usec()-start
+	var result:Array=_actor_contour_inflight.get("outputs")
+	var entries:=_actor_contour_jobs_inflight
+	_actor_contour_group=-1
+	_actor_contour_inflight=null
+	_actor_contour_jobs_inflight=[]
+	for i in entries.size():
+		var entry:Array=entries[i]
+		var cast:=entry[0] as Polygon2D if is_instance_valid(entry[0]) else null
+		# Actor may have died, gone offscreen, or already received a
+		# new synchronous flashlight/pose outline. Never apply stale work.
+		if not is_instance_valid(cast) or not cast.is_inside_tree() or not cast.is_visible_in_tree() or int(cast.get_meta("actor_contour_serial",-1))!=int(entry[1]):continue
+		_apply_actor_contour(cast,result[i])
+
 static func _flush_actor_contours()->void:
 	_actor_contour_flush_pending=false
+	if _actor_contour_group>=0:_finish_actor_contours()
 	var entries:=_pending_actor_contours
 	_pending_actor_contours=[]
 	var jobs:Array=[]
@@ -751,8 +776,17 @@ static func _flush_actor_contours()->void:
 	if jobs.is_empty():return
 	var workers:=mini(4,maxi(1,ceili(float(OS.get_processor_count())*.5)))
 	var batch:=CONTOUR_BATCH.new()
+	if jobs.size()>=4 and workers>=2:
+		_actor_contour_inflight=batch
+		_actor_contour_jobs_inflight=valid
+		_actor_contour_group=batch.start_group(jobs,workers)
+		actor_contour_parallel_jobs+=jobs.size()
+		actor_contour_async_batches+=1
+		var tree:SceneTree=valid[0][0].get_tree()
+		if not tree.process_frame.is_connected(_finish_actor_contours):
+			tree.process_frame.connect(_finish_actor_contours,CONNECT_ONE_SHOT)
+		return
 	var result:Array=batch.run(jobs,workers)
-	if jobs.size()>=4 and workers>=2:actor_contour_parallel_jobs+=jobs.size()
 	for i in valid.size():
 		var cast:=valid[i][0] as Polygon2D
 		if is_instance_valid(cast):_apply_actor_contour(cast,result[i])
