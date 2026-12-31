@@ -1,0 +1,47 @@
+name: Combined shadow contour recovery
+on:
+  push:
+    branches: [qa/combined-shadow-recovery]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Acquire verified engine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Import and exact native shape test, worker lifecycle
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          for test in verify_contour_broadphase verify_contour_async; do
+            timeout 90 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility "res://tests/$test.tscn" > "$RUNNER_TEMP/$test.log" 2>&1 || { cat "$RUNNER_TEMP/$test.log"; exit 1; }
+            cat "$RUNNER_TEMP/$test.log"
+            if grep -E '^SCRIPT ERROR|SHADER ERROR' "$RUNNER_TEMP/$test.log"; then exit 1; fi
+          done
+          grep -q '^CONTOUR_BROADPHASE_RESULT failures=0' "$RUNNER_TEMP/verify_contour_broadphase.log"
+          grep -q '^ASYNC_CONTOUR_RESULT failures=0' "$RUNNER_TEMP/verify_contour_async.log"
+      - name: Combined full 200 native wounded burning scene
+        run: |
+          set -euo pipefail
+          timeout 165 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --fixed-fps 8 res://tests/verify_heavy_crowd_recovery.tscn -- --effects=all --batched-crowd-materials > "$RUNNER_TEMP/full.log" 2>&1 || { cat "$RUNNER_TEMP/full.log"; exit 1; }
+          cat "$RUNNER_TEMP/full.log"
+          grep -q '^MOVING_CROWD_RESULT failures=0' "$RUNNER_TEMP/full.log"
+      - name: Existing ground and local flashlight shadow regression
+        run: |
+          set -euo pipefail
+          for scene in verify_ground_shadows verify_flashlight_occlusion_runtime; do
+            timeout 75 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility "res://tests/$scene.tscn" > "$RUNNER_TEMP/$scene.log" 2>&1 || { cat "$RUNNER_TEMP/$scene.log"; exit 1; }
+            cat "$RUNNER_TEMP/$scene.log"
+            if grep -E '^SCRIPT ERROR|SHADER ERROR' "$RUNNER_TEMP/$scene.log"; then exit 1; fi
+          done
