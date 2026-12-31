@@ -24,3 +24,18 @@ Methods: persistent vertex data, batching and shader animation based on the [God
 ## Blood pool terrain and stationary flow
 - Liquid pools now share the immutable ground-cell height results per mission (bounded to 32,768 entries, cleared on new plan), instead of rescanning river/plateau/terrain geometry for repeated fresh deposits. Zero-radius samples no longer perform five identical terrain checks. A solver pass in exact equilibrium cannot move any cell until new liquid enters; skip equivalent passes while preserving clocks and settling. Stream flight duration is calculated once at birth.
 - 8,192 samples across 512 real map cells: 1,189,457/1,194,584→70,299/70,116 µs, identical SHA-256, approximately 17x faster for this isolated operation. Five blood-field snapshots byte-identical; mass, merging and layer checks pass. Fixed 8 render frames/s simulation (wall timing measured separately): 120 measured frames, 19.375 s sim, all 200 moving/visible/burning as applicable. Clean 258.644 ms median; fire 323.442 ms; all effects baseline medians 325.975/330.623, candidate 323.287/342.903. Mean medians +1.46% (no clear total FPS improvement); p95 mean 372.432→364.468 ms (−2.14%), local terrain CPU saving is independently proven. [Run](https://github.com/Aledroc/BoxPlay/actions/runs/52864960701).
+
+## Cumulative wounded-crowd verification
+- Paired A/B/A on one runner, actual 1280×720 software OpenGL mission, seed 777, 200 native moving/visible/burning zombies, 780 wound events, 120 sampled frames and fixed 19.375 seconds total simulation, continued streams, 48 settled pools at the end. No reduction of wounds or actors. This pair includes ground GPU, cinder scheduler, body atlas batching and stamp lattice; terrain cache was separately tested above and is not included in this cumulative numerical comparison.
+
+| Metric | Baseline A | Candidate | Baseline repeat |
+|---|---:|---:|---:|
+| Median frame ms | 397.344 | 385.787 | 396.429 |
+| p95 frame ms | 560.487 | 437.540 | 443.063 |
+| Initial 400 body mask events, ms | 231.453 | 198.670 | 231.984 |
+| Median process ms | 279.476 | 278.869 | 278.785 |
+| Median physics ms | 21.207 | 21.156 | 21.576 |
+
+- Versus mean baseline median −2.80%, p95 −12.80% (baseline p95 varies substantially; versus faster control −1.25%), initial wound burst −14.26%. Three valid runs, all 200 moved and reached navigation targets. This establishes reduced stutter/initial wound work on this software-rendered fixture, not a physical RTX FPS guarantee. [Run and actual frames](https://github.com/Aledroc/BoxPlay/actions/runs/52865799242).
+- Diagnostic clean vs fire on 200 moving native actors: 258.644→323.442 ms median. The expensive remaining component is continuous actor/fire/render processing, not just ground stains. Do not treat microbenchmark gains as full-game FPS gains.
+- Rejected separate candidates: redundant rig/corpse/actor property guards (plain median +2.74%, burn −5.35%, corpse essentially unchanged), and isolated actor-burn guard A/B/A (median 173.622/169.425/165.267 ms, no gain outside baseline spread). [Visual comparison](https://github.com/Aledroc/BoxPlay/actions/runs/52864170038); [isolated fire result](https://github.com/Aledroc/BoxPlay/actions/runs/52865811987). No unproven changes to live rigs or fire budgets entered main.
