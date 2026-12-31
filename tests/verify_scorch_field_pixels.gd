@@ -24,6 +24,48 @@ func compare(a:Image,b:Image)->Dictionary:
   if aa[i]==bb[i]:continue
   changed+=1;max_delta=maxi(max_delta,absi(int(aa[i])-int(bb[i])))
  return {"changed":changed,"max":max_delta}
+# Copy the actual authored body layers and exact world transforms into
+# independent viewports. Both render on one engine frame: no TIME drift,
+# scene/background changes or comparison of unrelated actors.
+func make_view(enabled:bool)->SubViewport:
+ var vp:=SubViewport.new()
+ vp.size=Vector2i(1280,720);vp.disable_3d=true;vp.transparent_bg=true
+ vp.world_2d=World2D.new();vp.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+ add_child(vp)
+ var scene:=Node2D.new();vp.add_child(scene)
+ var mats:Dictionary={}
+ for a in actors:
+  for source in a.visual_root._body_rig.illustration_sprites():
+   if not source is Sprite2D or not source.is_visible_in_tree() or not source.texture:continue
+   var art:=source as Sprite2D
+   var copy:=Sprite2D.new()
+   copy.texture=art.texture;copy.centered=art.centered;copy.offset=art.offset
+   copy.flip_h=art.flip_h;copy.flip_v=art.flip_v;copy.region_enabled=art.region_enabled;copy.region_rect=art.region_rect
+   copy.texture_filter=art.texture_filter;copy.self_modulate=art.self_modulate
+   var tint:=art.modulate
+   var node:=art.get_parent()
+   while node is CanvasItem:
+    tint*=node.modulate;node=node.get_parent()
+   copy.modulate=tint
+   copy.z_index=art.z_index
+   if art.material is ShaderMaterial:
+    var id:=art.material.get_instance_id()
+    if not mats.has(id):
+     var mat:=art.material.duplicate() as ShaderMaterial
+     mat.set_shader_parameter("scorch_lut_enabled",enabled);mats[id]=mat
+    copy.material=mats[id]
+   scene.add_child(copy);copy.global_transform=art.global_transform
+   for key in ["wound_rect","wound","anatomy","heat","jaw_cut","surface_slot","crowd_field_slot"]:
+    var value:Variant=art.get_instance_shader_parameter(key)
+    if value!=null:copy.set_instance_shader_parameter(key,value)
+ return vp
+func same_frame_pair()->Array:
+ var old:=make_view(false);var fast:=make_view(true)
+ for i in 4:await get_tree().process_frame
+ await RenderingServer.frame_post_draw
+ var a:=old.get_texture().get_image();var b:=fast.get_texture().get_image()
+ old.queue_free();fast.queue_free()
+ return [a,b]
 func run()->void:
  GameGroundShadow._crowd_batch_allowed=1
  for row in 3:
@@ -47,32 +89,18 @@ func run()->void:
  for a in actors:
   for art in a.visual_root._body_rig.illustration_sprites():art.set_instance_shader_parameter("heat",0.)
   paint(a,false)
-  a.visual_root._illustration_light.set_shader_parameter("scorch_lut_enabled",false)
- var old:=await snapshot()
- for a in actors:a.visual_root._illustration_light.set_shader_parameter("scorch_lut_enabled",true)
- var fast:=await snapshot()
- for a in actors:a.visual_root._illustration_light.set_shader_parameter("scorch_lut_enabled",false)
- var old_repeat:=await snapshot()
- var temporal:=compare(old,old_repeat)
+ var pair:Array=await same_frame_pair()
+ var old:Image=pair[0];var fast:Image=pair[1]
  var d:=compare(old,fast)
- print("SCORCH_PIXEL_PRIVATE ",d," old_repeat=",temporal)
- ck(temporal.changed==0,"private scene is temporally stable")
- ck(d.changed==0,"private material, all bytes match")
- for a in actors:a.visual_root._illustration_light.set_shader_parameter("scorch_lut_enabled",true)
+ print("SCORCH_PIXEL_PRIVATE ",d)
+ ck(d.changed==0,"private material, same-frame bytes match")
  for a in actors:paint(a,true)
  var shared:ShaderMaterial=GameGroundShadow._crowd_field_material
  ck(is_instance_valid(shared),"actual shared material")
- shared.set_shader_parameter("scorch_lut_enabled",false)
- var old_shared:=await snapshot()
- shared.set_shader_parameter("scorch_lut_enabled",true)
- var fast_shared:=await snapshot()
- shared.set_shader_parameter("scorch_lut_enabled",false)
- var old_shared_repeat:=await snapshot()
- var temporal_shared:=compare(old_shared,old_shared_repeat)
- d=compare(old_shared,fast_shared)
- print("SCORCH_PIXEL_SHARED ",d," old_repeat=",temporal_shared)
- ck(temporal_shared.changed==0,"shared scene is temporally stable")
- ck(d.changed==0,"shared material, all bytes match")
+ pair=await same_frame_pair()
+ d=compare(pair[0],pair[1])
+ print("SCORCH_PIXEL_SHARED ",d)
+ ck(d.changed==0,"shared material, same-frame bytes match")
  var lut:=GameGroundShadow.SCORCH_FIELD_LUT.get_image()
  var max_error:=0.
  for y in range(0,128,3):
