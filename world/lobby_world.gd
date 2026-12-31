@@ -242,7 +242,7 @@ func _ready() -> void:
 			_flash_status(nm.lobby_return_notice)
 			nm.lobby_return_notice=""
 	_update_camera(1.0, true)
-	if DisplayServer.get_name() == "headless" and OS.get_environment("BLACK_LOTUS_RELEASE_SMOKE") == "1" and "--release-smoke" in OS.get_cmdline_user_args():
+	if OS.get_environment("BLACK_LOTUS_RELEASE_SMOKE") == "1" and "--release-smoke" in OS.get_cmdline_user_args() and (DisplayServer.get_name() == "headless" or OS.get_environment("BLACK_LOTUS_RELEASE_SMOKE_GL") == "1"):
 		_start_release_smoke.call_deferred()
 
 
