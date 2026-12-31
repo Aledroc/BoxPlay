@@ -1,24 +1,31 @@
 shader_type canvas_item;
 render_mode unshaded;
-// Single inexpensive animated silhouette for crowded actors. It retains
-// warm layers and a soft smoke tail without sampling procedural FBM.
-instance uniform float fire_seed = 0.0;
-instance uniform float strength : hint_range(0,1) = 1.0;
-void fragment() {
-	float t = TIME * 5.0 + fire_seed;
-	float h = 1.0 - UV.y;
-	float x = UV.x - 0.5;
-	float up = clamp(h * 1.55, 0.0, 1.0);
-	float bend = (sin(t*0.68+up*2.7)*0.07 + 0.035) * up;
-	float wiggle = sin(up*8.0-t)*0.055*up;
-	float flame = 1.0-smoothstep(0.0,0.12,abs(x-bend-wiggle)-(0.24-0.18*up));
-	float tongue = 0.53+0.07*sin(t*1.1)+0.05*sin(t*2.0+1.1);
-	float height = (1.0-smoothstep(tongue-0.13,tongue+0.08,h))*smoothstep(0.0,0.12,h);
-	float body = flame*height;
-	float core = (1.0-smoothstep(0.015,0.15,abs(x-bend*0.5)))*(1.0-smoothstep(0.13,0.46,h))*body;
-	vec3 color = mix(vec3(0.92,0.21,0.045),vec3(1.0,0.57,0.10),smoothstep(0.25,0.92,body));
-	color = mix(color,vec3(1.0,0.90,0.54),core);
-	float smoke = (1.0-smoothstep(0.0,0.23+0.10*h,abs(x-bend-sin(t*.4+h*4.0)*.05)))*smoothstep(0.38,0.59,h)*(1.0-smoothstep(.70,1.0,h))*0.32;
-	float a = max(body*.88,smoke)*strength;
-	COLOR = vec4(mix(vec3(.39,.34,.28),color,clamp(body*4.0,0.0,1.0)),a);
+#include "res://effects/crowd_actor_flame_math.gdshaderinc"
+// All cheap flames keep their existing sprite and painter order. One shared
+// GPU-generated atlas substitutes two filtered samples for repeated trig.
+instance uniform float fire_seed=0.0;
+instance uniform float strength : hint_range(0,1)=1.0;
+uniform sampler2D baked_flames : filter_linear, repeat_disable;
+uniform bool baked_ready=false;
+const float PHASE_PERIOD=314.1592653589793;
+const float FRAME_COUNT=1885.0;
+const vec2 TILE=vec2(42.0,58.0);
+const vec2 FRAME_SIZE=vec2(40.0,56.0);
+const float COLUMNS=48.0;
+const vec2 ATLAS_SIZE=vec2(2016.0,2320.0);
+
+vec2 atlas_uv(float frame,vec2 uv){
+ vec2 tile=vec2(mod(frame,COLUMNS),floor(frame/COLUMNS));
+ return (tile*TILE+vec2(1.0)+clamp(uv,vec2(0.0),vec2(1.0))*FRAME_SIZE)/ATLAS_SIZE;
+}
+void fragment(){
+ float t=TIME*5.0+fire_seed;
+ if(baked_ready){
+  float phase=fract(t/PHASE_PERIOD)*FRAME_COUNT;
+  float f=floor(phase);
+  vec4 a=texture(baked_flames,atlas_uv(f,UV));
+  vec4 b=texture(baked_flames,atlas_uv(mod(f+1.0,FRAME_COUNT),UV));
+  COLOR=mix(a,b,fract(phase));
+  COLOR.a*=strength;
+ }else{COLOR=crowd_fire_color(UV,t,strength);}
 }

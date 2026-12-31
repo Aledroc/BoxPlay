@@ -463,6 +463,7 @@ func _send_local_client_input() -> void:
 
 
 func _ready() -> void:
+	preload("res://effects/actor_burn.gd").prewarm(self)
 	var jeep_network := get_node_or_null("/root/NetworkManager")
 	if jeep_network and not jeep_network.client_weapon_action_received.is_connected(_on_jeep_action):
 		jeep_network.client_weapon_action_received.connect(_on_jeep_action)
