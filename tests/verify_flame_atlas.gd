@@ -47,6 +47,7 @@ func build_batch_view()->SubViewport:
 		data[j+5]=size.y;data[j+7]=pos.y+size.y*.5
 		data[j+8]=float(i)*2.37;data[j+9]=[1.,.35,.8,1.][i%4]
 	mm.buffer=data
+	print("BATCH_BUFFER_READBACK first=",mm.get_instance_transform_2d(0)," custom=",mm.get_instance_custom_data(0)," last=",mm.get_instance_transform_2d(15)," custom=",mm.get_instance_custom_data(15))
 	return vp
 func run()->void:
 	if DisplayServer.get_name()=="headless":get_tree().quit(2);return
@@ -84,6 +85,10 @@ func run()->void:
 		if phase==5:
 			a.save_png("/tmp/flame-atlas-original.png")
 			b.save_png("/tmp/flame-atlas-cached.png")
+			var tiny_a:=a.duplicate() as Image;var tiny_b:=b.duplicate() as Image
+			tiny_a.resize(320,240);tiny_b.resize(320,240)
+			print("FLAME_PREVIEW_A ",Marshalls.raw_to_base64(tiny_a.save_png_to_buffer()))
+			print("FLAME_PREVIEW_B ",Marshalls.raw_to_base64(tiny_b.save_png_to_buffer()))
 	print("FLAME_ATLAS_PIXELS count=",count," visible=",lit," mean_abs_rgb=",total/maxi(1,count)," severe_ratio=",float(severe)/maxi(1,count))
 	check(lit>2000 and total/maxi(1,count)<.055 and float(severe)/maxi(1,count)<.025,"same instanced flame shapes, color, smoke and ignition strength at native and enlarged size")
 	print("FLAME_ATLAS_RESULT failures=",failures)

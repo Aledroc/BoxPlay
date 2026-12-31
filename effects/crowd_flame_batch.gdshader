@@ -21,12 +21,14 @@ vec2 atlas_uv(float frame,vec2 uv){
 void fragment(){
  float t=TIME*5.0+flame_data.x;
  float strength=flame_data.y;
+ // QuadMesh's vertical UV axis is opposite ColorRect in 2D.
+ vec2 local_uv=vec2(UV.x,1.0-UV.y);
  if(baked_ready){
   float phase=fract(t/PHASE_PERIOD)*FRAME_COUNT;
   float f=floor(phase);
-  vec4 a=texture(baked_flames,atlas_uv(f,UV));
-  vec4 b=texture(baked_flames,atlas_uv(mod(f+1.0,FRAME_COUNT),UV));
+  vec4 a=texture(baked_flames,atlas_uv(f,local_uv));
+  vec4 b=texture(baked_flames,atlas_uv(mod(f+1.0,FRAME_COUNT),local_uv));
   COLOR=mix(a,b,fract(phase));
   COLOR.a*=strength;
- }else{COLOR=crowd_fire_color(UV,t,strength);}
+ }else{COLOR=crowd_fire_color(local_uv,t,strength);}
 }
