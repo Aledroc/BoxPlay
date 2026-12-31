@@ -17,6 +17,10 @@ static var _budget_view_id:int=-1
 static var _budget_until:int=0
 static var _selected:Dictionary={}
 static var _crowd_mat:ShaderMaterial
+static var _shared_field_view:SubViewport
+static var _shared_field_started:=false
+static var _shared_field_frame:=-1
+static var _shared_field_required:=false
 var _cheap:ColorRect
 var _fire_rect:ColorRect
 var _smoke_rect:ColorRect
@@ -36,6 +40,50 @@ var _fire: ShaderMaterial
 var _smoke: ShaderMaterial
 var _cloth: Array[Sprite2D]=[]
 var _preview: Sprite2D
+
+# Every cheap flame samples one common animated 336x58 field. Eight
+# phase buckets keep the crowd varied; the existing per-actor ColorRect
+# remains for exact y-sort, physics interpolation and individual fade.
+# No extra per-actor transform or physics loop.
+static func _touch_field_frame()->void:
+	var frame:=Engine.get_process_frames()
+	if frame==_shared_field_frame:return
+	_shared_field_frame=frame
+	_shared_field_required=false
+	_update_shared_field_mode.call_deferred()
+
+static func _update_shared_field_mode()->void:
+	if not is_instance_valid(_shared_field_view):return
+	var mode:=SubViewport.UPDATE_ALWAYS if _shared_field_required else SubViewport.UPDATE_DISABLED
+	if _shared_field_view.render_target_update_mode!=mode:_shared_field_view.render_target_update_mode=mode
+
+static func _request_shared_field(context:Node)->void:
+	_shared_field_required=true
+	if _shared_field_started or DisplayServer.get_name()=="headless" or not context.is_inside_tree():return
+	_shared_field_started=true
+	_create_shared_field.call_deferred(context.get_tree())
+
+static func _create_shared_field(tree:SceneTree)->void:
+	if not is_instance_valid(tree) or not is_instance_valid(tree.root):return
+	var view:=SubViewport.new()
+	view.name="SharedCrowdFlameField"
+	view.size=Vector2i(336,58)
+	view.disable_3d=true
+	view.transparent_bg=true
+	view.world_2d=World2D.new()
+	view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	tree.root.add_child(view)
+	_shared_field_view=view
+	var source:=ColorRect.new();source.size=Vector2(view.size)
+	source.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var mat:=ShaderMaterial.new();mat.shader=preload("res://effects/shared_flame_field.gdshader")
+	source.material=mat;view.add_child(source)
+	view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	await RenderingServer.frame_post_draw
+	if not is_instance_valid(view):return
+	_crowd_mat.set_shader_parameter("flame_field",view.get_texture())
+	_crowd_mat.set_shader_parameter("field_ready",true)
+	print("SHARED_FLAME_FIELD_READY size=",view.size)
 
 func _overlay(parent:Node2D, sleeve:bool, flat:bool) -> Sprite2D:
 	var overlay:=Sprite2D.new()
@@ -67,6 +115,8 @@ func preview_frame(tex:Texture2D, height:float) -> void:
 	_preview.position=Vector2(-6,4-height*.31)
 
 func _exit_tree() -> void:
+	if not _preview_mode and is_instance_valid(_shared_field_view) and is_inside_tree() and get_tree().get_node_count_in_group(ACTIVE_BURNS_GROUP)<=1:
+		_shared_field_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	for layer in _cloth:
 		if is_instance_valid(layer) and layer!=_preview:layer.queue_free()
 
@@ -229,6 +279,7 @@ func _select_full_budget()->void:
 	for fire in _nearest_full_burns(candidates,_cached_cam_pos,MAX_FULL_BURNS):_selected[fire.get_instance_id()]=true
 
 func _process(delta:float) -> void:
+	if not _preview_mode:_touch_field_frame()
 	var actor=get_parent()
 	replica_left=maxf(0.,replica_left-delta)
 	if actor.is_dead or (replica_left<=0. and not actor.is_burning()):
@@ -252,6 +303,7 @@ func show_moment(t:float, delta:float=-1.) -> void:
 		var full:=_selected.has(get_instance_id())
 		_cheap.visible=not full
 		if not full:
+			_request_shared_field(self)
 			_set_full(false)
 			if not _cheap_warmed:
 				_cheap.set_instance_shader_parameter("strength",smoothstep(0.,.28,t))

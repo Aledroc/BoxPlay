@@ -1,6 +1,7 @@
 extends Node2D
 # Real zombie rigs, real status clocks and real blood VFX. Stationary layout
 # isolates effect/pose load from pathfinding and level generation.
+const BURN_FIELD:=preload("res://effects/actor_burn.gd")
 const ZOMBIE:=preload("res://entities/zombie.tscn")
 const SPLAT:=preload("res://effects/blood_splat.tscn")
 const STREAM:=preload("res://effects/blood_stream.gd")
@@ -78,6 +79,7 @@ func _check_after()->void:
 			for cloth in f._cloth:
 				if is_instance_valid(cloth):hidden=hidden and not cloth.visible
 	check(hidden and actors[0].health<before,"offscreen visuals hidden, actual status ticks continue")
+	check(is_instance_valid(BURN_FIELD._shared_field_view) and BURN_FIELD._shared_field_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"no common field updates while all actors off camera")
 	cam.position=Vector2(640,360);cam.reset_smoothing();cam.force_update_scroll()
 	for i in 20:await get_tree().process_frame
 	var visible_count:=0
@@ -91,6 +93,7 @@ func _check_after()->void:
 			elif f._cheap.visible and f._cheap.get_instance_shader_parameter("strength")>.95:cheap_count+=1
 	check(visible_count==COUNT and actors[0].health<first_health,"all 200 visible fires return without losing status")
 	check(full_count<=8 and full_count+cheap_count==COUNT,"all flames shown with bounded detailed effects")
+	check(BURN_FIELD._shared_field_view.render_target_update_mode==SubViewport.UPDATE_ALWAYS,"shared field resumes when cheap flames return")
 	print("CROWD_PROFILE tiers full=",full_count," cheap=",cheap_count)
 	print("CROWD_PROFILE_RESULT failures=",failures)
 	get_tree().quit(0 if failures==0 else 1)

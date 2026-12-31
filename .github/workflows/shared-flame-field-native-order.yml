@@ -1,0 +1,63 @@
+name: Shared animated field retaining native canvas ordering
+on:
+  push:
+    branches: [qa/shared-flame-field-native-order]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Acquire verified engine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Same-frame shared phases vs original flame render
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:|SHADER ERROR' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 90 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --fixed-fps 60 res://tests/verify_shared_flame_field.tscn > "$RUNNER_TEMP/field.log" 2>&1 || { cat "$RUNNER_TEMP/field.log"; exit 1; }
+          cat "$RUNNER_TEMP/field.log"
+          grep -q '^FLAME_FIELD_RESULT failures=0' "$RUNNER_TEMP/field.log"
+          if grep -E '^SCRIPT ERROR|SHADER ERROR' "$RUNNER_TEMP/field.log"; then exit 1; fi
+      - name: Visible 200 and camera lifecycle
+        run: |
+          set -euo pipefail
+          timeout 130 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --fixed-fps 60 res://tests/verify_crowd_effect_budget.tscn -- --after > "$RUNNER_TEMP/tier.log" 2>&1 || { cat "$RUNNER_TEMP/tier.log"; exit 1; }
+          cat "$RUNNER_TEMP/tier.log"
+          grep -q '^CROWD_PROFILE_RESULT failures=0' "$RUNNER_TEMP/tier.log"
+      - name: A B A actual moving native burning crowd with hardware-like shared materials
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          mkdir -p "$HOME/Documents" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$RUNNER_TEMP/captures"
+          files=(effects/actor_burn.gd effects/crowd_actor_flame.gdshader)
+          base=b47c12f3f517d5a907e7e01829e6ef3180af98f2
+          for rev in before after control; do
+            args=()
+            if [ "$rev" = after ]; then git checkout HEAD -- "${files[@]}"; args=(); else git checkout "$base" -- "${files[@]}"; fi
+            export BL_CROWD_CAPTURE="$RUNNER_TEMP/captures/$rev.png"
+            log="$RUNNER_TEMP/field-$rev.log"
+            timeout 165 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --fixed-fps 60 res://tests/verify_moving_crowd_mission.tscn -- --effects=flame --batched-crowd-materials --capture "${args[@]}" > "$log" 2>&1 || { cat "$log"; exit 1; }
+            cat "$log"
+            grep -q '^MOVING_CROWD_RESULT failures=0' "$log"
+          done
+          for rev in before after control; do echo "$rev"; grep -E '^MOVING_CROWD_PROFILE' "$RUNNER_TEMP/field-$rev.log"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-flame-field-evidence
+          path: |
+            /tmp/flame-field-original.png
+            /tmp/flame-field-batched.png
+            ${{ runner.temp }}/captures
