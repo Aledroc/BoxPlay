@@ -135,6 +135,8 @@ var _zombie_variant: String = "normal"
 var _sway_time: float = 0.0
 var _attack_anim_timer: float = 0.0
 var _offscreen_pose_delta:float=0.
+var _crowd_pose_phase_active:=false
+var _crowd_first_pose_due:=0.
 var _acid_visual_direction:=Vector2.ZERO
 var _death_started: bool = false
 var _step_swing:Dictionary={}
@@ -392,6 +394,9 @@ func _process(delta: float) -> void:
 		if _vis_cam_valid:
 			var canvas_pos := get_global_transform_with_canvas().origin
 			if not _vis_vp_rect.has_point(canvas_pos):
+				# Returning to the view must keep the original immediate
+				# accumulated-pose update, not wait for a new phase offset.
+				_crowd_first_pose_due=0.
 				if visible:
 					visible = false
 				_offscreen_pose_delta = minf(_offscreen_pose_delta + delta, 0.24)
@@ -414,10 +419,25 @@ func _process(delta: float) -> void:
 			elif _vis_enemy_count > 24:
 				step = 0.022
 		_very_far_lod = (_active_skin in ENEMY_SKINS) and (not _vis_players.is_empty()) and (min_dist_sq > 950.0 * 950.0)
+		# In a densely populated view, all 30 Hz poses used to become
+		# due on the same render frame. Offset only the first deadline;
+		# subsequent intervals and real accumulated delta are unchanged.
+		# Never fake elapsed time, change collision shape cadence or wait
+		# to restore an already visible/offscreen-returned pose.
+		var phased:=(_vis_enemy_count>60 and is_equal_approx(step,.033))
+		if phased and not _crowd_pose_phase_active:
+			_crowd_pose_phase_active=true
+			var identity:=int(actor.get_meta("gait_visual_id",actor.get_meta("net_id",actor.get_instance_id())))
+			_crowd_first_pose_due=step*.5 if posmod(identity,17)<8 and _offscreen_pose_delta<step*.5 else step
+		elif not phased:
+			_crowd_pose_phase_active=false
+			_crowd_first_pose_due=0.
 		if step > 0.0:
 			_offscreen_pose_delta += delta
-			if _offscreen_pose_delta < step:
+			var due:=_crowd_first_pose_due if _crowd_first_pose_due>0. else step
+			if _offscreen_pose_delta < due:
 				return
+			_crowd_first_pose_due=0.
 			delta = minf(_offscreen_pose_delta, 0.24)
 		elif _offscreen_pose_delta > 0.0:
 			delta = minf(delta + _offscreen_pose_delta, 0.12)
