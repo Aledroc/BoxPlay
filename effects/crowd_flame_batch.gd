@@ -129,15 +129,16 @@ func _process(_delta:float)->void:
 		var current:Transform2D=_current[id] if _current.has(id) else _transform_of(fire)
 		var previous:Transform2D=_previous.get(id,current)
 		var t:=inv*previous.interpolate_with(current,fraction)
-		var key:=floori(t.origin.y/BAND_HEIGHT)
+		var feet:Vector2=inv*fire.get_parent().global_position
+		var key:=floori(feet.y/BAND_HEIGHT)
 		if not groups.has(key):groups[key]=[]
-		groups[key].append([t,fire.seed_offset,smoothstep(0.,.28,fire.age)])
+		groups[key].append([t,fire.seed_offset,smoothstep(0.,.28,fire.age),feet.y])
 	visible_instances=0
 	for key in _bands:
 		if not groups.has(key):_bands[key].mm.visible_instance_count=0
 	for key in groups:
 		var entries:Array=groups[key]
-		entries.sort_custom(func(a,b):return a[0].origin.y<b[0].origin.y)
+		entries.sort_custom(func(a,b):return a[3]<b[3])
 		var band:=_get_band(key,entries.size())
 		var buffer:PackedFloat32Array=band.buffer
 		var local_y:float=band.node.position.y
