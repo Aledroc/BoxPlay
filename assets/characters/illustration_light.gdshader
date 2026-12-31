@@ -114,8 +114,8 @@ float cold_ash(vec2 p,vec2 q,float chip,float burn){
  float field=texture(scorch_field_lut,uv).r*1.26-.63;
  float ash=field+.23*chip+.29*p.y+.24*stage-.64;
  // Bilinear reconstruction + 8bit quantization is bounded below .004.
- // Conservative exact fallback keeps both branch classifications intact.
- if(abs(ash)<.008 || abs(ash-.31)<.008){
+ // Extra conservative exact fallback also covers renderer sampling variance.
+ if(abs(ash)<.025 || abs(ash-.31)<.025){
   return analytic_ash(q,chip,p.y,stage);
  }
  return ash;

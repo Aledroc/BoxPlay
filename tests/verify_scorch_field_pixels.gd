@@ -51,9 +51,14 @@ func run()->void:
  var old:=await snapshot()
  for a in actors:a.visual_root._illustration_light.set_shader_parameter("scorch_lut_enabled",true)
  var fast:=await snapshot()
+ for a in actors:a.visual_root._illustration_light.set_shader_parameter("scorch_lut_enabled",false)
+ var old_repeat:=await snapshot()
+ var temporal:=compare(old,old_repeat)
  var d:=compare(old,fast)
- print("SCORCH_PIXEL_PRIVATE ",d)
+ print("SCORCH_PIXEL_PRIVATE ",d," old_repeat=",temporal)
+ ck(temporal.changed==0,"private scene is temporally stable")
  ck(d.changed==0,"private material, all bytes match")
+ for a in actors:a.visual_root._illustration_light.set_shader_parameter("scorch_lut_enabled",true)
  for a in actors:paint(a,true)
  var shared:ShaderMaterial=GameGroundShadow._crowd_field_material
  ck(is_instance_valid(shared),"actual shared material")
@@ -61,9 +66,25 @@ func run()->void:
  var old_shared:=await snapshot()
  shared.set_shader_parameter("scorch_lut_enabled",true)
  var fast_shared:=await snapshot()
+ shared.set_shader_parameter("scorch_lut_enabled",false)
+ var old_shared_repeat:=await snapshot()
+ var temporal_shared:=compare(old_shared,old_shared_repeat)
  d=compare(old_shared,fast_shared)
- print("SCORCH_PIXEL_SHARED ",d)
+ print("SCORCH_PIXEL_SHARED ",d," old_repeat=",temporal_shared)
+ ck(temporal_shared.changed==0,"shared scene is temporally stable")
  ck(d.changed==0,"shared material, all bytes match")
+ var lut:=GameGroundShadow.SCORCH_FIELD_LUT.get_image()
+ var max_error:=0.
+ for y in range(0,128,3):
+  for x in range(0,640,3):
+   var k:=floori(float(x)/128.)
+   var qx:=float(x%128)/127.*4.+float(k)*.17
+   var qy:=float(y)/127.*5.
+   var f:=.25*sin(2.4*qx+qy)+.22*cos(2.7*qy-qx)+.16*sin(4.2*(qx+qy))
+   var got:=lut.get_pixel(x,y).r*1.26-.63
+   max_error=maxf(max_error,absf(got-f))
+ print("SCORCH_PIXEL_LUT decoded_max_error=",max_error," size=",lut.get_size())
+ ck(max_error<.004,"imported LUT channel has expected linear values")
  var dir:=OS.get_environment("STYLE_WORLD_OUTPUT")
  if not dir.is_empty():
   old.save_png(dir+"/scorch_exact_old.png");fast.save_png(dir+"/scorch_exact_new.png")
