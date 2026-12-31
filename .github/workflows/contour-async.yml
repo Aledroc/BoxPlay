@@ -1,0 +1,54 @@
+name: Overlap crowd shadow worker with render frame
+on:
+  push:
+    branches: [qa/contour-async]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Acquire verified engine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Native polygons and previous-frame silhouette retention
+        run: |
+          set -euo pipefail
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import2.log" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          timeout 75 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility res://tests/verify_contour_async.tscn > "$RUNNER_TEMP/async.log" 2>&1 || { cat "$RUNNER_TEMP/async.log"; exit 1; }
+          cat "$RUNNER_TEMP/async.log"
+          grep -q '^ASYNC_CONTOUR_RESULT failures=0' "$RUNNER_TEMP/async.log"
+      - name: Actual 200 wounded burning native crowd A B A, shared material
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          mkdir -p "$HOME/Documents" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
+          files=(world/missions/actor_contour_batch.gd world/missions/game_ground_shadow.gd)
+          for rev in before after control; do
+            if [ "$rev" = after ]; then git checkout HEAD -- "${files[@]}"; else git checkout 710402dd10a028ae7b300eee2417929720294cce -- "${files[@]}"; fi
+            log="$RUNNER_TEMP/async-$rev.log"
+            timeout 165 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --fixed-fps 8 res://tests/verify_heavy_crowd_recovery.tscn -- --effects=all --batched-crowd-materials > "$log" 2>&1 || { cat "$log"; exit 1; }
+            cat "$log"
+            grep -q '^MOVING_CROWD_RESULT failures=0' "$log"
+          done
+          for rev in before after control; do echo "$rev"; grep '^MOVING_CROWD_PROFILE' "$RUNNER_TEMP/async-$rev.log"; done
+      - name: Existing ground and local flashlight shadow regression
+        run: |
+          set -euo pipefail
+          git checkout HEAD -- world/missions/actor_contour_batch.gd world/missions/game_ground_shadow.gd
+          for scene in verify_ground_shadows verify_flashlight_occlusion_runtime; do
+            timeout 75 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path "$GITHUB_WORKSPACE" --rendering-method gl_compatibility "res://tests/$scene.tscn" > "$RUNNER_TEMP/$scene.log" 2>&1 || { cat "$RUNNER_TEMP/$scene.log"; exit 1; }
+            cat "$RUNNER_TEMP/$scene.log"
+            if grep -E '^SCRIPT ERROR|SHADER ERROR' "$RUNNER_TEMP/$scene.log"; then exit 1; fi
+          done

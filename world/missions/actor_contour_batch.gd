@@ -20,12 +20,17 @@ static func combine(polys:Array,all_points:PackedVector2Array)->PackedVector2Arr
 func _compute(index:int)->void:
 	var input:Array=inputs[index]
 	outputs[index]=combine(input[0],input[1])
-func run(jobs:Array,max_workers:int)->Array:
+func start_group(jobs:Array,max_workers:int)->int:
 	inputs=jobs
 	outputs.resize(jobs.size())
+	return WorkerThreadPool.add_group_task(_compute,jobs.size(),mini(max_workers,jobs.size()),true,"Actor shadow contours")
+
+func run(jobs:Array,max_workers:int)->Array:
 	if jobs.size()>=4 and max_workers>=2:
-		var group:=WorkerThreadPool.add_group_task(_compute,jobs.size(),mini(max_workers,jobs.size()),true,"Actor shadow contours")
+		var group:=start_group(jobs,max_workers)
 		WorkerThreadPool.wait_for_group_task_completion(group)
 	else:
+		inputs=jobs
+		outputs.resize(jobs.size())
 		for i in jobs.size():_compute(i)
 	return outputs
