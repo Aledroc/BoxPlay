@@ -45,6 +45,16 @@ var _tex:ImageTexture
 var _leader:BloodPoolEffect
 var _sources:Array[BloodPoolEffect]=[]
 var _depth:Dictionary[Vector2i,float]={}
+# Numeric topology mirrors the insertion-ordered surface dictionary. The
+# flow hot loop now uses packed indices and depth values, not 8 spatial
+# hash lookups for every moving/stationary cell on every solver tick.
+const OPPOSITE_NEIGHBOR:=[1,0,3,2,7,6,5,4]
+var _flow_cells:Array[Vector2i]=[]
+var _flow_indices:Dictionary[Vector2i,int]={}
+var _flow_depth:PackedFloat64Array=PackedFloat64Array()
+var _flow_neighbors:PackedInt32Array=PackedInt32Array()
+var _flow_neighbor_heights:PackedFloat64Array=PackedFloat64Array()
+var _flow_neighbor_ready:PackedByteArray=PackedByteArray()
 var _retired_layers:Array[Sprite2D]=[]
 var _stain:Dictionary[Vector2i,float]={}
 var _heights:Dictionary[Vector2i,float]={}
@@ -137,6 +147,7 @@ func _retire_for_budget()->void:
 	if is_instance_valid(_layer):_layer.set_instance_shader_parameter("moving_surface",false)
 	for layer in _retired_layers:
 		if is_instance_valid(layer):layer.set_instance_shader_parameter("moving_surface",false)
+	_clear_flow_index()
 	_depth.clear();_stain.clear();_heights.clear();_neighbor_heights.clear();_fresh.clear()
 	_goal.clear();_flux.clear();_velocity.clear()
 	_image=null;_flow_map=null
@@ -188,14 +199,37 @@ func _wake()->void:
 	if not is_processing() and is_instance_valid(_layer):_layer.set_instance_shader_parameter("moving_surface",true)
 	set_process(true)
 
+func _flow_cell_index(cell:Vector2i)->int:
+	if _flow_indices.has(cell):return _flow_indices[cell]
+	var index:=_flow_cells.size()
+	_flow_cells.append(cell)
+	_flow_indices[cell]=index
+	_flow_depth.append(0.)
+	_flow_neighbor_ready.append(0)
+	var base:=index*8
+	_flow_neighbors.resize(base+8)
+	_flow_neighbor_heights.resize(base+8)
+	for j in 8:
+		var neighbor:int=_flow_indices.get(cell+NEIGHBORS[j],-1)
+		_flow_neighbors[base+j]=neighbor
+		if neighbor>=0:_flow_neighbors[neighbor*8+OPPOSITE_NEIGHBOR[j]]=index
+	return index
+
+func _clear_flow_index()->void:
+	_flow_cells.clear();_flow_indices.clear();_flow_depth.clear()
+	_flow_neighbors.clear();_flow_neighbor_heights.clear();_flow_neighbor_ready.clear()
+
 func _add(cell:Vector2i,amount:float)->void:
 	_flow_stationary=false
 	if not _depth.has(cell):
 		_fresh.append(cell)
 		var tile:=Rect2i(cell,Vector2i.ONE)
 		_bounds=tile if not _bounds.has_area() else _bounds.merge(tile)
-	_depth[cell]=_depth.get(cell,0.)+amount
-	_stain[cell]=maxf(_stain.get(cell,0.),_depth[cell])
+	var index:=_flow_cell_index(cell)
+	var updated:=_flow_depth[index]+amount
+	_flow_depth[index]=updated
+	_depth[cell]=updated
+	_stain[cell]=maxf(_stain.get(cell,0.),updated)
 	_dirty=true
 
 # Test only newly wetted cells. Adjacent edges touch, a dry gap does not.
@@ -217,8 +251,11 @@ func _join_neighbors()->void:
 func _absorb(other:BloodPoolEffect)->void:
 	_flow_stationary=false
 	for cell:Vector2i in other._depth:
-		_depth[cell]=_depth.get(cell,0.)+other._depth[cell]
-		_stain[cell]=maxf(_depth[cell],maxf(_stain.get(cell,0.),other._stain[cell]))
+		var index:=_flow_cell_index(cell)
+		var updated:float=_flow_depth[index]+other._depth[cell]
+		_flow_depth[index]=updated
+		_depth[cell]=updated
+		_stain[cell]=maxf(updated,maxf(_stain.get(cell,0.),other._stain[cell]))
 	_bounds=_bounds.merge(other._bounds)
 	_heights.merge(other._heights)
 	_goal.merge(other._goal)
@@ -249,6 +286,7 @@ func _absorb(other:BloodPoolEffect)->void:
 			other._layer.reparent(self,true)
 			_retired_layers.append(other._layer)
 		else:other._layer.queue_free()
+	other._clear_flow_index()
 	other._depth.clear()
 	other._stain.clear()
 	other._heights.clear()
@@ -267,33 +305,39 @@ func _step()->void:
 		_steps_left-=1
 		return
 	var moved:=false
-	for cell:Vector2i in _depth.keys():
-		var depth:float=_depth[cell]
+	# Freeze the count, just as Dictionary.keys() did. A newly wetted
+	# cell joins the following pass; an existing later cell receives
+	# upstream liquid in its original insertion order.
+	var count:=_flow_cells.size()
+	for index in count:
+		var depth:=_flow_depth[index]
 		if depth<.055:continue
+		var cell:=_flow_cells[index]
 		var level:=_height(cell)+depth
-		var best:=cell
+		var best_index:=-1
 		var drop:=.018
-		var heights:PackedFloat64Array
-		if _neighbor_heights.has(cell):heights=_neighbor_heights[cell]
-		else:
-			heights=PackedFloat64Array()
-			heights.resize(8)
-			for j in 8:heights[j]=_height(cell+NEIGHBORS[j])
-			_neighbor_heights[cell]=heights
+		var base:=index*8
+		if _flow_neighbor_ready[index]==0:
+			for j in 8:_flow_neighbor_heights[base+j]=_height(cell+NEIGHBORS[j])
+			_flow_neighbor_ready[index]=1
 		for j in 8:
-			var dest:Vector2i=cell+NEIGHBORS[j]
-			var slope:=level-heights[j]-float(_depth.get(dest,.09))
+			var neighbor:=_flow_neighbors[base+j]
+			var other_depth:=_flow_depth[neighbor] if neighbor>=0 else .09
+			var slope:=level-_flow_neighbor_heights[base+j]-other_depth
 			if j>=4:slope*=.707
 			if slope>drop:
-				best=dest
+				best_index=j
 				drop=slope
-		if best==cell:continue
+		if best_index<0:continue
+		var best:Vector2i=cell+NEIGHBORS[best_index]
 		var amount:=minf(depth-.052,drop*.46)
 		moved=true
 		var movement:=Vector2(best-cell)*amount
 		_flux[cell]=_flux.get(cell,Vector2.ZERO)+movement
 		_flux[best]=_flux.get(best,Vector2.ZERO)+movement
-		_depth[cell]-=amount
+		var remaining:=_flow_depth[index]-amount
+		_flow_depth[index]=remaining
+		_depth[cell]=remaining
 		_add(best,amount)
 	_flow_stationary=not moved
 	_steps_left-=1
@@ -377,6 +421,7 @@ func _settle_field()->void:
 	_sources.clear()
 	_settled_cells=_depth.size()
 	for amount:float in _depth.values():_settled_volume+=amount
+	_clear_flow_index()
 	_depth.clear();_stain.clear();_heights.clear();_neighbor_heights.clear();_fresh.clear()
 	_goal.clear();_flux.clear();_velocity.clear()
 	_image=null;_flow_map=null;_flow_tex=null
