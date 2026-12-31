@@ -168,9 +168,18 @@ func _update_facing_visual() -> void:
 	pass
 
 
+# Cosmetic flame rendering reuses the already scheduled movement tick.
+# The shared renderer never runs a second movement/interpolation pass.
+var _flame_batch_tracking:=false
+var _flame_previous_pos:=Vector2.ZERO
+var _flame_previous_frame:=-1
+
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
+	if _flame_batch_tracking:
+		_flame_previous_pos=global_position
+		_flame_previous_frame=Engine.get_physics_frames()
 
 	super._physics_process(delta)
 

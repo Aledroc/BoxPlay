@@ -168,6 +168,11 @@ func _process(delta:float)->void:
 		samples.sort();physics_samples.sort();moving_samples.sort();process_samples.sort()
 		print("MOVING_CROWD_PROFILE mode=",mode," median_ms=",samples[samples.size()/2]," p95_ms=",samples[int(samples.size()*.95)]," physics_median_ms=",physics_samples[physics_samples.size()/2]," process_median_ms=",process_samples[process_samples.size()/2]," frames=",samples.size()," tick_seconds=",clock_seconds," moving_median=",moving_samples[moving_samples.size()/2]," moving_peak=",moving_peak," displaced=",moved," nav_targets=",with_nav," visible_peak=",visible_peak," burning_peak=",burning_peak," draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		check(zombies.size()==COUNT and burning_peak==(0 if mode=="clean" else COUNT) and moved>=160 and with_nav>=160 and moving_peak>=160 and visible_peak>=150,"200 real living actors, actual navigation and visible movement under load")
+		var batch:=world.entities.get_node_or_null("CrowdFlameBatch")
+		var instances:int=int(batch.get("visible_instances")) if is_instance_valid(batch) else 0
+		print("SHARED_FLAME_INSTANCES visible=",instances)
+		if OS.get_cmdline_user_args().has("--expect-batch"):
+			check(instances>=160,"native moving crowd uses shared visible instances")
 		if OS.get_cmdline_user_args().has("--capture"):
 			await RenderingServer.frame_post_draw
 			var capture_path:=OS.get_environment("BL_CROWD_CAPTURE")

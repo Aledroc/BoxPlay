@@ -78,6 +78,8 @@ func _check_after()->void:
 			for cloth in f._cloth:
 				if is_instance_valid(cloth):hidden=hidden and not cloth.visible
 	check(hidden and actors[0].health<before,"offscreen visuals hidden, actual status ticks continue")
+	var field_batch=get_node_or_null("CrowdFlameBatch")
+	check(is_instance_valid(field_batch) and field_batch.visible_instances==0 and field_batch._field_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"no shared field render while all fires offscreen")
 	cam.position=Vector2(640,360);cam.reset_smoothing();cam.force_update_scroll()
 	for i in 20:await get_tree().process_frame
 	var visible_count:=0
@@ -88,10 +90,12 @@ func _check_after()->void:
 		if is_instance_valid(f) and f.visible:
 			visible_count+=1
 			if f._full_active:full_count+=1
-			elif f._cheap.visible and f._cheap.get_instance_shader_parameter("strength")>.95:cheap_count+=1
+			elif (f._cheap.visible or f._batch_owned) and f._cheap.get_instance_shader_parameter("strength")>.95:cheap_count+=1
 	check(visible_count==COUNT and actors[0].health<first_health,"all 200 visible fires return without losing status")
 	check(full_count<=8 and full_count+cheap_count==COUNT,"all flames shown with bounded detailed effects")
-	print("CROWD_PROFILE tiers full=",full_count," cheap=",cheap_count)
+	var batch=get_node_or_null("CrowdFlameBatch")
+	check(is_instance_valid(batch) and batch.visible_instances==cheap_count and batch._field_view.render_target_update_mode==SubViewport.UPDATE_ALWAYS,"one shared batch holds all eligible cheap flames after camera return")
+	print("CROWD_PROFILE tiers full=",full_count," cheap=",cheap_count," batched=",batch.visible_instances if is_instance_valid(batch) else -1)
 	print("CROWD_PROFILE_RESULT failures=",failures)
 	get_tree().quit(0 if failures==0 else 1)
 func check(ok:bool,label:String)->void:

@@ -18,6 +18,9 @@ static var _budget_until:int=0
 static var _selected:Dictionary={}
 static var _crowd_mat:ShaderMaterial
 var _cheap:ColorRect
+var _batch_owned:=false
+var _batch_record:Array=[Transform2D.IDENTITY,0.,0.,0.]
+var _flame_batch:Node2D
 var _fire_rect:ColorRect
 var _smoke_rect:ColorRect
 var _full_active:=false
@@ -67,6 +70,7 @@ func preview_frame(tex:Texture2D, height:float) -> void:
 	_preview.position=Vector2(-6,4-height*.31)
 
 func _exit_tree() -> void:
+	if is_instance_valid(_flame_batch):_flame_batch.unregister(self)
 	for layer in _cloth:
 		if is_instance_valid(layer) and layer!=_preview:layer.queue_free()
 
@@ -112,6 +116,8 @@ func _ready() -> void:
 	_cheap.material=_crowd_mat;add_child(_cheap)
 	_cheap.set_instance_shader_parameter("fire_seed",seed_offset)
 	_cheap.set_instance_shader_parameter("strength",0.)
+	if get_parent() is ZombieEntity and get_parent().get("monster_id")!="queen":
+		_flame_batch=preload("res://effects/crowd_flame_batch.gd").register_fire(self)
 
 func _create_full()->void:
 	if is_instance_valid(_fire_rect):return
@@ -250,7 +256,7 @@ func show_moment(t:float, delta:float=-1.) -> void:
 			return
 		visible=true
 		var full:=_selected.has(get_instance_id())
-		_cheap.visible=not full
+		_cheap.visible=not full and not _batch_owned
 		if not full:
 			_set_full(false)
 			if not _cheap_warmed:
