@@ -43,3 +43,18 @@ Methods: persistent vertex data, batching and shader animation based on the [God
 ## Staggered crowded native pose schedule
 - At more than 60 nearby actors, the existing 30 Hz pose update used to synchronize every body on the same display frame. The first deadline now separates the crowded actors by stable identity; actual elapsed delta, later cadence, hit zone matching and camera-return behavior remain unchanged.
 - Actual 200 moving burning infected, 60 Hz simulation, 210 measured frames: old and candidate both exactly 21,000 pose updates. Peak/p95 update count 200→108, minimum 0→92. Baseline A/B/A median frame 172.069/171.546/173.656 ms; p95 202.715/186.418/201.696 ms. Relative to mean baseline, median −0.76%, p95 −7.81%; engine process worst-per-second monitor −10.97%. All 200 moved, burned and remained visible; camera return passed. [Real renderer run and frames](https://github.com/Aledroc/BoxPlay/actions/runs/52869476466). This distributes CPU work, not a reduction in animation rate.
+
+## Current target-path profiling (diagnostic source only)
+- The installed performance-optimization/Godot shader guidance was used: identical simulation workload, A/B/A where applicable, actual renderer, separate CPU/GPU rendering timings, and no claiming a gain smaller than measurement spread.
+- Current source, compatibility renderer on llvmpipe with `--batched-crowd-materials` (hardware-like shared path), 200 real moving actors, fixed 8 rendered frames/s of simulation, measured wall time. Instrumentation is diagnostic only and never enters main. Each frame has ~7.5 simulation physics ticks, so the inclusive times cannot be compared directly to a 60 Hz one-tick hardware frame or summed with nested measurements.
+
+| Workload | Median wall ms | p95 ms | Render CPU ms | Render GPU ms (software GL) |
+|---|---:|---:|---:|---:|
+| Clean | 230.168 | 258.392 | 69.043 | 69.168 |
+| Burning | 281.494 | 303.562 | 123.432 | 123.818 |
+| Burning + 780 wound events + streams + settled marks | 323.334 | 437.499 | 128.643 | 128.914 |
+
+- Heavy workload inclusive ms/frame: zombie movement/physics 77.51 (move_and_slide 49.83), visual process 36.95 (rig pose 17.93, light 6.62), deferred shadow contour flush 14.74, pool process 7.75 (solver 7.17), status 7.59, body stamp 1.30, actor flame script 1.25, stream 1.86. The rendering increase from the fire state is much larger than the direct flame script. On physical RTX the shader/CPU balance needs a fresh target comparison. [Current profile](https://github.com/Aledroc/BoxPlay/actions/runs/52869934739).
+
+## Rejected packed liquid topology prototype
+- Packed neighbor/depth arrays retained bitwise identical flow snapshots, mass, old and new layers; all three real crowd trials passed. However 16-pool timing varied: baseline 158.758/156.361/181.394 ms, candidate 171.405/185.716/148.505, baseline repeat 159.281/242.307/279.128. Whole-scene medians 301.112/296.393/296.376 ms and p95 370.710/349.485/326.991. No improvement beyond repeat noise, so the extra solver complexity is **not merged**. [Run](https://github.com/Aledroc/BoxPlay/actions/runs/52869717797).
