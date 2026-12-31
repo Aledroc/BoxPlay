@@ -27,6 +27,7 @@ static var _foliage_local_material:ShaderMaterial
 const FOLIAGE_LOCAL_SHADER:Shader=preload("res://world/missions/foliage_local_shadow.gdshader")
 const BEAM_ART:Texture2D=preload("res://assets/effects/chest_flashlight.svg")
 const ILLUSTRATION_LIGHT:Shader=preload("res://assets/characters/illustration_light.gdshader")
+const SCORCH_FIELD_LUT:Texture2D=preload("res://assets/characters/scorch_field_lut.png")
 const ART_LIGHTS:="world_ambient_art_lights"
 static var _light_images:Dictionary={}
 static var _light_frame:=-1
@@ -304,6 +305,8 @@ static func clear(root:Node)->void:
 static func illustration_material(matte:float=0.)->ShaderMaterial:
 	var mat:=ShaderMaterial.new();mat.shader=ILLUSTRATION_LIGHT
 	mat.set_shader_parameter("matte_strength",matte)
+	mat.set_shader_parameter("scorch_field_lut",SCORCH_FIELD_LUT)
+	mat.set_shader_parameter("scorch_lut_enabled",true)
 	preload("res://assets/characters/painted_surface_cache.gd").bind_material(mat)
 	return mat
 

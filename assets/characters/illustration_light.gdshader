@@ -31,6 +31,10 @@ float beam_at(vec2 p){
 instance uniform vec4 wound_rect = vec4(0.0);
 instance uniform vec4 wound = vec4(0.0);
 uniform sampler2DArray surface_pages : filter_nearest, repeat_disable;
+// A cold scorch field depends only on UV and one of five authored part phases.
+// This small grayscale atlas is a static precomputation, not a new mask.
+uniform sampler2D scorch_field_lut : filter_linear, repeat_disable;
+uniform bool scorch_lut_enabled = false;
 instance uniform int surface_slot = -1;
 instance uniform vec2 anatomy = vec2(0.0);
 instance uniform float heat = 0.0;
@@ -92,6 +96,30 @@ vec3 render_surface_mark(vec3 rgb,vec4 mark,vec2 p,float chip,float ink){
   }
  return rgb;
 }
+// Exact original expression. Used for all hot embers and ambiguous
+// quantized LUT values close to the two cold-color boundaries.
+float analytic_ash(vec2 q,float chip,float py,float stage){
+ float field=.25*sin(2.4*q.x+q.y)+.22*cos(2.7*q.y-q.x)+.16*sin(4.2*(q.x+q.y))+.23*chip+.29*py;
+ return field+.24*stage-.64;
+}
+float cold_ash(vec2 p,vec2 q,float chip,float burn){
+ float stage=floor(burn);
+ float phase=burn-stage;
+ float index=round(phase/.17);
+ // The LUT is valid only for the existing five native phase values.
+ if(!scorch_lut_enabled || heat>0. || index<0. || index>4. || abs(phase-index*.17)>.001 || any(lessThan(p,vec2(0.))) || any(greaterThan(p,vec2(1.)))){
+  return analytic_ash(q,chip,p.y,stage);
+ }
+ vec2 uv=vec2((index*128.+p.x*127.+.5)/640.,(p.y*127.+.5)/128.);
+ float field=texture(scorch_field_lut,uv).r*1.26-.63;
+ float ash=field+.23*chip+.29*p.y+.24*stage-.64;
+ // Bilinear reconstruction + 8bit quantization is bounded below .004.
+ // Conservative exact fallback keeps both branch classifications intact.
+ if(abs(ash)<.008 || abs(ash-.31)<.008){
+  return analytic_ash(q,chip,p.y,stage);
+ }
+ return ash;
+}
 void fragment(){
  vec4 paint=COLOR;
  if(ground_reveal>0.5){
@@ -117,8 +145,7 @@ void fragment(){
   }
   if(wound.w>0.){
    vec2 q=p*vec2(4.,5.)+vec2(wound.w-floor(wound.w),0.);
-   float field=.25*sin(2.4*q.x+q.y)+.22*cos(2.7*q.y-q.x)+.16*sin(4.2*(q.x+q.y))+.23*chip+.29*p.y;
-   float ash=field+.24*floor(wound.w)-.64;
+   float ash=cold_ash(p,q,chip,wound.w);
    if(ash>0.){
     vec3 coal=ash>.31?vec3(.105,.081,.078):vec3(.25,.19,.15);
     if(chip>.74) coal+=vec3(.11,.105,.10);
