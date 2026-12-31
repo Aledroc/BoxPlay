@@ -842,7 +842,7 @@ static func actor_part_outline(part:Sprite2D,inv:Transform2D,ground:Vector2,size
 		poly.append((xf*(rect.position+q)-ground)/size)
 	return poly
 
-static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool=false)->void:
+static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool=false,damaged_material_eligible:bool=false)->void:
 	if not is_instance_valid(cast):return
 	var root:=cast.get_parent() as Node2D
 	var center:=root.to_global(ground-Vector2(0,height*.50))
@@ -856,8 +856,16 @@ static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:Sha
 	# Exact original private material for flashlight beams, spawn clipping,
 	# special rendering, or normal sparse crowds. Only identical sky-only
 	# illumination is batched; all art and relative z layers stay in place.
-	if not crowd_eligible or is_instance_valid(sample.get("light")) or not _use_crowd_field(cast,parts,center,extent,mat):
+	# Material batching and contour scheduling are independent. Remaining
+	# native parts can batch after an arm/leg is missing; the old exact
+	# contour path below still uses only the original crowd_eligible flag.
+	var using_shared:bool=(crowd_eligible or damaged_material_eligible) and not is_instance_valid(sample.get("light")) and _use_crowd_field(cast,parts,center,extent,mat)
+	if not using_shared:
 		restore_crowd_field(parts,mat)
+		set_illustration_light(mat,center,extent,sample)
+	elif damaged_material_eligible and not crowd_eligible:
+		# A detached illustration keeps the actor's private material. Its
+		# field continues to follow the exact old private-light updates.
 		set_illustration_light(mat,center,extent,sample)
 	# With no active lights the second sample cannot replace the first.
 	if not _active_lights.is_empty():

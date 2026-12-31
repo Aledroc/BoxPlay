@@ -870,7 +870,8 @@ func _sync_visuals(delta: float) -> void:
 		if rig_ok:
 			var parts:Array=_body_rig.illustration_sprites()
 			if is_instance_valid(_backwear_board):parts.append_array(_backwear_board.fitted_art())
-			GameGroundShadow.update_actor_art_light(_actor_sky_shadow,_body_rig,parts,_illustration_light,height,shadow_width,ground,shape_due,_active_skin in ENEMY_SKINS and _vis_enemy_count>60 and parent is CreatureBase and parent.limb_mask==0 and not parent.is_ground_emerging() and not _ground_emerge_active)
+			var crowd_material:bool=_active_skin in ENEMY_SKINS and _vis_enemy_count>60 and parent is CreatureBase and not parent.is_ground_emerging() and not _ground_emerge_active
+			GameGroundShadow.update_actor_art_light(_actor_sky_shadow,_body_rig,parts,_illustration_light,height,shadow_width,ground,shape_due,crowd_material and parent.limb_mask==0,crowd_material and parent.limb_mask!=0)
 		elif char_sprite.visible and not _very_far_lod:
 			if not char_sprite.material:char_sprite.material=_illustration_light
 			GameGroundShadow.update_frame_art_light(_actor_sky_shadow,char_sprite,char_sprite.material as ShaderMaterial,ground,shape_due)
