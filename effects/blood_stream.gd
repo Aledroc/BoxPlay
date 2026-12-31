@@ -1,4 +1,5 @@
 extends Node2D
+const QA_PERF_9=preload("res://tests/crowd_profile_probe.gd")
 # Each sample carries volume and a world-space trajectory. Only the
 # newest end of the continuous ribbon follows the moving wound.
 const STEP:=1./45.
@@ -63,6 +64,11 @@ func _land(p:Vector2,amount:float)->void:
 	_pool.deposit(p,amount)
 
 func _process(delta:float)->void:
+	var _qa_t:=QA_PERF_9.begin()
+	_qa_original_stream_process(delta)
+	QA_PERF_9.end("stream_process",_qa_t)
+
+func _qa_original_stream_process(delta:float)->void:
 	_time+=delta
 	var emitting:=is_instance_valid(anchor) and is_instance_valid(actor) and anchor.is_inside_tree() and _next<duration
 	if emitting and anchor is Sprite2D and not anchor.is_visible_in_tree():emitting=false
@@ -121,6 +127,11 @@ func _process(delta:float)->void:
 # Paint a connected silhouette, varying the banks independently. Facets
 # travel away from the cut with the liquid instead of flickering in place.
 func _draw()->void:
+	var _qa_t:=QA_PERF_9.begin()
+	_qa_original_stream_draw()
+	QA_PERF_9.end("stream_draw",_qa_t)
+
+func _qa_original_stream_draw()->void:
 	if _path.size()<2:return
 	if _time-_contact_time<.055:
 		var w:=maxf(.9,_width)

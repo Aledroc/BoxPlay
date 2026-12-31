@@ -1,5 +1,6 @@
 class_name BloodPoolEffect
 extends Node2D
+const QA_PERF_7=preload("res://tests/crowd_profile_probe.gd")
 
 const LIMIT:=16
 const RETIRING_LIMIT:=4
@@ -260,6 +261,11 @@ func _absorb(other:BloodPoolEffect)->void:
 	_wake()
 
 func _step()->void:
+	var _qa_t:=QA_PERF_7.begin()
+	_qa_original_pool_solver()
+	QA_PERF_7.end("pool_solver",_qa_t)
+
+func _qa_original_pool_solver()->void:
 	# A pass with no transport means the entire unchanged field is in
 	# equilibrium. Preserve the same clock, blend and settling schedule;
 	# only a fresh deposit or merge can invalidate this result.
@@ -299,6 +305,11 @@ func _step()->void:
 	_steps_left-=1
 
 func _render()->void:
+	var _qa_t:=QA_PERF_7.begin()
+	_qa_original_pool_texture()
+	QA_PERF_7.end("pool_texture",_qa_t)
+
+func _qa_original_pool_texture()->void:
 	if _depth.is_empty() or not _dirty:return
 	_dirty=false
 	_upload_elapsed=0.
@@ -444,6 +455,11 @@ func _bake_static_texture()->void:
 	_tex=null
 
 func _process(delta:float)->void:
+	var _qa_t:=QA_PERF_7.begin()
+	_qa_original_pool_process(delta)
+	QA_PERF_7.end("pool_process",_qa_t)
+
+func _qa_original_pool_process(delta:float)->void:
 	if release_delay>0.:
 		release_delay-=delta
 		return

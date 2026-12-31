@@ -1,4 +1,5 @@
 extends "res://assets/characters/rig_visual.gd"
+const QA_PERF_5=preload("res://tests/crowd_profile_probe.gd")
 
 # Every infected keeps its own authored anatomy and damage masks. The
 # eight independently painted infected retain their own part geometry,
@@ -219,6 +220,11 @@ func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->
 	super._solve_arm(limb,target,bend,near,wrist)
 
 func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
+	var _qa_t:=QA_PERF_5.begin()
+	_qa_original_rig_enemy_pose(direction,facing,velocity,attacking,armed,delta,tint)
+	QA_PERF_5.end("rig_enemy_pose",_qa_t)
+
+func _qa_original_rig_enemy_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
 	super.update_pose(direction,facing,velocity,attacking,armed,delta,tint)
 	# The last step settles into the same rear silhouette; never allow the
 	# first idle frame to hide a whole arm after the walking cycle ends.
@@ -238,6 +244,11 @@ static func _encode_surface(uv:Vector2,depth:int)->int:
 	return roundi(uv.x*255.)|(roundi(uv.y*255.)<<8)|(depth<<16)
 
 func paint_trauma(previous:Dictionary={},geometry_only:bool=false)->void:
+	var _qa_t:=QA_PERF_5.begin()
+	_qa_original_paint_trauma(previous,geometry_only)
+	QA_PERF_5.end("paint_trauma",_qa_t)
+
+func _qa_original_paint_trauma(previous:Dictionary={},geometry_only:bool=false)->void:
 	var burn:=int(trauma.get("burn",0))
 	var has_jaw:=trauma.has("jaw") and _direction<5
 	var full:=previous.is_empty() or int(previous.get("burn",0))!=burn

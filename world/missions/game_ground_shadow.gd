@@ -1,5 +1,6 @@
 class_name GameGroundShadow
 extends RefCounted
+const QA_PERF_11=preload("res://tests/crowd_profile_probe.gd")
 
 # A single light direction in world coordinates, independent of sprite facing.
 const CAST_DIR:=Vector2(.86,.43)
@@ -738,6 +739,11 @@ static func _apply_actor_contour(cast:Polygon2D,contour:PackedVector2Array)->voi
 	cast.polygon=contour;cast.set_meta("pose_silhouette",true);_update_cast(cast,_sky)
 
 static func _flush_actor_contours()->void:
+	var _qa_t:=QA_PERF_11.begin()
+	_qa_original_shadow_contour_flush()
+	QA_PERF_11.end("shadow_contour_flush",_qa_t)
+
+static func _qa_original_shadow_contour_flush()->void:
 	_actor_contour_flush_pending=false
 	var entries:=_pending_actor_contours
 	_pending_actor_contours=[]
@@ -809,6 +815,11 @@ static func actor_part_outline(part:Sprite2D,inv:Transform2D,ground:Vector2,size
 	return poly
 
 static func update_actor_art_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool=false)->void:
+	var _qa_t:=QA_PERF_11.begin()
+	_qa_original_actor_light(cast,rig,parts,mat,height,width,ground,update_shape,crowd_eligible)
+	QA_PERF_11.end("actor_light",_qa_t)
+
+static func _qa_original_actor_light(cast:Polygon2D,rig:Node2D,parts:Array,mat:ShaderMaterial,height:float,width:float,ground:Vector2,update_shape:bool,crowd_eligible:bool=false)->void:
 	if not is_instance_valid(cast):return
 	var root:=cast.get_parent() as Node2D
 	var center:=root.to_global(ground-Vector2(0,height*.50))

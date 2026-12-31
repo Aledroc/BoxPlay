@@ -1,4 +1,5 @@
 extends Node2D
+const QA_PERF_6=preload("res://tests/crowd_profile_probe.gd")
 ## Tree fire scaled to the torso. No ground scorch, vegetation or damage ticks.
 const FLAME := preload("res://effects/stylized_flame.gdshader")
 const SMOKE := preload("res://effects/volumetric_smoke.gdshader")
@@ -114,6 +115,11 @@ func _ready() -> void:
 	_cheap.set_instance_shader_parameter("strength",0.)
 
 func _create_full()->void:
+	var _qa_t:=QA_PERF_6.begin()
+	_qa_original_flame_create_full()
+	QA_PERF_6.end("flame_create_full",_qa_t)
+
+func _qa_original_flame_create_full()->void:
 	if is_instance_valid(_fire_rect):return
 	_smoke=_layer(SMOKE,Vector2(25,41),-14.)
 	_smoke_rect=get_child(-1) as ColorRect
@@ -238,6 +244,11 @@ func _process(delta:float) -> void:
 	show_moment(age+delta, delta)
 
 func show_moment(t:float, delta:float=-1.) -> void:
+	var _qa_t:=QA_PERF_6.begin()
+	_qa_original_actor_flame(t,delta)
+	QA_PERF_6.end("actor_flame",_qa_t)
+
+func _qa_original_actor_flame(t:float, delta:float=-1.) -> void:
 	age=t
 	if t<0.:
 		visible=false
@@ -305,6 +316,11 @@ func show_moment(t:float, delta:float=-1.) -> void:
 		queue_redraw()
 
 func _draw() -> void:
+	var _qa_t:=QA_PERF_6.begin()
+	_qa_original_flame_draw()
+	QA_PERF_6.end("flame_draw",_qa_t)
+
+func _qa_original_flame_draw() -> void:
 	if not _full_active or not _jets.is_empty():return
 	for i in 2:
 		var u:=fposmod(age*.97+i*.38+seed_offset,1.)

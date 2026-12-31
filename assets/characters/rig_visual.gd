@@ -1,4 +1,5 @@
 extends Node2D
+const QA_PERF_4=preload("res://tests/crowd_profile_probe.gd")
 const INDEX_PATH := "res://assets/characters/skeletons/index.json"
 const ORDER: Array[String] = [
 	"torso","pelvis","head","upper_arm_left","forearm_left","hand_left","upper_arm_right","forearm_right","hand_right",
@@ -467,6 +468,11 @@ func _solve_arm(limb:String,target:Vector2,bend:float,near:bool,wrist:float=0)->
 	_pose_joint(fore,b_rot,z)
 	_pose_joint(hand,-a_rot-b_rot+wrist,z)
 func update_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
+	var _qa_t:=QA_PERF_4.begin()
+	_qa_original_rig_base_pose(direction,facing,velocity,attacking,armed,delta,tint)
+	QA_PERF_4.end("rig_base_pose",_qa_t)
+
+func _qa_original_rig_base_pose(direction:int,facing:Vector2,velocity:Vector2,attacking:bool,armed:bool,delta:float,tint:Color)->void:
 	if not is_configured():
 		return
 	visible=true

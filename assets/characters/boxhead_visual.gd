@@ -1,4 +1,5 @@
 extends Node2D
+const QA_PERF_3=preload("res://tests/crowd_profile_probe.gd")
 
 const LOBBY_SEATED_VISUAL:=preload("res://assets/characters/lobby_seated_visual.gd")
 var _seat_contacts:Array[Sprite2D]=[]
@@ -374,6 +375,11 @@ func _on_animation_finished() -> void:
 
 
 func _process(delta: float) -> void:
+	var _qa_t:=QA_PERF_3.begin()
+	_qa_original_visual_process(delta)
+	QA_PERF_3.end("visual_process",_qa_t)
+
+func _qa_original_visual_process(delta: float) -> void:
 	if _attack_anim_timer > 0.0:
 		_attack_anim_timer = maxf(0.0, _attack_anim_timer - delta)
 	var actor:=get_parent()
@@ -588,6 +594,11 @@ static func crowd_shadow_refresh_allowed(frame:int,last_frame:int,pose_changed:b
 	return not crowded or pose_changed or frame-last_frame>=CROWD_SHADOW_MIN_FRAMES
 
 func _sync_visuals(delta: float) -> void:
+	var _qa_t:=QA_PERF_3.begin()
+	_qa_original_visual_sync(delta)
+	QA_PERF_3.end("visual_sync",_qa_t)
+
+func _qa_original_visual_sync(delta: float) -> void:
 	var parent := get_parent()
 	if not parent or not char_sprite:
 		return

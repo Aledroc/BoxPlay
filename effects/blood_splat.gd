@@ -1,5 +1,6 @@
 class_name BloodSplatEffect
 extends Node2D
+const QA_PERF_8=preload("res://tests/crowd_profile_probe.gd")
 
 
 @export var particle_count: int = 12
@@ -60,6 +61,11 @@ func init_splat(dir: Vector2 = Vector2.ZERO, color_override: Color = Color.TRANS
 
 
 func _spray()->void:
+	var _qa_t:=QA_PERF_8.begin()
+	_qa_original_splat_spray()
+	QA_PERF_8.end("splat_spray",_qa_t)
+
+func _qa_original_splat_spray()->void:
 	if not is_inside_tree():return
 	var frame:=Engine.get_process_frames()
 	if frame!=_spray_budget_frame:
@@ -172,6 +178,11 @@ func _init_particles() -> void:
 
 
 func _process(delta: float) -> void:
+	var _qa_t:=QA_PERF_8.begin()
+	_qa_original_splat_process(delta)
+	QA_PERF_8.end("splat_process",_qa_t)
+
+func _qa_original_splat_process(delta: float) -> void:
 	elapsed += delta
 	var all_dead := true
 
@@ -200,6 +211,11 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	var _qa_t:=QA_PERF_8.begin()
+	_qa_original_splat_draw()
+	QA_PERF_8.end("splat_draw",_qa_t)
+
+func _qa_original_splat_draw() -> void:
 	for p in particles:
 		if p.alpha > 0.01:
 			var c := blood_color

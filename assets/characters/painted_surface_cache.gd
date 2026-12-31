@@ -1,4 +1,5 @@
 extends RefCounted
+const QA_PERF_10=preload("res://tests/crowd_profile_probe.gd")
 ## Pure presentation. A surface is a fixed-resolution pixel field, not a
 ## collection of old impacts. Each new mark modifies only its footprint.
 ## Live and detached sprites share paged masks; a page is uploaded at most
@@ -65,6 +66,11 @@ static func _release(id:int)->void:
 	_slots.erase(id)
 
 static func _flush()->void:
+	var _qa_t:=QA_PERF_10.begin()
+	_qa_original_body_upload()
+	QA_PERF_10.end("body_upload",_qa_t)
+
+static func _qa_original_body_upload()->void:
 	_queued=false
 	if _pages.is_empty():return
 	if not _texture or _texture_layers<_pages.size():_grow(_pages.size()-1)
@@ -144,6 +150,12 @@ static func _prepare_lattice()->void:
 # 1–3 = shallow, 4–6 = deep, 7–8 = exposed anatomy. Existing deeper
 # pixels cannot be overwritten by a weaker stamp.
 static func stamp(before:PackedByteArray,uv:Vector2,deep:bool,aspect:Vector2,anatomy:int,direction:int)->PackedByteArray:
+	var _qa_t:=QA_PERF_10.begin()
+	var _qa_value:=_qa_original_body_stamp(before,uv,deep,aspect,anatomy,direction)
+	QA_PERF_10.end("body_stamp",_qa_t)
+	return _qa_value
+
+static func _qa_original_body_stamp(before:PackedByteArray,uv:Vector2,deep:bool,aspect:Vector2,anatomy:int,direction:int)->PackedByteArray:
 	var data:=before.duplicate()
 	if data.size()!=STRIDE:
 		data=PackedByteArray();data.resize(STRIDE)

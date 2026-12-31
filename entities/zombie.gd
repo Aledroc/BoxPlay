@@ -1,5 +1,6 @@
 class_name ZombieEntity
 extends "res://entities/creature_base.gd"
+const QA_PERF_1=preload("res://tests/crowd_profile_probe.gd")
 
 signal attacked_target(target: Node2D, damage: float)
 signal alarm_started(zombie: Node2D)
@@ -169,6 +170,11 @@ func _update_facing_visual() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var _qa_t:=QA_PERF_1.begin()
+	_qa_original_zombie_physics(delta)
+	QA_PERF_1.end("zombie_physics",_qa_t)
+
+func _qa_original_zombie_physics(delta: float) -> void:
 	if is_dead:
 		return
 
@@ -176,7 +182,7 @@ func _physics_process(delta: float) -> void:
 
 	if is_emerging:
 		velocity = Vector2.ZERO
-		move_and_slide()
+		_qa_measured_move()
 		return
 
 	if attack_timer > 0.0:
@@ -206,7 +212,7 @@ func _physics_process(delta: float) -> void:
 	if hit_stun_timer > 0.0 or is_stunned() or knockback_velocity.length_squared() > 25.0:
 		# AS2 State_BulletHit: knocked back and briefly stunned before resuming pursuit
 		velocity = knockback_velocity
-		move_and_slide()
+		_qa_measured_move()
 		velocity = Vector2.ZERO
 		return
 
@@ -407,7 +413,7 @@ func _tick_patrol_and_alarm(delta: float) -> bool:
 			facing_direction = Vector2.from_angle(rotate_toward(facing_direction.angle(), move_dir.angle(), 10.0 * delta))
 			velocity = move_dir * (speed * patrol_speed_mult * hazard_speed_mult * limb_mobility_mult() * terrain_mobility_mult() * get_status_speed_mult())
 			var pre_pos := global_position
-			move_and_slide()
+			_qa_measured_move()
 			var moved_dist := global_position.distance_to(pre_pos)
 			if moved_dist < speed * patrol_speed_mult * delta * 0.2:
 				stuck_timer += delta
@@ -428,6 +434,11 @@ func _tick_patrol_and_alarm(delta: float) -> bool:
 
 
 func _follow_path_and_move(delta: float) -> void:
+	var _qa_t:=QA_PERF_1.begin()
+	_qa_original_zombie_follow(delta)
+	QA_PERF_1.end("zombie_follow",_qa_t)
+
+func _qa_original_zombie_follow(delta: float) -> void:
 	var move_dir := Vector2.ZERO
 
 	if current_target and is_instance_valid(current_target):
@@ -463,7 +474,7 @@ func _follow_path_and_move(delta: float) -> void:
 		velocity = Vector2.ZERO
 
 	var pre_pos := global_position
-	move_and_slide()
+	_qa_measured_move()
 
 	# Check if blocked by a FakeWall or stuck against obstacle/doorway
 	var attacked_obstacle := false
@@ -577,3 +588,9 @@ func _play_ambience_sound() -> void:
 
 func _reset_ambience_timer() -> void:
 	ambience_timer = randf_range(ambience_interval_min, ambience_interval_max)
+
+func _qa_measured_move()->bool:
+	var _qa_t:=QA_PERF_1.begin()
+	var result:=move_and_slide()
+	QA_PERF_1.end("zombie_move_and_slide",_qa_t)
+	return result

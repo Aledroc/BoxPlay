@@ -1,5 +1,6 @@
 class_name CreatureBase
 extends CharacterBody2D
+const QA_PERF_2=preload("res://tests/crowd_profile_probe.gd")
 
 signal health_changed(current_health: float, max_health: float)
 signal damaged(amount: float, attacker: Node)
@@ -194,6 +195,11 @@ static func cached_navigation_iteration(map:RID)->int:
 	return int(_navigation_iterations[map])
 
 func _physics_process(delta: float) -> void:
+	var _qa_t:=QA_PERF_2.begin()
+	_qa_original_creature_physics(delta)
+	QA_PERF_2.end("creature_physics",_qa_t)
+
+func _qa_original_creature_physics(delta: float) -> void:
 	if is_dead:
 		return
 	delta = clampf(delta, 0.0, 0.1)
@@ -712,6 +718,11 @@ func is_poisoned() -> bool:
 
 
 func _update_statuses(delta: float) -> void:
+	var _qa_t:=QA_PERF_2.begin()
+	_qa_original_status(delta)
+	QA_PERF_2.end("status",_qa_t)
+
+func _qa_original_status(delta: float) -> void:
 	if active_statuses.is_empty():
 		return
 	var expired: Array[StringName] = []
