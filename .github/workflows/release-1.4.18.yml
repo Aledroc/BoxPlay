@@ -1,0 +1,175 @@
+name: Black Lotus stable release 1.4.18
+on:
+  push:
+    branches: [release/v1.4.18-verified]
+    paths: ['.github/workflows/release-1.4.18.yml']
+permissions:
+  contents: read
+concurrency:
+  group: black-lotus-stable-1-4-18
+  cancel-in-progress: false
+env:
+  RELEASE_SOURCE_SHA: 7f5b2e57f4bb819cb62eedb438edbbc4922570bf
+  RELEASE_TAG: v1.4.18
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Validate stable source and official engine templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$RELEASE_SOURCE_SHA"
+          test "$(git diff --name-only "$RELEASE_SOURCE_SHA" HEAD)" = '.github/workflows/release-1.4.18.yml'
+          grep -Fx 'config/name="Black Lotus"' project.godot
+          grep -Fx 'config/version="1.4.18"' project.godot
+          grep -Fx 'config/custom_user_dir_name="Godot/app_userdata/Boxhead 2Play"' project.godot
+          grep -Eq 'LAN_PROTOCOL_VERSION.*161' scripts/autoload/NetworkManager.gd
+          grep -Fx 'application/product_version="1.4.18"' export_presets.cfg
+          if grep -q BETA_UPDATES_DISABLED scripts/autoload/Updater.gd; then exit 1; fi
+          mkdir -p "$RUNNER_TEMP/release-home/Documents" "$RUNNER_TEMP/release-data/godot/export_templates/4.8.stable" "$RUNNER_TEMP/release-config" "$RUNNER_TEMP/release"
+          printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$RUNNER_TEMP/release-config/user-dirs.dirs"
+          echo "HOME=$RUNNER_TEMP/release-home" >> "$GITHUB_ENV"
+          echo "XDG_DATA_HOME=$RUNNER_TEMP/release-data" >> "$GITHUB_ENV"
+          echo "XDG_CONFIG_HOME=$RUNNER_TEMP/release-config" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip'
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/templates.tpz" 'https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz'
+          echo "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  $RUNNER_TEMP/templates.tpz" | sha256sum -c
+          unzip -j "$RUNNER_TEMP/templates.tpz" 'templates/windows_release_x86_64.exe' 'templates/linux_release.x86_64' 'templates/version.txt' -d "$RUNNER_TEMP/release-data/godot/export_templates/4.8.stable"
+          rm "$RUNNER_TEMP/templates.tpz"
+      - name: Fresh import and export standalone Windows and Linux
+        shell: bash
+        run: |
+          set -euo pipefail
+          verify_log() {
+            if grep -E '^ERROR:|^SCRIPT ERROR:|Parse Error:|SHADER ERROR' "$1" | grep -v 'RendererDummy.*leaked at exit'; then exit 1; fi
+          }
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import1.log" 2>&1 || true
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --import > "$RUNNER_TEMP/import2.log" 2>&1
+          verify_log "$RUNNER_TEMP/import2.log"
+          out="$RUNNER_TEMP/release"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --export-release "Windows Desktop" "$out/BlackLotus-v1.4.18-Windows.exe" > "$RUNNER_TEMP/export-win.log" 2>&1 || { cat "$RUNNER_TEMP/export-win.log"; exit 1; }
+          cat "$RUNNER_TEMP/export-win.log"
+          verify_log "$RUNNER_TEMP/export-win.log"
+          "$GODOT" --headless --path "$GITHUB_WORKSPACE" --export-release "Linux" "$out/BlackLotus-v1.4.18-Linux.x86_64" > "$RUNNER_TEMP/export-linux.log" 2>&1 || { cat "$RUNNER_TEMP/export-linux.log"; exit 1; }
+          cat "$RUNNER_TEMP/export-linux.log"
+          verify_log "$RUNNER_TEMP/export-linux.log"
+          test "$(stat -c %s "$out/BlackLotus-v1.4.18-Windows.exe")" -gt 100000000
+          test "$(stat -c %s "$out/BlackLotus-v1.4.18-Linux.x86_64")" -gt 100000000
+          chmod +x "$out/BlackLotus-v1.4.18-Linux.x86_64"
+      - name: Real Linux OpenGL exported landing for all three fronts
+        shell: bash
+        env:
+          BLACK_LOTUS_RELEASE_SMOKE: '1'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release"
+          for front in infected soviet vietnam; do
+            args=()
+            if [ "$front" = soviet ]; then args=(--soviet); fi
+            if [ "$front" = vietnam ]; then args=(--delta); fi
+            root="$RUNNER_TEMP/profile-$front";mkdir -p "$root/home/Documents" "$root/config"
+            export HOME="$root/home" XDG_DATA_HOME="$root/data" XDG_CONFIG_HOME="$root/config"
+            printf 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n' > "$XDG_CONFIG_HOME/user-dirs.dirs"
+            log="$RUNNER_TEMP/linux-$front.log"
+            timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" ./BlackLotus-v1.4.18-Linux.x86_64 --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --fixed-fps 60 -- --release-smoke --mission "${args[@]}" > "$log" 2>&1 || { cat "$log"; exit 1; }
+            cat "$log"
+            grep -q '^RELEASE_SMOKE_AUDIO_PASS' "$log"
+            grep -q '^RELEASE_SMOKE_MISSION_PASS' "$log"
+            grep -q "^RELEASE_SMOKE_FRONT_PASS faction=$front" "$log"
+            if grep -E '^SCRIPT ERROR:|Parse Error:|SHADER ERROR' "$log"; then exit 1; fi
+          done
+          tar -czf BlackLotus-v1.4.18-Linux-x86_64.tar.gz BlackLotus-v1.4.18-Linux.x86_64
+          sha256sum BlackLotus-v1.4.18-Windows.exe BlackLotus-v1.4.18-Linux-x86_64.tar.gz > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stable-1.4.18-checked-exports
+          path: |
+            ${{ runner.temp }}/release/BlackLotus-v1.4.18-Windows.exe
+            ${{ runner.temp }}/release/BlackLotus-v1.4.18-Linux-x86_64.tar.gz
+            ${{ runner.temp }}/release/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  windows-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 16
+    needs: export
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-1.4.18-checked-exports
+          path: release
+      - name: Smoke exported Windows on a clean runner, all three fronts
+        shell: pwsh
+        env:
+          BLACK_LOTUS_RELEASE_SMOKE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path 'release/BlackLotus-v1.4.18-Windows.exe').Path
+          $expected = ((Get-Content 'release/SHA256SUMS.txt' | Where-Object { $_ -match 'Windows.exe$' }) -split '\s+')[0]
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Windows hash mismatch' }
+          foreach ($front in @('infected','soviet','vietnam')) {
+            $log = Join-Path $env:RUNNER_TEMP "stable-$front.log"
+            $cliArgs = @('--headless','--fixed-fps','60','--log-file',('"' + $log + '"'),'--','--release-smoke','--mission')
+            if ($front -eq 'soviet') { $cliArgs += '--soviet' }
+            if ($front -eq 'vietnam') { $cliArgs += '--delta' }
+            $proc = Start-Process -FilePath $exe -ArgumentList $cliArgs -PassThru -WindowStyle Hidden
+            if (-not $proc.WaitForExit(180000)) { Stop-Process -Id $proc.Id -Force; throw "Windows $front smoke timed out" }
+            if (Test-Path $log) { Get-Content $log | Write-Output } else { throw 'Windows log missing' }
+            if ($proc.ExitCode -ne 0) { throw "Windows exit code: $($proc.ExitCode)" }
+            if (-not (Select-String -Path $log -Pattern "^RELEASE_SMOKE_FRONT_PASS faction=$front")) { throw "Windows $front landing not confirmed" }
+            if (-not (Select-String -Path $log -Pattern '^RELEASE_SMOKE_MISSION_PASS')) { throw 'Windows mission not confirmed' }
+            if (-not (Select-String -Path $log -Pattern '^RELEASE_SMOKE_AUDIO_PASS')) { throw 'Windows exported audio resources not confirmed' }
+            if (Select-String -Path $log -Pattern '^ERROR:|^SCRIPT ERROR:|Parse Error:' | Where-Object { $_.Line -notmatch 'RendererDummy.*leaked at exit' }) { throw 'Windows runtime errors' }
+          }
+  publish:
+    needs: [export, windows-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-1.4.18-checked-exports
+          path: release
+      - name: Publish explicitly requested stable release from verified main source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/release/v1.4.18-verified'
+          tag="$RELEASE_TAG"
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          test "$latest" = 'v1.4.16'
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release tag already exists; refusing to overwrite.'
+            exit 1
+          fi
+          cat > notes.md <<'EOF'
+          **Black Lotus 1.4.18 — три фронта**
+
+          - Заражённые, северный С-7 и Дельта: собственные операции, окружение, противники, звуки, брифинги и визуальные состояния.
+          - Переработана производительность крови, горения и повреждений тел: неподвижные пятна, общие вычисления рельефа, пакетная загрузка масок, отсев лишних углей, фазирование поз и точные асинхронные контуры теней.
+          - Сохранены игровые состояния и исходные спрайты оружия. Стабильный профиль Black Lotus поддерживается; протокол LAN 161 несовместим с предыдущими выпусками, обновите всех участников.
+          - Проверены три фронта и высадка в экспортированных Windows/Linux файлах, аудиоресурсы и SHA256. Linux проверен в реальном OpenGL CI, Windows — headless на чистом CI; фактический FPS и стабильность на RTX владельца требуют проверки.
+          
+          Подробные измерения: docs/BLOOD_FIRE_PERFORMANCE_RECOVERY.md.
+          EOF
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SOURCE_SHA" --latest --title 'Black Lotus 1.4.18 — три фронта' --notes-file notes.md BlackLotus-v1.4.18-Windows.exe BlackLotus-v1.4.18-Linux-x86_64.tar.gz SHA256SUMS.txt
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$tag"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$RELEASE_SOURCE_SHA"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease,isDraft,tagName,url,assets
