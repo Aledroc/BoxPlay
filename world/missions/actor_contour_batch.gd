@@ -3,16 +3,36 @@ extends RefCounted
 # accessed from a worker. Preallocated result slots are independently owned.
 var inputs:Array=[]
 var outputs:Array=[]
+# The polygon clipper is expensive even when two limbs are obviously
+# separated. A conservative broad phase skips only provably disjoint,
+# nondegenerate rectangles; touching and overlapping ones use the exact
+# original union and ordering, including all convex-hull fallback cases.
+static func _bounds(poly:PackedVector2Array)->Rect2:
+	if poly.is_empty():return Rect2()
+	var bounds:=Rect2(poly[0],Vector2.ZERO)
+	for p in poly:bounds=bounds.expand(p)
+	return bounds
+
 static func combine(polys:Array,all_points:PackedVector2Array)->PackedVector2Array:
 	var merged:Array[PackedVector2Array]=[]
+	var merged_bounds:Array[Rect2]=[]
 	for item in polys:
 		var poly:PackedVector2Array=item
+		var bounds:=_bounds(poly)
 		var at:=0
 		while at<merged.size():
+			var other:=merged_bounds[at]
+			if bounds.has_area() and other.has_area() and not bounds.grow(.01).intersects(other,true):
+				at+=1
+				continue
 			var union:=Geometry2D.merge_polygons(merged[at],poly)
-			if union.size()==1:poly=union[0];merged.remove_at(at);at=0
+			if union.size()==1:
+				poly=union[0]
+				bounds=bounds.merge(other)
+				merged.remove_at(at);merged_bounds.remove_at(at);at=0
 			else:at+=1
 		merged.append(poly)
+		merged_bounds.append(bounds)
 	if all_points.size()<3:return PackedVector2Array()
 	var contour:=merged[0] if merged.size()==1 else Geometry2D.convex_hull(all_points)
 	if contour.size()>3 and contour[0]==contour[-1]:contour.remove_at(contour.size()-1)
